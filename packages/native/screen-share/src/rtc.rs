@@ -46,6 +46,8 @@ pub struct Feedback {
     pub sent_bytes: AtomicU64,
     pub capture_to_send_us: AtomicU64,
     pub estimate_bps: AtomicU64,
+    /// The most the video may use: set once the capture's size is known.
+    pub ceiling_bps: AtomicU64,
 }
 
 pub struct Publisher {
@@ -150,6 +152,7 @@ pub fn start(
 
     let feedback = Arc::new(Feedback::default());
     feedback.video_bps.store(max_video_bps, Ordering::Relaxed);
+    feedback.ceiling_bps.store(max_video_bps, Ordering::Relaxed);
     let stop = Arc::new(AtomicBool::new(false));
     let (tx, rx) = mpsc::channel();
     let receiver = {
@@ -176,7 +179,7 @@ pub fn start(
         let feedback = feedback.clone();
         let stop = stop.clone();
         std::thread::Builder::new().name("webrtc".into()).spawn(move || {
-            let result = run(rtc, socket, local, rx, &feedback, &stop, (video_mid, video_pt), audio_pt, max_video_bps, audio);
+            let result = run(rtc, socket, local, rx, &feedback, &stop, (video_mid, video_pt), audio_pt, audio);
             let reason = match result {
                 Ok(reason) => reason,
                 Err(error) => format!("{error:#}"),
@@ -215,12 +218,18 @@ fn run(
     stop: &AtomicBool,
     (video_mid, video_pt): (Mid, Pt),
     audio: Option<(Mid, Pt)>,
-    max_video_bps: u64,
     has_audio: bool,
 ) -> Result<String> {
     let started = Instant::now();
     let mut ever_connected = false;
+    let audio_bps = if has_audio { AUDIO_BPS } else { 0 };
+    let mut ceiling = 0;
     loop {
+        let wanted = feedback.ceiling_bps.load(Ordering::Relaxed);
+        if wanted != ceiling {
+            ceiling = wanted;
+            rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(ceiling + audio_bps));
+        }
         let deadline = loop {
             match rtc.poll_output()? {
                 Output::Timeout(at) => break at,
@@ -240,8 +249,7 @@ fn run(
                     Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. } | BweKind::Remb { estimate, .. }) => {
                         let estimate = estimate.as_u64();
                         feedback.estimate_bps.store(estimate, Ordering::Relaxed);
-                        let audio = if has_audio { AUDIO_BPS } else { 0 };
-                        let video = (estimate.saturating_sub(audio) * 9 / 10).clamp(MIN_VIDEO_BPS, max_video_bps);
+                        let video = (estimate.saturating_sub(audio_bps) * 9 / 10).clamp(MIN_VIDEO_BPS, ceiling.max(MIN_VIDEO_BPS));
                         feedback.video_bps.store(video, Ordering::Relaxed);
                     }
                     _ => {}

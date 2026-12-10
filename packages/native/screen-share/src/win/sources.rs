@@ -165,12 +165,6 @@ pub fn process_image(pid: u32) -> Option<String> {
     }
 }
 
-pub fn window_process_image(hwnd: usize) -> Option<String> {
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut c_void), Some(&mut pid)) };
-    (pid != 0).then(|| process_image(pid)).flatten()
-}
-
 /// A top-down 32-bit DIB selected into its own memory DC.
 struct Dib {
     dc: HDC,

@@ -384,21 +384,18 @@ class CallController {
   }
 
   /** Share a screen or window from Stella's picker on the native publisher (its own SFU session). */
-  async shareNative(source: string, audio: boolean) {
+  shareNative(source: string, audio: boolean) {
     const native = hostScreenShare();
     const { conversationId, callId, me } = this.state;
     if (!native || !conversationId || !callId || !me) return;
     this.set({ pickingNative: false, screen: true, nativeShare: { phase: "starting", audio } });
-    try {
-      const { sessionId, iceServers } = await backendClient.call("social.callScreen", { conversationId, callId, deviceId: DEVICE_ID, open: true });
-      if (!this.state.nativeShare || this.state.callId !== callId) return;
-      native.start(
-        { source, audio, iceServers, tracks: { screen: socialCallTrackName(me, DEVICE_ID, "screen"), screenAudio: socialCallTrackName(me, DEVICE_ID, "screenAudio") } },
-        (signal) => backendClient.call("social.callSignal", { conversationId, callId, deviceId: DEVICE_ID, signal, leg: "screen", ...(sessionId ? { sessionId } : {}) }),
-      );
-    } catch (error) {
-      this.onScreenShare({ t: "state", state: "ended", reason: error instanceof Error ? error.message : String(error) });
-    }
+    // The capture and encoder open while the backend opens the screen session; the publish waits for it.
+    const session = backendClient.call("social.callScreen", { conversationId, callId, deviceId: DEVICE_ID, open: true });
+    session.catch(() => undefined);
+    native.start({ source, audio, tracks: { screen: socialCallTrackName(me, DEVICE_ID, "screen"), screenAudio: socialCallTrackName(me, DEVICE_ID, "screenAudio") } }, async (signal) => {
+      const { sessionId } = await session;
+      return backendClient.call("social.callSignal", { conversationId, callId, deviceId: DEVICE_ID, signal, leg: "screen", ...(sessionId ? { sessionId } : {}) });
+    });
   }
 
   private onScreenShare(event: ScreenShareEvent) {

@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod process;
 pub mod scale;
 pub mod share;
 pub mod sources;

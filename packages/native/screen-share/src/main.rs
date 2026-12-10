@@ -20,9 +20,9 @@ pub struct StartRequest {
     pub audio: bool,
     pub fps: u32,
     pub max_height: u32,
-    pub ice_servers: Value,
     pub tracks: TrackNames,
-    pub exclude_exe: Option<String>,
+    /// The process tree screen audio leaves out; by default Stella's, found from this helper's ancestors.
+    pub exclude_pid: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -113,12 +113,11 @@ fn parse_start(message: &Value) -> anyhow::Result<StartRequest> {
         audio: message.get("audio").and_then(Value::as_bool).unwrap_or(false),
         fps: message.get("fps").and_then(Value::as_u64).unwrap_or(30).clamp(1, 60) as u32,
         max_height: message.get("maxHeight").and_then(Value::as_u64).unwrap_or(1080).clamp(240, 2160) as u32,
-        ice_servers: message.get("iceServers").cloned().unwrap_or(Value::Array(vec![])),
         tracks: TrackNames {
             screen: track("screen").ok_or_else(|| anyhow::anyhow!("start: missing tracks.screen"))?,
             screen_audio: track("screenAudio").ok_or_else(|| anyhow::anyhow!("start: missing tracks.screenAudio"))?,
         },
-        exclude_exe: text("excludeExe"),
+        exclude_pid: message.get("excludePid").and_then(Value::as_u64).map(|pid| pid as u32),
     })
 }
 

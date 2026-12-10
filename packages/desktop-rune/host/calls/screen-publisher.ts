@@ -6,7 +6,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import readline from "node:readline";
-import type { SocialCallSignal, SocialCallSignalResult, SocialIceServer } from "@stella/contracts/backend/social-calls";
+import type { SocialCallSignal, SocialCallSignalResult } from "@stella/contracts/backend/social-calls";
 import { resolveNativeHelperPath } from "../../main/native-helper-path.js";
 
 export type ScreenSource = {
@@ -34,7 +34,6 @@ export type ScreenShareEvent =
 export type ScreenShareStart = {
   source: string;
   audio: boolean;
-  iceServers: SocialIceServer[];
   tracks: { screen: string; screenAudio: string };
 };
 
@@ -94,9 +93,7 @@ export class ScreenPublisher {
       audio: options.audio,
       fps: 30,
       maxHeight: 1080,
-      iceServers: options.iceServers,
       tracks: options.tracks,
-      excludeExe: process.execPath,
     });
   }
 

@@ -67,6 +67,40 @@ fn max_bps(w: u32, h: u32, fps: u32) -> u64 {
     ((MAX_BPS_1080P30 as f64 * (pixels / reference).powf(0.75)) as u64).clamp(600_000, 6_000_000)
 }
 
+/// After a change the encoder keeps getting frames at the full rate this long, so a still
+/// picture sharpens within a second (each frame spends one frame's share of the bitrate);
+/// then a repeat every `KEEPALIVE` keeps viewers' decoders and jitter buffers fed.
+const REFINE: Duration = Duration::from_millis(1000);
+const KEEPALIVE: Duration = Duration::from_millis(200);
+
+struct Opened {
+    capture: isocast_platform_windows::DisplayCapture,
+    size: (u32, u32),
+    format: (u32, u32),
+    encoder: WindowsVideoEncoder,
+    ms: u128,
+}
+
+fn open_video(device: &GraphicsDevice, target: CaptureTarget, request: &StartRequest, sink: VideoSink<Frame>, opened: Instant) -> Result<Opened> {
+    let (capture, format) = capture_screen(device, target, request.fps, true, sink).context("capture")?;
+    let size = fit(format.width, format.height, request.max_height);
+    let encoder = WindowsVideoEncoder::new(device, &spec(size, request.fps, H264Profile::ConstrainedBaseline)).context("open the H.264 encoder")?;
+    Ok(Opened { capture, size, format: (format.width, format.height), encoder, ms: opened.elapsed().as_millis() })
+}
+
+fn spec(size: (u32, u32), fps: u32, profile: H264Profile) -> LiveVideoSpec {
+    LiveVideoSpec {
+        profile,
+        width: size.0,
+        height: size.1,
+        fps,
+        bitrate_kbps: (max_bps(size.0, size.1, fps) / 1000) as u32,
+        constant_bitrate: false,
+        keyframe_interval: fps * 4,
+        low_latency: true,
+    }
+}
+
 fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBool) -> Result<String> {
     let opened = Instant::now();
     let source = super::Source::parse(&request.source)?;
@@ -94,73 +128,65 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
             }
         }),
     };
-    let (capture, format) = capture_screen(&device, target, request.fps, true, sink).context("capture")?;
-    let size = fit(format.width, format.height, request.max_height);
-    let ceiling = max_bps(size.0, size.1, request.fps);
-    let capture_ms = opened.elapsed().as_millis();
 
-    let publisher = rtc::start(signaller, &request.tracks, request.audio, ceiling)?;
-    let publish_ms = opened.elapsed().as_millis();
-    let feedback = publisher.feedback.clone();
-    let spec = LiveVideoSpec {
-        profile: if publisher.high_profile { H264Profile::High } else { H264Profile::ConstrainedBaseline },
-        width: size.0,
-        height: size.1,
-        fps: request.fps,
-        bitrate_kbps: (ceiling / 1000) as u32,
-        constant_bitrate: false,
-        keyframe_interval: request.fps * 4,
-        low_latency: true,
-    };
-    let mut encoder = match WindowsVideoEncoder::new(&device, &spec) {
-        Ok(encoder) => encoder,
-        Err(error) => {
+    // The offer/answer round trip through the backend runs while the capture and encoder open.
+    let provisional = fit(request.max_height * 16 / 9, request.max_height, request.max_height);
+    let (publisher, video) = std::thread::scope(|scope| {
+        let negotiation = scope.spawn(|| {
+            let publisher = rtc::start(signaller, &request.tracks, request.audio, max_bps(provisional.0, provisional.1, request.fps));
+            (publisher, opened.elapsed().as_millis())
+        });
+        let video = open_video(&device, target, request, sink, opened);
+        let (publisher, publish_ms) = negotiation.join().unwrap_or_else(|_| (Err(anyhow::anyhow!("the WebRTC setup crashed")), 0));
+        (publisher.map(|p| (p, publish_ms)), video)
+    });
+    let ((publisher, publish_ms), video) = match (publisher, video) {
+        (Ok((publisher, ms)), Ok(video)) => ((publisher, ms), video),
+        (Ok((publisher, _)), Err(error)) => {
             publisher.stop();
-            return Err(error.context("open the H.264 encoder"));
+            return Err(error);
         }
+        (Err(error), _) => return Err(error),
     };
+    let Opened { capture, size, format, mut encoder, ms: capture_ms } = video;
+    let feedback = publisher.feedback.clone();
+    let ceiling = max_bps(size.0, size.1, request.fps);
+    feedback.ceiling_bps.store(ceiling, Ordering::Relaxed);
+    feedback.video_bps.store(ceiling, Ordering::Relaxed);
+    let profile = if publisher.high_profile { H264Profile::High } else { H264Profile::ConstrainedBaseline };
+    if publisher.high_profile {
+        encoder = match WindowsVideoEncoder::new(&device, &spec(size, request.fps, profile)) {
+            Ok(encoder) => encoder,
+            Err(error) => {
+                publisher.stop();
+                return Err(error.context("open the H.264 encoder"));
+            }
+        };
+    }
     let backend = encoder.backend().to_string();
     out.emit(&json!({
         "t": "log", "level": "debug",
-        "text": format!("share {}x{} -> {}x{} @{} on {} ({}; fallbacks: {:?}), H.264 {:?}, capture {} ms, publish {} ms",
-            format.width, format.height, size.0, size.1, request.fps, backend, device.name(), encoder.fallback_reasons(), spec.profile, capture_ms, publish_ms),
+        "text": format!("share {}x{} -> {}x{} @{} on {} ({}; fallbacks: {:?}), H.264 {:?}, capture+encoder {} ms, publish {} ms",
+            format.0, format.1, size.0, size.1, request.fps, backend, device.name(), encoder.fallback_reasons(), profile, capture_ms, publish_ms),
     }));
 
-    let audio = if request.audio {
-        let from = match source {
-            Source::Window(hwnd) => super::sources::window_process_image(hwnd),
-            Source::Screen(_) => None,
-        };
-        let log_out = out.clone();
-        let log = move |text: String| log_out.emit(&json!({"t": "log", "level": "warn", "text": text}));
-        let result = match (&source, &from) {
-            (Source::Window(_), Some(exe)) => audio::start(AudioFrom::App(exe), publisher.sender(), log),
-            (Source::Window(_), None) => Err(anyhow::anyhow!("the window's app could not be identified")),
-            (Source::Screen(_), _) => audio::start(AudioFrom::AllExcept(request.exclude_exe.as_deref()), publisher.sender(), log),
-        };
-        match result {
-            Ok(audio) => {
-                out.emit(&json!({"t": "log", "level": "debug", "text": format!("share audio: {}", audio.description)}));
-                Some(audio)
-            }
-            Err(error) => {
-                out.emit(&json!({"t": "audio", "ok": false, "reason": format!("{error:#}")}));
-                None
-            }
-        }
-    } else {
-        None
-    };
+    let _audio = request.audio.then(|| start_audio(request, source, &publisher, out));
 
     let sender = publisher.sender();
     let mut pool = TexturePool::new(device.clone());
     let mut scaler: Option<Scaler> = None;
-    let mut first: Option<Time> = None;
+    let base = isocast_platform_windows::now();
     let mut submitted: VecDeque<(i64, Instant, Instant)> = VecDeque::new();
     let mut rate = ceiling;
     let mut rate_checked = Instant::now();
     let mut live = false;
     let mut stats = Stats::new();
+    let period = Duration::from_secs_f64(1.0 / request.fps.max(1) as f64);
+    // The newest picture, in this helper's own texture so the capture's buffers stay free.
+    let mut last: Option<(Frame, Instant)> = None;
+    let mut changed = Instant::now();
+    let mut encoded_at = Instant::now();
+    let mut last_pts = i64::MIN;
     let reason = loop {
         if stop.load(Ordering::Acquire) {
             break "stopped".to_string();
@@ -173,15 +199,14 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
         }
         if !live && feedback.connected.load(Ordering::Acquire) {
             live = true;
+            feedback.keyframe.store(true, Ordering::Release);
             out.emit(&json!({"t": "state", "state": "live", "reason": "", "encoder": backend, "w": size.0, "h": size.1, "connectMs": opened.elapsed().as_millis() as u64}));
         }
+        let mut fresh = None;
         match frames.recv_timeout(Duration::from_millis(2)) {
-            Ok((frame, at)) if live => {
-                let wall = captured_instant(at);
-                let first = *first.get_or_insert(at);
-                let pts = Time::from_nanos(at.as_nanos() - first.as_nanos());
-                let input = if (frame.width(), frame.height()) == size {
-                    Some(frame)
+            Ok((frame, at)) => {
+                let kept = if (frame.width(), frame.height()) == size {
+                    pool.copy(frame.texture(), size.0, size.1)?
                 } else {
                     let scaler = match &mut scaler {
                         Some(s) => s,
@@ -189,18 +214,38 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
                     };
                     scaler.scale(&frame, &mut pool)?
                 };
-                if let Some(input) = input {
-                    let keyframe = feedback.keyframe.swap(false, Ordering::AcqRel);
-                    submitted.push_back((pts.as_nanos(), Instant::now(), wall));
-                    if submitted.len() > 64 {
-                        submitted.pop_front();
-                    }
-                    encoder.encode(&input, pts, keyframe).context("encode")?;
-                    stats.frames_in += 1;
+                if let Some(kept) = kept {
+                    last = Some((kept, captured_instant(at)));
+                    changed = Instant::now();
+                    fresh = Some(at);
                 }
             }
-            Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break "the capture stopped".into(),
+        }
+        if live && let Some((input, captured)) = &last {
+            let since = encoded_at.elapsed();
+            let due = fresh.is_some()
+                || feedback.keyframe.load(Ordering::Acquire)
+                || (changed.elapsed() < REFINE && since >= period)
+                || since >= KEEPALIVE;
+            if due {
+                let at = fresh.unwrap_or_else(isocast_platform_windows::now);
+                let pts = (at.as_nanos() - base.as_nanos()).max(last_pts.saturating_add(1_000_000));
+                last_pts = pts;
+                let wall = if fresh.is_some() { *captured } else { Instant::now() };
+                let keyframe = feedback.keyframe.swap(false, Ordering::AcqRel);
+                submitted.push_back((pts, Instant::now(), wall));
+                if submitted.len() > 64 {
+                    submitted.pop_front();
+                }
+                encoder.encode(input, Time::from_nanos(pts), keyframe).context("encode")?;
+                encoded_at = Instant::now();
+                stats.frames_in += 1;
+                if fresh.is_none() {
+                    stats.repeats += 1;
+                }
+            }
         }
         while let Some(packet) = encoder.receive().context("encoder output")? {
             let (encode, wall) = match submitted.iter().position(|(pts, _, _)| *pts == packet.pts.as_nanos()) {
@@ -229,12 +274,37 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
             stats.emit(out, &feedback, rate, capture.stats().received, dropped.load(Ordering::Relaxed));
         }
     };
-    drop(audio);
+    drop(_audio);
     drop(capture);
     publisher.stop();
     Ok(reason)
 }
 
+/// A window's app by its process tree, or for a screen everything but Stella's own tree.
+fn start_audio(request: &StartRequest, source: Source, publisher: &rtc::Publisher, out: &Out) -> Option<audio::AudioShare> {
+    let all = super::process::snapshot();
+    let stella = request.exclude_pid.unwrap_or_else(|| super::process::stella_root(&all));
+    let from = match source {
+        Source::Screen(_) => AudioFrom::AllExcept(stella),
+        Source::Window(hwnd) => match super::process::window_pid(&all, hwnd) {
+            Some(pid) if super::process::ancestors(&all, pid).contains(&stella) => {
+                out.emit(&json!({"t": "audio", "ok": false, "reason": "the window is Stella's own, whose sound is the call"}));
+                return None;
+            }
+            Some(pid) => AudioFrom::App(pid),
+            None => {
+                out.emit(&json!({"t": "audio", "ok": false, "reason": "the window's app could not be identified"}));
+                return None;
+            }
+        },
+    };
+    let report = out.clone();
+    let opened = Instant::now();
+    Some(audio::start(from, publisher.sender(), move |result| match result {
+        Ok(description) => report.emit(&json!({"t": "log", "level": "debug", "text": format!("share audio: {description}, open in {} ms", opened.elapsed().as_millis())})),
+        Err(reason) => report.emit(&json!({"t": "audio", "ok": false, "reason": reason})),
+    }))
+}
 fn captured_instant(at: Time) -> Instant {
     let now = isocast_platform_windows::now();
     let age = Duration::from_nanos(now.as_nanos().saturating_sub(at.as_nanos()).max(0) as u64);
@@ -278,6 +348,7 @@ struct Stats {
     frames_in: u64,
     encoded: u64,
     encode: Duration,
+    repeats: u64,
     sent_frames: u64,
     sent_bytes: u64,
     capture_to_send_us: u64,
@@ -285,7 +356,7 @@ struct Stats {
 
 impl Stats {
     fn new() -> Self {
-        Self { since: Instant::now(), frames_in: 0, encoded: 0, encode: Duration::ZERO, sent_frames: 0, sent_bytes: 0, capture_to_send_us: 0 }
+        Self { since: Instant::now(), frames_in: 0, encoded: 0, encode: Duration::ZERO, repeats: 0, sent_frames: 0, sent_bytes: 0, capture_to_send_us: 0 }
     }
 
     fn emit(&mut self, out: &Out, feedback: &rtc::Feedback, rate: u64, captured: u64, dropped: u64) {
@@ -303,6 +374,7 @@ impl Stats {
             "targetKbps": rate / 1000,
             "estimateKbps": feedback.estimate_bps.load(Ordering::Relaxed) / 1000,
             "captured": captured,
+            "repeats": self.repeats,
             "droppedBeforeEncode": dropped,
         }));
         *self = Self { since: Instant::now(), sent_frames, sent_bytes, capture_to_send_us: c2s, ..Self::new() };
