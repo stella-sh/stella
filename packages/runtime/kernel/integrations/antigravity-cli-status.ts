@@ -84,11 +84,12 @@ export const callAntigravityAcp = async (
     const finish = (problem?: string) => {
       if (settled) return;
       settled = true;
+      const answered = [...replies];
       stopTimer();
       const done = () => {
         stopClose();
         const detail = stderr.trim().split(/\r?\n/u).at(-1)?.slice(0, 300);
-        resolve({ replies, ...(problem ? { problem: detail ? `${problem} ${detail}` : problem } : {}) });
+        resolve({ replies: answered, ...(problem ? { problem: detail ? `${problem} ${detail}` : problem } : {}) });
       };
       // Closing its input lets it end by itself; killing it leaves a crash file on Windows.
       const stopClose = forkTimeoutFiber(CLOSE_TIMEOUT_MS, () => {
@@ -115,6 +116,10 @@ export const callAntigravityAcp = async (
     let buffer = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
+      // Ending the call closes agy's input, which cancels whatever it was still doing: a reply written after that
+      // (an "Authentication required" from a boot cut short, as seen when the computer was too busy to answer in time)
+      // says nothing about the sign-in, so only replies that came before the call ended count.
+      if (settled) return;
       buffer += chunk;
       for (let newline = buffer.indexOf("\n"); newline >= 0; newline = buffer.indexOf("\n")) {
         const line = buffer.slice(0, newline);
