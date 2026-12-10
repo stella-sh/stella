@@ -57,6 +57,10 @@ import type { OrchestratorOwner } from "./owner.js";
 import { SlackRelay } from "../slack/relay.js";
 import { ownerGateStub } from "../rpc-release.js";
 
+// The search vocabulary backfill works in slices this long, this far apart, so turns are never held up for long.
+const SEARCH_VOCAB_STEP_MS = 100;
+const SEARCH_VOCAB_PAUSE_MS = 250;
+
 export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected firstChatInIsolate = true;
   protected gatewayPreparedInInstance = false;
@@ -248,6 +252,9 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
           ? { pi: [], owner: [] }
           : null);
       await this.migrateLegacyTurnPhase();
+      if (await this.journal.searchVocabPending()) {
+        await this.armAlarmNoLaterThan(Date.now() + SEARCH_VOCAB_PAUSE_MS);
+      }
       const localLease =
         await this.ctx.storage.get<LocalTurnLease>(LOCAL_TURN_LEASE_KEY);
       if (localLease) {
@@ -377,6 +384,12 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
         if (removals.length > 0) await txn.delete([...removals]);
       });
     }
+  }
+
+  /** One slice of the search vocabulary backfill (journal schema 15); the alarm comes back for the rest. */
+  protected async searchVocabBackfill(): Promise<void> {
+    if (!(await this.journal.searchVocabStep(SEARCH_VOCAB_STEP_MS))) return;
+    await this.armAlarmNoLaterThan(Date.now() + SEARCH_VOCAB_PAUSE_MS);
   }
 
   protected async armAlarmNoLaterThan(at: number): Promise<void> {

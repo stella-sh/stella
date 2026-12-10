@@ -50,17 +50,19 @@ import {
   transcriptSearchDdl,
   transcriptSearchTextDdl,
 } from "./transcript-search.js";
+import { rankTranscript } from "./transcript-rank.js";
+import {
+  TRANSCRIPT_VOCAB_DDL,
+  TRANSCRIPT_VOCAB_OBJECTS,
+  TranscriptVocab,
+  type VocabCodec,
+} from "./transcript-vocab.js";
 import {
   JournalCrypto,
   isEncryptedJournalValue,
 } from "./journal-crypto.js";
 import {
-  historySearchKinds,
-  historySnippetChars,
-  historySnippetWindow,
-  historySearchLimit,
-  historySearchMatch,
-  historySearchTerms,
+  historyStem,
   historyTokens,
   type HistorySearchHit,
   type HistorySearchOptions,
@@ -124,6 +126,7 @@ const DDL = [
   `CREATE INDEX IF NOT EXISTS journal_preview ON journal(kind, hidden, seq) WHERE role IN ('user', 'assistant')`,
   transcriptSearchDdl(undefined, { contentless: true }),
   transcriptSearchTextDdl(),
+  ...TRANSCRIPT_VOCAB_DDL,
   `CREATE TABLE IF NOT EXISTS turns (
      turn_id       TEXT PRIMARY KEY,
      session_id    TEXT NOT NULL,
@@ -220,6 +223,7 @@ const CURRENT_SCHEMA_OBJECT_NAMES = [
   "journal_preview",
   "journal_fts",
   "journal_fts_text",
+  ...TRANSCRIPT_VOCAB_OBJECTS,
   "turns",
   "turns_state",
   "inbox",
@@ -243,6 +247,7 @@ const MIGRATIONS: Array<{
   fullArchivedReindex?: boolean;
   contentlessSearch?: boolean;
   pastedTextSearch?: boolean;
+  searchVocab?: boolean;
 }> = [
   {
     to: 2,
@@ -355,9 +360,19 @@ const MIGRATIONS: Array<{
     reindexArchivedSearch: true,
     pastedTextSearch: true,
   },
+  {
+    to: 15,
+    statements: [...TRANSCRIPT_VOCAB_DDL],
+    searchVocab: true,
+  },
 ];
 
 const SEARCH_REINDEX_KEY = "searchReindex";
+// The one-time vocabulary backfill (schema 15): indexed messages up to ceilingSeq, done through throughSeq.
+const SEARCH_VOCAB_KEY = "searchVocab";
+type SearchVocabBackfill = { ceilingSeq: number; throughSeq: number };
+const SEARCH_VOCAB_BATCH = 200;
+const DOCUMENT_COUNT_TTL_MS = 5 * 60_000;
 type SearchReindex = {
   ceilingSeq: number;
   reindexedThrough: number;
@@ -631,6 +646,8 @@ const PURGED_META: MetaRow = Object.freeze({
 export class Journal {
   private readonly sql: SqlStorage;
   private readonly transcriptSearch: TranscriptSearchIndex;
+  private readonly vocab: TranscriptVocab;
+  private documentCount: { value: number; at: number } | null = null;
   private transactionDepth = 0;
   private crypto: JournalCrypto | null | undefined;
 
@@ -640,6 +657,7 @@ export class Journal {
     private readonly keks: OwnerKeks | null = null,
   ) {
     this.sql = ctx.storage.sql;
+    this.vocab = new TranscriptVocab(this.sql, () => this.vocabCodec());
     this.transcriptSearch = new TranscriptSearchIndex(this.sql, undefined, {
       indexedText: (text) => {
         const crypto = this.ensureCrypto();
@@ -651,7 +669,33 @@ export class Journal {
       encryptSideText: (text) =>
         this.ensureCrypto()?.encryptText(text) ?? null,
       sealSideText: (text) => sealSideText(this.ensureCrypto(), text),
-    });
+    }, this.vocab);
+  }
+
+  private vocabCodec(): VocabCodec {
+    const crypto = this.ensureCrypto();
+    if (!crypto) {
+      return {
+        token: (word) => historyStem(word.toLowerCase()),
+        key: (key) => key,
+        seal: (word) => new TextEncoder().encode(word),
+        open: (stored) =>
+          stored instanceof ArrayBuffer ? new TextDecoder().decode(stored) : typeof stored === "string" ? stored : null,
+      };
+    }
+    return {
+      token: (word) => crypto.searchToken(word),
+      key: (key) => crypto.fuzzyKey(key),
+      seal: (word) => crypto.sealBytes(new TextEncoder().encode(word)),
+      open: (stored) => {
+        if (!(stored instanceof ArrayBuffer)) return null;
+        try {
+          return new TextDecoder().decode(crypto.openBytes(new Uint8Array(stored)));
+        } catch {
+          return null;
+        }
+      },
+    };
   }
 
   ensureCrypto(): JournalCrypto | null {
@@ -753,6 +797,7 @@ export class Journal {
       let reindexArchived = false;
       let fullArchivedReindex = false;
       let pastedTextReindex = false;
+      let searchVocab = false;
       for (const migration of MIGRATIONS) {
         if (meta.schema_version >= migration.to) continue;
         for (const statement of migration.statements) this.sql.exec(statement);
@@ -770,6 +815,7 @@ export class Journal {
           pastedTextReindex = true;
         }
         if (migration.reindexArchivedSearch) reindexArchived = true;
+        if (migration.searchVocab) searchVocab = true;
         if (migration.fullArchivedReindex) fullArchivedReindex = true;
       }
       if (reindexArchived && meta.hot_min_seq > 0) {
@@ -780,12 +826,85 @@ export class Journal {
           ...(pastedTextReindex && !fullArchivedReindex ? { pasted: true } : {}),
         });
       }
+      if (searchVocab) {
+        const ceiling = this.sql
+          .exec<{ seq: number | null }>(`SELECT MAX(seq) AS seq FROM journal_fts_text`)
+          .one().seq;
+        if (ceiling !== null) {
+          await this.ctx.storage.put<SearchVocabBackfill>(SEARCH_VOCAB_KEY, { ceilingSeq: ceiling, throughSeq: -1 });
+        }
+      }
       this.sql.exec(
         `UPDATE meta SET schema_version = ? WHERE id = 0`,
         JOURNAL_SCHEMA_VERSION,
       );
     }
     this.ensureCrypto();
+  }
+
+  async searchVocabPending(): Promise<boolean> {
+    return (await this.ctx.storage.get<SearchVocabBackfill>(SEARCH_VOCAB_KEY)) !== undefined;
+  }
+
+  /**
+   * One slice of the schema-15 backfill: files the words of already indexed messages in the
+   * vocabulary (and joins their dictated names) for about `budgetMs`. True while more is left.
+   */
+  async searchVocabStep(budgetMs: number): Promise<boolean> {
+    const state = await this.ctx.storage.get<SearchVocabBackfill>(SEARCH_VOCAB_KEY);
+    if (!state) return false;
+    if (this.isDeleted()) {
+      await this.ctx.storage.delete(SEARCH_VOCAB_KEY);
+      return false;
+    }
+    const started = Date.now();
+    const crypto = this.ensureCrypto();
+    let through = state.throughSeq;
+    let done = false;
+    this.transactionSync(() => {
+      while (Date.now() - started < budgetMs) {
+        const rows = this.sql
+          .exec<{ seq: number; enc_text: SqlStorageValue; role: string; turn_id: string; created_at: number }>(
+            `SELECT t.seq AS seq, t.enc_text AS enc_text, f.role AS role, f.turn_id AS turn_id, f.created_at AS created_at
+               FROM journal_fts_text t JOIN journal_fts f ON f.rowid = t.seq
+              WHERE t.seq > ? AND t.seq <= ?
+              ORDER BY t.seq LIMIT ?`,
+            through,
+            state.ceilingSeq,
+            SEARCH_VOCAB_BATCH,
+          )
+          .toArray();
+        for (const row of rows) {
+          let text: string | null = null;
+          try {
+            text = openSideText(crypto, row.enc_text, (stored) => (crypto ? crypto.decryptText(stored) : stored));
+          } catch {
+            text = null;
+          }
+          if (text) {
+            this.transcriptSearch.learnIndexed({
+              seq: row.seq,
+              text,
+              kind: String(row.role),
+              turnId: String(row.turn_id),
+              createdAt: Number(row.created_at),
+            });
+          }
+          through = row.seq;
+        }
+        if (rows.length < SEARCH_VOCAB_BATCH) {
+          done = true;
+          break;
+        }
+      }
+    });
+    if (done || through >= state.ceilingSeq) {
+      await this.ctx.storage.delete(SEARCH_VOCAB_KEY);
+      this.log("info", "journal_search_vocab_backfilled", { ceilingSeq: state.ceilingSeq });
+      return false;
+    }
+    await this.ctx.storage.put<SearchVocabBackfill>(SEARCH_VOCAB_KEY, { ...state, throughSeq: through });
+    return true;
   }
 
   private migrateToContentlessSearch(): void {
@@ -1046,62 +1165,37 @@ export class Journal {
     options: HistorySearchOptions = {},
   ): HistorySearchHit[] {
     const crypto = this.ensureCrypto();
-    const match = crypto
-      ? historySearchTerms(text)
-          .map(
-            (tokens) =>
-              `"${tokens.map((token) => crypto.searchToken(token)).join(" ")}"`,
-          )
-          .join(" ")
-      : historySearchMatch(text);
-    if (!match) {
-      throw new Error("history.search needs at least one word to look for.");
-    }
-    const kinds = historySearchKinds(options);
-    const limit = historySearchLimit(options);
-    const where = [`journal_fts MATCH ?`];
-    const params: SqlStorageValue[] = [match];
-    // sql-binds: each history-search kind at most once (historySearchKinds dedupes), plus 3 values
-    if (kinds.length > 0) {
-      where.push(`role IN (${kinds.map(() => "?").join(", ")})`);
-      params.push(...kinds);
-    }
-    if (Number.isSafeInteger(options.beforeSeq)) {
-      where.push("rowid < ?");
-      params.push(options.beforeSeq as number);
-    }
-    const floor = this.meta().hot_min_seq;
-    const rows = this.sql
-      .exec<{
-        seq: number;
-        kind: string;
-        turn_id: string;
-        created_at: number;
-        snippet: string;
-      }>(
-        `SELECT rowid AS seq, role AS kind, turn_id, created_at,
-                '' AS snippet
-           FROM journal_fts
-          WHERE ${where.join(" AND ")}
-          ORDER BY ${options.order === "newest" ? "rowid DESC" : "rank"}
-          LIMIT ?`,
-        ...params,
-        limit,
-      )
-      .toArray();
-    return rows.map((row) => ({
-      seq: row.seq,
-      kind: row.kind,
-      at: new Date(Number(row.created_at)).toISOString(),
-      turnId: row.turn_id,
-      snippet: this.searchSnippet(row.seq, text, historySnippetChars(options)),
-      archived: row.seq < floor,
-    }));
+    const term = (word: string): string =>
+      `"${crypto ? crypto.searchToken(word) : word.replaceAll('"', '""')}"`;
+    return rankTranscript(
+      {
+        sql: this.sql,
+        vocab: this.vocab,
+        term,
+        phrase: (words) =>
+          `"${words.map((word) => (crypto ? crypto.searchToken(word) : word.replaceAll('"', '""'))).join(" ")}"`,
+        text: (seq) => this.indexedTextOf(seq),
+        documents: () => this.indexedDocuments(),
+        floor: this.meta().hot_min_seq,
+      },
+      text,
+      options,
+    );
   }
 
-  private searchSnippet(seq: number, queryText: string, chars?: number): string {
+  private indexedDocuments(): number {
+    const now = Date.now();
+    if (this.documentCount && now - this.documentCount.at < DOCUMENT_COUNT_TTL_MS) return this.documentCount.value;
+    const value = this.sql
+      .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM journal_fts_text`)
+      .one().count;
+    this.documentCount = { value, at: now };
+    return value;
+  }
+
+  /** A message's text as the search index holds it, opened. */
+  private indexedTextOf(seq: number): string | null {
     const crypto = this.ensureCrypto();
-    let text: string | null = null;
     const side = this.sql
       .exec<{ enc_text: SqlStorageValue }>(
         `SELECT enc_text FROM journal_fts_text WHERE seq = ?`,
@@ -1110,43 +1204,29 @@ export class Journal {
       .toArray()[0];
     if (side) {
       try {
-        text = openSideText(crypto, side.enc_text, (stored) =>
+        const opened = openSideText(crypto, side.enc_text, (stored) =>
           crypto ? crypto.decryptText(stored) : stored,
         );
+        if (opened) return opened;
       } catch {
-        text = null;
+        // Fall back to the journal row below.
       }
     }
-    if (!text) {
-      const row = this.sql
-        .exec<{ payload_json: string }>(
-          `SELECT payload_json FROM journal WHERE seq = ?`,
-          seq,
-        )
-        .toArray()[0];
-      if (!row) return "";
-      try {
-        text = collapseWhitespace(
-          extractSearchText(JSON.parse(this.decodePayload(row.payload_json))),
-        );
-      } catch {
-        return "";
-      }
+    const row = this.sql
+      .exec<{ payload_json: string }>(
+        `SELECT payload_json FROM journal WHERE seq = ?`,
+        seq,
+      )
+      .toArray()[0];
+    if (!row) return null;
+    try {
+      return collapseWhitespace(
+        extractSearchText(JSON.parse(this.decodePayload(row.payload_json))),
+      );
+    } catch {
+      return null;
     }
-    const lower = text.toLowerCase();
-    for (const token of historyTokens(queryText)) {
-      const at = lower.indexOf(token);
-      if (at < 0) continue;
-      const { start, end } =
-        chars !== undefined
-          ? historySnippetWindow(text, at, chars)
-          : { start: Math.max(0, at - 80), end: Math.min(text.length, at + token.length + 80) };
-      return `${start > 0 ? "…" : ""}${text.slice(start, at)}[${text.slice(at, at + token.length)}]${text.slice(at + token.length, end)}${end < text.length ? "…" : ""}`;
-    }
-    const head = chars ?? 160;
-    return text.length > head ? `${text.slice(0, head)}…` : text;
   }
-
   meta(): MetaRow {
     try {
       const rows = this.sql

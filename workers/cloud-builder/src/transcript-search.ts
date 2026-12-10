@@ -7,6 +7,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { historySearchKind } from "@stella/contracts/history-search";
 import { journalPastedTexts } from "@stella/contracts/pasted-text";
 import { PLAIN_BYTES_V1, SEALED_BYTES_V1 } from "./journal-crypto.js";
+import { dictationJoins, type TranscriptVocab } from "./transcript-vocab.js";
 
 export type TranscriptSearchRow = Readonly<{
   seq: number;
@@ -140,8 +141,35 @@ export class TranscriptSearchIndex {
     private readonly sql: SqlStorage,
     tableName = DEFAULT_TRANSCRIPT_SEARCH_TABLE,
     private readonly codec: TranscriptSearchCodec | null = null,
+    private readonly vocab: TranscriptVocab | null = null,
   ) {
     this.table = tableIdentifier(tableName);
+  }
+
+  /** What the full-text table holds for a message: its words, plus a user message's dictated names joined. */
+  private indexedText(text: string, kind: string): { indexed: string; joins: string[] } {
+    const joins = kind === "user" ? dictationJoins(text) : [];
+    const words = joins.length > 0 ? `${text} ${joins.join(" ")}` : text;
+    return { indexed: this.codec ? this.codec.indexedText(words) : words, joins };
+  }
+
+  /**
+   * Files an already indexed message's words in the vocabulary, and re-indexes a user message whose
+   * dictated names were indexed before joins existed. For the one-time vocabulary backfill.
+   */
+  learnIndexed(row: { seq: number; text: string; kind: string; turnId: string; createdAt: number }): void {
+    const { indexed, joins } = this.indexedText(row.text, row.kind);
+    this.vocab?.learn(row.text, joins);
+    if (joins.length === 0) return;
+    this.sql.exec(`DELETE FROM ${this.table} WHERE rowid = ?`, row.seq);
+    this.sql.exec(
+      `INSERT INTO ${this.table} (rowid, text, turn_id, role, created_at) VALUES (?, ?, ?, ?, ?)`,
+      row.seq,
+      indexed,
+      row.turnId,
+      row.kind,
+      row.createdAt,
+    );
   }
 
   index(row: TranscriptSearchRow): void {
@@ -151,11 +179,13 @@ export class TranscriptSearchIndex {
     if (!kind) return;
     const text = capUtf8(collapseWhitespace(raw), INDEXED_TEXT_MAX_BYTES);
     if (!text) return;
+    const { indexed, joins } = this.indexedText(text, kind);
+    this.vocab?.learn(text, joins);
     this.sql.exec(
       `INSERT INTO ${this.table} (rowid, text, turn_id, role, created_at)
        VALUES (?, ?, ?, ?, ?)`,
       row.seq,
-      this.codec ? this.codec.indexedText(text) : text,
+      indexed,
       row.turnId,
       kind,
       row.createdAt,
