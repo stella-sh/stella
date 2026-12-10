@@ -1,0 +1,75 @@
+.frame {
+  margin: 0;
+  min-width: 0;
+}
+
+.caption {
+  display: grid;
+  height: 1.2em;
+  margin: 0 0 clamp(14px, 2vw, 22px);
+  font-family: var(--l-sans), system-ui, sans-serif;
+  font-size: clamp(24px, 3vw, 38px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  color: var(--h-ink, #0a0a0d);
+}
+
+.caption span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/*
+ * The app at a logical window size picked by the column's width, each tall enough for a guide's whole chat
+ * (welcome, ask, the short reply, the task and the report with its file) to sit below the glass top bar.
+ */
+.window {
+  container-type: inline-size;
+  --hero-app-w: 760;
+  --hero-app-h: 600;
+}
+
+@container (max-width: 639px) {
+  .window > * {
+    --hero-app-w: 520;
+    --hero-app-h: 700;
+  }
+}
+
+@container (max-width: 439px) {
+  .window > * {
+    --hero-app-w: 400;
+    --hero-app-h: 800;
+  }
+}
+
+.controls {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 34px;
+  margin-top: 10px;
+}
+
+.controls[data-status="idle"] {
+  visibility: hidden;
+}
+
+.control {
+  appearance: none;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  font-family: var(--l-sans), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--h-muted, rgba(10, 10, 13, 0.5));
+  cursor: pointer;
+}
+
+.control:hover {
+  color: var(--h-ink, #0a0a0d);
+}

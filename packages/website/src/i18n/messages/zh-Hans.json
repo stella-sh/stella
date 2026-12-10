@@ -1490,14 +1490,6 @@
       "answer": "并给出回答。"
     },
     "demo": {
-      "chat": "聊天",
-      "models": "模型",
-      "account": "账号",
-      "today": "今天",
-      "todayAt": "今天 {time}",
-      "thinking": "思考中",
-      "working": "正在处理",
-      "placeholder": "什么都能做",
       "you": "你：",
       "stella": "Stella：",
       "play": "播放",

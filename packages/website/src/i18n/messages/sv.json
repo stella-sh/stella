@@ -1490,14 +1490,6 @@
       "answer": "Och svarar."
     },
     "demo": {
-      "chat": "Chatt",
-      "models": "Modeller",
-      "account": "Konto",
-      "today": "I dag",
-      "todayAt": "I dag {time}",
-      "thinking": "Tänker",
-      "working": "Jobbar på det",
-      "placeholder": "Gör vad som helst",
       "you": "Du:",
       "stella": "Stella:",
       "play": "Spela upp",

@@ -1,28 +1,20 @@
 import type { RefObject } from "react";
-import type { StellaCharacterState, StellaMarkHandle } from "@/components/landing/stella-character";
+import type { StellaMarkHandle } from "@/components/landing/stella-character";
+import type { AppBeat } from "./script";
 
 /**
- * Plays the hero's two exchanges on the replica, with the #103 app's own motion values:
+ * Plays a script on the replica with the #103 app's own motion values:
  * bubble-pop.ts (360 ms spring, rise 14, from 0.84, fade 120 ms on replies only),
  * InlineWorkingIndicator (300 ms show delay, 320 ms enter from y 4 / 0.96),
  * SwapText (240 ms, ±4), TextShimmer (44% window, sweep/rest from the text length),
  * reply-handoff (the reply takes the indicator's place), and the timeline's follow to the end.
+ * `loop` (the home hero) fades out and starts over; otherwise it plays once and stays on its end.
  */
 
-export type HeroExchange = {
-  you: string;
-  /** What the working indicator says while the tools run, with the pose the mark takes for each. */
-  steps: { status: string; pose: StellaCharacterState }[];
-};
-
-export type HeroParts = {
+export type AppParts = {
   frame: HTMLElement;
   scroller: HTMLElement;
   stack: HTMLElement;
-  empty: HTMLElement;
-  chips: HTMLElement;
-  divider: HTMLElement;
-  dividerLabel: HTMLElement;
   rows: HTMLElement[];
   indicatorRow: HTMLElement;
   indicator: HTMLElement;
@@ -33,11 +25,21 @@ export type HeroParts = {
   caret: HTMLElement;
   placeholder: HTMLElement;
   send: HTMLElement;
+  topBubble: HTMLElement;
   mark: RefObject<StellaMarkHandle | null>;
+  topMark: RefObject<StellaMarkHandle | null>;
+  caption?: HTMLElement | null;
   classes: { statusLayer: string; shine: string; paused: string };
 };
 
-export type HeroPlayer = { setVisible(visible: boolean): void; destroy(): void };
+export type PlayerState = "playing" | "paused" | "done";
+
+export type AppPlayer = {
+  setVisible(visible: boolean): void;
+  pause(): void;
+  resume(): void;
+  destroy(): void;
+};
 
 // bubble-pop.ts
 const BUBBLE_POP_MS = 360;
@@ -52,9 +54,6 @@ const INDICATOR_ENTER_MS = 320;
 const SWAP_MS = 240;
 // TextShimmer.tsx
 const SHIMMER_WINDOW = 0.44;
-// StarterChips: enter { opacity 0, y 6, 0.24 s }, exit "fade".
-const CHIPS_IN_MS = 240;
-const CHIPS_OUT_MS = 160;
 // glide.ts CHAT_GLIDE (0.32 s): the list settles on its end in about this long.
 const FOLLOW_TAU_MS = 75;
 
@@ -63,11 +62,15 @@ const PACE = {
   typeMin: 34,
   typeMax: 96,
   holdBeforeSend: 420,
+  /** A short turn: the mark alone (the "Thinking" label only comes at 3.5 s). */
+  quickTurn: 2300,
   thinkBeforeTool: 850,
   statusMs: 2100,
-  read: [3000, 4600],
-  between: 900,
+  taskStatusMs: 1800,
+  /** A reply, then the indicator back for the task it starts. */
+  beforeTask: 650,
   fade: 420,
+  end: 400,
 };
 
 const springAt = (t: number) => {
@@ -110,7 +113,7 @@ const seeded = (seed: number) => () => {
   return seed / 4294967296;
 };
 
-export function playHero(parts: HeroParts, exchanges: HeroExchange[], startVisible: boolean): HeroPlayer {
+export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: boolean; visible: boolean; onState?: (state: PlayerState) => void }): AppPlayer {
   const p = parts;
   type Action = { at: number; run: () => void };
   const actions: Action[] = [];
@@ -119,16 +122,18 @@ export function playHero(parts: HeroParts, exchanges: HeroExchange[], startVisib
   let last = 0;
   let next = 0;
   let raf = 0;
-  let visible = startVisible;
+  let visible = options.visible;
+  let paused = false;
+  let done = false;
   let destroyed = false;
   let following = false;
   let shimmerStop: (() => void) | null = null;
 
   const at = (time: number, run: () => void) => actions.push({ at: time, run });
-  const animate = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
-    const a = el.animate(frames, options);
+  const animate = (el: Element, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
+    const a = el.animate(frames, opts);
     animations.add(a);
-    if (!visible) a.pause();
+    if (paused || !visible) a.pause();
     const drop = () => animations.delete(a);
     a.finished.then(drop, drop);
     return a;
@@ -260,80 +265,112 @@ export function playHero(parts: HeroParts, exchanges: HeroExchange[], startVisib
     if (state === "vacated") setStatus("");
   };
 
-  // ── loop reset ──
-  let dividerSet = false;
+  // ── the top bar's Stella bubble: a running task widens it to the mark + "1 task in progress" ──
+  const task = (on: boolean) => {
+    if (p.topBubble.hasAttribute("data-running") === on) return;
+    const from = p.topBubble.offsetWidth;
+    p.topBubble.toggleAttribute("data-running", on);
+    const to = p.topBubble.offsetWidth;
+    animate(p.topBubble, [{ width: `${from}px` }, { width: `${to}px` }], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    p.topMark.current?.setState(on ? "working" : "idle");
+  };
+
+  // ── captions over the window ──
+  const setCaption = (text: string) => {
+    const host = p.caption;
+    if (!host) return;
+    const old = host.firstElementChild as HTMLElement | null;
+    if (old?.textContent === text) return;
+    if (old) {
+      animate(old, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-6px)" }], { duration: SWAP_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }).finished.then(
+        () => old.remove(),
+        () => old.remove(),
+      );
+    }
+    const line = document.createElement("span");
+    line.textContent = text;
+    host.append(line);
+    animate(line, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: old ? 120 : 0, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
+  };
+
+  // ── reset: the opening state (the welcome message alone) ──
   const reset = () => {
+    p.frame.removeAttribute("data-armed");
     for (const row of p.rows) row.hidden = true;
     indicator("vacated");
     setField("", false);
-    p.divider.hidden = true;
-    p.empty.hidden = false;
-    p.chips.hidden = false;
+    task(false);
+    if (p.caption) p.caption.innerHTML = "";
     clearance();
     p.scroller.scrollTop = 0;
     following = false;
-    if (!dividerSet) {
-      dividerSet = true;
-      p.dividerLabel.textContent = p.dividerLabel.dataset.label ?? p.dividerLabel.textContent;
-    }
   };
 
   // ── script ──
   const rand = seeded(1031);
   let t = PACE.lead;
-  let rowIndex = 0;
-  exchanges.forEach((ex, n) => {
-    const userRow = p.rows[rowIndex++]!;
-    const replyRow = p.rows[rowIndex++]!;
-    at(t - 260, () => setField("", true));
-    let k = 0;
-    while (k < ex.you.length) {
-      const upTo = k + 1;
-      const slice = ex.you.slice(0, upTo);
-      at(t, () => setField(slice, true));
-      const ch = ex.you[k]!;
-      t += PACE.typeMin + rand() * (PACE.typeMax - PACE.typeMin) + (ch === " " ? 22 : 0) + (ch === "," ? 140 : 0);
-      k = upTo;
+  let lastType: AppBeat["type"] | null = null;
+  for (const beat of beats) {
+    if (beat.type === "caption") {
+      const text = beat.text;
+      at(Math.max(0, t - 200), () => setCaption(text));
+      continue;
     }
-    t += PACE.holdBeforeSend;
-    const first = n === 0;
-    at(t, () => {
-      setField("", true);
-      if (first) {
-        animate(p.chips, [{ opacity: 1 }, { opacity: 0 }], { duration: CHIPS_OUT_MS, easing: "ease-out" }).finished.then(
-          () => {
-            p.chips.hidden = true;
-            clearance();
-          },
-          () => undefined,
-        );
-        p.empty.hidden = true;
-        p.divider.hidden = false;
+    if (beat.type === "send") {
+      const row = p.rows[beat.row]!;
+      const text = row.dataset.text ?? "";
+      at(t - 260, () => setField("", true));
+      for (let k = 0; k < text.length; k += 1) {
+        const slice = text.slice(0, k + 1);
+        at(t, () => setField(slice, true));
+        const ch = text[k]!;
+        t += PACE.typeMin + rand() * (PACE.typeMax - PACE.typeMin) + (ch === " " ? 22 : 0) + (ch === "," ? 140 : 0);
       }
-      showRow(userRow);
-      indicator("reserved");
-    });
-    t += INDICATOR_SHOW_DELAY_MS;
-    at(t, () => indicator("shown"));
-    t += PACE.thinkBeforeTool;
-    for (const step of ex.steps) {
+      t += PACE.holdBeforeSend;
       at(t, () => {
-        setStatus(step.status);
-        p.mark.current?.setState(step.pose);
+        setField("", false);
+        showRow(row);
+        indicator("reserved");
       });
-      t += PACE.statusMs;
+      t += INDICATOR_SHOW_DELAY_MS;
+      at(t, () => indicator("shown"));
+    } else if (beat.type === "work") {
+      if (lastType !== "send") {
+        t += PACE.beforeTask;
+        at(t, () => indicator("reserved"));
+        t += INDICATOR_SHOW_DELAY_MS;
+        at(t, () => indicator("shown"));
+      }
+      if (beat.task) at(t, () => task(true));
+      if (!beat.steps.length) t += PACE.quickTurn;
+      else {
+        t += PACE.thinkBeforeTool;
+        for (const step of beat.steps) {
+          at(t, () => {
+            setStatus(step.status);
+            p.mark.current?.setState(step.pose);
+          });
+          t += beat.task ? PACE.taskStatusMs : PACE.statusMs;
+        }
+      }
+    } else {
+      const row = p.rows[beat.row]!;
+      at(t, () => {
+        indicator("vacated");
+        task(false);
+        showRow(row);
+      });
+      t += beat.read;
     }
-    at(t, () => {
-      indicator("vacated");
-      showRow(replyRow);
+    lastType = beat.type;
+  }
+  const endAt = options.loop ? t + PACE.fade + 80 : t + PACE.end;
+  if (options.loop) {
+    const fadeAt = t;
+    at(fadeAt, () => {
+      animate(p.scroller, [{ opacity: 1 }, { opacity: 0 }], { duration: PACE.fade, easing: "ease-in", fill: "forwards" });
     });
-    t += PACE.read[Math.min(n, PACE.read.length - 1)]!;
-  });
-  const fadeAt = t;
-  at(fadeAt, () => {
-    animate(p.scroller, [{ opacity: 1 }, { opacity: 0 }], { duration: PACE.fade, easing: "ease-in", fill: "forwards" });
-  });
-  const endAt = fadeAt + PACE.fade + 80;
+  }
   actions.sort((a, b) => a.at - b.at);
 
   const restart = () => {
@@ -342,57 +379,84 @@ export function playHero(parts: HeroParts, exchanges: HeroExchange[], startVisib
     clock = 0;
     next = 0;
     reset();
-    p.chips.hidden = false;
-    animate(p.chips, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: CHIPS_IN_MS, easing: "ease-out" });
     animate(p.scroller, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
   };
 
+  const running = () => visible && !paused && !done;
   const frame = (now: number) => {
     if (destroyed) return;
     const dt = last ? Math.min(64, now - last) : 0;
     last = now;
-    if (visible) {
+    if (running()) {
       clock += dt;
       while (next < actions.length && actions[next]!.at <= clock) actions[next++]!.run();
-      if (following) {
-        const el = p.scroller;
-        const end = el.scrollHeight - el.clientHeight;
-        const gap = end - el.scrollTop;
-        if (gap > 0.5) el.scrollTop += gap * (1 - Math.exp(-dt / FOLLOW_TAU_MS));
-        else if (gap > 0) el.scrollTop = end;
+      if (clock >= endAt) {
+        if (options.loop) restart();
+        else {
+          done = true;
+          options.onState?.("done");
+        }
       }
-      if (clock >= endAt) restart();
+    }
+    if (following && visible && !paused) {
+      const el = p.scroller;
+      const end = el.scrollHeight - el.clientHeight;
+      const gap = end - el.scrollTop;
+      if (gap > 0.5) el.scrollTop += gap * (1 - Math.exp(-dt / FOLLOW_TAU_MS));
+      else if (gap > 0) el.scrollTop = end;
     }
     raf = requestAnimationFrame(frame);
   };
 
-  const hold = (on: boolean) => {
+  const hold = () => {
+    const on = !visible || paused;
     p.frame.classList.toggle(p.classes.paused, on);
     for (const a of animations) {
       if (on) a.pause();
       else a.play();
     }
-    if (on) p.mark.current?.pause();
-    else p.mark.current?.resume();
+    if (on) {
+      p.mark.current?.pause();
+      p.topMark.current?.pause();
+    } else {
+      p.mark.current?.resume();
+      p.topMark.current?.resume();
+    }
   };
 
   reset();
-  hold(!visible);
+  hold();
   raf = requestAnimationFrame(frame);
+  options.onState?.("playing");
 
   return {
     setVisible(v: boolean) {
       if (v === visible) return;
       visible = v;
       last = 0;
-      hold(!v);
+      hold();
+    },
+    pause() {
+      if (paused || done) return;
+      paused = true;
+      hold();
+      options.onState?.("paused");
+    },
+    resume() {
+      if (!paused) return;
+      paused = false;
+      last = 0;
+      hold();
+      options.onState?.("playing");
     },
     destroy() {
       destroyed = true;
       cancelAnimationFrame(raf);
       shimmerStop?.();
       for (const a of animations) a.cancel();
-      hold(false);
+      paused = false;
+      visible = true;
+      hold();
     },
   };
 }

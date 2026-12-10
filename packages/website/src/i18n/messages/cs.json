@@ -1497,14 +1497,6 @@
       "answer": "A odpoví."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Modely",
-      "account": "Účet",
-      "today": "Dnes",
-      "todayAt": "Dnes {time}",
-      "thinking": "Přemýšlím",
-      "working": "Pracuji na tom",
-      "placeholder": "Udělejte cokoli",
       "you": "Vy:",
       "stella": "Stella:",
       "play": "Přehrát",

@@ -1,5 +1,5 @@
-// The demo's timings, as the old DOM desktop app (packages/desktop-ui, since removed) had them;
-// the website demo keeps that look, so the source paths below are where they were.
+// Ask Stella's timings, as the old DOM desktop app (packages/desktop-ui, since removed) had them;
+// Ask Stella keeps that look, so the source paths below are where they were.
 export const APP_TIMING = {
   /** INLINE_WORKING_INDICATOR_SHOW_DELAY_MS in desktop-ui/src/features/chat/working-indicator-state.ts */
   indicatorShowDelayMs: 300,
@@ -34,15 +34,3 @@ export const APP_TIMING = {
   /** updateComposerTextareaExpansion in desktop-ui/src/shared/hooks/use-animated-composer-shell.ts: the one-line pill holds a field this tall */
   composerPillMaxPx: 44,
 } as const;
-
-/** FULL_CHAT_CONTENT_STYLE in desktop-ui/src/app/chat/ChatColumn.tsx */
-export const APP_COLUMN = {
-    maxWidthRem: 50,
-    paddingLeft: 24,
-    paddingRight: 24,
-    paddingTop: 112,
-    paddingBottom: 28,
-} as const;
-
-/** app.chat.composer.placeholder.default in desktop-ui/src/shared/i18n/locales/en.json */
-export const APP_COMPOSER_PLACEHOLDER = "Do anything";

@@ -1490,14 +1490,6 @@
       "answer": "そして答えます。"
     },
     "demo": {
-      "chat": "チャット",
-      "models": "モデル",
-      "account": "アカウント",
-      "today": "今日",
-      "todayAt": "今日 {time}",
-      "thinking": "考え中",
-      "working": "対応中",
-      "placeholder": "なんでもどうぞ",
       "you": "あなた:",
       "stella": "Stella:",
       "play": "再生",

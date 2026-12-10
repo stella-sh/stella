@@ -1490,14 +1490,6 @@
       "answer": "Ve yanıtlar."
     },
     "demo": {
-      "chat": "Sohbet",
-      "models": "Modeller",
-      "account": "Hesap",
-      "today": "Bugün",
-      "todayAt": "Bugün {time}",
-      "thinking": "Düşünüyor",
-      "working": "Üzerinde çalışıyor",
-      "placeholder": "Her şeyi yap",
       "you": "Sen:",
       "stella": "Stella:",
       "play": "Oynat",

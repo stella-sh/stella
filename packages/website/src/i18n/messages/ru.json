@@ -1497,14 +1497,6 @@
       "answer": "И отвечает."
     },
     "demo": {
-      "chat": "Чат",
-      "models": "Модели",
-      "account": "Аккаунт",
-      "today": "Сегодня",
-      "todayAt": "Сегодня {time}",
-      "thinking": "Думаю",
-      "working": "Работаю над этим",
-      "placeholder": "Делайте что угодно",
       "you": "Вы:",
       "stella": "Stella:",
       "play": "Воспроизвести",

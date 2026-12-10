@@ -15,7 +15,7 @@ import { TaskClips } from "@/components/task-clip";
 import { guideClips, guideRun, hasGuideClip } from "@/lib/task-clips";
 import { RunResult } from "@/components/run-result";
 import { GuideGrid, HeroCta, HowTitle, PromptCard } from "@/components/problems/how-ui";
-import { StellaDemo } from "@/components/stella-demo/stella-demo";
+import { StellaDemo } from "@/components/hero-app/stella-demo";
 import { ChorePage, choreJsonLd } from "@/components/chores/chore-page";
 import { chorePath, getChore } from "@/lib/chores";
 import {

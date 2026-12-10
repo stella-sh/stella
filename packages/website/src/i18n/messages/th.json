@@ -1490,14 +1490,6 @@
       "answer": "และตอบคำถาม"
     },
     "demo": {
-      "chat": "แชท",
-      "models": "โมเดล",
-      "account": "บัญชี",
-      "today": "วันนี้",
-      "todayAt": "วันนี้ {time}",
-      "thinking": "กำลังคิด",
-      "working": "กำลังทำ",
-      "placeholder": "สั่งได้ทุกอย่าง",
       "you": "คุณ:",
       "stella": "Stella:",
       "play": "เล่น",
