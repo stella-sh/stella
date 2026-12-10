@@ -458,8 +458,9 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   // An outbox message that didn't go: its key, for Retry and Delete.
   const notSent = outbox === "failed" ? m.id.slice(OUTBOX_ID.length) : null;
   return (
-    <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl} opacity={outbox === "sending" ? 0.6 : 1}>
-      {mine ? null : last ? <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} /> : <box w={AVATAR} shrink={false} />}
+    // A grouped row keeps the picture's place as padding, not a spacer box (fewer nodes per row, as the desktop's).
+    <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} pl={!mine && !last ? AVATAR + AVATAR_GAP : undefined} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl} opacity={outbox === "sending" ? 0.6 : 1}>
+      {!mine && last ? <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} /> : null}
       <col maxW="80%" minW={0} align={mine ? "end" : "start"} gap={3}>
         {!mine && first && showName ? (
           <row gap={6} align="center" pl={12}>

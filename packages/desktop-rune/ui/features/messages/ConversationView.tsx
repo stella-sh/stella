@@ -474,14 +474,13 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
   ) : null;
   return (
     <row id={messageElementId(m)} onContextMenu={acts && !m.deleted ? () => setMenuOpen(true) : undefined} onHover={acts ? setPointerIn : undefined} onFocusWithin={acts ? setFocusIn : undefined} focusable={acts && !m.deleted} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
-      {mine ? null : first ? (
+      {!mine && first ? (
         <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
           <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
         </box>
-      ) : (
-        <box w={AVATAR} shrink={false} />
-      )}
-      <col maxW="78%" minW={0} align={mine ? "end" : "start"} gap={2}>
+      ) : null}
+      {/* A grouped row holds the picture's place with a margin, not a spacer node: fewer nodes per row keep long scrolls cheap. */}
+      <col maxW="78%" minW={0} ml={!mine && !first ? AVATAR + AVATAR_GAP : undefined} align={mine ? "end" : "start"} gap={2}>
         {!mine && first && showName ? (
           <row gap={8} align="center" pl={4} pb={2}>
             <text {...NAME} color={tk.c.textStrong} hoverColor={tk.c.primary} nowrap onPress={openAuthor}>
@@ -497,20 +496,23 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
             </text>
           </row>
         ) : null}
-        <row align="center" gap={6} justify={mine ? "end" : "start"} minW={0}>
-          {acts && mine && !m.deleted && !showActs ? <box w={ACTIONS_W} shrink={false} /> : null}
+        {/* The hover actions' place is padding until they show; the files column only exists when there are files. */}
+        <row align="center" gap={6} justify={mine ? "end" : "start"} minW={0} pl={acts && mine && !m.deleted && !showActs ? ACTIONS_W + 6 : undefined} pr={acts && !mine && !m.deleted && !showActs ? ACTIONS_W + 6 : undefined}>
           {showActs && mine ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} picker={picker} setPicker={setPicker} /> : null}
-          <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
-            {images.map((a) => (
-              <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
-            ))}
-            {files.map((a) => (
-              <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} from={nameInText(author, t("messages.someone"))} />
-            ))}
-            {bubble}
-          </col>
+          {images.length + files.length > 0 ? (
+            <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
+              {images.map((a) => (
+                <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
+              ))}
+              {files.map((a) => (
+                <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} from={nameInText(author, t("messages.someone"))} />
+              ))}
+              {bubble}
+            </col>
+          ) : (
+            bubble
+          )}
           {showActs && !mine ? <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} picker={picker} setPicker={setPicker} /> : null}
-          {acts && !mine && !m.deleted && !showActs ? <box w={ACTIONS_W} shrink={false} /> : null}
         </row>
         {m.linkPreview && !m.deleted ? <LinkCard preview={m.linkPreview} conversationId={conversationId} /> : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} />
