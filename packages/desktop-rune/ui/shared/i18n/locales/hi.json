@@ -5235,9 +5235,9 @@
       "decline": "अस्वीकारें"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "कॉल · {duration}",
+      "missed": "मिस्ड कॉल",
+      "noAnswer": "कोई जवाब नहीं"
     }
   }
 }

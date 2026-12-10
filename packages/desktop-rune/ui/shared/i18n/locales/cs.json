@@ -5365,9 +5365,9 @@
       "decline": "Odmítnout"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Hovor · {duration}",
+      "missed": "Zmeškaný hovor",
+      "noAnswer": "Bez odpovědi"
     }
   }
 }

@@ -5300,9 +5300,9 @@
       "decline": "דחייה"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "שיחה · {duration}",
+      "missed": "שיחה שלא נענתה",
+      "noAnswer": "אין מענה"
     }
   }
 }

@@ -5300,9 +5300,9 @@
       "decline": "Rifiuta"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Chiamata · {duration}",
+      "missed": "Chiamata persa",
+      "noAnswer": "Nessuna risposta"
     }
   }
 }

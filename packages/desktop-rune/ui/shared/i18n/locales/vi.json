@@ -5175,9 +5175,9 @@
       "decline": "Từ chối"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Cuộc gọi · {duration}",
+      "missed": "Cuộc gọi nhỡ",
+      "noAnswer": "Không trả lời"
     }
   }
 }

@@ -5300,9 +5300,9 @@
       "decline": "Rechazar"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Llamada · {duration}",
+      "missed": "Llamada perdida",
+      "noAnswer": "Sin respuesta"
     }
   }
 }

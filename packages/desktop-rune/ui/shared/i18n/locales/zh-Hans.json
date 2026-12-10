@@ -5168,9 +5168,9 @@
       "decline": "拒绝"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "通话 · {duration}",
+      "missed": "未接来电",
+      "noAnswer": "无人接听"
     }
   }
 }

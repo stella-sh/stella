@@ -5235,9 +5235,9 @@
       "decline": "Reddet"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Arama · {duration}",
+      "missed": "Cevapsız arama",
+      "noAnswer": "Yanıtlanmadı"
     }
   }
 }

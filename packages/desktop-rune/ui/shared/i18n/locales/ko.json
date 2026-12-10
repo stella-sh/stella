@@ -5168,9 +5168,9 @@
       "decline": "거절"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "통화 · {duration}",
+      "missed": "부재중 통화",
+      "noAnswer": "응답 없음"
     }
   }
 }

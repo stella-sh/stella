@@ -5235,9 +5235,9 @@
       "decline": "Hylkää"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Puhelu · {duration}",
+      "missed": "Vastaamaton puhelu",
+      "noAnswer": "Ei vastausta"
     }
   }
 }

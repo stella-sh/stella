@@ -5495,9 +5495,9 @@
       "decline": "رفض"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "مكالمة · {duration}",
+      "missed": "مكالمة فائتة",
+      "noAnswer": "لم يُرَد"
     }
   }
 }

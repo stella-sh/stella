@@ -5168,9 +5168,9 @@
       "decline": "ปฏิเสธ"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "การโทร · {duration}",
+      "missed": "สายที่ไม่ได้รับ",
+      "noAnswer": "ไม่มีผู้รับสาย"
     }
   }
 }

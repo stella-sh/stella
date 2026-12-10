@@ -5300,9 +5300,9 @@
       "decline": "Refuză"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Apel · {duration}",
+      "missed": "Apel pierdut",
+      "noAnswer": "Fără răspuns"
     }
   }
 }

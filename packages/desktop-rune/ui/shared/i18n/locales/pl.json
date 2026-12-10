@@ -5365,9 +5365,9 @@
       "decline": "Odrzuć"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Połączenie · {duration}",
+      "missed": "Nieodebrane połączenie",
+      "noAnswer": "Brak odpowiedzi"
     }
   }
 }

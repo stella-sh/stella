@@ -5235,9 +5235,9 @@
       "decline": "Weigeren"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Oproep · {duration}",
+      "missed": "Gemiste oproep",
+      "noAnswer": "Geen gehoor"
     }
   }
 }

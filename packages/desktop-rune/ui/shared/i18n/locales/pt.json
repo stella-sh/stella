@@ -5300,9 +5300,9 @@
       "decline": "Recusar"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Chamada · {duration}",
+      "missed": "Chamada perdida",
+      "noAnswer": "Sem resposta"
     }
   }
 }

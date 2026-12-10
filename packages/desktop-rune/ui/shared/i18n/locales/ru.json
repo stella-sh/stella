@@ -5365,9 +5365,9 @@
       "decline": "Отклонить"
     },
     "timeline": {
-      "call": "Call · {duration}",
-      "missed": "Missed call",
-      "noAnswer": "No answer"
+      "call": "Звонок · {duration}",
+      "missed": "Пропущенный звонок",
+      "noAnswer": "Нет ответа"
     }
   }
 }
