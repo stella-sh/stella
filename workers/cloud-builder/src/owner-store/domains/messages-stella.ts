@@ -110,7 +110,7 @@ const whereItIs = (mention: MentionJob): string =>
       ? `the group ${named(mention.title)}`
       : `the team channel ${named(mention.title)}`;
 
-export const mentionBrief = (mention: MentionJob): string => `Your user wrote this in ${whereItIs(mention)} in Messages, where people talk to each other inside Stella:
+export const mentionBrief = (mention: MentionJob): string => `Your user wrote this in ${whereItIs(mention)} (a name other people chose) in Messages, where people talk to each other inside Stella:
 
 ${quoted(mention.text)}
 
@@ -129,7 +129,7 @@ Others may have written there since you last read it.`;
 const description = (mention: MentionJob): string => {
   const title = mention.title.trim() || "a conversation";
   const short = title.length > DESCRIPTION_TITLE_MAX ? `${title.slice(0, DESCRIPTION_TITLE_MAX - 1)}…` : title;
-  return `Messages: ${short}`;
+  return `Messages: ${quoteName(short)}`;
 };
 
 const showWorking = async (ctx: OwnerContext, conversationId: string, working: boolean): Promise<void> => {
