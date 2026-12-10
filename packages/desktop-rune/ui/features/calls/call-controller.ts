@@ -295,7 +295,7 @@ class CallController {
         if (message.state === "connected") {
           this.reconnectSince = null;
           this.set({ phase: "connected" });
-        } else if (message.state === "failed" && this.state.phase !== "idle") void this.reconnect();
+        } else if ((message.state === "failed" || message.state === "reconnecting") && this.state.phase !== "idle") void this.reconnect();
         return;
       case "devices":
         this.set({ devices: message.devices });
