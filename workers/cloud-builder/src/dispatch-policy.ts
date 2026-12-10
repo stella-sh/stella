@@ -17,6 +17,7 @@ import {
 } from "@stella/contracts/turn-plane/placement";
 import { parseCloudTurnContext } from "@stella/contracts/turn-plane/turn-start";
 import type { TopTierPlan } from "@stella/contracts/always-on";
+import type { MachineLoad } from "@stella/contracts/machine-load";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import { isComputerOnlyExecution, parseCloudExecutionSelection } from "./turn-start-request.js";
 
@@ -149,6 +150,7 @@ export type DevicePresenceState = {
   capabilities: ExecutionCapability[];
   antigravityModels?: string[];
   topTierPlans?: TopTierPlan[];
+  machine?: MachineLoad;
   protocolVersion: number;
   lastSeenAt: number;
   droppedAt?: number;

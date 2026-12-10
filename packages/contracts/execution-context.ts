@@ -12,6 +12,7 @@ import {
 } from "./turn-plane/placement.js";
 import { readEmoteAccess, renderEmoteAccess, type EmoteAccess } from "./emotes.js";
 import { ALWAYS_ON_ORCHESTRATOR_GUIDANCE } from "./always-on.js";
+import { machineLoadOf, machineLoadText, type MachineLoad } from "./machine-load.js";
 
 export type ExecutionDestination =
   | { kind: "cloud" }
@@ -22,7 +23,7 @@ export type DeviceEngine = "claude-code" | "chatgpt" | "antigravity";
 export type ExecutionContextDevice = Pick<
   DeviceDestination,
   "deviceId" | "label" | "online" | "reconnecting" | "updating" | "remoteExecutionEnabled" | "remoteExecution"
-> & { signedIn?: DeviceEngine[] };
+> & { signedIn?: DeviceEngine[]; machine?: MachineLoad };
 
 const DEVICE_ENGINES: readonly DeviceEngine[] = ["claude-code", "chatgpt", "antigravity"];
 const EXPECTED_DEVICE_ENGINES: readonly DeviceEngine[] = ["claude-code", "chatgpt"];
@@ -104,7 +105,7 @@ const labelText = (value: string): string =>
     .slice(0, 256);
 
 export const createExecutionContextSnapshot = (args: {
-  devices: readonly (DeviceDestination & { signedIn?: DeviceEngine[] })[] | null;
+  devices: readonly (DeviceDestination & { signedIn?: DeviceEngine[]; machine?: MachineLoad })[] | null;
   destination: ExecutionDestination;
   media?: MediaAccess | undefined;
   email?: EmailAccess | undefined;
@@ -136,6 +137,10 @@ export const createExecutionContextSnapshot = (args: {
       ...((): { signedIn?: DeviceEngine[] } => {
         const signedIn = device.signedIn ?? deviceEngineSignIns(device.availability?.capabilities);
         return device.online && signedIn ? { signedIn } : {};
+      })(),
+      ...((): { machine?: MachineLoad } => {
+        const machine = machineLoadOf(device.machine ?? device.availability?.machine);
+        return device.online && machine ? { machine } : {};
       })(),
     })),
   ...(args.media
@@ -253,6 +258,12 @@ export const readExecutionContextSnapshot = (
             : undefined);
         return signedIn ? { signedIn } : {};
       })(),
+      ...((): { machine?: MachineLoad } => {
+        const machine = machineLoadOf(
+          device.machine ?? (isRecord(device.availability) ? device.availability.machine : undefined),
+        );
+        return machine ? { machine } : {};
+      })(),
     });
   }
   return createExecutionContextSnapshot({
@@ -303,7 +314,7 @@ export const renderExecutionDevices = (
     "- Cloud",
     ...snapshot.devices.map(
       (device) =>
-        `- ${device.label || device.deviceId} [device_id: ${device.deviceId}]: ${device.online ? (device.updating ? `updating (Stella there is restarting for an update and is back in moments; work sent there waits up to ${DEVICE_PRESENCE_RESTART_GRACE_MS / 1000} s for it)` : device.reconnecting ? `reconnecting (its connection dropped seconds ago; work sent there waits up to ${DEVICE_PRESENCE_RECONNECT_GRACE_MS / 1000} s for it)` : "online") : "offline"}${signInNote(device)}${remoteExecutionNote(device, reader)}`,
+        `- ${device.label || device.deviceId} [device_id: ${device.deviceId}]: ${device.online ? (device.updating ? `updating (Stella there is restarting for an update and is back in moments; work sent there waits up to ${DEVICE_PRESENCE_RESTART_GRACE_MS / 1000} s for it)` : device.reconnecting ? `reconnecting (its connection dropped seconds ago; work sent there waits up to ${DEVICE_PRESENCE_RECONNECT_GRACE_MS / 1000} s for it)` : "online") : "offline"}${device.online && device.machine ? `; ${machineLoadText(device.machine)}` : ""}${signInNote(device)}${remoteExecutionNote(device, reader)}`,
     ),
     ...(!snapshot.devicesKnown
       ? ["The connected device list is currently unavailable."]

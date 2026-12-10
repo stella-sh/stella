@@ -70,8 +70,8 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     for (const row of this.ctx.storage.sql
       .exec<PresenceRow>(
         `SELECT device_id, presence_session_id, connection_id, connected, ready,
-                chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans, protocol_version, last_seen_at,
-                updated_at, restarting_until
+                chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans, machine_load, protocol_version,
+                last_seen_at, updated_at, restarting_until
            FROM device_presence`,
       )
       .toArray()) {
@@ -610,9 +610,9 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     this.ctx.storage.sql.exec(
       `INSERT INTO device_presence (
          device_id, presence_session_id, connection_id, connected, ready,
-         chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans,
+         chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans, machine_load,
          protocol_version, last_seen_at, updated_at, restarting_until
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id) DO UPDATE SET
          presence_session_id = excluded.presence_session_id,
          connection_id = excluded.connection_id,
@@ -623,6 +623,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
          capabilities = excluded.capabilities,
          antigravity_models = excluded.antigravity_models,
          top_tier_plans = excluded.top_tier_plans,
+         machine_load = excluded.machine_load,
          protocol_version = excluded.protocol_version,
          last_seen_at = excluded.last_seen_at,
          updated_at = excluded.updated_at,
@@ -639,6 +640,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         ? JSON.stringify(availability.antigravityModels)
         : null,
       availability.topTierPlans ? JSON.stringify(availability.topTierPlans) : null,
+      availability.machine ? JSON.stringify(availability.machine) : null,
       DEVICE_PRESENCE_PROTOCOL_VERSION,
       now,
       now,
@@ -655,6 +657,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
           ? { antigravityModels: [...availability.antigravityModels] }
           : {}),
         ...(availability.topTierPlans ? { topTierPlans: [...availability.topTierPlans] } : {}),
+        ...(availability.machine ? { machine: { ...availability.machine } } : {}),
         protocolVersion: DEVICE_PRESENCE_PROTOCOL_VERSION,
         lastSeenAt: now,
         ...(!connected ? { droppedAt: now } : {}),

@@ -1,5 +1,6 @@
 import type { AgentLineage } from "../agent-depth.js";
 import type { TopTierPlan } from "../always-on.js";
+import type { MachineLoad } from "../machine-load.js";
 import type { AgentStopMiss } from "../backend/agent-threads.js";
 import type { CloudExecutionSelection } from "../agent-engine.js";
 import type { CloudTurnContext } from "./turn-start.js";
@@ -321,6 +322,8 @@ export type DeviceAvailability = {
   capabilities: ExecutionCapability[];
   antigravityModels?: string[];
   topTierPlans?: TopTierPlan[];
+  /** How loaded the computer is and its free disk (contracts/machine-load.ts). */
+  machine?: MachineLoad;
 };
 
 export type AgentMessageDeviceOutcome =

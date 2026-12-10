@@ -41,6 +41,7 @@ import {
 } from "./process.js";
 import {
   ensureNodeShim,
+  heavyShimDirOf,
   ensureWindowsCliShims,
   type ShellStateOptions,
 } from "./shims.js";
@@ -57,6 +58,8 @@ export type ShellState = {
   stellaMediaCliPath?: string;
   stellaXApiCliPath?: string;
   nodeShimDir?: string;
+  /** Where the heavy-build lease shims are (heavy-lease.ts), first on PATH for task-shell commands. */
+  heavyShimDir?: string;
   windowsCliShimDir?: string;
   getStellaSiteAuth?: () => { baseUrl: string; authToken: string } | null;
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
@@ -253,6 +256,9 @@ export function createShellState(
         cachedNodeShimDir = ensureNodeShim(secretStateRoot, options);
       }
       return cachedNodeShimDir;
+    },
+    get heavyShimDir(): string | undefined {
+      return heavyShimDirOf(this.nodeShimDir);
     },
     getStellaSiteAuth: options?.getStellaSiteAuth,
     getCloudBackendAuth: options?.getCloudBackendAuth,

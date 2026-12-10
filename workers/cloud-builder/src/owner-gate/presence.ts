@@ -1,5 +1,6 @@
 import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
 import { topTierPlansOf } from "@stella/contracts/always-on-status";
+import { machineLoadOf } from "@stella/contracts/machine-load";
 import {
   DEVICE_PRESENCE_PROOF_PREFIX,
   DEVICE_PRESENCE_RECONNECT_GRACE_MS,
@@ -186,6 +187,20 @@ const topTierPlansField = (reported: unknown): Pick<DeviceAvailability, "topTier
   return topTierPlans.length > 0 ? { topTierPlans } : {};
 };
 
+const machineField = (reported: unknown): Pick<DeviceAvailability, "machine"> => {
+  const machine = machineLoadOf(reported);
+  return machine ? { machine } : {};
+};
+
+const parsedJson = (text: string | null | undefined): unknown => {
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
 export const parseAvailability = (
   value: unknown,
 ): DeviceAvailability | null => {
@@ -199,6 +214,7 @@ export const parseAvailability = (
     capabilities: knownExecutionCapabilities(value.capabilities),
     ...antigravityModelsField(value.antigravityModels),
     ...topTierPlansField(value.topTierPlans),
+    ...machineField(value.machine),
   };
 };
 
@@ -211,6 +227,7 @@ export type PresenceRow = {
   capabilities: string;
   antigravity_models?: string | null;
   top_tier_plans?: string | null;
+  machine_load?: string | null;
   protocol_version: number;
   last_seen_at: number;
   updated_at?: number;
@@ -228,6 +245,7 @@ export const presenceState = (row: PresenceRow): DevicePresenceState => ({
     row.antigravity_models ? JSON.parse(row.antigravity_models) : undefined,
   ),
   ...topTierPlansField(row.top_tier_plans ? JSON.parse(row.top_tier_plans) : undefined),
+  ...machineField(parsedJson(row.machine_load)),
   protocolVersion: row.protocol_version,
   lastSeenAt: row.last_seen_at,
   ...(row.connected !== 1 && typeof row.updated_at === "number"
@@ -295,6 +313,7 @@ export const deviceDestination = (
             capabilities: presence.capabilities,
             ...antigravityModelsField(presence.antigravityModels),
             ...topTierPlansField(presence.topTierPlans),
+            ...(connected ? machineField(presence.machine) : {}),
           }),
           lastSeenAt: presence.lastSeenAt,
         }

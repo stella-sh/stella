@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
+import { lagAwareTimeout } from "../shared/lag-aware-timeout.js";
 import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
 
 /**
@@ -100,7 +101,9 @@ export const callAntigravityAcp = async (
       child.once("exit", done);
       child.stdin.end();
     };
-    const stopTimer = forkTimeoutFiber(timeoutMs, () => finish("didn't answer Stella in time."));
+    // Time Stella itself couldn't run (a stalled event loop on a computer under heavy load) isn't agy's: a check
+    // that timed out on wall-clock time while Stella sat 34 s before sending its next call once read as signed out.
+    const stopTimer = lagAwareTimeout(timeoutMs, () => finish("didn't answer Stella in time."));
     const send = (index: number) => {
       const call = calls[index];
       if (!call) return finish();
@@ -191,6 +194,8 @@ type SignInRecord = {
   signedIn: boolean;
   at: number;
   signedOutAt?: number;
+  /** Who said it signed out: the person (Sign out, or another account) or Stella's own check of agy. */
+  signedOutBy?: "user" | "check";
 };
 
 export const antigravitySignInRecordFile = (home: string): string => path.join(home, "stella-sign-in.json");
@@ -334,12 +339,14 @@ export const knownAntigravitySignIn = (home: string): boolean =>
 export const noteAntigravitySignIn = (home: string, signedIn: boolean): void => {
   const last = readRecord(home);
   if (last?.signedIn === signedIn && savedAgeMs(last.at) < 10_000) return;
-  const signedOutAt = !signedIn && last?.signedIn ? Date.now() : last?.signedOutAt;
-  writeRecord(home, { signedIn, at: Date.now(), ...(signedOutAt ? { signedOutAt } : {}) });
+  const signedOut = !signedIn && last?.signedIn;
+  const signedOutAt = signedOut ? Date.now() : last?.signedOutAt;
+  const signedOutBy = signedOut ? "check" : last?.signedOutBy;
+  writeRecord(home, { signedIn, at: Date.now(), ...(signedOutAt ? { signedOutAt } : {}), ...(signedOutAt && signedOutBy ? { signedOutBy } : {}) });
 };
 
 export const noteAntigravitySignedOut = (home: string): void => {
-  writeRecord(home, { signedIn: false, at: Date.now(), signedOutAt: Date.now() });
+  writeRecord(home, { signedIn: false, at: Date.now(), signedOutAt: Date.now(), signedOutBy: "user" });
   const last = readModels(home);
   if (last.models.length > 0) writeJson(modelsFile(home), { ...last, models: [] });
 };
@@ -351,9 +358,32 @@ export const antigravitySignedOutSince = (home: string, since: number): boolean 
   return at >= since && Number.isFinite(savedAgeMs(at));
 };
 
+/**
+ * The person signed this computer out of Gemini (or into another account) since `since`. Running sessions end
+ * only for this: Stella's own check saying "signed out" leaves them running, since a check can be wrong (agy cut
+ * short on a computer too busy to answer) and a session that really lost its sign-in fails by itself.
+ */
+export const antigravitySignedOutByUserSince = (home: string, since: number): boolean =>
+  antigravitySignedOutSince(home, since) && readRecord(home)?.signedOutBy === "user";
+
+/** A check that says "signed out" after a sign-in counts once it says so twice, this far apart at least. */
+const SIGN_OUT_RECHECK_MS = 20_000;
+/** A first "signed out" older than this is forgotten. */
+const SIGN_OUT_STRIKE_TTL_MS = 10 * 60_000;
+const signOutStrikes = new Map<string, number>();
+
 const asking = new Map<string, Promise<boolean>>();
 
-export const refreshAntigravitySignIn = (home: string, executable: () => Promise<string | undefined>): Promise<boolean> => {
+/**
+ * Asks agy whether this computer is signed in and keeps the answer. Going from signed in to signed out takes two
+ * answers: a first "signed out" from a check alone only schedules a second check a little later (`confirmed` says
+ * a live session was just refused for its sign-in, which is the first).
+ */
+export const refreshAntigravitySignIn = (
+  home: string,
+  executable: () => Promise<string | undefined>,
+  options: { confirmed?: boolean } = {},
+): Promise<boolean> => {
   const running = asking.get(home);
   if (running) return running;
   const ask = (async () => {
@@ -366,6 +396,20 @@ export const refreshAntigravitySignIn = (home: string, executable: () => Promise
       return knownAntigravitySignIn(home);
     }
     if (antigravitySignedOutSince(home, started)) return false;
+    if (answer.signedIn) signOutStrikes.delete(home);
+    else if (!options.confirmed && readRecord(home)?.signedIn) {
+      const first = signOutStrikes.get(home);
+      const now = Date.now();
+      if (first === undefined || now - first > SIGN_OUT_STRIKE_TTL_MS) {
+        signOutStrikes.set(home, now);
+        console.warn("[antigravity-cli] a check said signed out; checking again before believing it");
+        const recheck = setTimeout(() => void refreshAntigravitySignIn(home, executable).catch(() => undefined), SIGN_OUT_RECHECK_MS);
+        recheck.unref?.();
+        return true;
+      }
+      if (now - first < SIGN_OUT_RECHECK_MS) return true;
+    }
+    signOutStrikes.delete(home);
     noteAntigravitySignIn(home, answer.signedIn);
     if (answer.signedIn) void askAntigravityTier(binary, home).catch(() => undefined);
     return answer.signedIn;

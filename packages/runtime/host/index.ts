@@ -6,10 +6,11 @@ import { deviceEngineOfModel } from "@stella/contracts/execution-context";
 import { getAgentRuntimeEngine, getModelOverride } from "@stella/node-shared/preferences/local-preferences.js";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { EventEmitter } from "node:events";
-import { existsSync, promises as fs } from "node:fs";
+import { existsSync, promises as fs, statfsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { hostname } from "node:os";
+import { availableParallelism, homedir, hostname, loadavg } from "node:os";
+import { machineLoadChanged, type MachineLoad } from "@stella/contracts/machine-load";
 import { AGENT_STOP_WIRE_REASON } from "@stella/contracts/agent-status";
 import { readAgentLineage } from "@stella/contracts/agent-depth";
 import { DISPATCH_PAYLOAD_MAX_BYTES } from "@stella/contracts/turn-plane/placement";
@@ -315,8 +316,11 @@ export class StellaRuntimeHost {
   placedDispatchByRunId = new Map<string, PlacedDispatch>();
   placements = new ConversationPlacements();
   untakenAnswers = new Set<string>();
-  claudeCodeLogin: { fableUsesCredits?: boolean; plan?: ClaudeLoginPlan; signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
-  planLogins: { providers: string[]; chatGptPlanType?: string; at: number; pending?: Promise<void> } = { providers: [], at: 0 };
+  claudeCodeLogin: { fableUsesCredits?: boolean; plan?: ClaudeLoginPlan; signedIn: boolean; at: number; pending?: Promise<void>; outStrike?: boolean } = { signedIn: false, at: 0 };
+  planLogins: { providers: string[]; chatGptPlanType?: string; at: number; pending?: Promise<void>; outStrike?: string[] } = { providers: [], at: 0 };
+  /** Load and free disk as last sent with this computer's presence, and the timer that resends them on a change. */
+  private machineSent: MachineLoad | undefined;
+  private machineWatch: ReturnType<typeof setInterval> | undefined;
   alwaysOnChoice: { client: BackendClient; choice: AlwaysOnChoice | null; stop(): void } | null = null;
   pendingDestinationHandoffs = new Map<string, { canceled: boolean }>();
   hostDatabase: SqliteConnection | null = null;
@@ -1045,6 +1049,7 @@ export class StellaRuntimeHost {
           googleTier: antigravity?.tier,
         });
         const alwaysOn = topTierPlans.length > 0 && this.accountAlwaysOnChoice() === "on";
+        const machine = this.machineNow();
         return {
           ready: Boolean(
             this.started &&
@@ -1071,6 +1076,7 @@ export class StellaRuntimeHost {
           ],
           ...(antigravity && antigravity.models.length > 0 ? { antigravityModels: antigravity.models } : {}),
           ...(topTierPlans.length > 0 ? { topTierPlans } : {}),
+          ...(machine ? { machine } : {}),
         };
       },
       runExecution: async ({ dispatch, payload, ownerGeneration, returnable }) => {
@@ -1761,6 +1767,36 @@ export class StellaRuntimeHost {
         : engine === "antigravity" && signedIn.antigravity;
   }
 
+  /** This computer's load and free disk in the coarse bands it reports (contracts/machine-load.ts). */
+  private readMachine(): MachineLoad | undefined {
+    if (process.platform === "win32") return undefined;
+    try {
+      const fsStat = statfsSync(this.options.initializeParams.stellaDataDirPath || homedir());
+      return {
+        load: Math.round(loadavg()[0] ?? 0),
+        cores: availableParallelism(),
+        diskFreeGb: Math.round((fsStat.bavail * fsStat.bsize) / 1e9),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private machineNow(): MachineLoad | undefined {
+    const next = this.readMachine();
+    if (next && machineLoadChanged(this.machineSent, next)) this.machineSent = next;
+    if (!this.machineWatch) {
+      // Rechecked each minute; presence is resent only when load or disk moves to another band.
+      this.machineWatch = setInterval(() => {
+        const reading = this.readMachine();
+        if (!reading || !machineLoadChanged(this.machineSent, reading)) return;
+        this.hostExecutionPlacementBridge?.availabilityChanged();
+      }, 60_000);
+      this.machineWatch.unref?.();
+    }
+    return this.machineSent;
+  }
+
   private async chatGptSignedIn(): Promise<boolean> {
     return await this.oauthSignedIn("chatgpt");
   }
@@ -1809,13 +1845,27 @@ export class StellaRuntimeHost {
         const answer = (await this.options.hostHandlers
           .requestLlmCredentials?.({ operation: "list" })
           .catch(() => undefined)) as { ok?: boolean; oauthProviders?: unknown; chatGptPlanType?: unknown } | undefined;
+        const last = this.planLogins;
+        // A check that didn't answer (a busy computer, a worker restarting) changes nothing, and a sign-in this
+        // computer had is gone only when two checks in a row miss it: one bad check used to take the plan off
+        // the device list and turn work away from it.
+        if (answer?.ok !== true || !Array.isArray(answer.oauthProviders)) {
+          this.planLogins = { ...last, pending: undefined, at: last.at === 0 ? steadyNow() : steadyNow() - 45_000 };
+          return;
+        }
+        const now = answer.oauthProviders.filter((entry): entry is string => typeof entry === "string");
+        const missing = last.at === 0 ? [] : last.providers.filter((provider) => !now.includes(provider));
+        const gone = missing.filter((provider) => last.outStrike?.includes(provider));
+        const kept = missing.filter((provider) => !gone.includes(provider));
         this.planLogins = {
-          providers:
-            answer?.ok === true && Array.isArray(answer.oauthProviders)
-              ? answer.oauthProviders.filter((entry): entry is string => typeof entry === "string")
-              : [],
-          ...(answer?.ok === true && typeof answer.chatGptPlanType === "string" ? { chatGptPlanType: answer.chatGptPlanType } : {}),
-          at: steadyNow(),
+          providers: [...now, ...kept],
+          ...(typeof answer.chatGptPlanType === "string"
+            ? { chatGptPlanType: answer.chatGptPlanType }
+            : kept.length > 0 && last.chatGptPlanType
+              ? { chatGptPlanType: last.chatGptPlanType }
+              : {}),
+          ...(kept.length > 0 ? { outStrike: kept } : {}),
+          at: kept.length > 0 ? steadyNow() - 45_000 : steadyNow(),
         };
       })();
       if (known.at === 0) await known.pending;
@@ -1830,10 +1880,22 @@ export class StellaRuntimeHost {
         const answer = (await this.options.hostHandlers
           .requestLlmCredentials?.({ operation: "claude-config", cached: true })
           .catch(() => undefined)) as ({ ok?: boolean; signedIn?: boolean } & ClaudeLoginPlan) | undefined;
+        const last = this.claudeCodeLogin;
+        // As with the plan sign-ins: no answer changes nothing, and "signed out" after a sign-in needs a second
+        // check (15 s later) saying so too.
+        if (answer?.ok !== true) {
+          this.claudeCodeLogin = { ...last, pending: undefined, at: last.at === 0 ? steadyNow() : steadyNow() - 45_000 };
+          return;
+        }
+        const signedIn = answer.signedIn === true;
+        if (!signedIn && last.signedIn && !last.outStrike) {
+          this.claudeCodeLogin = { ...last, pending: undefined, outStrike: true, at: steadyNow() - 45_000 };
+          return;
+        }
         this.claudeCodeLogin = {
           fableUsesCredits: claudeFableUsesCredits(answer),
-          ...(answer ? { plan: { plan: answer.plan ?? null, seatTier: answer.seatTier ?? null } } : {}),
-          signedIn: answer?.ok === true && answer.signedIn === true,
+          plan: { plan: answer.plan ?? null, seatTier: answer.seatTier ?? null },
+          signedIn,
           at: steadyNow(),
         };
       })();
@@ -3056,6 +3118,8 @@ export class StellaRuntimeHost {
           : undefined,
     );
     this.hostExecutionPlacementBridge = null;
+    if (this.machineWatch) clearInterval(this.machineWatch);
+    this.machineWatch = undefined;
     this.hostDatabase?.close();
     this.hostDatabase = null;
     this.disposeHostBackendClient();

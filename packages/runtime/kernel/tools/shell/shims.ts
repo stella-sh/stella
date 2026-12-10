@@ -21,6 +21,7 @@ import {
 import { windowsHiddenSpawnPreloadSource } from "@stella/node-shared/shared/windows-hidden-spawns.js";
 import { buildUnixSecurityShimScript } from "../keychain-guard.js";
 import { buildUnixKeyringDaemonShimScript, KEYRING_DAEMON_COMMANDS } from "../keyring-guard.js";
+import { bunLeaseShLines, ensureHeavyShims, HEAVY_RUNNER_NAME, HEAVY_SHIM_DIR_NAME } from "./heavy-lease.js";
 
 export type ShellStateOptions = {
   enableShellShims?: boolean;
@@ -250,9 +251,10 @@ const buildUnixGitShimScript = (): string =>
 const BUN_DRAFT_CONFIG = "bun-draft-install.toml";
 const BUN_DRAFT_CONFIG_SOURCE = "[install]\ndev = true\n";
 
-const buildUnixBunShimScript = (): string =>
+const buildUnixBunShimScript = (leaseLines: readonly string[] = []): string =>
   [
     "#!/bin/sh",
+    ...leaseLines,
     '__stella_bun="${STELLA_REAL_BUN_BIN:-}"',
     'if [ -z "$__stella_bun" ]; then',
     "  __stella_ifs=$IFS",
@@ -299,14 +301,14 @@ const buildUnixBunShimScript = (): string =>
     "          install|i|add|a|remove|rm|update|ci)",
     '            __stella_verb="$1"',
     "            shift",
-    `            exec "$__stella_bun" "$__stella_verb" --config="$(dirname -- "$0")/${BUN_DRAFT_CONFIG}" "$@"`,
+    `            __stella_bun_exec "$__stella_bun" "$__stella_verb" --config="$(dirname -- "$0")/${BUN_DRAFT_CONFIG}" "$@"`,
     "            ;;",
     "        esac",
     "      fi",
     "    fi",
     "    ;;",
     "esac",
-    'exec "$__stella_bun" "$@"',
+    leaseLines.length > 0 ? '__stella_bun_exec "$__stella_bun" "$@"' : 'exec "$__stella_bun" "$@"',
     "",
   ].join("\n");
 
@@ -503,6 +505,23 @@ static int is_guarded_bun_subcommand(const char *arg) {
   return 0;
 }
 
+static int is_heavy_bun_script(const char *name) {
+  static const char *const exact[] = {
+    "build", "typecheck", "type-check", "check-types", "lint", "tsc", "tsgo", "deps"
+  };
+  for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) {
+    if (strcmp(name, exact[i]) == 0) return 1;
+  }
+  return strncmp(name, "build:", 6) == 0 || strncmp(name, "typecheck:", 10) == 0 ||
+    ends_with(name, ":build") || ends_with(name, ":typecheck");
+}
+
+static int heavy_lease_wanted(void) {
+  const char *held = getenv("STELLA_HEAVY_LEASE_HELD");
+  const char *off = getenv("STELLA_HEAVY_LEASE");
+  return !(held && held[0]) && !(off && strcmp(off, "0") == 0);
+}
+
 int main(int argc, char **argv) {
   char self_path[PATH_MAX];
   char sh_path[PATH_MAX];
@@ -511,7 +530,11 @@ int main(int argc, char **argv) {
 
   if (argc >= 2 && is_guarded_bun_subcommand(argv[1])) {
     const char *app_dir = getenv("STELLA_APP_DIR");
-    if (app_dir && app_dir[0]) delegate_to_sh(sh_path, argc, argv);
+    if ((app_dir && app_dir[0]) || heavy_lease_wanted()) delegate_to_sh(sh_path, argc, argv);
+  }
+  if (argc >= 3 && (strcmp(argv[1], "run") == 0 || strcmp(argv[1], "x") == 0) &&
+      is_heavy_bun_script(argv[2]) && heavy_lease_wanted()) {
+    delegate_to_sh(sh_path, argc, argv);
   }
 
   struct stat st_self;
@@ -871,7 +894,9 @@ export const ensureNodeShim = (
     if (process.platform !== "win32") {
       const unixShimPaths = [shimPath];
       installUnixFastShim(shimDir, "git", buildUnixGitShimScript(), NATIVE_GIT_SHIM_C, NATIVE_GIT_HASH);
-      installUnixFastShim(shimDir, "bun", buildUnixBunShimScript(), NATIVE_BUN_SHIM_C, NATIVE_BUN_HASH);
+      const heavy = ensureHeavyShims(shimDir);
+      const bunLease = heavy ? bunLeaseShLines(heavy.perl, heavy.runner) : [];
+      installUnixFastShim(shimDir, "bun", buildUnixBunShimScript(bunLease), NATIVE_BUN_SHIM_C, NATIVE_BUN_HASH);
       if (process.platform === "darwin") {
         const securityShimPath = path.join(shimDir, "security");
         writeFileSync(securityShimPath, buildUnixSecurityShimScript(), "utf-8");
@@ -907,6 +932,13 @@ export const ensureNodeShim = (
   } catch {
     return undefined;
   }
+};
+
+/** The lease shims' directory inside a shim directory `ensureNodeShim` wrote, when the lease runs here. */
+export const heavyShimDirOf = (shimDir: string | undefined): string | undefined => {
+  if (!shimDir || process.platform === "win32") return undefined;
+  const dir = path.join(shimDir, HEAVY_SHIM_DIR_NAME);
+  return existsSync(path.join(dir, HEAVY_RUNNER_NAME)) ? dir : undefined;
 };
 
 export const ensureWindowsCliShims = (

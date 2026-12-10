@@ -26,7 +26,7 @@ import {
   antigravityAcpArgs,
   antigravityAccountEpoch,
   antigravityCliEnv,
-  antigravitySignedOutSince,
+  antigravitySignedOutByUserSince,
   antigravitySignInRecordFile,
   claimAntigravityRemovalNotice,
   currentAntigravitySignIn,
@@ -906,7 +906,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     });
     const signInRecord = antigravitySignInRecordFile(home);
     const closeOnSignOut = () => {
-      if (antigravitySignedOutSince(home, startedAt)) kill(proc, "This computer signed out of Gemini.");
+      if (antigravitySignedOutByUserSince(home, startedAt)) kill(proc, "This computer signed out of Gemini.");
     };
     let startFailed = false;
     const exited = (detail: string) => {
@@ -1142,7 +1142,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     const opened = await ensureSession(opening, request).catch(async (error: unknown) => {
       if (!isAntigravityAuthRequired(error)) throw error;
       kill(opening, "Signed out.");
-      await refreshAntigravitySignIn(config.home(), antigravityCliExecutable);
+      await refreshAntigravitySignIn(config.home(), antigravityCliExecutable, { confirmed: true });
       throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
     });
     noteAntigravitySignIn(config.home(), true);
@@ -1398,7 +1398,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       }
       if (isAntigravityAuthRequired(error)) {
         kill(live, "Signed out.");
-        await refreshAntigravitySignIn(config.home(), antigravityCliExecutable);
+        await refreshAntigravitySignIn(config.home(), antigravityCliExecutable, { confirmed: true });
         throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
       }
       if (isAntigravityUsageLimit(error)) {

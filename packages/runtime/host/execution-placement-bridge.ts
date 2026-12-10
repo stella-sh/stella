@@ -1509,6 +1509,7 @@ export class ExecutionPlacementBridge {
       capabilities: [...new Set(availability.capabilities)].sort(),
       ...(availability.antigravityModels ? { antigravityModels: availability.antigravityModels } : {}),
       ...(availability.topTierPlans ? { topTierPlans: availability.topTierPlans } : {}),
+      ...(availability.machine ? { machine: availability.machine } : {}),
     };
   }
 

@@ -1,4 +1,6 @@
-import { hostname } from "node:os";
+import { availableParallelism, homedir, hostname, loadavg } from "node:os";
+import { statfsSync } from "node:fs";
+import { machineLoadChanged, type MachineLoad } from "@stella/contracts/machine-load";
 import * as Effect from "effect/Effect";
 import type { BackendClient } from "@stella/contracts/backend/client";
 import type { ViewArgs, ViewName, ViewResult } from "@stella/contracts/backend/api";
@@ -261,6 +263,38 @@ const fetchDevices = async (args: {
 type FetchedDevices = { devices?: unknown; pending?: Promise<void> };
 const fetchedDevices = new WeakMap<BackendClient, FetchedDevices>();
 
+let localMachine: MachineLoad | undefined;
+
+/**
+ * This computer's own load and free disk, in the bands computers report (contracts/machine-load.ts), for its own
+ * line in the device list when the list from the cloud doesn't carry them yet.
+ */
+const localMachineLoad = (): MachineLoad | undefined => {
+  if (process.platform === "win32") return undefined;
+  try {
+    const disk = statfsSync(homedir());
+    const next = {
+      load: Math.round(loadavg()[0] ?? 0),
+      cores: availableParallelism(),
+      diskFreeGb: Math.round((disk.bavail * disk.bsize) / 1e9),
+    };
+    if (machineLoadChanged(localMachine, next)) localMachine = next;
+  } catch {}
+  return localMachine;
+};
+
+const withLocalMachine = (snapshot: ExecutionContextSnapshot, deviceId: string): ExecutionContextSnapshot => {
+  if (!snapshot.devices.some((device) => device.deviceId === deviceId && device.online && !device.machine)) return snapshot;
+  const machine = localMachineLoad();
+  if (!machine) return snapshot;
+  return {
+    ...snapshot,
+    devices: snapshot.devices.map((device) =>
+      device.deviceId === deviceId && device.online && !device.machine ? { ...device, machine } : device,
+    ),
+  };
+};
+
 const loadDevices = async (args: {
   deviceId: string;
   baseUrl: string | null;
@@ -273,10 +307,11 @@ const loadDevices = async (args: {
     deviceId: args.deviceId,
     label: hostname() || args.deviceId,
   } as const;
-  const known = (devices: unknown) =>
-    devices === undefined
-      ? undefined
-      : readExecutionContextSnapshot({ executionContext: { devices, destination, devicesKnown: true } });
+  const known = (devices: unknown) => {
+    if (devices === undefined) return undefined;
+    const snapshot = readExecutionContextSnapshot({ executionContext: { devices, destination, devicesKnown: true } });
+    return snapshot && withLocalMachine(snapshot, args.deviceId);
+  };
   const held = args.client ? holdView(args.client, "devices.list", {}) : undefined;
   const pushed = known(held?.value?.devices);
   if (pushed) return pushed;

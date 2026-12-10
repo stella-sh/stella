@@ -9,6 +9,7 @@ import { getStellaComputerSessionId } from "../stella-computer-session.js";
 import { stellaAgentShellEnvironment } from "../stella-agent-env.js";
 import type { ShellState } from "./sessions.js";
 import { isStellaShellShim, isStellaShellShimDir } from "./shims.js";
+import { withHeavyShimPath } from "./heavy-lease.js";
 import { bunExecutable } from "../../shared/bun-executable.js";
 import { agentGitConfigEnvironment } from "./git-config-env.js";
 import { GIT_GUARD_SOURCE_PREFIX } from "./git-guard.js";
@@ -22,15 +23,17 @@ const DEFERRED_DELETE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
  */
 export const buildShellCommand = (
   command: string,
-  _state: ShellState,
+  state: ShellState,
   platform: NodeJS.Platform = process.platform,
   shell?: string,
 ): string => {
   if (platform === "win32" || !shell) return command;
   const kind = path.posix.basename(shell.trim());
+  // The heavy-build lease's shims go first on PATH after the profile has run, for the same reason (heavy-lease.ts).
+  const leased = withHeavyShimPath(command, state.heavyShimDir, shell);
   return kind === "sh" || kind === "bash" || kind === "zsh" || kind === "dash" || kind === "ksh"
-    ? `${GIT_GUARD_SOURCE_PREFIX}${command}`
-    : command;
+    ? `${GIT_GUARD_SOURCE_PREFIX}${leased}`
+    : leased;
 };
 
 const resolveStellaDataDirFromState = (
