@@ -4493,9 +4493,9 @@
         "other": "{count} zaproszenia do znajomych"
       },
       "setUp": "Skonfiguruj Wiadomości",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Przejdź do rozmowy",
+      "groupTag": "grupa",
+      "teamTag": "zespół"
     },
     "requests": {
       "accept": "Akceptuj",
@@ -4686,9 +4686,9 @@
       "leaveBody": "Przestaniesz dostawać stamtąd wiadomości. Ktoś może później dodać cię z powrotem.",
       "leaveConfirm": "Opuść",
       "reportPerson": "Zgłoś: {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "Otworzyć „{name}”?",
+      "openFileBody": "Pliki {ext} mogą uruchamiać programy na tym komputerze. Otwórz go tylko, jeśli ufasz {name} i spodziewałeś się tego pliku.",
+      "openFileConfirm": "Otwórz mimo to"
     },
     "reasons": {
       "spam": "Spam",
@@ -5249,7 +5249,7 @@
       "report": "Zgłoś {name}",
       "added": "{name} jest teraz twoja",
       "addedToTeam": "Dodano {name} do tego zespołu",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Stuknij Zachowaj, aby ją zapisać"
     }
   }
 }

@@ -4369,9 +4369,9 @@
         "other": "{count} αιτήματα φιλίας"
       },
       "setUp": "Ρύθμιση Μηνυμάτων",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Μετάβαση σε συνομιλία",
+      "groupTag": "ομάδα",
+      "teamTag": "ομάδα"
     },
     "requests": {
       "accept": "Αποδοχή",
@@ -4558,9 +4558,9 @@
       "leaveBody": "Δεν θα λαμβάνεις πια τα μηνύματά του. Κάποιος μπορεί να σε προσθέσει ξανά αργότερα.",
       "leaveConfirm": "Αποχώρηση",
       "reportPerson": "Αναφορά: {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "Άνοιγμα «{name}»;",
+      "openFileBody": "Τα αρχεία {ext} μπορούν να εκτελέσουν προγράμματα σε αυτόν τον υπολογιστή. Άνοιξέ το μόνο αν εμπιστεύεσαι τον/την {name} και περίμενες αυτό το αρχείο.",
+      "openFileConfirm": "Άνοιγμα παρ’ όλα αυτά"
     },
     "reasons": {
       "spam": "Ανεπιθύμητο περιεχόμενο",
@@ -5115,7 +5115,7 @@
       "report": "Αναφορά: {name}",
       "added": "Το {name} είναι πλέον δικό σου",
       "addedToTeam": "Το {name} προστέθηκε στην ομάδα",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Πάτησε Κράτα το για να το αποθηκεύσεις"
     }
   }
 }

@@ -4369,9 +4369,9 @@
         "other": "{count} venneforespørsler"
       },
       "setUp": "Konfigurer Meldinger",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Gå til en samtale",
+      "groupTag": "gruppe",
+      "teamTag": "team"
     },
     "requests": {
       "accept": "Godta",
@@ -4558,9 +4558,9 @@
       "leaveBody": "Du får ikke flere meldinger derfra. Noen kan legge deg til igjen senere.",
       "leaveConfirm": "Forlat",
       "reportPerson": "Rapporter {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "Åpne «{name}»?",
+      "openFileBody": "{ext}-filer kan kjøre programmer på denne datamaskinen. Åpne den bare hvis du stoler på {name} og ventet denne filen.",
+      "openFileConfirm": "Åpne likevel"
     },
     "reasons": {
       "spam": "Søppelpost",
@@ -5115,7 +5115,7 @@
       "report": "Rapporter {name}",
       "added": "{name} er din nå",
       "addedToTeam": "{name} er lagt til i teamet",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Trykk på Behold for å lagre den"
     }
   }
 }

@@ -4369,9 +4369,9 @@
         "other": "{count} फ़्रेंड रिक्वेस्ट"
       },
       "setUp": "मैसेज सेट अप करें",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "किसी बातचीत पर जाएँ",
+      "groupTag": "ग्रुप",
+      "teamTag": "टीम"
     },
     "requests": {
       "accept": "स्वीकारें",
@@ -4558,9 +4558,9 @@
       "leaveBody": "आपको इसके मैसेज मिलना बंद हो जाएँगे। बाद में कोई आपको फिर से जोड़ सकता है।",
       "leaveConfirm": "छोड़ें",
       "reportPerson": "{name} की रिपोर्ट करें",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "“{name}” खोलें?",
+      "openFileBody": "{ext} फ़ाइलें इस कंप्यूटर पर प्रोग्राम चला सकती हैं। इसे तभी खोलें जब आपको {name} पर भरोसा हो और आप इस फ़ाइल की उम्मीद कर रहे थे।",
+      "openFileConfirm": "फिर भी खोलें"
     },
     "reasons": {
       "spam": "स्पैम",
@@ -5115,7 +5115,7 @@
       "report": "{name} की रिपोर्ट करें",
       "added": "{name} अब आपका है",
       "addedToTeam": "{name} इस टीम में जुड़ गया",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "सहेजने के लिए रखें पर टैप करें"
     }
   }
 }

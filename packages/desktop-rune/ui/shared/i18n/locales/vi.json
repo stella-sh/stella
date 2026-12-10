@@ -4308,9 +4308,9 @@
         "other": "{count} lời mời kết bạn"
       },
       "setUp": "Thiết lập Tin nhắn",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Chuyển đến một cuộc trò chuyện",
+      "groupTag": "nhóm",
+      "teamTag": "đội nhóm"
     },
     "requests": {
       "accept": "Chấp nhận",
@@ -4497,9 +4497,9 @@
       "leaveBody": "Bạn sẽ không nhận tin nhắn từ đó nữa. Sau này ai đó có thể thêm lại bạn.",
       "leaveConfirm": "Rời đi",
       "reportPerson": "Báo cáo {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "Mở “{name}”?",
+      "openFileBody": "Tệp {ext} có thể chạy chương trình trên máy tính này. Chỉ mở nếu bạn tin {name} và đang chờ tệp này.",
+      "openFileConfirm": "Vẫn mở"
     },
     "reasons": {
       "spam": "Spam",
@@ -5054,7 +5054,7 @@
       "report": "Báo cáo {name}",
       "added": "{name} giờ là của bạn",
       "addedToTeam": "Đã thêm {name} vào đội nhóm này",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Chạm Giữ để lưu"
     }
   }
 }

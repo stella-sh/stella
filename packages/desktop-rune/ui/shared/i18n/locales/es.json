@@ -4431,9 +4431,9 @@
         "other": "{count} solicitudes de amistad"
       },
       "setUp": "Configurar Mensajes",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Ir a una conversación",
+      "groupTag": "grupo",
+      "teamTag": "equipo"
     },
     "requests": {
       "accept": "Aceptar",
@@ -4622,9 +4622,9 @@
       "leaveBody": "Dejarás de recibir sus mensajes. Alguien puede volver a añadirte más tarde.",
       "leaveConfirm": "Salir",
       "reportPerson": "Denunciar a {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "¿Abrir «{name}»?",
+      "openFileBody": "Los archivos {ext} pueden ejecutar programas en este ordenador. Ábrelo solo si confías en {name} y esperabas este archivo.",
+      "openFileConfirm": "Abrir de todos modos"
     },
     "reasons": {
       "spam": "Spam",
@@ -5182,7 +5182,7 @@
       "report": "Denunciar {name}",
       "added": "{name} ya es tuyo",
       "addedToTeam": "{name} se añadió a este equipo",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Toca Quedármelo para guardarlo"
     }
   }
 }

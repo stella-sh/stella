@@ -4369,9 +4369,9 @@
         "other": "{count} arkadaşlık isteği"
       },
       "setUp": "Mesajlar'ı kur",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Bir sohbete geç",
+      "groupTag": "grup",
+      "teamTag": "ekip"
     },
     "requests": {
       "accept": "Kabul et",
@@ -4558,9 +4558,9 @@
       "leaveBody": "Artık oradan mesaj almayacaksın. Biri seni daha sonra yeniden ekleyebilir.",
       "leaveConfirm": "Ayrıl",
       "reportPerson": "Bildir: {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "“{name}” açılsın mı?",
+      "openFileBody": "{ext} dosyaları bu bilgisayarda program çalıştırabilir. Yalnızca {name} kişisine güveniyorsan ve bu dosyayı bekliyorsan aç.",
+      "openFileConfirm": "Yine de aç"
     },
     "reasons": {
       "spam": "Spam",
@@ -5115,7 +5115,7 @@
       "report": "Bildir: {name}",
       "added": "{name} artık senin",
       "addedToTeam": "{name} bu ekibe eklendi",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Kaydetmek için Sakla'ya dokun"
     }
   }
 }

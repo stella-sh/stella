@@ -4369,9 +4369,9 @@
         "other": "{count} vriendschapsverzoeken"
       },
       "setUp": "Berichten instellen",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Naar een gesprek gaan",
+      "groupTag": "groep",
+      "teamTag": "team"
     },
     "requests": {
       "accept": "Accepteren",
@@ -4558,9 +4558,9 @@
       "leaveBody": "Je krijgt de berichten niet meer. Iemand kan je later weer toevoegen.",
       "leaveConfirm": "Verlaten",
       "reportPerson": "{name} melden",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "‘{name}’ openen?",
+      "openFileBody": "{ext}-bestanden kunnen programma’s uitvoeren op deze computer. Open het alleen als je {name} vertrouwt en dit bestand verwachtte.",
+      "openFileConfirm": "Toch openen"
     },
     "reasons": {
       "spam": "Spam",
@@ -5115,7 +5115,7 @@
       "report": "{name} melden",
       "added": "{name} is nu van jou",
       "addedToTeam": "{name} toegevoegd aan dit team",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Tik op Houden om te bewaren"
     }
   }
 }

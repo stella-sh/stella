@@ -4305,9 +4305,9 @@
         "other": "{count} permintaan pertemanan"
       },
       "setUp": "Siapkan Pesan",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Lompat ke percakapan",
+      "groupTag": "grup",
+      "teamTag": "tim"
     },
     "requests": {
       "accept": "Terima",
@@ -4493,9 +4493,9 @@
       "leaveBody": "Kamu tidak akan menerima pesannya lagi. Seseorang bisa menambahkanmu kembali nanti.",
       "leaveConfirm": "Keluar",
       "reportPerson": "Laporkan {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "Buka “{name}”?",
+      "openFileBody": "File {ext} bisa menjalankan program di komputer ini. Buka hanya jika kamu percaya {name} dan memang menunggu file ini.",
+      "openFileConfirm": "Tetap buka"
     },
     "reasons": {
       "spam": "Spam",
@@ -5047,7 +5047,7 @@
       "report": "Laporkan {name}",
       "added": "{name} sekarang milikmu",
       "addedToTeam": "{name} ditambahkan ke tim ini",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "Ketuk Simpan untuk menyimpannya"
     }
   }
 }

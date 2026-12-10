@@ -4617,9 +4617,9 @@
         "zero": "لا طلبات صداقة"
       },
       "setUp": "إعداد الرسائل",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "الانتقال إلى محادثة",
+      "groupTag": "مجموعة",
+      "teamTag": "فريق"
     },
     "requests": {
       "accept": "قبول",
@@ -4814,9 +4814,9 @@
       "leaveBody": "لن تصلك رسائلها بعد الآن. يمكن لأحد أن يضيفك مجددًا لاحقًا.",
       "leaveConfirm": "مغادرة",
       "reportPerson": "الإبلاغ عن {name}",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway"
+      "openFileTitle": "فتح «{name}»؟",
+      "openFileBody": "يمكن لملفات {ext} تشغيل برامج على هذا الكمبيوتر. لا تفتحه إلا إذا كنت تثق بـ {name} وكنت تتوقع هذا الملف.",
+      "openFileConfirm": "فتح على أي حال"
     },
     "reasons": {
       "spam": "رسائل مزعجة",
@@ -5383,7 +5383,7 @@
       "report": "الإبلاغ عن {name}",
       "added": "أصبح {name} لك الآن",
       "addedToTeam": "تمت إضافة {name} إلى هذا الفريق",
-      "readyTap": "Tap Keep to save it"
+      "readyTap": "اضغط «احتفظ به» لحفظه"
     }
   }
 }
