@@ -1,29 +1,16 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@/shared/i18n";
-import { router, useRouterState } from "@/app/route-store";
+import { router } from "@/app/route-store";
 import { setAppBadgePart } from "@/features/chat-alerts/app-badge";
 import { displayTabs } from "@/features/workspace-display/tab-store";
-import { fileViewer, useFileViewerStageOpen } from "@/features/workspace-display/file-viewer-store";
+import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
-import { useTabStageVisible } from "@/features/workspace-display/tab-stage-visible";
-import { settingsDialog, useSettingsDialogOpen } from "@/shell/settings-dialog-store";
-import { messagesNav, useMessagesNav } from "../messages-nav";
+import { settingsDialog } from "@/shell/settings-dialog-store";
+import { messagesNav } from "../messages-nav";
 import { useSocialAvailable, useSocialInbox } from "../social-source";
 import { backendClient } from "@/platform/backend/backend-client";
 import { createMessagesNotifier, type NotifierState } from "./notifier";
-
-const readAttention = () => typeof document !== "undefined" && document.visibilityState === "visible" && document.hasFocus();
-
-const subscribeAttention = (listener: () => void) => {
-  window.addEventListener("focus", listener);
-  window.addEventListener("blur", listener);
-  document.addEventListener("visibilitychange", listener);
-  return () => {
-    window.removeEventListener("focus", listener);
-    window.removeEventListener("blur", listener);
-    document.removeEventListener("visibilitychange", listener);
-  };
-};
+import { useOnScreenConversation } from "./on-screen";
 
 /** Brings Stella's window to a conversation: the chat page, uncovered, with that conversation in place of her chat. */
 export function showConversationFromNotification(conversationId: string): void {
@@ -44,13 +31,7 @@ export function MessagesNotifications() {
   const available = useSocialAvailable();
   const inbox = useSocialInbox();
   const t = useT();
-  const nav = useMessagesNav();
-  const attentive = useSyncExternalStore(subscribeAttention, readAttention);
-  const onChatPage = useRouterState({ select: (state) => state.location.pathname === "/chat" });
-  const stageCovers = useTabStageVisible();
-  const viewerCovers = useFileViewerStageOpen();
-  const settingsCovers = useSettingsDialogOpen();
-  const onScreen = attentive && onChatPage && !stageCovers && !viewerCovers && !settingsCovers && nav.open ? nav.conversationId : null;
+  const onScreen = useOnScreenConversation();
   const shown = available ? inbox : undefined;
 
   const live = useRef<NotifierState>({ inbox: shown, friends: undefined, t, onScreen });

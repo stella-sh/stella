@@ -24,6 +24,7 @@ import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
+import { useOnScreenConversation } from "./notify/on-screen";
 import { handleBesideName, nameInText } from "./person-name";
 import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
@@ -713,9 +714,12 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   winRef.current = win;
 
   const latestSeq = win?.thread.messages[win.thread.messages.length - 1]?.seq ?? 0;
+  const shown = useOnScreenConversation() === conversationId;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const markRead = useCallback(() => {
     const w = winRef.current;
-    if (!w || w.detached || !w.thread.conversation) return;
+    if (!shownRef.current || !w || w.detached || !w.thread.conversation) return;
     const seq = w.thread.messages[w.thread.messages.length - 1]?.seq ?? 0;
     if (seq <= markedRef.current || (seq <= w.thread.conversation.lastReadSeq && w.thread.conversation.unread === 0)) return;
     markedRef.current = seq;
@@ -724,10 +728,11 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     });
   }, [conversationId]);
   useEffect(() => {
-    if (atEndRef.current) markRead();
-  }, [latestSeq, markRead]);
+    if (shown && atEndRef.current) markRead();
+  }, [latestSeq, shown, markRead]);
 
   useEffect(() => {
+    if (!shown) return;
     const say = () => void socialCall("social.focus", { conversationId }).catch(() => {});
     say();
     const timer = setInterval(say, 40_000);
@@ -735,7 +740,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       clearInterval(timer);
       void socialCall("social.focus", { conversationId: null }).catch(() => {});
     };
-  }, [conversationId]);
+  }, [conversationId, shown]);
 
   const landedRef = useRef(false);
   useEffect(() => {
