@@ -262,13 +262,19 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
   );
 }
 
+/** A picture's drawn size, known from its width and height before it loads (the row estimate uses it too, so a jump lands where it means to). */
+function imageTileSize(attachment: { width?: number; height?: number }): { w: number; h: number } {
+  const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
+  const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
+  return { w, h };
+}
+
 export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
   const tk = useTokens();
   const local = messagesOutbox.thumb(attachment.id);
   const remote = useTileSource(conversationId, local ? null : attachment.id);
   const src = local ?? remote;
-  const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
-  const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
+  const { w, h } = imageTileSize(attachment);
   return (
     <box w={w} h={h} radius={radius["3xl"]} fill={src ? undefined : bubbleLook(tk).chip}>
       {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => void openAttachment(conversationId, attachment)} /> : null}
@@ -775,8 +781,9 @@ function estimatedRowHeight(row: Row, showName: boolean): number {
   if (row.kind === "system") return 30;
   if (row.kind === "call") return 56;
   const m = row.message;
-  const lines = Math.max(1, Math.min(24, Math.ceil(m.text.length / 60)));
-  return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + (m.attachments.length > 0 ? 220 : 0) + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
+  const lines = m.text ? Math.max(1, Math.min(24, Math.ceil(m.text.length / 60))) : 0;
+  const files = m.attachments.reduce((sum, a) => sum + 6 + (a.contentType.startsWith("image/") ? imageTileSize(a).h : 52), 0);
+  return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + files + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
 }
 
 const KEEP_BUILT_ROWS = 24;
@@ -982,6 +989,8 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       setTimeout(() => {
         centre();
         setTimeout(centre, 220);
+        // Pictures and link cards above can still settle after the first two; one more catches them.
+        setTimeout(centre, 700);
         setHighlight(jump.seq);
         setTimeout(() => setHighlight((h) => (h === jump.seq ? null : h)), 1600);
       }, 60);
