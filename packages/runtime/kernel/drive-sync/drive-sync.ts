@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants, createReadStream, createWriteStream, openAsBlob, promises as fs, watch, type FSWatcher } from "node:fs";
 import { createRequire } from "node:module";
@@ -105,7 +106,8 @@ const LOW_SPACE_SHARE = 0.1;
 const EVICT_EVERY_MS = 15 * 60_000;
 // A placeholder that still takes more than this on disk sits on a filesystem without sparse files; it is cut to 0.
 const PLACEHOLDER_MAX_ALLOCATED = 64 * 1024;
-const ON_DEMAND = process.platform !== "win32";
+const WINDOWS = process.platform === "win32";
+const ON_DEMAND = true;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
 const FOLDER_TRASH_LIMIT = 50;
@@ -209,12 +211,44 @@ class UploadHeld extends Error {
   }
 }
 
-const localOf = (stat: { size: number; mtimeMs: number; atimeMs?: number; mode?: number; ino: number | bigint; dev: number | bigint }): LocalEntry => ({
+/**
+ * Whether a file is one of Drive's placeholders. Elsewhere: no permissions at all (mode 000). On Windows, where a mode
+ * can't refuse reads: a sparse file that takes no disk and whose data nobody may read (see windowsPlaceholder); it is
+ * recognised by its size and allocation, since only files larger than KEEP_SMALL_BYTES ever become placeholders.
+ */
+const isPlaceholderStat = (stat: { size: number; mode?: number; blocks?: number | bigint }): boolean =>
+  WINDOWS
+    ? stat.size > KEEP_SMALL_BYTES && stat.blocks !== undefined && Number(stat.blocks) === 0
+    : stat.mode !== undefined && (stat.mode & 0o777) === 0;
+
+const runQuiet = (file: string, args: string[]): Promise<void> =>
+  new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true, timeout: 30_000 }, (error, stdout, stderr) =>
+      error ? reject(new Error(`${path.basename(file)} failed: ${String(stderr || stdout || error.message).trim()}`)) : resolve(),
+    );
+  });
+const SYSTEM32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+
+/**
+ * Windows: turns an empty file into a placeholder of `size` bytes. It is made sparse first (fsutil, no administrator
+ * needed for one's own files), so its size costs no disk, then nobody may read its data (a deny "read data" entry for
+ * Everyone, which leaves looking at it, renaming, linking and deleting it alone): a program that opens it is refused
+ * ("Access is denied") instead of reading zeros. A downloaded file replaces it as a new file, with the folder's usual
+ * permissions.
+ */
+const windowsPlaceholder = async (file: string, size: number, when: Date): Promise<void> => {
+  await runQuiet(path.join(SYSTEM32, "fsutil.exe"), ["sparse", "setflag", file]);
+  if (size > 0) await fs.truncate(file, size);
+  await fs.utimes(file, when, when).catch(() => undefined);
+  await runQuiet(path.join(SYSTEM32, "icacls.exe"), [file, "/deny", "*S-1-1-0:(RD)"]);
+};
+
+const localOf = (stat: { size: number; mtimeMs: number; atimeMs?: number; mode?: number; blocks?: number | bigint; ino: number | bigint; dev: number | bigint }): LocalEntry => ({
   size: stat.size,
   mtimeMs: stat.mtimeMs,
   ino: `${stat.dev}:${stat.ino}`,
   ...(stat.atimeMs !== undefined ? { atimeMs: stat.atimeMs } : {}),
-  ...(stat.mode !== undefined && (stat.mode & 0o777) === 0 ? { placeholder: true } : {}),
+  ...(isPlaceholderStat(stat) ? { placeholder: true } : {}),
 });
 
 /** The free and total bytes of the disk holding a folder, or null when it can't be told. */
@@ -269,7 +303,32 @@ export const startDriveSync = (deps: {
   // A moved placeholder's old name (key) waits to be deleted from the Drive until its new name (value) is sent up.
   const heldMoves = new Map<string, string>();
   let evicting: Promise<void> | null = null;
-  const onDemandOn = () => ON_DEMAND && deps.onDemand !== false && deps.getAuth()?.owner !== "local";
+  // Windows: placeholders work only where this folder's disk takes sparse files and per-file permissions (NTFS); found
+  // out once per folder by making one, so anything else keeps every file.
+  let windowsPlaceholdersFor: string | null = null;
+  let windowsPlaceholdersOk = false;
+  const onDemandOn = () =>
+    ON_DEMAND && (!WINDOWS || (windowsPlaceholdersOk && windowsPlaceholdersFor === rootId)) && deps.onDemand !== false && deps.getAuth()?.owner !== "local";
+  const probeWindowsPlaceholders = async (): Promise<void> => {
+    if (!WINDOWS || rootId === null || windowsPlaceholdersFor === rootId) return;
+    windowsPlaceholdersFor = rootId;
+    const probe = path.join(folder, `.stella-placeholder-probe-${randomUUID()}`);
+    try {
+      await fs.writeFile(probe, "", { flag: "wx" });
+      await windowsPlaceholder(probe, 4 * KEEP_SMALL_BYTES, new Date());
+      const refused = await fs.readFile(probe).then(
+        () => false,
+        (error: unknown) => ["EPERM", "EACCES"].includes(errorCode(error) ?? ""),
+      );
+      windowsPlaceholdersOk = refused && isPlaceholderStat(await fs.lstat(probe));
+      if (!windowsPlaceholdersOk) log("placeholders-unsupported", { reason: refused ? "the disk doesn't take sparse files" : "the file could still be read" });
+    } catch (error) {
+      windowsPlaceholdersOk = false;
+      log("placeholders-unsupported", { error: describe(error) });
+    } finally {
+      await fs.rm(probe, { force: true }).catch(() => undefined);
+    }
+  };
   let remoteTimer: (() => void) | null = null;
   let heldDeletions = 0;
   let replaceUnguardedUntil = 0;
@@ -1047,6 +1106,9 @@ export const startDriveSync = (deps: {
       discard: number;
     }>;
     for (const row of rows) {
+      // Taken aside a moment ago by work still running beside the pass (giving space back, a download on demand): that
+      // work settles it. Only a claim nothing is working on (a crash's, or one left after a failure) is recovered.
+      if (inFlight.has(row.path)) continue;
       const claim = { id: row.id, file: path.join(tmpDir, `${row.id}.claim`), rel: row.path };
       try {
         if (!(await lstatOrAbsent(claim.file))) dropClaim(claim.id);
@@ -1212,13 +1274,16 @@ export const startDriveSync = (deps: {
     const made = path.join(tmpDir, `${randomUUID()}.placeholder`);
     const handle = await fs.open(made, "wx", 0o600);
     try {
-      await fill(handle);
+      if (!WINDOWS) await fill(handle);
     } finally {
       await handle.close().catch(() => undefined);
     }
     try {
-      await fs.utimes(made, when, when).catch(() => undefined);
-      await fs.chmod(made, 0o000);
+      if (WINDOWS) await windowsPlaceholder(made, size, when);
+      else {
+        await fs.utimes(made, when, when).catch(() => undefined);
+        await fs.chmod(made, 0o000);
+      }
       const ready = localOf(await fs.lstat(made));
       try {
         await fs.link(made, target);
@@ -1234,6 +1299,17 @@ export const startDriveSync = (deps: {
       } catch (error) {
         if (errorCode(error) === "EEXIST") return null;
         throw error;
+      }
+      if (WINDOWS) {
+        await direct.close().catch(() => undefined);
+        try {
+          await windowsPlaceholder(target, size, when);
+        } catch (error) {
+          // Never leave a readable file of zeros at the name: an unfinished placeholder goes.
+          await fs.rm(target, { force: true }).catch(() => undefined);
+          throw error;
+        }
+        return localOf(await fs.lstat(target));
       }
       try {
         await fill(direct);
@@ -1899,6 +1975,7 @@ export const startDriveSync = (deps: {
     const active = await ensureSession();
     if (!active) return;
     const { client, key: owner } = active;
+    await probeWindowsPlaceholders();
     await recoverClaims(owner);
     if (!watcher) startWatcher();
     if (remoteDirty || !remote) {
