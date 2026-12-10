@@ -456,6 +456,9 @@ export const backendAskImages = (images: AskImage[]): ViewAskImage[] =>
 
 export class ViewAskRouteMissing extends Error {}
 
+/** The account has no AI an App's ask can run on. The message is the sentence the App shows; the host also offers to connect one. */
+export class ViewAskNeedsOwnAi extends Error {}
+
 type StreamingResponse = {
   ok: boolean;
   status: number;
@@ -484,12 +487,15 @@ export async function askStellaBackend(args: {
   if (!response.ok) {
     const body = await response.text().catch(() => "");
     let message = "";
+    let ownAi = false;
     try {
-      const parsed = JSON.parse(body) as { error?: { message?: string } | string; message?: string };
+      const parsed = JSON.parse(body) as { error?: { message?: string } | string; message?: string; cause?: string };
       message = typeof parsed.error === "string" ? parsed.error : (parsed.error?.message ?? parsed.message ?? "");
+      ownAi = parsed.cause === "own_ai";
     } catch {
       message = body.slice(0, 200);
     }
+    if (ownAi && message) throw new ViewAskNeedsOwnAi(message);
     throw new Error(message || `Stella's model didn't answer (${response.status})`);
   }
   let text = "";
@@ -506,7 +512,10 @@ export async function askStellaBackend(args: {
       text += event.d;
       args.onDelta?.(event.d);
     } else if (event.t === "done") done = { text: event.text, model: event.model };
-    else if (event.t === "error") throw new Error(event.message || "Stella's model didn't answer");
+    else if (event.t === "error") {
+      if (event.reason === "own_ai" && event.message) throw new ViewAskNeedsOwnAi(event.message);
+      throw new Error(event.message || "Stella's model didn't answer");
+    }
   };
   const reader = response.body?.getReader();
   if (reader) {

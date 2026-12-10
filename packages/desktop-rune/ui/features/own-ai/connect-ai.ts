@@ -15,7 +15,7 @@ export type OpenConnectAiInput = {
 /** The one "Connect your AI" card, in place above the composer: what Stella shows wherever something needs an AI and none is connected. */
 export const openConnectAi = ({ conversationId, entry, resend }: OpenConnectAiInput): void => {
   const title = translateNow("chat.ownAi.title");
-  const description = translateNow(entry === "launch" || entry === "settings" ? "chat.ownAi.body" : "chat.ownAi.bodyKept");
+  const description = translateNow(entry === "send" || entry === "refused" ? "chat.ownAi.bodyKept" : "chat.ownAi.body");
   presentComposerNotice(
     {
       id: CONNECT_AI_NOTICE_ID,

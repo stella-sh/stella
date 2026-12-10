@@ -16,7 +16,7 @@ const stoppers = new Set<(viewId: string) => void>();
 export const hideBrowserView = (viewId: string): void => {
   for (const stop of stoppers) stop(viewId);
 };
-import { ViewAskRouteMissing, askStellaBackend, backendAskImages, runViewAsk, viewAskPlan } from "@stella/views/ask";
+import { ViewAskNeedsOwnAi, ViewAskRouteMissing, askStellaBackend, backendAskImages, runViewAsk, viewAskPlan } from "@stella/views/ask";
 
 export type RelayFetch = (request: ViewFetchArgs) => Promise<ViewFetchResult>;
 
@@ -58,6 +58,11 @@ export function browserCapabilities(notice: (viewId: string, kind: "copied") => 
             });
             return reply.text;
           } catch (error) {
+            if (error instanceof ViewAskNeedsOwnAi) {
+              // The App shows the sentence; the chat offers the way out.
+              const { openConnectAi } = await import("@/features/own-ai/connect-ai");
+              openConnectAi({ conversationId: null, entry: "app" });
+            }
             if (!(error instanceof ViewAskRouteMissing) || images.length) throw error;
             const { backendClient } = await import("@/platform/backend/backend-client");
             const reply = await backendClient.call("views.ask", { prompt, ...(system ? { system } : {}) }, { timeoutMs: VIEW_ASK_LIMITS.timeoutMs + 10_000 });
