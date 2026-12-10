@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { cleanAskText, INSTALL_GUIDE_PATTERN } from "@stella/contracts/install-source";
+import { isSharedViewSlug, SHARED_VIEW_PARAM } from "@stella/contracts/view-share";
 import { LATER_ASSETS, RELEASE_ASSETS } from "@/lib/downloads";
 
 const ASSETS: Record<string, string> = {
@@ -42,17 +43,20 @@ export async function GET(
   }
 
   // The guide the visitor was reading, the catalog App the download is for, and what they asked for in
-  // the Ask Stella chat ride on the launcher's URL; the browser records that URL on the downloaded file,
+  // the Ask Stella chat, and the shared View or App to take in ride on the launcher's URL; the browser records that URL on the downloaded file,
   // and the app reads it at first run. Only a listed App id (contracts/catalog-apps.ts) is passed on.
   const query = new URL(request.url).searchParams;
   const rawFrom = query.get("from")?.trim().toLowerCase();
   const from = rawFrom && INSTALL_GUIDE_PATTERN.test(rawFrom) ? rawFrom : null;
   const app = catalogApp(query.get("app")?.trim().toLowerCase())?.id ?? null;
   const ask = cleanAskText(query.get("ask"));
-  if (from || app || ask) {
+  const rawShare = query.get(SHARED_VIEW_PARAM)?.trim();
+  const share = isSharedViewSlug(rawShare) ? rawShare : null;
+  if (from || app || ask || share) {
     const url = new URL(target);
     if (from) url.searchParams.set("from", from);
     if (app) url.searchParams.set("app", app);
+    if (share) url.searchParams.set(SHARED_VIEW_PARAM, share);
     if (ask) url.searchParams.set("ask", ask);
     return NextResponse.redirect(url, 302);
   }
