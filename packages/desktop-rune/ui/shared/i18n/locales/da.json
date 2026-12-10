@@ -4983,7 +4983,8 @@
         "one": "{count} venneanmodning",
         "other": "{count} venneanmodninger"
       },
-      "setUp": "Konfigurer Beskeder"
+      "setUp": "Konfigurer Beskeder",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Accepter",

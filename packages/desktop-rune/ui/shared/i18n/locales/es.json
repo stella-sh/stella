@@ -5046,7 +5046,8 @@
         "one": "{count} solicitud de amistad",
         "other": "{count} solicitudes de amistad"
       },
-      "setUp": "Configurar Mensajes"
+      "setUp": "Configurar Mensajes",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Aceptar",

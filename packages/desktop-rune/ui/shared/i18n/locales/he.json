@@ -5046,7 +5046,8 @@
         "other": "{count} בקשות חברות",
         "two": "{count} בקשות חברות"
       },
-      "setUp": "הגדרת הודעות"
+      "setUp": "הגדרת הודעות",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "אישור",

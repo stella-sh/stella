@@ -5046,7 +5046,8 @@
         "one": "{count} cerere de prietenie",
         "other": "{count} de cereri de prietenie"
       },
-      "setUp": "Configurează Mesaje"
+      "setUp": "Configurează Mesaje",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Acceptă",

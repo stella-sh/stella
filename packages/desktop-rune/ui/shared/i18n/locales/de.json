@@ -4983,7 +4983,8 @@
         "one": "{count} Freundschaftsanfrage",
         "other": "{count} Freundschaftsanfragen"
       },
-      "setUp": "Nachrichten einrichten"
+      "setUp": "Nachrichten einrichten",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Annehmen",

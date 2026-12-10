@@ -56,3 +56,6 @@ export const messagesPanel = {
 };
 
 export const useMessagesPanel = (): MessagesPanelState => useSyncExternalStore(subscribe, messagesPanel.get);
+/** The quick switcher's own chord: Ctrl/⌘+K stays Stella's Search. */
+export const SWITCHER_CHORD = "mod+j";
+export const SWITCHER_SHORTCUT_LABEL = process.platform === "darwin" ? "⌘J" : "Ctrl+J";

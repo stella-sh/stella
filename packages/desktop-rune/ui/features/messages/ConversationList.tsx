@@ -18,6 +18,7 @@ import { newConversation } from "./NewConversationDialog";
 import { useStellaRow } from "./stella-row";
 import { CallMark, CallRailMark } from "../calls/CallMark";
 import { systemText } from "./ConversationView";
+import { messagesPanel, SWITCHER_SHORTCUT_LABEL } from "./search/panel-store";
 
 const TITLE = look(fontSize.md, 500, { lh: 1.3, em: -0.006 });
 const PREVIEW = look(fontSize.sm, 400, { lh: 1.35 });
@@ -243,6 +244,7 @@ export function ListHeader({ onCollapse }: { onCollapse: () => void }) {
         <>
           <MyProfileButton variant="sidebar" />
           <FriendsButton id="messages-add-friend" size="sm" />
+          <IconButton id="messages-jump" icon={Icons.stella.Search} label={t("messages.list.jump")} title={`${t("messages.list.jump")} (${SWITCHER_SHORTCUT_LABEL})`} size="sm" onPress={() => messagesPanel.setSwitcherOpen(true)} />
           <DropdownMenu
             id="messages-new"
             open={newOpen}

@@ -4983,7 +4983,8 @@
         "one": "{count} vänförfrågan",
         "other": "{count} vänförfrågningar"
       },
-      "setUp": "Konfigurera Meddelanden"
+      "setUp": "Konfigurera Meddelanden",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Acceptera",

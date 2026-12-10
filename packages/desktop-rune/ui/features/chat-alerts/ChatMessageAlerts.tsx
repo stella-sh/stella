@@ -8,6 +8,7 @@ import { useChatScrollFlag } from "@/features/chat/chat-scroll-flags";
 import { uiState } from "@/platform/ui-state";
 import { messageSoundPreferences, playMessageSound } from "./message-sound";
 import { setAppBadgePart } from "./app-badge";
+import { useMessagesNavValue } from "@/features/messages/messages-nav";
 
 const SEEN_SEQUENCE_KEY_PREFIX = "stella.chatSeenSequence:";
 const MIN_SOUND_GAP_MS = 1_500;
@@ -132,7 +133,8 @@ export function ChatMessageAlerts({
   const windowAttention = useSyncExternalStore(subscribeWindowAttention, readWindowAttention);
   const summary = useMemo(() => summarize(messages), [messages]);
   const loaded = conversationId !== null && !chat.conversation.isInitialLoading;
-  const watching = windowAttention && isOnChatRoute;
+  const peopleShown = useMessagesNavValue((nav) => nav.open);
+  const watching = windowAttention && isOnChatRoute && !peopleShown;
   const attentive =
     useChatScrollFlag(watching ? chat.scroll.flags : null, "isNearBottom", false) &&
     watching;

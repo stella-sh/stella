@@ -5046,7 +5046,8 @@
         "one": "{count} richiesta di amicizia",
         "other": "{count} richieste di amicizia"
       },
-      "setUp": "Configura Messaggi"
+      "setUp": "Configura Messaggi",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Accetta",

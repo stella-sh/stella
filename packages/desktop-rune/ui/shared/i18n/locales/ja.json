@@ -4918,7 +4918,8 @@
       "friendsBadge": {
         "other": "友達リクエスト {count} 件"
       },
-      "setUp": "メッセージを設定"
+      "setUp": "メッセージを設定",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "承認",

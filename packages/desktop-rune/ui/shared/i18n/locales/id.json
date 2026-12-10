@@ -4918,7 +4918,8 @@
       "friendsBadge": {
         "other": "{count} permintaan pertemanan"
       },
-      "setUp": "Siapkan Pesan"
+      "setUp": "Siapkan Pesan",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Terima",

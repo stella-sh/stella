@@ -5235,7 +5235,8 @@
         "two": "طلبا صداقة",
         "zero": "لا طلبات صداقة"
       },
-      "setUp": "إعداد الرسائل"
+      "setUp": "إعداد الرسائل",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "قبول",

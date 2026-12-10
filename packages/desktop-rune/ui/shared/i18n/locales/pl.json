@@ -5109,7 +5109,8 @@
         "one": "{count} zaproszenie do znajomych",
         "other": "{count} zaproszenia do znajomych"
       },
-      "setUp": "Skonfiguruj Wiadomości"
+      "setUp": "Skonfiguruj Wiadomości",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Akceptuj",

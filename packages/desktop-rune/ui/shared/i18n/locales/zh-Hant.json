@@ -4918,7 +4918,8 @@
       "friendsBadge": {
         "other": "{count} 個好友邀請"
       },
-      "setUp": "設定訊息"
+      "setUp": "設定訊息",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "接受",

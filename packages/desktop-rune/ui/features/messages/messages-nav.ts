@@ -97,6 +97,8 @@ export const messagesNav = {
 };
 
 export const useMessagesNav = (): MessagesNav => useSyncExternalStore(subscribe, messagesNav.get);
+/** One field of the navigation, so a component re-renders only when that field changes. `pick` must return a value that stays the same while unchanged. */
+export const useMessagesNavValue = <T>(pick: (nav: MessagesNav) => T): T => useSyncExternalStore(subscribe, () => pick(nav));
 
 /** Whether the sidebar is folded to pictures: the person's choice on this computer, else folded on narrow windows. */
 export function useSidebarCollapsed(): boolean {
