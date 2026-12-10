@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useSocialAvailable, useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
-import { clearPeopleOutbox } from "./PeopleChat";
 import { messagesPage, openStella } from "./state";
 import { fixed, fontSize, radius } from "../../../../desktop-rune/ui/theme";
 import { useTokens } from "../../../../desktop-rune/ui/theme";
@@ -35,7 +34,7 @@ export function MessagesBadgeSync() {
   const inbox = useSocialInbox();
   const available = useSocialAvailable();
   const { user } = useAuthSessionState();
-  // Signed out or switched account: nothing of the last one stays (its open conversation, outbox, page, badge).
+  // Signed out or switched account: nothing of the last one stays (its open conversation, page, badge; the shared outbox clears itself).
   const account = available ? (user?.id ?? null) : null;
   const last = useRef(account);
   useEffect(() => {
@@ -43,7 +42,6 @@ export function MessagesBadgeSync() {
     const had = last.current;
     last.current = account;
     if (had === null) return;
-    clearPeopleOutbox();
     openStella();
     messagesPage.set({ name: "list" });
     try {

@@ -22,6 +22,7 @@ import { emojiName, searchEmoji } from "../../../../desktop-rune/ui/features/mes
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "../../../../desktop-rune/ui/features/messages/people-text";
 import { openPersonLink, PeopleMarkdown } from "../../../../desktop-rune/ui/features/messages/PeopleMarkdown";
 import { fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
+import { messagesOutbox, outboxEntryOf, useOutboxEntries, withOutbox } from "../../../../desktop-rune/ui/features/messages/outbox";
 import { rememberEmote, useMessageEmotes, useQuickReactionEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
 import { CHAT_TEXT } from "../../../../desktop-rune/ui/kit";
 import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
@@ -70,7 +71,7 @@ function buildRows(messages: SocialMessage[], unreadFrom: number | null): Row[] 
     if (m.system) rows.push({ kind: "system", key: `m-${m.seq}`, message: m });
     else {
       const next = messages[i + 1];
-      rows.push({ kind: "message", key: `m-${m.seq}`, message: m, first: breaks(prev, m), last: !next || breaks(m, next) });
+      rows.push({ kind: "message", key: messagesOutbox.rowKey(m.id) ?? (m.id.startsWith(OUTBOX_ID) ? messagesOutbox.pendingRowKey(m.id.slice(OUTBOX_ID.length)) : `m-${m.seq}`), message: m, first: breaks(prev, m), last: !next || breaks(m, next) });
     }
     prev = m;
   });
@@ -212,13 +213,14 @@ function FileAttachment({ conversationId, attachment, mine }: { conversationId: 
 }
 
 function Reactions({ m, conversationId, mine, communityId }: { m: SocialMessage; conversationId: string; mine: boolean; communityId: string | null }) {
+  const t = useT();
   const l = useLook();
   const c = useRn();
   if (m.reactions.length === 0) return null;
   return (
     <row gap={4} wrap justify={mine ? "end" : "start"} mt={2}>
       {m.reactions.map((r) => (
-        <row key={r.emoji} id={`people-reaction-${m.seq}-${r.emoji}`} role="button" label={`${r.emoji} ${r.count}`} selected={r.mine} focusable h={26} px={8} gap={4} align="center" radius={radius.full} fill={r.mine ? l.chipMine : l.chip} border={r.mine ? l.chipMineBorder : undefined} pressScale={0.92} onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine })}>
+        <row key={r.emoji} id={`people-reaction-${m.seq}-${r.emoji}`} role="button" label={`${r.emoji} ${r.count}`} selected={r.mine} focusable h={26} px={8} gap={4} align="center" radius={radius.full} fill={r.mine ? l.chipMine : l.chip} border={r.mine ? l.chipMineBorder : undefined} pressScale={0.92} onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine }).catch((e: unknown) => failed(t, e))}>
           <ReactionGlyph emoji={r.emoji} m={m} communityId={communityId} />
           <text size={12} weight={600} lineHeight={14} features="'tnum' 1" color={r.mine ? c.text : c.textMuted}>
             {String(r.count)}
@@ -275,24 +277,9 @@ function useEditing(): Editing {
   return editing;
 }
 
-// A message you send shows at once, dimmed, until the server's copy arrives with the live thread
-// (about 150 ms later), the way Stella's own chat shows what you wrote straight away.
-type Pending = { key: string; text: string; replyTo: SocialMessagePreview | null; replyToSeq?: number; createdAt: number; seq?: number; failed?: boolean };
-const pendingByConversation = new Map<string, Pending[]>();
-const pendingListeners = new Set<() => void>();
-const NO_PENDING: Pending[] = [];
-const setPending = (conversationId: string, next: (list: Pending[]) => Pending[]) => {
-  const list = next(pendingByConversation.get(conversationId) ?? NO_PENDING);
-  if (list.length) pendingByConversation.set(conversationId, list);
-  else pendingByConversation.delete(conversationId);
-  for (const l of pendingListeners) l();
-};
-const subscribePending = (l: () => void) => (pendingListeners.add(l), () => void pendingListeners.delete(l));
-function usePending(conversationId: string): Pending[] {
-  return useSyncExternalStore(subscribePending, () => pendingByConversation.get(conversationId) ?? NO_PENDING);
-}
-const PENDING_ID = "pending-";
-const FAILED_ID = "failed-";
+// What you send shows at once, dimmed, from the shared outbox (features/messages/outbox.ts) until
+// the server's copy takes its row; one that didn't go reads "Not sent · Retry" (same clientId).
+const OUTBOX_ID = "outbox:";
 
 /** A people conversation is in front of the person: app in the foreground, chat tab, no drawer or covering page. */
 function usePeopleOnScreen(): boolean {
@@ -302,28 +289,7 @@ function usePeopleOnScreen(): boolean {
   return visible && nav.tab === "chat" && !nav.shown && !covered;
 }
 const COLON_QUERY = /(^|\s):([a-z0-9_]{1,32})$/u;
-/** Sends words held in the outbox; a retry reuses the clientId, so a send that did land never doubles. */
-function sendPending(conversationId: string, key: string) {
-  const p = pendingByConversation.get(conversationId)?.find((x) => x.key === key);
-  if (!p) return;
-  if (p.failed) setPending(conversationId, (list) => list.map((x) => (x.key === key ? { ...x, failed: false, createdAt: Date.now() } : x)));
-  socialCall("social.send", { conversationId, clientId: key, text: p.text, ...(p.replyToSeq ? { replyToSeq: p.replyToSeq } : {}) }).then(
-    (sent) => setPending(conversationId, (list) => list.map((x) => (x.key === key ? { ...x, seq: sent.seq } : x))),
-    () => setPending(conversationId, (list) => list.map((x) => (x.key === key ? { ...x, failed: true } : x))),
-  );
-}
-const dropPending = (conversationId: string, key: string) => setPending(conversationId, (list) => list.filter((x) => x.key !== key));
-/** Signed out or another account: nothing of the last one's outbox stays. */
-export function clearPeopleOutbox() {
-  pendingByConversation.clear();
-  for (const l of pendingListeners) l();
-}
-
-const asMessage = (p: Pending, meId: string | undefined, seq: number): SocialMessage => ({
-  id: (p.failed ? FAILED_ID : PENDING_ID) + p.key, seq, authorId: meId ?? null, text: p.text, attachments: [], replyTo: p.replyTo, reactions: [], mentionsMe: false, pinned: false, linkPreview: null, system: null, createdAt: p.createdAt, editedAt: null, deleted: false,
-});
-
-const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight, emotes }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean; emotes: Array<{ code: string; url: string }> }) {
+const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight, emotes, outbox }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean; emotes: Array<{ code: string; url: string }>; outbox?: "sending" | "failed" | "sent" }) {
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -344,7 +310,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   const react = (emoji: string) => {
     if (emoji.startsWith(":")) rememberEmote(emoji);
     const had = m.reactions.find((r) => r.emoji === emoji)?.mine ?? false;
-    void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !had });
+    void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !had }).catch((e: unknown) => failed(t, e));
   };
   const held: HeldMessage = {
     role: mine ? "user" : "assistant",
@@ -353,7 +319,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
     shown: m.text,
     onReply: null,
     readAloud: false,
-    people: m.deleted || m.id.startsWith(PENDING_ID) || m.id.startsWith(FAILED_ID)
+    people: m.deleted || m.id.startsWith(OUTBOX_ID)
       ? undefined
       : {
           reactions: canSend ? QUICK_REACTIONS : [],
@@ -404,9 +370,9 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   ) : null;
   const marks = [m.editedAt && !m.deleted ? t("messages.edited") : null].filter(Boolean).join(" · ");
   // An outbox message that didn't go: its key, for Retry and Delete.
-  const notSent = m.id.startsWith(FAILED_ID) ? m.id.slice(FAILED_ID.length) : null;
+  const notSent = outbox === "failed" ? m.id.slice(OUTBOX_ID.length) : null;
   return (
-    <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl} opacity={m.id.startsWith(PENDING_ID) ? 0.6 : 1}>
+    <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl} opacity={outbox === "sending" ? 0.6 : 1}>
       {mine ? null : last ? <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} /> : <box w={AVATAR} shrink={false} />}
       <col maxW="80%" minW={0} align={mine ? "end" : "start"} gap={3}>
         {!mine && first && showName ? (
@@ -449,12 +415,12 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
               {t("messages.phone.notSent")}
             </text>
             {/* Finger-sized targets: a bare text's onPress only answers VoiceOver, never a tap. */}
-            <box id={`people-retry-${notSent}`} role="button" label={t("messages.phone.retry")} focusable h={32} px={8} center pressScale={0.94} onPress={() => sendPending(conversationId, notSent)}>
+            <box id={`people-retry-${notSent}`} role="button" label={t("messages.phone.retry")} focusable h={32} px={8} center pressScale={0.94} onPress={() => messagesOutbox.retry(conversationId, notSent)}>
               <text {...SMALL} weight={600} color={c.danger}>
                 {t("messages.phone.retry")}
               </text>
             </box>
-            <box id={`people-drop-${notSent}`} role="button" label={t("messages.actions.delete")} focusable h={32} px={8} center pressScale={0.94} onPress={() => dropPending(conversationId, notSent)}>
+            <box id={`people-drop-${notSent}`} role="button" label={t("messages.actions.delete")} focusable h={32} px={8} center pressScale={0.94} onPress={() => messagesOutbox.discard(conversationId, notSent)}>
               <text {...SMALL} weight={600} color={c.textMuted}>
                 {t("messages.actions.delete")}
               </text>
@@ -548,7 +514,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const loading = useRef(false);
   const live = useSteady(thread?.messages, (m) => m.seq);
   const threadPeople = useSteadyPeople(thread?.people);
-  const pending = usePending(conversationId);
+  const entries = useOutboxEntries(conversationId);
   // Your emotes, then this Team's: offered as reactions in every message's menu.
   const sendable = useSendableEmotes(conversation?.communityId ?? null);
   const recent = useQuickReactionEmotes(conversation?.communityId ?? null, 3);
@@ -557,24 +523,18 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     const seen = new Set(first.map((e) => e.code));
     return [...first, ...sendable.map((e) => ({ code: `:${e.name}:`, url: e.url })).filter((e) => !seen.has(e.code))];
   }, [recent, sendable]);
-  // Each sent message leaves the pending list once the live thread holds the server's copy.
+  // The outbox's own messages at the end, each taking the server's copy's place once it arrives.
+  const outboxed = useMemo(() => withOutbox(live, entries, meId), [live, entries, meId]);
   useEffect(() => {
-    // A send whose answer was lost may still have landed: until messages carry their clientId, a
-    // failed copy goes once the server holds the same words from you, sent since it was written.
-    const claimed = new Set(pending.flatMap((p) => (p.seq === undefined ? [] : [p.seq])));
-    const landed = (p: (typeof pending)[number]) => p.failed && live.some((m) => m.authorId === meId && m.text === p.text && m.createdAt >= p.createdAt - 10_000 && !claimed.has(m.seq));
-    const arrived = pending.filter((p) => (p.seq !== undefined && live.some((m) => m.seq === p.seq)) || landed(p));
-    if (arrived.length) setPending(conversationId, (list) => list.filter((p) => !arrived.includes(p)));
-  }, [conversationId, live, pending, meId]);
+    if (outboxed.arrived.length) messagesOutbox.landed(conversationId, outboxed.arrived);
+  }, [conversationId, outboxed.arrived]);
   const messages = useMemo(() => {
     if (windowed) return windowed.messages;
-    const lastSeq = live[live.length - 1]?.seq ?? 0;
-    const waiting = pending.filter((p) => p.seq === undefined || !live.some((m) => m.seq === p.seq)).map((p, i) => asMessage(p, meId, p.seq ?? lastSeq + 0.5 + i / 100));
-    const now = waiting.length ? [...live, ...waiting] : live;
+    const now = outboxed.messages;
     if (!older) return now;
     const first = live[0]?.seq ?? Number.MAX_SAFE_INTEGER;
     return [...older.messages.filter((m) => m.seq < first), ...now];
-  }, [live, older, windowed, pending, meId]);
+  }, [live, older, windowed, outboxed]);
   const people = useMemo(() => ({ ...(older?.people ?? {}), ...(windowed?.people ?? {}), ...threadPeople }), [older, windowed, threadPeople]);
   const hasOlder = windowed ? true : older ? older.hasOlder : (thread?.hasOlder ?? false);
   const rows = useMemo(() => buildRows(messages, unreadFrom ?? null), [messages, unreadFrom]);
@@ -704,7 +664,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
               </row>
             );
           const m = row.message;
-          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} emotes={reactionEmotes} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
+          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} emotes={reactionEmotes} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} outbox={m.id.startsWith(OUTBOX_ID) ? outboxEntryOf(conversationId, m)?.state : undefined} />;
         })}
         {windowed ? (
           <row w="full" justify="center" pt={10}>
@@ -839,7 +799,13 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
       if (!text) return;
       setEditing(null);
       setMessageState(messagesNav.draft(conversationId));
-      void socialCall("social.edit", { conversationId, seq: editingHere.seq, text }).catch((e: unknown) => failed(t, e));
+      const was = editingHere;
+      void socialCall("social.edit", { conversationId, seq: was.seq, text }).catch(() => {
+        // A failed edit keeps its words: back in edit mode with them.
+        notifyError();
+        void phoneSheet({ message: t("messages.editFailed"), actions: [], cancel: t("common.gotIt"), alert: true });
+        setEditing({ conversationId, seq: was.seq, text });
+      });
       return;
     }
     const files = [...picksOf(chatContext), ...trayPicks()];
@@ -853,10 +819,9 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
     // Words alone show at once; photos wait for their upload under the "Sending" line.
     const quoted = replyToSeq ? thread?.messages.find((m) => m.seq === replyToSeq) : undefined;
     if (!files.length) {
-      // Words go through the outbox: shown at once, "Not sent · Retry" if they don't go.
-      const replyTo: SocialMessagePreview | null = quoted ? { seq: quoted.seq, at: quoted.createdAt, authorId: quoted.authorId, authorName: (quoted.authorId && thread?.people[quoted.authorId]?.name) || "", authorHandle: null, text: quoted.text } : null;
-      setPending(conversationId, (list) => [...list, { key: clientId, text, replyTo, ...(replyToSeq ? { replyToSeq } : {}), createdAt: Date.now() }]);
-      sendPending(conversationId, clientId);
+      // Words go through the shared outbox: shown at once, "Not sent · Retry" if they don't go.
+      const replyTo = replyToSeq ? { conversationId, seq: replyToSeq, ...(quoted ? { authorName: (quoted.authorId && thread?.people[quoted.authorId]?.name) || "", text: quoted.text } : {}) } : null;
+      messagesOutbox.send(conversationId, text, replyTo);
       return;
     }
     void (async () => {
