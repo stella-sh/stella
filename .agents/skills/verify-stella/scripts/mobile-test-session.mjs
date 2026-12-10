@@ -16,7 +16,7 @@ const option = (name) => {
 };
 
 const plan = (option("--plan") ?? "pro").toLowerCase();
-if (!["free", "plus", "pro", "max"].includes(plan)) fail("--plan must be free, plus, pro, or max.");
+if (!["free", "cloud", "plus", "pro", "max"].includes(plan)) fail("--plan must be free, cloud, plus, pro, or max.");
 const email = (option("--email") ?? process.env.STELLA_VERIFY_ACCOUNT_EMAIL ?? "").trim().toLowerCase();
 if (email && !email.endsWith(TEST_ACCOUNT_SUFFIX)) fail(`--email must end with ${TEST_ACCOUNT_SUFFIX}.`);
 
@@ -26,7 +26,8 @@ if (!secret) {
   fail(`STELLA_ADMIN_API_SECRET is unavailable. ${ADMIN_SECRET_HELP}`);
 }
 
-const body = { plan, ...(plan === "free" ? {} : { usageMode: "unlimited" }), ...(email ? { email } : {}) };
+// Free and Stella Cloud have no hosted-model allowance to lift, so only the legacy plans ask for unlimited usage.
+const body = { plan, ...(plan === "free" || plan === "cloud" ? {} : { usageMode: "unlimited" }), ...(email ? { email } : {}) };
 let response;
 try {
   response = await fetch(`${backendUrl}/api/admin/test-accounts/session`, {
