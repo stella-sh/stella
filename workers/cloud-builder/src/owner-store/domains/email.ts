@@ -993,6 +993,10 @@ const gateOne = async (
     wroteToSender: wroteTo(ctx.db, mail.fromAddress),
   };
   const estimate = estimatedTokens(input);
+  // Without Stella's hosted models (and no credit left for them) the Stella-paid decision can only be refused: skip it.
+  if (payerOf(ctx) === "stella" && snapshot.hostedModelLimit && snapshot.allowance.budgetMicroCents <= 0) {
+    return { state: "capped" };
+  }
   if (gateCapped(ctx, planOf(ctx, snapshot), zone, claimedAt, estimate)) return { state: "capped" };
   const { day, month } = localParts(ctx.now, zone);
   const hold: GateHold = { claim_id: crypto.randomUUID(), payer: payerOf(ctx), day, month };
