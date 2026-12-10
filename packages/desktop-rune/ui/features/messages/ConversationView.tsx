@@ -352,11 +352,10 @@ function react(conversationId: string, m: SocialMessage, emoji: string) {
   void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !held?.mine }).catch(() => showToast(translateNow("messages.failed")));
 }
 
-function HoverActions({ m, conversationId, mine, author }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined }) {
+function HoverActions({ m, conversationId, mine, author, open, setOpen }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined; open: boolean; setOpen: (open: boolean) => void }) {
   const t = useT();
   const tk = useTokens();
   const l = bubbleLook(tk);
-  const [open, setOpen] = useState(false);
   const [picker, setPicker] = useState(false);
   const pickerAnchor = `messages-react-${m.seq}`;
   return (
@@ -373,6 +372,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
   const locale = useLocale();
   const t = useT();
   const tk = useTokens();
+  const [menuOpen, setMenuOpen] = useState(false);
   const s = useChatSurfaceLook();
   const l = bubbleLook(tk);
   const fill = m.deleted ? "transparent" : mine ? tk.c.chatUserBubbleFill : m.mentionsMe ? l.mention : l.theirs;
@@ -395,7 +395,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
     </col>
   ) : null;
   return (
-    <row id={`messages-msg-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
+    <row id={`messages-msg-${m.seq}`} onContextMenu={actions && !m.deleted ? () => setMenuOpen(true) : undefined} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
       {mine ? null : first ? (
         <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
           <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
@@ -420,7 +420,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           </row>
         ) : null}
         <row align="center" gap={6} justify={mine ? "end" : "start"} minW={0}>
-          {actions && mine && !m.deleted ? <HoverActions m={m} conversationId={conversationId} mine author={author} /> : null}
+          {actions && mine && !m.deleted ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} /> : null}
           <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
             {images.map((a) => (
               <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
@@ -430,7 +430,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
             ))}
             {bubble}
           </col>
-          {!actions || mine || m.deleted ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} />}
+          {!actions || mine || m.deleted ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} />}
         </row>
         {m.linkPreview && !m.deleted ? <LinkCard preview={m.linkPreview} conversationId={conversationId} /> : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} />

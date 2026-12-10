@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { MessageRecord } from "@stella/contracts/local-chat";
+import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
 import { getLatestAssistantPreview } from "@/features/chat/lib/latest-assistant-preview";
 
 /** What Stella's row in the Messages list shows: her chat's last line, whether she is working, and replies you haven't seen. */
@@ -24,7 +25,7 @@ export const stellaRow = {
 export const useStellaRow = (): StellaRow => useSyncExternalStore(subscribe, stellaRow.get);
 
 const userText = (message: MessageRecord): string => {
-  if (message.type !== "user_message") return "";
+  if (message.type !== "user_message" || isUiHiddenChatMessagePayload(message.payload ?? null)) return "";
   const text = (message.payload as { text?: unknown } | undefined)?.text;
   return typeof text === "string" ? text.replace(/\s+/gu, " ").trim() : "";
 };

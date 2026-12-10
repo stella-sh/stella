@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CallArgs, CallName, CallResult } from "@stella/contracts/backend/api";
 import type { SocialContact, SocialInbox, SocialThread } from "@stella/contracts/backend/social";
 import { backendClient } from "@/platform/backend/backend-client";
@@ -79,4 +79,21 @@ export function useAttachmentSource(conversationId: string, attachmentId: string
     };
   }, [conversationId, attachmentId]);
   return url;
+}
+export const newClientId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** One clientId per user action, kept while the call fails so pressing again after a lost reply returns the first result instead of making a second one. */
+export function useActionClientId() {
+  const pending = useRef<string | null>(null);
+  return useMemo(
+    () => ({
+      async once<T>(call: (clientId: string) => Promise<T>): Promise<T> {
+        pending.current ??= newClientId();
+        const result = await call(pending.current);
+        pending.current = null;
+        return result;
+      },
+    }),
+    [],
+  );
 }

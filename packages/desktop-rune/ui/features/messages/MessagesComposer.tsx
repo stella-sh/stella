@@ -12,7 +12,8 @@ import { EmojiPicker } from "./EmojiPicker";
 import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
 import { useWindowKeys } from "../../shell/window-keys";
-import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
+import { newClientId, socialCall, useSocialInbox, useSocialThread } from "./social-source";
+import { getOrCreateDeviceId } from "@/platform/desktop/device-id";
 
 const SMALL = look(fontSize.sm, 400, { lh: 1.35 });
 const TYPING_EVERY_MS = 3_500;
@@ -56,7 +57,6 @@ async function upload(conversationId: string, file: Upload): Promise<string> {
   return ticket.attachmentId;
 }
 
-const newClientId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
   const t = useT();
@@ -207,7 +207,8 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
       setSending(files.length > 0);
       try {
         const attachmentIds = files.length > 0 ? await Promise.all(files.map((f) => upload(conversationId, f))) : [];
-        await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds.length ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
+        const deviceId = await getOrCreateDeviceId();
+        await socialCall("social.send", { conversationId, clientId, text, deviceId, ...(attachmentIds.length ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
       } catch {
         if (!messagesNav.draft(conversationId)) setMessage(text);
         showToast(files.length > 0 ? t("messages.uploadFailed") : t("messages.sendFailed"));

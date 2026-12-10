@@ -6,7 +6,7 @@ import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, Switch, T
 import { radius, useTokens } from "../../../theme";
 import { MessagesIcons } from "../icons";
 import { messagesNav } from "../messages-nav";
-import { socialCall } from "../social-source";
+import { socialCall, useActionClientId } from "../social-source";
 import { teamAdmin } from "./team-admin";
 import { useBrowseChannels } from "./team-data";
 import { isGeneralChannel } from "./BrowseChannelsDialog";
@@ -38,6 +38,7 @@ function ChannelForm({ team, existing, canDelete }: { team: SocialCommunity; exi
   const [topic, setTopic] = useState(existing?.topic ?? "");
   const [isPrivate, setPrivate] = useState(false);
   const { busy, error, run } = useAction();
+  const creating = useActionClientId();
   const clean = normalizeSocialChannelName(name);
   const valid = SOCIAL_CHANNEL_NAME_PATTERN.test(clean);
   const changed = !existing || clean !== existing.title || topic.trim() !== existing.topic;
@@ -49,7 +50,7 @@ function ChannelForm({ team, existing, canDelete }: { team: SocialCommunity; exi
         teamAdmin.finish();
         return;
       }
-      const made = await socialCall("social.createChannel", { communityId: team.id, name: clean, ...(topic.trim() ? { topic: topic.trim() } : {}), private: isPrivate });
+      const made = await creating.once((clientId) => socialCall("social.createChannel", { communityId: team.id, name: clean, ...(topic.trim() ? { topic: topic.trim() } : {}), private: isPrivate, clientId }));
       teamAdmin.close();
       messagesNav.select(made.conversationId);
     });

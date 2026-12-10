@@ -5,7 +5,7 @@ import { Button, Dialog, DialogCloseButton, DialogDescription, DialogHeader, Dia
 import { useTokens } from "../../../theme";
 import { messagesLinks } from "../messages-links";
 import { messagesNav } from "../messages-nav";
-import { socialCall } from "../social-source";
+import { socialCall, useActionClientId } from "../social-source";
 import { teamAdmin } from "./team-admin";
 import type { PreparedPicture } from "../profile/profile-picture";
 import { DraftPicture, saveDraftPicture } from "./TeamPicture";
@@ -32,11 +32,12 @@ function CreateForm() {
   const [name, setName] = useState("");
   const [picture, setPicture] = useState<PreparedPicture | null>(null);
   const { busy, error, run } = useAction();
+  const creating = useActionClientId();
   const trimmed = name.trim();
   const create = () => {
     if (!trimmed || busy) return;
     void run("create", async () => {
-      const made = await socialCall("social.createCommunity", { name: trimmed });
+      const made = await creating.once((clientId) => socialCall("social.createCommunity", { name: trimmed, clientId }));
       await saveDraftPicture({ kind: "team", communityId: made.communityId, name: trimmed }, picture, t("messages.team.picture.failed"));
       messagesNav.select(made.conversationId);
       teamAdmin.open({ kind: "invite", communityId: made.communityId });
