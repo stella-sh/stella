@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import {
   abortReason,
   type WebRTCMediaSessionHandlers,
@@ -81,7 +82,7 @@ export class WebRTCMediaSession {
       const wasOpen = this.channelOpen;
       this.channelOpen = false;
       this.object = null;
-      if (wasOpen) this.handlers?.onChannelDown("Data channel failed", "error");
+      if (wasOpen) this.handlers?.onChannelDown(translateNow("features.voice.errors.dataChannelFailed"), "error");
     }
   }
 

@@ -1,8 +1,9 @@
 import { memo, useCallback } from "react";
+import { useT } from "@/shared/i18n";
 import { EmptyState } from "../../kit";
 import { fontSize, look, useTokens } from "../../theme";
 import { onPhone } from "../phone";
-import { NOTHING_IN_PROGRESS, WorkspaceSections, type FirstFill } from "../workspace/WorkspaceSections";
+import { WorkspaceSections, type FirstFill } from "../workspace/WorkspaceSections";
 
 const PHONE_EMPTY_TEXT = look(fontSize.sm, 400, { lh: 1.4 });
 
@@ -18,13 +19,15 @@ function PhoneEmptyActivityOverview({ label }: { label: string }) {
   );
 }
 
-function EmptyActivityOverview({ label = "No active tasks" }: { label?: string }) {
+function EmptyActivityOverview({ progress }: { progress: boolean }) {
+  const t = useT();
+  const label = t(progress ? "shell.workspace.nothingInProgress" : "shell.home.noActiveTasks");
   if (onPhone()) return <PhoneEmptyActivityOverview label={label} />;
   return (
-    <col w="full" px={8} pb={10}>
-      <EmptyState id="activity-empty-working" motif="working" size="compact" title={label} />
-    </col>
-  );
+  <col w="full" px={8} pb={10}>
+    <EmptyState id="activity-empty-working" motif="working" size="compact" title={t(progress ? "shell.workspace.nothingInProgress" : "shell.home.noActiveTasks")} />
+  </col>
+);
 }
 
 /**
@@ -38,7 +41,7 @@ export const ActivityOverview = memo(function ActivityOverview({
   firstFill,
   focus,
 }: { onNavigate?: () => void; firstFill?: FirstFill; focus?: "progress" } = {}) {
-  const renderEmpty = useCallback(() => <EmptyActivityOverview label={focus === "progress" ? NOTHING_IN_PROGRESS : undefined} />, [focus]);
+  const renderEmpty = useCallback(() => <EmptyActivityOverview progress={focus === "progress"} />, [focus]);
   return (
     <col id="sidebar-search" grow={1} shrink minH={0}>
       {/* The overview's inset is inside its scroller (WorkspaceSections), so rows scroll under the panel's edge fades. */}

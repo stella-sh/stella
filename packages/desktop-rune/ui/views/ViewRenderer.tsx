@@ -1,4 +1,5 @@
 import { Component, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactElement, type ReactNode } from "react";
+import { translateNow } from "@/shared/i18n";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import type { ViewDispatchOptions } from "@stella/views/session";
 import type { HostElement } from "../../host/reconciler";
@@ -520,7 +521,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       return (
         <OffSurface>
         <TextScale.Provider value={PAGE_TEXT}>
-        <Dialog id={id} open={Boolean(p.open)} onOpenChange={(open) => (!open ? close?.() : undefined)} size={p.size === "lg" ? "lg" : p.size === "xl" ? "xl" : "md"} fit label={typeof p.title === "string" ? p.title : "Dialog"}>
+        <Dialog id={id} open={Boolean(p.open)} onOpenChange={(open) => (!open ? close?.() : undefined)} size={p.size === "lg" ? "lg" : p.size === "xl" ? "xl" : "md"} fit label={typeof p.title === "string" ? p.title : translateNow("shell.display.viewKit.dialog")}>
           <DialogHeader>
             <DialogTitle>{typeof p.title === "string" ? p.title : ""}</DialogTitle>
             <DialogCloseButton id={`${id}-close`} onPress={() => close?.()} />

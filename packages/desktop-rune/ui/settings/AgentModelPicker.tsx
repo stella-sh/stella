@@ -984,7 +984,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
     const claudeCodeSelectionControls = (<col {...s.agentModelPickerSelectedControls}>
         {reasoningControl}
         <row {...s.agentModelPickerEngineOptions}>
-          <row title="Uses your installed Claude Code configuration, skills, and MCP servers instead of Stella's harness."><Switch id="agent-model-native-claude-code" label="Use Claude Code instead" checked={preferences?.useNativeClaudeCodeRuntime === true} disabled={!preferences || pendingAgent !== null} onCheckedChange={(checked) => void handleNativeClaudeCodeRuntimeChange(checked)} /></row>
+          <row title={t("settings.agentModelPicker.nativeClaudeCodeHint")}><Switch id="agent-model-native-claude-code" label={t("settings.agentModelPicker.nativeClaudeCode")} checked={preferences?.useNativeClaudeCodeRuntime === true} disabled={!preferences || pendingAgent !== null} onCheckedChange={(checked) => void handleNativeClaudeCodeRuntimeChange(checked)} /></row>
         </row>
       </col>);
     const chatGptSelectionControls = (<col {...s.agentModelPickerSelectedControls}>

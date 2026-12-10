@@ -1,4 +1,5 @@
 import { CAPABILITIES, type Capability } from '@stella/contracts/capabilities'
+import { translateNow } from '@/shared/i18n/active-translator'
 import { CHATGPT_PLAN_ERROR_MARK, chatGptRefusedSignIn } from '@stella/contracts/chatgpt-siwc'
 import { engineFailureMarkOf } from '@stella/contracts/engine-failure-marks'
 import {
@@ -150,9 +151,6 @@ const stellaRateLimitMatchers = [
   'too many model requests',
   'managed model access is paused',
 ] as const
-
-const STELLA_RATE_LIMIT_DETAIL =
-  'Stella is getting more model requests from this account than it takes at once. Wait a minute and try again.'
 
 const authMatchers = [
   'unauthorized',
@@ -383,7 +381,7 @@ const friendlyUnknownErrorDetail = (marked: string): string => {
       cleaned,
     )
   ) {
-    return 'Stella could not finish this response. Please try again.'
+    return translateNow('chat.providerError.unknown.description')
   }
   if (cleaned.length <= 280) return cleaned
   return `${cleaned.slice(0, 277).trimEnd()}…`
@@ -500,7 +498,7 @@ export const classifyStellaProviderError = (
     return { kind: 'provider-usage-limit', message }
   }
   if (includesAny(normalized, stellaRateLimitMatchers)) {
-    return { kind: 'rate-limit', message, detail: STELLA_RATE_LIMIT_DETAIL }
+    return { kind: 'rate-limit', message, detail: translateNow('chat.providerError.rateLimit.stellaDetail') }
   }
   if (includesAny(normalized, rateLimitMatchers) || statusCode === 429) {
     return { kind: 'rate-limit', message }

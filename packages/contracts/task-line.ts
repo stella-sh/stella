@@ -420,3 +420,85 @@ export const createTaskTracer = (send: (update: TraceUpdate) => void, sendEveryM
 };
 
 export type TaskTracer = ReturnType<typeof createTaskTracer>;
+
+const INLINE_LINES = [
+  "Running a command",
+  "Working in git",
+  "On another computer",
+  "Reading",
+  "Searching the files",
+  "Editing",
+  "Running tests",
+  "Running it",
+  "Checking the code",
+  "Building",
+  "Typechecking",
+  "Linting",
+  "Installing packages",
+  "Deploying",
+  "Running a script",
+  "Looking for files",
+  "Writing",
+  "Searching",
+  "Searching the web",
+  "Reading a page",
+  "Starting a helper",
+  "Reporting back",
+  "Messaging Stella",
+  "Messaging another task",
+  "Building a view",
+  "Checking schedules",
+  "Scheduling",
+  "Using the browser",
+  "Using the computer",
+] as const;
+
+const phraseId = (phrase: string): string =>
+  phrase
+    .split(/\s+/u)
+    .map((word, index) => {
+      const letters = word.replace(/[^A-Za-z0-9]/gu, "");
+      return index === 0 ? letters.toLowerCase() : letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase();
+    })
+    .join("");
+
+export const TASK_LINE_PHRASES: Readonly<Record<string, string>> = Object.fromEntries(
+  [...INLINE_LINES, ...Object.values(GIT_WORDS), ...Object.values(SHELL_WORDS), ...Object.values(FIXED), ...Object.values(HISTORY_LINES)].map(
+    (phrase) => [phraseId(phrase), phrase],
+  ),
+);
+
+const PHRASE_IDS = new Map(Object.entries(TASK_LINE_PHRASES).map(([id, phrase]) => [phrase, id]));
+
+export type TaskLineParts = { key: string; params?: Record<string, string>; inner?: TaskLineParts };
+
+const TASK_LINE_TEMPLATES: ReadonlyArray<readonly [RegExp, string, string]> = [
+  [/^Searching the web for “(.*)”$/su, "searchingWebFor", "query"],
+  [/^Searching for “(.*)”$/su, "searchingFor", "query"],
+  [/^Building “(.*)”$/su, "buildingTitle", "title"],
+  [/^Starting a helper: (.+)$/su, "startingHelperFor", "description"],
+  [/^Reading (\S+)$/u, "readingName", "name"],
+  [/^Looking at (\S+)$/u, "lookingAtName", "name"],
+  [/^Editing (\S+)$/u, "editingName", "name"],
+  [/^Writing (\S+)$/u, "writingName", "name"],
+  [/^Running (\S+)$/u, "runningName", "name"],
+  [/^Browsing (\S+)$/u, "browsingHost", "host"],
+  [/^Fetching (\S+)$/u, "fetchingHost", "host"],
+  [/^Downloading (\S+)$/u, "downloadingHost", "host"],
+  [/^On (\S+)$/u, "onHost", "host"],
+];
+
+const INNER_ON_HOST = /^(.+) on ([\w.-]+)$/u;
+
+export const taskLineParts = (text: string): TaskLineParts | undefined => {
+  const line = text.trim();
+  const id = PHRASE_IDS.get(line);
+  if (id) return { key: `phrase.${id}` };
+  for (const [pattern, key, param] of TASK_LINE_TEMPLATES) {
+    const match = pattern.exec(line);
+    if (match) return { key, params: { [param]: match[1]! } };
+  }
+  const onHost = INNER_ON_HOST.exec(line);
+  const inner = onHost ? taskLineParts(onHost[1]!) : undefined;
+  return inner ? { key: "innerOnHost", params: { host: onHost![2]! }, inner } : undefined;
+};

@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import type { BillingStatus } from "@stella/contracts/backend/billing";
@@ -78,7 +79,7 @@ const managedGatewayStore = createResourceStore<"default", ManagedRuntimeCatalog
     const data = await window.desktop?.system?.listLlmModels?.({
       forceRefresh: context.force,
     });
-    if (!data) throw new Error("Model catalog IPC bridge is unavailable.");
+    if (!data) throw new Error(translateNow("settings.modelPicker.errors.catalogUnavailable"));
     return normalizeRuntimeCatalogSnapshot(data);
   },
 });

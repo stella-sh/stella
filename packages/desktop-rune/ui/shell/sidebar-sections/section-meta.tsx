@@ -1,23 +1,31 @@
 import { Icons, type IconData } from "@/kit";
+import { translateNow } from "@/shared/i18n";
 import type { SidebarSection } from "@/features/workspace-display/sidebar-sections";
 
 export type SidebarSectionMeta = {
-  label: string;
+  readonly label: string;
   icon: IconData;
 };
 
+const sectionMeta = (labelKey: string, icon: IconData): SidebarSectionMeta => ({
+  get label() {
+    return translateNow(labelKey);
+  },
+  icon,
+});
+
 export const SIDEBAR_SECTION_META: Record<SidebarSection, SidebarSectionMeta> =
   {
-    home: { label: "Home", icon: Icons.stella.House },
-    files: { label: "Files", icon: Icons.stella.Folder },
-    apps: { label: "Apps", icon: Icons.stella.AppWindowMac },
-    browser: { label: "Browser", icon: Icons.stella.Globe },
-    schedule: { label: "Schedule", icon: Icons.stella.Clock },
-    updates: { label: "Updates", icon: Icons.stella.Download },
-    email: { label: "Email", icon: Icons.stella.Mail },
-    music: { label: "Music", icon: Icons.stella.Music },
-    meetings: { label: "Meetings", icon: Icons.stella.AudioLines },
-    takeover: { label: "Sign in", icon: Icons.stella.Lock },
+    home: sectionMeta("shell.sections.home", Icons.stella.House),
+    files: sectionMeta("shell.dock.files", Icons.stella.Folder),
+    apps: sectionMeta("app.apps.tabApps", Icons.stella.AppWindowMac),
+    browser: sectionMeta("shell.dock.browser", Icons.stella.Globe),
+    schedule: sectionMeta("shell.sections.schedule", Icons.stella.Clock),
+    updates: sectionMeta("shell.sections.updates", Icons.stella.Download),
+    email: sectionMeta("app.apps.builtIn.email", Icons.stella.Mail),
+    music: sectionMeta("app.apps.builtIn.music", Icons.stella.Music),
+    meetings: sectionMeta("app.apps.builtIn.meetings", Icons.stella.AudioLines),
+    takeover: sectionMeta("common.signIn", Icons.stella.Lock),
   };
 
 export const HOME_LAUNCHER_SECTIONS: ReadonlyArray<

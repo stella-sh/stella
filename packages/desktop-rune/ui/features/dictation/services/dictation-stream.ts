@@ -1,4 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
+import { translateNow } from "@/shared/i18n";
 import { getAuthToken } from "@/global/auth/services/auth-token";
 import { socketCredentialProtocol } from "@stella/contracts/socket-ticket";
 import { getStellaInteriorBridge } from "@/platform/interior/interior-bridge";
@@ -54,7 +55,7 @@ const connectRelay = async (): Promise<WebSocket> => {
     loadDictationRealtimeConfig(),
     getAuthToken(),
   ]);
-  if (!token) throw new Error("Sign in to Stella to use dictation.");
+  if (!token) throw new Error(translateNow("features.dictation.errors.signInRequired"));
   const base = getStellaInteriorBridge()?.gatewayOrigin ?? config.relayOrigin;
   const url = new URL("/dictation/socket", base);
   url.searchParams.set("start", "deferred");
@@ -72,7 +73,7 @@ const connectRelay = async (): Promise<WebSocket> => {
     socket.binaryType = "arraybuffer";
     const timer = setTimeout(() => {
       socket.close();
-      reject(new Error("Dictation took too long to connect."));
+      reject(new Error(translateNow("features.dictation.errors.connectTimeout")));
     }, OPEN_TIMEOUT_MS);
     socket.onopen = () => {
       clearTimeout(timer);
@@ -82,11 +83,11 @@ const connectRelay = async (): Promise<WebSocket> => {
     };
     socket.onerror = () => {
       clearTimeout(timer);
-      reject(new Error("Could not connect to dictation."));
+      reject(new Error(translateNow("features.dictation.errors.connectFailed")));
     };
     socket.onclose = () => {
       clearTimeout(timer);
-      reject(new Error("Could not connect to dictation."));
+      reject(new Error(translateNow("features.dictation.errors.connectFailed")));
     };
   });
 };
@@ -168,12 +169,12 @@ export class DictationStream {
     const socket = await (takeWarmSocket() ?? connectRelay());
     if (this.cancelled) {
       socket.close(1000, "Cancelled");
-      throw new Error("Dictation cancelled.");
+      throw new Error(translateNow("features.dictation.errors.cancelled"));
     }
     this.socket = socket;
     const acknowledged = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.openSettle?.(new Error("Dictation took too long to connect."));
+        this.openSettle?.(new Error(translateNow("features.dictation.errors.connectTimeout")));
         socket.close();
       }, OPEN_TIMEOUT_MS);
       this.openSettle = (error) => {
@@ -190,7 +191,7 @@ export class DictationStream {
       if (this.openSettle) {
         this.openSettle(
           this.streamError ??
-            new Error(event.reason || "Could not connect to dictation."),
+            new Error(event.reason || translateNow("features.dictation.errors.connectFailed")),
         );
       } else if (this.finishReject && this.streamError) {
         this.finishReject(this.streamError);
@@ -198,12 +199,12 @@ export class DictationStream {
         this.finishResolve(this.finalTranscript);
       } else if (this.finishReject) {
         this.finishReject(
-          new Error(event.reason || "Dictation ended without a final transcript."),
+          new Error(event.reason || translateNow("features.dictation.errors.noFinalTranscript")),
         );
       } else if (!this.cancelled) {
         this.fail(
           this.streamError ??
-            new Error(event.reason || "Dictation disconnected."),
+            new Error(event.reason || translateNow("features.dictation.errors.disconnected")),
         );
       }
       this.clearFinishHandlers();
@@ -231,15 +232,15 @@ export class DictationStream {
     for (const chunk of chunks) {
       const socket = this.socket;
       if (!socket || socket.readyState !== WebSocket.OPEN) {
-        throw new Error("Dictation disconnected.");
+        throw new Error(translateNow("features.dictation.errors.disconnected"));
       }
       while (socket.bufferedAmount > 256 * 1024) {
         if (performance.now() >= deadline) {
-          throw new Error("Dictation took too long to receive audio.");
+          throw new Error(translateNow("features.dictation.errors.audioTimeout"));
         }
         await new Promise((resolve) => setTimeout(resolve, 10));
         if (socket.readyState !== WebSocket.OPEN) {
-          throw new Error("Dictation disconnected.");
+          throw new Error(translateNow("features.dictation.errors.disconnected"));
         }
       }
       this.send(chunk);
@@ -250,13 +251,13 @@ export class DictationStream {
     if (this.streamError) throw this.streamError;
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      throw new Error("Dictation is not connected.");
+      throw new Error(translateNow("features.dictation.errors.notConnected"));
     }
     return await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.clearFinishHandlers();
         socket.close();
-        reject(new Error("Dictation took too long to finish."));
+        reject(new Error(translateNow("features.dictation.errors.finishTimeout")));
       }, FINAL_TIMEOUT_MS);
       this.finishResolve = (value) => {
         clearTimeout(timer);
@@ -272,8 +273,8 @@ export class DictationStream {
 
   cancel(): void {
     this.cancelled = true;
-    this.openSettle?.(new Error("Dictation cancelled."));
-    this.finishReject?.(new Error("Dictation cancelled."));
+    this.openSettle?.(new Error(translateNow("features.dictation.errors.cancelled")));
+    this.finishReject?.(new Error(translateNow("features.dictation.errors.cancelled")));
     this.clearFinishHandlers();
     this.socket?.close(1000, "Cancelled");
     this.socket = null;
@@ -299,7 +300,7 @@ export class DictationStream {
       this.streamError = new DictationRefusedError(
         typeof frame.message === "string"
           ? frame.message
-          : "Dictation failed.",
+          : translateNow("features.dictation.errors.failed"),
       );
       if (this.openSettle) this.openSettle(this.streamError);
       else if (this.finishReject) this.finishReject(this.streamError);

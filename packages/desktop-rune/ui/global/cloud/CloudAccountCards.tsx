@@ -4,17 +4,19 @@ import { CloudProjectsCard } from "./CloudProjectsCard";
 import { CloudBrowserDataCard } from "./CloudBrowserDataCard";
 import { CloudBoundary } from "@/features/cloud/CloudBoundary";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
+import { useT } from "@/shared/i18n";
 
-const unavailable = (label: string) => <Unavailable label={label} />;
+const unavailable = (labelKey: string) => <Unavailable labelKey={labelKey} />;
 
-function Unavailable({ label }: { label: string }) {
+function Unavailable({ labelKey }: { labelKey: string }) {
   const s = useSettings();
+  const t = useT();
   return (
   <SettingsCard role="alert">
-    <text role="heading" {...s.settingsCardTitle}>{label}</text>
+    <text role="heading" {...s.settingsCardTitle}>{t(labelKey)}</text>
     <SettingsRow>
       <text {...s.settingsRowSublabel}>
-        This cloud control is unavailable right now.
+        {t("settings.cloudProjects.controlUnavailable")}
       </text>
     </SettingsRow>
   </SettingsCard>
@@ -24,10 +26,10 @@ function Unavailable({ label }: { label: string }) {
 function AccountScopedCloudCards() {
   return (
     <>
-      <CloudBoundary fallback={unavailable("Cloud projects")}>
+      <CloudBoundary fallback={unavailable("settings.cloudProjects.title")}>
         <CloudProjectsCard />
       </CloudBoundary>
-      <CloudBoundary fallback={unavailable("Cloud browser data")}>
+      <CloudBoundary fallback={unavailable("cloudBrowser.settings.title")}>
         <CloudBrowserDataCard />
       </CloudBoundary>
     </>

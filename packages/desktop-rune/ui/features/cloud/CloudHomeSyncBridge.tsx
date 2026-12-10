@@ -13,6 +13,7 @@ import {
   cloudHomeSyncStatusStore,
   runCloudHomeSync,
 } from "./cloud-home-sync";
+import { translateNow } from "@/shared/i18n";
 
 const unavailable = (accountScope: string, message: string) =>
   cloudHomeSyncStatusStore.set({
@@ -58,14 +59,14 @@ export function CloudHomeSyncBridge() {
     if (!cloudHome) {
       unavailable(
         accountScope,
-        "Local Cloud Home import is available in the Stella desktop app.",
+        translateNow("cloudHome.sync.desktopOnly"),
       );
       return;
     }
     if (!backendUrl) {
       unavailable(
         accountScope,
-        "Cloud Home is not available in this deployment.",
+        translateNow("cloudHome.sync.notAvailable"),
       );
       return;
     }
@@ -84,7 +85,7 @@ export function CloudHomeSyncBridge() {
         return;
       }
       if (!token) {
-        unavailable(scopeAtStart, "Sign in again to synchronize Cloud Home.");
+        unavailable(scopeAtStart, translateNow("cloudHome.sync.signInAgain"));
         return;
       }
       await runCloudHomeSync({
@@ -101,7 +102,7 @@ export function CloudHomeSyncBridge() {
             {
               signal: controller.signal,
               timeoutMs: SKILL_HEADS_TIMEOUT_MS,
-              timeoutMessage: "Cloud skills did not load.",
+              timeoutMessage: translateNow("cloudHome.sync.skillsDidNotLoad"),
             },
           ),
         deleteSkillMirror: ({ slug, expectedRevision }) =>
@@ -128,7 +129,7 @@ export function CloudHomeSyncBridge() {
       ) {
         unavailable(
           scopeAtStart,
-          "Cloud Home could not be synchronized. Try again.",
+          translateNow("cloudHome.sync.failed"),
         );
       }
     });

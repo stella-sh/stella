@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { useCallback } from "react";
 import type {
   LocalLlmCredentialSummary,
@@ -141,7 +142,7 @@ export function useLlmCredentials(): LlmCredentials {
   const saveApiKey = useCallback(
     async (provider: string, label: string, plaintext: string) => {
       if (!window.desktop?.system?.saveLlmCredential) {
-        throw new Error("Local API key storage is unavailable in this window.");
+        throw new Error(translateNow("settings.modelPicker.errors.apiKeyStorageUnavailable"));
       }
       const wasConnected = knownConnected.has(provider);
       const saved = await window.desktop.system.saveLlmCredential({
@@ -161,7 +162,7 @@ export function useLlmCredentials(): LlmCredentials {
 
   const removeApiKey = useCallback(async (provider: string) => {
     if (!window.desktop?.system?.deleteLlmCredential) {
-      throw new Error("Local API key storage is unavailable in this window.");
+      throw new Error(translateNow("settings.modelPicker.errors.apiKeyStorageUnavailable"));
     }
     await window.desktop.system.deleteLlmCredential(provider);
     const current = credentialStore.get(SINGLETON_KEY).data ?? EMPTY_SNAPSHOT;
@@ -175,7 +176,7 @@ export function useLlmCredentials(): LlmCredentials {
   const loginOAuth = useCallback(
     async (provider: string, options?: { announceConnection?: boolean }) => {
       if (!window.desktop?.system?.loginLlmOAuthCredential) {
-        throw new Error("OAuth login is unavailable in this window.");
+        throw new Error(translateNow("settings.modelPicker.errors.oauthUnavailable"));
       }
       const wasConnected = knownConnected.has(provider);
       const saved =
@@ -198,7 +199,7 @@ export function useLlmCredentials(): LlmCredentials {
 
   const logoutOAuth = useCallback(async (provider: string) => {
     if (!window.desktop?.system?.deleteLlmOAuthCredential) {
-      throw new Error("OAuth login is unavailable in this window.");
+      throw new Error(translateNow("settings.modelPicker.errors.oauthUnavailable"));
     }
     await window.desktop.system.deleteLlmOAuthCredential(provider);
     const current = credentialStore.get(SINGLETON_KEY).data ?? EMPTY_SNAPSHOT;
@@ -233,7 +234,7 @@ export function useLlmCredentials(): LlmCredentials {
     oauthProviders: snapshot.oauthProviders,
     oauthCredentials: snapshot.oauthCredentials,
     loading: isLoading,
-    error: error ? errorMessage(error, "Failed to load local API keys.") : null,
+    error: error ? errorMessage(error, translateNow("settings.modelPicker.errors.loadApiKeys")) : null,
     reload,
     saveApiKey,
     removeApiKey,

@@ -5,6 +5,7 @@
  * send headers.
  */
 
+import { translateNow } from "@/shared/i18n";
 import {
   acquireSharedMicrophone,
   type SharedMicrophoneLease,
@@ -169,20 +170,20 @@ export class XaiWebSocketTransport implements RealtimeTransport {
       const onError = (event: Event) => {
         const message =
           (event as ErrorEvent).message ||
-          "Failed to open xAI realtime WebSocket";
+          translateNow("features.voice.errors.xaiOpenFailed");
         failOpen(new Error(message), true);
       };
       const onCloseBeforeOpen = (event: CloseEvent) => {
         failOpen(
           new Error(
-            `xAI realtime WebSocket closed before opening (${event.code} ${event.reason || ""})`.trim(),
+            translateNow("features.voice.errors.xaiClosedBeforeOpen", { code: event.code, reason: event.reason || "" }).trim(),
           ),
           false,
         );
       };
       const cancelOpen = () => {
         failOpen(
-          new Error("xAI realtime WebSocket disconnected before opening"),
+          new Error(translateNow("features.voice.errors.xaiDisconnectedBeforeOpen")),
           false,
         );
       };
@@ -193,7 +194,7 @@ export class XaiWebSocketTransport implements RealtimeTransport {
       ws.addEventListener("close", onCloseBeforeOpen);
       openTimeout = setTimeout(() => {
         failOpen(
-          new Error("Timed out opening xAI realtime WebSocket after 8 seconds"),
+          new Error(translateNow("features.voice.errors.xaiOpenTimeout")),
           true,
         );
       }, WEBSOCKET_OPEN_TIMEOUT_MS);
@@ -207,12 +208,12 @@ export class XaiWebSocketTransport implements RealtimeTransport {
     ws.addEventListener("close", (event) => {
       if (this.destroyed) return;
       this.events?.onClose(
-        `xAI WebSocket closed (${event.code} ${event.reason || ""})`.trim(),
+        translateNow("features.voice.errors.xaiClosed", { code: event.code, reason: event.reason || "" }).trim(),
       );
     });
     ws.addEventListener("error", () => {
       if (this.destroyed) return;
-      this.events?.onClose("xAI WebSocket error");
+      this.events?.onClose(translateNow("features.voice.errors.xaiError"));
     });
 
     this.sendRaw({

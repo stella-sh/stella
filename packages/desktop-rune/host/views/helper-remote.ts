@@ -13,6 +13,7 @@ import { VIEW_FILE_RE, viewIdentityFromPath } from "@stella/views/paths";
 import { publicFetch } from "./public-fetch";
 import { HELPER_TOKEN_HEADER, helperFileFor, type ViewHelpers } from "./view-helpers";
 import { watchDir } from "./dir-watch";
+import { t } from "../../main/services/i18n-service.js";
 
 /** How long a helper keeps running after the last call from another device (a model stays loaded between generations). */
 const REMOTE_HOLD_MS = 10 * 60_000;
@@ -39,23 +40,23 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
   const fetch = async (params: Record<string, unknown>): Promise<HelperFetchResult> => {
     const filePath = typeof params.filePath === "string" ? params.filePath : "";
     if (!filePath || !isAbsolute(filePath) || !VIEW_FILE_RE.test(filePath) || !existsSync(filePath)) {
-      throw refused("This App isn't on this computer any more.", "not_found");
+      throw refused(t("desktop.views.helperRemote.appGone"), "not_found");
     }
     const helperFile = helperFileFor(filePath);
-    if (!helperFile) throw refused("This App has no helper on this computer.", "not_found");
+    if (!helperFile) throw refused(t("desktop.views.helperRemote.noHelper"), "not_found");
     const trust = verifyViewHelper(dataDir(), filePath, helperFile);
     if (!trust.ok) {
       throw refused(
         trust.reason === "untrusted"
-          ? "This App's helper doesn't run for other devices: Stella didn't save it on this computer."
-          : "This App's helper changed since Stella saved it, so it doesn't run. Ask Stella on this computer to save the App again.",
+          ? t("desktop.views.helperRemote.untrusted")
+          : t("desktop.views.helperRemote.changed"),
         "forbidden",
       );
     }
     const path = typeof params.path === "string" ? params.path : "/";
-    if (!path.startsWith("/") || path.startsWith("//") || path.length > 8_192) throw refused("That isn't a path on the App's helper.", "bad_request");
+    if (!path.startsWith("/") || path.startsWith("//") || path.length > 8_192) throw refused(t("desktop.views.helperRemote.badPath"), "bad_request");
     const method = (typeof params.method === "string" ? params.method : "GET").toUpperCase();
-    if (!METHODS.has(method)) throw refused(`The App's helper can't take a ${method} request.`, "bad_request");
+    if (!METHODS.has(method)) throw refused(t("desktop.views.helperRemote.badMethod", { method }), "bad_request");
     const headers: Record<string, string> = {};
     if (params.headers && typeof params.headers === "object" && !Array.isArray(params.headers)) {
       for (const [name, value] of Object.entries(params.headers as Record<string, unknown>)) {
@@ -64,7 +65,7 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
     }
     const body = typeof params.body === "string" ? params.body : undefined;
     if (body !== undefined && Buffer.byteLength(body) > HELPER_FETCH_LIMITS.bodyBytes) {
-      throw refused(`What the App sends its helper from another device is limited to ${HELPER_FETCH_LIMITS.bodyBytes / (1024 * 1024)} MB.`, "too_large");
+      throw refused(t("desktop.views.helperRemote.tooLarge", { megabytes: HELPER_FETCH_LIMITS.bodyBytes / (1024 * 1024) }), "too_large");
     }
     keep(filePath);
     const base = await helpers.url(filePath);
@@ -72,7 +73,7 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
     if (!endpoint) throw new Error("The App's helper stopped before it could answer.");
     const target = new URL(path, base);
     // "/\\host" and similar resolve to another origin: only the helper itself is reachable from here.
-    if (target.origin !== new URL(base).origin) throw refused("That isn't a path on the App's helper.", "bad_request");
+    if (target.origin !== new URL(base).origin) throw refused(t("desktop.views.helperRemote.badPath"), "bad_request");
     const response = await publicFetch(
       target,
       { method, headers, ...(body !== undefined && method !== "GET" && method !== "HEAD" ? { body } : {}) },

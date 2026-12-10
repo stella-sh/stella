@@ -1,6 +1,6 @@
 import { ATTACHED_FILES_ONLY_PROMPT, splitAttachmentPreamble } from "./chat-attachments.js";
 import { messageText } from "./conversation-protocol.js";
-import { PASTED_TEXT_ONLY_PROMPT } from "./pasted-text.js";
+import { PASTED_TEXT_ONLY_PROMPT, QUOTED_TEXT_ONLY_PROMPT } from "./pasted-text.js";
 
 export type JournalPastedText = { lines: number; chars: number; text?: string };
 
@@ -135,6 +135,7 @@ export const journalUserMessage = (
   const text =
     displayText ??
     ((prompt.text === PASTED_TEXT_ONLY_PROMPT && displayContext?.pastedTexts?.length) ||
+    (prompt.text === QUOTED_TEXT_ONLY_PROMPT && displayContext?.quotedText) ||
     attachmentsOnly
       ? ""
       : prompt.text);

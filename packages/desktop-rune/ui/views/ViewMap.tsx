@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useT } from "@/shared/i18n";
 import {
   MAP_ATTRIBUTION,
   cameraKey,
@@ -96,6 +97,7 @@ const MapMarkersLayer = memo(function MapMarkersLayer({
 
 export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: string; p: Record<string, unknown>; paint: Paint; fire: Fire; tiles?: boolean }) {
   const t = useTokens();
+  const tr = useT();
   const height = typeof p.height === "number" ? p.height : 280;
   const [w, setW] = useState(0);
   const [h, setH] = useState(height);
@@ -190,8 +192,8 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
     [t],
   );
   const mapLabel = useMemo(
-    () => (markers.length ? `Map: ${markers.map((m) => m.label).filter(Boolean).join(", ")}` : "Map"),
-    [markers],
+    () => (markers.length ? tr("shell.display.viewKit.mapWithMarkers", { markers: markers.map((m) => m.label).filter(Boolean).join(", ") }) : tr("shell.display.viewKit.map")),
+    [markers, tr],
   );
 
   const tiles = useMemo(() => (cam && withTiles ? mapTiles(cam, w, h, basemap) : []), [cam, withTiles, w, h, basemap]);
@@ -392,11 +394,11 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
         </box>
       ) : null}
       <col absolute={{ right: 8, top: 8 }} raise={3} radius={radii.md} fill={mapColors.ctrlFill} border={t.c.border} shadows={t.shadow.sm} clip={radii.md}>
-        <box id={`${id}-zoom-in`} w={28} h={28} center cursor="pointer" hoverFill={mapColors.ctrlHover} role="button" label="Zoom in" onPress={() => zoomBy(1)}>
+        <box id={`${id}-zoom-in`} w={28} h={28} center cursor="pointer" hoverFill={mapColors.ctrlHover} role="button" label={tr("shell.display.viewKit.zoomIn")} onPress={() => zoomBy(1)}>
           <Icon icon={Icons.stella.Plus} size={14} color={t.c.foreground} />
         </box>
         <box h={1} w={28} fill={t.c.border} />
-        <box id={`${id}-zoom-out`} w={28} h={28} center cursor="pointer" hoverFill={mapColors.ctrlHover} role="button" label="Zoom out" onPress={() => zoomBy(-1)}>
+        <box id={`${id}-zoom-out`} w={28} h={28} center cursor="pointer" hoverFill={mapColors.ctrlHover} role="button" label={tr("shell.display.viewKit.zoomOut")} onPress={() => zoomBy(-1)}>
           <Icon icon={Icons.stella.Minus} size={14} color={t.c.foreground} />
         </box>
       </col>

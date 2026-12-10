@@ -91,7 +91,7 @@ export const UsageFiltersBar = memo(function UsageFiltersBar({
       if (conversation && record.conversationId !== conversation) continue;
       options.push({
         value: record.threadId,
-        label: `${executionLabel(record)} · ${threadLabel(record)}`,
+        label: t("app.usage.threadOption", { execution: executionLabel(record), thread: threadLabel(record) }),
       });
     }
     return options;

@@ -1,4 +1,5 @@
 import { AUTH_CAPTCHA_HEADER } from "@stella/contracts/auth-challenge";
+import { translateNow } from "@/shared/i18n";
 
 const TURNSTILE_SCRIPT_URL =
   "https://challenges.cloudflare.com/turnstile/v0/api.js";
@@ -35,14 +36,14 @@ const loadTurnstile = async (): Promise<TurnstileApi> => {
   scriptPromise = new Promise<TurnstileApi>((resolve, reject) => {
     const finishLoad = () => {
       if (window.turnstile) resolve(window.turnstile);
-      else reject(new Error("Human verification could not load."));
+      else reject(new Error(translateNow("ui.auth.verificationCouldNotLoad")));
     };
     const existing = document.getElementById(TURNSTILE_SCRIPT_ID);
     if (existing) {
       existing.addEventListener("load", finishLoad, { once: true });
       existing.addEventListener(
         "error",
-        () => reject(new Error("Human verification could not load.")),
+        () => reject(new Error(translateNow("ui.auth.verificationCouldNotLoad"))),
         { once: true },
       );
       return;
@@ -55,7 +56,7 @@ const loadTurnstile = async (): Promise<TurnstileApi> => {
     script.addEventListener("load", finishLoad, { once: true });
     script.addEventListener(
       "error",
-      () => reject(new Error("Human verification could not load.")),
+      () => reject(new Error(translateNow("ui.auth.verificationCouldNotLoad"))),
       { once: true },
     );
     document.head.appendChild(script);
@@ -97,7 +98,7 @@ const getInlineChallengeToken = async (siteKey: string): Promise<string> => {
     };
     const timeoutId = window.setTimeout(() => {
       finish({
-        error: new Error("Human verification timed out. Please try again."),
+        error: new Error(translateNow("ui.auth.verificationTimedOut")),
       });
     }, CHALLENGE_TIMEOUT_MS);
     widgetId = turnstile.render(container, {
@@ -107,11 +108,11 @@ const getInlineChallengeToken = async (siteKey: string): Promise<string> => {
       callback: (token) => finish({ token }),
       "error-callback": () =>
         finish({
-          error: new Error("Human verification failed. Please try again."),
+          error: new Error(translateNow("ui.auth.verificationFailed")),
         }),
       "expired-callback": () =>
         finish({
-          error: new Error("Human verification expired. Please try again."),
+          error: new Error(translateNow("ui.auth.verificationExpired")),
         }),
     });
   });

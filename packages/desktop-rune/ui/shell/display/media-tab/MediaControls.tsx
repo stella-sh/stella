@@ -758,7 +758,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
             {onMore ? (
               <>
                 <box w={4} />
-                <ChromeButton svg={CHROME_MORE} size={21} label="More options" onPress={onMore} />
+                <ChromeButton svg={CHROME_MORE} size={21} label={t("shell.audioPlayer.moreOptions")} onPress={onMore} />
               </>
             ) : null}
           </row>

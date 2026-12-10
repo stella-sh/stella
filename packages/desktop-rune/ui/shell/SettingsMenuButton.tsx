@@ -2,12 +2,14 @@ import { useState } from "react";
 import { preloadSettingsScreen } from "@/shell/topbar/nav-surface-preloads";
 import { useSettingsDialogOpen } from "@/shell/settings-dialog-store";
 import { DropdownMenu, IconButton, Icons } from "../kit";
+import { useT } from "@/shared/i18n";
 import { useTokens } from "../theme";
 import { useSettingsMenu } from "./topbar/use-settings-menu";
 import { SettingsMenuItems } from "./sidebar/ShellTopBarAccount";
 
 export function SettingsMenuButton({ id = "shell-topbar-account-settings", showActiveState = false }: { id?: string; showActiveState?: boolean }) {
   const t = useTokens();
+  const tr = useT();
   const settingsOpen = useSettingsDialogOpen();
   const [menuOpen, setMenuOpen] = useState(false);
   const { destinations, connectHint, applyPendingPopover, popovers } = useSettingsMenu(`${id}-trigger`);
@@ -31,7 +33,7 @@ export function SettingsMenuButton({ id = "shell-topbar-account-settings", showA
             slot="topbar.button"
             about={{ id: trigger.id }}
             icon={Icons.stella.Settings}
-            label="Settings"
+            label={tr("settings.title")}
             titleSide="bottom"
             noWindowDrag
             active={(showActiveState && active) || menuOpen}

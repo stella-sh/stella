@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import type { CallArgs } from "@stella/contracts/backend/api";
 import { GPT_LIVE_MODEL } from "@stella/contracts/backend/voice";
 import { backendClient } from "@/platform/backend/backend-client";
@@ -52,7 +53,7 @@ export const stellaProvider: ProviderModule = {
 
   createTransport(token) {
     if (!token.leaseId) {
-      throw new Error("Stella voice session is missing its lease.");
+      throw new Error(translateNow("features.voice.errors.missingLease"));
     }
     return new GptLiveWebRTCTransport({
       model: token.model,

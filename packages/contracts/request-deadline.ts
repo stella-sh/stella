@@ -15,6 +15,31 @@ export const transferBudgetMs = (bytes: number | null | undefined): number =>
   REQUEST_BUDGET_MS.call +
   Math.ceil((Math.max(0, bytes ?? 0) / MIN_TRANSFER_BYTES_PER_SECOND) * 1000);
 
+export type RequestTimeoutTextInput = {
+  label: string;
+  timeoutMs: number;
+  kind: "deadline" | "inactivity";
+};
+
+let requestTimeoutText: ((input: RequestTimeoutTextInput) => string) | null = null;
+
+export const setRequestTimeoutText = (text: ((input: RequestTimeoutTextInput) => string) | null): void => {
+  requestTimeoutText = text;
+};
+
+export const requestTimeoutTextKey = ({
+  label,
+  timeoutMs,
+  kind,
+}: RequestTimeoutTextInput): { key: string; params: { label: string; count: number } } => {
+  const seconds = Math.round(timeoutMs / 1000);
+  const minutes = seconds >= 120;
+  return {
+    key: `requestTimeout.${kind}.${minutes ? "minutes" : "seconds"}`,
+    params: { label, count: minutes ? Math.round(seconds / 60) : seconds },
+  };
+};
+
 export class RequestTimeoutError extends Error {
   readonly label: string;
   readonly timeoutMs: number;
@@ -22,9 +47,10 @@ export class RequestTimeoutError extends Error {
   readonly retryable = true;
   constructor(label: string, timeoutMs: number, kind: "deadline" | "inactivity" = "deadline") {
     super(
-      kind === "inactivity"
-        ? `Stella's cloud stopped responding for ${formatSeconds(timeoutMs)} (${label}).`
-        : `Stella's cloud did not answer within ${formatSeconds(timeoutMs)} (${label}).`,
+      requestTimeoutText?.({ label, timeoutMs, kind }) ??
+        (kind === "inactivity"
+          ? `Stella's cloud stopped responding for ${formatSeconds(timeoutMs)} (${label}).`
+          : `Stella's cloud did not answer within ${formatSeconds(timeoutMs)} (${label}).`),
     );
     this.name = "RequestTimeoutError";
     this.label = label;

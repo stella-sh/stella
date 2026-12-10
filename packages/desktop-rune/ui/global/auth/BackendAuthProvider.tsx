@@ -23,6 +23,7 @@ import {
 } from "@/global/auth/services/auth-session";
 import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
 import { isSelfHostedServer } from "@/platform/backend/server-discovery";
+import { translateNow } from "@/shared/i18n";
 
 export type AuthBootstrapStatus =
   | "loading_session"
@@ -83,7 +84,7 @@ export const authBootstrapStateFor = (
       ? { status: "ready", error: null }
       : {
           status: "failed",
-          error: "Stella could not verify the signed-in identity.",
+          error: translateNow("global.auth.identityUnverified"),
         };
   }
   if (snapshot.status !== "signed_out") {
@@ -117,9 +118,8 @@ function DesktopAuthRuntimeEffects({
       if (cancelled) return;
       if (handoff === "failed") {
         showToast({
-          title: "Couldn’t finish sign in",
-          description:
-            "Your existing Stella session is still active. You can try signing in again.",
+          title: translateNow("global.auth.handoffFailedTitle"),
+          description: translateNow("global.auth.handoffFailedBody"),
           variant: "error",
           action: SIGN_IN_TOAST_ACTION,
         });

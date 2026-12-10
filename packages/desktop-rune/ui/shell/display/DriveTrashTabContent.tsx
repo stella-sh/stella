@@ -6,7 +6,7 @@ import { kindForPath } from "@/features/workspace-display/path-to-viewer";
 import { deleteFromDriveForever, restoreToDrive } from "@/features/cloud/drive-trash";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { Button, ConfirmDialog, EmptyState, Icon, IconButton, Icons } from "../../kit";
-import { useT } from "@/shared/i18n";
+import { useT, useTPlural } from "@/shared/i18n";
 import { derive, look, mixOklch, useTokens, type Tokens, fontSize } from "../../theme";
 import { PreviewProblem } from "./preview-states";
 
@@ -31,19 +31,22 @@ const formatSize = (bytes: number): string => {
   return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
 };
 
-const ago = (ms: number): string => {
+type Translate = ReturnType<typeof useT>;
+type TranslatePlural = ReturnType<typeof useTPlural>;
+
+const deletedAgo = (ms: number, t: Translate, tPlural: TranslatePlural): string => {
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return t("shell.display.driveTrash.deletedJustNow");
+  if (minutes < 60) return tPlural("shell.display.driveTrash.deletedMinutesAgo", minutes);
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return tPlural("shell.display.driveTrash.deletedHoursAgo", hours);
   const days = Math.round(hours / 24);
-  return days === 1 ? "yesterday" : `${days} days ago`;
+  return days === 1 ? t("shell.display.driveTrash.deletedYesterday") : tPlural("shell.display.driveTrash.deletedDaysAgo", days);
 };
 
-const daysLeft = (ms: number): string => {
+const daysLeft = (ms: number, t: Translate, tPlural: TranslatePlural): string => {
   const days = Math.max(0, Math.ceil(ms / 86_400_000));
-  return days <= 1 ? "goes today" : `${days} days left`;
+  return days <= 1 ? t("shell.display.driveTrash.goesToday") : tPlural("shell.display.driveTrash.daysLeft", days);
 };
 
 const folderOf = (path: string): string => {
@@ -54,6 +57,7 @@ const folderOf = (path: string): string => {
 const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTrashEntry; now: number; last: boolean }) {
   const tk = useTokens();
   const t = useT();
+  const tPlural = useTPlural();
   const l = trashLook(tk);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -71,10 +75,10 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
   }, [entry.id]);
   const folder = folderOf(entry.path);
   const meta = [
-    entry.kind === "folder" ? `${entry.files} file${entry.files === 1 ? "" : "s"}` : null,
+    entry.kind === "folder" ? tPlural("shell.display.driveTrash.folderFiles", entry.files) : null,
     formatSize(entry.sizeBytes),
-    `deleted ${ago(now - entry.deletedAt)}`,
-    daysLeft(entry.purgeAt - now),
+    deletedAgo(now - entry.deletedAt, t, tPlural),
+    daysLeft(entry.purgeAt - now, t, tPlural),
   ].filter(Boolean).join(" · ");
   return (
     <row id={`drive-trash-row-${entry.id}`} role="listitem" align="center" gap={12} py={11} border={last ? undefined : l.rule} borderSides={[0, 0, 1, 0]} hoverGroup>
@@ -91,7 +95,7 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
       </col>
       <row shrink={false} gap={4} align="center">
         <Button id={`drive-trash-restore-${entry.id}`} size="sm" disabled={busy} onPress={restore}>
-          Restore
+          {t("shell.display.driveTrash.restore")}
         </Button>
         <IconButton id={`drive-trash-forget-${entry.id}`} icon={Icons.stella.Trash2} label={t("shell.display.driveTrash.deleteForeverFor", { name: entry.name })} title={t("shell.display.driveTrash.deleteForever")} size="sm" disabled={busy} onPress={() => setConfirming(true)} />
       </row>
@@ -103,6 +107,7 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
 export const DriveTrashTabContent = () => {
   const tk = useTokens();
   const t = useT();
+  const tPlural = useTPlural();
   const { isCloudConversationReady } = useCloudConversationSession();
   const localOwner = useLocalOwnerMode();
   const view = useBackendView("drive.trash", isCloudConversationReady || localOwner ? TRASH_ARGS : "skip");
@@ -128,12 +133,12 @@ export const DriveTrashTabContent = () => {
     <row id="drive-trash-header" shrink={false} align="center" justify="between" gap={12}>
       <col minW={0}>
         <text role="heading" {...look(fontSize.lg, 600, { em: -0.01 })} color={tk.c.textStrong}>
-          Recently deleted
+          {t("shell.display.driveTrash.title")}
         </text>
         <text {...look(fontSize.sm, 400, { lh: 1.4 })} pt={2} color={tk.c.textWeak}>
           {listing && listing.files > 0
-            ? `${listing.files} file${listing.files === 1 ? "" : "s"} · ${formatSize(listing.sizeBytes)} · kept ${DRIVE_TRASH_RETENTION_DAYS} days, then deleted for good`
-            : `Kept ${DRIVE_TRASH_RETENTION_DAYS} days, then deleted for good`}
+            ? tPlural("shell.display.driveTrash.summary", listing.files, { size: formatSize(listing.sizeBytes), days: DRIVE_TRASH_RETENTION_DAYS })
+            : t("shell.display.driveTrash.retention", { days: DRIVE_TRASH_RETENTION_DAYS })}
         </text>
       </col>
       {entries.length > 0 ? (
@@ -147,13 +152,13 @@ export const DriveTrashTabContent = () => {
 
   const body =
     view.error && !listing ? (
-      <PreviewProblem title="Couldn't load Recently deleted" error={view.error.message} />
+      <PreviewProblem title={t("shell.display.driveTrash.loadFailed")} error={view.error.message} />
     ) : !listing ? (
       <text {...look(fontSize.sm, 400)} color={tk.c.textWeak}>
-        Loading…
+        {t("common.loading")}
       </text>
     ) : entries.length === 0 ? (
-      <EmptyState id="drive-trash-empty-state" motif="trash" size="compact" title="Nothing here" body="Files you delete from Stella Drive wait here before they go." />
+      <EmptyState id="drive-trash-empty-state" motif="trash" size="compact" title={t("shell.display.driveTrash.emptyStateTitle")} body={t("shell.display.driveTrash.emptyStateBody")} />
     ) : (
       <col role="list" shrink={false}>
         {entries.map((entry, index) => (

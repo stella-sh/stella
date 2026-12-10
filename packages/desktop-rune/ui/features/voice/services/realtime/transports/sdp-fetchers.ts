@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import {
   VOICE_CALL_ATTEMPT_PARAM,
   VOICE_LEASE_HEADER,
@@ -19,7 +20,7 @@ export const bearerSdpFetcher =
       signal,
     });
     if (!response.ok) {
-      throw new Error(`SDP negotiation failed: ${response.status}`);
+      throw new Error(translateNow("features.voice.errors.sdpFailed", { status: response.status }));
     }
     return response.text();
   };

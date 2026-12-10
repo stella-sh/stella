@@ -341,7 +341,7 @@ export const DRIVE_TRASH_TAB_ID = "drive-trash";
 export const openDriveTrashTab = async (): Promise<void> => {
   const { DriveTrashTabContent } = await import("@/shell/display/DriveTrashTabContent");
   displayTabs.openTab(
-    { id: DRIVE_TRASH_TAB_ID, kind: "trash", title: "Recently deleted", render: () => createElement(DriveTrashTabContent) },
+    { id: DRIVE_TRASH_TAB_ID, kind: "trash", title: translateNow("cloudDrive.trash.title"), render: () => createElement(DriveTrashTabContent) },
     { activate: true, openPanel: displayTabs.getLayoutSnapshot().panelOpen },
   );
   showInViewer(DRIVE_TRASH_TAB_ID);

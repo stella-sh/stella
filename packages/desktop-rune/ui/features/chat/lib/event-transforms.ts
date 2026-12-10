@@ -7,6 +7,8 @@ import type { ActivityIndicatorEntry } from "@stella/contracts/activity-indicato
 import { topLevelAgentActivity } from "@stella/contracts/agent-ledger"
 import { localAgentPause, type AgentPause } from "@stella/contracts/agent-pause"
 import { normalizeDisplayStatusText } from '@stella/contracts/working-status'
+import { normalizeTranslatedStatusText } from '@/features/chat/working-status-text'
+import { translateNow, translatePluralNow } from '@/shared/i18n'
 import type { CurrentToolCall } from '@stella/contracts/long-tool-call'
 import type {
   Attachment,
@@ -185,9 +187,9 @@ export function buildActivityTasks(
         ...(paused ? { paused } : {}),
         ...(longCall ? { longCall } : {}),
         statusText: waitingFor
-          ? `Waiting for ${waitingFor}`
+          ? translateNow('app.chat.activity.waitingFor', { name: waitingFor })
           : running
-          ? (normalizeDisplayStatusText(decoration?.statusText) ??
+          ? (normalizeTranslatedStatusText(decoration?.statusText) ??
             (isGenericTaskDescription(record.description)
               ? undefined
               : record.description))
@@ -237,14 +239,14 @@ const SPAWN_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export function fallbackTaskDescription(agentId: string | undefined): string {
   const slug = (agentId ?? '').trim()
-  if (!slug || /^(task|legacy)-/i.test(slug)) return 'Task'
+  if (!slug || /^(task|legacy)-/i.test(slug)) return translateNow('app.chat.focus.agentFallback')
   if (slug.length > SPAWN_SLUG_MAX_LENGTH || !SPAWN_SLUG_PATTERN.test(slug)) {
-    return 'Task'
+    return translateNow('app.chat.focus.agentFallback')
   }
   const words = slug.split('-')
   const letterCount = (words.join('').match(/[a-z]/gi) ?? []).length
-  if (words.length < 2 && letterCount < 4) return 'Task'
-  if (letterCount === 0) return 'Task'
+  if (words.length < 2 && letterCount < 4) return translateNow('app.chat.focus.agentFallback')
+  if (letterCount === 0) return translateNow('app.chat.focus.agentFallback')
   const text = words.join(' ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
@@ -366,13 +368,13 @@ const compactLatestText = (task: TaskItem): string => {
   if (assistantText) return assistantText
   switch (task.status) {
     case 'running':
-      return 'Working…'
+      return translateNow('app.chat.activity.working')
     case 'completed':
-      return 'Completed'
+      return translateNow('app.chat.activity.completed')
     case 'error':
-      return 'Failed'
+      return translateNow('app.chat.replyPreview.statusFailed')
     case 'canceled':
-      return 'Stopped'
+      return translateNow('app.chat.replyPreview.statusStopped')
   }
 }
 
@@ -426,15 +428,27 @@ export function getCompactActivityStatusText(
   summary: CompactActivitySummary,
   prioritizeFailure: boolean,
 ): string {
-  const tally = `${summary.runningCount} running · ${summary.completedCount} done`
+  const parts = [
+    translatePluralNow('app.chat.activity.counts.running', summary.runningCount),
+    translatePluralNow('app.chat.activity.counts.done', summary.completedCount),
+  ]
   const stopped =
-    summary.canceledCount > 0 ? ` · ${summary.canceledCount} stopped` : ''
+    summary.canceledCount > 0
+      ? [translatePluralNow('app.chat.activity.counts.stopped', summary.canceledCount)]
+      : []
   if (prioritizeFailure && summary.failureTask) {
-    const name = summary.failureTask.description.trim() || 'Task'
-    return `${summary.errorCount} failed — ${name} · ${tally}${stopped}`
+    const name = summary.failureTask.description.trim() || translateNow('app.chat.focus.agentFallback')
+    return [
+      translatePluralNow('app.chat.activity.counts.failedTask', summary.errorCount, { name }),
+      ...parts,
+      ...stopped,
+    ].join(' · ')
   }
-  const failed = summary.errorCount > 0 ? ` · ${summary.errorCount} failed` : ''
-  return `${tally}${failed}${stopped}`
+  const failed =
+    summary.errorCount > 0
+      ? [translatePluralNow('app.chat.activity.counts.failed', summary.errorCount)]
+      : []
+  return [...parts, ...failed, ...stopped].join(' · ')
 }
 
 export const activityRowKey = (row: ActivityRow): string =>

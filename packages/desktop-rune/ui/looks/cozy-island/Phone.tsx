@@ -1,5 +1,4 @@
 import { memo, useEffect, useRef, type ReactNode } from "react";
-import { formatNextRun } from "@stella/contracts/schedule-format";
 import { isEventIdle } from "@stella/contracts/schedule-triggers";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
@@ -8,7 +7,8 @@ import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state"
 import type { HostElement } from "../../../host/reconciler";
 import { Icon, Icons, type IconData } from "../../kit";
 import type { VectorPath } from "../../rune";
-import { useLocale, useT } from "../../shared/i18n";
+import { useLocale, useT, useTPlural } from "../../shared/i18n";
+import { nextRunText } from "../../shell/sidebar-sections/schedule-labels";
 import { useActivity } from "../../shell/workspace/ActivityParts";
 import { useTokens } from "../../theme";
 import { useMinute, useRecentlyDoneTasks, useUpcomingSchedules } from "../live";
@@ -202,6 +202,9 @@ function StampSlot({ p, kind, slot }: { p: Paper; kind: Stamp; slot: number }) {
 type Day = { stamps: Stamp[]; lines: { key: string; text: string; meta?: string }[] };
 
 function useDay(): Day {
+  const t = useT();
+  const tPlural = useTPlural();
+  const locale = useLocale();
   const chat = useChatRuntime();
   const conversationId = useUiState().state.conversationId;
   const running = useActivity(conversationId, chat.conversation.tasks).workingEntries;
@@ -215,7 +218,7 @@ function useDay(): Day {
   const lines: Day["lines"] = [];
   const first = running[0] ?? done[0];
   if (first) lines.push({ key: first.id, text: first.title });
-  if (next) lines.push({ key: next.id, text: next.name, meta: isEventIdle(next.nextRunAtMs) ? undefined : formatNextRun(next.nextRunAtMs, now) });
+  if (next) lines.push({ key: next.id, text: next.name, meta: isEventIdle(next.nextRunAtMs) ? undefined : nextRunText(next.nextRunAtMs, now, { t, tPlural, locale }) });
   return { stamps, lines };
 }
 
@@ -264,7 +267,7 @@ function useApps(controls: TopBarParts["controls"]): App[] {
   const apps: App[] = [
     { key: "notifications", label: tr("shell.notifications.title"), node: controls.notifications },
     { key: "schedule", label: tr("global.schedule.dialogTitle"), node: controls.schedule },
-    { key: "models", label: "AI", node: controls.models },
+    { key: "models", label: tr("shell.models.aiLabel"), node: controls.models },
     { key: "account", label: tr(hasConnectedAccount ? "sidebar.account" : "sidebar.signIn"), node: controls.account },
   ];
   if (controls.settings) apps.push({ key: "settings", label: tr("settings.title"), node: controls.settings });

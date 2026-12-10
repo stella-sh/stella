@@ -162,7 +162,7 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
   const t = useT();
   const tk = useTokens();
   const close = (entry: BrowserTab) => void browserViewApi()?.closeTab({ tabId: entry.id, ownerId: entry.ownerId });
-  const title = tab.title || "New tab";
+  const title = tab.title || t("shell.browser.newTabTitle");
   return (
     <row
       id={`browser-tab-${tab.id}`}
@@ -198,7 +198,7 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
         ];
       })}
     >
-      <row role="tab" label={title} selected={active} title={tab.title || tab.url || "New tab"} focusable grow={1} minW={0} align="center" gap={6} pl={8} pr={25} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void browserViewApi()?.selectTab({ tabId: tab.id, ownerId: tab.ownerId, activate: true })}>
+      <row role="tab" label={title} selected={active} title={tab.title || tab.url || t("shell.browser.newTabTitle")} focusable grow={1} minW={0} align="center" gap={6} pl={8} pr={25} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void browserViewApi()?.selectTab({ tabId: tab.id, ownerId: tab.ownerId, activate: true })}>
         {tab.faviconUrl ? <image src={tab.faviconUrl} label="" w={13} h={13} fit="contain" shrink={false} /> : <Icon icon={Icons.stella.Globe} size={13} strokeWidth={1.75} color={active ? tk.c.textStrong : tk.c.textWeak} />}
         <text {...SM} minW={0} shrink color={active ? tk.c.textStrong : tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap truncate>
           {title}
@@ -211,7 +211,7 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
       </row>
       <box
         role="button"
-        label={`Close ${tab.title || "tab"}`}
+        label={tab.title ? t("shell.browser.closeTab", { title: tab.title }) : t("shell.browser.closeUntitledTab")}
         focusable
         absolute={{ top: 5, right: 5 }}
         w={17}
@@ -233,6 +233,7 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
 const LOADING_BAR = 0.38;
 
 export function BrowserSection() {
+  const t = useT();
   const tk = useTokens();
   const chat = useChatRuntime();
   const activeSection = useActiveSidebarSection();
@@ -304,7 +305,7 @@ export function BrowserSection() {
       const next = await api.connect(reconnect ? { reconnect: true } : {});
       if (mountedRef.current && isBrowserViewState(next)) setState(next);
     } catch (error) {
-      if (mountedRef.current) setLocalError(error instanceof Error ? error.message : "Stella couldn’t prepare the browser.");
+      if (mountedRef.current) setLocalError(error instanceof Error ? error.message : translateNow("shell.browser.errors.prepare"));
     }
   }, []);
 
@@ -320,7 +321,7 @@ export function BrowserSection() {
           if (mountedRef.current && isBrowserViewState(next)) setState(next);
         })
         .catch((error: unknown) => {
-          if (mountedRef.current) setLocalError(error instanceof Error ? error.message : "Couldn’t select this chat’s browser tabs.");
+          if (mountedRef.current) setLocalError(error instanceof Error ? error.message : translateNow("shell.browser.errors.selectTabs"));
         });
       void api
         .getState()
@@ -328,7 +329,7 @@ export function BrowserSection() {
           if (mountedRef.current) setState(next);
         })
         .catch((error: unknown) => {
-          if (mountedRef.current) setLocalError(error instanceof Error ? error.message : "Couldn’t check the browser.");
+          if (mountedRef.current) setLocalError(error instanceof Error ? error.message : translateNow("shell.browser.errors.check"));
         });
     }
     void connect();
@@ -375,7 +376,7 @@ export function BrowserSection() {
       await api.requestExtensionConnect();
       await connect();
     } catch (error) {
-      if (mountedRef.current) setLocalError(error instanceof Error ? error.message : "Couldn’t connect the extension.");
+      if (mountedRef.current) setLocalError(error instanceof Error ? error.message : translateNow("shell.browser.errors.connectExtension"));
     } finally {
       if (mountedRef.current) setConnectingExtension(false);
     }
@@ -388,7 +389,7 @@ export function BrowserSection() {
       if (!api) return;
       setLocalError(null);
       void action(api, activeTab.id, activeTab.ownerId).catch((error: unknown) => {
-        if (mountedRef.current) setLocalError(error instanceof Error ? error.message : "Browser action failed.");
+        if (mountedRef.current) setLocalError(error instanceof Error ? error.message : translateNow("shell.browser.errors.action"));
       });
     },
     [activeTab],
@@ -404,7 +405,7 @@ export function BrowserSection() {
         if (mountedRef.current && isBrowserViewState(next)) setState(next);
       })
       .catch((error: unknown) => {
-        if (mountedRef.current) setLocalError(error instanceof Error ? error.message : "Couldn’t create a tab.");
+        if (mountedRef.current) setLocalError(error instanceof Error ? error.message : translateNow("shell.browser.errors.createTab"));
       });
   }, [scopedOwnerId]);
 
@@ -440,22 +441,22 @@ export function BrowserSection() {
   const barWidth = chromeWidth * LOADING_BAR;
 
   return (
-    <col id="browser-section" role="region" label="Browser" grow={1} minW={0} minH={0} clip={0} onLayout={(r) => { surfaceRect.current = r; placePage(); }}>
+    <col id="browser-section" role="region" label={t("shell.dock.browser")} grow={1} minW={0} minH={0} clip={0} onLayout={(r) => { surfaceRect.current = r; placePage(); }}>
       {activeTab ? (
         <>
           <col id="browser-section-chrome" shrink={false} raise={2} fill={chromeFill} border={tk.c.borderWeak} borderSides={[0, 0, 1, 0]} onSize={(r) => { chromeWidthNow.current = r.w; if (visible) setChromeWidth(r.w); }}>
-            <row id="browser-section-tabs" role="tablist" label="Browser tabs" align="end" gap={2} minW={0} h={32} pt={4} px={6} scrollX onHover={(inside) => (!inside ? setFrozenWidths(null) : undefined)}>
+            <row id="browser-section-tabs" role="tablist" label={t("shell.browser.tabsLabel")} align="end" gap={2} minW={0} h={32} pt={4} px={6} scrollX onHover={(inside) => (!inside ? setFrozenWidths(null) : undefined)}>
               {state.tabs.map((tab) => (
                 <BrowserTabShell key={tab.id} tab={tab} active={tab.id === activeTab.id} frozenWidth={frozenWidths?.get(tab.id) ?? null} others={state.tabs.filter((entry) => entry.id !== tab.id)} onLayout={(id, w) => tabWidths.current.set(id, w)} onClose={closeTab} />
               ))}
               <box selfAlign="center" mx={2} mb={1}>
-                <IconButton id="browser-section-new-tab" label="New tab" icon={Icons.stella.Plus} onPress={createConversationTab} />
+                <IconButton id="browser-section-new-tab" label={t("shell.browser.newTabTitle")} icon={Icons.stella.Plus} onPress={createConversationTab} />
               </box>
             </row>
             <row id="browser-section-navigation" align="center" gap={2} h={36} pt={4} px={6} pb={5}>
-              <IconButton id="browser-section-back" label="Go back" title="Back" icon={Icons.stella.ArrowLeft} disabled={!activeTab.canGoBack} onPress={() => runTabAction((api, tabId, ownerId) => api.goBack({ tabId, ownerId }))} />
-              <IconButton id="browser-section-forward" label="Go forward" title="Forward" icon={Icons.stella.ArrowRight} disabled={!activeTab.canGoForward} onPress={() => runTabAction((api, tabId, ownerId) => api.goForward({ tabId, ownerId }))} />
-              <IconButton id="browser-section-reload" label="Reload page" title="Reload" icon={Icons.stella.RefreshCw} busy={activeTab.loading} onPress={() => runTabAction((api, tabId, ownerId) => api.reload({ tabId, ownerId }))} />
+              <IconButton id="browser-section-back" label={t("shell.browser.goBack")} title={t("shell.browser.back")} icon={Icons.stella.ArrowLeft} disabled={!activeTab.canGoBack} onPress={() => runTabAction((api, tabId, ownerId) => api.goBack({ tabId, ownerId }))} />
+              <IconButton id="browser-section-forward" label={t("shell.browser.goForward")} title={t("shell.browser.forward")} icon={Icons.stella.ArrowRight} disabled={!activeTab.canGoForward} onPress={() => runTabAction((api, tabId, ownerId) => api.goForward({ tabId, ownerId }))} />
+              <IconButton id="browser-section-reload" label={t("shell.browser.reloadPage")} title={t("shell.browser.reload")} icon={Icons.stella.RefreshCw} busy={activeTab.loading} onPress={() => runTabAction((api, tabId, ownerId) => api.reload({ tabId, ownerId }))} />
               <row
                 id="browser-section-address"
                 grow={1}
@@ -472,7 +473,7 @@ export function BrowserSection() {
                 motion={{ dur: 0.12 }}
               >
                 <Icon icon={Icons.stella.Globe} size={13} strokeWidth={1.7} color={addressFocused ? tk.c.textBase : tk.c.textWeak} />
-                <input id="browser-section-address-input" grow={1} minW={0} value={address} label="Address and search" spellcheck={false} selectOnFocus {...SM} color={tk.c.textBase} onInput={setAddress} onSubmit={navigate} onFocus={(focused) => setAddressFocused(focused)} />
+                <input id="browser-section-address-input" grow={1} minW={0} value={address} label={t("shell.browser.address")} spellcheck={false} selectOnFocus {...SM} color={tk.c.textBase} onInput={setAddress} onSubmit={navigate} onFocus={(focused) => setAddressFocused(focused)} />
               </row>
             </row>
             {activeTab.loading && barWidth > 0 ? (

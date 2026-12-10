@@ -7,8 +7,9 @@ import { resolveLlmOAuthApiKeyInRuntime } from "../services/runtime-app-services
 import { requireMatchingCloudConversationId, requireRequestedCloudConversationId, } from "../cloud-conversation-mode.js";
 import { randomUUID } from "node:crypto";
 import { isVoiceSessionFailure } from "@stella/contracts/voice-failure";
-import { isStandInActive, standInRefusedMessage } from "@stella/contracts/stand-in";
+import { isStandInActive } from "@stella/contracts/stand-in";
 import { notify, subscribe } from "./define.js";
+import { t } from "../services/i18n-service.js";
 import { displayUpdate, voiceOrchestratorActivity, voicePreferencesChanged, voiceRuntimeState, voiceSessionError, voiceSessionErrorState } from "./events.js";
 /** @typedef {import("@stella/contracts/desktop/desktop-types").RealtimeVoiceSession} RealtimeVoiceSession */
 /** @typedef {import("@stella/contracts/protocol/index").RuntimeVoiceOrchestratorConfig} RuntimeVoiceOrchestratorConfig */
@@ -22,7 +23,7 @@ const voiceSetupRefusal = (message) => ({
     failure: { message, action: /** @type {const} */ ("settings") },
 });
 const standInVoiceRefusal = () => isStandInActive(process.env)
-    ? /** @type {VoiceProviderSessionRefusal} */ ({ failure: { message: standInRefusedMessage("voice"), action: null } })
+    ? /** @type {VoiceProviderSessionRefusal} */ ({ failure: { message: t("desktop.voice.standInRefused"), action: null } })
     : null;
 const DEFAULT_OPENAI_REALTIME_MODEL = "gpt-realtime-2.1";
 const DEFAULT_XAI_REALTIME_MODEL = "grok-voice-think-fast-1.0";
@@ -124,6 +125,7 @@ export const createVoiceApi = (options) => {
     };
     const initialVoiceRtcShortcut = applyShortcutRegistration({
         label: "Voice realtime",
+        displayLabelKey: "desktop.shortcuts.voiceRealtime",
         requestedShortcut: loadConfiguredShortcut(),
         currentShortcut: currentVoiceRtcShortcut,
         callback: toggleVoiceRtc,
@@ -194,6 +196,7 @@ export const createVoiceApi = (options) => {
                 setRtcShortcut: (shortcut) => {
                     const result = applyShortcutRegistration({
                         label: "Voice realtime",
+                        displayLabelKey: "desktop.shortcuts.voiceRealtime",
                         requestedShortcut: shortcut,
                         currentShortcut: currentVoiceRtcShortcut,
                         callback: toggleVoiceRtc,
@@ -223,7 +226,7 @@ export const createVoiceApi = (options) => {
                             resolve: resolveLlmOAuthApiKeyInRuntime,
                         }))?.trim();
                     if (!apiKey) {
-                        return voiceSetupRefusal("Add an OpenAI key in Models to use it for voice.");
+                        return voiceSetupRefusal(t("desktop.voice.addOpenAiKey"));
                     }
                     const model = preferences.model?.startsWith("openai/")
                         ? preferences.model.slice("openai/".length)
@@ -292,7 +295,7 @@ export const createVoiceApi = (options) => {
                             resolve: resolveLlmOAuthApiKeyInRuntime,
                         }))?.trim();
                     if (!apiKey) {
-                        return voiceSetupRefusal("Add an xAI key in Models to use it for voice.");
+                        return voiceSetupRefusal(t("desktop.voice.addXaiKey"));
                     }
                     const model = preferences.model?.startsWith("xai/")
                         ? preferences.model.slice("xai/".length)

@@ -1,4 +1,5 @@
 import { BackendClient, BackendRequestError, backendTokenSubject } from "@stella/contracts/backend/client";
+import { translateNow } from "@/shared/i18n";
 import { getAuthToken } from "@/global/auth/services/auth-token";
 import { getAuthSessionSnapshot } from "@/global/auth/services/auth-session";
 import { backendUrl } from "./backend-url";
@@ -37,7 +38,7 @@ const getToken = async (options?: { force?: boolean }) => {
   if (!signedIn) return null;
   throw new BackendRequestError({
     code: "UNAVAILABLE",
-    message: "Stella is still confirming your sign-in.",
+    message: translateNow("ui.backend.signInUnconfirmed"),
     retryable: true,
     reason: "sign_in_unconfirmed",
   });
@@ -101,7 +102,7 @@ const syncLocalOwnerImport = (): void => {
 
 export class AccountChangedError extends BackendRequestError {
   constructor() {
-    super({ code: "UNAVAILABLE", message: "The account changed.", retryable: false, reason: "account_changed" });
+    super({ code: "UNAVAILABLE", message: translateNow("ui.backend.accountChanged"), retryable: false, reason: "account_changed" });
     this.name = "AccountChangedError";
   }
 }

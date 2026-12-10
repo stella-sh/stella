@@ -62,6 +62,7 @@ const theme = document.getElementById("theme");
 const wantRail = document.body.dataset.rail === "true";
 const streamSize = Number(document.body.dataset.streamSize || "0");
 const initialPage = Math.max(1, Math.floor(Number(document.body.dataset.initialPage || "1")) || 1);
+const pageLabel = document.body.dataset.pageLabel || "{number}";
 let pdf = null, docTask = null, sizes = [], current = 1, jumpUntil = 0, width = 0, thumbsArmed = false, firstPainted = false, rangeFailed = false;
 const pages = [], thumbs = [], thumbBoxes = [], jobs = new Map(), nearPages = new Set(), knownSizes = new Set();
 
@@ -112,7 +113,7 @@ const draw = async (box, cssWidth) => {
     if (jobs.get(box) === job) jobs.delete(box);
     if (!rangeFailed && !box.dataset.thumb) {
       rangeFailed = true;
-      post({ type: "stella:pdf-error", message: err && err.message ? String(err.message) : "Failed to load PDF page" });
+      post({ type: "stella:pdf-error", message: err && err.message ? String(err.message) : "" });
     }
     return;
   }
@@ -274,7 +275,7 @@ class StellaRangeTransport extends pdfjs.PDFDataRangeTransport {
         if (this._aborted || rangeFailed) return;
         rangeFailed = true;
         this._aborted = true;
-        const message = err && err.message ? String(err.message) : "Failed to read PDF range";
+        const message = err && err.message ? String(err.message) : "";
         post({ type: "stella:pdf-error", message });
         try { docTask?.destroy(); } catch {}
       }
@@ -342,7 +343,7 @@ try {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "rail-page";
-      button.setAttribute("aria-label", "Page " + n);
+      button.setAttribute("aria-label", pageLabel.replace("{number}", String(n)));
       if (n === current) { button.dataset.current = "true"; button.setAttribute("aria-current", "page"); }
       const box = document.createElement("div");
       box.className = "rail-thumb";
@@ -370,10 +371,14 @@ try {
 }
 `;
 
-export const pdfPageHtml = (themeCss: string, rail: boolean, streamSizeBytes = 0, initialPage = 1) => `<!doctype html>
+const escapeAttr = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+export type PdfPageLabels = { pages: string; page: string };
+
+export const pdfPageHtml = (themeCss: string, rail: boolean, labels: PdfPageLabels, streamSizeBytes = 0, initialPage = 1) => `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style id="theme">${themeCss}</style><style>${PAGE_CSS}</style></head>
-<body data-rail="${rail ? "true" : "false"}" data-stream-size="${streamSizeBytes > 0 ? Math.floor(streamSizeBytes) : 0}" data-initial-page="${Math.max(1, Math.floor(initialPage))}"><div class="layout"><nav class="rail" aria-label="Pages" hidden></nav><div class="scroll"><div class="document"></div></div></div>
+<body data-rail="${rail ? "true" : "false"}" data-stream-size="${streamSizeBytes > 0 ? Math.floor(streamSizeBytes) : 0}" data-initial-page="${Math.max(1, Math.floor(initialPage))}" data-page-label="${escapeAttr(labels.page)}"><div class="layout"><nav class="rail" aria-label="${escapeAttr(labels.pages)}" hidden></nav><div class="scroll"><div class="document"></div></div></div>
 <script type="module">${PAGE_SCRIPT}</script></body></html>`;
 
 export const pdfjsAsset = (name: string) => (name === "pdf.min.mjs" ? Bun.file(PDFJS) : name === "pdf.worker.min.mjs" ? Bun.file(PDFJS_WORKER) : null);

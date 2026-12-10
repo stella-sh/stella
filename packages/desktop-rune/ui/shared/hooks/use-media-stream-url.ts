@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { DisplayFileSourceContext } from "./display-file-source";
+import { translateNow } from "@/shared/i18n";
 import { localMediaUrl } from "./local-media-url";
 import { useLocalMediaFailure, type LocalMediaNoun } from "./use-local-media-failure";
 
@@ -35,7 +36,7 @@ export const useMediaStream = (filePath: string, noun: LocalMediaNoun) => {
       },
       () => {
         if (live) {
-          setResolved({ key, url: null, failure: `Couldn't load ${filenameOf(filePath)}.` });
+          setResolved({ key, url: null, failure: translateNow("shell.display.media.couldntLoad", { name: filenameOf(filePath) }) });
         }
       },
     );
@@ -51,6 +52,6 @@ export const useMediaStream = (filePath: string, noun: LocalMediaNoun) => {
     url: current?.url ?? null,
     failure: current?.failure ?? null,
     onError: () =>
-      setResolved({ key, url: null, failure: `Couldn't play ${filenameOf(filePath)}.` }),
+      setResolved({ key, url: null, failure: translateNow("shell.display.media.couldntPlay", { name: filenameOf(filePath) }) }),
   };
 };

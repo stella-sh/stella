@@ -175,14 +175,14 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
           <DesktopImageFrame url={active.url} path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} />
         )
       ) : missing[0] ? (
-        <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} body={missingMessages[0] ?? `${filenameOf(path)} was moved or deleted.`} />
+        <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} body={missingMessages[0] ?? t("shell.display.media.movedOrDeleted", { name: filenameOf(path) })} />
       ) : error ? (
         <EmptyState motif="preview" title={t("shell.display.preview.failedTitle")} body={error} />
       ) : phoneViewer ? (
         <ImageArriving />
       ) : (
         <text {...look(fontSize.sm, 400)} color={tk.c.textWeak}>
-          Loading…
+          {t("common.loading")}
         </text>
       )}
     </col>
@@ -672,6 +672,7 @@ export function MediaPagePreview({ asset }: { asset: MediaAsset }) {
 }
 
 function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: string; onSwipe: (direction: "next" | "previous") => void }) {
+  const t = useT();
   switch (asset.kind) {
     case "image":
       return <ImageView filePaths={asset.filePaths} prompt={prompt} onSwipe={onSwipe} />;
@@ -680,7 +681,7 @@ function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: 
     case "audio":
       return <AudioView filePath={asset.filePath} />;
     case "model3d":
-      return <DownloadView filePath={asset.filePath} label={asset.label ?? "3D model"} variant="model3d" />;
+      return <DownloadView filePath={asset.filePath} label={asset.label ?? t("shell.display.media.model3d")} variant="model3d" />;
     case "download":
       return <DownloadView filePath={asset.filePath} label={asset.label} variant="download" />;
     case "text":
@@ -689,6 +690,7 @@ function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: 
 }
 
 const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null) => {
+  const t = useT();
   const imagePath = item.asset.kind === "image" ? (item.asset.filePaths[0] ?? null) : null;
   // A picture the phone draws from its file is read for Copy only when copied.
   const source = useContext(DisplayFileSourceContext);
@@ -706,12 +708,12 @@ const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null
           },
         }
       : imagePath && blob
-      ? { copyLabel: "Copy image", copy: () => copyImageBlob(blob) }
+      ? { copyLabel: t("contextMenu.copyImage"), copy: () => copyImageBlob(blob) }
       : text !== null
         ? {
-            copyLabel: "Copy text",
+            copyLabel: t("shell.display.media.copyText"),
             copy: async () => {
-              if (!(await copyTextToClipboard(text))) throw new Error("Couldn't copy");
+              if (!(await copyTextToClipboard(text))) throw new Error(t("shell.display.media.couldntCopy"));
             },
           }
         : {}),

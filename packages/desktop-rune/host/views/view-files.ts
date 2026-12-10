@@ -23,6 +23,7 @@ import { playAudioFile } from "../platform/audio-player";
 import type { engine as BridgeEngine } from "../bridge";
 import { shrinkOnEngine, type ImageJob, type ImageResult } from "./view-image-shrink";
 import { engineNative } from "@stella/node-shared/shared/engine-native";
+import { t } from "../../main/services/i18n-service.js";
 
 type Engine = typeof BridgeEngine;
 export type Held = { path: string; name: string; type: string; size: number };
@@ -174,7 +175,7 @@ export function viewFileStore() {
     const content = fileContentOf(raw, name, typeHint);
     if (content.kind === "text") return { body: new TextEncoder().encode(content.text), type: content.type };
     if (content.kind === "bytes") {
-      if (base64Size(content.base64) > VIEW_FILE_LIMITS.readBytes) throw new Error(`Files from a view can be up to ${VIEW_FILE_LIMITS.readBytes / 1024 / 1024} MB`);
+      if (base64Size(content.base64) > VIEW_FILE_LIMITS.readBytes) throw new Error(t("desktop.views.files.limit", { megabytes: VIEW_FILE_LIMITS.readBytes / 1024 / 1024 }));
       return { body: Buffer.from(content.base64, "base64"), type: content.type };
     }
     const file = held.get(viewId, content.id);
@@ -191,7 +192,7 @@ export function viewFileCapabilities(engine: Engine, drive: () => ViewDriveClien
       const extensions = acceptExtensions(pick.accept);
       const paths = await engine.dialog.openFile({
         multi: pick.multiple,
-        ...(extensions ? { filters: [{ name: pick.accept.imagesOnly ? "Images" : "Files", extensions }] } : {}),
+        ...(extensions ? { filters: [{ name: pick.accept.imagesOnly ? t("desktop.fileDialog.images") : t("desktop.fileDialog.files"), extensions }] } : {}),
       });
       if (!paths?.length) return pick.multiple ? [] : null;
       const files = await Promise.all(paths.slice(0, pick.multiple ? pick.max : 1).map((p) => describe(p, context.viewId, pick.imageSize)));
@@ -200,7 +201,7 @@ export function viewFileCapabilities(engine: Engine, drive: () => ViewDriveClien
     "file.read": async ([id], context) => {
       const file = held.get(context.viewId, id);
       const size = statSync(file.path).size;
-      if (size > VIEW_FILE_LIMITS.readBytes) throw new Error(`${file.name} is bigger than ${VIEW_FILE_LIMITS.readBytes / 1024 / 1024} MB, too big to read in a view`);
+      if (size > VIEW_FILE_LIMITS.readBytes) throw new Error(t("desktop.views.files.tooBig", { name: file.name, megabytes: VIEW_FILE_LIMITS.readBytes / 1024 / 1024 }));
       return readFileSync(file.path).toString("base64");
     },
     saveFile: async ([name, content, options], context) => {

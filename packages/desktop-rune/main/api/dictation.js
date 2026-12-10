@@ -298,6 +298,7 @@ export const createDictationApi = (options) => {
         if (currentShortcut && currentShortcut !== TAP_DICTATION_SHORTCUT) {
             applyShortcutRegistration({
                 label: "Dictation",
+                displayLabelKey: "desktop.shortcuts.dictation",
                 requestedShortcut: "",
                 currentShortcut,
                 callback: toggleDictation,
@@ -316,6 +317,7 @@ export const createDictationApi = (options) => {
         }
         return applyShortcutRegistration({
             label: "Dictation",
+            displayLabelKey: "desktop.shortcuts.dictation",
             requestedShortcut,
             currentShortcut: currentShortcut === TAP_DICTATION_SHORTCUT ? "" : currentShortcut,
             callback: toggleDictation,

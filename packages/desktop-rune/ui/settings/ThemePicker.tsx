@@ -2,12 +2,14 @@ import { Button, Icons, Popover, focusRingFor, type IconData } from "../kit";
 import { font, fontSize, look, mixOklch, radius, sheet, useTokens } from "../theme";
 import { ThemeOrb } from "./ThemeOrb";
 import {
+  useCallback,
   useState,
   useMemo,
 } from "react";
 import { useTheme, useThemeControl } from "@/context/theme-context";
 import { isHiddenOverlay } from "@stella/theme";
 import { AiryWordPicker } from "./AiryControls";
+import { useT } from "@/shared/i18n";
 
 type ColorScheme = "light" | "dark" | "system";
 
@@ -26,10 +28,10 @@ const useThemePicker = sheet((c) => ({
   orbActive: { opacity: 1, border: c.selectBorder, shadows: [{ x: 0, y: 0, blur: 0, spread: 2, color: c.selectFill }] },
 }));
 
-const COLOR_SCHEMES: { id: ColorScheme; label: string; icon: IconData }[] = [
-  { id: "light", label: "Light", icon: Icons.stella.Sun },
-  { id: "dark", label: "Dark", icon: Icons.stella.Moon },
-  { id: "system", label: "System", icon: Icons.stella.Monitor },
+const COLOR_SCHEMES: { id: ColorScheme; labelKey: string; icon: IconData }[] = [
+  { id: "light", labelKey: "settings.theme.light", icon: Icons.stella.Sun },
+  { id: "dark", labelKey: "settings.theme.dark", icon: Icons.stella.Moon },
+  { id: "system", labelKey: "settings.theme.system", icon: Icons.stella.Monitor },
 ];
 
 interface ThemePickerProps {
@@ -50,7 +52,7 @@ export function ThemePicker({
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
   onThemeSelect,
-  triggerLabel = "Theme",
+  triggerLabel,
   side = "top",
   align = "end",
   anchor,
@@ -81,12 +83,22 @@ export function ThemePicker({
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setOpen = controlledOnOpenChange || setInternalOpen;
 
+  const t = useT();
+  const themeName = useCallback(
+    (theme: { id: string; name: string }) => {
+      const key = `settings.theme.names.${theme.id}`;
+      const name = t(key);
+      return name === key ? theme.name : name;
+    },
+    [t],
+  );
   const sortedThemes = useMemo(
     () =>
-      [...themes]
-        .filter((t) => !isHiddenOverlay(t))
+      themes
+        .filter((theme) => !isHiddenOverlay(theme))
+        .map((theme) => ({ ...theme, name: themeName(theme) }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [themes]
+    [themes, themeName]
   );
 
   const selectedTheme = useMemo(
@@ -109,21 +121,21 @@ export function ThemePicker({
         cancelPreview();
       }}>
       <col {...s.section} {...s.sectionBordered}>
-        <text {...s.label} mt={0} w="full">Appearance</text>
-        <AiryWordPicker theme value={colorMode} ariaLabel="Appearance" onChange={setColorMode} options={COLOR_SCHEMES.map((scheme) => ({ value: scheme.id, label: scheme.label, icon: scheme.icon }))} />
+        <text {...s.label} mt={0} w="full">{t("settings.theme.appearance")}</text>
+        <AiryWordPicker theme value={colorMode} ariaLabel={t("settings.theme.appearance")} onChange={setColorMode} options={COLOR_SCHEMES.map((scheme) => ({ value: scheme.id, label: t(scheme.labelKey), icon: scheme.icon }))} />
       </col>
 
-      <col {...s.section} {...s.sectionBordered} {...(flat ? s.sectionDisabled : null)} role="group" label="Gradient controls" disabled={flat || undefined}>
-        <text {...s.label} mt={0} w="full">Gradient Style</text>
-        <AiryWordPicker theme value={gradientMode} ariaLabel="Gradient Style" disabled={flat} onChange={setGradientMode} options={[{ value: "soft", label: "Soft" }, { value: "flat", label: "Flat" }]} />
+      <col {...s.section} {...s.sectionBordered} {...(flat ? s.sectionDisabled : null)} role="group" label={t("settings.theme.gradientControls")} disabled={flat || undefined}>
+        <text {...s.label} mt={0} w="full">{t("settings.theme.gradientStyle")}</text>
+        <AiryWordPicker theme value={gradientMode} ariaLabel={t("settings.theme.gradientStyle")} disabled={flat} onChange={setGradientMode} options={[{ value: "soft", label: t("settings.theme.soft") }, { value: "flat", label: t("settings.theme.flat") }]} />
 
-        <text {...s.label} w="full">Gradient Color</text>
-        <AiryWordPicker theme value={gradientColor} ariaLabel="Gradient Color" disabled={flat} onChange={setGradientColor} options={[{ value: "relative", label: "Relative" }, { value: "strong", label: "Strong" }]} />
+        <text {...s.label} w="full">{t("settings.theme.gradientColor")}</text>
+        <AiryWordPicker theme value={gradientColor} ariaLabel={t("settings.theme.gradientColor")} disabled={flat} onChange={setGradientColor} options={[{ value: "relative", label: t("settings.theme.relative") }, { value: "strong", label: t("settings.theme.strong") }]} />
       </col>
 
       <col {...s.section}>
         <row {...s.label} mt={0} {...s.labelRow}>
-          <text {...s.label} py={0} px={0} mt={0}>Theme</text>
+          <text {...s.label} py={0} px={0} mt={0}>{t("settings.theme.title")}</text>
           <text {...s.label} py={0} px={0} mt={0} {...s.themeName}>
             {(hoveredTheme ?? selectedTheme)?.name ?? ""}
           </text>
@@ -180,7 +192,7 @@ export function ThemePicker({
           ? undefined
           : ({ id, open: isOpen, toggle }) =>
 <Button id={id} variant="ghost" expanded={isOpen} onPress={toggle}>
-                {triggerLabel}
+                {triggerLabel ?? t("settings.theme.title")}
               </Button>
       }
       side={side}

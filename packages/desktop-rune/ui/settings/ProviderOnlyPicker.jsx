@@ -4,7 +4,7 @@ import { Button } from "../kit";
 import { useProviderOnlyPicker } from "./ProviderOnlyPicker.styles";
 import { useCallback, useState } from "react";
 import { findApiKey, findOauthCredential, findOauthProvider, useLlmCredentials, } from "@/global/settings/hooks/use-llm-credentials";
-import { PROVIDER_CREDENTIALS, isApiKeyOnlyPlaceholder, } from "@/global/settings/lib/llm-providers";
+import { PROVIDER_CREDENTIALS, llmProviderPlaceholder, } from "@/global/settings/lib/llm-providers";
 import { useT } from "@/shared/i18n";
 const STELLA_PROVIDER_KEY = "stella";
 export function ProviderOnlyPicker({ providers, value, onSelect, disabled = false, ariaLabel, }) {
@@ -86,7 +86,7 @@ export function ProviderOnlyPicker({ providers, value, onSelect, disabled = fals
             const expanded = expandedProvider === provider.key && !connected;
             const supportsOAuth = Boolean(oauthProvider);
             const supportsApiKey = Boolean(llmEntry) &&
-                !isApiKeyOnlyPlaceholder(llmEntry?.placeholder ?? "");
+                !llmEntry?.oauthOnly;
             return (<col {...s.providerOnlyRow} key={provider.key} {...((selected || undefined) ? s.providerOnlyRowSelected : null)} {...((expanded || undefined) ? s.providerOnlyRowExpanded : null)}>
             <row {...s.providerOnlyRowMain} role="radio" focusable={!disabled} focusRing={focusRing} checked={selected} onPress={disabled ? undefined : () => handleRowClick(provider.key)} disabled={disabled} {...((disabled) ? s.providerOnlyRowMainDisabled : null)}>
               <row {...s.providerOnlyRowIcon}>
@@ -115,7 +115,7 @@ export function ProviderOnlyPicker({ providers, value, onSelect, disabled = fals
                   </row>) : null}
                 {supportsApiKey ? (<row {...s.providerOnlyRowAuthLine}>
                     <row {...s.providerOnlyRowAuthLine_textField}>
-                      <TextField id={`provider-only-key-${provider.key}`} secure icon={Icons.stella.KeyRound} label={t("settings.modelPicker.apiKeyAriaLabel", { provider: provider.label })} hideLabel placeholder={llmEntry?.placeholder ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onValueChange={setDraftKey} onSubmit={() => void handleSaveKey(provider.key, provider.label)} autoFocus={!supportsOAuth} disabled={disabled} />
+                      <TextField id={`provider-only-key-${provider.key}`} secure icon={Icons.stella.KeyRound} label={t("settings.modelPicker.apiKeyAriaLabel", { provider: provider.label })} hideLabel placeholder={llmProviderPlaceholder(llmEntry) ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onValueChange={setDraftKey} onSubmit={() => void handleSaveKey(provider.key, provider.label)} autoFocus={!supportsOAuth} disabled={disabled} />
                     </row>
                     <Button variant="primary" onPress={() => void handleSaveKey(provider.key, provider.label)} disabled={!draftKey.trim() ||
                             savingProvider === provider.key ||

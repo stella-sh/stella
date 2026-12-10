@@ -17,13 +17,14 @@ import {
   fetchWithInactivity,
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
+import { translateNow } from "@/shared/i18n";
 
 const drivePathFor = (documentPath: string, filePath: string): string => {
   const document = `/${documentPath}`;
   const requested = filePath.startsWith("/") ? filePath : `/${filePath}`;
   if (requested === document) return documentPath;
   if (isDocumentFolderAsset(document, requested)) return requested.slice(1);
-  throw new Error("This file isn’t beside the Drive document.");
+  throw new Error(translateNow("cloudDrive.file.notBesideDocument"));
 };
 
 type DriveRead = { bytes: Uint8Array; truncated: boolean; mimeType: string };
@@ -52,7 +53,7 @@ export type DriveOwner = string | null | undefined;
 
 export class PeerDriveUnavailableError extends Error {
   constructor() {
-    super("The computer this file is on isn’t connected right now.");
+    super(translateNow("cloudDrive.file.peerOffline"));
     this.name = "PeerDriveUnavailableError";
   }
 }
@@ -123,9 +124,9 @@ const download = async (url: string, maxBytes: number): Promise<DriveRead> => {
     { headers: { Range: `bytes=0-${maxBytes}` } },
     { label: "Drive file", idleMs: REQUEST_BUDGET_MS.transferIdle },
   );
-  if (!response.ok) throw new Error("Couldn’t load this Drive file.");
+  if (!response.ok) throw new Error(translateNow("cloudDrive.file.loadFailed"));
   const reader = response.body?.getReader();
-  if (!reader) throw new Error("This Drive file has no readable content.");
+  if (!reader) throw new Error(translateNow("cloudDrive.file.unreadable"));
   const chunks: Uint8Array[] = [];
   let size = 0;
   let truncated = false;

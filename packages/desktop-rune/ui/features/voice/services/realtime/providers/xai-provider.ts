@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { ASK_STELLA_SESSION_TOOLS } from "../ask-stella-tool";
 import { XaiWebSocketTransport } from "../transports/xai-websocket-transport";
 import { VoiceSessionError } from "../voice-session-error";
@@ -8,7 +9,7 @@ export const xaiProvider: ProviderModule = {
   async fetchToken(ctx): Promise<VoiceSessionToken> {
     const voiceApi = window.desktop?.voice;
     if (!voiceApi?.createXaiSession) {
-      throw new Error("Voice API does not support xAI in this build.");
+      throw new Error(translateNow("features.voice.errors.xaiUnsupported"));
     }
     const result = await voiceApi.createXaiSession({
       instructions: ctx.instructions,

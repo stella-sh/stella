@@ -5,6 +5,7 @@ import { rm, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { getMainLogger } from "./observability/main-logger.js";
 import { visibleDialogParent } from "./windows/dialog-parent.js";
+import { t } from "./services/i18n-service.js";
 
 /**
  * Linux real-time CPU limit (RLIMIT_RTTIME).
@@ -178,31 +179,25 @@ export const startLinuxRealtimeLimitCheck = (): void => {
 };
 
 const noticeText = (rtkit: RtkitState) => {
-  const what =
-    "Stella was started with a real-time CPU limit of 0, so Linux can close parts of it " +
-    "without warning: the window may reload or Stella may quit on its own.";
+  const ok = t("desktop.dialog.realtimeLimit.ok");
   if (rtkit === "absent") {
+    const copyCommand = t("desktop.dialog.realtimeLimit.copyCommand");
     return {
-      detail:
-        `${what}\n\n` +
-        "This happens when RealtimeKit (rtkit) is not installed: PipeWire then sets that limit " +
-        "in your desktop, and every app you open from it inherits it.\n\n" +
-        "To fix it, install rtkit (for example sudo pacman -S rtkit, or sudo apt install rtkit), " +
-        "then log out and back in.\n\n" +
-        "Or, without installing anything, turn off PipeWire's real-time request for apps: " +
-        "Copy Command puts the command on your clipboard. Run it in a terminal, then log out " +
-        "and back in.",
-      buttons: ["Copy Command", "OK"],
+      detail: t("desktop.dialog.realtimeLimit.detailNoRtkit", {
+        pacman: "sudo pacman -S rtkit",
+        apt: "sudo apt install rtkit",
+        button: copyCommand,
+      }),
+      buttons: [copyCommand, ok],
+      copyIndex: 0,
     };
   }
   return {
-    detail:
-      `${what}\n\n` +
-      "Whatever opened Stella passed that limit on. Log out and back in, then open Stella from " +
-      "your app menu. If it keeps happening, run ulimit -r in a terminal: it should not say 0. " +
-      "Desktops without RealtimeKit (rtkit) cause this through PipeWire, and installing rtkit " +
-      "fixes it.",
-    buttons: ["OK"],
+    detail: t("desktop.dialog.realtimeLimit.detailInherited", {
+      command: "ulimit -r",
+    }),
+    buttons: [ok],
+    copyIndex: -1,
   };
 };
 
@@ -227,11 +222,11 @@ export const noticeLinuxRealtimeLimitOnce = async (options: {
     marker,
     `${JSON.stringify({ toldAt: new Date().toISOString(), rtkit })}\n`,
   ).catch(() => {});
-  const { detail, buttons } = noticeText(rtkit);
+  const { detail, buttons, copyIndex } = noticeText(rtkit);
   const dialogOptions = {
     type: "warning" as const,
     title: "Stella",
-    message: "Linux may close Stella without warning on this computer",
+    message: t("desktop.dialog.realtimeLimit.message"),
     detail,
     buttons,
     defaultId: buttons.length - 1,
@@ -243,9 +238,9 @@ export const noticeLinuxRealtimeLimitOnce = async (options: {
     : await dialog.showMessageBox(dialogOptions);
   getMainLogger()?.process("linux.realtime-limit-notice", {
     rtkit,
-    choice: buttons[result.response] ?? "",
+    choice: result.response === copyIndex ? "copy-command" : "ok",
   });
-  if (buttons[result.response] === "Copy Command") {
+  if (result.response === copyIndex) {
     clipboard.writeText(PIPEWIRE_FIX_COMMAND);
   }
 };

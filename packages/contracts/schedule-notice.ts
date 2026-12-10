@@ -130,6 +130,14 @@ export const scheduleNoticeTitleKey = (card: Pick<ScheduleNoticeCard, "action" |
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 type TranslatePlural = (key: string, count: number, params?: Record<string, string | number>) => string;
 
+export type ScheduleTimingI18n = {
+  t: Translate;
+  tPlural: TranslatePlural;
+  locale: string;
+  eventText?: (on: ScheduleEventSource) => string;
+  localizeTiming?: (timing: ScheduleTiming) => ScheduleTiming;
+};
+
 const SUNDAY_NOON_UTC = Date.UTC(2023, 0, 1, 12);
 
 const weekdayName = (locale: string, day: number, width: "long" | "short"): string => {
@@ -215,18 +223,13 @@ const KEY = "schedule.notice.when";
 
 const intervalKey = (unit: "minutes" | "hours" | "days"): string =>
   `${KEY}.${unit === "minutes" ? "everyMinutes" : unit === "hours" ? "everyHours" : "everyDays"}`;
-export const scheduleTimingText = (
-  timing: ScheduleTiming,
-  i18n: { t: Translate; tPlural: TranslatePlural; locale: string },
-): string => {
-  const words = timingWords(timing, i18n);
-  return timing.zone ? i18n.t(`${KEY}.inZone`, { when: words, zone: zoneName(i18n.locale, timing.zone) }) : words;
+export const scheduleTimingText = (timing: ScheduleTiming, i18n: ScheduleTimingI18n): string => {
+  const shown = i18n.localizeTiming ? i18n.localizeTiming(timing) : timing;
+  const words = timingWords(shown, i18n);
+  return shown.zone ? i18n.t(`${KEY}.inZone`, { when: words, zone: zoneName(i18n.locale, shown.zone) }) : words;
 };
 
-const timingWords = (
-  timing: ScheduleTiming,
-  i18n: { t: Translate; tPlural: TranslatePlural; locale: string },
-): string => {
+const timingWords = (timing: ScheduleTiming, i18n: ScheduleTimingI18n): string => {
   const { t, tPlural, locale } = i18n;
   switch (timing.kind) {
     case "today":
@@ -274,6 +277,6 @@ const timingWords = (
     case "raw":
       return timing.text;
     case "event":
-      return describeEventSource(timing.on);
+      return i18n.eventText ? i18n.eventText(timing.on) : describeEventSource(timing.on);
   }
 };

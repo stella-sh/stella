@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import type {
   RealtimeTransport,
   RealtimeTransportEvents,
@@ -12,9 +13,6 @@ import {
 } from "./webrtc-media-session";
 
 const SESSION_READY_TIMEOUT_MS = 10_000;
-const CONNECT_DEADLINE_MESSAGE =
-  "Timed out while connecting to the realtime voice provider.";
-
 export interface OpenAIWebRTCTransportOptions {
   model: string;
   sdpFetch: SdpAnswerFetcher;
@@ -48,14 +46,14 @@ export class OpenAIWebRTCTransport implements RealtimeTransport {
 
   async connect(events: RealtimeTransportEvents): Promise<void> {
     if (this.destroyed) {
-      throw new Error("Cannot connect a disconnected realtime transport.");
+      throw new Error(translateNow("features.voice.errors.transportDisconnected"));
     }
     if (this.connectAbortController) {
-      throw new Error("Realtime voice transport is already connecting.");
+      throw new Error(translateNow("features.voice.errors.alreadyConnecting"));
     }
 
     await runConnectWithDeadline({
-      deadlineMessage: CONNECT_DEADLINE_MESSAGE,
+      deadlineMessage: translateNow("features.voice.errors.providerConnectTimeout"),
       isDestroyed: () => this.destroyed,
       setController: (controller) => {
         this.connectAbortController = controller;
@@ -94,7 +92,7 @@ export class OpenAIWebRTCTransport implements RealtimeTransport {
       },
       onChannelDown: (reason) => {
         this.settleSessionReady(
-          new Error("Realtime voice data channel closed during setup."),
+          new Error(translateNow("features.voice.errors.channelClosed")),
         );
         this.events?.onClose(reason);
       },
@@ -158,7 +156,7 @@ export class OpenAIWebRTCTransport implements RealtimeTransport {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.settleSessionReady(
-          new Error("Timed out while configuring the realtime voice session."),
+          new Error(translateNow("features.voice.errors.configureTimeout")),
         );
       }, SESSION_READY_TIMEOUT_MS);
 
@@ -206,7 +204,7 @@ export class OpenAIWebRTCTransport implements RealtimeTransport {
     const message =
       typeof error?.message === "string" && error.message.trim()
         ? error.message.trim()
-        : "The realtime provider rejected the voice session configuration.";
+        : translateNow("features.voice.errors.configRejected");
     this.settleSessionReady(new Error(message));
   }
 }

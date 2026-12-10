@@ -5,14 +5,14 @@ import { Icon, Icons } from "../kit";
 import { fontSize, radius, useTokens } from "../theme";
 import { panelSurface } from "./surfaces";
 
-const formatDuration = (durationMs: number): string => {
+const formatDuration = (durationMs: number, t: ReturnType<typeof useT>): string => {
   const totalSeconds = Math.max(0, Math.round(durationMs / 1000));
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  if (hours > 0) return `${hours}h ${minutes.toString().padStart(2, "0")}m`;
-  if (minutes > 0) return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
-  return `${seconds}s`;
+  if (hours > 0) return t("app.chat.voiceSession.durationHours", { hours, minutes: minutes.toString().padStart(2, "0") });
+  if (minutes > 0) return t("app.chat.voiceSession.durationMinutes", { minutes, seconds: seconds.toString().padStart(2, "0") });
+  return t("app.chat.voiceSession.durationSeconds", { seconds });
 };
 
 const TEXT = { size: fontSize.base, lineHeight: Math.round(fontSize.base * 1.2 * 100) / 100, tracking: fontSize.base * -0.01 };
@@ -34,7 +34,7 @@ export function VoiceSessionCard({ durationMs }: { durationMs: number }) {
         </text>
       ) : (
         <text {...TEXT} color={tokens.c.textWeak} features="'tnum' 1">
-          {formatDuration(durationMs)}
+          {formatDuration(durationMs, t)}
         </text>
       )}
     </row>

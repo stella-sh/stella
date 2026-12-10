@@ -257,7 +257,7 @@ const getLockedComputerUseStatus = async (stellaAppDir) => {
             active: false,
             locked: false,
             suppressedUntilManualUnlock: false,
-            message: "Locked computer use is only available on macOS.",
+            message: t("desktop.lockedComputerUse.macOnly"),
             warnings: [],
         };
     }
@@ -279,7 +279,7 @@ const getLockedComputerUseStatus = async (stellaAppDir) => {
         active: false,
         locked: false,
         suppressedUntilManualUnlock: false,
-        message: message || "Locked computer use status unavailable.",
+        message: message || t("desktop.lockedComputerUse.statusUnavailable"),
         warnings: [],
     };
 };
@@ -552,7 +552,7 @@ export const createSystemApi = (options) => {
             /** @type {(enabled: boolean) => LockedComputerUseStatus | Promise<LockedComputerUseStatus>} */
             setLockedComputerUseEnabled: async (enabled) => {
                 if (process.platform !== "darwin") {
-                    throw new Error("Locked computer use is only available on macOS.");
+                    throw new Error(t("desktop.lockedComputerUse.macOnly"));
                 }
                 const nextEnabled = enabled === true;
                 const stellaAppDir = options.getStellaAppDir();
@@ -577,13 +577,13 @@ export const createSystemApi = (options) => {
                 if (installerResult.status !== 0) {
                     throw new Error(installerResult.stderr ||
                         installerResult.stdout ||
-                        "Failed to enable locked computer use.");
+                        t("desktop.lockedComputerUse.enableFailed"));
                 }
                 const status = await getLockedComputerUseStatus(stellaAppDir);
                 if (!status.installed) {
                     throw new Error(installerResult.stderr ||
                         installerResult.stdout ||
-                        "Locked computer use install did not complete.");
+                        t("desktop.lockedComputerUse.installIncomplete"));
                 }
                 writeLockedComputerUseEnabled(stellaAppDir, nextEnabled);
                 return {
@@ -807,12 +807,12 @@ export const createSystemApi = (options) => {
                         ? payload.sourcePath.trim()
                         : "";
                     if (!sourcePath) {
-                        return { ok: false, error: "Missing source file." };
+                        return { ok: false, error: t("desktop.files.missingSource") };
                     }
                     try {
                         const sourceStat = await stat(sourcePath);
                         if (!sourceStat.isFile()) {
-                            return { ok: false, error: "Only files can be saved." };
+                            return { ok: false, error: t("desktop.files.onlyFiles") };
                         }
                         const defaultName = typeof payload.defaultName === "string" && payload.defaultName.trim()
                             ? path.basename(payload.defaultName.trim())
@@ -845,10 +845,10 @@ export const createSystemApi = (options) => {
                         url = new URL(typeof urlArg === "string" ? urlArg : "");
                     }
                     catch {
-                        return { ok: false, error: "Missing file link." };
+                        return { ok: false, error: t("desktop.files.missingLink") };
                     }
                     if (url.protocol !== "https:" && url.protocol !== "http:") {
-                        return { ok: false, error: "Only web links can be saved." };
+                        return { ok: false, error: t("desktop.files.onlyWebLinks") };
                     }
                     const defaultName = typeof defaultNameArg === "string" && defaultNameArg.trim()
                         ? path.basename(defaultNameArg.trim())
@@ -870,7 +870,7 @@ export const createSystemApi = (options) => {
                         });
                         if (!response.ok || !response.body) {
                             await response.body?.cancel().catch(() => undefined);
-                            return { ok: false, error: `Couldn't download the file (${response.status}).` };
+                            return { ok: false, error: t("desktop.files.downloadFailed", { status: response.status }) };
                         }
                         await pipeline(Readable.fromWeb(/** @type {import("node:stream/web").ReadableStream<Uint8Array>} */ (/** @type {unknown} */ (response.body))), createWriteStream(partial));
                         await rename(partial, target);
@@ -1038,7 +1038,7 @@ export const createSystemApi = (options) => {
             listLlmModels: async (payload) => {
                 const runner = await waitForConnectedRunner(options.getStellaHostRunner, {
                     timeoutMs: 10_000,
-                    unavailableMessage: "Stella runtime model catalog is not ready.",
+                    unavailableMessage: t("desktop.runtime.modelCatalogNotReady"),
                     onRunnerChanged: options.onStellaHostRunnerChanged,
                 });
                 const request = Boolean(payload) && typeof payload === "object" ? payload : {};
@@ -1483,7 +1483,7 @@ export const createSystemApi = (options) => {
                         return { ok: false };
                     }
                     if (kind !== "accessibility") {
-                        const approved = await options.ensurePrivilegedActionApproval("permissions.reset", `Reset ${kind} permission for Stella?`, "Stella will need to ask for this permission again the next time you use a feature that requires it.", caller);
+                        const approved = await options.ensurePrivilegedActionApproval("permissions.reset", t(kind === "screen" ? "desktop.permissions.resetScreen" : "desktop.permissions.resetMicrophone"), t("desktop.permissions.resetDetail"), caller);
                         if (!approved) {
                             return { ok: false };
                         }

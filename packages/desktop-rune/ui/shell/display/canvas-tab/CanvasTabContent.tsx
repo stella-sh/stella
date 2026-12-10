@@ -6,12 +6,12 @@ import { driveFileVersions, useDriveFileRevision, useDriveFileVersion } from "@/
 import { useCloudDriveHtml } from "@/features/cloud/use-cloud-drive-html";
 import { PeerDriveUnavailableError } from "@/features/cloud/CloudFileSource";
 import { subscribeBackendAccount } from "@/platform/backend/backend-client";
-import { deviceFileMissingMessage } from "@stella/contracts/device-files";
+import { deviceFileMissingText } from "@stella/contracts/device-files";
 import type { CanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
 import { injectCanvasBridge } from "@stella/contracts/canvas-bridge";
 import { canvasDocumentLocation, type CanvasDocumentLocation } from "@stella/contracts/canvas-links";
 import { useEmbeddedCanvasAssets } from "@/shell/display/canvas-tab/use-embedded-canvas-assets";
-import { useT } from "@/shared/i18n";
+import { translateNow, useT } from "@/shared/i18n";
 import { injectCanvasActionBridge, readCanvasActionManifest, type CanvasAction } from "@stella/contracts/canvas-actions";
 import { useRetainedSurfaceActive } from "../../../kit";
 import { fontSize, look, useTokens } from "../../../theme";
@@ -112,7 +112,7 @@ const loadLocalCanvasUrl = (filePath: string, options?: { force?: boolean }): Lo
   }
   const stamp = statLocalCanvas(filePath);
   const promise: Promise<LocalCanvasResolved> = api.canvasFileUrl(filePath).then(
-    (result): LocalCanvasResolved => ("url" in result ? { src: result.url, error: null, ...(result.actions ? { actions: result.actions } : {}) } : { src: null, error: result.message ?? deviceFileMissingMessage("deleted", filePath) }),
+    (result): LocalCanvasResolved => ("url" in result ? { src: result.url, error: null, ...(result.actions ? { actions: result.actions } : {}) } : { src: null, error: result.message ?? deviceFileMissingText("deleted", filePath, translateNow) }),
     (caught: unknown): LocalCanvasResolved => ({ src: null, error: errorMessage(caught) }),
   );
   const entry: LocalCanvasCacheEntry = { promise, resolved: null, stamp, checkedAt: steadyNow() };
@@ -298,7 +298,7 @@ const DriveCanvasHeroFrameContent = ({ item, drivePath }: { item: CanvasHtmlItem
     };
   }, [normalized, liveVersion]);
   if (liveVersion === null) {
-    return <CanvasHeroFrameDocument item={item} location={canvasDocumentLocation(normalized, true)} frame={null} error={deviceFileMissingMessage("deleted", normalized)} loading={false} />;
+    return <CanvasHeroFrameDocument item={item} location={canvasDocumentLocation(normalized, true)} frame={null} error={deviceFileMissingText("deleted", normalized, translateNow)} loading={false} />;
   }
   const settled = resolved?.drivePath === normalized ? resolved.value : (driveCanvasCache.get(normalized)?.resolved ?? null);
   return <CanvasHeroFrameDocument item={item} reloadSeq={reloadSeq} location={canvasDocumentLocation(normalized, true)} frame={settled?.src ? { src: settled.src } : null} error={settled?.error ?? null} loading={!settled} actions={settled?.actions} />;
@@ -331,9 +331,10 @@ const HtmlCanvasHeroFrameContent = ({ item, html, error, loading, limited = fals
 };
 
 const BytesCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
+  const t = useT();
   const fileSource = useContext(DisplayFileSourceContext);
   const fromDrive = Boolean(fileSource?.drivePath);
-  const { bytes, error, loading, truncated } = useDisplayFileBytes(item.filePath, "Canvas preview requires the Stella desktop app.", undefined, undefined, fromDrive ? DRIVE_CANVAS_HTML_MAX_BYTES : CANVAS_HTML_MAX_BYTES);
+  const { bytes, error, loading, truncated } = useDisplayFileBytes(item.filePath, t("shell.display.canvas.desktopRequired"), undefined, undefined, fromDrive ? DRIVE_CANVAS_HTML_MAX_BYTES : CANVAS_HTML_MAX_BYTES);
   const html = useMemo(() => (bytes ? decoder.decode(bytes) : ""), [bytes]);
   const actions = useMemo(() => readCanvasActionManifest(html), [html]);
   const embedded = useEmbeddedCanvasAssets(html, item.filePath, canvasUrlApi() ? null : fromDrive ? "drive" : fileSource ? null : "device");
@@ -341,7 +342,8 @@ const BytesCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
 };
 
 const PeerDriveCanvasHeroFrameContent = ({ item, source, drivePath }: { item: CanvasHtmlItem; source: DisplayFileSource; drivePath: string }) => {
-  const { bytes, error, loading, truncated } = useDisplayFileBytes(item.filePath, "Canvas preview requires the Stella desktop app.", undefined, undefined, DRIVE_CANVAS_HTML_MAX_BYTES);
+  const t = useT();
+  const { bytes, error, loading, truncated } = useDisplayFileBytes(item.filePath, t("shell.display.canvas.desktopRequired"), undefined, undefined, DRIVE_CANVAS_HTML_MAX_BYTES);
   const html = useMemo(() => (bytes ? decoder.decode(bytes) : ""), [bytes]);
   const actions = useMemo(() => readCanvasActionManifest(html), [html]);
   const embedded = useEmbeddedCanvasAssets(html, `/${drivePath.replace(/^\/+/u, "")}`, source);

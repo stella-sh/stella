@@ -11,6 +11,7 @@ import net from "node:net";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import { hybridVerify } from "@stella/contracts/pq-hybrid";
 import { getMainLogger } from "./observability/main-logger.js";
+import { t } from "./services/i18n-service.js";
 
 export const LAUNCHER_RELAUNCH_EXIT_CODE = 75;
 const SIGNED_NOTES_REF = "stella-signed";
@@ -257,7 +258,7 @@ export const quitAsSecondInstance = async () => {
     if (process.env.STELLA_LAUNCHER_PROFILE_IN_USE === "1") {
       await sendNow({
         op: "profile-in-use",
-        reason: "Another copy of Stella is still running on this computer and isn't responding. Restarting the computer ends it.",
+        reason: t("desktop.startup.profileInUse"),
       });
       app.exit(1);
       return;

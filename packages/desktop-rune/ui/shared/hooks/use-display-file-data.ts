@@ -7,9 +7,10 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useOptionalUiState } from "@/context/ui-state";
 import { readDeviceFileCopy } from "@/features/cloud/device-file-copy";
 import {
-  deviceFileMissingMessage,
+  deviceFileMissingText,
   type DeviceFileMissingReason,
 } from "@stella/contracts/device-files";
+import { translateNow } from "@/shared/i18n";
 
 export type DisplayFileBlob = {
   url: string;
@@ -487,7 +488,7 @@ export function useDisplayFileBytes(
         if (result.missing) {
           update({
             bytes: null,
-            error: deviceFileMissingMessage(result.reason, filePath),
+            error: deviceFileMissingText(result.reason, filePath, translateNow),
             missing: true,
             truncated: false,
             loading: false,
@@ -689,9 +690,10 @@ export function useDisplayFileBlobs(
           return {
             blob: null,
             missing: true,
-            message: deviceFileMissingMessage(
+            message: deviceFileMissingText(
               result?.missing ? result.reason : undefined,
               paths[index],
+              translateNow,
             ),
           };
         }

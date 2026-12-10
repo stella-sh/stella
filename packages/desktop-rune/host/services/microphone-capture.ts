@@ -2,6 +2,7 @@ import { MacHelperMicrophoneCapture, type CaptureEvent, type CaptureSink } from 
 import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import { engine, onEngine } from "../platform/engine";
 import { testMicrophone, type MicEvent, type MicSource } from "./test-microphone";
+import { t } from "../../main/services/i18n-service.js";
 
 const MAX_HELD_BYTES = 60 * 32_000;
 
@@ -61,8 +62,8 @@ export class MicrophoneCapture {
     const mic = this.mic();
     if (!mic || !this.isAllowed()) return false;
     this.listen();
-    this.abandonCurrent("Another dictation started.");
-    if (holder && holder !== this) holder.abandonCurrent("Something else in Stella started using the microphone.");
+    this.abandonCurrent(t("desktop.microphone.anotherDictation"));
+    if (holder && holder !== this) holder.abandonCurrent(t("desktop.microphone.takenElsewhere"));
     holder = this;
     const capture: Capture = {
       id,
@@ -156,7 +157,7 @@ export class MicrophoneCapture {
     if (!capture || capture.generation !== event.gen) return;
     if (event.kind === "audio" && event.pcm) this.onAudio(capture, Buffer.from(event.pcm, "base64"));
     else if (event.kind === "live" || event.kind === "signal" || event.kind === "ended") this.deliver(capture, { event: event.kind });
-    else if (event.kind === "failed") this.deliver(capture, { event: "failed", message: event.message ?? "The microphone could not be opened." });
+    else if (event.kind === "failed") this.deliver(capture, { event: "failed", message: event.message ?? t("desktop.microphone.couldNotOpen") });
   }
 
   private onAudio(capture: Capture, payload: Buffer): void {

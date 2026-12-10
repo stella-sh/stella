@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import type { MediaPage } from "../../../../host/media/media-page";
 import type { SharedMicrophoneLease } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 import { isMicrophoneEnabled } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
@@ -13,7 +14,7 @@ let keepWarmQueue: Promise<void> = Promise.resolve();
 
 export async function acquireSharedMicrophone(): Promise<SharedMicrophoneLease> {
   if (!isMicrophoneEnabled()) {
-    throw new Error("Microphone access is disabled in settings.");
+    throw new Error(translateNow("features.voice.errors.microphoneDisabled"));
   }
   const { media, release } = await useMediaPage();
   let lease: { lease: HandleRef; stream: HandleRef };

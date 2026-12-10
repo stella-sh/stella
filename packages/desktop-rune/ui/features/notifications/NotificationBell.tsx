@@ -245,7 +245,7 @@ const NotificationRow = memo(function NotificationRow({
       id={`notification-${variant}-${item.id}`}
       role={open ? "button" : undefined}
       focusable={Boolean(open)}
-      label={open ? (unread ? `${t("shell.notifications.unread")}, ${item.title}` : item.title) : undefined}
+      label={open ? (unread ? t("shell.notifications.unreadItem", { title: item.title }) : item.title) : undefined}
       w="full"
       gap={10}
       {...(panel ? { py: 12, px: ROW_INSET } : { pad: 10 })}
@@ -264,7 +264,7 @@ const NotificationRow = memo(function NotificationRow({
         <GroupIcon icon={KIND_ICON[item.kind]} size={15} strokeWidth={1.9} color={tk.c.textWeak} />
       </box>
       <col grow={1} shrink minW={0}>
-        <text {...title} color={tk.c.textStrong} selectable={!open} label={!open && unread ? `${t("shell.notifications.unread")}, ${item.title}` : undefined}>{item.title}</text>
+        <text {...title} color={tk.c.textStrong} selectable={!open} label={!open && unread ? t("shell.notifications.unreadItem", { title: item.title }) : undefined}>{item.title}</text>
         {item.detail ? <text {...DETAIL} mt={2} color={tk.c.textWeak} maxLines={3}>{item.detail}</text> : null}
         {panel || actions.length > 0 ? (
           <row {...(actions.length > 0 ? { mt: 8, minH: 24 } : { mt: 4 })} gap={10} align="center" justify={panel ? "between" : "end"}>
