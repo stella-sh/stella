@@ -270,8 +270,11 @@ export type SocialCalls = {
   "social.friendInvite": { args: { rotate?: boolean }; result: SocialInvite };
 
   "social.openDm": { args: { personId: string }; result: { conversationId: string } };
-  /** `notAdded`: people who can't be added right now (one reason for every cause, never shown). */
-  "social.createGroup": { args: { title?: string; memberIds: string[] }; result: { conversationId: string; notAdded: string[] } };
+  /**
+   * `notAdded`: people who can't be added right now (one reason for every cause, never shown).
+   * The creating calls take an optional `clientId`: a repeat with the same one returns the first result.
+   */
+  "social.createGroup": { args: { title?: string; memberIds: string[]; clientId?: string }; result: { conversationId: string; notAdded: string[] } };
   "social.updateGroup": { args: { conversationId: string; title?: string; avatarAttachmentId?: string | null }; result: Ok };
   "social.addMembers": { args: { conversationId: string; memberIds: string[] }; result: Ok & { notAdded: string[] } };
   "social.removeMember": { args: { conversationId: string; personId: string }; result: Ok };
@@ -312,13 +315,13 @@ export type SocialCalls = {
   "social.attachDriveFile": { args: { conversationId: string; path: string }; result: SocialAttachment };
   "social.attachmentUrl": { args: { conversationId: string; attachmentId: string }; result: { url: string; expiresAt: number } };
 
-  "social.createCommunity": { args: { name: string }; result: { communityId: string; conversationId: string } };
+  "social.createCommunity": { args: { name: string; clientId?: string }; result: { communityId: string; conversationId: string } };
   "social.updateCommunity": { args: { communityId: string; name?: string; iconAttachmentId?: string | null }; result: Ok };
   "social.deleteCommunity": { args: { communityId: string }; result: Ok };
   "social.leaveCommunity": { args: { communityId: string }; result: Ok };
   "social.addCommunityMembers": { args: { communityId: string; memberIds: string[] }; result: Ok & { notAdded: string[] } };
   "social.createChannel": {
-    args: { communityId: string; name: string; topic?: string; private?: boolean };
+    args: { communityId: string; name: string; topic?: string; private?: boolean; clientId?: string };
     result: { conversationId: string };
   };
   "social.updateChannel": { args: { conversationId: string; name?: string; topic?: string }; result: Ok };
@@ -330,7 +333,7 @@ export type SocialCalls = {
   "social.unban": { args: { communityId: string; personId: string }; result: Ok };
   "social.bans": { args: { communityId: string }; result: { people: Array<SocialPerson & { bannedAt: number }> } };
   "social.removeMessage": { args: { conversationId: string; seq: number }; result: Ok };
-  "social.createInvite": { args: { communityId: string; maxUses?: number; expiresInMs?: number }; result: SocialInvite };
+  "social.createInvite": { args: { communityId: string; maxUses?: number; expiresInMs?: number; clientId?: string }; result: SocialInvite };
   "social.invites": { args: { communityId: string }; result: { invites: SocialInvite[] } };
   "social.revokeInvite": { args: { communityId: string; code: string }; result: Ok };
   "social.previewInvite": { args: { code: string }; result: SocialInvitePreview };

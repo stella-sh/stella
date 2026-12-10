@@ -1127,14 +1127,15 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async createChannel(input: { personId: string; name: string; topic: string; private: boolean }): Promise<HubResult<{ channelId: string }>> {
+  async createChannel(input: { personId: string; name: string; topic: string; private: boolean; channelId?: string }): Promise<HubResult<{ channelId: string }>> {
     return await this.guard(() => {
       if (this.kind() !== "community") fail("BAD_REQUEST", "Only communities have channels.");
       this.requireRole(input.personId, "admin");
+      if (input.channelId && this.one("SELECT 1 AS x FROM channels WHERE channel_id = ?", input.channelId)) return { channelId: input.channelId };
       const live = this.all<{ name: string }>("SELECT name FROM channels WHERE deleted = 0");
       if (live.length >= SOCIAL_LIMITS.communityMaxChannels) fail("BAD_REQUEST", `A community can have at most ${SOCIAL_LIMITS.communityMaxChannels} channels.`);
       if (live.some((row) => row.name === input.name)) fail("CONFLICT", `#${input.name} already exists.`);
-      const channelId = newChannelId();
+      const channelId = input.channelId ?? newChannelId();
       const now = Date.now();
       const rev = this.nextRev();
       this.run(

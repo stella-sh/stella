@@ -37,6 +37,7 @@ import {
   newCommunityHubId,
   newGroupHubId,
   parseConversationId,
+  base32OfDigest,
   randomBase32,
   SOCIAL_PICTURE_PATH,
   type HubActivity,
@@ -940,8 +941,9 @@ export const lookup = async (ctx: OwnerContext, args: Args<"social.lookup">): Pr
     dmConversationId: contact?.dm_hub ?? null,
     canMessage:
       profile.person_id !== me.person_id &&
-      (canMessageWith(ctx.db, profile.person_id, contact) ||
-        (!contact?.blocked && !contact?.blocks_me && contact?.relation !== "friend" && (await teammateConfirmed(ctx, profile.person_id)))),
+      !contact?.blocked &&
+      !contact?.blocks_me &&
+      (contact?.relation === "friend" || (await teammateConfirmed(ctx, profile.person_id))),
   };
 };
 
@@ -1023,7 +1025,9 @@ const closeDm = async (ctx: OwnerContext, me: MeRow, contact: ContactRow): Promi
 
 const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, options: { block?: boolean } = {}): Promise<void> => {
   setRelation(ctx, contact.person_id, "none");
-  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, ...(options.block ? { blocked: true } : {}) });
+  if (contact.owner_id) {
+    await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, ...(options.block ? { blocked: true, person: peerSelf(ctx, me).person } : {}) });
+  }
   if (contact.dm_hub && (options.block || !(await teammateConfirmed(ctx, contact.person_id)))) await closeDm(ctx, me, contact);
 };
 
@@ -1062,7 +1066,7 @@ export const block = async (ctx: OwnerContext, args: Args<"social.block">): Prom
   ctx.db.run("UPDATE social_contacts SET blocked = 1, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
   if (contact.relation !== "none") await dropRelation(ctx, me, contact, { block: true });
   else {
-    if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, blocked: true });
+    if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, blocked: true, person: peerSelf(ctx, me).person });
     await closeDm(ctx, me, contact);
   }
   return { ok: true };
@@ -1124,15 +1128,22 @@ const peerAccepted = (ctx: OwnerContext, raw: unknown): null => {
 };
 
 const peerDropped = (ctx: OwnerContext, raw: unknown): null => {
-  const input = raw as { personId: string; blocked?: boolean };
+  const input = raw as { personId: string; blocked?: boolean; person?: SocialPerson };
   if (input.blocked !== undefined) ctx.db.run("UPDATE social_contacts SET blocks_me = ? WHERE person_id = ?", input.blocked ? 1 : 0, input.personId);
   if (input.blocked && !contactOf(ctx.db, input.personId)) {
-    ctx.db.run(
-      `INSERT INTO social_contacts (person_id, owner_id, handle, name, avatar_url, relation, since, updated_at, blocks_me)
-       SELECT person_id, NULL, handle, name, avatar_url, 'none', 0, ?, 1 FROM social_people WHERE person_id = ?`,
-      ctx.now,
-      input.personId,
-    );
+    const known = ctx.db.one<{ handle: string; name: string; avatar_url: string | null }>("SELECT handle, name, avatar_url FROM social_people WHERE person_id = ?", input.personId);
+    const person = known ?? (input.person ? { handle: input.person.handle, name: input.person.name, avatar_url: input.person.avatarUrl } : null);
+    if (person) {
+      ctx.db.run(
+        `INSERT OR IGNORE INTO social_contacts (person_id, owner_id, handle, name, avatar_url, relation, since, updated_at, blocks_me)
+         VALUES (?, NULL, ?, ?, ?, 'none', 0, ?, 1)`,
+        input.personId,
+        person.handle,
+        person.name,
+        person.avatar_url,
+        ctx.now,
+      );
+    }
   }
   const contact = contactOf(ctx.db, input.personId);
   if (!contact || contact.relation === "none") return null;
@@ -1591,10 +1602,10 @@ export const createGroup = async (ctx: OwnerContext, args: Args<"social.createGr
   const title = oneLineOf(args.title) ?? "";
   if (title.length > SOCIAL_LIMITS.titleMaxChars) throw new RpcError("BAD_REQUEST", `A title is at most ${SOCIAL_LIMITS.titleMaxChars} characters.`);
   if (args.memberIds.length + 1 > SOCIAL_LIMITS.groupMaxMembers) throw new RpcError("BAD_REQUEST", `A group can have at most ${SOCIAL_LIMITS.groupMaxMembers} people.`);
-  limit(ctx, "conversation");
   if (args.memberIds.every((id) => id === me.person_id)) throw new RpcError("BAD_REQUEST", "Add at least one person.");
+  const hubId = args.clientId ? `g${await createdId(ctx, "group", args.clientId, 25)}` : newGroupHubId();
+  if (!ctx.db.one("SELECT 1 AS x FROM social_inbox WHERE hub_id = ?", hubId)) limit(ctx, "conversation");
   const { added, notAdded } = await addableOf(ctx, me, args.memberIds, "group", true);
-  const hubId = newGroupHubId();
   const summary = await hubValue(hubStub(ctx.env, hubId).init({ hubId, creator: selfOrThrow(ctx), members: added, title }));
   storePeople(ctx.db, added, false, ctx.now);
   adoptSummary(ctx, me, summary);
@@ -1922,13 +1933,17 @@ const refreshHub = async (ctx: OwnerContext, me: MeRow, hubId: string): Promise<
   adoptSummary(ctx, me, await hubValue(hubStub(ctx.env, hubId).summary({ personId: me.person_id })));
 };
 
+/** The id a creating call with this clientId always gets, so a retry finds what the first attempt made. */
+const createdId = async (ctx: OwnerContext, what: string, clientId: string, length: number): Promise<string> =>
+  await base32OfDigest(`social-create:${what}:${ctx.ownerId}:${clientId}`, length);
+
 export const createCommunity = async (ctx: OwnerContext, args: Args<"social.createCommunity">): Promise<Result<"social.createCommunity">> => {
   const me = requireUnlimited(ctx);
   const name = teamName(args.name);
   const count = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_communities")?.n ?? 0;
   if (count >= SOCIAL_LIMITS.communitiesPerPersonMax) throw new RpcError("CONFLICT", `You can be on at most ${SOCIAL_LIMITS.communitiesPerPersonMax} teams.`);
-  limit(ctx, "conversation");
-  const hubId = newCommunityHubId();
+  const hubId = args.clientId ? `c${await createdId(ctx, "community", args.clientId, 25)}` : newCommunityHubId();
+  if (!ctx.db.one("SELECT 1 AS x FROM social_communities WHERE community_id = ?", hubId)) limit(ctx, "conversation");
   const summary = await hubValue(hubStub(ctx.env, hubId).init({ hubId, creator: selfOrThrow(ctx), members: [], title: name, generalName: "general" }));
   adoptSummary(ctx, me, summary);
   const general = summary.channels.find((channel) => channel.general) ?? summary.channels[0]!;
@@ -2003,6 +2018,7 @@ export const createChannel = async (ctx: OwnerContext, args: Args<"social.create
       name: channelName(args.name),
       topic: topicOf(args.topic) ?? "",
       private: args.private === true,
+      ...(args.clientId ? { channelId: await createdId(ctx, `channel:${args.communityId}`, args.clientId, 10) } : {}),
     }),
   );
   await refreshHub(ctx, me, args.communityId);
@@ -2127,8 +2143,16 @@ const inviteView = (env: Cloudflare.Env, row: InviteRow) => ({
   uses: row.uses,
 });
 
-const insertInvite = async (ctx: OwnerContext, kind: InviteRow["kind"], target: string, me: MeRow, maxUses: number | null, expiresAt: number | null): Promise<InviteRow> => {
-  const row: InviteRow = { code: randomBase32(12), kind, target, created_by: me.person_id, created_at: ctx.now, expires_at: expiresAt, max_uses: maxUses, uses: 0, revoked_at: null };
+const insertInvite = async (
+  ctx: OwnerContext,
+  kind: InviteRow["kind"],
+  target: string,
+  me: MeRow,
+  maxUses: number | null,
+  expiresAt: number | null,
+  code: string = randomBase32(12),
+): Promise<InviteRow> => {
+  const row: InviteRow = { code, kind, target, created_by: me.person_id, created_at: ctx.now, expires_at: expiresAt, max_uses: maxUses, uses: 0, revoked_at: null };
   await d1(ctx.env)
     .prepare("INSERT INTO social_invites (code, kind, target, created_by, created_at, expires_at, max_uses) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .bind(row.code, kind, target, me.person_id, ctx.now, expiresAt, maxUses)
@@ -2152,10 +2176,24 @@ export const createInvite = async (ctx: OwnerContext, args: Args<"social.createI
   const me = requireUnlimited(ctx);
   const community = communityOf(ctx.db, args.communityId);
   if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can make invite links.");
+  const code = args.clientId ? await createdId(ctx, `invite:${args.communityId}`, args.clientId, 12) : undefined;
+  if (code) {
+    const made = await d1(ctx.env).prepare("SELECT * FROM social_invites WHERE code = ?").bind(code).first<InviteRow>();
+    if (made) {
+      if (made.target !== args.communityId || made.created_by !== me.person_id) throw new RpcError("CONFLICT", "That clientId was already used.");
+      return inviteView(ctx.env, made);
+    }
+  }
   limit(ctx, "invite");
   const maxUses = args.maxUses !== undefined ? Math.max(1, Math.min(10_000, Math.floor(args.maxUses))) : null;
   const expiresAt = args.expiresInMs !== undefined ? ctx.now + Math.max(5 * MIN, Math.min(365 * DAY, args.expiresInMs)) : null;
-  return inviteView(ctx.env, await insertInvite(ctx, "community", args.communityId, me, maxUses, expiresAt));
+  try {
+    return inviteView(ctx.env, await insertInvite(ctx, "community", args.communityId, me, maxUses, expiresAt, code));
+  } catch (error) {
+    const made = code ? await d1(ctx.env).prepare("SELECT * FROM social_invites WHERE code = ?").bind(code).first<InviteRow>() : null;
+    if (made && made.target === args.communityId && made.created_by === me.person_id) return inviteView(ctx.env, made);
+    throw error;
+  }
 };
 
 export const listInvites = async (ctx: OwnerContext, args: Args<"social.invites">): Promise<Result<"social.invites">> => {

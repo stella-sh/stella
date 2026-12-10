@@ -121,11 +121,19 @@ const IDEMPOTENT_CALLS = new Set<string>([
 
 const REPLAYED_BY_REQUEST_ID = new Set<string>(["schedules.reminderDone", "schedules.reminderSnooze"]);
 
+/** Creating calls that return the first result for a repeated clientId. */
+const REPLAYED_BY_CLIENT_ID = new Set<string>(["social.createGroup", "social.createCommunity", "social.createChannel", "social.createInvite"]);
+
 const carriesRequestId = (args: unknown): boolean =>
   typeof args === "object" && args !== null && typeof (args as { requestId?: unknown }).requestId === "string";
 
+const carriesClientId = (args: unknown): boolean =>
+  typeof args === "object" && args !== null && typeof (args as { clientId?: unknown }).clientId === "string";
+
 const isIdempotent = (name: string, args: unknown): boolean =>
-  IDEMPOTENT_CALLS.has(name) || (REPLAYED_BY_REQUEST_ID.has(name) && carriesRequestId(args));
+  IDEMPOTENT_CALLS.has(name) ||
+  (REPLAYED_BY_REQUEST_ID.has(name) && carriesRequestId(args)) ||
+  (REPLAYED_BY_CLIENT_ID.has(name) && carriesClientId(args));
 
 const isLookup = (name: string): boolean => {
   const verb = name.slice(name.lastIndexOf(".") + 1);

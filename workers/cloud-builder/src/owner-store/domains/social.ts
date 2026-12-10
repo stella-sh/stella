@@ -161,7 +161,7 @@ export const socialDomain = {
     "social.openDm": { scope: "owner", parse: object({ personId: person() }), handler: core.openDm },
     "social.createGroup": {
       scope: "owner",
-      parse: object({ title: optional(free(400)), memberIds: array(person(), { max: SOCIAL_LIMITS.groupMaxMembers }) }),
+      parse: object({ clientId: optional(string({ pattern: SOCIAL_CLIENT_ID_PATTERN, max: 80 })), title: optional(free(400)), memberIds: array(person(), { max: SOCIAL_LIMITS.groupMaxMembers }) }),
       handler: core.createGroup,
     },
     "social.updateGroup": {
@@ -252,7 +252,7 @@ export const socialDomain = {
     },
     "social.attachDriveFile": { scope: "owner", parse: object({ conversationId: conversation(), path: free(1_024) }), handler: attachDriveFile },
     "social.attachmentUrl": { scope: "owner", parse: object({ conversationId: conversation(), attachmentId: free(80) }), handler: attachmentUrl },
-    "social.createCommunity": { scope: "owner", parse: object({ name: free(400) }), handler: core.createCommunity },
+    "social.createCommunity": { scope: "owner", parse: object({ clientId: optional(string({ pattern: SOCIAL_CLIENT_ID_PATTERN, max: 80 })), name: free(400) }), handler: core.createCommunity },
     "social.updateCommunity": {
       scope: "owner",
       parse: object({ communityId: hub(), name: optional(free(400)), iconAttachmentId: optional(nullable(free(80))) }),
@@ -267,7 +267,7 @@ export const socialDomain = {
     },
     "social.createChannel": {
       scope: "owner",
-      parse: object({ communityId: hub(), name: free(64), topic: optional(free(1_000)), private: optional(boolean()) }),
+      parse: object({ clientId: optional(string({ pattern: SOCIAL_CLIENT_ID_PATTERN, max: 80 })), communityId: hub(), name: free(64), topic: optional(free(1_000)), private: optional(boolean()) }),
       handler: core.createChannel,
     },
     "social.updateChannel": {
@@ -286,7 +286,7 @@ export const socialDomain = {
     "social.createInvite": {
       scope: "owner",
       parse: object({
-        communityId: hub(),
+        clientId: optional(string({ pattern: SOCIAL_CLIENT_ID_PATTERN, max: 80 })), communityId: hub(),
         maxUses: optional(number({ int: true, min: 1, max: 10_000 })),
         expiresInMs: optional(number({ int: true, min: 1 })),
       }),
