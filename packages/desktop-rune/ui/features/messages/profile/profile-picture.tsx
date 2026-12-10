@@ -58,7 +58,7 @@ export const PictureButton = memo(function PictureButton({ id, personId, name, s
   const tk = useTokens();
   const badge = Math.round(size * 0.34);
   return (
-    <box id={id} role="button" label={t("messages.profile.picture.change")} title={t("messages.profile.picture.change")} focusable w={size} h={size} radius={size / 2} hoverGroup onPress={busy ? undefined : onPress} focusRing={{ width: 2, offset: 2, color: tk.c.ring, radius: size / 2 }}>
+    <box id={id} role="button" label={src ? t("messages.profile.picture.change") : t("messages.profile.picture.add")} title={src ? t("messages.profile.picture.change") : t("messages.profile.picture.add")} titleSide="right" focusable w={size} h={size} radius={size / 2} hoverGroup onPress={busy ? undefined : onPress} focusRing={{ width: 2, offset: 2, color: tk.c.ring, radius: size / 2 }}>
       {src || name.trim() ? (
         <PersonAvatar id={personId} name={name} src={src} size={size} />
       ) : (
