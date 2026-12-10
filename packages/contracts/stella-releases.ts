@@ -217,6 +217,207 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-10",
+    release: 103,
+    title: "Safer updates",
+    summary: "Every update and change to Stella is now checked to start before it goes in, and one that doesn't start is undone by itself.",
+    tags: ["Fixes"],
+    highlights: [
+      { title: "Updates that check themselves", text: "Updates, changes Stella makes to herself and changes from your other computers now go in only once Stella has checked that they start. If a version still won't start, Stella goes back to the last one that did, by itself." },
+    ],
+    translations: {
+      es: {
+        title: "Actualizaciones más seguras",
+        summary: "Cada actualización y cambio de Stella se comprueba ahora antes de aplicarse, y uno que no arranca se deshace solo.",
+        highlights: [
+          { title: "Actualizaciones que se comprueban solas", text: "Las actualizaciones, los cambios que Stella se hace a sí misma y los cambios de tus otros ordenadores ahora solo se aplican cuando Stella ha comprobado que arrancan. Si aun así una versión no arranca, Stella vuelve sola a la última que sí lo hizo." },
+        ],
+      },
+      fr: {
+        title: "Des mises à jour plus sûres",
+        summary: "Chaque mise à jour et chaque changement de Stella est désormais vérifié avant d'être appliqué, et celui qui ne démarre pas est annulé tout seul.",
+        highlights: [
+          { title: "Des mises à jour qui se vérifient", text: "Les mises à jour, les changements que Stella s'apporte elle-même et ceux venant de vos autres ordinateurs ne s'appliquent plus qu'une fois que Stella a vérifié qu'ils démarrent. Si une version ne démarre toujours pas, Stella revient d'elle-même à la dernière qui fonctionnait." },
+        ],
+      },
+      de: {
+        title: "Sicherere Updates",
+        summary: "Jedes Update und jede Änderung an Stella wird jetzt vor dem Einspielen geprüft, und eine, die nicht startet, wird von selbst zurückgenommen.",
+        highlights: [
+          { title: "Updates, die sich selbst prüfen", text: "Updates, Änderungen, die Stella an sich selbst vornimmt, und Änderungen von deinen anderen Computern werden jetzt erst übernommen, wenn Stella geprüft hat, dass sie starten. Startet eine Version trotzdem nicht, kehrt Stella von selbst zur letzten zurück, die funktioniert hat." },
+        ],
+      },
+      it: {
+        title: "Aggiornamenti più sicuri",
+        summary: "Ogni aggiornamento e modifica di Stella ora viene controllato prima di essere applicato, e uno che non si avvia viene annullato da solo.",
+        highlights: [
+          { title: "Aggiornamenti che si controllano da soli", text: "Gli aggiornamenti, le modifiche che Stella fa a se stessa e quelle dagli altri tuoi computer ora vengono applicati solo dopo che Stella ha verificato che si avviano. Se una versione comunque non si avvia, Stella torna da sola all'ultima che funzionava." },
+        ],
+      },
+      pt: {
+        title: "Atualizações mais seguras",
+        summary: "Cada atualização e alteração do Stella agora é verificada antes de entrar, e uma que não inicia é desfeita sozinha.",
+        highlights: [
+          { title: "Atualizações que se verificam sozinhas", text: "As atualizações, as alterações que a Stella faz em si mesma e as que vêm dos seus outros computadores agora só entram depois de a Stella verificar que iniciam. Se ainda assim uma versão não iniciar, a Stella volta sozinha para a última que funcionou." },
+        ],
+      },
+      nl: {
+        title: "Veiligere updates",
+        summary: "Elke update en wijziging van Stella wordt nu gecontroleerd voordat die erin gaat, en een die niet start, wordt vanzelf teruggedraaid.",
+        highlights: [
+          { title: "Updates die zichzelf controleren", text: "Updates, wijzigingen die Stella aan zichzelf maakt en wijzigingen van je andere computers gaan er nu pas in als Stella heeft gecontroleerd dat ze starten. Start een versie toch niet, dan gaat Stella vanzelf terug naar de laatste die wel werkte." },
+        ],
+      },
+      ru: {
+        title: "Более надёжные обновления",
+        summary: "Каждое обновление и изменение Stella теперь проверяется перед установкой, а то, что не запускается, отменяется само.",
+        highlights: [
+          { title: "Обновления, которые проверяют себя", text: "Обновления, изменения, которые Stella вносит в себя, и изменения с других ваших компьютеров теперь применяются только после того, как Stella проверит, что они запускаются. Если версия всё же не запустится, Stella сама вернётся к последней рабочей." },
+        ],
+      },
+      ja: {
+        title: "より安全なアップデート",
+        summary: "Stella へのアップデートや変更は、適用する前に起動できるか確認されるようになり、起動しないものは自動で元に戻ります。",
+        highlights: [
+          { title: "自分で確認するアップデート", text: "アップデート、Stella が自分自身に加える変更、ほかのパソコンからの変更は、Stella が起動を確認してから適用されるようになりました。それでも起動しないバージョンがあれば、Stella は最後に動いたバージョンへ自動で戻ります。" },
+        ],
+      },
+      "zh-Hans": {
+        title: "更安全的更新",
+        summary: "Stella 的每次更新和改动现在都会先检查能否启动再生效，无法启动的会自动撤回。",
+        highlights: [
+          { title: "会自我检查的更新", text: "更新、Stella 对自己所做的改动，以及来自你其他电脑的改动，现在都要等 Stella 确认能启动后才会生效。如果某个版本仍无法启动，Stella 会自动退回到上一个能正常运行的版本。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "更安全的更新",
+        summary: "Stella 的每次更新和變更現在都會先檢查能否啟動再套用，無法啟動的會自動撤回。",
+        highlights: [
+          { title: "會自我檢查的更新", text: "更新、Stella 對自己所做的變更，以及來自你其他電腦的變更，現在都要等 Stella 確認能啟動後才會套用。如果某個版本仍無法啟動，Stella 會自動退回到上一個能正常運作的版本。" },
+        ],
+      },
+      ko: {
+        title: "더 안전한 업데이트",
+        summary: "Stella의 모든 업데이트와 변경 사항은 이제 적용 전에 실행되는지 확인하며, 실행되지 않으면 스스로 되돌립니다.",
+        highlights: [
+          { title: "스스로 확인하는 업데이트", text: "업데이트, Stella가 스스로에게 하는 변경, 다른 컴퓨터에서 온 변경은 이제 Stella가 실행되는지 확인한 뒤에만 적용됩니다. 그래도 실행되지 않는 버전이 있으면 Stella가 마지막으로 잘 실행된 버전으로 스스로 돌아갑니다." },
+        ],
+      },
+      pl: {
+        title: "Bezpieczniejsze aktualizacje",
+        summary: "Każda aktualizacja i zmiana w Stelli jest teraz sprawdzana przed wprowadzeniem, a taka, która się nie uruchamia, sama się wycofuje.",
+        highlights: [
+          { title: "Aktualizacje, które same się sprawdzają", text: "Aktualizacje, zmiany, które Stella wprowadza w sobie, i zmiany z twoich innych komputerów trafiają teraz do niej dopiero, gdy Stella sprawdzi, że się uruchamiają. Jeśli wersja mimo to się nie uruchomi, Stella sama wróci do ostatniej, która działała." },
+        ],
+      },
+      sv: {
+        title: "Säkrare uppdateringar",
+        summary: "Varje uppdatering och ändring av Stella kontrolleras nu innan den går in, och en som inte startar tas bort av sig själv.",
+        highlights: [
+          { title: "Uppdateringar som kontrollerar sig själva", text: "Uppdateringar, ändringar som Stella gör i sig själv och ändringar från dina andra datorer går nu in först när Stella har kontrollerat att de startar. Om en version ändå inte startar går Stella själv tillbaka till den senaste som fungerade." },
+        ],
+      },
+      nb: {
+        title: "Tryggere oppdateringer",
+        summary: "Hver oppdatering og endring av Stella sjekkes nå før den tas i bruk, og en som ikke starter, rulles tilbake av seg selv.",
+        highlights: [
+          { title: "Oppdateringer som sjekker seg selv", text: "Oppdateringer, endringer Stella gjør i seg selv og endringer fra de andre datamaskinene dine tas nå i bruk først når Stella har sjekket at de starter. Hvis en versjon likevel ikke starter, går Stella selv tilbake til den siste som fungerte." },
+        ],
+      },
+      da: {
+        title: "Sikrere opdateringer",
+        summary: "Hver opdatering og ændring af Stella tjekkes nu, før den tages i brug, og en, der ikke starter, rulles selv tilbage.",
+        highlights: [
+          { title: "Opdateringer, der tjekker sig selv", text: "Opdateringer, ændringer, Stella laver i sig selv, og ændringer fra dine andre computere tages nu først i brug, når Stella har tjekket, at de starter. Hvis en version alligevel ikke starter, går Stella selv tilbage til den seneste, der virkede." },
+        ],
+      },
+      fi: {
+        title: "Turvallisemmat päivitykset",
+        summary: "Jokainen Stellan päivitys ja muutos tarkistetaan nyt ennen käyttöönottoa, ja käynnistymätön muutos perutaan itsestään.",
+        highlights: [
+          { title: "Päivitykset, jotka tarkistavat itsensä", text: "Päivitykset, Stellan itseensä tekemät muutokset ja muilta tietokoneiltasi tulevat muutokset otetaan nyt käyttöön vasta, kun Stella on tarkistanut niiden käynnistyvän. Jos versio ei silti käynnisty, Stella palaa itsestään viimeisimpään toimineeseen." },
+        ],
+      },
+      cs: {
+        title: "Bezpečnější aktualizace",
+        summary: "Každá aktualizace a změna Stelly se teď před použitím ověří, a ta, která se nespustí, se sama vrátí zpět.",
+        highlights: [
+          { title: "Aktualizace, které se samy ověří", text: "Aktualizace, změny, které Stella dělá sama sobě, i změny z vašich dalších počítačů se teď použijí až poté, co Stella ověří, že se spustí. Pokud se verze přesto nespustí, Stella se sama vrátí k poslední, která fungovala." },
+        ],
+      },
+      el: {
+        title: "Πιο ασφαλείς ενημερώσεις",
+        summary: "Κάθε ενημέρωση και αλλαγή της Stella ελέγχεται πλέον πριν εφαρμοστεί, και όποια δεν ξεκινά αναιρείται μόνη της.",
+        highlights: [
+          { title: "Ενημερώσεις που ελέγχουν τον εαυτό τους", text: "Οι ενημερώσεις, οι αλλαγές που κάνει η Stella στον εαυτό της και οι αλλαγές από τους άλλους υπολογιστές σας εφαρμόζονται πλέον μόνο αφού η Stella ελέγξει ότι ξεκινούν. Αν μια έκδοση και πάλι δεν ξεκινά, η Stella επιστρέφει μόνη της στην τελευταία που λειτουργούσε." },
+        ],
+      },
+      tr: {
+        title: "Daha güvenli güncellemeler",
+        summary: "Stella'daki her güncelleme ve değişiklik artık uygulanmadan önce kontrol ediliyor; başlamayan bir sürüm kendiliğinden geri alınıyor.",
+        highlights: [
+          { title: "Kendini kontrol eden güncellemeler", text: "Güncellemeler, Stella'nın kendinde yaptığı değişiklikler ve diğer bilgisayarlarından gelen değişiklikler artık ancak Stella başladıklarını kontrol ettikten sonra uygulanıyor. Bir sürüm yine de başlamazsa Stella, çalışan son sürüme kendiliğinden geri döner." },
+        ],
+      },
+      ro: {
+        title: "Actualizări mai sigure",
+        summary: "Fiecare actualizare și modificare a Stellei este acum verificată înainte de a fi aplicată, iar una care nu pornește se anulează singură.",
+        highlights: [
+          { title: "Actualizări care se verifică singure", text: "Actualizările, modificările pe care Stella și le face singură și cele venite de pe celelalte computere ale tale se aplică acum doar după ce Stella a verificat că pornesc. Dacă totuși o versiune nu pornește, Stella revine singură la ultima care a funcționat." },
+        ],
+      },
+      hu: {
+        title: "Biztonságosabb frissítések",
+        summary: "A Stella minden frissítését és módosítását most ellenőrzi, mielőtt életbe lép, és ami nem indul el, az magától visszavonódik.",
+        highlights: [
+          { title: "Önmagukat ellenőrző frissítések", text: "A frissítések, a Stella saját magán végzett módosításai és a többi számítógépedről érkező módosítások most csak akkor lépnek életbe, ha a Stella ellenőrizte, hogy elindulnak. Ha egy verzió mégsem indul el, a Stella magától visszatér az utolsó működőhöz." },
+        ],
+      },
+      ar: {
+        title: "تحديثات أكثر أمانًا",
+        summary: "صار كل تحديث وتغيير في Stella يُفحص قبل تطبيقه، وما لا يعمل منها يُتراجع عنه تلقائيًا.",
+        highlights: [
+          { title: "تحديثات تفحص نفسها", text: "لم تعد التحديثات والتغييرات التي تجريها Stella على نفسها والتغييرات القادمة من أجهزتك الأخرى تُطبَّق إلا بعد أن تتحقق Stella من أنها تعمل. وإذا لم يعمل إصدار رغم ذلك، تعود Stella تلقائيًا إلى آخر إصدار كان يعمل." },
+        ],
+      },
+      hi: {
+        title: "ज़्यादा सुरक्षित अपडेट",
+        summary: "Stella का हर अपडेट और बदलाव अब लागू होने से पहले जाँचा जाता है, और जो शुरू नहीं होता वह अपने-आप वापस ले लिया जाता है।",
+        highlights: [
+          { title: "ख़ुद को जाँचने वाले अपडेट", text: "अपडेट, Stella के ख़ुद में किए गए बदलाव और आपके दूसरे कंप्यूटरों से आए बदलाव अब तभी लागू होते हैं जब Stella जाँच ले कि वे शुरू होते हैं। अगर फिर भी कोई वर्शन शुरू न हो, तो Stella अपने-आप पिछले चलने वाले वर्शन पर लौट आती है।" },
+        ],
+      },
+      id: {
+        title: "Pembaruan yang lebih aman",
+        summary: "Setiap pembaruan dan perubahan Stella kini diperiksa sebelum diterapkan, dan yang tidak bisa berjalan dibatalkan dengan sendirinya.",
+        highlights: [
+          { title: "Pembaruan yang memeriksa dirinya sendiri", text: "Pembaruan, perubahan yang Stella buat pada dirinya sendiri, dan perubahan dari komputer Anda yang lain kini baru diterapkan setelah Stella memastikan semuanya bisa berjalan. Jika sebuah versi tetap tidak bisa berjalan, Stella kembali sendiri ke versi terakhir yang berfungsi." },
+        ],
+      },
+      vi: {
+        title: "Cập nhật an toàn hơn",
+        summary: "Mọi bản cập nhật và thay đổi của Stella giờ đều được kiểm tra trước khi áp dụng, và bản nào không khởi động được sẽ tự được hoàn tác.",
+        highlights: [
+          { title: "Bản cập nhật tự kiểm tra", text: "Các bản cập nhật, những thay đổi Stella tự thực hiện và thay đổi từ các máy tính khác của bạn giờ chỉ được áp dụng sau khi Stella kiểm tra rằng chúng khởi động được. Nếu một phiên bản vẫn không khởi động, Stella sẽ tự quay về phiên bản gần nhất đã chạy tốt." },
+        ],
+      },
+      th: {
+        title: "อัปเดตที่ปลอดภัยขึ้น",
+        summary: "ทุกการอัปเดตและการเปลี่ยนแปลงของ Stella จะถูกตรวจก่อนนำไปใช้ และอันที่เปิดไม่ขึ้นจะถูกย้อนกลับเอง",
+        highlights: [
+          { title: "อัปเดตที่ตรวจตัวเองได้", text: "อัปเดต การเปลี่ยนแปลงที่ Stella ทำกับตัวเอง และการเปลี่ยนแปลงจากคอมพิวเตอร์เครื่องอื่นของคุณ จะถูกนำไปใช้ก็ต่อเมื่อ Stella ตรวจแล้วว่าเปิดขึ้น หากเวอร์ชันใดยังเปิดไม่ขึ้น Stella จะกลับไปใช้เวอร์ชันล่าสุดที่ทำงานได้เอง" },
+        ],
+      },
+      he: {
+        title: "עדכונים בטוחים יותר",
+        summary: "כל עדכון ושינוי ב-Stella נבדק עכשיו לפני שהוא נכנס, ומה שלא עולה מתבטל מעצמו.",
+        highlights: [
+          { title: "עדכונים שבודקים את עצמם", text: "עדכונים, שינויים ש-Stella עושה בעצמה ושינויים מהמחשבים האחרים שלך נכנסים עכשיו רק אחרי ש-Stella בדקה שהם עולים. אם גרסה בכל זאת לא עולה, Stella חוזרת מעצמה לאחרונה שעבדה." },
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-10",
     release: 102,
     at: "2026-12-10T05:51:12.122Z",
     title: "Always-on Stella, and pages that scroll right",
