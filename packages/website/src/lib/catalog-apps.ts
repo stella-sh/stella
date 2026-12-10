@@ -279,6 +279,84 @@ const PAGES: CatalogAppPage[] = [
     ],
     shot: shot("instagram-unfollowers", "Instagram Unfollowers showing 27 accounts that don’t follow back out of 109 followed, with tabs for who you don’t follow back, 6 who unfollowed since an older download, and 2 requests."),
   },
+  {
+    id: "spotify-history",
+    held: true,
+    line: "Open the data download Spotify gives you and see your top artists, songs and hours, all time and by year.",
+    metaTitle: "See your whole Spotify listening history, free",
+    metaDescription:
+      "Open your Spotify Extended Streaming History and see your all-time and yearly top artists, songs and albums, hours listened, and when you listen. Free, no Spotify login, on your computer.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Every year, not just this one.", body: "Top 100 artists, songs and albums with hours and plays, all time or for any year since your account began." },
+      { title: "Your rules.", body: "Count only plays of 30 seconds or more, as Wrapped does, or every play. Press an artist to see your top songs by them. Podcasts get their own lists." },
+      { title: "Stays on your computer.", body: "It reads the ZIP Spotify emails you. No Spotify login, nothing uploaded, and it opens the same download again next time." },
+    ],
+    compare: {
+      line: "stats.fm shows lifetime stats from the same download only with its paid Plus. This one is free.",
+      sources: "From [stats.fm’s Plus help page](https://support-new.stats.fm/hc/en-us/articles/59062037120665-Plus-FAQ), checked on 10 December 2026.",
+    },
+    faq: [
+      FREE_FAQ("Spotify History"),
+      {
+        q: "How do I get my Spotify download?",
+        a: "Sign in at spotify.com, open Account, then Privacy settings, and ask for Extended streaming history. Spotify emails the ZIP when it’s ready, often within days and at most 30. The quicker Account data download works too, but covers only the last year.",
+      },
+      { q: "Why don’t the numbers match my Wrapped?", a: "Wrapped covers January to about the end of October and Spotify doesn’t publish exactly how it counts. Turn on “Only count plays of 30 seconds or more” to come closest." },
+      STELLA_FAQ,
+    ],
+    shot: shot("spotify-history", "Spotify History showing 2019 to 2026: hours listened by year as a bar chart beside the top artists of all time, with hours and plays for each."),
+  },
+  {
+    id: "qbittorrent-speed-fixer",
+    held: true,
+    line: "Find what slows qBittorrent down or stalls torrents, and fix it with Undo.",
+    metaTitle: "qBittorrent slow or stalled? Free Speed Fixer",
+    metaDescription:
+      "Check qBittorrent’s settings for what slows downloads or stalls torrents: speed caps, slow mode, the scheduler, connection limits, queueing, ports, VPN binding and encryption. Fix them with a backup and Undo. Free.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Reads your settings.", body: "Speed caps, slow mode and the scheduler, connection and queue limits, the listening port and port forwarding, a VPN binding that isn’t connected, required encryption, DHT and PeX." },
+      { title: "You pick the fixes.", body: "Each one says what it changes. The settings file is backed up first, and Undo puts it back." },
+      { title: "Works while it runs.", body: "With qBittorrent’s Web UI on for this computer, fixes apply straight away. Otherwise close qBittorrent first, so it doesn’t write the old settings back." },
+    ],
+    compare: {
+      line: "The usual fix is going through qBittorrent’s Options page by page and guessing. This checks them all at once and says why each one matters.",
+      sources: "",
+    },
+    faq: [
+      FREE_FAQ("qBittorrent Speed Fixer"),
+      { q: "Do I need to close qBittorrent?", a: "Yes, unless its Web UI is on and lets this computer in without a password. qBittorrent saves its settings when it quits, which would undo a fix made while it runs." },
+      { q: "What can’t it fix?", a: "Torrents with few or no seeds, your internet plan’s speed, and a VPN that doesn’t forward ports. It doesn’t change settings of single torrents." },
+      STELLA_FAQ,
+    ],
+    shot: shot("qbittorrent-speed-fixer", "qBittorrent Speed Fixer listing ten things that slow qBittorrent down, such as a download cap, a low upload cap, slow mode and the speed scheduler, each with its fix ticked above a Fix 9 button."),
+  },
+  {
+    id: "family-tree-chart",
+    held: true,
+    line: "Open a GEDCOM file and print a family tree chart of anyone in it.",
+    metaTitle: "Make a family tree chart from a GEDCOM file, free",
+    metaDescription:
+      "Open a GEDCOM file from Ancestry, MyHeritage, FamilySearch or any family tree program, pick a person, and save a chart of their ancestors or descendants as a PDF or SVG. Free, on your computer.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Any GEDCOM file.", body: "From Ancestry, MyHeritage, FamilySearch, Geni, Gramps, RootsMagic and others. Search everyone in it and pick who the chart starts from." },
+      { title: "Ancestors or descendants.", body: "Up to six generations, with birth and death years and spouses." },
+      { title: "Ready to print.", body: "Save a one-page PDF or an SVG that stays sharp at any size." },
+    ],
+    compare: {
+      line: "Family Tree Maker 2024 is $89.95. This one is free for charts from the family tree you already have.",
+      sources: "Price from [mackiev.co](https://mackiev.co/pricing-plans.php), checked on 10 December 2026.",
+    },
+    faq: [
+      FREE_FAQ("Family Tree Chart"),
+      { q: "How do I get a GEDCOM file?", a: "Every big family tree site and program can export one: look for Export or Download tree, and pick GEDCOM (.ged)." },
+      { q: "Can I edit the tree?", a: "No, it draws charts from the file. Change people in your family tree program and export again. The PDF uses standard fonts: names in alphabets other than Latin show correctly in the SVG." },
+      STELLA_FAQ,
+    ],
+    shot: shot("family-tree-chart", "Family Tree Chart drawing four generations of one person’s ancestors from a GEDCOM file, with Save PDF and Save SVG buttons above the chart."),
+  },
 ];
 
 export type CatalogAppEntry = CatalogAppPage & { name: string };

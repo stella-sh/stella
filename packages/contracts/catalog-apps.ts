@@ -61,7 +61,22 @@ export const CATALOG_APPS: readonly CatalogApp[] = [
       { label: "Remind me monthly", prompt: "Remind me on the 1st of every month to download my Instagram data and open it in Instagram Unfollowers, so I see who unfollowed me." },
       { label: "Check my Close Friends", prompt: "Change Instagram Unfollowers so it also shows which of my Close Friends don’t follow me back." },
     ] },
-/*NEXT*/];
+  { id: "spotify-history", title: "Spotify History", view: "spotify-history.view.tsx", helper: "spotify-history.helper.ts",
+    starters: [
+      { label: "Make my Wrapped playlist", prompt: "Use what Spotify History shows to make a list of my top 50 songs of all time that I can paste into a Spotify playlist." },
+      { label: "Compare two years", prompt: "Change Spotify History so I can compare two years side by side: top artists, hours and new artists I found." },
+    ] },
+  { id: "qbittorrent-speed-fixer", title: "qBittorrent Speed Fixer", view: "qbittorrent-speed-fixer.view.tsx", helper: "qbittorrent-speed-fixer.helper.ts",
+    starters: [
+      { label: "Pause when I'm gaming", prompt: "Change qBittorrent Speed Fixer so it can turn on slow mode in qBittorrent while a game is running, and off again after." },
+      { label: "Check it every week", prompt: "Every Sunday, check my qBittorrent settings the way qBittorrent Speed Fixer does and tell me if anything slows it down." },
+    ] },
+  { id: "family-tree-chart", title: "Family Tree Chart", view: "family-tree-chart.view.tsx",
+    starters: [
+      { label: "Add photos to the boxes", prompt: "Change Family Tree Chart so each person’s box can show a photo I pick for them." },
+      { label: "Make a fan chart", prompt: "Change Family Tree Chart so it can also draw ancestors as a round fan chart." },
+    ] },
+];
 
 /** The guide-id namespace the catalog's downloads use; reserved for it (never a /how guide). */
 export const CATALOG_GUIDE_PREFIX = "apps/";
