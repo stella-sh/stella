@@ -80,7 +80,8 @@ export const resolveDictationRoute = async (): Promise<DictationRoute> => {
   const paid = audience !== null && audience !== "free";
   const token = await getAuthToken().catch(() => null);
   const localModel = process.platform !== "darwin" && !(token && paid) && (await localModelDictation());
-  const cloud = token !== null && !localModel;
+  // Stella's cloud dictation comes with a paid plan; Free dictates on the device (or through its own OpenRouter key).
+  const cloud = token !== null && paid && !localModel;
   const managed = cloud ? await loadManagedAvailability() : null;
   const route: DictationRoute =
     cloud && managed?.streaming
