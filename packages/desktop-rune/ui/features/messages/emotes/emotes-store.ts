@@ -1,8 +1,4 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { createHash } from "node:crypto";
-import { mkdir, rename, stat, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { SocialEmote, SocialEmoteCalls } from "@stella/contracts/backend/social-emotes";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { socialCall, useSocialInbox } from "../social-source";
@@ -69,13 +65,35 @@ export function useSendableEmotes(communityId: string | null | undefined): Array
   }, [mine, team]);
 }
 
-const cacheRoot = () => join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "cache", "messages-emotes");
+type Disk = { root: string; key: (url: string) => string; has: (path: string) => Promise<boolean>; write: (path: string, bytes: Uint8Array) => Promise<void> };
+let disk: Promise<Disk | null> | null = null;
+
+/** The computer's disk, where there is one (Node's modules load lazily so a host without them, like the phone, just skips the cache). */
+const openDisk = (): Promise<Disk | null> =>
+  (disk ??= (async () => {
+    try {
+      const [{ createHash }, fsp, { homedir }, { join }] = await Promise.all([import("node:crypto"), import("node:fs/promises"), import("node:os"), import("node:path")]);
+      const root = join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "cache", "messages-emotes");
+      return {
+        root,
+        key: (url: string) => join(root, `${createHash("sha256").update(url).digest("hex").slice(0, 32)}.img`),
+        has: (path: string) => fsp.stat(path).then(() => true, () => false),
+        write: async (path: string, bytes: Uint8Array) => {
+          await fsp.mkdir(root, { recursive: true });
+          const part = `${path}.${process.pid}.part`;
+          await fsp.writeFile(part, bytes);
+          await fsp.rename(part, path);
+        },
+      };
+    } catch {
+      return null;
+    }
+  })());
 const files = new Map<string, string | null>();
 const fileLoads = new Map<string, Promise<void>>();
 const fileListeners = new Set<() => void>();
 let fileRevision = 0;
 
-const pictureKey = (url: string) => createHash("sha256").update(url).digest("hex").slice(0, 32);
 
 /**
  * Emote pictures as files on this computer, which the engine draws inside text (one line tall) without asking the network
@@ -85,16 +103,16 @@ function loadFile(url: string): Promise<void> {
   const inflight = fileLoads.get(url);
   if (inflight) return inflight;
   const load = (async () => {
-    const path = join(cacheRoot(), `${pictureKey(url)}.img`);
-    try {
-      await stat(path);
-    } catch {
+    const here = await openDisk();
+    if (!here) {
+      files.set(url, url);
+      return;
+    }
+    const path = here.key(url);
+    if (!(await here.has(path))) {
       const response = await fetch(url);
       if (!response.ok) throw new Error(String(response.status));
-      await mkdir(cacheRoot(), { recursive: true });
-      const part = `${path}.${process.pid}.part`;
-      await writeFile(part, new Uint8Array(await response.arrayBuffer()));
-      await rename(part, path);
+      await here.write(path, new Uint8Array(await response.arrayBuffer()));
     }
     files.set(url, path);
   })()
