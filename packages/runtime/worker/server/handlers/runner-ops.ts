@@ -46,6 +46,9 @@ export const runnerOpsHandlers: WorkerRpcHandlers = {
   [METHOD_NAMES.INTERNAL_WORKER_DRIVE_KEEP_STATE]: (params, ctx) =>
     runnerNow(ctx).driveKeepState(drivePaths(params)),
 
+  [METHOD_NAMES.INTERNAL_WORKER_DRIVE_ENSURE_LOCAL]: (params, ctx) =>
+    runnerNow(ctx).driveEnsureLocal(drivePaths(params)),
+
   [METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT]: (params, ctx) =>
     runnerNow(ctx).driveSetKept(drivePaths(params), (params as { kept?: unknown } | null)?.kept === true),
 };

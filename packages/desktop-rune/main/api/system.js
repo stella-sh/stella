@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, powerSaveBlocker, shell } from "../../host/
 import { spawn } from "node:child_process";
 import { copyFile, readdir, rename, stat, unlink } from "node:fs/promises";
 import { createWriteStream, existsSync, watch } from "node:fs";
+import { readyDriveFile } from "../services/drive-files.js";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fetchWithInactivity, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
@@ -726,6 +727,8 @@ export const createSystemApi = (options) => {
                             return;
                         }
                         shell.showItemInFolder(trimmed);
+                        // A Stella Drive file kept online only comes down meanwhile, so opening it from there works.
+                        void readyDriveFile(trimmed);
                     }
                 }),
             ),

@@ -1,4 +1,5 @@
 import { configureRuntimeAppServices } from "../services/runtime-app-services.js";
+import { configureDriveFiles } from "../services/drive-files.js";
 import { createAgentApi } from "../api/agent.js";
 import { registerRuntimeAvailabilityBridge } from "../api/runtime-availability-bridge.js";
 import { createBrowserApi } from "../api/browser.js";
@@ -99,6 +100,11 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     configureRuntimeAppServices({
         getRunner: lifecycle.getRunner,
         onRunnerChanged: lifecycle.onRunnerChanged,
+    });
+    configureDriveFiles({
+        getRunner: lifecycle.getRunner,
+        onRunnerChanged: lifecycle.onRunnerChanged,
+        stellaDataDir: () => state.stellaDataDirPath ?? config.stellaDataDirPath,
     });
     if (!state.inAppBrowserService) {
         state.inAppBrowserService = new InAppBrowserService({

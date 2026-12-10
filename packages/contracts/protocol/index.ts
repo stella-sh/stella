@@ -146,6 +146,7 @@ export const METHOD_NAMES = {
     "internal.worker.googleWorkspace.disconnect",
   INTERNAL_WORKER_DRIVE_KEEP_STATE: "internal.worker.driveKeep.state",
   INTERNAL_WORKER_DRIVE_SET_KEPT: "internal.worker.driveKeep.setKept",
+  INTERNAL_WORKER_DRIVE_ENSURE_LOCAL: "internal.worker.drive.ensureLocal",
 } as const;
 
 export const NOTIFICATION_NAMES = {

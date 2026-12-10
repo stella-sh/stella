@@ -467,6 +467,9 @@ export class RuntimeHostAdapter {
     driveKeepState(paths) {
         return this.host.driveKeepState(paths);
     }
+    driveEnsureLocal(paths) {
+        return this.host.driveEnsureLocal(paths);
+    }
     driveSetKept(paths, kept) {
         return this.host.driveSetKept(paths, kept);
     }
