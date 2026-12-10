@@ -77,6 +77,8 @@ export const RUNTIME_HOST_CALLS = [
   "googleWorkspaceGetAuthStatus",
   "googleWorkspaceConnect",
   "googleWorkspaceDisconnect",
+  "driveKeepState",
+  "driveSetKept",
   "answerRemoteExecutionRequest",
   "presenceSocketEvents",
   ...RUNTIME_APP_SERVICE_CALLS,

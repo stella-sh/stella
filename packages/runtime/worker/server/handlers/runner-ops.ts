@@ -7,6 +7,14 @@ import { resumeComputerCleanup, terminatePiChatCommands } from "../pi-chats.js";
 const runnerNow = (ctx: Parameters<WorkerRpcHandlers[string]>[1]) =>
   requireSession(ctx.sessions, () => new RunnerUnavailableError()).runner.current();
 
+const DRIVE_PATHS_MAX = 2_000;
+
+/** Drive paths from a request: strings only, at most a page's worth. */
+const drivePaths = (params: unknown): string[] => {
+  const paths = (params as { paths?: unknown } | null)?.paths;
+  return Array.isArray(paths) ? paths.filter((path): path is string => typeof path === "string" && path.length > 0).slice(0, DRIVE_PATHS_MAX) : [];
+};
+
 export const runnerOpsHandlers: WorkerRpcHandlers = {
   [METHOD_NAMES.INTERNAL_WORKER_KILL_ALL_SHELLS]: async (_params, ctx) => {
     const session = requireSession(
@@ -34,4 +42,10 @@ export const runnerOpsHandlers: WorkerRpcHandlers = {
 
   [METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_DISCONNECT]: (_params, ctx) =>
     runnerNow(ctx).googleWorkspaceDisconnect(),
+
+  [METHOD_NAMES.INTERNAL_WORKER_DRIVE_KEEP_STATE]: (params, ctx) =>
+    runnerNow(ctx).driveKeepState(drivePaths(params)),
+
+  [METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT]: (params, ctx) =>
+    runnerNow(ctx).driveSetKept(drivePaths(params), (params as { kept?: unknown } | null)?.kept === true),
 };

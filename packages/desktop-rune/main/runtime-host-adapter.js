@@ -464,6 +464,12 @@ export class RuntimeHostAdapter {
     googleWorkspaceGetAuthStatus() {
         return this.host.googleWorkspaceGetAuthStatus();
     }
+    driveKeepState(paths) {
+        return this.host.driveKeepState(paths);
+    }
+    driveSetKept(paths, kept) {
+        return this.host.driveSetKept(paths, kept);
+    }
     googleWorkspaceConnect() {
         return this.host.googleWorkspaceConnect();
     }

@@ -17,6 +17,7 @@ import {
 } from "@stella/contracts/backend/drive";
 import { safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { DRIVE_TRANSFERS_ROOT, isSyncedDrivePath } from "@stella/contracts/drive-hidden-paths";
+import type { DriveKeepSnapshot, DriveKeepState } from "@stella/contracts/drive-keep";
 import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { SqliteConnection, type SqliteDriverDatabase } from "@stella/node-shared/storage/shared.js";
 import { contentTypeFor } from "../device-files/linked-file-publisher.js";
@@ -48,6 +49,8 @@ type BaseEntry = { remoteUpdatedAt: number; size: number; sha256: string; localM
 type BaseKeep = { online: boolean; usedAtMs: number; origin: "here" | "there" | ""; pinned: boolean };
 type BaseRow = BaseEntry & BaseKeep;
 
+export type { DriveKeepSnapshot, DriveKeepState };
+
 /** The answer for one path asked for with ensureLocal. */
 export type DriveLocalResult =
   | { path: string; state: "local" | "downloaded" | "not-in-drive" }
@@ -64,8 +67,15 @@ export type DriveOnDemand = {
   keptPaths: () => string[];
   /** Records that these files were needed here now, so they stay on this computer. */
   markUsed: (paths: string[]) => void;
-  /** Keeps files on this computer (downloading them) or lets them go back to the cloud when not needed. */
+  /**
+   * Keeps files or folders (a path ending in "/") on this computer, downloading them, or lets them go back to the cloud
+   * when not needed: one not used here lately gives its space back now. A kept folder keeps the files in it now and any
+   * added later. Downloads run in the sync's passes; this returns once the choice is recorded (and, letting go, once the
+   * space is given back).
+   */
   setPinned: (paths: string[], pinned: boolean) => Promise<void>;
+  /** What this computer keeps of these Drive paths. onDemand false: every file stays here, so keeping changes nothing. */
+  keepState: (paths: string[]) => DriveKeepSnapshot;
   /** Gives the space of these files back now, leaving placeholders (only files the Drive holds unchanged). */
   freeUp: (paths: string[]) => Promise<{ freed: number; bytes: number }>;
 };
@@ -368,7 +378,46 @@ export const startDriveSync = (deps: {
   const setUsed = (owner: string, rel: string, at: number) =>
     db!.statements.prepare("UPDATE base SET used_at = MAX(used_at, ?) WHERE owner = ? AND path = ?").run(at, owner, rel);
   const setPinnedRow = (owner: string, rel: string, pinned: boolean) =>
-    db!.statements.prepare("UPDATE base SET pinned = ? WHERE owner = ? AND path = ?").run(pinned ? 1 : 0, owner, rel);  const dropBase = (owner: string, rel: string) => db!.statements.prepare("DELETE FROM base WHERE owner = ? AND path = ?").run(owner, rel);
+    db!.statements.prepare("UPDATE base SET pinned = ? WHERE owner = ? AND path = ?").run(pinned ? 1 : 0, owner, rel);
+  // Kept folders, read once per owner: the keep rules ask for every path in a pass.
+  const keptFolderCache = new Map<string, Set<string>>();
+  const keptFolders = (owner: string): Set<string> => {
+    let found = keptFolderCache.get(owner);
+    if (!found) {
+      const rows = db!.statements.prepare("SELECT path FROM kept_folders WHERE owner = ?").all(owner) as Array<{ path: string }>;
+      found = new Set(rows.map((row) => row.path));
+      keptFolderCache.set(owner, found);
+    }
+    return found;
+  };
+  /** The kept folder rel is in (itself included when it is one), or null. */
+  const keptFolderOf = (owner: string, rel: string): string | null => {
+    const folders = keptFolders(owner);
+    if (folders.size === 0) return null;
+    for (let end = rel.length; end > 0; end = rel.lastIndexOf("/", end - 1)) {
+      const candidate = rel.slice(0, end);
+      if (folders.has(candidate)) return candidate;
+    }
+    return null;
+  };
+  const keepFolder = (owner: string, dir: string) => {
+    db!.statements.prepare("INSERT OR IGNORE INTO kept_folders (owner, path) VALUES (?, ?)").run(owner, dir);
+    keptFolders(owner).add(dir);
+  };
+  /** Stops keeping dir and every folder inside it. */
+  const releaseFolder = (owner: string, dir: string) => {
+    for (const kept of [...keptFolders(owner)]) {
+      if (kept !== dir && !kept.startsWith(`${dir}/`)) continue;
+      db!.statements.prepare("DELETE FROM kept_folders WHERE owner = ? AND path = ?").run(owner, kept);
+      keptFolders(owner).delete(kept);
+    }
+  };
+  /** The synced paths inside a folder. */
+  const basesUnder = (owner: string, dir: string): Array<[string, BaseRow]> =>
+    (db!.statements.prepare(`SELECT ${BASE_COLUMNS} FROM base WHERE owner = ? AND path > ? AND path < ?`).all(owner, `${dir}/`, `${dir}0`) as BaseSqlRow[]).map(
+      (row) => [row.path, rowOf(row)],
+    );
+  const dropBase = (owner: string, rel: string) => db!.statements.prepare("DELETE FROM base WHERE owner = ? AND path = ?").run(owner, rel);
   const clearBases = (owner: string): number => {
     const { count } = db!.statements.prepare("SELECT COUNT(*) AS count FROM base WHERE owner = ?").get(owner) as { count: number };
     db!.statements.prepare("DELETE FROM base WHERE owner = ?").run(owner);
@@ -405,6 +454,8 @@ export const startDriveSync = (deps: {
       ] as const) {
         if (!baseColumns.has(name)) connection.exec(`ALTER TABLE base ADD COLUMN ${sql}`);
       }
+      // Folders kept on this computer (no trailing "/"): every file in one stays downloaded, including ones added later.
+      connection.exec(`CREATE TABLE IF NOT EXISTS kept_folders (owner TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY (owner, path))`);
       connection.exec(`CREATE TABLE IF NOT EXISTS placing (        id TEXT PRIMARY KEY,
         owner TEXT NOT NULL,
         path TEXT NOT NULL,
@@ -1139,10 +1190,10 @@ export const startDriveSync = (deps: {
   const keepWindow = (base: BaseRow): number => (base.origin === "here" ? KEEP_MADE_HERE_MS : KEEP_USED_MS);
 
   /** Whether a Drive file's bytes should be on this computer rather than only online. */
-  const wantLocal = (rel: string, size: number, base: BaseRow | null, now: number): boolean => {
+  const wantLocal = (owner: string, rel: string, size: number, base: BaseRow | null, now: number): boolean => {
     if (!onDemandOn() || size <= KEEP_SMALL_BYTES) return true;
+    if (base?.pinned || keptFolderOf(owner, rel) !== null) return true;
     if (!base) return false;
-    if (base.pinned) return true;
     return !base.online && now - lastUsed(base) < keepWindow(base);
   };
 
@@ -1286,6 +1337,7 @@ export const startDriveSync = (deps: {
     const found: Array<{ rel: string; size: number; used: number }> = [];
     for (const [rel, base] of allBases(owner)) {
       if (base.online || base.pinned || !base.sha256 || base.size <= KEEP_SMALL_BYTES || inFlight.has(rel) || exclude?.has(rel)) continue;
+      if (keptFolderOf(owner, rel) !== null) continue;
       const listed = remote?.get(rel);
       if (!listed || listed.updatedAt !== base.remoteUpdatedAt) continue;
       if (base.origin === "") {
@@ -1434,9 +1486,64 @@ export const startDriveSync = (deps: {
     setPinned: async (paths, pinned) => {
       const owner = currentOwner();
       if (!db || !owner) return;
-      const rels = paths.map(relOf).filter((rel): rel is string => rel !== null);
-      for (const rel of rels) setPinnedRow(owner, rel, pinned);
-      if (pinned) await onDemandApi.ensureLocal(rels);
+      const files: string[] = [];
+      const folders: string[] = [];
+      for (const given of paths) {
+        const folderish = given.endsWith("/");
+        const rel = relOf(folderish ? given.replace(/\/+$/, "") : given);
+        if (rel) (folderish ? folders : files).push(rel);
+      }
+      if (pinned) {
+        for (const rel of files) setPinnedRow(owner, rel, true);
+        for (const dir of folders) keepFolder(owner, dir);
+        // The next pass downloads what is kept and only online here (and keeps trying while it can't).
+        schedule();
+        return;
+      }
+      const released = new Set(files);
+      for (const rel of files) setPinnedRow(owner, rel, false);
+      for (const dir of folders) {
+        releaseFolder(owner, dir);
+        for (const [rel, base] of basesUnder(owner, dir)) {
+          if (base.pinned) setPinnedRow(owner, rel, false);
+          released.add(rel);
+        }
+      }
+      if (!onDemandOn() || released.size === 0) return;
+      // Let go: what isn't needed here by the usual rules (used lately, made here lately) goes back to the cloud now.
+      for (const candidate of evictionCandidates(owner, Date.now(), null)) {
+        if (stopped || !released.has(candidate.rel)) continue;
+        await withPath(candidate.rel, () => evictOne(owner, candidate.rel)).catch((error: unknown) => {
+          log("evict-failed", { path: candidate.rel, error: describe(error) });
+          return 0;
+        });
+      }
+    },
+    keepState: (paths) => {
+      const owner = currentOwner();
+      const onDemand = onDemandOn();
+      const states: DriveKeepState[] = [];
+      for (const given of paths) {
+        const folderish = given.endsWith("/");
+        const rel = relOf(folderish ? given.replace(/\/+$/, "") : given);
+        if (!db || !owner || !rel) {
+          states.push({ path: given, kept: false, keptBy: null, local: null });
+          continue;
+        }
+        const own = folderish ? keptFolders(owner).has(rel) : Boolean(baseOf(owner, rel)?.pinned);
+        const parent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        const by = own || !parent ? null : keptFolderOf(owner, parent);
+        let local: boolean | null;
+        if (folderish) {
+          const inside = basesUnder(owner, rel);
+          local = inside.length === 0 ? null : inside.every(([, base]) => !base.online);
+        } else {
+          const base = baseOf(owner, rel);
+          local = base ? !base.online : null;
+        }
+        states.push({ path: given, kept: own || by !== null, keptBy: by === null ? null : `${by}/`, local });
+      }
+      return { onDemand, states };
     },
     freeUp: async (paths) => {
       const owner = currentOwner();
@@ -1444,6 +1551,8 @@ export const startDriveSync = (deps: {
       let freed = 0;
       let bytes = 0;
       for (const rel of paths.map(relOf).filter((rel): rel is string => rel !== null)) {
+        // A file in a kept folder stays: the folder brings it straight back.
+        if (keptFolderOf(owner, rel) !== null) continue;
         setPinnedRow(owner, rel, false);
         const gone = await withPath(rel, () => evictOne(owner, rel)).catch((error: unknown) => {
           log("evict-failed", { path: rel, error: describe(error) });
@@ -1815,6 +1924,10 @@ export const startDriveSync = (deps: {
     const localByCase = new Map([...local.keys()].map((rel) => [caseKey(rel), rel]));
     const bases = allBases(owner);
     const paths = new Set<string>([...snapshot.keys(), ...local.keys(), ...bases.keys()]);
+    // A kept folder that no longer holds anything (deleted, or moved away) stops being kept.
+    for (const dir of keptFolders(owner)) {
+      if (![...paths].some((rel) => rel.startsWith(`${dir}/`))) releaseFolder(owner, dir);
+    }
     const spelling = foldCase ? caseSpellings(owner, paths, snapshot, local, localByCase, bases) : null;
     const distinct = spelling?.distinct;
     const seenCase = new Map<string, string>();
@@ -1888,10 +2001,12 @@ export const startDriveSync = (deps: {
       }
       if (!remoteMoved && !localMoved) {
         if (b && !r && !l) forgotten.push(rel);
+        // A placeholder for a file kept here (by itself or its folder) comes down.
+        else if (r && b?.online && l?.placeholder && onDemand && wantLocal(owner, rel, r.size, b, now)) downloads.push({ rel, entry: r, expected: l, base: b });
         continue;
       }
       if (remoteMoved && !localMoved) {
-        if (r && onDemand && !wantLocal(rel, r.size, b, now)) placeholders.push({ rel, entry: r, expected: l, base: b });
+        if (r && onDemand && !wantLocal(owner, rel, r.size, b, now)) placeholders.push({ rel, entry: r, expected: l, base: b });
         else if (r) downloads.push({ rel, entry: r, expected: l, base: b });
         else if (b) localRemovals.push({ rel, base: b });
         continue;
@@ -2003,7 +2118,8 @@ export const startDriveSync = (deps: {
               again = true;
               return;
             }
-            await download(client, owner, rel, entry, expected);
+            // Coming down because it is kept here: room is made for it from files not needed today.
+            await download(client, owner, rel, entry, expected, base?.online ? { makeRoom: true } : {});
           });
         } catch (error) {
           if (remoteMissing(error)) remoteDirty = true;
