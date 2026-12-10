@@ -68,9 +68,9 @@ const keys = {
   search: "shell.dock.search",
   email: "app.apps.builtIn.email",
   music: "app.apps.builtIn.music",
-  // WelcomeMessage (desktop): the first message a new chat opens with, its two paragraphs.
+  // WelcomeMessage (desktop): the first message a new chat opens with; its intro paragraph (the second leads into
+  // the inline guide, which the replica doesn't draw).
   welcomeIntro: "app.chat.welcome.intro",
-  welcomeAsk: "app.chat.welcome.ask",
 };
 // Plural messages ({ one, other, … } with {count}), resolved with Intl.PluralRules on the page.
 const plurals = {
