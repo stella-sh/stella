@@ -4765,7 +4765,9 @@
       "teamPicture": "תמונת הצוות",
       "friends": "חברים",
       "friendsWaiting": "חברים, {count} בקשות ממתינות",
-      "sentRequests": "נשלחו"
+      "sentRequests": "נשלחו",
+      "notAdded": "אי אפשר להוסיף את {name} כרגע",
+      "notAddedSomeone": "יש מישהו שאי אפשר להוסיף כרגע"
     },
     "profile": {
       "title": "הפרופיל שלכם",

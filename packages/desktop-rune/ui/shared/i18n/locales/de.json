@@ -4700,7 +4700,9 @@
       "teamPicture": "Teambild",
       "friends": "Freunde",
       "friendsWaiting": "Freunde, {count} offene Anfragen",
-      "sentRequests": "Gesendet"
+      "sentRequests": "Gesendet",
+      "notAdded": "{name} kann gerade nicht hinzugefügt werden",
+      "notAddedSomeone": "Jemand kann gerade nicht hinzugefügt werden"
     },
     "profile": {
       "title": "Dein Profil",

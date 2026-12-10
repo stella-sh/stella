@@ -4700,7 +4700,9 @@
       "teamPicture": "Csapat képe",
       "friends": "Barátok",
       "friendsWaiting": "Barátok, {count} kérelem vár",
-      "sentRequests": "Elküldve"
+      "sentRequests": "Elküldve",
+      "notAdded": "{name} most nem adható hozzá",
+      "notAddedSomeone": "Valaki most nem adható hozzá"
     },
     "profile": {
       "title": "A profilod",

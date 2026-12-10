@@ -4700,7 +4700,9 @@
       "teamPicture": "Teambillede",
       "friends": "Venner",
       "friendsWaiting": "Venner, {count} anmodninger venter",
-      "sentRequests": "Sendt"
+      "sentRequests": "Sendt",
+      "notAdded": "{name} kan ikke tilføjes lige nu",
+      "notAddedSomeone": "En person kan ikke tilføjes lige nu"
     },
     "profile": {
       "title": "Din profil",

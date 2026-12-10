@@ -4830,7 +4830,9 @@
       "teamPicture": "Obrázek týmu",
       "friends": "Přátelé",
       "friendsWaiting": "Přátelé, čekající žádosti: {count}",
-      "sentRequests": "Odeslané"
+      "sentRequests": "Odeslané",
+      "notAdded": "{name} teď nejde přidat",
+      "notAddedSomeone": "Někoho teď nejde přidat"
     },
     "profile": {
       "title": "Tvůj profil",

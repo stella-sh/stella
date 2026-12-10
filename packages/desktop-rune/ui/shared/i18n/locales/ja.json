@@ -4634,7 +4634,9 @@
       "teamPicture": "チームの画像",
       "friends": "友達",
       "friendsWaiting": "友達、承認待ちのリクエスト {count} 件",
-      "sentRequests": "送信済み"
+      "sentRequests": "送信済み",
+      "notAdded": "現在、{name} を追加できません",
+      "notAddedSomeone": "現在、追加できない人がいます"
     },
     "profile": {
       "title": "あなたのプロフィール",

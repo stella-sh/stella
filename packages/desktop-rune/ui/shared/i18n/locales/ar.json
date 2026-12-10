@@ -4960,7 +4960,9 @@
       "teamPicture": "صورة الفريق",
       "friends": "الأصدقاء",
       "friendsWaiting": "الأصدقاء، طلبات بالانتظار: {count}",
-      "sentRequests": "المُرسَلة"
+      "sentRequests": "المُرسَلة",
+      "notAdded": "لا يمكن إضافة {name} حاليًا",
+      "notAddedSomeone": "لا يمكن إضافة أحد الأشخاص حاليًا"
     },
     "profile": {
       "title": "ملفك الشخصي",

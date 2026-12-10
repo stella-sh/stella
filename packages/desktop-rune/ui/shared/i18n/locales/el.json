@@ -4700,7 +4700,9 @@
       "teamPicture": "Εικόνα ομάδας",
       "friends": "Φίλοι",
       "friendsWaiting": "Φίλοι, {count} αιτήματα σε αναμονή",
-      "sentRequests": "Απεσταλμένα"
+      "sentRequests": "Απεσταλμένα",
+      "notAdded": "{name} δεν μπορεί να προστεθεί αυτή τη στιγμή",
+      "notAddedSomeone": "Ένα άτομο δεν μπορεί να προστεθεί αυτή τη στιγμή"
     },
     "profile": {
       "title": "Το προφίλ σου",

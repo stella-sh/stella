@@ -4765,7 +4765,9 @@
       "teamPicture": "Imagen del equipo",
       "friends": "Amigos",
       "friendsWaiting": "Amigos, {count} solicitudes pendientes",
-      "sentRequests": "Enviadas"
+      "sentRequests": "Enviadas",
+      "notAdded": "No se puede añadir a {name} en este momento",
+      "notAddedSomeone": "No se puede añadir a una persona en este momento"
     },
     "profile": {
       "title": "Tu perfil",
