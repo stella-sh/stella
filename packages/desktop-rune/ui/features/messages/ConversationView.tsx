@@ -148,7 +148,8 @@ export function systemText(m: { system?: SocialSystemEvent | null }, people: Rec
     case "call_started":
       return byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name: actor });
     case "call_ended":
-      return t("messages.system.callEnded");
+      // Nobody answered: the same words the server's own preview and the timeline's call line use.
+      return e.durationMs > 0 ? t("messages.system.callEnded") : t("calls.timeline.missed");
   }
 }
 
