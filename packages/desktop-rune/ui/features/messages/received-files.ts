@@ -83,8 +83,8 @@ async function saveReceivedFile(conversationId: string, attachment: SocialAttach
   return path;
 }
 
-/** Opens a received file the way the system opens files: saved to Downloads, then handed to its app (shown in its folder if no app takes it). */
-export async function openReceivedFile(conversationId: string, attachment: SocialAttachment): Promise<void> {
+/** The received file saved in Downloads (once, however many presses ask at the same time), or null after telling the person it failed. */
+async function receivedFilePath(conversationId: string, attachment: SocialAttachment): Promise<string | null> {
   let pending = saving.get(attachment.id);
   if (!pending) {
     pending = saveReceivedFile(conversationId, attachment).catch(() => null);
@@ -93,10 +93,23 @@ export async function openReceivedFile(conversationId: string, attachment: Socia
   }
   const path = await pending;
   if (!path) {
-    showToast({ description: translateNow("app.chat.fileLink.openFailed", { filePath: fileNameParts(attachment.name).stem + fileNameParts(attachment.name).ext }), variant: "error" });
-    return;
+    const { stem, ext } = fileNameParts(attachment.name);
+    showToast({ description: translateNow("app.chat.fileLink.openFailed", { filePath: stem + ext }), variant: "error" });
   }
+  return path;
+}
+
+/** Opens a received file the way the system opens files: saved to Downloads, then handed to its app (shown in its folder if no app takes it). */
+export async function openReceivedFile(conversationId: string, attachment: SocialAttachment): Promise<void> {
+  const path = await receivedFilePath(conversationId, attachment);
+  if (!path) return;
   const system = window.desktop?.system;
   const opened = await system?.openPath?.(path).catch(() => null);
   if (!opened?.ok) system?.showItemInFolder?.(path);
+}
+
+/** Saves a received file to Downloads and shows it selected in its folder (Explorer, Finder or the file manager). */
+export async function showReceivedFileInFolder(conversationId: string, attachment: SocialAttachment): Promise<void> {
+  const path = await receivedFilePath(conversationId, attachment);
+  if (path) window.desktop?.system?.showItemInFolder?.(path);
 }

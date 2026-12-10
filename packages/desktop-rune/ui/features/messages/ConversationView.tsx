@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollPos } from "../../rune";
 import type { SocialConversation, SocialConversationKind, SocialMessage, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import { useT, useTPlural, useLocale } from "@/shared/i18n";
@@ -22,7 +22,8 @@ import { useCommunityOf, useSendableEmotes } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
-import { openReceivedFile } from "./received-files";
+import { openReceivedFile, showReceivedFileInFolder } from "./received-files";
+import { revealLabel } from "@/shared/lib/reveal-in-folder";
 import { linkHref } from "../../chat/text-links";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
@@ -286,6 +287,9 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
   );
 }
 
+/** Attachments shown as file chips (pictures draw inline and open in the viewer instead). */
+const fileAttachments = (m: SocialMessage) => m.attachments.filter((a) => !a.contentType.startsWith("image/"));
+
 const openAttachment = (conversationId: string, attachment: SocialMessage["attachments"][number]) => openReceivedFile(conversationId, attachment);
 
 /** What a reply bar names when the message has no words: its one picture, its file, or how many. */
@@ -368,6 +372,20 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
         ))}
       </row>
       <MenuSeparator />
+      {m.deleted ? null : fileAttachments(m).map((attachment, i, all) => {
+        const { stem, ext } = fileNameParts(attachment.name);
+        const which = all.length > 1 ? ` · ${stem + ext}` : "";
+        return (
+          <Fragment key={attachment.id}>
+            <MenuItem id={`messages-action-open-file-${i}`} icon={Icons.stella.ExternalLink} onSelect={() => openFile(conversationId, attachment, first)}>
+              {t("contextMenu.open") + which}
+            </MenuItem>
+            <MenuItem id={`messages-action-show-file-${i}`} icon={Icons.stella.Folder} onSelect={() => void showReceivedFileInFolder(conversationId, attachment)}>
+              {revealLabel() + which}
+            </MenuItem>
+          </Fragment>
+        );
+      })}
       <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text, attachments: replyAttachments(m) })}>
         {t("messages.actions.reply")}
       </MenuItem>
