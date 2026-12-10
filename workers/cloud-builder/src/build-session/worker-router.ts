@@ -1027,6 +1027,10 @@ app.get("/.well-known/stella", async (c) => {
   const { discoveryRoute } = await import("../selfhost/discovery.js");
   return await discoveryRoute(c.env as unknown as Cloudflare.Env);
 });
+app.on(["GET", "HEAD"], "/api/social/picture/:id", async (c) => {
+  const { pictureResponse } = await import("../social/pictures.js");
+  return await pictureResponse(c.req.raw, c.env as unknown as Cloudflare.Env, c.req.param("id"), (promise) => c.executionCtx.waitUntil(promise));
+});
 app.all("/api/r2/:rest{.*}", async (c) => {
   const { handleR2ProxyRoute } = await import("../r2-proxy.js");
   return (await handleR2ProxyRoute(c.req.raw, c.env)) ?? json({ error: "Not found." }, 404);
