@@ -6,6 +6,18 @@ A personal AI assistant you talk to in one chat, working on your computers, in t
 
 [Download and get started](https://stella.sh).
 
+## It changes itself
+
+Stella's desktop app runs from its own source code, and Stella can change any part of it when you ask: the interface, the runtime its agents and tools run in, the desktop shell, even its own instructions.
+This isn't a plugin or extension system that opens up a few chosen parts. The whole app is open to change, and you only have to describe what you want.
+
+A task writes the change as a draft and checks it, then Stella puts it in for you:
+
+- **Most changes go in live.** Interface changes swap into the open window in under a second, without losing your place. Built-in tool changes swap into the running runtime, and desktop shell changes do too when they can.
+- **The rest restart by themselves.** When a change needs a runtime restart or an app relaunch, Stella does it once you step away, never mid-reply. Running tasks carry on and the window comes back where you were.
+- **Undo is on every change.** An interface change that breaks something takes itself back.
+
+Automatic updates are on by default; turn them off and changes wait for the Update button.
 ## Features
 
 - **Computer and browser use.** Works with your apps, files and browser.
