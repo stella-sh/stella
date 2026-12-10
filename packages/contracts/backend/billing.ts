@@ -48,6 +48,12 @@ export type BillingStatus = {
   isAnonymous: boolean;
   identityLevel: IdentityLevel;
   plan: BillingPlan;
+  /**
+   * Whether this account may use Stella's own hosted models: a paying legacy plan (Plus, Pro, Max) or prepaid credit
+   * from before they were retired. False for everyone else, who runs on their own AI. Absent from a backend older than
+   * the change, where every account had them.
+   */
+  hostedModels?: boolean;
   cloudSandbox?: CloudSandboxAccess;
   usageLimit?: StellaUsageLimit;
   subscriptionStatus: string;
@@ -82,6 +88,7 @@ export type BillingStatus = {
 export type BillingCalls = {
   "billing.checkout": {
     args: {
+      /** Only a sold plan (Stella Cloud) starts a checkout; a legacy plan is refused. */
       plan: PaidBillingPlan;
       returnUrl: string;
       source?: string;
