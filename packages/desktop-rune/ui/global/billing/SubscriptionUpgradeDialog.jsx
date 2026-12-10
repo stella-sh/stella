@@ -54,7 +54,7 @@ export function SubscriptionUpgradeDialog() {
     const message = useMemo(() => {
         if (!shownPlan)
             return null;
-        const label = planLabel(shownPlan);
+        const label = planLabel(shownPlan).startsWith("Stella") ? planLabel(shownPlan) : `Stella ${planLabel(shownPlan)}`;
         return {
             title: t("billing.upgradeDialog.title", { plan: label }),
             description: t("billing.upgradeDialog.description"),

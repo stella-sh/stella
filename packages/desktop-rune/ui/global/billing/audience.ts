@@ -14,8 +14,13 @@ export const isRestrictedModelOverrideAudience = (
 ): boolean =>
   audience === "free";
 
-export const getPlanLabel = (audience: ManagedModelAudience): string =>
-  planLabel(audience);
+export const getPlanLabel = (audience: ManagedModelAudience): string => planLabel(audience);
+
+/** "Stella Cloud", "Stella Plus": the plan as a sentence names it. */
+export const getStellaPlanName = (audience: ManagedModelAudience): string => {
+  const label = planLabel(audience);
+  return label.startsWith("Stella") ? label : `Stella ${label}`;
+};
 
 export const getRestrictionActionKind = (
   _audience: ManagedModelAudience,
