@@ -302,11 +302,13 @@ function InCallStage({ conversationId }: { conversationId: string }) {
   const people = call ? [...call.participants].sort((a, b) => Number(b.personId === state.me) - Number(a.personId === state.me) || a.joinedAt - b.joinedAt) : [];
   const wide = width >= WIDE;
   const peopleRow = (
-    <row w={wide ? undefined : "full"} grow={wide ? 1 : undefined} minW={0} gap={6} align="center" scrollX clipFade={[0, 0, 16, 0]}>
-      {call
-        ? people.map((p) => <PersonChip key={p.personId} call={call} personId={p.personId} me={p.personId === state.me} speaking={state.speaking.includes(p.personId)} onMenu={() => setMenuFor(p.personId)} />)
-        : null}
-    </row>
+    <box grow={1} minW={0} scrollX clipFade={[0, 0, 16, 0]}>
+      <row w="fit" gap={6} align="center">
+        {call
+          ? people.map((p) => <PersonChip key={p.personId} call={call} personId={p.personId} me={p.personId === state.me} speaking={state.speaking.includes(p.personId)} onMenu={() => setMenuFor(p.personId)} />)
+          : null}
+      </row>
+    </box>
   );
   return (
     <col id="call-stage" w="full" shrink={false} h={video ? `${Math.round(split * 1000) / 10}%` : undefined} px={16} pt={10} onSize={(s) => setStageH(s.h)}>
