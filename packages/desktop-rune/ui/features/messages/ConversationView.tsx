@@ -7,7 +7,6 @@ import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
 import { Markdown as ChatMarkdown } from "../../chat/Markdown";
-import { Panel } from "../../shell/topbar/chrome";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { useChatSurfaceLook } from "../../chat/chat-text";
@@ -17,6 +16,7 @@ import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./Pers
 import { messagesNav, useMessagesNav } from "./messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
 import { messagesLinks } from "./messages-links";
+import { EmojiPicker } from "./EmojiPicker";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
 import { handleBesideName } from "./person-name";
@@ -214,26 +214,6 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
   );
 }
 
-const PICKER_EMOJI = ["👍", "❤️", "😂", "🎉", "😮", "🙏", "🔥", "👀", "💯", "🙌", "😢", "👏", "✅", "🤔", "😍", "🚀"];
-
-/** Pick a reaction from beside a message. */
-function ReactionPicker({ anchor, onClose, onPick }: { anchor: string; onClose: () => void; onPick: (emoji: string) => void }) {
-  const t = useT();
-  const tk = useTokens();
-  return (
-    <Panel id={`${anchor}-picker`} anchor={anchor} open onClose={onClose} side="top" align="center" gap={6} w={8 * 34 + 16} label={t("messages.actions.react")}>
-      <row w="full" pad={8} wrap gap={2}>
-        {PICKER_EMOJI.map((emoji) => (
-          <box key={emoji} id={`${anchor}-emoji-${emoji}`} role="button" label={emoji} focusable w={32} h={32} center radius={radius.md} hover={mixOklch(tk.c.foreground, 9, "transparent")} onPress={() => { onPick(emoji); onClose(); }}>
-            <text size={fontSize.xl} lineHeight={22}>
-              {emoji}
-            </text>
-          </box>
-        ))}
-      </row>
-    </Panel>
-  );
-}
 export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
   const tk = useTokens();
   const src = useAttachmentSource(conversationId, attachment.id);
@@ -359,7 +339,7 @@ function HoverActions({ m, conversationId, mine, author }: { m: SocialMessage; c
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
       <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: author?.name.split(" ")[0], text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
-      {picker ? <ReactionPicker anchor={pickerAnchor} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} /> : null}
+      <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} />
     </row>
   );
 }
