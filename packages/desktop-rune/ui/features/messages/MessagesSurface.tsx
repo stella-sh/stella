@@ -1,16 +1,20 @@
 import { memo, useEffect, useState } from "react";
 import { Panel } from "../../shell/topbar/chrome";
 import { useT, useTPlural } from "@/shared/i18n";
+import { useViewport } from "../../kit/viewport";
 import { EmptyState, Icon, IconButton, Icons } from "../../kit";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { fontSize, look, radius, useTokens } from "../../theme";
 import { chromeGlass, GlassSheen } from "../../shell/glass";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
 import { ConversationList, ConversationRail, ListBody, ListHeader, listLook, TeamChannels } from "./ConversationList";
-import { ConversationHeader, ConversationTimeline, useConversationPresentation } from "./ConversationView";
+import { ConversationHeader, ConversationMenu, ConversationTimeline, useConversationPresentation } from "./ConversationView";
+import { MessagesIcons } from "./icons";
+import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav, useMessagesNav, useMessagesPlacement, type MessagesNav, type MessagesPlacement } from "./messages-nav";
-import { useSocialInbox, useSocialThread } from "./social-source";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
+import { useSocialInboxProblem, useSocialInbox, useSocialThread } from "./social-source";
 import { InviteHost, MyProfileHost, PersonCardHost, ProfileSetup, useNeedsProfile } from "./profile";
 import { AddFriendDialog } from "./AddFriendDialog";
 import { TeamDialogs } from "./team/TeamDialogs";
@@ -23,6 +27,15 @@ export const LIST_PANEL_W = 316;
 export const SIDEBAR_W = 280;
 export const RAIL_W = 68;
 
+/** Whether search and pins float over the conversation instead of taking a column beside it (narrow windows, and C). */
+export function useSidePanelOverlays(): boolean {
+  const placement = useMessagesPlacement();
+  const collapsed = useMessagesNav().sidebarCollapsed;
+  const beside = placement === "A" ? LIST_PANEL_W : placement === "B" ? (collapsed ? RAIL_W : SIDEBAR_W) : 0;
+  const narrow = useViewport((w) => w - beside < 760);
+  return placement === "C" || narrow;
+}
+
 /** Whether a people conversation (or the Messages list) takes the chat's place right now. */
 export const peopleShownFor = (placement: MessagesPlacement, nav: MessagesNav) => nav.open && (placement !== "B" || nav.conversationId !== null);
 
@@ -31,13 +44,14 @@ export const MessagesListPanel = memo(function MessagesListPanel() {
   const nav = useMessagesNav();
   const inbox = useSocialInbox();
   const needsProfile = useNeedsProfile();
+  const problem = useSocialInboxProblem();
   const latest = inbox ? [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt)[0]?.id : undefined;
   useEffect(() => {
     if (nav.open && !nav.conversationId && latest) messagesNav.select(latest);
   }, [latest, nav.conversationId, nav.open]);
   const tk = useTokens();
   const l = listLook(tk);
-  if (needsProfile) return null;
+  if (needsProfile || problem) return null;
   return (
     <col id="messages-list-panel" w={LIST_PANEL_W} shrink={false} h="full" pt={SHELL_TOPBAR_HEIGHT + 4} pb={12} pl={12}>
       <col w="full" grow={1} minH={0} radius={radius["3xl"]} fill={l.panel} border={tk.c.borderWeak} pt={6} clip={radius["3xl"]}>
@@ -118,9 +132,12 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
   const t = useT();
   const needsProfile = useNeedsProfile();
   const inbox = useSocialInbox();
+  const problem = useSocialInboxProblem();
   const thread = useSocialThread(nav.conversationId);
-  const conversation = thread?.conversation ?? null;
-  const listed = inbox !== undefined && nav.conversationId !== null && (inbox.conversations.some((c) => c.id === nav.conversationId) || inbox.communities.some((team) => team.channels.some((c) => c.id === nav.conversationId)));
+  const listedConversation = nav.conversationId === null || !inbox ? undefined : (inbox.conversations.find((c) => c.id === nav.conversationId) ?? inbox.communities.flatMap((team) => team.channels).find((c) => c.id === nav.conversationId));
+  const conversation = thread?.conversation ?? listedConversation ?? null;
+  const listed = listedConversation !== undefined;
+  const narrow = useSidePanelOverlays();
   const [seen, setSeen] = useState<string | null>(null);
   if (listed && seen !== nav.conversationId) setSeen(nav.conversationId);
   const vanished = inbox !== undefined && !listed && seen !== null && seen === nav.conversationId;
@@ -128,6 +145,20 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
     if (vanished) messagesNav.backToList();
   }, [vanished]);
   if (needsProfile) return <ProfileSetup />;
+  if (problem) {
+    return (
+      <col w="full" h="full" pt={SHELL_TOPBAR_HEIGHT} center>
+        <EmptyState
+          id="messages-problem"
+          motif="inbox"
+          size="regular"
+          title={problem === "signedOut" ? t("messages.problem.signedOutTitle") : t("messages.problem.failedTitle")}
+          body={problem === "signedOut" ? t("messages.problem.signedOutBody") : t("messages.problem.failedBody")}
+          action={problem === "signedOut" ? { label: t("messages.problem.signIn"), onClick: () => openSignInDialogFrom("other") } : undefined}
+        />
+      </col>
+    );
+  }
   if (placement === "C" && !nav.conversationId) return <MessagesListPage bottomInset={bottomInset + 16} />;
   if (nav.conversationId && !conversation) return <col w="full" h="full" />;
   if (!conversation) {
@@ -164,8 +195,9 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
         <box grow={1} minW={0} h="full" clipFade={[0, 18, 0, 0]}>
           <ConversationTimeline key={conversation.id} conversationId={conversation.id} topInset={12} bottomInset={bottomInset + 16} />
         </box>
-        <MessagesSidePanel conversation={conversation} bottomInset={bottomInset} />
+        {narrow ? null : <MessagesSidePanel conversation={conversation} bottomInset={bottomInset} />}
       </row>
+      {narrow ? <MessagesSidePanel conversation={conversation} overlay bottomInset={bottomInset} /> : null}
     </col>
   );
 });
@@ -188,6 +220,7 @@ export const MessagesTopIdentity = memo(function MessagesTopIdentity({ stella }:
   const conversation = thread?.conversation ?? null;
   const p = useConversationPresentation(conversation);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const panel = useMessagesPanel();
   if (!conversation || !p) return <>{stella}</>;
   const m = chromeGlass(tk).controls;
   return (
@@ -214,6 +247,12 @@ export const MessagesTopIdentity = memo(function MessagesTopIdentity({ stella }:
             <Icon icon={Icons.stella.ChevronDown} size={14} color={tk.c.textWeak} />
           </box>
         ) : null}
+      </row>
+      <row id="messages-top-tools" h={38} px={3} gap={0} align="center" radius={radius.full} fx={m.fx} fill={m.fill} border={m.border} shadows={m.shadows} noWindowDrag>
+        <GlassSheen radius={19} />
+        <IconButton id="messages-header-pins" icon={MessagesIcons.Pin} label={t("messages.header.pins")} title={t("messages.header.pins")} size="md" active={panel.kind === "pins"} onPress={() => messagesPanel.toggle("pins")} />
+        <IconButton id="messages-header-search" icon={Icons.stella.Search} label={t("messages.header.search")} title={t("messages.header.search")} size="md" active={panel.kind === "search"} onPress={() => messagesPanel.toggle("search")} />
+        <ConversationMenu conversation={conversation} />
       </row>
       {p.team ? (
         <Panel id="messages-channel-switcher-panel" anchor="messages-top-identity" open={switcherOpen} onClose={() => setSwitcherOpen(false)} side="bottom" align="center" gap={8} w={300} label={p.team.name}>

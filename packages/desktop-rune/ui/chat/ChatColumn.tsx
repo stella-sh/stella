@@ -44,7 +44,7 @@ import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
-import { MessagesListPanel, MessagesMain, MessagesOverlays, MessagesSidebar, peopleShownFor } from "../features/messages/MessagesSurface";
+import { MessagesListPanel, MessagesMain, MessagesOverlays, MessagesSidebar, peopleShownFor, useSidePanelOverlays } from "../features/messages/MessagesSurface";
 import { MessagesComposer } from "../features/messages/MessagesComposer";
 import { useNeedsProfile } from "../features/messages/profile";
 import { SIDE_PANEL_W, useMessagesPanel } from "../features/messages/search/panel-store";
@@ -314,7 +314,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   const needsProfile = useNeedsProfile();
   const peopleConversationId = peopleShown && !needsProfile ? messagesState.conversationId : null;
   const messagesSidePanel = useMessagesPanel();
-  const sidePanelInset = peopleConversationId && messagesSidePanel.kind && messagesPlacement !== "C" ? SIDE_PANEL_W : 0;
+  const sidePanelOverlays = useSidePanelOverlays();
+  const sidePanelInset = peopleConversationId && messagesSidePanel.kind && !sidePanelOverlays ? SIDE_PANEL_W : 0;
   const lookLayout = useLook()?.layout;
   const lookChat = lookLayout?.chat;
   const lookChatMaxW = lookChat?.maxW;

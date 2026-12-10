@@ -5425,6 +5425,13 @@
       "openLink": "Open invite",
       "already": "Friends",
       "sentShort": "Request sent"
+    },
+    "problem": {
+      "signedOutTitle": "You're signed out",
+      "signedOutBody": "Sign in again to see your messages.",
+      "signIn": "Sign in",
+      "failedTitle": "Messages didn't load",
+      "failedBody": "Check your connection, then open Messages again."
     }
   }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SocialCommunity, SocialInvite } from "@stella/contracts/backend/social";
-import { useT } from "@/shared/i18n";
+import { useT, useLocale } from "@/shared/i18n";
 import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, Icons, Select } from "../../../kit";
 import { useTokens } from "../../../theme";
 import { socialCall, useSocialContacts } from "../social-source";
@@ -26,8 +26,9 @@ export const inviteIsLive = (invite: SocialInvite, now = Date.now()) => (invite.
 
 export function useInviteText() {
   const t = useT();
+  const locale = useLocale();
   return (invite: SocialInvite): string => {
-    const expiry = invite.expiresAt === null ? t("messages.team.invites.neverExpires") : t("messages.team.invites.expires", { when: new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(invite.expiresAt) });
+    const expiry = invite.expiresAt === null ? t("messages.team.invites.neverExpires") : t("messages.team.invites.expires", { when: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(invite.expiresAt) });
     const uses = invite.maxUses === null ? t("messages.team.invites.uses", { count: invite.uses }) : t("messages.team.invites.usesOf", { count: invite.uses, max: invite.maxUses });
     return `${expiry} · ${uses}`;
   };

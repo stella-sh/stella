@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { SocialCommunity, SocialConversation } from "@stella/contracts/backend/social";
-import { useT } from "@/shared/i18n";
+import { useT, useLocale } from "@/shared/i18n";
 import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, Icons } from "../../../kit";
 import { fontSize, radius, useTokens } from "../../../theme";
 import { ChannelGlyph, TeamAvatar } from "../PersonAvatar";
@@ -83,10 +83,11 @@ export function BrowseChannelsDialog({ team }: { team: SocialCommunity }) {
 }
 
 function ChannelBrowseRow({ channel, general, busy, onOpen, onJoin, onLeave }: { channel: SocialConversation; general: boolean; busy: boolean; onOpen: () => void; onJoin: () => void; onLeave: () => void }) {
+  const locale = useLocale();
   const t = useT();
   const tk = useTokens();
   const hover = useRowHover();
-  const detail = channel.topic || (channel.last ? t("messages.team.browse.lastActive", { when: shortTime(channel.last.at) }) : t("messages.team.browse.quiet"));
+  const detail = channel.topic || (channel.last ? t("messages.team.browse.lastActive", { when: shortTime(channel.last.at, locale) }) : t("messages.team.browse.quiet"));
   return (
     <row id={`messages-team-browse-row-${channel.title}`} role="button" focusable label={`#${channel.title}`} w="full" minH={56} px={10} py={8} gap={12} align="center" radius={radius.lg} hover={hover} hoverGroup focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }} onPress={onOpen}>
       <ChannelGlyph size={16} isPrivate={channel.private} color={tk.c.textWeak} />

@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { SocialConversation, SocialInbox, SocialMessage, SocialPerson } from "@stella/contracts/backend/social";
-import { useT, useTPlural } from "@/shared/i18n";
+import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { Icon } from "../../../kit";
 import { StellaCharacter } from "../../../kit/StellaCharacter";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../../theme";
@@ -71,6 +71,7 @@ export const MessageCard = memo(function MessageCard({
   onPress: () => void;
   onHover?: (inside: boolean) => void;
 }) {
+  const locale = useLocale();
   const t = useT();
   const tPlural = useTPlural();
   const tk = useTokens();
@@ -113,7 +114,7 @@ export const MessageCard = memo(function MessageCard({
             ) : null}
             {message.via === "stella" ? <StellaCharacter size={11} state="idle" eyeColor={tk.c.surfaceBase} /> : null}
             <text {...META} color={tk.c.textWeaker} nowrap shrink={false} grow={1}>
-              {hitTime(message.createdAt, (time) => t("messages.search.today", { time }))}
+              {hitTime(message.createdAt, (time) => t("messages.search.today", { time }), locale)}
             </text>
             {trailing}
           </row>

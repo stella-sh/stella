@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollPos } from "../../rune";
 import type { SocialConversation, SocialConversationKind, SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
-import { useT, useTPlural } from "@/shared/i18n";
+import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
@@ -17,6 +17,7 @@ import { messagesNav, useMessagesNav, useMessagesPlacement } from "./messages-na
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
 import { messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
+import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
@@ -135,8 +136,8 @@ export function MessageText({ m, color }: { m: SocialMessage; color: string }) {
             .map((p) => (p.startsWith("@") ? { t: p, c: t.c.primary, w: 550 } : /^https?:/u.test(p) ? { t: p, c: t.c.primary, href: p } : { t: p })),
     [rich, text, t.c.primary],
   );
-  if (rich) return <ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} />;
-  return <text size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
+  if (rich) return <col minW={0} dir={textDir(text)}><ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} /></col>;
+  return <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
 }
 export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNullable<SocialMessage["replyTo"]>; mine: boolean; conversationId: string }) {
   const tk = useTokens();
@@ -148,7 +149,7 @@ export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNull
         <text {...NAME} size={fontSize.xs} color={mine ? tk.c.chatUserBubbleText : tk.c.textStrong} nowrap truncate>
           {preview.authorName}
         </text>
-        <text {...SMALL} size={fontSize.sm} color={mine ? mixOklch(tk.c.chatUserBubbleText, 75, "transparent") : tk.c.textWeak} maxLines={2} truncate>
+        <text {...SMALL} size={fontSize.sm} color={mine ? mixOklch(tk.c.chatUserBubbleText, 75, "transparent") : tk.c.textWeak} maxLines={2} truncate dir={textDir(preview.text)}>
           {preview.text}
         </text>
       </col>
@@ -347,6 +348,7 @@ function HoverActions({ m, conversationId, mine, author }: { m: SocialMessage; c
 }
 
 export const MessageRow = memo(function MessageRow({ m, first, mine, author, showName, conversationId, highlight = false, editing = false, actions = true }: { m: SocialMessage; first: boolean; last?: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; highlight?: boolean; editing?: boolean; actions?: boolean }) {
+  const locale = useLocale();
   const t = useT();
   const tk = useTokens();
   const s = useChatSurfaceLook();
@@ -391,7 +393,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
               </text>
             ) : null}
             <text {...SMALL} color={tk.c.textWeaker} nowrap>
-              {clockTime(m.createdAt)}
+              {clockTime(m.createdAt, locale)}
             </text>
           </row>
         ) : null}
@@ -508,7 +510,7 @@ export function useConversationPresentation(conversation: SocialConversation | n
   return { title: conversation.title, subtitle, team, peer };
 }
 
-function ConversationMenu({ conversation }: { conversation: SocialConversation }) {
+export function ConversationMenu({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const notify = (level: SocialConversation["notify"]) => void socialCall("social.setNotify", { conversationId: conversation.id, notify: level }).catch(() => showToast(t("messages.failed")));
@@ -588,7 +590,7 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
       )}
       <col grow={1} minW={0}>
         <row gap={8} align="center">
-          <text {...HEADER_TITLE} color={tk.c.textStrong} nowrap truncate shrink>
+          <text {...HEADER_TITLE} color={tk.c.textStrong} nowrap truncate shrink dir={textDir(conversation.title)}>
             {conversation.title}
           </text>
           {conversation.kind === "channel" && p.team && conversation.topic ? (

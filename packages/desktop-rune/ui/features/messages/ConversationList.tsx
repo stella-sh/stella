@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import type { SocialCommunity, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
-import { useT, useTPlural } from "@/shared/i18n";
+import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { DropdownMenu, Icon, IconButton, Icons, MenuItem } from "../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { StellaCharacter } from "../../kit/StellaCharacter";
@@ -9,6 +9,7 @@ import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAva
 import { messagesNav } from "./messages-nav";
 import { useSocialInbox } from "./social-source";
 import { MyProfileButton } from "./profile";
+import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messagesLinks } from "./messages-links";
 import { handleBesideName } from "./person-name";
@@ -63,6 +64,7 @@ function previewLine(c: SocialConversation, meId: string | undefined, you: strin
 }
 
 const ConversationRow = memo(function ConversationRow({ c, variant, selected, meId }: { c: SocialConversation; variant: ListVariant; selected: boolean; meId: string | undefined }) {
+  const locale = useLocale();
   const t = useT();
   const tk = useTokens();
   const l = listLook(tk);
@@ -93,7 +95,7 @@ const ConversationRow = memo(function ConversationRow({ c, variant, selected, me
       {c.kind === "group" ? <GroupAvatar size={s.avatar} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={s.avatar} presence={c.peer?.presence} ring={selected ? undefined : tk.c.background} />}
       <col grow={1} minW={0} gap={variant === "sidebar" ? 0 : 1}>
         <row w="full" align="center" gap={6}>
-          <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate>
+          <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate dir={textDir(c.title)}>
             {c.title}
           </text>
           {c.kind === "dm" && handleBesideName(c.peer ?? undefined) ? (
@@ -104,12 +106,12 @@ const ConversationRow = memo(function ConversationRow({ c, variant, selected, me
           {c.notify === "none" ? <Icon icon={MessagesIcons.BellOff} size={12} color={tk.c.textWeaker} /> : null}
           {variant !== "sidebar" && c.last ? (
             <text {...META} color={strong ? tk.c.textBase : tk.c.textWeaker} nowrap shrink={false}>
-              {shortTime(c.sortAt)}
+              {shortTime(c.sortAt, locale)}
             </text>
           ) : null}
         </row>
         <row w="full" align="center" gap={8}>
-          <text {...PREVIEW} color={strong ? tk.c.textBase : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate>
+          <text {...PREVIEW} color={strong ? tk.c.textBase : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(preview)}>
             {preview}
           </text>
           {c.mentioned ? <Badge count={1} mention /> : null}
