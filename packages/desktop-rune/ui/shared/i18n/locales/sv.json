@@ -5245,12 +5245,12 @@
       "noAnswer": "Inget svar"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Dela din skärm",
+      "screens": "Skärmar",
+      "windows": "Fönster",
+      "shareAudio": "Dela ljud",
+      "share": "Dela",
+      "cancel": "Avbryt"
     }
   }
 }

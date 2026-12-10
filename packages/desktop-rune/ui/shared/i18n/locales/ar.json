@@ -5505,12 +5505,12 @@
       "noAnswer": "لم يُرَد"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "مشاركة شاشتك",
+      "screens": "الشاشات",
+      "windows": "النوافذ",
+      "shareAudio": "مشاركة الصوت",
+      "share": "مشاركة",
+      "cancel": "إلغاء"
     }
   }
 }

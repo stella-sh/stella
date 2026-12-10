@@ -5310,12 +5310,12 @@
       "noAnswer": "אין מענה"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "שיתוף המסך",
+      "screens": "מסכים",
+      "windows": "חלונות",
+      "shareAudio": "שיתוף השמע",
+      "share": "שיתוף",
+      "cancel": "ביטול"
     }
   }
 }

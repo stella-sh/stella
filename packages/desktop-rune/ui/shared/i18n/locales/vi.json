@@ -5185,12 +5185,12 @@
       "noAnswer": "Không trả lời"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Chia sẻ màn hình",
+      "screens": "Màn hình",
+      "windows": "Cửa sổ",
+      "shareAudio": "Chia sẻ âm thanh",
+      "share": "Chia sẻ",
+      "cancel": "Hủy"
     }
   }
 }

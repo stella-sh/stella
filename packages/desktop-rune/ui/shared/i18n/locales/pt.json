@@ -5310,12 +5310,12 @@
       "noAnswer": "Sem resposta"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Compartilhar sua tela",
+      "screens": "Telas",
+      "windows": "Janelas",
+      "shareAudio": "Compartilhar áudio",
+      "share": "Compartilhar",
+      "cancel": "Cancelar"
     }
   }
 }

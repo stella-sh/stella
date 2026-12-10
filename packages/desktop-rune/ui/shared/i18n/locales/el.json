@@ -5245,12 +5245,12 @@
       "noAnswer": "Καμία απάντηση"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Κοινή χρήση οθόνης",
+      "screens": "Οθόνες",
+      "windows": "Παράθυρα",
+      "shareAudio": "Κοινή χρήση ήχου",
+      "share": "Κοινή χρήση",
+      "cancel": "Ακύρωση"
     }
   }
 }

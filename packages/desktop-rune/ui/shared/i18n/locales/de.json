@@ -5245,12 +5245,12 @@
       "noAnswer": "Keine Antwort"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Bildschirm teilen",
+      "screens": "Bildschirme",
+      "windows": "Fenster",
+      "shareAudio": "Audio teilen",
+      "share": "Teilen",
+      "cancel": "Abbrechen"
     }
   }
 }

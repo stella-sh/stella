@@ -5178,12 +5178,12 @@
       "noAnswer": "无人接听"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "共享屏幕",
+      "screens": "屏幕",
+      "windows": "窗口",
+      "shareAudio": "共享音频",
+      "share": "共享",
+      "cancel": "取消"
     }
   }
 }

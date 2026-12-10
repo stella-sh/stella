@@ -5178,12 +5178,12 @@
       "noAnswer": "응답 없음"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "화면 공유",
+      "screens": "화면",
+      "windows": "창",
+      "shareAudio": "오디오 공유",
+      "share": "공유",
+      "cancel": "취소"
     }
   }
 }

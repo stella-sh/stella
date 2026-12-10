@@ -5178,12 +5178,12 @@
       "noAnswer": "応答なし"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "画面を共有",
+      "screens": "画面",
+      "windows": "ウィンドウ",
+      "shareAudio": "音声を共有",
+      "share": "共有",
+      "cancel": "キャンセル"
     }
   }
 }

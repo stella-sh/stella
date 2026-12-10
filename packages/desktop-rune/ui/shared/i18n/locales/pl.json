@@ -5375,12 +5375,12 @@
       "noAnswer": "Brak odpowiedzi"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Udostępnij ekran",
+      "screens": "Ekrany",
+      "windows": "Okna",
+      "shareAudio": "Udostępnij dźwięk",
+      "share": "Udostępnij",
+      "cancel": "Anuluj"
     }
   }
 }

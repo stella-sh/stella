@@ -5178,12 +5178,12 @@
       "noAnswer": "ไม่มีผู้รับสาย"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "แชร์หน้าจอของคุณ",
+      "screens": "หน้าจอ",
+      "windows": "หน้าต่าง",
+      "shareAudio": "แชร์เสียง",
+      "share": "แชร์",
+      "cancel": "ยกเลิก"
     }
   }
 }

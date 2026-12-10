@@ -5310,12 +5310,12 @@
       "noAnswer": "Fără răspuns"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Partajează ecranul",
+      "screens": "Ecrane",
+      "windows": "Ferestre",
+      "shareAudio": "Partajează sunetul",
+      "share": "Partajează",
+      "cancel": "Anulează"
     }
   }
 }

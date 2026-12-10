@@ -5245,12 +5245,12 @@
       "noAnswer": "Nincs válasz"
     },
     "picker": {
-      "title": "Share your screen",
-      "screens": "Screens",
-      "windows": "Windows",
-      "shareAudio": "Share audio",
-      "share": "Share",
-      "cancel": "Cancel"
+      "title": "Képernyő megosztása",
+      "screens": "Képernyők",
+      "windows": "Ablakok",
+      "shareAudio": "Hang megosztása",
+      "share": "Megosztás",
+      "cancel": "Mégse"
     }
   }
 }
