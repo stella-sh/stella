@@ -11,7 +11,7 @@ import { Icon, Popover, PopoverHeader } from "../../kit";
 import { fontSize, look, radius, useTokens } from "../../theme";
 import { PersonAvatar } from "../messages/PersonAvatar";
 import { handleBesideName, nameInText } from "../messages/person-name";
-import { calls, callDeviceId, useCall, useIsSpeaking } from "./call-controller";
+import { calls, callDeviceId, canHostCalls, useCall, useIsSpeaking } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callSplit, callUi, formatDuration, useCallSplit, useCallUi, useNow } from "./call-ui";
 import { callLook, CameraButton, DeafenButton, LeaveButton, MuteButton, ScreenButton, SettingsButton, VolumeSlider } from "./CallControls";
@@ -108,7 +108,13 @@ function CallStrip({ call }: { call: SocialCall }) {
           </text>
         </col>
         <FaceStack call={call} max={5} size={24} />
-        <JoinButton id="call-strip-join" label={elsewhere ? t("calls.joinHere") : t("calls.join")} onPress={() => void calls.join(call.conversationId, { ring: false })} />
+        {canHostCalls() ? (
+          <JoinButton id="call-strip-join" label={elsewhere ? t("calls.joinHere") : t("calls.join")} onPress={() => void calls.join(call.conversationId, { ring: false })} />
+        ) : (
+          <text {...SMALL} color={tk.c.textWeak} nowrap shrink={false}>
+            {t("calls.joinFromComputer")}
+          </text>
+        )}
       </row>
     </row>
   );

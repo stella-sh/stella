@@ -5211,6 +5211,7 @@
     "join": "Join",
     "joinVoice": "Join voice",
     "joinHere": "Join here",
+    "joinFromComputer": "Join from your computer",
     "inCall": "In call",
     "inCallTitle": "You're in this call",
     "goingOn": "Call going on",

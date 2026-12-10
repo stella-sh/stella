@@ -6,7 +6,7 @@ import type { SocialConversation, SocialMessage, SocialPerson } from "@stella/co
 import { useT } from "@/shared/i18n";
 import { Icon } from "../../kit";
 import { fontSize, look, radius, useTokens } from "../../theme";
-import { calls, useCall } from "./call-controller";
+import { calls, canHostCalls, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { formatDuration } from "./call-ui";
 import { callLook } from "./CallControls";
@@ -49,7 +49,12 @@ export const CallLine = memo(function CallLine({ id, started, ended, people, meI
       <text {...TEXT} features="'tnum' 1" color={color} textAlign="center">
         {text}
       </text>
-      {live && conversation ? (
+      {live && conversation && !canHostCalls() ? (
+        <text {...TEXT} color={tk.c.textWeaker} nowrap>
+          {`· ${t("calls.joinFromComputer")}`}
+        </text>
+      ) : null}
+      {live && conversation && canHostCalls() ? (
         <row id={`call-line-join-${conversation.id.replace(/[^\w-]/gu, "_")}`} role="button" label={t("calls.join")} focusable h={22} px={10} center radius={radius.full} fill={l.green} hover={l.greenHover} pressScale={0.96} focusRing={{ width: 2, offset: 2, color: tk.c.ring }} onPress={() => void calls.join(conversation.id, { ring: false })}>
           <text {...JOIN} color={l.onGreen} nowrap>
             {t("calls.join")}

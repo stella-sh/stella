@@ -15,7 +15,7 @@ import { useWindowKeys } from "../../shell/window-keys";
 import { PersonAvatar } from "../messages/PersonAvatar";
 import { messagesNav } from "../messages/messages-nav";
 import { handleBesideName, nameInText } from "../messages/person-name";
-import { callPage, calls, setCallPagePost, useCall } from "./call-controller";
+import { callPage, calls, canHostCalls, setCallPagePost, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callUi, useCallUi, type Rect } from "./call-ui";
 import { CALL_GREEN, callLook } from "./CallControls";
@@ -337,7 +337,12 @@ function useCallErrors() {
   }, [error, t]);
 }
 
+/** Calls' always-mounted pieces (the page, the picker, ringing). Nothing at all where this device can't be in a call: no ringing to answer. */
 export const CallRuntime = memo(function CallRuntime() {
+  return canHostCalls() ? <CallRuntimeHere /> : null;
+});
+
+const CallRuntimeHere = memo(function CallRuntimeHere() {
   const rings = useCallFeeds();
   useCallShortcuts();
   useCallErrors();

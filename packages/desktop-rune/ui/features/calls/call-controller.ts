@@ -75,6 +75,13 @@ const hostCallPage = (): CallPageApi | undefined => (typeof stella === "undefine
 type ScreenShareApi = Pick<ScreenPublisher, "available" | "probe" | "sources" | "start" | "stop" | "close" | "onEvent">;
 const hostScreenShare = (): ScreenShareApi | undefined => (typeof stella === "undefined" ? undefined : stella.host?.screenShare);
 
+/**
+ * Whether this device can be in a call: only where the host carries the call page (Stella on a
+ * computer). Everything that would join, start or ring asks this first; without it (the phone, the
+ * web) calls show as going on, to join from a computer.
+ */
+export const canHostCalls = (): boolean => hostCallPage() !== undefined;
+
 /** The host's call page (`stella.host.calls`, read when used: the host is handed to the UI after its modules load); a window with no host (the web) has none. */
 export const callPage = new Proxy(noCallPage, {
   get(fallback, key: keyof CallPageApi) {

@@ -6,7 +6,7 @@ import type { SocialConversation } from "@stella/contracts/backend/social";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton } from "../../kit";
 import { fontSize, look, radius, useTokens } from "../../theme";
-import { calls, useCall } from "./call-controller";
+import { calls, canHostCalls, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callLook } from "./CallControls";
 
@@ -25,6 +25,21 @@ export const CallHeaderButton = memo(function CallHeaderButton({ conversation }:
         <Icon icon={channel ? CallIcons.Speaker : CallIcons.Phone} size={14} color={l.greenText} />
         <text {...LABEL} color={l.greenText} nowrap>
           {t("calls.inCall")}
+        </text>
+      </row>
+    );
+  }
+  if (!canHostCalls()) {
+    if (!conversation.call) return null;
+    const going = channel ? t("calls.voiceGoingOn") : t("calls.goingOn");
+    return (
+      <row id="messages-header-call" role="status" label={going} title={t("calls.joinFromComputer")} h={28} pl={9} pr={11} gap={6} align="center" radius={radius.full} fill={l.greenSoft} shrink={false}>
+        <Icon icon={channel ? CallIcons.Speaker : CallIcons.Phone} size={14} color={l.greenText} />
+        <text {...LABEL} color={l.greenText} nowrap>
+          {going}
+        </text>
+        <text {...LABEL} weight={500} features="'tnum' 1" color={l.greenText} nowrap>
+          {String(conversation.call.participants)}
         </text>
       </row>
     );
