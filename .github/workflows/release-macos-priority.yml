@@ -1,0 +1,40 @@
+name: Release macOS priority
+# Releases go first on the hosted macOS runners (5 at a time on this plan): when a Publish Rune Engine run (or a release
+# line's Build Rune Engine run) is requested, this watches it; whenever one of its jobs waits for a macOS runner, feature
+# Build Rune Engine runs holding or waiting for macOS runners are cancelled, each with a note naming the release; when the release run succeeds they are re-run
+# (scripts/yield-macos-to-release.mjs). Master's push runs and release lines are never touched. A separate workflow, so
+# the publish workflow itself doesn't change, and a re-run of a publish yields again.
+
+on:
+  workflow_run:
+    workflows: ["Publish Rune Engine", "Build Rune Engine"]
+    types: [requested, completed]
+
+permissions:
+  contents: read
+  actions: write
+  checks: write
+
+concurrency:
+  group: release-macos-priority-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}-${{ github.event.action }}
+  cancel-in-progress: false
+
+jobs:
+  yield:
+    name: ${{ github.event.action == 'completed' && 'resume' || 'yield' }} (${{ github.event.workflow_run.name }} ${{ github.event.workflow_run.head_branch }})
+    # A publish always; a Build Rune Engine run only on a release line (release*/ branches).
+    if: github.event.workflow_run.name == 'Publish Rune Engine' || startsWith(github.event.workflow_run.head_branch, 'release')
+    runs-on: ubuntu-24.04
+    # yield watches the release run (polling every 20 s) until it ends or 90 min pass.
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts
+      - name: Yield or resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ACTION: ${{ github.event.action }}
+        run: node scripts/yield-macos-to-release.mjs "$([ "$ACTION" = completed ] && echo resume || echo yield)" --for "$RUN_ID"
