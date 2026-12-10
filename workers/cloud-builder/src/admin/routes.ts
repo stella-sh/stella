@@ -267,8 +267,9 @@ const billingCredit = async (request: Request, env: AdminEnv): Promise<Response>
   if (!note) return fail(400, "Missing note.");
   const owner = await ownerGate(env, ownerId);
   if (owner.response) return owner.response;
-  const { granted } = await owner.gate.grantBillingCredit({ grantId, amountCents, note });
-  console.log(JSON.stringify({ event: "admin_billing_credit", ownerId, grantId, amountCents, granted, note }));
+  const hostedModels = body?.hostedModels === true;
+  const { granted } = await owner.gate.grantBillingCredit({ grantId, amountCents, note, ...(hostedModels ? { hostedModels } : {}) });
+  console.log(JSON.stringify({ event: "admin_billing_credit", ownerId, grantId, amountCents, granted, note, hostedModels }));
   return json({ granted, access: await owner.gate.billingAccess() });
 };
 
@@ -354,7 +355,7 @@ const testAccountSession = async (request: Request, env: AdminEnv): Promise<Resp
   if (!email.endsWith(TEST_ACCOUNT_SUFFIX)) return fail(400, `email must end with ${TEST_ACCOUNT_SUFFIX}.`);
   const plan = typeof body.plan === "string" ? body.plan.trim().toLowerCase() : "";
   if (body.plan !== undefined && !isBillingPlan(plan)) {
-    return fail(400, "plan must be free, plus, pro, or max.");
+    return fail(400, "plan must be free, cloud, plus, pro, or max.");
   }
   const usageMode = typeof body.usageMode === "string" ? body.usageMode.trim().toLowerCase() : "";
   if (body.usageMode !== undefined && usageMode !== "default" && usageMode !== "unlimited") {

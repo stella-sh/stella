@@ -407,7 +407,7 @@ const handleRelay = async (
         });
     timing.mark("authenticated");
     usageLimit = auth.claims.usageLimit;
-    usageCause = auth.claims.usageCause;
+    usageCause = auth.claims.ownAi ? "own_ai" : auth.claims.usageCause;
     ledgerScope = auth.claims.ledgerScope ?? "capability";
     if (auth.claims.turn) {
       turn = {

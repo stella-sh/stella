@@ -162,6 +162,13 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     if (snapshot?.billingUnavailable) {
       return { message: BILLING_UNAVAILABLE_MESSAGE, code: BILLING_UNAVAILABLE_CODE };
     }
+    if (snapshot?.hostedModelLimit) {
+      return {
+        message: snapshot.hostedModelLimit.message,
+        code: STELLA_USAGE_LIMIT_CODE,
+        reason: snapshot.hostedModelLimit.reason,
+      };
+    }
     if (snapshot?.usageLimit) {
       return {
         message: snapshot.usageLimit.message,
