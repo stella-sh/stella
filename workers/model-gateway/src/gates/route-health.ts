@@ -6,6 +6,12 @@ const MINUTE_MS = 60_000;
 
 const WINDOW_MS = 10 * MINUTE_MS;
 const ALERT_MIN_FAILURES = 6;
+/**
+ * A model is unavailable only when requests from more than one account find no provider. One account's
+ * requests being refused (something in what that client sends) while everyone else is served is not an
+ * outage, and the fallback already answers them.
+ */
+const ALERT_MIN_ACCOUNTS = 2;
 const ALERT_MIN_SPAN_MS = 3 * MINUTE_MS;
 const REALERT_INTERVAL_MS = 60 * MINUTE_MS;
 const RECOVERY_QUIET_MS = 15 * MINUTE_MS;
@@ -23,6 +29,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS failures_at ON failures(at)`,
   `ALTER TABLE failures ADD COLUMN reason TEXT`,
   `ALTER TABLE failures ADD COLUMN served_by TEXT`,
+  `ALTER TABLE failures ADD COLUMN owner TEXT`,
+  `ALTER TABLE failures ADD COLUMN detail TEXT`,
   `CREATE TABLE IF NOT EXISTS alert_state (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     model TEXT NOT NULL,
@@ -47,9 +55,19 @@ export type RouteUnavailable = {
   provider: string;
   upstreamStatus: number | null;
   reason?: RouteFailureReason;
+  /** The provider's error text for a refusal, trimmed (code: message). */
+  detail?: string | null;
+  /** Owner id of the request; stored only as a short hash, to count distinct accounts. */
+  owner?: string | null;
   servedBy?: string | null;
   injected: boolean;
   at: number;
+};
+
+const ownerKey = async (owner: string | null | undefined): Promise<string | null> => {
+  if (!owner) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`route-health:${owner}`));
+  return [...new Uint8Array(digest).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
 type AlertRow = { model: string; first_alerted_at: number; last_alerted_at: number };
@@ -73,31 +91,44 @@ export class ManagedRouteHealth extends DurableObject<Env> {
   async recordUnavailable(event: RouteUnavailable): Promise<{ alerted: boolean }> {
     const sql = this.ctx.storage.sql;
     const at = Number.isFinite(event.at) ? event.at : Date.now();
+    const owner = await ownerKey(event.owner);
     sql.exec("DELETE FROM failures WHERE at < ?", at - KEEP_MS);
     sql.exec(
-      "INSERT INTO failures (at, provider, upstream_status, injected, reason, served_by) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO failures (at, provider, upstream_status, injected, reason, served_by, owner, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       at,
       event.provider.slice(0, 64),
       event.upstreamStatus,
       event.injected ? 1 : 0,
       event.reason ?? null,
       event.servedBy?.slice(0, 96) ?? null,
+      owner,
+      event.detail?.slice(0, 240) ?? null,
     );
     const window = sql
-      .exec<{ count: number; first_at: number | null; injected: number | null; covered: number | null }>(
-        "SELECT COUNT(*) AS count, MIN(at) AS first_at, SUM(injected) AS injected, SUM(served_by IS NOT NULL) AS covered FROM failures WHERE at >= ?",
+      .exec<{
+        count: number;
+        first_at: number | null;
+        injected: number | null;
+        covered: number | null;
+        accounts: number;
+        unknown_accounts: number | null;
+      }>(
+        "SELECT COUNT(*) AS count, MIN(at) AS first_at, SUM(injected) AS injected, SUM(served_by IS NOT NULL) AS covered, COUNT(DISTINCT owner) AS accounts, SUM(owner IS NULL) AS unknown_accounts FROM failures WHERE at >= ?",
         at - WINDOW_MS,
       )
       .one();
     const span = window.first_at === null ? 0 : at - window.first_at;
-    const sustained = window.count >= ALERT_MIN_FAILURES && span >= ALERT_MIN_SPAN_MS;
+    // Rows from before owners were recorded can't be told apart; count them as other accounts.
+    const accounts = window.accounts + ((window.unknown_accounts ?? 0) > 0 ? 1 : 0);
+    const sustained =
+      window.count >= ALERT_MIN_FAILURES && span >= ALERT_MIN_SPAN_MS && accounts >= ALERT_MIN_ACCOUNTS;
     const state = sql.exec<AlertRow>("SELECT model, first_alerted_at, last_alerted_at FROM alert_state").toArray()[0];
     await this.armAlarm(at + RECOVERY_QUIET_MS);
     if (!sustained) return { alerted: false };
     if (state && at - state.last_alerted_at < REALERT_INTERVAL_MS) return { alerted: false };
     const statuses = sql
-      .exec<{ upstream_status: number | null; provider: string; reason: string | null; count: number }>(
-        "SELECT upstream_status, provider, reason, COUNT(*) AS count FROM failures WHERE at >= ? GROUP BY upstream_status, provider, reason ORDER BY count DESC",
+      .exec<{ upstream_status: number | null; provider: string; reason: string | null; detail: string | null; count: number }>(
+        "SELECT upstream_status, provider, reason, detail, COUNT(*) AS count FROM failures WHERE at >= ? GROUP BY upstream_status, provider, reason, detail ORDER BY count DESC LIMIT 8",
         at - WINDOW_MS,
       )
       .toArray()
@@ -105,7 +136,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         (row) =>
           `${row.count}× ${row.provider} ${
             row.upstream_status ?? (row.reason === "slow" ? "too slow (no reply data in time)" : "no connection or broken reply")
-          }`,
+          }${row.detail ? ` (${row.detail})` : ""}`,
       )
       .join(", ");
     const fallbacks = sql
@@ -133,6 +164,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         state: still ? "still_unavailable" : "unavailable",
         model: event.model,
         failures: window.count,
+        accounts,
         spanMs: span,
         injected,
         servedByFallback: covered,
@@ -144,7 +176,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         ? `${event.displayName} is still unavailable on Stella`
         : `${event.displayName} is unavailable on Stella`,
       text: [
-        `${window.count} requests for ${event.displayName} (${event.model}) found no provider of it that would serve them in the last ${Math.round(WINDOW_MS / MINUTE_MS)} minutes, over ${Math.round(span / MINUTE_MS)} minutes${still ? `; the first alert was at ${iso(state.first_alerted_at)}` : ""}.`,
+        `${window.count} requests from ${accounts} accounts for ${event.displayName} (${event.model}) found no provider of it that would serve them in the last ${Math.round(WINDOW_MS / MINUTE_MS)} minutes, over ${Math.round(span / MINUTE_MS)} minutes${still ? `; the first alert was at ${iso(state.first_alerted_at)}` : ""}.`,
         [
           ...(covered > 0
             ? [`${covered} were answered by a fallback model instead (${fallbacks}), charged at ${event.displayName}'s price; the user saw no error.`]

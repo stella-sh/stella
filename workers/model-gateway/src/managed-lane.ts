@@ -738,6 +738,42 @@ type OwnModelFailure = {
   upstreamStatus: number | null;
   reason: RouteFailureReason;
   injected: boolean;
+  /** What the provider said when it refused, e.g. `model_not_found: …`; empty body reads `(empty body)`. */
+  detail?: string;
+};
+
+const REFUSAL_EXCERPT_WAIT_MS = 1_000;
+const REFUSAL_EXCERPT_MAX_CHARS = 240;
+
+/**
+ * Reads a refused attempt's error text from a clone, so the original body stays available for the
+ * client if this refusal ends up being the answer. Bounded in time and size; never throws.
+ */
+const refusalExcerpt = async (response: Response, secrets: readonly string[]): Promise<string> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const text = await Promise.race([
+      response.clone().text(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), REFUSAL_EXCERPT_WAIT_MS);
+      }),
+    ]);
+    if (text === null) return "(no body in time)";
+    if (!text.trim()) return "(empty body)";
+    const body = upstreamErrorBody(response.status, text, secrets);
+    const error =
+      body && typeof body === "object" && "error" in body && body.error && typeof body.error === "object"
+        ? (body.error as Record<string, unknown>)
+        : null;
+    const code = error && typeof error.code === "string" ? error.code : null;
+    const message = error && typeof error.message === "string" ? error.message : null;
+    const summary = message !== null ? `${code ? `${code}: ` : ""}${message}` : JSON.stringify(body);
+    return summary.replace(/\s+/gu, " ").slice(0, REFUSAL_EXCERPT_MAX_CHARS);
+  } catch {
+    return "(unreadable body)";
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 };
 
 export const attemptCost = (args: {
@@ -1636,6 +1672,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           providers: upstreams.map(upstreamLabel),
           upstreamStatus: failure.upstreamStatus,
           reason: failure.reason,
+          ...(failure.detail !== undefined ? { upstreamError: failure.detail } : {}),
           injected: failure.injected,
           ...(servedBy ? { servedBy } : {}),
           ...(claims.turn ? { turnId: claims.turn.turnId, conversationId: claims.turn.conversationId } : {}),
@@ -1647,6 +1684,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         provider: failure.provider,
         upstreamStatus: failure.upstreamStatus,
         reason: failure.reason,
+        detail: failure.detail ?? null,
+        owner: claims.sub,
         servedBy: servedBy ?? null,
         injected: failure.injected,
         at: deps.now(),
@@ -1973,10 +2012,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         }
         const following = pending.length > 0 ? upstreamLabel(pending[0]!) : "-";
         const status = opening.kind === "refused" ? opening.response.status : null;
+        const detail =
+          opening.kind === "refused" ? await refusalExcerpt(opening.response, upstreamSecrets) : undefined;
         console.warn(
           `[model-gateway] trace=${traceId} upstream=${upstreamLabel(entry.candidate)} ${
             opening.kind === "refused"
-              ? `upstream status=${opening.response.status}`
+              ? `upstream status=${opening.response.status} error=${JSON.stringify(detail)}`
               : `upstream failed cause=${entry.abort.signal.aborted ? String(entry.abort.signal.reason) : opening.error instanceof Error ? opening.error.message : "unknown"}`
           } next=${live.size > 0 ? "in_flight" : following}`,
         );
@@ -1986,6 +2027,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             upstreamStatus: status,
             reason: opening.kind === "refused" ? "refused" : "failed",
             injected: injectedFault(entry.candidate) !== undefined,
+            ...(detail !== undefined ? { detail } : {}),
           };
         }
         if (opening.kind === "refused") {
