@@ -12,6 +12,9 @@ const ALERT_MIN_FAILURES = 6;
  * outage, and the fallback already answers them.
  */
 const ALERT_MIN_ACCOUNTS = 2;
+/** An account counts toward ALERT_MIN_ACCOUNTS only with this many failures in the window, so one
+ * account's run of refusals plus a single slow reply from someone else isn't "two accounts". */
+const ALERT_MIN_FAILURES_PER_ACCOUNT = 3;
 const ALERT_MIN_SPAN_MS = 3 * MINUTE_MS;
 const REALERT_INTERVAL_MS = 60 * MINUTE_MS;
 const RECOVERY_QUIET_MS = 15 * MINUTE_MS;
@@ -118,8 +121,15 @@ export class ManagedRouteHealth extends DurableObject<Env> {
       )
       .one();
     const span = window.first_at === null ? 0 : at - window.first_at;
-    // Rows from before owners were recorded can't be told apart; count them as other accounts.
-    const accounts = window.accounts + ((window.unknown_accounts ?? 0) > 0 ? 1 : 0);
+    // Rows from before owners were recorded form one group of their own.
+    const accounts = sql
+      .exec<{ accounts: number }>(
+        "SELECT COUNT(*) AS accounts FROM (SELECT owner FROM failures WHERE at >= ? GROUP BY owner HAVING COUNT(*) >= ?)",
+        at - WINDOW_MS,
+        ALERT_MIN_FAILURES_PER_ACCOUNT,
+      )
+      .one().accounts;
+    const affected = window.accounts + ((window.unknown_accounts ?? 0) > 0 ? 1 : 0);
     const sustained =
       window.count >= ALERT_MIN_FAILURES && span >= ALERT_MIN_SPAN_MS && accounts >= ALERT_MIN_ACCOUNTS;
     const state = sql.exec<AlertRow>("SELECT model, first_alerted_at, last_alerted_at FROM alert_state").toArray()[0];
@@ -176,7 +186,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         ? `${event.displayName} is still unavailable on Stella`
         : `${event.displayName} is unavailable on Stella`,
       text: [
-        `${window.count} requests from ${accounts} accounts for ${event.displayName} (${event.model}) found no provider of it that would serve them in the last ${Math.round(WINDOW_MS / MINUTE_MS)} minutes, over ${Math.round(span / MINUTE_MS)} minutes${still ? `; the first alert was at ${iso(state.first_alerted_at)}` : ""}.`,
+        `${window.count} requests from ${affected} accounts (${accounts} with ${ALERT_MIN_FAILURES_PER_ACCOUNT} or more) for ${event.displayName} (${event.model}) found no provider of it that would serve them in the last ${Math.round(WINDOW_MS / MINUTE_MS)} minutes, over ${Math.round(span / MINUTE_MS)} minutes${still ? `; the first alert was at ${iso(state.first_alerted_at)}` : ""}.`,
         [
           ...(covered > 0
             ? [`${covered} were answered by a fallback model instead (${fallbacks}), charged at ${event.displayName}'s price; the user saw no error.`]
