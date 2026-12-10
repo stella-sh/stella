@@ -175,7 +175,6 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
     let sender = publisher.sender();
     let mut pool = TexturePool::new(device.clone());
     let mut scaler: Option<Scaler> = None;
-    let base = isocast_platform_windows::now();
     let mut submitted: VecDeque<(i64, Instant, Instant)> = VecDeque::new();
     let mut rate = ceiling;
     let mut rate_checked = Instant::now();
@@ -186,7 +185,9 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
     let mut last: Option<(Frame, Instant)> = None;
     let mut changed = Instant::now();
     let mut encoded_at = Instant::now();
-    let mut last_pts = i64::MIN;
+    // Isocast takes only pts ≥ 0 that rise frame to frame; the clock starts at the first frame sent.
+    let mut base: Option<Time> = None;
+    let mut last_pts: i64 = -1_000_000;
     let reason = loop {
         if stop.load(Ordering::Acquire) {
             break "stopped".to_string();
@@ -231,7 +232,8 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
                 || since >= KEEPALIVE;
             if due {
                 let at = fresh.unwrap_or_else(isocast_platform_windows::now);
-                let pts = (at.as_nanos() - base.as_nanos()).max(last_pts.saturating_add(1_000_000));
+                let base = *base.get_or_insert(at);
+                let pts = (at.as_nanos() - base.as_nanos()).max(last_pts + 1_000_000);
                 last_pts = pts;
                 let wall = if fresh.is_some() { *captured } else { Instant::now() };
                 let keyframe = feedback.keyframe.swap(false, Ordering::AcqRel);
