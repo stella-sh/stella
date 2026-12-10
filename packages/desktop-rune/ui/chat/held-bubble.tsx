@@ -12,6 +12,12 @@ export type HeldMessage = {
   readAloud: boolean;
   /** Which reply this is, for the phone's Report response; null for anything that isn't one. */
   report?: { conversationId: string; messageId: string } | null;
+  /** A message from or to people (Stella Messages): its own actions in place of the chat's, and a row of quick reactions. */
+  people?: {
+    actions: Array<{ id: string; label: string; icon: string; destructive?: boolean; afterClose?: boolean; run: () => void }>;
+    reactions: string[];
+    react: (emoji: string) => void;
+  };
 };
 
 /**

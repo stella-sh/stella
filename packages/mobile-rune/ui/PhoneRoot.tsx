@@ -133,8 +133,8 @@ const noop = () => {};
  * open the drawers hold still (RN's `useHoldDrawer` in FileViewerPanel).
  */
 function useDrawerSwipeZones(width: number) {
-  const { tab, drawer, swiping } = usePhoneNav();
+  const { drawer, swiping } = usePhoneNav();
   const focused = usePhoneFocusOpen();
   if (focused && !drawer) return undefined;
-  return drawer && !swiping ? undefined : { left: width, ...(tab === "chat" ? { right: width } : {}) };
+  return drawer && !swiping ? undefined : { left: width, right: width };
 }

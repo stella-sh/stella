@@ -49,7 +49,9 @@ const SELECT_TEXT = {
 } as const;
 
 /** `afterClose`: run only once the menu has faded out, for actions that open a layer of their own (a sheet). */
-type Action = { id: string; label: string; icon: GlyphName; run: () => void; selects?: boolean; afterClose?: boolean };
+type Action = { id: string; label: string; icon: GlyphName; run: () => void; selects?: boolean; afterClose?: boolean; destructive?: boolean };
+
+const REACTION_ROW_H = 52;
 
 const post = (m: Record<string, unknown>) => __native.post(JSON.stringify(m));
 export const tapMedium = () => post({ cmd: "haptic", kind: "medium" });
@@ -60,6 +62,7 @@ function useActions(message: HeldMessage): Action[] {
   const speaking = useManualReadAloudStatus(message.messageKey);
   const text = message.text.trim();
   const actions: Action[] = [];
+  if (message.people) return message.people.actions.map((a) => ({ id: a.id, label: a.label, icon: a.icon as GlyphName, afterClose: a.afterClose, destructive: a.destructive, selects: a.id === "select", run: () => (tapLight(), a.run()) }));
   if (message.onReply) {
     const reply = message.onReply;
     actions.push({ id: "reply", label: "Reply", icon: "reply", run: () => (tapLight(), reply(text)) });
@@ -130,7 +133,8 @@ export function MessageMenu({ rect, message, bubble, children, onClose }: { rect
 
   const top = insets.top + EDGE;
   const bottom = screen.h - Math.max(insets.bottom, EDGE) - EDGE;
-  const menuHeight = MENU_PADDING * 2 + actions.length * MENU_ITEM_HEIGHT;
+  const reactions = message.people?.reactions ?? [];
+  const menuHeight = MENU_PADDING * 2 + actions.length * MENU_ITEM_HEIGHT + (reactions.length ? REACTION_ROW_H : 0);
   const room = Math.max(MIN_BUBBLE_VIEWPORT, bottom - top - menuHeight - GAP);
   const viewportHeight = Math.min(rect.h, room);
   const scrolls = rect.h > viewportHeight;
@@ -280,6 +284,17 @@ export function MessageMenu({ rect, message, bubble, children, onClose }: { rect
         motion={selecting && !closing ? { dur: 0.14, bounce: 0 } : motion}
         inert={selecting}
       >
+        {reactions.length ? (
+          <row id={`${id}-reactions`} h={REACTION_ROW_H} px={10} align="center" justify="between" borderSides={[0, 0, HAIRLINE, 0]} border={c.border}>
+            {reactions.map((emoji) => (
+              <box key={emoji} id={`${id}-react-${emoji}`} role="menuitem" label={emoji} w={36} h={36} center radius={radius.full} pressFill={alpha(c.text, 0.08)} pressScale={0.9} onPress={() => close(() => message.people?.react(emoji))}>
+                <text size={24} lineHeight={28}>
+                  {emoji}
+                </text>
+              </box>
+            ))}
+          </row>
+        ) : null}
         {actions.map((action) => (
           <row
             key={action.id}
@@ -302,9 +317,9 @@ export function MessageMenu({ rect, message, bubble, children, onClose }: { rect
             }}
           >
             <box w={24} center>
-              <Icon icon={glyph(action.icon)} size={21} color={c.text} />
+              <Icon icon={glyph(action.icon)} size={21} color={action.destructive ? c.danger : c.text} />
             </box>
-            <text {...ITEM_LABEL} color={c.text} grow={1} maxLines={1}>
+            <text {...ITEM_LABEL} color={action.destructive ? c.danger : c.text} grow={1} maxLines={1}>
               {action.label}
             </text>
           </row>

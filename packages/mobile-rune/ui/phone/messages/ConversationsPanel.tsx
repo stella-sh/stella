@@ -1,0 +1,927 @@
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { SocialCommunity, SocialContact, SocialConversation, SocialInbox, SocialInvitePreview, SocialSearchHit } from "@stella/contracts/backend/social";
+import { normalizeSocialHandle, SOCIAL_HANDLE_PATTERN } from "@stella/contracts/backend/social";
+import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
+import { useT, useTPlural } from "@/shared/i18n";
+import { Icon } from "../../../../desktop-rune/ui/kit";
+import { StellaCharacter } from "../../../../desktop-rune/ui/kit/StellaCharacter";
+import { alpha, fixed, radius, useTokens } from "../../../../desktop-rune/ui/theme";
+import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "../../../../desktop-rune/ui/features/messages/PersonAvatar";
+import { socialCall, useSocialContacts, useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
+import { shortTime } from "../../../../desktop-rune/ui/features/messages/time";
+import { rune } from "../../../../desktop-rune/ui/chat/engine";
+import type { PhoneInsets } from "../insets";
+import { glyph } from "../icons";
+import { phoneMenu, phoneSheet } from "../ask";
+import { Button, DrawerPage, DrawerTitle, errorText, Field, GlassCircle, Hairline, Note, PanelPageHeader, PRESS, Rise, SectionLabel, Spinner, tapLight, TEXT, notifySuccess, useRn, Toggle, SettingsRow } from "../kit";
+import { useWarmMount } from "../stage";
+import { useDrawerBack, useDrawerSubpage } from "../nav";
+import { countLabel } from "./unread";
+import { firstName, messagesPage, openConversation, openStella, useMessagesPage, type MessagesPage } from "./state";
+import { jumpTo } from "./jump";
+
+// The drawer at the start, as Discord's sidebar: Stella first, then friend requests, direct
+// conversations and groups, and each team with the channels joined in it; adding a friend,
+// starting a group, joining or making a team and search are a page of it each.
+
+const ROW_H = 60;
+const AVATAR = 40;
+
+export const ConversationsPanel = memo(function ConversationsPanel({ showing, open, insets }: { showing: boolean; open: boolean; width: number; insets: PhoneInsets }) {
+  const mounted = useWarmMount(showing);
+  if (!mounted) return null;
+  return <Pages showing={showing} open={open} insets={insets} />;
+});
+
+function Pages({ showing, open, insets }: { showing: boolean; open: boolean; insets: PhoneInsets }) {
+  const t = useT();
+  const page = useMessagesPage();
+  const [firstMount] = useState(open);
+  const inbox = useSocialInbox();
+  const { user, hasConnectedAccount } = useAuthSessionState();
+  const signedIn = Boolean(user) && hasConnectedAccount && !user?.isAnonymous;
+  // Every opening starts on the list (a page asked for from outside sets itself as it opens).
+  useEffect(() => {
+    if (!showing && messagesPage.get().name !== "list") messagesPage.set({ name: "list" });
+  }, [showing]);
+  const sub = page.name !== "list";
+  useDrawerBack("conversations", open && sub, () => messagesPage.set({ name: "list" }));
+  useDrawerSubpage("conversations", sub);
+  const back = () => {
+    tapLight();
+    messagesPage.set({ name: "list" });
+  };
+  const needsProfile = signedIn && inbox !== undefined && !inbox.me;
+  return (
+    <col grow={1} minH={0} w="full">
+      <DrawerPage key="list" id="phone-messages-list" insets={insets} hidden={sub || needsProfile}>
+        <ListRoot inbox={inbox} signedIn={signedIn} open={open} fromClosed={firstMount} />
+      </DrawerPage>
+      {needsProfile && !sub ? (
+        <DrawerPage key="setup" id="phone-messages-setup" insets={insets}>
+          <ProfilePage setup />
+        </DrawerPage>
+      ) : null}
+      {sub ? (
+        <DrawerPage key={`sub:${page.name}`} id={`phone-messages-${page.name}`} insets={insets} enter="right">
+          <PanelPageHeader backLabel={t("mobile.common.back")} onBack={back} title={pageTitle(page, t, inbox)} />
+          <SubPage page={page} inbox={inbox} />
+        </DrawerPage>
+      ) : null}
+    </col>
+  );
+}
+
+function pageTitle(page: MessagesPage, t: ReturnType<typeof useT>, inbox: SocialInbox | undefined): string {
+  switch (page.name) {
+    case "add-friend":
+      return t("messages.addFriend.title");
+    case "new-group":
+      return t("messages.phone.newGroup");
+    case "join-team":
+      return t("messages.phone.joinTeam");
+    case "new-team":
+      return t("messages.phone.newTeam");
+    case "search":
+      return t("messages.phone.search");
+    case "browse":
+      return inbox?.communities.find((c) => c.id === page.communityId)?.name ?? t("messages.list.browseChannels");
+    case "profile":
+      return t("messages.phone.profile");
+    default:
+      return t("messages.title");
+  }
+}
+
+function SubPage({ page, inbox }: { page: MessagesPage; inbox: SocialInbox | undefined }) {
+  switch (page.name) {
+    case "add-friend":
+      return <AddFriendPage />;
+    case "new-group":
+      return <NewGroupPage />;
+    case "join-team":
+      return <JoinTeamPage />;
+    case "new-team":
+      return <NewTeamPage />;
+    case "search":
+      return <SearchPage />;
+    case "browse":
+      return <BrowsePage communityId={page.communityId} inbox={inbox} />;
+    case "profile":
+      return <ProfilePage />;
+    default:
+      return null;
+  }
+}
+
+// ── The list ────────────────────────────────────────────────────────────────────────────────────
+
+function ListRoot({ inbox, signedIn, open, fromClosed }: { inbox: SocialInbox | undefined; signedIn: boolean; open: boolean; fromClosed: boolean }) {
+  const t = useT();
+  const tPlural = useTPlural();
+  const c = useRn();
+  const nav = useMessagesNav();
+  const selected = nav.open ? nav.conversationId : null;
+  const direct = useMemo(() => (inbox ? inbox.conversations.filter((x) => x.kind !== "channel").sort((a, b) => b.sortAt - a.sortAt) : []), [inbox]);
+  let i = 0;
+  const rise = (key: string, children: ReactNode) => (
+    <Rise key={key} i={i++} open={open} fromClosed={fromClosed}>
+      {children}
+    </Rise>
+  );
+  const add = () => {
+    void phoneMenu(
+      "phone-messages-add",
+      [
+        { id: "friend", label: t("messages.list.addFriend"), icon: "person.badge.plus" },
+        { id: "group", label: t("messages.phone.newGroup"), icon: "person.2" },
+        { id: "join", label: t("messages.phone.joinTeam"), icon: "link", separatorBefore: true },
+        { id: "team", label: t("messages.phone.newTeam"), icon: "plus.bubble" },
+        { id: "profile", label: t("messages.phone.profile"), icon: "person.crop.circle", separatorBefore: true },
+      ],
+      t("mobile.common.cancel"),
+    ).then((picked) => {
+      const to: Record<string, MessagesPage> = { friend: { name: "add-friend" }, group: { name: "new-group" }, join: { name: "join-team" }, team: { name: "new-team" }, profile: { name: "profile" } };
+      if (picked && to[picked]) messagesPage.set(to[picked]);
+    });
+  };
+  return (
+    <>
+      {rise(
+        "title",
+        <row w="full" align="center" justify="between">
+          <DrawerTitle>{t("messages.title")}</DrawerTitle>
+          {signedIn && inbox?.me ? <GlassCircle id="phone-messages-add" icon={glyph("plus")} iconSize={20} label={t("messages.phone.add")} onPress={add} /> : null}
+        </row>,
+      )}
+      {rise(
+        "stella",
+        <col w="full" mt={18}>
+          {signedIn && inbox?.me ? <SearchRow /> : null}
+          <StellaRow selected={selected === null} />
+        </col>,
+      )}
+      {!signedIn ? (
+        rise("signin", <col mt={16}><Note>{t("messages.phone.signInFirst")}</Note></col>)
+      ) : !inbox ? (
+        rise("loading", <row mt={24} center><Spinner color={c.textMuted} /></row>)
+      ) : (
+        <>
+          {inbox.standing === "suspended" ? rise("standing", <col mt={12}><Note tone="danger">{t("messages.phone.suspended")}</Note></col>) : null}
+          {inbox.incomingRequests.length > 0 || inbox.outgoingRequests.length > 0
+            ? rise(
+                "requests",
+                <col w="full">
+                  <Hairline space={16} />
+                  <SectionLabel>{tPlural("messages.list.requests", inbox.incomingRequests.length || inbox.outgoingRequests.length)}</SectionLabel>
+                  {inbox.incomingRequests.map((r) => (
+                    <RequestRow key={r.id} request={r} incoming />
+                  ))}
+                  {inbox.outgoingRequests.map((r) => (
+                    <RequestRow key={r.id} request={r} incoming={false} />
+                  ))}
+                </col>,
+              )
+            : null}
+          {rise(
+            "direct",
+            <col w="full">
+              <Hairline space={16} />
+              <SectionLabel>{t("messages.list.direct")}</SectionLabel>
+              {direct.length === 0 ? (
+                <col gap={10} pt={4}>
+                  <Note>{t("messages.phone.noConversations")}</Note>
+                  <row gap={8}>
+                    <Button id="phone-messages-empty-add-friend" size="sm" label={t("messages.list.addFriend")} icon={glyph("person-plus")} onPress={() => messagesPage.set({ name: "add-friend" })} />
+                    <Button id="phone-messages-empty-join-team" size="sm" label={t("messages.phone.joinTeam")} onPress={() => messagesPage.set({ name: "join-team" })} />
+                  </row>
+                </col>
+              ) : (
+                direct.map((conversation) => <ConversationRow key={conversation.id} conversation={conversation} selected={selected === conversation.id} meId={inbox.me?.id} />)
+              )}
+            </col>,
+          )}
+          {inbox.communities.length > 0
+            ? rise(
+                "teams",
+                <col w="full">
+                  <Hairline space={16} />
+                  <SectionLabel>{t("messages.list.teams")}</SectionLabel>
+                  {inbox.communities.map((team) => (
+                    <TeamBlock key={team.id} team={team} selected={selected} />
+                  ))}
+                </col>,
+              )
+            : null}
+          {rise(
+            "foot",
+            <col w="full" mt={18} gap={2}>
+              <FootRow id="phone-messages-foot-add-friend" icon="person-plus" label={t("messages.list.addFriend")} onPress={() => messagesPage.set({ name: "add-friend" })} />
+              <FootRow id="phone-messages-foot-new-group" icon="people" label={t("messages.phone.newGroup")} onPress={() => messagesPage.set({ name: "new-group" })} />
+              <FootRow id="phone-messages-foot-join-team" icon="link" label={t("messages.phone.joinTeam")} onPress={() => messagesPage.set({ name: "join-team" })} />
+            </col>,
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function SearchRow() {
+  const t = useT();
+  const c = useRn();
+  return (
+    <row id="phone-messages-search" role="button" label={t("messages.phone.search")} focusable h={40} px={12} mb={10} gap={8} align="center" radius={radius.xl} fill={c.pill} {...PRESS} onPress={() => messagesPage.set({ name: "search" })}>
+      <Icon icon={glyph("search")} size={16} color={c.textMuted} />
+      <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
+        {t("messages.phone.searchPlaceholder")}
+      </text>
+    </row>
+  );
+}
+
+function rowFill(selected: boolean, c: ReturnType<typeof useRn>) {
+  return selected ? c.pill : undefined;
+}
+
+function StellaRow({ selected }: { selected: boolean }) {
+  const t = useT();
+  const c = useRn();
+  const tk = useTokens();
+  return (
+    <row id="phone-messages-stella" role="button" label="Stella" selected={selected} focusable h={ROW_H} mx={-10} px={10} gap={12} align="center" radius={radius["2xl"]} fill={rowFill(selected, c)} {...PRESS} onPress={() => openStella()}>
+      <box w={AVATAR} h={AVATAR} radius={radius.full} fill={c.surfaceInset} center shrink={false}>
+        <StellaCharacter size={30} state="idle" eyeColor={tk.c.surfaceBase} />
+      </box>
+      <col grow={1} minW={0}>
+        <text {...TEXT.listTitle} color={c.text} maxLines={1}>
+          Stella
+        </text>
+        <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
+          {t("messages.phone.stellaRow")}
+        </text>
+      </col>
+    </row>
+  );
+}
+
+function FootRow({ id, icon, label, onPress }: { id: string; icon: Parameters<typeof glyph>[0]; label: string; onPress: () => void }) {
+  const c = useRn();
+  return (
+    <row id={id} role="button" label={label} focusable h={46} gap={12} align="center" {...PRESS} onPress={onPress}>
+      <box w={AVATAR} center>
+        <Icon icon={glyph(icon)} size={20} color={c.textMuted} />
+      </box>
+      <text {...TEXT.listDetail} weight={600} color={c.textMuted} maxLines={1}>
+        {label}
+      </text>
+    </row>
+  );
+}
+
+function Unread({ conversation }: { conversation: SocialConversation }) {
+  const c = useRn();
+  if (conversation.unread <= 0 && !conversation.mentioned) return null;
+  const muted = conversation.notify === "none";
+  const label = conversation.mentioned ? "@" : countLabel(conversation.unread);
+  return (
+    <row minW={20} h={20} px={6} radius={radius.full} fill={muted ? alpha(c.text, 0.25) : fixed.badge} center shrink={false}>
+      <text size={12} weight={700} lineHeight={14} color={fixed.white} features="'tnum' 1">
+        {label}
+      </text>
+    </row>
+  );
+}
+
+function preview(conversation: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>): string {
+  const last = conversation.last;
+  if (!last) return conversation.kind === "dm" && conversation.peer ? `@${conversation.peer.handle}` : "";
+  const text = last.text || t("messages.photo");
+  if (last.authorId && last.authorId === meId) return `${t("messages.list.you")}: ${text}`;
+  if (conversation.kind !== "dm" && last.authorName) return `${firstName(last.authorName)}: ${text}`;
+  return text;
+}
+
+function ConversationRow({ conversation, selected, meId }: { conversation: SocialConversation; selected: boolean; meId: string | undefined }) {
+  const t = useT();
+  const tPlural = useTPlural();
+  const c = useRn();
+  const bold = conversation.unread > 0 || conversation.mentioned;
+  const muted = conversation.notify === "none";
+  return (
+    <row
+      id={`phone-messages-row-${conversation.id.replace(/[^\w-]/gu, "_")}`}
+      role="button"
+      label={conversation.title}
+      selected={selected}
+      focusable
+      h={ROW_H}
+      mx={-10}
+      px={10}
+      gap={12}
+      align="center"
+      radius={radius["2xl"]}
+      fill={rowFill(selected, c)}
+      {...PRESS}
+      onPress={() => openConversation(conversation.id)}
+    >
+      {conversation.kind === "group" ? (
+        conversation.avatarUrl ? <PersonAvatar id={conversation.id} name={conversation.title} src={conversation.avatarUrl} size={AVATAR} /> : <GroupAvatar size={AVATAR} />
+      ) : (
+        <PersonAvatar id={conversation.peer?.id ?? conversation.id} name={conversation.title} src={conversation.peer?.avatarUrl ?? conversation.avatarUrl} size={AVATAR} presence={conversation.peer?.presence} ring={c.background} />
+      )}
+      <col grow={1} minW={0} gap={1}>
+        <row gap={6} align="center">
+          <text {...TEXT.listTitle} weight={bold ? 700 : 600} color={c.text} maxLines={1} shrink>
+            {conversation.title}
+          </text>
+          {muted ? <Icon icon={glyph("bell-slash")} size={13} color={c.textWeaker} /> : null}
+          <box grow={1} />
+          {conversation.last ? (
+            <text {...TEXT.listDetail} size={13} color={c.textWeaker} nowrap shrink={false}>
+              {shortTime(conversation.last.at)}
+            </text>
+          ) : null}
+        </row>
+        <row gap={8} align="center">
+          {conversation.call ? (
+            <row gap={4} align="center" shrink={false}>
+              <Icon icon={glyph("phone-call")} size={13} color={c.ok} />
+              <text {...TEXT.listDetail} size={14} color={c.ok} nowrap>
+                {tPlural("messages.phone.inCall", conversation.call.participants)}
+              </text>
+            </row>
+          ) : (
+            <text {...TEXT.listDetail} size={15} color={bold ? c.text : c.textMuted} maxLines={1} grow={1} shrink>
+              {preview(conversation, meId, t)}
+            </text>
+          )}
+          <Unread conversation={conversation} />
+        </row>
+      </col>
+    </row>
+  );
+}
+
+function RequestRow({ request, incoming }: { request: SocialContact; incoming: boolean }) {
+  const t = useT();
+  const c = useRn();
+  const [busy, setBusy] = useState(false);
+  const answer = (accept: boolean) => {
+    tapLight();
+    setBusy(true);
+    void socialCall("social.respondFriend", { personId: request.id, accept })
+      .then((r) => {
+        if (accept && r.relation === "friend") notifySuccess();
+      })
+      .catch((e: unknown) => void phoneSheet({ title: t("messages.phone.failed"), message: errorText(e), actions: [], cancel: t("common.gotIt"), alert: true }))
+      .finally(() => setBusy(false));
+  };
+  const cancel = () => {
+    tapLight();
+    setBusy(true);
+    void socialCall("social.cancelFriendRequest", { personId: request.id }).finally(() => setBusy(false));
+  };
+  return (
+    <row id={`phone-messages-request-${request.handle}`} h={ROW_H} gap={12} align="center">
+      <PersonAvatar id={request.id} name={request.name} src={request.avatarUrl} size={AVATAR} />
+      <col grow={1} minW={0}>
+        <text {...TEXT.listTitle} color={c.text} maxLines={1}>
+          {request.name}
+        </text>
+        <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
+          {incoming ? t("messages.list.wantsToBeFriends", { handle: request.handle }) : t("messages.addFriend.pending", { name: firstName(request.name) })}
+        </text>
+      </col>
+      {busy ? (
+        <Spinner color={c.textMuted} />
+      ) : incoming ? (
+        <row gap={6} shrink={false}>
+          <Button id={`phone-messages-request-accept-${request.handle}`} size="sm" variant="primary" label={t("messages.requests.accept")} onPress={() => answer(true)} />
+          <Button id={`phone-messages-request-decline-${request.handle}`} size="sm" label={t("messages.requests.decline")} onPress={() => answer(false)} />
+        </row>
+      ) : (
+        <Button id={`phone-messages-request-cancel-${request.handle}`} size="sm" label={t("mobile.common.cancel")} onPress={cancel} />
+      )}
+    </row>
+  );
+}
+
+function TeamBlock({ team, selected }: { team: SocialCommunity; selected: string | null }) {
+  const t = useT();
+  const c = useRn();
+  const anchor = `phone-messages-team-${team.id.replace(/[^\w-]/gu, "_")}`;
+  const menu = () => {
+    const admin = team.role !== "member";
+    void phoneMenu(
+      anchor,
+      [
+        { id: "browse", label: t("messages.list.browseChannels"), icon: "number" },
+        ...(admin ? [{ id: "invite", label: t("messages.phone.inviteLink"), icon: "link" }] : []),
+        { id: "notify", label: t("messages.phone.notifications"), icon: "bell" },
+        { id: "leave", label: t("messages.phone.leaveTeam"), destructive: true, separatorBefore: true },
+      ],
+      t("mobile.common.cancel"),
+    ).then(async (picked) => {
+      if (picked === "browse") messagesPage.set({ name: "browse", communityId: team.id });
+      if (picked === "invite") await shareTeamInvite(team.id, t);
+      if (picked === "notify") await pickNotify({ communityId: team.id }, team.notify, t);
+      if (picked === "leave") {
+        const sure = await phoneSheet({ title: t("messages.phone.leaveTeamTitle", { name: team.name }), actions: [{ id: "leave", label: t("messages.phone.leaveTeam") }], destructive: "leave", cancel: t("mobile.common.cancel"), alert: true });
+        if (sure === "leave") await socialCall("social.leaveCommunity", { communityId: team.id }).catch(() => undefined);
+      }
+    });
+  };
+  return (
+    <col w="full" mb={6}>
+      <row id={anchor} role="button" label={team.name} focusable h={44} gap={10} align="center" {...PRESS} onPress={menu}>
+        <TeamAvatar id={team.id} name={team.name} size={28} />
+        <text {...TEXT.listTitle} color={c.text} maxLines={1} grow={1} shrink>
+          {team.name}
+        </text>
+        <Icon icon={glyph("ellipsis")} size={18} color={c.textMuted} />
+      </row>
+      {team.channels.map((channel) => (
+        <ChannelRow key={channel.id} channel={channel} selected={selected === channel.id} />
+      ))}
+      <row id={`${anchor}-browse`} role="button" label={t("messages.list.browseChannels")} focusable h={38} pl={38} gap={8} align="center" {...PRESS} onPress={() => messagesPage.set({ name: "browse", communityId: team.id })}>
+        <Icon icon={glyph("plus")} size={14} color={c.textWeaker} />
+        <text {...TEXT.listDetail} color={c.textWeaker} maxLines={1}>
+          {t("messages.list.browseChannels")}
+        </text>
+      </row>
+    </col>
+  );
+}
+
+function ChannelRow({ channel, selected }: { channel: SocialConversation; selected: boolean }) {
+  const c = useRn();
+  const bold = channel.unread > 0 || channel.mentioned;
+  return (
+    <row
+      id={`phone-messages-row-${channel.id.replace(/[^\w-]/gu, "_")}`}
+      role="button"
+      label={`#${channel.title}`}
+      selected={selected}
+      focusable
+      h={40}
+      mx={-10}
+      pl={48}
+      pr={10}
+      gap={8}
+      align="center"
+      radius={radius.xl}
+      fill={rowFill(selected, c)}
+      {...PRESS}
+      onPress={() => openConversation(channel.id)}
+    >
+      <ChannelGlyph size={15} isPrivate={channel.private} color={bold ? c.text : c.textMuted} />
+      <text {...TEXT.listDetail} size={16} weight={bold ? 700 : 500} color={bold || selected ? c.text : c.textMuted} maxLines={1} grow={1} shrink>
+        {channel.title}
+      </text>
+      {channel.call ? <Icon icon={glyph("phone-call")} size={13} color={c.ok} /> : null}
+      <Unread conversation={channel} />
+    </row>
+  );
+}
+
+// ── Shared actions ──────────────────────────────────────────────────────────────────────────────
+
+export async function shareTeamInvite(communityId: string, t: ReturnType<typeof useT>) {
+  try {
+    const invite = await socialCall("social.createInvite", { communityId });
+    __native.post(JSON.stringify({ cmd: "share", text: invite.url }));
+  } catch (e) {
+    void phoneSheet({ title: t("messages.phone.failed"), message: errorText(e), actions: [], cancel: t("common.gotIt"), alert: true });
+  }
+}
+
+export async function pickNotify(target: { conversationId?: string; communityId?: string }, current: SocialConversation["notify"], t: ReturnType<typeof useT>) {
+  const picked = await phoneSheet({
+    title: t("messages.phone.notifications"),
+    actions: (["all", "mentions", "none"] as const).map((level) => ({ id: level, label: `${t(`messages.phone.notify.${level}`)}${level === current ? "  ✓" : ""}` })),
+    cancel: t("mobile.common.cancel"),
+  });
+  if (picked === "all" || picked === "mentions" || picked === "none") await socialCall("social.setNotify", { ...target, notify: picked }).catch(() => undefined);
+}
+
+// ── Pages ───────────────────────────────────────────────────────────────────────────────────────
+
+function useCall<T>() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (fn: () => Promise<T>): Promise<T | undefined> => {
+    setBusy(true);
+    setError(null);
+    try {
+      return await fn();
+    } catch (e) {
+      setError(errorText(e));
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, setError, run };
+}
+
+function PersonCard({ person, children }: { person: { id: string; name: string; handle: string; avatarUrl: string | null }; children?: ReactNode }) {
+  const c = useRn();
+  return (
+    <row w="full" minH={ROW_H} py={8} px={12} gap={12} align="center" radius={radius["2xl"]} fill={c.surfaceInset}>
+      <PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={AVATAR} />
+      <col grow={1} minW={0}>
+        <text {...TEXT.listTitle} color={c.text} maxLines={1}>
+          {person.name}
+        </text>
+        <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
+          @{person.handle}
+        </text>
+      </col>
+      {children}
+    </row>
+  );
+}
+
+function AddFriendPage() {
+  const t = useT();
+  const c = useRn();
+  const [handle, setHandle] = useState("");
+  const [found, setFound] = useState<SocialContact | null | undefined>(undefined);
+  const [link, setLink] = useState<string | null>(null);
+  const look = useCall<SocialContact | null>();
+  const send = useCall<unknown>();
+  useEffect(() => {
+    void socialCall("social.friendInvite", {}).then((i) => setLink(i.url)).catch(() => undefined);
+  }, []);
+  const find = async () => {
+    const h = normalizeSocialHandle(handle);
+    if (!SOCIAL_HANDLE_PATTERN.test(h)) return look.setError(t("messages.addFriend.notFound"));
+    const r = await look.run(() => socialCall("social.lookup", { handle: h }));
+    setFound(r ?? null);
+    if (r === null) look.setError(t("messages.addFriend.notFound"));
+  };
+  const request = async () => {
+    if (!found) return;
+    const r = (await send.run(() => socialCall("social.requestFriend", { personId: found.id }))) as { relation: SocialContact["relation"] } | undefined;
+    if (r) {
+      notifySuccess();
+      setFound({ ...found, relation: r.relation });
+    }
+  };
+  return (
+    <col w="full" gap={14}>
+      <SectionLabel>{t("messages.addFriend.byHandle")}</SectionLabel>
+      <Field id="phone-messages-handle" value={handle} onChange={(v) => { setHandle(v); setFound(undefined); look.setError(null); }} placeholder={t("messages.addFriend.handlePlaceholder")} onSubmit={() => void find()} trailing={look.busy ? <Spinner color={c.textMuted} size={16} /> : undefined} />
+      {found ? (
+        <PersonCard person={found}>
+          {found.relation === "friend" ? (
+            <Button id="phone-messages-found-message" size="sm" variant="primary" label={t("messages.phone.message")} onPress={() => void socialCall("social.openDm", { personId: found.id }).then((r) => openConversation(r.conversationId))} />
+          ) : found.relation === "outgoing" ? (
+            <text {...TEXT.listDetail} color={c.textMuted}>{t("messages.phone.requested")}</text>
+          ) : found.relation === "incoming" ? (
+            <Button id="phone-messages-found-accept" size="sm" variant="primary" label={t("messages.requests.accept")} onPress={() => void socialCall("social.respondFriend", { personId: found.id, accept: true }).then((r) => setFound({ ...found, relation: r.relation }))} />
+          ) : found.relation === "none" ? (
+            <Button id="phone-messages-found-request" size="sm" variant="primary" busy={send.busy} label={t("messages.addFriend.send")} onPress={() => void request()} />
+          ) : null}
+        </PersonCard>
+      ) : (
+        <Button id="phone-messages-find" variant="primary" label={t("messages.phone.find")} busy={look.busy} disabled={!handle.trim()} onPress={() => void find()} />
+      )}
+      {look.error || send.error ? <Note tone="danger">{look.error ?? send.error}</Note> : null}
+      <Hairline space={12} />
+      <SectionLabel>{t("messages.addFriend.yourLink")}</SectionLabel>
+      <Note>{t("messages.addFriend.linkHint")}</Note>
+      {link ? (
+        <row gap={8} align="center">
+          <text {...TEXT.listDetail} color={c.text} maxLines={1} grow={1} shrink selectable>
+            {link}
+          </text>
+          <Button id="phone-messages-link-copy" size="sm" label={t("messages.addFriend.copy")} onPress={() => void rune().clipboard.writeText(link).then(() => notifySuccess())} />
+          <Button id="phone-messages-link-share" size="sm" label={t("messages.phone.share")} onPress={() => __native.post(JSON.stringify({ cmd: "share", text: link }))} />
+        </row>
+      ) : (
+        <Spinner color={c.textMuted} />
+      )}
+    </col>
+  );
+}
+
+function NewGroupPage() {
+  const t = useT();
+  const c = useRn();
+  const contacts = useSocialContacts();
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [title, setTitle] = useState("");
+  const create = useCall<{ conversationId: string }>();
+  const friends = contacts?.friends ?? [];
+  const toggle = (id: string) => {
+    tapLight();
+    setPicked((p) => {
+      const next = new Set(p);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const go = async () => {
+    const r = await create.run(() => socialCall("social.createGroup", { memberIds: [...picked], ...(title.trim() ? { title: title.trim() } : {}) }));
+    if (r) openConversation(r.conversationId);
+  };
+  return (
+    <col w="full" gap={12}>
+      <Field id="phone-messages-group-title" value={title} onChange={setTitle} placeholder={t("messages.phone.groupNameOptional")} />
+      <SectionLabel>{t("messages.phone.pickFriends")}</SectionLabel>
+      {!contacts ? <Spinner color={c.textMuted} /> : friends.length === 0 ? <Note>{t("messages.phone.noFriendsYet")}</Note> : null}
+      {friends.map((f) => (
+        <row key={f.id} id={`phone-messages-pick-${f.handle}`} role="checkbox" selected={picked.has(f.id)} label={f.name} focusable h={56} gap={12} align="center" {...PRESS} onPress={() => toggle(f.id)}>
+          <PersonAvatar id={f.id} name={f.name} src={f.avatarUrl} size={36} presence={f.presence} ring={c.background} />
+          <col grow={1} minW={0}>
+            <text {...TEXT.listTitle} color={c.text} maxLines={1}>
+              {f.nickname ?? f.name}
+            </text>
+            <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
+              @{f.handle}
+            </text>
+          </col>
+          <box w={24} h={24} radius={radius.full} border={picked.has(f.id) ? undefined : c.borderStrong} borderWidth={1.5} fill={picked.has(f.id) ? c.accent : undefined} center>
+            {picked.has(f.id) ? <Icon icon={glyph("check")} size={14} color={c.accentForeground} /> : null}
+          </box>
+        </row>
+      ))}
+      <Button id="phone-messages-group-create" variant="primary" label={picked.size === 1 ? t("messages.phone.message") : t("messages.phone.createGroup")} busy={create.busy} disabled={picked.size === 0} onPress={() => {
+        if (picked.size === 1) {
+          const id = [...picked][0]!;
+          void create.run(() => socialCall("social.openDm", { personId: id })).then((r) => r && openConversation(r.conversationId));
+        } else void go();
+      }} />
+      {create.error ? <Note tone="danger">{create.error}</Note> : null}
+    </col>
+  );
+}
+
+/** An invite link or its bare code. */
+const inviteCode = (text: string) => {
+  const trimmed = text.trim();
+  const m = trimmed.match(/\/i\/([\w-]+)/u);
+  return m ? m[1]! : trimmed.replace(/^.*\//u, "");
+};
+
+function JoinTeamPage() {
+  const t = useT();
+  const tPlural = useTPlural();
+  const c = useRn();
+  const [code, setCode] = useState("");
+  const [preview, setPreview] = useState<SocialInvitePreview | null>(null);
+  const look = useCall<SocialInvitePreview>();
+  const join = useCall<SocialInvitePreview & { conversationId?: string }>();
+  const check = async () => {
+    const r = await look.run(() => socialCall("social.previewInvite", { code: inviteCode(code) }));
+    if (r) setPreview(r);
+  };
+  const accept = async () => {
+    const r = await join.run(() => socialCall("social.acceptInvite", { code: inviteCode(code) }));
+    if (!r) return;
+    notifySuccess();
+    if (r.conversationId) openConversation(r.conversationId);
+    else messagesPage.set({ name: "list" });
+  };
+  return (
+    <col w="full" gap={14}>
+      <Note>{t("messages.phone.joinHint")}</Note>
+      <Field id="phone-messages-invite" value={code} onChange={(v) => { setCode(v); setPreview(null); }} placeholder={t("messages.phone.invitePlaceholder")} onSubmit={() => void check()} />
+      {preview?.kind === "community" ? (
+        <row w="full" minH={ROW_H} py={8} px={12} gap={12} align="center" radius={radius["2xl"]} fill={c.surfaceInset}>
+          <TeamAvatar id={preview.community.id} name={preview.community.name} size={AVATAR} />
+          <col grow={1} minW={0}>
+            <text {...TEXT.listTitle} color={c.text} maxLines={1}>{preview.community.name}</text>
+            <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>{tPlural("messages.members", preview.community.memberCount)}</text>
+          </col>
+          <Button id="phone-messages-invite-join" size="sm" variant="primary" busy={join.busy} label={preview.joined ? t("messages.phone.open") : t("messages.phone.join")} onPress={() => void accept()} />
+        </row>
+      ) : preview?.kind === "friend" ? (
+        <PersonCard person={preview.person}>
+          <Button id="phone-messages-invite-friend" size="sm" variant="primary" busy={join.busy} label={t("messages.addFriend.send")} onPress={() => void accept()} />
+        </PersonCard>
+      ) : (
+        <Button id="phone-messages-invite-check" variant="primary" label={t("messages.phone.continue")} busy={look.busy} disabled={!code.trim()} onPress={() => void check()} />
+      )}
+      {look.error || join.error ? <Note tone="danger">{look.error ?? join.error}</Note> : null}
+      <Hairline space={12} />
+      <FootRow id="phone-messages-join-new-team" icon="plus" label={t("messages.phone.newTeam")} onPress={() => messagesPage.set({ name: "new-team" })} />
+    </col>
+  );
+}
+
+function NewTeamPage() {
+  const t = useT();
+  const [name, setName] = useState("");
+  const create = useCall<{ communityId: string; conversationId: string }>();
+  const go = async () => {
+    const r = await create.run(() => socialCall("social.createCommunity", { name: name.trim() }));
+    if (r) openConversation(r.conversationId);
+  };
+  return (
+    <col w="full" gap={14}>
+      <Note>{t("messages.phone.newTeamHint")}</Note>
+      <Field id="phone-messages-team-name" value={name} onChange={setName} placeholder={t("messages.phone.teamName")} onSubmit={() => void go()} />
+      <Button id="phone-messages-team-create" variant="primary" label={t("messages.phone.createTeam")} busy={create.busy} disabled={!name.trim()} onPress={() => void go()} />
+      {create.error ? <Note tone="danger">{create.error}</Note> : null}
+    </col>
+  );
+}
+
+function SearchPage() {
+  const t = useT();
+  const c = useRn();
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SocialSearchHit[] | null>(null);
+  const [people, setPeople] = useState<Record<string, { name: string }>>({});
+  const search = useCall<{ hits: SocialSearchHit[] }>();
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setHits(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void search.run(() => socialCall("social.search", { query: q, limit: 30 })).then((r) => {
+        if (!r) return;
+        setHits(r.hits);
+        setPeople((r as unknown as { people: Record<string, { name: string }> }).people ?? {});
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+  return (
+    <col w="full" gap={10}>
+      <Field id="phone-messages-search-field" value={query} onChange={setQuery} placeholder={t("messages.phone.searchPlaceholder")} trailing={search.busy ? <Spinner color={c.textMuted} size={16} /> : undefined} />
+      {search.error ? <Note tone="danger">{search.error}</Note> : null}
+      {hits && hits.length === 0 ? <Note>{t("messages.phone.noResults")}</Note> : null}
+      {(hits ?? []).map((hit) => (
+        <SearchHitRow key={`${hit.conversationId}:${hit.message.seq}`} hit={hit} author={hit.message.authorId ? people[hit.message.authorId]?.name : undefined} />
+      ))}
+    </col>
+  );
+}
+
+export function SearchHitRow({ hit, author, onOpen }: { hit: SocialSearchHit; author: string | undefined; onOpen?: () => void }) {
+  const c = useRn();
+  return (
+    <col id={`phone-messages-hit-${hit.message.seq}`} role="button" label={hit.message.text} focusable w="full" py={10} gap={3} {...PRESS} onPress={() => {
+      jumpTo(hit.conversationId, hit.message.seq);
+      openConversation(hit.conversationId);
+      onOpen?.();
+    }}>
+      <row gap={8} align="center">
+        <text {...TEXT.listDetail} weight={700} color={c.text} maxLines={1} shrink>
+          {hit.conversationTitle}
+        </text>
+        <text {...TEXT.listDetail} size={13} color={c.textWeaker} nowrap>
+          {shortTime(hit.message.createdAt)}
+        </text>
+      </row>
+      <text {...TEXT.listDetail} color={c.textMuted} maxLines={3}>
+        {author ? `${firstName(author)}: ` : ""}
+        {hit.message.text}
+      </text>
+    </col>
+  );
+}
+
+function BrowsePage({ communityId, inbox }: { communityId: string; inbox: SocialInbox | undefined }) {
+  const t = useT();
+  const c = useRn();
+  const team = inbox?.communities.find((x) => x.id === communityId);
+  const [channels, setChannels] = useState<SocialConversation[] | null>(null);
+  const [name, setName] = useState("");
+  const [isPrivate, setPrivate] = useState(false);
+  const load = useCall<{ channels: SocialConversation[] }>();
+  const make = useCall<{ conversationId: string }>();
+  const refresh = () => void load.run(() => socialCall("social.browseChannels", { communityId })).then((r) => r && setChannels(r.channels));
+  useEffect(refresh, [communityId]);
+  const admin = team && team.role !== "member";
+  const create = async () => {
+    const r = await make.run(() => socialCall("social.createChannel", { communityId, name: name.trim().toLowerCase().replace(/\s+/gu, "-"), private: isPrivate }));
+    if (r) openConversation(r.conversationId);
+  };
+  return (
+    <col w="full" gap={6}>
+      {!channels ? <Spinner color={c.textMuted} /> : null}
+      {(channels ?? []).map((ch) => (
+        <row key={ch.id} id={`phone-messages-browse-${ch.title}`} h={58} gap={10} align="center">
+          <ChannelGlyph size={16} isPrivate={ch.private} color={c.textMuted} />
+          <col grow={1} minW={0}>
+            <text {...TEXT.listTitle} color={c.text} maxLines={1}>{ch.title}</text>
+            {ch.topic ? <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>{ch.topic}</text> : null}
+          </col>
+          {ch.joined ? (
+            <Button id={`phone-messages-browse-open-${ch.title}`} size="sm" label={t("messages.phone.open")} onPress={() => openConversation(ch.id)} />
+          ) : (
+            <Button id={`phone-messages-browse-join-${ch.title}`} size="sm" variant="primary" label={t("messages.phone.join")} onPress={() => void socialCall("social.joinChannel", { conversationId: ch.id }).then(() => openConversation(ch.id))} />
+          )}
+        </row>
+      ))}
+      {load.error ? <Note tone="danger">{load.error}</Note> : null}
+      {admin ? (
+        <col w="full" gap={10} mt={10}>
+          <Hairline space={8} />
+          <SectionLabel>{t("messages.phone.newChannel")}</SectionLabel>
+          <Field id="phone-messages-channel-name" value={name} onChange={setName} placeholder={t("messages.phone.channelName")} />
+          <SettingsRow label={t("messages.phone.privateChannel")}>
+            <Toggle id="phone-messages-channel-private" label={t("messages.phone.privateChannel")} value={isPrivate} onChange={setPrivate} />
+          </SettingsRow>
+          <Button id="phone-messages-channel-create" variant="primary" label={t("messages.phone.createChannel")} busy={make.busy} disabled={!name.trim()} onPress={() => void create()} />
+          {make.error ? <Note tone="danger">{make.error}</Note> : null}
+        </col>
+      ) : null}
+    </col>
+  );
+}
+
+/** Making the profile on the first open of Messages (a handle suggested from the account's name), and editing it later. */
+function ProfilePage({ setup = false }: { setup?: boolean }) {
+  const t = useT();
+  const c = useRn();
+  const inbox = useSocialInbox();
+  const me = inbox?.me ?? null;
+  const { user } = useAuthSessionState();
+  const [name, setName] = useState(me?.name ?? user?.name?.trim() ?? "");
+  const [handle, setHandle] = useState(me?.handle ?? "");
+  const [bio, setBio] = useState(me?.bio ?? "");
+  const [status, setStatus] = useState(me?.status ?? "");
+  const [showActive, setShowActive] = useState(me?.showActive ?? true);
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const save = useCall<unknown>();
+  // A handle suggested from the name, as the desktop does.
+  useEffect(() => {
+    if (me || handle) return;
+    const base = normalizeSocialHandle((user?.name ?? user?.email?.split("@")[0] ?? "").replace(/[^a-z0-9_]/giu, "")).slice(0, 20);
+    if (base.length < 3) return;
+    void socialCall("social.handleAvailable", { handle: base }).then((r) => setHandle(r.available ? base : (r.suggestion ?? base))).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    const h = normalizeSocialHandle(handle);
+    if (!SOCIAL_HANDLE_PATTERN.test(h) || h === me?.handle) {
+      setAvailable(null);
+      return;
+    }
+    const timer = setTimeout(() => void socialCall("social.handleAvailable", { handle: h }).then((r) => setAvailable(r.available)).catch(() => setAvailable(null)), 350);
+    return () => clearTimeout(timer);
+  }, [handle]);
+  const h = normalizeSocialHandle(handle);
+  const valid = SOCIAL_HANDLE_PATTERN.test(h) && name.trim().length > 0 && available !== false;
+  const go = async () => {
+    const r = await save.run(() => socialCall("social.setProfile", { handle: h, name: name.trim(), bio: bio.trim(), status: status.trim(), showActive }));
+    if (r) {
+      notifySuccess();
+      if (!setup) messagesPage.set({ name: "list" });
+    }
+  };
+  return (
+    <col w="full" gap={12}>
+      {setup ? (
+        <>
+          <DrawerTitle>{t("messages.title")}</DrawerTitle>
+          <text {...TEXT.emptyMessage} color={c.text} mt={8}>
+            {t("messages.phone.setupTitle")}
+          </text>
+          <Note>{t("messages.phone.setupBody")}</Note>
+        </>
+      ) : null}
+      <SectionLabel>{t("messages.phone.name")}</SectionLabel>
+      <Field id="phone-messages-profile-name" value={name} onChange={setName} placeholder={t("messages.phone.name")} />
+      <SectionLabel>{t("messages.phone.handle")}</SectionLabel>
+      <Field
+        id="phone-messages-profile-handle"
+        value={handle}
+        onChange={(v) => setHandle(v.replace(/\s+/gu, ""))}
+        placeholder="@handle"
+        error={available === false}
+        trailing={available === true ? <Icon icon={glyph("check")} size={16} color={c.ok} /> : undefined}
+      />
+      {available === false ? <Note tone="danger">{t("messages.phone.handleTaken")}</Note> : <Note>{t("messages.phone.handleHint")}</Note>}
+      {setup ? null : (
+        <>
+          <SectionLabel>{t("messages.phone.status")}</SectionLabel>
+          <Field id="phone-messages-profile-status" value={status} onChange={setStatus} placeholder={t("messages.phone.statusPlaceholder")} />
+          <SectionLabel>{t("messages.phone.bio")}</SectionLabel>
+          <Field id="phone-messages-profile-bio" value={bio} onChange={setBio} placeholder={t("messages.phone.bioPlaceholder")} />
+          <SettingsRow label={t("messages.phone.showActive")}>
+            <Toggle id="phone-messages-profile-active" label={t("messages.phone.showActive")} value={showActive} onChange={setShowActive} />
+          </SettingsRow>
+        </>
+      )}
+      <Button id="phone-messages-profile-save" variant="primary" label={setup ? t("messages.phone.setupDone") : t("messages.phone.save")} busy={save.busy} disabled={!valid} onPress={() => void go()} />
+      {save.error ? <Note tone="danger">{save.error}</Note> : null}
+      {setup ? (
+        <row mt={6}>
+          <Button id="phone-messages-setup-stella" variant="ghost" label={t("messages.phone.backToStella")} onPress={() => openStella()} />
+        </row>
+      ) : null}
+    </col>
+  );
+}
+
+export { messagesNav };

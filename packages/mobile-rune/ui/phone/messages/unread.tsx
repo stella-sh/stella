@@ -1,0 +1,40 @@
+import { useEffect } from "react";
+import { useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { fixed, fontSize, radius } from "../../../../desktop-rune/ui/theme";
+import { useTokens } from "../../../../desktop-rune/ui/theme";
+
+/** Unread messages across the account's conversations (the inbox's own count: muted ones are left out there). */
+export function useMessagesUnread(): number {
+  return useSocialInbox()?.unread ?? 0;
+}
+
+/** "3", or "99+". */
+export const countLabel = (n: number) => (n > 99 ? "99+" : String(n));
+
+/** The red count over the Messages button. */
+export function UnreadBadge({ count }: { count: number }) {
+  const t = useTokens();
+  if (count <= 0) return null;
+  const label = countLabel(count);
+  const w = Math.max(18, 8 + label.length * 7);
+  return (
+    <row absolute={{ right: -4, top: -3 }} w={w} h={18} radius={radius.full} fill={fixed.badge} border={t.c.background} borderWidth={1.5} center inert>
+      <text size={fontSize.xs} weight={700} lineHeight={13} color={fixed.white} features="'tnum' 1">
+        {label}
+      </text>
+    </row>
+  );
+}
+
+/** Keeps the app icon's badge on the unread count while the app runs (the backend's pushes set it while it doesn't). */
+export function MessagesBadgeSync() {
+  const unread = useMessagesUnread();
+  const inbox = useSocialInbox();
+  useEffect(() => {
+    if (!inbox) return;
+    try {
+      __native.post(JSON.stringify({ cmd: "app.setBadge", label: String(unread) }));
+    } catch {}
+  }, [inbox, unread]);
+  return null;
+}

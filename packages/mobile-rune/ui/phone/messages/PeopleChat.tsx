@@ -1,0 +1,665 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import type { SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
+import type { ChatContext } from "@/shared/types/desktop";
+import { useT } from "@/shared/i18n";
+import { Icon } from "../../../../desktop-rune/ui/kit";
+import { WorkingDots } from "../../../../desktop-rune/ui/kit";
+import { StellaCharacter } from "../../../../desktop-rune/ui/kit/StellaCharacter";
+import { alpha, fixed, fontSize, mixOklch, radius, useTokens } from "../../../../desktop-rune/ui/theme";
+import { Composer } from "../../../../desktop-rune/ui/chat/Composer";
+import { ChatTimeDivider } from "../../../../desktop-rune/ui/chat/ChatTimeDivider";
+import { HeldBubble, type HeldMessage } from "../../../../desktop-rune/ui/chat/held-bubble";
+import { fileFromPath } from "../../../../desktop-rune/ui/chat/attach-paths";
+import { rune } from "../../../../desktop-rune/ui/chat/engine";
+import { chatAtEnd, chatFit } from "../../../../desktop-rune/ui/chat/chat-at-end";
+import { PersonAvatar } from "../../../../desktop-rune/ui/features/messages/PersonAvatar";
+import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
+import { socialCall, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/messages/time";
+import { openExternalUrl } from "@/platform/desktop/open-external";
+import { glyph } from "../icons";
+import { phoneSheet } from "../ask";
+import { errorText, notifyError, rt, useRn } from "../kit";
+import { firstName, newClientId } from "./state";
+import { takeJump, useJumpTarget } from "./jump";
+import { reportMessage, blockPerson } from "./safety";
+
+// A conversation with people on the phone, in the chat's place under the same top bar and over the
+// same composer: people's pictures at their bubbles, day lines, the unread line, reactions,
+// replies, who is typing and whose Stella is working; older messages load as it scrolls back.
+
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "🙏"];
+const RUN_GAP_MS = 5 * 60_000;
+const AVATAR = 28;
+const AVATAR_GAP = 8;
+const OLDER_AT = 400;
+const PAGE = 50;
+const FOCUS_EVERY_MS = 45_000;
+const NAME = rt(13, 600, -0.1, 17);
+const SMALL = rt(12, 500, 0, 16);
+const BODY = rt(17, 400, -0.2, 23);
+
+export const peopleScrollId = (conversationId: string) => `people-timeline-${conversationId.replace(/[^\w-]/gu, "_")}`;
+
+type Row =
+  | { kind: "day"; key: string; at: number }
+  | { kind: "unread"; key: string }
+  | { kind: "system"; key: string; message: SocialMessage }
+  | { kind: "message"; key: string; message: SocialMessage; first: boolean; last: boolean };
+
+function buildRows(messages: SocialMessage[], unreadFrom: number | null): Row[] {
+  const rows: Row[] = [];
+  let prev: SocialMessage | null = null;
+  const breaks = (a: SocialMessage | null | undefined, b: SocialMessage) => !a || Boolean(a.system) || a.authorId !== b.authorId || b.createdAt - a.createdAt > RUN_GAP_MS || !sameDay(a.createdAt, b.createdAt) || b.seq === unreadFrom;
+  messages.forEach((m, i) => {
+    if (!prev || !sameDay(prev.createdAt, m.createdAt)) rows.push({ kind: "day", key: `day-${m.seq}`, at: m.createdAt });
+    if (unreadFrom !== null && m.seq === unreadFrom) rows.push({ kind: "unread", key: "unread" });
+    if (m.system) rows.push({ kind: "system", key: `m-${m.seq}`, message: m });
+    else {
+      const next = messages[i + 1];
+      rows.push({ kind: "message", key: `m-${m.seq}`, message: m, first: breaks(prev, m), last: !next || breaks(m, next) });
+    }
+    prev = m;
+  });
+  return rows;
+}
+
+function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
+  const name = (id: string | undefined) => (id && id === meId ? t("messages.you") : id ? firstName(people[id]?.name) || t("messages.someone") : t("messages.someone"));
+  const e = m.system!;
+  switch (e.event) {
+    case "created":
+      return t("messages.system.created", { name: name(e.actorId) });
+    case "added":
+      return t("messages.system.added", { name: name(e.actorId), people: e.targetIds.map(name).join(", ") });
+    case "joined":
+      return t("messages.system.joined", { name: name(e.actorId) });
+    case "left":
+      return t("messages.system.left", { name: name(e.actorId) });
+    case "removed":
+      return t("messages.system.removed", { name: name(e.actorId), person: name(e.targetId) });
+    case "renamed":
+      return t("messages.system.renamed", { name: name(e.actorId), title: e.title });
+    case "pinned":
+      return t("messages.system.pinned", { name: name(e.actorId) });
+    case "call_started":
+      return t("messages.system.callStarted", { name: name(e.actorId) });
+    case "call_ended":
+      return t("messages.system.callEnded");
+  }
+}
+
+const useLook = () => {
+  const tk = useTokens();
+  return useMemo(
+    () => ({
+      theirs: tk.dark ? mixOklch(tk.c.foreground, 12, tk.c.background) : mixOklch(tk.c.foreground, 7, tk.c.background),
+      theirsText: tk.c.textStrong,
+      mine: tk.c.chatUserBubbleFill,
+      mineText: tk.c.chatUserBubbleText,
+      chip: tk.dark ? mixOklch(tk.c.foreground, 9, tk.c.background) : mixOklch(tk.c.foreground, 5, tk.c.background),
+      chipMine: mixOklch(tk.c.primary, tk.dark ? 24 : 14, tk.c.background),
+      chipMineBorder: mixOklch(tk.c.primary, 55, "transparent"),
+      divider: mixOklch(fixed.badge, 70, "transparent"),
+      unread: tk.dark ? "#ff6b61" : "#e5484d",
+      accent: tk.c.primary,
+    }),
+    [tk],
+  );
+};
+
+/** Text with @mentions and links picked out. */
+function MessageText({ text, color }: { text: string; color: string }) {
+  const tk = useTokens();
+  const parts = text.split(/(@[a-z0-9_]{3,20}|https?:\/\/\S+)/giu).filter(Boolean);
+  return (
+    <text {...BODY} color={color} wrapAnywhere spans={parts.map((p) => (p.startsWith("@") ? { t: p, c: tk.c.primary } : /^https?:/u.test(p) ? { t: p, c: tk.c.primary, href: p } : { t: p }))} />
+  );
+}
+
+function useAttachmentUrl(conversationId: string, attachmentId: string): string | undefined {
+  const [url, setUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void socialCall("social.attachmentUrl", { conversationId, attachmentId })
+      .then((r) => live && setUrl(r.url))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [conversationId, attachmentId]);
+  return url;
+}
+
+function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
+  const src = useAttachmentUrl(conversationId, attachment.id);
+  const c = useRn();
+  const w = 240;
+  const h = attachment.width && attachment.height ? Math.min(320, Math.round((w * attachment.height) / attachment.width)) : 240;
+  return src ? <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} /> : <box w={w} h={h} radius={radius["3xl"]} fill={c.surfaceInset} />;
+}
+
+function FileAttachment({ conversationId, attachment, mine }: { conversationId: string; attachment: SocialMessage["attachments"][number]; mine: boolean }) {
+  const c = useRn();
+  const l = useLook();
+  const kb = attachment.bytes > 1_000_000 ? `${(attachment.bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(attachment.bytes / 1000))} KB`;
+  return (
+    <row role="button" label={attachment.name} focusable h={52} px={12} gap={10} align="center" radius={radius["2xl"]} fill={mine ? l.mine : l.theirs} maxW={260} pressScale={0.97} onPress={() => void socialCall("social.attachmentUrl", { conversationId, attachmentId: attachment.id }).then((r) => openExternalUrl(r.url)).catch(() => notifyError())}>
+      <Icon icon={glyph("doc")} size={22} color={mine ? l.mineText : c.text} />
+      <col minW={0} shrink>
+        <text {...rt(15, 600, -0.2, 19)} color={mine ? l.mineText : c.text} maxLines={1}>
+          {attachment.name}
+        </text>
+        <text {...SMALL} color={mine ? alpha(l.mineText, 0.7) : c.textMuted}>
+          {kb}
+        </text>
+      </col>
+    </row>
+  );
+}
+
+function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversationId: string; mine: boolean }) {
+  const l = useLook();
+  const c = useRn();
+  if (m.reactions.length === 0) return null;
+  return (
+    <row gap={4} wrap justify={mine ? "end" : "start"} mt={2}>
+      {m.reactions.map((r) => (
+        <row key={r.emoji} id={`people-reaction-${m.seq}-${r.emoji}`} role="button" label={`${r.emoji} ${r.count}`} selected={r.mine} focusable h={26} px={8} gap={4} align="center" radius={radius.full} fill={r.mine ? l.chipMine : l.chip} border={r.mine ? l.chipMineBorder : undefined} pressScale={0.92} onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine })}>
+          <text size={15} lineHeight={18}>
+            {r.emoji}
+          </text>
+          <text size={12} weight={600} lineHeight={14} features="'tnum' 1" color={r.mine ? c.text : c.textMuted}>
+            {String(r.count)}
+          </text>
+        </row>
+      ))}
+    </row>
+  );
+}
+
+type Editing = { conversationId: string; seq: number; text: string } | null;
+let editing: Editing = null;
+const editListeners = new Set<() => void>();
+const setEditing = (next: Editing) => {
+  editing = next;
+  editListeners.forEach((l) => l());
+};
+function useEditing(): Editing {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    editListeners.add(l);
+    return () => {
+      editListeners.delete(l);
+    };
+  }, []);
+  return editing;
+}
+
+const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, canSend, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; canSend: boolean; highlight: boolean }) {
+  const t = useT();
+  const c = useRn();
+  const l = useLook();
+  const fill = mine ? l.mine : l.theirs;
+  const color = mine ? l.mineText : l.theirsText;
+  const hasText = m.deleted || m.text.trim().length > 0;
+  const images = m.deleted ? [] : m.attachments.filter((a) => a.contentType.startsWith("image/"));
+  const files = m.deleted ? [] : m.attachments.filter((a) => !a.contentType.startsWith("image/"));
+  const react = (emoji: string) => {
+    const had = m.reactions.find((r) => r.emoji === emoji)?.mine ?? false;
+    void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !had });
+  };
+  const held: HeldMessage = {
+    role: mine ? "user" : "assistant",
+    messageKey: `people-${conversationId}-${m.seq}`,
+    text: m.text || (m.attachments[0]?.name ?? ""),
+    shown: m.text,
+    onReply: null,
+    readAloud: false,
+    people: m.deleted
+      ? undefined
+      : {
+          reactions: canSend ? QUICK_REACTIONS : [],
+          react,
+          actions: [
+            ...(canSend ? [{ id: "reply", label: t("messages.actions.reply"), icon: "reply", run: () => messagesNav.replyTo({ conversationId, seq: m.seq }) }] : []),
+            ...(m.text ? [{ id: "copy", label: t("messages.actions.copy"), icon: "copy", run: () => void rune().clipboard.writeText(m.text) }] : []),
+            ...(canSend ? [{ id: "pin", label: m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin"), icon: "pin", run: () => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch((e: unknown) => failed(t, e)) }] : []),
+            ...(mine && m.text && canSend ? [{ id: "edit", label: t("messages.actions.edit"), icon: "pencil", run: () => setEditing({ conversationId, seq: m.seq, text: m.text }) }] : []),
+            ...(mine
+              ? [{ id: "delete", label: t("messages.actions.delete"), icon: "trash", destructive: true, afterClose: true, run: () => void confirmDelete(conversationId, m.seq, t) }]
+              : [
+                  { id: "report", label: t("messages.actions.report"), icon: "flag", destructive: true, afterClose: true, run: () => void reportMessage(conversationId, m.seq, author, t) },
+                  ...(author ? [{ id: "block", label: t("messages.actions.block", { name: firstName(author.name) }), icon: "nosign", destructive: true, afterClose: true, run: () => void blockPerson(author, t) }] : []),
+                ]),
+          ],
+        },
+  };
+  const bubble = hasText ? (
+    <HeldBubble message={held} bubble={{ maxW: "full", minW: 0, py: 8, px: 13, radius: 20, fill, align: "start" }}>
+      {() => (
+        <>
+          {m.replyTo ? (
+            <row maxW="full" minW={0} gap={8} pl={8} pr={10} py={5} mb={4} radius={radius.lg} fill={mine ? alpha(l.mineText, 0.12) : alpha(c.text, 0.06)} align="stretch">
+              <box w={2.5} radius={radius.xs} fill={mine ? alpha(l.mineText, 0.5) : alpha(c.text, 0.3)} shrink={false} />
+              <col minW={0} shrink>
+                <text {...NAME} size={12} color={color} maxLines={1}>
+                  {m.replyTo.authorName}
+                </text>
+                <text {...SMALL} size={13} color={mine ? alpha(l.mineText, 0.75) : c.textMuted} maxLines={2}>
+                  {m.replyTo.text || t("messages.photo")}
+                </text>
+              </col>
+            </row>
+          ) : null}
+          {m.deleted ? (
+            <text {...BODY} color={alpha(color, 0.6)}>
+              {t("messages.deleted")}
+            </text>
+          ) : (
+            <MessageText text={m.text} color={color} />
+          )}
+        </>
+      )}
+    </HeldBubble>
+  ) : null;
+  const marks = [m.editedAt && !m.deleted ? t("messages.edited") : null].filter(Boolean).join(" · ");
+  return (
+    <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl}>
+      {mine ? null : last ? <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} /> : <box w={AVATAR} shrink={false} />}
+      <col maxW="80%" minW={0} align={mine ? "end" : "start"} gap={3}>
+        {!mine && first && showName ? (
+          <row gap={6} align="center" pl={12}>
+            <text {...NAME} color={c.textMuted} maxLines={1}>
+              {author?.name ?? t("messages.someone")}
+            </text>
+            <text {...SMALL} color={c.textWeaker}>
+              {clockTime(m.createdAt)}
+            </text>
+          </row>
+        ) : null}
+        {images.map((a) => (
+          <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
+        ))}
+        {files.map((a) => (
+          <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} />
+        ))}
+        {bubble}
+        {m.linkPreview && !m.deleted ? (
+          <col maxW={280} py={8} px={12} gap={2} radius={radius.xl} fill={l.chip} role="link" label={m.linkPreview.title} onPress={() => openExternalUrl(m.linkPreview!.url)}>
+            <text {...SMALL} color={c.textWeaker} maxLines={1}>
+              {m.linkPreview.siteName}
+            </text>
+            <text {...rt(15, 600, -0.2, 19)} color={l.accent} maxLines={2}>
+              {m.linkPreview.title}
+            </text>
+            {m.linkPreview.description ? (
+              <text {...SMALL} size={13} color={c.textMuted} maxLines={2}>
+                {m.linkPreview.description}
+              </text>
+            ) : null}
+          </col>
+        ) : null}
+        <Reactions m={m} conversationId={conversationId} mine={mine} />
+        {m.pinned || m.via === "stella" || marks ? (
+          <row gap={8} align="center" px={6}>
+            {m.pinned ? <Icon icon={glyph("pin")} size={11} color={c.textWeaker} /> : null}
+            {m.via === "stella" ? (
+              <row gap={4} align="center">
+                <StellaCharacter size={12} state="idle" eyeColor={c.background} />
+                <text {...SMALL} color={c.textWeaker}>
+                  {t("messages.viaStella")}
+                </text>
+              </row>
+            ) : null}
+            {marks ? (
+              <text {...SMALL} color={c.textWeaker}>
+                {marks}
+              </text>
+            ) : null}
+          </row>
+        ) : null}
+      </col>
+    </row>
+  );
+});
+
+const failed = (t: ReturnType<typeof useT>, e: unknown) => void phoneSheet({ title: t("messages.phone.failed"), message: errorText(e), actions: [], cancel: t("common.gotIt"), alert: true });
+
+async function confirmDelete(conversationId: string, seq: number, t: ReturnType<typeof useT>) {
+  const sure = await phoneSheet({ title: t("messages.phone.deleteTitle"), actions: [{ id: "delete", label: t("messages.actions.delete") }], destructive: "delete", cancel: t("mobile.common.cancel"), alert: true });
+  if (sure === "delete") await socialCall("social.delete", { conversationId, seq }).catch((e: unknown) => failed(t, e));
+}
+
+function ActivityLine({ activity, people, meId }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson>; meId: string | undefined }) {
+  const t = useT();
+  const c = useRn();
+  const others = activity.filter((a) => a.personId !== meId || a.kind === "stella");
+  const typing = others.filter((a) => a.kind === "typing").map((a) => firstName(people[a.personId]?.name) || t("messages.someone"));
+  const stella = others.filter((a) => a.kind === "stella").map((a) => (a.personId === meId ? t("messages.you") : firstName(people[a.personId]?.name) || t("messages.someone")));
+  if (typing.length === 0 && stella.length === 0) return null;
+  const label = stella.length > 0 ? t("messages.activity.stellaWorking", { name: stella[0] }) : typing.length === 1 ? t("messages.activity.typingOne", { name: typing[0] }) : t("messages.activity.typingMany", { names: typing.join(", ") });
+  return (
+    <row id="people-activity" gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
+      {stella.length > 0 ? <StellaCharacter size={14} state="working" eyeColor={c.background} /> : <WorkingDots />}
+      <text {...SMALL} size={13} color={c.textMuted} maxLines={1}>
+        {label}
+      </text>
+    </row>
+  );
+}
+
+/** A call going on here: on the phone it shows, and joining it needs the computer for now. */
+function CallLine({ participants }: { participants: number }) {
+  const t = useT();
+  const c = useRn();
+  return (
+    <row id="people-call-line" w="full" h={44} px={14} mb={8} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)}>
+      <Icon icon={glyph("phone-call")} size={16} color={c.ok} />
+      <col grow={1} minW={0}>
+        <text {...rt(14, 600, -0.1, 18)} color={c.text} maxLines={1}>
+          {t("messages.phone.callGoing", { count: participants })}
+        </text>
+        <text {...SMALL} color={c.textMuted} maxLines={1}>
+          {t("messages.phone.callJoinOnComputer")}
+        </text>
+      </col>
+    </row>
+  );
+}
+
+/** The conversation's messages: what is live (`social.thread`), what was read back before it (`social.history`), or the stretch around a message jumped to. */
+export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, topPad, bottomInset }: { conversationId: string; topPad: number; bottomInset: number }) {
+  const t = useT();
+  const c = useRn();
+  const l = useLook();
+  const thread = useSocialThread(conversationId);
+  const inbox = useSocialInbox();
+  const meId = inbox?.me?.id;
+  const conversation = thread?.conversation ?? null;
+  const scrollId = peopleScrollId(conversationId);
+  // Where the unread line goes: fixed as the conversation opens.
+  const [unreadFrom, setUnreadFrom] = useState<number | null | undefined>(undefined);
+  if (unreadFrom === undefined && conversation) setUnreadFrom(conversation.unread > 0 ? conversation.lastReadSeq + 1 : null);
+  const [older, setOlder] = useState<{ messages: SocialMessage[]; people: Record<string, SocialPerson>; hasOlder: boolean } | null>(null);
+  const [windowed, setWindowed] = useState<{ messages: SocialMessage[]; people: Record<string, SocialPerson>; target: number } | null>(null);
+  const loading = useRef(false);
+  const live = thread?.messages ?? [];
+  const messages = useMemo(() => {
+    if (windowed) return windowed.messages;
+    if (!older) return live;
+    const first = live[0]?.seq ?? Number.MAX_SAFE_INTEGER;
+    return [...older.messages.filter((m) => m.seq < first), ...live];
+  }, [live, older, windowed]);
+  const people = useMemo(() => ({ ...(older?.people ?? {}), ...(windowed?.people ?? {}), ...(thread?.people ?? {}) }), [older, windowed, thread]);
+  const hasOlder = windowed ? true : older ? older.hasOlder : (thread?.hasOlder ?? false);
+  const rows = useMemo(() => buildRows(messages, unreadFrom ?? null), [messages, unreadFrom]);
+
+  const loadOlder = useCallback(() => {
+    if (loading.current || !hasOlder || windowed) return;
+    const first = messages[0];
+    if (!first) return;
+    loading.current = true;
+    void socialCall("social.history", { conversationId, beforeSeq: first.seq, limit: PAGE })
+      .then((r) => setOlder((prev) => ({ messages: [...r.messages, ...(prev?.messages ?? [])].sort((a, b) => a.seq - b.seq), people: { ...(prev?.people ?? {}), ...r.people }, hasOlder: r.hasOlder })))
+      .catch(() => undefined)
+      .finally(() => {
+        loading.current = false;
+      });
+  }, [conversationId, hasOlder, messages, windowed]);
+
+  // A search hit or a pin: the messages around it, until "Jump to latest".
+  const jump = useJumpTarget();
+  useEffect(() => {
+    const seq = takeJump(conversationId);
+    if (seq === null) return;
+    if (live.some((m) => m.seq === seq)) {
+      setWindowed(null);
+      setTimeout(() => void rune().scroll.intoView(`people-row-${seq}`).catch(() => undefined), 120);
+      return;
+    }
+    void socialCall("social.history", { conversationId, aroundSeq: seq, limit: PAGE })
+      .then((r) => {
+        setWindowed({ messages: r.messages, people: r.people, target: seq });
+        setTimeout(() => void rune().scroll.intoView(`people-row-${seq}`).catch(() => undefined), 160);
+      })
+      .catch(() => undefined);
+  }, [jump, conversationId]);
+
+  // Read as it is shown; the server keeps every device in step.
+  const lastSeq = live[live.length - 1]?.seq ?? 0;
+  useEffect(() => {
+    if (!conversation || windowed) return;
+    if (lastSeq > conversation.lastReadSeq || conversation.unread > 0 || conversation.mentioned) void socialCall("social.markRead", { conversationId, seq: lastSeq }).catch(() => undefined);
+  }, [conversationId, lastSeq, conversation?.unread, conversation?.mentioned, windowed]);
+
+  // Open here: a channel keeps delivering to this phone while it is (and pushes stay away).
+  useEffect(() => {
+    void socialCall("social.focus", { conversationId }).catch(() => undefined);
+    const timer = setInterval(() => void socialCall("social.focus", { conversationId }).catch(() => undefined), FOCUS_EVERY_MS);
+    return () => {
+      clearInterval(timer);
+      void socialCall("social.focus", { conversationId: null }).catch(() => undefined);
+    };
+  }, [conversationId]);
+
+  useEffect(() => () => void (chatAtEnd.current = true), []);
+  if (!thread || !conversation) {
+    return <col w="full" h="full" />;
+  }
+  const showNames = conversation.kind !== "dm";
+  return (
+    <col
+      id={scrollId}
+      w="full"
+      h="full"
+      scrollY
+      stickBottom={!windowed}
+      onScroll={(p) => {
+        if (p.y < OLDER_AT) loadOlder();
+        chatAtEnd.current = p.maxY - p.y < 24;
+        chatFit.view = p.viewport[1];
+        chatFit.content = p.viewport[1] + p.maxY;
+      }}
+    >
+      <col w="full" grow={1} />
+      <col w="full" px={12} pt={topPad} pb={bottomInset}>
+        {conversation.call ? <CallLine participants={conversation.call.participants} /> : null}
+        {hasOlder ? null : (
+          <col w="full" align="center" py={18} gap={4}>
+            <text {...rt(20, 700, -0.4, 26)} color={c.text} textAlign="center">
+              {conversation.kind === "channel" ? `#${conversation.title}` : conversation.title}
+            </text>
+            <text {...SMALL} size={14} color={c.textMuted} textAlign="center">
+              {conversation.kind === "channel" ? conversation.topic || t("messages.phone.channelStart") : conversation.kind === "dm" ? t("messages.phone.dmStart", { name: firstName(conversation.title) }) : t("messages.phone.groupStart")}
+            </text>
+          </col>
+        )}
+        {rows.map((row) => {
+          if (row.kind === "day") return <ChatTimeDivider key={row.key} timestampMs={row.at} />;
+          if (row.kind === "unread")
+            return (
+              <row key={row.key} id="people-unread-line" w="full" align="center" gap={10} py={10}>
+                <box grow={1} h={1} fill={l.divider} />
+                <text {...SMALL} weight={700} color={l.unread} nowrap>
+                  {t("messages.newMessages")}
+                </text>
+                <box grow={1} h={1} fill={l.divider} />
+              </row>
+            );
+          if (row.kind === "system")
+            return (
+              <row key={row.key} w="full" justify="center" py={6}>
+                <text {...SMALL} size={13} color={c.textWeaker} textAlign="center">
+                  {systemText(row.message, people, meId, t)}
+                </text>
+              </row>
+            );
+          const m = row.message;
+          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} canSend={conversation.canSend} highlight={windowed?.target === m.seq} />;
+        })}
+        {windowed ? (
+          <row w="full" justify="center" pt={10}>
+            <row id="people-jump-latest" role="button" label={t("messages.phone.jumpLatest")} h={36} px={16} gap={6} align="center" radius={radius.full} fill={l.chip} pressScale={0.96} onPress={() => setWindowed(null)}>
+              <text {...rt(14, 600, -0.1, 18)} color={l.accent}>
+                {t("messages.phone.jumpLatest")}
+              </text>
+            </row>
+          </row>
+        ) : (
+          <ActivityLine activity={thread.activity} people={people} meId={meId} />
+        )}
+        {conversation.canSend ? null : (
+          <row w="full" justify="center" pt={14}>
+            <text {...SMALL} size={13} color={c.textMuted} textAlign="center">
+              {t("messages.phone.cantSend")}
+            </text>
+          </row>
+        )}
+      </col>
+    </col>
+  );
+});
+
+type Pick = { path: string; name: string; type: string; width?: number; height?: number };
+
+/** The files and photos a draft holds, wherever the composer put them (picked files, photos). */
+function picksOf(context: ChatContext | null): Pick[] {
+  if (!context) return [];
+  const out: Pick[] = [];
+  for (const value of Object.values(context as Record<string, unknown>)) {
+    if (!Array.isArray(value)) continue;
+    for (const item of value as Array<Record<string, unknown>>) {
+      const path = typeof item?.path === "string" ? item.path : typeof item?.localPath === "string" ? item.localPath : null;
+      if (!path) continue;
+      const name = typeof item.name === "string" ? item.name : (path.split("/").pop() ?? "file");
+      const type = typeof item.mimeType === "string" ? item.mimeType : typeof item.type === "string" ? item.type : "";
+      out.push({ path, name, type, width: typeof item.width === "number" ? item.width : undefined, height: typeof item.height === "number" ? item.height : undefined });
+    }
+  }
+  return out;
+}
+
+async function upload(conversationId: string, pick: Pick): Promise<string> {
+  const file = fileFromPath(pick.path);
+  const contentType = pick.type || file.type || "application/octet-stream";
+  const up = await socialCall("social.attach", { conversationId, name: pick.name, contentType, bytes: file.size, ...(pick.width && pick.height ? { width: pick.width, height: pick.height } : {}) });
+  const res = await fetch(up.uploadUrl, { method: "PUT", headers: { "content-type": contentType, ...up.headers }, body: file });
+  if (!res.ok) throw new Error(`upload ${res.status}`);
+  return up.attachmentId;
+}
+
+const TYPING_EVERY_MS = 3_000;
+
+/** The phone's composer, writing to the people here: a draft per conversation, a reply or an edit above it, photos and files sent with the text. */
+export const PeopleComposer = memo(function PeopleComposer({ conversationId }: { conversationId: string }) {
+  const t = useT();
+  const c = useRn();
+  const thread = useSocialThread(conversationId);
+  const nav = useMessagesNav();
+  const edit = useEditing();
+  const editingHere = edit?.conversationId === conversationId ? edit : null;
+  const [message, setMessageState] = useState(() => messagesNav.draft(conversationId));
+  const [chatContext, setChatContext] = useState<ChatContext | null>(null);
+  const [selectedText, setSelectedText] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const lastTyping = useRef(0);
+  useEffect(() => setMessageState(messagesNav.draft(conversationId)), [conversationId]);
+  useEffect(() => {
+    if (editingHere) setMessageState(editingHere.text);
+  }, [editingHere?.seq]);
+  const setMessage = useCallback(
+    (next: SetStateAction<string>) =>
+      setMessageState((prev) => {
+        const value = typeof next === "function" ? next(prev) : next;
+        if (!editing) messagesNav.setDraft(conversationId, value);
+        const now = Date.now();
+        if (value && now - lastTyping.current > TYPING_EVERY_MS) {
+          lastTyping.current = now;
+          void socialCall("social.typing", { conversationId }).catch(() => undefined);
+        }
+        return value;
+      }),
+    [conversationId],
+  );
+  const conversation = thread?.conversation;
+  const placeholder = useMemo(() => {
+    if (!conversation) return "";
+    if (conversation.kind === "channel") return t("messages.composer.channel", { name: conversation.title });
+    if (conversation.kind === "dm") return t("messages.composer.person", { name: firstName(conversation.title) });
+    return t("messages.composer.group", { name: conversation.title });
+  }, [conversation, t]);
+  const people = useMemo(() => ({ placeholder }), [placeholder]);
+  const picks = picksOf(chatContext);
+  const onSend = useCallback(() => {
+    const text = message.trim();
+    if (editingHere) {
+      if (!text) return;
+      setEditing(null);
+      setMessageState(messagesNav.draft(conversationId));
+      void socialCall("social.edit", { conversationId, seq: editingHere.seq, text }).catch((e: unknown) => failed(t, e));
+      return;
+    }
+    const files = picksOf(chatContext);
+    if (!text && files.length === 0) return;
+    const replyToSeq = nav.replyTo?.conversationId === conversationId ? nav.replyTo.seq : undefined;
+    const clientId = newClientId();
+    setMessage("");
+    setChatContext(null);
+    messagesNav.replyTo(null);
+    setSending(files.length > 0);
+    void (async () => {
+      try {
+        const attachmentIds = files.length ? await Promise.all(files.map((f) => upload(conversationId, f))) : undefined;
+        await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
+      } catch (e) {
+        failed(t, e);
+        if (text) setMessage(text);
+      } finally {
+        setSending(false);
+      }
+    })();
+  }, [chatContext, conversationId, editingHere, message, nav.replyTo, setMessage, t]);
+  const target = nav.replyTo?.conversationId === conversationId ? thread?.messages.find((m) => m.seq === nav.replyTo?.seq) : undefined;
+  const author = target?.authorId ? thread?.people[target.authorId] : undefined;
+  const banner = editingHere ? { label: t("messages.phone.editing"), text: editingHere.text, cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: target.text || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
+  return (
+    <col w="full">
+      {banner ? (
+        <row id="people-composer-banner" mx={16} mb={4} pl={12} pr={4} h={38} gap={8} align="center" radius={radius.xl} fill={c.surface} border={c.border}>
+          <box w={2.5} h={18} radius={radius.xs} fill={c.accent} />
+          <text {...rt(13, 600, 0, 17)} color={c.textMuted} nowrap shrink={false}>
+            {banner.label}
+          </text>
+          <text {...rt(13, 500, 0, 17)} color={c.text} grow={1} shrink minW={0} maxLines={1}>
+            {banner.text}
+          </text>
+          {banner.cancel ? (
+            <box id="people-composer-banner-cancel" role="button" label={t("messages.cancelReply")} w={32} h={32} center onPress={banner.cancel}>
+              <Icon icon={glyph("xmark")} size={14} color={c.textMuted} />
+            </box>
+          ) : null}
+        </row>
+      ) : null}
+      {conversation && !conversation.canSend ? null : (
+        <Composer
+          message={message}
+          setMessage={setMessage}
+          chatContext={chatContext}
+          setChatContext={setChatContext}
+          selectedText={selectedText}
+          setSelectedText={setSelectedText}
+          isStreaming={false}
+          canSubmit={(message.trim().length > 0 || picks.length > 0) && conversation?.canSend !== false}
+          conversationId={conversationId}
+          onSend={onSend}
+          onStop={() => undefined}
+          people={people}
+        />
+      )}
+    </col>
+  );
+});
+
+export { fontSize };

@@ -14,11 +14,14 @@ import { GlassCircle, BRAND_TOP, BRAND_ROW, TEXT, useRn } from "./kit";
 import { StatusPill } from "./StatusPill";
 import { PhoneVoiceScreen } from "./voice/VoiceScreen";
 import { DRAWER_RADIUS, DRAWER_SCALE, drawerTravel, held, PAGE_RADIUS, pageBlurTracks, pageTracks, PANEL_DIM, panelBlurTracks, revealTracks, sideOf, signOf, setStageBackground, blurMaterial, stageFollow, useDrawerHost, useStage, useWindowSize, veilTrack, type Stage, type StageTracks } from "./stage";
-import { AccountPanel } from "./AccountPanel";
+import { SettingsPanel } from "./SettingsPanel";
+import { ConversationsPanel } from "./messages/ConversationsPanel";
+import { ConversationSheetLayer, PeopleTitle } from "./messages/PeopleTitle";
+import { MessagesBadgeSync, UnreadBadge, useMessagesUnread } from "./messages/unread";
+import { usePeopleConversationId } from "./messages/state";
 import { useSavedValuesSync } from "../saved-values/saved-values";
 import { useHomeWidgetSync } from "./home-widget";
 import { usePhoneConversationPlaceSync } from "./chat-settings/destination";
-import { ChatSettingsPanel } from "./ChatSettingsPanel";
 import { usePhoneFocusOpen } from "./ConversationFocus";
 import { SchedulePage } from "./pages/SchedulePage";
 import { AppsPage } from "./pages/AppsPage";
@@ -29,7 +32,7 @@ import { MiniPlayer, useMiniPlayerSpace } from "./MiniPlayer";
 
 // The phone's navigation over the shared Stella UI, in place of the desktop's top bar (the phone
 // build swaps `ui/shell/ShellTopBarFull` for this), laid out as packages/mobile's main layout:
-// round glass buttons at the top (account at the start, chat settings at the end) around Stella's
+// round glass buttons at the top (Messages, the conversations list, at the start; settings at the end) around Stella's
 // status pill or the tab's title, the icon-only bottom bar (Chat, Schedule, Apps, Files), the tab
 // pages and the two drawers that wait behind the page (DrawerStage; PhoneRoot moves the page aside).
 // Files and Stella Views open in the shared full-bleed viewer (desktop-rune PhoneFullscreenViewer).
@@ -88,6 +91,8 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   // only peek out above the panel's top edge.
   const chatScrollId = usePhoneChatScrollId();
   const focused = usePhoneFocusOpen();
+  const people = usePeopleConversationId();
+  const unread = useMessagesUnread();
   // RN's top bar sits in the page: it rides the page's slide and shrink and fades on the drawer's
   // progress, every piece together. Faded through rather than as one layer, so each button's
   // glass fades with its glyph (a layer has no scene behind it for the glass to read, and the
@@ -100,7 +105,9 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
           glass, while a drag from there still scrolls the chat. The buttons take their own. */}
       {tab === "chat" ? <box id="phone-topbar-shield" absolute={{ left: 0, right: 0, top: 0, bottom: -TOPBAR_SHIELD_BELOW }} onPress={noop} wheelScrolls={chatScrollId} /> : null}
       <row absolute={{ left: EDGE + BUTTON + 8, right: EDGE + BUTTON + 8, bottom: 0 }} h={BUTTON} center>
-        {tab === "chat" ? (
+        {tab === "chat" && people ? (
+          <PeopleTitle conversationId={people} maxWidth={lane} />
+        ) : tab === "chat" ? (
           <StatusPill maxWidth={lane} paused={covered || focused || live} />
         ) : (
           <text role="heading" {...TEXT.topTitle} color={c.text} maxLines={1}>
@@ -108,23 +115,24 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
           </text>
         )}
       </row>
-      <box absolute={{ left: EDGE, bottom: 0 }} {...handed("account")}>
+      <box absolute={{ left: EDGE, bottom: 0 }} {...handed("conversations")}>
         {o.back ? (
           <GlassCircle id="phone-topbar-back" icon={glyph("chevron-left")} iconSize={20} label={o.back.label} onPress={o.back.onPress} />
         ) : (
-          <GlassCircle id="phone-account-button" icon={glyph("person-circle")} iconSize={20} label={tr("mobile.nav.account")} onPress={() => phoneNav.openDrawer("account")} />
+          <box>
+            <GlassCircle id="phone-messages-button" icon={glyph("bubbles")} iconSize={21} label={unread > 0 ? tr("messages.phone.openListUnread", { count: unread }) : tr("messages.phone.openList")} onPress={() => phoneNav.openDrawer("conversations")} />
+            <UnreadBadge count={unread} />
+          </box>
         )}
       </box>
       {tab === "files" ? (
-        <row absolute={{ right: EDGE, bottom: 0 }} h={BUTTON} align="center">
+        <row absolute={{ right: EDGE + BUTTON + 8, bottom: 0 }} h={BUTTON} align="center">
           <FilesTopBarAccessory />
         </row>
       ) : null}
-      {tab === "chat" ? (
-        <box absolute={{ right: EDGE, bottom: 0 }} {...handed("chat-settings")}>
-          <GlassCircle id="phone-chat-settings-button" icon={glyph("gear")} iconSize={20} label={tr("mobile.nav.chatSettingsLabel")} onPress={() => phoneNav.openDrawer("chat-settings")} />
-        </box>
-      ) : null}
+      <box absolute={{ right: EDGE, bottom: 0 }} {...handed("settings")}>
+        <GlassCircle id="phone-settings-button" icon={glyph("gear")} iconSize={20} label={tr("messages.phone.settings")} onPress={() => phoneNav.openDrawer("settings")} />
+      </box>
     </box>
   );
 }
@@ -321,7 +329,7 @@ function FloatingChevron({ side, insets }: { side: Exclude<PhoneDrawer, null>; i
   const settle = openCenterY - cy - (cy - size.h / 2) * (DRAWER_SCALE - 1);
   const k = DRAWER_SCALE - 1;
   const ride = useMemo<StageTracks>(() => ({ x: [[0, 0], [1, (cx - size.w / 2) * k + sign * travel]], y: [[0, 0], [1, (cy - size.h / 2) * k + settle]] }), [cx, cy, size.w, size.h, k, sign, travel, settle]);
-  const rest = side === "account" ? glyph("person-circle") : glyph("gear");
+  const rest = side === "conversations" ? glyph("bubbles") : glyph("gear");
   const turn = (sign * Math.PI) / 2;
   // Rotate the icon glyphs directly (icon_rotation) instead of wrapping in rotated boxes: avoids
   // two 192×192 Rgba16Float isolated layer passes every frame of the drawer swipe.
@@ -341,7 +349,7 @@ function FloatingChevron({ side, insets }: { side: Exclude<PhoneDrawer, null>; i
       inert={!open}
     >
       <box opacity={sub ? 0 : 1} scale={sub ? 0.86 : 1} motion={{ dur: 0.18, bounce: 0 }} inert={sub}>
-      <GlassCircle id={`phone-drawer-${sideOf(side)}-chevron-button`} label={open ? tr("mobile.common.back") : side === "account" ? tr("mobile.nav.account") : tr("mobile.nav.chatSettingsLabel")} onPress={() => phoneNav.closeDrawer()}>
+      <GlassCircle id={`phone-drawer-${sideOf(side)}-chevron-button`} label={open ? tr("mobile.common.back") : side === "conversations" ? tr("messages.title") : tr("messages.phone.settings")} onPress={() => phoneNav.closeDrawer()}>
         <Icon icon={glyph(sideOf(side) === "start" ? "chevron-left" : "chevron-right")} size={20} color={t.c.textStrong} absolute={{ left: iconInset, top: iconInset }} stage={chevStage} motion={INSTANT} />
         <Icon icon={rest} size={20} color={t.c.textStrong} absolute={{ left: iconInset, top: iconInset }} stage={restStage} motion={INSTANT} />
       </GlassCircle>
@@ -378,14 +386,15 @@ function Drawers({ insets }: { insets: PhoneInsets }) {
       <SavedValuesSync />
       <ConversationPlaceSync />
       <HomeWidgetSync />
-      <DrawerPanel side="account" width={width} insets={insets}>
-        <AccountPanel showing={shown === "account"} open={drawer === "account"} width={width} insets={insets} />
+      <MessagesBadgeSync />
+      <DrawerPanel side="conversations" width={width} insets={insets}>
+        <ConversationsPanel showing={shown === "conversations"} open={drawer === "conversations"} width={width} insets={insets} />
       </DrawerPanel>
-      <DrawerPanel side="chat-settings" width={width} insets={insets}>
-        <ChatSettingsPanel showing={shown === "chat-settings"} open={drawer === "chat-settings"} width={width} insets={insets} />
+      <DrawerPanel side="settings" width={width} insets={insets}>
+        <SettingsPanel showing={shown === "settings"} open={drawer === "settings"} width={width} insets={insets} />
       </DrawerPanel>
-      <FloatingChevron side="account" insets={insets} />
-      <FloatingChevron side="chat-settings" insets={insets} />
+      <FloatingChevron side="conversations" insets={insets} />
+      <FloatingChevron side="settings" insets={insets} />
     </>
   );
 }
@@ -483,10 +492,6 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
     const top = insets.top + PHONE_TOPBAR_H + 4 + miniSpace + COMPOSER_ROOM_GAP;
     setPhoneComposerRoom(size.h - Math.max(insets.keyboard, barBase(insets)) - top);
   }, [size.h, insets, miniSpace]);
-  // The chat-settings drawer belongs to the chat; leaving it closes the drawer (RN's MainLayout).
-  useEffect(() => {
-    if (tab !== "chat" && phoneNav.get().drawer === "chat-settings") phoneNav.closeDrawer();
-  }, [tab]);
   return (
     <>
       <TabPages insets={insets} tab={tab} st={st} />
@@ -497,6 +502,7 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
       <StageVeil st={st} />
       {host ? elementPortal(<Drawers insets={insets} />, host, "phone-drawers") : null}
       <PhoneVoiceScreen />
+      <ConversationSheetLayer />
     </>
   );
 });

@@ -1,0 +1,73 @@
+import { useSyncExternalStore } from "react";
+import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
+import { phoneNav } from "../nav";
+
+// The phone's Messages: the chat tab shows Stella's chat, or a conversation with people in its
+// place (the desktop's messages-nav, shared). The left drawer is the list of them, Stella first.
+
+/** The people conversation the chat tab shows instead of Stella's chat, or null for Stella's. */
+export function usePeopleConversationId(): string | null {
+  const nav = useMessagesNav();
+  return nav.open ? nav.conversationId : null;
+}
+
+export const peopleConversationId = (): string | null => {
+  const nav = messagesNav.get();
+  return nav.open ? nav.conversationId : null;
+};
+
+/** Shows a conversation in the chat tab and puts the drawer away. */
+export function openConversation(conversationId: string) {
+  messagesNav.select(conversationId);
+  const nav = phoneNav.get();
+  if (nav.tab !== "chat") phoneNav.selectTab("chat");
+  if (nav.drawer) phoneNav.closeDrawer();
+}
+
+/** Back to Stella's own chat. */
+export function openStella() {
+  messagesNav.close();
+  const nav = phoneNav.get();
+  if (nav.tab !== "chat") phoneNav.selectTab("chat");
+  if (nav.drawer) phoneNav.closeDrawer();
+}
+
+// A page of the conversations drawer that something outside it asked for (the details sheet's
+// "Browse channels", a team's invite link).
+export type MessagesPage =
+  | { name: "list" }
+  | { name: "add-friend" }
+  | { name: "new-group" }
+  | { name: "join-team" }
+  | { name: "new-team" }
+  | { name: "search" }
+  | { name: "browse"; communityId: string }
+  | { name: "profile" };
+
+let page: MessagesPage = { name: "list" };
+const listeners = new Set<() => void>();
+export const messagesPage = {
+  get: () => page,
+  set(next: MessagesPage) {
+    page = next;
+    listeners.forEach((l) => l());
+  },
+  /** Opens the drawer on one of its pages. */
+  open(next: MessagesPage) {
+    messagesPage.set(next);
+    if (phoneNav.get().drawer !== "conversations") phoneNav.openDrawer("conversations");
+  },
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
+export const useMessagesPage = () => useSyncExternalStore(subscribe, messagesPage.get, messagesPage.get);
+
+/** A fresh client id for `social.send` (the server keeps the first answer for a repeat). */
+export const newClientId = () => `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** First name, for "Message Maya" and the like. */
+export const firstName = (name: string | undefined) => (name ?? "").trim().split(/\s+/u)[0] ?? "";

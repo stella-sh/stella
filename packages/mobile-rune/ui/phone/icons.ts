@@ -26,6 +26,22 @@ function tabBody(tab: PhoneTab, on: boolean): string {
 
 export type GlyphName =
   | "person-circle"
+  | "bubbles"
+  | "person-plus"
+  | "people"
+  | "pin"
+  | "hash"
+  | "lock"
+  | "smile"
+  | "pencil"
+  | "nosign"
+  | "bell-slash"
+  | "phone-call"
+  | "photo"
+  | "doc"
+  | "link"
+  | "door-exit"
+  | "person-minus"
   | "gear"
   | "chevron-left"
   | "chevron-right"
@@ -72,6 +88,22 @@ export type GlyphName =
 const GLYPHS: Record<GlyphName, string> = {
   // person.crop.circle
   "person-circle": g(`<circle cx="12" cy="12" r="9.2"/><circle cx="12" cy="9.7" r="3.1"/><path d="M6.4 18.3c1.3-2.2 3.3-3.3 5.6-3.3s4.3 1.1 5.6 3.3"/>`, 1.7),
+  bubbles: g(`<path d="M4.8 4.2h9.4a2.4 2.4 0 0 1 2.4 2.4v5.2a2.4 2.4 0 0 1-2.4 2.4H9.6l-3.1 2.6c-.3.3-.8 0-.8-.4v-2.2h-.9a2.4 2.4 0 0 1-2.4-2.4V6.6a2.4 2.4 0 0 1 2.4-2.4Z"/><path d="M19.2 8.6a2.4 2.4 0 0 1 2 2.4v5a2.4 2.4 0 0 1-2.4 2.4h-.6v2.1c0 .4-.5.6-.8.4l-3-2.5h-3.6a2.4 2.4 0 0 1-2.2-1.5"/>`, 1.6),
+  "person-plus": g(`<circle cx="9.5" cy="8" r="3.6"/><path d="M3.2 19.6c.6-3.4 3.2-5.4 6.3-5.4s5.7 2 6.3 5.4M18.5 7.5v6M15.5 10.5h6"/>`),
+  people: g(`<circle cx="9" cy="8.2" r="3.4"/><path d="M2.9 19.4c.6-3.2 3-5.1 6.1-5.1s5.5 1.9 6.1 5.1"/><path d="M15.4 4.9a3.3 3.3 0 0 1 0 6.5M17.6 14.5c1.9.6 3.2 2.3 3.6 4.9"/>`),
+  pin: g(`<path d="M9.2 3.8h5.6l-.8 5.3 3.3 3.3v1.4H6.7v-1.4L10 9.1Z"/><path d="M12 13.8v6.4"/>`),
+  hash: g(`<path d="M9.6 4 7.8 20M16.2 4l-1.8 16M4.6 8.6h15.6M3.8 15.4h15.6"/>`, 1.7),
+  lock: g(`<rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/>`),
+  smile: g(`<circle cx="12" cy="12" r="8.6"/><path d="M8.4 14.2c.9 1.3 2.1 2 3.6 2s2.7-.7 3.6-2"/><circle cx="9.1" cy="9.9" r=".9" fill="currentColor"/><circle cx="14.9" cy="9.9" r=".9" fill="currentColor"/>`),
+  pencil: g(`<path d="M15.6 4.6a2 2 0 0 1 2.8 0l1 1a2 2 0 0 1 0 2.8L9 18.8l-4.4 1 1-4.4Z"/><path d="m13.8 6.4 3.8 3.8"/>`),
+  nosign: g(`<circle cx="12" cy="12" r="8.6"/><path d="M5.9 5.9l12.2 12.2"/>`),
+  "bell-slash": g(`<path d="M6.2 16.6c.6-.9.9-1.9.9-3V10.4a4.9 4.9 0 0 1 8.4-3.4M16.9 10.6v3c0 1.1.3 2.1.9 3l.5.7H9.2"/><path d="M10.1 19.8a2.1 2.1 0 0 0 3.8 0M4 4l16 16"/>`),
+  "phone-call": g(`<path d="M5.2 3.8h3l1.5 4-2 1.3a11 11 0 0 0 5.2 5.2l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 3.2 6a2 2 0 0 1 2-2.2Z"/>`),
+  photo: g(`<rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.6"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="m3.6 17 5-4.4 3.6 3.2 2.8-2.4 5.4 4.6"/>`),
+  doc: g(`<path d="M6.5 3.5h7l4.5 4.5v10.8a1.7 1.7 0 0 1-1.7 1.7H6.5a1.7 1.7 0 0 1-1.7-1.7V5.2a1.7 1.7 0 0 1 1.7-1.7Z"/><path d="M13.3 3.6v4.6H18"/>`),
+  link: g(`<path d="M10.2 13.8a3.8 3.8 0 0 0 5.4 0l3-3a3.8 3.8 0 0 0-5.4-5.4l-1 1"/><path d="M13.8 10.2a3.8 3.8 0 0 0-5.4 0l-3 3a3.8 3.8 0 0 0 5.4 5.4l1-1"/>`),
+  "door-exit": g(`<path d="M13.5 4.2H6.6a1.8 1.8 0 0 0-1.8 1.8v12a1.8 1.8 0 0 0 1.8 1.8h6.9"/><path d="M10.5 12h10M17.2 8.6l3.4 3.4-3.4 3.4"/>`),
+  "person-minus": g(`<circle cx="9.5" cy="8" r="3.6"/><path d="M3.2 19.6c.6-3.4 3.2-5.4 6.3-5.4s5.7 2 6.3 5.4M15.5 10.5h6"/>`),
   // gearshape
   gear: g(
     `<path d="M10.3 3.2h3.4l.5 2.3c.6.2 1.2.5 1.7.9l2.2-.8 1.7 2.9-1.8 1.6c.1.6.1 1.2 0 1.8l1.8 1.6-1.7 2.9-2.2-.8c-.5.4-1.1.7-1.7.9l-.5 2.3h-3.4l-.5-2.3c-.6-.2-1.2-.5-1.7-.9l-2.2.8-1.7-2.9 1.8-1.6c-.1-.6-.1-1.2 0-1.8L4.2 8.5l1.7-2.9 2.2.8c.5-.4 1.1-.7 1.7-.9Z"/><circle cx="12" cy="12" r="2.9"/>`,
