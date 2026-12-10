@@ -1195,10 +1195,12 @@ const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, o
 
 /** The blocked person sees nothing change: the conversation stays open on their side and what they send is kept from us by the hub. */
 const hideDm = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, on: boolean): Promise<void> => {
-  if (!contact.dm_hub) return;
-  const input = { hubId: contact.dm_hub, personId: me.person_id, on };
-  const result = await hubStub(ctx.env, contact.dm_hub).hide(input).catch(() => null);
-  if (!result || !result.ok) queueOp(ctx, `hub:${contact.dm_hub}`, "hide", input);
+  // The direct conversation's hub is fixed by the two people, so a block reaches it even when this
+  // account hasn't seen the conversation yet (the other person opened it) or before it exists at all.
+  const hubId = contact.dm_hub ?? (await dmHubId(me.person_id, contact.person_id));
+  const input = { hubId, personId: me.person_id, on };
+  const result = await hubStub(ctx.env, hubId).hide(input).catch(() => null);
+  if (!result || !result.ok) queueOp(ctx, `hub:${hubId}`, "hide", input);
 };
 
 export const cancelFriendRequest = async (ctx: OwnerContext, args: Args<"social.cancelFriendRequest">): Promise<Result<"social.cancelFriendRequest">> => {
