@@ -9,6 +9,7 @@ import {
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { PendingCloudTurnSubmission } from "./conversation-outbox";
 import type { DesktopExecutionTarget } from "../execution-placement/execution-target-store";
+import { translateNow } from "@/shared/i18n";
 
 export type BrowserExecutionDispatch = DispatchSummary;
 
@@ -93,7 +94,7 @@ export const browserExecutionCancelArgs = (dispatchId: string) => ({
 
 export class BrowserExecutionStillStartingError extends Error {
   constructor() {
-    super("Stella accepted that turn but is still starting it. Retry to check again.");
+    super(translateNow("cloudPlacement.errors.stillStarting"));
     this.name = "BrowserExecutionStillStartingError";
   }
 }
@@ -131,7 +132,7 @@ export const waitForBrowserExecutionTurn = async (args: {
     const dispatch = await args.queryStatus(args.dispatchId);
     if (!args.isCurrentAccount()) return { status: "stale" };
     if (!dispatch) {
-      throw new Error("That cloud turn is no longer available.");
+      throw new Error(translateNow("cloudPlacement.errors.notFound"));
     }
     if (TERMINAL_STATES.has(dispatch.state)) {
       return { status: "terminal", dispatch };

@@ -146,11 +146,12 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
 }
 
 export function InlineViewPending() {
+  const t = useT();
   const tk = useTokens();
   const bar = mix(tk.c.chatAssistantBubbleText, 7, tk.c.chatAssistantBubbleFillTop);
   const pulse = { kind: "opacity" as const, period: 1.6, low: 0.55, high: 1 };
   return (
-    <col w="full" h={PENDING_H} py={6} gap={10} justify="center" loop={pulse} role="status" title="Loading">
+    <col w="full" h={PENDING_H} py={6} gap={10} justify="center" loop={pulse} role="status" title={t("shell.display.viewKit.loading")}>
       <box w="38%" h={10} radius={radius.xs} fill={bar} />
       <box w="full" h={28} radius={radius.md} fill={bar} />
       <box w="62%" h={10} radius={radius.xs} fill={bar} />

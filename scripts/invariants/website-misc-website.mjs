@@ -35,7 +35,7 @@ export async function check(root) {
     problems.push(`src/app/(site)/chat/chat-frame-source.ts: adoptChatFrameSource runs as an inline script, so it can't use imports or module names (${used.join(", ")})`);
   }
 
-  const dark = read("src/components/stella-demo/app.generated.css")
+  const dark = read("src/components/ask-stella/app-look/app.generated.css")
     .split("\n")
     .find((line) => line.startsWith('.sd[data-theme="dark"]'));
   const chat = capture(read("src/lib/problems/og.tsx"), /const CHAT = \{(.*)\};/) ?? "";

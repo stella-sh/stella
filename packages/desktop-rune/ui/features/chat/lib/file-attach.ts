@@ -46,7 +46,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () =>
-      reject(new Error(`Failed to read file: ${file.name}`));
+      reject(new Error(translateNow("app.chat.attach.readFailed", { name: file.name })));
     reader.readAsDataURL(file);
   });
 }

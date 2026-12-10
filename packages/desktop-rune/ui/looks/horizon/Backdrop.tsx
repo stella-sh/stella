@@ -15,7 +15,7 @@ import { fitPlan, FOOT, planOf } from "./plan";
 import { rest } from "./rest";
 import type { Sky } from "./sky";
 import { field, figureLines, figureNear, galaxy, type Field, type View } from "./stars";
-import { moonName, WORDS } from "./text";
+import { FIGURE_NAMES, moonName, WORDS } from "./text";
 
 const DAY = 86_400_000;
 const TAU = Math.PI * 2;
@@ -71,6 +71,7 @@ export function Backdrop() {
   const { colorMode } = useTheme();
   const locale = useLocale();
   const words = useLookText(WORDS);
+  const figureNames = useLookText(FIGURE_NAMES);
   const visible = useDocumentVisible();
   const focused = useWindowFocus();
   const resting = useSyncExternalStore(rest.subscribe, rest.resting, rest.resting);
@@ -80,8 +81,10 @@ export function Backdrop() {
   const binds = useRef<Record<string, (el: unknown) => void>>({}).current;
   const bind = (name: string) => (binds[name] ??= (el) => void (els[name] = el as HostElement | null));
   const scene = useRef<Scene | null>(null);
-  const said = useRef({ words, clock: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }) });
+  const said = useRef({ words, figureNames, locale, clock: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }) });
   said.current.words = words;
+  said.current.figureNames = figureNames;
+  said.current.locale = locale;
 
   useLayoutEffect(() => {
     said.current.clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
@@ -237,7 +240,7 @@ export function Backdrop() {
     });
     put("figure", { opacity: 1, paths: d ? [{ d, stroke: "#c8d6ff", strokeWidth: 1, cap: "round", opacity: 0.62 }, { d: ends, stroke: "#dfe8ff", strokeWidth: 7, cap: "round", opacity: 0.2 }] : [] });
     put("figureAt", { x: clamp(cx - 110, 8, s.geo.w - 228), y: Math.max(56, top - 34) });
-    put("figureName", { opacity: progress >= 1 ? 0.86 : 0, spans: [{ t: s.figure.name.toUpperCase() }] });
+    put("figureName", { opacity: progress >= 1 ? 0.86 : 0, spans: [{ t: (said.current.figureNames[s.figure.name] ?? s.figure.name).toLocaleUpperCase(said.current.locale) }] });
   };
 
   const hideFigure = () => {

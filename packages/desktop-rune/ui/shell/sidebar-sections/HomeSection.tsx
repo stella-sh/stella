@@ -1,13 +1,15 @@
 import { memo, useCallback } from "react";
+import { useT } from "@/shared/i18n";
 import { EmptyState } from "../../kit";
-import { NOTHING_IN_PROGRESS, WorkspaceSections } from "../workspace/WorkspaceSections";
+import { WorkspaceSections } from "../workspace/WorkspaceSections";
 
-function EmptyActivityOverview({ label = "No active tasks" }: { label?: string }) {
-  return <EmptyState id="activity-empty-working" motif="working" size="compact" title={label} />;
+function EmptyActivityOverview({ progress }: { progress: boolean }) {
+  const t = useT();
+  return <EmptyState id="activity-empty-working" motif="working" size="compact" title={t(progress ? "shell.workspace.nothingInProgress" : "shell.home.noActiveTasks")} />;
 }
 
 export const ActivityOverview = memo(function ActivityOverview({ onNavigate, focus }: { onNavigate?: () => void; focus?: "progress" } = {}) {
-  const renderEmpty = useCallback(() => <EmptyActivityOverview label={focus === "progress" ? NOTHING_IN_PROGRESS : undefined} />, [focus]);
+  const renderEmpty = useCallback(() => <EmptyActivityOverview progress={focus === "progress"} />, [focus]);
   return (
     <col id="sidebar-search" grow={1} shrink minH={0}>
       <col id="sidebar-search-body" shrink minH={0} px={8} pb={10}>

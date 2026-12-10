@@ -775,12 +775,10 @@ export const ANSWER_PAGES: AnswerPage[] = [
       { title: "Your whole Claude plan.", body: "Stella runs on the Claude plan you already pay for, so you get Claude at full strength, not a capped copy or a weaker stand-in." },
     ],
     guides: [
-      "apps/make-your-own-budget-app",
       "game-mods/mod-skyrim",
       "reverse-engineering/decompile-exe-to-source-code",
-      "apps/make-an-app-without-coding",
       "pc-cleanup/find-large-files-taking-up-space",
-      "video/edit-raw-footage-into-youtube-video",
+      "game-mods/skse-dll-plugin-failed-to-load",
     ],
     questions: [
       { q: "Which Claude plan do I need?", a: "Pro, Max or Ultra, or a Team or Enterprise seat: any plan with Claude Code. Stella uses it through Claude Code, Anthropic’s own tool, and sets that up for you." },
@@ -825,11 +823,9 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     guides: [
       "photos-files/rename-pdf-files-based-on-content",
-      "apps/make-your-own-habit-tracker",
       "game-mods/install-minecraft-mods",
-      "websites/make-a-website-without-coding",
-      "video/turn-long-video-into-shorts",
-      "study/syllabus-to-google-calendar",
+      "photos-files/sort-photos-into-folders-by-date",
+      "game-mods/skse-dll-plugin-failed-to-load",
     ],
     questions: [
       { q: "Which ChatGPT plan do I need?", a: "Sign in with the ChatGPT account you already use. Stella signs in the way OpenAI lets [open-source tools](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites) do, and works within the allowance your account shows." },
@@ -872,12 +868,10 @@ export const ANSWER_PAGES: AnswerPage[] = [
       { title: "Your whole Gemini plan.", body: "Stella runs on the Google AI plan you already pay for, so you get Gemini at full strength, not a capped copy or a weaker stand-in." },
     ],
     guides: [
-      "emulation/set-up-retroarch",
       "reverse-engineering/edit-save-file",
       "game-mods/gta-5-mods-not-working",
-      "apps/make-a-trip-planner-app",
       "emulation/patch-rom-hacks-and-fan-translations",
-      "pc-cleanup/icloud-storage-full",
+      "reverse-engineering/decompile-exe-to-source-code",
     ],
     questions: [
       { q: "Which Google plan do I need?", a: "Sign in with a personal Google account. Google AI Pro and Ultra give the most use; sign in with the account that has your plan." },

@@ -3,34 +3,49 @@ import { Button, Keybind, showToast } from "../../kit";
 import { useSettings } from "../settings.styles";
 import { SettingsTabHeader } from "../AiryControls";
 import { useCallback, useEffect, useState } from "react";
-import { useT } from "@/shared/i18n";
+import { translateNow, useT } from "@/shared/i18n";
 import { getSettingsErrorMessage } from "@/global/settings/tabs/shared";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { shortcutRecorderProps } from "../../shell/shortcut-recorder";
 
+const NAMED_KEY_LABEL_KEYS: Record<string, string> = {
+  Control: "settings.shortcuts.keys.ctrl",
+  Ctrl: "settings.shortcuts.keys.ctrl",
+  Shift: "settings.shortcuts.keys.shift",
+  Space: "settings.shortcuts.keys.space",
+  Enter: "settings.shortcuts.keys.enter",
+  Return: "settings.shortcuts.keys.return",
+  Tab: "settings.shortcuts.keys.tab",
+  Backspace: "settings.shortcuts.keys.backspace",
+  Delete: "settings.shortcuts.keys.delete",
+  Escape: "settings.shortcuts.keys.escape",
+  Insert: "settings.shortcuts.keys.insert",
+  Home: "settings.shortcuts.keys.home",
+  End: "settings.shortcuts.keys.end",
+  PageUp: "settings.shortcuts.keys.pageUp",
+  PageDown: "settings.shortcuts.keys.pageDown",
+};
+
 function formatShortcutForDisplay(shortcut: string, offLabel: string): string[] {
   if (!shortcut) return [offLabel];
+  const darwin = window.desktop?.platform === "darwin";
   return shortcut
     .split("+")
     .filter(Boolean)
     .map((part) => {
       switch (part) {
         case "CommandOrControl":
-          return window.desktop?.platform === "darwin" ? "⌘" : "Ctrl";
+          return darwin ? "⌘" : translateNow("settings.shortcuts.keys.ctrl");
         case "Command":
         case "Meta":
-          return window.desktop?.platform === "darwin" ? "⌘" : "Meta";
-        case "Control":
-        case "Ctrl":
-          return "Ctrl";
+          return darwin ? "⌘" : translateNow("settings.shortcuts.keys.meta");
         case "Alt":
-          return window.desktop?.platform === "darwin" ? "⌥" : "Alt";
-        case "Shift":
-          return "Shift";
-        case "Space":
-          return "Space";
-        default:
+          return darwin ? "⌥" : translateNow("settings.shortcuts.keys.alt");
+        default: {
+          const labelKey = NAMED_KEY_LABEL_KEYS[part];
+          if (labelKey) return translateNow(labelKey);
           return part.length === 1 ? part.toUpperCase() : part;
+        }
       }
     });
 }

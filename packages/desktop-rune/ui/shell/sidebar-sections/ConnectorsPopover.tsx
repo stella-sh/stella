@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { NativeIntegration } from "@/shared/types/desktop";
-import { useT } from "@/shared/i18n";
+import { translateNow, useT, useTPlural } from "@/shared/i18n";
 import { Button, ConfirmDialog, EmptyState, Icon, Icons, Popover, PopoverHeader, TextField } from "../../kit";
 import { fontSize, look, mix, mixOklch, radius, useTokens, weight, derive, type Tokens } from "../../theme";
 
@@ -36,6 +36,7 @@ export function ConnectorsPopover({
   anchor: string;
 }) {
   const t = useT();
+  const tPlural = useTPlural();
   const tk = useTokens();
   const [phase, setPhase] = useState<Phase>("idle");
   const [connectors, setConnectors] = useState<NativeIntegration[]>([]);
@@ -120,7 +121,7 @@ export function ConnectorsPopover({
         }),
       );
     } catch (error) {
-      const message = error instanceof Error && error.message ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/u, "") : "Something went wrong.";
+      const message = error instanceof Error && error.message ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/u, "") : translateNow("shell.connectors.genericError");
       setAccountErrors((current) => ({ ...current, [connector.id]: message }));
     } finally {
       markBusy(busyKey, false);
@@ -177,7 +178,7 @@ export function ConnectorsPopover({
           ) : connectors.length === 0 ? (
             <EmptyState id="connectors-popover-empty" motif="apps" size="compact" title={t("shell.connectors.empty")} />
           ) : visibleConnectors.length === 0 ? (
-            <EmptyState id="connectors-popover-no-matches" motif="search" size="compact" title={t("shell.connectors.noMatchesTitle")} detail={`“${query.trim()}”`} />
+            <EmptyState id="connectors-popover-no-matches" motif="search" size="compact" title={t("shell.connectors.noMatchesTitle")} detail={t("shell.quotedQuery", { query: query.trim() })} />
           ) : (
             <col id="connectors-popover-list" role="list" gap={1} maxH={LIST_MAX_H} scrollY>
               {visibleConnectors.map((connector) => {
@@ -205,22 +206,21 @@ export function ConnectorsPopover({
                           {connector.name}
                         </text>
                         <text {...META} color={tk.c.textWeak} nowrap truncate>
-                          {connector.category}
-                          {connector.toolCount > 0 ? ` · ${connector.toolCount} tools` : ""}
+                          {connector.toolCount > 0 ? tPlural("shell.connectors.categoryTools", connector.toolCount, { category: connector.category }) : connector.category}
                         </text>
                       </col>
                       {connector.connectable ? (
                         <box role="button" {...pill(connector.enabled)} disabled={busy} cursor="default" onPress={() => void toggle(connector)}>
-                          <text {...pillText(connector.enabled)}>{busy ? "…" : connector.enabled ? "On" : "Off"}</text>
+                          <text {...pillText(connector.enabled)}>{busy ? "…" : connector.enabled ? t("shell.connectors.on") : t("shell.connectors.off")}</text>
                         </box>
                       ) : connector.enabled ? (
                         <box {...pill(true)}>
-                          <text {...pillText(true)}>On</text>
+                          <text {...pillText(true)}>{t("shell.connectors.on")}</text>
                         </box>
                       ) : null}
                     </row>
                     {showAccounts ? (
-                      <col role="list" label={`${connector.name} accounts`} gap={2} mb={6} ml={38} pr={6}>
+                      <col role="list" label={t("shell.connectors.accountsLabel", { connector: connector.name })} gap={2} mb={6} ml={38} pr={6}>
                         {accounts.map((account) => {
                           const key = `${connector.id}:${account.id}`;
                           const accountBusy = busyIds.has(key);

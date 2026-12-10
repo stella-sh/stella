@@ -15,5 +15,9 @@
   "devDependencies": {
     "typescript": "npm:typescript@^7.0.2",
     "wrangler": "4.147.0"
+  },
+  "dependencies": {
+    "@cf-wasm/resvg": "0.4.0",
+    "@cf-wasm/satori": "0.4.2"
   }
 }

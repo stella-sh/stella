@@ -13,22 +13,21 @@ import { platformCapabilities } from "@/platform/capabilities";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { useUiState } from "@/context/ui-state";
 import { showToast } from "@/kit";
+import { useT } from "@/shared/i18n";
 import { chosenBrainPlace, conversationBrainAvailable, useConversationBrain } from "@/features/execution-placement/conversation-brain";
 import { useCloudConversationBrain } from "@/features/execution-placement/cloud-conversation-brain";
 import { Button, DropdownMenu, Icon, Icons, MenuItem, type IconData } from "../kit";
 import { fontSize, look, mix, useTokens } from "../theme";
 
-const BLOCKER_LABELS: Record<DeviceExecutionBlocker, string> = {
-  offline: "Offline",
-  updating: "Updating",
-  reconnecting: "Reconnecting",
-  notEnabled: "Not enabled",
-  asking: "Waiting for approval",
-  declined: "Declined",
-  notReady: "Not ready",
+const BLOCKER_LABEL_KEYS: Record<DeviceExecutionBlocker, string> = {
+  offline: "shell.executionTarget.blocker.offline",
+  updating: "shell.executionTarget.blocker.updating",
+  reconnecting: "shell.executionTarget.blocker.reconnecting",
+  notEnabled: "shell.executionTarget.blocker.notEnabled",
+  asking: "shell.executionTarget.blocker.asking",
+  declined: "shell.executionTarget.blocker.declined",
+  notReady: "shell.executionTarget.blocker.notReady",
 };
-
-const TRIGGER_LABEL = "Where Stella works";
 
 export const CLOUD_ICON: IconData = {
   name: "topbar-models/cloud",
@@ -57,6 +56,7 @@ function Trailing({ mark }: { mark?: { check: true } | { note: string } }) {
 export function ExecutionTargetFooter({ active, onClose }: { active: boolean; onClose: () => void }) {
   const isPrivate = useChatStorageMode() === "local";
   const palette = useTokens();
+  const t = useT();
   const { isCloudConversationReady: authCloudReady } = useCloudConversationSession();
   const isCloudConversationReady = !isPrivate && authCloudReady;
   const { hasConnectedAccount } = useAuthSessionState();
@@ -107,13 +107,13 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
       }
       const label = next.mode === "device" ? destinations?.find((device) => device.deviceId === next.deviceId)?.label : undefined;
       void cloudBrain.move(next, label).catch((error: unknown) => {
-        showToast({ title: "Stella couldn't move", description: moveErrorMessage(error), variant: "error" });
+        showToast({ title: t("shell.executionTarget.moveFailed"), description: moveErrorMessage(error), variant: "error" });
       });
       return;
     }
     if (!brainConversationId) return;
     void move(next).catch((error: unknown) => {
-      showToast({ title: "Stella couldn't move", description: moveErrorMessage(error), variant: "error" });
+      showToast({ title: t("shell.executionTarget.moveFailed"), description: moveErrorMessage(error), variant: "error" });
     });
   };
 
@@ -124,17 +124,19 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
     (brain?.away?.deviceId === deviceId ? brain.away.label : undefined) ??
     (brain && !brain.here && brain.target.mode === "device" && brain.target.deviceId === deviceId ? brain.label : undefined);
   const automaticIcon = platformCapabilities.website ? Icons.stella.Globe : Icons.stella.Monitor;
+  const automaticLabel = t(platformCapabilities.website ? "shell.executionTarget.automatic" : "shell.executionTarget.thisComputer");
+  const triggerLabel = t("shell.executionTarget.title");
   const chosenLabel =
-    target.mode === "cloud" ? "Cloud" : target.mode === "device" ? (knownDeviceLabel(target.deviceId) ?? "Computer") : platformCapabilities.automaticExecutionLabel;
+    target.mode === "cloud" ? t("shell.executionTarget.cloud") : target.mode === "device" ? (knownDeviceLabel(target.deviceId) ?? t("shell.executionTarget.computer")) : automaticLabel;
   const chosenIcon = target.mode === "cloud" ? CLOUD_ICON : target.mode === "device" ? Icons.stella.Monitor : automaticIcon;
   const busy = moving || cloudBrain.moving;
 
   return (
-    <col id="execution-target-section" w="full" shrink={false} label={TRIGGER_LABEL}>
+    <col id="execution-target-section" w="full" shrink={false} label={triggerLabel}>
       <box w="full" h={1} fill={mix(palette.c.foreground, 8, "transparent")} />
       <row w="full" pt={8} pl={4} gap={8} align="center">
         <text {...FOOTER_LABEL} color={palette.c.textWeak} grow={1} shrink minW={0} truncate>
-          {TRIGGER_LABEL}
+          {triggerLabel}
         </text>
         <DropdownMenu
           id="execution-target-menu"
@@ -147,19 +149,19 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
           maxW={300}
           maxH={320}
           trigger={(trig) => (
-            <Button id={trig.id} variant="ghost" size="sm" icon={chosenIcon} iconRight={CHEVRON_UP} label={`${TRIGGER_LABEL}: ${chosenLabel}`} expanded={trig.open} selected={trig.open} busy={busy} maxW={200} onPress={trig.toggle}>
+            <Button id={trig.id} variant="ghost" size="sm" icon={chosenIcon} iconRight={CHEVRON_UP} label={t("shell.executionTarget.triggerLabel", { title: triggerLabel, target: chosenLabel })} expanded={trig.open} selected={trig.open} busy={busy} maxW={200} onPress={trig.toggle}>
               {chosenLabel}
             </Button>
           )}
         >
           <MenuItem id="execution-target-automatic" icon={automaticIcon} trailing={<Trailing mark={target.mode === "automatic" ? { check: true } : undefined} />} onSelect={() => choose({ mode: "automatic" })}>
-            {platformCapabilities.automaticExecutionLabel}
+            {automaticLabel}
           </MenuItem>
           <MenuItem
             id="execution-target-cloud"
             icon={CLOUD_ICON}
-            label={hasConnectedAccount ? "Cloud" : "Cloud, Sign in"}
-            trailing={<Trailing mark={!hasConnectedAccount ? { note: "Sign in" } : target.mode === "cloud" ? { check: true } : undefined} />}
+            label={hasConnectedAccount ? t("shell.executionTarget.cloud") : t("shell.executionTarget.cloudSignIn")}
+            trailing={<Trailing mark={!hasConnectedAccount ? { note: t("common.signIn") } : target.mode === "cloud" ? { check: true } : undefined} />}
             onSelect={() => {
               if (hasConnectedAccount) {
                 choose({ mode: "cloud" });
@@ -169,19 +171,19 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
               openSignInDialogFrom("capability");
             }}
           >
-            Cloud
+            {t("shell.executionTarget.cloud")}
           </MenuItem>
           {otherDevices.map((device) => {
             const blocker = executionDeviceBlocker(device);
             const isChosen = target.mode === "device" && target.deviceId === device.deviceId;
-            const name = device.label ?? "Computer";
-            const note = isChosen && isAway ? undefined : blocker ? BLOCKER_LABELS[blocker] : undefined;
+            const name = device.label ?? t("shell.executionTarget.computer");
+            const note = isChosen && isAway ? undefined : blocker ? t(BLOCKER_LABEL_KEYS[blocker]) : undefined;
             return (
               <MenuItem
                 key={device.deviceId}
                 id={`execution-target-${device.deviceId}`}
                 icon={Icons.stella.Monitor}
-                label={note ? `${name}, ${note}` : name}
+                label={note ? t("shell.executionTarget.deviceWithNote", { name, note }) : name}
                 disabled={!isExecutionDeviceSelectable(device)}
                 trailing={<Trailing mark={note ? { note } : isChosen ? { check: true } : undefined} />}
                 onSelect={() => choose({ mode: "device", deviceId: device.deviceId })}
@@ -199,7 +201,7 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
                 openConnectDialog();
               }}
             >
-              Enable a computer…
+              {t("shell.executionTarget.enableComputer")}
             </MenuItem>
           ) : null}
           {awayNote ? (

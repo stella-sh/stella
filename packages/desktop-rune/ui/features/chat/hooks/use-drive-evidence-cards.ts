@@ -3,7 +3,8 @@ import { serverNow } from "@stella/contracts/server-clock";
 import { useEffect, useMemo, useState } from "react";
 import type { EvidenceCard } from "@stella/contracts/chat-evidence";
 import { driveLinkPath, driveLinkTarget } from "@stella/contracts/cloud-world-paths";
-import { humanTitleFor } from "@stella/contracts/chat-evidence-naming";
+import { humanTitleText } from "@stella/contracts/chat-evidence-naming";
+import { translateNow } from "@/shared/i18n";
 import { isHtmlPagePath } from "@stella/contracts/page-preview";
 import type { DriveFileVersion } from "@stella/contracts/drive-file-versions";
 import {
@@ -43,7 +44,7 @@ const requestPagePreviews = async (drivePaths: readonly string[], drive: Pick<ty
           {
             id: `page:${preview.path}:${preview.version}`,
             kind: "page",
-            title: humanTitleFor(preview.path, "page"),
+            title: humanTitleText(preview.path, "page", translateNow),
             sourcePaths: [driveLinkTarget(preview.path)],
             thumbnail: preview.url,
           },

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { readAloudPrefStore, setReadAloudEnabled } from "@/features/voice/services/read-aloud/read-aloud-pref";
 import { setRealtimeVoiceVisible, useRealtimeVoiceVisible } from "@/shared/lib/realtime-voice-visibility";
 import { platformCapabilities } from "@/platform/capabilities";
+import { useT } from "@/shared/i18n";
 import { Icon, Icons, Switch, withStroke, type IconData } from "../../kit";
 import { derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
 
@@ -78,6 +79,7 @@ function ToggleRow({
 }
 
 export function StellaOptionsMenuBody() {
+  const t = useT();
   const [petVisible, setPetVisible] = useState(false);
   const [petPending, setPetPending] = useState(false);
   const readAloudEnabled = useSyncExternalStore(
@@ -138,16 +140,16 @@ export function StellaOptionsMenuBody() {
 
   return (
     <col w="full" pad={8} gap={2}>
-      <ToggleRow id="stella-menu-pet" icon={PET_ICON} label="Show pet" checked={petVisible} disabled={!window.desktop?.companion} onToggle={togglePet} />
+      <ToggleRow id="stella-menu-pet" icon={PET_ICON} label={t("shell.stellaMenu.showPet")} checked={petVisible} disabled={!window.desktop?.companion} onToggle={togglePet} />
       <ToggleRow
         id="stella-menu-voice"
         icon={Icons.stella.AudioLines}
-        label="Live voice"
+        label={t("shell.stellaMenu.liveVoice")}
         checked={voiceButtonShown}
         disabled={!platformCapabilities.realtimeVoice}
         onToggle={toggleVoice}
       />
-      <ToggleRow id="stella-menu-read-aloud" icon={Icons.stella.Volume2} label="Read replies aloud" checked={readAloudEnabled} onToggle={toggleReadAloud} />
+      <ToggleRow id="stella-menu-read-aloud" icon={Icons.stella.Volume2} label={t("shell.stellaMenu.readAloud")} checked={readAloudEnabled} onToggle={toggleReadAloud} />
     </col>
   );
 }

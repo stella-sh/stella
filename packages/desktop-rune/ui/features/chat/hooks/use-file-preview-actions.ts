@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
+import { useT } from "@/shared/i18n";
 
 type UseFilePreviewActionsOptions = {
   sourcePath: string;
@@ -12,6 +13,7 @@ export const useFilePreviewActions = ({
   suggestedName,
   copyText,
 }: UseFilePreviewActionsOptions) => {
+  const t = useT();
   const [actionStatus, setActionStatus] = useState<string | null>(null);
 
   const handleSave = useCallback(async () => {
@@ -20,16 +22,16 @@ export const useFilePreviewActions = ({
       suggestedName,
     );
     if (!result || result.canceled) return;
-    setActionStatus(result.ok ? "Saved" : (result.error ?? "Could not save"));
-  }, [sourcePath, suggestedName]);
+    setActionStatus(result.ok ? t("app.chat.filePreview.saved") : (result.error ?? t("app.chat.filePreview.saveFailed")));
+  }, [sourcePath, suggestedName, t]);
 
   const handleCopy = useCallback(async () => {
     setActionStatus(
       (await copyTextToClipboard(copyText ?? sourcePath))
-        ? "Copied"
-        : "Could not copy",
+        ? t("app.chat.messageActions.copied")
+        : t("app.chat.filePreview.copyFailed"),
     );
-  }, [copyText, sourcePath]);
+  }, [copyText, sourcePath, t]);
 
   return {
     actionStatus,

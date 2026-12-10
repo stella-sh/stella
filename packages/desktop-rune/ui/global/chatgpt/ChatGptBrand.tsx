@@ -3,6 +3,7 @@ import { Button, Notice, type IconData, showToast } from "../../kit";
 import { CHATGPT_SIWC } from "@stella/contracts/chatgpt-siwc";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { translateNow } from "@/shared/i18n/active-translator";
+import { useT } from "@/shared/i18n";
 
 /**
  * Sign in with ChatGPT: the ChatGPT mark on Stella's own button ("Continue with
@@ -22,9 +23,10 @@ export function ChatGptMark({ size = 18, color }: { size?: number; color?: strin
 }
 
 export function ContinueWithChatGptButton({ id, expanded, disabled, loading, label, onPress }: { id?: string; expanded?: boolean; disabled?: boolean; loading?: boolean; label?: string; onPress?: () => void }) {
+  const t = useT();
   return (
     <Button id={id} size="sm" icon={CHATGPT_MARK} expanded={expanded} disabled={disabled} busy={loading} onPress={onPress}>
-      {label ?? "Continue with ChatGPT"}
+      {label ?? t("settings.engineAccounts.continueWithChatgpt")}
     </Button>
   );
 }
@@ -43,12 +45,11 @@ export const announceChatGptPlanUse = (): void => {
     window.localStorage.setItem(PLAN_WELCOME_KEY, "1");
   } catch {}
   showToast({
-    title: "You're using your ChatGPT plan",
-    description:
-      "ChatGPT requests in Stella count against your ChatGPT plan. Review usage and set Stella's limit in ChatGPT Settings.",
+    title: translateNow("settings.engineAccounts.planWelcomeTitle"),
+    description: translateNow("settings.engineAccounts.planWelcomeBody"),
     duration: 12_000,
-    action: { label: "Got it", onClick: () => undefined },
-    secondaryAction: { label: "Manage usage", onClick: openChatGptUsage },
+    action: { label: translateNow("common.gotIt"), onClick: () => undefined },
+    secondaryAction: { label: translateNow("settings.engineAccounts.manageUsage"), onClick: openChatGptUsage },
   });
 };
 
@@ -58,7 +59,7 @@ export const announceChatGptPlanUseOff = (): void => {
     description: translateNow("settings.engineAccounts.planUsageOffBody"),
     duration: 12_000,
     action: {
-      label: "Open AI plans",
+      label: translateNow("settings.engineAccounts.openAiPlans"),
       onClick: () => {
         void import("@/shell/settings-dialog-store").then(({ settingsDialog }) => settingsDialog.openAt("ai"));
       },
@@ -67,15 +68,16 @@ export const announceChatGptPlanUseOff = (): void => {
 };
 
 export function ChatGptPlanInUse({
-  label = "Using ChatGPT plan",
-  manageLabel = "Manage usage",
+  label,
+  manageLabel,
 }: {
   label?: string;
   manageLabel?: string;
 }) {
+  const t = useT();
   return (
-    <Notice icon={CHATGPT_MARK} size="sm" actions={[{ label: manageLabel, onPress: openChatGptUsage }]}>
-      {label}
+    <Notice icon={CHATGPT_MARK} size="sm" actions={[{ label: manageLabel ?? t("settings.engineAccounts.manageUsage"), onPress: openChatGptUsage }]}>
+      {label ?? t("settings.agentModelPicker.chatGptPlanInUse")}
     </Notice>
   );
 }

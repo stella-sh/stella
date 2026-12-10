@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { fileDisplayName } from "@stella/contracts/file-display-name";
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
-import { getDisplayPayloadTitle } from "@stella/contracts/desktop/display-payload";
+import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-payload";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
 import { basenameOf, localFilePathForPayload } from "@/features/workspace-display/path-to-viewer";
@@ -18,7 +18,7 @@ import { OpenWithMenu } from "./OpenWithMenu";
 
 const PILL_CAP = 5;
 
-const pillName = (entry: ConversationFileEntry): string => (entry.payload.kind === "canvas-html" ? getDisplayPayloadTitle(entry.payload) : fileDisplayName(basenameOf(entry.path)));
+const pillName = (entry: ConversationFileEntry): string => (entry.payload.kind === "canvas-html" ? getDisplayPayloadTitleText(entry.payload, translateNow) : fileDisplayName(basenameOf(entry.path)));
 
 const FilePillView = ({ entry, onOpen, localFilePath }: { entry: ConversationFileEntry; onOpen: () => void; localFilePath?: string | null }) => (
   <FilePillButton kind={displayTabKindForPayload(entry.payload)} name={pillName(entry)} title={entry.path} onOpen={onOpen} localFilePath={localFilePath} driveOwner={entry.payload.cloudDriveOwner} />

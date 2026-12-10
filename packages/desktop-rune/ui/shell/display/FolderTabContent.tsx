@@ -144,7 +144,7 @@ const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: F
       return [
         [{ label: translateNow("contextMenu.open"), run: onPress }, ...(saving ? [driveSaveMenuItem(entry.path, source.owner)] : [])],
         ...(keeping ? [[keeping]] : []),
-        ...(onDelete ? [[{ label: "Delete", run: remove }]] : []),
+        ...(onDelete ? [[{ label: translateNow("shell.display.folder.delete"), run: remove }]] : []),
       ];
     });
   }, [entry, keepOn, onDelete, onPress, remove, source.drive, source.owner]);
@@ -153,6 +153,7 @@ const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: F
 
 const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; slot: boolean; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
   const t = useTokens();
+  const tr = useT();
   const l = folderLook(t);
   const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
   const kind = thumbKindOf(entry, source);
@@ -179,7 +180,7 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen,
         </text>
       </row>
       {onDelete ? (
-        <box role="button" label={`Delete ${entry.name}`} title="Delete" focusable w={24} h={24} mr={6} shrink={false} center radius={radius.sm} hoverOpacity={[0, 1]} hover={l.backHover} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.sm }} onPress={remove}>
+        <box role="button" label={tr("shell.display.folder.deleteName", { name: entry.name })} title={tr("shell.display.folder.delete")} focusable w={24} h={24} mr={6} shrink={false} center radius={radius.sm} hoverOpacity={[0, 1]} hover={l.backHover} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.sm }} onPress={remove}>
           <Icon icon={Icons.stella.Trash2} size={14} strokeWidth={1.8} color={t.c.textMuted} />
         </box>
       ) : null}
@@ -190,6 +191,7 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen,
 /** One file as a tile: its still (or its icon and extension) over its name and size, as the chat's media tiles. */
 const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; w: number; h: number; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
   const t = useTokens();
+  const tr = useT();
   const l = folderLook(t);
   const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
   const kind = thumbKindOf(entry, source);
@@ -226,7 +228,7 @@ const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpe
         </row>
       </col>
       {onDelete ? (
-        <box absolute={{ right: 6, top: 6 }} role="button" label={`Delete ${entry.name}`} title="Delete" focusable w={26} h={26} center radius={radius.full} fill={fixed.shade(0.55)} hoverOpacity={[0, 1]} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.full }} onPress={remove}>
+        <box absolute={{ right: 6, top: 6 }} role="button" label={tr("shell.display.folder.deleteName", { name: entry.name })} title={tr("shell.display.folder.delete")} focusable w={26} h={26} center radius={radius.full} fill={fixed.shade(0.55)} hoverOpacity={[0, 1]} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.full }} onPress={remove}>
           <Icon icon={Icons.stella.Trash2} size={13} strokeWidth={1.8} color={fixed.white} />
         </box>
       ) : null}
@@ -289,14 +291,15 @@ function FolderGrid({ entries, width, source, keepOn, onOpen, onDelete }: { entr
 /** Keeps the open Drive folder on this computer (its files now and ones added later), or lets it go back to the cloud. */
 const FolderKeepToggle = memo(function FolderKeepToggle({ folder, kept, keptBy, pending }: { folder: string; kept: boolean; keptBy: string | null; pending: boolean }) {
   const tk = useTokens();
+  const t = useT();
   const l = folderLook(tk);
   const inherited = keptBy !== null;
-  const label = kept ? (pending ? "Downloading to keep" : "Kept on this computer") : "Keep on this computer";
+  const label = kept ? (pending ? t("shell.display.folder.keep.downloading") : t("shell.display.folder.keep.kept")) : t("shell.display.folder.keep.keep");
   const title = inherited
-    ? `Kept with “${nameOf(keptBy)}”`
+    ? t("shell.display.folder.keep.keptWith", { name: nameOf(keptBy) })
     : kept
-      ? "Let it go back to the cloud when not needed"
-      : "Download this folder and keep it, with files added later";
+      ? t("shell.display.folder.keep.releaseHint")
+      : t("shell.display.folder.keep.keepHint");
   return (
     <row
       id="folder-tab-keep"

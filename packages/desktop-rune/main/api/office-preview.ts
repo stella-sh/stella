@@ -25,9 +25,10 @@ import {
   type DeviceFileSourceDeps,
 } from "../services/device-file-source.js";
 import {
-  deviceFileUnavailableMessage,
-  friendlyDeviceName,
+  deviceFileUnavailableText,
+  friendlyDeviceNameText,
 } from "@stella/contracts/device-files";
+import { t } from "../services/i18n-service.js";
 
 type OfficePreviewApiOptions = {
   getStellaAppDir: () => string | null;
@@ -146,7 +147,7 @@ const renderOfficeHtml = async (
 
   if (result.code !== 0) {
     throw new Error(
-      (result.stderr || result.stdout).trim() || "Office preview failed.",
+      (result.stderr || result.stdout).trim() || t("desktop.officePreview.failed"),
     );
   }
   return result.stdout;
@@ -325,18 +326,18 @@ export const createOfficePreviewApi = (
       );
       throw new Error(
         source.kind === "drive"
-          ? `This file is on ${friendlyDeviceName(source.deviceName)}, which isn't online. Open Stella there to preview it.`
-          : deviceFileUnavailableMessage(source, requestedPath),
+          ? t("desktop.officePreview.deviceOffline", { device: friendlyDeviceNameText(source.deviceName, t) })
+          : deviceFileUnavailableText(source, requestedPath, t),
       );
     });
     if (stats && !stats.isFile()) {
-      throw new Error(`Office preview target is not a file: ${sourcePath}`);
+      throw new Error(t("desktop.officePreview.notAFile", { path: sourcePath }));
     }
 
     const format = formatForPath(sourcePath);
     if (!format) {
       throw new Error(
-        "Office preview supports .docx, .xlsx, .xlsm, and .pptx files.",
+        t("desktop.officePreview.unsupportedFormat"),
       );
     }
 
@@ -404,13 +405,13 @@ export const createOfficePreviewApi = (
         );
         if (snapshot?.status === "ready" && snapshot.html) return snapshot.html;
         if (snapshot?.status === "error") {
-          throw new Error(snapshot.error || "Office preview failed.");
+          throw new Error(snapshot.error || t("desktop.officePreview.failed"));
         }
         await new Promise((resolve) =>
           setTimeout(resolve, REMOTE_PREVIEW_POLL_MS),
         );
       }
-      throw new Error("Office preview timed out.");
+      throw new Error(t("desktop.officePreview.timedOut"));
     },
     api: {
       officePreview: {

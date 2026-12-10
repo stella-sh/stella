@@ -18,13 +18,14 @@ import {
   fetchWithInactivity,
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
+import { translateNow } from "@/shared/i18n";
 
 const drivePathFor = (documentPath: string, filePath: string): string => {
   const document = `/${documentPath}`;
   const requested = filePath.startsWith("/") ? filePath : `/${filePath}`;
   if (requested === document) return documentPath;
   if (isDocumentFolderAsset(document, requested)) return requested.slice(1);
-  throw new Error("This file isn’t beside the Drive document.");
+  throw new Error(translateNow("cloudDrive.file.notBesideDocument"));
 };
 
 type DriveRead = { bytes: Uint8Array; truncated: boolean; mimeType: string };
@@ -53,7 +54,7 @@ export type DriveOwner = string | null | undefined;
 
 export class PeerDriveUnavailableError extends Error {
   constructor() {
-    super("The computer this file is on isn’t connected right now.");
+    super(translateNow("cloudDrive.file.peerOffline"));
     this.name = "PeerDriveUnavailableError";
   }
 }
@@ -112,9 +113,9 @@ const download = async (url: string, maxBytes: number): Promise<DriveRead> => {
     { headers: { Range: `bytes=0-${maxBytes}` } },
     { label: "Drive file", idleMs: REQUEST_BUDGET_MS.transferIdle },
   );
-  if (!response.ok) throw new Error("Couldn’t load this Drive file.");
+  if (!response.ok) throw new Error(translateNow("cloudDrive.file.loadFailed"));
   const reader = response.body?.getReader();
-  if (!reader) throw new Error("This Drive file has no readable content.");
+  if (!reader) throw new Error(translateNow("cloudDrive.file.unreadable"));
   const chunks: Uint8Array[] = [];
   let size = 0;
   let truncated = false;
@@ -209,6 +210,7 @@ const CONNECTION_FAILURE = /fetch|network|connect|offline|unreachable|timed? ?ou
 /** Whether a Drive read failed because this computer can't reach Stella Drive (as opposed to the file or the account). */
 const isConnectionFailure = (caught: unknown): boolean => {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (caught instanceof PeerDriveUnavailableError) return true;
   if (caught instanceof BackendRequestError) {
     // Offline, the sign-in can't be refreshed either, so that is how a lost connection often first shows.
     if (caught.reason === "sign_in_unconfirmed" || caught.reason === "timeout") return true;
@@ -217,8 +219,6 @@ const isConnectionFailure = (caught: unknown): boolean => {
   return caught instanceof TypeError || (caught instanceof Error && (caught.name === "TimeoutError" || CONNECTION_FAILURE.test(caught.message)));
 };
 
-const OFFLINE_ONLINE_ONLY = "This file is kept online only. Connect to the internet to open it.";
-const OFFLINE = "Connect to the internet to open this file.";
 
 const sayingWhenOffline = async <T,>(work: () => Promise<T>, message: string | null): Promise<T> => {
   try {
@@ -264,7 +264,11 @@ export function CloudFileSource({ path, owner, onlineOnly = false, children }: {
     if (!owner) driveFileVersions.track(path);
   }, [owner, path]);
   const tag = revision || current.tag;
-  const offlineMessage = owner ? null : onlineOnly ? OFFLINE_ONLINE_ONLY : OFFLINE;
+  const offlineMessage = owner
+    ? null
+    : onlineOnly
+      ? translateNow("cloudDrive.file.offlineOnlineOnly")
+      : translateNow("cloudDrive.file.offline");
   const source = useMemo(() => tag === null ? null : ({
     key: owner ? `drive:${owner}:${path}:${tag}` : `drive:${path}:${tag}`,
     drivePath: path,

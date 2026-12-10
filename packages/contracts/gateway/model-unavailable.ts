@@ -28,6 +28,11 @@ export const modelUnavailableText = (text: string | null | undefined): string | 
 
 const NAMED_PATTERN = /\S is unavailable right now\. Try again in a few minutes, or (?:choose|pick) another model\./u;
 
+const NAMED_MODEL = /^(?:Stella couldn't answer: )?(\S.*?) is unavailable right now\. Try again in a few minutes, or (?:choose|pick) another model\.$/u;
+
+export const modelUnavailableModelName = (text: string | null | undefined): string | null =>
+  NAMED_MODEL.exec(text?.trim() ?? "")?.[1] ?? null;
+
 export const modelUnavailableNamesModel = (text: string | null | undefined): boolean => {
   const plain = modelUnavailableText(text) ?? text?.trim() ?? "";
   return plain !== STELLA_COULDNT_ANSWER_MESSAGE && NAMED_PATTERN.test(plain);

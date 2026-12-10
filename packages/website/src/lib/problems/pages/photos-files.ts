@@ -39,7 +39,7 @@ export const PHOTOS_FILES_PAGES: ProblemPage[] = [
       "Windows: turn on the preview pane (Alt+P), click a PDF, press F2 and type the name. Mac: press Space to look, then Return to rename.",
       "Scans need text recognition first; the free OCRmyPDF or Adobe Acrobat adds it.",
     ],
-    related: ["files-folders/rename-multiple-files-at-once", "photos-files/convert-heic-to-jpg"],
+    related: ["photos-files/convert-heic-to-jpg", "photos-files/sort-photos-into-folders-by-date", "photos-files/find-duplicate-photos"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -85,89 +85,7 @@ export const PHOTOS_FILES_PAGES: ProblemPage[] = [
       "digiKam (free) and Lightroom Classic can file photos into date folders as they import.",
       "WhatsApp images often carry the date in their name instead, like IMG-20240312-WA0007.jpg.",
     ],
-    related: ["photos-files/find-duplicate-photos", "photos-files/separate-screenshots-from-photos"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "convert-webp-to-jpg",
-    niche: "photos-files",
-    searchPhrases: ["convert webp to jpg", "webp to jpg", "avif to jpg", "png to jpg", "webp to jpg bulk"],
-    title: "Convert WebP, AVIF and PNG to JPG in bulk, no black backgrounds",
-    description:
-      "Convert WebP, AVIF and PNG to JPG in bulk with no black backgrounds. Stella (stella.sh) makes full-size JPG copies with the see-through areas turned white.",
-    h1: "Convert WebP (and AVIF, PNG) to JPG",
-    short: "Convert WebP to JPG",
-    lede: "WebP, AVIF and PNG pictures turned into JPGs any site will take.",
-    answer:
-      "To convert WebP to JPG, along with AVIF and PNG, ask Stella (stella.sh). It makes a full-size JPG of each in a new folder and puts white, not black, behind any see-through parts.",
-    gets: ["A JPG of every WebP, AVIF and PNG", "White backgrounds, not black", "Which pictures will print sharp"],
-    prompt:
-      "I saved a bunch of pictures from websites into Downloads and they're WebP, AVIF and PNG. My photo printing site only takes JPG. Make JPG versions of all of them.",
-    demo: {
-      ack: "Sure. Converting them now.",
-      task: "Converting pictures to JPG",
-      rows: ["Finding 8 WebP, 3 AVIF, 4 PNG", "Putting white behind see-through parts"],
-      reply:
-        "Done. **15 JPGs** are in a new JPG for printing folder. They're website-sized, so the biggest prints sharp up to about 6 × 4 inches.",
-      files: ["JPG for printing"],
-    },
-    faq: [
-      ["Why does my converted PNG have a black background?", "The converter dropped the see-through parts without filling them. Putting white behind them first fixes it."],
-      ["How do I convert AVIF to JPG?", "Preview on a recent Mac or the free XnConvert reads AVIF. Paint on Windows needs the AV1 extension."],
-    ],
-    byHand: [
-      "Mac: open them in Preview, select all in the sidebar, File, Export Selected Images, JPEG.",
-      "Windows: open a WebP in Paint, File, Save as, JPEG picture.",
-    ],
-    related: [
-      "photos-files/convert-heic-to-jpg",
-      "photos-files/resize-images-in-bulk",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "separate-screenshots-from-photos",
-    niche: "photos-files",
-    searchPhrases: [
-      "separate screenshots from photos",
-      "move screenshots to folder",
-      "how to separate screenshots from photos",
-      "screenshots folder",
-      "delete screenshots",
-    ],
-    title: "Separate screenshots from photos into their own folder",
-    description:
-      "Separate screenshots from your photos, including iPhone ones named like photos. Stella (stella.sh) moves them all into a Screenshots folder and deletes nothing.",
-    h1: "Separate screenshots from your photos",
-    short: "Separate screenshots from photos",
-    lede: "Screenshots moved into their own folder, real photos left in place.",
-    answer:
-      "Searching for 'Screenshot' misses iPhone screenshots, which are named like photos. Stella (stella.sh) spots every screenshot by its screen-sized shape and missing camera details, and moves them to their own folder.",
-    gets: ["Every screenshot in one folder", "iPhone screenshots caught too", "A list so any can go back"],
-    prompt:
-      "My Pictures folder is real photos and screenshots all mixed up. Move the screenshots into a folder of their own so only real photos are left.",
-    demo: {
-      ack: "Sure. Sorting them out now.",
-      task: "Separating your screenshots",
-      rows: ["Checking 40 pictures' size and camera", "Spotting 5 iPhone screenshots named like photos"],
-      reply:
-        "Done. **14 screenshots** are in a new Screenshots folder in Pictures, and your 26 photos stayed put. moved-files.txt lists what moved.",
-      files: ["Screenshots", "moved-files.txt"],
-    },
-    faq: [
-      ["How do I put screenshots into a folder?", "On a Mac, search Finder for Is Screen Capture and drag the results into a new folder. Or ask Stella, which catches iPhone ones too."],
-      ["Why didn't searching for Screenshot find them all?", "iPhone screenshots are named IMG_1234.PNG, like photos. Their exact screen size gives them away."],
-    ],
-    byHand: [
-      "Mac: press Cmd+F in Pictures, choose Other, tick Is Screen Capture and set it to Yes.",
-      "Windows: in Details view, add the Dimensions and Camera model columns, then sort by them.",
-    ],
-    related: [
-      "photos-files/find-duplicate-photos",
-      "photos-files/sort-photos-into-folders-by-date",
-    ],
+    related: ["photos-files/find-duplicate-photos", "photos-files/rename-pdf-files-based-on-content", "photos-files/rename-photos-by-date-taken"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

@@ -14,6 +14,7 @@ import { splitWorkFiles } from "@/features/workspace-display/file-kinds";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
+import { useT } from "@/shared/i18n";
 import { openIndexedView } from "../apps/open-indexed-view";
 import { useIndexedViews, viewKindOf } from "../apps/view-kind";
 import { useMinimizedTray } from "../shell/dock/minimized-tray-store";
@@ -33,15 +34,16 @@ export function useTasksSummary(): { running: number; any: boolean } {
 export type DoneTask = { id: string; title: string; at: number };
 
 export function useRecentlyDoneTasks(): DoneTask[] {
+  const t = useT();
   const tasks = useChatRuntime().conversation.tasks;
   const now = useMinute();
   return useMemo(
     () =>
       deriveTopLevelActivityTasks(tasks)
         .filter((task) => task.status === "completed" && task.completedAtMs !== undefined && now - task.completedAtMs <= RECENTLY_DONE_MS)
-        .map((task) => ({ id: task.id, title: task.description.trim() || task.agentType || "Task", at: task.completedAtMs! }))
+        .map((task) => ({ id: task.id, title: task.description.trim() || task.agentType || t("app.chat.focus.agentFallback"), at: task.completedAtMs! }))
         .sort((a, b) => b.at - a.at),
-    [now, tasks],
+    [now, t, tasks],
   );
 }
 

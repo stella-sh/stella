@@ -316,9 +316,32 @@ impl Host {
     fn shutdown(&mut self) {
         self.handle.send(Msg::Stop);
         if let Some(t) = self.thread.take() {
-            let _ = t.join();
+            wait_for_thread(t);
         }
         *self.handle.0.tx.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+/// Waits for the VM's thread to end and lets it go, its result unread.
+///
+/// On Windows this waits on the thread's handle instead of joining it. Under `ExitProcess` Windows has already
+/// ended every other thread by the time the main thread's thread-locals drop, and a Host dropped there (a worker
+/// VM stopped by its parent's reset, its stopping thread unable to start) would find its JS thread's result
+/// missing: `join` panics ("threads should not terminate unexpectedly") inside the thread-local destructor and
+/// the exit aborts with a fast fail.
+fn wait_for_thread(thread: std::thread::JoinHandle<()>) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+        // SAFETY: the handle is owned by `thread`, which stays alive across the wait.
+        let _ = unsafe { WaitForSingleObject(HANDLE(thread.as_raw_handle()), INFINITE) };
+        drop(thread);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = thread.join();
     }
 }
 

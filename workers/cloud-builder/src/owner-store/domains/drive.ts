@@ -3,12 +3,15 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import {
   DRIVE_FOLDER_TRASH_MAX_FILES,
+  DRIVE_MOVE_MAX_FILES,
   DRIVE_TRASH_MAX_ITEMS,
   DRIVE_TRASH_RETENTION_DAYS,
   DRIVE_VERSIONS_MAX_PATHS,
   DRIVE_MAX_FILES_PER_REPORT,
   isReceiptBatchKey,
   type DriveExpectedFile,
+  type DriveMoveFailure,
+  type DriveMoveRequest,
   type DriveRestoreResult,
   type DriveTrashEntry,
   type DriveTrashListing,
@@ -1423,6 +1426,98 @@ const deleteOrTrash = async (ctx: OwnerContext, path: string, now: number, expec
   return (await moveToTrash(ctx, [path], true)).entries.length > 0;
 };
 
+type DriveMoved = DriveFileRecord & { from: string; version: string };
+
+/**
+ * Moves files in place: the row (and the stored bytes it names) takes the new path at a new revision, and the old path
+ * gets a tombstone, so syncing computers see a deletion and an upsert of the same version, which they apply as a
+ * rename. Nothing goes to Recently deleted: the file is still in the Drive. Paths the Drive keeps for itself (hidden
+ * ones, transfers, thumbnails, unsent attachments) aren't moved. A file's evidence thumbnail follows it.
+ */
+const moveFiles = (ctx: OwnerContext, moves: readonly DriveMoveRequest[]): { moved: DriveMoved[]; failed: DriveMoveFailure[] } => {
+  const space = spaceOf(ctx);
+  const moved: DriveMoved[] = [];
+  const failed: DriveMoveFailure[] = [];
+  atomically(ctx, () => {
+    let stamp = Math.max(Date.now(), ctx.now);
+    // Every revision this call writes is distinct, so a delta that pages by stamp never splits one move.
+    const nextStamp = (path: string, current: number | null): number => {
+      stamp = Math.max(stamp + 1, nextVersionStamp(ctx.db, space, path, stamp, current));
+      return stamp;
+    };
+    const fail = (from: string, to: string, reason: DriveMoveFailure["reason"]) => failed.push({ from, to, reason });
+    const unmovable = (path: string) =>
+      isHiddenDrivePath(path) || isDriveTransferPath(path) || isEvidenceThumbnailDrivePath(path) || isUnsavedAttachmentPath(path);
+    for (const move of moves) {
+      let from: string;
+      let to: string;
+      try {
+        from = normalizeDrivePath(move.from);
+        to = normalizeDrivePath(move.to);
+      } catch {
+        fail(move.from, move.to, "not_movable");
+        continue;
+      }
+      if (from === to || unmovable(from) || unmovable(to)) {
+        fail(move.from, move.to, "not_movable");
+        continue;
+      }
+      const row = getFile(ctx.db, space, from);
+      if (!row) {
+        fail(move.from, move.to, "missing");
+        continue;
+      }
+      if (move.expectedUpdatedAt !== undefined && row.updated_at !== move.expectedUpdatedAt) {
+        fail(move.from, move.to, "changed");
+        continue;
+      }
+      // A file already there, a folder of that name, or a file where one of its folders would be.
+      const segments = to.split("/");
+      const parentIsFile = segments.slice(0, -1).some((_, index) => getFile(ctx.db, space, segments.slice(0, index + 1).join("/")) !== null);
+      if (getFile(ctx.db, space, to) || folderHasFiles(ctx.db, space, to) || parentIsFile) {
+        fail(move.from, move.to, "taken");
+        continue;
+      }
+      const updatedAt = nextStamp(to, null);
+      const deletedAt = nextStamp(from, row.updated_at);
+      const name = fileNameFromPath(to);
+      ctx.db.run("UPDATE drive_files SET path = ?, name = ?, updated_at = ? WHERE space = ? AND path = ?", to, name, updatedAt, space, from);
+      recordTombstone(ctx, space, from, deletedAt);
+      ctx.db.run("DELETE FROM drive_unlisted WHERE space = ? AND path IN (?, ?)", space, from, to);
+      if (space === PERSONAL_DRIVE_SPACE) ctx.db.run("UPDATE drive_device_files SET drive_path = ? WHERE drive_path = ?", to, from);
+      const thumbnail = evidenceThumbnailDrivePath(from);
+      const thumbnailRow = thumbnail ? getFile(ctx.db, space, thumbnail) : null;
+      if (thumbnail && thumbnailRow) {
+        const target = evidenceThumbnailDrivePath(to);
+        if (target && !getFile(ctx.db, space, target)) {
+          const thumbAt = nextStamp(target, null);
+          const thumbGone = nextStamp(thumbnail, thumbnailRow.updated_at);
+          ctx.db.run(
+            "UPDATE drive_files SET path = ?, name = ?, updated_at = ? WHERE space = ? AND path = ?",
+            target,
+            fileNameFromPath(target),
+            thumbAt,
+            space,
+            thumbnail,
+          );
+          recordTombstone(ctx, space, thumbnail, thumbGone);
+        } else {
+          deleteFileRow(ctx, thumbnail, nextStamp(thumbnail, thumbnailRow.updated_at));
+        }
+      }
+      moved.push({
+        from,
+        path: to,
+        name,
+        sizeBytes: row.size_bytes,
+        contentType: row.content_type,
+        updatedAt,
+        version: fileVersion(row.r2_key),
+      });
+    }
+  });
+  return { moved, failed };
+};
 type WriteCandidate = { path: string; sizeBytes: number };
 
 type WriteVerdict = {
@@ -2157,9 +2252,10 @@ const driveChanges = async (
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       };
-      if (!signer) return base;
+      const version = fileVersion(row.r2_key);
+      if (!signer) return { ...base, version };
       const downloadUrl = await signGet(signer, row.r2_key, DOWNLOAD_URL_EXPIRES_SECONDS, row.name, signedAt);
-      return { ...base, downloadUrl, version: fileVersion(row.r2_key) };
+      return { ...base, downloadUrl, version };
     }),
   );
   const deletions = pageDels.map((d) => ({ path: d.path, deletedAt: d.deleted_at }));
@@ -2335,14 +2431,14 @@ const listPage = (
   const range = driveListRangeSql(driveListRange(prefix, args.after?.slice(0, MAX_PATH_LENGTH * 4)));
   const hidden = listingHidesInternalFiles(prefix) ? ` AND ${NOT_HIDDEN_DRIVE_PATH_SQL} AND ${NOT_UNLISTED_SQL}` : "";
   const rows = byPath
-    ? db.all<Pick<FileRow, "path" | "name" | "size_bytes" | "content_type" | "source" | "created_at" | "updated_at">>(
-        `SELECT path, name, size_bytes, content_type, source, created_at, updated_at FROM drive_files WHERE space = ? AND ${range.sql}${hidden} ORDER BY path LIMIT ?`,
+    ? db.all<Pick<FileRow, "path" | "r2_key" | "name" | "size_bytes" | "content_type" | "source" | "created_at" | "updated_at">>(
+        `SELECT path, r2_key, name, size_bytes, content_type, source, created_at, updated_at FROM drive_files WHERE space = ? AND ${range.sql}${hidden} ORDER BY path LIMIT ?`,
         space,
         ...range.values,
         limit,
       )
-    : db.all<Pick<FileRow, "path" | "name" | "size_bytes" | "content_type" | "source" | "created_at" | "updated_at">>(
-        `SELECT path, name, size_bytes, content_type, source, created_at, updated_at FROM drive_files WHERE space = ?${hidden} ORDER BY updated_at DESC, path LIMIT ?`,
+    : db.all<Pick<FileRow, "path" | "r2_key" | "name" | "size_bytes" | "content_type" | "source" | "created_at" | "updated_at">>(
+        `SELECT path, r2_key, name, size_bytes, content_type, source, created_at, updated_at FROM drive_files WHERE space = ?${hidden} ORDER BY updated_at DESC, path LIMIT ?`,
         space,
         limit,
       );
@@ -2355,6 +2451,7 @@ const listPage = (
       source: row.source,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      version: fileVersion(row.r2_key),
     })),
     more: rows.length > pageLimit,
   };
@@ -3846,6 +3943,16 @@ export const driveDomain = {
           args.expectedUpdatedAt,
           args.expectedFiles,
         );
+      },
+    },
+    "drive.move": {
+      scope: "owner",
+      parse: object({
+        moves: array(object({ from: pathArg, to: pathArg, expectedUpdatedAt: optional(number()) }), { max: DRIVE_MOVE_MAX_FILES }),
+      }),
+      handler: (ctx: OwnerContext, args: { moves: DriveMoveRequest[] }) => {
+        enforceOwnerRateLimit(ctx.db, ctx.now, "drive.move", { count: 120, windowMs: 60_000 }, "Too many moves at once. Wait a moment and try again.");
+        return moveFiles(ctx, args.moves);
       },
     },
     "drive.restore": {

@@ -9,7 +9,7 @@ import {
   getWorkingIndicatorThinkingText,
 } from "@stella/contracts/working-status";
 import { StellaCharacter, type StellaCharacterState } from "@/components/landing/stella-character";
-import { APP_TIMING } from "@/components/stella-demo/app-timing.generated";
+import { APP_TIMING } from "./app-look/app-timing.generated";
 import { useMessages } from "@/i18n/client";
 
 const SHOW_DELAY_MS = APP_TIMING.indicatorShowDelayMs;

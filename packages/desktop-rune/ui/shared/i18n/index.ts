@@ -1,3 +1,3 @@
 export { useI18n, useLocale, useT, useTPlural } from "./I18nProvider";
 export { LOCALE_NATIVE_LABELS, type Locale } from "@stella/contracts/locales";
-export { translateNow } from "./active-translator";
+export { translateArrayNow, translateNow, translatePluralNow } from "./active-translator";

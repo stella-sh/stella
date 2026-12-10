@@ -5,7 +5,7 @@ import { AppOpensNote } from "@/components/catalog/app-ui";
 import cat from "@/components/catalog/catalog.module.css";
 import type { CatalogAppEntry } from "@/lib/catalog-apps";
 import o from "@/components/landing/opening.module.css";
-import { DemoStill } from "@/components/stella-demo/demo-view";
+import { DemoStill } from "@/components/hero-app/demo-still";
 import c from "@/components/chores/chore.module.css";
 import { formatBytes, type ChoreGuide } from "@/lib/chores";
 import { GUIDE_LABEL, pageDemo, type GuideEntry } from "@/lib/problems";

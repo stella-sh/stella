@@ -16,7 +16,19 @@ import {
   VIEW_SHARE_PAGE_PATH,
   VIEW_SHARE_PAYLOAD_MARKER,
   VIEW_SHARE_TITLE_MARKER,
+  SHARED_VIEW_JSON_SUFFIX,
+  SHARED_VIEW_OG_IMAGE_SUFFIX,
+  SHARED_VIEW_OPEN_SUFFIX,
+  SHARED_VIEW_PICTURE_FILE,
+  sharedViewSummary,
+  forkGuideId,
+  sharedViewDeepLink,
+  sharedViewDownloadUrl,
+  type SharedViewPayload,
 } from "../../../packages/contracts/view-share.js";
+import { cleanAskText } from "../../../packages/contracts/install-source.js";
+import { siteVisitorDevice, siteVisitorOs } from "../../../packages/contracts/site-visitor.js";
+import { OG_CARD_DESIGN, OG_PICTURE_MAX_BYTES, renderOgCard } from "./og-card.js";
 
 const KEY_PREFIX = "shares";
 // A sandboxed page has an opaque origin, so its subresource requests never carry the Lax view cookie.
@@ -232,22 +244,19 @@ const serveView = async (
   env: Env,
   object: R2ObjectBody,
   url: URL,
+  slug: string,
   isPrivate: boolean,
 ): Promise<Response> => {
-  let payload: ReturnType<typeof parseSharedViewPayload> = null;
-  try {
-    payload = parseSharedViewPayload(JSON.parse(await object.text()));
-  } catch {
-    payload = null;
-  }
+  const payload = await readViewPayload(object);
   if (!payload) return notFound();
+  if (!isPrivate && request.method === "GET" && wantsDocument(request)) countFork(env, request, "fork/view", payload.kind, slug);
   const template = await env.ASSETS.fetch(new Request(new URL(VIEW_SHARE_PAGE_PATH, url.origin)));
   if (!template.ok) return textResponse(503, "Shared views aren't available here yet.");
   const pageUrl = `${url.origin}${url.pathname}`;
   const title = escapeHtml(payload.title || "Stella View");
   const html = (await template.text())
     .replaceAll(VIEW_SHARE_TITLE_MARKER, () => title)
-    .replace(VIEW_SHARE_META_MARKER, () => (isPrivate ? "" : sharedViewMetaTags(payload, pageUrl, `${url.origin}${VIEW_SHARE_OG_IMAGE_PATH}`)))
+    .replace(VIEW_SHARE_META_MARKER, () => (isPrivate ? "" : sharedViewMetaTags(payload, pageUrl, `${url.origin}/c/${slug}${SHARED_VIEW_OG_IMAGE_SUFFIX}?v=${encodeURIComponent(object.etag.slice(0, 12))}`)))
     .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(isPrivate ? { ...payload, private: true } : payload)));
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
@@ -261,6 +270,211 @@ const serveView = async (
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers });
 };
 
+const VIEW_JSON_ASSET = SHARED_VIEW_JSON_SUFFIX.slice(1);
+const VIEW_OPEN_ASSET = SHARED_VIEW_OPEN_SUFFIX.slice(1);
+const VIEW_OG_ASSET = SHARED_VIEW_OG_IMAGE_SUFFIX.slice(1);
+const SITE_URL_FALLBACK = "https://stella.sh";
+const FORK_EVENT_DETAIL = /^(?:app|view)$/;
+
+type ForkEvent = "fork/view" | "fork/open" | "fork/take";
+
+const REF_PATTERN = /^[a-z0-9-]{1,40}$/;
+
+const countFork = (env: Env, request: Request, event: ForkEvent, kind: SharedViewPayload["kind"], slug: string, device?: string) => {
+  try {
+    const ua = request.headers.get("user-agent") ?? "";
+    const cf = (request as Request & { cf?: { country?: unknown; verifiedBotCategory?: unknown } }).cf;
+    const detail = kind === "app" ? "app" : "view";
+    const ref = new URL(request.url).searchParams.get("ref")?.trim().toLowerCase() ?? "";
+    env.SITE_EVENTS?.writeDataPoint({
+      indexes: [event],
+      blobs: [event, FORK_EVENT_DETAIL.test(detail) ? detail : "", "/c", device ?? siteVisitorDevice(ua, Boolean(cf?.verifiedBotCategory)), forkGuideId(kind), String(cf?.country ?? ""), siteVisitorOs(ua), slug, REF_PATTERN.test(ref) ? ref : ""],
+      doubles: [1],
+    });
+  } catch {}
+};
+
+const wantsDocument = (request: Request): boolean => {
+  const dest = request.headers.get("sec-fetch-dest");
+  return dest ? dest === "document" : (request.headers.get("accept") ?? "").includes("text/html");
+};
+
+const readViewPayload = async (object: R2ObjectBody): Promise<SharedViewPayload | null> => {
+  try {
+    return parseSharedViewPayload(JSON.parse(await object.text()));
+  } catch {
+    return null;
+  }
+};
+
+const serveViewJson = async (request: Request, env: Env, object: R2ObjectBody, slug: string): Promise<Response> => {
+  const payload = await readViewPayload(object);
+  if (!payload) return notFound();
+  if (request.method === "GET") countFork(env, request, "fork/take", payload.kind, slug, "app");
+  const headers = new Headers({
+    "content-type": "application/json; charset=utf-8",
+    "x-content-type-options": "nosniff",
+    "x-robots-tag": "noindex, nofollow",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "access-control-allow-origin": "*",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  });
+  return new Response(request.method === "HEAD" ? null : JSON.stringify(payload), { status: 200, headers });
+};
+
+const OG_CARD_CACHE_CONTROL = "public, max-age=300";
+
+const cardResponse = (request: Request, body: BodyInit | null, etag: string, cacheControl: string): Response =>
+  new Response(request.method === "HEAD" ? null : body, {
+    status: 200,
+    headers: {
+      "content-type": "image/png",
+      "cache-control": cacheControl,
+      "x-content-type-options": "nosniff",
+      "access-control-allow-origin": "*",
+      etag,
+    },
+  });
+
+const fallbackCard = async (request: Request, env: Env, url: URL): Promise<Response> => {
+  const fallback = await env.ASSETS.fetch(new Request(new URL(VIEW_SHARE_OG_IMAGE_PATH, url.origin)));
+  if (!fallback.ok || !fallback.body) return notFound();
+  return cardResponse(request, fallback.body, '"stella-og-fallback"', "public, max-age=60");
+};
+
+const serveViewCard = async (request: Request, env: Env, ctx: ExecutionContext, page: R2Object, url: URL, slug: string): Promise<Response> => {
+  const pictureKey = `${KEY_PREFIX}/${slug}/${SHARED_VIEW_PICTURE_FILE}`;
+  const picture = await env.SHARES_BUCKET.head(pictureKey);
+  const usePicture = picture && picture.size <= OG_PICTURE_MAX_BYTES ? picture : null;
+  const version = `${OG_CARD_DESIGN}.${page.etag}.${usePicture?.etag ?? ""}`;
+  const etag = `"og-${version}"`;
+  if (request.headers.get("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers: { etag, "cache-control": OG_CARD_CACHE_CONTROL } });
+  }
+  const cache = caches.default;
+  const cacheKey = new Request(`${url.origin}/c/${slug}${SHARED_VIEW_OG_IMAGE_SUFFIX}?card=${encodeURIComponent(version)}`);
+  const cached = await cache.match(cacheKey);
+  if (cached?.body) return cardResponse(request, cached.body, etag, OG_CARD_CACHE_CONTROL);
+  if (request.method === "HEAD") return cardResponse(request, null, etag, OG_CARD_CACHE_CONTROL);
+
+  try {
+    const [object, pictureObject] = await Promise.all([
+      env.SHARES_BUCKET.get(`${KEY_PREFIX}/${slug}.html`),
+      usePicture ? env.SHARES_BUCKET.get(pictureKey) : null,
+    ]);
+    const payload = object ? await readViewPayload(object) : null;
+    if (!payload) {
+      pictureObject?.body.cancel().catch(() => {});
+      return fallbackCard(request, env, url);
+    }
+    const title = payload.title.trim() || (payload.kind === "app" ? "Stella App" : "Stella View");
+    const card = await renderOgCard({
+      title,
+      summary: sharedViewSummary(payload.source, title),
+      kind: payload.kind === "app" ? "app" : "view",
+      picture: pictureObject ? await pictureObject.arrayBuffer() : null,
+    });
+    if (card.complete) {
+      ctx.waitUntil(
+        cache
+          .put(cacheKey, new Response(card.png, { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800" } }))
+          .catch(() => {}),
+      );
+    }
+    return cardResponse(request, card.png, etag, card.complete ? OG_CARD_CACHE_CONTROL : "public, max-age=60");
+  } catch (error) {
+    console.error(JSON.stringify({ event: "og_card_failed", message: error instanceof Error ? error.message : String(error) }));
+    return fallbackCard(request, env, url);
+  }
+};
+
+const OPEN_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+const openPageHtml = (args: { title: string; kind: SharedViewPayload["kind"]; pageUrl: string; deepLink: string; downloadUrl: string; phone: boolean }): string => {
+  const what = args.kind === "app" ? "app" : "view";
+  const title = escapeHtml(args.title.trim() || (args.kind === "app" ? "Stella App" : "Stella View"));
+  const open = `<a class="primary" id="open-in-stella" href="${escapeHtml(args.deepLink)}">Open in Stella</a>`;
+  const get = `<a class="${args.phone ? "primary" : "secondary"}" id="get-stella" href="${escapeHtml(args.downloadUrl)}">${args.phone ? "Get Stella for your computer" : "Don't have Stella? Get it free"}</a>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Open ${title} in Stella</title>
+<link rel="icon" type="image/svg+xml" href="/_view/stella-logo.svg">
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#0b0b0d; --muted:#6b6b73; --line:rgba(11,11,13,.1); --accent:#0a84ff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1c1c1e; --fg:#f4f4f5; --muted:#a1a1aa; --line:rgba(255,255,255,.12); --accent:#0a84ff; } }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body { min-height: 100vh; min-height: 100svh; display: grid; place-items: center;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { box-sizing: border-box; width: 100%; max-width: 420px; padding: 32px 24px calc(32px + env(safe-area-inset-bottom)); text-align: center; }
+  img { width: 40px; height: 40px; }
+  h1 { font-size: 24px; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; margin: 16px 0 6px; overflow-wrap: anywhere; }
+  p { margin: 0; color: var(--muted); }
+  .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
+  a.primary, a.secondary { display: block; padding: 13px 18px; border-radius: 999px; text-decoration: none; font-weight: 600; font-size: 16px; }
+  a.primary { background: var(--accent); color: #fff; }
+  a.secondary { color: var(--fg); border: 1px solid var(--line); }
+  a.back { display: inline-block; margin-top: 24px; color: var(--muted); font-size: 14px; text-decoration: none; }
+  a.back:hover { color: var(--fg); }
+</style>
+</head>
+<body>
+<main>
+  <img src="/_view/stella-logo.svg" alt="">
+  <h1>${title}</h1>
+  <p>${args.phone ? `Stella runs this ${what} on your computer. Get Stella there and it opens with this ${what} ready to use.` : `Stella opens your own copy of this ${what}. What you save in it stays yours.`}</p>
+  <div class="actions">
+    ${args.phone ? get : `${open}\n    ${get}`}
+  </div>
+  <a class="back" href="${escapeHtml(args.pageUrl)}">Back to the ${what}</a>
+</main>
+</body>
+</html>`;
+};
+
+const withRef = (target: string, from: URL): string => {
+  const ref = from.searchParams.get("ref")?.trim().toLowerCase() ?? "";
+  if (!REF_PATTERN.test(ref)) return target;
+  const out = new URL(target);
+  out.searchParams.set("ref", ref);
+  return out.toString();
+};
+
+const serveViewOpen = async (request: Request, env: Env, object: R2ObjectBody, url: URL, slug: string): Promise<Response> => {
+  const payload = await readViewPayload(object);
+  if (!payload) return notFound();
+  const ua = request.headers.get("user-agent") ?? "";
+  const device = siteVisitorDevice(ua);
+  if (request.method === "GET") countFork(env, request, "fork/open", payload.kind, slug);
+  const pageUrl = `${url.origin}/c/${slug}`;
+  const ask = cleanAskText(url.searchParams.get("ask")) ?? cleanAskText(`Make me my own copy of “${payload.title.trim().slice(0, 90) || "Stella View"}”: ${pageUrl}`);
+  const site = siteOrigin(env.OWNER_SITE_URL) ?? SITE_URL_FALLBACK;
+  const html = openPageHtml({
+    title: payload.title,
+    kind: payload.kind,
+    pageUrl: withRef(pageUrl, url),
+    deepLink: sharedViewDeepLink(slug, ask),
+    downloadUrl: withRef(sharedViewDownloadUrl(site, slug, payload.kind, ask), url),
+    phone: device === "phone" || device === "tablet",
+  });
+  return new Response(request.method === "HEAD" ? null : html, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex, nofollow",
+      "referrer-policy": "no-referrer",
+      "cache-control": "no-store",
+      "content-security-policy": OPEN_CSP,
+      vary: "User-Agent",
+    },
+  });
+};
 const FILE_CSP = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'";
 // WebKit's built-in media player runs its own scripts, which `sandbox` without allow-scripts blocks.
 const MEDIA_FILE_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'";
@@ -562,6 +776,18 @@ export default {
       if (!page) return notFound();
       const expiresAt = Number(page.customMetadata?.["expires-at"]);
       if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) return notFound();
+      if (page.customMetadata?.kind === VIEW_SHARE_KIND && canvasPath.asset === VIEW_OG_ASSET) {
+        if (page.customMetadata?.visibility === "private") return notFound();
+        return serveViewCard(request, env, ctx, page, url, slug);
+      }
+      if (page.customMetadata?.kind === VIEW_SHARE_KIND && (canvasPath.asset === VIEW_JSON_ASSET || canvasPath.asset === VIEW_OPEN_ASSET)) {
+        if (page.customMetadata?.visibility === "private") {
+          return canvasPath.asset === VIEW_OPEN_ASSET ? privatePage(request.method, ownerOpenUrlOf(env, page.customMetadata, slug), "view") : notFound();
+        }
+        const object = await env.SHARES_BUCKET.get(key);
+        if (!object) return linkNotFound(request, env);
+        return canvasPath.asset === VIEW_JSON_ASSET ? serveViewJson(request, env, object, slug) : serveViewOpen(request, env, object, url, slug);
+      }
       return serveCanvasAsset(request, env, page, slug, canvasPath.asset);
     }
     const object = await env.SHARES_BUCKET.get(key);
@@ -616,7 +842,7 @@ export default {
       }
     }
 
-    if (isView) return serveView(request, env, object, url, isPrivate);
+    if (isView) return serveView(request, env, object, url, slug, isPrivate);
 
     if (!canvasPath.slash && pagePath.endsWith("/")) {
       object.body.cancel().catch(() => {});

@@ -9,6 +9,7 @@
     "build": "next build --webpack",
     "build:chat": "bun ../desktop-rune/web/build.ts --script-src https://static.cloudflareinsights.com",
     "build:demos": "bun whats-new-demos/build.ts",
+    "sync:hero-app": "bun scripts/sync-hero-app.ts",
     "build-google-ads-import": "bun scripts/build-google-ads-import.mjs",
     "start": "next start",
     "cf:build": "opennextjs-cloudflare build",

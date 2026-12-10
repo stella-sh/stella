@@ -218,7 +218,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
           absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
           role="button"
           focusable
-          label={title ? `Open ${title}` : t("common.open")}
+          label={title ? t("shell.display.viewKit.openTitle", { title }) : t("common.open")}
           title={title}
           cursor="pointer"
           hoverFill={hover.hover}

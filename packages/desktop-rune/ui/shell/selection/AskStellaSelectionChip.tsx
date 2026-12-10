@@ -5,6 +5,7 @@ import { engine } from "../../kit/engine";
 import { parseColorOr } from "@stella/theme";
 import { derive, hex, layer, mix, radius, useTokens, type Tokens } from "../../theme";
 import { useWindowKeys } from "../window-keys";
+import { useT } from "@/shared/i18n";
 
 const PILL_OFFSET = 8;
 const VIEWPORT_MARGIN = 6;
@@ -59,6 +60,7 @@ const chipLook = (tk: Tokens) =>
   });
 
 export function AskStellaSelectionChip() {
+  const t = useT();
   const tk = useTokens();
   const l = chipLook(tk);
   const [chip, setChip] = useState<ChipState | null>(null);
@@ -156,10 +158,10 @@ export function AskStellaSelectionChip() {
       enter={size ? { opacity: 0, y: 2, dur: 0.12 } : undefined}
       onHover={(inside) => void (pointerOnChip = inside)}
     >
-      <Button id="ask-stella-selection-chip" variant="ghost" size="sm" leading={<StellaMark size={14} />} title="Ask Stella about this selection" onPress={ask}>
-        Ask Stella
+      <Button id="ask-stella-selection-chip" variant="ghost" size="sm" leading={<StellaMark size={14} />} title={t("shell.selectionChip.askTitle")} onPress={ask}>
+        {t("shell.selectionChip.ask")}
       </Button>
-      <IconButton id="ask-stella-selection-copy" size="sm" icon={copied ? Icons.stella.Check : Icons.stella.Copy} label={copied ? "Copied" : "Copy"} onPress={() => void copy()} />
+      <IconButton id="ask-stella-selection-copy" size="sm" icon={copied ? Icons.stella.Check : Icons.stella.Copy} label={copied ? t("app.chat.messageActions.copied") : t("common.copy")} onPress={() => void copy()} />
     </row>
   );
 }

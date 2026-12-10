@@ -1,5 +1,6 @@
 import { STELLA_MEDIA_MODELS } from "@stella/contracts/media-models";
 import { getLocalLlmCredential } from "@stella/node-shared/storage/llm-credentials";
+import { t } from "./i18n-service.js";
 
 const TRANSCRIPTIONS_URL = "https://openrouter.ai/api/v1/audio/transcriptions";
 const MODEL = STELLA_MEDIA_MODELS.dictation;
@@ -34,8 +35,8 @@ const wavHeader = (dataBytes: number): Buffer => {
 };
 
 const describeFailure = (status: number, body: string): string => {
-  if (status === 401 || status === 403) return "OpenRouter rejected your API key. Check it in Models, under OpenRouter.";
-  if (status === 402) return "Your OpenRouter account is out of credit.";
+  if (status === 401 || status === 403) return t("desktop.dictation.openRouterKeyRejected");
+  if (status === 402) return t("desktop.dictation.openRouterNoCredit");
   let message = "";
   try {
     const parsed = JSON.parse(body) as { error?: { message?: unknown } };
@@ -43,7 +44,9 @@ const describeFailure = (status: number, body: string): string => {
   } catch {
     message = body.slice(0, 200);
   }
-  return `OpenRouter couldn't transcribe that (${status})${message ? `: ${message}` : ""}.`;
+  return message
+    ? t("desktop.dictation.openRouterFailedDetail", { status, error: message })
+    : t("desktop.dictation.openRouterFailed", { status });
 };
 
 export const transcribeWithOpenRouter = async (

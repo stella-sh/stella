@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
 import { htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
 import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
@@ -222,7 +223,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       grow={1}
       minH={0}
       w="full"
-      label={title ?? "View"}
+      label={title ?? translateNow("shell.display.viewKit.view")}
       transparent
       html={html}
       onMessage={(m: WebviewMessage) => onPage(m.data, true)}

@@ -2,6 +2,7 @@ import { clipboard, ClipboardItem, nativeImage } from "../../host/platform/index
 import { callRuntimeAppService } from "../services/runtime-app-services.js";
 import { subscribe } from "./define.js";
 import { browserBridgeStatus } from "./events.js";
+import { t } from "../services/i18n-service.js";
 /** @typedef {import("@stella/contracts/desktop/desktop-types").FileResult} FileResult */
 /** @typedef {import("@stella/contracts/desktop/desktop-types").OkErrorResult} OkErrorResult */
 const writeImageToClipboard = (image) => clipboard.write([
@@ -35,7 +36,7 @@ export const createBrowserApi = (options) => {
                 try {
                     const image = nativeImage.createFromBuffer(Buffer.from(payload.pngBase64, "base64"));
                     if (image.isEmpty()) {
-                        return { ok: false, error: "Could not read image." };
+                        return { ok: false, error: t("desktop.files.couldNotReadImage") };
                     }
                     await writeImageToClipboard(image);
                     return { ok: true };
@@ -83,7 +84,7 @@ export const createBrowserApi = (options) => {
                         await clipboard.writeText(filePath);
                         return { ok: true, mode: /** @type {const} */ ("path") };
                     }
-                    return { ok: false, error: "No copyable attachment content." };
+                    return { ok: false, error: t("desktop.files.nothingCopyableInAttachment") };
                 }
                 catch (error) {
                     return { ok: false, error: error.message };
@@ -99,7 +100,7 @@ export const createBrowserApi = (options) => {
                 const payload = { text: textArg };
                 const text = typeof payload?.text === "string" ? payload.text : "";
                 if (!text) {
-                    return { ok: false, error: "Nothing to copy." };
+                    return { ok: false, error: t("desktop.files.nothingToCopy") };
                 }
                 try {
                     clipboard.writeText(text);

@@ -1,4 +1,4 @@
-import type { SettingsTab } from "@/global/settings/settings-tabs";
+import { SETTINGS_TABS, type SettingsTab } from "@/global/settings/settings-tabs";
 import { ANONYMOUS_COUNTS_ENABLED } from "@stella/contracts/telemetry/anonymous-counts";
 
 export type SettingsSearchTranslate = (key: string) => string;
@@ -731,12 +731,20 @@ let normalizedCache: NormalizedEntry[] = [];
 
 function getNormalizedEntries(t: SettingsSearchTranslate): NormalizedEntry[] {
   if (normalizedCacheKey === t) return normalizedCache;
+  const tabLabels = new Map(SETTINGS_TABS.map((tab) => [tab.key, t(tab.labelKey)]));
   normalizedCache = resolveEntries(t).map((entry) => ({
     entry,
     titleText: normalizeSearchText(entry.title),
     descriptionText: normalizeSearchText(entry.description),
     searchText: normalizeSearchText(
-      [entry.title, entry.description, ...entry.keywords, entry.tab].join(" "),
+      [
+        entry.title,
+        entry.description,
+        t(entry.cardKey),
+        tabLabels.get(entry.tab) ?? "",
+        ...entry.keywords,
+        entry.tab,
+      ].join(" "),
     ),
   }));
   normalizedCacheKey = t;

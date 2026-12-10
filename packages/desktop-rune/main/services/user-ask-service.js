@@ -53,6 +53,7 @@ import { showStellaNotification } from "./notification-service.js";
 import { PendingRequestStore } from "./pending-request-store.js";
 import { SavedSecureValues, matchSavedFields } from "./saved-secure-values.js";
 import { SavedValuesSync } from "./saved-values-sync.js";
+import { t } from "./i18n-service.js";
 import {
   canSealUserAskValue,
   createUserAskRecipientKey,
@@ -525,7 +526,7 @@ export class UserAskService {
         const who = typeof ask.agentLabel === "string" && ask.agentLabel.trim() ? ask.agentLabel.trim() : "Stella";
         const urgent = ask.tier === "urgent";
         const shown = showStellaNotification(this.options.notificationContext, {
-            title: detail.kind === "question" ? `${who} needs an answer` : `${who} needs a value`,
+            title: t(detail.kind === "question" ? "userAsk.notification.needsAnswer" : "userAsk.notification.needsValue", { who }),
             body: userAskTitleOf(detail),
             silent: !urgent,
             urgency: urgent ? "critical" : "normal",

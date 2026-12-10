@@ -19,6 +19,7 @@ import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { parsePairingLink } from "@stella/contracts/self-host";
 import { parseConnectClaimLink } from "@stella/contracts/backend/integrations";
 import { askLinkText, inviteLinkCode } from "@stella/contracts/install-source";
+import { sharedViewFromLink } from "@stella/contracts/view-share";
 import { catalogAppFromLink, type CatalogApp } from "@stella/contracts/catalog-apps";
 import type { BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 import { BrowserSignIn } from "./browser-sign-in.js";
@@ -49,6 +50,7 @@ import {
   REQUEST_BUDGET_MS,
   withDeadline,
 } from "@stella/contracts/request-deadline";
+import { t } from "./i18n-service.js";
 export type RestoreOutcome = "focused" | "declined" | "pending" | "none";
 
 export type SecondInstanceActivation = {
@@ -309,6 +311,8 @@ type AuthServiceOptions = {
   onAppLink?: (app: CatalogApp) => void;
   /** A `stella://invite/<code>` link: a Messages invite, shown before anything joins. */
   onInviteLink?: (code: string) => void;
+  /** `stella://ask?text=<request>&share=<slug>`: a shared View or App to take in, with the request older Stellas use instead. */
+  onShareLink?: (share: string, askText: string | null) => void;
   onSecondInstanceFocus: (activation: SecondInstanceActivation) => void;
   onSessionInvalidated?: () => void;
   onBrowserSignInResult?: (result: BrowserSignInResult) => void;
@@ -816,7 +820,7 @@ export class AuthService {
     const token = new Promise<string>((resolve, reject) => {
       const timeoutTimer = setTimeout(() => {
         this.pendingChallenges.delete(state);
-        reject(new Error("Human verification didn't finish in your browser. Try again."));
+        reject(new Error(t("desktop.auth.verificationTimeout")));
       }, CHALLENGE_TIMEOUT_MS);
       timeoutTimer.unref?.();
       this.pendingChallenges.set(state, { resolve, timeoutTimer });
@@ -827,7 +831,7 @@ export class AuthService {
       const pending = this.pendingChallenges.get(state);
       if (pending) clearTimeout(pending.timeoutTimer);
       this.pendingChallenges.delete(state);
-      throw new Error("Stella couldn't open your browser for human verification.", { cause });
+      throw new Error(t("desktop.auth.verificationBrowser"), { cause });
     }
     return await token;
   }
@@ -894,7 +898,7 @@ export class AuthService {
           message:
             error instanceof Error
               ? error.message.slice(0, 160)
-              : "The auth service could not be reached.",
+              : t("desktop.auth.unreachable"),
         },
       };
     }
@@ -917,7 +921,7 @@ export class AuthService {
         kind: "unknown",
         error: {
           kind: "malformed",
-          message: "The auth service returned malformed session data.",
+          message: t("desktop.auth.malformedSession"),
         },
       };
     }
@@ -1033,7 +1037,7 @@ export class AuthService {
       status: "unknown",
       identityIntent,
       staleSession,
-      error: { kind: "network", message: "Session verification is pending." },
+      error: { kind: "network", message: t("desktop.auth.verificationPending") },
     };
   }
 
@@ -1052,7 +1056,7 @@ export class AuthService {
         staleSession,
         error: {
           kind: "network",
-          message: "Session verification is pending.",
+          message: t("desktop.auth.verificationPending"),
         },
       };
       this.lastSessionSnapshot = optimistic;
@@ -1136,7 +1140,7 @@ export class AuthService {
     }
     const parsed: unknown = await list.json().catch(() => null);
     if (!Array.isArray(parsed)) {
-      throw new Error("Session list came back unreadable.");
+      throw new Error(t("desktop.auth.sessionListUnreadable"));
     }
     const rows = parsed as Array<{
       id?: unknown;
@@ -1197,7 +1201,7 @@ export class AuthService {
       return await this.revokeSessionByIdLegacy(sessionId);
     }
     if (response.status === 404) {
-      throw new Error("That session is no longer active.");
+      throw new Error(t("desktop.auth.sessionInactive"));
     }
     if (!response.ok) {
       throw new Error(`Session revocation failed with HTTP ${response.status}.`);
@@ -1228,7 +1232,7 @@ export class AuthService {
     }>;
     const target = rows.find((row) => row.id === sessionId);
     if (!target || typeof target.token !== "string" || !target.token) {
-      throw new Error("That session is no longer active.");
+      throw new Error(t("desktop.auth.sessionInactive"));
     }
     const response = await this.authFetch("/revoke-session", {
       method: "POST",
@@ -1288,7 +1292,7 @@ export class AuthService {
       status: "unknown",
       identityIntent: "connected",
       staleSession: this.getBoundStoredSession(),
-      error: { kind: "network", message: "Session verification is pending." },
+      error: { kind: "network", message: t("desktop.auth.verificationPending") },
     };
     await this.resyncAfterCredentialChange();
     return { ok: true };
@@ -1452,6 +1456,11 @@ export class AuthService {
     }
     if (this.options.onPairingLink && parsePairingLink(url)) {
       this.options.onPairingLink(url);
+      return "auth";
+    }
+    const share = this.options.onShareLink ? sharedViewFromLink(url, this.options.authProtocol) : null;
+    if (share) {
+      this.options.onShareLink?.(share, askLinkText(url, this.options.authProtocol));
       return "auth";
     }
     const askText = this.options.onAskLink ? askLinkText(url, this.options.authProtocol) : null;
@@ -1675,7 +1684,7 @@ export class AuthService {
     if (token || !this.getBearerToken()) return token;
     throw new BackendRequestError({
       code: "UNAVAILABLE",
-      message: "Stella is still confirming your sign-in.",
+      message: t("desktop.auth.confirmingSignIn"),
       retryable: true,
       reason: "sign_in_unconfirmed",
     });

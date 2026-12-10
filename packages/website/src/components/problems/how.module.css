@@ -388,7 +388,7 @@
   box-shadow: 0 0 0 1px var(--h-line), 0 40px 70px -34px rgba(60, 30, 160, 0.55);
 }
 
-.thumb > :global(.sd-still) {
+.thumb > [data-demo-still] {
   position: absolute;
   inset: 0 auto auto 0;
   width: 125%;
@@ -397,7 +397,7 @@
   transform-origin: 0 0;
 }
 
-.thumb :global(.sd-still-column) {
+.thumb [data-demo-still-column] {
   padding: 22px 24px;
 }
 

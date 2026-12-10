@@ -6,6 +6,7 @@ import { putSignedUpload } from "@stella/contracts/request-deadline";
 import { uploadDriveFile } from "@stella/contracts/backend/drive-upload";
 import { uiState } from "@/platform/ui-state";
 import { driveFileLink } from "./CloudFileSource";
+import { translateNow } from "@/shared/i18n";
 
 const isControlCharacter = (char: string): boolean => {
   const code = char.charCodeAt(0);
@@ -28,7 +29,7 @@ const drivePathFor = async (filePath: string, blob: Blob | null): Promise<string
   });
   const located = pickDeviceFileLocation(files, filePath)?.drivePath;
   if (located) return located;
-  if (!blob) throw new Error("This file isn't in your Drive yet.");
+  if (!blob) throw new Error(translateNow("cloudDrive.share.notInDrive"));
   return await uploadSharedCopy(filePath, blob);
 };
 
@@ -44,7 +45,7 @@ const uploadSharedCopy = async (filePath: string, blob: Blob): Promise<string> =
         body: blob,
         contentType: prepared.contentType,
       });
-      if (!put.ok) throw new Error(`Upload failed (${put.status}).`);
+      if (!put.ok) throw new Error(translateNow("cloudDrive.uploadFailedStatus", { status: put.status }));
     },
     { nextPath: () => sharedDrivePath(name) },
   );
@@ -69,7 +70,7 @@ export const sharePeerDriveFile = async (drivePath: string, owner: string): Prom
   remember(`peer:${owner}:${drivePath.replaceAll("\\", "/").split("/").filter(Boolean).join("/")}`, (async () => {
     const { url } = await driveFileLink(drivePath, owner);
     const response = await fetch(url);
-    if (!response.ok) throw new Error("Couldn't read this file from the computer it's on.");
+    if (!response.ok) throw new Error(translateNow("cloudDrive.share.peerReadFailed"));
     return await shareDriveFile(await uploadSharedCopy(drivePath, await response.blob()));
   })());
 

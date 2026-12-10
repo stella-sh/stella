@@ -41,6 +41,7 @@ export const catalogAppChanged = uiEvent<void>("catalogAppChanged");
 export const pendingInviteChanged = uiEvent<void>("pendingInviteChanged");
 /** A Messages notification was clicked: the window shows that conversation. */
 export const messagesNotificationClicked = uiEvent<{ conversationId: string }>("messagesNotificationClicked");
+export const sharedViewPending = uiEvent<void>("sharedViewPending");
 export const chatContextUpdated = uiEvent<ChatContextUpdate | null>("chatContextUpdated");
 export const captureRegionFailed = uiEvent<void>("captureRegionFailed");
 export const overlayStartRegionCapture = uiEvent<{ mode?: "capture" | "window-attach" }>("overlayStartRegionCapture");

@@ -5,6 +5,7 @@ import type { LocalModelPreferences } from "@stella/contracts/desktop/desktop-ty
 import { cloudExecutionFromLocal, localPatchForCloudExecution, sameCloudExecution } from "@/features/cloud/cloud-model-selection-mirror";
 import { chatComputer, followChatComputer, noteChatComputerSelection, subscribeChatComputer, useChatComputerKnown } from "@/features/execution-placement/chat-computer";
 import { readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
+import { translateNow } from "@/shared/i18n";
 
 const CHAT_MODEL_KEYS = new Set<keyof LocalModelPreferences>([
   "agentRuntimeEngine",
@@ -200,7 +201,7 @@ export const modelPreferences = {
     }
     const device = await system()?.getLocalModelPreferences?.();
     if (!isModelScopeCurrent(intent)) return null;
-    if (!device) throw new Error("This computer's model settings didn't load.");
+    if (!device) throw new Error(translateNow("settings.modelPicker.errors.localPreferencesMissing"));
     const own = Object.fromEntries(Object.entries(patch).filter(([key]) => !CHAT_MODEL_KEYS.has(key as keyof LocalModelPreferences)));
     const saved = Object.keys(own).length > 0 ? ((await system()?.setLocalModelPreferences?.(own)) ?? device) : device;
     if (!isModelScopeCurrent(intent)) return null;
@@ -210,9 +211,9 @@ export const modelPreferences = {
       return merged;
     }
     const execution = cloudExecutionFromLocal({ ...withComputerModel(saved, target.selection), ...patch }, EVERY_PROVIDER);
-    if (!execution) throw new Error("That model can't run on the other computer.");
+    if (!execution) throw new Error(translateNow("settings.modelPicker.errors.modelUnavailableRemote"));
     if (!sameCloudExecution(execution, target.selection)) {
-      if (!target.client) throw new Error("The other computer isn't reachable.");
+      if (!target.client) throw new Error(translateNow("settings.modelPicker.errors.remoteUnreachable"));
       if (!isModelScopeCurrent(intent)) return null;
       await target.client.call("engines.setExecution", { execution });
       if (!isModelScopeCurrent(intent)) return null;

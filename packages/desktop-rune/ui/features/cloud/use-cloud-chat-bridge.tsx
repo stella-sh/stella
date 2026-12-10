@@ -24,6 +24,7 @@ import type { SendMessageArgs } from "@/features/chat/streaming/chat-types";
 import {
   normalizePastedText,
   PASTED_TEXT_ONLY_PROMPT,
+  QUOTED_TEXT_ONLY_PROMPT,
   pastedTextsContextText,
   quotedTextContextText,
   toPastedTextDescriptor,
@@ -84,6 +85,7 @@ import {
 } from "@/features/chat/lib/sent-message-content";
 import { buildAllLocalAttachments, toDisplayAttachments } from "@/features/chat/streaming/message-context";
 import type { MessageMetadata } from "@/features/chat/lib/event-transforms";
+import { translateNow } from "@/shared/i18n";
 
 const EMPTY_EVENTS: EventRecord[] = [];
 const EMPTY_MESSAGES: MessageRecord[] = [];
@@ -201,11 +203,11 @@ export const cloudSendFromSendArgs = (
     (pasted.length
       ? PASTED_TEXT_ONLY_PROMPT
       : captures.length
-        ? "Look at this capture."
+        ? translateNow("app.chat.sendPrompt.capture")
         : quoted
-        ? "(Quoted text)"
+        ? QUOTED_TEXT_ONLY_PROMPT
         : args.chatContext && !options.filesCarryIt
-          ? "Help me with the attached context."
+          ? translateNow("app.chat.sendPrompt.attachedContext")
           : "");
   return { prompt, ...(context ? { context } : {}) };
 };
@@ -558,7 +560,7 @@ export function useCloudChatBridge({
           files = await remoteTurnFiles(args);
         } catch (error) {
           showToast({
-            title: "That image couldn't be sent",
+            title: translateNow("cloudPlacement.send.imageFailed"),
             description: error instanceof Error ? error.message : String(error),
             variant: "error",
           });
@@ -570,8 +572,11 @@ export function useCloudChatBridge({
       if (!prompt && !files?.length && (remote || !carriesUploads)) return false;
       if (context?.text && context.text.length > TURN_CONTEXT_TEXT_MAX_CHARS) {
         showToast({
-          title: "That paste is too long to send",
-          description: `It is ${context.text.length.toLocaleString()} characters; the limit is ${TURN_CONTEXT_TEXT_MAX_CHARS.toLocaleString()}. Attach it as a file instead.`,
+          title: translateNow("cloudPlacement.send.pasteTooLong"),
+          description: translateNow("cloudPlacement.send.pasteTooLongBody", {
+            length: context.text.length.toLocaleString(),
+            limit: TURN_CONTEXT_TEXT_MAX_CHARS.toLocaleString(),
+          }),
           variant: "error",
         });
         return false;
@@ -614,8 +619,8 @@ export function useCloudChatBridge({
     void cancellation.then((delivered) => {
       if (delivered) return;
       showToast({
-        title: "Couldn’t stop this cloud turn",
-        description: "The stop could not be delivered. Try again in a moment.",
+        title: translateNow("cloudPlacement.send.stopFailed"),
+        description: translateNow("cloudPlacement.send.stopFailedBody"),
         variant: "error",
       });
     });

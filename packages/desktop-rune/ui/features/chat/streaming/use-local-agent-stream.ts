@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showToast } from "@/kit";
+import { translateNow } from "@/shared/i18n";
 import { resolveAgentNotReadyToast } from "./agent-stream-errors";
 import {
   isStellaLimitOrAuthReason,
@@ -172,8 +173,8 @@ export function useLocalAgentStream({
           const toast = resolveAgentNotReadyToast(reason);
           const keptNotSent = desktopSendOutbox.shownNotSent(requestId);
           showToast({
-            title: keptNotSent && toast.title === "Stella could not start" ? "Message not sent" : toast.title,
-            description: toast.description || reason || "Please try again.",
+            title: keptNotSent && toast.title === translateNow("chat.agentNotReady.couldNotStartTitle") ? translateNow("chat.messageNotSent") : toast.title,
+            description: toast.description || reason || translateNow("chat.tryAgainHint"),
             variant: "error",
           });
         }

@@ -8,12 +8,13 @@ import { MARKDOWN_PREVIEW_MAX_BYTES } from "./preview-parser";
 import { DELIMITED_PREVIEW_MAX_BYTES } from "./parse-delimited-rows";
 
 import { createElement } from "react";
+import { translateNow } from "@/shared/i18n";
 import { uiState } from "@/platform/ui-state";
 import type {
   DisplayPayload,
   DisplayTabPayload,
 } from "@stella/contracts/desktop/display-payload";
-import { getDisplayPayloadTitle } from "@stella/contracts/desktop/display-payload";
+import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-payload";
 import {
   UrlTabContent,
   MarkdownTabContent,
@@ -53,8 +54,8 @@ import {
 export const createSourceDiffTabSpec = (): DisplayTabSpec => ({
   id: SOURCE_DIFF_TAB_ID,
   kind: "source-diff",
-  title: "Code changes",
-  tooltip: "Recent file changes",
+  title: translateNow("shell.display.diff.codeChanges"),
+  tooltip: translateNow("shell.display.diff.recentChanges"),
   metadata: { kind: "source-diff" },
   render: () => createElement(SourceDiffTabContent),
 });
@@ -129,7 +130,7 @@ const basename = (filePath: string): string =>
 const titleForMediaItem = (item: GeneratedMediaItem): string => {
   const filePath = filePathForMediaItem(item);
   if (filePath) return basename(filePath);
-  return item.prompt?.trim() || "Text";
+  return item.prompt?.trim() || translateNow("shell.display.media.textTitle");
 };
 
 const toFileEntry = (item: GeneratedMediaItem): FileEntry => {
@@ -254,7 +255,7 @@ const indexInFiles = (
 const localPayloadToTabSpec = (
   payload: DisplayTabPayload,
 ): DisplayTabSpec => {
-  const title = getDisplayPayloadTitle(payload);
+  const title = getDisplayPayloadTitleText(payload, translateNow);
 
   switch (payload.kind) {
     case "canvas-html": {

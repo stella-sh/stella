@@ -19,6 +19,7 @@ import { MeetingCaptureController } from "../meeting-capture-controller.js";
 import { encodeWav, RATE } from "./meeting-audio.js";
 import { StreamChunker, type Piece } from "./meeting-chunker.js";
 import { HelperMeetingRecorder, LinuxMeetingRecorder, meetingRecorderAvailable, readHelperSession, type MeetingRecorder, type RecorderSink, type RecorderStart } from "./meeting-recorders.js";
+import { t } from "../i18n-service.js";
 
 export type MeetingCompletion = (request: { systemPrompt: string; userText: string; onDelta: (text: string) => void }) => Promise<string>;
 
@@ -97,19 +98,19 @@ export const splitTitle = (markdown: string): { title: string; body: string } =>
 
 export const meetingMarkdown = (record: MeetingRecord, transcript: readonly MeetingLine[]): string => {
   const start = new Date(record.startedAtMs);
-  const title = record.title || `Meeting, ${start.toLocaleString()}`;
+  const title = record.title || t("meetings.markdown.fallbackTitle", { date: start.toLocaleString() });
   const out = [
     `# ${title}`,
     "",
-    `${start.toLocaleString()} · ${Math.max(1, Math.round(record.recordedMs / 60_000))} min · recorded with Stella's Meetings app`,
+    t("meetings.markdown.header", { date: start.toLocaleString(), minutes: Math.max(1, Math.round(record.recordedMs / 60_000)) }),
     "",
   ];
-  if (record.enhanced) out.push("## Notes", "", record.enhanced, "");
-  if (record.notes.trim()) out.push("## My own notes", "", record.notes.trim(), "");
+  if (record.enhanced) out.push(`## ${t("meetings.markdown.notes")}`, "", record.enhanced, "");
+  if (record.notes.trim()) out.push(`## ${t("meetings.markdown.ownNotes")}`, "", record.notes.trim(), "");
   const lines = withoutEcho(transcript);
   if (lines.length > 0) {
-    out.push("## Transcript", "");
-    for (const line of lines) out.push(`[${meetingClock(line.startMs - record.startedAtMs)}] ${line.stream === "mic" ? "Me" : "Others"}: ${line.text}`);
+    out.push(`## ${t("meetings.markdown.transcript")}`, "");
+    for (const line of lines) out.push(`[${meetingClock(line.startMs - record.startedAtMs)}] ${line.stream === "mic" ? t("meetings.markdown.me") : t("meetings.markdown.others")}: ${line.text}`);
     out.push("");
   }
   return out.join("\n");
@@ -827,7 +828,7 @@ export class MeetingsService {
         },
       });
       const { title, body } = splitTitle(text || written);
-      if (!body && !title) throw new Error("Stella returned no notes.");
+      if (!body && !title) throw new Error(t("meetings.errors.noNotes"));
       record.title = title || record.title;
       record.enhanced = body;
       record.enhancedAtMs = Date.now();

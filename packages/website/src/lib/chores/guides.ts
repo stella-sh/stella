@@ -53,9 +53,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "downloads/download-youtube-playlist",
       "downloads/download-youtube-videos",
-      "downloads/archive-your-youtube-uploads"
+      "downloads/archive-your-youtube-uploads",
+      "downloads/spotify-playlist-to-mp3"
     ],
     "sources": [
       "https://support.google.com/youtube/answer/2734705?hl=en",
@@ -131,9 +131,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "downloads/download-youtube-playlist",
       "downloads/export-youtube-playlist-to-csv",
-      "downloads/download-youtube-subtitles-as-srt"
+      "downloads/download-youtube-subtitles-as-srt",
+      "downloads/spotify-playlist-to-mp3"
     ],
     "sources": [
       "https://support.google.com/youtube/answer/56100?hl=en",
@@ -205,9 +205,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "downloads/download-youtube-playlist",
       "downloads/archive-your-youtube-uploads",
-      "music-library/backup-spotify-playlists"
+      "downloads/spotify-playlist-to-mp3",
+      "downloads/download-instagram-reels"
     ],
     "sources": [
       "https://takeout.google.com/?hl=en",
@@ -275,9 +275,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "downloads/download-all-podcast-episodes",
-      "downloads/download-youtube-playlist",
-      "downloads/export-youtube-playlist-to-csv"
+      "downloads/export-youtube-playlist-to-csv",
+      "downloads/spotify-playlist-to-mp3",
+      "downloads/download-instagram-reels"
     ],
     "sources": [
       "https://github.com/gpodder/gpodder/releases/latest",
@@ -362,8 +362,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://github.com/ggml-org/whisper.cpp/blob/v1.8.4/examples/cli/README.md",
       "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin",
       "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist",
-      "https://stella.sh/how/audio/transcribe-voice-memos-to-text.md",
-      "https://stella.sh/how/study/lecture-recording-to-notes.md"
+      "https://stella.sh/how/audio/transcribe-voice-memos-to-text.md"
     ],
     "searchPhrases": [
       "transcribe audio to text with timestamps",
@@ -442,8 +441,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "audio/convert-flac-to-mp3",
-      "audio/merge-mp3-files",
-      "audio/transcribe-voice-memos-to-text"
+      "audio/transcribe-voice-memos-to-text",
+      "audio/make-audiobook-with-chapters"
     ],
     "sources": [
       "https://formulae.brew.sh/formula/ffmpeg",
@@ -534,9 +533,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "audio/master-podcast-loudness",
-      "audio/mix-two-person-podcast",
-      "audio/remove-background-noise-from-audio"
+      "audio/make-audiobook-with-chapters",
+      "audio/remove-background-music-from-video",
+      "audio/convert-flac-to-mp3"
     ],
     "sources": [
       "https://formulae.brew.sh/formula/ffmpeg",
@@ -544,9 +543,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://www.gyan.dev/ffmpeg/builds/",
       "https://learn.microsoft.com/en-us/windows/package-manager/winget/install",
       "https://ffmpeg.org/ffmpeg-filters.html#loudnorm",
-      "https://manual.audacityteam.org/man/loudness_normalization.html",
-      "https://stella.sh/how/audio/master-podcast-loudness.md",
-      "https://stella.sh/how/audio/mix-two-person-podcast.md"
+      "https://manual.audacityteam.org/man/loudness_normalization.html"
     ],
     "searchPhrases": [
       "normalize audio files",
@@ -609,9 +606,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "audio/merge-mp3-files",
       "audio/split-audio-into-equal-parts",
-      "audio/make-extended-mix"
+      "audio/make-audiobook-with-chapters",
+      "audio/remove-background-music-from-video"
     ],
     "sources": [
       "https://formulae.brew.sh/formula/ffmpeg",
@@ -619,10 +616,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://www.gyan.dev/ffmpeg/builds/",
       "https://learn.microsoft.com/en-us/windows/package-manager/winget/install",
       "https://ffmpeg.org/ffmpeg-filters.html#acrossfade",
-      "https://manual.audacityteam.org/man/crossfade_clips.html",
-      "https://stella.sh/how/audio/merge-mp3-files.md",
-      "https://stella.sh/how/audio/make-extended-mix.md",
-      "https://stella.sh/how/audio/make-mashup-of-two-songs.md"
+      "https://manual.audacityteam.org/man/crossfade_clips.html"
     ],
     "searchPhrases": [
       "audacity crossfade",
@@ -713,9 +707,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "audio/split-audio-into-tracks",
-      "audio/merge-mp3-files",
-      "audio/transcribe-audio-with-timestamps"
+      "audio/transcribe-audio-with-timestamps",
+      "audio/make-audiobook-with-chapters",
+      "audio/remove-background-music-from-video"
     ],
     "sources": [
       "https://formulae.brew.sh/formula/ffmpeg",
@@ -723,8 +717,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://www.gyan.dev/ffmpeg/builds/",
       "https://learn.microsoft.com/en-us/windows/package-manager/winget/install",
       "https://ffmpeg.org/ffmpeg-formats.html#segment_002c-stream_005fsegment_002c-ssegment",
-      "https://ffmpeg.org/ffmpeg-filters.html#asetnsamples",
-      "https://stella.sh/how/audio/split-audio-into-tracks.md"
+      "https://ffmpeg.org/ffmpeg-filters.html#asetnsamples"
     ],
     "searchPhrases": [
       "split audio into equal parts",
@@ -783,9 +776,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "files-folders/combine-csv-files-into-one",
-      "files-folders/keep-leading-zeros-in-csv",
-      "money-household/convert-ofx-to-excel",
-      "planning/make-a-notion-budget-from-your-bank-statement"
+      "files-folders/keep-leading-zeros-in-csv"
     ],
     "sources": [
       "https://github.com/tabulapdf/tabula-java/releases/download/v1.0.5/tabula-1.0.5-jar-with-dependencies.jar",
@@ -920,8 +911,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "files-folders/combine-csv-files-into-one",
-      "contacts-calendar-email/convert-csv-to-vcf",
-      "money-household/bank-statement-pdf-to-csv"
+      "money-household/bank-statement-pdf-to-csv",
+      "files-folders/restore-files-from-trash"
     ],
     "sources": [
       "https://www.libreoffice.org/download/download-libreoffice/",
@@ -994,7 +985,6 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "contacts-calendar-email/convert-csv-to-vcf",
       "contacts-calendar-email/merge-duplicate-contacts",
       "files-folders/keep-leading-zeros-in-csv"
     ],
@@ -1232,8 +1222,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "pc-cleanup/find-large-files-taking-up-space",
-      "pc-cleanup/free-up-space-on-mac",
-      "pc-cleanup/onedrive-taking-up-space"
+      "pc-cleanup/whatsapp-media-taking-up-space"
     ],
     "sources": [
       "https://support.apple.com/guide/mac-help/storage-space-mac-syspf9b375b9/mac",
@@ -1307,8 +1296,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "photos-files/sort-photos-into-folders-by-date",
-      "pc-cleanup/delete-duplicate-photos-in-icloud",
-      "pc-cleanup/transfer-photos-from-old-laptop"
+      "photos-files/rename-pdf-files-based-on-content",
+      "photos-files/rename-photos-by-date-taken"
     ],
     "sources": [
       "https://github.com/qarmin/czkawka/tree/12.0.2",
@@ -1388,9 +1377,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "files-folders/rename-multiple-files-at-once",
       "photos-files/sort-photos-into-folders-by-date",
-      "photos-files/find-duplicate-photos"
+      "photos-files/find-duplicate-photos",
+      "photos-files/rename-pdf-files-based-on-content"
     ],
     "sources": [
       "https://exiftool.org/install.html",
@@ -1451,8 +1440,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "pc-cleanup/check-free-disk-space",
-      "pc-cleanup/free-up-space-on-mac",
-      "pc-cleanup/system-and-reserved-storage-huge"
+      "pc-cleanup/whatsapp-media-taking-up-space"
     ],
     "sources": [
       "https://keith.github.io/xcode-man-pages/du.1.html",
@@ -1515,9 +1503,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "files-folders/find-files-containing-text",
       "photos-files/find-duplicate-photos",
-      "files-folders/move-files-from-subfolders-into-one-folder"
+      "files-folders/combine-csv-files-into-one",
+      "files-folders/keep-leading-zeros-in-csv"
     ],
     "sources": [
       "https://support.apple.com/guide/mac-help/delete-files-and-folders-on-mac-mchlp1093/mac",
@@ -1594,9 +1582,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "files-folders/open-rar-file",
-      "files-folders/zip-file-too-large-to-email",
-      "files-folders/move-files-from-subfolders-into-one-folder"
+      "files-folders/combine-csv-files-into-one",
+      "files-folders/keep-leading-zeros-in-csv",
+      "files-folders/restore-files-from-trash"
     ],
     "sources": [
       "https://support.apple.com/guide/mac-help/zip-and-unzip-files-and-folders-on-mac-mchlp2528/mac",
@@ -1671,8 +1659,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "video/burn-subtitles-into-video",
-      "downloads/hevc-video-wont-play",
-      "video/join-mp4-without-reencoding"
+      "video/join-mp4-without-reencoding",
+      "video/reverse-video"
     ],
     "sources": [
       "https://ffmpeg.org/download.html",
@@ -1760,7 +1748,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     "related": [
       "audio/convert-m4a-to-mp3",
       "video/trim-video-without-reencoding",
-      "downloads/fix-audio-out-of-sync-with-video"
+      "video/reverse-video"
     ],
     "sources": [
       "https://ffmpeg.org/download.html",
@@ -1831,9 +1819,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "video/cut-out-part-of-video",
       "video/join-mp4-without-reencoding",
-      "video/convert-mkv-to-mp4"
+      "video/convert-mkv-to-mp4",
+      "video/reverse-video"
     ],
     "sources": [
       "https://ffmpeg.org/download.html",
@@ -1844,8 +1832,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://www.gyan.dev/ffmpeg/builds/",
       "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Gyan/FFmpeg",
       "https://ffmpeg.org/ffprobe.html",
-      "https://github.com/mifi/lossless-cut",
-      "https://stella.sh/how/video/cut-out-part-of-video"
+      "https://github.com/mifi/lossless-cut"
     ],
     "searchPhrases": [
       "trim video without re",
@@ -1909,9 +1896,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "downloads/hevc-video-wont-play",
-      "video/compress-video-for-discord",
-      "video/burn-subtitles-into-video"
+      "video/burn-subtitles-into-video",
+      "video/reverse-video",
+      "video/make-gaming-montage"
     ],
     "sources": [
       "https://ffmpeg.org/download.html",
@@ -1923,8 +1910,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Gyan/FFmpeg",
       "https://ffmpeg.org/ffmpeg-filters.html",
       "https://ffmpeg.org/ffprobe.html",
-      "https://support.apple.com/en-us/116944",
-      "https://stella.sh/how/downloads/hevc-video-wont-play"
+      "https://support.apple.com/en-us/116944"
     ],
     "searchPhrases": [
       "convert hdr video to sdr",
@@ -1998,7 +1984,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://www.gyan.dev/ffmpeg/builds/",
       "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Gyan/FFmpeg",
       "https://ffmpeg.org/ffmpeg-filters.html",
-      "https://stella.sh/ai/fix-srt-subtitle-drift"
+      "https://stella.sh/apps/subtitle-sync-fixer"
     ],
     "searchPhrases": [
       "burn subtitles into video",
@@ -2062,8 +2048,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "video/trim-video-without-reencoding",
-      "video/cut-out-part-of-video",
-      "video/convert-mkv-to-mp4"
+      "video/convert-mkv-to-mp4",
+      "video/reverse-video"
     ],
     "sources": [
       "https://ffmpeg.org/download.html",
@@ -2073,8 +2059,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://learn.microsoft.com/en-us/windows/package-manager/winget/install",
       "https://www.gyan.dev/ffmpeg/builds/",
       "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Gyan/FFmpeg",
-      "https://ffmpeg.org/ffmpeg-formats.html",
-      "https://stella.sh/how/video/cut-out-part-of-video"
+      "https://ffmpeg.org/ffmpeg-formats.html"
     ],
     "searchPhrases": [
       "join mp4 files without re encoding",
@@ -2651,9 +2636,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "photos-files/convert-webp-to-jpg",
       "photos-files/resize-images-in-bulk",
-      "photos-files/remove-exif-data"
+      "photos-files/remove-exif-data",
+      "photos-files/sort-photos-into-folders-by-date"
     ],
     "sources": [
       "https://imagemagick.org/script/download.php",
@@ -2779,8 +2764,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "photos-files/convert-heic-to-jpg",
-      "photos-files/convert-webp-to-jpg",
-      "photos-files/change-image-dpi-to-300"
+      "photos-files/change-image-dpi-to-300",
+      "photos-files/sort-photos-into-folders-by-date"
     ],
     "sources": [
       "https://imagemagick.org/script/download.php",
@@ -2943,7 +2928,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     "related": [
       "photos-files/resize-images-in-bulk",
       "photos-files/remove-exif-data",
-      "etsy-cricut/printable-wall-art-sizes"
+      "photos-files/sort-photos-into-folders-by-date"
     ],
     "sources": [
       "https://exiftool.org/",
@@ -2954,8 +2939,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://formulae.brew.sh/formula/exiftool",
       "https://brew.sh/",
       "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=change%20image%20dpi%20to%20300",
-      "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=change%20dpi%20without%20changing%20pixels",
-      "https://stella.sh/how/etsy-cricut/printable-wall-art-sizes.md"
+      "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=change%20dpi%20without%20changing%20pixels"
     ],
     "searchPhrases": [
       "change image dpi to 300",
@@ -3012,9 +2996,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "etsy-cricut/convert-png-to-svg-for-cricut",
-      "photos-files/convert-webp-to-jpg",
-      "photos-files/resize-images-in-bulk"
+      "photos-files/resize-images-in-bulk",
+      "photos-files/sort-photos-into-folders-by-date",
+      "photos-files/rename-pdf-files-based-on-content"
     ],
     "sources": [
       "https://inkscape.org/release/",
@@ -3023,8 +3007,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://wiki.inkscape.org/wiki/Release_notes/1.2#Export",
       "https://inkscape.org/doc/inkscape-man.html",
       "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=svg%20to%20png",
-      "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=convert%20svg%20to%20png%20transparent",
-      "https://stella.sh/how/etsy-cricut/convert-png-to-svg-for-cricut.md"
+      "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=convert%20svg%20to%20png%20transparent"
     ],
     "searchPhrases": [
       "svg to png",
@@ -3087,9 +3070,9 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "photos-files/convert-webp-to-jpg",
-      "video/make-gif-from-video",
-      "photos-files/convert-svg-to-png"
+      "photos-files/convert-svg-to-png",
+      "photos-files/sort-photos-into-folders-by-date",
+      "photos-files/rename-pdf-files-based-on-content"
     ],
     "sources": [
       "https://imagemagick.org/script/download.php",
@@ -3101,9 +3084,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://imagemagick.org/script/command-line-options.php#coalesce",
       "https://imagemagick.org/script/command-line-options.php#loop",
       "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=convert%20animated%20webp%20to%20gif",
-      "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=webp%20to%20gif",
-      "https://stella.sh/how/photos-files/convert-webp-to-jpg.md",
-      "https://stella.sh/how/video/make-gif-from-video.md"
+      "https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=US&q=webp%20to%20gif"
     ],
     "searchPhrases": [
       "convert animated webp to gif",

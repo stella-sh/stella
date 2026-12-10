@@ -3,7 +3,7 @@ import type { OfficePreviewRef } from "@stella/contracts/office-preview";
 import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
 import { DisplayFileSourceContext } from "@/shared/hooks/display-file-source";
 import { useDisplayFileBytes } from "@/shared/hooks/use-display-file-data";
-import { useT } from "@/shared/i18n";
+import { useT, useTPlural } from "@/shared/i18n";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useFilePreviewActions } from "@/features/chat/hooks/use-file-preview-actions";
 import { DELIMITED_PREVIEW_MAX_BYTES } from "@/shell/display/parse-delimited-rows";
@@ -150,12 +150,12 @@ export const OfficeFileTabContent = ({ filePath, title }: { filePath: string; ti
     setPreviewRef(null);
     setError(null);
     if (cloudSource) {
-      setError("Office previews for Drive files are not available yet.");
+      setError(t("shell.display.office.driveUnavailable"));
       return;
     }
     const api = window.desktop?.officePreview;
     if (typeof api?.start !== "function") {
-      setError("Office previews require the Stella desktop app.");
+      setError(t("shell.display.office.desktopRequired"));
       return;
     }
     void api
@@ -169,7 +169,7 @@ export const OfficeFileTabContent = ({ filePath, title }: { filePath: string; ti
     return () => {
       cancelled = true;
     };
-  }, [filePath, title, cloudSource, attempt]);
+  }, [filePath, title, cloudSource, attempt, t]);
 
   if (previewRef) return <OfficeTabContent previewRef={previewRef} />;
   return (
@@ -390,8 +390,9 @@ export const preloadPdfViewer = () => void PdfViewerCard.preload();
 export const preloadMarkdownViewer = () => {};
 
 export const PdfTabContent = ({ filePath, title }: { filePath: string; title?: string }) => {
+  const t = useT();
   const reportDetail = useViewerDetailReporter();
-  const onPageChange = useCallback((page: number, total: number) => reportDetail(total > 1 ? `p. ${page}` : null), [reportDetail]);
+  const onPageChange = useCallback((page: number, total: number) => reportDetail(total > 1 ? t("shell.display.pdf.pageDetail", { page }) : null), [reportDetail, t]);
   return (
     <Rich id="display-pdf">
       <PdfViewerCard filePath={filePath} title={title} pageRail onPageChange={onPageChange} />
@@ -638,14 +639,14 @@ function SourceDiffFileBlock({ payload, id }: { payload: SourceDiffPayload; id: 
   return <SourceDiffFileBytesBlock filePath={payload.filePath} id={id} />;
 }
 
-const formatRelativeTime = (timestamp: number, now: number): string => {
+const formatRelativeTime = (timestamp: number, now: number, t: ReturnType<typeof useT>): string => {
   const delta = Math.max(0, now - timestamp);
-  if (delta < 45_000) return "just now";
+  if (delta < 45_000) return t("shell.display.diff.justNow");
   const minutes = Math.round(delta / 60_000);
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return t("shell.display.diff.minutesShort", { count: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
+  if (hours < 24) return t("shell.display.diff.hoursShort", { count: hours });
+  return t("shell.display.diff.daysShort", { count: Math.round(hours / 24) });
 };
 
 const useNowTick = (intervalMs: number, active: boolean): number => {
@@ -661,6 +662,8 @@ const useNowTick = (intervalMs: number, active: boolean): number => {
 
 function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: ReadonlyArray<SourceDiffBatch>; activeBatchId: string | null; active: boolean }) {
   const tk = useTokens();
+  const t = useT();
+  const tPlural = useTPlural();
   const l = previewLook(tk);
   const showFooter = batches.length > 1;
   const now = useNowTick(30_000, active && showFooter);
@@ -669,7 +672,7 @@ function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: Re
     <row shrink={false} gap={6} pt={10} wrap>
       {batches.map((batch) => {
         const isActive = batch.id === activeBatchId;
-        const label = batch.label ?? (batch.payloads.length === 1 ? "1 file" : `${batch.payloads.length} files`);
+        const label = batch.label ?? tPlural("shell.display.diff.batchFiles", batch.payloads.length);
         return (
           <row
             key={batch.id}
@@ -691,7 +694,7 @@ function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: Re
               {label}
             </text>
             <text {...look(fontSize.xs, 400)} color={tk.c.textWeak}>
-              {formatRelativeTime(batch.createdAt, now)}
+              {formatRelativeTime(batch.createdAt, now, t)}
             </text>
           </row>
         );
@@ -702,6 +705,8 @@ function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: Re
 
 function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[]; wide: boolean }) {
   const tk = useTokens();
+  const t = useT();
+  const tPlural = useTPlural();
   const l = previewLook(tk);
   const [current, setCurrent] = useState<string | null>(payloads[0]?.filePath ?? null);
   const reportDetail = useViewerDetailReporter();
@@ -726,8 +731,8 @@ function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[
             const target = payloads[currentIndex + 1];
             if (target) jumpTo(target.filePath);
           },
-          previousLabel: "Previous file",
-          nextLabel: "Next file",
+          previousLabel: t("shell.display.diff.previousFile"),
+          nextLabel: t("shell.display.diff.nextFile"),
         }
       : null,
   );
@@ -744,9 +749,9 @@ function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[
   return (
     <row grow={1} minH={0} gap={12}>
       {wide ? (
-        <col role="navigation" label="Changed files" w={196} shrink={false} gap={1} minH={0} scrollY>
+        <col role="navigation" label={t("shell.display.diff.changedFiles")} w={196} shrink={false} gap={1} minH={0} scrollY>
           <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} pt={4} px={8} pb={8}>
-            {payloads.length} files changed
+            {tPlural("shell.display.diff.filesChanged", payloads.length)}
           </text>
           {payloads.map((payload) => (
             <box
@@ -776,6 +781,7 @@ function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[
 
 export const SourceDiffTabContent = () => {
   const t = useT();
+  const tPlural = useTPlural();
   const active = useRetainedSurfaceActive();
   const { batches, activeBatchId } = useSourceDiffBatches();
   const [width, setWidth] = useState(0);
@@ -789,7 +795,7 @@ export const SourceDiffTabContent = () => {
       ? activeBatch.payloads[0]!.kind === "source-diff"
         ? (fileName((activeBatch.payloads[0] as SourceDiffPayload).filePath) ?? t("shell.display.diff.changes"))
         : t("shell.display.diff.changes")
-      : `${activeBatch.payloads.length} files changed`
+      : tPlural("shell.display.diff.filesChanged", activeBatch.payloads.length)
     : t("shell.display.diff.codeChanges");
   return (
     <Rich id="display-diff">

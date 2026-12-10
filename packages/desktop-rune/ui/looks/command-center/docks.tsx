@@ -90,9 +90,8 @@ function DisplaySheet({ t }: { t: Words }) {
   );
 }
 
-const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-
 export function FootBand() {
+  const { locale } = useI18n();
   const t = useLookText(WORDS);
   const { w } = useColumns();
   const sent = useSent();
@@ -116,7 +115,7 @@ export function FootBand() {
             <>
               <Code size={11} color={C.textWeak} tracking={0.9}>{`${t.directive} ${pad(sent, 4)}`}</Code>
               {sep}
-              <Code size={11} color={C.textWeak} tracking={0.9}>{`${day.getFullYear()}-${pad(day.getMonth() + 1, 2)}-${pad(day.getDate(), 2)} ${DAYS[day.getDay()]}`}</Code>
+              <Code size={11} color={C.textWeak} tracking={0.9}>{`${day.getFullYear()}-${pad(day.getMonth() + 1, 2)}-${pad(day.getDate(), 2)} ${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).toLocaleUpperCase(locale)}`}</Code>
               {sep}
               <Code size={11} color={C.textWeak} tracking={0.9}>
                 OPS-01

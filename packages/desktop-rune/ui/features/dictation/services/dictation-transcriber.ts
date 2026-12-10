@@ -1,4 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
+import { translateNow } from "@/shared/i18n";
 import { getAuthToken } from "@/global/auth/services/auth-token";
 import { backendUrl } from "@/platform/backend/backend-url";
 import {
@@ -111,7 +112,7 @@ export const invalidateDictationRoute = (): void => {
 
 const transcribeManaged = async (wav: ArrayBuffer, signal?: AbortSignal, recording?: string): Promise<string> => {
   const token = await getAuthToken();
-  if (!token) throw new DictationRequestError("Sign in to Stella to use dictation.", 401);
+  if (!token) throw new DictationRequestError(translateNow("features.dictation.errors.signInRequired"), 401);
   const response = await fetchWithDeadline(
     fetch,
     `${backendUrl}${TRANSCRIBE_PATH}`,
@@ -133,7 +134,7 @@ const transcribeManaged = async (wav: ArrayBuffer, signal?: AbortSignal, recordi
   };
   if (!response.ok) {
     throw new DictationRequestError(
-      typeof body.error === "string" ? body.error : `Dictation failed (${response.status}).`,
+      typeof body.error === "string" ? body.error : translateNow("features.dictation.errors.failedStatus", { status: response.status }),
       response.status,
       typeof body.code === "string" ? body.code : undefined,
     );
@@ -144,7 +145,7 @@ const transcribeManaged = async (wav: ArrayBuffer, signal?: AbortSignal, recordi
 const transcribeWithOwnKey = async (wav: ArrayBuffer, signal?: AbortSignal): Promise<string> => {
   const api = window.desktop?.dictation;
   if (!api?.transcribeWithOpenRouter) {
-    throw new DictationRequestError("Dictation isn't available in this window.", 503);
+    throw new DictationRequestError(translateNow("features.dictation.errors.unavailableHere"), 503);
   }
   signal?.throwIfAborted();
   const requestId = crypto.randomUUID();

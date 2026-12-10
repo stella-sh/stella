@@ -4,6 +4,7 @@ import { STELLA_BROWSER_EXTENSION_ID } from "@stella/node-shared/tools/stella-br
 import { runIntegrationFlow } from "./integration-flows.js";
 import { PendingRequestStore } from "./pending-request-store.js";
 import { connectorConnectRequest, connectorConnectUpdate } from "../api/events.js";
+import { t } from "./i18n-service.js";
 // Under Claude Code's 5-minute MCP tool idle timeout so the card always
 // resolves (and disappears) before the agent-side wait gives up.
 const CARD_TIMEOUT_MS = 4.5 * 60 * 1000;
@@ -111,9 +112,9 @@ export class ConnectorConnectService {
         const request = /** @type {import("@stella/contracts/desktop/desktop-types").ConnectorConnectRequest} */ ({
             requestId,
             id: "stella-browser-extension",
-            name: "Stella browser extension",
-            description: "Lets Stella work in your own browser, in tabs of its own, so sites open signed in as you.",
-            reason: "Stella's browser works without it, but this task needs a site you're signed in to.",
+            name: t("desktop.browserExtensionConnect.name"),
+            description: t("desktop.browserExtensionConnect.description"),
+            reason: t("desktop.browserExtensionConnect.reason"),
             kind: "browser-extension",
             ...(payload.conversationId
                 ? { conversationId: payload.conversationId }
@@ -189,7 +190,7 @@ export class ConnectorConnectService {
     async runConnectFlow(requestId, meta) {
         const stellaAppDir = this.options.getStellaAppDir();
         if (!stellaAppDir) {
-            this.settle(requestId, { ok: false, reason: "unsupported" }, "error", "Stella root is unavailable.");
+            this.settle(requestId, { ok: false, reason: "unsupported" }, "error", t("desktop.browserExtensionConnect.rootUnavailable"));
             return;
         }
         const credentialService = this.options.connectorCredentialService;
@@ -221,7 +222,7 @@ export class ConnectorConnectService {
             if (!this.pending.has(requestId))
                 return;
             const cancelled = meta.oauthAbort.signal.aborted;
-            const message = error instanceof Error ? error.message : "Connection failed.";
+            const message = error instanceof Error ? error.message : t("desktop.browserExtensionConnect.failed");
             this.settle(requestId, { ok: false, reason: cancelled ? "cancelled" : message }, cancelled ? "cancelled" : "error", cancelled ? undefined : message);
         }
     }

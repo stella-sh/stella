@@ -2,6 +2,7 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { DownloadButton, FreeNote, HeroAlso } from "@/components/download-button";
+import { HeroApp, type HeroAppUi } from "@/components/hero-app/hero-app";
 import { useMessages } from "@/i18n/client";
 import { AuroraField } from "./aurora-field";
 import { prefersReducedMotion } from "./motion";
@@ -62,7 +63,7 @@ const HOP_FRAMES: Keyframe[] = [
 ];
 const SPARKLE_AT = 0.83;
 
-export function Opening() {
+export function Opening({ appUi, locale }: { appUi: HeroAppUi; locale: string }) {
   const m = useMessages("landing").opening;
   const mascotRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -120,14 +121,6 @@ export function Opening() {
         <AuroraField className={o.auroraCanvas} followScene />
       </div>
 
-      <div ref={mascotRef} className={o.mascot} aria-hidden="true">
-        <div className={o.mascotIn}>
-          <div ref={mascotMoveRef} className={o.mascotMove}>
-            <StellaCharacter size={null} glow eyeColor="#ffffff" handleRef={mascotHandle} className={o.mascotMark} />
-          </div>
-        </div>
-      </div>
-
       <div className={o.copy}>
         <h1 ref={titleRef} id="hero-title" className={o.title}>
           {m.titleLines.map((line) => (
@@ -141,6 +134,19 @@ export function Opening() {
           <DownloadButton />
           <HeroAlso href="/pricing">{m.seePricing}</HeroAlso>
           <FreeNote />
+        </div>
+      </div>
+
+      <div className={o.stage}>
+        <div className={o.window}>
+          <HeroApp ui={appUi} locale={locale} />
+        </div>
+        <div ref={mascotRef} className={o.mascot} aria-hidden="true">
+          <div className={o.mascotIn}>
+            <div ref={mascotMoveRef} className={o.mascotMove}>
+              <StellaCharacter size={null} glow eyeColor="#ffffff" handleRef={mascotHandle} className={o.mascotMark} />
+            </div>
+          </div>
         </div>
       </div>
     </section>

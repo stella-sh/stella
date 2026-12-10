@@ -204,13 +204,14 @@ const contentMaxWidth = (style: LegendContentStyle | undefined): number | undefi
 };
 
 function HistoryStatus() {
+  const t = useT();
   const tokens = useTokens();
   const surface = panelSurface(tokens);
   return (
     <row w="full" justify="center" pb={ROW_GAP}>
       <box role="status" py={8 + 1} px={12 + 1} radius={radius.full} gradient={surface.gradient} border={surface.border} shadows={surface.shadows}>
         <text size={fontSize.sm} lineHeight={fontSize.sm} color={tokens.c.textWeak}>
-          Loading earlier messages...
+          {t("app.chat.timeline.loadingEarlier")}
         </text>
       </box>
     </row>

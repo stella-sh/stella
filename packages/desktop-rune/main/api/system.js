@@ -258,7 +258,7 @@ const getLockedComputerUseStatus = async (stellaAppDir) => {
             active: false,
             locked: false,
             suppressedUntilManualUnlock: false,
-            message: "Locked computer use is only available on macOS.",
+            message: t("desktop.lockedComputerUse.macOnly"),
             warnings: [],
         };
     }
@@ -280,7 +280,7 @@ const getLockedComputerUseStatus = async (stellaAppDir) => {
         active: false,
         locked: false,
         suppressedUntilManualUnlock: false,
-        message: message || "Locked computer use status unavailable.",
+        message: message || t("desktop.lockedComputerUse.statusUnavailable"),
         warnings: [],
     };
 };
@@ -300,6 +300,20 @@ const sanitizeOptionalHttpUrl = (value, fieldName) => {
         throw new Error(`Invalid ${fieldName}.`);
     }
     return parsed.toString();
+};
+/**
+ * The Save dialog's "Save as type" list on Windows for a file: its own type ("PNG file (*.png)"), then any file. Without
+ * one the box is blank; with it, a name typed without an extension gets the file's. Other systems' dialogs stay as they were.
+ * @param {string} fileName
+ * @returns {Array<{ name: string; extensions: string[] }> | undefined}
+ */
+const saveFiltersFor = (fileName) => {
+    if (process.platform !== "win32") return undefined;
+    const all = { name: `${t("desktop.fileDialog.allFiles")} (*.*)`, extensions: ["*"] };
+    const dot = fileName.lastIndexOf(".");
+    const extension = dot > 0 ? fileName.slice(dot + 1) : "";
+    if (!/^[\p{L}\p{N}_-]{1,16}$/u.test(extension)) return [all];
+    return [{ name: `${t("desktop.fileDialog.typeFile", { type: extension.toUpperCase() })} (*.${extension})`, extensions: [extension] }, all];
 };
 const LOCAL_PREFERENCES_FILE = "preferences.json";
 const readModelPreferencesStamp = (stellaAppDir) => {
@@ -553,7 +567,7 @@ export const createSystemApi = (options) => {
             /** @type {(enabled: boolean) => LockedComputerUseStatus | Promise<LockedComputerUseStatus>} */
             setLockedComputerUseEnabled: async (enabled) => {
                 if (process.platform !== "darwin") {
-                    throw new Error("Locked computer use is only available on macOS.");
+                    throw new Error(t("desktop.lockedComputerUse.macOnly"));
                 }
                 const nextEnabled = enabled === true;
                 const stellaAppDir = options.getStellaAppDir();
@@ -578,13 +592,13 @@ export const createSystemApi = (options) => {
                 if (installerResult.status !== 0) {
                     throw new Error(installerResult.stderr ||
                         installerResult.stdout ||
-                        "Failed to enable locked computer use.");
+                        t("desktop.lockedComputerUse.enableFailed"));
                 }
                 const status = await getLockedComputerUseStatus(stellaAppDir);
                 if (!status.installed) {
                     throw new Error(installerResult.stderr ||
                         installerResult.stdout ||
-                        "Locked computer use install did not complete.");
+                        t("desktop.lockedComputerUse.installIncomplete"));
                 }
                 writeLockedComputerUseEnabled(stellaAppDir, nextEnabled);
                 return {
@@ -816,7 +830,7 @@ export const createSystemApi = (options) => {
                         ? localDriveTarget(payload.sourcePath.trim())
                         : "";
                     if (!sourcePath) {
-                        return { ok: false, error: "Missing source file." };
+                        return { ok: false, error: t("desktop.files.missingSource") };
                     }
                     try {
                         const sourceStat = await stat(sourcePath).catch(async (caught) => {
@@ -824,7 +838,7 @@ export const createSystemApi = (options) => {
                             return await stat(sourcePath);
                         });
                         if (!sourceStat.isFile()) {
-                            return { ok: false, error: "Only files can be saved." };
+                            return { ok: false, error: t("desktop.files.onlyFiles") };
                         }
                         const defaultName = typeof payload.defaultName === "string" && payload.defaultName.trim()
                             ? path.basename(payload.defaultName.trim())
@@ -832,6 +846,7 @@ export const createSystemApi = (options) => {
                         const owner = visibleDialogParent(caller.sender);
                         const saveOptions = {
                             defaultPath: defaultName,
+                            filters: saveFiltersFor(defaultName),
                         };
                         const result = owner
                             ? await dialog.showSaveDialog(owner, saveOptions)
@@ -861,16 +876,16 @@ export const createSystemApi = (options) => {
                         url = new URL(typeof urlArg === "string" ? urlArg : "");
                     }
                     catch {
-                        return { ok: false, error: "Missing file link." };
+                        return { ok: false, error: t("desktop.files.missingLink") };
                     }
                     if (url.protocol !== "https:" && url.protocol !== "http:") {
-                        return { ok: false, error: "Only web links can be saved." };
+                        return { ok: false, error: t("desktop.files.onlyWebLinks") };
                     }
                     const defaultName = typeof defaultNameArg === "string" && defaultNameArg.trim()
                         ? path.basename(defaultNameArg.trim())
                         : path.basename(decodeURIComponent(url.pathname)) || "download";
                     const owner = visibleDialogParent(caller.sender);
-                    const saveOptions = { defaultPath: defaultName };
+                    const saveOptions = { defaultPath: defaultName, filters: saveFiltersFor(defaultName) };
                     const result = owner
                         ? await dialog.showSaveDialog(owner, saveOptions)
                         : await dialog.showSaveDialog(saveOptions);
@@ -886,7 +901,7 @@ export const createSystemApi = (options) => {
                         });
                         if (!response.ok || !response.body) {
                             await response.body?.cancel().catch(() => undefined);
-                            return { ok: false, error: `Couldn't download the file (${response.status}).` };
+                            return { ok: false, error: t("desktop.files.downloadFailed", { status: response.status }) };
                         }
                         await pipeline(Readable.fromWeb(/** @type {import("node:stream/web").ReadableStream<Uint8Array>} */ (/** @type {unknown} */ (response.body))), createWriteStream(partial));
                         await rename(partial, target);
@@ -1054,7 +1069,7 @@ export const createSystemApi = (options) => {
             listLlmModels: async (payload) => {
                 const runner = await waitForConnectedRunner(options.getStellaHostRunner, {
                     timeoutMs: 10_000,
-                    unavailableMessage: "Stella runtime model catalog is not ready.",
+                    unavailableMessage: t("desktop.runtime.modelCatalogNotReady"),
                     onRunnerChanged: options.onStellaHostRunnerChanged,
                 });
                 const request = Boolean(payload) && typeof payload === "object" ? payload : {};
@@ -1499,7 +1514,7 @@ export const createSystemApi = (options) => {
                         return { ok: false };
                     }
                     if (kind !== "accessibility") {
-                        const approved = await options.ensurePrivilegedActionApproval("permissions.reset", `Reset ${kind} permission for Stella?`, "Stella will need to ask for this permission again the next time you use a feature that requires it.", caller);
+                        const approved = await options.ensurePrivilegedActionApproval("permissions.reset", t(kind === "screen" ? "desktop.permissions.resetScreen" : "desktop.permissions.resetMicrophone"), t("desktop.permissions.resetDetail"), caller);
                         if (!approved) {
                             return { ok: false };
                         }

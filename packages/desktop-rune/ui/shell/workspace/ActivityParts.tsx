@@ -7,6 +7,7 @@ import { deriveRunningActivityIndicatorEntries, type TaskItem } from "@/features
 import type { ActivityIndicatorEntry } from "@stella/contracts/activity-indicator";
 import { Icon, Icons, type IconData } from "../../kit";
 import { useTokens } from "../../theme";
+import { translateNow } from "@/shared/i18n";
 import { stripLook, useActivityScale, useActivityText } from "./activity-rows";
 import { ROW_GLYPHS } from "./status-glyphs";
 
@@ -215,7 +216,7 @@ export function useRowControls({
     node: (
       <row absolute={{ right: 4, top }} align="center">
         <RowControl
-          label={`${title} — ${expanded ? "collapse" : "expand"}`}
+          label={expanded ? translateNow("shell.workspace.rowCollapse", { title }) : translateNow("shell.workspace.rowExpand", { title })}
           icon={Icons.stella.ChevronDown}
           iconSize={s.chevronIcon}
           opacity={lit || expanded ? 0.95 : 0.45}

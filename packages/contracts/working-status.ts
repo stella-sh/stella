@@ -1,55 +1,29 @@
 export const OVERDUE_TURN_MS = 60_000;
 
-const AGENT_WORK_VARIATIONS: readonly string[] = [
-  "On it",
-  "Working on it",
-  "Got it",
-  "Handling it",
-  "Taking care of it",
-  "Sorting it",
-  "Doing the thing",
-  "Making it happen",
-  "Just a sec",
-  "One moment",
-];
-
-const SHELL_COMMAND_VARIATIONS: readonly string[] = [
-  "Running it",
-  "Working on it",
-  "Running a command",
-  "Getting it done",
-  "On it",
-  "Handling it",
-  "Making it happen",
-  "Just a sec",
-];
-
-const CODE_VARIATIONS: readonly string[] = [
-  "Working on it",
-  "Getting it done",
-  "On it",
-  "Handling it",
-  "Making it happen",
-  "Just a sec",
-];
-
-const IMAGE_STATUSES = [
-  "Sketching",
-  "Drawing",
-  "Sketching it out",
-  "Drawing it up",
-  "Mocking it up",
-  "Painting a picture",
-  "Whipping up a visual",
-  "Making an image",
-  "Heading over",
-] as const;
-
-const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
-  media_image: IMAGE_STATUSES,
-  media_generate: ["Making it", "Generating it", "Starting the render", "Cooking it up"],
-  x: ["Checking X", "Looking on X", "Searching X"],
-  image_gen: [
+export const WORKING_STATUS_PHRASES = {
+  image: [
+    "Sketching",
+    "Drawing",
+    "Sketching it out",
+    "Drawing it up",
+    "Mocking it up",
+    "Painting a picture",
+    "Whipping up a visual",
+    "Making an image",
+    "Heading over",
+  ],
+  mediaGenerate: [
+    "Making it",
+    "Generating it",
+    "Starting the render",
+    "Cooking it up",
+  ],
+  x: [
+    "Checking X",
+    "Looking on X",
+    "Searching X",
+  ],
+  imageGen: [
     "Sketching",
     "Drawing",
     "Sketching it out",
@@ -106,9 +80,19 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Tucking it away",
     "Adding it to my notes",
   ],
-  spawn_agent: AGENT_WORK_VARIATIONS,
-  send_message: AGENT_WORK_VARIATIONS,
-  stop_agent: [
+  agentWork: [
+    "On it",
+    "Working on it",
+    "Got it",
+    "Handling it",
+    "Taking care of it",
+    "Sorting it",
+    "Doing the thing",
+    "Making it happen",
+    "Just a sec",
+    "One moment",
+  ],
+  stopAgent: [
     "Stopping",
     "Calling a halt",
     "Wrapping it up",
@@ -116,11 +100,24 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Halting",
     "Standing down",
   ],
-
-  bash: SHELL_COMMAND_VARIATIONS,
-  exec_command: SHELL_COMMAND_VARIATIONS,
-  code: CODE_VARIATIONS,
-  node_repl: CODE_VARIATIONS,
+  shellCommand: [
+    "Running it",
+    "Working on it",
+    "Running a command",
+    "Getting it done",
+    "On it",
+    "Handling it",
+    "Making it happen",
+    "Just a sec",
+  ],
+  code: [
+    "Working on it",
+    "Getting it done",
+    "On it",
+    "Handling it",
+    "Making it happen",
+    "Just a sec",
+  ],
   read: [
     "Reading",
     "Looking it over",
@@ -149,7 +146,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Adjusting things",
     "Touching it up",
   ],
-  apply_patch: [
+  applyPatch: [
     "Making changes",
     "Applying the changes",
     "Editing the code",
@@ -158,7 +155,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Putting it together",
     "Updating the code",
   ],
-  str_replace: [
+  strReplace: [
     "Editing",
     "Making changes",
     "Tweaking it",
@@ -183,7 +180,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Tracking files down",
     "Browsing files",
   ],
-  view_image: [
+  viewImage: [
     "Taking a look",
     "Viewing the image",
     "Checking the image",
@@ -191,7 +188,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Studying the picture",
     "Examining it",
   ],
-  write_stdin: [
+  writeStdin: [
     "Sending input",
     "Typing it in",
     "Passing it along",
@@ -199,7 +196,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Responding",
     "Sending it over",
   ],
-  tool_search: [
+  toolSearch: [
     "Finding the right tool",
     "Looking for tools",
     "Picking a tool",
@@ -207,7 +204,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Lining up the tools",
     "Choosing how",
   ],
-  request_credential: [
+  requestCredential: [
     "Asking for access",
     "Requesting access",
     "Getting permission",
@@ -215,7 +212,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Checking access",
     "Asking to connect",
   ],
-  ask_user: [
+  askUser: [
     "Asking you",
     "Checking with you",
     "Waiting on you",
@@ -223,7 +220,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Asking first",
     "Running it by you",
   ],
-  request_secure_input: [
+  requestSecureInput: [
     "Asking for a value",
     "Requesting access",
     "Asking you to fill it in",
@@ -231,7 +228,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Waiting on a value",
     "Asking for the details",
   ],
-  use_secure_value: [
+  useSecureValue: [
     "Using it without looking",
     "Filling it in",
     "Entering it",
@@ -239,7 +236,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Handing it over",
     "Putting it in",
   ],
-  multi_tool_use_parallel: [
+  multiToolUseParallel: [
     "Juggling a few things",
     "Doing several things",
     "Working in parallel",
@@ -247,7 +244,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Multitasking",
     "Running things together",
   ],
-  import_source: [
+  importSource: [
     "Pulling it in",
     "Importing it",
     "Bringing it in",
@@ -255,7 +252,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Fetching it",
     "Reading it in",
   ],
-  script_draft: [
+  scriptDraft: [
     "Drafting",
     "Sketching it out",
     "Writing the script",
@@ -271,7 +268,7 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Mocking it up",
     "Drafting the page",
   ],
-  computer_use: [
+  computerUse: [
     "Using the computer",
     "Working on the desktop",
     "Driving the computer",
@@ -293,120 +290,251 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Getting it done",
     "Making it happen",
   ],
-
-  cron_add: [
+  cronAdd: [
     "Scheduling it",
     "Setting it up",
     "Adding it",
     "Penciling it in",
     "Booking it",
   ],
-  cron_list: [
+  cronList: [
     "Checking the schedule",
     "Looking at what's planned",
     "Reviewing the schedule",
     "Pulling up the schedule",
   ],
-  cron_remove: [
+  cronRemove: [
     "Clearing it",
     "Removing it",
     "Canceling it",
     "Taking it off the schedule",
   ],
-  cron_run: [
+  cronRun: [
     "Running it",
     "Kicking it off",
     "Triggering it",
     "Setting it in motion",
   ],
-  cron_update: [
+  cronUpdate: [
     "Updating the schedule",
     "Adjusting it",
     "Rescheduling",
     "Tweaking the timing",
   ],
-  heartbeat_get: [
+  heartbeatGet: [
     "Checking in",
     "Taking a pulse",
     "Checking status",
     "Seeing how it's going",
   ],
-  heartbeat_run: [
+  heartbeatRun: [
     "Running a check",
     "Checking in",
     "Taking a pulse",
     "Testing it",
   ],
-  heartbeat_upsert: [
+  heartbeatUpsert: [
     "Saving the status",
     "Updating the check-in",
     "Logging it",
     "Recording it",
   ],
-
-  powershell: SHELL_COMMAND_VARIATIONS,
-  shell: SHELL_COMMAND_VARIATIONS,
-  local_shell: SHELL_COMMAND_VARIATIONS,
-  heartbeat: ["Checking in", "Taking a pulse", "Checking status"],
-  bash_output: ["Checking the output", "Seeing how it went", "Checking on it"],
-  kill_shell: ["Stopping it", "Halting", "Wrapping it up"],
-  kill_bash: ["Stopping it", "Halting", "Wrapping it up"],
-  web_search: [
+  heartbeat: [
+    "Checking in",
+    "Taking a pulse",
+    "Checking status",
+  ],
+  bashOutput: [
+    "Checking the output",
+    "Seeing how it went",
+    "Checking on it",
+  ],
+  killShell: [
+    "Stopping it",
+    "Halting",
+    "Wrapping it up",
+  ],
+  webSearch: [
     "Searching the web",
     "Looking it up",
     "Checking online",
     "Searching",
     "Asking the internet",
   ],
-  web_fetch: [
+  webFetch: [
     "Reading a page",
     "Pulling up the page",
     "Checking the page",
     "Reading it online",
   ],
-  multi_edit: [
+  multiEdit: [
     "Editing",
     "Making changes",
     "Tweaking it",
     "Updating it",
   ],
-  notebook_edit: ["Editing the notebook", "Making changes", "Updating it"],
-  ls: ["Looking for files", "Checking the folder", "Browsing files"],
-  find: ["Looking for files", "Finding files", "Searching files"],
-  todo_write: ["Planning it out", "Making a plan", "Lining up the steps"],
-  agent: AGENT_WORK_VARIATIONS,
-  no_response: ["Wrapping up", "Finishing up", "Almost done"],
-  switch_to: ["Switching over", "Picking it up elsewhere", "Changing gears"],
-  switch_destination: [
+  notebookEdit: [
+    "Editing the notebook",
+    "Making changes",
+    "Updating it",
+  ],
+  ls: [
+    "Looking for files",
+    "Checking the folder",
+    "Browsing files",
+  ],
+  find: [
+    "Looking for files",
+    "Finding files",
+    "Searching files",
+  ],
+  todoWrite: [
+    "Planning it out",
+    "Making a plan",
+    "Lining up the steps",
+  ],
+  noResponse: [
+    "Wrapping up",
+    "Finishing up",
+    "Almost done",
+  ],
+  switchTo: [
+    "Switching over",
+    "Picking it up elsewhere",
+    "Changing gears",
+  ],
+  switchDestination: [
     "Moving over",
     "Switching places",
     "Picking it up elsewhere",
     "Heading over",
   ],
-  map: ["Making a map", "Mapping it out", "Finding it on the map", "Plotting it"],
-  connector_status: [
+  map: [
+    "Making a map",
+    "Mapping it out",
+    "Finding it on the map",
+    "Plotting it",
+  ],
+  connectorStatus: [
     "Checking your connections",
     "Checking your accounts",
     "Seeing what's connected",
   ],
-  video_gen: [
+  videoGen: [
     "Making a video",
     "Filming it",
     "Rolling the camera",
     "Starting the render",
   ],
-  history: ["Looking back"],
-  task_history: ["Checking on a task"],
-  task_list: ["Checking tasks"],
+  history: [
+    "Looking back",
+  ],
+  taskHistory: [
+    "Checking on a task",
+  ],
+  taskList: [
+    "Checking tasks",
+  ],
   memory: [
     "Checking my notes",
     "Looking back",
     "Pulling up my notes",
   ],
-  slack_memory: ["Checking my notes", "Looking back", "Catching up"],
-  slack_repo: ["Choosing the repository", "Picking the project"],
-};
+  slackMemory: [
+    "Checking my notes",
+    "Looking back",
+    "Catching up",
+  ],
+  slackRepo: [
+    "Choosing the repository",
+    "Picking the project",
+  ],
+  fallback: [
+    "Working on it",
+    "On it",
+    "Just a sec",
+    "One moment",
+    "Handling it",
+    "Looking into it",
+    "On the case",
+  ],
+} as const satisfies Record<string, readonly string[]>;
 
+export type WorkingStatusPhraseList = keyof typeof WORKING_STATUS_PHRASES;
+
+const TOOL_PHRASE_LIST: Record<string, WorkingStatusPhraseList> = {
+  media_image: "image",
+  media_generate: "mediaGenerate",
+  x: "x",
+  image_gen: "imageGen",
+  web: "web",
+  schedule: "schedule",
+  context: "context",
+  remember: "remember",
+  spawn_agent: "agentWork",
+  send_message: "agentWork",
+  stop_agent: "stopAgent",
+  bash: "shellCommand",
+  exec_command: "shellCommand",
+  code: "code",
+  node_repl: "code",
+  read: "read",
+  write: "write",
+  edit: "edit",
+  apply_patch: "applyPatch",
+  str_replace: "strReplace",
+  grep: "grep",
+  glob: "glob",
+  view_image: "viewImage",
+  write_stdin: "writeStdin",
+  tool_search: "toolSearch",
+  request_credential: "requestCredential",
+  ask_user: "askUser",
+  request_secure_input: "requestSecureInput",
+  use_secure_value: "useSecureValue",
+  multi_tool_use_parallel: "multiToolUseParallel",
+  import_source: "importSource",
+  script_draft: "scriptDraft",
+  html: "html",
+  computer_use: "computerUse",
+  browser: "browser",
+  task: "task",
+  cron_add: "cronAdd",
+  cron_list: "cronList",
+  cron_remove: "cronRemove",
+  cron_run: "cronRun",
+  cron_update: "cronUpdate",
+  heartbeat_get: "heartbeatGet",
+  heartbeat_run: "heartbeatRun",
+  heartbeat_upsert: "heartbeatUpsert",
+  powershell: "shellCommand",
+  shell: "shellCommand",
+  local_shell: "shellCommand",
+  heartbeat: "heartbeat",
+  bash_output: "bashOutput",
+  kill_shell: "killShell",
+  kill_bash: "killShell",
+  web_search: "webSearch",
+  web_fetch: "webFetch",
+  multi_edit: "multiEdit",
+  notebook_edit: "notebookEdit",
+  ls: "ls",
+  find: "find",
+  todo_write: "todoWrite",
+  agent: "agentWork",
+  no_response: "noResponse",
+  switch_to: "switchTo",
+  switch_destination: "switchDestination",
+  map: "map",
+  connector_status: "connectorStatus",
+  video_gen: "videoGen",
+  history: "history",
+  task_history: "taskHistory",
+  task_list: "taskList",
+  memory: "memory",
+  slack_memory: "slackMemory",
+  slack_repo: "slackRepo",
+};
 
 const RAW_TOOL_STATUS_PATTERN =
   /^(?:running|executing|calling|invoking)\s+(.+)$/i;
@@ -429,7 +557,7 @@ const toToolStatusKey = (value: string): string => {
     .replace(/[_\s-]+/g, "_")
     .replace(/:+$/g, "")
     .toLowerCase();
-  return ANTIGRAVITY_TOOL_KEYS[key] ?? key;
+  return Object.hasOwn(ANTIGRAVITY_TOOL_KEYS, key) ? ANTIGRAVITY_TOOL_KEYS[key]! : key;
 };
 
 const CODE_TOOL_KEYS = new Set(["code", "node_repl"]);
@@ -526,13 +654,25 @@ const looksLikeJsonBlob = (value: string): boolean => {
 const PLAIN_EXEC_COMMAND_RESULT_PATTERN =
   /^Wall time: [^\n]+ seconds\nProcess (still running with session ID|running with session ID|exited with code) ([^\n]+)\nOriginal token count: \d+\n/;
 
-const tryFriendlyExecCommandStatus = (value: string): string | undefined => {
+export type WorkingStatusRef =
+  | { kind: "phrase"; list: WorkingStatusPhraseList; index: number }
+  | { kind: "still"; id: WorkingStillStatus }
+  | { kind: "thinking" | "thinkingLong" | "commandFailed" };
+
+export type WorkingStatusDisplay = { text: string; ref?: WorkingStatusRef };
+
+const COMMAND_FAILED_TEXT = "Command failed";
+const COMMAND_FAILED: WorkingStatusRef = { kind: "commandFailed" };
+
+const hasToolPhrases = (toolKey: string): boolean => Object.hasOwn(TOOL_PHRASE_LIST, toolKey);
+
+const tryFriendlyExecCommandStatus = (value: string): WorkingStatusRef | undefined => {
   const plainResult = PLAIN_EXEC_COMMAND_RESULT_PATTERN.exec(value);
   if (plainResult) {
     const exitCode = Number(plainResult[2]);
     return plainResult[1] === "exited with code" && exitCode !== 0
-      ? "Command failed"
-      : computeStatus({ toolName: "Bash", seed: "" });
+      ? COMMAND_FAILED
+      : computeStatusRef({ toolName: "Bash", seed: "" });
   }
   if (!looksLikeJsonBlob(value)) return undefined;
   const looksLikeExecPayload =
@@ -551,12 +691,11 @@ const tryFriendlyExecCommandStatus = (value: string): string | undefined => {
       typeof parsed.exit_code === "number" &&
       parsed.exit_code !== 0
     ) {
-      return "Command failed";
+      return COMMAND_FAILED;
     }
   } catch {}
-  return computeStatus({ toolName: "Bash", seed: "" });
+  return computeStatusRef({ toolName: "Bash", seed: "" });
 };
-
 const looksLikeRawToolIdentifier = (value: string): boolean => {
   const trimmed = value.trim();
   if (!trimmed || /\s/.test(trimmed)) return false;
@@ -574,54 +713,58 @@ const looksLikeMachineStatus = (value: string): boolean => {
   return false;
 };
 
-export function normalizeDisplayStatusText(
+const displayOfRef = (ref: WorkingStatusRef | undefined): WorkingStatusDisplay =>
+  ref ? { text: workingStatusText(ref), ref } : { text: "" };
+
+const displayOfText = (text: string): WorkingStatusDisplay => {
+  const ref = workingStatusRefOfText(text);
+  return ref ? { text, ref } : { text };
+};
+
+export function normalizeDisplayStatus(
   statusText: string | undefined,
-): string | undefined {
+): WorkingStatusDisplay | undefined {
   if (!statusText) return undefined;
   const trimmed = statusText.trim();
   if (!trimmed) return undefined;
 
   const execStatus = tryFriendlyExecCommandStatus(trimmed);
-  if (execStatus) return execStatus;
+  if (execStatus) return displayOfRef(execStatus);
 
   const match = RAW_TOOL_STATUS_PATTERN.exec(trimmed);
   if (match) {
     const rawToolName = match[1]!;
     const toolName = toToolStatusKey(rawToolName);
-    if (TOOL_STATUS_BY_NAME[toolName]) {
-      return computeStatus({ toolName, seed: "" });
+    if (hasToolPhrases(toolName)) {
+      return displayOfRef(computeStatusRef({ toolName, seed: "" }));
     }
     const firstToken = toToolStatusKey(rawToolName.split(/\s+/)[0] ?? "");
-    if (firstToken && TOOL_STATUS_BY_NAME[firstToken]) {
-      return computeStatus({ toolName: firstToken, seed: "" });
+    if (firstToken && hasToolPhrases(firstToken)) {
+      return displayOfRef(computeStatusRef({ toolName: firstToken, seed: "" }));
     }
     if (rawToolName.includes(" ") && !looksLikeMachineStatus(rawToolName)) {
-      return trimmed;
+      return displayOfText(trimmed);
     }
-    return computeStatus({ toolName, seed: "" });
+    return displayOfRef(computeStatusRef({ toolName, seed: "" }));
   }
 
   const bareToolName = toToolStatusKey(trimmed);
-  if (!/\s/.test(trimmed) && TOOL_STATUS_BY_NAME[bareToolName]) {
-    return computeStatus({ toolName: bareToolName, seed: "" });
+  if (!/\s/.test(trimmed) && hasToolPhrases(bareToolName)) {
+    return displayOfRef(computeStatusRef({ toolName: bareToolName, seed: "" }));
   }
 
   if (looksLikeMachineStatus(trimmed)) {
-    return computeStatus({ toolName: "unknown", seed: trimmed });
+    return displayOfRef(computeStatusRef({ toolName: "unknown", seed: trimmed }));
   }
 
-  return trimmed;
+  return displayOfText(trimmed);
 }
 
-const FALLBACK_VARIATIONS: readonly string[] = [
-  "Working on it",
-  "On it",
-  "Just a sec",
-  "One moment",
-  "Handling it",
-  "Looking into it",
-  "On the case",
-];
+export function normalizeDisplayStatusText(
+  statusText: string | undefined,
+): string | undefined {
+  return normalizeDisplayStatus(statusText)?.text;
+}
 
 const hashSeed = (seed: string): number => {
   let hash = 0x811c9dc5;
@@ -632,80 +775,116 @@ const hashSeed = (seed: string): number => {
   return hash >>> 0;
 };
 
-const pickVariation = (
-  options: readonly string[],
-  seed: string | undefined,
-): string => {
-  if (options.length === 0) return "";
-  if (options.length === 1 || !seed) return options[0]!;
-  return options[hashSeed(seed) % options.length]!;
+const pickVariationIndex = (count: number, seed: string | undefined): number =>
+  count <= 1 || !seed ? 0 : hashSeed(seed) % count;
+
+export const WORKING_STILL_STATUSES = {
+  searching: "Still searching",
+  lookingForFiles: "Still looking for files",
+  drawing: "Still drawing",
+  generating: "Still generating",
+  onX: "Still on X",
+  runningIt: "Still running it",
+  workingOnIt: "Still working on it",
+  reading: "Still reading",
+  writing: "Still writing",
+  makingChanges: "Still making changes",
+  looking: "Still looking",
+  browsing: "Still browsing",
+  usingTheComputer: "Still using the computer",
+  buildingIt: "Still building it",
+  lookingBack: "Still looking back",
+  makingANote: "Still making a note",
+  scheduling: "Still scheduling",
+  waitingOnYou: "Still waiting on you",
+  askingForAccess: "Still asking for access",
+  onIt: "Still on it",
+  filming: "Still filming",
+  mappingItOut: "Still mapping it out",
+  checkingOnATask: "Still checking on a task",
+  checkingTasks: "Still checking tasks",
+  checkingMyNotes: "Still checking my notes",
+  switchingOver: "Still switching over",
+  movingOver: "Still moving over",
+} as const satisfies Record<string, string>;
+
+export type WorkingStillStatus = keyof typeof WORKING_STILL_STATUSES;
+
+const STILL_STATUS_BY_NAME: Record<string, WorkingStillStatus> = {
+  web: "searching",
+  grep: "searching",
+  glob: "lookingForFiles",
+  image_gen: "drawing",
+  media_image: "drawing",
+  media_generate: "generating",
+  x: "onX",
+  bash: "runningIt",
+  exec_command: "runningIt",
+  code: "workingOnIt",
+  node_repl: "workingOnIt",
+  read: "reading",
+  write: "writing",
+  edit: "makingChanges",
+  str_replace: "makingChanges",
+  apply_patch: "makingChanges",
+  view_image: "looking",
+  browser: "browsing",
+  computer_use: "usingTheComputer",
+  html: "buildingIt",
+  context: "lookingBack",
+  remember: "makingANote",
+  schedule: "scheduling",
+  ask_user: "waitingOnYou",
+  request_secure_input: "waitingOnYou",
+  request_credential: "askingForAccess",
+  spawn_agent: "onIt",
+  send_message: "onIt",
+  task: "onIt",
+  powershell: "runningIt",
+  web_search: "searching",
+  web_fetch: "reading",
+  multi_edit: "makingChanges",
+  video_gen: "filming",
+  map: "mappingItOut",
+  history: "lookingBack",
+  task_history: "checkingOnATask",
+  task_list: "checkingTasks",
+  memory: "checkingMyNotes",
+  switch_to: "switchingOver",
+  switch_destination: "movingOver",
 };
 
-const STILL_STATUS_BY_NAME: Record<string, string> = {
-  web: "Still searching",
-  grep: "Still searching",
-  glob: "Still looking for files",
-  image_gen: "Still drawing",
-  media_image: "Still drawing",
-  media_generate: "Still generating",
-  x: "Still on X",
-  bash: "Still running it",
-  exec_command: "Still running it",
-  code: "Still working on it",
-  node_repl: "Still working on it",
-  read: "Still reading",
-  write: "Still writing",
-  edit: "Still making changes",
-  str_replace: "Still making changes",
-  apply_patch: "Still making changes",
-  view_image: "Still looking",
-  browser: "Still browsing",
-  computer_use: "Still using the computer",
-  html: "Still building it",
-  context: "Still looking back",
-  remember: "Still making a note",
-  schedule: "Still scheduling",
-  ask_user: "Still waiting on you",
-  request_secure_input: "Still waiting on you",
-  request_credential: "Still asking for access",
-  spawn_agent: "Still on it",
-  send_message: "Still on it",
-  task: "Still on it",
-  powershell: "Still running it",
-  web_search: "Still searching",
-  web_fetch: "Still reading",
-  multi_edit: "Still making changes",
-  video_gen: "Still filming",
-  map: "Still mapping it out",
-  history: "Still looking back",
-  task_history: "Still checking on a task",
-  task_list: "Still checking tasks",
-  memory: "Still checking my notes",
-  switch_to: "Still switching over",
-  switch_destination: "Still moving over",
-};
-
-export function computeStillStatus(toolName: string): string {
-  return (
-    STILL_STATUS_BY_NAME[toToolStatusKey(toolName)] ?? "Still working on it"
-  );
+export function computeStillStatusRef(toolName: string): WorkingStatusRef {
+  const key = toToolStatusKey(toolName);
+  return { kind: "still", id: Object.hasOwn(STILL_STATUS_BY_NAME, key) ? STILL_STATUS_BY_NAME[key]! : "workingOnIt" };
 }
 
-export function computeStatus({
+export function computeStillStatus(toolName: string): string {
+  return workingStatusText(computeStillStatusRef(toolName));
+}
+
+export function computeStatusRef({
   toolName,
   seed,
 }: {
   toolName?: string;
   seed?: string;
-} = {}): string {
-  if (toolName) {
-    const normalizedToolName = toToolStatusKey(toolName);
-    const mapped = TOOL_STATUS_BY_NAME[normalizedToolName];
-    if (mapped) return pickVariation(mapped, seed ?? normalizedToolName);
-    return pickVariation(FALLBACK_VARIATIONS, seed ?? normalizedToolName);
-  }
+} = {}): WorkingStatusRef | undefined {
+  if (!toolName) return undefined;
+  const normalizedToolName = toToolStatusKey(toolName);
+  const list: WorkingStatusPhraseList = hasToolPhrases(normalizedToolName)
+    ? TOOL_PHRASE_LIST[normalizedToolName]!
+    : "fallback";
+  return {
+    kind: "phrase",
+    list,
+    index: pickVariationIndex(WORKING_STATUS_PHRASES[list].length, seed ?? normalizedToolName),
+  };
+}
 
-  return "";
+export function computeStatus(args: { toolName?: string; seed?: string } = {}): string {
+  const ref = computeStatusRef(args);
+  return ref ? workingStatusText(ref) : "";
 }
 
 export const WORKING_INDICATOR_THINKING_LABEL_MS = 3500;
@@ -714,12 +893,49 @@ export const WORKING_INDICATOR_LONG_TOOL_MS = 15000;
 export const WORKING_INDICATOR_THINKING_TEXT = "Thinking";
 export const WORKING_INDICATOR_LONG_THINKING_TEXT = "Thinking it through";
 
+export function getWorkingIndicatorThinkingRef(elapsedMs: number): WorkingStatusRef | undefined {
+  if (elapsedMs >= WORKING_INDICATOR_LONG_THINKING_MS) return { kind: "thinkingLong" };
+  if (elapsedMs >= WORKING_INDICATOR_THINKING_LABEL_MS) return { kind: "thinking" };
+  return undefined;
+}
+
 export function getWorkingIndicatorThinkingText(elapsedMs: number): string {
-  if (elapsedMs >= WORKING_INDICATOR_LONG_THINKING_MS) {
-    return WORKING_INDICATOR_LONG_THINKING_TEXT;
+  const ref = getWorkingIndicatorThinkingRef(elapsedMs);
+  return ref ? workingStatusText(ref) : "";
+}
+
+export function workingStatusText(ref: WorkingStatusRef): string {
+  switch (ref.kind) {
+    case "phrase":
+      return WORKING_STATUS_PHRASES[ref.list][ref.index] ?? "";
+    case "still":
+      return WORKING_STILL_STATUSES[ref.id];
+    case "thinking":
+      return WORKING_INDICATOR_THINKING_TEXT;
+    case "thinkingLong":
+      return WORKING_INDICATOR_LONG_THINKING_TEXT;
+    case "commandFailed":
+      return COMMAND_FAILED_TEXT;
   }
-  if (elapsedMs >= WORKING_INDICATOR_THINKING_LABEL_MS) {
-    return WORKING_INDICATOR_THINKING_TEXT;
+}
+
+let refsByText: Map<string, WorkingStatusRef> | undefined;
+
+export function workingStatusRefOfText(text: string): WorkingStatusRef | undefined {
+  if (!refsByText) {
+    const refs = new Map<string, WorkingStatusRef>();
+    const add = (ref: WorkingStatusRef) => {
+      const english = workingStatusText(ref);
+      if (english && !refs.has(english)) refs.set(english, ref);
+    };
+    add({ kind: "thinking" });
+    add({ kind: "thinkingLong" });
+    add(COMMAND_FAILED);
+    for (const id of Object.keys(WORKING_STILL_STATUSES) as WorkingStillStatus[]) add({ kind: "still", id });
+    for (const list of Object.keys(WORKING_STATUS_PHRASES) as WorkingStatusPhraseList[]) {
+      WORKING_STATUS_PHRASES[list].forEach((_, index) => add({ kind: "phrase", list, index }));
+    }
+    refsByText = refs;
   }
-  return "";
+  return refsByText.get(text.trim());
 }

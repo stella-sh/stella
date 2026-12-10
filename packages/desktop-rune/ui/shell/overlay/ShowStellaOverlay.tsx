@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ShowStellaInk, ShowStellaOverlayState } from "@stella/contracts/desktop/show-stella";
 import { ShowStellaRecorder } from "../../features/show-stella/show-stella-recorder";
 import { viewAtom } from "@/platform/view-state/view-state";
-import { useT } from "@/shared/i18n";
+import { translateNow, useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../kit";
 import { systemFontFamily } from "../../theme/system-font";
 import type { VectorPath } from "../../../host/rune-jsx/props";
@@ -371,7 +371,7 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
         instance.begin().catch((error: unknown) => {
           if (recorder.current?.recorder === instance) recorder.current = null;
           void instance.stop({ discard: true });
-          show.recorderFailed({ captureId: next.captureId, message: (error as Error)?.message ?? "The screen couldn't be recorded." });
+          show.recorderFailed({ captureId: next.captureId, message: (error as Error)?.message ?? translateNow("shell.showStella.recordFailed") });
         });
       }),
       show.onStopRecorder(({ captureId }) => void stopRecorder(captureId)),
@@ -464,7 +464,7 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
           return { ...state.display, y: top, height: state.display.height - (top - state.display.y) };
         })()
       : null;
-  const shift = process.platform === "darwin" ? "⇧" : "Shift";
+  const shift = process.platform === "darwin" ? "⇧" : t("shell.keys.shift");
   const { width, height } = snapshot.bounds;
 
   return (

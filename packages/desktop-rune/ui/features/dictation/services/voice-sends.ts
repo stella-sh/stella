@@ -7,6 +7,7 @@ import { resolveComposerContextState } from "@/features/chat/composer-context";
 import { recordMessageArrival } from "@/features/chat/lib/message-entry-animation-state";
 import { sentPlaces } from "@/features/chat/lib/sent-places";
 import { piChatLatestEntryId } from "@/features/chat/pi/pi-chat-store";
+import { SEND_NOT_SENT } from "@/features/chat/pi/desktop-send-outbox";
 import {
   prepareSentContext,
   type SendPreview,
@@ -214,7 +215,7 @@ export const voiceSendEvent = (entry: VoiceSend): EventRecord => ({
   timestamp: entry.timestamp,
   payload: {
     ...(entry.status === "unsent"
-      ? { text: entry.text, sendFailed: entry.error || "Not sent" }
+      ? { text: entry.text, sendFailed: entry.error || SEND_NOT_SENT }
       : {
           text: "",
           voice: entry.status === "failed" ? "failed" : entry.status === "leaving" ? "leaving" : "transcribing",

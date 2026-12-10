@@ -11,6 +11,7 @@ import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
 import { SelfModTipDialog } from "@/features/self-mod-tip/SelfModTipDialog";
 import { platformCapabilities } from "@/platform/capabilities";
+import { useT } from "@/shared/i18n";
 import { reportFirstAppPaint } from "@/shell/app-paint";
 import { LookBackdrop, LookDock, LookOverlay, LookSideDock } from "../looks/LookRuntime";
 import { reportStageBand } from "./workspace-stage/viewer-geometry";
@@ -20,6 +21,7 @@ import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { dismissLaunchSplash, holdLaunchSplashUntilLive } from "./launch-splash";
 import { AskStellaSelectionChip } from "./selection/AskStellaSelectionChip";
 import { openPendingCatalogApp, useCatalogLaunch } from "./catalog/catalog-launch";
+import { openPendingSharedView } from "./catalog/shared-view-open";
 
 const OnboardingChatView = lazyScreen(() => import("../global/onboarding/chat/OnboardingChat"), (module) => module.OnboardingChat);
 
@@ -61,8 +63,9 @@ function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
 }
 
 function ShellChrome({ windowMode, children }: { windowMode: "app" | "onboarding"; children: ReactNode }) {
+  const t = useT();
   return (
-    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} label={windowMode === "onboarding" ? "Onboarding" : undefined}>
+    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} label={windowMode === "onboarding" ? t("shell.onboardingLabel") : undefined}>
       <LookBackdrop />
       {windowMode === "app" ? <LookSideDock side="top" /> : null}
       <row id="full-body" w="full" grow={1} minH={0} onLayout={(r) => reportStageBand(r.y, r.h)}>
@@ -81,6 +84,10 @@ function CatalogAppOpener() {
   useEffect(() => {
     void openPendingCatalogApp();
     return window.desktop?.catalog?.onChanged?.(() => void openPendingCatalogApp());
+  }, []);
+  useEffect(() => {
+    void openPendingSharedView();
+    return window.desktop?.sharedViews?.onPending?.(() => void openPendingSharedView());
   }, []);
   return null;
 }

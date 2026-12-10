@@ -2,7 +2,7 @@ import { SettingsCard, SettingsCardDesc, SettingsRow } from "../../settings/part
 import { Button, Dialog, DialogDescription, DialogHeader, DialogTitle, showToast } from "../../kit";
 import { useSettings } from "../../settings/settings.styles";
 import { useCallback, useState } from "react";
-import { useT } from "@/shared/i18n";
+import { translateNow, useT } from "@/shared/i18n";
 
 export type LocalMemoryEraseState = { kind: "idle" } | { kind: "erasing" } | { kind: "failed"; error: string };
 
@@ -16,7 +16,7 @@ export function useLocalMemoryErase() {
       .eraseLocal()
       .then((result) => {
         setState(result.ok ? { kind: "idle" } : { kind: "failed", error: result.error });
-        if (result.ok) showToast("Memory erased on this computer");
+        if (result.ok) showToast(translateNow("settings.cloudMemory.localErase.erasedToast"));
       })
       .catch((error: unknown) =>
         setState({ kind: "failed", error: error instanceof Error ? error.message : String(error) }),
@@ -44,12 +44,12 @@ export function LocalMemoryEraseDialog({
         if (!next) onCancel();
       }} fit>
       <DialogHeader>
-        <DialogTitle>Erase this computer's Memory?</DialogTitle>
+        <DialogTitle>{t("settings.cloudMemory.localErase.confirmTitle")}</DialogTitle>
       </DialogHeader>
       <DialogDescription>{description}</DialogDescription>
       <row w="full" justify="end" gap={8} px={24} pb={20}>
         <Button size="lg" onPress={onCancel}>{t("common.cancel")}</Button>
-        <Button variant="destructive" size="lg" onPress={onErase}>Erase</Button>
+        <Button variant="destructive" size="lg" onPress={onErase}>{t("settings.cloudMemory.localErase.erase")}</Button>
       </row>
     </Dialog>
   );
@@ -58,16 +58,17 @@ export function LocalMemoryEraseDialog({
 /** Signed out: this computer's Memory is all there is, so it is erased here. */
 export function LocalMemoryEraseSettings() {
   const s = useSettings();
+  const t = useT();
   const { state, erase, available } = useLocalMemoryErase();
   const [confirming, setConfirming] = useState(false);
   if (!available) return null;
   return (
     <>
       <SettingsCard>
-        <text role="heading" {...s.settingsCardTitle}>Erase Memory</text>
+        <text role="heading" {...s.settingsCardTitle}>{t("settings.cloudMemory.localErase.title")}</text>
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <text w="full" {...s.settingsRowLabel}>This computer</text>
+            <text w="full" {...s.settingsRowLabel}>{t("settings.cloudMemory.thisComputer")}</text>
             {state.kind === "failed" ? (
               <SettingsCardDesc error role="alert">
                 {state.error}
@@ -75,14 +76,14 @@ export function LocalMemoryEraseSettings() {
             ) : null}
           </col>
           <row {...s.settingsRowControl}>
-            <Button variant="danger" size="sm" onPress={() => setConfirming(true)} disabled={state.kind === "erasing"}>{state.kind === "erasing" ? "Erasing…" : "Erase on this computer"}</Button>
+            <Button variant="danger" size="sm" onPress={() => setConfirming(true)} disabled={state.kind === "erasing"}>{state.kind === "erasing" ? t("settings.cloudMemory.localErase.erasing") : t("settings.cloudMemory.localErase.eraseHere")}</Button>
           </row>
         </SettingsRow>
       </SettingsCard>
       <LocalMemoryEraseDialog
         id="local-memory-erase-settings"
         open={confirming}
-        description="Deletes PERSONALITY.md, everything under memories/ and Memory's backups in this computer's Stella folder. This cannot be undone."
+        description={t("settings.cloudMemory.localErase.description", { personality: "PERSONALITY.md", memories: "memories/" })}
         onCancel={() => setConfirming(false)}
         onErase={() => {
           setConfirming(false);

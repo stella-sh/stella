@@ -1,13 +1,13 @@
 import { memo, type ReactNode } from "react";
 import { getCronTriggerKind, type LocalCronJobRecord } from "@stella/contracts/scheduling";
-import { formatNextRun } from "@stella/contracts/schedule-format";
 import { isEventIdle } from "@stella/contracts/schedule-triggers";
 import { openScheduleFocused } from "@/features/schedule/schedule-focus";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { useT } from "@/shared/i18n";
+import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { EmptyState, Icons, type IconData } from "../../kit";
 import { minimizedTray } from "../../shell/dock/minimized-tray-store";
+import { nextRunText } from "../../shell/sidebar-sections/schedule-labels";
 import { ACTIVITY_SCALE, ActivityScaleScope, type ActivityScale } from "../../shell/workspace/activity-rows";
 import { WorkspaceSections } from "../../shell/workspace/WorkspaceSections";
 import { look, useTokens } from "../../theme";
@@ -104,13 +104,13 @@ export const AppsList = memo(function AppsList({ rows, place, onNavigate }: List
 });
 
 
-const ageOf = (at: number, now: number): string => {
+const ageOf = (at: number, now: number, t: ReturnType<typeof useT>): string => {
   const mins = Math.round(Math.max(0, now - at) / 60_000);
   if (mins < 1) return "";
-  if (mins < 60) return `${mins}m`;
+  if (mins < 60) return t("app.looks.age.minutes", { count: mins });
   const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
+  if (hours < 24) return t("app.looks.age.hours", { count: hours });
+  return t("app.looks.age.days", { count: Math.round(hours / 24) });
 };
 
 export const FilesList = memo(function FilesList({ rows, place, onNavigate }: ListProps & { rows: readonly FileRow[] }) {
@@ -129,7 +129,7 @@ export const FilesList = memo(function FilesList({ rows, place, onNavigate }: Li
           id={`studio-file-${keyOf(row.id)}`}
           glyph={(color) => <DisplayTabIcon kind={row.kind} size={15} color={color} />}
           title={row.title}
-          meta={row.tabId ? undefined : ageOf(row.at, now)}
+          meta={row.tabId ? undefined : ageOf(row.at, now, t)}
           lit={row.lit}
           onPress={() => {
             onNavigate?.();
@@ -156,6 +156,8 @@ const KIND_ICON: Record<string, IconData> = { reminder: Icons.stella.Clock, task
 
 export const ScheduleList = memo(function ScheduleList({ jobs, place, onNavigate }: ListProps & { jobs: readonly LocalCronJobRecord[] }) {
   const t = useT();
+  const tPlural = useTPlural();
+  const locale = useLocale();
   const words = useLookText(WORDS);
   const now = useMinute();
   if (jobs.length === 0) {
@@ -174,7 +176,7 @@ export const ScheduleList = memo(function ScheduleList({ jobs, place, onNavigate
           id={`studio-schedule-${keyOf(job.id)}`}
           icon={KIND_ICON[getCronTriggerKind(job.payload)] ?? Icons.stella.Clock}
           title={job.name.trim() || t("global.schedule.untitledTask")}
-          meta={isEventIdle(job.nextRunAtMs) ? undefined : formatNextRun(job.nextRunAtMs, now)}
+          meta={isEventIdle(job.nextRunAtMs) ? undefined : nextRunText(job.nextRunAtMs, now, { t, tPlural, locale })}
           onPress={() => {
             onNavigate?.();
             openScheduleFocused(job.id);

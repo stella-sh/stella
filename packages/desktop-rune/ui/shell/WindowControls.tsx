@@ -53,8 +53,8 @@ export function WindowControls({ align = "start" }: { align?: "start" | "end"; u
         <Surface slot="topbar.capsule" as="box" variant="window"
           id={trigger.id}
           role="button"
-          label="Window controls"
-          title="Window"
+          label={t("shell.windowControls.label")}
+          title={t("shell.windowControls.title")}
           titleSide="bottom"
           focusable
           noWindowDrag
@@ -96,7 +96,7 @@ export function WindowControls({ align = "start" }: { align?: "start" | "end"; u
           window.setTimeout(updateMaximizedState, MAXIMIZE_STATE_SYNC_DELAY_MS);
         }}
       >
-        {isMaximized ? t("shell.windowControls.restore") : "Expand"}
+        {isMaximized ? t("shell.windowControls.restore") : t("shell.windowControls.expand")}
       </MenuItem>
       <MenuItem
         id="wc-minimize"

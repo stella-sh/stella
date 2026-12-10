@@ -1,4 +1,5 @@
 import "./features/cloud/launch-transcript-prefetch";
+import "./features/cloud/request-timeout-text";
 import { Root as StellaRoot } from "./app/Root";
 import { lazyScreen } from "./kit/lazy";
 

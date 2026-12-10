@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { serverNow } from "@stella/contracts/server-clock";
+import { translateNow } from "@/shared/i18n";
 import { chatHead } from "@stella/contracts/chat-head";
 import { aliasSentMessageId } from "@/features/cloud/sent-message-ids";
 import { sentPlaces } from "@/features/chat/lib/sent-places";
@@ -151,7 +152,7 @@ export function useStreamingChatCore({
           continue;
         }
         showToast({
-          title: "Message not delivered",
+          title: translateNow("chat.messageNotDelivered"),
           description: event.message,
           variant: "error",
         });

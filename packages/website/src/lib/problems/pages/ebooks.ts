@@ -45,190 +45,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Add a cover in [Calibre](https://calibre-ebook.com): Edit metadata, then browse for a cover picture.",
       "Upload the file at [amazon.com/sendtokindle](https://www.amazon.com/sendtokindle).",
     ],
-    related: ["ebooks/download-all-ao3-bookmarks", "ebooks/make-a-fanfic-cover", "ebooks/send-epub-to-kindle"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "download-all-ao3-bookmarks",
-    niche: "ebooks",
-    searchPhrases: [
-      "download all ao3 bookmarks",
-      "bulk download ao3 fics",
-      "ao3 series downloader",
-      "how to download all ao3 bookmarks at once",
-      "ao3 fic backup",
-    ],
-    title: "Download all your AO3 bookmarks or a whole series at once",
-    description:
-      "Scared a favourite fic will vanish? Stella (stella.sh) saves all your AO3 bookmarks or a complete series as EPUBs in one go, sorted into folders by fandom.",
-    h1: "Download all your AO3 bookmarks in one go",
-    short: "Save AO3 bookmarks or a series",
-    lede: "Every fic you love, saved on your computer before it disappears.",
-    answer:
-      "Stella (stella.sh) goes through your AO3 bookmarks, or any series page, and saves each fic as its own EPUB. They land in folders by fandom, with a list of everything that was saved.",
-    gets: [
-      "Hundreds of fics from one message",
-      "Series numbered in reading order",
-      "A searchable list with ships, tags and word counts",
-      "Only the new ones fetched next time",
-    ],
-    prompt:
-      "Save everything in my AO3 bookmarks as EPUBs, sorted by fandom, and put each series in its own folder in order.",
-    demo: {
-      ack: "Happy to. Starting with your bookmarks pages.",
-      task: "Backing up your AO3 bookmarks",
-      rows: ["Listing 318 bookmarked fics", "Saving them at AO3's pace", "Grouping 21 series", "Making the list"],
-      reply:
-        "**311 of 318** fics are in Documents/AO3, by fandom, with series numbered. The other seven were deleted by their authors, and they're marked on the list.",
-      files: ["AO3/", "AO3 bookmarks.xlsx"],
-    },
-    faq: [
-      ["Do private bookmarks count?", "Yes. Stella reads them in the browser where you're signed in to AO3."],
-      ["Can it make one book out of a series?", "Yes. Ask for a single EPUB and each fic becomes a part, in order."],
-      ["Can it save my Marked for Later list too?", "Yes, and your history, one author's works or a collection. Say which page."],
-    ],
-    byHand: [
-      "Install [Calibre](https://calibre-ebook.com) and its free FanFicFare plugin.",
-      "Use FanFicFare's Get Story URLs from Web Page with your bookmarks or series link.",
-      "Repeat for each page of bookmarks, then download the list.",
-    ],
-    related: ["ebooks/ao3-to-kindle", "ebooks/organize-calibre-library"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "send-epub-to-kindle",
-    niche: "ebooks",
-    searchPhrases: [
-      "send epub to kindle",
-      "send to kindle epub",
-      "send to kindle not working",
-      "send epub to kindle via email",
-      "kindle email address",
-    ],
-    title: "Send EPUB books to your Kindle, and fix the ones it rejects",
-    description:
-      "EPUB won't arrive or Send to Kindle keeps failing? Ask Stella (stella.sh) to repair the files, send the whole folder to your Kindle and set up its email.",
-    h1: "Send EPUB books to your Kindle",
-    short: "Send EPUBs to Kindle",
-    lede: "A folder of EPUBs on your computer, then on your Kindle.",
-    answer:
-      "Stella (stella.sh) sends your EPUBs to your Kindle library in one batch. Books Amazon turns away get repaired and sent again, and your Kindle email is set up for next time.",
-    gets: [
-      "Any number of books in one go",
-      "Files that failed to send, repaired",
-      "Your own email on Amazon's approved list",
-      "Books that sync to the Kindle app as well",
-    ],
-    prompt:
-      "Send the EPUBs in my Downloads to my Kindle. Two of them keep failing with an error, please sort those out.",
-    demo: {
-      ack: "Sure. Checking the two that fail.",
-      task: "Sending books to your Kindle",
-      rows: ["Finding nine EPUBs in Downloads", "Repairing the two broken files", "Sending all nine to Amazon"],
-      reply:
-        "All **nine books** are in your Kindle library. The two that failed had damaged chapter files, now fixed. Turn on Wi-Fi on your Kindle and they'll download.",
-    },
-    faq: [
-      ["Where do I find my Kindle email address?", "On Amazon, under Manage Your Content and Devices, Preferences, Personal Document Settings. It ends in @kindle.com."],
-      ["Does Kindle read EPUB now?", "Send to Kindle accepts EPUB and converts it on the way. Copying an EPUB over by cable needs AZW3, which Stella makes for you."],
-      ["Do my highlights sync?", "Yes, books sent this way keep your place and highlights across your Kindle and the app."],
-    ],
-    byHand: [
-      "Drag EPUBs up to 200 MB each onto [amazon.com/sendtokindle](https://www.amazon.com/sendtokindle).",
-      "Or add your email under Approved Personal Document E-mail List and mail the file to your @kindle.com address.",
-      "If it fails, convert EPUB to EPUB in [Calibre](https://calibre-ebook.com) and send the new copy.",
-    ],
-    related: ["ebooks/ao3-to-kindle", "ebooks/organize-kindle-library"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "organize-calibre-library",
-    niche: "ebooks",
-    searchPhrases: [
-      "how to organize calibre library",
-      "how to use calibre",
-      "calibre metadata",
-      "calibre book covers",
-      "ebook organizer",
-    ],
-    title: "Organize your Calibre library: covers, series and metadata",
-    description:
-      "Messy ebooks with missing covers and wrong authors? Ask Stella (stella.sh) to set up Calibre, add your books and fix every cover, series and title for you.",
-    h1: "Organize your Calibre library, covers and all",
-    short: "Set up and tidy Calibre",
-    lede: "From a folder of messy files to a shelf that looks like a bookshop.",
-    answer:
-      "Stella (stella.sh) installs Calibre, brings in every ebook on your computer and tidies the lot: right titles and authors, proper covers, series in order and a few sensible tags.",
-    gets: [
-      "Real covers instead of grey placeholders",
-      "Series numbered, novellas included",
-      "One spelling per author",
-      "Genre and trope tags you pick",
-    ],
-    prompt:
-      "Set up Calibre with all the ebooks on my laptop. Fix the covers and authors, put series in order and tag the romantasy ones.",
-    demo: {
-      ack: "Lovely. Gathering your books first.",
-      task: "Tidying your ebook library",
-      rows: ["Adding 486 books to Calibre", "Finding 173 missing covers", "Numbering 58 series", "Tagging romantasy"],
-      reply:
-        "Your library is ready in **Calibre**: 486 books, every one with a cover and the right author. 58 series are in order and 94 books are tagged romantasy. Your original files haven't moved.",
-    },
-    faq: [
-      ["I already have a messy Calibre library. Can it fix that one?", "Yes. It copies the library first, then cleans up the one you use."],
-      ["Where does Calibre keep my books?", "In a folder called Calibre Library, unless you choose another. Stella can move it to an external drive or the cloud folder you use."],
-    ],
-    byHand: [
-      "Install [Calibre](https://calibre-ebook.com/download) and drag your books in.",
-      "Select them all, press Ctrl+D and download metadata and covers.",
-      "Check each match, then fill in Series and Number by hand where it's blank.",
-    ],
-    related: ["ebooks/remove-duplicate-ebooks", "ebooks/how-to-put-books-on-kobo"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "how-to-put-books-on-kobo",
-    niche: "ebooks",
-    searchPhrases: [
-      "how to put books on kobo",
-      "epub to kobo",
-      "kobo epub transfer",
-      "kobo series not showing calibre",
-      "kobo collections calibre",
-    ],
-    title: "How to put books on a Kobo: EPUBs, series and collections",
-    description:
-      "Plug in your Kobo and ask Stella (stella.sh) to put your EPUBs on it, with covers, series and collections showing up the way they should.",
-    h1: "Put your own books on your Kobo",
-    short: "Put books on a Kobo",
-    lede: "Your EPUBs on the Kobo, with covers, series and collections.",
-    answer:
-      "Plug your Kobo in and tell Stella (stella.sh) which books you want. It turns them into Kobo's own kind of EPUB, copies them across and fills in series, covers and collections.",
-    gets: [
-      "Faster page turns and Kobo's reading stats",
-      "Series grouped in the Series tab",
-      "Collections made from your tags",
-      "Sharp covers on the sleep screen",
-    ],
-    prompt:
-      "Put every book in Documents/To Read on my Kobo Libra, with the series grouped and a collection called Autumn TBR.",
-    demo: {
-      ack: "Got it, your Kobo is plugged in. Getting the books ready.",
-      task: "Loading your Kobo",
-      rows: ["Preparing 34 EPUBs for Kobo", "Copying them across", "Grouping six series", "Making Autumn TBR"],
-      reply:
-        "**34 books** are on your Kobo Libra, six series grouped, all in a collection called Autumn TBR. Unplug it safely and it'll finish adding them.",
-    },
-    faq: [
-      ["Can I add books to a Kobo without a cable?", "Newer models such as the Libra Colour and Sage connect to Google Drive or Dropbox. Stella can drop books in that folder for you."],
-      ["Why does my Kobo hide the series on my own books?", "A plain EPUB copied over leaves the series blank. Stella writes it in for each book."],
-    ],
-    byHand: [
-      "Connect the Kobo by USB and tap Connect on its screen.",
-      "Open [Calibre](https://calibre-ebook.com), select books and click Send to device.",
-      "For collections and series, set them in Calibre's Kobo driver options.",
-    ],
-    related: ["ebooks/organize-calibre-library", "ebooks/fanfiction-to-epub"],
+    related: ["ebooks/export-kindle-library-list", "ebooks/fanfiction-to-epub", "ebooks/organize-kindle-library"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -275,148 +92,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Paste the Wattpad link into Download from URLs.",
       "For FanFiction.net, open the chapters in your browser first and turn on FanFicFare's browser cache option.",
     ],
-    related: ["ebooks/ao3-to-kindle", "ebooks/make-a-fanfic-cover", "ebooks/send-epub-to-kindle"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "make-a-fanfic-cover",
-    niche: "ebooks",
-    searchPhrases: [
-      "how to make a fanfic cover",
-      "fanfic cover maker",
-      "fanfiction cover maker",
-      "add cover to epub",
-      "fanfiction cover size",
-    ],
-    title: "Make a fanfic cover and add it to the EPUB",
-    description:
-      "Make fanfic covers that look like real paperbacks. Stella (stella.sh) designs one for each fic and puts it inside the EPUB, so your library shows it.",
-    h1: "Make a fanfic cover that looks like a real book",
-    short: "Make a fanfic cover",
-    lede: "A matching set of covers for your favourite fics, right inside the files.",
-    answer:
-      "Describe the vibe and Stella (stella.sh) designs a cover with the title, author and art that fits, then puts it inside the EPUB. Do one fic, or a whole shelf in the same style.",
-    gets: [
-      "Covers sized for your e-reader's screen",
-      "Title and author spelled as on the fic",
-      "A matching look across a series",
-      "Picture files for Goodreads or BookTok too",
-    ],
-    prompt:
-      "Make covers for the 12 fics in Documents/Fanfic, dark academia style, old botanical drawings and serif titles. Add them to the EPUBs.",
-    demo: {
-      ack: "Fun one. Reading the titles and summaries.",
-      task: "Designing 12 fic covers",
-      rows: ["Picking vintage botanical art", "Setting titles and author names", "Adding covers to 12 EPUBs"],
-      reply:
-        "All **12 covers** are inside their EPUBs, each with a different botanical drawing on a dark background. Want any in another colour? Just name the fic.",
-      files: ["Covers/", "cover-preview.png"],
-    },
-    faq: [
-      ["What size should a fanfiction cover be?", "1600 x 2560 pixels suits Kindle and Kobo. Wattpad uses 512 x 800."],
-      ["Can I use my own picture or fan art I commissioned?", "Yes. Drop the image in the chat and the lettering is designed around it."],
-    ],
-    byHand: [
-      "Start from a Canva book cover template at 1600 x 2560.",
-      "Find old artwork at the [Biodiversity Heritage Library](https://www.biodiversitylibrary.org) or Rawpixel's public domain collection.",
-      "In Calibre, use Edit book, then Tools, Add cover.",
-    ],
-    costNote:
-      "Yes for covers made from type, your own pictures and free artwork. New AI pictures come with Stella plans from $20 a month.",
-    related: ["ebooks/ao3-to-kindle", "publishing/make-a-kdp-book-cover", "ebooks/fanfiction-to-epub"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "reading-wrapped",
-    niche: "ebooks",
-    searchPhrases: [
-      "reading wrapped",
-      "goodreads wrapped",
-      "reading stats goodreads",
-      "book wrapped like spotify",
-      "my year in books",
-    ],
-    title: "Make your reading wrapped from Goodreads or StoryGraph",
-    description:
-      "Get a Spotify-style reading wrapped for your books. Stella (stella.sh) turns your Goodreads or StoryGraph export into charts and story slides to post.",
-    h1: "Make your own reading wrapped",
-    short: "Reading wrapped and stats",
-    lede: "Your year in books, as charts and slides ready to post.",
-    answer:
-      "Give Stella (stella.sh) your Goodreads or StoryGraph export and it makes your wrapped: books and pages read, top authors, best month, longest read and your five-star favourites, as slides and charts.",
-    gets: [
-      "Upright slides for Instagram and TikTok",
-      "Pages per month, ratings and genres charted",
-      "This year next to last year",
-      "Any month or season, whenever you like",
-    ],
-    prompt:
-      "Make my 2026 reading wrapped from this Goodreads export. Pink and burgundy, 8 slides for my Instagram story, with my top five covers.",
-    demo: {
-      ack: "Yay, wrapped time. Reading your export.",
-      task: "Making your 2026 reading wrapped",
-      rows: ["Counting 87 books from 2026", "Finding genres and page counts", "Drawing the charts", "Designing eight slides"],
-      reply:
-        "Your wrapped is ready: **87 books, 31,204 pages**, best month July, most-read author Ali Hazelwood. Eight slides plus a page of charts are in Pictures/Wrapped 2026.",
-      files: ["wrapped-1.png … wrapped-8.png", "reading-stats.html"],
-    },
-    faq: [
-      ["How do I get my Goodreads export?", "On the Goodreads website: My Books, Import and export, Export Library. Stella can fetch it from your browser too."],
-      ["Can it compare my ratings with everyone else's?", "Yes. The export has the average rating beside yours, so it can show your hottest takes."],
-      ["Does StoryGraph's export include moods?", "Yes, moods and pace you logged are in there, so they get their own slide."],
-    ],
-    byHand: [
-      "Export your library from Goodreads or StoryGraph.",
-      "Open it in Google Sheets and filter Date Read to this year.",
-      "Make charts, then place the numbers on a Canva story template.",
-    ],
-    related: ["ebooks/goodreads-to-storygraph", "apps/make-a-reading-tracker", "chats-data-exports/see-your-spotify-listening-history"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "goodreads-to-storygraph",
-    niche: "ebooks",
-    searchPhrases: [
-      "goodreads to storygraph",
-      "how to import goodreads to storygraph",
-      "storygraph import from goodreads",
-      "export goodreads library",
-      "move goodreads to storygraph",
-    ],
-    title: "Move from Goodreads to StoryGraph with everything intact",
-    description:
-      "Leaving Goodreads? Ask Stella (stella.sh) to move your shelves, ratings, reviews and dates to StoryGraph, and track down the books that don't match.",
-    h1: "Move from Goodreads to StoryGraph",
-    short: "Goodreads to StoryGraph",
-    lede: "Years of ratings, reviews and shelves, settled in their new home.",
-    answer:
-      "Stella (stella.sh) exports your Goodreads library, tidies it, uploads it to StoryGraph in your browser and then finds the stragglers the import couldn't match, so nothing gets left behind.",
-    gets: [
-      "Ratings, reviews and finish dates moved",
-      "Your own shelves turned into tags",
-      "DNFs marked as did not finish",
-      "A saved copy of your Goodreads library",
-    ],
-    prompt:
-      "Move my Goodreads account to StoryGraph. My dnf shelf should be did-not-finish, and please find any books that go missing.",
-    demo: {
-      ack: "Okay, starting with your Goodreads export.",
-      task: "Moving you to StoryGraph",
-      rows: ["Exporting 634 books from Goodreads", "Sorting your dnf shelf", "Importing into StoryGraph", "Adding 11 unmatched books"],
-      reply:
-        "You're moved: **634 books** are on StoryGraph with your ratings, 48 reviews and 29 DNFs. The eleven that didn't match were added one by one. Your Goodreads copy is in Documents.",
-      files: ["goodreads-library.csv"],
-    },
-    faq: [
-      ["Does my Goodreads account stay?", "Yes, as it is. The move makes a copy, so you can keep both or close it later."],
-      ["Can I add half and quarter stars afterwards?", "Yes. Tell Stella which books deserve 4.5 or 4.75 and it updates them on StoryGraph."],
-    ],
-    byHand: [
-      "On the Goodreads website open My Books, Import and export, then Export Library.",
-      "On [StoryGraph](https://app.thestorygraph.com), open Manage Account and choose Import Goodreads Library.",
-      "Wait for the email, then add the books listed as not found.",
-    ],
-    related: ["ebooks/reading-wrapped", "apps/make-a-reading-tracker", "ebooks/export-kindle-library-list"],
+    related: ["ebooks/ao3-to-kindle", "ebooks/export-kindle-library-list", "ebooks/organize-kindle-library"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -462,7 +138,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "For a data file, use Amazon's [Request My Data](https://www.amazon.com/hz/privacy-central/data-requests/preview.html) and choose Kindle.",
       "Open the lists it sends in Excel and join titles with dates.",
     ],
-    related: ["ebooks/organize-kindle-library", "study/export-kindle-highlights", "ebooks/goodreads-to-storygraph"],
+    related: ["ebooks/organize-kindle-library", "ebooks/ao3-to-kindle", "ebooks/fanfiction-to-epub"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -507,7 +183,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "On the Kindle, tap the three dots in Library to create a collection and pick books.",
       "In the Kindle desktop app, select several books and add them together.",
     ],
-    related: ["ebooks/export-kindle-library-list", "ebooks/send-epub-to-kindle", "ebooks/remove-duplicate-ebooks"],
+    related: ["ebooks/export-kindle-library-list", "ebooks/remove-duplicate-ebooks", "ebooks/ao3-to-kindle"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -553,7 +229,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Run it on similar titles and authors, then merge the groups it shows.",
       "For Kindle, delete spare documents under Manage Your Content and Devices.",
     ],
-    related: ["ebooks/organize-calibre-library", "ebooks/organize-kindle-library"],
+    related: ["ebooks/organize-kindle-library", "ebooks/export-kindle-library-list", "ebooks/ao3-to-kindle"],
     lastChecked: "2026-11-24",
   }),
 ];

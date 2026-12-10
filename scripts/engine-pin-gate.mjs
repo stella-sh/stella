@@ -154,13 +154,24 @@ const lineOf = (ref, commit) => {
 };
 // Why a gate dispatch should wait, or null. A publish (engine or app bundles) in flight goes first; another branch's gate
 // run holding or waiting for macOS runners counts as the gate's share (a desktop run takes 2 macOS jobs, a phone run 1).
+const PUBLISH_COOLDOWN_MS = 30 * 60 * 1000;
 const PUBLISH_WORKFLOWS = [".github/workflows/publish-rune-engine.yml", ".github/workflows/publish-app-bundles.yml"];
 const macRunnersBusy = (line) => {
-  const inFlight = ["queued", "in_progress", "waiting", "pending"].flatMap(
+  const inFlight = ["requested", "queued", "waiting", "pending", "in_progress"].flatMap(
     (status) => gh(`repos/${REPO}/actions/runs?status=${status}&per_page=100`).workflow_runs ?? [],
   );
   const publish = inFlight.find((candidate) => PUBLISH_WORKFLOWS.includes(candidate.path));
-  if (publish) return `${publish.name} is running (${publish.html_url}) and goes first on the macOS runners`;
+  if (publish) return `${publish.name} is ${publish.status} (${publish.html_url}) and goes first on the macOS runners`;
+  const releaseLine = inFlight.find((candidate) => candidate.path === `.github/workflows/${WORKFLOW}` && /^release[^/]*\//.test(candidate.head_branch ?? ""));
+  if (releaseLine) return `release line ${releaseLine.head_branch}'s Build Rune Engine run is ${releaseLine.status} (${releaseLine.html_url})`;
+  // A publish that just failed or was cancelled is usually re-run within minutes (#103's was re-run 25 s after this
+  // gate dispatched in front of it): hold off for a while after one too.
+  for (const file of PUBLISH_WORKFLOWS) {
+    const last = gh(`repos/${REPO}/actions/workflows/${path.basename(file)}/runs?per_page=1`).workflow_runs?.[0];
+    if (last && last.status === "completed" && last.conclusion !== "success" && Date.now() - Date.parse(last.updated_at) < PUBLISH_COOLDOWN_MS) {
+      return `${last.name} ended ${last.conclusion} ${Math.round((Date.now() - Date.parse(last.updated_at)) / 60000)} min ago (${last.html_url}) and is likely to be re-run`;
+    }
+  }
   for (const candidate of inFlight) {
     if (candidate.path !== `.github/workflows/${WORKFLOW}`) continue;
     const titled = /^Build Rune Engine for [0-9a-f]{7,40} \(([^,]+), /.exec(candidate.display_title ?? "");

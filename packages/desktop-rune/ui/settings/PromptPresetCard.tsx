@@ -123,7 +123,7 @@ export function PromptPresetCard() {
             mode === "duplicate" && source?.name
               ? source.name
               : t("settings.systemPrompt.newName");
-          setEditing({ name: `${base} copy`.trim(), content });
+          setEditing({ name: t("settings.systemPrompt.copyName", { name: base }).trim(), content });
         }
       } catch (error) {
         setStatus({

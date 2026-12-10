@@ -10,6 +10,7 @@ import {
   verifyInstalledFile,
   withDownloadLock,
 } from "./model-download.js";
+import { t } from "./i18n-service.js";
 
 export type WakeModelFile = { readonly name: string; readonly bytes: number; readonly sha256: string };
 
@@ -111,7 +112,7 @@ const downloadFileShared = async (file: WakeModelFile, callerSignal: AbortSignal
           ms: Math.round(performance.now() - started),
         });
       },
-      "Another Stella on this computer is downloading the wake word model.",
+      t("desktop.modelDownload.lockedWakeWord"),
     ).finally(() => {
       if (inflight.get(key) === entry) inflight.delete(key);
     });

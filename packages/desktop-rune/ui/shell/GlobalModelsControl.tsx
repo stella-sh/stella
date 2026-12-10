@@ -237,14 +237,14 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
       if (cleaned) return cleaned;
     }
     if (computerName) return cleanDeviceName(computerName);
-    return "This computer";
-  }, [computerName, devicesList, thisDeviceId]);
+    return tr("shell.executionTarget.thisComputer");
+  }, [computerName, devicesList, thisDeviceId, tr]);
 
   const deviceLabel =
     destination.kind === "cloud"
-      ? "Cloud"
+      ? tr("shell.executionTarget.cloud")
       : destination.kind === "device"
-        ? cleanDeviceName(destination.place) || "Computer"
+        ? cleanDeviceName(destination.place) || tr("shell.executionTarget.computer")
         : localDeviceLabel;
 
   const toggleModels = () => engineOverlay.setOpen(!open);
@@ -265,8 +265,8 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
             slot="topbar.button"
             about={{ id: "work-models-button" }}
             icon={deviceIcon}
-            label={`${engineLabel}, ${modelLabel}, ${deviceLabel}`}
-            title={`${modelLabel} · ${deviceLabel}`}
+            label={tr("shell.models.buttonLabel", { ai: engineLabel, model: modelLabel, device: deviceLabel })}
+            title={tr("shell.models.buttonTitle", { model: modelLabel, device: deviceLabel })}
             titleSide="bottom"
             noWindowDrag
             active={open}
@@ -280,8 +280,8 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
             about={{ id: "work-models-button" }}
             variant="ghost"
             icon={deviceIcon}
-            label={`${engineLabel}, ${modelLabel}, ${deviceLabel}`}
-            title={`${modelLabel} · ${deviceLabel}`}
+            label={tr("shell.models.buttonLabel", { ai: engineLabel, model: modelLabel, device: deviceLabel })}
+            title={tr("shell.models.buttonTitle", { model: modelLabel, device: deviceLabel })}
             expanded={open}
             noWindowDrag
             onPress={toggleModels}

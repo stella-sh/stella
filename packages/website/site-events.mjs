@@ -1,19 +1,15 @@
-const PHONE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play"]);
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@stella/contracts/locales";
+import { siteVisitorDevice, siteVisitorOs } from "@stella/contracts/site-visitor";
+
+// Events the page posts to /api/site-event. "view" is a landing: the first page of a tab's visit,
+// reached from another site or typed (same meaning as a Cloudflare Web Analytics visit), so visits
+// and installer clicks are counted by the same server, with the same bot rules.
+const PAGE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play", "view"]);
 const INVITE_POSTED = new Set(["invite/open-app", "invite/install", "invite/accept", "invite/join"]);
 const INVITE_KINDS = new Set(["friend", "group", "team"]);
 const INVITE_CODE = /^(?:[a-z2-7]{12}|[a-z2-7]{16})$/;
 const DOWNLOAD = /^\/download\/([a-z0-9-]{1,32})\/?$/;
 const GUIDE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/;
-const BOT = /bot|crawl|spider|slurp|curl|wget|python|go-http|headless|axios|okhttp|powershell|winhttp|libwww|java\/|node-fetch|undici|preview/i;
-const TABLET = /iPad|Tablet/i;
-const ANDROID = /Android/i;
-const MOBILE = /Mobile/i;
-const PHONE = /iPhone|iPod|Android|Mobile/i;
-const IOS = /iPhone|iPad|iPod/i;
-const CHROMEOS = /CrOS/i;
-const WINDOWS = /Windows/i;
-const MAC = /Mac OS X|Macintosh/i;
-const LINUX = /Linux|X11/i;
 const VALID_DETAIL = /^[a-z0-9-]{0,40}$/;
 
 const PUBLIC_EXACT_PATHS = new Set([
@@ -63,25 +59,24 @@ const REDACTED_PREFIXES = [
   "/r",
 ];
 
-const deviceOf = (request, ua) => {
-  if (!ua || BOT.test(ua) || request.cf?.verifiedBotCategory) return "bot";
-  if (TABLET.test(ua) || (ANDROID.test(ua) && !MOBILE.test(ua))) return "tablet";
-  if (PHONE.test(ua)) return "phone";
-  return "desktop";
-};
+const deviceOf = (request, ua) => siteVisitorDevice(ua, Boolean(request.cf?.verifiedBotCategory));
 
-const osOf = (ua) => {
-  if (ANDROID.test(ua)) return "android";
-  if (IOS.test(ua)) return "ios";
-  if (CHROMEOS.test(ua)) return "chromeos";
-  if (WINDOWS.test(ua)) return "windows";
-  if (MAC.test(ua)) return "mac";
-  if (LINUX.test(ua)) return "linux";
-  return "other";
-};
+const osOf = siteVisitorOs;
 
+const LOCALE_SEGMENTS = new Set(SUPPORTED_LOCALES.filter((locale) => locale !== DEFAULT_LOCALE).map((locale) => locale.toLowerCase()));
+
+/** A translated page (/de/ai/x) keeps its locale prefix; the rest must be a public page. */
 const sanitizePath = (rawPath) => {
   const path = rawPath.replace(/\/+$/, "").toLowerCase() || "/";
+  const first = path.split("/")[1];
+  if (first && LOCALE_SEGMENTS.has(first)) {
+    const rest = sanitizeEnglishPath(path.slice(first.length + 1) || "/");
+    return rest && !REDACTED_PREFIXES.includes(rest) ? `/${first}${rest === "/" ? "" : rest}` : "";
+  }
+  return sanitizeEnglishPath(path);
+};
+
+const sanitizeEnglishPath = (path) => {
   for (const prefix of REDACTED_PREFIXES) {
     if (path === prefix || path.startsWith(`${prefix}/`)) return prefix;
   }
@@ -103,12 +98,16 @@ const sitePath = (value, origin) => {
   }
 };
 
-const write = (env, request, event, detail, page, guide) => {
+const SHARE = /^[A-Za-z0-9_-]{16,64}$/;
+const REF = /^[a-z0-9-]{1,40}$/;
+
+// blob8/blob9: the shared View or App (stellashare.app share slug) a download was made for, and its link's ?ref=; canvas-share writes the same.
+const write = (env, request, event, detail, page, guide, share = "", ref = "") => {
   try {
     const ua = request.headers.get("User-Agent") ?? "";
     env?.SITE_EVENTS?.writeDataPoint({
       indexes: [event],
-      blobs: [event, detail, page, deviceOf(request, ua), guide, String(request.cf?.country ?? ""), osOf(ua)],
+      blobs: [event, detail, page, deviceOf(request, ua), guide, String(request.cf?.country ?? ""), osOf(ua), share, ref],
       doubles: [1],
     });
   } catch {
@@ -122,7 +121,9 @@ export const recordDownload = (request, env, response, parsedUrl) => {
   if (!match) return;
   const guide = url.searchParams.get("from")?.trim().toLowerCase() ?? "";
   const page = sitePath(request.headers.get("Referer"), url.origin);
-  write(env, request, "installer", match[1], page, GUIDE.test(guide) ? guide : "");
+  const share = url.searchParams.get("share")?.trim() ?? "";
+  const ref = url.searchParams.get("ref")?.trim().toLowerCase() ?? "";
+  write(env, request, "installer", match[1], page, GUIDE.test(guide) ? guide : "", SHARE.test(share) ? share : "", SHARE.test(share) && REF.test(ref) ? ref : "");
   if (INVITE_CODE.test(url.searchParams.get("invite")?.trim().toLowerCase() ?? "")) {
     write(env, request, "invite/download", inviteKind(url.searchParams.get("kind")), page, "");
   }
@@ -145,7 +146,7 @@ export const siteEventResponse = async (request, env, parsedUrl) => {
       const guide = String(body?.guide ?? "");
       if (INVITE_POSTED.has(event)) {
         write(env, request, event, inviteKind(detail), sitePath(body?.page, url.origin), "");
-      } else if (PHONE_EVENTS.has(event)) {
+      } else if (PAGE_EVENTS.has(event)) {
         write(env, request, event, VALID_DETAIL.test(detail) ? detail : "", sitePath(body?.page, url.origin), GUIDE.test(guide) ? guide : "");
       }
     } catch {

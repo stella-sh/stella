@@ -8,6 +8,8 @@ export type DriveFile = {
   source: string;
   createdAt: number;
   updatedAt: number;
+  /** Names exactly these bytes in storage: a move keeps it, a new upload changes it (absent from older servers). */
+  version?: string;
 };
 
 export type DriveFileRecord = {
@@ -48,6 +50,17 @@ export const driveBatchKey = (key: string): string => `r:${key}`;
 export const isReceiptBatchKey = (key: string): boolean => key.startsWith("r:");
 
 export const DRIVE_TRASH_RETENTION_DAYS = 30;
+/** Most files one drive.move call may move. */
+export const DRIVE_MOVE_MAX_FILES = 100;
+
+/** One file to move to a new path, only if it is still at the revision the caller saw (expectedUpdatedAt). */
+export type DriveMoveRequest = { from: string; to: string; expectedUpdatedAt?: number };
+
+/**
+ * Why a move didn't happen: missing (nothing at from), changed (from isn't at expectedUpdatedAt), taken (a file or
+ * folder is already at to), not_movable (a path the Drive keeps for itself, such as transfers, can't be moved).
+ */
+export type DriveMoveFailure = { from: string; to: string; reason: "missing" | "changed" | "taken" | "not_movable" };
 export const DRIVE_TRASH_MAX_ITEMS = 50;
 export const DRIVE_MAX_FILES_PER_REPORT = 50;
 /** Most files one folder compare-and-trash (drive.moveToTrash expectedFiles) may name. */
@@ -173,6 +186,14 @@ export type DriveCalls = {
       expectedFiles?: DriveExpectedFile[];
     };
     result: { entries: DriveTrashEntry[]; missing: string[] };
+  };
+  /**
+   * Moves files to new paths in place: the same stored bytes (version) under the new path at a new revision, the old
+   * path deleted without going to Recently deleted. Each move succeeds or fails on its own.
+   */
+  "drive.move": {
+    args: { moves: DriveMoveRequest[] };
+    result: { moved: Array<DriveFileRecord & { from: string; version: string }>; failed: DriveMoveFailure[] };
   };
   "drive.restore": {
     args: { ids: string[] };

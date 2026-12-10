@@ -3,7 +3,7 @@ import path from "path";
 import { readFileSync } from "fs";
 import { MOVED_ANSWER_SLUGS } from "./src/lib/moved-answers";
 import { MOVED_FIX_PAGES } from "./src/lib/problems/moved-fix";
-import { MERGED_PAGES, REMOVED_FIX_PAGES, REMOVED_GUIDES, REMOVED_HUBS } from "./src/lib/problems/removed-pages";
+import { MERGED_PAGES, REMOVED_AI_PAGES, REMOVED_FIX_PAGES, REMOVED_GUIDES, REMOVED_HUBS } from "./src/lib/problems/removed-pages";
 
 const removedByHub = Object.entries(
   REMOVED_GUIDES.reduce<Record<string, string[]>>((hubs, id) => {
@@ -19,6 +19,8 @@ const GONE_REWRITES = [
     { source: `/how/${hub}/:guide(${guides.join("|")}).md`, destination: "/gone" },
   ]),
   { source: `/fix/:page(${REMOVED_FIX_PAGES.join("|")})`, destination: "/gone" },
+  { source: `/ai/:slug(${REMOVED_AI_PAGES.join("|")})`, destination: "/gone" },
+  { source: `/ai/:slug(${REMOVED_AI_PAGES.join("|")}).md`, destination: "/gone" },
 ];
 
 const desktopPublicEnv = ((dir: string, mode: string) => {
@@ -114,7 +116,7 @@ const nextConfig: NextConfig = {
       ]),
       ...Object.entries(MERGED_PAGES).flatMap(([from, to]) => [
         { source: from, destination: to, permanent: true },
-        ...(from.startsWith("/how/") ? [{ source: `${from}.md`, destination: `${to}.md`, permanent: true }] : []),
+        ...(from.startsWith("/how/") || from.startsWith("/ai/") ? [{ source: `${from}.md`, destination: `${to}.md`, permanent: true }] : []),
       ]),
     ];
   },

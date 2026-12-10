@@ -191,11 +191,11 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
       canNext: Boolean(next),
       previous: () => previous && showSibling(item.id, previous),
       next: () => next && showSibling(item.id, next),
-      previousLabel: "Previous",
-      nextLabel: "Next",
+      previousLabel: t("common.previous"),
+      nextLabel: t("common.next"),
       sets: grouped,
     };
-  }, [grouped, index, item.id, items, show]);
+  }, [grouped, index, item.id, items, show, t]);
 
   useEffect(
     () =>
@@ -382,7 +382,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     <Outer
       id="viewer-strip"
       role="navigation"
-      label={group === "app" ? t("app.apps.tabApps") : group === "view" ? t("app.apps.viewsHeading") : "Everything in this chat"}
+      label={group === "app" ? t("app.apps.tabApps") : group === "view" ? t("app.apps.viewsHeading") : t("shell.display.viewerStrip.everythingInChat")}
       justify="center"
       align="center"
       gap={vertical ? 4 : 6}

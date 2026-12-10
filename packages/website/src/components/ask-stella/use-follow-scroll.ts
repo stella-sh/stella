@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { APP_TIMING } from "@/components/stella-demo/app-timing.generated";
+import { APP_TIMING } from "./app-look/app-timing.generated";
 
 const FOLLOW_LERP = APP_TIMING.followLerp;
 const NEAR_END_PX = 64;

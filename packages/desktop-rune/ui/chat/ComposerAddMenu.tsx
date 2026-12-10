@@ -28,7 +28,8 @@ const formatShortcut = (accelerator: string): string => {
 };
 
 function ComposerFileInput({ onPick }: { onPick: () => void }) {
-  return <box role="button" label="Choose Files" focusable absolute={{ left: 0, top: 0 }} w={1} h={1} focusRing={{ width: 0, color: "transparent" }} onPress={onPick} />;
+  const t = useT();
+  return <box role="button" label={t("app.chat.addMenu.chooseFiles")} focusable absolute={{ left: 0, top: 0 }} w={1} h={1} focusRing={{ width: 0, color: "transparent" }} onPress={onPick} />;
 }
 
 export const ComposerAddMenu = memo(function ComposerAddMenu({ setChatContext, title, allowCapture = true, buttonHidden = false }: ComposerAddMenuProps) {

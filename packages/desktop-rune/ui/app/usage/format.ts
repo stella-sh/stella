@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { executionLabel } from "./usage-data";
 
 const MAX_INTL_CACHE_ENTRIES = 64;
@@ -121,4 +122,4 @@ export const threadLabel = (record: {
   agentDepth?: number;
 }) =>
   record.threadName ||
-  `${executionLabel(record)} · ${record.agentType || "unknown"}`;
+  translateNow("app.usage.threadFallback", { execution: executionLabel(record), agentType: record.agentType || translateNow("app.usage.unknownAgentType") });

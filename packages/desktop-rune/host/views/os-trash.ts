@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
+import { t } from "../../main/services/i18n-service.js";
 
 let gio: boolean | null = null;
 const hasGio = () => (gio ??= spawnSync("sh", ["-c", "command -v gio"], { stdio: "ignore" }).status === 0);
@@ -48,7 +49,7 @@ export function moveToTrash(path: string): void {
       return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      throw new Error(code === "EXDEV" ? `${basename(path)} is on another disk than the Trash, so it wasn't removed` : `${basename(path)} couldn't go to the Trash (${code ?? (error as Error).message})`);
+      throw new Error(code === "EXDEV" ? t("desktop.views.trash.otherDisk", { name: basename(path) }) : t("desktop.views.trash.failed", { name: basename(path), error: code ?? (error as Error).message }));
     }
   }
   if (process.platform === "darwin") {
@@ -58,7 +59,7 @@ export function moveToTrash(path: string): void {
       return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      throw new Error(code === "EXDEV" ? `${basename(path)} is on another disk than the Trash, so it wasn't removed` : `${basename(path)} couldn't go to the Trash (${code ?? (error as Error).message})`);
+      throw new Error(code === "EXDEV" ? t("desktop.views.trash.otherDisk", { name: basename(path) }) : t("desktop.views.trash.failed", { name: basename(path), error: code ?? (error as Error).message }));
     }
   }
   if (process.platform === "win32") {
@@ -69,7 +70,7 @@ export function moveToTrash(path: string): void {
       "else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p,'OnlyErrorDialogs','SendToRecycleBin') }";
     const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, STELLA_TRASH_PATH: path }, encoding: "utf8", timeout: 60_000, windowsHide: true });
     if (result.status === 0) return;
-    throw new Error(`${basename(path)} couldn't go to the Recycle Bin${result.stderr ? `: ${result.stderr.trim().split("\n")[0]}` : ""}`);
+    throw new Error(result.stderr ? t("desktop.views.trash.recycleBinFailedDetail", { name: basename(path), error: result.stderr.trim().split("\n")[0] ?? "" }) : t("desktop.views.trash.recycleBinFailed", { name: basename(path) }));
   }
-  throw new Error("This system has no Trash Stella can use");
+  throw new Error(t("desktop.views.trash.none"));
 }

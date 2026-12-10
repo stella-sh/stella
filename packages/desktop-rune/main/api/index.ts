@@ -7,6 +7,7 @@ import type { createBackendLiveApi } from "./backend-live.js";
 import type { createBrowserApi } from "./browser.js";
 import type { createCaptureApi } from "./capture.js";
 import type { createCatalogApi } from "./catalog.js";
+import type { createSharedViewsApi } from "./shared-views.js";
 import type { createChatAlertApi } from "./chat-alert.js";
 import type { createChatEvidenceApi } from "./chat-evidence.js";
 import type { createCloudHomeSyncApi } from "./cloud-home-sync.js";
@@ -65,6 +66,7 @@ export type DesktopModules = {
   remoteExecutionConsent: ApiOf<typeof createRemoteExecutionConsentApi>;
   schedule: ApiOf<typeof createScheduleApi>;
   selfHost: ApiOf<typeof createSelfHostApi>;
+  sharedViews: ApiOf<typeof createSharedViewsApi>;
   showStella: ApiOf<typeof createShowStellaApi>;
   system: ApiOf<typeof createSystemApi>;
   theme: ApiOf<typeof createThemeApi>;

@@ -33,9 +33,10 @@ import { AnonymousCounts } from "../observability/anonymous-counts.js";
 import { InstallSource } from "../services/install-source.js";
 import { recordInviteSiteEvent } from "../services/invite-events.js";
 import { getMainLogger } from "../observability/main-logger.js";
-import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, pendingInviteChanged, } from "../api/events.js";
+import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, pendingInviteChanged, sharedViewPending, } from "../api/events.js";
 import { AskLinkInbox } from "../services/ask-link.js";
 import { CatalogLaunch } from "../services/catalog-launch.js";
+import { SharedViewTake } from "../services/shared-view-take.js";
 export const createBootstrapServices = (options) => {
     const { config, lifecycle, state } = options;
     const uiStateService = new UiStateService();
@@ -70,6 +71,12 @@ export const createBootstrapServices = (options) => {
         isNewInstall: !getOnboardingCompleted(config.stellaDataDirPath),
         onChange: () => catalogAppChanged.broadcast(options.getAllWindows()),
         log: (message) => console.log(`[catalog] ${message}`),
+    });
+    const sharedViewTake = new SharedViewTake({
+        stellaDataDirPath: config.stellaDataDirPath,
+        shareBaseUrl: () => readConfiguredCanvasShareBaseUrl() ?? "https://stellashare.app",
+        onPending: () => sharedViewPending.broadcast(options.getAllWindows()),
+        log: (message) => console.log(`[shared-views] ${message}`),
     });
     const focusFullWindow = () => {
         const full = state.windowManager?.getFullWindow();
@@ -110,6 +117,13 @@ export const createBootstrapServices = (options) => {
         onInviteLink: (code) => {
             focusFullWindow();
             void installSource.receiveInvite(code);
+        },
+        // A shared View or App's "Open in Stella": the View itself; the request the link also carries only when it can't be had.
+        onShareLink: (share, askText) => {
+            focusFullWindow();
+            void sharedViewTake.openLink(share).then((taken) => {
+                if (!taken && askText) askLinkInbox.receive(askText, () => websiteAsk.broadcast(options.getAllWindows()));
+            });
         },
         onConnectClaim: (code) => {
             void redeemConnectClaim({
@@ -209,6 +223,7 @@ export const createBootstrapServices = (options) => {
         onInviteFound: () => recordInviteSiteEvent(() => anonymousCounts.allowed(), "invite/install", ""),
         onInviteChanged: () => pendingInviteChanged.broadcast(options.getAllWindows()),
         catalogApp: () => catalogLaunch.current(),
+        takeShared: (share, ref) => sharedViewTake.openLink(share, ref),
     });
     void installSource.guide();
     const userAskService = new UserAskService({
@@ -334,9 +349,11 @@ export const createBootstrapServices = (options) => {
     void captureService.restoreAttachments();
     const globalInputHook = new MouseHookManager();
     return {
+        resolveNativeHelperPath,
         authService,
         askLinkInbox,
         catalogLaunch,
+        sharedViewTake,
         selfHostService,
         captureService,
         globalInputHook,
@@ -356,6 +373,5 @@ export const createBootstrapServices = (options) => {
         anonymousCounts,
         installSource,
         uiStateService,
-        resolveNativeHelperPath,
     };
 };

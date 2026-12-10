@@ -5,6 +5,8 @@ import type {
   DriveFileUrl,
   DriveFileVersions,
   DriveFinalizeResult,
+  DriveMoveFailure,
+  DriveMoveRequest,
   DrivePagePreview,
   DriveRestoreResult,
   DriveTrashEntry,
@@ -12,6 +14,7 @@ import type {
 } from "@stella/contracts/backend/drive";
 import {
   DRIVE_FOLDER_TRASH_MAX_FILES,
+  DRIVE_MOVE_MAX_FILES,
   DRIVE_TRASH_MAX_ITEMS,
   DRIVE_TRASH_RETENTION_DAYS,
   DRIVE_VERSIONS_MAX_PATHS,
@@ -300,6 +303,7 @@ const fileOf = (row: FileRow): DriveFile => ({
   source: row.source,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
+  version: row.blob,
 });
 
 const recordOf = (row: FileRow): DriveFileRecord => ({
@@ -537,6 +541,57 @@ const moveToTrash = (
   return { entries, missing };
 };
 
+/**
+ * Moves files in place: the row keeps its blob and identity (so its import claim follows it) under the new path at a
+ * new revision, and nothing goes to Recently deleted. Paths the Drive keeps for itself aren't moved.
+ */
+const moveFiles = (
+  ctx: OwnerCoreContext,
+  moves: readonly DriveMoveRequest[],
+): { moved: Array<DriveFileRecord & { from: string; version: string }>; failed: DriveMoveFailure[] } =>
+  inTransaction(ctx, () => {
+    const moved: Array<DriveFileRecord & { from: string; version: string }> = [];
+    const failed: DriveMoveFailure[] = [];
+    const fileAt = (path: string) => ctx.db.one<FileRow>("SELECT * FROM local_drive_files WHERE path = ?", path);
+    for (const move of moves) {
+      let from: string;
+      let to: string;
+      try {
+        from = normalizeLocalDrivePath(move.from);
+        to = normalizeLocalDrivePath(move.to);
+      } catch {
+        failed.push({ from: move.from, to: move.to, reason: "not_movable" });
+        continue;
+      }
+      if (from === to || isHiddenDrivePath(from) || isHiddenDrivePath(to)) {
+        failed.push({ from: move.from, to: move.to, reason: "not_movable" });
+        continue;
+      }
+      const row = fileAt(from);
+      if (!row) {
+        failed.push({ from: move.from, to: move.to, reason: "missing" });
+        continue;
+      }
+      if (move.expectedUpdatedAt !== undefined && row.updated_at !== move.expectedUpdatedAt) {
+        failed.push({ from: move.from, to: move.to, reason: "changed" });
+        continue;
+      }
+      const range = driveListRangeSql(driveListRange(`${to}/`));
+      const segments = to.split("/");
+      const taken =
+        fileAt(to) !== null ||
+        ctx.db.one<{ found: number }>(`SELECT 1 AS found FROM local_drive_files WHERE ${range.sql} LIMIT 1`, ...range.values) !== null ||
+        segments.slice(0, -1).some((_, index) => fileAt(segments.slice(0, index + 1).join("/")) !== null);
+      if (taken) {
+        failed.push({ from: move.from, to: move.to, reason: "taken" });
+        continue;
+      }
+      const updatedAt = nextVersionStamp(ctx);
+      ctx.db.run("UPDATE local_drive_files SET path = ?, name = ?, updated_at = ? WHERE path = ?", to, nameOf(to), updatedAt, from);
+      moved.push({ from, path: to, name: nameOf(to), sizeBytes: row.size_bytes, contentType: row.content_type, updatedAt, version: row.blob });
+    }
+    return { moved, failed };
+  });
 const versionMismatch = (): RpcError =>
   new RpcError("CONFLICT", "That file changed since it was shown, so it wasn't deleted. Look at it again first.", { reason: "drive_version_mismatch" });
 
@@ -887,6 +942,13 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
           args.expectedFiles,
         );
       },
+    },
+    "drive.move": {
+      scope: "owner",
+      parse: object({
+        moves: array(object({ from: pathArg, to: pathArg, expectedUpdatedAt: optional(number()) }), { max: DRIVE_MOVE_MAX_FILES }),
+      }),
+      handler: (ctx, args) => moveFiles(ctx, args.moves),
     },
     "drive.restore": {
       scope: "owner",

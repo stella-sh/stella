@@ -1,5 +1,3 @@
-import { WORKING_INDICATOR_THINKING_TEXT } from "@stella/contracts/working-status";
-import { APP_COMPOSER_PLACEHOLDER } from "@/components/stella-demo/app-timing.generated";
 
 /** Captions between the steps of a demo; translated pages pass their own to demoFrom. */
 export const DEMO_CAPTIONS = {
@@ -11,16 +9,9 @@ export const DEMO_CAPTIONS = {
 
 export type DemoCaptions = typeof DEMO_CAPTIONS;
 
-/** The mock app's own words (tabs, buttons, status, placeholder); translated pages pass their own. */
+/** The example chat's own words (speaker names for screen readers, its play control); translated pages pass their own.
+ * The app's words come from the app itself (components/hero-app/app-ui.generated.ts). */
 export const DEMO_UI = {
-  chat: "Chat",
-  models: "Models",
-  account: "Account",
-  today: "Today",
-  todayAt: "Today {time}",
-  thinking: WORKING_INDICATOR_THINKING_TEXT,
-  working: "Working on it",
-  placeholder: APP_COMPOSER_PLACEHOLDER,
   you: "You:",
   stella: "Stella:",
   play: "Play",

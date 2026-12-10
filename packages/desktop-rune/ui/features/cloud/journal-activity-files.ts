@@ -10,6 +10,7 @@ import {
   type JournalWindowStamp,
 } from "@stella/contracts/journal-index";
 import { compareIds } from "@stella/contracts/compare-ids";
+import { translateNow } from "@/shared/i18n";
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -95,7 +96,7 @@ const toolResultEvent = (
       result: activityDetails ?? resultText,
       resultPreview: resultText,
       ...(record.payload.isError === true
-        ? { error: resultText || "Tool failed." }
+        ? { error: resultText || translateNow("cloudActivity.toolFailed") }
         : {}),
     },
   };

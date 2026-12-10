@@ -4,6 +4,17 @@
   --title: clamp(44px, min(10.8vw, 15.4svh), 200px);
   --cta-gap: clamp(30px, 5svh, 56px);
   --cta-h: 64px;
+  --stage-gap: clamp(36px, 3.4vw, 64px);
+  --stage-top: calc(var(--hero-top) + clamp(56px, 8svh, 96px));
+  /* The app's column: what the title leaves (its longest line, "assistant.", is just under 4.95
+     title-heights wide), no taller than the hero has room for. */
+  --stage-w: min(
+    760px,
+    calc(100vw - 2 * var(--l-margin) - 4.95 * var(--title) - var(--stage-gap)),
+    calc((var(--h) - var(--stage-top) - 56px) * var(--stage-aspect))
+  );
+  /* Width over height of the tallest logical window the stage can pick at this width (see .window). */
+  --stage-aspect: 1.11;
   position: relative;
   height: var(--h);
   overflow-x: clip;
@@ -54,13 +65,65 @@
   background: none;
 }
 
-.mascot {
+/*
+ * The app itself (components/hero-app) in the right column, with the mascot perched on its top-left
+ * corner, clear of the bell capsule and of the app's own centred Stella button.
+ */
+.stage {
   position: absolute;
-  inset-inline-end: clamp(24px, 9vw, 240px);
-  top: clamp(52px, 5svh, 90px);
-  width: min(42vw, 64svh, 680px);
+  z-index: 1;
+  inset-inline-end: var(--l-margin);
+  top: var(--stage-top);
+  width: var(--stage-w);
+  container-type: inline-size;
+  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 320ms both;
+}
+
+/*
+ * Logical window sizes, picked so the app's own text lands near its real 15px, each tall enough that the
+ * whole two-exchange chat sits below the glass top bar: under glass chrome the app has no top scroll fade
+ * (ChatTimeline drops scrollFade when underGlass), so nothing may scroll up under the capsules.
+ */
+.window {
+  --hero-app-w: 720;
+  --hero-app-h: 576;
+}
+
+@container (max-width: 599px) {
+  .window {
+    --hero-app-w: 600;
+    --hero-app-h: 540;
+  }
+}
+
+@container (max-width: 499px) {
+  .window {
+    --hero-app-w: 480;
+    --hero-app-h: 560;
+  }
+}
+
+@container (max-width: 419px) {
+  .window {
+    --hero-app-w: 400;
+    --hero-app-h: 580;
+  }
+}
+
+.mascot {
+  --mascot: min(19cqw, 150px);
+  position: absolute;
+  z-index: 3;
+  width: var(--mascot);
   aspect-ratio: 1;
+  left: calc(var(--mascot) * -0.35);
+  top: calc(var(--mascot) * -0.92);
   pointer-events: none;
+}
+
+:global(html[dir="rtl"]) .mascot {
+  left: auto;
+  right: calc(var(--mascot) * -0.35);
 }
 
 .mascotIn {
@@ -157,6 +220,8 @@
   gap: 14px 22px;
   min-height: var(--cta-h);
   margin-top: var(--cta-gap);
+  /* Beside the app the row keeps to the left column: a long note wraps under the buttons instead of running under the window. */
+  max-width: calc(100vw - 2 * var(--l-margin) - var(--stage-w) - var(--stage-gap));
   animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 260ms both;
 }
 
@@ -196,6 +261,40 @@
   }
 }
 
+@media (max-width: 1279px) {
+  .hero {
+    --stage-aspect: 0.69;
+  }
+}
+
+/* Tablets and phones: the copy and Download first, the app under them across the column. */
+@media (max-width: 1099px) {
+  .hero {
+    --h: auto;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: clamp(40px, 7vw, 72px);
+  }
+
+  .copy {
+    position: relative;
+    inset: auto;
+    margin: var(--hero-top) var(--l-margin) 0;
+  }
+
+  .cta {
+    max-width: none;
+  }
+
+  .stage {
+    position: relative;
+    inset: auto;
+    align-self: center;
+    width: min(720px, calc(100% - 2 * var(--l-margin)));
+    margin-top: calc(min(0.19 * min(720px, 100vw - 2 * var(--l-margin)), 150px) * 0.92 + clamp(28px, 5vw, 48px));
+  }
+}
+
 @media (max-width: 700px) {
   .hero {
     --title: 14.6vw;
@@ -223,13 +322,6 @@
     z-index: 2;
   }
 
-  .mascot {
-    top: calc(var(--hero-top) + var(--title) * 0.62);
-    inset-inline-end: 8px;
-    width: 29vw;
-    z-index: 0;
-  }
-
   .cta {
     flex-wrap: wrap;
     row-gap: 14px;
@@ -242,6 +334,7 @@
   .titleLine,
   .sub,
   .cta,
+  .stage,
   .mascotIn {
     animation: none;
   }

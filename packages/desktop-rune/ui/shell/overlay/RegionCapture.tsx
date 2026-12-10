@@ -4,6 +4,7 @@ import { Icons, Notice } from "../../kit";
 import type { SurfacePointer } from "../../../host/rune-jsx/props";
 import { useWindowKeys } from "../window-keys";
 import { useAuxWindow } from "../aux-window";
+import { useT } from "@/shared/i18n";
 
 type Point = { x: number; y: number };
 type Bounds = { x: number; y: number; width: number; height: number };
@@ -26,11 +27,12 @@ const HINT_INSET = { left: 16, top: 16 } as const;
 const VACUUM_MOTION = { dur: VACUUM_MS / 1000, bounce: 0 } as const;
 
 const InstructionBanner = memo(function InstructionBanner() {
+  const t = useT();
   const tokens = useTokens();
   return (
     <box absolute={HINT_INSET} w={540} pt={2} pb={2} pl={12} pr={12} radius={radius.lg} border={tokens.c.border} fill={tokens.c.card} shadows={tokens.shadow.overlay} inert>
       <Notice id="region-capture-hint" icon={Icons.stella.Crop} size="sm">
-        Click to capture window - drag to capture region - Right-click or Esc to cancel
+        {t("shell.regionCapture.hint")}
       </Notice>
     </box>
   );

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { backendClient } from "@/platform/backend/backend-client";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { translateNow } from "@/shared/i18n";
 
 export type EngineConnectFlow =
   | { kind: "browser"; provider: "chatgpt" }
@@ -69,7 +70,7 @@ export function useEngineConnect() {
               settle(false);
               return;
             }
-            settle(new Error(message ?? "That didn't connect. Try again."));
+            settle(new Error(message ?? translateNow("cloudPlacement.errors.connectFailed")));
           },
         );
       });
@@ -133,7 +134,7 @@ export function useEngineConnect() {
         if (flowRef.current === current) settle(true);
       } catch (caught) {
         setBusy(false);
-        setError(messageOf(caught) ?? "That didn't connect. Try again.");
+        setError(messageOf(caught) ?? translateNow("cloudPlacement.errors.connectFailed"));
       }
     },
     [settle],

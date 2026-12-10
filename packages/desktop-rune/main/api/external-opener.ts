@@ -19,11 +19,9 @@ import {
   type ExternalOpener,
 } from "@stella/contracts/desktop/external-openers";
 import { isCloudWorkspacePath } from "@stella/contracts/cloud-world-paths";
-import { localPathNotFoundMessage } from "@stella/contracts/device-files";
+import { localPathNotFoundText } from "@stella/contracts/device-files";
 import { localDriveTarget, readyDriveFile } from "../services/drive-files.js";
-
-const CLOUD_WORKSPACE_OPEN_ERROR =
-  "This file lives in Stella's cloud workspace, not on this computer, so there is no local file to open. Ask Stella to put it in your Drive.";
+import { t } from "../services/i18n-service.js";
 
 const localPathMissingError = async (
   filePath: string,
@@ -34,7 +32,7 @@ const localPathMissingError = async (
   const parentIsHere = await fs
     .stat(path.dirname(target))
     .then((stats) => stats.isDirectory(), () => false);
-  return localPathNotFoundMessage(target, parentIsHere);
+  return localPathNotFoundText(target, parentIsHere, t);
 };
 
 type MacAppDef = {
@@ -268,7 +266,7 @@ export const createExternalOpenerApi = () => ({
         return { ok: false, error: "Missing file path or opener id." };
       }
       if (isCloudWorkspacePath(filePath)) {
-        return { ok: false, error: CLOUD_WORKSPACE_OPEN_ERROR };
+        return { ok: false, error: t("deviceFiles.cloudWorkspace") };
       }
       const missing = (await readyDriveFile(filePath)) ?? (await localPathMissingError(filePath));
       if (missing) return { ok: false, error: missing };
@@ -293,7 +291,7 @@ export const createExternalOpenerApi = () => ({
       const filePath = localDriveTarget(asTrimmedString(filePathArg));
       if (!filePath) return { ok: false, error: "Missing file path." };
       if (isCloudWorkspacePath(filePath)) {
-        return { ok: false, error: CLOUD_WORKSPACE_OPEN_ERROR };
+        return { ok: false, error: t("deviceFiles.cloudWorkspace") };
       }
       const missing = (await readyDriveFile(filePath)) ?? (await localPathMissingError(filePath));
       if (missing) return { ok: false, error: missing };

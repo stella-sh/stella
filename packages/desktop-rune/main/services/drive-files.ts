@@ -3,6 +3,7 @@ import type { Stats } from "node:fs";
 import path from "node:path";
 import { driveLinkPath, safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { waitForConnectedRunner } from "../api/runtime-availability.js";
+import { t } from "./i18n-service.js";
 
 type DriveLocalResult = { path: string; state: string; offline?: boolean; error?: string };
 type DriveFilesRunner = { driveEnsureLocal?: (paths: string[]) => Promise<DriveLocalResult[]> };
@@ -87,13 +88,15 @@ export const readyDriveFile = async (filePath: string): Promise<string | null> =
   const current = source.getRunner();
   const runner = (current ??
     (await waitForConnectedRunner(source.getRunner, { timeoutMs: 10_000, onRunnerChanged: source.onRunnerChanged }).catch(() => null))) as DriveFilesRunner | null;
-  if (!runner?.driveEnsureLocal) return `${name} is kept in Stella Drive online only, and Stella isn't ready to download it yet. Try again in a moment.`;
+  if (!runner?.driveEnsureLocal) return t("desktop.drive.notReadyToDownload", { name });
   const outcome = await runner.driveEnsureLocal([path.relative(folder, resolved)]).then(
     ([result]) => result,
     (caught: unknown) => ({ path: resolved, state: "failed", offline: false, error: caught instanceof Error ? caught.message : String(caught) }),
   );
   if (!outcome || outcome.state !== "failed") return null;
   return outcome.offline
-    ? `${name} is kept online only. Connect to the internet to open it.`
-    : `Stella Drive couldn't download ${name}${outcome.error ? ` (${outcome.error})` : ""}.`;
+    ? t("desktop.drive.onlineOnly", { name })
+    : outcome.error
+      ? t("desktop.drive.downloadFailedDetail", { name, error: outcome.error })
+      : t("desktop.drive.downloadFailed", { name });
 };

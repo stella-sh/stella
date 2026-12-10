@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { cleanAskText, isInstallGuideId } from "@stella/contracts/install-source";
+import { isSharedViewSlug, SHARED_VIEW_PARAM } from "@stella/contracts/view-share";
 import { showAfterDownload } from "@/components/after-download";
 import { installCommand } from "@/lib/downloads";
 import { detectPlatform, isPhonePlatform, type PhonePlatform, type Platform } from "@/lib/platform";
@@ -159,6 +160,31 @@ export function usePageAsk(explicit?: string): string | undefined {
   return explicit || askParam || undefined;
 }
 
+const SHARE_REF = /^[a-z0-9-]{1,40}$/;
+
+const readShareParam = (): string | null => {
+  const query = new URLSearchParams(window.location.search);
+  const share = query.get(SHARED_VIEW_PARAM)?.trim();
+  if (!isSharedViewSlug(share)) return null;
+  const ref = query.get("ref")?.trim().toLowerCase();
+  return ref && SHARE_REF.test(ref) ? `${share} ${ref}` : share;
+};
+
+/**
+ * The shared View or App (stellashare.app "Open in Stella") the downloads carry, so Stella opens it at
+ * first launch: its slug, then a space and the share link's `ref` when it had one.
+ */
+export function usePageShare(explicit?: string): string | undefined {
+  const shareParam = useSyncExternalStore(subscribeNoop, readShareParam, () => null);
+  return explicit ?? shareParam ?? undefined;
+}
+
+const shareParams = (share?: string): string[] => {
+  const [slug, ref] = (share ?? "").split(" ");
+  if (!isSharedViewSlug(slug)) return [];
+  return [`${SHARED_VIEW_PARAM}=${encodeURIComponent(slug)}`, ...(ref && SHARE_REF.test(ref) ? [`ref=${ref}`] : [])];
+};
+
 /** The catalog App (contracts/catalog-apps.ts) a page's downloads open first, set by the page itself. */
 const PageAppContext = createContext<string | null>(null);
 
@@ -178,14 +204,14 @@ export function usePageApp(explicit?: string): string | undefined {
 }
 
 export function useDownloadHref(href: string, explicitGuide?: string): string {
-  return withGuide(href, usePageGuide(explicitGuide), usePageAsk(), usePageApp());
+  return withGuide(href, usePageGuide(explicitGuide), usePageAsk(), usePageApp(), usePageShare());
 }
 
-export function SendToComputer({ className, guide, ask, app }: { className?: string; guide?: string; ask?: string; app?: string }) {
+export function SendToComputer({ className, guide, ask, app, share }: { className?: string; guide?: string; ask?: string; app?: string; share?: string }) {
   const d = useMessages("common").download;
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const localize = useLocalizeHref();
-  const downloadPath = withGuide(localize(DOWNLOAD_PAGE_PATH), usePageGuide(guide), usePageAsk(ask), usePageApp(app));
+  const downloadPath = withGuide(localize(DOWNLOAD_PAGE_PATH), usePageGuide(guide), usePageAsk(ask), usePageApp(app), usePageShare(share));
 
   async function send() {
     const url = `${window.location.origin}${downloadPath}`;
@@ -223,7 +249,7 @@ export function SendToComputer({ className, guide, ask, app }: { className?: str
   );
 }
 
-function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; app?: string }) {
+function GuideToComputer({ guide, ask, app, share }: { guide?: string; ask?: string; app?: string; share?: string }) {
   const d = useMessages("common").download;
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   // A page that names its own App sends itself (its downloads carry the App); an App that only came
@@ -231,8 +257,8 @@ function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; ap
   const own = useContext(PageAppContext);
 
   async function send() {
-    const carry = ask || (app && app !== own);
-    const url = `${window.location.origin}${carry ? withGuide(DOWNLOAD_PAGE_PATH, guide, ask, app) : window.location.pathname}`;
+    const carry = ask || share || (app && app !== own);
+    const url = `${window.location.origin}${carry ? withGuide(DOWNLOAD_PAGE_PATH, guide, ask, app, share) : window.location.pathname}`;
     if (typeof navigator.share === "function") {
       siteEvent("send-link", guide);
       try {
@@ -261,10 +287,11 @@ function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; ap
   );
 }
 
-export const withGuide = (url: string, guide?: string, ask?: string, app?: string): string => {
+export const withGuide = (url: string, guide?: string, ask?: string, app?: string, share?: string): string => {
   const params = [
     ...(guide ? [`from=${encodeURIComponent(guide)}`] : []),
     ...(catalogApp(app) ? [`app=${encodeURIComponent(app!)}`] : []),
+    ...shareParams(share),
     ...(ask ? [`ask=${encodeURIComponent(ask)}`] : []),
   ];
   if (params.length === 0) return url;
@@ -277,10 +304,12 @@ export function LinuxInstallOptions({
   guide,
   ask,
   app,
+  share,
 }: {
   guide?: string;
   ask?: string;
   app?: string;
+  share?: string;
 }) {
   const d = useMessages("common").download;
   const [copied, setCopied] = useState(false);
@@ -325,14 +354,14 @@ export function LinuxInstallOptions({
 
       <a
         className="download-menu__option"
-        href={withGuide(DOWNLOADS.linux, guide, ask, app)}
+        href={withGuide(DOWNLOADS.linux, guide, ask, app, share)}
       >
         <strong>{d.launcherX64}</strong>
         <span>{d.launcherBody}</span>
       </a>
       <a
         className="download-menu__option"
-        href={withGuide(DOWNLOADS.linuxArm64, guide, ask, app)}
+        href={withGuide(DOWNLOADS.linuxArm64, guide, ask, app, share)}
       >
         <strong>{d.launcherArm64}</strong>
         <span>{d.launcherBody}</span>
@@ -416,7 +445,8 @@ export function DownloadButton({
   const guide = usePageGuide(explicitGuide);
   const ask = usePageAsk(explicitAsk);
   const app = usePageApp(explicitApp);
-  const carried = { ...(guide ? { guide } : {}), ...(ask ? { ask } : {}), ...(app ? { app } : {}) };
+  const share = usePageShare();
+  const carried = { ...(guide ? { guide } : {}), ...(ask ? { ask } : {}), ...(app ? { app } : {}), ...(share ? { share } : {}) };
   const d = useMessages("common").download;
   const ariaLabels = useAriaLabels();
   const localize = useLocalizeHref();
@@ -433,7 +463,7 @@ export function DownloadButton({
 
   if (platform === "unknown") {
     return (
-      <a className="button button--primary button--download" href={withGuide(localize(DOWNLOAD_PAGE_PATH), guide, ask, app)}>
+      <a className="button button--primary button--download" href={withGuide(localize(DOWNLOAD_PAGE_PATH), guide, ask, app, share)}>
         {d.downloadStella}
       </a>
     );
@@ -461,7 +491,7 @@ export function DownloadButton({
     );
   }
 
-  const url = withGuide(DOWNLOADS[platform], guide, ask, app);
+  const url = withGuide(DOWNLOADS[platform], guide, ask, app, share);
   const PlatformIcon = platform === "windows" ? WindowsIcon : AppleIcon;
 
   return (

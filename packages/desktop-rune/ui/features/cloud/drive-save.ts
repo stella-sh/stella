@@ -22,10 +22,10 @@ export const driveSaveMenuItem = (drivePath: string, owner?: DriveOwner) => ({
     void saveDriveFileAs(drivePath, owner).then(
       (result) => {
         if (!result || result.canceled) return;
-        if (result.ok) showToast({ title: "Saved", ...(result.path ? { description: result.path } : {}), variant: "success" });
-        else showToast({ title: "Couldn't save", ...(result.error ? { description: result.error } : {}), variant: "error" });
+        if (result.ok) showToast({ title: translateNow("cloudDrive.save.saved"), ...(result.path ? { description: result.path } : {}), variant: "success" });
+        else showToast({ title: translateNow("cloudDrive.save.failed"), ...(result.error ? { description: result.error } : {}), variant: "error" });
       },
-      (caught: unknown) => showToast({ title: "Couldn't save", description: caught instanceof Error ? caught.message : String(caught), variant: "error" }),
+      (caught: unknown) => showToast({ title: translateNow("cloudDrive.save.failed"), description: caught instanceof Error ? caught.message : String(caught), variant: "error" }),
     );
   },
 });

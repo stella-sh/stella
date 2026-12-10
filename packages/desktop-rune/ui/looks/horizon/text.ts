@@ -1,3 +1,5 @@
+import { FIGURES } from "./data";
+
 const KEYS = ["sunrise", "sunset", "drag", "moon0", "moon1", "moon2", "moon3", "moon4", "moon5", "moon6", "moon7", "night", "dawn", "morning", "midday", "afternoon", "golden", "dusk", "blue"] as const;
 
 export type Words = Record<(typeof KEYS)[number], string>;
@@ -34,6 +36,39 @@ const ROWS: Record<string, string> = {
 };
 
 export const WORDS = Object.fromEntries(Object.entries(ROWS).map(([locale, row]) => [locale, Object.fromEntries(row.split("|").map((word, i) => [KEYS[i], word]))])) as { en: Words } & Record<string, Words>;
+
+const FIGURE_ROWS: Record<string, string> = {
+  en: FIGURES.map(([name]) => name).join("|"),
+  ar: "الجبار|الدب الأكبر|الدب الأصغر|ذات الكرسي|الدجاجة|القيثارة|العقاب|الأسد|العقرب|القوس|التوأمان|الثور|الكلب الأكبر|الكلب الأصغر|ممسك الأعنة|العواء|الإكليل الشمالي|الفرس الأعظم|المرأة المسلسلة|حامل رأس الغول|الصليب الجنوبي|قنطورس|الغراب|الحمل|قيفاوس|الجاثي|الدلفين|المثلث الجنوبي|العذراء",
+  cs: "Orion|Velká medvědice|Malá medvědice|Kasiopeja|Labuť|Lyra|Orel|Lev|Štír|Střelec|Blíženci|Býk|Velký pes|Malý pes|Vozka|Pastýř|Severní koruna|Pegas|Andromeda|Perseus|Jižní kříž|Kentaur|Havran|Beran|Cefeus|Herkules|Delfín|Jižní trojúhelník|Panna",
+  da: "Orion|Store Bjørn|Lille Bjørn|Cassiopeia|Svanen|Lyren|Ørnen|Løven|Skorpionen|Skytten|Tvillingerne|Tyren|Store Hund|Lille Hund|Kusken|Bjørnevogteren|Nordlige Krone|Pegasus|Andromeda|Perseus|Sydkorset|Kentauren|Ravnen|Vædderen|Kefeus|Herkules|Delfinen|Sydlige Trekant|Jomfruen",
+  de: "Orion|Großer Bär|Kleiner Bär|Kassiopeia|Schwan|Leier|Adler|Löwe|Skorpion|Schütze|Zwillinge|Stier|Großer Hund|Kleiner Hund|Fuhrmann|Bärenhüter|Nördliche Krone|Pegasus|Andromeda|Perseus|Kreuz des Südens|Zentaur|Rabe|Widder|Kepheus|Herkules|Delfin|Südliches Dreieck|Jungfrau",
+  el: "Ωρίων|Μεγάλη Άρκτος|Μικρή Άρκτος|Κασσιόπη|Κύκνος|Λύρα|Αετός|Λέων|Σκορπιός|Τοξότης|Δίδυμοι|Ταύρος|Μεγάλος Κύων|Μικρός Κύων|Ηνίοχος|Βοώτης|Βόρειος Στέφανος|Πήγασος|Ανδρομέδα|Περσέας|Σταυρός του Νότου|Κένταυρος|Κόραξ|Κριός|Κηφέας|Ηρακλής|Δελφίνι|Νότιο Τρίγωνο|Παρθένος",
+  es: "Orión|Osa Mayor|Osa Menor|Casiopea|Cisne|Lira|Águila|Leo|Escorpio|Sagitario|Géminis|Tauro|Can Mayor|Can Menor|Auriga|Boyero|Corona Boreal|Pegaso|Andrómeda|Perseo|Cruz del Sur|Centauro|Cuervo|Aries|Cefeo|Hércules|Delfín|Triángulo Austral|Virgo",
+  fi: "Orion|Iso karhu|Pieni karhu|Kassiopeia|Joutsen|Lyyra|Kotka|Leijona|Skorpioni|Jousimies|Kaksoset|Härkä|Iso koira|Pieni koira|Ajomies|Karhunvartija|Pohjan kruunu|Pegasus|Andromeda|Perseus|Etelän risti|Kentauri|Korppi|Oinas|Kefeus|Herkules|Delfiini|Etelän kolmio|Neitsyt",
+  fr: "Orion|Grande Ourse|Petite Ourse|Cassiopée|Cygne|Lyre|Aigle|Lion|Scorpion|Sagittaire|Gémeaux|Taureau|Grand Chien|Petit Chien|Cocher|Bouvier|Couronne boréale|Pégase|Andromède|Persée|Croix du Sud|Centaure|Corbeau|Bélier|Céphée|Hercule|Dauphin|Triangle austral|Vierge",
+  he: "אוריון|הדובה הגדולה|הדובה הקטנה|קסיופאה|הברבור|הנבל|הנשר|אריה|עקרב|קשת|תאומים|שור|הכלב הגדול|הכלב הקטן|העגלון|רועה הדובים|הכתר הצפוני|פגסוס|אנדרומדה|פרסאוס|הצלב הדרומי|קנטאורוס|העורב|טלה|קפאוס|הרקולס|הדולפין|המשולש הדרומי|בתולה",
+  hi: "मृग|सप्तर्षि|लघु सप्तर्षि|शर्मिष्ठा|हंस|वीणा|गरुड़|सिंह|वृश्चिक|धनु|मिथुन|वृषभ|बृहल्लुब्धक|लघुलुब्धक|प्रजापति|भूतेश|उत्तर किरीट|महाश्व|देवयानी|ययाति|त्रिशंकु|नरतुरंग|हस्त|मेष|वृषपर्वा|शौरी|श्रविष्ठा|दक्षिण त्रिकोण|कन्या",
+  hu: "Orion|Nagy Medve|Kis Medve|Kassziopeia|Hattyú|Lant|Sas|Oroszlán|Skorpió|Nyilas|Ikrek|Bika|Nagy Kutya|Kis Kutya|Szekeres|Ökörhajcsár|Északi Korona|Pegazus|Androméda|Perszeusz|Dél Keresztje|Kentaur|Holló|Kos|Cepheus|Herkules|Delfin|Déli Háromszög|Szűz",
+  id: "Orion|Ursa Mayor|Ursa Minor|Cassiopeia|Cygnus|Lyra|Aquila|Leo|Scorpius|Sagitarius|Gemini|Taurus|Canis Mayor|Canis Minor|Auriga|Bootes|Corona Borealis|Pegasus|Andromeda|Perseus|Salib Selatan|Centaurus|Corvus|Aries|Cepheus|Hercules|Delphinus|Triangulum Australe|Virgo",
+  it: "Orione|Orsa Maggiore|Orsa Minore|Cassiopea|Cigno|Lira|Aquila|Leone|Scorpione|Sagittario|Gemelli|Toro|Cane Maggiore|Cane Minore|Auriga|Boote|Corona Boreale|Pegaso|Andromeda|Perseo|Croce del Sud|Centauro|Corvo|Ariete|Cefeo|Ercole|Delfino|Triangolo Australe|Vergine",
+  ja: "オリオン座|おおぐま座|こぐま座|カシオペヤ座|はくちょう座|こと座|わし座|しし座|さそり座|いて座|ふたご座|おうし座|おおいぬ座|こいぬ座|ぎょしゃ座|うしかい座|かんむり座|ペガスス座|アンドロメダ座|ペルセウス座|みなみじゅうじ座|ケンタウルス座|からす座|おひつじ座|ケフェウス座|ヘルクレス座|いるか座|みなみのさんかく座|おとめ座",
+  ko: "오리온자리|큰곰자리|작은곰자리|카시오페이아자리|백조자리|거문고자리|독수리자리|사자자리|전갈자리|궁수자리|쌍둥이자리|황소자리|큰개자리|작은개자리|마차부자리|목동자리|북쪽왕관자리|페가수스자리|안드로메다자리|페르세우스자리|남십자자리|센타우루스자리|까마귀자리|양자리|케페우스자리|헤르쿨레스자리|돌고래자리|남쪽삼각형자리|처녀자리",
+  nb: "Orion|Store bjørn|Lille bjørn|Kassiopeia|Svanen|Lyren|Ørnen|Løven|Skorpionen|Skytten|Tvillingene|Tyren|Store hund|Lille hund|Kusken|Bjørnevokteren|Nordkronen|Pegasus|Andromeda|Perseus|Sydkorset|Kentauren|Ravnen|Væren|Kefeus|Herkules|Delfinen|Sydtriangelet|Jomfruen",
+  nl: "Orion|Grote Beer|Kleine Beer|Cassiopeia|Zwaan|Lier|Arend|Leeuw|Schorpioen|Boogschutter|Tweelingen|Stier|Grote Hond|Kleine Hond|Voerman|Ossenhoeder|Noorderkroon|Pegasus|Andromeda|Perseus|Zuiderkruis|Centaur|Raaf|Ram|Cepheus|Hercules|Dolfijn|Zuiderdriehoek|Maagd",
+  pl: "Orion|Wielka Niedźwiedzica|Mała Niedźwiedzica|Kasjopeja|Łabędź|Lutnia|Orzeł|Lew|Skorpion|Strzelec|Bliźnięta|Byk|Wielki Pies|Mały Pies|Woźnica|Wolarz|Korona Północna|Pegaz|Andromeda|Perseusz|Krzyż Południa|Centaur|Kruk|Baran|Cefeusz|Herkules|Delfin|Trójkąt Południowy|Panna",
+  pt: "Órion|Ursa Maior|Ursa Menor|Cassiopeia|Cisne|Lira|Águia|Leão|Escorpião|Sagitário|Gêmeos|Touro|Cão Maior|Cão Menor|Cocheiro|Boieiro|Coroa Boreal|Pégaso|Andrômeda|Perseu|Cruzeiro do Sul|Centauro|Corvo|Áries|Cefeu|Hércules|Golfinho|Triângulo Austral|Virgem",
+  ro: "Orion|Ursa Mare|Ursa Mică|Cassiopeia|Lebăda|Lira|Vulturul|Leul|Scorpionul|Săgetătorul|Gemenii|Taurul|Câinele Mare|Câinele Mic|Vizitiul|Boarul|Coroana Boreală|Pegas|Andromeda|Perseu|Crucea Sudului|Centaurul|Corbul|Berbecul|Cefeu|Hercule|Delfinul|Triunghiul Austral|Fecioara",
+  ru: "Орион|Большая Медведица|Малая Медведица|Кассиопея|Лебедь|Лира|Орёл|Лев|Скорпион|Стрелец|Близнецы|Телец|Большой Пёс|Малый Пёс|Возничий|Волопас|Северная Корона|Пегас|Андромеда|Персей|Южный Крест|Центавр|Ворон|Овен|Цефей|Геркулес|Дельфин|Южный Треугольник|Дева",
+  sv: "Orion|Stora björnen|Lilla björnen|Cassiopeja|Svanen|Lyran|Örnen|Lejonet|Skorpionen|Skytten|Tvillingarna|Oxen|Stora hunden|Lilla hunden|Kusken|Björnvaktaren|Norra kronan|Pegasus|Andromeda|Perseus|Södra korset|Kentauren|Korpen|Väduren|Kefeus|Herkules|Delfinen|Södra triangeln|Jungfrun",
+  th: "กลุ่มดาวนายพราน|กลุ่มดาวหมีใหญ่|กลุ่มดาวหมีเล็ก|กลุ่มดาวแคสซิโอเปีย|กลุ่มดาวหงส์|กลุ่มดาวพิณ|กลุ่มดาวนกอินทรี|กลุ่มดาวสิงโต|กลุ่มดาวแมงป่อง|กลุ่มดาวคนยิงธนู|กลุ่มดาวคนคู่|กลุ่มดาววัว|กลุ่มดาวสุนัขใหญ่|กลุ่มดาวสุนัขเล็ก|กลุ่มดาวสารถี|กลุ่มดาวคนเลี้ยงสัตว์|กลุ่มดาวมงกุฎเหนือ|กลุ่มดาวม้าบิน|กลุ่มดาวแอนดรอมิดา|กลุ่มดาวเพอร์ซิอัส|กลุ่มดาวกางเขนใต้|กลุ่มดาวคนครึ่งม้า|กลุ่มดาวอีกา|กลุ่มดาวแกะ|กลุ่มดาวซีฟิอัส|กลุ่มดาวเฮอร์คิวลีส|กลุ่มดาวปลาโลมา|กลุ่มดาวสามเหลี่ยมใต้|กลุ่มดาวหญิงสาว",
+  tr: "Avcı|Büyükayı|Küçükayı|Kraliçe|Kuğu|Çalgı|Kartal|Aslan|Akrep|Yay|İkizler|Boğa|Büyükköpek|Küçükköpek|Arabacı|Çoban|Kuzeytacı|Kanatlı At|Andromeda|Kahraman|Güneyhaçı|Erboğa|Karga|Koç|Kral|Herkül|Yunus|Güney Üçgeni|Başak",
+  vi: "Lạp Hộ|Đại Hùng|Tiểu Hùng|Tiên Hậu|Thiên Nga|Thiên Cầm|Thiên Ưng|Sư Tử|Thiên Yết|Nhân Mã|Song Tử|Kim Ngưu|Đại Khuyển|Tiểu Khuyển|Ngự Phu|Mục Phu|Bắc Miện|Phi Mã|Tiên Nữ|Anh Tiên|Nam Thập Tự|Bán Nhân Mã|Ô Nha|Bạch Dương|Tiên Vương|Vũ Tiên|Hải Đồn|Nam Tam Giác|Xử Nữ",
+  "zh-Hans": "猎户座|大熊座|小熊座|仙后座|天鹅座|天琴座|天鹰座|狮子座|天蝎座|人马座|双子座|金牛座|大犬座|小犬座|御夫座|牧夫座|北冕座|飞马座|仙女座|英仙座|南十字座|半人马座|乌鸦座|白羊座|仙王座|武仙座|海豚座|南三角座|室女座",
+  "zh-Hant": "獵戶座|大熊座|小熊座|仙后座|天鵝座|天琴座|天鷹座|獅子座|天蠍座|人馬座|雙子座|金牛座|大犬座|小犬座|御夫座|牧夫座|北冕座|飛馬座|仙女座|英仙座|南十字座|半人馬座|烏鴉座|白羊座|仙王座|武仙座|海豚座|南三角座|室女座",
+};
+
+export const FIGURE_NAMES = Object.fromEntries(Object.entries(FIGURE_ROWS).map(([locale, row]) => [locale, Object.fromEntries(row.split("|").map((word, i) => [FIGURES[i]![0], word]))])) as { en: Record<string, string> } & Record<string, Record<string, string>>;
 
 export function moonName(words: Words, age: number): string {
   const quarters = age * 4;

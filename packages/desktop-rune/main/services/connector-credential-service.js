@@ -3,6 +3,7 @@ import { shell } from "../../host/platform/index.ts";
 import { saveConnectorAccessToken, } from "@stella/node-shared/connectors/token-store";
 import { callRuntimeAppService, watchAppServiceProgress, } from "./runtime-app-services.js";
 import { PendingRequestStore } from "./pending-request-store.js";
+import { t } from "./i18n-service.js";
 const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 const callerOf = (payload) => ({
     ...(payload.conversationId ? { conversationId: payload.conversationId } : {}),
@@ -88,7 +89,7 @@ export class ConnectorCredentialService {
             resourceUrl: verificationUri,
             scopes: payload.scopes,
             description: payload.description ??
-                `Stella needs to open ${payload.displayName} in your browser. Enter the code shown here to approve the connection.`,
+                t("desktop.connectorCredential.oauthDescription", { name: payload.displayName }),
             ...callerOf(payload),
             kind: "credential",
             oauthUserCode: authorization.user_code,
@@ -274,13 +275,13 @@ export class ConnectorCredentialService {
         const ask = request.mode === "api_key"
             ? {
                 ...context,
-                purpose: `Connect ${name}`,
+                purpose: t("desktop.connectorCredential.purpose", { name }),
                 detail: request.description ??
-                    `Stella needs your ${name} key to use it. It is saved on this computer for ${name} only and never shown to the agent.`,
+                    t("desktop.connectorCredential.apiKeyDetail", { name }),
                 fields: [
                     {
                         id: "credential",
-                        label: `${name} key`,
+                        label: t("desktop.connectorCredential.keyLabel", { name }),
                         type: "secret",
                         sensitive: true,
                         ...(request.placeholder ? { placeholder: request.placeholder } : {}),
@@ -289,19 +290,19 @@ export class ConnectorCredentialService {
             }
             : {
                 ...context,
-                purpose: `Connect ${name}`,
+                purpose: t("desktop.connectorCredential.purpose", { name }),
                 detail: request.oauthUserCode
-                    ? `${request.description ?? `Stella needs to open ${name} in your browser.`} Enter this code there: ${request.oauthUserCode}`
-                    : request.description ?? `Stella needs you to sign in to ${name} in your browser.`,
+                    ? t("desktop.connectorCredential.withCode", { description: request.description ?? t("desktop.connectorCredential.openDefault", { name }), code: request.oauthUserCode })
+                    : request.description ?? t("desktop.connectorCredential.signInDetail", { name }),
                 fields: [
                     {
                         id: "connect",
-                        label: `Sign in to ${name}`,
+                        label: t("desktop.connectorCredential.signInLabel", { name }),
                         type: "choice",
                         sensitive: false,
                         choices: [
-                            { id: "open", label: "Open the sign-in page" },
-                            { id: "decline", label: "Not now" },
+                            { id: "open", label: t("desktop.connectorCredential.openSignInPage") },
+                            { id: "decline", label: t("desktop.connectorCredential.notNow") },
                         ],
                     },
                 ],

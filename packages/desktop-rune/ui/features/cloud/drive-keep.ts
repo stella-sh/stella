@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { DriveKeepState } from "@stella/contracts/drive-keep";
 import { showToast } from "@/kit";
+import { translateNow } from "@/shared/i18n";
 
 // "Keep on this computer" for the account's own Stella Drive: which files and folders (a folder's path ends in "/")
 // stay downloaded here, from the runtime's Drive sync. Only meaningful while the sync keeps files in the cloud until
@@ -125,7 +126,7 @@ export const setDriveKept = async (paths: readonly string[], kept: boolean): Pro
   try {
     await api.setKept([...paths], kept);
   } catch (error) {
-    showToast({ title: kept ? "Couldn't keep on this computer" : "Couldn't change that", description: error instanceof Error && error.message ? error.message : "Try again in a moment.", variant: "error" });
+    showToast({ title: kept ? translateNow("cloudDrive.keep.keepFailed") : translateNow("cloudDrive.keep.changeFailed"), description: error instanceof Error && error.message ? error.message : translateNow("cloudDrive.tryAgainSoon"), variant: "error" });
   }
   await refresh(paths);
 };
@@ -134,12 +135,12 @@ export const keepMenuItems = (keep: DriveKeepView, filePath: string, folder: str
   if (!keep.onDemand) return [];
   const file = keep.get(filePath);
   // A file kept by its folder stays checked; the folder's own item lets it go.
-  const items = [{ label: "Keep on this computer", checked: Boolean(file?.kept), enabled: !file?.keptBy, run: () => void setDriveKept([filePath], !file?.kept) }];
+  const items = [{ label: translateNow("cloudDrive.keep.keepHere"), checked: Boolean(file?.kept), enabled: !file?.keptBy, run: () => void setDriveKept([filePath], !file?.kept) }];
   if (folder) {
     const folderPath = folderKeepPath(folder);
     const state = keep.get(folderPath);
     const name = folder.split("/").pop() ?? folder;
-    items.push({ label: `Keep “${name}” on this computer`, checked: Boolean(state?.kept), enabled: !state?.keptBy, run: () => void setDriveKept([folderPath], !state?.kept) });
+    items.push({ label: translateNow("cloudDrive.keep.keepFolderHere", { name }), checked: Boolean(state?.kept), enabled: !state?.keptBy, run: () => void setDriveKept([folderPath], !state?.kept) });
   }
   return items;
 };
@@ -148,5 +149,5 @@ export const keepMenuItems = (keep: DriveKeepView, filePath: string, folder: str
 export const keepMenuItem = (keep: DriveKeepView, path: string): { label: string; checked: boolean; enabled: boolean; run: () => void } | null => {
   if (!keep.onDemand) return null;
   const state = keep.get(path);
-  return { label: "Keep on this computer", checked: Boolean(state?.kept), enabled: !state?.keptBy, run: () => void setDriveKept([path], !state?.kept) };
+  return { label: translateNow("cloudDrive.keep.keepHere"), checked: Boolean(state?.kept), enabled: !state?.keptBy, run: () => void setDriveKept([path], !state?.kept) };
 };

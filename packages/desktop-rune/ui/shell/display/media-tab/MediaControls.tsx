@@ -651,7 +651,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
             {onMore ? (
               <>
                 <box w={4} />
-                <IconButton id={`${id}-more`} size="lg" color={CHROME_INK} icon={ICON_MORE} label="More options" onPress={onMore} />
+                <IconButton id={`${id}-more`} size="lg" color={CHROME_INK} icon={ICON_MORE} label={t("shell.audioPlayer.moreOptions")} onPress={onMore} />
               </>
             ) : null}
           </row>

@@ -20,6 +20,7 @@ import { getAuthToken } from "@/global/auth/services/auth-token";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useExecutionDeviceList } from "@/features/cloud/use-execution-device-list";
 import { onConversationBrainChanged } from "./conversation-brain-signal";
+import { translateNow } from "@/shared/i18n";
 import {
   executionTargetStore,
   type DesktopExecutionTarget,
@@ -34,7 +35,7 @@ const brainRequest = async (
   init?: RequestInit,
 ): Promise<PiBrainRecord | null> => {
   const token = await getAuthToken({});
-  if (!token) throw new Error("Sign in to Stella to choose where Stella runs.");
+  if (!token) throw new Error(translateNow("app.chat.brainPlace.signInRequired"));
   const response = await fetch(`${httpOrigin.replace(/\/+$/u, "")}${piBrainPath(conversationId)}`, {
     ...init,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -42,9 +43,9 @@ const brainRequest = async (
   });
   const body = (await response.json().catch(() => null)) as (PiBrainResponse & { error?: string }) | null;
   const gone = conversationGoneStatus(response.status);
-  if (gone) throw new ConversationGoneError(body?.error ?? "This conversation isn't there for this account.", gone);
+  if (gone) throw new ConversationGoneError(body?.error ?? translateNow("app.chat.brainPlace.conversationGone"), gone);
   if (!response.ok || !body) {
-    throw new Error(body?.error ?? `Where Stella runs could not be read (${response.status}).`);
+    throw new Error(body?.error ?? translateNow("app.chat.brainPlace.readFailed", { status: response.status }));
   }
   return body.record;
 };

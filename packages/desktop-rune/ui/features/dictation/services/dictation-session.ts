@@ -1,4 +1,5 @@
 import { DictationIngressQueue } from "@stella/contracts/dictation-ingress";
+import { translateNow } from "@/shared/i18n";
 import { createDictationLevelMeter } from "@stella/contracts/dictation-waveform";
 import { createSpeechTracker, estimateSpoken, type SpeechTracker, type SpokenEstimate } from "@stella/contracts/dictation-estimate";
 import { HANDS_FREE_SPEECH_TUNING } from "@stella/contracts/dictation-hands-free";
@@ -275,7 +276,7 @@ class DictationWarmCapture {
       this.timings.getUserMedia = performance.now() - t0;
       if (aborted) {
         value.release({ immediate: true });
-        throw new Error("Dictation audio was released while starting.");
+        throw new Error(translateNow("features.dictation.errors.audioReleased"));
       }
       acquiredLease = value;
       return value;
@@ -303,7 +304,7 @@ class DictationWarmCapture {
       if (this.audioContext === ctx && !this.pinned && !this.listener && !this.armedTimer) {
         this.scheduleIdleClose();
       }
-      throw new Error("Dictation audio was released while starting.");
+      throw new Error(translateNow("features.dictation.errors.audioReleased"));
     }
     this.micLease = lease;
 
@@ -522,7 +523,7 @@ export class DictationSession {
         return;
       }
       if (!this.heard && !this.stopRequested) {
-        throw new Error("The microphone is not delivering any sound.");
+        throw new Error(translateNow("features.dictation.errors.noSound"));
       }
       if (
         this.streamFailure &&
@@ -692,7 +693,7 @@ export class DictationSession {
           this.onFrame({ pcm, rms: aboveRoomNoise(rms) }, true, nonZero);
           if (native && !this.heard && this.silentSamples >= NATIVE_SILENT_SAMPLES) {
             native.discard();
-            void this.onNativeFailed("It delivered only silence.");
+            void this.onNativeFailed(translateNow("features.dictation.errors.onlySilence"));
           }
         },
         // Sound below one 16-bit step still proves the microphone works (a Windows array's
@@ -921,7 +922,7 @@ export class DictationSession {
     try {
       await this.onDeviceOpened;
       if (this.streamFailure) throw this.streamFailure;
-      if (!stream) throw new Error("Dictation stream is unavailable.");
+      if (!stream) throw new Error(translateNow("features.dictation.errors.streamUnavailable"));
       return (await stream.finish()).text;
     } finally {
       if (this.onDevice === stream) this.resetOnDevice();
@@ -954,7 +955,7 @@ export class DictationSession {
       const first = await Promise.race([
         this.finishStream().then(
           (text) => ({ text, failure: null as unknown }),
-          (failure: unknown) => ({ text: "", failure: failure ?? new Error("Dictation failed.") }),
+          (failure: unknown) => ({ text: "", failure: failure ?? new Error(translateNow("features.dictation.errors.failed")) }),
         ),
         hedge.then((text) => ({ text, failure: null as unknown, batch: true })),
       ]);
@@ -989,7 +990,7 @@ export class DictationSession {
     try {
       await this.streamOpened;
       if (this.streamFailure) throw this.streamFailure;
-      if (!stream) throw new Error("Dictation stream is unavailable.");
+      if (!stream) throw new Error(translateNow("features.dictation.errors.streamUnavailable"));
       await this.ingress?.flushed();
       if (this.streamFailure) throw this.streamFailure;
       return await stream.finish();

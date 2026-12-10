@@ -175,45 +175,69 @@ export const normalizeDisplayPayload = (
   value: unknown,
 ): DisplayTabPayload | null => (isDisplayTabPayload(value) ? value : null);
 
-export const getDisplayPayloadTitle = (payload: DisplayPayload): string => {
+const DISPLAY_PAYLOAD_TITLE_FALLBACKS = {
+  canvas: "Canvas",
+  file: "File",
+  document: "Document",
+  trash: "Trash",
+  folder: "Folder",
+  generatedImages: "Generated images",
+  generatedImage: "Generated image",
+  generatedVideo: "Generated video",
+  generatedAudio: "Generated audio",
+  generated3dModel: "Generated 3D model",
+  generatedText: "Generated text",
+} as const;
+
+export type DisplayPayloadTitleFallback = keyof typeof DISPLAY_PAYLOAD_TITLE_FALLBACKS;
+
+const displayPayloadTitle = (payload: DisplayPayload, fallback: (id: DisplayPayloadTitleFallback) => string): string => {
   if (payload.kind === "canvas-html") {
-    return payload.title ?? payload.filePath.split("/").pop() ?? "Canvas";
+    return payload.title ?? payload.filePath.split("/").pop() ?? fallback("canvas");
   }
   if (payload.kind === "url") return payload.title;
   if (payload.kind === "office") {
     return payload.title ?? payload.previewRef.title;
   }
   if (payload.kind === "markdown" || payload.kind === "source-diff") {
-    return payload.title ?? payload.filePath.split("/").pop() ?? "File";
+    return payload.title ?? payload.filePath.split("/").pop() ?? fallback("file");
   }
   if (payload.kind === "file-artifact") {
-    return payload.title ?? payload.filePath.split("/").pop() ?? "File";
+    return payload.title ?? payload.filePath.split("/").pop() ?? fallback("file");
   }
   if (payload.kind === "pdf") {
-    return payload.title ?? payload.filePath.split("/").pop() ?? "Document";
+    return payload.title ?? payload.filePath.split("/").pop() ?? fallback("document");
   }
   if (payload.kind === "trash") {
-    return payload.title ?? "Trash";
+    return payload.title ?? fallback("trash");
   }
   if (payload.kind === "folder") {
-    return payload.title ?? payload.filePath.split(/[\\/]/).filter(Boolean).pop() ?? "Folder";
+    return payload.title ?? payload.filePath.split(/[\\/]/).filter(Boolean).pop() ?? fallback("folder");
   }
   if (payload.prompt) return payload.prompt;
   if (payload.madeBy) return payload.madeBy;
   switch (payload.asset.kind) {
     case "image":
       return payload.asset.filePaths.length > 1
-        ? "Generated images"
-        : "Generated image";
+        ? fallback("generatedImages")
+        : fallback("generatedImage");
     case "video":
-      return "Generated video";
+      return fallback("generatedVideo");
     case "audio":
-      return "Generated audio";
+      return fallback("generatedAudio");
     case "model3d":
-      return payload.asset.label ?? "Generated 3D model";
+      return payload.asset.label ?? fallback("generated3dModel");
     case "download":
       return payload.asset.label;
     case "text":
-      return "Generated text";
+      return fallback("generatedText");
   }
 };
+
+export const getDisplayPayloadTitle = (payload: DisplayPayload): string =>
+  displayPayloadTitle(payload, (id) => DISPLAY_PAYLOAD_TITLE_FALLBACKS[id]);
+
+export const getDisplayPayloadTitleText = (
+  payload: DisplayPayload,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string => displayPayloadTitle(payload, (id) => t(`displayPayload.title.${id}`));
