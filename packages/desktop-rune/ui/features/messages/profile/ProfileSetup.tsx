@@ -6,6 +6,7 @@ import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { Button, EmptyState, showToast, TextField } from "../../../kit";
 import { font, fontSize, look, radius, useTokens } from "../../../theme";
 import { SHELL_TOPBAR_HEIGHT } from "../../../shell/metrics";
+import { rune } from "../../../chat/engine";
 import { listLook } from "../ConversationList";
 import { socialCall, useSocialAvailable, useSocialInbox } from "../social-source";
 import { HandleField, rememberHandleTaken, useHandleCheck } from "./HandleField";
@@ -93,6 +94,7 @@ function SetupCard() {
     const wanted = normalizeSocialHandle(handle);
     try {
       await socialCall("social.setProfile", { handle: wanted, name: trimmedName });
+      await rune().blur().catch(() => {});
     } catch (cause) {
       if (cause instanceof Error && "reason" in cause && cause.reason === "handle_taken") rememberHandleTaken(wanted);
       setError(socialErrorText(t, cause, "profile"));
