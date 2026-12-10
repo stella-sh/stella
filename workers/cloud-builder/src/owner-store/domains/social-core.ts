@@ -569,6 +569,20 @@ export const queueOp = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, target: 
   ctx.jobs.schedule(PEER_OPS_JOB, ctx.now, {}, { id: PEER_OPS_JOB });
 };
 
+/** Tries the other gate now so both sides agree before this call returns; queues behind anything still pending for it. */
+export const sendOrQueue = async (ctx: OwnerContext, ownerId: string, name: string, args: unknown): Promise<void> => {
+  const pending = ctx.db.one("SELECT 1 AS x FROM social_ops WHERE target = ? LIMIT 1", ownerId) !== null;
+  if (!pending) {
+    try {
+      await peerCall(ctx.env, ownerId, name, args);
+      return;
+    } catch (error) {
+      if (error instanceof RpcError && !error.retryable) return;
+    }
+  }
+  queueOp(ctx, ownerId, name, args);
+};
+
 type OpRow = { op_id: string; target: string; name: string; args: string; attempts: number; next_at: number; created_at: number };
 
 const runOp = async (ctx: OwnerContext, op: OpRow): Promise<void> => {
@@ -940,32 +954,32 @@ export const respondFriend = async (ctx: OwnerContext, args: Args<"social.respon
   }
   if (args.accept) {
     if (me.standing === "limited") requireUnlimited(ctx);
+    if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerAccepted", { from: peerSelf(ctx, me) });
     becomeFriends(ctx, args.personId);
-    if (contact.owner_id) queueOp(ctx, contact.owner_id, "social.peerAccepted", { from: peerSelf(ctx, me) });
     return { relation: "friend" };
   }
   setRelation(ctx, args.personId, "none");
-  if (contact.owner_id) queueOp(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
+  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
   return { relation: "none" };
 };
 
-const dropRelation = (ctx: OwnerContext, me: MeRow, contact: ContactRow): void => {
+const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow): Promise<void> => {
   setRelation(ctx, contact.person_id, "none");
-  if (contact.owner_id) queueOp(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
+  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
   if (contact.dm_hub) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: false });
 };
 
-export const cancelFriendRequest = (ctx: OwnerContext, args: Args<"social.cancelFriendRequest">): Result<"social.cancelFriendRequest"> => {
+export const cancelFriendRequest = async (ctx: OwnerContext, args: Args<"social.cancelFriendRequest">): Promise<Result<"social.cancelFriendRequest">> => {
   const me = requireMe(ctx);
   const contact = contactOf(ctx.db, args.personId);
-  if (contact?.relation === "outgoing") dropRelation(ctx, me, contact);
+  if (contact?.relation === "outgoing") await dropRelation(ctx, me, contact);
   return { ok: true };
 };
 
-export const removeFriend = (ctx: OwnerContext, args: Args<"social.removeFriend">): Result<"social.removeFriend"> => {
+export const removeFriend = async (ctx: OwnerContext, args: Args<"social.removeFriend">): Promise<Result<"social.removeFriend">> => {
   const me = requireMe(ctx);
   const contact = contactOf(ctx.db, args.personId);
-  if (contact?.relation === "friend") dropRelation(ctx, me, contact);
+  if (contact?.relation === "friend") await dropRelation(ctx, me, contact);
   return { ok: true };
 };
 
@@ -987,7 +1001,7 @@ export const block = async (ctx: OwnerContext, args: Args<"social.block">): Prom
     rememberPerson(ctx, target.person, target.ownerId);
     contact = contactOf(ctx.db, args.personId)!;
   }
-  if (contact.relation !== "none") dropRelation(ctx, me, contact);
+  if (contact.relation !== "none") await dropRelation(ctx, me, contact);
   else if (contact.dm_hub) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: false });
   ctx.db.run("UPDATE social_contacts SET blocked = 1, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
   return { ok: true };
