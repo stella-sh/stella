@@ -3456,6 +3456,7 @@
     },
     "models": {
       "title": "Μοντέλα",
+      "aiLabel": "ΤΝ",
       "showInComposer": "Εμφάνιση στο πλαίσιο μηνύματος"
     },
     "sidebar": {

@@ -3438,6 +3438,7 @@
     },
     "models": {
       "title": "モデル",
+      "aiLabel": "AI",
       "showInComposer": "メッセージ入力欄に表示"
     },
     "sidebar": {

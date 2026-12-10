@@ -3438,6 +3438,7 @@
     },
     "models": {
       "title": "โมเดล",
+      "aiLabel": "AI",
       "showInComposer": "แสดงในช่องข้อความ"
     },
     "sidebar": {

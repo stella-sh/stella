@@ -3456,6 +3456,7 @@
     },
     "models": {
       "title": "Modeller",
+      "aiLabel": "AI",
       "showInComposer": "Visa i meddelandefältet"
     },
     "sidebar": {

@@ -3456,6 +3456,7 @@
     },
     "models": {
       "title": "मॉडल",
+      "aiLabel": "एआई",
       "showInComposer": "मैसेज बॉक्स में दिखाएँ"
     },
     "sidebar": {
