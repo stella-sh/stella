@@ -55,6 +55,16 @@ mod imp {
     const NULL_RATE: u32 = 48_000;
     const NULL_CHANNELS: u16 = 2;
     const TICK: Duration = Duration::from_millis(10);
+    /// An output that reported an error and then asked for no audio this long is broken, not hiccuping: it is
+    /// opened again. Backends report passing trouble through the same callback (ALSA's pulse and PipeWire plugins
+    /// return POLLERR or a short write now and then, WASAPI a glitch) and keep playing; ending the sound there
+    /// failed playbacks that would have carried on.
+    const ERROR_STALL: Duration = Duration::from_millis(1500);
+    /// An output that asks for no audio this long without any error has stalled silently (a server that went
+    /// away under its client): opened again too, so the sound ends instead of hanging.
+    const SILENT_STALL: Duration = Duration::from_secs(4);
+    /// How many times one playback opens its output again before it fails with the backend's error.
+    const MAX_REOPENS: u32 = 3;
 
     enum Control {
         Pause,
@@ -310,7 +320,16 @@ mod imp {
         samples: Mutex<VecDeque<f32>>,
         volume: AtomicU32,
         paused: AtomicBool,
-        failed: Mutex<Option<String>>,
+        /// Callbacks the output has made: the player watches it to tell a hiccup from a broken output.
+        pulls: AtomicU64,
+        health: Mutex<Health>,
+    }
+
+    #[derive(Default)]
+    struct Health {
+        errors: u32,
+        lost: bool,
+        last: Option<String>,
     }
 
     impl Shared {
@@ -318,7 +337,19 @@ mod imp {
             f32::from_bits(self.volume.load(Ordering::Relaxed))
         }
 
+        fn stream_error(&self, output: &str, error: cpal::StreamError) {
+            let text = error.to_string();
+            let mut health = self.health.lock().unwrap_or_else(|e| e.into_inner());
+            health.errors = health.errors.saturating_add(1);
+            health.lost |= matches!(error, cpal::StreamError::DeviceNotAvailable);
+            if health.errors <= 3 {
+                eprintln!("stella-engine: audio output {output:?}: {text}");
+            }
+            health.last = Some(text);
+        }
+
         fn pull(&self, out: &mut [f32]) {
+            self.pulls.fetch_add(1, Ordering::Relaxed);
             if self.paused.load(Ordering::Relaxed) {
                 out.fill(0.0);
                 return;
@@ -331,16 +362,29 @@ mod imp {
         }
     }
 
+    /// `live` is cleared when a playback moves on from an output: it then neither takes samples nor reports errors.
     enum Output {
-        Device { _stream: cpal::Stream, name: String },
-        Null { stop: Arc<AtomicBool> },
+        Device { _stream: cpal::Stream, name: String, live: Arc<AtomicBool> },
+        Null { live: Arc<AtomicBool> },
+    }
+
+    impl Output {
+        fn label(&self) -> String {
+            match self {
+                Output::Device { name, .. } => name.clone(),
+                Output::Null { .. } => "silent output".into(),
+            }
+        }
+
+        fn retire(&self) {
+            let (Output::Device { live, .. } | Output::Null { live }) = self;
+            live.store(false, Ordering::Relaxed);
+        }
     }
 
     impl Drop for Output {
         fn drop(&mut self) {
-            if let Output::Null { stop } = self {
-                stop.store(true, Ordering::Relaxed);
-            }
+            self.retire();
         }
     }
 
@@ -372,17 +416,18 @@ mod imp {
     fn open_device(device: &cpal::Device, shared: &Arc<Shared>) -> Result<Opened, String> {
         let supported = device.default_output_config().map_err(|e| e.to_string())?;
         let config: cpal::StreamConfig = supported.config();
+        let live = Arc::new(AtomicBool::new(true));
         let stream = match supported.sample_format() {
-            cpal::SampleFormat::F32 => build::<f32>(device, &config, shared),
-            cpal::SampleFormat::I16 => build::<i16>(device, &config, shared),
-            cpal::SampleFormat::U16 => build::<u16>(device, &config, shared),
-            cpal::SampleFormat::I32 => build::<i32>(device, &config, shared),
-            cpal::SampleFormat::U8 => build::<u8>(device, &config, shared),
+            cpal::SampleFormat::F32 => build::<f32>(device, &config, shared, &live),
+            cpal::SampleFormat::I16 => build::<i16>(device, &config, shared, &live),
+            cpal::SampleFormat::U16 => build::<u16>(device, &config, shared, &live),
+            cpal::SampleFormat::I32 => build::<i32>(device, &config, shared, &live),
+            cpal::SampleFormat::U8 => build::<u8>(device, &config, shared, &live),
             other => return Err(format!("unsupported output sample format {other:?}")),
         }?;
         stream.play().map_err(|e| e.to_string())?;
         Ok(Opened {
-            output: Output::Device { _stream: stream, name: device_name(device) },
+            output: Output::Device { _stream: stream, name: device_name(device), live },
             rate: config.sample_rate.0,
             channels: config.channels,
         })
@@ -392,22 +437,31 @@ mod imp {
         device: &cpal::Device,
         config: &cpal::StreamConfig,
         shared: &Arc<Shared>,
+        live: &Arc<AtomicBool>,
     ) -> Result<cpal::Stream, String> {
         let data = shared.clone();
         let errors = shared.clone();
+        let (pulling, reporting) = (live.clone(), live.clone());
+        let name = device_name(device);
         let mut scratch: Vec<f32> = Vec::new();
         device
             .build_output_stream(
                 config,
                 move |out: &mut [T], _| {
                     scratch.resize(out.len(), 0.0);
-                    data.pull(&mut scratch);
+                    if pulling.load(Ordering::Relaxed) {
+                        data.pull(&mut scratch);
+                    } else {
+                        scratch.fill(0.0);
+                    }
                     for (slot, sample) in out.iter_mut().zip(&scratch) {
                         *slot = T::from_sample(*sample);
                     }
                 },
                 move |e| {
-                    *errors.failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.to_string());
+                    if reporting.load(Ordering::Relaxed) {
+                        errors.stream_error(&name, e);
+                    }
                 },
                 None,
             )
@@ -415,15 +469,15 @@ mod imp {
     }
 
     fn open_null(shared: &Arc<Shared>) -> Opened {
-        let stop = Arc::new(AtomicBool::new(false));
-        let flag = stop.clone();
+        let live = Arc::new(AtomicBool::new(true));
+        let flag = live.clone();
         let data = shared.clone();
         std::thread::spawn(move || {
             let per_second = (NULL_RATE * NULL_CHANNELS as u32) as f64;
             let mut last = Instant::now();
             let mut owed = 0.0f64;
             let mut scratch = Vec::new();
-            while !flag.load(Ordering::Relaxed) {
+            while flag.load(Ordering::Relaxed) {
                 std::thread::sleep(TICK);
                 let now = Instant::now();
                 owed += now.duration_since(last).as_secs_f64() * per_second;
@@ -434,7 +488,7 @@ mod imp {
                 data.pull(&mut scratch);
             }
         });
-        Opened { output: Output::Null { stop }, rate: NULL_RATE, channels: NULL_CHANNELS }
+        Opened { output: Output::Null { live }, rate: NULL_RATE, channels: NULL_CHANNELS }
     }
 
     struct Source {
@@ -584,7 +638,10 @@ mod imp {
     }
 
     fn run(id: String, token: u64, input: Input, volume: f32, device: Option<String>, rid: Option<u64>, rx: Receiver<Control>) {
-        let result = play_until_done(&input, volume, device, rid, &rx);
+        // Every output this playback opened is dropped only after its end is sent: a backend stuck in its
+        // stream thread (dropping a cpal stream joins it) must not hold the end back.
+        let mut outputs = Vec::new();
+        let result = play_until_done(&input, volume, device, rid, &rx, &mut outputs);
         players(|p| {
             if p.get(&id).is_some_and(|player| player.token == token) {
                 p.remove(&id);
@@ -593,8 +650,12 @@ mod imp {
         match result {
             Ok(Finish::Ended) => emit(&id, "ended", None),
             Ok(Finish::Stopped) => {}
-            Err(e) => emit(&id, "error", Some(e)),
+            Err(e) => {
+                eprintln!("stella-engine: audio {id}: {e}");
+                emit(&id, "error", Some(e))
+            }
         }
+        drop(outputs);
     }
 
     enum Finish {
@@ -602,16 +663,25 @@ mod imp {
         Stopped,
     }
 
+    /// Opens the output and keeps it in `outputs`; returns its rate and channels.
+    fn open_into(device: Option<&str>, shared: &Arc<Shared>, outputs: &mut Vec<Output>) -> Result<(u32, u16), String> {
+        let Opened { output, rate, channels } = open_output(device, shared)?;
+        outputs.push(output);
+        Ok((rate, channels))
+    }
+
     fn play_until_done(
         input: &Input,
         volume: f32,
-        device: Option<String>,
+        mut device: Option<String>,
         rid: Option<u64>,
         rx: &Receiver<Control>,
+        outputs: &mut Vec<Output>,
     ) -> Result<Finish, String> {
         let mut source = match open_source(input) {
             Ok(source) => source,
             Err(e) => {
+                eprintln!("stella-engine: audio source: {e}");
                 crate::engine::reply_any_thread(rid, Err(e));
                 return Ok(Finish::Stopped);
             }
@@ -620,19 +690,21 @@ mod imp {
             samples: Mutex::new(VecDeque::new()),
             volume: AtomicU32::new(volume.to_bits()),
             paused: AtomicBool::new(false),
-            failed: Mutex::new(None),
+            pulls: AtomicU64::new(0),
+            health: Mutex::new(Health::default()),
         });
-        let mut opened = match open_output(device.as_deref(), &shared) {
+        let (mut rate, mut channels) = match open_into(device.as_deref(), &shared, outputs) {
             Ok(opened) => opened,
             Err(e) => {
+                eprintln!("stella-engine: audio output: {e}");
                 crate::engine::reply_any_thread(rid, Err(e));
                 return Ok(Finish::Stopped);
             }
         };
-        let mut converter = Converter::new(source.rate, source.channels, opened.rate, opened.channels);
-        let device_label = match &opened.output {
-            Output::Device { name, .. } => Value::from(name.clone()),
-            Output::Null { .. } => Value::Null,
+        let mut converter = Converter::new(source.rate, source.channels, rate, channels);
+        let device_label = match outputs.last() {
+            Some(Output::Device { name, .. }) => Value::from(name.clone()),
+            _ => Value::Null,
         };
         let mut first = VecDeque::new();
         let mut decoded_all = false;
@@ -644,6 +716,7 @@ mod imp {
                     decoded_all = true;
                 }
                 Err(e) => {
+                    eprintln!("stella-engine: audio decode: {e}");
                     crate::engine::reply_any_thread(rid, Err(e));
                     return Ok(Finish::Stopped);
                 }
@@ -656,10 +729,13 @@ mod imp {
         shared.samples.lock().unwrap_or_else(|e| e.into_inner()).extend(first);
         crate::engine::reply_any_thread(
             rid,
-            Ok(json!({ "device": device_label, "sampleRate": opened.rate, "channels": opened.channels, "duration": source.duration })),
+            Ok(json!({ "device": device_label, "sampleRate": rate, "channels": channels, "duration": source.duration })),
         );
+        let mut seen_pulls = shared.pulls.load(Ordering::Relaxed);
+        let mut progress_at = Instant::now();
+        let mut reopens = 0u32;
         loop {
-            let target = (opened.rate as f32 * opened.channels as f32 * BUFFER_SECONDS) as usize;
+            let target = (rate as f32 * channels as f32 * BUFFER_SECONDS) as usize;
             while !decoded_all && shared.samples.lock().unwrap_or_else(|e| e.into_inner()).len() < target {
                 let mut converted = VecDeque::new();
                 match source.next()? {
@@ -671,23 +747,60 @@ mod imp {
                 }
                 shared.samples.lock().unwrap_or_else(|e| e.into_inner()).extend(converted);
             }
+            let mut reopen: Option<String> = None;
             match rx.recv_timeout(TICK) {
                 Ok(Control::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(Finish::Stopped),
                 Ok(Control::Pause) => shared.paused.store(true, Ordering::Relaxed),
                 Ok(Control::Resume) => shared.paused.store(false, Ordering::Relaxed),
                 Ok(Control::Volume(v)) => shared.volume.store(v.to_bits(), Ordering::Relaxed),
                 Ok(Control::Output(next)) => {
-                    let reopened = open_output(next.as_deref(), &shared)?;
-                    if reopened.rate != opened.rate || reopened.channels != opened.channels {
-                        shared.samples.lock().unwrap_or_else(|e| e.into_inner()).clear();
-                        converter.retarget(reopened.rate, reopened.channels);
-                    }
-                    opened = reopened;
+                    device = next;
+                    reopen = Some(String::new());
                 }
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            if let Some(e) = shared.failed.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                return Err(e);
+            let pulls = shared.pulls.load(Ordering::Relaxed);
+            if pulls != seen_pulls {
+                seen_pulls = pulls;
+                progress_at = Instant::now();
+            }
+            if reopen.is_none() {
+                let health = shared.health.lock().unwrap_or_else(|e| e.into_inner());
+                let last = health.last.clone().unwrap_or_default();
+                let idle = progress_at.elapsed();
+                reopen = if health.lost {
+                    Some(format!("the device went away ({last})"))
+                } else if health.errors > 0 && idle >= ERROR_STALL {
+                    Some(format!("it stopped after an error ({last})"))
+                } else if idle >= SILENT_STALL {
+                    Some(format!("it asked for no audio in {} s", idle.as_secs()))
+                } else {
+                    None
+                };
+                if let Some(why) = &reopen {
+                    let label = outputs.last().map(Output::label).unwrap_or_default();
+                    if reopens == MAX_REOPENS {
+                        return Err(format!("audio output {label:?} failed: {why}"));
+                    }
+                    reopens += 1;
+                    eprintln!("stella-engine: audio output {label:?}: {why}; opening it again ({reopens}/{MAX_REOPENS})");
+                }
+            }
+            if reopen.is_some() {
+                // Only the newest output plays; the ones before it are dropped when this playback ends.
+                if let Some(previous) = outputs.last() {
+                    previous.retire();
+                }
+                *shared.health.lock().unwrap_or_else(|e| e.into_inner()) = Health::default();
+                let (next_rate, next_channels) = open_into(device.as_deref(), &shared, outputs)?;
+                if next_rate != rate || next_channels != channels {
+                    shared.samples.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                    converter.retarget(next_rate, next_channels);
+                    rate = next_rate;
+                    channels = next_channels;
+                }
+                seen_pulls = shared.pulls.load(Ordering::Relaxed);
+                progress_at = Instant::now();
             }
             if decoded_all && shared.samples.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
                 std::thread::sleep(Duration::from_millis(60));

@@ -10,6 +10,8 @@ export type AudioPlayback = {
   readonly elapsedSeconds: number;
   readonly finished: Promise<PlaybackEnd>;
   readonly playing: Promise<boolean>;
+  /** Why it failed, once `finished` is "failed" and the player said. */
+  readonly failure?: string | null;
   setVolume(volume: number): void;
   setOutput(deviceId: string | null): void;
   pause(): void;
@@ -18,7 +20,7 @@ export type AudioPlayback = {
 };
 
 let nextId = 0;
-const engineEnds = new Map<string, (end: PlaybackEnd) => void>();
+const engineEnds = new Map<string, (end: PlaybackEnd, failure?: string) => void>();
 let listening = false;
 
 function listen() {
@@ -27,8 +29,10 @@ function listen() {
   onEngine("audio", (event) => {
     const settle = engineEnds.get(event.id);
     if (!settle) return;
-    if (event.kind === "error") console.warn(`[audio] ${event.message ?? "playback failed"}`);
-    settle(event.kind === "ended" ? "ended" : "failed");
+    if (event.kind === "ended") return settle("ended");
+    const failure = event.message ?? "playback failed";
+    console.error(`[audio] ${failure}`);
+    settle("failed", failure);
   });
 }
 
@@ -36,7 +40,9 @@ class EnginePlayback implements AudioPlayback {
   readonly id = `audio-${process.pid}-${++nextId}`;
   readonly finished: Promise<PlaybackEnd>;
   readonly playing: Promise<boolean>;
-  private settle: ((end: PlaybackEnd) => void) | null = null;
+  private settle: ((end: PlaybackEnd, failure?: string) => void) | null = null;
+  failure: string | null = null;
+  private endedAs: PlaybackEnd | null = null;
   private playedMs = 0;
   private resumedAt = 0;
   private paused = false;
@@ -47,25 +53,29 @@ class EnginePlayback implements AudioPlayback {
     options: { volume: number; deviceId: string | null },
   ) {
     this.finished = new Promise((resolve) => {
-      this.settle = (end) => {
+      this.settle = (end, failure) => {
         if (!this.settle) return;
         this.settle = null;
+        this.endedAs = end;
+        if (end === "failed") this.failure = failure ?? "playback failed";
         engineEnds.delete(this.id);
         if (this.resumedAt) this.playedMs += performance.now() - this.resumedAt;
         this.resumedAt = 0;
         resolve(end);
       };
     });
-    engineEnds.set(this.id, (end) => this.settle?.(end));
+    engineEnds.set(this.id, (end, failure) => this.settle?.(end, failure));
     this.playing = api.audio.play({ id: this.id, ...source, volume: options.volume, device: options.deviceId }).then(
       () => {
-        if (!this.settle) return false;
+        // The reply and the end can reach a busy host together: the end's event is handled first (this
+        // callback waits for a microtask), and a short sound that played through is still a started one.
+        if (!this.settle) return this.endedAs === "ended";
         if (!this.paused) this.resumedAt = performance.now();
         return true;
       },
       (error: Error) => {
-        console.warn(`[audio] ${error.message}`);
-        this.settle?.("failed");
+        console.error(`[audio] ${error.message}`);
+        this.settle?.("failed", error.message);
         return false;
       },
     );

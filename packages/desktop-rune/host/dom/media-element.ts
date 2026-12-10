@@ -164,6 +164,8 @@ async function localFile(src: string, base: string): Promise<LocalFileLease> {
 }
 
 const outputUid = (sinkId: string) => (sinkId === "" || sinkId === "default" ? null : sinkId);
+// The player's own reason goes with the error, so a page (and a check) sees why the sound didn't play.
+const notPlayed = (playback: AudioPlayback) => `The audio could not be played${playback.failure ? `: ${playback.failure}` : "."}`;
 
 export function installMediaElements(g: Record<string, any>, baseUrl: () => string) {
   class HTMLMediaElement extends EventTarget {
@@ -225,7 +227,7 @@ export function installMediaElements(g: Record<string, any>, baseUrl: () => stri
         const playback = this.#playback;
         const started = await playback.playing;
         if (this.#playback !== playback) return;
-        if (!started) throw new DOMException("The audio could not be played.", "NotSupportedError");
+        if (!started) throw new DOMException(notPlayed(playback), "NotSupportedError");
         return;
       }
       if (this.#playback) {
@@ -236,7 +238,7 @@ export function installMediaElements(g: Record<string, any>, baseUrl: () => stri
         this.#emit("play");
         const started = await playback.playing;
         if (this.#playGen !== gen || this.#playback !== playback) return;
-        if (!started) throw new DOMException("The audio could not be played.", "NotSupportedError");
+        if (!started) throw new DOMException(notPlayed(playback), "NotSupportedError");
         if (!this.paused) this.#emit("playing");
         return;
       }
@@ -277,7 +279,7 @@ export function installMediaElements(g: Record<string, any>, baseUrl: () => stri
         this.#playback = null;
         if (this.#fileLease === lease) this.#fileLease = null;
         lease.release();
-        if (end === "failed") return this.#fail(new Error("The audio could not be played."));
+        if (end === "failed") return this.#fail(new Error(notPlayed(playback)));
         if (end !== "ended") return;
         if (this.loop) { this.paused = true; void this.play().catch(() => {}); return; }
         this.paused = true;
@@ -294,7 +296,7 @@ export function installMediaElements(g: Record<string, any>, baseUrl: () => stri
         }
         return;
       }
-      if (!started) throw new DOMException("The audio could not be played.", "NotSupportedError");
+      if (!started) throw new DOMException(notPlayed(playback), "NotSupportedError");
       if (!this.paused) this.#emit("playing");
     }
 

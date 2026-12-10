@@ -99,6 +99,7 @@ export class NativeAudioPlayback {
   private endSignalled = false;
   readonly finished: Promise<PlaybackEnd>;
   readonly playing: Promise<boolean>;
+  failure: string | null = null;
 
   constructor(private readonly o: Objc, private player: bigint | null, private readonly duration: number) {
     this.finished = new Promise((resolve) => { this.settledEnd = resolve; });
@@ -136,7 +137,7 @@ export class NativeAudioPlayback {
     const player = this.player;
     if (!player) return;
     const item = this.o.call0(player, "currentItem");
-    if (item && Number(this.o.call0(item, "status")) === STATUS_FAILED) return this.finish("failed");
+    if (item && Number(this.o.call0(item, "status")) === STATUS_FAILED) return this.finish("failed", "the player could not open the audio");
     const rate = this.o.getFloat(player, "rate");
     if (!this.started) {
       if (rate > 0) {
@@ -144,7 +145,7 @@ export class NativeAudioPlayback {
         this.resumedAt = performance.now();
         this.settledStart?.(true);
       } else if (performance.now() - this.openedAt > START_TIMEOUT_MS) {
-        this.finish("failed");
+        this.finish("failed", `it did not start within ${START_TIMEOUT_MS / 1000} s`);
       }
       return;
     }
@@ -155,9 +156,10 @@ export class NativeAudioPlayback {
     }
   }
 
-  private finish(end: PlaybackEnd) {
+  private finish(end: PlaybackEnd, failure?: string) {
     const player = this.player;
     if (!player) return;
+    if (end === "failed") this.failure = failure ?? "playback failed";
     this.player = null;
     active.delete(this);
     this.o.call0(player, "pause");

@@ -423,16 +423,23 @@ jobs:
           out="$RUNNER_TEMP/launch"
           export BIN="$RUNNER_TEMP/engine/stella-engine-linux-x64"
           run_dir="$("$BUN" scripts/session.ts dir)"
-          trap '"$BUN" scripts/session.ts stop --keep-data || true; cp "$run_dir/host.log" "$out/services-host.log" 2>/dev/null || true' EXIT
+          trap '"$BUN" scripts/session.ts stop --keep-data || true; cp "$run_dir/host.log" "$out/services-host.log" 2>/dev/null || true; mkdir -p "$out/services-run"; cp -r "$run_dir/host.stdout" "$run_dir/data/logs" "$out/services-run/" 2>/dev/null || true' EXIT
           "$BUN" scripts/session.ts start --account signed-out --audible --mic real --speakers | tail -n 5
+          { pactl info; pactl list short sinks; } > "$out/audio-env.txt" 2>&1 || true
+          # A failed playback returns its reason (the engine's error) and the devices at that moment instead of throwing.
           audio='const a = new Audio("/sounds/message-chime.mp3"); a.volume = 0.5; const t0 = performance.now();
+            const devices = async () => (await navigator.mediaDevices.enumerateDevices()).map((d) => `${d.kind}: ${d.label}`);
             const ended = new Promise((resolve, reject) => { a.onended = () => resolve(performance.now() - t0); a.onerror = () => reject(new Error(a.error?.message ?? "error")); setTimeout(() => reject(new Error("no ended in 15 s")), 15000); });
-            await a.play(); const playingMs = performance.now() - t0; const endedMs = await ended;
-            const devices = (await navigator.mediaDevices.enumerateDevices()).map((d) => `${d.kind}: ${d.label}`);
-            return { playingMs, endedMs, devices };'
+            ended.catch(() => {});
+            try { await a.play(); const playingMs = performance.now() - t0; const endedMs = await ended; return { playingMs, endedMs, devices: await devices() }; }
+            catch (error) { return { error: String(error?.message ?? error), atMs: performance.now() - t0, devices: await devices().catch(String) }; }'
           "$BUN" scripts/session.ts eval "$audio" | tee "$out/audio.json"
-          jq -r '"audio: playing after \(.value.playingMs|floor) ms, ended after \(.value.endedMs|floor) ms (message-chime.mp3 is 0.68 s); devices \(.value.devices)"' "$out/audio.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -e '.ok and .value.endedMs > 600' "$out/audio.json" >/dev/null
+          jq -r 'if .value.error then "audio: failed after \(.value.atMs|floor) ms: \(.value.error); devices \(.value.devices)" elif .ok then "audio: playing after \(.value.playingMs|floor) ms, ended after \(.value.endedMs|floor) ms (message-chime.mp3 is 0.68 s); devices \(.value.devices)" else "audio: \(.error)" end' "$out/audio.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! jq -e '.ok and .value.endedMs > 600' "$out/audio.json" >/dev/null; then
+            { echo "the run's audio lines:"; grep -E "stella-engine: audio|\[audio\]" "$run_dir/host.log" | tail -n 40; pactl info; pactl list short sinks; pactl list short sink-inputs; } 2>&1 | tee "$out/audio-failure.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          grep -E "stella-engine: audio" "$run_dir/host.log" | tee -a "$GITHUB_STEP_SUMMARY" || true
           if grep -m1 "audio output unavailable" "$run_dir/host.log"; then echo "engine audio output unavailable" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
           media='const m = stella.host.media; const t0 = performance.now(); const release = await m.use(); const readyMs = performance.now() - t0; const caps = m.caps;
             let mic; try { const got = await m.invoke("acquireSharedMicrophone"); await m.invoke("releaseMicrophone", [got.lease, { immediate: true }]); mic = "granted"; } catch (error) { mic = String(error && error.message || error); }
