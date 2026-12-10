@@ -3438,6 +3438,7 @@
     },
     "models": {
       "title": "模型",
+      "aiLabel": "AI",
       "showInComposer": "在訊息輸入框中顯示"
     },
     "sidebar": {

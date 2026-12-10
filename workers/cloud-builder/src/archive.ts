@@ -456,6 +456,35 @@ export class ConversationArchive {
     await withTimeout(this.bucket.put(key, body), R2_TIMEOUT_MS);
   }
 
+  /** Reads a committed segment as stored, for a scan. */
+  async segmentRows(segment: SegmentRow): Promise<JournalRow[]> {
+    return await this.readSegment(segment);
+  }
+
+  /** Writes a segment again under its own key with `rewrite` applied to its rows; its header stays as it was. */
+  async rewriteSegment(segment: SegmentRow, rewrite: (row: JournalRow) => JournalRow): Promise<void> {
+    if (!this.bucket) throw new Error("No conversation archive bucket bound.");
+    const object = await withTimeout(this.bucket.get(segment.r2_key), R2_TIMEOUT_MS);
+    if (!object) return;
+    const text = await new Response(object.body.pipeThrough(new DecompressionStream("gzip"))).text();
+    const lines = text.split("\n").filter((line) => line.length > 0);
+    const out = [lines[0] ?? ""];
+    for (const line of lines.slice(1)) {
+      try {
+        out.push(JSON.stringify(rewrite(JSON.parse(line) as JournalRow)));
+      } catch {
+        out.push(line);
+      }
+    }
+    const body = await gzip([new TextEncoder().encode(`${out.join("\n")}\n`)]);
+    await withTimeout(this.bucket.put(segment.r2_key, body), R2_TIMEOUT_MS);
+    this.segmentCache.delete(segment.r2_key);
+  }
+
+  /** Each archived pi entry object, rewritten without the entries `drop` names (given that object's entries in order). */
+  async rewritePiEntries(drop: (entries: ArchivedPiEntry[]) => Set<number>): Promise<number> {
+    return (await this.piEntries?.rewrite(drop)) ?? 0;
+  }
   async readRange(
     fromSeq: number,
     toSeq: number,

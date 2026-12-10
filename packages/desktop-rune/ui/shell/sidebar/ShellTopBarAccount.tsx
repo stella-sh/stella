@@ -76,7 +76,8 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
   }
 
   const accountName = (user.name ?? user.email ?? t("sidebar.account")).trim() || t("sidebar.account");
-  const displayLabel = nickname.trim() || accountName;
+  // The bar reads "Account" in the person's language unless they named this account; the name or email stays in the tooltip.
+  const displayLabel = nickname.trim() || t("sidebar.account");
   const pausedLabel = sessionPaused ? t("global.sessionPaused.accountLabel") : null;
   const nameTitle = displayLabel === accountName ? accountName : `${displayLabel} · ${accountName}`;
 

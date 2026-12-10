@@ -290,6 +290,9 @@ export class RuntimeHostAdapter {
     stopAgent(threadId) {
         return this.host.stopAgent(threadId);
     }
+    eraseAgentThreads(threadPrefix) {
+        return this.host.eraseAgentThreads(threadPrefix);
+    }
     persistVoiceTranscript(args) {
         return this.host.persistVoiceTranscript(args);
     }

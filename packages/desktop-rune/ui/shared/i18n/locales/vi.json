@@ -3438,6 +3438,7 @@
     },
     "models": {
       "title": "Mô hình",
+      "aiLabel": "AI",
       "showInComposer": "Hiện trong ô nhập tin nhắn"
     },
     "sidebar": {

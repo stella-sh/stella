@@ -44,6 +44,7 @@ type Operation =
   | "peek"
   | "replace"
   | "purge"
+  | "erase-agent-threads"
   | "close";
 
 export class CloudConversationCacheClient {

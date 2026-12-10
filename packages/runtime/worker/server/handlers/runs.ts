@@ -24,6 +24,7 @@ import {
   piChatsFor,
   piDeliverAgentMessage,
   piStopAgent,
+  piEraseAgentThreads,
   piPlacementCanceled,
   piPlacedChat,
 } from "../pi-chats.js";
@@ -262,6 +263,16 @@ export const runsHandlers: WorkerRpcHandlers = {
       return { outcome: await scheduleFireThroughCloud(session, message) };
     }
     return { outcome };
+  },
+
+  [METHOD_NAMES.INTERNAL_WORKER_ERASE_AGENT_THREADS]: async (params, ctx) => {
+    const session = requireSession(
+      ctx.sessions,
+      () => new RunnerUnavailableError(),
+    );
+    const threadPrefix = String((params as { threadPrefix?: unknown } | null)?.threadPrefix ?? "");
+    if (!threadPrefix) throw new Error("A thread prefix is required.");
+    return await piEraseAgentThreads(session, ctx.hostBus, threadPrefix);
   },
 
   [METHOD_NAMES.INTERNAL_WORKER_STOP_LOCAL_AGENT]: async (params, ctx) => {

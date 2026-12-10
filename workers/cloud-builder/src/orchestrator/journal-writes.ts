@@ -31,7 +31,9 @@ import {
   type MessageRole,
   utf8Length,
 } from "../conversation-types.js";
-import { ConversationDeletedError } from "../journal.js";
+import { ConversationDeletedError, type JournalRow } from "../journal.js";
+import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
+import { CLOSE_INTERNAL } from "../conversation-types.js";
 import {
   isLocalTurnId,
   LOCAL_DEVICE_ID_PATTERN,
@@ -688,6 +690,101 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     });
   }
 
+  protected async handleEraseAgentThreads(request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => null)) as { ownerId?: unknown; threadPrefix?: unknown } | null;
+    const ownerId = typeof body?.ownerId === "string" ? body.ownerId : "";
+    const threadPrefix = typeof body?.threadPrefix === "string" ? body.threadPrefix : "";
+    if (!ownerId || threadPrefix.length < 4) return json({ error: "Malformed request." }, 400);
+    if (this.purged()) return json({ done: true, erased: 0 });
+    const owner = this.journal.meta().owner_id;
+    if (!owner) return json({ done: true, erased: 0 });
+    if (owner !== ownerId) return json({ error: "owner_mismatch" }, 403);
+    if (await this.turnRunning()) return json({ done: false, reason: "turn_running" }, 409);
+    const isTarget = (threadId: string) => threadId.startsWith(threadPrefix) && threadId.length > threadPrefix.length;
+    const isReport = (row: JournalRow) =>
+      row.kind === "message" && row.role === "user" && isTarget(reportedThreadOf(this.journal.rowMessage(row), row.client_msg_id) ?? "");
+    const turns = new Map<string, { users: number; reports: number }>();
+    const note = (row: JournalRow) => {
+      if (row.kind !== "message") return;
+      const turn = turns.get(row.turn_id) ?? { users: 0, reports: 0 };
+      if (row.role === "user") {
+        turn.users += 1;
+        if (isReport(row)) turn.reports += 1;
+      }
+      turns.set(row.turn_id, turn);
+    };
+    const segments = this.journal.committedSegments();
+    for (const segment of segments) for (const row of await this.archive.segmentRows(segment)) note(row);
+    const hot = this.journal.hotMessageRows();
+    for (const row of hot) note(row);
+    const lifecycleOfTarget = (row: JournalRow): boolean => {
+      if (row.kind !== "card") return false;
+      const turnThread = /^thread:(.+):\d+$/.exec(row.turn_id)?.[1];
+      if (turnThread && isTarget(turnThread)) return true;
+      const card = this.journal.rowMessage(row) as { type?: unknown; event?: { payload?: { agentId?: unknown } } } | null;
+      const agentId = card?.type === "agent-lifecycle" ? card.event?.payload?.agentId : undefined;
+      return typeof agentId === "string" && isTarget(agentId);
+    };
+    const erases = (row: JournalRow): boolean => {
+      if (lifecycleOfTarget(row)) return true;
+      if (row.kind !== "message") return false;
+      const turn = turns.get(row.turn_id);
+      if (!turn || turn.reports === 0) return false;
+      return turn.reports === turn.users || isReport(row);
+    };
+    const now = Date.now();
+    let erased = 0;
+    for (const segment of segments) {
+      if (!(await this.archive.segmentRows(segment)).some(erases)) continue;
+      await this.archive.rewriteSegment(segment, (row) => {
+        if (!erases(row)) return row;
+        erased += 1;
+        if (row.spill_key) this.journal.queueErasedSpill(row.spill_key, now);
+        this.journal.forgetSearchRow(row.seq);
+        return this.journal.erasedRow(row);
+      });
+    }
+    erased += this.journal.eraseHotMessages(hot.filter(erases).map((row) => row.seq), now);
+    const piEntries = await this.erasePiAgentThreads(isTarget);
+    if (erased + piEntries > 0) {
+      await this.archive.drainPurge();
+      const epoch = await this.journal.renewEpoch();
+      this.hub.closeAll(CLOSE_INTERNAL);
+      void this.index.flush({ activity: "idle", updatedAt: now }).catch(() => undefined);
+      log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
+    }
+    return json({ done: true, erased, piEntries });
+  }
+
+  private async erasePiAgentThreads(isTarget: (threadId: string) => boolean): Promise<number> {
+    const tables = this.ctx.storage.sql
+      .exec<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table'
+          AND name IN ('conversations', 'entries', 'tasks', 'submissions', 'documents', 'document_revisions', 'record_ids')`,
+      )
+      .one().count;
+    if (tables < 7) return 0;
+    const pi = this.piRuntime;
+    this.piRuntime = undefined;
+    const runtime = await pi?.catch(() => undefined);
+    await runtime?.close().catch(() => undefined);
+    const [{ scrubAgentThreads, reportTurnEntries }, { DurableObjectSqliteDatabase }] = await Promise.all([
+      import("@stella/agent/storage/agent-thread-scrub"),
+      import("@earendil-works/chord/sqlite/cloudflare"),
+    ]);
+    const scrub = await scrubAgentThreads(new DurableObjectSqliteDatabase(this.ctx.storage), isTarget);
+    const archived = await this.archive.rewritePiEntries((entries) =>
+      reportTurnEntries(
+        entries.map((entry) => ({
+          id: entry.id,
+          kind: String((entry.record as { kind?: unknown } | null)?.kind ?? ""),
+          record: JSON.stringify(entry.record),
+        })),
+        isTarget,
+      ),
+    );
+    return scrub.entries + scrub.conversations + archived;
+  }
   private purgeInFlight?: Promise<{ body: Record<string, unknown>; status: number }>;
 
   protected async handlePurge(): Promise<Response> {

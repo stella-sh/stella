@@ -58,6 +58,8 @@ import {
   MEMORY_LAYOUT_TABLES,
   memoryLayoutDone,
 } from "./memory-layout.js";
+import { MEMORY_MERGE_THREAD_PREFIX } from "@stella/contracts/memory-merge-traces";
+import { purgeAgentThreadTraces } from "../memory-merge-traces.js";
 import type {
   InternalDef,
   OwnerContext,
@@ -534,10 +536,17 @@ const runMemoryWipe = async (ctx: OwnerContext, rawPayload: unknown): Promise<vo
   let deleted = 0;
   let failure: string | null = null;
   try {
-    await eraseLegacyMemory(ctx);
-    deleted = await wipeWorldMemory(await ownerMemoryWorld(ctx.env.WORLDS, ctx.ownerId));
+    await purgeAgentThreadTraces(ctx, MEMORY_MERGE_THREAD_PREFIX);
   } catch {
-    failure = "MEMORY_WIPE_STORAGE_FAILURE";
+    failure = "MEMORY_WIPE_MERGE_TRACES_PENDING";
+  }
+  if (!failure) {
+    try {
+      await eraseLegacyMemory(ctx);
+      deleted = await wipeWorldMemory(await ownerMemoryWorld(ctx.env.WORLDS, ctx.ownerId));
+    } catch {
+      failure = "MEMORY_WIPE_STORAGE_FAILURE";
+    }
   }
   const now = Date.now();
   const current = currentWipe(ctx.db, payload.operationId);

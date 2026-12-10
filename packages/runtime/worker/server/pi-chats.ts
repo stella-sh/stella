@@ -1631,6 +1631,41 @@ export const piDeliverAgentMessage = async (
 export const piStopAgent = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, stopKey?: string) =>
   await (await piChatsFor(session, hostBus)).stopAgent(threadId, stopKey);
 
+const claudeProjectsOfAgentThreads = async (dataDir: string, threadPrefix: string): Promise<string[]> => {
+  const { claudeConfigRoot } = await import("../../kernel/integrations/claude-code-session-files.js");
+  const accounts = path.join(dataDir, "claude-accounts");
+  const roots = new Set([claudeConfigRoot(null)]);
+  try {
+    for (const name of readdirSync(accounts)) roots.add(path.join(accounts, name));
+  } catch {}
+  const slot = threadPrefix.replace(/[^A-Za-z0-9]/g, "-");
+  const agentFolder = new RegExp(`-agents-\\d{4}-\\d{2}-\\d{2}-${slot}[A-Za-z0-9-]+$`, "u");
+  const found: string[] = [];
+  for (const root of roots) {
+    const projects = path.join(root, "projects");
+    let names: string[];
+    try {
+      names = readdirSync(projects);
+    } catch {
+      continue;
+    }
+    for (const name of names) if (agentFolder.test(name)) found.push(path.join(projects, name));
+  }
+  return found;
+};
+
+/** Removes the agent threads whose ids start with `threadPrefix` from every chat on this computer, with the Claude Code sessions they ran. */
+export const piEraseAgentThreads = async (
+  session: OpenSession,
+  hostBus: HostBus.Interface,
+  threadPrefix: string,
+): Promise<{ chats: number; threads: string[]; claudeSessions: number }> => {
+  const erased = await (await piChatsFor(session, hostBus)).eraseAgentThreads(threadPrefix);
+  const projects = await claudeProjectsOfAgentThreads(session.config.get().stellaDataDirPath, threadPrefix);
+  for (const project of projects) rmSync(project, { recursive: true, force: true });
+  return { ...erased, claudeSessions: projects.length };
+};
+
 export const piAgentHistory = async (
   session: OpenSession,
   hostBus: HostBus.Interface,

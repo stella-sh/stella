@@ -1859,6 +1859,8 @@ const readWithoutIndex = async (
 
 export type HistoryIndexes = {
   forStore(storeFile: string): OwnHistoryIndex;
+  /** Removes every index built from that store; the next search builds it again from the store. */
+  forget(storeFile: string): Promise<void>;
 };
 
 export const historyIndexes = (directory: string): HistoryIndexes => {
@@ -2063,6 +2065,19 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
         void sweep().catch(() => undefined);
         return result;
       };
+    },
+    forget: async (storeFile) => {
+      const prefix = `${path.basename(storeFile).replace(/\.sqlite$/u, "")}.`;
+      for (const name of await readdir(directory).catch(() => [] as string[])) {
+        if (!name.startsWith(prefix) || !name.endsWith(".sqlite")) continue;
+        const file = path.join(directory, name);
+        await queued(file, async () => {
+          if (sharedWorker) await sharedWorker.request<void>({ op: "evict", file }).catch(() => undefined);
+          lastTouched.delete(file);
+          knownAfter.delete(file);
+          await removeIndexFile(file);
+        });
+      }
     },
   };
 };

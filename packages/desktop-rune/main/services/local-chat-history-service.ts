@@ -336,4 +336,10 @@ export class LocalChatHistoryService {
   ): Promise<CloudConversationCachePurgeResult> {
     return this.getCloudConversationCacheStore().request("purge", payload);
   }
+
+  eraseCloudConversationCacheAgentThreads(
+    threadPrefix: string,
+  ): Promise<CloudConversationCachePurgeResult> {
+    return this.getCloudConversationCacheStore().request("erase-agent-threads", { threadPrefix });
+  }
 }

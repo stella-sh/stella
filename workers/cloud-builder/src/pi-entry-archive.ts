@@ -269,6 +269,54 @@ export class PiEntryArchive {
     return rows.length;
   }
 
+  /** Writes each committed object again without the entries `drop` picks from it; returns how many went. */
+  async rewrite(drop: (entries: ArchivedPiEntry[]) => Set<number>): Promise<number> {
+    if (!this.hasTable("pi_entry_archives")) return 0;
+    let dropped = 0;
+    for (const object of this.sql
+      .exec<ArchiveRow>(`SELECT * FROM pi_entry_archives WHERE state = 'committed' ORDER BY first_id`)
+      .toArray()) {
+      const rows = await this.readRows(object);
+      const gone = drop(rows.map((row) => ({ id: row.id, record: JSON.parse(row.record) as unknown })));
+      if (gone.size === 0) continue;
+      const kept = rows.filter((row) => !gone.has(row.id));
+      let text = "";
+      for (const row of kept) text += `${JSON.stringify(row)}\n`;
+      const packed = await streamThrough(new TextEncoder().encode(text), new CompressionStream("gzip"));
+      const sealer = this.sealer();
+      const body = sealer ? sealer.sealBytes(packed) : packed;
+      await withTimeout(
+        this.bucket.put(object.r2_key, body, {
+          customMetadata: { sealed: sealer ? "1" : "0", rows: String(kept.length) },
+        }),
+        R2_TIMEOUT_MS,
+      );
+      this.sql.exec(`UPDATE pi_entry_archives SET rows = ? WHERE first_id = ?`, kept.length, object.first_id);
+      dropped += gone.size;
+    }
+    return dropped;
+  }
+
+  private async readRows(object: ArchiveRow): Promise<EntryRow[]> {
+    const stored = await withTimeout(this.bucket.get(object.r2_key), R2_TIMEOUT_MS);
+    if (!stored) return [];
+    let bytes: Uint8Array = new Uint8Array(await stored.arrayBuffer());
+    if (stored.customMetadata?.sealed === "1") {
+      const sealer = this.sealer();
+      if (!sealer) throw new Error("Journal encryption key unavailable.");
+      bytes = sealer.openBytes(bytes);
+    }
+    const text = Buffer.from(await streamThrough(bytes, new DecompressionStream("gzip"))).toString("utf8");
+    const out: EntryRow[] = [];
+    for (const line of text.split("\n")) {
+      if (!line) continue;
+      try {
+        out.push(JSON.parse(line) as EntryRow);
+      } catch {}
+    }
+    return out;
+  }
+
   hasArchived(conversationId: number, beforeId?: number): boolean {
     if (!this.hasTable("pi_entry_archives")) return false;
     return (

@@ -16,7 +16,8 @@ import {
 } from "@stella/contracts/claude-usage-limit";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { Database } from "bun:sqlite";
 import path from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage, Message, ModelThinkingLevel, TextContent } from "@earendil-works/pi-ai";
@@ -145,7 +146,9 @@ import { STAND_IN_GATEWAY_ORIGIN, standInActive, standInGatewayAccess, standInMo
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { isAccountProviderId } from "@stella/contracts/backend/providers";
 import { accountProviderOfRegistryId, accountRegistryId } from "../provider/account-byok-ids.ts";
-import { openBunSqliteStorage } from "../storage/bun-sqlite.ts";
+import { BunSqliteDatabase, openBunSqliteStorage } from "../storage/bun-sqlite.ts";
+import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts";
+import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
@@ -4563,6 +4566,122 @@ export function desktopChats(options: DesktopChatsOptions) {
     },
     async terminateCommands(): Promise<void> {
       await environments.terminateCommands(context);
+    },
+    /**
+     * Removes every trace of the agent threads whose ids start with `threadPrefix` from this computer's chats: each chat
+     * store that holds one is closed, scrubbed (`scrubAgentThreads`) and compacted so nothing of them stays in its free
+     * pages, then opened again for whoever was watching it. Refuses, changing nothing more, while Stella is working in such
+     * a chat.
+     */
+    async eraseAgentThreads(threadPrefix: string): Promise<{ chats: number; threads: string[] }> {
+      if (!threadPrefix) throw new Error("A thread prefix is required.");
+      const isTarget = (threadId: string) => threadId.startsWith(threadPrefix) && threadId.length > threadPrefix.length;
+      const names = (await readdir(directory).catch(() => [] as string[])).filter((name) => name.endsWith(".sqlite"));
+      const holding: string[] = [];
+      for (const name of names) {
+        const probe = new Database(path.join(directory, name), { readonly: true });
+        try {
+          const found = probe
+            .query<{ found: number }, [string, string, string]>(
+              `SELECT (EXISTS (SELECT 1 FROM document_revisions WHERE instr(content, ?1) > 0)
+                   OR EXISTS (SELECT 1 FROM tasks WHERE instr(record, ?2) > 0)
+                   OR EXISTS (SELECT 1 FROM entries WHERE instr(record, ?3) > 0)) AS found`,
+            )
+            .get(threadPrefix, threadPrefix, threadPrefix);
+          if (found?.found) holding.push(name.replace(/\.sqlite$/u, ""));
+        } catch {
+          continue;
+        } finally {
+          probe.close();
+        }
+      }
+      for (const conversationId of holding) {
+        const chat = await chats.get(conversationId)?.catch(() => undefined);
+        if (!chat) continue;
+        const inspection = await chat.harness.inspect(context).catch(() => undefined);
+        const working =
+          !inspection ||
+          inspection.tasks.length > 0 ||
+          inspection.submissions.length > 0 ||
+          chat.mirror?.turnOpen() ||
+          chat.mirror?.hasPendingWork() ||
+          (chat.mirror?.remoteTurns().length ?? 0) > 0;
+        if (working) {
+          throw new Error("Stella is still working in a chat that holds memory merge notes. Try again when she's done.");
+        }
+      }
+      const threads = new Set<string>();
+      for (const conversationId of holding) {
+        let release!: () => void;
+        const scrubbing = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const before = retiringChats.get(conversationId);
+        const pending = chats.get(conversationId);
+        chats.delete(conversationId);
+        retiringChats.set(conversationId, scrubbing);
+        let watchers = 0;
+        try {
+          const chat = await pending?.catch(() => undefined);
+          if (chat) {
+            watchers = chat.watchers;
+            clearInterval(chat.idleCheck);
+            clearInterval(chat.followCheck);
+            chat.agentLog?.stop();
+            await Promise.allSettled([chat.mirror?.stop(), chat.safeguardStream.stop(), chat.localLog?.stop(), chat.stream?.stop()]);
+            await chat.harness.close(context).catch(() => undefined);
+          }
+          await before;
+          const file = path.join(directory, fileName(conversationId));
+          const unlock = await takeWriterLock(file);
+          try {
+            const raw = new Database(file);
+            try {
+              raw.exec("PRAGMA busy_timeout = 5000");
+              raw.exec("PRAGMA secure_delete = ON");
+              const scrub = await scrubAgentThreads(new BunSqliteDatabase(raw), isTarget);
+              for (const threadId of scrub.threads) threads.add(threadId);
+              if (scrubFound(scrub)) raw.exec("VACUUM");
+              raw.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+            } finally {
+              raw.close();
+            }
+          } finally {
+            unlock();
+          }
+          await historyIndex.forget(fileName(conversationId));
+        } finally {
+          release();
+          if (retiringChats.get(conversationId) === scrubbing) retiringChats.delete(conversationId);
+        }
+        if (watchers > 0) {
+          const reopened = await open(conversationId);
+          reopened.watchers += watchers;
+          const stream = await attach(conversationId, reopened);
+          options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
+        }
+      }
+      const index = await threadIndex();
+      const known = Object.keys(index).filter(isTarget);
+      for (const threadId of known) {
+        threads.add(threadId);
+        delete index[threadId];
+      }
+      if (known.length > 0) {
+        const text = JSON.stringify(index);
+        saving = saving.then(async () => {
+          await writeFile(`${threadsFile}.tmp`, text);
+          await rename(`${threadsFile}.tmp`, threadsFile);
+        }).catch((error: unknown) => options.report(error));
+        await saving;
+      }
+      const workDirs = path.join(options.dataDir, "agents");
+      for (const day of await readdir(workDirs).catch(() => [] as string[])) {
+        for (const name of await readdir(path.join(workDirs, day)).catch(() => [] as string[])) {
+          if (isTarget(name)) await rm(path.join(workDirs, day, name), { recursive: true, force: true });
+        }
+      }
+      return { chats: holding.length, threads: [...threads].sort() };
     },
     async close(): Promise<void> {
       const ids = [...chats.keys()];
