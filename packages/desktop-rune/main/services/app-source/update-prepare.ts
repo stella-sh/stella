@@ -124,7 +124,8 @@ function enginePrewarmTarget(): {
     return {
       key: process.arch === "arm64" ? "linux-arm64" : "linux-x64",
       member: "stella-engine",
-      supports: (engineMain) => /const ENGINE_FEATURES: &str = "[^"]*\bwarm-gpu-cache\b/.test(engineMain),
+      // The feature list is a plain literal or `concat!("…", hermes_features!())` (since 74513ac41).
+      supports: (engineMain) => /const ENGINE_FEATURES: &str = (?:concat!\(\s*)?"[^"]*\bwarm-gpu-cache\b/.test(engineMain),
       binarySupports: (bin) => fileContains(bin, Buffer.from("--warm-gpu-cache")),
       // NVIDIA's shader cache is per executable; Mesa's is not, so there the warm run gains nothing.
       warms: () => existsSync("/proc/driver/nvidia/version"),
@@ -170,6 +171,36 @@ async function extractZip(archive: string, dir: string, member: string, signal: 
   return false;
 }
 
+/** The launcher's record beside an installed engine (launchers' installEngineAsset). */
+const ENGINE_MARK = ".sha256";
+
+async function sha256File(file: string): Promise<string> {
+  const hasher = new Bun.CryptoHasher("sha256");
+  const handle = await fs.open(file, "r");
+  try {
+    const chunk = Buffer.alloc(4 << 20);
+    for (;;) {
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+      if (bytesRead === 0) break;
+      hasher.update(chunk.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close();
+  }
+  return hasher.digest("hex");
+}
+
+/** Whether the engine at `bin` is the one `pinnedSha` pins, by the launcher's own test: its record names that archive and the binary's hash. */
+async function engineRecorded(bin: string, mark: string, pinnedSha: string): Promise<boolean> {
+  const [had, exists] = await Promise.all([
+    fs.readFile(mark, "utf8").catch(() => null),
+    fs.access(bin).then(() => true, () => false),
+  ]);
+  if (!exists || had === null) return false;
+  const [archive = "", binary = ""] = had.split("\n").map((line) => line.trim().toLowerCase());
+  return archive === pinnedSha.toLowerCase() && binary !== "" && (await sha256File(bin).catch(() => "")) === binary;
+}
+
 async function prewarmStagedEngine(
   cwd: string,
   commit: string,
@@ -206,10 +237,12 @@ async function prewarmStagedEngine(
     const runtimes = path.join(launcherRoot, "runtimes");
     const targetDir = path.join(runtimes, `stella-engine-${version}`);
     const targetBin = path.join(targetDir, target.member);
+    const mark = path.join(targetDir, ENGINE_MARK);
     let downloaded = false;
 
-    const exists = await fs.access(targetBin).then(() => true, () => false);
-    if (!exists) {
+    // Staged only counts with the launcher's record beside it: without one (staged by an older Stella) the launcher
+    // throws the engine away and downloads it again at the restart, so it is staged again here, recorded.
+    if (!(await engineRecorded(targetBin, mark, asset.sha256))) {
       await fs.mkdir(runtimes, { recursive: true });
       const unique = `${process.pid}-${randomBytes(4).toString("hex")}`;
       const dlFile = path.join(runtimes, `.stella-engine-${version}.${unique}.download`);
@@ -232,11 +265,17 @@ async function prewarmStagedEngine(
         if (!st || !st.isFile() || st.isSymbolicLink()) return;
         await fs.mkdir(targetDir, { recursive: true });
         if (process.platform !== "win32") await fs.chmod(extracted, 0o755);
+        // The launcher's record of where the engine came from (`<pinned archive sha256>\n<binary sha256>\n`, as its
+        // installEngineAsset writes it). Once the release ratchet is engaged it starts only a recorded engine.
+        const record = `${mark}.${unique}.tmp`;
+        await fs.writeFile(record, `${asset.sha256.toLowerCase()}\n${await sha256File(extracted)}\n`);
         try {
           await fs.rename(extracted, targetBin);
+          await fs.rename(record, mark);
           downloaded = true;
         } catch {
           // Do not execute an unverified pre-existing file if rename failed.
+          await fs.rm(record, { force: true }).catch(() => {});
           return;
         }
       } finally {
