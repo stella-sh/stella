@@ -5239,6 +5239,8 @@
     "joinVoice": "Csatlakozás a hangcsevegéshez",
     "joinHere": "Csatlakozás itt",
     "joinFromComputer": "Csatlakozás a számítógépről",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "Hívásban",
     "inCallTitle": "Benne vagy ebben a hívásban",
     "goingOn": "Hívás folyamatban",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "Megszakadt a hívás kapcsolata.",
       "elsewhere": "Egy másik eszközön vagy ebben a hívásban.",
-      "camera": "A kamerád nem indult el."
+      "camera": "A kamerád nem indult el.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

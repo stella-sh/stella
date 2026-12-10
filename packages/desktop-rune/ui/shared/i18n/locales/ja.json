@@ -5173,6 +5173,8 @@
     "joinVoice": "ボイスチャットに参加",
     "joinHere": "このデバイスで参加",
     "joinFromComputer": "コンピューターから参加",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "通話中",
     "inCallTitle": "この通話に参加中です",
     "goingOn": "通話が進行中",
@@ -5242,7 +5244,9 @@
     "errors": {
       "lost": "通話の接続が切れました。",
       "elsewhere": "別のデバイスでこの通話に参加しています。",
-      "camera": "カメラを起動できませんでした。"
+      "camera": "カメラを起動できませんでした。",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

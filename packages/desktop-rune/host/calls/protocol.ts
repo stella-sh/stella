@@ -91,6 +91,8 @@ export type FromCallPage =
   | { t: "signal"; id: number; signal: SocialCallSignal; sessionId: string }
   /** What this device publishes now (forward to `social.callUpdate`). */
   | { t: "published"; tracks: Partial<Record<SocialCallMedia, string | null>> }
+  /** Whether the page has a microphone to send: "missing" (none found), "denied" (not allowed), "failed" (anything else). */
+  | { t: "mic"; ok: boolean; reason?: "missing" | "denied" | "failed" }
   /** `failed` comes only from the host: the page itself is gone (its Chromium exited or crashed, its WebView was lost). */
   | { t: "connection"; state: CallPageConnection; detail?: string }
   /** A camera or screen permission prompt or picker may be showing (WebView2 draws it inside the page's own box): keep the page large while `on`. */

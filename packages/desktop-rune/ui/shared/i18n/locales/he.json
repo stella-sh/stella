@@ -5303,6 +5303,8 @@
     "joinVoice": "הצטרפות לשיחה הקולית",
     "joinHere": "הצטרפות מכאן",
     "joinFromComputer": "הצטרפות מהמחשב",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "בשיחה",
     "inCallTitle": "אתם בשיחה הזו",
     "goingOn": "שיחה מתקיימת",
@@ -5374,7 +5376,9 @@
     "errors": {
       "lost": "החיבור לשיחה אבד.",
       "elsewhere": "את/ה בשיחה הזו במכשיר אחר.",
-      "camera": "המצלמה לא הופעלה."
+      "camera": "המצלמה לא הופעלה.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

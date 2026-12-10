@@ -5173,6 +5173,8 @@
     "joinVoice": "เข้าร่วมแชตเสียง",
     "joinHere": "เข้าร่วมที่นี่",
     "joinFromComputer": "เข้าร่วมจากคอมพิวเตอร์",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "อยู่ในสาย",
     "inCallTitle": "คุณอยู่ในสายนี้",
     "goingOn": "กำลังมีการโทร",
@@ -5242,7 +5244,9 @@
     "errors": {
       "lost": "การเชื่อมต่อการโทรขาดหาย",
       "elsewhere": "คุณอยู่ในการโทรนี้บนอุปกรณ์อื่น",
-      "camera": "กล้องของคุณไม่ทำงาน"
+      "camera": "กล้องของคุณไม่ทำงาน",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

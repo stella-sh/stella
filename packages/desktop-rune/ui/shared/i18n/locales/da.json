@@ -5239,6 +5239,8 @@
     "joinVoice": "Gå med i talechat",
     "joinHere": "Gå med her",
     "joinFromComputer": "Deltag fra din computer",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "I opkald",
     "inCallTitle": "Du er med i dette opkald",
     "goingOn": "Opkald i gang",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "Forbindelsen til opkaldet blev afbrudt.",
       "elsewhere": "Du er med i opkaldet på en anden enhed.",
-      "camera": "Dit kamera startede ikke."
+      "camera": "Dit kamera startede ikke.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

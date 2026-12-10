@@ -29,6 +29,8 @@ export type CallState = {
   focus: string | null;
   /** What went wrong, as a `calls.errors.*` key or the backend's own message; shown once as a toast. */
   error: string | null;
+  /** The page has no microphone to send ("missing", "denied" or "failed"); others see this person muted meanwhile. */
+  micProblem: "missing" | "denied" | "failed" | null;
   joinedAt: number | null;
   /**
    * The platform's screen/window picker or a camera permission prompt may be open: WebView2 draws them inside the call
@@ -146,6 +148,7 @@ const IDLE = (prefs: CallPagePrefs): CallState => ({
   connection: "closed",
   focus: null,
   error: null,
+  micProblem: null,
   joinedAt: null,
   picking: false,
   pickingNative: false,
@@ -274,7 +277,7 @@ class CallController {
       console.error("[calls] the call page is gone; opening a new one");
       callPage.restart((message) => callPagePost(message));
     }
-    const result = await backendClient.call("social.callJoin", { conversationId, deviceId: DEVICE_ID, muted: this.state.prefs.muted, ring, ...(resume ? { resume: true } : {}) });
+    const result = await backendClient.call("social.callJoin", { conversationId, deviceId: DEVICE_ID, muted: this.state.prefs.muted || this.state.micProblem !== null, ring, ...(resume ? { resume: true } : {}) });
     if (generation !== this.generation || this.state.phase === "idle") {
       // Left (or moved to another device) while this join was on its way: don't adopt it.
       void backendClient.call("social.callLeave", { conversationId, callId: result.call.callId, deviceId: DEVICE_ID }).catch(() => undefined);
@@ -389,6 +392,8 @@ class CallController {
   private update(patch: { muted?: boolean; deafened?: boolean; tracks?: Partial<Record<string, string | null>> }) {
     const { conversationId, callId } = this.state;
     if (!conversationId || !callId) return;
+    // Without a microphone others see this person muted, whatever the mute button says.
+    if (patch.muted !== undefined) patch = { ...patch, muted: patch.muted || this.state.micProblem !== null };
     void backendClient.call("social.callUpdate", { conversationId, callId, deviceId: DEVICE_ID, ...patch }).catch(() => undefined);
   }
 
@@ -598,6 +603,13 @@ class CallController {
         const same = message.speaking.join() === now.speaking.join();
         // The speaking list keeps its identity while it doesn't change: rings that read only it don't redraw with the level.
         if (Math.abs(message.me - now.level) > 0.02 || !same) levels.set({ level: message.me, speaking: same ? now.speaking : message.speaking });
+        return;
+      }
+      case "mic": {
+        const problem = message.ok ? null : (message.reason ?? "failed");
+        if (problem === this.state.micProblem) return;
+        this.set({ micProblem: problem, ...(problem ? { error: problem === "denied" ? "calls.errors.micDenied" : "calls.errors.noMic" } : {}) });
+        this.update({ muted: this.state.prefs.muted });
         return;
       }
       case "ended":

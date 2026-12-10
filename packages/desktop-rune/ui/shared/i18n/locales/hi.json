@@ -5239,6 +5239,8 @@
     "joinVoice": "वॉइस चैट में जुड़ें",
     "joinHere": "यहाँ से जुड़ें",
     "joinFromComputer": "अपने कंप्यूटर से जुड़ें",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "कॉल में",
     "inCallTitle": "आप इस कॉल में हैं",
     "goingOn": "कॉल चल रही है",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "कॉल का कनेक्शन टूट गया।",
       "elsewhere": "आप इस कॉल में किसी दूसरे डिवाइस पर हैं।",
-      "camera": "आपका कैमरा शुरू नहीं हुआ।"
+      "camera": "आपका कैमरा शुरू नहीं हुआ।",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

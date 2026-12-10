@@ -5495,6 +5495,8 @@
     "joinVoice": "الانضمام إلى المحادثة الصوتية",
     "joinHere": "الانضمام من هنا",
     "joinFromComputer": "انضم من جهاز الكمبيوتر",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "في المكالمة",
     "inCallTitle": "أنت في هذه المكالمة",
     "goingOn": "مكالمة جارية",
@@ -5569,7 +5571,9 @@
     "errors": {
       "lost": "انقطع اتصال المكالمة.",
       "elsewhere": "أنت في هذه المكالمة على جهاز آخر.",
-      "camera": "لم تعمل الكاميرا."
+      "camera": "لم تعمل الكاميرا.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

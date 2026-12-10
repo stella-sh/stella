@@ -5239,6 +5239,8 @@
     "joinVoice": "Gå med i röstchatten",
     "joinHere": "Gå med här",
     "joinFromComputer": "Gå med från din dator",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "I samtal",
     "inCallTitle": "Du är med i det här samtalet",
     "goingOn": "Samtal pågår",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "Anslutningen till samtalet bröts.",
       "elsewhere": "Du är med i samtalet på en annan enhet.",
-      "camera": "Kameran startade inte."
+      "camera": "Kameran startade inte.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

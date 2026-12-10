@@ -5239,6 +5239,8 @@
     "joinVoice": "Bli med i talechat",
     "joinHere": "Bli med her",
     "joinFromComputer": "Bli med fra datamaskinen din",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "I anrop",
     "inCallTitle": "Du er i dette anropet",
     "goingOn": "Anrop pågår",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "Forbindelsen til samtalen ble brutt.",
       "elsewhere": "Du er med i samtalen på en annen enhet.",
-      "camera": "Kameraet ditt startet ikke."
+      "camera": "Kameraet ditt startet ikke.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

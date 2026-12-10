@@ -5173,6 +5173,8 @@
     "joinVoice": "Gabung obrolan suara",
     "joinHere": "Gabung di sini",
     "joinFromComputer": "Gabung dari komputermu",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "Dalam panggilan",
     "inCallTitle": "Kamu ada di panggilan ini",
     "goingOn": "Panggilan berlangsung",
@@ -5242,7 +5244,9 @@
     "errors": {
       "lost": "Koneksi panggilan terputus.",
       "elsewhere": "Anda ada di panggilan ini di perangkat lain.",
-      "camera": "Kamera Anda tidak menyala."
+      "camera": "Kamera Anda tidak menyala.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

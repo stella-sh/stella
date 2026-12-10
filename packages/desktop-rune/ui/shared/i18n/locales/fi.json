@@ -5239,6 +5239,8 @@
     "joinVoice": "Liity puhekeskusteluun",
     "joinHere": "Liity tällä laitteella",
     "joinFromComputer": "Liity tietokoneelta",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "Puhelussa",
     "inCallTitle": "Olet tässä puhelussa",
     "goingOn": "Puhelu käynnissä",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "Puhelun yhteys katkesi.",
       "elsewhere": "Olet tässä puhelussa toisella laitteella.",
-      "camera": "Kamerasi ei käynnistynyt."
+      "camera": "Kamerasi ei käynnistynyt.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

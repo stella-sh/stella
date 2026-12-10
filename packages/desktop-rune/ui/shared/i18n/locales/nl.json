@@ -5239,6 +5239,8 @@
     "joinVoice": "Deelnemen aan spraakchat",
     "joinHere": "Hier deelnemen",
     "joinFromComputer": "Doe mee vanaf je computer",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "In oproep",
     "inCallTitle": "Je zit in deze oproep",
     "goingOn": "Oproep bezig",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "De verbinding met het gesprek is verbroken.",
       "elsewhere": "Je zit in dit gesprek op een ander apparaat.",
-      "camera": "Je camera is niet gestart."
+      "camera": "Je camera is niet gestart.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

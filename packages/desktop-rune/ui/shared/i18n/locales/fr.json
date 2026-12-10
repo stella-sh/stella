@@ -5303,6 +5303,8 @@
     "joinVoice": "Rejoindre le vocal",
     "joinHere": "Rejoindre ici",
     "joinFromComputer": "Rejoindre depuis ton ordinateur",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "En appel",
     "inCallTitle": "Tu es dans cet appel",
     "goingOn": "Appel en cours",
@@ -5374,7 +5376,9 @@
     "errors": {
       "lost": "La connexion à l'appel a été perdue.",
       "elsewhere": "Vous êtes dans cet appel sur un autre appareil.",
-      "camera": "Votre caméra n'a pas démarré."
+      "camera": "Votre caméra n'a pas démarré.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

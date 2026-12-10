@@ -5239,6 +5239,8 @@
     "joinVoice": "Συμμετοχή στη φωνητική συνομιλία",
     "joinHere": "Συμμετοχή από εδώ",
     "joinFromComputer": "Συμμετοχή από τον υπολογιστή σου",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "Σε κλήση",
     "inCallTitle": "Είσαι σε αυτή την κλήση",
     "goingOn": "Κλήση σε εξέλιξη",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "Η σύνδεση της κλήσης χάθηκε.",
       "elsewhere": "Βρίσκεστε σε αυτή την κλήση από άλλη συσκευή.",
-      "camera": "Η κάμερά σας δεν ξεκίνησε."
+      "camera": "Η κάμερά σας δεν ξεκίνησε.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

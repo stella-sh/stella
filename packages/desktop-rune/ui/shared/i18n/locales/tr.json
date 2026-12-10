@@ -5239,6 +5239,8 @@
     "joinVoice": "Sesli sohbete katıl",
     "joinHere": "Buradan katıl",
     "joinFromComputer": "Bilgisayarından katıl",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "Aramada",
     "inCallTitle": "Bu aramadasın",
     "goingOn": "Arama sürüyor",
@@ -5309,7 +5311,9 @@
     "errors": {
       "lost": "Aramanın bağlantısı koptu.",
       "elsewhere": "Bu aramaya başka bir cihazdan katılıyorsun.",
-      "camera": "Kameran başlamadı."
+      "camera": "Kameran başlamadı.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

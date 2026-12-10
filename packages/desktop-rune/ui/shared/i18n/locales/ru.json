@@ -5367,6 +5367,8 @@
     "joinVoice": "Войти в голосовой чат",
     "joinHere": "Присоединиться здесь",
     "joinFromComputer": "Присоединиться с компьютера",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "В звонке",
     "inCallTitle": "Ты в этом звонке",
     "goingOn": "Идёт звонок",
@@ -5439,7 +5441,9 @@
     "errors": {
       "lost": "Соединение со звонком потеряно.",
       "elsewhere": "Вы в этом звонке на другом устройстве.",
-      "camera": "Камера не включилась."
+      "camera": "Камера не включилась.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

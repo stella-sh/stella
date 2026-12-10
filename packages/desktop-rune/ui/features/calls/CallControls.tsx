@@ -69,6 +69,11 @@ export function MuteButton({ size }: { size?: number }) {
   const t = useT();
   const call = useCall();
   const muted = call.prefs.muted;
+  if (call.micProblem) {
+    // No microphone to send (none found, or not allowed): say so rather than look live.
+    const label = call.micProblem === "denied" ? t("calls.micBlocked") : t("calls.noMic");
+    return <ControlButton id="call-mute" icon={CallIcons.MicOff} label={label} title={label} state="off" size={size} onPress={() => calls.toggleMute()} />;
+  }
   const label = muted ? t("calls.unmute") : t("calls.mute");
   return <ControlButton id="call-mute" icon={muted ? CallIcons.MicOff : CallIcons.Mic} label={label} title={t("calls.withShortcut", { label, keys: shortcutText("M") })} state={muted ? "off" : "plain"} size={size} onPress={() => calls.toggleMute()} />;
 }
@@ -239,7 +244,13 @@ export function SettingsButton({ size = 40 }: { size?: number }) {
         <PopoverHeader title={t("calls.settings.title")} />
         <SettingRow label={t("calls.settings.input")}>
           <Select id="call-settings-input" size="sm" value={call.prefs.input ?? DEFAULT_DEVICE} options={options(inputs)} onValueChange={pick("input")} label={t("calls.settings.input")} hideLabel />
-          <LevelMeter />
+          {call.micProblem ? (
+            <text {...SMALL} color={callLook(tk).red}>
+              {call.micProblem === "denied" ? t("calls.micBlocked") : t("calls.noMic")}
+            </text>
+          ) : (
+            <LevelMeter />
+          )}
         </SettingRow>
         {outputs.length > 0 ? (
           <SettingRow label={t("calls.settings.output")}>

@@ -5179,6 +5179,8 @@
     "joinVoice": "Tham gia thoại",
     "joinHere": "Tham gia tại đây",
     "joinFromComputer": "Tham gia từ máy tính",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "Đang trong cuộc gọi",
     "inCallTitle": "Bạn đang trong cuộc gọi này",
     "goingOn": "Cuộc gọi đang diễn ra",
@@ -5249,7 +5251,9 @@
     "errors": {
       "lost": "Mất kết nối cuộc gọi.",
       "elsewhere": "Bạn đang tham gia cuộc gọi này trên thiết bị khác.",
-      "camera": "Camera của bạn không khởi động được."
+      "camera": "Camera của bạn không khởi động được.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

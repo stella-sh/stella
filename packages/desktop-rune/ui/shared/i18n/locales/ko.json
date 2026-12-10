@@ -5173,6 +5173,8 @@
     "joinVoice": "음성 참여",
     "joinHere": "여기서 참여",
     "joinFromComputer": "컴퓨터에서 참여",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "통화 중",
     "inCallTitle": "이 통화에 참여 중이에요",
     "goingOn": "통화 진행 중",
@@ -5242,7 +5244,9 @@
     "errors": {
       "lost": "통화 연결이 끊겼습니다.",
       "elsewhere": "다른 기기에서 이 통화에 참여 중입니다.",
-      "camera": "카메라가 켜지지 않았습니다."
+      "camera": "카메라가 켜지지 않았습니다.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

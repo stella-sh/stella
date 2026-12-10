@@ -5173,6 +5173,8 @@
     "joinVoice": "加入語音",
     "joinHere": "在這裡加入",
     "joinFromComputer": "在電腦上加入",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "通話中",
     "inCallTitle": "你正在這通通話中",
     "goingOn": "通話進行中",
@@ -5242,7 +5244,9 @@
     "errors": {
       "lost": "通話連線已中斷。",
       "elsewhere": "你正在另一部裝置上參與此通話。",
-      "camera": "你的相機未能啟動。"
+      "camera": "你的相機未能啟動。",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

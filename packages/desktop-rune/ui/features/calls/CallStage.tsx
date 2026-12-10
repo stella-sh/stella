@@ -150,7 +150,7 @@ function PersonChip({ call, personId, me, onMenu }: { call: SocialCall; personId
   const volume = state.prefs.volumes[personId] ?? 1;
   const screen = me ? state.screen : Boolean(p?.tracks.screen);
   const camera = me ? state.camera : Boolean(p?.tracks.camera);
-  const muted = me ? state.prefs.muted : Boolean(p?.muted);
+  const muted = me ? state.prefs.muted || state.micProblem !== null : Boolean(p?.muted);
   const deafened = me ? state.prefs.deafened : Boolean(p?.deafened);
   const connecting = !me && p !== undefined && p.sessionId === null;
   const name = me ? t("calls.you") : (person?.name ?? t("messages.someone"));

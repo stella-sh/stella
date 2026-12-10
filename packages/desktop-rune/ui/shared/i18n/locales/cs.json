@@ -5367,6 +5367,8 @@
     "joinVoice": "Připojit se k hlasovému chatu",
     "joinHere": "Připojit se tady",
     "joinFromComputer": "Připojit se z počítače",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
     "inCall": "V hovoru",
     "inCallTitle": "Jsi v tomto hovoru",
     "goingOn": "Probíhá hovor",
@@ -5439,7 +5441,9 @@
     "errors": {
       "lost": "Spojení hovoru bylo ztraceno.",
       "elsewhere": "V tomto hovoru jste na jiném zařízení.",
-      "camera": "Kameru se nepodařilo spustit."
+      "camera": "Kameru se nepodařilo spustit.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
     }
   }
 }

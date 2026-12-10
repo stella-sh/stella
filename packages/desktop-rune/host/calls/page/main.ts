@@ -258,18 +258,37 @@ const micConstraints = (deviceId: string | null): MediaTrackConstraints => ({
   channelCount: { ideal: 1 },
 });
 
+let micReported: string | null = null;
+/** Tells the controller when the microphone comes or goes, so nobody thinks they're heard when they aren't. */
+const reportMic = (track: MediaStreamTrack | null, error: unknown) => {
+  const name = (error as { name?: string } | null)?.name;
+  const reason = track ? undefined : name === "NotFoundError" || name === "OverconstrainedError" || error === null ? "missing" : name === "NotAllowedError" || name === "SecurityError" ? "denied" : "failed";
+  const key = reason ?? "ok";
+  if (key === micReported) return;
+  micReported = key;
+  send(track ? { t: "mic", ok: true } : { t: "mic", ok: false, reason: reason as "missing" | "denied" | "failed" });
+};
+
 const acquireMic = async (): Promise<void> => {
   if (micAcquiring) return micAcquiring;
   micAcquiring = (async () => {
     for (;;) {
       const setting = `${prefs.input ?? ""}|${prefs.voiceProcessing}`;
       let track: MediaStreamTrack | null = null;
+      let failure: unknown = null;
       try {
         track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs.input) })).getAudioTracks()[0] ?? null;
       } catch (error) {
+        failure = error;
         if (prefs.input) {
           log("warn", `microphone ${prefs.input}: ${errorText(error)}; using the default`);
-          track = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(null) }).then((s) => s.getAudioTracks()[0] ?? null, () => null);
+          track = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(null) }).then(
+            (s) => s.getAudioTracks()[0] ?? null,
+            (second: unknown) => {
+              failure = second;
+              return null;
+            },
+          );
         } else log("error", `microphone: ${errorText(error)}`);
       }
       if (closed) {
@@ -288,6 +307,7 @@ const acquireMic = async (): Promise<void> => {
         if (mic !== track || closed) return;
         log("warn", "microphone ended");
         mic = null;
+        reportMic(null, null);
         audio?.setMic(null);
         session?.schedule();
         setTimeout(() => void acquireMic(), 500);
@@ -295,6 +315,7 @@ const acquireMic = async (): Promise<void> => {
       audio?.setMic(track);
       session?.schedule();
       previous?.stop();
+      reportMic(track, failure);
       void refreshDevices();
       return;
     }
@@ -463,6 +484,8 @@ const refreshDevices = async () => {
   if (key !== lastDevices) {
     lastDevices = key;
     send({ t: "devices", devices });
+    // A microphone plugged in after joining without one: pick it up.
+    if (!mic && !closed && session && devices.inputs.length && micAcquiring === null) void acquireMic();
   }
   if (prefs.input && !devices.inputs.some((d) => d.id === prefs.input) && mic) log("warn", "the chosen microphone is gone");
 };
