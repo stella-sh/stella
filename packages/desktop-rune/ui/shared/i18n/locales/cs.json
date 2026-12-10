@@ -5083,7 +5083,6 @@
     "newMessages": "Nové",
     "replyingTo": "Odpověď pro {name}",
     "cancelReply": "Zrušit odpověď",
-    "backToList": "Všechny zprávy",
     "members": {
       "few": "{count} členové",
       "many": "{count} člena",
@@ -5097,16 +5096,9 @@
     "list": {
       "you": "Ty",
       "callLive": "V hovoru: {count}",
-      "wantsToBeFriends": "@{handle} si tě chce přidat do přátel",
       "browseChannels": "Procházet kanály",
       "addFriend": "Přidat přítele",
       "newConversation": "Nová konverzace",
-      "requests": {
-        "few": "Žádosti o přátelství",
-        "many": "Žádosti o přátelství",
-        "one": "Žádost o přátelství",
-        "other": "Žádosti o přátelství"
-      },
       "direct": "Přímé zprávy",
       "teams": "Týmy",
       "friendsBadge": {
@@ -5114,7 +5106,8 @@
         "many": "{count} žádosti o přátelství",
         "one": "{count} žádost o přátelství",
         "other": "{count} žádostí o přátelství"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Přijmout",
@@ -5186,17 +5179,13 @@
       "firstBody": "Přidej si přítele podle jeho @uživatelského jména nebo sdílej svůj odkaz s pozvánkou."
     },
     "addFriend": {
-      "title": "Přidat přítele",
       "byHandle": "@uživatelské jméno",
-      "handlePlaceholder": "@jmeno",
       "send": "Odeslat žádost",
-      "sent": "Žádost odeslána: {name}",
       "notFound": "Nikdo takové uživatelské jméno nemá",
       "yourLink": "Tvůj odkaz s pozvánkou",
       "linkHint": "Kdokoli s tímto odkazem ti může poslat žádost o přátelství.",
       "copy": "Kopírovat odkaz",
-      "copied": "Zkopírováno",
-      "pending": "Čeká se, až {name} přijme"
+      "copied": "Zkopírováno"
     },
     "failed": "Nepovedlo se. Zkus to znovu.",
     "sendFailed": "Odeslání se nezdařilo. Tvoje zpráva je zpátky v poli.",

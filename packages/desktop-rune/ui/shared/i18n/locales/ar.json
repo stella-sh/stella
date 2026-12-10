@@ -5205,7 +5205,6 @@
     "newMessages": "جديدة",
     "replyingTo": "الرد على {name}",
     "cancelReply": "إلغاء الرد",
-    "backToList": "كل الرسائل",
     "members": {
       "few": "{count} أعضاء",
       "many": "{count} عضوًا",
@@ -5221,18 +5220,9 @@
     "list": {
       "you": "أنت",
       "callLive": "في المكالمة: {count}",
-      "wantsToBeFriends": "@{handle} يريد إضافتك صديقًا",
       "browseChannels": "تصفّح القنوات",
       "addFriend": "إضافة صديق",
       "newConversation": "محادثة جديدة",
-      "requests": {
-        "few": "طلبات صداقة",
-        "many": "طلبات صداقة",
-        "one": "طلب صداقة",
-        "other": "طلبات صداقة",
-        "two": "طلبا صداقة",
-        "zero": "طلبات صداقة"
-      },
       "direct": "الرسائل المباشرة",
       "teams": "الفرق",
       "friendsBadge": {
@@ -5242,7 +5232,8 @@
         "other": "{count} طلب صداقة",
         "two": "طلبا صداقة",
         "zero": "لا طلبات صداقة"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "قبول",
@@ -5314,17 +5305,13 @@
       "firstBody": "أضف صديقًا باسم المستخدم (@) الخاص به أو شارك رابط دعوتك."
     },
     "addFriend": {
-      "title": "إضافة صديق",
       "byHandle": "اسم المستخدم (@) الخاص به",
-      "handlePlaceholder": "@اسم_المستخدم",
       "send": "إرسال الطلب",
-      "sent": "أُرسل الطلب إلى {name}",
       "notFound": "لا يوجد أحد بهذا الاسم",
       "yourLink": "رابط الدعوة الخاص بك",
       "linkHint": "يمكن لأي شخص لديه هذا الرابط أن يرسل إليك طلب صداقة.",
       "copy": "انسخ الرابط",
-      "copied": "تم النسخ",
-      "pending": "بانتظار قبول {name}"
+      "copied": "تم النسخ"
     },
     "failed": "لم ينجح ذلك. حاول مرة أخرى.",
     "sendFailed": "تعذّر الإرسال. رسالتك عادت إلى مربع الكتابة.",

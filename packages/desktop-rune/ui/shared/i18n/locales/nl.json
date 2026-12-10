@@ -4961,7 +4961,6 @@
     "newMessages": "Nieuw",
     "replyingTo": "Antwoord aan {name}",
     "cancelReply": "Antwoord annuleren",
-    "backToList": "Alle berichten",
     "members": {
       "one": "{count} lid",
       "other": "{count} leden"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Jij",
       "callLive": "{count} in oproep",
-      "wantsToBeFriends": "@{handle} wil vrienden worden",
       "browseChannels": "Kanalen bekijken",
       "addFriend": "Vriend toevoegen",
       "newConversation": "Nieuw gesprek",
-      "requests": {
-        "one": "Vriendschapsverzoek",
-        "other": "Vriendschapsverzoeken"
-      },
       "direct": "Privéberichten",
       "teams": "Teams",
       "friendsBadge": {
         "one": "{count} vriendschapsverzoek",
         "other": "{count} vriendschapsverzoeken"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Accepteren",
@@ -5058,17 +5053,13 @@
       "firstBody": "Voeg een vriend toe via zijn @gebruikersnaam of deel je uitnodigingslink."
     },
     "addFriend": {
-      "title": "Vriend toevoegen",
       "byHandle": "Hun @gebruikersnaam",
-      "handlePlaceholder": "@gebruikersnaam",
       "send": "Verzoek versturen",
-      "sent": "Verzoek verstuurd naar {name}",
       "notFound": "Niemand heeft die gebruikersnaam",
       "yourLink": "Jouw uitnodigingslink",
       "linkHint": "Iedereen met deze link kan je een vriendschapsverzoek sturen.",
       "copy": "Link kopiëren",
-      "copied": "Gekopieerd",
-      "pending": "Wachten tot {name} accepteert"
+      "copied": "Gekopieerd"
     },
     "failed": "Dat is niet gelukt. Probeer het opnieuw.",
     "sendFailed": "Versturen mislukt. Je bericht staat weer in het tekstvak.",

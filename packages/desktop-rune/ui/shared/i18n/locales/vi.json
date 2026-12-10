@@ -4901,7 +4901,6 @@
     "newMessages": "Mới",
     "replyingTo": "Đang trả lời {name}",
     "cancelReply": "Hủy trả lời",
-    "backToList": "Tất cả tin nhắn",
     "members": {
       "one": "{count} thành viên",
       "other": "{count} thành viên"
@@ -4913,20 +4912,16 @@
     "list": {
       "you": "Bạn",
       "callLive": "{count} người đang gọi",
-      "wantsToBeFriends": "@{handle} muốn kết bạn",
       "browseChannels": "Duyệt kênh",
       "addFriend": "Thêm bạn",
       "newConversation": "Cuộc trò chuyện mới",
-      "requests": {
-        "one": "Lời mời kết bạn",
-        "other": "Lời mời kết bạn"
-      },
       "direct": "Tin nhắn trực tiếp",
       "teams": "Đội nhóm",
       "friendsBadge": {
         "one": "{count} lời mời kết bạn",
         "other": "{count} lời mời kết bạn"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Chấp nhận",
@@ -4998,17 +4993,13 @@
       "firstBody": "Thêm bạn bằng @tên người dùng của họ hoặc chia sẻ liên kết mời của bạn."
     },
     "addFriend": {
-      "title": "Thêm bạn",
       "byHandle": "@tên người dùng của họ",
-      "handlePlaceholder": "@tennguoidung",
       "send": "Gửi lời mời",
-      "sent": "Đã gửi lời mời đến {name}",
       "notFound": "Không ai có tên người dùng đó",
       "yourLink": "Liên kết mời của bạn",
       "linkHint": "Bất kỳ ai có liên kết này đều có thể gửi lời mời kết bạn cho bạn.",
       "copy": "Sao chép liên kết",
-      "copied": "Đã sao chép",
-      "pending": "Đang chờ {name} chấp nhận"
+      "copied": "Đã sao chép"
     },
     "failed": "Không thành công. Hãy thử lại.",
     "sendFailed": "Không gửi được. Tin nhắn đã quay lại ô soạn thảo.",

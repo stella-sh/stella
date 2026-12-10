@@ -4898,7 +4898,6 @@
     "newMessages": "新消息",
     "replyingTo": "回复 {name}",
     "cancelReply": "取消回复",
-    "backToList": "所有消息",
     "members": {
       "other": "{count} 位成员"
     },
@@ -4909,18 +4908,15 @@
     "list": {
       "you": "你",
       "callLive": "{count} 人通话中",
-      "wantsToBeFriends": "@{handle} 想加你为好友",
       "browseChannels": "浏览频道",
       "addFriend": "添加好友",
       "newConversation": "新对话",
-      "requests": {
-        "other": "好友请求"
-      },
       "direct": "私信",
       "teams": "团队",
       "friendsBadge": {
         "other": "{count} 个好友请求"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "接受",
@@ -4992,17 +4988,13 @@
       "firstBody": "通过 @用户名 添加好友，或分享你的邀请链接。"
     },
     "addFriend": {
-      "title": "添加好友",
       "byHandle": "对方的 @用户名",
-      "handlePlaceholder": "@用户名",
       "send": "发送请求",
-      "sent": "已向 {name} 发送请求",
       "notFound": "没有人使用这个用户名",
       "yourLink": "你的邀请链接",
       "linkHint": "任何拿到此链接的人都可以向你发送好友请求。",
       "copy": "复制链接",
-      "copied": "已复制",
-      "pending": "等待 {name} 接受"
+      "copied": "已复制"
     },
     "failed": "操作未成功，请重试。",
     "sendFailed": "发送失败，消息已放回输入框。",

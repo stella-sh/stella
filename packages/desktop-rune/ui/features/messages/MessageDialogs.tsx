@@ -74,7 +74,7 @@ export function MessageDialogs() {
         onConfirm={async () => {
           if (open?.kind !== "leave") return;
           await socialCall("social.leave", { conversationId: open.conversationId });
-          if (messagesNav.get().conversationId === open.conversationId) messagesNav.backToList();
+          if (messagesNav.get().conversationId === open.conversationId) messagesNav.leaveConversation();
         }}
       />
       {open?.kind === "report" ? <ReportDialog key={JSON.stringify(open.target)} open={open} /> : null}

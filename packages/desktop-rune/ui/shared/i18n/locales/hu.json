@@ -4961,7 +4961,6 @@
     "newMessages": "Új",
     "replyingTo": "Válasz neki: {name}",
     "cancelReply": "Válasz megszakítása",
-    "backToList": "Összes üzenet",
     "members": {
       "one": "{count} tag",
       "other": "{count} tag"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Te",
       "callLive": "{count} hívásban",
-      "wantsToBeFriends": "@{handle} barátnak jelölt",
       "browseChannels": "Csatornák böngészése",
       "addFriend": "Barát hozzáadása",
       "newConversation": "Új beszélgetés",
-      "requests": {
-        "one": "Barátkérelem",
-        "other": "Barátkérelmek"
-      },
       "direct": "Közvetlen üzenetek",
       "teams": "Csapatok",
       "friendsBadge": {
         "one": "{count} barátkérelem",
         "other": "{count} barátkérelem"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Elfogadás",
@@ -5058,17 +5053,13 @@
       "firstBody": "Adj hozzá egy barátot a @felhasználóneve alapján, vagy oszd meg a meghívólinkedet."
     },
     "addFriend": {
-      "title": "Barát hozzáadása",
       "byHandle": "A @felhasználóneve",
-      "handlePlaceholder": "@felhasználónév",
       "send": "Kérelem küldése",
-      "sent": "Kérelem elküldve neki: {name}",
       "notFound": "Senkinek nincs ilyen felhasználóneve",
       "yourLink": "A meghívólinked",
       "linkHint": "Bárki, akinél ez a link van, barátkérelmet küldhet neked.",
       "copy": "Hivatkozás másolása",
-      "copied": "Másolva",
-      "pending": "Várakozás, hogy {name} elfogadja"
+      "copied": "Másolva"
     },
     "failed": "Nem sikerült. Próbáld újra.",
     "sendFailed": "Nem sikerült elküldeni. Az üzeneted újra a szövegmezőben van.",

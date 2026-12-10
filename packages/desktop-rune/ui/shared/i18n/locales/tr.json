@@ -4961,7 +4961,6 @@
     "newMessages": "Yeni",
     "replyingTo": "Yanıtlanan: {name}",
     "cancelReply": "Yanıtı iptal et",
-    "backToList": "Tüm mesajlar",
     "members": {
       "one": "{count} üye",
       "other": "{count} üye"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Sen",
       "callLive": "Aramada: {count}",
-      "wantsToBeFriends": "@{handle} arkadaş olmak istiyor",
       "browseChannels": "Kanallara göz at",
       "addFriend": "Arkadaş ekle",
       "newConversation": "Yeni sohbet",
-      "requests": {
-        "one": "Arkadaşlık isteği",
-        "other": "Arkadaşlık istekleri"
-      },
       "direct": "Doğrudan mesajlar",
       "teams": "Ekipler",
       "friendsBadge": {
         "one": "{count} arkadaşlık isteği",
         "other": "{count} arkadaşlık isteği"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Kabul et",
@@ -5058,17 +5053,13 @@
       "firstBody": "Bir arkadaşını @kullanıcı adıyla ekle ya da davet bağlantını paylaş."
     },
     "addFriend": {
-      "title": "Arkadaş ekle",
       "byHandle": "Kişinin @kullanıcı adı",
-      "handlePlaceholder": "@kullaniciadi",
       "send": "İstek gönder",
-      "sent": "İstek gönderildi: {name}",
       "notFound": "Bu kullanıcı adına sahip kimse yok",
       "yourLink": "Davet bağlantın",
       "linkHint": "Bu bağlantıya sahip herkes sana arkadaşlık isteği gönderebilir.",
       "copy": "Bağlantıyı kopyala",
-      "copied": "Kopyalandı",
-      "pending": "Kabul etmesi bekleniyor: {name}"
+      "copied": "Kopyalandı"
     },
     "failed": "Olmadı. Tekrar dene.",
     "sendFailed": "Gönderilemedi. Mesajın yeniden yazma kutusunda.",

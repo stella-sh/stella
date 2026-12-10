@@ -13,7 +13,7 @@ import { useChatSurfaceLook } from "../../chat/chat-text";
 import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
-import { messagesNav, useMessagesNav, useMessagesPlacement } from "./messages-nav";
+import { messagesNav, useMessagesNav, useSidebarCollapsed } from "./messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
 import { messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
@@ -574,9 +574,7 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
   const tk = useTokens();
   const p = useConversationPresentation(conversation)!;
   const panel = useMessagesPanel();
-  const placement = useMessagesPlacement();
-  const nav = useMessagesNav();
-  const listHidden = placement === "C" || (placement === "B" && nav.sidebarCollapsed);
+  const listHidden = useSidebarCollapsed();
   return (
     <row w="full" h={52} px={16} gap={12} align="center" shrink={false} borderSides={[0, 0, 1, 0]} border={tk.c.borderWeak}>
       {conversation.kind === "channel" ? (

@@ -4898,7 +4898,6 @@
     "newMessages": "Baru",
     "replyingTo": "Membalas {name}",
     "cancelReply": "Batalkan balasan",
-    "backToList": "Semua pesan",
     "members": {
       "other": "{count} anggota"
     },
@@ -4909,18 +4908,15 @@
     "list": {
       "you": "Kamu",
       "callLive": "{count} dalam panggilan",
-      "wantsToBeFriends": "@{handle} ingin berteman",
       "browseChannels": "Jelajahi saluran",
       "addFriend": "Tambah teman",
       "newConversation": "Percakapan baru",
-      "requests": {
-        "other": "Permintaan pertemanan"
-      },
       "direct": "Pesan langsung",
       "teams": "Tim",
       "friendsBadge": {
         "other": "{count} permintaan pertemanan"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Terima",
@@ -4992,17 +4988,13 @@
       "firstBody": "Tambahkan teman lewat @nama pengguna mereka atau bagikan tautan undanganmu."
     },
     "addFriend": {
-      "title": "Tambah teman",
       "byHandle": "@nama pengguna mereka",
-      "handlePlaceholder": "@namapengguna",
       "send": "Kirim permintaan",
-      "sent": "Permintaan terkirim ke {name}",
       "notFound": "Tidak ada yang memakai nama pengguna itu",
       "yourLink": "Tautan undanganmu",
       "linkHint": "Siapa pun yang punya tautan ini bisa mengirimimu permintaan pertemanan.",
       "copy": "Salin tautan",
-      "copied": "Disalin",
-      "pending": "Menunggu {name} menerima"
+      "copied": "Disalin"
     },
     "failed": "Gagal. Coba lagi.",
     "sendFailed": "Gagal mengirim. Pesanmu kembali ke kotak teks.",

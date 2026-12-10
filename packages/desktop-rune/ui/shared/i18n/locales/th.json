@@ -4898,7 +4898,6 @@
     "newMessages": "ใหม่",
     "replyingTo": "กำลังตอบกลับ {name}",
     "cancelReply": "ยกเลิกการตอบกลับ",
-    "backToList": "ข้อความทั้งหมด",
     "members": {
       "other": "สมาชิก {count} คน"
     },
@@ -4909,18 +4908,15 @@
     "list": {
       "you": "คุณ",
       "callLive": "{count} คนอยู่ในสาย",
-      "wantsToBeFriends": "@{handle} อยากเป็นเพื่อนกับคุณ",
       "browseChannels": "เรียกดูช่อง",
       "addFriend": "เพิ่มเพื่อน",
       "newConversation": "การสนทนาใหม่",
-      "requests": {
-        "other": "คำขอเป็นเพื่อน"
-      },
       "direct": "ข้อความส่วนตัว",
       "teams": "ทีม",
       "friendsBadge": {
         "other": "คำขอเป็นเพื่อน {count} รายการ"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "ยอมรับ",
@@ -4992,17 +4988,13 @@
       "firstBody": "เพิ่มเพื่อนด้วย @ชื่อผู้ใช้ หรือแชร์ลิงก์เชิญของคุณ"
     },
     "addFriend": {
-      "title": "เพิ่มเพื่อน",
       "byHandle": "@ชื่อผู้ใช้ของอีกฝ่าย",
-      "handlePlaceholder": "@ชื่อผู้ใช้",
       "send": "ส่งคำขอ",
-      "sent": "ส่งคำขอถึง {name} แล้ว",
       "notFound": "ไม่มีใครใช้ชื่อผู้ใช้นี้",
       "yourLink": "ลิงก์เชิญของคุณ",
       "linkHint": "ใครก็ตามที่มีลิงก์นี้สามารถส่งคำขอเป็นเพื่อนถึงคุณได้",
       "copy": "คัดลอกลิงก์",
-      "copied": "คัดลอกแล้ว",
-      "pending": "รอ {name} ยอมรับ"
+      "copied": "คัดลอกแล้ว"
     },
     "failed": "ไม่สำเร็จ ลองอีกครั้ง",
     "sendFailed": "ส่งไม่ได้ ข้อความของคุณกลับไปอยู่ในช่องพิมพ์แล้ว",

@@ -4898,7 +4898,6 @@
     "newMessages": "新訊息",
     "replyingTo": "回覆 {name}",
     "cancelReply": "取消回覆",
-    "backToList": "所有訊息",
     "members": {
       "other": "{count} 位成員"
     },
@@ -4909,18 +4908,15 @@
     "list": {
       "you": "你",
       "callLive": "{count} 人通話中",
-      "wantsToBeFriends": "@{handle} 想加你為好友",
       "browseChannels": "瀏覽頻道",
       "addFriend": "新增好友",
       "newConversation": "新對話",
-      "requests": {
-        "other": "好友邀請"
-      },
       "direct": "私人訊息",
       "teams": "團隊",
       "friendsBadge": {
         "other": "{count} 個好友邀請"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "接受",
@@ -4992,17 +4988,13 @@
       "firstBody": "用 @使用者名稱 新增好友，或分享你的邀請連結。"
     },
     "addFriend": {
-      "title": "新增好友",
       "byHandle": "對方的 @使用者名稱",
-      "handlePlaceholder": "@使用者名稱",
       "send": "傳送邀請",
-      "sent": "已向 {name} 傳送邀請",
       "notFound": "沒有人使用這個使用者名稱",
       "yourLink": "你的邀請連結",
       "linkHint": "任何拿到這個連結的人都可以傳送好友邀請給你。",
       "copy": "複製連結",
-      "copied": "已複製",
-      "pending": "等待 {name} 接受"
+      "copied": "已複製"
     },
     "failed": "沒有成功，請再試一次。",
     "sendFailed": "傳送失敗，訊息已放回輸入框。",

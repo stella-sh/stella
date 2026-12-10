@@ -4961,7 +4961,6 @@
     "newMessages": "Nye",
     "replyingTo": "Svarer {name}",
     "cancelReply": "Avbryt svar",
-    "backToList": "Alle meldinger",
     "members": {
       "one": "{count} medlem",
       "other": "{count} medlemmer"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Du",
       "callLive": "{count} i anrop",
-      "wantsToBeFriends": "@{handle} vil bli venner",
       "browseChannels": "Bla gjennom kanaler",
       "addFriend": "Legg til venn",
       "newConversation": "Ny samtale",
-      "requests": {
-        "one": "Venneforespørsel",
-        "other": "Venneforespørsler"
-      },
       "direct": "Direktemeldinger",
       "teams": "Team",
       "friendsBadge": {
         "one": "{count} venneforespørsel",
         "other": "{count} venneforespørsler"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Godta",
@@ -5058,17 +5053,13 @@
       "firstBody": "Legg til en venn med @brukernavnet deres, eller del invitasjonslenken din."
     },
     "addFriend": {
-      "title": "Legg til en venn",
       "byHandle": "Personens @brukernavn",
-      "handlePlaceholder": "@brukernavn",
       "send": "Send forespørsel",
-      "sent": "Forespørsel sendt til {name}",
       "notFound": "Ingen har det brukernavnet",
       "yourLink": "Invitasjonslenken din",
       "linkHint": "Alle med denne lenken kan sende deg en venneforespørsel.",
       "copy": "Kopier lenke",
-      "copied": "Kopiert",
-      "pending": "Venter på at {name} skal godta"
+      "copied": "Kopiert"
     },
     "failed": "Det gikk ikke. Prøv igjen.",
     "sendFailed": "Kunne ikke sende. Meldingen din ligger i tekstfeltet igjen.",

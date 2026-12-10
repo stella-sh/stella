@@ -4961,7 +4961,6 @@
     "newMessages": "New",
     "replyingTo": "Replying to {name}",
     "cancelReply": "Cancel reply",
-    "backToList": "All messages",
     "members": {
       "one": "{count} member",
       "other": "{count} members"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "You",
       "callLive": "{count} in a call",
-      "wantsToBeFriends": "@{handle} wants to be friends",
       "browseChannels": "Browse channels",
       "addFriend": "Add friend",
       "newConversation": "New conversation",
-      "requests": {
-        "one": "Friend request",
-        "other": "Friend requests"
-      },
       "direct": "Direct messages",
       "teams": "Teams",
       "friendsBadge": {
         "one": "{count} friend request",
         "other": "{count} friend requests"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Accept",
@@ -5058,17 +5053,13 @@
       "firstBody": "Add a friend by their @handle or share your invite link."
     },
     "addFriend": {
-      "title": "Add a friend",
       "byHandle": "Their @handle",
-      "handlePlaceholder": "@handle",
       "send": "Send request",
-      "sent": "Request sent to {name}",
       "notFound": "No one has that handle",
       "yourLink": "Your invite link",
       "linkHint": "Anyone with this link can send you a friend request.",
       "copy": "Copy link",
-      "copied": "Copied",
-      "pending": "Waiting for {name} to accept"
+      "copied": "Copied"
     },
     "failed": "That didn't go through. Try again.",
     "sendFailed": "Couldn't send. Your message is back in the box.",

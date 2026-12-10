@@ -4898,7 +4898,6 @@
     "newMessages": "새 메시지",
     "replyingTo": "{name}님에게 답장",
     "cancelReply": "답장 취소",
-    "backToList": "모든 메시지",
     "members": {
       "other": "멤버 {count}명"
     },
@@ -4909,18 +4908,15 @@
     "list": {
       "you": "나",
       "callLive": "{count}명 통화 중",
-      "wantsToBeFriends": "@{handle}님의 친구 요청",
       "browseChannels": "채널 둘러보기",
       "addFriend": "친구 추가",
       "newConversation": "새 대화",
-      "requests": {
-        "other": "친구 요청"
-      },
       "direct": "다이렉트 메시지",
       "teams": "팀",
       "friendsBadge": {
         "other": "친구 요청 {count}개"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "수락",
@@ -4992,17 +4988,13 @@
       "firstBody": "@사용자 이름으로 친구를 추가하거나 초대 링크를 공유하세요."
     },
     "addFriend": {
-      "title": "친구 추가",
       "byHandle": "상대의 @사용자 이름",
-      "handlePlaceholder": "@사용자이름",
       "send": "요청 보내기",
-      "sent": "{name}님에게 요청을 보냈어요",
       "notFound": "이 사용자 이름을 가진 사람이 없어요",
       "yourLink": "내 초대 링크",
       "linkHint": "이 링크가 있는 사람은 누구나 나에게 친구 요청을 보낼 수 있어요.",
       "copy": "링크 복사",
-      "copied": "복사됨",
-      "pending": "{name}님의 수락을 기다리는 중"
+      "copied": "복사됨"
     },
     "failed": "실패했어요. 다시 시도하세요.",
     "sendFailed": "보내지 못했어요. 메시지가 입력창에 다시 들어가 있어요.",

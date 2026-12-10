@@ -43,8 +43,9 @@ import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
-import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
-import { MessagesListPanel, MessagesMain, MessagesOverlays, MessagesSidebar, peopleShownFor, useSidePanelOverlays } from "../features/messages/MessagesSurface";
+import { useMessagesNav } from "../features/messages/messages-nav";
+import { lastStellaLine, stellaRow } from "../features/messages/stella-row";
+import { MessagesMain, MessagesOverlays, MessagesSidebar, useSidePanelOverlays } from "../features/messages/MessagesSurface";
 import { MessagesComposer } from "../features/messages/MessagesComposer";
 import { useNeedsProfile } from "../features/messages/profile";
 import { SIDE_PANEL_W, useMessagesPanel } from "../features/messages/search/panel-store";
@@ -308,9 +309,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     ],
   );
   const composerArea = useComposerAreaReport();
-  const messagesPlacement = useMessagesPlacement();
   const messagesState = useMessagesNav();
-  const peopleShown = peopleShownFor(messagesPlacement, messagesState);
+  const peopleShown = messagesState.open && !useLook()?.layout?.places;
   const needsProfile = useNeedsProfile();
   const peopleConversationId = peopleShown && !needsProfile ? messagesState.conversationId : null;
   const messagesSidePanel = useMessagesPanel();
@@ -382,6 +382,14 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   const extraTail = conversation.extraTail;
   const replying = Boolean(conversation.streaming.isStreaming);
+  const stellaLine = useMemo(() => lastStellaLine(messages), [messages]);
+  const seenReply = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (seenReply.current === undefined || !peopleShown) seenReply.current = stellaLine.replyId;
+    const from = seenReply.current ? messages.findIndex((m) => m._id === seenReply.current) : -1;
+    const unread = stellaLine.replyId && stellaLine.replyId !== seenReply.current ? messages.slice(from + 1).filter((m) => m.type === "assistant_message").length : 0;
+    stellaRow.set({ text: stellaLine.text, mine: stellaLine.mine, working: replying, unread });
+  }, [messages, peopleShown, replying, stellaLine]);
   const opensWithWelcome =
     !conversation.history.hasOlderMessages &&
     Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));
@@ -407,8 +415,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   return (
     <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
-      {messagesPlacement === "B" && !ownPlaces ? <MessagesSidebar /> : null}
-      {messagesPlacement === "A" && peopleShown ? <MessagesListPanel /> : null}
+      {ownPlaces ? null : <MessagesSidebar />}
       <row grow={1} minW={0} minH={0} align="stretch">
         <col grow={1} minW={0} minH={0} {...dropHandlers}>
           <col absolute={PAUSED_BANNER_ABS} raise={2}>

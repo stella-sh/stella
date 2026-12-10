@@ -4961,7 +4961,6 @@
     "newMessages": "नए",
     "replyingTo": "{name} को जवाब",
     "cancelReply": "जवाब रद्द करें",
-    "backToList": "सभी मैसेज",
     "members": {
       "one": "{count} सदस्य",
       "other": "{count} सदस्य"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "आप",
       "callLive": "कॉल में {count}",
-      "wantsToBeFriends": "@{handle} आपसे दोस्ती करना चाहते हैं",
       "browseChannels": "चैनल देखें",
       "addFriend": "दोस्त जोड़ें",
       "newConversation": "नई बातचीत",
-      "requests": {
-        "one": "फ़्रेंड रिक्वेस्ट",
-        "other": "फ़्रेंड रिक्वेस्ट"
-      },
       "direct": "डायरेक्ट मैसेज",
       "teams": "टीमें",
       "friendsBadge": {
         "one": "{count} फ़्रेंड रिक्वेस्ट",
         "other": "{count} फ़्रेंड रिक्वेस्ट"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "स्वीकारें",
@@ -5058,17 +5053,13 @@
       "firstBody": "किसी दोस्त को उनके @यूज़रनेम से जोड़ें या अपना इनवाइट लिंक शेयर करें।"
     },
     "addFriend": {
-      "title": "दोस्त जोड़ें",
       "byHandle": "उनका @यूज़रनेम",
-      "handlePlaceholder": "@यूज़रनेम",
       "send": "रिक्वेस्ट भेजें",
-      "sent": "{name} को रिक्वेस्ट भेजी गई",
       "notFound": "इस यूज़रनेम वाला कोई नहीं है",
       "yourLink": "आपका इनवाइट लिंक",
       "linkHint": "जिसके पास भी यह लिंक है, वह आपको फ़्रेंड रिक्वेस्ट भेज सकता है।",
       "copy": "लिंक कॉपी करें",
-      "copied": "कॉपी हुआ",
-      "pending": "{name} के स्वीकार करने का इंतज़ार है"
+      "copied": "कॉपी हुआ"
     },
     "failed": "यह नहीं हो पाया। फिर कोशिश करें।",
     "sendFailed": "भेजा नहीं जा सका। आपका मैसेज वापस बॉक्स में है।",

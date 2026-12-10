@@ -5022,7 +5022,6 @@
     "newMessages": "Nuevos",
     "replyingTo": "Respondiendo a {name}",
     "cancelReply": "Cancelar respuesta",
-    "backToList": "Todos los mensajes",
     "members": {
       "many": "{count} de miembros",
       "one": "{count} miembro",
@@ -5035,22 +5034,17 @@
     "list": {
       "you": "Tú",
       "callLive": "{count} en llamada",
-      "wantsToBeFriends": "@{handle} quiere añadirte como amigo",
       "browseChannels": "Explorar canales",
       "addFriend": "Añadir amigo",
       "newConversation": "Nueva conversación",
-      "requests": {
-        "many": "Solicitudes de amistad",
-        "one": "Solicitud de amistad",
-        "other": "Solicitudes de amistad"
-      },
       "direct": "Mensajes directos",
       "teams": "Equipos",
       "friendsBadge": {
         "many": "{count} de solicitudes de amistad",
         "one": "{count} solicitud de amistad",
         "other": "{count} solicitudes de amistad"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Aceptar",
@@ -5122,17 +5116,13 @@
       "firstBody": "Añade un amigo por su @usuario o comparte tu enlace de invitación."
     },
     "addFriend": {
-      "title": "Añadir un amigo",
       "byHandle": "Su @usuario",
-      "handlePlaceholder": "@usuario",
       "send": "Enviar solicitud",
-      "sent": "Solicitud enviada a {name}",
       "notFound": "Nadie tiene ese usuario",
       "yourLink": "Tu enlace de invitación",
       "linkHint": "Cualquiera con este enlace puede enviarte una solicitud de amistad.",
       "copy": "Copiar enlace",
-      "copied": "Copiado",
-      "pending": "Esperando a que {name} acepte"
+      "copied": "Copiado"
     },
     "failed": "No se pudo. Vuelve a intentarlo.",
     "sendFailed": "No se pudo enviar. Tu mensaje vuelve a estar en el cuadro de texto.",

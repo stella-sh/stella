@@ -5022,7 +5022,6 @@
     "newMessages": "Novas",
     "replyingTo": "Respondendo a {name}",
     "cancelReply": "Cancelar resposta",
-    "backToList": "Todas as mensagens",
     "members": {
       "many": "{count} de membros",
       "one": "{count} membro",
@@ -5035,22 +5034,17 @@
     "list": {
       "you": "Você",
       "callLive": "{count} em chamada",
-      "wantsToBeFriends": "@{handle} quer adicionar você como amigo",
       "browseChannels": "Explorar canais",
       "addFriend": "Adicionar amigo",
       "newConversation": "Nova conversa",
-      "requests": {
-        "many": "Pedidos de amizade",
-        "one": "Pedido de amizade",
-        "other": "Pedidos de amizade"
-      },
       "direct": "Mensagens diretas",
       "teams": "Equipes",
       "friendsBadge": {
         "many": "{count} de pedidos de amizade",
         "one": "{count} pedido de amizade",
         "other": "{count} pedidos de amizade"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Aceitar",
@@ -5122,17 +5116,13 @@
       "firstBody": "Adicione um amigo pelo @usuario dele ou compartilhe seu link de convite."
     },
     "addFriend": {
-      "title": "Adicionar um amigo",
       "byHandle": "O @usuario da pessoa",
-      "handlePlaceholder": "@usuario",
       "send": "Enviar pedido",
-      "sent": "Pedido enviado para {name}",
       "notFound": "Ninguém tem esse nome de usuário",
       "yourLink": "Seu link de convite",
       "linkHint": "Qualquer pessoa com este link pode enviar um pedido de amizade para você.",
       "copy": "Copiar link",
-      "copied": "Copiado",
-      "pending": "Aguardando {name} aceitar"
+      "copied": "Copiado"
     },
     "failed": "Não deu certo. Tente de novo.",
     "sendFailed": "Não foi possível enviar. Sua mensagem voltou para a caixa de texto.",

@@ -4961,7 +4961,6 @@
     "newMessages": "Neu",
     "replyingTo": "Antwort an {name}",
     "cancelReply": "Antwort abbrechen",
-    "backToList": "Alle Nachrichten",
     "members": {
       "one": "{count} Mitglied",
       "other": "{count} Mitglieder"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Du",
       "callLive": "{count} im Anruf",
-      "wantsToBeFriends": "@{handle} möchte mit dir befreundet sein",
       "browseChannels": "Kanäle durchsuchen",
       "addFriend": "Freund hinzufügen",
       "newConversation": "Neue Unterhaltung",
-      "requests": {
-        "one": "Freundschaftsanfrage",
-        "other": "Freundschaftsanfragen"
-      },
       "direct": "Direktnachrichten",
       "teams": "Teams",
       "friendsBadge": {
         "one": "{count} Freundschaftsanfrage",
         "other": "{count} Freundschaftsanfragen"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Annehmen",
@@ -5058,17 +5053,13 @@
       "firstBody": "Füge einen Freund über sein @Benutzername hinzu oder teile deinen Einladungslink."
     },
     "addFriend": {
-      "title": "Freund hinzufügen",
       "byHandle": "@Benutzername der Person",
-      "handlePlaceholder": "@benutzername",
       "send": "Anfrage senden",
-      "sent": "Anfrage an {name} gesendet",
       "notFound": "Niemand hat diesen Benutzernamen",
       "yourLink": "Dein Einladungslink",
       "linkHint": "Jeder mit diesem Link kann dir eine Freundschaftsanfrage senden.",
       "copy": "Link kopieren",
-      "copied": "Kopiert",
-      "pending": "Warten, bis {name} annimmt"
+      "copied": "Kopiert"
     },
     "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "sendFailed": "Senden fehlgeschlagen. Deine Nachricht steht wieder im Eingabefeld.",

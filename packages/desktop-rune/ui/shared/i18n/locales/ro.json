@@ -5022,7 +5022,6 @@
     "newMessages": "Noi",
     "replyingTo": "Răspuns pentru {name}",
     "cancelReply": "Anulează răspunsul",
-    "backToList": "Toate mesajele",
     "members": {
       "few": "{count} membri",
       "one": "{count} membru",
@@ -5035,22 +5034,17 @@
     "list": {
       "you": "Tu",
       "callLive": "{count} în apel",
-      "wantsToBeFriends": "@{handle} vrea să fiți prieteni",
       "browseChannels": "Răsfoiește canalele",
       "addFriend": "Adaugă prieten",
       "newConversation": "Conversație nouă",
-      "requests": {
-        "few": "Cereri de prietenie",
-        "one": "Cerere de prietenie",
-        "other": "Cereri de prietenie"
-      },
       "direct": "Mesaje directe",
       "teams": "Echipe",
       "friendsBadge": {
         "few": "{count} cereri de prietenie",
         "one": "{count} cerere de prietenie",
         "other": "{count} de cereri de prietenie"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Acceptă",
@@ -5122,17 +5116,13 @@
       "firstBody": "Adaugă un prieten după @numele lui de utilizator sau trimite linkul tău de invitație."
     },
     "addFriend": {
-      "title": "Adaugă un prieten",
       "byHandle": "@numele de utilizator",
-      "handlePlaceholder": "@utilizator",
       "send": "Trimite cererea",
-      "sent": "Cerere trimisă către {name}",
       "notFound": "Nimeni nu are acest nume de utilizator",
       "yourLink": "Linkul tău de invitație",
       "linkHint": "Oricine are acest link îți poate trimite o cerere de prietenie.",
       "copy": "Copiază linkul",
-      "copied": "Copiat",
-      "pending": "Se așteaptă ca {name} să accepte"
+      "copied": "Copiat"
     },
     "failed": "Nu a mers. Încearcă din nou.",
     "sendFailed": "Nu s-a putut trimite. Mesajul tău e din nou în caseta de text.",

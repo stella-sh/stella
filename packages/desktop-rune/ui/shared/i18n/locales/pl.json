@@ -5083,7 +5083,6 @@
     "newMessages": "Nowe",
     "replyingTo": "Odpowiedź dla {name}",
     "cancelReply": "Anuluj odpowiedź",
-    "backToList": "Wszystkie wiadomości",
     "members": {
       "few": "{count} osoby",
       "many": "{count} osób",
@@ -5097,16 +5096,9 @@
     "list": {
       "you": "Ty",
       "callLive": "W połączeniu: {count}",
-      "wantsToBeFriends": "@{handle} chce dodać cię do znajomych",
       "browseChannels": "Przeglądaj kanały",
       "addFriend": "Dodaj znajomego",
       "newConversation": "Nowa rozmowa",
-      "requests": {
-        "few": "Zaproszenia do znajomych",
-        "many": "Zaproszenia do znajomych",
-        "one": "Zaproszenie do znajomych",
-        "other": "Zaproszenia do znajomych"
-      },
       "direct": "Wiadomości prywatne",
       "teams": "Zespoły",
       "friendsBadge": {
@@ -5114,7 +5106,8 @@
         "many": "{count} zaproszeń do znajomych",
         "one": "{count} zaproszenie do znajomych",
         "other": "{count} zaproszenia do znajomych"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Akceptuj",
@@ -5186,17 +5179,13 @@
       "firstBody": "Dodaj znajomego po jego @nazwie użytkownika albo udostępnij swój link z zaproszeniem."
     },
     "addFriend": {
-      "title": "Dodaj znajomego",
       "byHandle": "@nazwa użytkownika",
-      "handlePlaceholder": "@nazwa",
       "send": "Wyślij zaproszenie",
-      "sent": "Wysłano zaproszenie: {name}",
       "notFound": "Nikt nie ma takiej nazwy użytkownika",
       "yourLink": "Twój link z zaproszeniem",
       "linkHint": "Każdy, kto ma ten link, może wysłać ci zaproszenie do znajomych.",
       "copy": "Kopiuj link",
-      "copied": "Skopiowano",
-      "pending": "Czekamy, aż {name} zaakceptuje"
+      "copied": "Skopiowano"
     },
     "failed": "Nie udało się. Spróbuj ponownie.",
     "sendFailed": "Nie udało się wysłać. Wiadomość wróciła do pola tekstowego.",

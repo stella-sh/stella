@@ -1,14 +1,15 @@
 import { useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
+import { useViewport } from "../../kit/viewport";
 
-export type MessagesPlacement = "A" | "B" | "C";
-
-const PLACEMENT_KEY = "stella.messages.placement";
+const COLLAPSED_KEY = "stella.messages.sidebarCollapsed";
+/** Below this window width the sidebar starts collapsed until the person chooses. */
+const NARROW_W = 1100;
 
 export type MessagesNav = {
+  /** A people conversation (or the way into Messages) is shown in place of Stella's chat. */
   open: boolean;
   conversationId: string | null;
-  sidebarCollapsed: boolean;
   addFriendOpen: boolean;
   replyTo: { conversationId: string; seq: number; authorName?: string; text?: string } | null;
   editing: { conversationId: string; seq: number } | null;
@@ -16,7 +17,7 @@ export type MessagesNav = {
   jump: { conversationId: string; seq: number; nonce: number } | null;
 };
 
-let nav: MessagesNav = { open: false, conversationId: null, sidebarCollapsed: false, addFriendOpen: false, replyTo: null, editing: null, jump: null };
+let nav: MessagesNav = { open: false, conversationId: null, addFriendOpen: false, replyTo: null, editing: null, jump: null };
 let jumpNonce = 0;
 const listeners = new Set<() => void>();
 const drafts = new Map<string, string>();
@@ -31,29 +32,32 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-const readPlacement = (): MessagesPlacement => {
-  const value = uiState.getItem(PLACEMENT_KEY);
-  return value === "B" || value === "C" ? value : "A";
+const collapsedListeners = new Set<() => void>();
+const readCollapsed = (): boolean | null => {
+  const value = uiState.getItem(COLLAPSED_KEY);
+  return value === "1" ? true : value === "0" ? false : null;
 };
-
-const subscribePlacement = (onChange: () => void) =>
-  uiState.onExternalChange((key) => {
-    if (key === PLACEMENT_KEY) onChange();
+const subscribeCollapsed = (listener: () => void) => {
+  collapsedListeners.add(listener);
+  const off = uiState.onExternalChange((key) => {
+    if (key === COLLAPSED_KEY) listener();
   });
+  return () => {
+    collapsedListeners.delete(listener);
+    off();
+  };
+};
 
 export const messagesNav = {
   get: () => nav,
-  /** Opens Messages: a conversation when given, else the list (or, beside the list, the latest conversation). */
+  /** Shows a people conversation in place of Stella's chat; with no conversation, the way into Messages. */
   open(conversationId?: string | null) {
     const next = conversationId === undefined ? nav.conversationId : conversationId;
     set({ open: true, conversationId: next, ...(next !== nav.conversationId ? { replyTo: null, editing: null } : {}) });
   },
+  /** Back to Stella's chat. */
   close() {
     set({ open: false, replyTo: null });
-  },
-  toggle() {
-    if (nav.open) messagesNav.close();
-    else messagesNav.open();
   },
   select(conversationId: string | null) {
     if (conversationId === nav.conversationId && nav.open) return;
@@ -67,11 +71,14 @@ export const messagesNav = {
   clearJump() {
     if (nav.jump) set({ jump: null });
   },
-  backToList() {
-    set({ conversationId: null, replyTo: null, editing: null, jump: null });
+  /** The open conversation went away (left, removed, deleted): back to Stella's chat. */
+  leaveConversation() {
+    set({ open: false, conversationId: null, replyTo: null, editing: null, jump: null });
   },
+  /** Remembered on this computer. */
   setSidebarCollapsed(collapsed: boolean) {
-    set({ sidebarCollapsed: collapsed });
+    uiState.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
+    collapsedListeners.forEach((l) => l());
   },
   setAddFriendOpen(open: boolean) {
     set({ addFriendOpen: open });
@@ -91,4 +98,9 @@ export const messagesNav = {
 
 export const useMessagesNav = (): MessagesNav => useSyncExternalStore(subscribe, messagesNav.get);
 
-export const useMessagesPlacement = (): MessagesPlacement => useSyncExternalStore(subscribePlacement, readPlacement);
+/** Whether the sidebar is folded to pictures: the person's choice on this computer, else folded on narrow windows. */
+export function useSidebarCollapsed(): boolean {
+  const chosen = useSyncExternalStore(subscribeCollapsed, readCollapsed);
+  const narrow = useViewport((w) => w < NARROW_W);
+  return chosen ?? narrow;
+}

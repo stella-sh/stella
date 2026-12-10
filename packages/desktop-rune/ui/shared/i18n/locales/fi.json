@@ -4961,7 +4961,6 @@
     "newMessages": "Uudet",
     "replyingTo": "Vastaus henkilölle {name}",
     "cancelReply": "Peru vastaus",
-    "backToList": "Kaikki viestit",
     "members": {
       "one": "{count} jäsen",
       "other": "{count} jäsentä"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Sinä",
       "callLive": "Puhelussa: {count}",
-      "wantsToBeFriends": "@{handle} haluaa olla ystäväsi",
       "browseChannels": "Selaa kanavia",
       "addFriend": "Lisää ystävä",
       "newConversation": "Uusi keskustelu",
-      "requests": {
-        "one": "Ystäväpyyntö",
-        "other": "Ystäväpyynnöt"
-      },
       "direct": "Yksityisviestit",
       "teams": "Tiimit",
       "friendsBadge": {
         "one": "{count} ystäväpyyntö",
         "other": "{count} ystäväpyyntöä"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Hyväksy",
@@ -5058,17 +5053,13 @@
       "firstBody": "Lisää ystävä hänen @käyttäjänimellään tai jaa kutsulinkkisi."
     },
     "addFriend": {
-      "title": "Lisää ystävä",
       "byHandle": "Henkilön @käyttäjänimi",
-      "handlePlaceholder": "@käyttäjänimi",
       "send": "Lähetä pyyntö",
-      "sent": "Pyyntö lähetetty henkilölle {name}",
       "notFound": "Kenelläkään ei ole tätä käyttäjänimeä",
       "yourLink": "Kutsulinkkisi",
       "linkHint": "Kuka tahansa, jolla on tämä linkki, voi lähettää sinulle ystäväpyynnön.",
       "copy": "Kopioi linkki",
-      "copied": "Kopioitu",
-      "pending": "Odotetaan, että {name} hyväksyy"
+      "copied": "Kopioitu"
     },
     "failed": "Se ei onnistunut. Yritä uudelleen.",
     "sendFailed": "Lähetys epäonnistui. Viestisi on taas kirjoituskentässä.",

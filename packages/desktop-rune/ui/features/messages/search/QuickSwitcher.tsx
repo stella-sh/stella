@@ -7,7 +7,8 @@ import { MENU_GLASS_RADIUS, menuGlass } from "../../../kit/menu-glass";
 import { fontSize, layer, look, mixOklch, radius, useTokens } from "../../../theme";
 import { rune } from "../../../chat/engine";
 import { useWindowKeys } from "../../../shell/window-keys";
-import { Badge } from "../ConversationList";
+import { Badge, useMessagesReady } from "../ConversationList";
+import { StellaCharacter } from "../../../kit/StellaCharacter";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "../PersonAvatar";
 import { messagesNav, useMessagesNav } from "../messages-nav";
 import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
@@ -31,7 +32,7 @@ const HINT = look(fontSize.xs, 400, { lh: 1.3 });
 
 type Item = {
   key: string;
-  kind: "dm" | "group" | "channel" | "team" | "person";
+  kind: "stella" | "dm" | "group" | "channel" | "team" | "person";
   title: string;
   sub: string;
   handle: string | null;
@@ -72,7 +73,7 @@ function scoreOf(item: Item, raw: string): number {
 }
 
 function buildItems(inbox: SocialInbox, friends: SocialContact[], tPlural: ReturnType<typeof useTPlural>): Item[] {
-  const items: Item[] = [];
+  const items: Item[] = [{ key: "stella", kind: "stella", title: "Stella", sub: "", handle: null, nickname: null, conversationId: null, personId: null, avatar: null, isPrivate: false, unread: 0, mentioned: false, quiet: false, sortAt: Number.MAX_SAFE_INTEGER }];
   const dmPeople = new Set<string>();
   for (const c of inbox.conversations) {
     if (c.kind === "dm" && c.peer) dmPeople.add(c.peer.id);
@@ -174,6 +175,12 @@ const rowId = (index: number) => `messages-switcher-row-${index}`;
 
 function ItemIcon({ item }: { item: Item }) {
   const tk = useTokens();
+  if (item.kind === "stella")
+    return (
+      <box w={28} h={28} center shrink={false}>
+        <StellaCharacter size={24} state="idle" eyeColor={tk.c.surfaceBase} />
+      </box>
+    );
   if (item.kind === "channel")
     return (
       <box w={28} h={28} center radius={radius.lg} fill={mixOklch(tk.c.foreground, tk.dark ? 8 : 5, "transparent")} shrink={false}>
@@ -218,31 +225,22 @@ const SwitcherRow = memo(function SwitcherRow({ item, index, active, query, onHo
   );
 });
 
-/** Jump to any conversation, channel, team or friend by typing part of its name; Ctrl/⌘+K while Messages is open. */
+/** Jump to Stella or any conversation, channel, team or friend by typing part of its name: Ctrl/⌘+K anywhere once Messages is set up (Stella's own search stays on Ctrl/⌘+T). */
 export function QuickSwitcher() {
   const nav = useMessagesNav();
   const panel = useMessagesPanel();
-  useWindowKeys(
-    ["mod+k"],
-    () => {
-      if (!messagesNav.get().open) return false;
-      messagesPanel.setSwitcherOpen(!messagesPanel.get().switcherOpen);
-    },
-    nav.open,
-  );
+  const ready = useMessagesReady();
+  useWindowKeys(["mod+k"], () => messagesPanel.setSwitcherOpen(!messagesPanel.get().switcherOpen), ready);
   useWindowKeys(
     ["mod+f", "mod+shift+f"],
     (e) => {
       const current = messagesNav.get();
-      if (!current.open) return false;
-      messagesPanel.openSearch({ scope: e.chord === "mod+f" && current.conversationId ? "conversation" : "everywhere" });
+      if (!current.open || !current.conversationId) return false;
+      messagesPanel.openSearch({ scope: e.chord === "mod+f" ? "conversation" : "everywhere" });
     },
-    nav.open,
+    ready && nav.open,
   );
-  useEffect(() => {
-    if (!nav.open && panel.switcherOpen) messagesPanel.setSwitcherOpen(false);
-  }, [nav.open, panel.switcherOpen]);
-  if (!panel.switcherOpen || !nav.open) return null;
+  if (!panel.switcherOpen || !ready) return null;
   return <SwitcherSurface />;
 }
 
@@ -267,11 +265,19 @@ function SwitcherSurface() {
   const close = () => messagesPanel.setSwitcherOpen(false);
   const choose = async (index: number) => {
     if (index === ranked.length && offerSearch) {
+      const latest = inbox ? [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt)[0] : undefined;
+      if (!messagesNav.get().conversationId && latest) messagesNav.select(latest.id);
+      else messagesNav.open();
       messagesPanel.openSearch({ scope: "everywhere", query: trimmed });
       return;
     }
     const item = ranked[index];
     if (!item || opening) return;
+    if (item.kind === "stella") {
+      close();
+      messagesNav.close();
+      return;
+    }
     if (item.conversationId) {
       close();
       messagesNav.select(item.conversationId);

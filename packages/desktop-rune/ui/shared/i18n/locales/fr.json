@@ -5022,7 +5022,6 @@
     "newMessages": "Nouveau",
     "replyingTo": "Réponse à {name}",
     "cancelReply": "Annuler la réponse",
-    "backToList": "Tous les messages",
     "members": {
       "many": "{count} de membres",
       "one": "{count} membre",
@@ -5035,22 +5034,17 @@
     "list": {
       "you": "Toi",
       "callLive": "{count} en appel",
-      "wantsToBeFriends": "@{handle} veut t’ajouter en ami",
       "browseChannels": "Parcourir les canaux",
       "addFriend": "Ajouter un ami",
       "newConversation": "Nouvelle conversation",
-      "requests": {
-        "many": "Demandes d’ami",
-        "one": "Demande d’ami",
-        "other": "Demandes d’ami"
-      },
       "direct": "Messages privés",
       "teams": "Équipes",
       "friendsBadge": {
         "many": "{count} de demandes d’ami",
         "one": "{count} demande d’ami",
         "other": "{count} demandes d’ami"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Accepter",
@@ -5122,17 +5116,13 @@
       "firstBody": "Ajoute un ami grâce à son @pseudo ou partage ton lien d’invitation."
     },
     "addFriend": {
-      "title": "Ajouter un ami",
       "byHandle": "Son @pseudo",
-      "handlePlaceholder": "@pseudo",
       "send": "Envoyer la demande",
-      "sent": "Demande envoyée à {name}",
       "notFound": "Personne n’a ce pseudo",
       "yourLink": "Ton lien d’invitation",
       "linkHint": "Toute personne qui a ce lien peut t’envoyer une demande d’ami.",
       "copy": "Copier le lien",
-      "copied": "Copié",
-      "pending": "En attente de l’acceptation de {name}"
+      "copied": "Copié"
     },
     "failed": "Ça n’a pas marché. Réessaie.",
     "sendFailed": "Envoi impossible. Ton message est de retour dans la zone de saisie.",

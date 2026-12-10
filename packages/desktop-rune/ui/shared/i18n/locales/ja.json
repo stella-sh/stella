@@ -4898,7 +4898,6 @@
     "newMessages": "新着",
     "replyingTo": "{name} に返信",
     "cancelReply": "返信をキャンセル",
-    "backToList": "すべてのメッセージ",
     "members": {
       "other": "メンバー {count} 人"
     },
@@ -4909,18 +4908,15 @@
     "list": {
       "you": "あなた",
       "callLive": "{count} 人が通話中",
-      "wantsToBeFriends": "@{handle} から友達リクエスト",
       "browseChannels": "チャンネルを探す",
       "addFriend": "友達を追加",
       "newConversation": "新しい会話",
-      "requests": {
-        "other": "友達リクエスト"
-      },
       "direct": "ダイレクトメッセージ",
       "teams": "チーム",
       "friendsBadge": {
         "other": "友達リクエスト {count} 件"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "承認",
@@ -4992,17 +4988,13 @@
       "firstBody": "@ユーザー名で友達を追加するか、招待リンクを共有しましょう。"
     },
     "addFriend": {
-      "title": "友達を追加",
       "byHandle": "相手の @ユーザー名",
-      "handlePlaceholder": "@ユーザー名",
       "send": "リクエストを送信",
-      "sent": "{name} にリクエストを送信しました",
       "notFound": "そのユーザー名の人は見つかりません",
       "yourLink": "あなたの招待リンク",
       "linkHint": "このリンクを知っている人は誰でも、あなたに友達リクエストを送れます。",
       "copy": "リンクをコピー",
-      "copied": "コピーしました",
-      "pending": "{name} の承認待ち"
+      "copied": "コピーしました"
     },
     "failed": "うまくいきませんでした。もう一度お試しください。",
     "sendFailed": "送信できませんでした。メッセージは入力欄に戻っています。",

@@ -4961,7 +4961,6 @@
     "newMessages": "Nya",
     "replyingTo": "Svarar {name}",
     "cancelReply": "Avbryt svar",
-    "backToList": "Alla meddelanden",
     "members": {
       "one": "{count} medlem",
       "other": "{count} medlemmar"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Du",
       "callLive": "{count} i samtal",
-      "wantsToBeFriends": "@{handle} vill bli vänner",
       "browseChannels": "Bläddra bland kanaler",
       "addFriend": "Lägg till vän",
       "newConversation": "Ny konversation",
-      "requests": {
-        "one": "Vänförfrågan",
-        "other": "Vänförfrågningar"
-      },
       "direct": "Direktmeddelanden",
       "teams": "Team",
       "friendsBadge": {
         "one": "{count} vänförfrågan",
         "other": "{count} vänförfrågningar"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Acceptera",
@@ -5058,17 +5053,13 @@
       "firstBody": "Lägg till en vän via hens @användarnamn eller dela din inbjudningslänk."
     },
     "addFriend": {
-      "title": "Lägg till en vän",
       "byHandle": "Personens @användarnamn",
-      "handlePlaceholder": "@användarnamn",
       "send": "Skicka förfrågan",
-      "sent": "Förfrågan skickad till {name}",
       "notFound": "Ingen har det användarnamnet",
       "yourLink": "Din inbjudningslänk",
       "linkHint": "Alla med den här länken kan skicka en vänförfrågan till dig.",
       "copy": "Kopiera länk",
-      "copied": "Kopierat",
-      "pending": "Väntar på att {name} ska acceptera"
+      "copied": "Kopierat"
     },
     "failed": "Det gick inte. Försök igen.",
     "sendFailed": "Kunde inte skicka. Ditt meddelande ligger kvar i textrutan.",

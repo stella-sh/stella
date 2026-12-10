@@ -4961,7 +4961,6 @@
     "newMessages": "Nye",
     "replyingTo": "Svarer {name}",
     "cancelReply": "Annuller svar",
-    "backToList": "Alle beskeder",
     "members": {
       "one": "{count} medlem",
       "other": "{count} medlemmer"
@@ -4973,20 +4972,16 @@
     "list": {
       "you": "Dig",
       "callLive": "{count} i opkald",
-      "wantsToBeFriends": "@{handle} vil gerne være venner",
       "browseChannels": "Gennemse kanaler",
       "addFriend": "Tilføj ven",
       "newConversation": "Ny samtale",
-      "requests": {
-        "one": "Venneanmodning",
-        "other": "Venneanmodninger"
-      },
       "direct": "Direkte beskeder",
       "teams": "Teams",
       "friendsBadge": {
         "one": "{count} venneanmodning",
         "other": "{count} venneanmodninger"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Accepter",
@@ -5058,17 +5053,13 @@
       "firstBody": "Tilføj en ven via vedkommendes @brugernavn, eller del dit invitationslink."
     },
     "addFriend": {
-      "title": "Tilføj en ven",
       "byHandle": "Personens @brugernavn",
-      "handlePlaceholder": "@brugernavn",
       "send": "Send anmodning",
-      "sent": "Anmodning sendt til {name}",
       "notFound": "Ingen har det brugernavn",
       "yourLink": "Dit invitationslink",
       "linkHint": "Alle med dette link kan sende dig en venneanmodning.",
       "copy": "Kopiér link",
-      "copied": "Kopieret",
-      "pending": "Venter på, at {name} accepterer"
+      "copied": "Kopieret"
     },
     "failed": "Det gik ikke igennem. Prøv igen.",
     "sendFailed": "Kunne ikke sende. Din besked står i tekstfeltet igen.",

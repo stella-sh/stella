@@ -5022,7 +5022,6 @@
     "newMessages": "חדשות",
     "replyingTo": "תשובה ל-{name}",
     "cancelReply": "ביטול התשובה",
-    "backToList": "כל ההודעות",
     "members": {
       "one": "משתתף אחד",
       "other": "{count} משתתפים",
@@ -5035,22 +5034,17 @@
     "list": {
       "you": "אני",
       "callLive": "בשיחה: {count}",
-      "wantsToBeFriends": "@{handle} שלח/ה לכם בקשת חברות",
       "browseChannels": "עיון בערוצים",
       "addFriend": "הוספת חבר",
       "newConversation": "צ׳אט חדש",
-      "requests": {
-        "one": "בקשת חברות",
-        "other": "בקשות חברות",
-        "two": "בקשות חברות"
-      },
       "direct": "הודעות ישירות",
       "teams": "צוותים",
       "friendsBadge": {
         "one": "בקשת חברות אחת",
         "other": "{count} בקשות חברות",
         "two": "{count} בקשות חברות"
-      }
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "אישור",
@@ -5122,17 +5116,13 @@
       "firstBody": "הוסיפו חבר לפי שם המשתמש (@) שלו, או שתפו את קישור ההזמנה שלכם."
     },
     "addFriend": {
-      "title": "הוספת חבר",
       "byHandle": "שם המשתמש (@) של החבר",
-      "handlePlaceholder": "@שם_משתמש",
       "send": "שליחת בקשה",
-      "sent": "הבקשה נשלחה אל {name}",
       "notFound": "אין אף אחד עם שם המשתמש הזה",
       "yourLink": "קישור ההזמנה שלכם",
       "linkHint": "כל מי שיש לו את הקישור הזה יכול לשלוח לכם בקשת חברות.",
       "copy": "העתק קישור",
-      "copied": "הועתק",
-      "pending": "ממתין לאישור של {name}"
+      "copied": "הועתק"
     },
     "failed": "זה לא עבד. נסו שוב.",
     "sendFailed": "השליחה נכשלה. ההודעה חזרה לתיבת הכתיבה.",

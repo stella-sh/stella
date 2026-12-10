@@ -1,29 +1,35 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
+import { rune } from "../../chat/engine";
 import type { SocialCommunity, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
-import { useT, useTPlural, useLocale } from "@/shared/i18n";
+import { useT, useTPlural } from "@/shared/i18n";
 import { DropdownMenu, Icon, IconButton, Icons, MenuItem } from "../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav } from "./messages-nav";
-import { useSocialInbox } from "./social-source";
-import { MyProfileButton } from "./profile";
+import { useSocialInbox, useSocialInboxProblem } from "./social-source";
+import { MyProfileButton, useNeedsProfile } from "./profile";
 import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messagesLinks } from "./messages-links";
 import { handleBesideName } from "./person-name";
 import { newConversation } from "./NewConversationDialog";
-import { shortTime } from "./time";
-
-export type ListVariant = "page" | "sidebar" | "full";
+import { useStellaRow } from "./stella-row";
 
 const TITLE = look(fontSize.md, 500, { lh: 1.3, em: -0.006 });
 const PREVIEW = look(fontSize.sm, 400, { lh: 1.35 });
 const META = look(fontSize.xs, 400, { lh: 1.3 });
 const SECTION = look(fontSize.xs, 600, { lh: 1.3, em: 0.01 });
-const HEADING = look(fontSize.xl, 650, { lh: 1.2, em: -0.02, family: "Mona Sans" });
-const HEADING_FULL = look(fontSize["3xl"], 650, { lh: 1.2, em: -0.03, family: "Mona Sans" });
+const ROW_H = 44;
+const LIST_SCROLL_ID = "messages-list-scroll";
+/** Set when a row of the list itself was pressed, so the list doesn't scroll to what is already under the pointer. */
+let pickedInList = false;
+const pick = (conversationId: string) => {
+  pickedInList = true;
+  messagesNav.select(conversationId);
+};
+const AVATAR = 28;
 
 export const listLook = (t: Tokens) =>
   derive(t, "messages-list", (t) => ({
@@ -36,12 +42,6 @@ export const listLook = (t: Tokens) =>
     hairline: t.c.borderWeak,
     call: "#30a46c",
   }));
-
-const sizes = {
-  page: { rowH: 52, avatar: 34, padX: 10, gap: 10 },
-  sidebar: { rowH: 44, avatar: 28, padX: 8, gap: 10 },
-  full: { rowH: 60, avatar: 40, padX: 14, gap: 14 },
-} as const;
 
 export function Badge({ count, quiet, mention }: { count: number; quiet?: boolean; mention?: boolean }) {
   const t = useTokens();
@@ -57,98 +57,106 @@ export function Badge({ count, quiet, mention }: { count: number; quiet?: boolea
   );
 }
 
+const withPrefix = (who: string, text: string) => (who ? `${who}: \u2068${text}\u2069` : text);
+
 function previewLine(c: SocialConversation, meId: string | undefined, you: string): string {
   if (!c.last) return "";
-  const who = c.last.authorId === meId ? you : c.kind === "dm" ? "" : c.last.authorName.split(" ")[0];
-  return who ? `${who}: \u2068${c.last.text}\u2069` : c.last.text;
+  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : c.last.authorName.split(" ")[0]!, c.last.text);
 }
 
-const ConversationRow = memo(function ConversationRow({ c, variant, selected, meId }: { c: SocialConversation; variant: ListVariant; selected: boolean; meId: string | undefined }) {
-  const locale = useLocale();
-  const t = useT();
+/** One line of the list: a picture, a name and the last thing said. Stella's own row is drawn by the same piece. */
+function Row({ id, label, selected, onPress, picture, title, beside, preview, strong, trailing }: { id: string; label: string; selected: boolean; onPress: () => void; picture: React.ReactNode; title: string; beside?: React.ReactNode; preview: string; strong: boolean; trailing?: React.ReactNode }) {
   const tk = useTokens();
   const l = listLook(tk);
-  const s = sizes[variant];
-  const quiet = c.notify !== "all";
-  const unread = c.notify === "none" ? 0 : c.unread;
-  const strong = unread > 0 || c.mentioned;
-  const preview = previewLine(c, meId, t("messages.list.you"));
   return (
-    <row
-      id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`}
-      role="button"
-      selected={selected}
-      label={c.title}
-      focusable
-      w="full"
-      h={s.rowH}
-      px={s.padX}
-      gap={s.gap}
-      align="center"
-      radius={radius.lg}
-      fill={selected ? l.selected : undefined}
-      hover={selected ? l.selected : l.hover}
-      hoverGroup
-      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }}
-      onPress={() => messagesNav.select(c.id)}
-    >
-      {c.kind === "group" ? <GroupAvatar size={s.avatar} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={s.avatar} presence={c.peer?.presence} ring={selected ? undefined : tk.c.background} />}
-      <col grow={1} minW={0} gap={variant === "sidebar" ? 0 : 1}>
+    <row id={id} role="button" selected={selected} label={label} focusable w="full" h={ROW_H} px={8} gap={10} align="center" radius={radius.lg} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} hoverGroup focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }} onPress={onPress}>
+      {picture}
+      <col grow={1} minW={0}>
         <row w="full" align="center" gap={6}>
-          <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate dir={textDir(c.title)}>
-            {c.title}
+          <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate dir={textDir(title)}>
+            {title}
           </text>
-          {c.kind === "dm" && handleBesideName(c.peer ?? undefined) ? (
-            <text {...META} color={tk.c.textWeak} nowrap shrink={false}>
-              {handleBesideName(c.peer ?? undefined)}
-            </text>
-          ) : null}
-          {c.notify === "none" ? <Icon icon={MessagesIcons.BellOff} size={12} color={tk.c.textWeaker} /> : null}
-          {variant !== "sidebar" && c.last ? (
-            <text {...META} color={strong ? tk.c.textBase : tk.c.textWeaker} nowrap shrink={false}>
-              {shortTime(c.sortAt, locale)}
-            </text>
-          ) : null}
+          {beside}
         </row>
-        <row w="full" align="center" gap={8}>
-          <text {...PREVIEW} color={strong ? tk.c.textBase : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(preview)}>
-            {preview}
-          </text>
-          {c.mentioned ? <Badge count={1} mention /> : null}
-          {!c.mentioned ? <Badge count={unread} quiet={quiet} /> : null}
-        </row>
+        {preview ? (
+          <row w="full" align="center" gap={8}>
+            <text {...PREVIEW} color={strong ? tk.c.textBase : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(preview)}>
+              {preview}
+            </text>
+            {trailing}
+          </row>
+        ) : null}
       </col>
+      {preview ? null : trailing}
     </row>
+  );
+}
+
+/** Stella, first under Direct messages: her chat's last line, her star working while she works, and replies you haven't seen. */
+const StellaListRow = memo(function StellaListRow({ selected }: { selected: boolean }) {
+  const t = useT();
+  const tk = useTokens();
+  const s = useStellaRow();
+  const unread = selected ? 0 : s.unread;
+  return (
+    <Row
+      id="messages-row-stella"
+      label="Stella"
+      selected={selected}
+      onPress={() => messagesNav.close()}
+      picture={
+        <box w={AVATAR} h={AVATAR} center shrink={false}>
+          <StellaCharacter size={24} state={s.working ? "working" : "idle"} eyeColor={tk.c.surfaceBase} />
+        </box>
+      }
+      title="Stella"
+      preview={s.text ? withPrefix(s.mine ? t("messages.list.you") : "", s.text) : ""}
+      strong={unread > 0}
+      trailing={<Badge count={unread} />}
+    />
   );
 });
 
-const ChannelRow = memo(function ChannelRow({ c, selected, variant }: { c: SocialConversation; selected: boolean; variant: ListVariant }) {
+const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c: SocialConversation; selected: boolean; meId: string | undefined }) {
+  const t = useT();
+  const tk = useTokens();
+  const unread = c.notify === "none" ? 0 : c.unread;
+  const guard = c.kind === "dm" ? handleBesideName(c.peer ?? undefined) : null;
+  return (
+    <Row
+      id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`}
+      label={c.title}
+      selected={selected}
+      onPress={() => pick(c.id)}
+      picture={c.kind === "group" ? <GroupAvatar size={AVATAR} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={AVATAR} presence={c.peer?.presence} ring={selected ? undefined : tk.c.background} />}
+      title={c.title}
+      beside={
+        <>
+          {guard ? (
+            <text {...META} color={tk.c.textWeak} nowrap shrink={false}>
+              {guard}
+            </text>
+          ) : null}
+          {c.notify === "none" ? <Icon icon={MessagesIcons.BellOff} size={12} color={tk.c.textWeaker} /> : null}
+        </>
+      }
+      preview={previewLine(c, meId, t("messages.list.you"))}
+      strong={unread > 0 || c.mentioned}
+      trailing={c.mentioned ? <Badge count={1} mention /> : <Badge count={unread} quiet={c.notify !== "all"} />}
+    />
+  );
+});
+
+const ChannelRow = memo(function ChannelRow({ c, selected }: { c: SocialConversation; selected: boolean }) {
   const tk = useTokens();
   const t = useT();
   const l = listLook(tk);
   const unread = c.notify === "none" ? 0 : c.unread;
   const strong = unread > 0 || c.mentioned;
   return (
-    <row
-      id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`}
-      role="button"
-      selected={selected}
-      label={c.title}
-      focusable
-      w="full"
-      h={variant === "full" ? 40 : 32}
-      pl={variant === "full" ? 18 : 12}
-      pr={variant === "sidebar" ? 8 : variant === "full" ? 14 : 10}
-      gap={8}
-      align="center"
-      radius={radius.md}
-      fill={selected ? l.selected : undefined}
-      hover={selected ? l.selected : l.hover}
-      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }}
-      onPress={() => messagesNav.select(c.id)}
-    >
+    <row id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`} role="button" selected={selected} label={c.title} focusable w="full" h={32} pl={12} pr={8} gap={8} align="center" radius={radius.md} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }} onPress={() => pick(c.id)}>
       <ChannelGlyph size={14} isPrivate={c.private} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} />
-      <text {...TITLE} size={variant === "full" ? fontSize.md : fontSize.base} weight={strong ? 600 : 450} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate>
+      <text {...TITLE} size={fontSize.base} weight={strong ? 600 : 450} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(c.title)}>
         {c.title}
       </text>
       {c.call ? (
@@ -164,148 +172,172 @@ const ChannelRow = memo(function ChannelRow({ c, selected, variant }: { c: Socia
   );
 });
 
-function SectionLabel({ label, trailing, variant }: { label: string; trailing?: React.ReactNode; variant: ListVariant }) {
+function SectionLabel({ label }: { label: string }) {
   const tk = useTokens();
   return (
-    <row w="full" h={variant === "full" ? 36 : 30} pl={variant === "full" ? 14 : 10} pr={4} align="center" justify="between" mt={6}>
+    <row w="full" h={30} pl={10} pr={4} align="center" mt={6}>
       <text {...SECTION} color={tk.c.textWeaker} nowrap>
         {label}
       </text>
-      {trailing}
     </row>
   );
 }
 
-function TeamBlock({ team, selectedId, variant }: { team: SocialCommunity; selectedId: string | null; variant: ListVariant }) {
+function TeamBlock({ team, selectedId }: { team: SocialCommunity; selectedId: string | null }) {
   const tk = useTokens();
   const l = listLook(tk);
   const [open, setOpen] = useState(true);
-  const s = sizes[variant];
   return (
     <col w="full" gap={1}>
-      <row
-        id={`messages-team-${team.id}`}
-        role="button"
-        expanded={open}
-        focusable
-        w="full"
-        h={variant === "full" ? 48 : 40}
-        px={s.padX}
-        gap={10}
-        align="center"
-        radius={radius.lg}
-        hover={l.hover}
-        hoverGroup
-        onPress={() => setOpen((v) => !v)}
-      >
-        <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={variant === "full" ? 32 : variant === "page" ? 28 : 24} />
-        <text {...TITLE} weight={600} color={tk.c.textStrong} grow={1} shrink minW={0} nowrap truncate>
+      <row id={`messages-team-${team.id}`} role="button" expanded={open} focusable w="full" h={40} px={8} gap={10} align="center" radius={radius.lg} hover={l.hover} hoverGroup onPress={() => setOpen((v) => !v)}>
+        <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={24} />
+        <text {...TITLE} weight={600} color={tk.c.textStrong} grow={1} shrink minW={0} nowrap truncate dir={textDir(team.name)}>
           {team.name}
         </text>
         <TeamMenuButton team={team} size="sm" />
         <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tk.c.textWeaker} />
       </row>
-      {open ? <TeamChannels team={team} selectedId={selectedId} variant={variant} /> : null}
+      {open ? <TeamChannels team={team} selectedId={selectedId} /> : null}
     </col>
   );
 }
 
 /** A team's joined channels and the way to browse the rest. */
-export function TeamChannels({ team, selectedId, variant, onPick }: { team: SocialCommunity; selectedId: string | null; variant: ListVariant; onPick?: () => void }) {
+function TeamChannels({ team, selectedId }: { team: SocialCommunity; selectedId: string | null }) {
   const t = useT();
   const tk = useTokens();
   const l = listLook(tk);
   return (
-        <col w="full" gap={1} pl={variant === "sidebar" ? 8 : onPick ? 0 : 12} onPress={onPick}>
-          {team.channels.map((c) => (
-            <ChannelRow key={c.id} c={c} selected={selectedId === c.id} variant={variant} />
-          ))}
-          <row id={`messages-browse-${team.id}`} role="button" focusable onPress={() => messagesLinks.teamAdmin({ kind: "browse", communityId: team.id })} w="full" h={variant === "full" ? 40 : 32} pl={variant === "full" ? 18 : 12} gap={8} align="center" radius={radius.md} hover={l.hover} hoverGroup>
-            <Icon icon={MessagesIcons.Compass} size={14} color={tk.c.textWeaker} hoverColor={tk.c.textBase} />
-            <text {...TITLE} size={fontSize.base} weight={450} color={tk.c.textWeaker} hoverColor={tk.c.textBase} nowrap>
-              {t("messages.list.browseChannels")}
-            </text>
-          </row>
-        </col>
+    <col w="full" gap={1} pl={8}>
+      {team.channels.map((c) => (
+        <ChannelRow key={c.id} c={c} selected={selectedId === c.id} />
+      ))}
+      <row id={`messages-browse-${team.id}`} role="button" focusable onPress={() => messagesLinks.teamAdmin({ kind: "browse", communityId: team.id })} w="full" h={32} pl={12} gap={8} align="center" radius={radius.md} hover={l.hover} hoverGroup>
+        <Icon icon={MessagesIcons.Compass} size={14} color={tk.c.textWeaker} hoverColor={tk.c.textBase} />
+        <text {...TITLE} size={fontSize.base} weight={450} color={tk.c.textWeaker} hoverColor={tk.c.textBase} nowrap>
+          {t("messages.list.browseChannels")}
+        </text>
+      </row>
+    </col>
   );
 }
 
-export function ListHeader({ variant, onCollapse }: { variant: ListVariant; onCollapse?: () => void }) {
+/** Whether Messages can show people yet; until then the list holds Stella and a quiet way in. */
+export function useMessagesReady(): boolean {
+  const needsProfile = useNeedsProfile();
+  const problem = useSocialInboxProblem();
+  return !needsProfile && !problem;
+}
+
+export function ListHeader({ onCollapse }: { onCollapse: () => void }) {
   const t = useT();
   const tk = useTokens();
+  const ready = useMessagesReady();
   const [newOpen, setNewOpen] = useState(false);
   return (
-    <row w="full" h={variant === "full" ? 56 : 44} pl={variant === "full" ? 14 : 10} pr={variant === "sidebar" ? 2 : 4} align="center" gap={2} shrink={false}>
-      <text {...(variant === "full" ? HEADING_FULL : variant === "page" ? HEADING : SECTION)} color={variant === "sidebar" ? tk.c.textWeaker : tk.c.textStrong} grow={1} nowrap>
+    <row w="full" h={44} pl={10} pr={2} align="center" gap={2} shrink={false}>
+      <text {...SECTION} color={tk.c.textWeaker} grow={1} nowrap>
         {t("messages.title")}
       </text>
-      <MyProfileButton variant={variant} />
-      <FriendsButton id={`messages-add-friend-${variant}`} size="sm" />
-      <DropdownMenu
-        id={`messages-new-${variant}`}
-        open={newOpen}
-        onOpenChange={setNewOpen}
-        side="bottom"
-        align="end"
-        minW={200}
-        trigger={(trigger) => <IconButton id={trigger.id} icon={Icons.stella.Pencil} label={t("messages.list.newConversation")} title={t("messages.list.newConversation")} size="sm" expanded={trigger.open} onPress={trigger.toggle} />}
-      >
-        <MenuItem id="messages-new-message" icon={MessagesIcons.Messages} onSelect={() => newConversation.open()}>
-          {t("messages.new.message")}
-        </MenuItem>
-        <MenuItem id="messages-new-group" icon={MessagesIcons.Users} onSelect={() => messagesLinks.teamAdmin({ kind: "newGroup" })}>
-          {t("messages.new.group")}
-        </MenuItem>
-        <MenuItem id="messages-new-team" icon={MessagesIcons.Hash} onSelect={() => messagesLinks.teamAdmin({ kind: "create" })}>
-          {t("messages.new.team")}
-        </MenuItem>
-      </DropdownMenu>
-      {onCollapse ? <IconButton id="messages-sidebar-collapse" icon={MessagesIcons.PanelLeft} label={t("messages.sidebar.collapse")} title={t("messages.sidebar.collapse")} size="sm" onPress={onCollapse} /> : null}
+      {ready ? (
+        <>
+          <MyProfileButton variant="sidebar" />
+          <FriendsButton id="messages-add-friend" size="sm" />
+          <DropdownMenu
+            id="messages-new"
+            open={newOpen}
+            onOpenChange={setNewOpen}
+            side="bottom"
+            align="end"
+            minW={200}
+            trigger={(trigger) => <IconButton id={trigger.id} icon={Icons.stella.Pencil} label={t("messages.list.newConversation")} title={t("messages.list.newConversation")} size="sm" expanded={trigger.open} onPress={trigger.toggle} />}
+          >
+            <MenuItem id="messages-new-message" icon={MessagesIcons.Messages} onSelect={() => newConversation.open()}>
+              {t("messages.new.message")}
+            </MenuItem>
+            <MenuItem id="messages-new-group" icon={MessagesIcons.Users} onSelect={() => messagesLinks.teamAdmin({ kind: "newGroup" })}>
+              {t("messages.new.group")}
+            </MenuItem>
+            <MenuItem id="messages-new-team" icon={MessagesIcons.Hash} onSelect={() => messagesLinks.teamAdmin({ kind: "create" })}>
+              {t("messages.new.team")}
+            </MenuItem>
+          </DropdownMenu>
+        </>
+      ) : null}
+      <IconButton id="messages-sidebar-collapse" icon={MessagesIcons.PanelLeft} label={t("messages.sidebar.collapse")} title={t("messages.sidebar.collapse")} size="sm" onPress={onCollapse} />
     </row>
   );
 }
 
-/** Friend requests, direct conversations and groups, then each team with the channels you joined. */
-export const ConversationList = memo(function ConversationList({ variant, selectedId, header = true }: { variant: ListVariant; selectedId: string | null; header?: boolean }) {
-  const inbox = useSocialInbox();
-  if (!inbox) return null;
+/** Before Messages is set up (or while signed out): one quiet row that opens the way in. */
+function SetupRow({ selected }: { selected: boolean }) {
+  const t = useT();
+  const tk = useTokens();
   return (
-    <col w="full" grow={1} minH={0}>
-      {header ? <ListHeader variant={variant} /> : null}
-      <col w="full" grow={1} minH={0} scrollY gap={1} px={variant === "full" ? 0 : 6} pb={12}>
-        <ListBody inbox={inbox} variant={variant} selectedId={selectedId} />
-      </col>
+    <Row
+      id="messages-row-setup"
+      label={t("messages.list.setUp")}
+      selected={selected}
+      onPress={() => messagesNav.open(null)}
+      picture={
+        <box w={AVATAR} h={AVATAR} center shrink={false} radius={radius.full} border={tk.c.borderWeak}>
+          <Icon icon={MessagesIcons.UserPlus} size={14} color={tk.c.textWeak} />
+        </box>
+      }
+      title={t("messages.list.setUp")}
+      preview=""
+      strong={false}
+    />
+  );
+}
+
+/** Stella first under Direct messages, then everyone you talk to, then each team with the channels you joined. */
+export const ConversationList = memo(function ConversationList({ selectedId, stellaSelected }: { selectedId: string | null; stellaSelected: boolean }) {
+  const t = useT();
+  const inbox = useSocialInbox();
+  const ready = useMessagesReady();
+  const hasInbox = inbox !== undefined;
+  useEffect(() => {
+    const fromList = pickedInList;
+    pickedInList = false;
+    if (selectedId && hasInbox && !fromList) void rune().scroll.toKey(LIST_SCROLL_ID, `messages-row-${selectedId.replace(/[^\w-]/gu, "_")}`, 120);
+  }, [selectedId, hasInbox]);
+  return (
+    <col id={LIST_SCROLL_ID} w="full" grow={1} minH={0} scrollY gap={1} px={6} pb={12}>
+      <SectionLabel label={t("messages.list.direct")} />
+      <StellaListRow selected={stellaSelected} />
+      {ready && inbox ? <PeopleRows inbox={inbox} selectedId={selectedId} /> : !ready ? <SetupRow selected={!stellaSelected} /> : null}
     </col>
   );
 });
 
-export function ListBody({ inbox, variant, selectedId }: { inbox: SocialInbox; variant: ListVariant; selectedId: string | null }) {
+function PeopleRows({ inbox, selectedId }: { inbox: SocialInbox; selectedId: string | null }) {
   const t = useT();
   const conversations = [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt);
   return (
     <>
-      <SectionLabel variant={variant} label={t("messages.list.direct")} />
       {conversations.map((c) => (
-        <ConversationRow key={c.id} c={c} variant={variant} selected={selectedId === c.id} meId={inbox.me?.id} />
+        <ConversationRow key={c.id} c={c} selected={selectedId === c.id} meId={inbox.me?.id} />
       ))}
-      {inbox.communities.length > 0 ? <SectionLabel variant={variant} label={t("messages.list.teams")} /> : null}
+      {inbox.communities.length > 0 ? <SectionLabel label={t("messages.list.teams")} /> : null}
       {inbox.communities.map((team) => (
-        <TeamBlock key={team.id} team={team} selectedId={selectedId} variant={variant} />
+        <TeamBlock key={team.id} team={team} selectedId={selectedId} />
       ))}
     </>
   );
 }
 
-/** The collapsed sidebar: Stella, then everyone as a picture with their unread count. */
+/** The collapsed sidebar: Stella first, then everyone as a picture with their unread count. */
 export const ConversationRail = memo(function ConversationRail({ selectedId, stellaSelected }: { selectedId: string | null; stellaSelected: boolean }) {
   const inbox = useSocialInbox();
+  const ready = useMessagesReady();
+  const stella = useStellaRow();
   const tk = useTokens();
   const t = useT();
   const l = listLook(tk);
-  if (!inbox) return null;
-  const conversations = [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt);
+  const conversations = ready && inbox ? [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt) : [];
   const item = (id: string, label: string, selected: boolean, onPress: () => void, child: React.ReactNode, count: number, quiet: boolean, mention: boolean) => (
-    <box key={id} id={`messages-rail-${id.replace(/[^\w-]/gu, "_")}`} role="button" label={label} title={label} titleSide="right" focusable selected={selected} w={44} h={44} center radius={radius.xl} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} onPress={onPress}>
+    <box key={id} id={`messages-rail-${id.replace(/[^\w-]/gu, "_")}`} role="button" label={label} title={label} titleSide="right" focusable selected={selected} w={44} h={44} shrink={false} center radius={radius.xl} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} onPress={onPress}>
       {child}
       {mention || count > 0 ? (
         <box absolute={{ right: -2, top: -2 }}>
@@ -316,22 +348,23 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
   );
   return (
     <col w="full" grow={1} minH={0} align="center" gap={4}>
-      {item("stella", "Stella", stellaSelected, () => messagesNav.select(null), <StellaCharacter size={24} state="idle" eyeColor={tk.c.surfaceBase} />, 0, false, false)}
-      <box w={24} h={1} my={6} fill={l.hairline} />
       <col w="full" grow={1} minH={0} scrollY align="center" gap={4}>
+        {item("stella", "Stella", stellaSelected, () => messagesNav.close(), <StellaCharacter size={24} state={stella.working ? "working" : "idle"} eyeColor={tk.c.surfaceBase} />, stellaSelected ? 0 : stella.unread, false, false)}
+        {!ready ? item("setup", t("messages.list.setUp"), !stellaSelected, () => messagesNav.open(null), <Icon icon={MessagesIcons.UserPlus} size={16} color={tk.c.textWeak} />, 0, false, false) : null}
         {conversations.map((c) =>
-          item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned),
+          item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned),
         )}
-        {inbox.communities.map((team) =>
-          item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned)),
-        )}
+        {ready && inbox
+          ? inbox.communities.map((team) =>
+              item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned)),
+            )
+          : null}
       </col>
-      <FriendsButton id="messages-rail-friends" size="md" />
+      {ready ? <FriendsButton id="messages-rail-friends" size="md" /> : null}
       <IconButton id="messages-sidebar-expand" icon={MessagesIcons.PanelLeft} label={t("messages.sidebar.expand")} title={t("messages.sidebar.expand")} size="md" onPress={() => messagesNav.setSidebarCollapsed(false)} />
     </col>
   );
 });
-
 
 /** Opens Friends; carries a badge while friend requests wait. */
 export function FriendsButton({ id, size }: { id: string; size: "sm" | "md" }) {

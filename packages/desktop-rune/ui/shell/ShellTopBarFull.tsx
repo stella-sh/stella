@@ -12,22 +12,19 @@ import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
-import { MessagesTopIdentity, RAIL_W, SIDEBAR_W } from "../features/messages/MessagesSurface";
-import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
+import { RAIL_W, SIDEBAR_W } from "../features/messages/MessagesSurface";
+import { useSidebarCollapsed } from "../features/messages/messages-nav";
 
-/** Stella's mark; in placement C, who you are talking to beside it. */
+/** Stella's mark, centred over the chat beside the Messages sidebar. */
 const TopBarCentre = memo(function TopBarCentre() {
-  const placement = useMessagesPlacement();
-  const nav = useMessagesNav();
-  if (placement === "C" && nav.open && nav.conversationId) return <MessagesTopIdentity stella={<ShellTopBarStellaBubble />} />;
-  if (placement === "B") {
-    return (
-      <box x={(nav.sidebarCollapsed ? RAIL_W : SIDEBAR_W) / 2} motion={{ dur: 0.25, bounce: 0 }}>
-        <ShellTopBarStellaBubble />
-      </box>
-    );
-  }
-  return <ShellTopBarStellaBubble />;
+  const collapsed = useSidebarCollapsed();
+  const ownPlaces = Boolean(useLook()?.layout?.places);
+  if (ownPlaces) return <ShellTopBarStellaBubble />;
+  return (
+    <box x={(collapsed ? RAIL_W : SIDEBAR_W) / 2} motion={{ dur: 0.25, bounce: 0 }}>
+      <ShellTopBarStellaBubble />
+    </box>
+  );
 });
 import { chromeGlass, GlassSheen } from "./glass";
 import { layer, useTokens } from "../theme";
