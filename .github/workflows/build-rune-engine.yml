@@ -813,13 +813,29 @@ jobs:
           cache-directories: ~/.cache/stella-hermes
           cache-on-failure: true
 
+      - uses: actions/cache@v4
+        if: steps.has.outputs.run == '1'
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('packages/mobile-rune/android/**/*.gradle*', 'packages/mobile-rune/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-android-
+
       - name: Build the engine library and the APK (arm64-v8a)
         if: steps.has.outputs.run == '1'
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
         run: |
           set -euo pipefail
-          packages/mobile-rune/scripts/build-android.sh --abi arm64-v8a
+          # Maven Central rate-limits hosted runners now and then (429 on the Gradle classpath). The engine library is
+          # already built by then, so another try only repeats Gradle.
+          for attempt in 1 2 3; do
+            if packages/mobile-rune/scripts/build-android.sh --abi arm64-v8a; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::android build attempt $attempt failed; trying again in $((attempt * 90)) s"
+            sleep $((attempt * 90))
+          done
           find packages/mobile-rune -name '*.apk' -newer packages/mobile-rune/scripts/build-android.sh | head
 
       - name: Remove the Rune and Hermes keys
