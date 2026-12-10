@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella se stahuje",
       "close": "Zavřít",
-      "windowsOpen": "Otevřete <b>Stella.exe</b> ze stažených souborů.",
+      "windowsOpen": "Otevřete <b>{file}</b> ze stažených souborů.",
       "windowsSetup": "Stella se sama nainstaluje a otevře. Heslo správce není potřeba.",
       "macOpen": "Otevřete <b>Stella-macos.dmg</b> ze stažených souborů.",
       "macDrag": "Přetáhněte Stella do složky Aplikace.",

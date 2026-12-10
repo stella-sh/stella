@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella indiriliyor",
       "close": "Kapat",
-      "windowsOpen": "İndirilenler klasöründen <b>Stella.exe</b> dosyasını aç.",
+      "windowsOpen": "İndirilenler klasöründen <b>{file}</b> dosyasını aç.",
       "windowsSetup": "Stella kendini kurar ve açılır. Yönetici şifresi gerekmez.",
       "macOpen": "İndirilenler klasöründen <b>Stella-macos.dmg</b> dosyasını aç.",
       "macDrag": "Stella'yı Uygulamalar klasörüne sürükle.",

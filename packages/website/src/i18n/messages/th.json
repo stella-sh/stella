@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "กำลังดาวน์โหลด Stella",
       "close": "ปิด",
-      "windowsOpen": "เปิด <b>Stella.exe</b> จากโฟลเดอร์ดาวน์โหลด",
+      "windowsOpen": "เปิด <b>{file}</b> จากโฟลเดอร์ดาวน์โหลด",
       "windowsSetup": "Stella จะตั้งค่าตัวเองแล้วเปิดขึ้นมา ไม่ต้องใช้รหัสผ่านผู้ดูแลระบบ",
       "macOpen": "เปิด <b>Stella-macos.dmg</b> จากโฟลเดอร์ดาวน์โหลด",
       "macDrag": "ลาก Stella ไปไว้ในโฟลเดอร์ Applications",

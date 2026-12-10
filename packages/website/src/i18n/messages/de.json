@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella wird heruntergeladen",
       "close": "Schließen",
-      "windowsOpen": "Öffne <b>Stella.exe</b> in deinen Downloads.",
+      "windowsOpen": "Öffne <b>{file}</b> in deinen Downloads.",
       "windowsSetup": "Stella richtet sich selbst ein und startet. Kein Admin-Passwort nötig.",
       "macOpen": "Öffne <b>Stella-macos.dmg</b> in deinen Downloads.",
       "macDrag": "Zieh Stella in den Ordner Programme.",

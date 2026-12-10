@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella скачивается",
       "close": "Закрыть",
-      "windowsOpen": "Откройте <b>Stella.exe</b> в папке загрузок.",
+      "windowsOpen": "Откройте <b>{file}</b> в папке загрузок.",
       "windowsSetup": "Stella установится и откроется сама. Пароль администратора не нужен.",
       "macOpen": "Откройте <b>Stella-macos.dmg</b> в папке загрузок.",
       "macDrag": "Перетащите Stella в «Программы».",

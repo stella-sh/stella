@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMessages } from "@/i18n/client";
 import { rich } from "@/i18n/format";
+import { downloadToken, installCarryQuery, windowsDownloadFileName } from "@stella/contracts/install-carry";
 import s from "./after-download.module.css";
 
 export const AFTER_DOWNLOAD_EVENT = "stella:installer-download";
@@ -14,19 +15,41 @@ export const showAfterDownload = (os: InstallerOs, href: string) => {
   window.dispatchEvent(new CustomEvent(AFTER_DOWNLOAD_EVENT, { detail: { os, href } }));
 };
 
-function useSteps(): Record<InstallerOs, ReactNode[]> {
+/** The name the Windows file is saved under: Stella-<token>.exe when the download carries something (download/[platform]). */
+function useWindowsFileName(href: string | undefined): string {
+  const [named, setNamed] = useState<{ href: string; file: string } | null>(null);
+  useEffect(() => {
+    let carry: string | null = null;
+    try {
+      carry = href ? installCarryQuery(new URL(href, window.location.origin).searchParams) : null;
+    } catch {}
+    if (!href || !carry) return;
+    let live = true;
+    void downloadToken(carry).then(
+      (token) => live && setNamed({ href, file: windowsDownloadFileName(token) }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [href]);
+  return named && named.href === href ? named.file : "Stella.exe";
+}
+
+function useSteps(href: string | undefined): Record<InstallerOs, ReactNode[]> {
   const a = useMessages("common").afterDownload;
   const b = { b: (chunks: ReactNode, key: string) => <b key={key}>{chunks}</b> };
+  const file = useWindowsFileName(href);
   return {
-    windows: [rich(a.windowsOpen, b), a.windowsSetup],
+    windows: [rich(a.windowsOpen, b, { file }), a.windowsSetup],
     mac: [rich(a.macOpen, b), a.macDrag, rich(a.macFirstOpen, b)],
   };
 }
 
 export function AfterDownloadHost() {
   const a = useMessages("common").afterDownload;
-  const STEPS = useSteps();
   const [shown, setShown] = useState<{ os: InstallerOs; href: string } | null>(null);
+  const STEPS = useSteps(shown?.os === "windows" ? shown.href : undefined);
   const close = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);

@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella sedang diunduh",
       "close": "Tutup",
-      "windowsOpen": "Buka <b>Stella.exe</b> dari folder unduhan Anda.",
+      "windowsOpen": "Buka <b>{file}</b> dari folder unduhan Anda.",
       "windowsSetup": "Stella menyiapkan dirinya sendiri lalu terbuka. Tanpa kata sandi admin.",
       "macOpen": "Buka <b>Stella-macos.dmg</b> dari folder unduhan Anda.",
       "macDrag": "Seret Stella ke Applications.",

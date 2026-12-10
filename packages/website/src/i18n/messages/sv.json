@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella laddas ner",
       "close": "Stäng",
-      "windowsOpen": "Öppna <b>Stella.exe</b> från dina hämtade filer.",
+      "windowsOpen": "Öppna <b>{file}</b> från dina hämtade filer.",
       "windowsSetup": "Stella installerar sig själv och öppnas. Inget administratörslösenord behövs.",
       "macOpen": "Öppna <b>Stella-macos.dmg</b> från dina hämtade filer.",
       "macDrag": "Dra Stella till Program.",

@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella latautuu",
       "close": "Sulje",
-      "windowsOpen": "Avaa <b>Stella.exe</b> latauksistasi.",
+      "windowsOpen": "Avaa <b>{file}</b> latauksistasi.",
       "windowsSetup": "Stella asentaa itsensä ja avautuu. Järjestelmänvalvojan salasanaa ei tarvita.",
       "macOpen": "Avaa <b>Stella-macos.dmg</b> latauksistasi.",
       "macDrag": "Vedä Stella Ohjelmat-kansioon.",

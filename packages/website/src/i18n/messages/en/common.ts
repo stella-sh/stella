@@ -89,7 +89,7 @@ export const common = {
   afterDownload: {
     title: "Stella is downloading",
     close: "Close",
-    windowsOpen: "Open <b>Stella.exe</b> from your downloads.",
+    windowsOpen: "Open <b>{file}</b> from your downloads.",
     windowsSetup: "Stella sets itself up and opens. No admin password needed.",
     macOpen: "Open <b>Stella-macos.dmg</b> from your downloads.",
     macDrag: "Drag Stella into Applications.",
