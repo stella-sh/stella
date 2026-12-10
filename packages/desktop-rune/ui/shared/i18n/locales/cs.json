@@ -1373,14 +1373,14 @@
       "video_generation": "Generování videa"
     },
     "capabilityRestriction": {
-      "genericDescription": "Tato funkce je součástí každého placeného plánu Stella. Přejdi na vyšší plán a odemkni ji.",
+      "genericDescription": "Tato funkce je součástí Stella Cloud.",
       "genericTitle": "Není součástí vašeho plánu",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Nedostupné",
-      "signIn": "{capability} je součástí plánu Stella {plan}. Přihlaste se a upgradujte plán, abyste tuto funkci odemkli.",
+      "signIn": "{capability} je součástí tarifu {plan}. Přihlaste se, abyste tuto funkci získali.",
       "title": "{capability} není ve vašem plánu",
       "unavailable": "{capability} teď není dostupné v žádném plánu.",
-      "upgrade": "{capability} je součástí plánu Stella {plan}. Upgradujte plán, abyste tuto funkci odemkli."
+      "upgrade": "{capability} je součástí tarifu {plan}."
     },
     "mobile": {
       "accessEnds": "Přístup končí {date}",
@@ -1406,8 +1406,8 @@
     },
     "upgradeDialog": {
       "cta": "Začít",
-      "description": "Díky za upgrade. Vyšší priorita a větší limity už jsou aktivní — pokračujte.",
-      "title": "Máte Stellu {plan}."
+      "description": "Díky za předplatné. Úkoly běží dál v cloudu i s vypnutým počítačem a živý hlas i média jsou teď zapnuté.",
+      "title": "Máte {plan}."
     },
     "v3": {
       "opening": "Otevírání…",
@@ -1456,7 +1456,8 @@
           "rolling": "Vyčerpali jste celý limit na {hours} hodin",
           "weekly": "Vyčerpali jste celý týdenní limit",
           "monthly": "Vyčerpali jste celý příspěvek na tento měsíc"
-        }
+        },
+        "cloudCovers": "Pokrývá úkoly v cloudu, obrázky, video, hudbu a 3D, živý hlas a čtení nahlas, vyhledávání na webu, cloudový prohlížeč i hostované weby."
       },
       "plan": {
         "title": "Plán",
@@ -1476,7 +1477,12 @@
         "get": "Získat {plan}",
         "switchTo": "Přejít na {plan}",
         "month": "měsíčně",
-        "noCard": "Bez platební karty"
+        "noCard": "Bez platební karty",
+        "headingYours": "Váš tarif",
+        "ownAiLede": "Na vaší vlastní AI je Stella zdarma. Stella Cloud přidává to, co běží na serverech Stelly.",
+        "yours": "Váš",
+        "switchTitle": "Přejít na {plan}?",
+        "switchBody": "{to} natrvalo nahradí váš tarif {from}. {from} se už neprodává, takže se k němu nemůžete vrátit a vlastní modely Stelly s ním končí. Změnu potvrdíte v prohlížeči."
       },
       "includes": {
         "drive": "{size} úložiště Drive",
@@ -1486,7 +1492,14 @@
         "cloud": "Cloud v ceně, takže úkoly běží dál i s vypnutým počítačem",
         "proUsage": "2,5× víc využití než Plus",
         "maxUsage": "5× víc využití než Plus",
-        "manyTasks": "Spouštějte mnoho úkolů najednou"
+        "manyTasks": "Spouštějte mnoho úkolů najednou",
+        "wholeApp": "Celá aplikace na počítači, v telefonu i na webu",
+        "ownAi": "Běží na vašem tarifu Claude, ChatGPT nebo Gemini, klíči API nebo místním modelu",
+        "shared": "Zprávy, sdílená zobrazení a aplikace",
+        "dictation": "Diktování na vašem zařízení",
+        "cloudTasks": "Úkoly a naplánované akce běží v cloudu na vaší vlastní AI",
+        "liveVoicePlain": "Živý hlas",
+        "media": "Obrázky, video, hudba a 3D"
       },
       "credit": {
         "title": "Kredit navíc",
@@ -1505,10 +1518,11 @@
         "usageOneTime": "Bezplatné využití"
       },
       "tagline": {
-        "free": "Vyzkoušejte Stellu",
-        "plus": "Více využití",
-        "pro": "Vyšší využití",
-        "max": "Nejvyšší využití"
+        "free": "Stella na vaší vlastní AI",
+        "plus": "Už se neprodává. Zůstane vám, dokud si ho budete předplácet.",
+        "pro": "Už se neprodává. Zůstane vám, dokud si ho budete předplácet.",
+        "max": "Už se neprodává. Zůstane vám, dokud si ho budete předplácet.",
+        "cloud": "Stella pracuje dál i s vypnutým počítačem"
       }
     },
     "modelRestriction": {
@@ -1548,8 +1562,8 @@
     "stoppedReply": "Stella nemohla zahájit tuto odpověď",
     "tryAgainHint": "Zkuste to znovu.",
     "heldSend": {
-      "title": "Přihlaste se a pokračujte zdarma",
-      "description": "Nepotřebujete žádné předplatné AI. Zpráva se odešle, jakmile se přihlásíte.",
+      "title": "Přihlaste se a pokračujte",
+      "description": "Přihlaste se a pak připojte svou vlastní AI. Vaše zpráva zůstane uložená.",
       "signIn": "Přihlásit se"
     },
     "signedOutWeb": {
@@ -1752,6 +1766,56 @@
     },
     "messageSound": {
       "unavailable": "Nastavení zvuku zpráv nejsou v tomto okně dostupná."
+    },
+    "ownAi": {
+      "title": "Připojte svou AI",
+      "body": "Stella běží na vaší vlastní AI: na tarifu, který už máte, bezplatné možnosti nebo klíči API.",
+      "bodyKept": "Stella běží na vaší vlastní AI. Zpráva se odešle, jakmile nějakou připojíte.",
+      "bubble": "Stella teď běží na vaší vlastní AI. Pro pokračování připojte svůj tarif ChatGPT, Claude nebo Gemini, bezplatnou možnost, klíč API nebo místní model.",
+      "connect": "Připojit",
+      "pillLead": "Zatím není připojená žádná AI",
+      "use": "Použít",
+      "notNow": "Teď ne",
+      "onComputer": "Používat Stellu na vašem počítači",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Na tomto počítači",
+        "plan": "Tarif, který už platíte",
+        "free": "Bezplatné možnosti"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Místní model"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini s vaším účtem Google",
+          "body": "Bezplatný tarif Google: Gemini 4 Hydrogen s týdenním limitem, který Google stanovuje a může změnit.",
+          "download": "Stella stáhne Antigravity CLI přímo od Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Bezplatné modely s bezplatným klíčem, zhruba 50 požadavků denně."
+        },
+        "google": {
+          "title": "Klíč Google AI Studio",
+          "body": "Gemini 4 Hydrogen v bezplatné úrovni Google s limitem požadavků. Google může to, co odešlete, použít ke zlepšování svých produktů."
+        },
+        "local": {
+          "title": "Místní model",
+          "body": "Ollama nebo LM Studio na tomto počítači.",
+          "none": "Neběží žádný místní model. Otevřete Ollama nebo LM Studio s načteným modelem a zkuste to znovu.",
+          "get": "Získat Ollama"
+        }
+      },
+      "key": {
+        "open": "Použít klíč API",
+        "provider": "Poskytovatel",
+        "label": "Klíč API",
+        "get": "Získat klíč"
+      }
     }
   },
   "cloudBrowser": {

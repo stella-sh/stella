@@ -1353,14 +1353,14 @@
       "video_generation": "Geração de vídeos"
     },
     "capabilityRestriction": {
-      "genericDescription": "Este recurso vem em todos os planos pagos da Stella. Faça upgrade para desbloqueá-lo.",
+      "genericDescription": "Isso faz parte do Stella Cloud.",
       "genericTitle": "Não incluído no seu plano",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Indisponível",
-      "signIn": "{capability} faz parte do Stella {plan}. Entre para mudar de plano e liberar esse recurso.",
+      "signIn": "{capability} faz parte do {plan}. Entre para ter acesso.",
       "title": "{capability} não está no seu plano",
       "unavailable": "{capability} não está disponível em nenhum plano no momento.",
-      "upgrade": "{capability} faz parte do Stella {plan}. Mude de plano para liberar esse recurso."
+      "upgrade": "{capability} faz parte do {plan}."
     },
     "mobile": {
       "accessEnds": "O acesso termina em {date}",
@@ -1386,8 +1386,8 @@
     },
     "upgradeDialog": {
       "cta": "Começar",
-      "description": "Obrigado por mudar de plano. Mais prioridade e mais uso já estão ativos — pode seguir.",
-      "title": "Você está no Stella {plan}."
+      "description": "Obrigado por assinar. As tarefas continuam rodando na nuvem com o computador desligado, e a voz ao vivo e a mídia já estão ativas.",
+      "title": "Você está no {plan}."
     },
     "v3": {
       "opening": "Abrindo…",
@@ -1436,7 +1436,8 @@
           "rolling": "Você usou todo o seu limite de {hours} horas",
           "weekly": "Você usou todo o seu limite semanal",
           "monthly": "Você usou toda a franquia deste mês"
-        }
+        },
+        "cloudCovers": "Cobre tarefas na nuvem, imagem, vídeo, música e 3D, voz ao vivo e leitura em voz alta, pesquisa na web e navegador na nuvem, e sites hospedados."
       },
       "plan": {
         "title": "Plano",
@@ -1456,7 +1457,12 @@
         "get": "Assinar {plan}",
         "switchTo": "Mudar para {plan}",
         "month": "por mês",
-        "noCard": "Sem cartão"
+        "noCard": "Sem cartão",
+        "headingYours": "Seu plano",
+        "ownAiLede": "A Stella é grátis com a sua própria IA. O Stella Cloud adiciona o que roda nos servidores da Stella.",
+        "yours": "O seu",
+        "switchTitle": "Mudar para {plan}?",
+        "switchBody": "O {to} substitui seu plano {from} definitivamente. O {from} não é mais vendido, então não é possível voltar atrás, e os modelos próprios da Stella terminam com ele. Você confirma a mudança no navegador."
       },
       "includes": {
         "drive": "{size} de armazenamento no Drive",
@@ -1466,7 +1472,14 @@
         "cloud": "Nuvem incluída, para as tarefas continuarem com o computador desligado",
         "proUsage": "2,5x o uso do Plus",
         "maxUsage": "5x o uso do Plus",
-        "manyTasks": "Execute muitas tarefas ao mesmo tempo"
+        "manyTasks": "Execute muitas tarefas ao mesmo tempo",
+        "wholeApp": "O app completo no computador, celular e web",
+        "ownAi": "Funciona com seu plano do Claude, ChatGPT ou Gemini, uma chave de API ou um modelo local",
+        "shared": "Mensagens, Visualizações e Apps compartilhados",
+        "dictation": "Ditado no seu dispositivo",
+        "cloudTasks": "Tarefas e agendamentos rodam na nuvem com a sua própria IA",
+        "liveVoicePlain": "Voz ao vivo",
+        "media": "Imagem, vídeo, música e 3D"
       },
       "credit": {
         "title": "Crédito extra",
@@ -1485,10 +1498,11 @@
         "usageOneTime": "Uso gratuito"
       },
       "tagline": {
-        "free": "Experimente o Stella",
-        "plus": "Mais uso",
-        "pro": "Uso maior",
-        "max": "Uso máximo"
+        "free": "A Stella com a sua própria IA",
+        "plus": "Não é mais vendido. Continua sendo seu enquanto você mantiver a assinatura.",
+        "pro": "Não é mais vendido. Continua sendo seu enquanto você mantiver a assinatura.",
+        "max": "Não é mais vendido. Continua sendo seu enquanto você mantiver a assinatura.",
+        "cloud": "A Stella continua trabalhando com o computador desligado"
       }
     },
     "modelRestriction": {
@@ -1528,8 +1542,8 @@
     "stoppedReply": "A Stella não conseguiu iniciar esta resposta",
     "tryAgainHint": "Tente de novo.",
     "heldSend": {
-      "title": "Inicie sessão para continuar de graça",
-      "description": "Não precisa de nenhuma assinatura de IA. Sua mensagem é enviada assim que você entrar.",
+      "title": "Entre para continuar",
+      "description": "Entre e depois conecte sua própria IA. Sua mensagem fica guardada.",
       "signIn": "Entrar"
     },
     "signedOutWeb": {
@@ -1732,6 +1746,56 @@
     },
     "messageSound": {
       "unavailable": "As configurações de som de mensagens não estão disponíveis nesta janela."
+    },
+    "ownAi": {
+      "title": "Conecte sua IA",
+      "body": "A Stella funciona com a sua própria IA: um plano que você já tem, uma opção gratuita ou uma chave de API.",
+      "bodyKept": "A Stella funciona com a sua própria IA. Sua mensagem é enviada assim que uma for conectada.",
+      "bubble": "A Stella agora funciona com a sua própria IA. Conecte seu plano do ChatGPT, Claude ou Gemini, uma opção gratuita, uma chave de API ou um modelo local para continuar.",
+      "connect": "Conectar",
+      "pillLead": "Nenhuma IA conectada ainda",
+      "use": "Usar",
+      "notNow": "Agora não",
+      "onComputer": "Usar a Stella no seu computador",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Neste computador",
+        "plan": "Um plano que você já paga",
+        "free": "Opções gratuitas"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Modelo local"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini com sua conta do Google",
+          "body": "Plano gratuito do Google: Gemini 4 Hydrogen, com um limite semanal que o Google define e pode alterar.",
+          "download": "A Stella baixa o Antigravity CLI do Google diretamente do Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Modelos gratuitos com uma chave gratuita, cerca de 50 solicitações por dia."
+        },
+        "google": {
+          "title": "Chave do Google AI Studio",
+          "body": "Gemini 4 Hydrogen no nível gratuito do Google, com limite de solicitações. O Google pode usar o que você envia para melhorar seus produtos."
+        },
+        "local": {
+          "title": "Modelo local",
+          "body": "Ollama ou LM Studio neste computador.",
+          "none": "Nenhum modelo local está em execução. Abra o Ollama ou o LM Studio com um modelo carregado e tente novamente.",
+          "get": "Baixar o Ollama"
+        }
+      },
+      "key": {
+        "open": "Usar uma chave de API",
+        "provider": "Provedor",
+        "label": "Chave de API",
+        "get": "Obter uma chave"
+      }
     }
   },
   "cloudBrowser": {

@@ -1334,14 +1334,14 @@
       "video_generation": "Tạo video"
     },
     "capabilityRestriction": {
-      "genericDescription": "Tính năng này có trong mọi gói trả phí của Stella. Nâng cấp để mở khóa.",
+      "genericDescription": "Tính năng này có trong Stella Cloud.",
       "genericTitle": "Không có trong gói của bạn",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Không khả dụng",
-      "signIn": "{capability} có trong Stella {plan}. Đăng nhập để nâng cấp và mở khóa tính năng này.",
+      "signIn": "{capability} có trong {plan}. Đăng nhập để sử dụng.",
       "title": "{capability} không có trong gói của bạn",
       "unavailable": "{capability} hiện không có trong bất kỳ gói nào.",
-      "upgrade": "{capability} có trong Stella {plan}. Nâng cấp để mở khóa tính năng này."
+      "upgrade": "{capability} có trong {plan}."
     },
     "mobile": {
       "accessEnds": "Quyền truy cập kết thúc vào {date}",
@@ -1367,8 +1367,8 @@
     },
     "upgradeDialog": {
       "cta": "Bắt đầu",
-      "description": "Cảm ơn bạn đã nâng cấp. Mức ưu tiên cao hơn và hạn mức sử dụng lớn hơn đã được kích hoạt — hãy tiếp tục.",
-      "title": "Bạn đang dùng Stella {plan}."
+      "description": "Cảm ơn bạn đã đăng ký. Các tác vụ vẫn tiếp tục chạy trên đám mây khi máy tính tắt, còn giọng nói trực tiếp và tính năng đa phương tiện đã được bật.",
+      "title": "Bạn đang dùng {plan}."
     },
     "v3": {
       "opening": "Đang mở…",
@@ -1417,7 +1417,8 @@
           "rolling": "Bạn đã dùng hết giới hạn {hours} giờ",
           "weekly": "Bạn đã dùng hết giới hạn hằng tuần",
           "monthly": "Bạn đã dùng hết hạn mức tháng này"
-        }
+        },
+        "cloudCovers": "Bao gồm tác vụ trên đám mây, hình ảnh, video, nhạc và 3D, giọng nói trực tiếp và đọc to, tìm kiếm trên web và trình duyệt đám mây, cùng các trang web được lưu trữ."
       },
       "plan": {
         "title": "Gói",
@@ -1437,7 +1438,12 @@
         "get": "Dùng {plan}",
         "switchTo": "Chuyển sang {plan}",
         "month": "mỗi tháng",
-        "noCard": "Không cần thẻ"
+        "noCard": "Không cần thẻ",
+        "headingYours": "Gói của bạn",
+        "ownAiLede": "Stella miễn phí khi dùng AI của riêng bạn. Stella Cloud bổ sung những tính năng chạy trên máy chủ của Stella.",
+        "yours": "Của bạn",
+        "switchTitle": "Chuyển sang {plan}?",
+        "switchBody": "{to} sẽ thay thế vĩnh viễn gói {from} của bạn. {from} không còn được bán nữa nên bạn sẽ không thể chuyển lại, và các mô hình riêng của Stella cũng kết thúc theo gói đó. Bạn sẽ xác nhận thay đổi trong trình duyệt."
       },
       "includes": {
         "drive": "{size} dung lượng Drive",
@@ -1447,7 +1453,14 @@
         "cloud": "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
         "proUsage": "Gấp 2,5 lần mức dùng của Plus",
         "maxUsage": "Gấp 5 lần mức dùng của Plus",
-        "manyTasks": "Chạy nhiều tác vụ cùng lúc"
+        "manyTasks": "Chạy nhiều tác vụ cùng lúc",
+        "wholeApp": "Toàn bộ ứng dụng trên máy tính, điện thoại và web",
+        "ownAi": "Chạy trên gói Claude, ChatGPT hoặc Gemini của bạn, khóa API hoặc mô hình cục bộ",
+        "shared": "Tin nhắn, Chế độ xem và Ứng dụng được chia sẻ",
+        "dictation": "Đọc chính tả trên thiết bị của bạn",
+        "cloudTasks": "Tác vụ và lịch trình chạy trên đám mây bằng AI của riêng bạn",
+        "liveVoicePlain": "Giọng nói trực tiếp",
+        "media": "Hình ảnh, video, nhạc và 3D"
       },
       "credit": {
         "title": "Tín dụng bổ sung",
@@ -1466,10 +1479,11 @@
         "usageOneTime": "Mức sử dụng miễn phí"
       },
       "tagline": {
-        "free": "Dùng thử Stella",
-        "plus": "Dùng nhiều hơn",
-        "pro": "Dùng cao hơn",
-        "max": "Dùng cao nhất"
+        "free": "Stella chạy bằng AI của riêng bạn",
+        "plus": "Không còn được bán. Vẫn thuộc về bạn chừng nào bạn duy trì gói đăng ký.",
+        "pro": "Không còn được bán. Vẫn thuộc về bạn chừng nào bạn duy trì gói đăng ký.",
+        "max": "Không còn được bán. Vẫn thuộc về bạn chừng nào bạn duy trì gói đăng ký.",
+        "cloud": "Stella vẫn làm việc khi máy tính tắt"
       }
     },
     "modelRestriction": {
@@ -1509,8 +1523,8 @@
     "stoppedReply": "Stella không thể bắt đầu phản hồi này",
     "tryAgainHint": "Vui lòng thử lại.",
     "heldSend": {
-      "title": "Đăng nhập để tiếp tục miễn phí",
-      "description": "Không cần gói AI nào. Tin nhắn của bạn sẽ được gửi ngay khi bạn đăng nhập.",
+      "title": "Đăng nhập để tiếp tục",
+      "description": "Đăng nhập, rồi kết nối AI của riêng bạn. Tin nhắn của bạn vẫn được giữ lại.",
       "signIn": "Đăng nhập"
     },
     "signedOutWeb": {
@@ -1713,6 +1727,56 @@
     },
     "messageSound": {
       "unavailable": "Cài đặt âm báo tin nhắn không khả dụng trong cửa sổ này."
+    },
+    "ownAi": {
+      "title": "Kết nối AI của bạn",
+      "body": "Stella chạy bằng AI của riêng bạn: gói bạn đã có, tùy chọn miễn phí hoặc khóa API.",
+      "bodyKept": "Stella chạy bằng AI của riêng bạn. Tin nhắn sẽ được gửi ngay khi bạn kết nối.",
+      "bubble": "Stella hiện chạy bằng AI của riêng bạn. Hãy kết nối gói ChatGPT, Claude hoặc Gemini, một tùy chọn miễn phí, khóa API hoặc mô hình cục bộ để tiếp tục.",
+      "connect": "Kết nối",
+      "pillLead": "Chưa kết nối AI nào",
+      "use": "Dùng",
+      "notNow": "Để sau",
+      "onComputer": "Dùng Stella trên máy tính của bạn",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Trên máy tính này",
+        "plan": "Gói bạn đang trả phí",
+        "free": "Tùy chọn miễn phí"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Mô hình cục bộ"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini bằng tài khoản Google của bạn",
+          "body": "Gói miễn phí của Google: Gemini 4 Hydrogen, có giới hạn hằng tuần do Google đặt ra và có thể thay đổi.",
+          "download": "Stella tải Antigravity CLI của Google từ Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Các mô hình miễn phí kèm khóa miễn phí, khoảng 50 yêu cầu mỗi ngày."
+        },
+        "google": {
+          "title": "Khóa Google AI Studio",
+          "body": "Gemini 4 Hydrogen ở bậc miễn phí của Google, có giới hạn tần suất. Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm của họ."
+        },
+        "local": {
+          "title": "Mô hình cục bộ",
+          "body": "Ollama hoặc LM Studio trên máy tính này.",
+          "none": "Không có mô hình cục bộ nào đang chạy. Hãy mở Ollama hoặc LM Studio đã nạp sẵn mô hình, rồi thử lại.",
+          "get": "Tải Ollama"
+        }
+      },
+      "key": {
+        "open": "Dùng khóa API",
+        "provider": "Nhà cung cấp",
+        "label": "Khóa API",
+        "get": "Lấy khóa"
+      }
     }
   },
   "cloudBrowser": {

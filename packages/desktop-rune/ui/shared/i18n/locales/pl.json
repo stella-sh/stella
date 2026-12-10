@@ -1373,14 +1373,14 @@
       "video_generation": "Generowanie wideo"
     },
     "capabilityRestriction": {
-      "genericDescription": "Ta funkcja jest dostępna w każdym płatnym planie Stella. Zmień plan, aby ją odblokować.",
+      "genericDescription": "Ta funkcja jest dostępna w Stella Cloud.",
       "genericTitle": "Nie jest częścią Twojego planu",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Niedostępne",
-      "signIn": "{capability} jest częścią planu Stella {plan}. Zaloguj się i ulepsz plan, aby odblokować tę funkcję.",
+      "signIn": "{capability} jest częścią planu {plan}. Zaloguj się, aby uzyskać dostęp.",
       "title": "{capability} nie jest w Twoim planie",
       "unavailable": "{capability} nie jest teraz dostępne w żadnym planie.",
-      "upgrade": "{capability} jest częścią planu Stella {plan}. Ulepsz plan, aby odblokować tę funkcję."
+      "upgrade": "{capability} jest częścią planu {plan}."
     },
     "mobile": {
       "accessEnds": "Dostęp kończy się {date}",
@@ -1406,8 +1406,8 @@
     },
     "upgradeDialog": {
       "cta": "Zaczynajmy",
-      "description": "Dzięki za ulepszenie planu. Wyższy priorytet i większe limity działają już teraz — do dzieła.",
-      "title": "Masz Stellę {plan}."
+      "description": "Dzięki za subskrypcję. Zadania działają dalej w chmurze przy wyłączonym komputerze, a rozmowa głosowa na żywo i multimedia są już włączone.",
+      "title": "Masz teraz {plan}."
     },
     "v3": {
       "opening": "Otwieranie…",
@@ -1456,7 +1456,8 @@
           "rolling": "Wykorzystano cały limit {hours}-godzinny",
           "weekly": "Wykorzystano cały limit tygodniowy",
           "monthly": "Wykorzystano całą pulę na ten miesiąc"
-        }
+        },
+        "cloudCovers": "Obejmuje zadania w chmurze, obrazy, wideo, muzykę i 3D, rozmowę głosową na żywo i czytanie na głos, wyszukiwanie w sieci i przeglądarkę w chmurze oraz hostowane strony."
       },
       "plan": {
         "title": "Plan",
@@ -1476,7 +1477,12 @@
         "get": "Wybierz {plan}",
         "switchTo": "Przejdź na {plan}",
         "month": "miesięcznie",
-        "noCard": "Bez karty"
+        "noCard": "Bez karty",
+        "headingYours": "Twój plan",
+        "ownAiLede": "Stella jest darmowa na Twoim własnym AI. Stella Cloud dodaje to, co działa na serwerach Stelli.",
+        "yours": "Twój",
+        "switchTitle": "Przejść na {plan}?",
+        "switchBody": "{to} zastąpi Twój plan {from} na stałe. Plan {from} nie jest już w sprzedaży, więc nie możesz do niego wrócić, a wraz z nim kończy się dostęp do własnych modeli Stelli. Potwierdzisz zmianę w przeglądarce."
       },
       "includes": {
         "drive": "{size} miejsca na Drive",
@@ -1486,7 +1492,14 @@
         "cloud": "Chmura w cenie, więc zadania działają dalej przy wyłączonym komputerze",
         "proUsage": "2,5× więcej użycia niż Plus",
         "maxUsage": "5× więcej użycia niż Plus",
-        "manyTasks": "Uruchamiaj wiele zadań naraz"
+        "manyTasks": "Uruchamiaj wiele zadań naraz",
+        "wholeApp": "Cała aplikacja na komputerze, telefonie i w przeglądarce",
+        "ownAi": "Działa na Twoim planie Claude, ChatGPT lub Gemini, kluczu API albo modelu lokalnym",
+        "shared": "Wiadomości, udostępnione Widoki i Aplikacje",
+        "dictation": "Dyktowanie na Twoim urządzeniu",
+        "cloudTasks": "Zadania i harmonogramy działają w chmurze na Twoim własnym AI",
+        "liveVoicePlain": "Rozmowa głosowa na żywo",
+        "media": "Obrazy, wideo, muzyka i 3D"
       },
       "credit": {
         "title": "Dodatkowe środki",
@@ -1505,10 +1518,11 @@
         "usageOneTime": "Darmowy limit"
       },
       "tagline": {
-        "free": "Wypróbuj Stellę",
-        "plus": "Więcej użycia",
-        "pro": "Wyższe użycie",
-        "max": "Najwyższe użycie"
+        "free": "Stella na Twoim własnym AI",
+        "plus": "Nie jest już w sprzedaży. Zostaje Twój, dopóki utrzymujesz subskrypcję.",
+        "pro": "Nie jest już w sprzedaży. Zostaje Twój, dopóki utrzymujesz subskrypcję.",
+        "max": "Nie jest już w sprzedaży. Zostaje Twój, dopóki utrzymujesz subskrypcję.",
+        "cloud": "Stella działa dalej przy wyłączonym komputerze"
       }
     },
     "modelRestriction": {
@@ -1548,8 +1562,8 @@
     "stoppedReply": "Stella nie mogła rozpocząć tej odpowiedzi",
     "tryAgainHint": "Spróbuj ponownie.",
     "heldSend": {
-      "title": "Zaloguj się, aby dalej korzystać za darmo",
-      "description": "Nie potrzebujesz subskrypcji AI. Wiadomość zostanie wysłana, gdy tylko się zalogujesz.",
+      "title": "Zaloguj się, aby kontynuować",
+      "description": "Zaloguj się, a potem połącz swoje własne AI. Twoja wiadomość jest zachowana.",
       "signIn": "Zaloguj się"
     },
     "signedOutWeb": {
@@ -1752,6 +1766,56 @@
     },
     "messageSound": {
       "unavailable": "Ustawienia dźwięku wiadomości są niedostępne w tym oknie."
+    },
+    "ownAi": {
+      "title": "Połącz swoje AI",
+      "body": "Stella działa na Twoim własnym AI: planie, który już masz, darmowej opcji lub kluczu API.",
+      "bodyKept": "Stella działa na Twoim własnym AI. Twoja wiadomość wyśle się, gdy tylko je połączysz.",
+      "bubble": "Stella działa teraz na Twoim własnym AI. Połącz swój plan ChatGPT, Claude lub Gemini, darmową opcję, klucz API albo model lokalny, aby kontynuować.",
+      "connect": "Połącz",
+      "pillLead": "Nie połączono jeszcze AI",
+      "use": "Użyj",
+      "notNow": "Nie teraz",
+      "onComputer": "Używaj Stelli na swoim komputerze",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Na tym komputerze",
+        "plan": "Plan, za który już płacisz",
+        "free": "Darmowe opcje"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Model lokalny"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini z Twoim kontem Google",
+          "body": "Darmowy plan Google: Gemini 4 Hydrogen z tygodniowym limitem, który Google ustala i może zmienić.",
+          "download": "Stella pobiera Google Antigravity CLI od Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Darmowe modele z darmowym kluczem, około 50 zapytań dziennie."
+        },
+        "google": {
+          "title": "Klucz Google AI Studio",
+          "body": "Gemini 4 Hydrogen w darmowym planie Google, z limitem zapytań. Google może wykorzystywać to, co wysyłasz, do ulepszania swoich produktów."
+        },
+        "local": {
+          "title": "Model lokalny",
+          "body": "Ollama lub LM Studio na tym komputerze.",
+          "none": "Nie działa żaden model lokalny. Otwórz Ollama lub LM Studio z załadowanym modelem, a potem spróbuj ponownie.",
+          "get": "Pobierz Ollama"
+        }
+      },
+      "key": {
+        "open": "Użyj klucza API",
+        "provider": "Dostawca",
+        "label": "Klucz API",
+        "get": "Uzyskaj klucz"
+      }
     }
   },
   "cloudBrowser": {

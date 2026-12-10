@@ -228,7 +228,332 @@ export const stellaReleases: readonly StellaRelease[] = [
       "If you subscribe to Plus, Pro or Max, nothing changes: your plan stays as it is for as long as you stay subscribed.",
       "Messages, shared Views and Apps, Drive and Settings all work before you connect an AI.",
     ],
-    translations: {/*OWN_AI_TRANSLATIONS*/},
+    translations: {
+      es: {
+        title: "Stella funciona con tu propia IA",
+        summary: "Conecta la IA que ya tienes, o una gratuita, y Stella funcionará con ella. Un único plan opcional, Stella Cloud, mantiene a Stella trabajando con tu ordenador apagado.",
+        highlights: [
+          { title: "Tu propia IA", text: "Stella ahora funciona con tu plan de ChatGPT, Claude o Gemini, una clave de API o un modelo local. Al abrirse, Stella ofrece en un clic lo que ya tienes en tu ordenador y opciones gratuitas como Gemini con tu cuenta de Google y OpenRouter." },
+          { title: "Un solo plan: Stella Cloud", text: "Por $20 al mes, Stella Cloud ejecuta tus tareas y programaciones en la nube con tu propia IA mientras tu ordenador está apagado, y añade 200 GB de Drive, voz en tiempo real e imagen, vídeo, música y 3D." },
+        ],
+        more: [
+          "Si tienes una suscripción a Plus, Pro o Max, nada cambia: tu plan sigue igual mientras mantengas la suscripción.",
+          "Mensajes, Vistas y Apps compartidas, Drive y Ajustes funcionan antes de conectar una IA.",
+        ],
+      },
+      fr: {
+        title: "Stella fonctionne avec votre propre IA",
+        summary: "Connectez l'IA que vous avez déjà, ou une option gratuite, et Stella fonctionne avec. Un seul forfait facultatif, Stella Cloud, permet à Stella de continuer à travailler même ordinateur éteint.",
+        highlights: [
+          { title: "Votre propre IA", text: "Stella fonctionne désormais avec votre forfait ChatGPT, Claude ou Gemini, une clé API ou un modèle local. À l'ouverture, elle propose en un clic ce qui se trouve déjà sur votre ordinateur, ainsi que des options gratuites comme Gemini avec votre compte Google et OpenRouter." },
+          { title: "Un seul forfait : Stella Cloud", text: "Pour 20 $ par mois, Stella Cloud exécute vos tâches et planifications dans le cloud avec votre propre IA pendant que votre ordinateur est éteint, et ajoute 200 Go de stockage Drive, la voix en direct, ainsi que l'image, la vidéo, la musique et la 3D." },
+        ],
+        more: [
+          "Si vous êtes abonné à Plus, Pro ou Max, rien ne change : votre forfait reste tel quel tant que vous restez abonné.",
+          "Messages, Vues et Apps partagées, Drive et Paramètres fonctionnent tous avant même de connecter une IA.",
+        ],
+      },
+      de: {
+        title: "Stella läuft mit deiner eigenen KI",
+        summary: "Verbinde die KI, die du schon hast, oder eine kostenlose Option, und Stella läuft damit. Ein optionaler Plan, Stella Cloud, lässt Stella weiterarbeiten, wenn dein Computer aus ist.",
+        highlights: [
+          { title: "Deine eigene KI", text: "Stella läuft jetzt mit deinem ChatGPT-, Claude- oder Gemini-Abo, einem API-Schlüssel oder einem lokalen Modell. Beim Öffnen bietet Stella mit einem Klick an, was schon auf deinem Computer ist, sowie kostenlose Optionen wie Gemini mit deinem Google-Konto und OpenRouter." },
+          { title: "Ein Plan: Stella Cloud", text: "Für $20 im Monat führt Stella Cloud deine Aufgaben und Zeitpläne in der Cloud mit deiner eigenen KI aus, während dein Computer aus ist, und bietet dazu 200 GB Drive-Speicher, Live-Sprachgespräche sowie Bild, Video, Musik und 3D." },
+        ],
+        more: [
+          "Wenn du Plus, Pro oder Max abonniert hast, ändert sich nichts: Dein Plan bleibt genau so, solange dein Abo läuft.",
+          "Nachrichten, geteilte Ansichten und Apps, Drive und Einstellungen funktionieren alle schon, bevor du eine KI verbindest.",
+        ],
+      },
+      it: {
+        title: "Stella funziona con la tua IA",
+        summary: "Collega l'IA che hai già, o una gratuita, e Stella funziona con quella. Un unico piano facoltativo, Stella Cloud, permette a Stella di continuare a lavorare anche a computer spento.",
+        highlights: [
+          { title: "La tua IA", text: "Ora Stella funziona con il tuo piano ChatGPT, Claude o Gemini, una chiave API o un modello locale. All'apertura, propone in un clic ciò che è già sul tuo computer e opzioni gratuite come Gemini con il tuo account Google e OpenRouter." },
+          { title: "Un unico piano: Stella Cloud", text: "A $20 al mese, Stella Cloud esegue le tue attività e pianificazioni nel cloud con la tua IA mentre il computer è spento, e aggiunge 200 GB di Drive, voce dal vivo e immagini, video, musica e 3D." },
+        ],
+        more: [
+          "Se hai un abbonamento Plus, Pro o Max, non cambia nulla: il tuo piano resta così com'è finché mantieni l'abbonamento.",
+          "Messaggi, Viste e App condivise, Drive e Impostazioni funzionano tutti prima ancora di collegare un'IA.",
+        ],
+      },
+      pt: {
+        title: "A Stella funciona com a sua própria IA",
+        summary: "Conecte a IA que você já tem, ou uma gratuita, e a Stella funciona com ela. Um único plano opcional, o Stella Cloud, mantém a Stella trabalhando com o computador desligado.",
+        highlights: [
+          { title: "Sua própria IA", text: "A Stella agora funciona com seu plano do ChatGPT, Claude ou Gemini, uma chave de API ou um modelo local. Ao abrir, a Stella oferece em um clique o que já está no seu computador, além de opções gratuitas como o Gemini com sua conta do Google e o OpenRouter." },
+          { title: "Um plano: Stella Cloud", text: "Por $20 por mês, o Stella Cloud executa suas tarefas e agendamentos na nuvem com a sua própria IA enquanto o computador está desligado, e adiciona 200 GB de Drive, voz ao vivo e imagem, vídeo, música e 3D." },
+        ],
+        more: [
+          "Se você assina Plus, Pro ou Max, nada muda: seu plano continua igual enquanto você mantiver a assinatura.",
+          "Mensagens, Visualizações e Apps compartilhados, Drive e Configurações funcionam mesmo antes de você conectar uma IA.",
+        ],
+      },
+      nl: {
+        title: "Stella draait op je eigen AI",
+        summary: "Koppel de AI die je al hebt, of een gratis optie, en Stella draait erop. Met één optioneel abonnement, Stella Cloud, blijft Stella werken als je computer uit staat.",
+        highlights: [
+          { title: "Je eigen AI", text: "Stella draait nu op je ChatGPT-, Claude- of Gemini-abonnement, een API-sleutel of een lokaal model. Als Stella opent, biedt ze met één klik aan wat er al op je computer staat, plus gratis opties zoals Gemini met je Google-account en OpenRouter." },
+          { title: "Eén abonnement: Stella Cloud", text: "Voor $20 per maand draait Stella Cloud je taken en planningen in de cloud op je eigen AI terwijl je computer uit staat, en krijg je er 200 GB Drive-opslag, live spraak en beeld, video, muziek en 3D bij." },
+        ],
+        more: [
+          "Als je een abonnement hebt op Plus, Pro of Max, verandert er niets: je abonnement blijft zoals het is zolang je geabonneerd blijft.",
+          "Berichten, gedeelde Weergaven en Apps, Drive en Instellingen werken allemaal al voordat je een AI koppelt.",
+        ],
+      },
+      ru: {
+        title: "Stella работает на вашем ИИ",
+        summary: "Подключите ИИ, который у вас уже есть, или бесплатный вариант — и Stella будет работать на нём. Один необязательный тариф, Stella Cloud, позволяет Stella продолжать работу при выключенном компьютере.",
+        highlights: [
+          { title: "Ваш ИИ", text: "Теперь Stella работает на вашем тарифе ChatGPT, Claude или Gemini, ключе API или локальной модели. При запуске Stella в один клик предлагает то, что уже установлено на вашем компьютере, а также бесплатные варианты — например, Gemini с вашим аккаунтом Google и OpenRouter." },
+          { title: "Один тариф: Stella Cloud", text: "За $20 в месяц Stella Cloud выполняет ваши задачи и расписания в облаке на вашем ИИ, пока компьютер выключен, и добавляет 200 GB в Drive, живой голос, а также изображения, видео, музыку и 3D." },
+        ],
+        more: [
+          "Если у вас подписка Plus, Pro или Max, ничего не меняется: ваш тариф сохраняется в прежнем виде, пока действует подписка.",
+          "Сообщения, общие представления и приложения, Drive и настройки работают ещё до подключения ИИ.",
+        ],
+      },
+      ja: {
+        title: "Stella はご自身の AI で動きます",
+        summary: "すでにお持ちの AI や無料の AI を接続すれば、Stella がそれで動きます。オプションプランは Stella Cloud のひとつだけ。パソコンの電源を切っていても Stella が動き続けます。",
+        highlights: [
+          { title: "ご自身の AI", text: "Stella は ChatGPT、Claude、Gemini のプラン、API キー、またはローカルモデルで動くようになりました。Stella を開くと、パソコンにすでにある AI をワンクリックで選べるほか、Google アカウントの Gemini や OpenRouter などの無料オプションも案内します。" },
+          { title: "プランはひとつ：Stella Cloud", text: "月額 $20 の Stella Cloud では、パソコンの電源を切っている間もご自身の AI でタスクやスケジュールをクラウド実行でき、さらに 200 GB の Drive、ライブ音声、画像・動画・音楽・3D も利用できます。" },
+        ],
+        more: [
+          "Plus、Pro、または Max をご利用中の方も変わりません。契約を継続する限り、現在のプランをそのままご利用いただけます。",
+          "メッセージ、共有ビュー、アプリ、Drive、設定は、AI を接続する前でもすべて使えます。",
+        ],
+      },
+      "zh-Hans": {
+        title: "Stella 使用你自己的 AI 运行",
+        summary: "连接你已有的 AI 或免费 AI，Stella 即可在其上运行。另有一个可选套餐 Stella Cloud，让 Stella 在你电脑关机时也能继续工作。",
+        highlights: [
+          { title: "你自己的 AI", text: "Stella 现已支持使用你的 ChatGPT、Claude 或 Gemini 套餐、API 密钥或本地模型运行。打开 Stella 时，它会一键提供你电脑上已有的 AI，以及使用 Google 账户的 Gemini 和 OpenRouter 等免费选项。" },
+          { title: "单一套餐：Stella Cloud", text: "每月 $20，Stella Cloud 会在你电脑关机时，在云端使用你自己的 AI 运行你的任务和日程，并增加 200 GB Drive 存储空间、实时语音，以及图片、视频、音乐和 3D 功能。" },
+        ],
+        more: [
+          "如果你订阅了 Plus、Pro 或 Max，一切保持不变：只要继续订阅，你的套餐就会维持原样。",
+          "在连接 AI 之前，消息、共享视图和应用、Drive 以及设置均可正常使用。",
+        ],
+      },
+      "zh-Hant": {
+        title: "Stella 使用你自己的 AI 運作",
+        summary: "連接你已有的 AI 或免費選項，Stella 就能用它來運作。另提供可選方案 Stella Cloud，讓 Stella 在電腦關機時也能繼續工作。",
+        highlights: [
+          { title: "你自己的 AI", text: "Stella 現在可使用你的 ChatGPT、Claude 或 Gemini 方案、API 金鑰或本機模型運作。開啟 Stella 時，只需點一下就能選用電腦上已有的項目，也提供使用 Google 帳戶的 Gemini 和 OpenRouter 等免費選項。" },
+          { title: "單一方案：Stella Cloud", text: "每月 $20，Stella Cloud 會在電腦關機時使用你自己的 AI 在雲端執行你的任務與排程，並提供 200 GB Drive 儲存空間、即時語音，以及圖片、影片、音樂和 3D 功能。" },
+        ],
+        more: [
+          "如果你訂閱了 Plus、Pro 或 Max，一切都不會改變：只要維持訂閱，你的方案就會照舊保留。",
+          "在連接 AI 之前，訊息、共享檢視與應用程式、Drive 和設定都能正常使用。",
+        ],
+      },
+      ko: {
+        title: "Stella가 내 AI로 작동해요",
+        summary: "이미 사용 중인 AI나 무료 AI를 연결하면 Stella가 그 AI로 작동해요. 선택 사항인 단일 요금제 Stella Cloud를 이용하면 컴퓨터가 꺼져 있어도 Stella가 계속 일해요.",
+        highlights: [
+          { title: "내 AI", text: "이제 Stella는 ChatGPT, Claude 또는 Gemini 요금제, API 키나 로컬 모델로 작동해요. Stella를 열면 이 컴퓨터에 이미 있는 AI를 클릭 한 번으로 연결할 수 있게 보여 주고, Google 계정으로 쓰는 Gemini나 OpenRouter 같은 무료 옵션도 함께 안내해 줘요." },
+          { title: "하나의 요금제: Stella Cloud", text: "월 $20로 이용하는 Stella Cloud는 컴퓨터가 꺼져 있는 동안에도 내 AI로 클라우드에서 작업과 일정을 실행하고, 200 GB의 Drive 저장공간, 실시간 음성, 이미지·동영상·음악·3D 기능을 더해 줘요." },
+        ],
+        more: [
+          "Plus, Pro 또는 Max를 구독 중이라면 바뀌는 것이 없어요. 구독을 유지하는 동안 현재 요금제가 그대로 유지돼요.",
+          "AI를 연결하기 전에도 메시지, 공유 뷰 및 앱, Drive, 설정을 모두 사용할 수 있어요.",
+        ],
+      },
+      pl: {
+        title: "Stella działa na Twoim własnym AI",
+        summary: "Połącz AI, które już masz, albo darmowe, a Stella będzie na nim działać. Jeden opcjonalny plan, Stella Cloud, pozwala Stelli pracować dalej przy wyłączonym komputerze.",
+        highlights: [
+          { title: "Twoje własne AI", text: "Stella działa teraz na Twoim planie ChatGPT, Claude lub Gemini, kluczu API albo modelu lokalnym. Po otwarciu jednym kliknięciem proponuje to, co już masz na komputerze, a także darmowe opcje, takie jak Gemini z Twoim kontem Google i OpenRouter." },
+          { title: "Jeden plan: Stella Cloud", text: "Za $20 miesięcznie Stella Cloud uruchamia Twoje zadania i harmonogramy w chmurze na Twoim własnym AI, gdy komputer jest wyłączony, a także dodaje 200 GB miejsca na Drive, rozmowę głosową na żywo oraz obrazy, wideo, muzykę i 3D." },
+        ],
+        more: [
+          "Jeśli subskrybujesz Plus, Pro lub Max, nic się nie zmienia: Twój plan zostaje taki sam, dopóki utrzymujesz subskrypcję.",
+          "Wiadomości, udostępnione Widoki i Aplikacje, Drive oraz Ustawienia działają jeszcze zanim połączysz AI.",
+        ],
+      },
+      sv: {
+        title: "Stella körs på din egen AI",
+        summary: "Anslut den AI du redan har, eller en gratis, så körs Stella på den. En valfri plan, Stella Cloud, låter Stella fortsätta arbeta när datorn är avstängd.",
+        highlights: [
+          { title: "Din egen AI", text: "Stella körs nu på ditt ChatGPT-, Claude- eller Gemini-abonnemang, en API-nyckel eller en lokal modell. När Stella öppnas erbjuder den det som redan finns på din dator med ett klick, samt gratisalternativ som Gemini med ditt Google-konto och OpenRouter." },
+          { title: "En plan: Stella Cloud", text: "För $20 i månaden kör Stella Cloud dina uppgifter och scheman i molnet på din egen AI medan datorn är avstängd, och lägger till 200 GB i Drive, live-röst samt bild, video, musik och 3D." },
+        ],
+        more: [
+          "Om du prenumererar på Plus, Pro eller Max ändras ingenting: din plan förblir som den är så länge du fortsätter prenumerera.",
+          "Meddelanden, delade vyer och appar, Drive och Inställningar fungerar redan innan du ansluter en AI.",
+        ],
+      },
+      nb: {
+        title: "Stella kjører på din egen AI",
+        summary: "Koble til AI-en du allerede har, eller en gratis AI, så kjører Stella på den. Ett valgfritt abonnement, Stella Cloud, lar Stella fortsette å jobbe med datamaskinen av.",
+        highlights: [
+          { title: "Din egen AI", text: "Stella kjører nå på ChatGPT-, Claude- eller Gemini-abonnementet ditt, en API-nøkkel eller en lokal modell. Når Stella åpner, tilbyr hun det som allerede finnes på datamaskinen din med ett klikk, og gratis alternativer som Gemini med Google-kontoen din og OpenRouter." },
+          { title: "Ett abonnement: Stella Cloud", text: "For $20 i måneden kjører Stella Cloud oppgavene og tidsplanene dine i skyen på din egen AI mens datamaskinen er av, og legger til 200 GB i Drive, live-stemme samt bilde, video, musikk og 3D." },
+        ],
+        more: [
+          "Hvis du abonnerer på Plus, Pro eller Max, endres ingenting: abonnementet ditt forblir som det er så lenge du fortsetter å abonnere.",
+          "Meldinger, delte Visninger og Apper, Drive og Innstillinger fungerer før du kobler til en AI.",
+        ],
+      },
+      da: {
+        title: "Stella kører på din egen AI",
+        summary: "Forbind den AI, du allerede har, eller en gratis, så kører Stella på den. Ét valgfrit abonnement, Stella Cloud, holder Stella i gang med computeren slukket.",
+        highlights: [
+          { title: "Din egen AI", text: "Stella kører nu på dit ChatGPT-, Claude- eller Gemini-abonnement, en API-nøgle eller en lokal model. Når Stella åbner, tilbyder den med ét klik det, der allerede ligger på din computer, samt gratis muligheder som Gemini med din Google-konto og OpenRouter." },
+          { title: "Ét abonnement: Stella Cloud", text: "For $20 om måneden kører Stella Cloud dine opgaver og tidsplaner i skyen på din egen AI, mens din computer er slukket, og giver dig 200 GB Drive, live-stemme samt billeder, video, musik og 3D." },
+        ],
+        more: [
+          "Hvis du abonnerer på Plus, Pro eller Max, ændrer intet sig: dit abonnement fortsætter uændret, så længe du abonnerer.",
+          "Beskeder, delte Visninger og Apps, Drive og Indstillinger virker alle, før du forbinder en AI.",
+        ],
+      },
+      fi: {
+        title: "Stella toimii omalla tekoälylläsi",
+        summary: "Yhdistä tekoäly, joka sinulla jo on, tai ilmainen vaihtoehto, niin Stella toimii sillä. Yksi valinnainen tilaus, Stella Cloud, pitää Stellan työssä myös tietokoneesi ollessa pois päältä.",
+        highlights: [
+          { title: "Oma tekoälysi", text: "Stella toimii nyt ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella tai paikallisella mallilla. Kun Stella avautuu, se tarjoaa tietokoneellasi jo olevat vaihtoehdot yhdellä napsautuksella sekä ilmaisia vaihtoehtoja, kuten Geminin Google-tililläsi ja OpenRouterin." },
+          { title: "Yksi tilaus: Stella Cloud", text: "Hintaan $20 kuukaudessa Stella Cloud suorittaa tehtäväsi ja ajastuksesi pilvessä omalla tekoälylläsi tietokoneesi ollessa pois päältä, ja lisää mukaan 200 GB Drive-tallennustilaa, live-äänen sekä kuvat, videon, musiikin ja 3D:n." },
+        ],
+        more: [
+          "Jos sinulla on Plus-, Pro- tai Max-tilaus, mikään ei muutu: tilauksesi pysyy ennallaan niin kauan kuin pidät sen voimassa.",
+          "Viestit, jaetut näkymät ja sovellukset, Drive ja Asetukset toimivat kaikki jo ennen kuin yhdistät tekoälyn.",
+        ],
+      },
+      cs: {
+        title: "Stella běží na vaší vlastní AI",
+        summary: "Připojte AI, kterou už máte, nebo bezplatnou možnost, a Stella na ní poběží. Jeden volitelný tarif, Stella Cloud, udrží Stellu v chodu i s vypnutým počítačem.",
+        highlights: [
+          { title: "Vaše vlastní AI", text: "Stella teď běží na vašem tarifu ChatGPT, Claude nebo Gemini, klíči API nebo místním modelu. Po spuštění nabídne jedním kliknutím to, co už máte v počítači, a také bezplatné možnosti, jako je Gemini s vaším účtem Google nebo OpenRouter." },
+          { title: "Jeden tarif: Stella Cloud", text: "Za $20 měsíčně spouští Stella Cloud vaše úkoly a naplánované akce v cloudu na vaší vlastní AI, i když máte vypnutý počítač, a přidává 200 GB úložiště Drive, živý hlas a obrázky, video, hudbu a 3D." },
+        ],
+        more: [
+          "Pokud máte předplatné Plus, Pro nebo Max, nic se nemění: váš tarif zůstává tak, jak je, dokud si ho budete předplácet.",
+          "Zprávy, sdílená zobrazení a aplikace, Drive i Nastavení fungují ještě předtím, než připojíte AI.",
+        ],
+      },
+      el: {
+        title: "Η Stella λειτουργεί με το δικό σας AI",
+        summary: "Συνδέστε το AI που ήδη έχετε, ή ένα δωρεάν, και η Stella λειτουργεί με αυτό. Ένα προαιρετικό πρόγραμμα, το Stella Cloud, επιτρέπει στη Stella να συνεχίζει να δουλεύει με τον υπολογιστή κλειστό.",
+        highlights: [
+          { title: "Το δικό σας AI", text: "Η Stella λειτουργεί πλέον με το πρόγραμμα ChatGPT, Claude ή Gemini σας, ένα κλειδί API ή ένα τοπικό μοντέλο. Όταν ανοίγει η Stella, προτείνει με ένα κλικ ό,τι υπάρχει ήδη στον υπολογιστή σας, καθώς και δωρεάν επιλογές όπως το Gemini με τον λογαριασμό σας Google και το OpenRouter." },
+          { title: "Ένα πρόγραμμα: Stella Cloud", text: "Με $20 τον μήνα, το Stella Cloud εκτελεί τις εργασίες και τους προγραμματισμούς σας στο cloud με το δικό σας AI όσο ο υπολογιστής σας είναι κλειστός, και προσθέτει 200 GB στο Drive, ζωντανή φωνή, καθώς και εικόνα, βίντεο, μουσική και 3D." },
+        ],
+        more: [
+          "Αν έχετε συνδρομή Plus, Pro ή Max, δεν αλλάζει τίποτα: το πρόγραμμά σας παραμένει ως έχει όσο διατηρείτε τη συνδρομή σας.",
+          "Τα Μηνύματα, οι κοινόχρηστες Προβολές και Εφαρμογές, το Drive και οι Ρυθμίσεις λειτουργούν όλα πριν συνδέσετε κάποιο AI.",
+        ],
+      },
+      tr: {
+        title: "Stella kendi yapay zekânla çalışıyor",
+        summary: "Zaten sahip olduğun ya da ücretsiz bir yapay zekâyı bağla, Stella onunla çalışsın. İsteğe bağlı tek plan olan Stella Cloud ise bilgisayarın kapalıyken bile Stella'nın çalışmaya devam etmesini sağlar.",
+        highlights: [
+          { title: "Kendi yapay zekân", text: "Stella artık ChatGPT, Claude veya Gemini planınla, bir API anahtarıyla ya da yerel bir modelle çalışıyor. Açıldığında bilgisayarında zaten bulunan seçenekleri tek tıkla, ayrıca Google hesabınla Gemini ve OpenRouter gibi ücretsiz seçenekleri sunar." },
+          { title: "Tek plan: Stella Cloud", text: "Aylık $20 karşılığında Stella Cloud, bilgisayarın kapalıyken görevlerini ve zamanlamalarını bulutta kendi yapay zekânla çalıştırır; ayrıca 200 GB Drive, canlı ses ile görsel, video, müzik ve 3D ekler." },
+        ],
+        more: [
+          "Plus, Pro veya Max abonesiysen hiçbir şey değişmez: abone kaldığın sürece planın olduğu gibi kalır.",
+          "Mesajlar, paylaşılan Görünümler ve Uygulamalar, Drive ve Ayarlar, bir yapay zekâ bağlamadan önce de çalışır.",
+        ],
+      },
+      ro: {
+        title: "Stella rulează pe propriul tău AI",
+        summary: "Conectează AI-ul pe care îl ai deja sau unul gratuit, iar Stella rulează pe el. Un singur plan opțional, Stella Cloud, face ca Stella să lucreze în continuare și cu computerul oprit.",
+        highlights: [
+          { title: "Propriul tău AI", text: "Stella rulează acum pe abonamentul tău ChatGPT, Claude sau Gemini, pe o cheie API sau pe un model local. Când se deschide Stella, îți oferă cu un singur clic ce ai deja pe computer, plus opțiuni gratuite precum Gemini cu contul tău Google și OpenRouter." },
+          { title: "Un singur plan: Stella Cloud", text: "Pentru $20 pe lună, Stella Cloud rulează sarcinile și programările tale în cloud pe propriul tău AI cât timp computerul este oprit și adaugă 200 GB de spațiu Drive, voce live, plus imagine, video, muzică și 3D." },
+        ],
+        more: [
+          "Dacă ai un abonament Plus, Pro sau Max, nu se schimbă nimic: planul tău rămâne la fel cât timp rămâi abonat.",
+          "Mesaje, Vizualizări și Aplicații partajate, Drive și Setări funcționează toate și înainte să conectezi un AI.",
+        ],
+      },
+      hu: {
+        title: "A Stella a saját AI-ddal fut",
+        summary: "Csatlakoztasd a már meglévő AI-dat, vagy válassz egy ingyeneset, és a Stella azzal fut. Egyetlen választható csomag, a Stella Cloud lehetővé teszi, hogy a Stella kikapcsolt géppel is dolgozzon tovább.",
+        highlights: [
+          { title: "A saját AI-d", text: "A Stella mostantól a ChatGPT-, Claude- vagy Gemini-csomagoddal, egy API-kulccsal vagy egy helyi modellel fut. Megnyitáskor egy kattintással felkínálja, ami már a számítógépeden van, valamint olyan ingyenes lehetőségeket, mint a Gemini a Google-fiókoddal és az OpenRouter." },
+          { title: "Egyetlen csomag: Stella Cloud", text: "Havi $20-ért a Stella Cloud kikapcsolt géppel is futtatja a feladataidat és ütemezéseidet a felhőben a saját AI-ddal, továbbá 200 GB Drive-tárhelyet, élő hangot, valamint képet, videót, zenét és 3D-t biztosít." },
+        ],
+        more: [
+          "Ha Plus, Pro vagy Max előfizetésed van, semmi sem változik: a csomagod változatlan marad, amíg előfizető maradsz.",
+          "Az Üzenetek, a megosztott Nézetek és Appok, a Drive és a Beállítások már azelőtt is működnek, hogy AI-t csatlakoztatnál.",
+        ],
+      },
+      ar: {
+        title: "تعمل Stella على الذكاء الاصطناعي الخاص بك",
+        summary: "اربط الذكاء الاصطناعي الذي لديك بالفعل، أو خيارًا مجانيًا، وستعمل Stella عليه. وخطة اختيارية واحدة، هي Stella Cloud، تُبقي Stella تعمل وكمبيوترك مطفأ.",
+        highlights: [
+          { title: "الذكاء الاصطناعي الخاص بك", text: "تعمل Stella الآن على خطة ChatGPT أو Claude أو Gemini لديك، أو مفتاح API، أو نموذج محلي. وعندما تفتح Stella، تعرض عليك ما هو موجود بالفعل على كمبيوترك بنقرة واحدة، إلى جانب خيارات مجانية مثل Gemini بحسابك في Google وOpenRouter." },
+          { title: "خطة واحدة: Stella Cloud", text: "مقابل $20 شهريًا، تشغّل Stella Cloud مهامك وجدولاتك في السحابة على الذكاء الاصطناعي الخاص بك بينما كمبيوترك مطفأ، وتضيف 200 GB من مساحة Drive، والمحادثة الصوتية المباشرة، والصور والفيديو والموسيقى وثلاثي الأبعاد." },
+        ],
+        more: [
+          "إذا كنت مشتركًا في Plus أو Pro أو Max، فلن يتغير شيء: تبقى خطتك كما هي ما دمت مشتركًا.",
+          "تعمل الرسائل، والعروض والتطبيقات المشتركة، وDrive، والإعدادات كلها قبل أن تربط أي ذكاء اصطناعي.",
+        ],
+      },
+      hi: {
+        title: "Stella आपके अपने AI पर चलती है",
+        summary: "आपके पास पहले से मौजूद AI या कोई मुफ़्त AI कनेक्ट करें, और Stella उस पर चलती है। एक वैकल्पिक प्लान, Stella Cloud, के साथ आपका कंप्यूटर बंद होने पर भी Stella काम करती रहती है।",
+        highlights: [
+          { title: "आपका अपना AI", text: "Stella अब आपके ChatGPT, Claude या Gemini प्लान, किसी API कुंजी या लोकल मॉडल पर चलती है। खुलने पर Stella आपके कंप्यूटर पर पहले से मौजूद विकल्प एक क्लिक में दिखाती है, साथ ही आपके Google खाते के साथ Gemini और OpenRouter जैसे मुफ़्त विकल्प भी देती है।" },
+          { title: "एक प्लान: Stella Cloud", text: "$20 प्रति माह में, Stella Cloud आपका कंप्यूटर बंद होने पर भी आपके कार्य और शेड्यूल आपके अपने AI पर क्लाउड में चलाता है, और 200 GB Drive, लाइव वॉइस, तथा इमेज, वीडियो, संगीत और 3D जोड़ता है।" },
+        ],
+        more: [
+          "अगर आपके पास Plus, Pro या Max की सदस्यता है, तो कुछ नहीं बदलता: जब तक आपकी सदस्यता जारी है, आपका प्लान वैसा ही बना रहेगा।",
+          "संदेश, साझा व्यू और ऐप्स, Drive और सेटिंग्स — ये सब किसी AI को कनेक्ट करने से पहले ही काम करते हैं।",
+        ],
+      },
+      id: {
+        title: "Stella berjalan dengan AI-mu sendiri",
+        summary: "Hubungkan AI yang sudah kamu punya, atau pilih opsi gratis, dan Stella akan berjalan dengannya. Satu paket opsional, Stella Cloud, menjaga Stella tetap bekerja saat komputermu mati.",
+        highlights: [
+          { title: "AI-mu sendiri", text: "Stella kini berjalan dengan paket ChatGPT, Claude, atau Gemini-mu, kunci API, atau model lokal. Saat dibuka, Stella menawarkan apa yang sudah ada di komputermu dalam satu klik, serta opsi gratis seperti Gemini dengan akun Google-mu dan OpenRouter." },
+          { title: "Satu paket: Stella Cloud", text: "Dengan $20 per bulan, Stella Cloud menjalankan tugas dan jadwalmu di cloud dengan AI-mu sendiri saat komputermu mati, ditambah 200 GB Drive, suara langsung, serta gambar, video, musik, dan 3D." },
+        ],
+        more: [
+          "Jika kamu berlangganan Plus, Pro, atau Max, tidak ada yang berubah: paketmu tetap seperti sekarang selama kamu berlangganan.",
+          "Pesan, Tampilan dan Aplikasi yang dibagikan, Drive, serta Pengaturan semuanya bisa digunakan sebelum kamu menghubungkan AI.",
+        ],
+      },
+      vi: {
+        title: "Stella chạy bằng AI của riêng bạn",
+        summary: "Kết nối AI bạn đang có, hoặc một tùy chọn miễn phí, để Stella chạy trên đó. Một gói tùy chọn duy nhất, Stella Cloud, giúp Stella vẫn làm việc ngay cả khi máy tính tắt.",
+        highlights: [
+          { title: "AI của riêng bạn", text: "Stella hiện chạy trên gói ChatGPT, Claude hoặc Gemini của bạn, khóa API hoặc mô hình cục bộ. Khi mở ra, Stella gợi ý ngay những gì đã có trên máy tính của bạn chỉ với một lần nhấp, cùng các tùy chọn miễn phí như Gemini bằng tài khoản Google và OpenRouter." },
+          { title: "Một gói duy nhất: Stella Cloud", text: "Với $20 mỗi tháng, Stella Cloud chạy các tác vụ và lịch trình của bạn trên đám mây bằng AI của riêng bạn ngay cả khi máy tính tắt, đồng thời bổ sung 200 GB dung lượng Drive, giọng nói trực tiếp, cùng hình ảnh, video, nhạc và 3D." },
+        ],
+        more: [
+          "Nếu bạn đang đăng ký Plus, Pro hoặc Max, mọi thứ vẫn giữ nguyên: gói của bạn được giữ y nguyên chừng nào bạn còn duy trì đăng ký.",
+          "Tin nhắn, Chế độ xem và Ứng dụng được chia sẻ, Drive và Cài đặt đều hoạt động trước khi bạn kết nối AI.",
+        ],
+      },
+      th: {
+        title: "Stella ทำงานบน AI ของคุณเอง",
+        summary: "เชื่อมต่อ AI ที่คุณมีอยู่แล้วหรือตัวเลือกฟรี แล้วให้ Stella ทำงานบน AI นั้น โดยมีแพ็กเกจเสริมเดียวคือ Stella Cloud ที่ช่วยให้ Stella ทำงานต่อได้แม้ปิดคอมพิวเตอร์",
+        highlights: [
+          { title: "AI ของคุณเอง", text: "ตอนนี้ Stella ทำงานบนแพ็กเกจ ChatGPT, Claude หรือ Gemini คีย์ API หรือโมเดลในเครื่องของคุณ เมื่อเปิด Stella จะมีตัวเลือกที่มีอยู่แล้วบนคอมพิวเตอร์ของคุณให้เชื่อมต่อได้ในคลิกเดียว รวมถึงตัวเลือกฟรีอย่าง Gemini ด้วยบัญชี Google ของคุณ และ OpenRouter" },
+          { title: "แพ็กเกจเดียว: Stella Cloud", text: "ในราคา $20 ต่อเดือน Stella Cloud จะรันงานและกำหนดการของคุณบนคลาวด์ด้วย AI ของคุณเองขณะที่ปิดคอมพิวเตอร์ พร้อมเพิ่มพื้นที่ Drive 200 GB เสียงสด รวมถึงภาพ วิดีโอ เพลง และ 3D" },
+        ],
+        more: [
+          "หากคุณสมัครสมาชิก Plus, Pro หรือ Max อยู่ จะไม่มีอะไรเปลี่ยนแปลง แพ็กเกจของคุณยังคงเดิมตราบใดที่คุณยังสมัครสมาชิกอยู่",
+          "ข้อความ มุมมองและแอปที่แชร์ Drive และการตั้งค่า ล้วนใช้งานได้ก่อนที่คุณจะเชื่อมต่อ AI",
+        ],
+      },
+      he: {
+        title: "Stella פועלת על ה-AI שלכם",
+        summary: "חברו את ה-AI שכבר יש לכם, או אפשרות חינמית, ו-Stella תפעל עליו. תוכנית אופציונלית אחת, Stella Cloud, מאפשרת ל-Stella להמשיך לעבוד גם כשהמחשב כבוי.",
+        highlights: [
+          { title: "ה-AI שלכם", text: "Stella פועלת עכשיו על תוכנית ChatGPT, Claude או Gemini שלכם, מפתח API או מודל מקומי. כש-Stella נפתחת, היא מציעה בלחיצה אחת את מה שכבר נמצא במחשב שלכם, וכן אפשרויות חינמיות כמו Gemini עם חשבון Google שלכם ו-OpenRouter." },
+          { title: "תוכנית אחת: Stella Cloud", text: "ב-$20 לחודש, Stella Cloud מריצה את המשימות והתזמונים שלכם בענן על ה-AI שלכם בזמן שהמחשב כבוי, ומוסיפה 200 GB ב-Drive, שיחה קולית חיה, ותמונות, וידאו, מוזיקה ו-3D." },
+        ],
+        more: [
+          "אם יש לכם מנוי Plus, Pro או Max, שום דבר לא משתנה: התוכנית שלכם נשארת כפי שהיא כל עוד אתם נשארים מנויים.",
+          "הודעות, תצוגות משותפות ואפליקציות, Drive והגדרות — כולם עובדים עוד לפני שמחברים AI.",
+        ],
+      },
+    },
   },
   {
     date: "2026-12-10",

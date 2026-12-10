@@ -1334,14 +1334,14 @@
       "video_generation": "视频生成"
     },
     "capabilityRestriction": {
-      "genericDescription": "此功能包含在所有 Stella 付费套餐中。升级即可解锁。",
+      "genericDescription": "此功能包含在 Stella Cloud 中。",
       "genericTitle": "你的套餐不包含此功能",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "不可用",
-      "signIn": "{capability}包含在 Stella {plan} 套餐中。登录并升级即可解锁。",
+      "signIn": "{capability}包含在 {plan} 中。登录即可获取。",
       "title": "你的套餐不包含{capability}",
       "unavailable": "目前没有任何套餐提供{capability}。",
-      "upgrade": "{capability}包含在 Stella {plan} 套餐中。升级即可解锁。"
+      "upgrade": "{capability}包含在 {plan} 中。"
     },
     "mobile": {
       "accessEnds": "使用权限于 {date} 结束",
@@ -1367,8 +1367,8 @@
     },
     "upgradeDialog": {
       "cta": "开始使用",
-      "description": "感谢升级。更高优先级和更多用量现已生效 — 继续吧。",
-      "title": "你正在使用 Stella {plan}。"
+      "description": "感谢订阅。电脑关机时，任务会在云端继续运行，实时语音和媒体功能也已开启。",
+      "title": "你正在使用 {plan}。"
     },
     "v3": {
       "opening": "正在打开…",
@@ -1417,7 +1417,8 @@
           "rolling": "你已用完 {hours} 小时限额",
           "weekly": "你已用完每周限额",
           "monthly": "你已用完本月额度"
-        }
+        },
+        "cloudCovers": "涵盖云端任务、图片、视频、音乐和 3D、实时语音和朗读、网页搜索和云端浏览器，以及托管网站。"
       },
       "plan": {
         "title": "套餐",
@@ -1437,7 +1438,12 @@
         "get": "获取 {plan}",
         "switchTo": "切换到 {plan}",
         "month": "每月",
-        "noCard": "无需银行卡"
+        "noCard": "无需银行卡",
+        "headingYours": "你的套餐",
+        "ownAiLede": "使用你自己的 AI 时，Stella 免费。Stella Cloud 增加了在 Stella 服务器上运行的功能。",
+        "yours": "已拥有",
+        "switchTitle": "切换到 {plan}？",
+        "switchBody": "{to} 将彻底取代你的 {from} 套餐。{from} 已停止销售，因此无法切回，Stella 自有模型也会随之停用。你将在浏览器中确认此更改。"
       },
       "includes": {
         "drive": "{size} Drive 存储空间",
@@ -1447,7 +1453,14 @@
         "cloud": "包含云端，电脑关机时任务也能继续运行",
         "proUsage": "Plus 的 2.5 倍用量",
         "maxUsage": "Plus 的 5 倍用量",
-        "manyTasks": "同时运行多个任务"
+        "manyTasks": "同时运行多个任务",
+        "wholeApp": "桌面端、手机端和网页版的完整应用",
+        "ownAi": "使用你的 Claude、ChatGPT 或 Gemini 套餐、API 密钥或本地模型运行",
+        "shared": "消息、共享视图和应用",
+        "dictation": "设备端听写",
+        "cloudTasks": "任务和日程在云端使用你自己的 AI 运行",
+        "liveVoicePlain": "实时语音",
+        "media": "图片、视频、音乐和 3D"
       },
       "credit": {
         "title": "额外额度",
@@ -1466,10 +1479,11 @@
         "usageOneTime": "免费额度"
       },
       "tagline": {
-        "free": "试用 Stella",
-        "plus": "更多用量",
-        "pro": "更高用量",
-        "max": "最高用量"
+        "free": "用你自己的 AI 运行 Stella",
+        "plus": "已停止销售。只要保持订阅，即可继续使用。",
+        "pro": "已停止销售。只要保持订阅，即可继续使用。",
+        "max": "已停止销售。只要保持订阅，即可继续使用。",
+        "cloud": "电脑关机时，Stella 也能继续工作"
       }
     },
     "modelRestriction": {
@@ -1509,8 +1523,8 @@
     "stoppedReply": "Stella 无法开始此次回复",
     "tryAgainHint": "请重试。",
     "heldSend": {
-      "title": "登录即可继续免费使用",
-      "description": "无需任何 AI 订阅。登录后你的消息会立即发送。",
+      "title": "登录以继续",
+      "description": "先登录，再连接你自己的 AI。你的消息已保留。",
       "signIn": "登录"
     },
     "signedOutWeb": {
@@ -1713,6 +1727,56 @@
     },
     "messageSound": {
       "unavailable": "此窗口中无法使用消息提示音设置。"
+    },
+    "ownAi": {
+      "title": "连接你的 AI",
+      "body": "Stella 使用你自己的 AI 运行：你已有的套餐、免费选项或 API 密钥。",
+      "bodyKept": "Stella 使用你自己的 AI 运行。连接后，你的消息就会发送。",
+      "bubble": "Stella 现已改用你自己的 AI 运行。连接你的 ChatGPT、Claude 或 Gemini 套餐、免费选项、API 密钥或本地模型即可继续。",
+      "connect": "连接",
+      "pillLead": "尚未连接 AI",
+      "use": "使用",
+      "notNow": "暂不",
+      "onComputer": "在你的电脑上使用 Stella",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "在这台电脑上",
+        "plan": "你已付费的套餐",
+        "free": "免费选项"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "本地模型"
+      },
+      "free": {
+        "gemini": {
+          "title": "使用 Google 账户的 Gemini",
+          "body": "Google 的免费套餐：Gemini 4 Hydrogen，受 Google 设定并可能调整的每周限额限制。",
+          "download": "Stella 会从 Google 下载 Google 的 Antigravity CLI。"
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "使用免费密钥访问免费模型，每天约 50 次请求。"
+        },
+        "google": {
+          "title": "Google AI Studio 密钥",
+          "body": "Google 免费层级上的 Gemini 4 Hydrogen，有速率限制。Google 可能会使用你发送的内容来改进其产品。"
+        },
+        "local": {
+          "title": "本地模型",
+          "body": "这台电脑上的 Ollama 或 LM Studio。",
+          "none": "没有正在运行的本地模型。请打开已加载模型的 Ollama 或 LM Studio，然后重试。",
+          "get": "获取 Ollama"
+        }
+      },
+      "key": {
+        "open": "使用 API 密钥",
+        "provider": "提供商",
+        "label": "API 密钥",
+        "get": "获取密钥"
+      }
     }
   },
   "cloudBrowser": {
