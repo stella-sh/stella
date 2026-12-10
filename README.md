@@ -18,6 +18,7 @@ A task writes the change as a draft and checks it, then Stella puts it in for yo
 - **Undo is on every change.** An interface change that breaks something takes itself back.
 
 Automatic updates are on by default; turn them off and changes wait for the Update button.
+
 ## Features
 
 - **Computer and browser use.** Works with your apps, files and browser.
