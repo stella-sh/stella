@@ -19,7 +19,7 @@ import { ChatRowHydrationContext, useChatRowHydrated, type RowHydrationStore } f
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
 import { EmoteMessageMenuItems, EmoteMessageText, ReactionGlyph } from "./emotes/EmoteParts";
-import { useCommunityOf } from "./emotes/emotes-store";
+import { useCommunityOf, useSendableEmotes } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
@@ -222,7 +222,7 @@ export function Reactions({ m, conversationId, mine }: { m: SocialMessage; conve
           border={r.mine ? l.chipMineBorder : tk.c.borderWeak}
           onPress={() => react(conversationId, m, r.emoji)}
         >
-          <ReactionGlyph emoji={r.emoji} m={m} communityId={communityId} />
+          <ReactionGlyph reaction={r} communityId={communityId} />
           <text size={fontSize.xs} weight={600} lineHeight={14} features="'tnum' 1" color={r.mine ? tk.c.textStrong : tk.c.textWeak}>
             {String(r.count)}
           </text>
@@ -371,7 +371,7 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
           {t("messages.actions.copy")}
         </MenuItem>
       ) : null}
-      {m.emotes && !m.deleted ? <EmoteMessageMenuItems m={m} conversationId={conversationId} /> : null}
+      {(m.emotes || m.reactions.some((r) => r.emote)) && !m.deleted ? <EmoteMessageMenuItems m={m} conversationId={conversationId} /> : null}
       {mine ? (
         <>
           {m.text ? (
@@ -406,9 +406,10 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
   );
 }
 
-function react(conversationId: string, m: SocialMessage, emoji: string) {
-  const held = m.reactions.find((r) => r.emoji === emoji);
-  void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !held?.mine }).catch(() => showToast(translateNow("messages.failed")));
+/** `ownUrl` is the picture your own `:name:` draws as here, so picking it again leaves the chip it made (keyed by that picture). */
+function react(conversationId: string, m: SocialMessage, emoji: string, ownUrl?: string) {
+  const held = m.reactions.find((r) => r.emoji === emoji || (ownUrl !== undefined && r.emote?.url === ownUrl));
+  void socialCall("social.react", { conversationId, seq: m.seq, emoji: held?.mine ? held.emoji : emoji, on: !held?.mine }).catch(() => showToast(translateNow("messages.failed")));
 }
 
 /** The hover action bar's width, held empty on rows that aren't in use so text never reflows when it appears. */
@@ -420,12 +421,13 @@ function HoverActions({ m, conversationId, mine, author, open, setOpen, picker, 
   const l = bubbleLook(tk);
   const pickerAnchor = `messages-react-${m.seq}`;
   const communityId = useCommunityOf(conversationId);
+  const sendable = useSendableEmotes(communityId);
   return (
     <row gap={0} align="center" justify="center" w={ACTIONS_W} shrink={false} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
       <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
-      <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} communityId={communityId} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} />
+      <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} communityId={communityId} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji, sendable.find((e) => `:${e.name}:` === emoji)?.url)} />
     </row>
   );
 }
