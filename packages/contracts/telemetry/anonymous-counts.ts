@@ -28,6 +28,27 @@ export const ANONYMOUS_COUNT_ENGINES = [
 ] as const;
 export type AnonymousCountEngine = (typeof ANONYMOUS_COUNT_ENGINES)[number];
 
+/**
+ * The Google plan behind a connected Gemini (Antigravity) sign-in, as a bucket of Google's `paidTier.id`. "free" only
+ * when Antigravity reports Google's free tier; a tier it hasn't reported (or one not recognised) is "unknown", never a
+ * guess.
+ */
+export const GOOGLE_TIER_BUCKETS = ["free", "plus", "pro", "ultra", "workspace", "unknown"] as const;
+export type GoogleTierBucket = (typeof GOOGLE_TIER_BUCKETS)[number];
+
+export const googleTierBucket = (tierId: string | null | undefined): GoogleTierBucket => {
+  const id = (tierId ?? "").trim().toLowerCase();
+  if (!id) return "unknown";
+  if (id.includes("ultra")) return "ultra";
+  if (id.includes("pro")) return "pro";
+  if (id.includes("plus")) return "plus";
+  if (id === "free-tier" || id === "free") return "free";
+  if (id === "standard-tier" || id === "enterprise-tier" || id.includes("workspace")) return "workspace";
+  return "unknown";
+};
+
+const isGoogleTierBucket = (value: unknown): value is GoogleTierBucket => isOneOf(value, GOOGLE_TIER_BUCKETS);
+
 export const FOUND_VIA_ANSWERS = [
   "google",
   "youtube",
@@ -327,10 +348,10 @@ export type AnonymousCountEvent =
   | { type: "found_via"; answer: FoundViaChoice }
   | { type: "setup_step"; step: SetupStep }
   | { type: "day1_message"; n: number; engine: AnonymousCountEngine }
-  | { type: "turn_error"; kind: TurnErrorKind; engine: AnonymousCountEngine }
+  | { type: "turn_error"; kind: TurnErrorKind; engine: AnonymousCountEngine; googleTier?: GoogleTierBucket }
   | { type: "turn_error_cause"; kind: TurnErrorKind; cause: string; engine: AnonymousCountEngine }
   | { type: "install_source"; guide: string }
-  | { type: "plan_connected"; plan: InstallSourcePlan }
+  | { type: "plan_connected"; plan: InstallSourcePlan; googleTier?: GoogleTierBucket }
   | { type: "signed_in" }
   | { type: "signin_started"; from: SignInFrom }
   | {
@@ -530,9 +551,10 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
       );
     case "turn_error":
       return (
-        hasOnlyKeys(value, ["type", "kind", "engine"]) &&
+        hasOnlyKeys(value, ["type", "kind", "engine", "googleTier"]) &&
         isTurnErrorKind(value.kind) &&
-        isOneOf(value.engine, ANONYMOUS_COUNT_ENGINES)
+        isOneOf(value.engine, ANONYMOUS_COUNT_ENGINES) &&
+        (value.googleTier === undefined || (value.kind === "gemini-usage-limit" && isGoogleTierBucket(value.googleTier)))
       );
     case "turn_error_cause":
       return (
@@ -544,7 +566,11 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
     case "install_source":
       return hasOnlyKeys(value, ["type", "guide"]) && isInstallGuideId(value.guide);
     case "plan_connected":
-      return hasOnlyKeys(value, ["type", "plan"]) && isInstallSourcePlan(value.plan);
+      return (
+        hasOnlyKeys(value, ["type", "plan", "googleTier"]) &&
+        isInstallSourcePlan(value.plan) &&
+        (value.googleTier === undefined || (value.plan === "gemini" && isGoogleTierBucket(value.googleTier)))
+      );
     case "signed_in":
       return hasOnlyKeys(value, ["type"]);
     case "signin_started":
@@ -763,6 +789,8 @@ export const anonymousCountAttempt = (event: AnonymousCountEvent): number | null
   event.type === "setup_outcome" && event.attempt !== undefined ? event.attempt : null;
 
 export const anonymousCountEngineDetail = (event: AnonymousCountEvent): string => {
+  if (event.type === "turn_error" && event.googleTier) return `${event.engine}:${event.googleTier}`;
+  if (event.type === "plan_connected") return event.googleTier ?? "";
   if (event.type === "day1_message" || event.type === "turn_error" || event.type === "turn_error_cause")
     return event.engine;
   if (event.type === "active_day" && event.appEngine)
