@@ -3,7 +3,7 @@ import type { MessageRecord } from "@stella/contracts/local-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
 import type { SocialCommunity, SocialContact, SocialConversation, SocialInbox, SocialInvitePreview, SocialSearchHit } from "@stella/contracts/backend/social";
-import { normalizeSocialHandle, SOCIAL_HANDLE_PATTERN } from "@stella/contracts/backend/social";
+import { normalizeSocialChannelName, normalizeSocialHandle, SOCIAL_CHANNEL_NAME_PATTERN, SOCIAL_HANDLE_PATTERN } from "@stella/contracts/backend/social";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useT, useTPlural } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
@@ -24,6 +24,17 @@ import { countLabel, UnreadBadge } from "./unread";
 import { firstName, messagesPage, openConversation, openStella, shownName, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
 import { upload } from "./PeopleChat";
+
+/** Says who couldn't be added to a group, channel or team: one line each, never why. */
+export function tellNotAdded(ids: readonly string[] | undefined, people: readonly { id: string; name: string; nickname?: string | null }[], t: ReturnType<typeof useT>): void {
+  if (!ids?.length) return;
+  const names = ids.map((id) => {
+    const p = people.find((x) => x.id === id);
+    return p ? (p.nickname ?? p.name) : null;
+  });
+  const lines = names.map((name) => (name ? t("messages.phone.notAdded", { name }) : t("messages.phone.notAddedSomeone")));
+  void phoneSheet({ message: [...new Set(lines)].join("\n"), actions: [], cancel: t("common.gotIt"), alert: true });
+}
 
 /** Picks one photo and uploads it as a picture (no conversation). */
 export async function pickPicture(): Promise<string | null> {
@@ -627,7 +638,7 @@ function AddFriendPage() {
       <Field id="phone-messages-handle" value={handle} onChange={(v) => { setHandle(v); setFound(undefined); look.setError(null); }} placeholder={t("messages.addFriend.handlePlaceholder")} onSubmit={() => void find()} trailing={look.busy ? <Spinner color={c.textMuted} size={16} /> : undefined} />
       {found ? (
         <PersonCard person={found}>
-          {found.relation === "friend" ? (
+          {found.canMessage ? (
             <Button id="phone-messages-found-message" size="sm" variant="primary" label={t("messages.phone.message")} onPress={() => void socialCall("social.openDm", { personId: found.id }).then((r) => openConversation(r.conversationId))} />
           ) : found.relation === "outgoing" ? (
             <text {...TEXT.listDetail} color={c.textMuted}>{t("messages.phone.requested")}</text>
@@ -665,7 +676,7 @@ function NewGroupPage() {
   const contacts = useSocialContacts();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [title, setTitle] = useState("");
-  const create = useCall<{ conversationId: string }>();
+  const create = useCall<{ conversationId: string; notAdded?: string[] }>();
   const friends = contacts?.friends ?? [];
   const toggle = (id: string) => {
     tapLight();
@@ -678,7 +689,9 @@ function NewGroupPage() {
   };
   const go = async () => {
     const r = await create.run(() => socialCall("social.createGroup", { memberIds: [...picked], ...(title.trim() ? { title: title.trim() } : {}) }));
-    if (r) openConversation(r.conversationId);
+    if (!r) return;
+    openConversation(r.conversationId);
+    tellNotAdded(r.notAdded, friends, t);
   };
   return (
     <col w="full" gap={12}>
@@ -853,8 +866,11 @@ function BrowsePage({ communityId, inbox }: { communityId: string; inbox: Social
   const refresh = () => void load.run(() => socialCall("social.browseChannels", { communityId })).then((r) => r && setChannels(r.channels));
   useEffect(refresh, [communityId]);
   const admin = team && team.role !== "member";
+  // Any script: the server's own rule, checked as the name is typed.
+  const channelName = normalizeSocialChannelName(name);
+  const nameOk = SOCIAL_CHANNEL_NAME_PATTERN.test(channelName);
   const create = async () => {
-    const r = await make.run(() => socialCall("social.createChannel", { communityId, name: name.trim().toLowerCase().replace(/\s+/gu, "-"), private: isPrivate }));
+    const r = await make.run(() => socialCall("social.createChannel", { communityId, name: channelName, private: isPrivate }));
     if (r) openConversation(r.conversationId);
   };
   return (
@@ -883,7 +899,7 @@ function BrowsePage({ communityId, inbox }: { communityId: string; inbox: Social
           <SettingsRow label={t("messages.phone.privateChannel")}>
             <Toggle id="phone-messages-channel-private" label={t("messages.phone.privateChannel")} value={isPrivate} onChange={setPrivate} />
           </SettingsRow>
-          <Button id="phone-messages-channel-create" variant="primary" label={t("messages.phone.createChannel")} busy={make.busy} disabled={!name.trim()} onPress={() => void create()} />
+          <Button id="phone-messages-channel-create" variant="primary" label={t("messages.phone.createChannel")} busy={make.busy} disabled={!nameOk} onPress={() => void create()} />
           {make.error ? <Note tone="danger">{make.error}</Note> : null}
         </col>
       ) : null}

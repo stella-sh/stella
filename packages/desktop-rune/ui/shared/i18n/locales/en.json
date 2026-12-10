@@ -4788,7 +4788,9 @@
       "teamPicture": "Team picture",
       "friends": "Friends",
       "friendsWaiting": "Friends, {count} requests waiting",
-      "sentRequests": "Sent"
+      "sentRequests": "Sent",
+      "notAdded": "{name} can't be added right now",
+      "notAddedSomeone": "Someone can't be added right now"
     },
     "profile": {
       "title": "Your profile",

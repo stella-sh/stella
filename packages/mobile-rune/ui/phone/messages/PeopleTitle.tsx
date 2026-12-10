@@ -13,7 +13,7 @@ import { usePhoneInsets } from "../insets";
 import { Button, errorText, Field, GlassCircle, Hairline, Note, PRESS, rt, SectionLabel, Spinner, tapLight, TEXT, useRn, notifySuccess, phoneGlass } from "../kit";
 import { firstName, messagesPage, openConversation, openStella, shownName } from "./state";
 import { jumpTo } from "./jump";
-import { pickNotify, pickPicture, SearchHitRow, shareTeamInvite } from "./ConversationsPanel";
+import { pickNotify, pickPicture, SearchHitRow, shareTeamInvite, tellNotAdded } from "./ConversationsPanel";
 import { blockPerson, report } from "./safety";
 
 // The top bar's middle over a conversation with people (as Stella's status pill is over her chat):
@@ -393,7 +393,7 @@ function MembersPage({ conversation, go }: { conversation: SocialConversation; g
   const act = async (m: SocialMember) => {
     if (m.id === meId) return;
     const items = [
-      { id: "message", label: t("messages.phone.message") },
+      ...(m.canMessage ? [{ id: "message", label: t("messages.phone.message") }] : []),
       ...(m.relation === "none" ? [{ id: "friend", label: t("messages.list.addFriend") }] : []),
       ...(team && admin && m.role !== "owner" ? [{ id: m.role === "admin" ? "member" : "admin", label: m.role === "admin" ? t("messages.phone.makeMember") : t("messages.phone.makeAdmin"), separatorBefore: true }] : []),
       ...(team && admin && m.role !== "owner" ? [{ id: "kick", label: t("messages.phone.kick"), destructive: true }, { id: "ban", label: t("messages.phone.ban"), destructive: true }] : []),
@@ -436,7 +436,11 @@ function AddPeoplePage({ conversation }: { conversation: SocialConversation }) {
   const add = () => {
     setBusy(true);
     void socialCall("social.addMembers", { conversationId: conversation.id, memberIds: [...picked] })
-      .then(() => (notifySuccess(), setSheet({ conversationId: conversation.id, page: "main" })), fail(t))
+      .then((r) => {
+        if (r.notAdded.length) tellNotAdded(r.notAdded, contacts?.friends ?? [], t);
+        else notifySuccess();
+        setSheet({ conversationId: conversation.id, page: "main" });
+      }, fail(t))
       .finally(() => setBusy(false));
   };
   return (
