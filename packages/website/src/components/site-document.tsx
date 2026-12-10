@@ -11,6 +11,7 @@ import { SignInDialogHost } from "@/components/auth/sign-in-dialog-host";
 import { EmbeddedInitScript } from "@/components/embedded/embedded-init-script";
 import { EmbeddedThemeBridge } from "@/components/embedded/embedded-theme-bridge";
 import { PerfInitScript } from "@/components/perf-init-script";
+import { SiteView } from "@/components/site-view";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import "lenis/dist/lenis.css";
 import "@/app/globals.css";
@@ -197,6 +198,7 @@ export async function SiteDocument({ locale, children }: { locale: Locale; child
           <AskStella />
           <EmbeddedThemeBridge />
           <SmoothScroll />
+          <SiteView />
         </I18nProvider>
       </body>
     </html>

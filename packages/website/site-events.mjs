@@ -1,4 +1,9 @@
-const PHONE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play"]);
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@stella/contracts/locales";
+
+// Events the page posts to /api/site-event. "view" is a landing: the first page of a tab's visit,
+// reached from another site or typed (same meaning as a Cloudflare Web Analytics visit), so visits
+// and installer clicks are counted by the same server, with the same bot rules.
+const PAGE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play", "view"]);
 const DOWNLOAD = /^\/download\/([a-z0-9-]{1,32})\/?$/;
 const GUIDE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/;
 const BOT = /bot|crawl|spider|slurp|curl|wget|python|go-http|headless|axios|okhttp|powershell|winhttp|libwww|java\/|node-fetch|undici|preview/i;
@@ -63,6 +68,9 @@ const deviceOf = (request, ua) => {
   if (!ua || BOT.test(ua) || request.cf?.verifiedBotCategory) return "bot";
   if (TABLET.test(ua) || (ANDROID.test(ua) && !MOBILE.test(ua))) return "tablet";
   if (PHONE.test(ua)) return "phone";
+  // A desktop browser names its system. Link checkers that fetch every installer in one go don't
+  // (Dec 3-10: 4 platforms within a minute, no OS in the user agent), so they aren't people.
+  if (!WINDOWS.test(ua) && !MAC.test(ua) && !LINUX.test(ua) && !CHROMEOS.test(ua)) return "bot";
   return "desktop";
 };
 
@@ -76,8 +84,20 @@ const osOf = (ua) => {
   return "other";
 };
 
+const LOCALE_SEGMENTS = new Set(SUPPORTED_LOCALES.filter((locale) => locale !== DEFAULT_LOCALE).map((locale) => locale.toLowerCase()));
+
+/** A translated page (/de/ai/x) keeps its locale prefix; the rest must be a public page. */
 const sanitizePath = (rawPath) => {
   const path = rawPath.replace(/\/+$/, "").toLowerCase() || "/";
+  const first = path.split("/")[1];
+  if (first && LOCALE_SEGMENTS.has(first)) {
+    const rest = sanitizeEnglishPath(path.slice(first.length + 1) || "/");
+    return rest && !REDACTED_PREFIXES.includes(rest) ? `/${first}${rest === "/" ? "" : rest}` : "";
+  }
+  return sanitizeEnglishPath(path);
+};
+
+const sanitizeEnglishPath = (path) => {
   for (const prefix of REDACTED_PREFIXES) {
     if (path === prefix || path.startsWith(`${prefix}/`)) return prefix;
   }
@@ -127,7 +147,7 @@ export const siteEventResponse = async (request, env, parsedUrl) => {
       const body = JSON.parse((await request.text()).slice(0, 1000));
       const [event, detail = ""] = String(body?.event ?? "").split(":");
       const guide = String(body?.guide ?? "");
-      if (PHONE_EVENTS.has(event)) {
+      if (PAGE_EVENTS.has(event)) {
         write(env, request, event, VALID_DETAIL.test(detail) ? detail : "", sitePath(body?.page, url.origin), GUIDE.test(guide) ? guide : "");
       }
     } catch {
