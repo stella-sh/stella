@@ -606,6 +606,11 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         input.clientId,
       );
       if (repeat) return { message: this.render([repeat])[0]!, repeated: true };
+      const attachmentIds = input.attachments.map((attachment) => attachment.id);
+      if (new Set(attachmentIds).size !== attachmentIds.length) fail("BAD_REQUEST", "The same file is attached twice.");
+      if (attachmentIds.length && this.one("SELECT 1 AS x FROM attachments WHERE attachment_id IN (SELECT value FROM json_each(?))", JSON.stringify(attachmentIds))) {
+        fail("CONFLICT", "One of these files went out in another message. Attach it again to send it here.");
+      }
       const channel = this.channel(input.channelId);
       if (!this.inChannel(author.person_id, channel)) fail("FORBIDDEN", "Join this channel to post in it.");
       const text = input.text;
