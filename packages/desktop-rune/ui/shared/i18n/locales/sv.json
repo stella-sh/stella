@@ -4966,7 +4966,8 @@
         "name": "Gruppnamn",
         "namePlaceholder": "Helgklättring",
         "create": "Skapa grupp",
-        "noOneToAdd": "Ingen att lägga till än. Lägg till vänner eller gå med i ett team först."
+        "noOneToAdd": "Ingen att lägga till än. Lägg till vänner eller gå med i ett team först.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Lämna #{name}?",
@@ -5024,7 +5025,8 @@
         "remove": "Ta bort bild",
         "filter": "Bilder",
         "failed": "Det gick inte att ställa in bilden"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

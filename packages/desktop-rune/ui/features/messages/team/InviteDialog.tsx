@@ -6,7 +6,7 @@ import { useTokens } from "../../../theme";
 import { socialCall, useSocialContacts } from "../social-source";
 import { isTeamAdmin, teamAdmin } from "./team-admin";
 import { useInvites, useMembers } from "./team-data";
-import { BODY, CopyField, EmptyLine, ErrorLine, FieldLabel, Hairline, PersonRow, SearchField, matchesPerson, useAction } from "./team-ui";
+import { BODY, CopyField, EmptyLine, ErrorLine, NotAddedLine, FieldLabel, Hairline, PersonRow, SearchField, matchesPerson, useAction } from "./team-ui";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -148,6 +148,7 @@ function AddFriendsSection({ team, autoFocus }: { team: SocialCommunity; autoFoc
   const [revision, setRevision] = useState(0);
   const members = useMembers({ communityId: team.id }, revision);
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState("");
   const { busy, error, run } = useAction();
   const inTeam = useMemo(() => new Set((members.data ?? []).map((m) => m.id)), [members.data]);
@@ -155,7 +156,11 @@ function AddFriendsSection({ team, autoFocus }: { team: SocialCommunity; autoFoc
   const shown = friends.filter((f) => matchesPerson(f, query));
   const add = (personId: string) =>
     void run(personId, async () => {
-      await socialCall("social.addCommunityMembers", { communityId: team.id, memberIds: [personId] });
+      const result = await socialCall("social.addCommunityMembers", { communityId: team.id, memberIds: [personId] });
+      if (result.notAdded.includes(personId)) {
+        setLeftOut((prev) => new Set(prev).add(personId));
+        return;
+      }
       setAdded((prev) => new Set(prev).add(personId));
       setRevision((n) => n + 1);
     });
@@ -185,6 +190,7 @@ function AddFriendsSection({ team, autoFocus }: { team: SocialCommunity; autoFoc
         )}
       </col>
       <ErrorLine error={error ?? members.error} />
+      <NotAddedLine names={friends.filter((f) => leftOut.has(f.id)).map((f) => f.name)} />
     </col>
   );
 }

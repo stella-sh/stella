@@ -4899,7 +4899,8 @@
         "name": "Nama grup",
         "namePlaceholder": "Panjat tebing akhir pekan",
         "create": "Buat grup",
-        "noOneToAdd": "Belum ada yang bisa ditambahkan. Tambahkan teman atau gabung ke tim dulu."
+        "noOneToAdd": "Belum ada yang bisa ditambahkan. Tambahkan teman atau gabung ke tim dulu.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Keluar dari #{name}?",
@@ -4956,7 +4957,8 @@
         "remove": "Hapus gambar",
         "filter": "Gambar",
         "failed": "Gambar tidak dapat dipasang"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

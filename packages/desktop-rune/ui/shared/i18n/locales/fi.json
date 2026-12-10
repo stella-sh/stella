@@ -4966,7 +4966,8 @@
         "name": "Ryhmän nimi",
         "namePlaceholder": "Viikonlopun kiipeily",
         "create": "Luo ryhmä",
-        "noOneToAdd": "Ei vielä ketään lisättäväksi. Lisää ensin ystäviä tai liity tiimiin."
+        "noOneToAdd": "Ei vielä ketään lisättäväksi. Lisää ensin ystäviä tai liity tiimiin.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Poistutaanko kanavalta #{name}?",
@@ -5024,7 +5025,8 @@
         "remove": "Poista kuva",
         "filter": "Kuvat",
         "failed": "Kuvaa ei voitu asettaa"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

@@ -108,6 +108,7 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
   const relationLabel = relationKey[relation] ? t(relationKey[relation]!) : null;
   const subline = [nickname ? person.name : null, `@${person.handle}`, relationLabel].filter(Boolean).join(" · ");
 
+  const canMessage = !("canMessage" in person) || person.canMessage !== false;
   const primary = (() => {
     switch (relation) {
       case "self":
@@ -142,9 +143,9 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
       case "outgoing":
         return (
           <row w="full" gap={8}>
-            <box grow={1} minW={0}><Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
+            {canMessage ? <box grow={1} minW={0}><Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
               {t("messages.profile.card.message")}
-            </Button></box>
+            </Button></box> : null}
             <box grow={1} minW={0}><Button id="messages-person-requested" variant="secondary" size="md" w="full" disabled icon={Icons.stella.Check}>
               {t("messages.profile.card.requested")}
             </Button></box>
@@ -156,9 +157,9 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
             <box grow={1} minW={0}><Button id="messages-person-add" variant="primary" size="md" w="full" icon={MessagesIcons.UserPlus} busy={busy === "add"} onPress={addFriend}>
               {t("messages.profile.card.addFriend")}
             </Button></box>
-            <box grow={1} minW={0}><Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
+            {canMessage ? <box grow={1} minW={0}><Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
               {t("messages.profile.card.message")}
-            </Button></box>
+            </Button></box> : null}
           </row>
         );
     }

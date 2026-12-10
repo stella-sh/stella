@@ -5032,7 +5032,8 @@
         "name": "שם הקבוצה",
         "namePlaceholder": "טיפוס בסופ״ש",
         "create": "יצירת הקבוצה",
-        "noOneToAdd": "עדיין אין את מי להוסיף. קודם הוסיפו חברים או הצטרפו לצוות."
+        "noOneToAdd": "עדיין אין את מי להוסיף. קודם הוסיפו חברים או הצטרפו לצוות.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "לעזוב את #{name}?",
@@ -5091,7 +5092,8 @@
         "remove": "הסרת התמונה",
         "filter": "תמונות",
         "failed": "לא הצלחנו להגדיר את התמונה"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "אמוג׳י",

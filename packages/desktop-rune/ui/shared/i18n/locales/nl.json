@@ -4966,7 +4966,8 @@
         "name": "Groepsnaam",
         "namePlaceholder": "Weekendje klimmen",
         "create": "Groep maken",
-        "noOneToAdd": "Nog niemand om toe te voegen. Voeg eerst vrienden toe of neem deel aan een team."
+        "noOneToAdd": "Nog niemand om toe te voegen. Voeg eerst vrienden toe of neem deel aan een team.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "#{name} verlaten?",
@@ -5024,7 +5025,8 @@
         "remove": "Afbeelding verwijderen",
         "filter": "Afbeeldingen",
         "failed": "De afbeelding kon niet worden ingesteld"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

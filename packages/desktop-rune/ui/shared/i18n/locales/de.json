@@ -4966,7 +4966,8 @@
         "name": "Gruppenname",
         "namePlaceholder": "Klettern am Wochenende",
         "create": "Gruppe erstellen",
-        "noOneToAdd": "Noch niemand zum Hinzufügen. Füge zuerst Freunde hinzu oder tritt einem Team bei."
+        "noOneToAdd": "Noch niemand zum Hinzufügen. Füge zuerst Freunde hinzu oder tritt einem Team bei.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "#{name} verlassen?",
@@ -5024,7 +5025,8 @@
         "remove": "Bild entfernen",
         "filter": "Bilder",
         "failed": "Das Bild konnte nicht festgelegt werden"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

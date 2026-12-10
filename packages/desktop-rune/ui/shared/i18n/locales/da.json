@@ -4966,7 +4966,8 @@
         "name": "Gruppenavn",
         "namePlaceholder": "Klatring i weekenden",
         "create": "Opret gruppe",
-        "noOneToAdd": "Ingen at tilføje endnu. Tilføj venner, eller gå med i et team først."
+        "noOneToAdd": "Ingen at tilføje endnu. Tilføj venner, eller gå med i et team først.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Forlad #{name}?",
@@ -5024,7 +5025,8 @@
         "remove": "Fjern billede",
         "filter": "Billeder",
         "failed": "Billedet kunne ikke indstilles"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

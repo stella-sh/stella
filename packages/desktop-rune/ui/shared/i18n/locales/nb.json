@@ -4966,7 +4966,8 @@
         "name": "Gruppenavn",
         "namePlaceholder": "Helgeklatring",
         "create": "Opprett gruppe",
-        "noOneToAdd": "Ingen å legge til ennå. Legg til venner eller bli med i et team først."
+        "noOneToAdd": "Ingen å legge til ennå. Legg til venner eller bli med i et team først.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Forlate #{name}?",
@@ -5024,7 +5025,8 @@
         "remove": "Fjern bilde",
         "filter": "Bilder",
         "failed": "Kunne ikke angi bildet"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

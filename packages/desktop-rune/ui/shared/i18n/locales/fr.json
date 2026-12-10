@@ -5032,7 +5032,8 @@
         "name": "Nom du groupe",
         "namePlaceholder": "Escalade du week-end",
         "create": "Créer le groupe",
-        "noOneToAdd": "Personne à ajouter pour l’instant. Ajoute d’abord des amis ou rejoins une équipe."
+        "noOneToAdd": "Personne à ajouter pour l’instant. Ajoute d’abord des amis ou rejoins une équipe.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Quitter #{name} ?",
@@ -5091,7 +5092,8 @@
         "remove": "Retirer l’image",
         "filter": "Images",
         "failed": "Impossible de définir l’image"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

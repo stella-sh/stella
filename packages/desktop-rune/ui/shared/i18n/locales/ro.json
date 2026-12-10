@@ -5032,7 +5032,8 @@
         "name": "Numele grupului",
         "namePlaceholder": "Escaladă în weekend",
         "create": "Creează grupul",
-        "noOneToAdd": "Încă nu ai pe cine adăuga. Adaugă mai întâi prieteni sau alătură-te unei echipe."
+        "noOneToAdd": "Încă nu ai pe cine adăuga. Adaugă mai întâi prieteni sau alătură-te unei echipe.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Ieși din #{name}?",
@@ -5091,7 +5092,8 @@
         "remove": "Elimină imaginea",
         "filter": "Imagini",
         "failed": "Imaginea nu a putut fi setată"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

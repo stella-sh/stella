@@ -10,7 +10,7 @@ import { teamAdmin } from "./team-admin";
 import { loadTeammates } from "./team-data";
 import type { PreparedPicture } from "../profile/profile-picture";
 import { DraftPicture, saveDraftPicture } from "./TeamPicture";
-import { BODY, ErrorLine, FieldLabel, Hairline, PeoplePicker, useAction } from "./team-ui";
+import { BODY, ErrorLine, FieldLabel, Hairline, NotAddedLine, PeoplePicker, useAction } from "./team-ui";
 
 /** Start a group with friends and teammates, optionally named. */
 export function NewGroupDialog() {
@@ -39,6 +39,7 @@ export function NewGroupDialog() {
     };
   }, [teamKey]);
   const friends = useMemo(() => (contacts?.friends ?? []).filter((f) => f.relation === "friend"), [contacts]);
+  const [leftOut, setLeftOut] = useState<{ conversationId: string; names: string[] } | null>(null);
   const people = useMemo(() => {
     const seen = new Set(friends.map((f) => f.id));
     const rest = [...(teammates?.values() ?? [])].filter((x) => !seen.has(x.person.id)).map((x) => x.person);
@@ -61,6 +62,10 @@ export function NewGroupDialog() {
     void run("create", async () => {
       const made = await socialCall("social.createGroup", { memberIds: [...selected], ...(name.trim() ? { title: name.trim() } : {}) });
       await saveDraftPicture({ kind: "group", conversationId: made.conversationId, name: name.trim() }, picture, t("messages.team.picture.failed"));
+      if (made.notAdded.length > 0) {
+        setLeftOut({ conversationId: made.conversationId, names: made.notAdded.map((id) => people.find((p) => p.id === id)?.name ?? t("messages.someone")) });
+        return;
+      }
       teamAdmin.close();
       messagesNav.select(made.conversationId);
     });
@@ -94,6 +99,7 @@ export function NewGroupDialog() {
       </col>
       <row w="full" px={24}>
         <ErrorLine error={error} />
+        <NotAddedLine names={leftOut?.names ?? []} />
       </row>
       <Hairline />
       <row w="full" px={24} py={14} gap={8} align="center">
@@ -103,9 +109,15 @@ export function NewGroupDialog() {
         <Button id="messages-new-group-cancel" size="md" disabled={busy !== null} onPress={() => teamAdmin.close()}>
           {t("common.cancel")}
         </Button>
+        {leftOut ? (
+          <Button id="messages-new-group-open" variant="primary" size="md" onPress={() => { teamAdmin.close(); messagesNav.select(leftOut.conversationId); }}>
+            {t("messages.team.group.open")}
+          </Button>
+        ) : (
         <Button id="messages-new-group-create" variant="primary" size="md" disabled={selected.size === 0} busy={busy === "create"} onPress={create}>
           {t("messages.team.group.create")}
         </Button>
+        )}
       </row>
     </Dialog>
   );

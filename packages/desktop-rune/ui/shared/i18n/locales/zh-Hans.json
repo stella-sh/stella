@@ -4899,7 +4899,8 @@
         "name": "群组名称",
         "namePlaceholder": "周末攀岩",
         "create": "创建群组",
-        "noOneToAdd": "还没有可添加的人。请先添加好友或加入团队。"
+        "noOneToAdd": "还没有可添加的人。请先添加好友或加入团队。",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "离开 #{name}？",
@@ -4956,7 +4957,8 @@
         "remove": "移除图片",
         "filter": "图片",
         "failed": "无法设置图片"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "表情符号",

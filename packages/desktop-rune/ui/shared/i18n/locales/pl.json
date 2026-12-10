@@ -5098,7 +5098,8 @@
         "name": "Nazwa grupy",
         "namePlaceholder": "Weekendowa wspinaczka",
         "create": "Utwórz grupę",
-        "noOneToAdd": "Nie ma jeszcze kogo dodać. Najpierw dodaj znajomych albo dołącz do zespołu."
+        "noOneToAdd": "Nie ma jeszcze kogo dodać. Najpierw dodaj znajomych albo dołącz do zespołu.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Opuścić #{name}?",
@@ -5158,7 +5159,8 @@
         "remove": "Usuń obraz",
         "filter": "Obrazy",
         "failed": "Nie udało się ustawić obrazu"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",

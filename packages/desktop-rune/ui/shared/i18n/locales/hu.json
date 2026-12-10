@@ -4966,7 +4966,8 @@
         "name": "Csoport neve",
         "namePlaceholder": "Hétvégi mászás",
         "create": "Csoport létrehozása",
-        "noOneToAdd": "Még nincs kit hozzáadni. Előbb adj hozzá barátokat, vagy csatlakozz egy csapathoz."
+        "noOneToAdd": "Még nincs kit hozzáadni. Előbb adj hozzá barátokat, vagy csatlakozz egy csapathoz.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Kilépsz innen: #{name}?",
@@ -5024,7 +5025,8 @@
         "remove": "Kép eltávolítása",
         "filter": "Képek",
         "failed": "Nem sikerült beállítani a képet"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "emoji": {
       "title": "Emoji",
