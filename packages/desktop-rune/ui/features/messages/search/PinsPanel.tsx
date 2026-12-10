@@ -6,6 +6,7 @@ import { fontSize, look, useTokens } from "../../../theme";
 import { SearchIcons } from "./icons";
 import { socialCall, useSocialInbox, useSocialThread } from "../social-source";
 import { MessageCard } from "./MessageCard";
+import { canPin } from "../messages-links";
 import { jumpToMessage } from "./hit-text";
 
 const NOTE = look(fontSize.sm, 400, { lh: 1.4 });
@@ -93,7 +94,7 @@ export function PinsPanel({ conversation }: { conversation: SocialConversation }
           active={false}
           meId={meId}
           trailing={
-            conversation.canSend ? (
+            conversation.canSend && canPin(inbox, conversation.id) ? (
               <box hoverOpacity={[0, 1]} motion={{ dur: 0.12 }} mt={-4} mb={-4}>
                 <IconButton id={`messages-pin-unpin-${m.seq}`} icon={SearchIcons.PinOff} label={t("messages.actions.unpin")} title={t("messages.actions.unpin")} size="sm" onPress={() => unpin(m)} />
               </box>

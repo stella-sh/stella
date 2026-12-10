@@ -24,3 +24,8 @@ export const messagesLinks: MessagesLinks = {
 };
 
 export const provideMessagesLinks = (links: Partial<MessagesLinks>) => Object.assign(messagesLinks, links);
+/** Who may pin, as the backend allows it: anyone in a direct conversation or group, only owners and admins in a Team channel. */
+export function canPin(inbox: SocialInbox | undefined, conversationId: string): boolean {
+  const inTeam = inbox?.communities.some((c) => c.channels.some((ch) => ch.id === conversationId)) ?? false;
+  return !inTeam || messagesLinks.canModerate(inbox, conversationId);
+}
