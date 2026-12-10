@@ -3,7 +3,7 @@ export const downloadPage = {
   meta: {
     title: "Download",
     description:
-      "Download Stella for Mac, Windows or Linux: the best way to use ChatGPT, Claude or Gemini on your computer. Free, with no account or AI plan needed. iPhone and Android apps too.",
+      "Download Stella for Mac, Windows or Linux: the best way to use ChatGPT, Claude or Gemini on your computer. Free on your own AI, or a free one. iPhone and Android apps too.",
   },
   hero: {
     title: "Get Stella.",

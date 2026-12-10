@@ -785,7 +785,7 @@ html[data-embedded="true"] .site-header {
   }
 }
 
-/* "Free. No account or AI plan needed." beside a download button (FreeNote); on phones it takes its own line under the buttons. */
+/* "Free. Use your own AI, or a free one." beside a download button (FreeNote); on phones it takes its own line under the buttons. */
 .free-note {
   font-family: var(--l-sans), var(--font-sans), system-ui, sans-serif;
   font-size: 15px;

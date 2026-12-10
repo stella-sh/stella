@@ -9,22 +9,24 @@ import { authClient } from "@/lib/auth-client";
 import { signOut } from "@/lib/sign-out";
 import { useAuthKey, useDesktopBridgeAuthUser } from "@/lib/desktop-bridge-auth";
 import {
+  CLOUD_PLAN,
   PLAN_CATALOG,
-  PLAN_ORDER,
+  SOLD_PLAN_ORDER,
   formatUsd,
+  isLegacyBillingPlan,
   isPaidBillingPlan,
   normalizeBillingPlan,
   planPriceLabel,
-  planRank,
   type BillingPlan,
-  type PaidBillingPlan,
 } from "@/lib/plans";
 import { LIGHTER_MODEL_AT_USED_SHARE, limitingUsageLimit } from "@stella/contracts/billing-plans";
 import type { BillingMockMode } from "./billing-mock";
 
 const DEV_BILLING_MOCK_MODES: readonly BillingMockMode[] = [
   "free",
-  "free-spent",
+  "free-credit",
+  "cloud",
+  "cloud-out",
   "plus",
   "plus-near",
   "plus-out",
@@ -62,7 +64,10 @@ const usedPercent = (used: number, limit: number): string => {
   return `${Math.min(99, Math.max(1, Math.floor((used / limit) * 100)))}%`;
 };
 
-const RECOMMENDED_PLAN: PaidBillingPlan = "pro";
+/** The only plan a checkout can start. */
+type SoldPaidPlan = typeof CLOUD_PLAN;
+
+const LEGACY_LEDE = "No longer sold. Yours, unchanged, for as long as you stay subscribed.";
 
 const planFeatures = (plan: BillingPlan): readonly string[] => PLAN_CATALOG[plan].includes;
 
@@ -331,11 +336,14 @@ function Meter({
   );
 }
 
-const SECTIONS = [
-  { id: "usage", label: "Usage" },
+/** Extra credit is sold with Stella Cloud and the legacy plans; a Free account sees it only while it still holds a balance. */
+const showCredit = (status: BillingStatus, plan: BillingPlan): boolean => isPaidBillingPlan(plan) || status.credits.balanceUsd > 0;
+
+const sectionsFor = (status: BillingStatus, plan: BillingPlan) => [
   { id: "plan", label: "Plan" },
-  { id: "credit", label: "Extra credit" },
-] as const;
+  { id: "usage", label: "Usage" },
+  ...(showCredit(status, plan) ? [{ id: "credit", label: "Extra credit" }] : []),
+];
 
 function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; user: AccountUser }) {
   const [now, setNow] = useState(() => Date.now());
@@ -383,7 +391,7 @@ function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; us
   }, []);
 
   const mock = boot.mock !== null;
-  const checkout = (target: PaidBillingPlan) =>
+  const checkout = (target: SoldPaidPlan) =>
     mock
       ? setNotice(`Mock: would open checkout for ${PLAN_CATALOG[target].label}.`)
       : void run("checkout", () => getBackendClient().call("billing.checkout", { plan: target, returnUrl: returnUrl() }));
@@ -414,7 +422,7 @@ function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; us
       <div className="billing-layout">
         <nav className="billing-nav" aria-label="Sections">
           <ul>
-            {SECTIONS.map((s) => (
+            {sectionsFor(status, plan).map((s) => (
               <li key={s.id}>
                 <a href={`#${s.id}`}>{s.label}</a>
               </li>
@@ -422,7 +430,6 @@ function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; us
           </ul>
         </nav>
         <div className="billing-sections">
-          <UsageSection status={status} plan={plan} now={now} onUpgrade={checkout} onPortal={portal} busy={busy} />
           <PlanSection
             status={status}
             plan={plan}
@@ -432,7 +439,8 @@ function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; us
             onCheckout={checkout}
             onPortal={portal}
           />
-          <CreditSection status={status} busy={busy} onBuy={buyCredit} />
+          <UsageSection status={status} plan={plan} now={now} onUpgrade={checkout} busy={busy} />
+          {showCredit(status, plan) ? <CreditSection status={status} plan={plan} busy={busy} onBuy={buyCredit} /> : null}
         </div>
       </div>
     </Shell>
@@ -445,18 +453,19 @@ function UsageSection({
   now,
   busy,
   onUpgrade,
-  onPortal,
 }: {
   status: BillingStatus;
   plan: BillingPlan;
   now: number;
   busy: string | null;
-  onUpgrade: (plan: PaidBillingPlan) => void;
-  onPortal: () => void;
+  onUpgrade: (plan: SoldPaidPlan) => void;
 }) {
   const usage = status.usage;
   const def = PLAN_CATALOG[plan];
-  const lede = "One budget pays for everything Stella runs for you.";
+  const legacy = isLegacyBillingPlan(plan);
+  const lede = legacy
+    ? "One budget pays for everything Stella runs for you, Stella's models included."
+    : "One allowance pays for what Stella runs on its own servers. Your own AI never touches it.";
   if (!usage || status.usagePolicy.kind !== "managed_cost") {
     return (
       <Section id="usage" title="Usage" lede={lede}>
@@ -465,10 +474,30 @@ function UsageSection({
     );
   }
 
-  const oneTime = plan === "free" && usage.lifetimeLimitUsd !== null;
-  const mainLimit = oneTime ? (usage.lifetimeLimitUsd ?? 0) : usage.monthlyLimitUsd;
-  const mainUsed = Math.min(mainLimit, oneTime ? usage.lifetimeUsedUsd : usage.monthlyUsedUsd);
   const credit = status.credits.balanceUsd;
+  const oneTime = plan === "free" && (usage.lifetimeLimitUsd ?? 0) > 0;
+  const mainLimit = oneTime ? (usage.lifetimeLimitUsd ?? 0) : usage.monthlyLimitUsd;
+  if (plan === "free" && !(mainLimit > 0)) {
+    return (
+      <Section id="usage" title="Usage">
+        <div className="billing-callout billing-callout--info">
+          <div>
+            <strong>Free runs on your own AI</strong>
+            <span>
+              There&apos;s no Stella allowance to use up: your own plan, key or local model does the thinking.
+              {status.hostedModels && credit > 0 ? " Your prepaid credit still pays for Stella's models until it's spent." : ""}{" "}
+              {PLAN_CATALOG.cloud.label} adds cloud tasks, media and live voice, with a monthly allowance.
+            </span>
+          </div>
+          <button type="button" className="billing-btn billing-btn--primary" disabled={busy !== null} onClick={() => onUpgrade(CLOUD_PLAN)}>
+            Get {PLAN_CATALOG.cloud.label}
+          </button>
+        </div>
+      </Section>
+    );
+  }
+
+  const mainUsed = Math.min(mainLimit, oneTime ? usage.lifetimeUsedUsd : usage.monthlyUsedUsd);
   const reserved = Number.isFinite(usage.reservedUsd) ? usage.reservedUsd : 0;
   const available: number | null | undefined = usage.availableUsd;
   const blocked = typeof available === "number" && available <= 0.0001;
@@ -478,9 +507,8 @@ function UsageSection({
   const outLimit = oneTime ? null : limitingUsageLimit(usage, 1);
   const blockingReset = outLimit?.resetsAt ?? null;
   const lighterUntil =
-    !oneTime && typeof usage.lighterModelUntil === "number" && usage.lighterModelUntil > now ? usage.lighterModelUntil : null;
+    legacy && typeof usage.lighterModelUntil === "number" && usage.lighterModelUntil > now ? usage.lighterModelUntil : null;
   const lighterLimit = lighterUntil ? limitingUsageLimit(usage, LIGHTER_MODEL_AT_USED_SHARE) : null;
-  const next = plan === "free" ? "plus" : plan === "plus" ? "pro" : plan === "pro" ? "max" : null;
   const windowCaption = (used: number, limit: number, at: number) => (
     <>
       <span>{usedPercent(used, limit)} used</span>
@@ -541,20 +569,15 @@ function UsageSection({
             </strong>
             <span>
               {oneTime
-                ? "Choose a plan or add credit to keep going."
+                ? `Stella runs on your own AI from here. ${PLAN_CATALOG.cloud.label} adds cloud tasks, media and live voice.`
                 : blockingReset
-                  ? `It resets ${whenLabel(blockingReset, now)}. Add credit or upgrade to keep going now.`
-                  : "Add credit or upgrade to keep going now."}
+                  ? `It resets ${whenLabel(blockingReset, now)}. Add credit to keep going now.`
+                  : "Add credit to keep going now."}
             </span>
           </div>
-          {next ? (
-            <button
-              type="button"
-              className="billing-btn billing-btn--primary"
-              disabled={busy !== null}
-              onClick={() => (plan === "free" ? onUpgrade(next) : onPortal())}
-            >
-              Upgrade to {PLAN_CATALOG[next].label}
+          {oneTime ? (
+            <button type="button" className="billing-btn billing-btn--primary" disabled={busy !== null} onClick={() => onUpgrade(CLOUD_PLAN)}>
+              Get {PLAN_CATALOG.cloud.label}
             </button>
           ) : null}
         </div>
@@ -591,7 +614,6 @@ function UsageSection({
     </Section>
   );
 }
-
 function PlanSection({
   status,
   plan,
@@ -606,42 +628,39 @@ function PlanSection({
   isPaid: boolean;
   initial: BillingPlan | null;
   busy: string | null;
-  onCheckout: (plan: PaidBillingPlan) => void;
+  onCheckout: (plan: SoldPaidPlan) => void;
   onPortal: () => void;
 }) {
   const periodEnd = status.currentPeriodEnd ? dateFormat.format(status.currentPeriodEnd) : null;
-  const suggested: BillingPlan | null =
-    initial && initial !== plan && isPaidBillingPlan(initial)
-      ? initial
-      : planRank(plan) < planRank(RECOMMENDED_PLAN)
-        ? RECOMMENDED_PLAN
-        : (PLAN_ORDER[planRank(plan) + 1] ?? null);
+  const legacy = isLegacyBillingPlan(plan);
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
+  const shown: BillingPlan[] = legacy ? [plan, ...SOLD_PLAN_ORDER] : [...SOLD_PLAN_ORDER];
+  const suggested = initial === CLOUD_PLAN || plan === "free" ? CLOUD_PLAN : null;
 
   const actionFor = (id: BillingPlan) => {
     if (id === plan) return null;
-    const label = PLAN_CATALOG[id].label;
-    if (!isPaid && isPaidBillingPlan(id)) return { label: `Get ${label}`, primary: id === suggested, onClick: () => onCheckout(id) };
-    if (planRank(id) > planRank(plan)) return { label: `Upgrade to ${label}`, primary: id === suggested, onClick: onPortal };
-    return { label: `Switch to ${label}`, primary: false, onClick: onPortal };
+    if (id === CLOUD_PLAN) {
+      if (legacy) return { label: `Switch to ${PLAN_CATALOG.cloud.label}`, primary: false, onClick: () => setConfirmSwitch(true) };
+      return { label: `Get ${PLAN_CATALOG.cloud.label}`, primary: id === suggested, onClick: () => onCheckout(CLOUD_PLAN) };
+    }
+    if (id === "free" && isPaid) return { label: "Cancel in billing", primary: false, onClick: onPortal };
+    return null;
   };
 
   return (
-    <Section id="plan" title="Choose your plan" lede="Plus gives you a smarter Stella in chat. Pro and Max are smarter everywhere, with more use.">
-      <div className="billing-plans" role="list">
-        {PLAN_ORDER.map((id) => {
+    <Section
+      id="plan"
+      title={legacy ? "Your plan" : "Choose your plan"}
+      lede={legacy ? LEGACY_LEDE : "Stella runs on your own AI on every plan."}
+    >
+      <div className="billing-plans" data-count={shown.length} role="list">
+        {shown.map((id) => {
           const def = PLAN_CATALOG[id];
           const current = id === plan;
-          const recommended = id === RECOMMENDED_PLAN;
           const action = actionFor(id);
           return (
-            <div
-              key={id}
-              role="listitem"
-              className="billing-plan"
-              data-current={current ? "" : undefined}
-              data-recommended={recommended ? "" : undefined}
-            >
-              <span className="billing-plan-flag">{current ? "Current plan" : recommended ? "Recommended" : ""}</span>
+            <div key={id} role="listitem" className="billing-plan" data-current={current ? "" : undefined}>
+              <span className="billing-plan-flag">{current ? (legacy ? "Your plan" : "Current plan") : ""}</span>
               <span className="billing-plan-name">{def.label}</span>
               <span className="billing-plan-tagline">{def.tagline}</span>
               <span className="billing-plan-price">
@@ -657,10 +676,12 @@ function PlanSection({
                 >
                   {action.label}
                 </button>
-              ) : (
+              ) : current ? (
                 <span className="billing-btn billing-plan-btn billing-plan-btn--current" aria-disabled="true">
-                  Current plan
+                  {legacy ? "Your plan" : "Current plan"}
                 </span>
+              ) : (
+                <span className="billing-plan-btn billing-plan-btn--none" aria-hidden="true" />
               )}
               <ul className="billing-plan-features">
                 {planFeatures(id).map((line) => (
@@ -671,12 +692,40 @@ function PlanSection({
           );
         })}
       </div>
+
+      {confirmSwitch && legacy ? (
+        <div className="billing-confirm" role="alertdialog" aria-labelledby="switch-title" aria-describedby="switch-text">
+          <strong id="switch-title">Switch from {PLAN_CATALOG[plan].label} to {PLAN_CATALOG.cloud.label}?</strong>
+          <p id="switch-text">
+            {PLAN_CATALOG.cloud.label} replaces your {PLAN_CATALOG[plan].label} plan. It doesn&apos;t include Stella&apos;s own models: Stella
+            then runs on your own AI. {PLAN_CATALOG[plan].label} is no longer sold, so you can&apos;t switch back. You&apos;ll confirm the
+            change and any price difference in Stripe.
+          </p>
+          <div className="billing-notice-row">
+            <button
+              type="button"
+              className="billing-btn billing-btn--primary"
+              disabled={busy !== null}
+              onClick={() => {
+                setConfirmSwitch(false);
+                onCheckout(CLOUD_PLAN);
+              }}
+            >
+              Switch to {PLAN_CATALOG.cloud.label}
+            </button>
+            <button type="button" className="billing-btn billing-btn--ghost" onClick={() => setConfirmSwitch(false)}>
+              Keep {PLAN_CATALOG[plan].label}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <p className="billing-plans-note">
         {busy === "checkout" || busy === "portal"
           ? "Opening…"
           : isPaid
             ? "You'll confirm any change in Stripe."
-            : "Payment opens in a new tab. Your usage starts right away."}
+            : "Payment opens in a new tab. Stella Cloud starts right away."}
       </p>
 
       {isPaid ? (
@@ -685,7 +734,9 @@ function PlanSection({
             label={status.cancelAtPeriodEnd ? "Ends" : "Renews"}
             hint={
               status.cancelAtPeriodEnd
-                ? `${PLAN_CATALOG[plan].label} stays on until then. Resume it from Manage billing.`
+                ? legacy
+                  ? `${PLAN_CATALOG[plan].label} stays on until then. Resume it from Manage billing before then to keep it; once it ends it can't be bought again.`
+                  : `${PLAN_CATALOG[plan].label} stays on until then. Resume it from Manage billing.`
                 : `${planPriceLabel(plan)}, billed monthly by Stripe.`
             }
           >
@@ -701,16 +752,18 @@ function PlanSection({
     </Section>
   );
 }
-
 function CreditSection({
   status,
+  plan,
   busy,
   onBuy,
 }: {
   status: BillingStatus;
+  plan: BillingPlan;
   busy: string | null;
   onBuy: (amountCents: number) => void;
 }) {
+  const canBuy = isPaidBillingPlan(plan);
   const options = status.creditPurchase;
   const [preset, setPreset] = useState<number | null>(options.presetAmountCents[1] ?? options.presetAmountCents[0] ?? null);
   const [custom, setCustom] = useState("");
@@ -731,11 +784,24 @@ function CreditSection({
   };
 
   return (
-    <Section id="credit" title="Extra credit" lede="Keeps Stella going when your plan's budget runs out.">
+    <Section
+      id="credit"
+      title="Extra credit"
+      lede={
+        !canBuy
+          ? status.hostedModels
+            ? "Credit you bought earlier. It pays for Stella's models until it's spent."
+            : "Credit you bought earlier."
+          : isLegacyBillingPlan(plan)
+            ? "Keeps Stella going when your plan's budget runs out."
+            : "Keeps cloud work, media and voice going when your allowance runs out."
+      }
+    >
       <div className="billing-balance">
         <span className="billing-balance-amount">{usd.format(status.credits.balanceUsd)}</span>
         <span className="billing-muted">Balance</span>
       </div>
+      {canBuy ? (
       <div className="billing-topup">
         <div className="billing-credit">
           <div className="billing-segmented" role="radiogroup" aria-label="Amount">
@@ -778,6 +844,9 @@ function CreditSection({
         {inputError ? <p className="billing-field-error">{inputError}</p> : null}
         <p className="billing-centered-hint">Pay once with Stripe. No subscription.</p>
       </div>
+      ) : (
+        <p className="billing-muted">Extra credit comes with {PLAN_CATALOG.cloud.label}.</p>
+      )}
     </Section>
   );
 }

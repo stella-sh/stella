@@ -54,7 +54,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
           {
             label: "macOS",
             cells: [
-              "Yes. Signed out: Apple’s on-device speech recognition. Signed in: Stella’s cloud dictation.",
+              "Yes. Signed out or on Free: Apple’s on-device speech recognition. Stella Cloud: Stella’s cloud dictation.",
               "Yes",
               "Yes (Apple silicon and Intel)",
             ],
@@ -62,7 +62,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
           {
             label: "Windows",
             cells: [
-              "Yes. Signed out or on Free: on your PC, with Stella’s Phonon engine. Paid plans: Stella’s cloud dictation.",
+              "Yes. Signed out or on Free: on your PC, with Stella’s Phonon engine. Stella Cloud: Stella’s cloud dictation.",
               "Yes",
               "Yes",
             ],
@@ -94,7 +94,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
           {
             label: "Where your audio is transcribed",
             cells: [
-              "On your computer when signed out, and on Free on Windows and Linux. Signed in on a Mac, or a paid plan on Windows and Linux, it goes to Stella’s servers for a cloud speech model.",
+              "On your computer when signed out or on Free. On Stella Cloud it goes to Stella’s servers for a cloud speech model.",
               "Always in the cloud. Audio is deleted once transcribed unless Dictation cloud storage is on.",
               "On your computer. Optional AI clean-up can use a cloud provider you set up.",
             ],
@@ -102,7 +102,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
           {
             label: "Offline",
             cells: [
-              "Windows and Linux after a one-time 173 MB model download; a signed-out Mac with Apple’s on-device recognition",
+              "Windows and Linux after a one-time 173 MB model download; a Mac with Apple’s on-device recognition when signed out or on Free",
               "No: transcription needs an internet connection",
               "Yes, once a model is downloaded",
             ],
@@ -138,7 +138,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
         title: "Pick Stella if",
         items: [
           "What you say is meant for an assistant that then does the work on your computer.",
-          "You want that dictation free and transcribed on your own Windows or Linux PC, or on a signed-out Mac.",
+          "You want that dictation free and transcribed on your own computer.",
         ],
       },
     ],
@@ -146,7 +146,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
     steps: [
       {
         title: "Install Stella",
-        body: "On Windows or Linux, [download Stella](/download) and stay signed out (or on Free). The first time, the message box shows Stella fetching its 173 MB speech model.",
+        body: "On Windows or Linux, [download Stella](/download) and use it signed out or on Free. The first time, the message box shows Stella fetching its 173 MB speech model.",
       },
       {
         title: "Dictate",
@@ -168,7 +168,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
       },
       {
         q: "Is Stella’s dictation free and on-device?",
-        a: "Free on every plan. On Windows and Linux it runs on your computer when you are signed out or on Free: Stella’s own Rust engine, [open source](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), runs a 173 MB speech model on the CPU. On a Mac, signed out, it uses Apple’s on-device speech recognition. Signed in on a Mac, or on a paid plan on Windows and Linux, your audio goes to Stella’s servers for a cloud speech model.",
+        a: "Free on every plan. On Windows and Linux it runs on your computer when you are signed out or on Free: Stella’s own Rust engine, [open source](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), runs a 173 MB speech model on the CPU. On a Mac, signed out or on Free, it uses Apple’s on-device speech recognition. On Stella Cloud, your audio goes to Stella’s servers for a cloud speech model.",
       },
       {
         q: "Does Wispr Flow work on Linux?",
@@ -287,14 +287,14 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
             label: "Dictation",
             cells: [
               "On your computer (Windows, Linux and Mac)",
-              "On your computer on Free on Windows and Linux; Stella’s cloud dictation on a Mac and on paid plans",
+              "On your computer when signed out or on Free; Stella’s cloud dictation on Stella Cloud",
             ],
           },
           {
             label: "Still goes online",
             cells: [
               "Updates, one-time speech-model downloads, anonymous usage counts unless turned off, and web searches, browsing or services you ask for",
-              "All of that, plus sync and anything you send to Stella’s models or your ChatGPT, Claude or Gemini plan",
+              "All of that, plus sync and anything you send to your ChatGPT, Claude or Gemini plan or an API key",
             ],
           },
         ],
@@ -326,7 +326,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
           {
             label: "Cloud models too",
             cells: [
-              "Your ChatGPT, Claude or Gemini plan, API keys, or Stella’s own models",
+              "Your ChatGPT, Claude or Gemini plan, or API keys",
               "Optional Bionic cloud models on paid plans",
               "Yes, with your API key",
               "Yes, online models",
@@ -344,7 +344,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
           {
             label: "Price",
             cells: [
-              "Free. Local models never use a Stella budget.",
+              "Free, and so is a local model.",
               "Free. Bionic+ $20 a month, Pro $100 a month.",
               "Free and open source (Apache 2.0)",
               "Free. Aurum $149 a year per user, or $349 once.",

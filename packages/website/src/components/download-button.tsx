@@ -509,8 +509,8 @@ export function DownloadButton({
 }
 
 /**
- * The line beside a download button: Stella is free, and the computer app needs no account or AI plan.
- * Where the main button is the phone app (which needs an account), it says the computer app is the one.
+ * The line beside a download button: Stella is free and runs on your own AI or a free one.
+ * Where the main button is the phone app, it says the computer app is the one.
  */
 export function FreeNote({ guide, desktopOnly = false, className }: { guide?: string; desktopOnly?: boolean; className?: string }) {
   const platform = usePlatform();
