@@ -1,6 +1,6 @@
 import type { StellaCharacterShape, StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { AMBIENT_WINDOW_MS, EYE_INTRO_MS, MarkSim, TIMING, TRANSITION_MS } from "./sim";
-import { burstLayer, eyeIntro, eyeLoop, fpsFor, perMotion, steadyLayers, stillLayers, transitionLayers, type EyeSource, type MarkConfig, type MarkScene } from "./scene";
+import { burstLayer, cappedFps, eyeIntro, eyeLoop, fpsFor, perMotion, steadyLayers, stillLayers, transitionLayers, type EyeSource, type MarkConfig, type MarkScene } from "./scene";
 
 /** A resumed or reshaped loop picks up at the nearest of these steps of its activity's loop so the steady cache stays compact. */
 const ACTIVITY_PHASE_MS = 120;
@@ -36,7 +36,7 @@ export class MarkDirector {
 
   constructor(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, paused: boolean, reduced: boolean) {
     this.cfg = cfg;
-    this.stepMs = 1000 / fpsFor(cfg.size);
+    this.stepMs = 1000 / cappedFps(cfg, fpsFor(cfg.size));
     this.reduced = reduced;
     this.paused = paused;
     if (paused) this.pausedAt = performance.now();
