@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { cleanAskText, cleanInviteCode, INSTALL_GUIDE_PATTERN, inviteDownloadFileName } from "@stella/contracts/install-source";
-import { isSharedViewSlug, SHARED_VIEW_PARAM } from "@stella/contracts/view-share";
+import { isSharedViewSlug, SHARED_VIEW_PARAM, SHARED_VIEW_REF_PATTERN } from "@stella/contracts/view-share";
 import { LATER_ASSETS, RELEASE_ASSETS } from "@/lib/downloads";
 
 const ASSETS: Record<string, string> = {
@@ -57,9 +57,9 @@ export async function GET(
   }
 
   // The guide the visitor was reading, the catalog App the download is for, what they asked for in the
-  // Ask Stella chat, the shared View or App to take in and the Messages invite they came from ride on the
-  // launcher's URL; the browser records that URL on the downloaded file, and the app reads it at first run.
-  // Only a listed App id (contracts/catalog-apps.ts) is passed on.
+  // Ask Stella chat, the shared View or App to take in (with its link's ref) and the Messages invite they
+  // came from ride on the launcher's URL; the browser records that URL on the downloaded file, and the app
+  // reads it at first run. Only a listed App id (contracts/catalog-apps.ts) is passed on.
   const query = new URL(request.url).searchParams;
   const rawFrom = query.get("from")?.trim().toLowerCase();
   const from = rawFrom && INSTALL_GUIDE_PATTERN.test(rawFrom) ? rawFrom : null;
@@ -68,6 +68,8 @@ export async function GET(
   const invite = cleanInviteCode(query.get("invite"));
   const rawShare = query.get(SHARED_VIEW_PARAM)?.trim();
   const share = isSharedViewSlug(rawShare) ? rawShare : null;
+  const rawRef = query.get("ref")?.trim().toLowerCase();
+  const ref = share && rawRef && SHARED_VIEW_REF_PATTERN.test(rawRef) ? rawRef : null;
   // Windows drops that recorded URL (Mark of the Web) when SmartScreen lets the file run, before the launcher can read
   // it, so a Windows download carrying an invite is served from here under a name that carries it
   // (Stella-invite-<code>.exe); the app finds it in Downloads by that name (contracts/install-source.ts).
@@ -80,6 +82,7 @@ export async function GET(
     if (from) url.searchParams.set("from", from);
     if (app) url.searchParams.set("app", app);
     if (share) url.searchParams.set(SHARED_VIEW_PARAM, share);
+    if (ref) url.searchParams.set("ref", ref);
     if (ask) url.searchParams.set("ask", ask);
     if (invite) url.searchParams.set("invite", invite);
     return NextResponse.redirect(url, 302);

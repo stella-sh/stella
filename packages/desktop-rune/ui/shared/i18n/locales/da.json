@@ -4471,7 +4471,9 @@
         "takenBack": "Denne ændring forhindrede Stella i at blive vist, så den blev trukket tilbage.",
         "takeBackIncomplete": "Denne ændring fik Stella til at holde op med at blive vist, og den kunne ikke fortrydes helt. Luk Stella, og åbn den igen for at gendanne.",
         "unexpected": "Noget gik galt, da den skulle anvendes på denne computer. Prøv igen, eller bed Stella om at se på det.",
-        "unsigned": "Denne version af Stella er ikke signeret af Stella, så den blev ikke installeret."
+        "unsigned": "Denne version af Stella er ikke signeret af Stella, så den blev ikke installeret.",
+        "older": "Denne version af Stella er ældre end en, der allerede er installeret her, så den blev ikke installeret.",
+        "unchecked": "Stella kunne ikke kontrollere denne versions signatur, så den blev ikke installeret."
       },
       "files": {
         "one": "{count} fil",
@@ -4511,6 +4513,8 @@
         "notSharedBuild": "Ændringer foretaget her er endnu ikke nået frem til dine andre computere: Sammen med en ændring fra en anden computer ville Stella ikke kunne bygges. De sendes ud, når Stella har flettet de to.",
         "developerCheckout": "Stella kører her fra en udviklerkopi: opdateringer ændrer den ikke, og intet deles med dine andre computere.",
         "releaseRefused": "En ny version af Stella kom uden en gyldig signatur fra Stella, så den blev ikke installeret.",
+        "releaseRefusedOlder": "Der kom en version af Stella, som er ældre end en, der allerede er installeret her, så den blev ikke installeret.",
+        "releaseRefusedUnchecked": "Stella kunne ikke kontrollere signaturen på en version, der kom, så den blev ikke installeret.",
         "releaseRefusedTitle": "Opdateringen blev ikke installeret"
       },
       "updating": "Opdaterer…",

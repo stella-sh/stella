@@ -467,6 +467,7 @@ export type AudioPlaybackHandle = {
   readonly elapsedSeconds: number;
   readonly finished: Promise<"ended" | "stopped" | "failed">;
   readonly playing: Promise<boolean>;
+  readonly failure?: string | null;
   setVolume(volume: number): void;
   setOutput(deviceId: string | null): void;
   pause(): void;

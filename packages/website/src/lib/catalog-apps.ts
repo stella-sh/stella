@@ -34,6 +34,12 @@ export type CatalogAppPage = {
   faq: Faq[];
   /** A real screenshot of the App, in public/apps/. */
   shot?: { src: string; width: number; height: number; alt: string };
+  /**
+   * Kept off the site until a published Stella carries the App: its page 404s, and it stays out of
+   * /apps, the sitemap, llms.txt and the guides' "opens ready to use" line. Remove it once that
+   * release is out.
+   */
+  held?: boolean;
 };
 
 const STELLA_FAQ: Faq = {
@@ -244,7 +250,190 @@ const PAGES: CatalogAppPage[] = [
     ],
     shot: shot("subtitle-sync-fixer", "Subtitle Sync Fixer shifting every line of Movie.srt 1.5 seconds earlier, with the new times beside the old ones and a Save fixed copy button."),
   },
-];
+  {
+    id: "instagram-unfollowers",
+    held: true,
+    line: "Open the data download Instagram gives you and see who doesn’t follow you back.",
+    metaTitle: "See who doesn’t follow you back on Instagram, free",
+    metaDescription:
+      "Open your Instagram data download and see who doesn’t follow you back, who you don’t follow back, and who unfollowed you between two downloads. Free, no Instagram login, on your computer.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "No Instagram login.", body: "It reads the download Instagram gives you (the ZIP or its folder, JSON or HTML), so your password never goes into another app." },
+      { title: "Three lists.", body: "Who doesn’t follow you back, who you don’t follow back, and the follow requests you sent. Hide brands and celebrities you don’t expect back." },
+      { title: "Who unfollowed you.", body: "Open a newer download later and it shows who left in between. It keeps only the usernames, on your computer." },
+    ],
+    compare: {
+      line: "Follower tracker apps like Reports Unfollowers sell this for $4.99 a week or $19.99 a year. This one is free.",
+      sources: "Prices from [the App Store](https://apps.apple.com/us/app/reports-unfollowers-followers/id6444160211), checked on 10 December 2026.",
+    },
+    faq: [
+      FREE_FAQ("Instagram Unfollowers"),
+      {
+        q: "How do I get my Instagram download?",
+        a: "In Instagram, open Accounts Center, then Your information and permissions, then Export your information. Create an export to your device with only Followers and following ticked, All time and JSON. Instagram emails you when it’s ready, usually within an hour.",
+      },
+      { q: "Can it see who unfollowed me today?", a: "It sees who unfollowed you between two downloads. Instagram’s download is a snapshot, so get a new one when you want to check again." },
+      { q: "Why is someone listed who does follow me?", a: "The lists are as of the day Instagram made the download. Accounts that were deactivated or that blocked you also show as not following back." },
+      STELLA_FAQ,
+    ],
+    shot: shot("instagram-unfollowers", "Instagram Unfollowers showing 27 accounts that don’t follow back out of 109 followed, with tabs for who you don’t follow back, 6 who unfollowed since an older download, and 2 requests."),
+  },
+  {
+    id: "spotify-history",
+    held: true,
+    line: "Open the data download Spotify gives you and see your top artists, songs and hours, all time and by year.",
+    metaTitle: "See your whole Spotify listening history, free",
+    metaDescription:
+      "Open your Spotify Extended Streaming History and see your all-time and yearly top artists, songs and albums, hours listened, and when you listen. Free, no Spotify login, on your computer.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Every year, not just this one.", body: "Top 100 artists, songs and albums with hours and plays, all time or for any year since your account began." },
+      { title: "Your rules.", body: "Count only plays of 30 seconds or more, as Wrapped does, or every play. Press an artist to see your top songs by them. Podcasts get their own lists." },
+      { title: "Stays on your computer.", body: "It reads the ZIP Spotify emails you. No Spotify login, nothing uploaded, and it opens the same download again next time." },
+    ],
+    compare: {
+      line: "stats.fm shows lifetime stats from the same download only with its paid Plus. This one is free.",
+      sources: "From [stats.fm’s Plus help page](https://support-new.stats.fm/hc/en-us/articles/59062037120665-Plus-FAQ), checked on 10 December 2026.",
+    },
+    faq: [
+      FREE_FAQ("Spotify History"),
+      {
+        q: "How do I get my Spotify download?",
+        a: "Sign in at spotify.com, open Account, then Privacy settings, and ask for Extended streaming history. Spotify emails the ZIP when it’s ready, often within days and at most 30. The quicker Account data download works too, but covers only the last year.",
+      },
+      { q: "Why don’t the numbers match my Wrapped?", a: "Wrapped covers January to about the end of October and Spotify doesn’t publish exactly how it counts. Turn on “Only count plays of 30 seconds or more” to come closest." },
+      STELLA_FAQ,
+    ],
+    shot: shot("spotify-history", "Spotify History showing 2019 to 2026: hours listened by year as a bar chart beside the top artists of all time, with hours and plays for each."),
+  },
+  {
+    id: "qbittorrent-speed-fixer",
+    held: true,
+    line: "Find what slows qBittorrent down or stalls torrents, and fix it with Undo.",
+    metaTitle: "qBittorrent slow or stalled? Free Speed Fixer",
+    metaDescription:
+      "Check qBittorrent’s settings for what slows downloads or stalls torrents: speed caps, slow mode, the scheduler, connection limits, queueing, ports, VPN binding and encryption. Fix them with a backup and Undo. Free.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Reads your settings.", body: "Speed caps, slow mode and the scheduler, connection and queue limits, the listening port and port forwarding, a VPN binding that isn’t connected, required encryption, DHT and PeX." },
+      { title: "You pick the fixes.", body: "Each one says what it changes. The settings file is backed up first, and Undo puts it back." },
+      { title: "Works while it runs.", body: "With qBittorrent’s Web UI on for this computer, fixes apply straight away. Otherwise close qBittorrent first, so it doesn’t write the old settings back." },
+    ],
+    compare: {
+      line: "The usual fix is going through qBittorrent’s Options page by page and guessing. This checks them all at once and says why each one matters.",
+      sources: "",
+    },
+    faq: [
+      FREE_FAQ("qBittorrent Speed Fixer"),
+      { q: "Do I need to close qBittorrent?", a: "Yes, unless its Web UI is on and lets this computer in without a password. qBittorrent saves its settings when it quits, which would undo a fix made while it runs." },
+      { q: "What can’t it fix?", a: "Torrents with few or no seeds, your internet plan’s speed, and a VPN that doesn’t forward ports. It doesn’t change settings of single torrents." },
+      STELLA_FAQ,
+    ],
+    shot: shot("qbittorrent-speed-fixer", "qBittorrent Speed Fixer listing ten things that slow qBittorrent down, such as a download cap, a low upload cap, slow mode and the speed scheduler, each with its fix ticked above a Fix 9 button."),
+  },
+  {
+    id: "family-tree-chart",
+    held: true,
+    line: "Open a GEDCOM file and print a family tree chart of anyone in it.",
+    metaTitle: "Make a family tree chart from a GEDCOM file, free",
+    metaDescription:
+      "Open a GEDCOM file from Ancestry, MyHeritage, FamilySearch or any family tree program, pick a person, and save a chart of their ancestors or descendants as a PDF or SVG. Free, on your computer.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Any GEDCOM file.", body: "From Ancestry, MyHeritage, FamilySearch, Geni, Gramps, RootsMagic and others. Search everyone in it and pick who the chart starts from." },
+      { title: "Ancestors or descendants.", body: "Up to six generations, with birth and death years and spouses." },
+      { title: "Ready to print.", body: "Save a one-page PDF or an SVG that stays sharp at any size." },
+    ],
+    compare: {
+      line: "Family Tree Maker 2024 is $89.95. This one is free for charts from the family tree you already have.",
+      sources: "Price from [mackiev.co](https://mackiev.co/pricing-plans.php), checked on 10 December 2026.",
+    },
+    faq: [
+      FREE_FAQ("Family Tree Chart"),
+      { q: "How do I get a GEDCOM file?", a: "Every big family tree site and program can export one: look for Export or Download tree, and pick GEDCOM (.ged)." },
+      { q: "Can I edit the tree?", a: "No, it draws charts from the file. Change people in your family tree program and export again. The PDF uses standard fonts: names in alphabets other than Latin show correctly in the SVG." },
+      STELLA_FAQ,
+    ],
+    shot: shot("family-tree-chart", "Family Tree Chart drawing four generations of one person’s ancestors from a GEDCOM file, with Save PDF and Save SVG buttons above the chart."),
+  },
+  {
+    id: "renpy-extractor",
+    held: true,
+    line: "Open a Ren’Py game’s folder and unpack its .rpa archives: images, music, scripts and the rest.",
+    metaTitle: "Extract Ren’Py .rpa archives, free",
+    metaDescription:
+      "Unpack a Ren’Py visual novel’s .rpa archives (RPA-2.0 and 3.0) into a folder: backgrounds, sprites, music and scripts, with a file list and progress. Decompile .rpyc scripts to .rpy too. Free, on your computer.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Every archive at once.", body: "Pick the game’s folder and it finds every .rpa inside, lists the files in them by kind and unpacks them all, or only the ones you search for." },
+      { title: "Readable scripts.", body: "Compiled .rpyc scripts turn back into .rpy with unrpyc, when Python 3.9 or newer is on the computer. Scripts the game ships as .rpy are kept as they are." },
+      { title: "Nothing runs.", body: "The archives are only read, and the files land in a new folder inside the game’s folder. The game itself doesn’t change." },
+    ],
+    compare: {
+      line: "The usual tools, unrpa and rpatool, are Python scripts run from a terminal. This one is a window with a file list.",
+      sources: "",
+    },
+    faq: [
+      FREE_FAQ("Ren’Py Extractor"),
+      {
+        q: "Which games does it work with?",
+        a: "Games made with Ren’Py that keep their files in standard .rpa archives (RPA-1.0, 2.0 and 3.0, and the common 3.2 and 4.0 variants). A game that scrambles its archives with its own format says so instead.",
+      },
+      { q: "Can I use what I unpack?", a: "For yourself: modding, translating, a wallpaper. The art, music and story still belong to the game’s makers, so ask them before sharing any of it." },
+      STELLA_FAQ,
+    ],
+    shot: shot("renpy-extractor", "Ren’Py Extractor showing a game’s 51 files from three archives, sorted into images, audio and scripts, after unpacking them, with Show the files and Decompile 4 scripts buttons."),
+  },  {
+    id: "minecraft-shader-checker",
+    held: true,
+    line: "Find why the Shader Packs button is missing in Minecraft, and fix it: the right Iris and Sodium, from Modrinth.",
+    metaTitle: "Minecraft shaders not working? Free Shader Checker",
+    metaDescription:
+      "Checks your Minecraft and launcher instances for what stops shaders: no Fabric, Iris missing, OptiFine with Sodium, mods for another version. Installs the right Iris and Sodium from Modrinth, with a backup and Undo. Free.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Finds your Minecraft.", body: "The Minecraft Launcher, Prism Launcher, MultiMC, CurseForge, the Modrinth App and ATLauncher, or any folder you pick. It reads the game and loader version and the mods in each." },
+      { title: "Says what’s wrong.", body: "No mod loader, Iris or Sodium missing, OptiFine beside Sodium, mods made for another Minecraft version, a shader pack in the wrong folder or zipped twice." },
+      { title: "Fixes it with Undo.", body: "It backs up the mods folder, downloads the right Iris and Sodium from Modrinth, checks each file’s checksum, and moves clashing mods into the backup. Undo puts it all back." },
+    ],
+    compare: {
+      line: "The usual fix is matching mod versions by hand on Modrinth’s site. This reads your instance and picks them for you.",
+      sources: "",
+    },
+    faq: [
+      FREE_FAQ("Minecraft Shader Checker"),
+      { q: "Does it work with OptiFine?", a: "It tells you when OptiFine clashes with Sodium or Iris, and moves it out if you pick that fix. Iris runs most OptiFine shader packs, so you keep your packs." },
+      { q: "What about Forge?", a: "Iris runs on Fabric, Quilt and NeoForge. On Forge it says so and how to make a Fabric instance of the same Minecraft version in your launcher." },
+      STELLA_FAQ,
+    ],
+    shot: shot("minecraft-shader-checker", "Minecraft Shader Checker on a Prism Launcher instance of Minecraft 1.21.1, listing four things that keep shaders from working, such as OptiFine beside Sodium and Iris built for 1.20.4, each with its fix ticked above a Fix 4 button."),
+  },
+  {
+    id: "exe-inspector",
+    held: true,
+    line: "Pick an EXE, DLL or MSI and see who made it and what’s inside, without running it.",
+    metaTitle: "Is this EXE safe? Free EXE Inspector",
+    metaDescription:
+      "See who signed an EXE, DLL or MSI and whether it was changed since, what it’s built with (.NET, Go, Rust, Python, Electron) or packed with, the installer type, links and commands inside, and its VirusTotal lookup. Extract installers too. Free.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "Who signed it.", body: "The signer and their certificate, and whether the file still matches what they signed. On Windows, also whether Windows trusts it." },
+      { title: "What it’s made of.", body: "Built with .NET, Go, Rust, Python (PyInstaller), Electron, Unity and more; packed with UPX or a protector; an Inno Setup, NSIS, MSI or WiX installer." },
+      { title: "What’s inside.", body: "Links, IP addresses, commands and registry keys in it, the system functions it uses, its fingerprint with a VirusTotal lookup, and Extract for installers 7-Zip or innoextract can open." },
+    ],
+    compare: {
+      line: "PEStudio and Detect It Easy do much of this for experts. This one says it in plain words, and Extract is one button.",
+      sources: "",
+    },
+    faq: [
+      FREE_FAQ("EXE Inspector"),
+      { q: "Does it say whether a file is safe?", a: "No tool can promise that. It shows the facts that matter: who signed it, whether it was changed, what it’s made with and what it can do. Look its fingerprint up on VirusTotal for what antivirus programs say." },
+      { q: "Is the file uploaded or run?", a: "Neither. It’s read on your computer. The VirusTotal button only opens a lookup of the file’s SHA-256 fingerprint." },
+      STELLA_FAQ,
+    ],
+    shot: shot("exe-inspector", "EXE Inspector on the Notepad++ installer: signed by Notepad++ and unchanged since signing, an NSIS installer with an Extract button, and its SHA-256 with a VirusTotal lookup button."),
+  },];
 
 export type CatalogAppEntry = CatalogAppPage & { name: string };
 
@@ -261,12 +450,12 @@ export const appGuideId = (id: string) => `${CATALOG_GUIDE_PREFIX}${id}`;
 
 export const getCatalogAppPage = (id: string): CatalogAppEntry | undefined => CATALOG_APP_PAGES.find((app) => app.id === id);
 
-/** The App a page names (its `app`), only while the catalog is live. */
-export const liveCatalogApp = (id: string | undefined): CatalogAppEntry | undefined =>
-  CATALOG_APPS_LIVE && id && catalogApp(id) ? getCatalogAppPage(id) : undefined;
+/** The pages the site publishes: none while the catalog is off, and never a held one. */
+export const publishedCatalogApps = (): CatalogAppEntry[] => (CATALOG_APPS_LIVE ? CATALOG_APP_PAGES.filter((app) => !app.held) : []);
 
-/** The pages the site publishes: none while the catalog is off. */
-export const publishedCatalogApps = (): CatalogAppEntry[] => (CATALOG_APPS_LIVE ? CATALOG_APP_PAGES : []);
+/** The App a page names (its `app`), only while the catalog is live and the App's page is published. */
+export const liveCatalogApp = (id: string | undefined): CatalogAppEntry | undefined =>
+  id && catalogApp(id) ? publishedCatalogApps().find((app) => app.id === id) : undefined;
 
 /** "Windows, Mac and Linux". */
 export const platformNames = (platforms: Platform[]) =>

@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import { ledgerThreadTaskStatus } from "@stella/contracts/agent-ledger";
 import { isFollowUpTitle } from "@stella/contracts/agent-titles";
-import { CONVERSATION_AGENT_THREADS_MAX } from "@stella/contracts/backend/agent-threads";
 import {
   isPlacementThreadId,
   placementRemoteThreadAgentId,
@@ -12,6 +11,7 @@ import { fallbackTaskDescription } from "@/features/chat/lib/event-transforms";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { cloudConversationBelongsToOwnerSubject } from "./cloud-conversation-selection";
+import { useAgentThreadLinks } from "./use-agent-thread-links";
 import { useJournalAgent } from "./journal-agent-store";
 
 const plainTitle = (value: string | undefined, threadId: string): string => {
@@ -38,11 +38,7 @@ export type AgentCard = {
 
 function useCloudThreadId(conversationId: string, threadId: string, enabled: boolean): string {
   const placed = enabled && isPlacementThreadId(threadId);
-  const page = useBackendView(
-    "agentThreads.forConversation",
-    placed ? { conversationId, limit: CONVERSATION_AGENT_THREADS_MAX } : "skip",
-  );
-  const threads = page.value?.threads;
+  const threads = useAgentThreadLinks(placed ? conversationId : null);
   return useMemo(() => {
     if (!placed || !threads) return threadId;
     const match = threads.find(

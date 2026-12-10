@@ -3,6 +3,7 @@ import type {
   AppSourceActionResult,
   AppSourceDraftOffer,
   AppSourceFailure,
+  AppSourceReleaseRefusal,
   AppSourceWaiting,
 } from "@stella/contracts/desktop/app-source";
 import { showToast } from "@/kit";
@@ -34,11 +35,6 @@ export const ago = (locale: string, date: number, now: number) => {
   return format.format(Math.round(hours / 24), "day");
 };
 
-export const subjectOf = (subject: string): string => {
-  const inner = /^Revert "(.*)"$/.exec(subject)?.[1];
-  return inner === undefined ? subject : subjectOf(inner);
-};
-
 const REMOTE_MERGE_SUBJECT = "Merge the changes from another computer";
 const UPSTREAM_MERGE_SUBJECT = "Merge the published Stella update";
 
@@ -59,6 +55,13 @@ export const describeChange = (t: ReturnType<typeof useT>, subject: string): str
   return depth % 2 === 1 ? t("shell.appSource.updates.removed", { change }) : change;
 };
 
+/** What the Updates tab and Notifications say about an upstream version that wasn't installed, by why. */
+export const RELEASE_REFUSED_KEYS = {
+  unsigned: "shell.appSource.updates.releaseRefused",
+  older: "shell.appSource.updates.releaseRefusedOlder",
+  unchecked: "shell.appSource.updates.releaseRefusedUnchecked",
+} as const satisfies Record<AppSourceReleaseRefusal, string>;
+
 const FAILURE_KEYS = {
   nothing: "shell.appSource.failure.nothing",
   unavailable: "shell.appSource.failure.unavailable",
@@ -66,6 +69,8 @@ const FAILURE_KEYS = {
   "in-progress": "shell.appSource.failure.inProgress",
   gone: "shell.appSource.failure.gone",
   unsigned: "shell.appSource.failure.unsigned",
+  older: "shell.appSource.failure.older",
+  unchecked: "shell.appSource.failure.unchecked",
   "would-not-start": "shell.appSource.failure.wouldNotStart",
   "taken-back": "shell.appSource.failure.takenBack",
   "take-back-incomplete": "shell.appSource.failure.takeBackIncomplete",
@@ -121,7 +126,7 @@ const DraftUpdateCard = ({
   return (
     <UpdateCard
       tone={draft.problem ? "attention" : "update"}
-      title={draft.summary}
+      title={describeChange(t, draft.summary)}
       detail={
         draft.problem ??
         (draft.stale ? t("shell.appSource.outdated") : `${t("shell.appSource.title")} · ${shape}`)
@@ -196,7 +201,7 @@ export const AgentUpdateCard = memo(function AgentUpdateCard({
       ? t("shell.appSource.updates.newVersion")
       : commit.kind === "other-computer"
         ? t("shell.appSource.updates.fromOtherComputers")
-        : subjectOf(commit.subject);
+        : describeChange(t, commit.subject);
   const recent = now - commit.date < 60_000;
   const when = ago(locale, commit.date, now);
   return (

@@ -1,11 +1,12 @@
 import { memo, useContext, useState } from "react";
+import { WelcomeLayoutContext } from "@/features/welcome/welcome-room";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
 import { MEET_STELLA_GUIDE_TITLE, type WelcomeMark } from "@stella/contracts/welcome-message";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
 import { sendStarter } from "@/features/welcome/send-starter";
-import { MEET_STELLA_WELCOME_VIEW_PATH } from "@stella/contracts/meet-stella-welcome-view";
+import { MEET_STELLA_WELCOME_RESTING_VIEW_PATH, MEET_STELLA_WELCOME_VIEW_PATH } from "@stella/contracts/meet-stella-welcome-view";
 import { useMeetStellaWelcomeSource } from "@/features/welcome/meet-stella-guide-source";
 import { InlineFixedView } from "../../views/InlineView";
 import { platformCapabilities } from "@/platform/capabilities";
@@ -97,11 +98,12 @@ function LegalLine() {
   );
 }
 
-function InlineGuide() {
-  const source = useMeetStellaWelcomeSource();
+// In a chat that had already moved on when it opened, the demos rest on their first scene instead of playing.
+function InlineGuide({ resting }: { resting: boolean }) {
+  const source = useMeetStellaWelcomeSource(resting);
   return (
     <col w="full" mt={10}>
-      <InlineFixedView filePath={MEET_STELLA_WELCOME_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={source} />
+      <InlineFixedView filePath={resting ? MEET_STELLA_WELCOME_RESTING_VIEW_PATH : MEET_STELLA_WELCOME_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={source} />
     </col>
   );
 }
@@ -109,15 +111,17 @@ function InlineGuide() {
 function DefaultWelcome() {
   const t = useT();
   const noUserMessageYet = useNoUserMessageYet();
+  const [resting] = useState(() => !noUserMessageYet);
+  const onLayout = useContext(WelcomeLayoutContext) ?? undefined;
   const desktop = !platformCapabilities.webChat;
   const inline = desktop && Boolean(globalThis.stella?.views);
   const text = desktop ? [t("app.chat.welcome.intro"), t("app.chat.welcome.ask")].join("\n\n") : welcomeTextHere(null);
   const legal = platformCapabilities.localFiles && noUserMessageYet;
   return (
-    <col w="full" gap={0} id="welcome-message">
+    <col w="full" gap={0} id="welcome-message" onLayout={onLayout}>
       <Markdown text={text} cacheKey="welcome" hideHorizontalRules />
       {inline ? (
-        <InlineGuide />
+        <InlineGuide resting={resting} />
       ) : (
         <row wrap gap={6} minW={0} mt={10} mb={legal ? 2 : 6}>
           <FilePillButton kind="canvas" name={MEET_STELLA_GUIDE_TITLE} title={MEET_STELLA_GUIDE_TITLE} onOpen={openMeetStellaGuide} />
@@ -131,9 +135,10 @@ function DefaultWelcome() {
 export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
   const guide = mark?.guide;
   const noUserMessageYet = useNoUserMessageYet();
+  const onLayout = useContext(WelcomeLayoutContext) ?? undefined;
   if (!guide) return <DefaultWelcome />;
   return (
-    <col w="full" gap={0} id="welcome-message">
+    <col w="full" gap={0} id="welcome-message" onLayout={onLayout}>
       <Markdown text={welcomeTextHere(mark)} cacheKey={`welcome:${guide.id}`} hideHorizontalRules />
       <col w="full" gap={8} mt={12} mb={4}>
         {guide.needsTopModel ? (

@@ -25,8 +25,9 @@ jobs:
     # A publish always; a Build Rune Engine run only on a release line (release*/ branches).
     if: github.event.workflow_run.name == 'Publish Rune Engine' || startsWith(github.event.workflow_run.head_branch, 'release')
     runs-on: ubuntu-24.04
-    # yield watches the release run (polling every 20 s) until it ends or 90 min pass.
-    timeout-minutes: 100
+    # yield watches the release run (polling every 20 s) until it ends or 90 min pass; after a failed release, resume
+    # waits up to 45 min for a re-run (GitHub sends no event for one) and watches it the same way.
+    timeout-minutes: 145
     steps:
       - uses: actions/checkout@v4
         with:

@@ -26,7 +26,9 @@ export type ReleaseVerdict =
   | { ok: true; signed: true; keyId: string; issuedAt: number; namespace: string; branch: string }
   | { ok: false; why: ReleaseRefusal; detail: string };
 
-export const RELEASE_NOTES_FETCH = `+${APP_RELEASE_NOTES_REF}*:${APP_RELEASE_NOTES_REF}*`;
+/** Every release-notes ref (a for-each-ref pattern). */
+export const RELEASE_NOTES_REFS = `${APP_RELEASE_NOTES_REF}*`;
+export const RELEASE_NOTES_FETCH = `+${RELEASE_NOTES_REFS}:${RELEASE_NOTES_REFS}`;
 
 /**
  * The pinned app release keys: app-release-keys.ts, plus STELLA_APP_RELEASE_PUBLIC_KEY only when

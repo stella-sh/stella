@@ -3,7 +3,7 @@ import type { AppSourceCommit, AppSourceWaiting } from "@stella/contracts/deskto
 import { useLocale, useT } from "@/shared/i18n";
 import { appSourceApi, useAppSourceState, useAutoUpdate } from "@/features/app-source/app-source-store";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
-import { addOffer, ago, describeChange, useAppSourceAction, useNow } from "@/features/app-source/AppSourceCards";
+import { addOffer, ago, describeChange, RELEASE_REFUSED_KEYS, useAppSourceAction, useNow } from "@/features/app-source/AppSourceCards";
 import { Button, EmptyState, Icon, Icons, Switch } from "../../kit";
 import { useDismissLayer } from "../../kit/dismiss-layer";
 import { useTopInset } from "../top-inset";
@@ -161,7 +161,7 @@ export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) 
         <col grow={1} minH={0}>
           {empty}
         </col>
-        {state.releaseRefused ? <Note id="updates-release-refused">{t("shell.appSource.updates.releaseRefused")}</Note> : null}
+        {state.releaseRefused ? <Note id="updates-release-refused">{t(RELEASE_REFUSED_KEYS[state.releaseRefused.why])}</Note> : null}
         <AutoUpdateRow />
       </col>
     );
@@ -201,7 +201,7 @@ export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) 
           </col>
         </>
       ) : null}
-      {state.releaseRefused ? <Note id="updates-release-refused">{t("shell.appSource.updates.releaseRefused")}</Note> : null}
+      {state.releaseRefused ? <Note id="updates-release-refused">{t(RELEASE_REFUSED_KEYS[state.releaseRefused.why])}</Note> : null}
       {state.notShared ? <Note id="updates-not-shared">{state.notShared === "conflict" ? t("shell.appSource.updates.notSharedConflict") : t("shell.appSource.updates.notSharedBuild")}</Note> : null}
       {state.recent.length > 0 ? (
         <>

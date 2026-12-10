@@ -40,6 +40,7 @@ export type EngineEventOf = {
   display: { t: "display"; kind?: string };
   "open-url": { t: "open-url"; url: string };
   reopen: { t: "reopen"; visible: boolean };
+  "gpu-notice": { t: "gpu-notice"; kind: "software" | "adapter-changed" | "other"; adapter: string; backend: string; previous: string | null };
   inputhook: Extract<import("../bridge").EngineEvent, { t: "inputhook" }>;
   audio: Extract<import("../bridge").EngineEvent, { t: "audio" }>;
   mic: Extract<import("../bridge").EngineEvent, { t: "mic" }>;

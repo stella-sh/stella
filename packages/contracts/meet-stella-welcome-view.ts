@@ -1,10 +1,15 @@
 import type { MeetStellaGuideKey } from "./meet-stella-guide-view.js";
 
 export const MEET_STELLA_WELCOME_VIEW_PATH = "stella-guide/welcome-demos.view.tsx";
+/** The same demos resting, for a welcome at the top of a chat that has moved on. */
+export const MEET_STELLA_WELCOME_RESTING_VIEW_PATH = "stella-guide/welcome-demos-resting.view.tsx";
 
-/** The welcome's inline demos: the guide's four errands on a fixed stage that plays them in turn, with the guide's strings. */
-export const meetStellaWelcomeViewSource = (strings: Record<MeetStellaGuideKey, string>): string =>
-  MEET_STELLA_WELCOME_VIEW_TEMPLATE.replace("__STRINGS__", () => JSON.stringify(strings));
+/**
+ * The welcome's inline demos: the guide's four errands on a fixed stage that plays them in turn, with the guide's
+ * strings. `resting`: the stage shows the first errand done and plays nothing until a tab is picked.
+ */
+export const meetStellaWelcomeViewSource = (strings: Record<MeetStellaGuideKey, string>, { resting = false }: { resting?: boolean } = {}): string =>
+  MEET_STELLA_WELCOME_VIEW_TEMPLATE.replace("__STRINGS__", () => JSON.stringify(strings)).replace("__RESTING__", resting ? "true" : "false");
 
 const MEET_STELLA_WELCOME_VIEW_TEMPLATE: string = `import { Column, Divider, Icon, Pressable, Progress, Row, Stack, Text, createContext, useContext, useFrame, useMemo, useState, useTheme, useViewport, type BoxProps, type Child } from "@stella/view";
 
@@ -25,6 +30,8 @@ const REST = 4200;
 const LENGTH: Record<Tab, number> = { errands: 0, shopping: 0, work: 0, build: 0 };
 for (const t of TABS) LENGTH[t] = BEATS[t][BEATS[t].length - 1] + REST;
 const ROUNDS = 2;
+// Resting: nothing plays until a tab is picked.
+const RESTING: boolean = __RESTING__;
 const USER_BUBBLE = "#2871c9";
 const USER_TEXT = "#f5faff";
 
@@ -294,8 +301,8 @@ export default function MeetStellaWelcome() {
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [round, setRound] = useState(0);
-  const [auto, setAuto] = useState(true);
-  const [held, setHeld] = useState<number | null>(null);
+  const [auto, setAuto] = useState(!RESTING);
+  const [held, setHeld] = useState<number | null>(RESTING ? BEATS.errands[BEATS.errands.length - 1] : null);
   const end = BEATS[tab][BEATS[tab].length - 1];
   const ms = held ?? now - startedAt;
   const go = (next: Tab) => {

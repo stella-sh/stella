@@ -94,6 +94,15 @@ export function useBackendView<K extends ViewName>(
   return state;
 }
 
+/**
+ * The server has no such view: it is older than this client. A hook that moved to a newer view watches the
+ * one that server has instead.
+ */
+export const isUnknownBackendView = (state: BackendViewState<unknown>): boolean =>
+  state.status === "error" &&
+  state.error.code === "NOT_FOUND" &&
+  state.error.message.startsWith("Unknown view");
+
 export function useBackendValue<K extends ViewName>(
   view: K,
   args: ViewArgs<K> | "skip",

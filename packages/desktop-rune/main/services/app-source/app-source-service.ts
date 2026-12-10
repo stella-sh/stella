@@ -37,6 +37,7 @@ import {
 import type {
   AppSourceActionResult,
   AppSourceFailure,
+  AppSourceReleaseRefusal,
   AppSourceCommit,
   AppSourceConflicts,
   AppSourceDraftOffer,
@@ -77,6 +78,7 @@ import {
   ReleaseJudge,
   releaseStateFile,
   RELEASE_NOTES_FETCH,
+  RELEASE_NOTES_REFS,
   type ReleaseRefusal,
   type ReleaseVerdict,
 } from "./release-signature.js";
@@ -123,6 +125,7 @@ import {
   stageAndClassifyDependencies,
 } from "./update-gate.js";
 import {
+  engineStagesSettled,
   nextVersionBun,
   UpdatePreparer,
   type PrepareJob,
@@ -357,8 +360,11 @@ const CHANGE_BASES_DIR = "stella-change-bases";
 const FORK_CHANGE_SCAN = 500;
 const BOOTSTRAP_PATH = "/api/app-source/bootstrap";
 const RESULT_REF = "refs/stella/update-result";
+const UPSTREAM_REF_PREFIX = "refs/remotes/stella-upstream/";
 const INCOMING_REF = "refs/stella/incoming";
 const REFUSED_RELEASE_PREFIX = "refs/stella/release-refused/";
+/** What a fork can have: its branch, the change tags taken from it, and the upstream history it was made on. */
+const FORK_NEGOTIATION_TIPS = [FORK_REF_PREFIX, FORK_CHANGES_PREFIX, UPSTREAM_REF_PREFIX] as const;
 
 type ReleaseGate =
   | { ok: true; raise: { keyId: string; issuedAt: number; version: string; namespace: string; branch: string } | null }
@@ -531,6 +537,8 @@ const updateFailureCause = (reason: AppSourceFailure | undefined): UpdateFailure
     case "unavailable":
     case "gone":
     case "unsigned":
+    case "older":
+    case "unchecked":
       return "refused";
     case "would-not-start":
       return "would_not_start";
@@ -540,6 +548,16 @@ const updateFailureCause = (reason: AppSourceFailure | undefined): UpdateFailure
     default:
       return "other";
   }
+};
+
+/** What the window says about a refused release; the reasons the signature check has are finer than a person needs. */
+const releaseRefusalKind = (why: ReleaseRefusal): AppSourceReleaseRefusal =>
+  why === "rollback" ? "older" : why === "unreadable" || why === "unwritable" || why === "no-key" ? "unchecked" : "unsigned";
+
+const RELEASE_REFUSED_SENTENCE: Record<AppSourceReleaseRefusal, string> = {
+  unsigned: "This version of Stella doesn't carry a valid signature from Stella, so it wasn't installed.",
+  older: "This version of Stella is older than one already installed here, so it wasn't installed.",
+  unchecked: "Stella couldn't check this version's signature, so it wasn't installed.",
 };
 
 const RECORDING_HOLD_MAX_MS = 20 * 60_000;
@@ -559,7 +577,8 @@ const delay = (ms: number) =>
  * then puts before the pack fails as "bad band #78" (N). That happens whenever
  * a common commit turns up in a round before git runs out of haves (rounds
  * are 16+ haves), so any checkout with real history hits it. Pushes stay on
- * v1.
+ * v1. A v2 fetch the server fails is tried once more on v1 (fetchArtifacts):
+ * since #103 v1 fetches with long histories got through where v2 didn't.
  */
 const remoteEnv = (
   token: string,
@@ -573,6 +592,20 @@ const remoteEnv = (
 });
 const fetchEnv = (token: string) => remoteEnv(token, "2");
 const pushEnv = (token: string) => remoteEnv(token, "1");
+
+/**
+ * A fetch that failed on Artifacts' side rather than on ours or on the request: a 5xx, or a negotiation answer that
+ * never came ("expected 'acknowledgments'", a hang-up mid-pack). 4xx (an expired token, no access) and git's own
+ * refusals (a missing branch) are not: protocol v1 would fail them the same way.
+ */
+const serverSideFetchFailure = (message: string) =>
+  !/\bHTTP 4\d\d\b|returned error: 4\d\d\b/.test(message) &&
+  /\bHTTP 5\d\d\b|returned error: 5\d\d\b|\bRPC failed\b|expected '(?:acknowledgments|packfile|shallow-info|wanted-refs|ready)'|remote end hung up|early EOF|unexpected disconnect|bad band|protocol error/i.test(
+    message,
+  );
+
+const gitFailureText = (result: { stdout: string; stderr: string }, what: string) =>
+  result.stderr.trim() || result.stdout.trim() || `git ${what} failed`;
 
 const UPSTREAM_SYNC_REASONS = new Set(["launch", "published", "stale", "update", "account", "retry"]);
 
@@ -2559,6 +2592,10 @@ export class AppSourceService {
           });
         }
         await settling;
+        // The next version's engine may still be downloading (an unfocused automatic update gets here ~60 ms after
+        // it was prepared); relaunching now would leave the launcher to download it again.
+        const stageWaitMs = await engineStagesSettled(30_000);
+        if (stageWaitMs > 0) this.options.log("app-source.engine-stage-waited", { ms: stageWaitMs });
         await (await holding)?.commit().catch((error: unknown) =>
           this.options.log("app-source.hold-commit-failed", { message: errorMessage(error) }),
         );
@@ -4191,7 +4228,9 @@ export class AppSourceService {
       developerCheckout: false,
       autoUpdate: this.autoUpdateOn(),
       ...(this.notShared ? { notShared: this.notShared } : {}),
-      ...(this.releaseRefused ? { releaseRefused: { version: this.releaseRefused.version } } : {}),
+      ...(this.releaseRefused
+        ? { releaseRefused: { version: this.releaseRefused.version, why: releaseRefusalKind(this.releaseRefused.why) } }
+        : {}),
       waiting: offered.filter((offer) => offer.adding || !skipped.has(offer.key)),
       skipped: offered.filter((offer) => !offer.adding && skipped.has(offer.key)),
       ...(pending ? { merging: { from: pending.from, draft: pending.draft } } : {}),
@@ -4443,13 +4482,12 @@ export class AppSourceService {
       const fork = (await this.sourceAccess({ lookForFork: true }))?.fork;
       if (!fork) return;
       for (const tag of [updateResultObjectTag(sha), updateResultTag(version)]) {
-        const fetched = await gitRaw(
-          cwd,
-          ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", fork.remote, `+refs/tags/${tag}:${RESULT_REF}`],
-          { env: fetchEnv(fork.token), timeoutMs: 5 * 60_000 },
+        const fetched = await this.fetchArtifacts(cwd, fork, [`+refs/tags/${tag}:${RESULT_REF}`], "update-result", FORK_NEGOTIATION_TIPS).then(
+          () => null,
+          (error: unknown) => errorMessage(error),
         );
-        if (fetched.code !== 0) {
-          this.options.log("app-source.update-result-fetch-failed", { tag: tag.split("/")[0], message: fetched.stderr.trim().slice(-300) });
+        if (fetched !== null) {
+          this.options.log("app-source.update-result-fetch-failed", { tag: tag.split("/")[0], message: fetched.slice(-300) });
           continue;
         }
         if ((await gitRaw(cwd, ["cat-file", "-e", `${sha}^{commit}`])).code === 0) {
@@ -6445,18 +6483,12 @@ export class AppSourceService {
 
   private async syncWithFork(cwd: string, fork: ForkAccess, push: boolean) {
     const ref = `${FORK_REF_PREFIX}${fork.branch}`;
-    await git(
+    await this.fetchArtifacts(
       cwd,
-      [
-        "fetch",
-        "--quiet",
-        "--no-tags",
-        "--no-write-fetch-head",
-        fork.remote,
-        `+refs/heads/${fork.branch}:${INCOMING_REF}`,
-        `+${CHANGE_TAG_PREFIX}*:${FORK_CHANGES_PREFIX}*`,
-      ],
-      { env: fetchEnv(fork.token), timeoutMs: 5 * 60_000 },
+      fork,
+      [`+refs/heads/${fork.branch}:${INCOMING_REF}`, `+${CHANGE_TAG_PREFIX}*:${FORK_CHANGES_PREFIX}*`],
+      "fork",
+      FORK_NEGOTIATION_TIPS,
     );
     await this.recordForkBases(cwd).catch((error: unknown) =>
       this.options.log("app-source.change-bases-failed", { message: errorMessage(error) }),
@@ -6533,7 +6565,14 @@ export class AppSourceService {
     for (const refused of await this.refusedReleaseTips(cwd)) {
       for (const shared of await this.mergeBasesOf(cwd, to, refused)) {
         if ((await this.isAncestorOf(cwd, shared, from)) || (await this.isAncestorOf(cwd, shared, UPSTREAM_REF))) continue;
-        return { ok: false, why: "unsigned", detail: `it carries the refused upstream version ${refused.slice(0, 12)}`, version: refused };
+        // Refused for the reason it was refused at fetch (an older release is a rollback, not unsigned).
+        const verdict = await this.judgeRelease(cwd, refused, context);
+        return {
+          ok: false,
+          why: verdict.ok ? "unsigned" : verdict.why,
+          detail: `it carries the refused upstream version ${refused.slice(0, 12)}`,
+          version: refused,
+        };
       }
     }
     // Every merge base, not one: history with several can carry upstream code one of them doesn't stand for.
@@ -6568,7 +6607,8 @@ export class AppSourceService {
       context,
     });
     this.releaseRefused = { version: gate.version, why: gate.why };
-    throw new PlainFailure("unsigned", "This version of Stella doesn't carry a valid signature from Stella, so it wasn't installed.");
+    const kind = releaseRefusalKind(gate.why);
+    throw new PlainFailure(kind, RELEASE_REFUSED_SENTENCE[kind]);
   }
 
   private async assertReleaseGate(cwd: string, from: string, to: string, context: string) {
@@ -6598,19 +6638,16 @@ export class AppSourceService {
   }
 
   private async fetchUpstream(cwd: string, upstream: AppSourceRemote) {
-    this.upstreamRemoteUrl = upstream.remote;    const fetchBranch = (branch: UpstreamBranch) =>
-      git(
+    this.upstreamRemoteUrl = upstream.remote;
+    const notes = this.releaseKeys.keys.length > 0;
+    const fetchBranch = (branch: UpstreamBranch) =>
+      this.fetchArtifacts(
         cwd,
-        [
-          "fetch",
-          "--quiet",
-          "--no-tags",
-          "--no-write-fetch-head",
-          upstream.remote,
-          `+refs/heads/${branch}:${INCOMING_REF}`,
-          ...(this.releaseKeys.keys.length > 0 ? [RELEASE_NOTES_FETCH] : []),
-        ],
-        { env: fetchEnv(upstream.token), timeoutMs: 5 * 60_000 },
+        upstream,
+        [`+refs/heads/${branch}:${INCOMING_REF}`, ...(notes ? [RELEASE_NOTES_FETCH] : [])],
+        "upstream",
+        // Only history the upstream has: its tracked tip, tips this install refused, and the release notes.
+        [UPSTREAM_REF_PREFIX, REFUSED_RELEASE_PREFIX, ...(notes ? [RELEASE_NOTES_REFS] : [])],
       );
     let branch = this.upstreamBranch;
     try {
@@ -6648,6 +6685,53 @@ export class AppSourceService {
         await gitRaw(cwd, ["update-ref", "-d", `${REFUSED_RELEASE_PREFIX}${refused}`]).catch(() => undefined);
       }
     }
+  }
+
+  /**
+   * Fetches from Stella's Artifacts git (the upstream or a fork) into this checkout. Negotiation offers only commits
+   * the remote can have (refs under `tipPatterns` that exist here). With every local ref, git's first round of haves
+   * is this install's newest commits (personal changes, drafts, other computers' change tags), none of them on the
+   * remote; Artifacts' v2 negotiation then answers "ready" on the first common commit it sees, even an unrelated
+   * release-notes commit, and sends the whole history: on a copy of Rahul's Mac install at #102, 178 MB in 145 s for
+   * #103, and on his install itself an HTTP 500 "expected 'acknowledgments'" after ~62 s, seven times running. With
+   * the remote's own refs as tips the first round acknowledges the version installed and the pack is only what's new
+   * (2 MB, 3.8 s). A v2 fetch the server still fails (serverSideFetchFailure) is tried once more on protocol v1, whose
+   * negotiation got through every time it was tried in #103; v1 ignores negotiation tips. Throws git's error.
+   */
+  private async fetchArtifacts(
+    cwd: string,
+    remote: { remote: string; token: string },
+    refspecs: string[],
+    what: "upstream" | "fork" | "update-result",
+    tipPatterns: readonly string[],
+  ): Promise<void> {
+    const listed = await gitRaw(cwd, ["for-each-ref", "--format=%(refname)", ...tipPatterns]);
+    const tips = listed.code === 0 ? listed.stdout.split("\n").filter(Boolean) : [];
+    const fetchArgs = (negotiationTips: string[]) => [
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-write-fetch-head",
+      ...negotiationTips.map((tip) => `--negotiation-tip=${tip}`),
+      remote.remote,
+      ...refspecs,
+    ];
+    const started = steadyNow();
+    const v2 = await gitRaw(cwd, fetchArgs(tips), { env: fetchEnv(remote.token), timeoutMs: 5 * 60_000 });
+    if (v2.code === 0) return;
+    const v2Failure = gitFailureText(v2, "fetch");
+    if (!serverSideFetchFailure(v2Failure) || this.disposed) throw new Error(v2Failure);
+    this.options.log("app-source.fetch-protocol-v1", {
+      what,
+      ms: Math.round(steadyNow() - started),
+      message: v2Failure.slice(-300),
+    });
+    const retried = steadyNow();
+    const v1 = await gitRaw(cwd, fetchArgs([]), { env: remoteEnv(remote.token, "1"), timeoutMs: 5 * 60_000 });
+    if (v1.code !== 0) {
+      throw new Error(`${gitFailureText(v1, "fetch")}\n(protocol v2 failed first: ${v2Failure.slice(-300)})`);
+    }
+    this.options.log("app-source.fetched-protocol-v1", { what, ms: Math.round(steadyNow() - retried) });
   }
 
   private async adoptFetched(cwd: string, ref: string) {

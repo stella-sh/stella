@@ -4484,7 +4484,9 @@
         "takenBack": "Esta alteração impedia a Stella de aparecer, então ela foi desfeita.",
         "takeBackIncomplete": "Esta alteração impediu que a Stella aparecesse, e não foi possível concluir a reversão. Feche e abra a Stella novamente para recuperar.",
         "unexpected": "Algo deu errado ao aplicá-la neste computador. Tente de novo ou peça à Stella para verificar.",
-        "unsigned": "Esta versão do Stella não está assinada pelo Stella, por isso não foi instalada."
+        "unsigned": "Esta versão do Stella não está assinada pelo Stella, por isso não foi instalada.",
+        "older": "Esta versão do Stella é mais antiga do que uma já instalada aqui, por isso não foi instalada.",
+        "unchecked": "O Stella não conseguiu verificar a assinatura desta versão, por isso não foi instalada."
       },
       "files": {
         "many": "{count} arquivos",
@@ -4525,6 +4527,8 @@
         "notSharedBuild": "As alterações feitas aqui ainda não chegaram aos seus outros computadores: junto com uma alteração feita em outro, a Stella não compilaria. Elas serão enviadas assim que a Stella juntar as duas.",
         "developerCheckout": "O Stella está sendo executado aqui a partir de uma cópia de desenvolvimento: as atualizações não a alteram e nada é compartilhado com seus outros computadores.",
         "releaseRefused": "Chegou uma nova versão do Stella sem uma assinatura válida do Stella, por isso não foi instalada.",
+        "releaseRefusedOlder": "Chegou uma versão do Stella mais antiga do que uma já instalada aqui, por isso não foi instalada.",
+        "releaseRefusedUnchecked": "O Stella não conseguiu verificar a assinatura de uma versão que chegou, por isso não foi instalada.",
         "releaseRefusedTitle": "Atualização não instalada"
       },
       "updating": "Atualizando…",

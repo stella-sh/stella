@@ -486,7 +486,32 @@ impl Drop for ThreadPool {
             self.shared.park_cv.notify_all();
         }
         for w in self.workers.drain(..) {
-            let _ = w.join();
+            wait_for_worker(w);
         }
+    }
+}
+
+/// Waits for a worker to end and lets it go, its result unread.
+///
+/// On Windows this waits on the thread's handle instead of joining it: under `ExitProcess` Windows has already ended
+/// every other thread by the time the main thread's thread-locals drop, so a pool dropped there would find its
+/// workers' results missing and `join` would panic ("threads should not terminate unexpectedly") inside a destructor,
+/// aborting the exit with a fast fail.
+fn wait_for_worker(worker: JoinHandle<()>) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn WaitForSingleObject(handle: *mut std::ffi::c_void, milliseconds: u32) -> u32;
+        }
+        const INFINITE: u32 = u32::MAX;
+        // SAFETY: the handle is owned by `worker`, which stays alive across the wait.
+        unsafe { WaitForSingleObject(worker.as_raw_handle(), INFINITE) };
+        drop(worker);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = worker.join();
     }
 }

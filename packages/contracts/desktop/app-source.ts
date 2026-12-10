@@ -84,7 +84,7 @@ export type AppSourceState = {
   recent: AppSourceCommit[];
   developerCheckout: boolean;
   notShared?: "conflict" | "build";
-  releaseRefused?: { version: string };
+  releaseRefused?: { version: string; why: AppSourceReleaseRefusal };
   waiting: AppSourceWaiting[];
   skipped: AppSourceWaiting[];
   busy: boolean;
@@ -103,6 +103,12 @@ export type AppSourceState = {
   };
 };
 
+/**
+ * Why an upstream version wasn't installed: it isn't validly signed for this install, it is older than a release this
+ * install already took (a rollback), or its signature couldn't be checked here.
+ */
+export type AppSourceReleaseRefusal = "unsigned" | "older" | "unchecked";
+
 export type AppSourceFailure =
   | "nothing"
   | "unavailable"
@@ -110,6 +116,8 @@ export type AppSourceFailure =
   | "in-progress"
   | "gone"
   | "unsigned"
+  | "older"
+  | "unchecked"
   | "would-not-start"
   | "taken-back"
   | "take-back-incomplete"

@@ -124,7 +124,8 @@ function enginePrewarmTarget(): {
     return {
       key: process.arch === "arm64" ? "linux-arm64" : "linux-x64",
       member: "stella-engine",
-      supports: (engineMain) => /const ENGINE_FEATURES: &str = "[^"]*\bwarm-gpu-cache\b/.test(engineMain),
+      // The feature list is a plain literal or `concat!("…", hermes_features!())` (since 74513ac41).
+      supports: (engineMain) => /const ENGINE_FEATURES: &str = (?:concat!\(\s*)?"[^"]*\bwarm-gpu-cache\b/.test(engineMain),
       binarySupports: (bin) => fileContains(bin, Buffer.from("--warm-gpu-cache")),
       // NVIDIA's shader cache is per executable; Mesa's is not, so there the warm run gains nothing.
       warms: () => existsSync("/proc/driver/nvidia/version"),
@@ -170,6 +171,60 @@ async function extractZip(archive: string, dir: string, member: string, signal: 
   return false;
 }
 
+/** The launcher's record beside an installed engine (launchers' installEngineAsset). */
+const ENGINE_MARK = ".sha256";
+
+/** Engine downloads this process has under way (download, unpack, record; not the warm run after). */
+const engineStages = new Set<Promise<void>>();
+
+/**
+ * Waits (at most `maxMs`) for the engines being staged to be in place, so a relaunch right after a prepare doesn't
+ * leave the launcher to download the same engine again (an unfocused automatic update restarts ~60 ms after
+ * `prepared`). Resolves with how long it waited.
+ */
+export async function engineStagesSettled(maxMs: number): Promise<number> {
+  if (engineStages.size === 0) return 0;
+  const started = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.allSettled([...engineStages]),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, maxMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  return Date.now() - started;
+}
+
+/** Download and unpack leftovers of a stage whose process ended mid-way (`.<name>-<version>.<pid>-<hex8>.download|partial`). */
+async function sweepStagingLeftovers(runtimes: string): Promise<void> {
+  const names = await fs.readdir(runtimes).catch(() => [] as string[]);
+  for (const name of names) {
+    const match = /^\.(?:stella-engine|bun)-.+\.(\d+)-[0-9a-f]{8}\.(?:download|partial)$/.exec(name);
+    if (!match) continue;
+    const pid = Number(match[1]);
+    if (pid === process.pid) continue;
+    let alive = true;
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      alive = (error as NodeJS.ErrnoException).code === "EPERM";
+    }
+    if (!alive) await fs.rm(path.join(runtimes, name), { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Whether the engine at `bin` is the one `pinnedSha` pins, by the launcher's own test: its record names that archive and the binary's hash. */
+async function engineRecorded(bin: string, mark: string, pinnedSha: string): Promise<boolean> {
+  const [had, exists] = await Promise.all([
+    fs.readFile(mark, "utf8").catch(() => null),
+    fs.access(bin).then(() => true, () => false),
+  ]);
+  if (!exists || had === null) return false;
+  const [archive = "", binary = ""] = had.split("\n").map((line) => line.trim().toLowerCase());
+  return archive === pinnedSha.toLowerCase() && binary !== "" && (await fileSha256(bin).catch(() => "")) === binary;
+}
+
 async function prewarmStagedEngine(
   cwd: string,
   commit: string,
@@ -184,6 +239,14 @@ async function prewarmStagedEngine(
   if (!launcherRoot) return;
   const started = Date.now();
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(45_000)]);
+  let stageDone = () => {};
+  const stage = new Promise<void>((resolve) => {
+    stageDone = () => {
+      engineStages.delete(stage);
+      resolve();
+    };
+  });
+  engineStages.add(stage);
   try {
     const [manifestText, engineMain] = await Promise.all([
       git(cwd, ["show", `${commit}:packages/desktop/launcher.json`], { signal }),
@@ -204,12 +267,15 @@ async function prewarmStagedEngine(
     if (!asset?.url || !asset?.sha256 || !isTrustedReleaseUrl(asset.url) || member !== target.member) return;
 
     const runtimes = path.join(launcherRoot, "runtimes");
+    await sweepStagingLeftovers(runtimes);
     const targetDir = path.join(runtimes, `stella-engine-${version}`);
     const targetBin = path.join(targetDir, target.member);
+    const mark = path.join(targetDir, ENGINE_MARK);
     let downloaded = false;
 
-    const exists = await fs.access(targetBin).then(() => true, () => false);
-    if (!exists) {
+    // Staged only counts with the launcher's record beside it: without one (staged by an older Stella) the launcher
+    // throws the engine away and downloads it again at the restart, so it is staged again here, recorded.
+    if (!(await engineRecorded(targetBin, mark, asset.sha256))) {
       await fs.mkdir(runtimes, { recursive: true });
       const unique = `${process.pid}-${randomBytes(4).toString("hex")}`;
       const dlFile = path.join(runtimes, `.stella-engine-${version}.${unique}.download`);
@@ -232,11 +298,17 @@ async function prewarmStagedEngine(
         if (!st || !st.isFile() || st.isSymbolicLink()) return;
         await fs.mkdir(targetDir, { recursive: true });
         if (process.platform !== "win32") await fs.chmod(extracted, 0o755);
+        // The launcher's record of where the engine came from (`<pinned archive sha256>\n<binary sha256>\n`, as its
+        // installEngineAsset writes it). Once the release ratchet is engaged it starts only a recorded engine.
+        const record = `${mark}.${unique}.tmp`;
+        await fs.writeFile(record, `${asset.sha256.toLowerCase()}\n${await fileSha256(extracted)}\n`);
         try {
           await fs.rename(extracted, targetBin);
+          await fs.rename(record, mark);
           downloaded = true;
         } catch {
           // Do not execute an unverified pre-existing file if rename failed.
+          await fs.rm(record, { force: true }).catch(() => {});
           return;
         }
       } finally {
@@ -245,6 +317,7 @@ async function prewarmStagedEngine(
       }
     }
 
+    stageDone();
     if (signal.aborted || !target.warms() || !(await target.binarySupports(targetBin))) {
       if (downloaded) log("app-source.engine-staged", { version, ms: Date.now() - started });
       return;
@@ -264,6 +337,8 @@ async function prewarmStagedEngine(
         ms: Date.now() - started,
       });
     }
+  } finally {
+    stageDone();
   }
 }
 

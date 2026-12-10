@@ -4515,7 +4515,9 @@
         "takenBack": "Kvůli této změně se Stella nezobrazovala, takže byla vrácena zpět.",
         "takeBackIncomplete": "Kvůli této změně se Stella přestala zobrazovat a její vrácení se nedokončilo. Ukončete Stellu a znovu ji otevřete.",
         "unexpected": "Při použití na tomto počítači se něco pokazilo. Zkus to znovu nebo požádej Stellu, ať se na to podívá.",
-        "unsigned": "Tato verze Stelly není podepsaná Stellou, a proto nebyla nainstalována."
+        "unsigned": "Tato verze Stelly není podepsaná Stellou, a proto nebyla nainstalována.",
+        "older": "Tato verze Stelly je starší než verze, která už je zde nainstalovaná, proto nebyla nainstalována.",
+        "unchecked": "Stella nemohla ověřit podpis této verze, proto nebyla nainstalována."
       },
       "files": {
         "few": "{count} soubory",
@@ -4557,6 +4559,8 @@
         "notSharedBuild": "Změny provedené zde se zatím nedostaly do tvých ostatních počítačů: spolu se změnou z jiného počítače by Stella nešla sestavit. Odejdou, jakmile je Stella sloučí.",
         "developerCheckout": "Stella tu běží z vývojářské kopie: aktualizace ji nemění a nic se nesdílí s vašimi ostatními počítači.",
         "releaseRefused": "Přišla nová verze Stelly bez platného podpisu od Stelly, a proto nebyla nainstalována.",
+        "releaseRefusedOlder": "Přišla verze Stelly starší než ta, která už je zde nainstalovaná, proto nebyla nainstalována.",
+        "releaseRefusedUnchecked": "Stella nemohla ověřit podpis verze, která přišla, proto nebyla nainstalována.",
         "releaseRefusedTitle": "Aktualizace nebyla nainstalována"
       },
       "updating": "Aktualizace…",

@@ -18,7 +18,7 @@ import {
   useRelayedAgents,
   versionOffer,
 } from "./app-source-store";
-import { describeChange, deviceLabel, useAppSourceAction, useNow } from "./AppSourceCards";
+import { describeChange, deviceLabel, RELEASE_REFUSED_KEYS, useAppSourceAction, useNow } from "./AppSourceCards";
 import { releaseNewIn } from "@/features/whats-new/release-news";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
 
@@ -124,7 +124,7 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
         id: `app-source:release-refused:${state.releaseRefused.version}`,
         kind: "update",
         title: t("shell.appSource.updates.releaseRefusedTitle"),
-        detail: t("shell.appSource.updates.releaseRefused"),
+        detail: t(RELEASE_REFUSED_KEYS[state.releaseRefused.why]),
       });
     }
 

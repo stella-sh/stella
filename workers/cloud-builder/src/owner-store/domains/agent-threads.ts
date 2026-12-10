@@ -38,6 +38,7 @@ import {
   AGENT_MOVE_REASON_TEXT,
   type AgentThreadCalls,
   type AgentThreadControl,
+  type AgentThreadLink,
   type AgentThreadSummary,
   type ComputerThreadRecord,
   INTERRUPTED_AGENT_REASON,
@@ -6373,6 +6374,27 @@ const conversationThreadRows = (
     .slice(0, limit);
 };
 
+/** conversationThreadRows' threads (the same ones, in the same order) with only their ids read. */
+const conversationThreadLinks = (db: OwnerDbReader, conversationId: string, limit: number): AgentThreadLink[] => {
+  const rows = new Map<string, { thread_id: string; parent_thread_id: string | null; updated_at: number }>();
+  for (const column of ["conversation_id", "origin_conversation_id"] as const) {
+    for (const row of db.all<{ thread_id: string; parent_thread_id: string | null; updated_at: number }>(
+      `SELECT thread_id, parent_thread_id, updated_at FROM agent_threads WHERE ${column} = ?
+        ORDER BY updated_at DESC LIMIT ?`,
+      conversationId,
+      limit,
+    )) {
+      rows.set(row.thread_id, row);
+    }
+  }
+  return [...rows.values()]
+    .sort((a, b) =>
+      b.updated_at - a.updated_at || (a.thread_id < b.thread_id ? 1 : a.thread_id > b.thread_id ? -1 : 0),
+    )
+    .slice(0, limit)
+    .map((row) => (row.parent_thread_id !== null ? { threadId: row.thread_id, parentThreadId: row.parent_thread_id } : { threadId: row.thread_id }));
+};
+
 const presentedSummary = (
   db: OwnerDbReader,
   row: ThreadRow,
@@ -6921,6 +6943,31 @@ export const agentThreadsDomain = {
           hasMore: rows.length > limit,
         };
       },
+    },
+    "agentThreads.recent": {
+      parse: object({
+        conversationId: id(),
+        limit: number({ int: true, min: 1, max: CONVERSATION_AGENT_THREADS_MAX + 1 }),
+      }),
+      key: "threadId",
+      tables: ["agent_threads", "device_successors"],
+      scopes: (args) => [{ table: "agent_threads", key: `conv:${args.conversationId}` }],
+      read: (ctx, args) => {
+        const resolvedDevices = new Map<string, string>();
+        return conversationThreadRows(ctx.db, args.conversationId, "", args.limit).map((row) =>
+          presentedSummary(ctx.db, row, ctx.ownerId, resolvedDevices),
+        );
+      },
+    },
+    "agentThreads.links": {
+      parse: object({
+        conversationId: id(),
+        limit: optional(number({ int: true, min: 1, max: CONVERSATION_AGENT_THREADS_MAX })),
+      }),
+      key: "threadId",
+      tables: ["agent_threads"],
+      scopes: (args) => [{ table: "agent_threads", key: `conv:${args.conversationId}` }],
+      read: (ctx, args) => conversationThreadLinks(ctx.db, args.conversationId, args.limit ?? CONVERSATION_AGENT_THREADS_MAX),
     },
     "agentThreads.get": {
       parse: object({ conversationId: id(), threadId: id() }),

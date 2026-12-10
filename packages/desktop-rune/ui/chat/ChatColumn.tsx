@@ -33,6 +33,7 @@ import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
 import { parseWelcomeMark } from "@stella/contracts/welcome-message";
+import { WelcomeLayoutContext } from "@/features/welcome/welcome-room";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
 import { COMPOSER_GAP, COMPOSER_NARROW_W, COMPOSER_PAD_TOP, composerShellMaxW } from "./Composer";
@@ -73,6 +74,9 @@ const FULL_CHAT_CONTENT_STYLE: LegendContentStyle = {
 
 // A chat that opens with Stella's welcome starts it right under the top bar, with no empty band above.
 const WELCOME_TOP_PAD = SHELL_TOPBAR_HEIGHT + 12;
+// The starter chips' row with its margin (before it has been measured), and the room they keep below the welcome.
+const STARTERS_MIN_H = 44;
+const STARTERS_GAP = 8;
 
 const reportColumn = (r: Layout) => {
   const w = Math.min(CHAT_COLUMN_MAX_W, r.w);
@@ -94,7 +98,7 @@ const StoreBackedComposer = memo(function StoreBackedComposer({ messageStore, su
   return <Composer {...props} message={message} canSubmit={canSubmitDraft(submittable, message)} />;
 });
 
-const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters }: { conversationId: string | null; starters: boolean }) {
+const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters, onStartersHeight }: { conversationId: string | null; starters: boolean; onStartersHeight: (height: number) => void }) {
   const { tryOn, keptAt } = useLookState();
   const tryingOn = tryOn !== null || keptAt !== null;
   const [lookMenuOpen, setLookMenuOpen] = useState(false);
@@ -109,7 +113,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, st
       <CloudBrowserInterventionCard conversationId={conversationId} />
       <UserAskList conversationId={conversationId} />
       <ComposerNotice conversationId={conversationId} spacious={starters || tryingOn} quietHidden={(tryingOn || starters) && lookMenuOpen} />
-      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : null}
+      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} onHeight={onStartersHeight} /> : null}
     </col>
   );
 });
@@ -340,6 +344,25 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     setComposerStackH((h) => (Math.abs(h - r.h) < 0.5 ? h : r.h));
   }, []);
   const endClearance = composerStackH + COMPOSER_BOTTOM + (composerGround ? COMPOSER_GROUND_RISE : -COMPOSER_OVERLAP);
+  // Starter chips stand over the timeline's end. While Stella's welcome opens the chat they show only when the
+  // welcome ends above them, so on a short window they never draw over its demos (it rests on its first line).
+  const [timelineBox, setTimelineBox] = useState<{ top: number; h: number }>({ top: 0, h: 0 });
+  const onTimelineLayout = useCallback((r: Layout) => {
+    reportColumn(r);
+    setTimelineBox((box) => (Math.abs(box.top - r.y) < 0.5 && Math.abs(box.h - r.h) < 0.5 ? box : { top: r.y, h: r.h }));
+  }, []);
+  const timelineTopRef = useRef(0);
+  timelineTopRef.current = timelineBox.top;
+  const [welcomeEnd, setWelcomeEnd] = useState<number | null>(null);
+  const onWelcomeLayout = useCallback(
+    (r: Layout) => {
+      const end = r.y + r.h - timelineTopRef.current + (list.ref.current?.getState().scroll ?? 0);
+      setWelcomeEnd((prev) => (prev !== null && Math.abs(prev - end) < 2 ? prev : end));
+    },
+    [list.ref],
+  );
+  const [startersH, setStartersH] = useState(0);
+  const onStartersHeight = useCallback((h: number) => setStartersH((prev) => (Math.abs(prev - h) < 0.5 ? prev : h)), []);
   const composerDropTextRef = useRef<((text: string) => void) | null>(null);
   const onDropText = useCallback((text: string) => composerDropTextRef.current?.(text), []);
   // A drop goes to the composer on screen: the open person's conversation while one is shown, else Stella's.
@@ -409,13 +432,16 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));
   const timelineStyle = useMemo<LegendContentStyle>(() => (opensWithWelcome ? { ...contentStyle, paddingTop: WELCOME_TOP_PAD } : contentStyle), [contentStyle, opensWithWelcome]);
   const userHasWritten = useMemo(() => liveMessages.some((message) => message.type === "user_message"), [liveMessages]);
-  const showStarters =
+  const startersWanted =
     STARTER_CHIPS_AVAILABLE &&
     !conversation.history.isInitialLoading &&
     !conversation.history.hasOlderMessages &&
     !userHasWritten &&
     !replying &&
     !conversation.streaming.pendingUserMessageId;
+  const startersRoomTop = timelineBox.h - COMPOSER_BOTTOM - (composerStackH - startersH) - Math.max(startersH, STARTERS_MIN_H);
+  const startersFit = !opensWithWelcome || welcomeEnd === null || timelineBox.h <= 0 || welcomeEnd + STARTERS_GAP <= startersRoomTop;
+  const showStarters = startersWanted && startersFit;
   const chatTail = useMemo(
     () => (
       <>
@@ -435,8 +461,9 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
-          <box grow={1} minH={0} w="full" clip={0} onLayout={reportColumn}>
+          <box grow={1} minH={0} w="full" clip={0} onLayout={onTimelineLayout}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll || peopleShown} inert={Boolean(focus) || peopleShown}>
+              <WelcomeLayoutContext.Provider value={onWelcomeLayout}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
                   <TimelineEndClearanceContext.Provider value={endClearance}>
@@ -460,6 +487,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
                   </TimelineEndClearanceContext.Provider>
                 </UnderGlassContext.Provider>
               </MessageReplyContext.Provider>
+              </WelcomeLayoutContext.Provider>
             </box>
             <ConversationFocusOverlay conversationId={conversationId} bottomClearance={composerStackH + COMPOSER_BOTTOM} />
             {peopleShown ? (
@@ -473,7 +501,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} pr={sidePanelInset} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
               {peopleShown ? null : <ComposerStackPeek replyPeek={chatReplyPeek} />}
-              {peopleShown ? null : <AboveComposerCards conversationId={conversationId} starters={showStarters} />}
+              {peopleShown ? null : <AboveComposerCards conversationId={conversationId} starters={showStarters} onStartersHeight={onStartersHeight} />}
               <CallBar onScreen={peopleConversationId} />
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
