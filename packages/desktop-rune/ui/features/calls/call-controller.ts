@@ -309,10 +309,13 @@ class CallController {
         if (message.media === "camera") this.set({ camera: false });
         else this.set({ screen: false, picking: false });
         return;
-      case "tile":
-        this.set({ focus: message.action === "focus" ? message.key : null });
+      case "log":
         return;
       default:
+        if ((message as { t: string }).t === "stats") console.error(`[calls] stats ${JSON.stringify(message)}`);
+        return;
+      case "tile":
+        this.set({ focus: message.action === "focus" ? message.key : null });
         return;
     }
   }
