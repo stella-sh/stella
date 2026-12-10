@@ -529,7 +529,7 @@ export function setElementStyler(styler: ElementStyler | null) {
   scheduleDirectFlush();
 }
 
-const KEEPS_FALSE = new Set(["visible", "activate", "resizable", "spellcheck", "dark", "checked", "expanded", "selected", "growth"]);
+const KEEPS_FALSE = new Set(["visible", "activate", "resizable", "titlebarControls", "spellcheck", "dark", "checked", "expanded", "selected", "growth"]);
 
 /** A macOS run nobody sees (`RUNE_UNSEEN`: a test or draft copy, scripts/session.ts). Rune keeps its windows at alpha
  * zero on the floating level of every Space so they keep presenting, which is only safe while they take no clicks:
