@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type SetStateAction } from "react";
 import { AttachmentProgressContext, type AttachmentProgress } from "../../chat/attachment-progress";
 import type { SocialMessage, SocialPerson } from "@stella/contracts/backend/social";
 import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
@@ -117,7 +117,8 @@ function MentionSuggestions({ choices, active, onPick }: { choices: MentionChoic
   );
 }
 /** Stella's own composer, writing to the people in this conversation. Each conversation keeps its own draft. */
-export const MessagesComposer = memo(function MessagesComposer({ conversationId }: { conversationId: string }) {
+/** `isDragOver` and `dropTextRef` come from the chat column's drop target, which routes files dropped on an open conversation here. */
+export const MessagesComposer = memo(function MessagesComposer({ conversationId, isDragOver, dropTextRef }: { conversationId: string; isDragOver?: boolean; dropTextRef?: MutableRefObject<((text: string) => void) | null> }) {
   const t = useT();
   const thread = useSocialThread(conversationId);
   const inbox = useSocialInbox();
@@ -334,6 +335,8 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
         conversationId={conversationId}
         onSend={onSend}
         onStop={() => undefined}
+        isDragOver={isDragOver}
+        dropTextRef={dropTextRef}
         people={people}
       />
       </AttachmentProgressContext.Provider>

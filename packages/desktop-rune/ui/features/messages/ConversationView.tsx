@@ -780,23 +780,54 @@ function estimatedRowHeight(row: Row, showName: boolean): number {
 
 const KEEP_BUILT_ROWS = 24;
 const HYDRATE_STEP = 8;
+/** Rows built per frame when the window moves; rows on screen never wait. */
+const BUILD_PER_FRAME = 3;
+const RELEASE_PER_FRAME = 6;
 
-/** Which rows are built in full: the newest few, the ones around the viewport, and nothing else, so a long scroll doesn't leave hundreds of built rows behind it. */
+const nextFrame = (run: () => void) => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : setTimeout(run, 16));
+
+/** Which rows are built in full: the newest few, the ones around the viewport, and nothing else, so a long scroll doesn't leave hundreds of built rows behind it.
+ *  A window move builds rows on screen at once and the overscan ones a few per frame, nearest first, then releases the far ones a few per frame: one ~200-op commit becomes several small ones. */
 function createWindowHydrationStore(): RowHydrationStore {
   let key: string | null | undefined;
   let tail = new Set<string>();
   let near = new Set<string>();
   const extra = new Set<string>();
+  /** What rows draw built right now; moves toward the wanted set a few rows per frame. */
+  let shown = new Set<string>();
+  let order: readonly string[] = [];
+  let center = 0;
+  let scheduled = false;
   const listeners = new Map<string, Set<() => void>>();
   const notify = (id: string) => {
     for (const listener of listeners.get(id) ?? []) listener();
   };
-  const built = (id: string) => tail.has(id) || near.has(id) || extra.has(id);
-  const swap = (change: () => void) => {
-    const before = new Set([...tail, ...near, ...extra]);
-    change();
-    for (const id of before) if (!built(id)) notify(id);
-    for (const id of [...tail, ...near, ...extra]) if (!before.has(id)) notify(id);
+  const wanted = (id: string) => tail.has(id) || near.has(id) || extra.has(id);
+  const show = (id: string) => {
+    if (shown.has(id)) return;
+    shown.add(id);
+    notify(id);
+  };
+  const step = () => {
+    scheduled = false;
+    const index = new Map(order.map((id, i) => [id, i]));
+    const distance = (id: string) => Math.abs((index.get(id) ?? center) - center);
+    const adds = [...tail, ...near, ...extra].filter((id) => !shown.has(id)).sort((a, b) => distance(a) - distance(b));
+    for (const id of adds.slice(0, BUILD_PER_FRAME)) show(id);
+    if (adds.length <= BUILD_PER_FRAME) {
+      const releases = [...shown].filter((id) => !wanted(id)).sort((a, b) => distance(b) - distance(a));
+      for (const id of releases.slice(0, RELEASE_PER_FRAME)) {
+        shown.delete(id);
+        notify(id);
+      }
+      if (releases.length <= RELEASE_PER_FRAME) return;
+    }
+    schedule();
+  };
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    nextFrame(step);
   };
   return {
     reset(nextKey, initialIds) {
@@ -805,32 +836,38 @@ function createWindowHydrationStore(): RowHydrationStore {
         tail = new Set(initialIds);
         near = new Set();
         extra.clear();
+        shown = new Set(initialIds);
         return;
       }
       if (initialIds.every((id) => tail.has(id)) && initialIds.length === tail.size) return;
-      swap(() => {
-        tail = new Set(initialIds);
-      });
+      tail = new Set(initialIds);
+      // The newest rows draw at once (a new message must not wait a frame); rows that left the tail go with the next frames.
+      for (const id of tail) show(id);
+      schedule();
     },
     hydrateRange(visibleFirst, visibleLast, rowIds) {
+      order = rowIds;
+      // On screen now, without the overscan the caller added: these build in this commit.
+      const onFirst = Math.max(0, visibleFirst + HYDRATE_OVERSCAN_ROWS);
+      const onLast = Math.min(rowIds.length - 1, visibleLast - HYDRATE_OVERSCAN_ROWS);
+      center = Math.round((onFirst + onLast) / 2);
       // The window moves in steps of a few rows, so scrolling commits once per step instead of once per row.
       const first = Math.floor(visibleFirst / HYDRATE_STEP) * HYDRATE_STEP;
       const last = Math.ceil((visibleLast + 1) / HYDRATE_STEP) * HYDRATE_STEP - 1;
       const next = new Set<string>();
       for (let i = Math.max(0, first); i <= Math.min(rowIds.length - 1, last); i += 1) next.add(rowIds[i]!);
+      for (let i = onFirst; i <= onLast; i += 1) show(rowIds[i]!);
       if (next.size === near.size && [...next].every((id) => near.has(id))) return;
       const keep = new Set<string>();
       for (let i = Math.max(0, first - KEEP_BUILT_ROWS); i <= Math.min(rowIds.length - 1, last + KEEP_BUILT_ROWS); i += 1) if (near.has(rowIds[i]!)) keep.add(rowIds[i]!);
-      swap(() => {
-        near = new Set([...keep, ...next]);
-      });
+      near = new Set([...keep, ...next]);
+      schedule();
     },
     hydrateId(rowId) {
-      if (built(rowId)) return;
       extra.add(rowId);
-      notify(rowId);
+      show(rowId);
     },
-    isHydrated: built,
+    isHydrated: (id) => shown.has(id),
     subscribe(rowId, listener) {
       let set = listeners.get(rowId);
       if (!set) listeners.set(rowId, (set = new Set()));
@@ -841,8 +878,7 @@ function createWindowHydrationStore(): RowHydrationStore {
       };
     },
   };
-}
-/** Only rows near the viewport are built in full; the rest are sized boxes carrying the row's id, so jumps still find them. */
+}/** Only rows near the viewport are built in full; the rest are sized boxes carrying the row's id, so jumps still find them. */
 function HydratedRow({ rowKey, id, h, eager, children }: { rowKey: string; id: string | undefined; h: number; eager: boolean; children: React.ReactElement }) {
   const hydrated = useChatRowHydrated(rowKey, eager);
   return hydrated ? children : <box id={id} w="full" h={h} />;
