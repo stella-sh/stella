@@ -8,6 +8,8 @@ import { IconButton, Icons, showToast } from "../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
 import { chromeGlass } from "../../shell/glass";
 import { messagesNav, useMessagesNav } from "./messages-nav";
+import { EmojiPicker } from "./EmojiPicker";
+import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
 import { useWindowKeys } from "../../shell/window-keys";
 import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
@@ -55,6 +57,17 @@ async function upload(conversationId: string, file: Upload): Promise<string> {
 }
 
 const newClientId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton id="messages-composer-emoji" slot="composer.control" slotVariant="tool" size="lg" icon={MessagesIcons.Smile} label={t("messages.emoji.title")} title={t("messages.emoji.title")} expanded={open} onPress={() => setOpen((v) => !v)} />
+      <EmojiPicker id="messages-composer-emoji-picker" anchor="messages-composer-emoji" open={open} side="top" align="end" onClose={() => setOpen(false)} onPick={onPick} />
+    </>
+  );
+}
 
 function ComposerBar({ id, label, text, onCancel, cancelLabel }: { id: string; label: string; text: string; onCancel: () => void; cancelLabel: string }) {
   const tk = useTokens();
@@ -162,7 +175,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
     if (conversation.kind === "dm") return t("messages.composer.person", { name: conversation.title.split(" ")[0] });
     return t("messages.composer.group", { name: conversation.title });
   }, [conversation, t]);
-  const people = useMemo(() => ({ placeholder }), [placeholder]);
+  const people = useMemo(() => ({ placeholder, accessory: <EmojiButton onPick={(emoji) => setMessage((m) => m + emoji)} /> }), [placeholder, setMessage]);
   const uploads = useMemo(() => uploadsFrom(chatContext), [chatContext]);
   const team = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
   const canEveryone = conversation?.kind === "group" || team?.role === "owner" || team?.role === "admin";

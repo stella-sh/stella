@@ -1,6 +1,6 @@
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
 import { useOptimisticStop } from "@/features/chat/hooks/use-optimistic-stop";
@@ -126,7 +126,7 @@ type ComposerProps = {
   replyPeek?: AssistantReplyPeekProps | null;
   suggestionsActive?: boolean;
   /** Writing to people, not Stella: no model choice, no @model suggestions, no live voice. */
-  people?: { placeholder: string };
+  people?: { placeholder: string; accessory?: ReactNode };
 };
 
 export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
@@ -238,6 +238,7 @@ type ComposerRightControlsProps = {
   onMicFocus: (isFocused: boolean) => void;
   onToggleRealtimeVoice: () => void;
   onSubmit: () => void;
+  accessory?: ReactNode;
 };
 
 const ComposerRightControls = memo(function ComposerRightControls({
@@ -255,6 +256,7 @@ const ComposerRightControls = memo(function ComposerRightControls({
   onMicFocus,
   onToggleRealtimeVoice,
   onSubmit,
+  accessory,
 }: ComposerRightControlsProps) {
   return (
     <>
@@ -266,6 +268,7 @@ const ComposerRightControls = memo(function ComposerRightControls({
       {dictationOwnsControls ? null : (
         <row key="buttons" shrink={false} align="center" gap={8} matched={`${inputId}-right`} matchedInPlace motion={SHELL_SPRING}>
           <row align="center" gap={2}>
+            {accessory}
             {transcribingShown ? <DictationCancelButton onClick={onCancelDictation} /> : null}
             {dictationEnabled ? (
               <MemoComposerMicButton
@@ -568,6 +571,7 @@ function ComposerImpl({
   );
   const rightControls = (
     <ComposerRightControls
+      accessory={people?.accessory}
       inputId={inputId}
       dictationOwnsControls={dictationOwnsControls}
       showModelPicker={modelPillShown}
