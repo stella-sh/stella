@@ -464,70 +464,7 @@ export const SIDELOADING_PAGES: ProblemPage[] = [
       "In the Meta Horizon phone app: Devices, your headset, Headset settings, Developer Mode, on.",
       "Install [SideQuest](https://sidequestvr.com) Advanced Installer, plug in the Quest and tap Allow in the headset.",
     ],
-    related: [
-      "sideloading/beat-saber-custom-songs-quest",
-      "sideloading/gorilla-tag-mods",
-      "sideloading/install-apk-from-pc-to-android",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "beat-saber-custom-songs-quest",
-    niche: "sideloading",
-    searchPhrases: [
-      "beat saber custom songs quest 3",
-      "beat saber mods quest 3",
-      "beat saber custom songs quest 2",
-      "how to mod beat saber quest",
-      "beat saber custom songs pc",
-    ],
-    title: "Beat Saber custom songs on Quest 3, Quest 2 and PC",
-    description:
-      "Get custom songs and mods in Beat Saber on your Quest 3 or Quest 2. Stella (stella.sh) patches the game from your computer and loads the maps you ask for.",
-    h1: "Beat Saber custom songs on Quest 3",
-    short: "Beat Saber custom songs",
-    lede: "Fan-made maps in your Beat Saber, with a song browser inside the game.",
-    answer:
-      "Custom songs on Quest need Beat Saber moved to a moddable version and patched, which ModsBeforeFriday does from a browser over USB. Stella (stella.sh) runs it, adds the core mods and loads the songs you ask for.",
-    gets: [
-      "Beat Saber patched with the core mods",
-      "A song browser inside the game",
-      "The maps you named, waiting in Custom Levels",
-    ],
-    prompt:
-      "Get custom songs on Beat Saber on my Quest 3. Add the top ranked maps and a few Imagine Dragons songs.",
-    demo: {
-      ack: "Plug the Quest in. Developer mode needs to be on first.",
-      task: "Modding Beat Saber on your Quest 3",
-      rows: [
-        "Backing up your scores and settings",
-        "Moving Beat Saber to a moddable version",
-        "Patching it with ModsBeforeFriday",
-        "Adding 25 maps from BeatSaver",
-      ],
-      reply:
-        "Done. Your maps are under Custom Levels, and Song Downloader in the main menu finds more. Turn off automatic updates for Beat Saber so it stays modded.",
-    },
-    faq: [
-      [
-        "Why did my custom songs disappear after an update?",
-        "The update replaced the modded game. Stella moves it back to the newest moddable version and patches it again; your songs are still on the headset.",
-      ],
-      [
-        "How do I get custom songs on Beat Saber PC?",
-        "On PC, mods go in with BSManager or Mod Assistant and songs come from BeatSaver. Stella sets that up too.",
-      ],
-    ],
-    byHand: [
-            "Plug in, open [ModsBeforeFriday](https://mbf.bsquest.xyz) in Chrome or Edge, connect, and let it downgrade and patch the game.",
-      "Start the game and use Song Downloader, or get maps from [BeatSaver](https://beatsaver.com).",
-    ],
-    related: [
-      "sideloading/sideload-quest-3-with-sidequest",
-      "sideloading/gorilla-tag-mods",
-      "game-mods/steam-deck-mods",
-    ],
+    related: ["sideloading/gorilla-tag-mods", "sideloading/install-apk-from-pc-to-android", "sideloading/install-ipa-on-iphone"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -583,11 +520,7 @@ export const SIDELOADING_PAGES: ProblemPage[] = [
       "Run MonkeModManager.exe from its GitHub page; it finds the game folder.",
       "Tick the mods you want, click Install/Update, then join a modded lobby in game.",
     ],
-    related: [
-      "sideloading/sideload-quest-3-with-sidequest",
-      "sideloading/beat-saber-custom-songs-quest",
-      "pc-gaming/controller-not-working-on-pc",
-    ],
+    related: ["sideloading/sideload-quest-3-with-sidequest", "sideloading/install-ipa-on-iphone", "sideloading/install-altstore-on-iphone"],
     platforms: ["windows"],
     lastChecked: "2026-11-24",
   }),
@@ -642,131 +575,7 @@ export const SIDELOADING_PAGES: ProblemPage[] = [
       "Copy the files to the SD card, run the MSET9 script, then trigger it from Data Management on the 3DS.",
       "Install boot9strap with SafeB9SInstaller, then do Finalizing Setup and back up your NAND.",
     ],
-    related: [
-      "emulation/set-up-azahar-3ds-emulator",
-      "sideloading/ps-vita-homebrew",
-      "sideloading/switch-custom-firmware",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "ps-vita-homebrew",
-    niche: "sideloading",
-    searchPhrases: [
-      "how to hack ps vita",
-      "ps vita homebrew",
-      "how to jailbreak ps vita",
-      "how to hack ps vita 2000",
-      "ps vita henkaku",
-    ],
-    title: "How to hack a PS Vita and install homebrew",
-    description:
-      "Hack your PS Vita or PS Vita 2000 on 3.60 to 3.74 and add homebrew and emulators. Stella (stella.sh) guides it and sends the apps over Wi-Fi.",
-    h1: "How to hack your PS Vita",
-    short: "Hack your PS Vita",
-    lede: "Homebrew apps and emulators on your Vita, on any recent firmware.",
-    answer:
-      "Any PS Vita on firmware 3.60 to 3.74 can be hacked from its own web browser, then filled with homebrew over Wi-Fi. Stella (stella.sh) talks you through the Vita screens and sends the apps from your computer.",
-    gets: [
-      "Homebrew on any Vita, Vita Slim or Vita TV",
-      "VitaShell for moving files over Wi-Fi",
-      "The apps and emulators you name, installed",
-    ],
-    prompt:
-      "Hack my PS Vita 2000 on 3.74 and put RetroArch and Adrenaline on it. It's on the same Wi-Fi as my PC.",
-    demo: {
-      ack: "Okay. Open the Vita's browser and I'll give you the address to type.",
-      task: "Setting up homebrew on your PS Vita",
-      rows: [
-        "Guiding you through HENlo on the Vita",
-        "Installing VitaShell with VitaDeploy",
-        "Copying RetroArch and Adrenaline over Wi-Fi",
-        "Waiting for you to press X on each",
-      ],
-      reply:
-        "Done. RetroArch and Adrenaline are on your home screen. After a full restart, run HENlo from the browser again, or ask me to make it start by itself.",
-    },
-    faq: [
-      [
-        "Can I hack a PS Vita on firmware 3.74?",
-        "Yes. HENlo runs on 3.60 to 3.74, the latest, straight from the Vita's browser.",
-      ],
-      [
-        "What's the best homebrew for PS Vita?",
-        "VitaShell for files, Adrenaline for PSP games, RetroArch for older consoles, and Vita Homebrew Browser to find more.",
-      ],
-    ],
-    byHand: [
-      "Follow [vita.hacks.guide](https://vita.hacks.guide): on 3.60 to 3.74, open the HENlo page in the Vita's browser.",
-      "In the HENlo menu, install HENkaku and VitaDeploy, then get VitaShell through VitaDeploy.",
-      "In VitaShell press Select to start FTP, copy .vpk files to ux0: and press X on each.",
-    ],
-    related: [
-      "emulation/psp-emulator-for-pc",
-      "sideloading/how-to-mod-3ds",
-      "sideloading/switch-custom-firmware",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "switch-custom-firmware",
-    niche: "sideloading",
-    searchPhrases: [
-      "switch custom firmware",
-      "how to hack switch v1",
-      "switch homebrew",
-      "switch homebrew appstore",
-      "atmosphere switch",
-    ],
-    title: "Switch custom firmware: homebrew on an unpatched Switch",
-    description:
-      "Put Atmosphère custom firmware and homebrew on your original Switch. Stella (stella.sh) checks your model, sets up the SD card and starts it from your PC.",
-    h1: "Switch custom firmware on your own console",
-    short: "Switch custom firmware",
-    lede: "Homebrew, save backups and a homebrew store on your own Switch.",
-    answer:
-      "An unpatched first-model Switch runs custom firmware from its SD card, started from your computer over USB with a small jig. Stella (stella.sh) checks your serial, sets up Atmosphère and starts it.",
-    gets: [
-      "Atmosphère on a copy of the system, the real one untouched",
-      "A full copy of the console's memory on your computer",
-      "The Homebrew App Store and a save manager",
-    ],
-    prompt:
-      "Set up custom firmware on my original Switch from 2017. I have a jig and the SD card is in my PC.",
-    demo: {
-      ack: "Okay. Read me the serial number from the sticker on the box.",
-      task: "Setting up Atmosphère on your Switch",
-      rows: [
-        "Checking the serial: unpatched",
-        "Putting Hekate and Atmosphère on the SD card",
-        "Starting the Switch from this PC over USB",
-        "Copying its memory before any change",
-      ],
-      reply:
-        "Done. Your Switch runs Atmosphère from a copy of its system on the SD card, with the Homebrew App Store and JKSV for saves. The backup is in Documents/Switch backup.",
-    },
-    faq: [
-      [
-        "Is my Switch hackable?",
-        "First-model Switches sold up to mid-2018 usually are; the serial number tells. Later, Lite and OLED models need a modchip.",
-      ],
-      [
-        "What is the Switch Homebrew App Store?",
-        "A free store on the console that installs and updates homebrew apps and emulators over Wi-Fi.",
-      ],
-    ],
-    byHand: [
-      "Check your serial at [ismyswitchpatched.com](https://ismyswitchpatched.com).",
-      "Follow [switch.hacks.guide](https://switch.hacks.guide): Hekate and Atmosphère on the card, RCM with the jig, then send Hekate with TegraRcmGUI.",
-      "In Hekate, back up the NAND, make an emuMMC and boot it.",
-    ],
-    related: [
-      "emulation/switch-emulator-firmware-and-keys",
-      "sideloading/how-to-mod-3ds",
-      "emulation/set-up-switch-emulator-on-pc",
-    ],
+    related: ["emulation/set-up-azahar-3ds-emulator", "sideloading/install-ipa-on-iphone", "sideloading/install-altstore-on-iphone"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -821,11 +630,7 @@ export const SIDELOADING_PAGES: ProblemPage[] = [
       "Download the installer from [decky.xyz](https://decky.xyz), run it and pick the release version.",
       "Back in gaming mode, press the three dots button and open the plug icon to browse the plugin store.",
     ],
-    related: [
-      "game-mods/steam-deck-mods",
-      "emulation/set-up-emudeck-steam-deck",
-      "sideloading/switch-custom-firmware",
-    ],
+    related: ["game-mods/steam-deck-mods", "emulation/set-up-emudeck-steam-deck", "sideloading/install-ipa-on-iphone"],
     platforms: ["linux"],
     lastChecked: "2026-11-24",
   }),

@@ -61,13 +61,6 @@ export const CLIP_SETS: Record<"home" | "guide" | "compare" | "model", TaskClip[
 };
 
 export const GUIDE_CLIPS: Record<string, TaskClip> = {
-  "downloads/download-youtube-playlist": {
-    id: "guide-downloads-download-youtube-playlist",
-    caption: "A playlist link in, every video saved in order: six NASA videos in about a minute and a half.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
   "reverse-engineering/decompile-exe-to-source-code": {
     id: "guide-reverse-engineering-decompile-exe-to-source-code",
     caption: "An EXE with no source, written back as C you can build and checked against the original.",
@@ -96,20 +89,6 @@ export const GUIDE_CLIPS: Record<string, TaskClip> = {
     h: 960,
     phone: true,
   },
-  "downloads/youtube-to-mp3": {
-    id: "guide-downloads-youtube-to-mp3",
-    caption: "A YouTube link in, an MP3 with its title and cover in the Music folder, in about a minute.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
-  "video/compress-video-for-discord": {
-    id: "guide-video-compress-video-for-discord",
-    caption: "A 184 MB phone video brought under 10 MB for Discord, full length with sound.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
   "reverse-engineering/extract-renpy-rpa": {
     id: "guide-reverse-engineering-extract-renpy-rpa",
     caption: "A Ren'Py game's archive, unpacked into 60 pictures and a readable script.",
@@ -127,19 +106,9 @@ export const RUN_CLIPS = {
     h: 960,
     phone: true,
   },
-  "stardew-mods": {
-    id: "run-stardew-mods",
-    caption: "Five Stardew mods, two not loading: a duplicate set aside, a zipped mod unpacked, and a straight answer about what it couldn't check.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
 } satisfies Record<string, TaskClip>;
 
-const GUIDE_RUNS: Record<string, keyof typeof RUN_CLIPS> = {
-  "game-mods/sims-4-duplicate-cc": "sims-4-mods",
-  "game-mods/stardew-valley-mods-not-working": "stardew-mods",
-};
+const GUIDE_RUNS: Record<string, keyof typeof RUN_CLIPS> = {};
 
 export const guideRun = (guide: string): keyof typeof RUN_CLIPS | undefined => GUIDE_RUNS[guide];
 

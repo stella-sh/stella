@@ -142,10 +142,7 @@ export const CHATS_DATA_EXPORTS_PAGES: ProblemPage[] = [
       "In Excel, Data, Get Data, From Folder, and combine the Streaming_History_Audio files.",
       "Drop rows with no artist (podcasts), sum ms_played per artist and song, and divide by 3,600,000 for hours.",
     ],
-    related: [
-      "chats-data-exports/see-who-doesnt-follow-you-back-on-instagram",
-      "study/export-kindle-highlights",
-    ],
+    related: ["chats-data-exports/see-who-doesnt-follow-you-back-on-instagram", "chats-data-exports/read-facebook-messages-from-data-download", "chats-data-exports/convert-mbox-to-eml"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
