@@ -10,6 +10,7 @@ import { CallIcons } from "./call-icons";
 import { callLook } from "./CallControls";
 
 const COUNT = look(fontSize.xs, 650, { lh: 1.3 });
+const RAIL_MARK = 16;
 
 export const CallMark = memo(function CallMark({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
@@ -25,5 +26,21 @@ export const CallMark = memo(function CallMark({ conversation }: { conversation:
         {String(conversation.call.participants)}
       </text>
     </row>
+  );
+});
+/** The collapsed sidebar's mark on a picture: a green speaker at its lower left (presence sits lower right) while a call goes on in any of these conversations, ringed when I'm in it. */
+export const CallRailMark = memo(function CallRailMark({ conversations }: { conversations: SocialConversation[] }) {
+  const t = useT();
+  const tk = useTokens();
+  const l = callLook(tk);
+  const state = useCall();
+  const live = conversations.filter((c) => c.call);
+  if (live.length === 0) return null;
+  const mine = state.phase !== "idle" && live.some((c) => c.id === state.conversationId);
+  const count = live.reduce((sum, c) => sum + (c.call?.participants ?? 0), 0);
+  return (
+    <box absolute={{ left: 1, bottom: 1 }} w={RAIL_MARK} h={RAIL_MARK} center radius={radius.full} fill={l.green} border={mine ? l.greenText : tk.c.background} borderWidth={2} title={t("messages.list.callLive", { count })}>
+      <Icon icon={CallIcons.Speaker} size={9} color={l.onGreen} />
+    </box>
   );
 });
