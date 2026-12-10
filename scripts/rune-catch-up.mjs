@@ -227,7 +227,12 @@ function pin() {
   for (const p of PINS) {
     if (flag("--no-phone") && p.name === "phone") continue;
     const wt = join(DIR, `stella-${p.name}`);
-    if (!existsSync(join(wt, ".git"))) run("git", ["clone", "--quiet", "--reference-if-able", run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]).out, "--dissociate", STELLA, wt], { cwd: DIR });
+    if (!existsSync(join(wt, ".git"))) {
+      // Blobless and without --reference: borrowing from a checkout that is itself a partial
+      // clone (the watch's stella-master) fails with "pack has unresolved deltas".
+      rmSync(wt, { recursive: true, force: true });
+      run("git", ["clone", "--quiet", "--filter=blob:none", STELLA, wt], { cwd: DIR });
+    }
     git(wt, "fetch", "--quiet", "origin", `+refs/heads/${p.base}:refs/remotes/origin/${p.base}`);
     git(wt, "checkout", "--quiet", "-B", p.branch, `origin/${p.base}`);
     for (const engine of p.engines) {
