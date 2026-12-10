@@ -17,6 +17,7 @@ import { handleBesideName } from "./person-name";
 import { newConversation } from "./NewConversationDialog";
 import { useStellaRow } from "./stella-row";
 import { CallMark, CallRailMark } from "../calls/CallMark";
+import { systemText } from "./ConversationView";
 
 const TITLE = look(fontSize.md, 500, { lh: 1.3, em: -0.006 });
 const PREVIEW = look(fontSize.sm, 400, { lh: 1.35 });
@@ -60,8 +61,13 @@ export function Badge({ count, quiet, mention }: { count: number; quiet?: boolea
 
 const withPrefix = (who: string, text: string) => (who ? `${who}: \u2068${text}\u2069` : text);
 
-function previewLine(c: SocialConversation, meId: string | undefined, you: string): string {
+function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>): string {
   if (!c.last) return "";
+  if (c.last.system) {
+    const people = Object.fromEntries(Object.entries(c.last.names ?? {}).map(([id, name]) => [id, { name }]));
+    return systemText(c.last, people, meId, t, c.kind);
+  }
+  const you = t("messages.list.you");
   return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : c.last.authorName.split(" ")[0]!, c.last.text);
 }
 
@@ -142,7 +148,7 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
           <CallMark conversation={c} />
         </>
       }
-      preview={previewLine(c, meId, t("messages.list.you"))}
+      preview={previewLine(c, meId, t)}
       strong={unread > 0 || c.mentioned}
       trailing={c.mentioned ? <Badge count={1} mention /> : <Badge count={unread} quiet={c.notify !== "all"} />}
     />
