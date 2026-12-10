@@ -4368,7 +4368,8 @@
         "one": "{count} barátkérelem",
         "other": "{count} barátkérelem"
       },
-      "setUp": "Üzenetek beállítása"
+      "setUp": "Üzenetek beállítása",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Elfogadás",

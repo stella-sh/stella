@@ -8,7 +8,7 @@ import { font, fontSize, look, radius, useTokens } from "../../../theme";
 import { SHELL_TOPBAR_HEIGHT } from "../../../shell/metrics";
 import { rune } from "../../../chat/engine";
 import { listLook } from "../ConversationList";
-import { socialCall, useSocialAvailable, useSocialInbox } from "../social-source";
+import { socialCall, useSocialAvailable, useSocialInboxValue } from "../social-source";
 import { HandleField, rememberHandleTaken, useHandleCheck } from "./HandleField";
 import { handleFromName } from "./people";
 import { choosePicturePath, PictureButton, preparePicture, uploadPicture, type PreparedPicture } from "./profile-picture";
@@ -21,8 +21,8 @@ const ERROR = look(fontSize.sm, 600, { lh: 1.45 });
 /** True while Messages can't be used yet: no Stella account here, or no profile made. */
 export function useNeedsProfile(): boolean {
   const available = useSocialAvailable();
-  const inbox = useSocialInbox();
-  return !available || (inbox !== undefined && inbox.me === null);
+  const noProfile = useSocialInboxValue((inbox) => inbox !== undefined && inbox.me === null);
+  return !available || noProfile;
 }
 
 /** First open of Messages: pick a name, an @handle and maybe a picture (or sign in first). */

@@ -1,5 +1,8 @@
-import { useEffect } from "react";
-import { useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { useEffect, useRef } from "react";
+import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
+import { useSocialAvailable, useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { clearPeopleOutbox } from "./PeopleChat";
+import { messagesPage, openStella } from "./state";
 import { fixed, fontSize, radius } from "../../../../desktop-rune/ui/theme";
 import { useTokens } from "../../../../desktop-rune/ui/theme";
 
@@ -30,11 +33,28 @@ export function UnreadBadge({ count }: { count: number }) {
 export function MessagesBadgeSync() {
   const unread = useMessagesUnread();
   const inbox = useSocialInbox();
+  const available = useSocialAvailable();
+  const { user } = useAuthSessionState();
+  // Signed out or switched account: nothing of the last one stays (its open conversation, outbox, page, badge).
+  const account = available ? (user?.id ?? null) : null;
+  const last = useRef(account);
   useEffect(() => {
-    if (!inbox) return;
+    if (last.current === account) return;
+    const had = last.current;
+    last.current = account;
+    if (had === null) return;
+    clearPeopleOutbox();
+    openStella();
+    messagesPage.set({ name: "list" });
+    try {
+      __native.post(JSON.stringify({ cmd: "app.setBadge", label: "0" }));
+    } catch {}
+  }, [account]);
+  useEffect(() => {
+    if (!inbox || !available) return;
     try {
       __native.post(JSON.stringify({ cmd: "app.setBadge", label: String(unread) }));
     } catch {}
-  }, [inbox, unread]);
+  }, [inbox, unread, available]);
   return null;
 }

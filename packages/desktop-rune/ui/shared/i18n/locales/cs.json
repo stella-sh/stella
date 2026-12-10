@@ -4492,7 +4492,8 @@
         "one": "{count} žádost o přátelství",
         "other": "{count} žádostí o přátelství"
       },
-      "setUp": "Nastavit Zprávy"
+      "setUp": "Nastavit Zprávy",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Přijmout",

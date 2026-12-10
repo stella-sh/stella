@@ -4304,7 +4304,8 @@
       "friendsBadge": {
         "other": "{count} 个好友请求"
       },
-      "setUp": "设置消息"
+      "setUp": "设置消息",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "接受",

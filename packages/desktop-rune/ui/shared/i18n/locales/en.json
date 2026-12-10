@@ -4456,7 +4456,8 @@
         "one": "{count} friend request",
         "other": "{count} friend requests"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Set up Messages",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Accept",
@@ -4790,7 +4791,9 @@
       "friendsWaiting": "Friends, {count} requests waiting",
       "sentRequests": "Sent",
       "notAdded": "{name} can't be added right now",
-      "notAddedSomeone": "Someone can't be added right now"
+      "notAddedSomeone": "Someone can't be added right now",
+      "notSent": "Not sent",
+      "retry": "Retry"
     },
     "profile": {
       "title": "Your profile",

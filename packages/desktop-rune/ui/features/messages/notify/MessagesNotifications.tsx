@@ -8,7 +8,8 @@ import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
 import { useTabStageVisible } from "@/features/workspace-display/tab-stage-visible";
 import { settingsDialog, useSettingsDialogOpen } from "@/shell/settings-dialog-store";
 import { messagesNav, useMessagesNav } from "../messages-nav";
-import { useSocialAvailable, useSocialContacts, useSocialInbox } from "../social-source";
+import { useSocialAvailable, useSocialInbox } from "../social-source";
+import { backendClient } from "@/platform/backend/backend-client";
 import { createMessagesNotifier, type NotifierState } from "./notifier";
 
 const readAttention = () => typeof document !== "undefined" && document.visibilityState === "visible" && document.hasFocus();
@@ -36,10 +37,12 @@ export function showConversationFromNotification(conversationId: string): void {
 }
 
 /** OS notifications for people's messages, and their share of the app badge. Mounted once. */
+/** Friends only when something on screen already watches them (for a nickname in a group notification); notifications don't keep `social.contacts` live on their own. */
+const knownFriends = () => backendClient.peek("social.contacts", {})?.value?.friends;
+
 export function MessagesNotifications() {
   const available = useSocialAvailable();
   const inbox = useSocialInbox();
-  const contacts = useSocialContacts();
   const t = useT();
   const nav = useMessagesNav();
   const attentive = useSyncExternalStore(subscribeAttention, readAttention);
@@ -50,8 +53,8 @@ export function MessagesNotifications() {
   const onScreen = attentive && onChatPage && !stageCovers && !viewerCovers && !settingsCovers && nav.open ? nav.conversationId : null;
   const shown = available ? inbox : undefined;
 
-  const live = useRef<NotifierState>({ inbox: shown, friends: contacts?.friends, t, onScreen });
-  live.current = { inbox: shown, friends: contacts?.friends, t, onScreen };
+  const live = useRef<NotifierState>({ inbox: shown, friends: undefined, t, onScreen });
+  live.current = { inbox: shown, friends: knownFriends(), t, onScreen };
   const [notifier] = useState(() => createMessagesNotifier(() => live.current));
   useEffect(() => () => notifier.dispose(), [notifier]);
   useEffect(() => notifier.inboxChanged(shown), [notifier, shown]);

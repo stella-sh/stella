@@ -23,6 +23,9 @@ import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messa
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { attachmentOwnerKey, browserAttachmentUploads, currentBrowserAttachmentOwner, setBrowserAttachmentOwner, useUnsentBrowserAttachments } from "../../../../desktop-rune/ui/features/cloud/browser-chat-attachments";
 import { glyph } from "../icons";
+import { usePhoneNav } from "../nav";
+import { useAppVisible } from "../onboarding/use-app-visible";
+import { isChatCovered, subscribeChatCovered } from "../../../../desktop-rune/ui/shell/phone";
 import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
 import { firstName, newClientId, shownName, traceMark } from "./state";
@@ -139,7 +142,8 @@ function ImageAttachment({ conversationId, attachment }: { conversationId: strin
   const c = useRn();
   const w = 240;
   const h = attachment.width && attachment.height ? Math.min(320, Math.round((w * attachment.height) / attachment.width)) : 240;
-  return src ? <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} /> : <box w={w} h={h} radius={radius["3xl"]} fill={c.surfaceInset} />;
+  // Decoded at the tile's size, not the original's (until the backend serves a thumbnail variant).
+  return src ? <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} maxRasterPt={Math.max(w, h)} /> : <box w={w} h={h} radius={radius["3xl"]} fill={c.surfaceInset} />;
 }
 
 function FileAttachment({ conversationId, attachment, mine }: { conversationId: string; attachment: SocialMessage["attachments"][number]; mine: boolean }) {
@@ -227,7 +231,7 @@ function useEditing(): Editing {
 
 // A message you send shows at once, dimmed, until the server's copy arrives with the live thread
 // (about 150 ms later), the way Stella's own chat shows what you wrote straight away.
-type Pending = { key: string; text: string; replyTo: SocialMessagePreview | null; createdAt: number; seq?: number };
+type Pending = { key: string; text: string; replyTo: SocialMessagePreview | null; replyToSeq?: number; createdAt: number; seq?: number; failed?: boolean };
 const pendingByConversation = new Map<string, Pending[]>();
 const pendingListeners = new Set<() => void>();
 const NO_PENDING: Pending[] = [];
@@ -242,9 +246,35 @@ function usePending(conversationId: string): Pending[] {
   return useSyncExternalStore(subscribePending, () => pendingByConversation.get(conversationId) ?? NO_PENDING);
 }
 const PENDING_ID = "pending-";
+const FAILED_ID = "failed-";
+
+/** A people conversation is in front of the person: app in the foreground, chat tab, no drawer or covering page. */
+function usePeopleOnScreen(): boolean {
+  const visible = useAppVisible();
+  const nav = usePhoneNav();
+  const covered = useSyncExternalStore(subscribeChatCovered, isChatCovered, isChatCovered);
+  return visible && nav.tab === "chat" && !nav.shown && !covered;
+}
 const COLON_QUERY = /(^|\s):([a-z0-9_]{1,32})$/u;
+/** Sends words held in the outbox; a retry reuses the clientId, so a send that did land never doubles. */
+function sendPending(conversationId: string, key: string) {
+  const p = pendingByConversation.get(conversationId)?.find((x) => x.key === key);
+  if (!p) return;
+  if (p.failed) setPending(conversationId, (list) => list.map((x) => (x.key === key ? { ...x, failed: false, createdAt: Date.now() } : x)));
+  socialCall("social.send", { conversationId, clientId: key, text: p.text, ...(p.replyToSeq ? { replyToSeq: p.replyToSeq } : {}) }).then(
+    (sent) => setPending(conversationId, (list) => list.map((x) => (x.key === key ? { ...x, seq: sent.seq } : x))),
+    () => setPending(conversationId, (list) => list.map((x) => (x.key === key ? { ...x, failed: true } : x))),
+  );
+}
+const dropPending = (conversationId: string, key: string) => setPending(conversationId, (list) => list.filter((x) => x.key !== key));
+/** Signed out or another account: nothing of the last one's outbox stays. */
+export function clearPeopleOutbox() {
+  pendingByConversation.clear();
+  for (const l of pendingListeners) l();
+}
+
 const asMessage = (p: Pending, meId: string | undefined, seq: number): SocialMessage => ({
-  id: PENDING_ID + p.key, seq, authorId: meId ?? null, text: p.text, attachments: [], replyTo: p.replyTo, reactions: [], mentionsMe: false, pinned: false, linkPreview: null, system: null, createdAt: p.createdAt, editedAt: null, deleted: false,
+  id: (p.failed ? FAILED_ID : PENDING_ID) + p.key, seq, authorId: meId ?? null, text: p.text, attachments: [], replyTo: p.replyTo, reactions: [], mentionsMe: false, pinned: false, linkPreview: null, system: null, createdAt: p.createdAt, editedAt: null, deleted: false,
 });
 
 const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean }) {
@@ -267,7 +297,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
     shown: m.text,
     onReply: null,
     readAloud: false,
-    people: m.deleted || m.id.startsWith(PENDING_ID)
+    people: m.deleted || m.id.startsWith(PENDING_ID) || m.id.startsWith(FAILED_ID)
       ? undefined
       : {
           reactions: canSend ? QUICK_REACTIONS : [],
@@ -316,6 +346,8 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
     </HeldBubble>
   ) : null;
   const marks = [m.editedAt && !m.deleted ? t("messages.edited") : null].filter(Boolean).join(" · ");
+  // An outbox message that didn't go: its key, for Retry and Delete.
+  const notSent = m.id.startsWith(FAILED_ID) ? m.id.slice(FAILED_ID.length) : null;
   return (
     <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl} opacity={m.id.startsWith(PENDING_ID) ? 0.6 : 1}>
       {mine ? null : last ? <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} /> : <box w={AVATAR} shrink={false} />}
@@ -353,6 +385,19 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
           </col>
         ) : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} communityId={communityId} />
+        {notSent ? (
+          <row gap={10} align="center" px={6}>
+            <text {...SMALL} color={c.danger}>
+              {t("messages.phone.notSent")}
+            </text>
+            <text id={`people-retry-${notSent}`} role="button" label={t("messages.phone.retry")} focusable {...SMALL} weight={600} color={c.danger} onPress={() => sendPending(conversationId, notSent)}>
+              {t("messages.phone.retry")}
+            </text>
+            <text id={`people-drop-${notSent}`} role="button" label={t("messages.actions.delete")} focusable {...SMALL} weight={600} color={c.textMuted} onPress={() => dropPending(conversationId, notSent)}>
+              {t("messages.actions.delete")}
+            </text>
+          </row>
+        ) : null}
         {m.pinned || m.via === "stella" || marks ? (
           <row gap={8} align="center" px={6}>
             {m.pinned ? <Icon icon={glyph("pin")} size={11} color={c.textWeaker} /> : null}
@@ -505,22 +550,26 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     return () => clearTimeout(timer);
   }, [liveTargetShown, liveTarget]);
 
-  // Read as it is shown; the server keeps every device in step.
+  // Read only while it is really in front of the person: the app open, the chat tab showing it, no
+  // drawer or page over it. Otherwise new messages stay unread, notify and push as they should.
+  const onScreen = usePeopleOnScreen();
   const lastSeq = live[live.length - 1]?.seq ?? 0;
   useEffect(() => {
-    if (!conversation || windowed) return;
+    if (!conversation || windowed || !onScreen) return;
     if (lastSeq > conversation.lastReadSeq || conversation.unread > 0 || conversation.mentioned) void socialCall("social.markRead", { conversationId, seq: lastSeq }).catch(() => undefined);
-  }, [conversationId, lastSeq, conversation?.unread, conversation?.mentioned, windowed]);
+  }, [conversationId, lastSeq, conversation?.unread, conversation?.mentioned, windowed, onScreen]);
 
-  // Open here: a channel keeps delivering to this phone while it is (and pushes stay away).
+  // Open here: a channel keeps delivering to this phone while it is (and pushes stay away). Only
+  // while it is on screen: in the background the server must push instead.
   useEffect(() => {
+    if (!onScreen) return;
     void socialCall("social.focus", { conversationId }).catch(() => undefined);
     const timer = setInterval(() => void socialCall("social.focus", { conversationId }).catch(() => undefined), FOCUS_EVERY_MS);
     return () => {
       clearInterval(timer);
       void socialCall("social.focus", { conversationId: null }).catch(() => undefined);
     };
-  }, [conversationId]);
+  }, [conversationId, onScreen]);
 
   useEffect(() => () => void (chatAtEnd.current = true), []);
   // Dev timing: each time the newest message shown changes (like Stella's chat.tail), for switch and receive times.
@@ -729,20 +778,25 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
     // Words alone show at once; photos wait for their upload under the "Sending" line.
     const quoted = replyToSeq ? thread?.messages.find((m) => m.seq === replyToSeq) : undefined;
     if (!files.length) {
+      // Words go through the outbox: shown at once, "Not sent · Retry" if they don't go.
       const replyTo: SocialMessagePreview | null = quoted ? { seq: quoted.seq, at: quoted.createdAt, authorId: quoted.authorId, authorName: (quoted.authorId && thread?.people[quoted.authorId]?.name) || "", authorHandle: null, text: quoted.text } : null;
-      setPending(conversationId, (list) => [...list, { key: clientId, text, replyTo, createdAt: Date.now() }]);
+      setPending(conversationId, (list) => [...list, { key: clientId, text, replyTo, ...(replyToSeq ? { replyToSeq } : {}), createdAt: Date.now() }]);
+      sendPending(conversationId, clientId);
+      return;
     }
     void (async () => {
       try {
         const attachmentIds = files.length ? await Promise.all(files.map((f) => upload(conversationId, f))) : undefined;
-        const sent = await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
-        setPending(conversationId, (list) => list.map((p) => (p.key === clientId ? { ...p, seq: sent.seq } : p)));
+        await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
         // Sent: out of the tray (and their copies for Stella's chat with them).
         for (const f of files) if (f.trayId) browserAttachmentUploads.remove(f.trayId);
       } catch (e) {
-        setPending(conversationId, (list) => list.filter((p) => p.key !== clientId));
         failed(t, e);
-        if (text) setMessage(text);
+        // Back into this conversation's own draft (never another's), unless something new was typed there.
+        if (text && !messagesNav.draft(conversationId)) {
+          messagesNav.setDraft(conversationId, text);
+          setMessage(text);
+        }
       } finally {
         setSending(false);
       }

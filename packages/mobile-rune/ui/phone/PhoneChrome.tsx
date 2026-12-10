@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useSocialAvailable } from "../../../desktop-rune/ui/features/messages/social-source";
 import { PHONE_BOTTOM_BAR_ROW, phoneBottomBarBase, phoneBottomBarPad, setChatCovered, setPhoneComposerRoom, setPhoneSafeBottom, setPhoneSafeTop, usePhoneChatScrollId, usePhoneViewerCovers } from "../../../desktop-rune/ui/shell/phone";
 import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 import { useT } from "@/shared/i18n";
@@ -93,6 +94,8 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   const focused = usePhoneFocusOpen();
   const people = usePeopleConversationId();
   const unread = useMessagesUnread();
+  // People who can't use Messages (signed out, a trial, self-host) keep the phone as it was: no Messages button.
+  const messagesAvailable = useSocialAvailable();
   // RN's top bar sits in the page: it rides the page's slide and shrink and fades on the drawer's
   // progress, every piece together. Faded through rather than as one layer, so each button's
   // glass fades with its glyph (a layer has no scene behind it for the glass to read, and the
@@ -118,7 +121,7 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
       <box absolute={{ left: EDGE, bottom: 0 }} {...handed("conversations")}>
         {o.back ? (
           <GlassCircle id="phone-topbar-back" icon={glyph("chevron-left")} iconSize={20} label={o.back.label} onPress={o.back.onPress} />
-        ) : (
+        ) : !messagesAvailable ? null : (
           <box>
             <GlassCircle id="phone-messages-button" icon={glyph("bubbles")} iconSize={21} label={unread > 0 ? tr("messages.phone.openListUnread", { count: unread }) : tr("messages.phone.openList")} onPress={() => phoneNav.openDrawer("conversations")} />
             <UnreadBadge count={unread} />

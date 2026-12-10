@@ -41,3 +41,4 @@ export function lastStellaLine(messages: MessageRecord[]): { text: string; mine:
   }
   return { text: "", mine: false, replyId: null };
 }
+export const NO_STELLA_LINE: ReturnType<typeof lastStellaLine> = { text: "", mine: false, replyId: null };

@@ -4368,7 +4368,8 @@
         "one": "{count} ystäväpyyntö",
         "other": "{count} ystäväpyyntöä"
       },
-      "setUp": "Ota Viestit käyttöön"
+      "setUp": "Ota Viestit käyttöön",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Hyväksy",

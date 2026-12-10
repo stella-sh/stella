@@ -4430,7 +4430,8 @@
         "one": "{count} demande d’ami",
         "other": "{count} demandes d’ami"
       },
-      "setUp": "Configurer Messages"
+      "setUp": "Configurer Messages",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Accepter",

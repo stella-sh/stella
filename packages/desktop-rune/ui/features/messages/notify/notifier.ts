@@ -49,7 +49,7 @@ export function createMessagesNotifier(read: () => NotifierState) {
     if (!inbox || !me || !conversation || !last?.authorId) return;
     if (!wanted(conversation, me.id, conversation.mentioned)) return;
     const contact = friends?.find((c) => c.id === last.authorId);
-    const author = conversation.kind === "dm" ? (conversation.peer ?? undefined) : await authorOf(conversation.id, last.authorId, last.authorName, contact?.handle);
+    const author = conversation.kind === "dm" ? (conversation.peer ?? undefined) : await authorOf(conversation.id, last.authorId, last.authorName, last.authorHandle ?? contact?.handle);
     const team = conversation.communityId ? inbox.communities.find((c) => c.id === conversation.communityId) : undefined;
     const words = notificationWords({ conversation, last, team, contact, author, t });
     if (!words || read().onScreen === conversationId) return;

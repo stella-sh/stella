@@ -12,7 +12,7 @@ import { StellaCharacter } from "../../../kit/StellaCharacter";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "../PersonAvatar";
 import { messagesNav, useMessagesNav } from "../messages-nav";
 import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
-import { messagesPanel, useMessagesPanel } from "./panel-store";
+import { messagesPanel, useMessagesPanel, SWITCHER_CHORD } from "./panel-store";
 import { titleRuns } from "./hit-text";
 
 const FIELD_ID = "messages-switcher-field";
@@ -225,12 +225,12 @@ const SwitcherRow = memo(function SwitcherRow({ item, index, active, query, onHo
   );
 });
 
-/** Jump to Stella or any conversation, channel, team or friend by typing part of its name: Ctrl/⌘+K anywhere once Messages is set up (Stella's own search stays on Ctrl/⌘+T). */
+/** Jump to Stella or any conversation, channel, team or friend by typing part of its name: Ctrl/⌘+J anywhere once Messages is set up (Ctrl/⌘+K stays Stella's own Search). */
 export function QuickSwitcher() {
   const nav = useMessagesNav();
   const panel = useMessagesPanel();
   const ready = useMessagesReady();
-  useWindowKeys(["mod+k"], () => messagesPanel.setSwitcherOpen(!messagesPanel.get().switcherOpen), ready);
+  useWindowKeys([SWITCHER_CHORD], () => messagesPanel.setSwitcherOpen(!messagesPanel.get().switcherOpen), ready);
   useWindowKeys(
     ["mod+f", "mod+shift+f"],
     (e) => {

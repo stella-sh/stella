@@ -4368,7 +4368,8 @@
         "one": "{count} vriendschapsverzoek",
         "other": "{count} vriendschapsverzoeken"
       },
-      "setUp": "Berichten instellen"
+      "setUp": "Berichten instellen",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Accepteren",

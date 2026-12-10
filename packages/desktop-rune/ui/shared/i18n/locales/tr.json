@@ -4368,7 +4368,8 @@
         "one": "{count} arkadaşlık isteği",
         "other": "{count} arkadaşlık isteği"
       },
-      "setUp": "Mesajlar'ı kur"
+      "setUp": "Mesajlar'ı kur",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Kabul et",

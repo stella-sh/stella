@@ -154,7 +154,8 @@ export function MessageMenu({ rect, message, bubble, children, onClose }: { rect
   const bubbleWidth = Math.ceil(rect.w) + 1;
   const bubbleLeft = side === "left" ? rect.x : rect.x + rect.w - bubbleWidth;
   const look = bubbleLook(bubble);
-  const plain = !selecting ? "" : message.role === "assistant" ? selectableMarkdownText(message.shown) : message.shown.trim();
+  // A person's words are plain text (never Stella's Markdown), whichever side they sit on.
+  const plain = !selecting ? "" : message.role === "assistant" && !message.people ? selectableMarkdownText(message.shown) : message.shown.trim();
 
   const placedScroll = useRef(false);
   // The viewport can only take its offset once its content is laid out.

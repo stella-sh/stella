@@ -4368,7 +4368,8 @@
         "one": "{count} venneforespørsel",
         "other": "{count} venneforespørsler"
       },
-      "setUp": "Konfigurer Meldinger"
+      "setUp": "Konfigurer Meldinger",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Godta",

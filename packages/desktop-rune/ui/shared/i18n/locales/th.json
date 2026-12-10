@@ -4304,7 +4304,8 @@
       "friendsBadge": {
         "other": "คำขอเป็นเพื่อน {count} รายการ"
       },
-      "setUp": "ตั้งค่าข้อความ"
+      "setUp": "ตั้งค่าข้อความ",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "ยอมรับ",

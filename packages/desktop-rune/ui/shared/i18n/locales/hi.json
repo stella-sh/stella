@@ -4368,7 +4368,8 @@
         "one": "{count} फ़्रेंड रिक्वेस्ट",
         "other": "{count} फ़्रेंड रिक्वेस्ट"
       },
-      "setUp": "मैसेज सेट अप करें"
+      "setUp": "मैसेज सेट अप करें",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "स्वीकारें",

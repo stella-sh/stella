@@ -4307,7 +4307,8 @@
         "one": "{count} lời mời kết bạn",
         "other": "{count} lời mời kết bạn"
       },
-      "setUp": "Thiết lập Tin nhắn"
+      "setUp": "Thiết lập Tin nhắn",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Chấp nhận",

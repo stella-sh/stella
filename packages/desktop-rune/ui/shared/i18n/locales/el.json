@@ -4368,7 +4368,8 @@
         "one": "{count} αίτημα φιλίας",
         "other": "{count} αιτήματα φιλίας"
       },
-      "setUp": "Ρύθμιση Μηνυμάτων"
+      "setUp": "Ρύθμιση Μηνυμάτων",
+      "jump": "Jump to a conversation"
     },
     "requests": {
       "accept": "Αποδοχή",

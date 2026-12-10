@@ -23,6 +23,7 @@ import { CarPlayBridge } from "./carplay/CarPlayBridge";
 import { usePhoneOnboardingShown } from "./phone/onboarding/state";
 import { usePhoneFocusOpen } from "./phone/ConversationFocus";
 import { installKeyboardReveal } from "./phone/keyboard-reveal";
+import { useSocialAvailable } from "../../desktop-rune/ui/features/messages/social-source";
 
 installKeyboardReveal();
 
@@ -135,6 +136,8 @@ const noop = () => {};
 function useDrawerSwipeZones(width: number) {
   const { drawer, swiping } = usePhoneNav();
   const focused = usePhoneFocusOpen();
+  // Without Messages (signed out, a trial, self-host) there's no conversations drawer to pull in.
+  const messages = useSocialAvailable();
   if (focused && !drawer) return undefined;
-  return drawer && !swiping ? undefined : { left: width, right: width };
+  return drawer && !swiping ? undefined : { left: messages ? width : 0, right: width };
 }
