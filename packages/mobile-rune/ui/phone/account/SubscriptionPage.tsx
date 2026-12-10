@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { BillingStatus } from "@stella/contracts/backend/billing";
 import {
   PLAN_CATALOG,
-  PLAN_ORDER,
+  SOLD_PLAN_ORDER,
+  formatStorageSize,
+  isLegacyBillingPlan,
   isPaidBillingPlan,
+  isSoldBillingPlan,
   normalizeBillingPlan,
   planLabel,
   type BillingPlan,
@@ -20,8 +23,12 @@ import { glyph } from "../icons";
 import { Button, Dot, Hairline, PrimaryButton, rt, SectionLabel, Spinner, TEXT, TNUM, tapLight, useRn, type RnColors } from "../kit";
 
 // packages/mobile's SubscriptionSection.jsx: the drawer's summary (the plan, a usage bar and when
-// it resets) and the Subscription page (current plan and usage, then every plan with its price,
-// subscribing through checkout on the web for a US App Store storefront).
+// it resets) and the Subscription page: the plan this account has and what it includes, its usage,
+// and, only on the US App Store storefront (where Apple allows linking out to buy), the plans sold
+// today (Free and Stella Cloud) with Stella Cloud's checkout on the web. Everywhere else (other
+// storefronts, Android) the page shows the plan as status: no prices, no purchase buttons, no
+// pointer to buying elsewhere. Plus, Pro and Max are no longer sold: whoever has one sees it as
+// theirs, kept for as long as they stay subscribed.
 
 type Translate = ReturnType<typeof useT>;
 
@@ -47,7 +54,6 @@ const S = {
   footnote: rt(fontSize.md, 500, 0, 19),
 } as const;
 
-const RECOMMENDED_PLAN: PaidBillingPlan = "pro";
 const RETURN_URL = `${((import.meta.env.VITE_STELLA_WEB_URL as string | undefined)?.trim() || "https://stella.sh").replace(/\/+$/, "")}/billing`;
 
 const formatAmount = (dollars: number) => {
@@ -89,10 +95,44 @@ function formatDate(ms: number | null | undefined): string {
   }
 }
 
+const P = "mobile.plans";
+
+/** "Stella Free", "Stella Plus"; Stella Cloud is already named so. */
+export const planName = (plan: BillingPlan, t: Translate): string => (plan === "cloud" ? planLabel(plan) : t("billing.mobile.planValue", { plan: planLabel(plan) }));
+
+/** A sold plan's one line; a legacy plan has its "no longer sold" note and its includes list instead. */
+const planTagline = (plan: BillingPlan, t: Translate): string | null => (isLegacyBillingPlan(plan) ? null : t(`${P}.tagline.${plan}`));
+
+/** What a plan includes, in the app's language. */
 function planIncludes(plan: BillingPlan, t: Translate): string[] {
-  const def = PLAN_CATALOG[plan];
-  if (!def.interval) return [t("billing.v3.includes.voice"), t("billing.v3.includes.byok")];
-  return def.mediaGeneration ? [t("billing.v3.includes.mediaIncluded")] : [];
+  const drive = t(`${P}.includes.drive`, { size: formatStorageSize(PLAN_CATALOG[plan].limits.driveBytes) });
+  if (plan === "free") return [t(`${P}.includes.ownAi`), t(`${P}.includes.messages`), drive];
+  if (plan === "cloud") return [t(`${P}.includes.cloudTasks`), drive, t(`${P}.includes.voice`), t(`${P}.includes.media`)];
+  return [
+    ...(plan === "pro" ? [t(`${P}.includes.proUsage`)] : plan === "max" ? [t(`${P}.includes.maxUsage`)] : []),
+    t(`${P}.includes.stellaModels`),
+    t(`${P}.includes.voice`),
+    t(`${P}.includes.media`),
+    t(`${P}.includes.legacyCloud`),
+    drive,
+  ];
+}
+
+function IncludesList({ plan }: { plan: BillingPlan }) {
+  const c = useRn();
+  const t = useT();
+  return (
+    <col gap={6} mt={8}>
+      {planIncludes(plan, t).map((line) => (
+        <row key={line} align="start" gap={8}>
+          <box mt={7} w={4} h={4} radius={radius.full} fill={c.textMuted} shrink={false} />
+          <text {...S.planDetails} color={c.textMuted} grow={1} shrink minW={0}>
+            {line}
+          </text>
+        </row>
+      ))}
+    </col>
+  );
 }
 
 type Metrics = {
@@ -110,6 +150,8 @@ type Metrics = {
 function deriveUsageMetrics(status: BillingStatus | null | undefined, plan: BillingPlan): Metrics | null {
   const usage = status?.usage;
   if (!usage || !status || status.usagePolicy.kind !== "managed_cost") return null;
+  // Free has no allowance of Stella's to measure (it runs on the user's own AI).
+  if (plan === "free" && !(usage.lifetimeLimitUsd ?? 0) && !(usage.monthlyLimitUsd > 0)) return null;
   const oneTime = plan === "free" && usage.lifetimeLimitUsd !== null;
   const limit = (oneTime ? usage.lifetimeLimitUsd : usage.monthlyLimitUsd) ?? 0;
   const used = Math.min(limit, (oneTime ? usage.lifetimeUsedUsd : usage.monthlyUsedUsd) ?? 0);
@@ -172,7 +214,7 @@ export function SubscriptionSummaryCard({ onPress }: { onPress: () => void }) {
         ? t("billing.mobile.accessEnds", { date: renewalDate })
         : t("billing.mobile.renews", { date: renewalDate })
       : "";
-  const planTitle = t("billing.mobile.planValue", { plan: planLabel(plan) });
+  const planTitle = planName(plan, t);
   const percentText = metrics ? t("billing.v3.usage.percentUsed", { percent: `${usedPercent(metrics.used, metrics.limit)}%` }) : "";
   const metaLine = [percentText, resetText, metrics && metrics.credit > 0 ? `${t("billing.v3.usage.credit")}: ${formatUsd(metrics.credit)}` : ""].filter(Boolean).join(" · ");
   const title = t("billing.mobile.sectionTitle");
@@ -313,7 +355,9 @@ export function SubscriptionPage() {
   if (!signedInStatus(status)) return null;
 
   const isPaid = isPaidBillingPlan(plan);
-  // Subscribing or changing plans here is offered only while the storefront is known to be the US one.
+  const legacy = isLegacyBillingPlan(plan);
+  // Plans, prices and checkout show only while the storefront is known to be the US one (Apple's
+  // guideline 3.1.1(a) lets US apps link out to buy); everywhere else the plan is shown as status.
   const eligible = isUsStorefront(storefront);
   const metrics = deriveUsageMetrics(status, plan);
   const renewalDate = isPaid && status.currentPeriodEnd ? formatDate(status.currentPeriodEnd) : "";
@@ -344,26 +388,12 @@ export function SubscriptionPage() {
     const def = PLAN_CATALOG[key];
     const starting = checkout.phase === "starting";
     const isCurrent = key === plan;
-    const rank = (id: BillingPlan) => PLAN_ORDER.indexOf(id);
-    const suggested = rank(plan) < rank(RECOMMENDED_PLAN) ? RECOMMENDED_PLAN : (PLAN_ORDER[rank(plan) + 1] ?? null);
-    const canSubscribe = eligible && !isPaid && !isCurrent && isPaidBillingPlan(key);
-    const change = eligible && isPaid && !isCurrent;
-    const primary = (canSubscribe || change) && key === suggested;
-    const actionLabel = canSubscribe
-      ? starting
-        ? t("billing.mobile.startingCheckout")
-        : t("billing.v3.plan.get", { plan: planLabel(key) })
-      : rank(key) > rank(plan)
-        ? t("billing.v3.usage.upgradeTo", { plan: planLabel(key) })
-        : t("billing.v3.plan.switchTo", { plan: planLabel(key) });
-    const onAction = () => {
-      if (canSubscribe && isPaidBillingPlan(key)) return subscribe(key);
-      tapLight();
-      void checkout.openManage("plans");
-    };
-    const details = [t(`billing.v3.tagline.${key}`), ...planIncludes(key, t)].join(" · ");
+    // Only Stella Cloud is bought here, and only from Free: a legacy plan switches on the web, and
+    // a Stella Cloud subscriber manages it below.
+    const canSubscribe = eligible && plan === "free" && isSoldBillingPlan(key) && isPaidBillingPlan(key);
+    const actionLabel = starting ? t("billing.mobile.startingCheckout") : t("billing.v3.plan.get", { plan: planLabel(key) });
     return (
-      <col key={key} id={`phone-account-plan-${key}`} gap={6}>
+      <col key={key} id={`phone-account-plan-${key}`} gap={4}>
         <row align="end" justify="between" gap={10}>
           <row grow={1} minW={0} align="center" gap={8} wrap>
             <text {...S.planName} color={c.text}>
@@ -373,13 +403,9 @@ export function SubscriptionPage() {
               <row align="center" gap={6}>
                 <Dot size={6} />
                 <text {...S.planTag} color={c.accent}>
-                  {t("billing.v3.plan.currentPlan")}
+                  {legacy ? t(`${P}.yourPlan`) : t("billing.v3.plan.currentPlan")}
                 </text>
               </row>
-            ) : key === RECOMMENDED_PLAN ? (
-              <text {...S.planTag} color={c.textMuted}>
-                {t("billing.v3.plan.recommended")}
-              </text>
             ) : null}
           </row>
           <row align="end" gap={4} shrink={false}>
@@ -391,11 +417,16 @@ export function SubscriptionPage() {
             </text>
           </row>
         </row>
-        <text {...S.planDetails} color={c.textMuted}>
-          {details}
-        </text>
-        {canSubscribe || change ? (
-          <col mt={8}>{primary ? <PrimaryButton id={`phone-account-plan-${key}-action`} label={actionLabel} disabled={starting} onPress={onAction} /> : <row><Button id={`phone-account-plan-${key}-action`} size="sm" label={actionLabel} disabled={starting} onPress={onAction} /></row>}</col>
+        {planTagline(key, t) ? (
+          <text {...S.planDetails} color={c.textMuted}>
+            {planTagline(key, t)}
+          </text>
+        ) : null}
+        <IncludesList plan={key} />
+        {canSubscribe ? (
+          <col mt={10}>
+            <PrimaryButton id={`phone-account-plan-${key}-action`} label={actionLabel} disabled={starting} onPress={() => subscribe(key)} />
+          </col>
         ) : null}
       </col>
     );
@@ -419,9 +450,9 @@ export function SubscriptionPage() {
       );
     return (
       <col>
-        <SectionLabel>{t("billing.v3.plan.heading")}</SectionLabel>
+        <SectionLabel>{t(`${P}.heading`)}</SectionLabel>
         <text {...S.plansLede} color={c.textMuted} mt={2}>
-          {t("billing.v3.plan.lede")}
+          {t(`${P}.lede`)}
         </text>
         {checkout.phase === "error" && checkout.error?.from === "plans"
           ? notice(
@@ -439,9 +470,9 @@ export function SubscriptionPage() {
             )
           : null}
         <col gap={24} mt={20}>
-          {PLAN_ORDER.map(planRow)}
+          {(legacy ? [plan, ...SOLD_PLAN_ORDER] : SOLD_PLAN_ORDER).map(planRow)}
         </col>
-        {!isPaid && eligible ? (
+        {plan === "free" && eligible ? (
           <text {...S.footnote} color={c.textWeaker} mt={22}>
             {t("billing.mobile.footnote")}
           </text>
@@ -494,9 +525,14 @@ export function SubscriptionPage() {
       <col gap={16}>
         <col>
           <SectionLabel>{t("billing.mobile.currentPlanLabel")}</SectionLabel>
-          <text {...S.pagePlan} color={c.text} mt={2}>
-            {t("billing.mobile.planValue", { plan: planLabel(plan) })}
+          <text id="phone-account-plan-current" {...S.pagePlan} color={c.text} mt={2}>
+            {planName(plan, t)}
           </text>
+          {legacy ? (
+            <text {...S.overviewRenewal} color={c.textMuted} mt={3}>
+              {t(`${P}.legacyNote`)}
+            </text>
+          ) : null}
           {renewalDate ? (
             <text {...S.overviewRenewal} color={c.textMuted} mt={3}>
               {status.cancelAtPeriodEnd ? t("billing.mobile.accessEnds", { date: renewalDate }) : t("billing.mobile.renews", { date: renewalDate })}
@@ -545,8 +581,8 @@ export function SubscriptionPage() {
         {justSubscribed
           ? notice(
               <StatusDot color={c.ok} />,
-              t("billing.mobile.successTitle", { plan: planLabel(justSubscribed) }),
-              t("billing.mobile.successBody"),
+              planName(justSubscribed, t),
+              t(`${P}.cloudReady`),
               <Button
                 size="sm"
                 label={t("mobile.common.done")}
@@ -559,8 +595,21 @@ export function SubscriptionPage() {
           : null}
       </col>
 
-      <Hairline space={22} />
-      {purchase()}
+      {eligible ? (
+        <>
+          <Hairline space={22} />
+          {purchase()}
+        </>
+      ) : storefront.status === "known" ? (
+        <col>
+          {planTagline(plan, t) ? (
+            <text {...S.planDetails} color={c.textMuted} mt={14}>
+              {planTagline(plan, t)}
+            </text>
+          ) : null}
+          <IncludesList plan={plan} />
+        </col>
+      ) : null}
       {isPaid ? manage() : null}
     </col>
   );
