@@ -548,7 +548,11 @@ pub fn app_spec(p: &Props) -> AppSpec<Win> {
 /// titlebar fixed at open can only be changed later, never added.
 const DEFAULT_BAND: f32 = if cfg!(target_os = "macos") { 28.0 } else { 32.0 };
 
+/// The main window draws its own window controls (the Window Controls button), so it opens
+/// without the system's (macOS traffic lights, Windows and Linux caption buttons) whatever the
+/// view later sets: a window opened with them relies on the shell catching the view's change.
 pub fn decorate_main(app: rune::App<Win>, p: &Props) -> rune::App<Win> {
+    let p = &Props { titlebar_controls: Some(p.titlebar_controls.unwrap_or(false)), ..p.clone() };
     let app = decorate(app, p, None);
     if p.titlebar.is_none() && !p.frameless && p.kind.as_deref() != Some("overlay") {
         app.titlebar(titlebar(DEFAULT_BAND, p.titlebar_controls))
