@@ -37,7 +37,7 @@ const MAKE_LIMITS = [
   { scope: "social.emoteMake", count: 20, windowMs: HOUR, message: "You've made a lot of emotes this hour. Try again in a while." },
   { scope: "social.emoteMakeDay", count: 60, windowMs: DAY, message: "That's a lot of emotes for one day. Try again tomorrow." },
 ] as const;
-const COPY_LIMIT = { count: 60, windowMs: HOUR };
+const COPY_LIMIT = { count: 200, windowMs: HOUR };
 
 /** What the image model is told about every emote; the person's own words follow as the request. */
 const EMOTE_STYLE =
@@ -298,7 +298,8 @@ const renameEmote = (ctx: OwnerContext, args: Args<"social.renameEmote">): Resul
 };
 
 const deleteEmote = (ctx: OwnerContext, args: Args<"social.deleteEmote">): Result<"social.deleteEmote"> => {
-  requireMe(ctx);
+  requireWriter(ctx);
+  if (!ctx.db.one<{ emote_id: string }>("SELECT emote_id FROM social_emotes WHERE emote_id = ?", args.emoteId)) throw new RpcError("NOT_FOUND", "That emote is gone.");
   ctx.db.run("DELETE FROM social_emotes WHERE emote_id = ?", args.emoteId);
   return { ok: true };
 };
@@ -465,7 +466,7 @@ export const socialEmotesDomain = {
   name: "social-emotes",
   migrations: [SOCIAL_EMOTES_MIGRATION],
   calls: {
-    "social.makeEmote": { scope: "owner", parse: object({ prompt: string({ max: 2_000 }) }), handler: makeEmote },
+    "social.makeEmote": { scope: "owner", parse: object({ prompt: string({ min: 1, max: SOCIAL_EMOTE_LIMITS.promptMaxChars }) }), handler: makeEmote },
     "social.keepEmote": { scope: "owner", parse: object({ draftId: string({ max: 40 }), name: emoteName() }), handler: keepEmote },
     "social.addEmote": { scope: "owner", parse: object({ url: string({ max: 400 }), name: emoteName() }), handler: addEmote },
     "social.renameEmote": { scope: "owner", parse: object({ emoteId: string({ max: 40 }), name: emoteName() }), handler: renameEmote },
