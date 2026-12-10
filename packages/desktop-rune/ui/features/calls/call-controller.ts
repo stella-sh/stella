@@ -70,7 +70,7 @@ export const callPage = new Proxy(noCallPage, {
 });
 
 const PREFS_KEY = "stella.calls.prefs";
-// What outlives a UI swap (this module evaluated again): this window's device id, the controller of a call in progress, and the page's post.
+// What outlives a UI swap (this module evaluated again): this window's device id, the controller (a new one takes its call over), and the page's post.
 type CallSession = { deviceId: string; controller?: CallController; post?: (message: unknown) => Promise<void> };
 const SESSION_KEY = Symbol.for("stella.calls.session");
 const session: CallSession = ((globalThis as { [SESSION_KEY]?: CallSession })[SESSION_KEY] ??= {
@@ -138,6 +138,28 @@ class CallController {
   }
 
   get = () => this.state;
+
+  /**
+   * A UI swap evaluated this module again during a call, and it retires the old code's timers with it. This controller
+   * takes the call over: it holds the state from now on, whatever the old one still has in flight writes here, the page
+   * talks to this one, and the heartbeat restarts.
+   */
+  takeOver(previous: CallController) {
+    const old = previous as unknown as Record<string, unknown>;
+    const self = this as unknown as Record<string, unknown>;
+    if (old.heartbeat) clearInterval(old.heartbeat as ReturnType<typeof setInterval>);
+    for (const key of ["state", "everIn", "reconnectSince", "reconnecting", "generation"]) {
+      self[key] = old[key];
+      Object.defineProperty(old, key, { configurable: true, get: () => self[key], set: (value) => (self[key] = value) });
+    }
+    Object.defineProperty(old, "heartbeat", { configurable: true, get: () => this.heartbeat, set: () => undefined });
+    old.set = (patch: Partial<CallState>) => this.set(patch);
+    this.attach();
+    if (this.state.phase !== "idle") {
+      this.heartbeat = setInterval(() => void this.beat(), SOCIAL_CALL_LIMITS.heartbeatMs);
+      this.heartbeat.unref?.();
+    }
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -422,8 +444,9 @@ export const setCallPagePost = (post: (message: unknown) => Promise<void>) => {
   session.post = post;
 };
 
-// A call in progress keeps its controller through a UI swap, so the swap doesn't drop the call's state; the new code takes over from the next call.
-export const calls: CallController = session.controller?.inCall() ? session.controller : (session.controller = new CallController());
+const previous = session.controller;
+export const calls = (session.controller = new CallController());
+if (previous?.inCall()) calls.takeOver(previous);
 
 // Quitting ends this device's part at once (the hub would otherwise drop it after SOCIAL_CALL_LIMITS.staleMs).
 
