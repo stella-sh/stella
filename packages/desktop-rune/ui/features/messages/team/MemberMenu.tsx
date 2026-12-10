@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SocialMember, SocialRole } from "@stella/contracts/backend/social";
 import { useT } from "@/shared/i18n";
-import { DropdownMenu, IconButton, Icons, MenuItem, MenuSeparator } from "../../../kit";
+import { DropdownMenu, IconButton, Icons, MenuItem, MenuSeparator, showToast } from "../../../kit";
 import { MessagesIcons } from "../icons";
 import { messageDialogs } from "../MessageDialogs";
 import { messagesNav } from "../messages-nav";
@@ -35,7 +35,10 @@ export function MemberMenu({ member, scope, onChanged }: { member: SocialMember;
   };
   const setRole = (role: "admin" | "member") => {
     if (!team) return;
-    void socialCall("social.setRole", { communityId: team.communityId, personId: member.id, role }).then(onChanged, () => onChanged());
+    void socialCall("social.setRole", { communityId: team.communityId, personId: member.id, role }).then(onChanged, () => {
+      showToast(t("messages.failed"));
+      onChanged();
+    });
   };
   const remove = () => {
     if (scope.kind === "team") {
