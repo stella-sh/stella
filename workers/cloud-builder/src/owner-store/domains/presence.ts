@@ -48,6 +48,9 @@ export const readPresence = (db: OwnerDbReader): UserPresence | null => {
   return row ? { activeAt: row.active_at, surface: row.surface as UserPresence["surface"], label: row.label } : null;
 };
 
+/** Run after the user is seen active (Always-on moves a long, quiet Reflection choice in once they're back). */
+export const presenceActiveHooks: Array<(ctx: Pick<OwnerContext, "db" | "jobs" | "now">) => void> = [];
+
 const markActive = (ctx: Pick<OwnerContext, "db" | "jobs">, at: number, surface: UserPresence["surface"], label: string): void => {
   const before = readPresence(ctx.db);
   ctx.db.run(
@@ -66,6 +69,7 @@ const markActive = (ctx: Pick<OwnerContext, "db" | "jobs">, at: number, surface:
       { id: `presence-return:${before.activeAt}` },
     );
   }
+  for (const hook of presenceActiveHooks) hook({ db: ctx.db, jobs: ctx.jobs, now: at });
 };
 
 const active = (ctx: OwnerContext, args: PresenceCalls["presence.active"]["args"]): PresenceCalls["presence.active"]["result"] => {

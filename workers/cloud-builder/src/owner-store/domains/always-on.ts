@@ -34,7 +34,7 @@ import { resolveCurrentDeviceId } from "./devices.js";
 import { chatGptPlanModels } from "./engines.js";
 import { memoryIsOpen, upkeepMemoryFiles } from "./home.js";
 import { alwaysOnTurnedOffHooks, alwaysOnTurnedOnHooks } from "./preferences.js";
-import { readPresence } from "./presence.js";
+import { presenceActiveHooks, readPresence } from "./presence.js";
 import { ownerZone } from "./schedules.js";
 
 export const REFLECTION_JOB = "alwaysOn.reflection";
@@ -339,6 +339,7 @@ const queueCheckInDb = (db: OwnerDb, at: number): void => {
 };
 
 alwaysOnTurnedOnHooks.push(alwaysOnTurnedOn);
+presenceActiveHooks.push(noteAlwaysOnActivity);
 
 const pendingThreadStatus = (db: OwnerDbReader, row: ReflectionRow): string | null =>
   row.pending_thread_id
