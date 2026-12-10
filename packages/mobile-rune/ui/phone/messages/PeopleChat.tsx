@@ -21,6 +21,8 @@ import { useSendableEmotes } from "../../../../desktop-rune/ui/features/messages
 import { emojiName, searchEmoji } from "../../../../desktop-rune/ui/features/messages/emoji/emoji-catalog";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "../../../../desktop-rune/ui/features/messages/people-text";
 import { useChatSurfaceLook } from "../../../../desktop-rune/ui/chat/chat-text";
+import { linkHref } from "../../../../desktop-rune/ui/chat/text-links";
+import type { Run } from "../../../../desktop-rune/ui/rune";
 import { openPersonLink, PeopleMarkdown } from "../../../../desktop-rune/ui/features/messages/PeopleMarkdown";
 import { attachmentPreview, fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
 import { messagesOutbox, outboxEntryOf, useOutboxEntries, withOutbox } from "../../../../desktop-rune/ui/features/messages/outbox";
@@ -180,10 +182,13 @@ function MessageText({ id, text: raw, color, mine = false }: { id: string; text:
   const look = useChatSurfaceLook().markdown;
   const chat = useMemo(() => ({ ...look, color }), [look, color]);
   if (PEOPLE_MARKDOWN_HINT.test(text)) return <PeopleMarkdown id={id} text={text} chat={chat} mine={mine} />;
-  const parts = text.split(/(@[a-z0-9_]{3,20}|https?:\/\/\S+)/giu).filter(Boolean);
-  return (
-    <text {...BODY} color={color} wrapAnywhere spans={parts.map((p) => (p.startsWith("@") ? { t: p, c: tk.c.primary } : /^https?:/u.test(p) ? { t: p, c: tk.c.primary, href: p } : { t: p }))} />
-  );
+  // A link ends before trailing punctuation ("…/i/abc." opens /i/abc). The engine reports a pressed span link by
+  // its id (l<n>), so the press maps back to the run's href before it opens.
+  const spans = text
+    .split(/(@[a-z0-9_]{3,20}\b|https?:\/\/[^\s<>]+[^\s<>.,;:!?'")\]])/giu)
+    .filter(Boolean)
+    .map((p): Run => (p.startsWith("@") ? { t: p, c: tk.c.primary } : /^https?:/u.test(p) ? { t: p, c: tk.c.primary, href: p } : { t: p }));
+  return <text {...BODY} color={color} wrapAnywhere spans={spans} onLink={(link) => { const href = linkHref(spans, link); if (href) openPersonLink(href); }} />;
 }
 
 const thumbUrls = new Map<string, { url: string; expiresAt: number }>();
