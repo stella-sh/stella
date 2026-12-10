@@ -5047,9 +5047,9 @@
         "two": "{count} בקשות חברות"
       },
       "setUp": "הגדרת הודעות",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "מעבר לשיחה",
+      "groupTag": "קבוצה",
+      "teamTag": "צוות"
     },
     "requests": {
       "accept": "אישור",
@@ -5173,9 +5173,9 @@
       "leaveTitle": "לעזוב את {title}?",
       "leaveBody": "לא תקבלו יותר הודעות משם. מישהו יוכל להוסיף אתכם שוב בהמשך.",
       "leaveConfirm": "עזיבה",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "לפתוח את „{name}”?",
+      "openFileBody": "קובצי {ext} יכולים להריץ תוכנות במחשב הזה. פתחו רק אם אתם סומכים על {name} וציפיתם לקובץ הזה.",
+      "openFileConfirm": "לפתוח בכל זאת",
       "reportPerson": "דיווח על {name}"
     },
     "reasons": {
@@ -5255,7 +5255,7 @@
       "hint": "כתבו מה אתם רוצים והקישו Enter",
       "making": "יוצרים…",
       "ready": "Enter שומר אותו",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "הקישו על „לשמור” כדי לשמור אותו",
       "failed": "לא הצלחנו ליצור את האימוט",
       "name": "שם האימוט",
       "again": "שוב",

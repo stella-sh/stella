@@ -4984,9 +4984,9 @@
         "other": "{count} barátkérelem"
       },
       "setUp": "Üzenetek beállítása",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Ugrás egy beszélgetésre",
+      "groupTag": "csoport",
+      "teamTag": "csapat"
     },
     "requests": {
       "accept": "Elfogadás",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "Kilépsz innen: {title}?",
       "leaveBody": "Nem kapsz többé innen üzeneteket. Később valaki újra hozzáadhat.",
       "leaveConfirm": "Kilépés",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Megnyitod: „{name}”?",
+      "openFileBody": "A(z) {ext} fájlok programokat futtathatnak ezen a számítógépen. Csak akkor nyisd meg, ha megbízol benne: {name}, és számítottál erre a fájlra.",
+      "openFileConfirm": "Megnyitás mégis",
       "reportPerson": "{name} jelentése"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Írd be, mit szeretnél, és nyomj Entert",
       "making": "Készül…",
       "ready": "Enterrel megtartod",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Koppints a Megtartás gombra a mentéshez",
       "failed": "Nem sikerült elkészíteni az emote-ot",
       "name": "Az emote neve",
       "again": "Újra",

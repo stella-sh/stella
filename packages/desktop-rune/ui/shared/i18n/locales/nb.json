@@ -4984,9 +4984,9 @@
         "other": "{count} venneforespørsler"
       },
       "setUp": "Konfigurer Meldinger",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Gå til en samtale",
+      "groupTag": "gruppe",
+      "teamTag": "team"
     },
     "requests": {
       "accept": "Godta",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "Forlate {title}?",
       "leaveBody": "Du får ikke flere meldinger derfra. Noen kan legge deg til igjen senere.",
       "leaveConfirm": "Forlat",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Åpne «{name}»?",
+      "openFileBody": "{ext}-filer kan kjøre programmer på denne datamaskinen. Åpne den bare hvis du stoler på {name} og ventet denne filen.",
+      "openFileConfirm": "Åpne likevel",
       "reportPerson": "Rapporter {name}"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Skriv hva du vil ha, og trykk Enter",
       "making": "Lager den…",
       "ready": "Enter beholder den",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Trykk på Behold for å lagre den",
       "failed": "Kunne ikke lage den emoten",
       "name": "Navn på emoten",
       "again": "Igjen",

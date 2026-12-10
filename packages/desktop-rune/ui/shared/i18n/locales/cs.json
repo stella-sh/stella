@@ -5110,9 +5110,9 @@
         "other": "{count} žádostí o přátelství"
       },
       "setUp": "Nastavit Zprávy",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Přejít na konverzaci",
+      "groupTag": "skupina",
+      "teamTag": "tým"
     },
     "requests": {
       "accept": "Přijmout",
@@ -5237,9 +5237,9 @@
       "leaveTitle": "Opustit {title}?",
       "leaveBody": "Přestanou ti chodit odtud zprávy. Někdo tě může později přidat zpátky.",
       "leaveConfirm": "Opustit",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Otevřít „{name}“?",
+      "openFileBody": "Soubory {ext} můžou na tomto počítači spouštět programy. Otevři ho, jen pokud {name} důvěřuješ a tento soubor jsi čekal.",
+      "openFileConfirm": "Přesto otevřít",
       "reportPerson": "Nahlásit {name}"
     },
     "reasons": {
@@ -5319,7 +5319,7 @@
       "hint": "Napiš, co chceš, a stiskni Enter",
       "making": "Vytváří se…",
       "ready": "Enter ho ponechá",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Klepni na Ponechat a uložíš ho",
       "failed": "Tento emote se nepodařilo vytvořit",
       "name": "Název emote",
       "again": "Znovu",

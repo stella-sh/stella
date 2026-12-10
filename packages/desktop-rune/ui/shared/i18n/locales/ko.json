@@ -4919,9 +4919,9 @@
         "other": "친구 요청 {count}개"
       },
       "setUp": "메시지 설정",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "대화로 이동",
+      "groupTag": "그룹",
+      "teamTag": "팀"
     },
     "requests": {
       "accept": "수락",
@@ -5043,9 +5043,9 @@
       "leaveTitle": "{title}에서 나갈까요?",
       "leaveBody": "더 이상 메시지를 받지 않아요. 나중에 누군가 다시 추가할 수 있어요.",
       "leaveConfirm": "나가기",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "'{name}'을(를) 열까요?",
+      "openFileBody": "{ext} 파일은 이 컴퓨터에서 프로그램을 실행할 수 있어요. {name}을(를) 신뢰하고 이 파일을 기다린 경우에만 여세요.",
+      "openFileConfirm": "그래도 열기",
       "reportPerson": "{name}님 신고"
     },
     "reasons": {
@@ -5125,7 +5125,7 @@
       "hint": "원하는 것을 입력하고 Enter를 누르세요",
       "making": "만드는 중…",
       "ready": "Enter를 누르면 저장돼요",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "저장을 탭하면 저장돼요",
       "failed": "이모트를 만들지 못했어요",
       "name": "이모트 이름",
       "again": "다시",

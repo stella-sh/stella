@@ -4919,9 +4919,9 @@
         "other": "友達リクエスト {count} 件"
       },
       "setUp": "メッセージを設定",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "会話にジャンプ",
+      "groupTag": "グループ",
+      "teamTag": "チーム"
     },
     "requests": {
       "accept": "承認",
@@ -5043,9 +5043,9 @@
       "leaveTitle": "{title} から退出しますか？",
       "leaveBody": "今後メッセージは届かなくなります。あとで誰かがあなたを再び追加できます。",
       "leaveConfirm": "退出",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "「{name}」を開きますか？",
+      "openFileBody": "{ext} ファイルはこのコンピューターでプログラムを実行できます。{name} を信頼していて、このファイルを受け取る予定だった場合にのみ開いてください。",
+      "openFileConfirm": "それでも開く",
       "reportPerson": "{name} を報告"
     },
     "reasons": {
@@ -5125,7 +5125,7 @@
       "hint": "ほしいものを入力して Enter",
       "making": "作成中…",
       "ready": "Enter で保存",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "保存をタップして保存",
       "failed": "エモートを作成できませんでした",
       "name": "エモート名",
       "again": "もう一度",

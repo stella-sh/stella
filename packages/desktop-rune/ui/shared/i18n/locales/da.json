@@ -4984,9 +4984,9 @@
         "other": "{count} venneanmodninger"
       },
       "setUp": "Konfigurer Beskeder",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Gå til en samtale",
+      "groupTag": "gruppe",
+      "teamTag": "team"
     },
     "requests": {
       "accept": "Accepter",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "Forlad {title}?",
       "leaveBody": "Du får ikke flere beskeder derfra. Nogen kan tilføje dig igen senere.",
       "leaveConfirm": "Forlad",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Åbn “{name}”?",
+      "openFileBody": "{ext}-filer kan køre programmer på denne computer. Åbn den kun, hvis du stoler på {name} og ventede denne fil.",
+      "openFileConfirm": "Åbn alligevel",
       "reportPerson": "Rapportér {name}"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Skriv, hvad du vil have, og tryk på Enter",
       "making": "Laver den…",
       "ready": "Enter beholder den",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Tryk på Behold for at gemme den",
       "failed": "Den emote kunne ikke laves",
       "name": "Emotens navn",
       "again": "Igen",

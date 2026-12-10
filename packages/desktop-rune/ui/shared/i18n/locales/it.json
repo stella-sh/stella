@@ -5047,9 +5047,9 @@
         "other": "{count} richieste di amicizia"
       },
       "setUp": "Configura Messaggi",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Vai a una conversazione",
+      "groupTag": "gruppo",
+      "teamTag": "team"
     },
     "requests": {
       "accept": "Accetta",
@@ -5173,9 +5173,9 @@
       "leaveTitle": "Uscire da {title}?",
       "leaveBody": "Non riceverai più i suoi messaggi. Qualcuno potrà aggiungerti di nuovo più tardi.",
       "leaveConfirm": "Esci",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Aprire “{name}”?",
+      "openFileBody": "I file {ext} possono eseguire programmi su questo computer. Aprilo solo se ti fidi di {name} e ti aspettavi questo file.",
+      "openFileConfirm": "Apri comunque",
       "reportPerson": "Segnala {name}"
     },
     "reasons": {
@@ -5255,7 +5255,7 @@
       "hint": "Scrivi cosa vuoi e premi Invio",
       "making": "Creazione in corso…",
       "ready": "Invio per tenerla",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Tocca Tieni per salvarla",
       "failed": "Impossibile creare quell’emote",
       "name": "Nome dell’emote",
       "again": "Ancora",

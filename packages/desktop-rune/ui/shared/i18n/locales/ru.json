@@ -5110,9 +5110,9 @@
         "other": "{count} заявки в друзья"
       },
       "setUp": "Настроить Сообщения",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Перейти к разговору",
+      "groupTag": "группа",
+      "teamTag": "команда"
     },
     "requests": {
       "accept": "Принять",
@@ -5237,9 +5237,9 @@
       "leaveTitle": "Выйти из «{title}»?",
       "leaveBody": "Ты перестанешь получать оттуда сообщения. Позже тебя смогут добавить снова.",
       "leaveConfirm": "Выйти",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Открыть «{name}»?",
+      "openFileBody": "Файлы {ext} могут запускать программы на этом компьютере. Открывай, только если доверяешь {name} и ждал этот файл.",
+      "openFileConfirm": "Всё равно открыть",
       "reportPerson": "Пожаловаться на {name}"
     },
     "reasons": {
@@ -5319,7 +5319,7 @@
       "hint": "Напиши, что хочешь, и нажми Enter",
       "making": "Создаём…",
       "ready": "Enter — оставить",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Нажми «Оставить», чтобы сохранить",
       "failed": "Не удалось создать эмоут",
       "name": "Название эмоута",
       "again": "Ещё раз",

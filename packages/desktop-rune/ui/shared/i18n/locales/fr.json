@@ -5047,9 +5047,9 @@
         "other": "{count} demandes d’ami"
       },
       "setUp": "Configurer Messages",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Aller à une conversation",
+      "groupTag": "groupe",
+      "teamTag": "équipe"
     },
     "requests": {
       "accept": "Accepter",
@@ -5173,9 +5173,9 @@
       "leaveTitle": "Quitter {title} ?",
       "leaveBody": "Tu ne recevras plus ses messages. Quelqu’un pourra te rajouter plus tard.",
       "leaveConfirm": "Quitter",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Ouvrir « {name} » ?",
+      "openFileBody": "Les fichiers {ext} peuvent lancer des programmes sur cet ordinateur. Ouvre-le seulement si tu fais confiance à {name} et que tu attendais ce fichier.",
+      "openFileConfirm": "Ouvrir quand même",
       "reportPerson": "Signaler {name}"
     },
     "reasons": {
@@ -5255,7 +5255,7 @@
       "hint": "Tape ce que tu veux et appuie sur Entrée",
       "making": "Création…",
       "ready": "Entrée pour la garder",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Touche Garder pour l’enregistrer",
       "failed": "Impossible de créer cette émote",
       "name": "Nom de l’émote",
       "again": "Encore",

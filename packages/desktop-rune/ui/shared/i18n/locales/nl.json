@@ -4984,9 +4984,9 @@
         "other": "{count} vriendschapsverzoeken"
       },
       "setUp": "Berichten instellen",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Naar een gesprek gaan",
+      "groupTag": "groep",
+      "teamTag": "team"
     },
     "requests": {
       "accept": "Accepteren",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "{title} verlaten?",
       "leaveBody": "Je krijgt de berichten niet meer. Iemand kan je later weer toevoegen.",
       "leaveConfirm": "Verlaten",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "‘{name}’ openen?",
+      "openFileBody": "{ext}-bestanden kunnen programma’s uitvoeren op deze computer. Open het alleen als je {name} vertrouwt en dit bestand verwachtte.",
+      "openFileConfirm": "Toch openen",
       "reportPerson": "{name} melden"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Typ wat je wilt en druk op Enter",
       "making": "Bezig met maken…",
       "ready": "Enter om te houden",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Tik op Houden om te bewaren",
       "failed": "Die emote kon niet worden gemaakt",
       "name": "Naam van de emote",
       "again": "Nog een keer",

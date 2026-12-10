@@ -4984,9 +4984,9 @@
         "other": "{count} arkadaşlık isteği"
       },
       "setUp": "Mesajlar'ı kur",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Bir sohbete geç",
+      "groupTag": "grup",
+      "teamTag": "ekip"
     },
     "requests": {
       "accept": "Kabul et",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "{title} bırakılsın mı?",
       "leaveBody": "Artık oradan mesaj almayacaksın. Biri seni daha sonra yeniden ekleyebilir.",
       "leaveConfirm": "Ayrıl",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "“{name}” açılsın mı?",
+      "openFileBody": "{ext} dosyaları bu bilgisayarda program çalıştırabilir. Yalnızca {name} kişisine güveniyorsan ve bu dosyayı bekliyorsan aç.",
+      "openFileConfirm": "Yine de aç",
       "reportPerson": "Bildir: {name}"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Ne istediğini yaz ve Enter'a bas",
       "making": "Oluşturuluyor…",
       "ready": "Enter ile sakla",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Kaydetmek için Sakla'ya dokun",
       "failed": "Bu emote oluşturulamadı",
       "name": "Emote adı",
       "again": "Yine",

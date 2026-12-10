@@ -4984,8 +4984,8 @@
         "other": "{count} Freundschaftsanfragen"
       },
       "setUp": "Nachrichten einrichten",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
+      "jump": "Zu einer Unterhaltung springen",
+      "groupTag": "Gruppe",
       "teamTag": "Team"
     },
     "requests": {
@@ -5109,9 +5109,9 @@
       "leaveTitle": "{title} verlassen?",
       "leaveBody": "Du bekommst keine Nachrichten mehr von dort. Jemand kann dich später wieder hinzufügen.",
       "leaveConfirm": "Verlassen",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "„{name}“ öffnen?",
+      "openFileBody": "{ext}-Dateien können Programme auf diesem Computer ausführen. Öffne sie nur, wenn du {name} vertraust und diese Datei erwartet hast.",
+      "openFileConfirm": "Trotzdem öffnen",
       "reportPerson": "{name} melden"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Schreib, was du willst, und drück Enter",
       "making": "Wird erstellt…",
       "ready": "Enter behält es",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Tippe auf Behalten, um es zu speichern",
       "failed": "Dieses Emote konnte nicht erstellt werden",
       "name": "Name des Emotes",
       "again": "Noch mal",

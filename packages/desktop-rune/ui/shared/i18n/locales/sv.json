@@ -4984,9 +4984,9 @@
         "other": "{count} vänförfrågningar"
       },
       "setUp": "Konfigurera Meddelanden",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Hoppa till en konversation",
+      "groupTag": "grupp",
+      "teamTag": "team"
     },
     "requests": {
       "accept": "Acceptera",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "Lämna {title}?",
       "leaveBody": "Du får inte längre meddelanden därifrån. Någon kan lägga till dig igen senare.",
       "leaveConfirm": "Lämna",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Öppna ”{name}”?",
+      "openFileBody": "{ext}-filer kan köra program på den här datorn. Öppna den bara om du litar på {name} och väntade dig den här filen.",
+      "openFileConfirm": "Öppna ändå",
       "reportPerson": "Rapportera {name}"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Skriv vad du vill ha och tryck på Retur",
       "making": "Skapar…",
       "ready": "Retur behåller den",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Tryck på Behåll för att spara den",
       "failed": "Det gick inte att skapa den emoten",
       "name": "Emotens namn",
       "again": "Igen",

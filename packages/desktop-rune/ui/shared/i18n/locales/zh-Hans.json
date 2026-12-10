@@ -4919,9 +4919,9 @@
         "other": "{count} 个好友请求"
       },
       "setUp": "设置消息",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "跳转到对话",
+      "groupTag": "群组",
+      "teamTag": "团队"
     },
     "requests": {
       "accept": "接受",
@@ -5043,9 +5043,9 @@
       "leaveTitle": "退出 {title}？",
       "leaveBody": "你将不再收到这里的消息。之后别人可以再把你加回来。",
       "leaveConfirm": "退出",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "打开“{name}”？",
+      "openFileBody": "{ext} 文件可以在这台电脑上运行程序。只有在你信任 {name} 并且在等这个文件时才打开。",
+      "openFileConfirm": "仍然打开",
       "reportPerson": "举报 {name}"
     },
     "reasons": {
@@ -5125,7 +5125,7 @@
       "hint": "输入你想要的内容，然后按 Enter",
       "making": "正在制作…",
       "ready": "按 Enter 保留",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "点按“保留”即可保存",
       "failed": "无法制作这个表情",
       "name": "表情名称",
       "again": "再来一个",

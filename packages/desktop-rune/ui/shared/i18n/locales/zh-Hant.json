@@ -4919,9 +4919,9 @@
         "other": "{count} 個好友邀請"
       },
       "setUp": "設定訊息",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "跳到對話",
+      "groupTag": "群組",
+      "teamTag": "團隊"
     },
     "requests": {
       "accept": "接受",
@@ -5043,9 +5043,9 @@
       "leaveTitle": "要退出 {title} 嗎？",
       "leaveBody": "你將不再收到這裡的訊息。之後別人可以再把你加回來。",
       "leaveConfirm": "退出",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "要打開「{name}」嗎？",
+      "openFileBody": "{ext} 檔案可以在這台電腦上執行程式。只有在你信任 {name} 且正在等這個檔案時才打開。",
+      "openFileConfirm": "仍要打開",
       "reportPerson": "檢舉 {name}"
     },
     "reasons": {
@@ -5125,7 +5125,7 @@
       "hint": "輸入你想要的內容，然後按 Enter",
       "making": "製作中…",
       "ready": "按 Enter 保留",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "點一下「保留」即可儲存",
       "failed": "無法製作這個表情貼",
       "name": "表情貼名稱",
       "again": "再來一個",

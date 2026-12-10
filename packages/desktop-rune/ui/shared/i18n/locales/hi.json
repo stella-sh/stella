@@ -4984,9 +4984,9 @@
         "other": "{count} फ़्रेंड रिक्वेस्ट"
       },
       "setUp": "मैसेज सेट अप करें",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "किसी बातचीत पर जाएँ",
+      "groupTag": "ग्रुप",
+      "teamTag": "टीम"
     },
     "requests": {
       "accept": "स्वीकारें",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "{title} छोड़ें?",
       "leaveBody": "आपको इसके मैसेज मिलना बंद हो जाएँगे। बाद में कोई आपको फिर से जोड़ सकता है।",
       "leaveConfirm": "छोड़ें",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "“{name}” खोलें?",
+      "openFileBody": "{ext} फ़ाइलें इस कंप्यूटर पर प्रोग्राम चला सकती हैं। इसे तभी खोलें जब आपको {name} पर भरोसा हो और आप इस फ़ाइल की उम्मीद कर रहे थे।",
+      "openFileConfirm": "फिर भी खोलें",
       "reportPerson": "{name} की रिपोर्ट करें"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "जो चाहिए वह लिखें और Enter दबाएँ",
       "making": "बन रहा है…",
       "ready": "Enter दबाकर रखें",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "सहेजने के लिए रखें पर टैप करें",
       "failed": "वह इमोट नहीं बन सका",
       "name": "इमोट का नाम",
       "again": "फिर से",

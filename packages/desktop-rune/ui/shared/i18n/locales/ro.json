@@ -5047,9 +5047,9 @@
         "other": "{count} de cereri de prietenie"
       },
       "setUp": "Configurează Mesaje",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Mergi la o conversație",
+      "groupTag": "grup",
+      "teamTag": "echipă"
     },
     "requests": {
       "accept": "Acceptă",
@@ -5173,9 +5173,9 @@
       "leaveTitle": "Părăsești {title}?",
       "leaveBody": "Nu vei mai primi mesajele de acolo. Cineva te poate adăuga din nou mai târziu.",
       "leaveConfirm": "Părăsește",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Deschizi „{name}”?",
+      "openFileBody": "Fișierele {ext} pot rula programe pe acest computer. Deschide-l doar dacă ai încredere în {name} și te așteptai la acest fișier.",
+      "openFileConfirm": "Deschide oricum",
       "reportPerson": "Raportează {name}"
     },
     "reasons": {
@@ -5255,7 +5255,7 @@
       "hint": "Scrie ce vrei și apasă Enter",
       "making": "Se creează…",
       "ready": "Enter îl păstrează",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Atinge Păstrează ca să-l salvezi",
       "failed": "Emote-ul nu a putut fi creat",
       "name": "Numele emote-ului",
       "again": "Încă o dată",

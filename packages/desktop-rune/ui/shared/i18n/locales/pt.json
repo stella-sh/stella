@@ -5047,9 +5047,9 @@
         "other": "{count} pedidos de amizade"
       },
       "setUp": "Configurar Mensagens",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Ir para uma conversa",
+      "groupTag": "grupo",
+      "teamTag": "equipe"
     },
     "requests": {
       "accept": "Aceitar",
@@ -5173,9 +5173,9 @@
       "leaveTitle": "Sair de {title}?",
       "leaveBody": "Você vai deixar de receber as mensagens. Alguém pode adicionar você de novo depois.",
       "leaveConfirm": "Sair",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Abrir “{name}”?",
+      "openFileBody": "Arquivos {ext} podem executar programas neste computador. Abra só se você confia em {name} e esperava este arquivo.",
+      "openFileConfirm": "Abrir mesmo assim",
       "reportPerson": "Denunciar {name}"
     },
     "reasons": {
@@ -5255,7 +5255,7 @@
       "hint": "Digite o que você quer e pressione Enter",
       "making": "Criando…",
       "ready": "Enter para ficar com ele",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Toque em Ficar para salvar",
       "failed": "Não foi possível criar esse emote",
       "name": "Nome do emote",
       "again": "De novo",

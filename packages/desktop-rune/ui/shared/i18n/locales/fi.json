@@ -4984,9 +4984,9 @@
         "other": "{count} ystäväpyyntöä"
       },
       "setUp": "Ota Viestit käyttöön",
-      "jump": "Jump to a conversation",
-      "groupTag": "group",
-      "teamTag": "Team"
+      "jump": "Siirry keskusteluun",
+      "groupTag": "ryhmä",
+      "teamTag": "tiimi"
     },
     "requests": {
       "accept": "Hyväksy",
@@ -5109,9 +5109,9 @@
       "leaveTitle": "Poistutaanko: {title}?",
       "leaveBody": "Et enää saa sen viestejä. Joku voi lisätä sinut myöhemmin takaisin.",
       "leaveConfirm": "Poistu",
-      "openFileTitle": "Open “{name}”?",
-      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
-      "openFileConfirm": "Open anyway",
+      "openFileTitle": "Avataanko ”{name}”?",
+      "openFileBody": "{ext}-tiedostot voivat suorittaa ohjelmia tällä tietokoneella. Avaa se vain, jos luotat lähettäjään {name} ja odotit tätä tiedostoa.",
+      "openFileConfirm": "Avaa silti",
       "reportPerson": "Raportoi {name}"
     },
     "reasons": {
@@ -5191,7 +5191,7 @@
       "hint": "Kirjoita, mitä haluat, ja paina Enter",
       "making": "Tehdään…",
       "ready": "Enter pitää sen",
-      "readyTap": "Tap Keep to save it",
+      "readyTap": "Napauta Pidä tallentaaksesi sen",
       "failed": "Emotea ei voitu tehdä",
       "name": "Emoten nimi",
       "again": "Uudestaan",
