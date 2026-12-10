@@ -1346,14 +1346,14 @@
       "video_generation": "Videogenerering"
     },
     "capabilityRestriction": {
-      "genericDescription": "Den här funktionen ingår i alla betalda Stella-planer. Uppgradera för att låsa upp den.",
+      "genericDescription": "Det här ingår i Stella Cloud.",
       "genericTitle": "Ingår inte i din plan",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Otillgänglig",
-      "signIn": "{capability} ingår i Stella {plan}. Logga in och uppgradera för att låsa upp funktionen.",
+      "signIn": "{capability} ingår i {plan}. Logga in för att få tillgång.",
       "title": "{capability} ingår inte i din plan",
       "unavailable": "{capability} är inte tillgänglig i någon plan just nu.",
-      "upgrade": "{capability} ingår i Stella {plan}. Uppgradera för att låsa upp funktionen."
+      "upgrade": "{capability} ingår i {plan}."
     },
     "mobile": {
       "accessEnds": "Åtkomsten upphör {date}",
@@ -1379,8 +1379,8 @@
     },
     "upgradeDialog": {
       "cta": "Kom igång",
-      "description": "Tack för uppgraderingen. Högre prioritet och ökad användning är aktiva nu — kör vidare.",
-      "title": "Du har Stella {plan}."
+      "description": "Tack för din prenumeration. Uppgifter fortsätter köras i molnet när datorn är avstängd, och live-röst och media är på nu.",
+      "title": "Du har {plan}."
     },
     "v3": {
       "opening": "Öppnar…",
@@ -1429,7 +1429,8 @@
           "rolling": "Du har använt hela din {hours}-timmarsgräns",
           "weekly": "Du har använt hela din veckogräns",
           "monthly": "Du har använt hela månadens utrymme"
-        }
+        },
+        "cloudCovers": "Täcker uppgifter i molnet, bild, video, musik och 3D, live-röst och uppläsning, webbsökning och molnwebbläsaren samt publicerade webbplatser."
       },
       "plan": {
         "title": "Plan",
@@ -1449,7 +1450,12 @@
         "get": "Skaffa {plan}",
         "switchTo": "Byt till {plan}",
         "month": "per månad",
-        "noCard": "Inget kort behövs"
+        "noCard": "Inget kort behövs",
+        "headingYours": "Din plan",
+        "ownAiLede": "Stella är gratis med din egen AI. Stella Cloud lägger till det som körs på Stellas servrar.",
+        "yours": "Din",
+        "switchTitle": "Byta till {plan}?",
+        "switchBody": "{to} ersätter din {from}-plan för gott. {from} säljs inte längre, så du kan inte byta tillbaka, och Stellas egna modeller upphör med den. Du bekräftar ändringen i din webbläsare."
       },
       "includes": {
         "drive": "{size} Drive-lagring",
@@ -1459,7 +1465,14 @@
         "cloud": "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
         "proUsage": "2,5x användningen i Plus",
         "maxUsage": "5x användningen i Plus",
-        "manyTasks": "Kör många uppgifter samtidigt"
+        "manyTasks": "Kör många uppgifter samtidigt",
+        "wholeApp": "Hela appen på dator, mobil och webb",
+        "ownAi": "Körs på ditt Claude-, ChatGPT- eller Gemini-abonnemang, en API-nyckel eller en lokal modell",
+        "shared": "Meddelanden, delade vyer och appar",
+        "dictation": "Diktering på din enhet",
+        "cloudTasks": "Uppgifter och scheman körs i molnet på din egen AI",
+        "liveVoicePlain": "Live-röst",
+        "media": "Bild, video, musik och 3D"
       },
       "credit": {
         "title": "Extra saldo",
@@ -1478,10 +1491,11 @@
         "usageOneTime": "Gratisanvändning"
       },
       "tagline": {
-        "free": "Prova Stella",
-        "plus": "Mer användning",
-        "pro": "Högre användning",
-        "max": "Högsta användning"
+        "free": "Stella med din egen AI",
+        "plus": "Säljs inte längre. Din så länge du fortsätter prenumerera.",
+        "pro": "Säljs inte längre. Din så länge du fortsätter prenumerera.",
+        "max": "Säljs inte längre. Din så länge du fortsätter prenumerera.",
+        "cloud": "Stella fortsätter arbeta när datorn är avstängd"
       }
     },
     "modelRestriction": {
@@ -1521,8 +1535,8 @@
     "stoppedReply": "Stella kunde inte starta det här svaret",
     "tryAgainHint": "Försök igen.",
     "heldSend": {
-      "title": "Logga in för att fortsätta gratis",
-      "description": "Du behöver ingen AI-prenumeration. Meddelandet skickas så fort du är inloggad.",
+      "title": "Logga in för att fortsätta",
+      "description": "Logga in och anslut sedan din egen AI. Ditt meddelande finns kvar.",
       "signIn": "Logga in"
     },
     "signedOutWeb": {
@@ -1725,6 +1739,56 @@
     },
     "messageSound": {
       "unavailable": "Inställningar för meddelandeljud är inte tillgängliga i det här fönstret."
+    },
+    "ownAi": {
+      "title": "Anslut din AI",
+      "body": "Stella körs på din egen AI: ett abonnemang du redan har, ett gratisalternativ eller en API-nyckel.",
+      "bodyKept": "Stella körs på din egen AI. Ditt meddelande skickas så fort en är ansluten.",
+      "bubble": "Stella körs nu på din egen AI. Anslut ditt ChatGPT-, Claude- eller Gemini-abonnemang, ett gratisalternativ, en API-nyckel eller en lokal modell för att fortsätta.",
+      "connect": "Anslut",
+      "pillLead": "Ingen AI ansluten än",
+      "use": "Använd",
+      "notNow": "Inte nu",
+      "onComputer": "Använd Stella på din dator",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "På den här datorn",
+        "plan": "Ett abonnemang du redan betalar för",
+        "free": "Gratisalternativ"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Lokal modell"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini med ditt Google-konto",
+          "body": "Googles gratisplan: Gemini 4 Hydrogen, med en veckogräns som Google sätter och kan ändra.",
+          "download": "Stella laddar ned Googles Antigravity CLI från Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Gratismodeller med en gratis nyckel, cirka 50 förfrågningar om dagen."
+        },
+        "google": {
+          "title": "Google AI Studio-nyckel",
+          "body": "Gemini 4 Hydrogen på Googles gratisnivå, med hastighetsbegränsning. Google kan använda det du skickar för att förbättra sina produkter."
+        },
+        "local": {
+          "title": "Lokal modell",
+          "body": "Ollama eller LM Studio på den här datorn.",
+          "none": "Ingen lokal modell körs. Öppna Ollama eller LM Studio med en inläst modell och försök igen.",
+          "get": "Hämta Ollama"
+        }
+      },
+      "key": {
+        "open": "Använd en API-nyckel",
+        "provider": "Leverantör",
+        "label": "API-nyckel",
+        "get": "Skaffa en nyckel"
+      }
     }
   },
   "cloudBrowser": {

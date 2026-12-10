@@ -1359,14 +1359,14 @@
       "video_generation": "יצירת וידאו"
     },
     "capabilityRestriction": {
-      "genericDescription": "התכונה הזו כלולה בכל תוכנית בתשלום של Stella. שדרג כדי לפתוח אותה.",
+      "genericDescription": "התכונה הזו כלולה ב-Stella Cloud.",
       "genericTitle": "לא כלול בתוכנית שלך",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "לא זמין",
-      "signIn": "התכונה {capability} כלולה ב-Stella {plan}. התחבר כדי לשדרג ולפתוח אותה.",
+      "signIn": "התכונה {capability} כלולה ב-{plan}. התחברו כדי לקבל אותה.",
       "title": "התכונה {capability} לא כלולה בתוכנית שלך",
       "unavailable": "התכונה {capability} לא זמינה באף תוכנית כרגע.",
-      "upgrade": "התכונה {capability} כלולה ב-Stella {plan}. שדרג כדי לפתוח אותה."
+      "upgrade": "התכונה {capability} כלולה ב-{plan}."
     },
     "mobile": {
       "accessEnds": "הגישה מסתיימת ב-{date}",
@@ -1392,8 +1392,8 @@
     },
     "upgradeDialog": {
       "cta": "בוא נתחיל",
-      "description": "תודה על השדרוג. עדיפות גבוהה יותר ושימוש מוגדל פעילים כעת — אפשר להמשיך.",
-      "title": "אתה בתוכנית Stella {plan}."
+      "description": "תודה שנרשמתם למנוי. משימות ממשיכות לרוץ בענן גם כשהמחשב כבוי, ושיחה קולית חיה ומדיה פעילות עכשיו.",
+      "title": "אתם בתוכנית {plan}."
     },
     "v3": {
       "opening": "פותח…",
@@ -1442,7 +1442,8 @@
           "rolling": "השתמשת בכל מגבלת {hours} השעות",
           "weekly": "השתמשת בכל המגבלה השבועית",
           "monthly": "השתמשת בכל ההקצבה של החודש"
-        }
+        },
+        "cloudCovers": "מכסה משימות בענן, תמונות, וידאו, מוזיקה ו-3D, שיחה קולית חיה והקראה בקול, חיפוש ברשת והדפדפן בענן, ואתרים מאוחסנים."
       },
       "plan": {
         "title": "תוכנית",
@@ -1462,7 +1463,12 @@
         "get": "קבלו את {plan}",
         "switchTo": "מעבר ל-{plan}",
         "month": "לחודש",
-        "noCard": "לא נדרש כרטיס"
+        "noCard": "לא נדרש כרטיס",
+        "headingYours": "התוכנית שלכם",
+        "ownAiLede": "Stella חינמית על ה-AI שלכם. Stella Cloud מוסיפה את מה שרץ על השרתים של Stella.",
+        "yours": "שלכם",
+        "switchTitle": "לעבור ל-{plan}?",
+        "switchBody": "{to} מחליפה את תוכנית {from} שלכם לצמיתות. {from} כבר לא נמכרת, כך שלא תוכלו לחזור אליה, והמודלים של Stella מסתיימים איתה. תאשרו את השינוי בדפדפן."
       },
       "includes": {
         "drive": "{size} אחסון ב-Drive",
@@ -1472,7 +1478,14 @@
         "cloud": "ענן כלול, כך שמשימות ממשיכות לרוץ גם כשהמחשב כבוי",
         "proUsage": "פי 2.5 מהשימוש ב-Plus",
         "maxUsage": "פי 5 מהשימוש ב-Plus",
-        "manyTasks": "הרצת משימות רבות במקביל"
+        "manyTasks": "הרצת משימות רבות במקביל",
+        "wholeApp": "האפליקציה המלאה במחשב, בטלפון ובאינטרנט",
+        "ownAi": "פועלת על תוכנית Claude, ChatGPT או Gemini שלכם, מפתח API או מודל מקומי",
+        "shared": "הודעות, תצוגות משותפות ואפליקציות",
+        "dictation": "הכתבה במכשיר שלכם",
+        "cloudTasks": "משימות ותזמונים רצים בענן על ה-AI שלכם",
+        "liveVoicePlain": "שיחה קולית חיה",
+        "media": "תמונות, וידאו, מוזיקה ו-3D"
       },
       "credit": {
         "title": "קרדיט נוסף",
@@ -1491,10 +1504,11 @@
         "usageOneTime": "שימוש חינמי"
       },
       "tagline": {
-        "free": "נסו את Stella",
-        "plus": "יותר שימוש",
-        "pro": "שימוש גבוה יותר",
-        "max": "השימוש הגבוה ביותר"
+        "free": "Stella על ה-AI שלכם",
+        "plus": "כבר לא נמכרת. שלכם כל עוד אתם נשארים מנויים.",
+        "pro": "כבר לא נמכרת. שלכם כל עוד אתם נשארים מנויים.",
+        "max": "כבר לא נמכרת. שלכם כל עוד אתם נשארים מנויים.",
+        "cloud": "Stella ממשיכה לעבוד גם כשהמחשב כבוי"
       }
     },
     "modelRestriction": {
@@ -1534,8 +1548,8 @@
     "stoppedReply": "Stella לא הצליחה להתחיל את התגובה הזו",
     "tryAgainHint": "אנא נסו שוב.",
     "heldSend": {
-      "title": "התחברו כדי להמשיך בחינם",
-      "description": "לא צריך מינוי ל-AI. ההודעה תישלח מיד כשתתחברו.",
+      "title": "התחברו כדי להמשיך",
+      "description": "התחברו ואז חברו את ה-AI שלכם. ההודעה שלכם שמורה.",
       "signIn": "התחברות"
     },
     "signedOutWeb": {
@@ -1738,6 +1752,56 @@
     },
     "messageSound": {
       "unavailable": "הגדרות צליל ההודעות אינן זמינות בחלון זה."
+    },
+    "ownAi": {
+      "title": "חברו את ה-AI שלכם",
+      "body": "Stella פועלת על ה-AI שלכם: תוכנית שכבר יש לכם, אפשרות חינמית או מפתח API.",
+      "bodyKept": "Stella פועלת על ה-AI שלכם. ההודעה שלכם תישלח ברגע שתחברו אחד.",
+      "bubble": "Stella פועלת עכשיו על ה-AI שלכם. חברו את תוכנית ChatGPT, Claude או Gemini שלכם, אפשרות חינמית, מפתח API או מודל מקומי כדי להמשיך.",
+      "connect": "חיבור",
+      "pillLead": "עדיין לא מחובר AI",
+      "use": "שימוש",
+      "notNow": "לא עכשיו",
+      "onComputer": "השתמשו ב-Stella במחשב שלכם",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "במחשב הזה",
+        "plan": "תוכנית שאתם כבר משלמים עליה",
+        "free": "אפשרויות חינמיות"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "מודל מקומי"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini עם חשבון Google שלכם",
+          "body": "התוכנית החינמית של Google: Gemini 4 Hydrogen, עם מגבלה שבועית ש-Google קובעת ויכולה לשנות.",
+          "download": "Stella מורידה מ-Google את Antigravity CLI של Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "מודלים חינמיים עם מפתח חינמי, כ-50 בקשות ביום."
+        },
+        "google": {
+          "title": "מפתח Google AI Studio",
+          "body": "Gemini 4 Hydrogen במסלול החינמי של Google, עם מגבלת קצב. Google עשויה להשתמש במה שתשלחו כדי לשפר את המוצרים שלה."
+        },
+        "local": {
+          "title": "מודל מקומי",
+          "body": "Ollama או LM Studio במחשב הזה.",
+          "none": "אין מודל מקומי שפועל כרגע. פתחו את Ollama או LM Studio עם מודל טעון, ואז נסו שוב.",
+          "get": "הורדת Ollama"
+        }
+      },
+      "key": {
+        "open": "שימוש במפתח API",
+        "provider": "ספק",
+        "label": "מפתח API",
+        "get": "קבלת מפתח"
+      }
     }
   },
   "cloudBrowser": {

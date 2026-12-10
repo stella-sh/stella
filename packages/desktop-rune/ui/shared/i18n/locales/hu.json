@@ -1346,14 +1346,14 @@
       "video_generation": "Videógenerálás"
     },
     "capabilityRestriction": {
-      "genericDescription": "Ez a funkció minden fizetős Stella-csomagban benne van. Válts nagyobb csomagra a feloldásához.",
+      "genericDescription": "Ez a Stella Cloud része.",
       "genericTitle": "Nincs benne a csomagodban",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Nem érhető el",
-      "signIn": "A(z) {capability} a Stella {plan} csomag része. Jelentkezz be, és válts csomagot a feloldásához.",
+      "signIn": "A(z) {capability} a(z) {plan} része. Jelentkezz be a használatához.",
       "title": "A(z) {capability} nincs benne a csomagodban",
       "unavailable": "A(z) {capability} jelenleg egyik csomagban sem érhető el.",
-      "upgrade": "A(z) {capability} a Stella {plan} csomag része. Válts csomagot a feloldásához."
+      "upgrade": "A(z) {capability} a(z) {plan} része."
     },
     "mobile": {
       "accessEnds": "A hozzáférés lejár: {date}",
@@ -1379,8 +1379,8 @@
     },
     "upgradeDialog": {
       "cta": "Kezdés",
-      "description": "Köszönjük a váltást. A magasabb prioritás és a megnövelt használat mostantól aktív — jó munkát.",
-      "title": "A csomagod: Stella {plan}."
+      "description": "Köszönjük az előfizetést. A feladatok kikapcsolt géppel is futnak tovább a felhőben, az élő hang és a média pedig mostantól aktív.",
+      "title": "A csomagod: {plan}."
     },
     "v3": {
       "opening": "Megnyitás…",
@@ -1429,7 +1429,8 @@
           "rolling": "Felhasználtad a teljes {hours} órás korlátodat",
           "weekly": "Felhasználtad a teljes heti korlátodat",
           "monthly": "Felhasználtad a teljes e havi keretet"
-        }
+        },
+        "cloudCovers": "Fedezi a felhőbeli feladatokat, a képet, videót, zenét és 3D-t, az élő hangot és a felolvasást, a webes keresést és a felhőbeli böngészőt, valamint a hosztolt webhelyeket."
       },
       "plan": {
         "title": "Csomag",
@@ -1449,7 +1450,12 @@
         "get": "{plan} választása",
         "switchTo": "Váltás erre: {plan}",
         "month": "havonta",
-        "noCard": "Nem kell kártya"
+        "noCard": "Nem kell kártya",
+        "headingYours": "A csomagod",
+        "ownAiLede": "A Stella ingyenes a saját AI-ddal. A Stella Cloud azokat a funkciókat adja hozzá, amelyek a Stella szerverein futnak.",
+        "yours": "A tiéd",
+        "switchTitle": "Váltasz erre: {plan}?",
+        "switchBody": "A(z) {to} véglegesen felváltja a(z) {from} csomagodat. A(z) {from} már nem kapható, így nem tudsz visszaváltani rá, és a Stella saját modelljei is megszűnnek vele. A változtatást a böngészőben erősíted meg."
       },
       "includes": {
         "drive": "{size} Drive-tárhely",
@@ -1459,7 +1465,14 @@
         "cloud": "Felhő benne van, így a feladatok kikapcsolt géppel is futnak tovább",
         "proUsage": "A Plus használatának 2,5-szöröse",
         "maxUsage": "A Plus használatának 5-szöröse",
-        "manyTasks": "Sok feladat futtatása egyszerre"
+        "manyTasks": "Sok feladat futtatása egyszerre",
+        "wholeApp": "A teljes alkalmazás számítógépen, telefonon és weben",
+        "ownAi": "A Claude-, ChatGPT- vagy Gemini-csomagoddal, egy API-kulccsal vagy egy helyi modellel fut",
+        "shared": "Üzenetek, megosztott nézetek és appok",
+        "dictation": "Diktálás az eszközödön",
+        "cloudTasks": "A feladatok és ütemezések a felhőben, a saját AI-ddal futnak",
+        "liveVoicePlain": "Élő hang",
+        "media": "Kép, videó, zene és 3D"
       },
       "credit": {
         "title": "Extra kredit",
@@ -1478,10 +1491,11 @@
         "usageOneTime": "Ingyenes használat"
       },
       "tagline": {
-        "free": "Próbáld ki a Stellát",
-        "plus": "Több használat",
-        "pro": "Magasabb használat",
-        "max": "Legmagasabb használat"
+        "free": "Stella a saját AI-ddal",
+        "plus": "Már nem kapható. A tiéd marad, amíg előfizető maradsz.",
+        "pro": "Már nem kapható. A tiéd marad, amíg előfizető maradsz.",
+        "max": "Már nem kapható. A tiéd marad, amíg előfizető maradsz.",
+        "cloud": "A Stella kikapcsolt géppel is dolgozik tovább"
       }
     },
     "modelRestriction": {
@@ -1521,8 +1535,8 @@
     "stoppedReply": "A Stella nem tudta elindítani ezt a választ",
     "tryAgainHint": "Próbáld újra.",
     "heldSend": {
-      "title": "Jelentkezz be, és folytasd ingyen",
-      "description": "Nincs szükség MI-előfizetésre. Az üzeneted elmegy, amint bejelentkeztél.",
+      "title": "Jelentkezz be a folytatáshoz",
+      "description": "Jelentkezz be, majd csatlakoztasd a saját AI-dat. Az üzeneted megmarad.",
       "signIn": "Bejelentkezés"
     },
     "signedOutWeb": {
@@ -1725,6 +1739,56 @@
     },
     "messageSound": {
       "unavailable": "Az üzenethang beállításai nem érhetők el ebben az ablakban."
+    },
+    "ownAi": {
+      "title": "Csatlakoztasd az AI-dat",
+      "body": "A Stella a saját AI-ddal fut: egy meglévő csomagoddal, egy ingyenes lehetőséggel vagy egy API-kulccsal.",
+      "bodyKept": "A Stella a saját AI-ddal fut. Az üzeneted elmegy, amint csatlakoztatsz egyet.",
+      "bubble": "A Stella mostantól a saját AI-ddal fut. A folytatáshoz csatlakoztasd a ChatGPT-, Claude- vagy Gemini-csomagodat, válassz egy ingyenes lehetőséget, adj meg egy API-kulcsot, vagy használj helyi modellt.",
+      "connect": "Csatlakoztatás",
+      "pillLead": "Még nincs csatlakoztatott AI",
+      "use": "Használat",
+      "notNow": "Most nem",
+      "onComputer": "A Stella használata a számítógépeden",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Ezen a számítógépen",
+        "plan": "Csomag, amiért már fizetsz",
+        "free": "Ingyenes lehetőségek"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Helyi modell"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini a Google-fiókoddal",
+          "body": "A Google ingyenes csomagja: Gemini 4 Hydrogen, olyan heti korláttal, amelyet a Google szab meg és megváltoztathat.",
+          "download": "A Stella letölti a Google Antigravity CLI-t a Google-tól."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Ingyenes modellek ingyenes kulccsal, napi körülbelül 50 kéréssel."
+        },
+        "google": {
+          "title": "Google AI Studio-kulcs",
+          "body": "Gemini 4 Hydrogen a Google ingyenes szintjén, kérési korláttal. A Google felhasználhatja, amit küldesz, a termékei fejlesztéséhez."
+        },
+        "local": {
+          "title": "Helyi modell",
+          "body": "Ollama vagy LM Studio ezen a számítógépen.",
+          "none": "Nem fut helyi modell. Nyisd meg az Ollama vagy az LM Studio alkalmazást egy betöltött modellel, majd próbáld újra.",
+          "get": "Ollama beszerzése"
+        }
+      },
+      "key": {
+        "open": "API-kulcs használata",
+        "provider": "Szolgáltató",
+        "label": "API-kulcs",
+        "get": "Kulcs igénylése"
+      }
     }
   },
   "cloudBrowser": {

@@ -1333,14 +1333,14 @@
       "video_generation": "影片生成"
     },
     "capabilityRestriction": {
-      "genericDescription": "此功能包含在所有 Stella 付費方案中。升級即可解鎖。",
+      "genericDescription": "此功能包含在 Stella Cloud 中。",
       "genericTitle": "你的方案不包含此功能",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "無法使用",
-      "signIn": "{capability}包含在 Stella {plan} 方案中。登入並升級方案即可解鎖。",
+      "signIn": "{capability}包含在 {plan} 中。登入即可取得。",
       "title": "你的方案不包含{capability}",
       "unavailable": "目前沒有任何方案提供{capability}。",
-      "upgrade": "{capability}包含在 Stella {plan} 方案中。升級方案即可解鎖。"
+      "upgrade": "{capability}包含在 {plan} 中。"
     },
     "mobile": {
       "accessEnds": "使用權限於 {date} 結束",
@@ -1366,8 +1366,8 @@
     },
     "upgradeDialog": {
       "cta": "開始使用",
-      "description": "感謝升級。更高的優先權和更多用量現已生效 — 繼續使用吧。",
-      "title": "你正在使用 Stella {plan}。"
+      "description": "感謝訂閱。即使電腦關機，任務也會在雲端繼續執行，即時語音與媒體功能現已開啟。",
+      "title": "你正在使用 {plan}。"
     },
     "v3": {
       "opening": "正在開啟…",
@@ -1416,7 +1416,8 @@
           "rolling": "你已用完 {hours} 小時限額",
           "weekly": "你已用完每週限額",
           "monthly": "你已用完本月額度"
-        }
+        },
+        "cloudCovers": "涵蓋雲端任務、圖片、影片、音樂和 3D、即時語音與朗讀、網頁搜尋與雲端瀏覽器，以及託管網站。"
       },
       "plan": {
         "title": "方案",
@@ -1436,7 +1437,12 @@
         "get": "取得 {plan}",
         "switchTo": "切換到 {plan}",
         "month": "每月",
-        "noCard": "無需信用卡"
+        "noCard": "無需信用卡",
+        "headingYours": "你的方案",
+        "ownAiLede": "使用你自己的 AI 即可免費使用 Stella。Stella Cloud 則提供在 Stella 伺服器上執行的功能。",
+        "yours": "已擁有",
+        "switchTitle": "要切換到 {plan} 嗎？",
+        "switchBody": "{to} 會永久取代你的 {from} 方案。{from} 已停止販售，因此無法切回，Stella 自己的模型也會隨之停用。你會在瀏覽器中確認變更。"
       },
       "includes": {
         "drive": "{size} Drive 儲存空間",
@@ -1446,7 +1452,14 @@
         "cloud": "包含雲端，電腦關機時任務也能繼續執行",
         "proUsage": "Plus 的 2.5 倍用量",
         "maxUsage": "Plus 的 5 倍用量",
-        "manyTasks": "同時執行多個任務"
+        "manyTasks": "同時執行多個任務",
+        "wholeApp": "桌面版、手機版與網頁版的完整應用程式",
+        "ownAi": "使用你的 Claude、ChatGPT 或 Gemini 方案、API 金鑰或本機模型運作",
+        "shared": "訊息、共享檢視與應用程式",
+        "dictation": "裝置上的聽寫功能",
+        "cloudTasks": "使用你自己的 AI 在雲端執行任務與排程",
+        "liveVoicePlain": "即時語音",
+        "media": "圖片、影片、音樂和 3D"
       },
       "credit": {
         "title": "額外額度",
@@ -1465,10 +1478,11 @@
         "usageOneTime": "免費額度"
       },
       "tagline": {
-        "free": "試用 Stella",
-        "plus": "更多用量",
-        "pro": "更高用量",
-        "max": "最高用量"
+        "free": "用你自己的 AI 執行 Stella",
+        "plus": "已停止販售。只要維持訂閱，就能繼續保留。",
+        "pro": "已停止販售。只要維持訂閱，就能繼續保留。",
+        "max": "已停止販售。只要維持訂閱，就能繼續保留。",
+        "cloud": "電腦關機時，Stella 也能繼續工作"
       }
     },
     "modelRestriction": {
@@ -1508,8 +1522,8 @@
     "stoppedReply": "Stella 無法開始此次回覆",
     "tryAgainHint": "請重試。",
     "heldSend": {
-      "title": "登入即可繼續免費使用",
-      "description": "不需要任何 AI 訂閱。登入後你的訊息會立即送出。",
+      "title": "登入以繼續",
+      "description": "先登入，再連接你自己的 AI。你的訊息會先保留。",
       "signIn": "登入"
     },
     "signedOutWeb": {
@@ -1712,6 +1726,56 @@
     },
     "messageSound": {
       "unavailable": "此視窗中無法使用訊息提示音設定。"
+    },
+    "ownAi": {
+      "title": "連接你的 AI",
+      "body": "Stella 使用你自己的 AI 運作：你已有的方案、免費選項或 API 金鑰。",
+      "bodyKept": "Stella 使用你自己的 AI 運作。連接後就會傳送你的訊息。",
+      "bubble": "Stella 現在使用你自己的 AI 運作。連接你的 ChatGPT、Claude 或 Gemini 方案、免費選項、API 金鑰或本機模型即可繼續。",
+      "connect": "連接",
+      "pillLead": "尚未連接 AI",
+      "use": "使用",
+      "notNow": "暫時不要",
+      "onComputer": "在你的電腦上使用 Stella",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "在這台電腦上",
+        "plan": "你已付費的方案",
+        "free": "免費選項"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "本機模型"
+      },
+      "free": {
+        "gemini": {
+          "title": "使用 Google 帳戶的 Gemini",
+          "body": "Google 的免費方案：Gemini 4 Hydrogen，設有 Google 訂定且可能調整的每週限額。",
+          "download": "Stella 會從 Google 下載 Google 的 Antigravity CLI。"
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "使用免費金鑰存取免費模型，每天約 50 次請求。"
+        },
+        "google": {
+          "title": "Google AI Studio 金鑰",
+          "body": "Google 免費層級的 Gemini 4 Hydrogen，有速率限制。Google 可能會使用你傳送的內容來改進其產品。"
+        },
+        "local": {
+          "title": "本機模型",
+          "body": "這台電腦上的 Ollama 或 LM Studio。",
+          "none": "目前沒有執行中的本機模型。請開啟已載入模型的 Ollama 或 LM Studio，然後再試一次。",
+          "get": "取得 Ollama"
+        }
+      },
+      "key": {
+        "open": "使用 API 金鑰",
+        "provider": "供應商",
+        "label": "API 金鑰",
+        "get": "取得金鑰"
+      }
     }
   },
   "cloudBrowser": {

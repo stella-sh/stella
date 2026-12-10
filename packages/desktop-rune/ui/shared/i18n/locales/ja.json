@@ -1333,14 +1333,14 @@
       "video_generation": "動画生成"
     },
     "capabilityRestriction": {
-      "genericDescription": "この機能は Stella のすべての有料プランに含まれます。アップグレードして利用できるようにしましょう。",
+      "genericDescription": "この機能は Stella Cloud に含まれています。",
       "genericTitle": "現在のプランには含まれていません",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "利用不可",
-      "signIn": "{capability} は Stella {plan} に含まれています。サインインしてアップグレードすると利用できます。",
+      "signIn": "{capability} は {plan} に含まれています。サインインしてご利用ください。",
       "title": "{capability} は現在のプランに含まれていません",
       "unavailable": "{capability} は現在どのプランでも利用できません。",
-      "upgrade": "{capability} は Stella {plan} に含まれています。アップグレードすると利用できます。"
+      "upgrade": "{capability} は {plan} に含まれています。"
     },
     "mobile": {
       "accessEnds": "{date} に利用終了",
@@ -1366,8 +1366,8 @@
     },
     "upgradeDialog": {
       "cta": "始める",
-      "description": "アップグレードありがとうございます。優先度の向上と利用量の増加がすでに有効です — そのまま続けましょう。",
-      "title": "現在 Stella {plan} をご利用中です。"
+      "description": "ご登録ありがとうございます。パソコンの電源を切っていてもタスクはクラウドで動き続け、ライブ音声やメディア機能もすぐに使えます。",
+      "title": "{plan} をご利用中です。"
     },
     "v3": {
       "opening": "開いています…",
@@ -1416,7 +1416,8 @@
           "rolling": "{hours}時間の上限をすべて使用しました",
           "weekly": "週間の上限をすべて使用しました",
           "monthly": "今月の利用枠をすべて使用しました"
-        }
+        },
+        "cloudCovers": "クラウドでのタスク、画像・動画・音楽・3D、ライブ音声と読み上げ、ウェブ検索とクラウドブラウザ、ホスティングサイトが対象です。"
       },
       "plan": {
         "title": "プラン",
@@ -1436,7 +1437,12 @@
         "get": "{plan} にする",
         "switchTo": "{plan} に変更",
         "month": "月額",
-        "noCard": "カード不要"
+        "noCard": "カード不要",
+        "headingYours": "ご利用中のプラン",
+        "ownAiLede": "ご自身の AI を使えば Stella は無料です。Stella Cloud では、Stella のサーバー上で動く機能が追加されます。",
+        "yours": "ご利用中",
+        "switchTitle": "{plan} に変更しますか？",
+        "switchBody": "{to} に変更すると、現在の {from} プランは完全に置き換わります。{from} は販売終了しているため元に戻すことはできず、Stella のモデルも利用できなくなります。変更はブラウザで確認します。"
       },
       "includes": {
         "drive": "{size} の Drive ストレージ",
@@ -1446,7 +1452,14 @@
         "cloud": "クラウド込み。パソコンの電源を切ってもタスクが続きます",
         "proUsage": "Plus の 2.5 倍の利用量",
         "maxUsage": "Plus の 5 倍の利用量",
-        "manyTasks": "多くのタスクを同時に実行"
+        "manyTasks": "多くのタスクを同時に実行",
+        "wholeApp": "デスクトップ、スマートフォン、ウェブのアプリ全体",
+        "ownAi": "Claude、ChatGPT、Gemini のプラン、API キー、またはローカルモデルで動作",
+        "shared": "メッセージ、共有ビュー、アプリ",
+        "dictation": "デバイス上の音声入力",
+        "cloudTasks": "ご自身の AI でタスクやスケジュールをクラウド実行",
+        "liveVoicePlain": "ライブ音声",
+        "media": "画像・動画・音楽・3D"
       },
       "credit": {
         "title": "追加クレジット",
@@ -1465,10 +1478,11 @@
         "usageOneTime": "無料の利用枠"
       },
       "tagline": {
-        "free": "Stella を試す",
-        "plus": "より多くの利用",
-        "pro": "さらに多くの利用",
-        "max": "最大の利用"
+        "free": "ご自身の AI で動く Stella",
+        "plus": "販売終了しました。契約を継続する限りそのままご利用いただけます。",
+        "pro": "販売終了しました。契約を継続する限りそのままご利用いただけます。",
+        "max": "販売終了しました。契約を継続する限りそのままご利用いただけます。",
+        "cloud": "パソコンの電源を切っていても Stella が動き続けます"
       }
     },
     "modelRestriction": {
@@ -1508,8 +1522,8 @@
     "stoppedReply": "Stella はこの返信を開始できませんでした",
     "tryAgainHint": "もう一度お試しください。",
     "heldSend": {
-      "title": "サインインして無料で続ける",
-      "description": "AI のサブスクリプションは不要です。サインインするとすぐにメッセージが送信されます。",
+      "title": "サインインして続ける",
+      "description": "サインインしてから、ご自身の AI を接続してください。メッセージは保持されます。",
       "signIn": "サインイン"
     },
     "signedOutWeb": {
@@ -1712,6 +1726,56 @@
     },
     "messageSound": {
       "unavailable": "このウィンドウではメッセージ音の設定を利用できません。"
+    },
+    "ownAi": {
+      "title": "ご自身の AI を接続",
+      "body": "Stella はご自身の AI で動きます。お持ちのプラン、無料オプション、または API キーを使えます。",
+      "bodyKept": "Stella はご自身の AI で動きます。接続するとメッセージが送信されます。",
+      "bubble": "Stella はご自身の AI で動くようになりました。続けるには、ChatGPT、Claude、Gemini のプラン、無料オプション、API キー、またはローカルモデルを接続してください。",
+      "connect": "接続",
+      "pillLead": "AI がまだ接続されていません",
+      "use": "使う",
+      "notNow": "今はしない",
+      "onComputer": "コンピュータで Stella を使う",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "このコンピュータ",
+        "plan": "契約済みのプラン",
+        "free": "無料オプション"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "ローカルモデル"
+      },
+      "free": {
+        "gemini": {
+          "title": "Google アカウントの Gemini",
+          "body": "Google の無料プラン：Gemini 4 Hydrogen を利用できます。Google が設定する週間上限があり、変更される場合があります。",
+          "download": "Stella が Google の Antigravity CLI を Google からダウンロードします。"
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "無料キーで無料モデルを利用できます（1 日あたり約 50 リクエスト）。"
+        },
+        "google": {
+          "title": "Google AI Studio キー",
+          "body": "Google の無料枠で Gemini 4 Hydrogen を利用できます（レート制限あり）。送信内容は Google の製品改善に使用される場合があります。"
+        },
+        "local": {
+          "title": "ローカルモデル",
+          "body": "このコンピュータ上の Ollama または LM Studio。",
+          "none": "実行中のローカルモデルがありません。モデルを読み込んだ状態で Ollama または LM Studio を開き、もう一度お試しください。",
+          "get": "Ollama を入手"
+        }
+      },
+      "key": {
+        "open": "API キーを使う",
+        "provider": "プロバイダ",
+        "label": "API キー",
+        "get": "キーを取得"
+      }
     }
   },
   "cloudBrowser": {

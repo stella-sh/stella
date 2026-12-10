@@ -1346,14 +1346,14 @@
       "video_generation": "Videoiden luonti"
     },
     "capabilityRestriction": {
-      "genericDescription": "Tämä ominaisuus sisältyy kaikkiin Stellan maksullisiin tilauksiin. Päivitä tilaus avataksesi sen.",
+      "genericDescription": "Tämä sisältyy Stella Cloudiin.",
       "genericTitle": "Ei sisälly tilaukseesi",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Ei käytettävissä",
-      "signIn": "{capability} sisältyy Stella {plan} -tilaukseen. Kirjaudu sisään ja päivitä tilaus, niin saat ominaisuuden käyttöön.",
+      "signIn": "{capability} sisältyy tilaukseen {plan}. Kirjaudu sisään saadaksesi sen käyttöön.",
       "title": "{capability} ei sisälly tilaukseesi",
       "unavailable": "{capability} ei ole tällä hetkellä saatavilla missään tilauksessa.",
-      "upgrade": "{capability} sisältyy Stella {plan} -tilaukseen. Päivitä tilaus, niin saat ominaisuuden käyttöön."
+      "upgrade": "{capability} sisältyy tilaukseen {plan}."
     },
     "mobile": {
       "accessEnds": "Käyttöoikeus päättyy {date}",
@@ -1379,8 +1379,8 @@
     },
     "upgradeDialog": {
       "cta": "Aloita",
-      "description": "Kiitos päivityksestä. Korkeampi prioriteetti ja suurempi käyttömäärä ovat nyt aktiivisia — jatka vain.",
-      "title": "Käytössäsi on Stella {plan}."
+      "description": "Kiitos tilauksesta. Tehtävät jatkuvat pilvessä tietokoneesi ollessa pois päältä, ja live-ääni sekä media ovat nyt käytössä.",
+      "title": "Käytössäsi on {plan}."
     },
     "v3": {
       "opening": "Avataan…",
@@ -1429,7 +1429,8 @@
           "rolling": "Olet käyttänyt koko {hours} tunnin rajasi",
           "weekly": "Olet käyttänyt koko viikkorajasi",
           "monthly": "Olet käyttänyt koko tämän kuun käyttövarasi"
-        }
+        },
+        "cloudCovers": "Kattaa tehtävät pilvessä, kuvat, videon, musiikin ja 3D:n, live-äänen ja ääneen lukemisen, verkkohaun ja pilviselaimen sekä isännöidyt sivustot."
       },
       "plan": {
         "title": "Tilaus",
@@ -1449,7 +1450,12 @@
         "get": "Hanki {plan}",
         "switchTo": "Vaihda tilaukseen {plan}",
         "month": "kuukaudessa",
-        "noCard": "Korttia ei tarvita"
+        "noCard": "Korttia ei tarvita",
+        "headingYours": "Tilauksesi",
+        "ownAiLede": "Stella on ilmainen omalla tekoälylläsi. Stella Cloud lisää sen, mikä toimii Stellan palvelimilla.",
+        "yours": "Sinun",
+        "switchTitle": "Vaihdetaanko tilaukseen {plan}?",
+        "switchBody": "{to} korvaa {from}-tilauksesi pysyvästi. {from} ei ole enää myynnissä, joten et voi vaihtaa takaisin, ja Stellan omat mallit päättyvät sen mukana. Vahvistat muutoksen selaimessa."
       },
       "includes": {
         "drive": "{size} Drive-tallennustilaa",
@@ -1459,7 +1465,14 @@
         "cloud": "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
         "proUsage": "2,5x Plusin käyttö",
         "maxUsage": "5x Plusin käyttö",
-        "manyTasks": "Aja monta tehtävää kerralla"
+        "manyTasks": "Aja monta tehtävää kerralla",
+        "wholeApp": "Koko sovellus tietokoneella, puhelimessa ja verkossa",
+        "ownAi": "Toimii Claude-, ChatGPT- tai Gemini-tilauksellasi, API-avaimella tai paikallisella mallilla",
+        "shared": "Viestit, jaetut näkymät ja sovellukset",
+        "dictation": "Sanelu laitteellasi",
+        "cloudTasks": "Tehtävät ja ajastukset toimivat pilvessä omalla tekoälylläsi",
+        "liveVoicePlain": "Live-ääni",
+        "media": "Kuvat, video, musiikki ja 3D"
       },
       "credit": {
         "title": "Lisäsaldo",
@@ -1478,10 +1491,11 @@
         "usageOneTime": "Ilmainen käyttö"
       },
       "tagline": {
-        "free": "Kokeile Stellaa",
-        "plus": "Enemmän käyttöä",
-        "pro": "Suurempi käyttö",
-        "max": "Suurin käyttö"
+        "free": "Stella omalla tekoälylläsi",
+        "plus": "Ei enää myynnissä. Sinun niin kauan kuin pidät tilauksen voimassa.",
+        "pro": "Ei enää myynnissä. Sinun niin kauan kuin pidät tilauksen voimassa.",
+        "max": "Ei enää myynnissä. Sinun niin kauan kuin pidät tilauksen voimassa.",
+        "cloud": "Stella jatkaa työskentelyä tietokoneesi ollessa pois päältä"
       }
     },
     "modelRestriction": {
@@ -1521,8 +1535,8 @@
     "stoppedReply": "Stella ei pystynyt aloittamaan tätä vastausta",
     "tryAgainHint": "Yritä uudelleen.",
     "heldSend": {
-      "title": "Kirjaudu sisään ja jatka ilmaiseksi",
-      "description": "Et tarvitse tekoälytilausta. Viestisi lähtee heti, kun olet kirjautunut.",
+      "title": "Kirjaudu sisään jatkaaksesi",
+      "description": "Kirjaudu sisään ja yhdistä sitten oma tekoälysi. Viestisi pysyy tallessa.",
       "signIn": "Kirjaudu"
     },
     "signedOutWeb": {
@@ -1725,6 +1739,56 @@
     },
     "messageSound": {
       "unavailable": "Viestiäänen asetukset eivät ole käytettävissä tässä ikkunassa."
+    },
+    "ownAi": {
+      "title": "Yhdistä tekoälysi",
+      "body": "Stella toimii omalla tekoälylläsi: tilauksella, joka sinulla jo on, ilmaisella vaihtoehdolla tai API-avaimella.",
+      "bodyKept": "Stella toimii omalla tekoälylläsi. Viestisi lähtee heti, kun olet yhdistänyt tekoälyn.",
+      "bubble": "Stella toimii nyt omalla tekoälylläsi. Jatka yhdistämällä ChatGPT-, Claude- tai Gemini-tilauksesi, ilmainen vaihtoehto, API-avain tai paikallinen malli.",
+      "connect": "Yhdistä",
+      "pillLead": "Tekoälyä ei ole vielä yhdistetty",
+      "use": "Käytä",
+      "notNow": "Ei nyt",
+      "onComputer": "Käytä Stellaa tietokoneellasi",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Tällä tietokoneella",
+        "plan": "Tilaus, josta jo maksat",
+        "free": "Ilmaiset vaihtoehdot"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Paikallinen malli"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini Google-tililläsi",
+          "body": "Googlen ilmainen tilaus: Gemini 4 Hydrogen. Google asettaa sille viikkorajan ja voi muuttaa sitä.",
+          "download": "Stella lataa Googlen Antigravity CLI:n Googlelta."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Ilmaisia malleja ilmaisella avaimella, noin 50 pyyntöä päivässä."
+        },
+        "google": {
+          "title": "Google AI Studio -avain",
+          "body": "Gemini 4 Hydrogen Googlen ilmaisella tasolla, pyyntörajoituksin. Google voi käyttää lähettämääsi sisältöä tuotteidensa parantamiseen."
+        },
+        "local": {
+          "title": "Paikallinen malli",
+          "body": "Ollama tai LM Studio tällä tietokoneella.",
+          "none": "Paikallista mallia ei ole käynnissä. Avaa Ollama tai LM Studio, jossa on ladattu malli, ja yritä sitten uudelleen.",
+          "get": "Hanki Ollama"
+        }
+      },
+      "key": {
+        "open": "Käytä API-avainta",
+        "provider": "Palveluntarjoaja",
+        "label": "API-avain",
+        "get": "Hanki avain"
+      }
     }
   },
   "cloudBrowser": {

@@ -1346,14 +1346,14 @@
       "video_generation": "Video oluşturma"
     },
     "capabilityRestriction": {
-      "genericDescription": "Bu özellik tüm ücretli Stella planlarına dahildir. Açmak için planını yükselt.",
+      "genericDescription": "Bu özellik Stella Cloud'a dahildir.",
       "genericTitle": "Planınıza dahil değil",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Kullanılamıyor",
-      "signIn": "{capability} Stella {plan} planına dahildir. Yükseltip kullanmak için giriş yapın.",
+      "signIn": "{capability}, {plan} planına dahildir. Kullanmak için giriş yap.",
       "title": "{capability} planınızda yok",
       "unavailable": "{capability} şu anda hiçbir planda kullanılamıyor.",
-      "upgrade": "{capability} Stella {plan} planına dahildir. Kullanmak için planınızı yükseltin."
+      "upgrade": "{capability}, {plan} planına dahildir."
     },
     "mobile": {
       "accessEnds": "Erişim {date} tarihinde sona erer",
@@ -1379,8 +1379,8 @@
     },
     "upgradeDialog": {
       "cta": "Başlayın",
-      "description": "Yükseltme için teşekkürler. Daha yüksek öncelik ve artırılmış kullanım şimdi etkin — devam edin.",
-      "title": "Stella {plan} kullanıyorsunuz."
+      "description": "Abone olduğun için teşekkürler. Görevler bilgisayarın kapalıyken de bulutta çalışmaya devam eder; canlı ses ve medya artık açık.",
+      "title": "{plan} kullanıyorsun."
     },
     "v3": {
       "opening": "Açılıyor…",
@@ -1429,7 +1429,8 @@
           "rolling": "{hours} saatlik limitinizin tamamını kullandınız",
           "weekly": "Haftalık limitinizin tamamını kullandınız",
           "monthly": "Bu ayki kullanım hakkınızın tamamını kullandınız"
-        }
+        },
+        "cloudCovers": "Buluttaki görevleri, görsel, video, müzik ve 3D'yi, canlı ses ve sesli okumayı, web araması ile bulut tarayıcısını ve barındırılan siteleri kapsar."
       },
       "plan": {
         "title": "Plan",
@@ -1449,7 +1450,12 @@
         "get": "{plan} al",
         "switchTo": "{plan} planına geç",
         "month": "aylık",
-        "noCard": "Kart gerekmez"
+        "noCard": "Kart gerekmez",
+        "headingYours": "Planın",
+        "ownAiLede": "Stella kendi yapay zekânla ücretsizdir. Stella Cloud, Stella'nın sunucularında çalışan özellikleri ekler.",
+        "yours": "Senin planın",
+        "switchTitle": "{plan} planına geçilsin mi?",
+        "switchBody": "{to}, {from} planının yerini kalıcı olarak alır. {from} artık satılmadığı için geri dönemezsin ve Stella'nın kendi modelleri de bununla birlikte sona erer. Değişikliği tarayıcında onaylayacaksın."
       },
       "includes": {
         "drive": "{size} Drive depolama",
@@ -1459,7 +1465,14 @@
         "cloud": "Bulut dahil, böylece görevler bilgisayarınız kapalıyken de sürer",
         "proUsage": "Plus'ın 2,5 katı kullanım",
         "maxUsage": "Plus'ın 5 katı kullanım",
-        "manyTasks": "Aynı anda birçok görev çalıştırın"
+        "manyTasks": "Aynı anda birçok görev çalıştırın",
+        "wholeApp": "Masaüstü, telefon ve web'de uygulamanın tamamı",
+        "ownAi": "Claude, ChatGPT veya Gemini planınla, bir API anahtarıyla ya da yerel bir modelle çalışır",
+        "shared": "Mesajlar, paylaşılan Görünümler ve Uygulamalar",
+        "dictation": "Cihazında dikte",
+        "cloudTasks": "Görevler ve zamanlamalar bulutta kendi yapay zekânla çalışır",
+        "liveVoicePlain": "Canlı ses",
+        "media": "Görsel, video, müzik ve 3D"
       },
       "credit": {
         "title": "Ek kredi",
@@ -1478,10 +1491,11 @@
         "usageOneTime": "Ücretsiz kullanım"
       },
       "tagline": {
-        "free": "Stella'yı deneyin",
-        "plus": "Daha fazla kullanım",
-        "pro": "Daha yüksek kullanım",
-        "max": "En yüksek kullanım"
+        "free": "Kendi yapay zekânla Stella",
+        "plus": "Artık satılmıyor. Abone kaldığın sürece senin.",
+        "pro": "Artık satılmıyor. Abone kaldığın sürece senin.",
+        "max": "Artık satılmıyor. Abone kaldığın sürece senin.",
+        "cloud": "Stella, bilgisayarın kapalıyken de çalışmaya devam eder"
       }
     },
     "modelRestriction": {
@@ -1521,8 +1535,8 @@
     "stoppedReply": "Stella bu yanıtı başlatamadı",
     "tryAgainHint": "Lütfen tekrar deneyin.",
     "heldSend": {
-      "title": "Ücretsiz devam etmek için giriş yap",
-      "description": "Yapay zekâ aboneliği gerekmez. Giriş yaptığın anda mesajın gönderilir.",
+      "title": "Devam etmek için giriş yap",
+      "description": "Giriş yap, sonra kendi yapay zekânı bağla. Mesajın saklanır.",
       "signIn": "Giriş yap"
     },
     "signedOutWeb": {
@@ -1725,6 +1739,56 @@
     },
     "messageSound": {
       "unavailable": "Mesaj sesi ayarları bu pencerede kullanılamıyor."
+    },
+    "ownAi": {
+      "title": "Yapay zekânı bağla",
+      "body": "Stella kendi yapay zekânla çalışır: zaten sahip olduğun bir plan, ücretsiz bir seçenek veya bir API anahtarı.",
+      "bodyKept": "Stella kendi yapay zekânla çalışır. Birini bağladığın anda mesajın gönderilir.",
+      "bubble": "Stella artık kendi yapay zekânla çalışıyor. Devam etmek için ChatGPT, Claude veya Gemini planını, ücretsiz bir seçeneği, bir API anahtarını ya da yerel bir modeli bağla.",
+      "connect": "Bağla",
+      "pillLead": "Henüz bağlı yapay zekâ yok",
+      "use": "Kullan",
+      "notNow": "Şimdi değil",
+      "onComputer": "Stella'yı bilgisayarında kullan",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Bu bilgisayarda",
+        "plan": "Zaten ödediğin bir plan",
+        "free": "Ücretsiz seçenekler"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Yerel model"
+      },
+      "free": {
+        "gemini": {
+          "title": "Google hesabınla Gemini",
+          "body": "Google'ın ücretsiz planı: Gemini 4 Hydrogen; Google'ın belirlediği ve değiştirebileceği haftalık sınırla.",
+          "download": "Stella, Google'ın Antigravity CLI aracını Google'dan indirir."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Ücretsiz bir anahtarla ücretsiz modeller, günde yaklaşık 50 istek."
+        },
+        "google": {
+          "title": "Google AI Studio anahtarı",
+          "body": "Google'ın ücretsiz katmanında Gemini 4 Hydrogen, istek sınırlı. Google, gönderdiklerini ürünlerini geliştirmek için kullanabilir."
+        },
+        "local": {
+          "title": "Yerel model",
+          "body": "Bu bilgisayarda Ollama veya LM Studio.",
+          "none": "Çalışan bir yerel model yok. Yüklü bir modelle Ollama'yı veya LM Studio'yu aç, sonra tekrar dene.",
+          "get": "Ollama'yı indir"
+        }
+      },
+      "key": {
+        "open": "API anahtarı kullan",
+        "provider": "Sağlayıcı",
+        "label": "API anahtarı",
+        "get": "Anahtar al"
+      }
     }
   },
   "cloudBrowser": {

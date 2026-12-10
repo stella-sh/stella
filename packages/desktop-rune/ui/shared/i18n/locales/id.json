@@ -1333,14 +1333,14 @@
       "video_generation": "Pembuatan video"
     },
     "capabilityRestriction": {
-      "genericDescription": "Fitur ini ada di setiap paket berbayar Stella. Upgrade untuk membukanya.",
+      "genericDescription": "Fitur ini termasuk dalam Stella Cloud.",
       "genericTitle": "Tidak termasuk dalam paket Anda",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Tidak tersedia",
-      "signIn": "{capability} termasuk dalam Stella {plan}. Masuk untuk meningkatkan paket dan membuka fitur ini.",
+      "signIn": "{capability} termasuk dalam {plan}. Masuk untuk mendapatkannya.",
       "title": "{capability} tidak ada di paket Anda",
       "unavailable": "{capability} belum tersedia di paket mana pun saat ini.",
-      "upgrade": "{capability} termasuk dalam Stella {plan}. Tingkatkan paket untuk membuka fitur ini."
+      "upgrade": "{capability} termasuk dalam {plan}."
     },
     "mobile": {
       "accessEnds": "Akses berakhir {date}",
@@ -1366,8 +1366,8 @@
     },
     "upgradeDialog": {
       "cta": "Mulai",
-      "description": "Terima kasih sudah meningkatkan paket. Prioritas lebih tinggi dan kuota penggunaan lebih besar sudah aktif — lanjutkan.",
-      "title": "Anda menggunakan Stella {plan}."
+      "description": "Terima kasih sudah berlangganan. Tugas tetap berjalan di cloud saat komputermu mati, dan suara langsung serta media kini sudah aktif.",
+      "title": "Kamu menggunakan {plan}."
     },
     "v3": {
       "opening": "Membuka…",
@@ -1416,7 +1416,8 @@
           "rolling": "Kamu sudah memakai seluruh batas {hours} jam",
           "weekly": "Kamu sudah memakai seluruh batas mingguan",
           "monthly": "Kamu sudah memakai seluruh jatah bulan ini"
-        }
+        },
+        "cloudCovers": "Mencakup tugas di cloud, gambar, video, musik, dan 3D, suara langsung dan bacakan balasan, pencarian web dan browser cloud, serta situs yang di-hosting."
       },
       "plan": {
         "title": "Paket",
@@ -1436,7 +1437,12 @@
         "get": "Dapatkan {plan}",
         "switchTo": "Beralih ke {plan}",
         "month": "per bulan",
-        "noCard": "Tanpa kartu"
+        "noCard": "Tanpa kartu",
+        "headingYours": "Paketmu",
+        "ownAiLede": "Stella gratis dengan AI-mu sendiri. Stella Cloud menambahkan fitur yang berjalan di server Stella.",
+        "yours": "Milikmu",
+        "switchTitle": "Beralih ke {plan}?",
+        "switchBody": "{to} menggantikan paket {from} milikmu secara permanen. {from} sudah tidak dijual lagi, jadi kamu tidak bisa beralih kembali, dan model milik Stella berakhir bersamanya. Kamu akan mengonfirmasi perubahan di browser."
       },
       "includes": {
         "drive": "Penyimpanan Drive {size}",
@@ -1446,7 +1452,14 @@
         "cloud": "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
         "proUsage": "2,5x penggunaan Plus",
         "maxUsage": "5x penggunaan Plus",
-        "manyTasks": "Jalankan banyak tugas sekaligus"
+        "manyTasks": "Jalankan banyak tugas sekaligus",
+        "wholeApp": "Seluruh aplikasi di desktop, ponsel, dan web",
+        "ownAi": "Berjalan dengan paket Claude, ChatGPT, atau Gemini-mu, kunci API, atau model lokal",
+        "shared": "Pesan, Tampilan dan Aplikasi yang dibagikan",
+        "dictation": "Dikte di perangkatmu",
+        "cloudTasks": "Tugas dan jadwal berjalan di cloud dengan AI-mu sendiri",
+        "liveVoicePlain": "Suara langsung",
+        "media": "Gambar, video, musik, dan 3D"
       },
       "credit": {
         "title": "Kredit tambahan",
@@ -1465,10 +1478,11 @@
         "usageOneTime": "Penggunaan gratis"
       },
       "tagline": {
-        "free": "Coba Stella",
-        "plus": "Penggunaan lebih banyak",
-        "pro": "Penggunaan lebih tinggi",
-        "max": "Penggunaan tertinggi"
+        "free": "Stella dengan AI-mu sendiri",
+        "plus": "Sudah tidak dijual. Tetap milikmu selama kamu berlangganan.",
+        "pro": "Sudah tidak dijual. Tetap milikmu selama kamu berlangganan.",
+        "max": "Sudah tidak dijual. Tetap milikmu selama kamu berlangganan.",
+        "cloud": "Stella tetap bekerja saat komputermu mati"
       }
     },
     "modelRestriction": {
@@ -1508,8 +1522,8 @@
     "stoppedReply": "Stella tidak dapat memulai balasan ini",
     "tryAgainHint": "Silakan coba lagi.",
     "heldSend": {
-      "title": "Masuk untuk lanjut gratis",
-      "description": "Tidak perlu langganan AI. Pesanmu terkirim begitu kamu masuk.",
+      "title": "Masuk untuk melanjutkan",
+      "description": "Masuk, lalu hubungkan AI-mu sendiri. Pesanmu tetap tersimpan.",
       "signIn": "Masuk"
     },
     "signedOutWeb": {
@@ -1712,6 +1726,56 @@
     },
     "messageSound": {
       "unavailable": "Pengaturan suara pesan tidak tersedia di jendela ini."
+    },
+    "ownAi": {
+      "title": "Hubungkan AI-mu",
+      "body": "Stella berjalan dengan AI-mu sendiri: paket yang sudah kamu punya, opsi gratis, atau kunci API.",
+      "bodyKept": "Stella berjalan dengan AI-mu sendiri. Pesanmu terkirim begitu salah satunya terhubung.",
+      "bubble": "Stella kini berjalan dengan AI-mu sendiri. Hubungkan paket ChatGPT, Claude, atau Gemini-mu, opsi gratis, kunci API, atau model lokal untuk melanjutkan.",
+      "connect": "Hubungkan",
+      "pillLead": "Belum ada AI terhubung",
+      "use": "Gunakan",
+      "notNow": "Nanti saja",
+      "onComputer": "Gunakan Stella di komputermu",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Di komputer ini",
+        "plan": "Paket yang sudah kamu bayar",
+        "free": "Opsi gratis"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Model lokal"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini dengan akun Google-mu",
+          "body": "Paket gratis Google: Gemini 4 Hydrogen, dengan batas mingguan yang ditetapkan dan dapat diubah oleh Google.",
+          "download": "Stella mengunduh Antigravity CLI milik Google dari Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Model gratis dengan kunci gratis, sekitar 50 permintaan per hari."
+        },
+        "google": {
+          "title": "Kunci Google AI Studio",
+          "body": "Gemini 4 Hydrogen pada layanan gratis Google, dengan batas permintaan. Google dapat menggunakan apa yang kamu kirim untuk meningkatkan produknya."
+        },
+        "local": {
+          "title": "Model lokal",
+          "body": "Ollama atau LM Studio di komputer ini.",
+          "none": "Tidak ada model lokal yang berjalan. Buka Ollama atau LM Studio dengan model yang sudah dimuat, lalu coba lagi.",
+          "get": "Dapatkan Ollama"
+        }
+      },
+      "key": {
+        "open": "Gunakan kunci API",
+        "provider": "Penyedia",
+        "label": "Kunci API",
+        "get": "Dapatkan kunci"
+      }
     }
   },
   "cloudBrowser": {

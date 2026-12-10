@@ -1359,14 +1359,14 @@
       "video_generation": "Generare de videoclipuri"
     },
     "capabilityRestriction": {
-      "genericDescription": "Această funcție este inclusă în toate planurile Stella cu plată. Treci la un plan superior ca s-o deblochezi.",
+      "genericDescription": "Această funcție este inclusă în Stella Cloud.",
       "genericTitle": "Nu este inclus în planul tău",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Indisponibil",
-      "signIn": "{capability} face parte din Stella {plan}. Conectează-te și fă upgrade pentru a debloca funcția.",
+      "signIn": "{capability} face parte din {plan}. Conectează-te ca să ai acces.",
       "title": "{capability} nu este în planul tău",
       "unavailable": "Momentan, {capability} nu se găsește în niciun plan.",
-      "upgrade": "{capability} face parte din Stella {plan}. Fă upgrade pentru a debloca funcția."
+      "upgrade": "{capability} face parte din {plan}."
     },
     "mobile": {
       "accessEnds": "Accesul se încheie pe {date}",
@@ -1392,8 +1392,8 @@
     },
     "upgradeDialog": {
       "cta": "Începe",
-      "description": "Mulțumim pentru upgrade. Prioritatea mai mare și utilizarea crescută sunt active acum — continuă.",
-      "title": "Ești pe Stella {plan}."
+      "description": "Mulțumim că te-ai abonat. Sarcinile continuă să ruleze în cloud cu computerul oprit, iar vocea live și media sunt active acum.",
+      "title": "Ești pe {plan}."
     },
     "v3": {
       "opening": "Se deschide…",
@@ -1442,7 +1442,8 @@
           "rolling": "Ai folosit toată limita de {hours} ore",
           "weekly": "Ai folosit toată limita săptămânală",
           "monthly": "Ai folosit toată alocarea acestei luni"
-        }
+        },
+        "cloudCovers": "Acoperă sarcini în cloud, imagine, video, muzică și 3D, voce live și citire cu voce tare, căutare web și browserul din cloud, precum și site-uri găzduite."
       },
       "plan": {
         "title": "Plan",
@@ -1462,7 +1463,12 @@
         "get": "Obține {plan}",
         "switchTo": "Treci la {plan}",
         "month": "pe lună",
-        "noCard": "Fără card"
+        "noCard": "Fără card",
+        "headingYours": "Planul tău",
+        "ownAiLede": "Stella este gratuită pe propriul tău AI. Stella Cloud adaugă ce rulează pe serverele Stella.",
+        "yours": "Al tău",
+        "switchTitle": "Treci la {plan}?",
+        "switchBody": "{to} înlocuiește definitiv planul tău {from}. {from} nu se mai vinde, așa că nu poți reveni la el, iar modelele proprii Stella se încheie odată cu el. Confirmi schimbarea în browser."
       },
       "includes": {
         "drive": "{size} spațiu Drive",
@@ -1472,7 +1478,14 @@
         "cloud": "Cloud inclus, ca sarcinile să continue cu calculatorul oprit",
         "proUsage": "De 2,5 ori utilizarea din Plus",
         "maxUsage": "De 5 ori utilizarea din Plus",
-        "manyTasks": "Rulează multe sarcini deodată"
+        "manyTasks": "Rulează multe sarcini deodată",
+        "wholeApp": "Toată aplicația pe desktop, telefon și web",
+        "ownAi": "Rulează pe abonamentul tău Claude, ChatGPT sau Gemini, pe o cheie API sau pe un model local",
+        "shared": "Mesaje, Vizualizări și Aplicații partajate",
+        "dictation": "Dictare pe dispozitivul tău",
+        "cloudTasks": "Sarcinile și programările rulează în cloud pe propriul tău AI",
+        "liveVoicePlain": "Voce live",
+        "media": "Imagine, video, muzică și 3D"
       },
       "credit": {
         "title": "Credit suplimentar",
@@ -1491,10 +1504,11 @@
         "usageOneTime": "Utilizare gratuită"
       },
       "tagline": {
-        "free": "Încearcă Stella",
-        "plus": "Mai multă utilizare",
-        "pro": "Utilizare mai mare",
-        "max": "Cea mai mare utilizare"
+        "free": "Stella pe propriul tău AI",
+        "plus": "Nu se mai vinde. Al tău cât timp rămâi abonat.",
+        "pro": "Nu se mai vinde. Al tău cât timp rămâi abonat.",
+        "max": "Nu se mai vinde. Al tău cât timp rămâi abonat.",
+        "cloud": "Stella continuă să lucreze cu computerul oprit"
       }
     },
     "modelRestriction": {
@@ -1534,8 +1548,8 @@
     "stoppedReply": "Stella nu a putut începe acest răspuns",
     "tryAgainHint": "Încearcă din nou.",
     "heldSend": {
-      "title": "Conectează-te ca să continui gratuit",
-      "description": "Nu ai nevoie de niciun abonament AI. Mesajul tău pleacă imediat ce te conectezi.",
+      "title": "Conectează-te ca să continui",
+      "description": "Conectează-te, apoi conectează-ți propriul AI. Mesajul tău este păstrat.",
       "signIn": "Conectează-te"
     },
     "signedOutWeb": {
@@ -1738,6 +1752,56 @@
     },
     "messageSound": {
       "unavailable": "Setările sunetului pentru mesaje nu sunt disponibile în această fereastră."
+    },
+    "ownAi": {
+      "title": "Conectează-ți AI-ul",
+      "body": "Stella rulează pe propriul tău AI: un abonament pe care îl ai deja, o opțiune gratuită sau o cheie API.",
+      "bodyKept": "Stella rulează pe propriul tău AI. Mesajul tău se trimite imediat ce conectezi unul.",
+      "bubble": "Stella rulează acum pe propriul tău AI. Conectează abonamentul tău ChatGPT, Claude sau Gemini, o opțiune gratuită, o cheie API sau un model local ca să continui.",
+      "connect": "Conectează",
+      "pillLead": "Niciun AI conectat încă",
+      "use": "Folosește",
+      "notNow": "Nu acum",
+      "onComputer": "Folosește Stella pe computerul tău",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "Pe acest computer",
+        "plan": "Un abonament pe care îl plătești deja",
+        "free": "Opțiuni gratuite"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Model local"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini cu contul tău Google",
+          "body": "Planul gratuit de la Google: Gemini 4 Hydrogen, cu o limită săptămânală pe care Google o stabilește și o poate schimba.",
+          "download": "Stella descarcă Google Antigravity CLI direct de la Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Modele gratuite cu o cheie gratuită, aproximativ 50 de solicitări pe zi."
+        },
+        "google": {
+          "title": "Cheie Google AI Studio",
+          "body": "Gemini 4 Hydrogen pe nivelul gratuit de la Google, cu limită de solicitări. Google poate folosi ceea ce trimiți pentru a-și îmbunătăți produsele."
+        },
+        "local": {
+          "title": "Model local",
+          "body": "Ollama sau LM Studio pe acest computer.",
+          "none": "Nu rulează niciun model local. Deschide Ollama sau LM Studio cu un model încărcat, apoi încearcă din nou.",
+          "get": "Obține Ollama"
+        }
+      },
+      "key": {
+        "open": "Folosește o cheie API",
+        "provider": "Furnizor",
+        "label": "Cheie API",
+        "get": "Obține o cheie"
+      }
     }
   },
   "cloudBrowser": {

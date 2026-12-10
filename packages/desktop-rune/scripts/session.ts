@@ -4,7 +4,7 @@
 // account, on the engine build users run. Never touches the user's ~/.stella or account.
 //
 // Lifecycle
-//   bun scripts/session.ts start [--account signed-in|plus|pro|max|signed-out|lent|stand-in] [--ai stand-in|real] [--stand-in <script.json>]
+//   bun scripts/session.ts start [--account signed-in|cloud|plus|pro|max|signed-out|lent|stand-in] [--ai stand-in|real] [--stand-in <script.json>]
 //       [--email <test account>] [--engine pinned|build|<path>]
 //       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
 //       [--open-url <stella://…>]   start it the way the system does for a link
@@ -241,7 +241,7 @@ const mint = async (mode: string) => {
   const secret = adminSecret();
   if (!secret) throw new Error("STELLA_ADMIN_API_SECRET is unavailable (env or workers/cloud-builder/.dev.vars; copy .dev.vars into a fresh worktree, mode 600).");
   const body: Record<string, string> = { email: flag("--email") ?? `agent-rune-${runName}-${Date.now().toString(36)}@test.stella.local` };
-  if (mode === "plus" || mode === "pro" || mode === "max") {
+  if (mode === "cloud" || mode === "plus" || mode === "pro" || mode === "max") {
     body.plan = mode;
     body.usageMode = process.env.STELLA_VERIFY_METERED === "1" ? "default" : "unlimited";
   }
@@ -1064,7 +1064,7 @@ async function startRun() {
   if (aiAccount && accountFlag !== undefined && accountFlag !== aiAccount) fail(`--ai ${aiFlag} with --account ${accountFlag}: a copy on --ai is never signed in; leave --account out.`);
   if (draft && accountFlag !== undefined && accountFlag !== "lent" && accountFlag !== "stand-in") fail(`--account ${accountFlag}: a draft copy is never signed in; it runs on the stand-in AI (default) or the real one of the Stella whose task starts it (--ai real).`);
   const accountMode = aiAccount ?? accountFlag ?? (draft ? "stand-in" : "pro");
-  if (!["signed-in", "plus", "pro", "max", "signed-out", "lent", "stand-in"].includes(accountMode)) fail(`--account takes signed-in, plus, pro, max, signed-out, lent or stand-in, not ${accountMode}.`);
+  if (!["signed-in", "cloud", "plus", "pro", "max", "signed-out", "lent", "stand-in"].includes(accountMode)) fail(`--account takes signed-in, cloud, plus, pro, max, signed-out, lent or stand-in, not ${accountMode}.`);
   const standInMode = accountMode === "stand-in";
   const givenScript = flag("--stand-in");
   if (givenScript !== undefined && !standInMode) fail("--stand-in: the script is for a copy on the stand-in AI (--ai stand-in).");
