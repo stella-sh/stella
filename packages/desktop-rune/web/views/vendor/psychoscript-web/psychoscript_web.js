@@ -1,5 +1,5 @@
 // wasm-bindgen 0.2.130 glue for psychoscript_web_bg.wasm, unchanged: built by PsychoScript's web/scripts/build-wasm.sh
-// at 1missthesun/psychoscript 1c8ec30197ecfec2692b6fe253cb244b8eeea466 with branch web's crate (psychoscript-web.patch). See README.md.
+// at 1missthesun/psychoscript 4fef48e45d89f91ba656e9e223f9641a5074141f (branch stella-views-upstream-7005898-web). See README.md.
 /* eslint-disable */
 
 /**
@@ -163,6 +163,12 @@ if (Symbol.dispose) LiveRun.prototype[Symbol.dispose] = LiveRun.prototype.free;
  * A program compiled once, to run as often as needed (each run has its own VM).
  */
 export class Program {
+    static __wrap(ptr) {
+        const obj = Object.create(Program.prototype);
+        obj.__wbg_ptr = ptr;
+        ProgramFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -303,6 +309,35 @@ export class Program {
         }
         return LiveRun.__wrap(ret[0]);
     }
+    /**
+     * Compiles `source` whose first `preludeBytes` (UTF-8) are the host's trusted runtime: the size limit
+     * (`maxProgramBytes`, else 256 KiB) counts only the rest.
+     * @param {string} source
+     * @param {number} prelude_bytes
+     * @param {number | null} [max_program_bytes]
+     * @param {string | null} [input_name]
+     * @returns {Program}
+     */
+    static withPrelude(source, prelude_bytes, max_program_bytes, input_name) {
+        const val3 = +prelude_bytes;
+        const val4 = +(isLikeNone(max_program_bytes) ? 0 : max_program_bytes);
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = isLikeNone(input_name) ? 0 : passStringToWasm0(input_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.program_withPrelude(ptr0, len0, val3, !isLikeNone(max_program_bytes), val4, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Program.__wrap(ret[0]);
+    }
 }
 if (Symbol.dispose) Program.prototype[Symbol.dispose] = Program.prototype.free;
 function __wbg_get_imports() {
@@ -361,6 +396,10 @@ function __wbg_get_imports() {
         },
         __wbg_new_787b9fb330d55d78: function(arg0, arg1) {
             const ret = new Error(getStringFromWasm0(arg0, arg1));
+            return ret;
+        },
+        __wbg_new_8a1847cd91d0d7fb: function(arg0, arg1) {
+            const ret = new RangeError(getStringFromWasm0(arg0, arg1));
             return ret;
         },
         __wbg_now_463ac581d2fc7ea3: function() {

@@ -785,13 +785,13 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
         e = match name.as_str() {
             // Return presses a focused control as Space does, as a DOM button's does.
             "press" => {
-                let e = e.on_press_tx(move |_s: &mut Win, tx: &mut Tx| {
+                let e = e.on_press(move |_s: &mut Win, tx: &mut Tx| {
                     let keys = tx.by_keys();
                     element_event(n, "press", json!({ "keys": keys }), Some(tx))
                 }).press_on_return();
                 if p.press_on_down { e.press_on_down() } else { e }
             }
-            "doublePress" => e.on_double_press_tx(move |_s: &mut Win, tx: &mut Tx| {
+            "doublePress" => e.on_double_press(move |_s: &mut Win, tx: &mut Tx| {
                 // Where the second press landed, in the element's own points (a double tap zooms there).
                 let at = tx.press_point().map(|p| json!({ "x": p.x, "y": p.y })).unwrap_or_else(|| json!({}));
                 element_event(n, "doublePress", at, Some(tx))

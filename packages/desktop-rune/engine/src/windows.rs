@@ -354,18 +354,17 @@ pub fn opens_inactive() -> bool {
 pub fn options(p: &Props) -> WindowOptions {
     let overlay = p.kind.as_deref() == Some("overlay");
     let background = is_background(p);
-    WindowOptions {
-        transparent: p.transparent || overlay || background,
-        borderless: p.frameless || overlay || background,
-        click_through: p.click_through || background,
-        always_on_top: p.always_on_top || overlay,
-        visible: opens(p),
-        logical_position: placed(p).map(|[x, y]| (f64::from(x), f64::from(y))),
-        min_size: if background { Some((0.0, 0.0)) } else { p.min_size.map(|[w, h]| (w, h)) },
-        max_size: p.max_size.map(|[w, h]| (w, h)),
-        resizable: p.resizable.unwrap_or(true) && !background,
-        ..Default::default()
-    }
+    let mut o = WindowOptions::default()
+        .transparent(p.transparent || overlay || background)
+        .borderless(p.frameless || overlay || background)
+        .click_through(p.click_through || background)
+        .always_on_top(p.always_on_top || overlay)
+        .visible(opens(p))
+        .resizable(p.resizable.unwrap_or(true) && !background);
+    o.logical_position = placed(p).map(|[x, y]| (f64::from(x), f64::from(y)));
+    o.min_size = if background { Some((0.0, 0.0)) } else { p.min_size.map(|[w, h]| (w, h)) };
+    o.max_size = p.max_size.map(|[w, h]| (w, h));
+    o
 }
 
 /// A window that is on screen for the system (so a webview inside runs as a visible page)

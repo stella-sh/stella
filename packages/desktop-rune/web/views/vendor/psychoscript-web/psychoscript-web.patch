@@ -1,8 +1,8 @@
 diff --git c/rust/Cargo.lock i/rust/Cargo.lock
-index f58b928..af7d60c 100644
+index 6366b8d..8b58169 100644
 --- c/rust/Cargo.lock
 +++ i/rust/Cargo.lock
-@@ -1560,6 +1560,20 @@ dependencies = [
+@@ -1666,6 +1666,20 @@ dependencies = [
   "psychoscript",
  ]
  
@@ -23,7 +23,7 @@ index f58b928..af7d60c 100644
  [[package]]
  name = "quote"
  version = "1.0.47"
-@@ -1648,6 +1662,12 @@ version = "1.0.23"
+@@ -1803,6 +1817,12 @@ version = "1.0.23"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
  
@@ -37,14 +37,14 @@ index f58b928..af7d60c 100644
  name = "scopeguard"
  version = "1.2.0"
 diff --git c/rust/Cargo.toml i/rust/Cargo.toml
-index 65f938f..ee72615 100644
+index 17bcb13..5a6a9f3 100644
 --- c/rust/Cargo.toml
 +++ i/rust/Cargo.toml
 @@ -1,6 +1,6 @@
  [workspace]
  resolver = "3"
--members = ["crates/psychoscript", "crates/psychoscript-gpu", "crates/psychoscript-mobile", "bench", "test262"]
-+members = ["crates/psychoscript", "crates/psychoscript-gpu", "crates/psychoscript-mobile", "crates/psychoscript-web", "bench", "test262"]
+-members = ["crates/psychoscript", "crates/psychoscript-gpu", "crates/psychoscript-mobile", "crates/psychoscript-std", "bench", "test262"]
++members = ["crates/psychoscript", "crates/psychoscript-gpu", "crates/psychoscript-mobile", "crates/psychoscript-std", "crates/psychoscript-web", "bench", "test262"]
  # wgpu-hal patched (below), not a member: not built, linted or formatted as ours.
  exclude = ["vendor/wgpu-hal"]
  

@@ -20,6 +20,8 @@ export class LiveRun {
 export class Program {
   free(): void;
   constructor(source: string, inputName?: string | null);
+  /** A program whose first `preludeBytes` (UTF-8) are the host's trusted runtime: the size limit (`maxProgramBytes`, else 256 KiB) counts only the rest. */
+  static withPrelude(source: string, preludeBytes: number, maxProgramBytes?: number | null, inputName?: string | null): Program;
   run(inputJson: string, timeoutMs?: number | null, maxOutputBytes?: number | null): string;
   startLive(
     inputJson: string,

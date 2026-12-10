@@ -15,17 +15,17 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-rune = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3", features = ["tooling"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3", features = ["markdown", "mermaid"] }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325", features = ["tooling"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325", features = ["markdown", "mermaid"] }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Stella Views: view programs run in PsychoScript live runs (the desktop's src/views.rs, included
 # by path). No GPU canvases (the default `widget-gpu` feature): views draw through Rune.
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "c1903fd6139fdd3906df0787105b04caa0d9df46", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "df9cc18d1488346e934f823c7c27aa56e2396852", default-features = false, features = ["locale"] }
 # Direct device link (Iroh): the desktop engine's crate, so a phone pairs with a computer's Stella
 # without an account (the desktop's src/p2p.rs, included by path).
 stella-p2p = { path = "../../desktop-rune/p2p" }
@@ -62,14 +62,14 @@ parley_engine_013 = { path = "../../desktop-rune/engine/vendor/parley_engine-0.1
 blitz-dom = { path = "../../desktop-rune/engine/vendor/blitz-dom" }
 blitz-paint = { path = "../../desktop-rune/engine/vendor/blitz-paint" }
 anyrender_vello_cpu = { path = "../../desktop-rune/engine/vendor/anyrender_vello_cpu" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
-accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "23314c2403491a2fe81d0eae5b618aec6e9009b3" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
+accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "48f0dd43d9b652d8595ef7d0d53cdb00a18e2325" }
 
 [profile.release]
 codegen-units = 16

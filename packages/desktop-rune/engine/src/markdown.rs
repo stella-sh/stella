@@ -473,7 +473,7 @@ fn code_frame(n: u32, md: Markdown, v: &Value) -> Markdown {
                     b = b.hover(h.0);
                 }
                 let (id, index, language, source) = (a.id.clone(), c.index, shared_language.clone(), shared_source.clone());
-                b = b.on_press_tx(move |_s: &mut crate::windows::Win, tx: &mut rune::Tx| {
+                b = b.on_press(move |_s: &mut crate::windows::Win, tx: &mut rune::Tx| {
                     crate::engine::element_event(n, "codeAction", serde_json::json!({ "action": id, "index": index, "language": language.as_deref(), "source": &*source }), Some(tx));
                 });
                 actions = actions.child(b);
@@ -554,7 +554,7 @@ fn table_frame(n: u32, md: Markdown, v: &Value) -> Markdown {
                 }
                 b = b.child(icon);
                 let (id, index, cells, align) = (a.id.clone(), t.index, cells.clone(), align.clone());
-                b = b.on_press_tx(move |_s: &mut crate::windows::Win, tx: &mut rune::Tx| {
+                b = b.on_press(move |_s: &mut crate::windows::Win, tx: &mut rune::Tx| {
                     let rect = tx.press_point().map(|p| serde_json::json!({ "x": p.window_x - p.x, "y": p.window_y - p.y, "w": side, "h": side }));
                     crate::engine::element_event(n, "tableAction", serde_json::json!({ "action": id, "index": index, "rows": *cells, "align": *align, "rect": rect }), Some(tx));
                 });
@@ -662,7 +662,7 @@ pub fn build(n: u32, p: &Props) -> El {
             }
             if on_image {
                 let (src, alt) = (frame.src.to_owned(), frame.alt.to_owned());
-                el = el.cursor(rune::Cursor::Pointer).on_press_tx(move |_s: &mut crate::windows::Win, tx: &mut rune::Tx| {
+                el = el.cursor(rune::Cursor::Pointer).on_press(move |_s: &mut crate::windows::Win, tx: &mut rune::Tx| {
                     crate::engine::element_event(n, "image", serde_json::json!({ "src": src, "alt": alt }), Some(tx));
                 });
             }
