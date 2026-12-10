@@ -334,6 +334,8 @@ const parseOldIndex = (lines: readonly string[], stems: readonly string[]): OldI
           pendingLead = undefined;
         }
       } else if (token.kind === "paren") {
+        // A sub-topic count ("(+2)") an earlier layout-2 index carried: derived, so it is dropped.
+        if (/^\(\+\d+\)$/u.test(token.s)) continue;
         if (token.s.startsWith("(+")) {
           const inner = token.s.slice(2, -1);
           const colon = inner.search(/:\s/u);
@@ -580,8 +582,7 @@ export const migrateMemoryLayout = (
         out.push(`- ${label}`);
         currentLabel = label;
       }
-      const count = subsOf.get(a)?.length ?? 0;
-      out.push(line(`${a}.md${count ? ` (+${count})` : ""}`, label ? "  " : "", a, areaNotes.get(a) ?? [], max));
+      out.push(line(`${a}.md`, label ? "  " : "", a, areaNotes.get(a) ?? [], max));
     }
     if (stale.length) out.push("- Listed before but not found:", ...stale.map((s) => `  - ${s}`));
     return out;
