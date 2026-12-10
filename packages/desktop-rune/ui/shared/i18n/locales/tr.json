@@ -4400,9 +4400,9 @@
         "teamJoined": "Zaten bu ekiptesin.",
         "join": "Ekibe katıl",
         "done": "Tamam",
-        "teamFrom": "{name} seni bu ekibe davet etti.",
-        "groupBody": "Bu gruba davet edildin.",
-        "groupFrom": "{name} seni bu gruba davet etti.",
+        "teamFrom": "{name} seni bu ekibe katılmaya davet etti.",
+        "groupBody": "Bu gruba katılmaya davet edildin.",
+        "groupFrom": "{name} seni bu gruba katılmaya davet etti.",
         "groupJoined": "Zaten bu gruptasın.",
         "joinGroup": "Gruba katıl",
         "notNow": "Şimdi değil",
@@ -5145,6 +5145,13 @@
         "other": "Arkadaşlık istekleri"
       },
       "handlePlaceholder": "@kullaniciadi"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Arama · {duration}",
+      "missed": "Cevapsız arama",
+      "noAnswer": "Yanıtlanmadı"
     }
   }
 }

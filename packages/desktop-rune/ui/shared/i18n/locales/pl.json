@@ -4518,9 +4518,9 @@
         "teamJoined": "Już należysz do tego zespołu.",
         "join": "Dołącz do zespołu",
         "done": "Gotowe",
-        "teamFrom": "{name} zaprasza cię do tego zespołu.",
+        "teamFrom": "{name} zaprasza Cię do tego zespołu.",
         "groupBody": "Masz zaproszenie do tej grupy.",
-        "groupFrom": "{name} zaprasza cię do tej grupy.",
+        "groupFrom": "{name} zaprasza Cię do tej grupy.",
         "groupJoined": "Jesteś już w tej grupie.",
         "joinGroup": "Dołącz do grupy",
         "notNow": "Nie teraz",
@@ -5279,6 +5279,13 @@
         "other": "Zaproszenia do znajomych"
       },
       "handlePlaceholder": "@nazwa"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Połączenie · {duration}",
+      "missed": "Nieodebrane połączenie",
+      "noAnswer": "Brak odpowiedzi"
     }
   }
 }

@@ -5234,5 +5234,12 @@
       },
       "handlePlaceholder": "@handle"
     }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
+    }
   }
 }

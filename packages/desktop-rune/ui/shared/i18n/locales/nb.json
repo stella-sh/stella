@@ -4403,7 +4403,7 @@
         "teamFrom": "{name} har invitert deg til dette teamet.",
         "groupBody": "Du er invitert til denne gruppen.",
         "groupFrom": "{name} har invitert deg til denne gruppen.",
-        "groupJoined": "Du er allerede i denne gruppen.",
+        "groupJoined": "Du er allerede med i denne gruppen.",
         "joinGroup": "Bli med i gruppen",
         "notNow": "Ikke nå",
         "groupUntitled": "Gruppe"
@@ -5145,6 +5145,13 @@
         "other": "Venneforespørsler"
       },
       "handlePlaceholder": "@brukernavn"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Anrop · {duration}",
+      "missed": "Tapt anrop",
+      "noAnswer": "Ikke besvart"
     }
   }
 }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollPos } from "../../rune";
 import type { SocialConversation, SocialConversationKind, SocialMessage, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import { useT, useTPlural, useLocale } from "@/shared/i18n";
@@ -22,7 +22,9 @@ import { useCommunityOf, useSendableEmotes } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
-import { openReceivedFile } from "./received-files";
+import { openReceivedFile, showReceivedFileInFolder } from "./received-files";
+import { revealLabel } from "@/shared/lib/reveal-in-folder";
+import { linkHref } from "../../chat/text-links";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
@@ -147,7 +149,9 @@ export function systemText(m: { system?: SocialSystemEvent | null }, people: Rec
     case "call_started":
       return byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name: actor });
     case "call_ended":
-      return t("messages.system.callEnded");
+      // Nobody answered: the timeline's call line's words, "No answer" for the person who called.
+      if (e.durationMs > 0) return t("messages.system.callEnded");
+      return e.startedBy !== undefined && e.startedBy === meId ? t("calls.timeline.noAnswer") : t("calls.timeline.missed");
   }
 }
 
@@ -174,7 +178,7 @@ export function MessageText({ m, color, mine = false, conversationId }: { m: Soc
       <PeopleMarkdown id={`social:${m.id}:${m.editedAt ?? 0}`} text={text} chat={chat} mine={mine} />
     </col>
   ) : (
-    <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={openPersonLink} />
+    <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={(link) => { const href = linkHref(spans, link); if (href) openPersonLink(href); }} />
   );
   if (m.emotes) return <EmoteMessageText m={m} color={color} mine={mine} communityId={communityId} fallback={plain} />;
   return plain;
@@ -283,6 +287,9 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
   );
 }
 
+/** Attachments shown as file chips (pictures draw inline and open in the viewer instead). */
+const fileAttachments = (m: SocialMessage) => m.attachments.filter((a) => !a.contentType.startsWith("image/"));
+
 const openAttachment = (conversationId: string, attachment: SocialMessage["attachments"][number]) => openReceivedFile(conversationId, attachment);
 
 /** What a reply bar names when the message has no words: its one picture, its file, or how many. */
@@ -365,6 +372,20 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
         ))}
       </row>
       <MenuSeparator />
+      {m.deleted ? null : fileAttachments(m).map((attachment, i, all) => {
+        const { stem, ext } = fileNameParts(attachment.name);
+        const which = all.length > 1 ? ` · ${stem + ext}` : "";
+        return (
+          <Fragment key={attachment.id}>
+            <MenuItem id={`messages-action-open-file-${i}`} icon={Icons.stella.ExternalLink} onSelect={() => openFile(conversationId, attachment, first)}>
+              {t("contextMenu.open") + which}
+            </MenuItem>
+            <MenuItem id={`messages-action-show-file-${i}`} icon={Icons.stella.Folder} onSelect={() => void showReceivedFileInFolder(conversationId, attachment)}>
+              {revealLabel() + which}
+            </MenuItem>
+          </Fragment>
+        );
+      })}
       <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text, attachments: replyAttachments(m) })}>
         {t("messages.actions.reply")}
       </MenuItem>

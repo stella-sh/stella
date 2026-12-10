@@ -4339,10 +4339,10 @@
         "teamJoined": "Kamu sudah ada di tim ini.",
         "join": "Gabung ke tim",
         "done": "Selesai",
-        "teamFrom": "{name} mengundang Anda bergabung ke tim ini.",
-        "groupBody": "Anda diundang bergabung ke grup ini.",
-        "groupFrom": "{name} mengundang Anda bergabung ke grup ini.",
-        "groupJoined": "Anda sudah ada di grup ini.",
+        "teamFrom": "{name} mengundangmu bergabung ke tim ini.",
+        "groupBody": "Kamu diundang bergabung ke grup ini.",
+        "groupFrom": "{name} mengundangmu bergabung ke grup ini.",
+        "groupJoined": "Kamu sudah ada di grup ini.",
         "joinGroup": "Gabung ke grup",
         "notNow": "Nanti saja",
         "groupUntitled": "Grup"
@@ -4594,7 +4594,7 @@
         "noOneToAdd": "Belum ada yang bisa ditambahkan. Tambahkan teman atau gabung ke tim dulu.",
         "open": "Buka grup",
         "linkOff": "Matikan",
-        "linkHint": "Siapa pun yang punya tautan bisa bergabung ke grup ini.",
+        "linkHint": "Siapa pun yang punya tautan ini bisa bergabung ke grup ini.",
         "linkMake": "Buat tautan"
       },
       "leaveChannel": {
@@ -5076,6 +5076,13 @@
         "other": "Permintaan pertemanan"
       },
       "handlePlaceholder": "@namapengguna"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Panggilan · {duration}",
+      "missed": "Panggilan tak terjawab",
+      "noAnswer": "Tidak dijawab"
     }
   }
 }

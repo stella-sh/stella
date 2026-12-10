@@ -5077,5 +5077,12 @@
       },
       "handlePlaceholder": "@사용자이름"
     }
+  },
+  "calls": {
+    "timeline": {
+      "call": "통화 · {duration}",
+      "missed": "부재중 통화",
+      "noAnswer": "응답 없음"
+    }
   }
 }

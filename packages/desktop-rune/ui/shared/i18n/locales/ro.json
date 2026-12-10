@@ -4459,9 +4459,9 @@
         "teamJoined": "Faci deja parte din această echipă.",
         "join": "Alătură-te echipei",
         "done": "Gata",
-        "teamFrom": "{name} te-a invitat în această echipă.",
+        "teamFrom": "{name} te invită să intri în această echipă.",
         "groupBody": "Ai fost invitat în acest grup.",
-        "groupFrom": "{name} te-a invitat în acest grup.",
+        "groupFrom": "{name} te invită să intri în acest grup.",
         "groupJoined": "Ești deja în acest grup.",
         "joinGroup": "Intră în grup",
         "notNow": "Nu acum",
@@ -5212,6 +5212,13 @@
         "other": "Cereri de prietenie"
       },
       "handlePlaceholder": "@utilizator"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Apel · {duration}",
+      "missed": "Apel pierdut",
+      "noAnswer": "Fără răspuns"
     }
   }
 }

@@ -4518,10 +4518,10 @@
         "teamJoined": "V tomto týmu už jsi.",
         "join": "Připojit se k týmu",
         "done": "Hotovo",
-        "teamFrom": "{name} vás zve do tohoto týmu.",
-        "groupBody": "Máte pozvánku do této skupiny.",
-        "groupFrom": "{name} vás zve do této skupiny.",
-        "groupJoined": "V této skupině už jste.",
+        "teamFrom": "{name} tě zve do tohoto týmu.",
+        "groupBody": "Máš pozvánku do této skupiny.",
+        "groupFrom": "{name} tě zve do této skupiny.",
+        "groupJoined": "V této skupině už jsi.",
         "joinGroup": "Připojit se ke skupině",
         "notNow": "Teď ne",
         "groupUntitled": "Skupina"
@@ -4779,7 +4779,7 @@
         "noOneToAdd": "Zatím není koho přidat. Nejdřív si přidej přátele nebo se připoj k týmu.",
         "open": "Otevřít skupinu",
         "linkOff": "Vypnout",
-        "linkHint": "Kdokoli s odkazem se může připojit k této skupině.",
+        "linkHint": "Do této skupiny se může připojit kdokoli s odkazem.",
         "linkMake": "Vytvořit odkaz"
       },
       "leaveChannel": {
@@ -5279,6 +5279,13 @@
         "other": "Žádosti o přátelství"
       },
       "handlePlaceholder": "@jmeno"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Hovor · {duration}",
+      "missed": "Zmeškaný hovor",
+      "noAnswer": "Bez odpovědi"
     }
   }
 }

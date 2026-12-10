@@ -4459,9 +4459,9 @@
         "teamJoined": "Ya estás en este equipo.",
         "join": "Unirse al equipo",
         "done": "Listo",
-        "teamFrom": "{name} te invitó a unirte a este equipo.",
-        "groupBody": "Te invitaron a unirte a este grupo.",
-        "groupFrom": "{name} te invitó a unirte a este grupo.",
+        "teamFrom": "{name} te invita a unirte a este equipo.",
+        "groupBody": "Te han invitado a unirte a este grupo.",
+        "groupFrom": "{name} te invita a unirte a este grupo.",
         "groupJoined": "Ya estás en este grupo.",
         "joinGroup": "Unirme al grupo",
         "notNow": "Ahora no",
@@ -5212,6 +5212,13 @@
         "other": "Solicitudes de amistad"
       },
       "handlePlaceholder": "@usuario"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Llamada · {duration}",
+      "missed": "Llamada perdida",
+      "noAnswer": "Sin respuesta"
     }
   }
 }

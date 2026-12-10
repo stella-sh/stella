@@ -4401,7 +4401,7 @@
         "join": "Gå med i teamet",
         "done": "Klar",
         "teamFrom": "{name} har bjudit in dig till det här teamet.",
-        "groupBody": "Du är inbjuden till den här gruppen.",
+        "groupBody": "Du har bjudits in till den här gruppen.",
         "groupFrom": "{name} har bjudit in dig till den här gruppen.",
         "groupJoined": "Du är redan med i den här gruppen.",
         "joinGroup": "Gå med i gruppen",
@@ -5145,6 +5145,13 @@
         "other": "Vänförfrågningar"
       },
       "handlePlaceholder": "@användarnamn"
+    }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Samtal · {duration}",
+      "missed": "Missat samtal",
+      "noAnswer": "Inget svar"
     }
   }
 }

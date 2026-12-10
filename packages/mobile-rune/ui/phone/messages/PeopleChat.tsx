@@ -115,7 +115,9 @@ export function systemLine(e: SocialSystemEvent, nameOf: (id: string) => string 
     case "call_started":
       return byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name: name(e.actorId) });
     case "call_ended":
-      return t("messages.system.callEnded");
+      // Nobody answered: "No answer" for the person who called, "Missed call" for everyone else.
+      if (e.durationMs > 0) return t("messages.system.callEnded");
+      return e.startedBy !== undefined && mine(e.startedBy) ? t("calls.timeline.noAnswer") : t("calls.timeline.missed");
   }
 }
 

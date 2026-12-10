@@ -5213,5 +5213,12 @@
       },
       "handlePlaceholder": "@usuario"
     }
+  },
+  "calls": {
+    "timeline": {
+      "call": "Chamada · {duration}",
+      "missed": "Chamada perdida",
+      "noAnswer": "Sem resposta"
+    }
   }
 }
