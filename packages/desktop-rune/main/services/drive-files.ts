@@ -1,5 +1,6 @@
 import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
+import { driveLinkPath, safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { waitForConnectedRunner } from "../api/runtime-availability.js";
 
 type DriveLocalResult = { path: string; state: string; offline?: boolean; error?: string };
@@ -22,6 +23,14 @@ const driveFolder = (): string | null => {
   return dataDir ? path.join(dataDir, "drive") : null;
 };
 
+/** A stella://drive link names a file in this computer's Drive folder; anything else is already a local path. */
+export const localDriveTarget = (target: string): string => {
+  const drivePath = driveLinkPath(target);
+  const folder = driveFolder();
+  const safe = drivePath ? safeDriveRelativePath(drivePath) : null;
+  return safe && folder ? path.join(folder, ...safe.split("/")) : target;
+};
+
 /**
  * Before Stella opens, reveals or reads a local file: a Stella Drive file kept online only on this computer is
  * downloaded first (the runtime wakes for it if it sleeps), so the program or viewer gets the file. Answers what to
@@ -35,9 +44,10 @@ export const readyDriveFile = async (filePath: string): Promise<string | null> =
   const folder = await real(given);
   const resolved = path.join(await real(path.dirname(absolute)), path.basename(absolute));
   if (!resolved.startsWith(folder + path.sep)) return null;
-  // Placeholders have no permissions at all; any other file is already here and needs no runtime.
-  const stat = await lstat(resolved).catch(() => null);
-  if (!stat?.isFile() || (stat.mode & 0o777) !== 0) return null;
+  // Placeholders have no permissions at all; any other file is already here and needs no runtime. A missing one may
+  // have been made on another computer while this one's runtime slept, which a sync pass brings.
+  const stat = await lstat(resolved).catch((caught: NodeJS.ErrnoException) => (caught?.code === "ENOENT" ? "missing" : null));
+  if (stat === null || (stat !== "missing" && (!stat.isFile() || (stat.mode & 0o777) !== 0))) return null;
   const name = path.basename(resolved);
   const current = source.getRunner();
   const runner = (current ??

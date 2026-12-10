@@ -25,6 +25,7 @@ import { deleteFromDrive, openDriveTrashTab } from "@/features/cloud/drive-trash
 import { folderKeepPath, keepMenuItems, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
 import { KeptMark } from "@/features/cloud/DriveKeepMark";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
+import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { contextMenu } from "../../chat/context-menu";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
@@ -223,6 +224,7 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
     () =>
       contextMenu(async () => {
         const opening = [{ label: translateNow("contextMenu.open"), run: open }];
+        if (drive && entry.filePath) opening.push(driveSaveMenuItem(entry.filePath));
         if (drive && folder) opening.push({ label: "Show in folder", run: () => void openConversationFile(cloudDriveEntry({ path: folder, name: folder.split("/").pop() ?? folder, sizeBytes: 0, contentType: "", kind: "folder" }, Date.now())) });
         const own = drive || !entry.filePath ? [opening] : await fileMenu(entry.filePath, { open, image: entry.kind === "image" })();
         if (!drive) return [...own, [{ label: translateNow("contextMenu.removeFromList"), run: onRemove }]];
