@@ -423,8 +423,8 @@ declare module "@stella/view" {
   /** The space the view has, in points. Design narrow-first: phones are ~390 wide, Stella's side panel ~420. */
   export function useViewport(): { width: number; height: number };
   export function useTheme(): { dark: boolean; accent: string; platform: "desktop" | "web" | "ios" | "android" };
-  /** Calls `fn(dt, time)` on every display frame while the component is mounted (milliseconds). */
-  export function useFrame(fn: (dt: number, time: number) => void): void;
+  /** Calls `fn(dt, time)` on every display frame while the component is mounted (milliseconds). Pass `active` false once nothing moves (a finished animation, a paused clock): the view then costs no frames until it is true again. */
+  export function useFrame(fn: (dt: number, time: number) => void, active?: boolean): void;
   /** Calls `fn` every `ms` milliseconds; `null` pauses it. */
   export function useInterval(fn: () => void, ms: number | null): void;
   /** Keyboard shortcuts while the view has focus: "mod+k" (⌘ on macOS, Ctrl elsewhere), "Escape", "ArrowUp", "shift+Enter". */

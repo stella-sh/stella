@@ -324,7 +324,7 @@ export default function MeetStellaWelcome() {
     }
     if (i === TABS.length - 1) setRound(round + 1);
     go(TABS[(i + 1) % TABS.length]);
-  });
+  }, held === null);
   const stage = stageAt(tab, ms);
   const film: Film = { stage, playing: stage < BEATS[tab].length, poke: () => { setAuto(false); setHeld(end); } };
   const Current = SCENES[tab];

@@ -2318,24 +2318,30 @@ const __sv_main = (() => {
   };
   const useTheme = () => theme;
 
-  function useFrame(fn) {
+  // `active === false` stops asking for frames (an animation at rest costs nothing); true again picks up with dt 0.
+  function useFrame(fn, active) {
     const ref = useRef(fn);
     ref.current = fn;
+    const on = active !== false;
     useEffect(() => {
+      if (!on) return undefined;
       let live = true;
       let last = null;
+      let pending = 0;
       const tick = (time) => {
+        pending = 0;
         if (!live) return;
         const dt = last === null ? 0 : time - last;
         last = time;
         ref.current(dt, time);
-        requestAnimationFrame(tick);
+        if (live) pending = requestAnimationFrame(tick);
       };
-      requestAnimationFrame(tick);
+      pending = requestAnimationFrame(tick);
       return () => {
         live = false;
+        if (pending) cancelAnimationFrame(pending);
       };
-    }, []);
+    }, [on]);
   }
 
   function useInterval(fn, ms) {

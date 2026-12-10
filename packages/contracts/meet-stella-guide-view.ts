@@ -188,7 +188,7 @@ function Tap({
 
 function Ring({ total, p }: { total: number; p: Palette }) {
   const [t, setT] = useState(0);
-  useFrame((dt) => setT((v) => Math.min(total, v + dt)));
+  useFrame((dt) => setT((v) => Math.min(total, v + dt)), t < total);
   const f = Math.min(0.999, t / total);
   return (
     <Canvas
