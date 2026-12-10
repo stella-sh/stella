@@ -34,6 +34,12 @@ export type CatalogAppPage = {
   faq: Faq[];
   /** A real screenshot of the App, in public/apps/. */
   shot?: { src: string; width: number; height: number; alt: string };
+  /**
+   * Kept off the site until a published Stella carries the App: its page 404s, and it stays out of
+   * /apps, the sitemap, llms.txt and the guides' "opens ready to use" line. Remove it once that
+   * release is out.
+   */
+  held?: boolean;
 };
 
 const STELLA_FAQ: Faq = {
@@ -261,12 +267,12 @@ export const appGuideId = (id: string) => `${CATALOG_GUIDE_PREFIX}${id}`;
 
 export const getCatalogAppPage = (id: string): CatalogAppEntry | undefined => CATALOG_APP_PAGES.find((app) => app.id === id);
 
-/** The App a page names (its `app`), only while the catalog is live. */
-export const liveCatalogApp = (id: string | undefined): CatalogAppEntry | undefined =>
-  CATALOG_APPS_LIVE && id && catalogApp(id) ? getCatalogAppPage(id) : undefined;
+/** The pages the site publishes: none while the catalog is off, and never a held one. */
+export const publishedCatalogApps = (): CatalogAppEntry[] => (CATALOG_APPS_LIVE ? CATALOG_APP_PAGES.filter((app) => !app.held) : []);
 
-/** The pages the site publishes: none while the catalog is off. */
-export const publishedCatalogApps = (): CatalogAppEntry[] => (CATALOG_APPS_LIVE ? CATALOG_APP_PAGES : []);
+/** The App a page names (its `app`), only while the catalog is live and the App's page is published. */
+export const liveCatalogApp = (id: string | undefined): CatalogAppEntry | undefined =>
+  id && catalogApp(id) ? publishedCatalogApps().find((app) => app.id === id) : undefined;
 
 /** "Windows, Mac and Linux". */
 export const platformNames = (platforms: Platform[]) =>
