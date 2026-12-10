@@ -270,9 +270,10 @@ export type SocialCalls = {
   "social.friendInvite": { args: { rotate?: boolean }; result: SocialInvite };
 
   "social.openDm": { args: { personId: string }; result: { conversationId: string } };
-  "social.createGroup": { args: { title?: string; memberIds: string[] }; result: { conversationId: string } };
+  /** `notAdded`: people who can't be added right now (one reason for every cause, never shown). */
+  "social.createGroup": { args: { title?: string; memberIds: string[] }; result: { conversationId: string; notAdded: string[] } };
   "social.updateGroup": { args: { conversationId: string; title?: string; avatarAttachmentId?: string | null }; result: Ok };
-  "social.addMembers": { args: { conversationId: string; memberIds: string[] }; result: Ok };
+  "social.addMembers": { args: { conversationId: string; memberIds: string[] }; result: Ok & { notAdded: string[] } };
   "social.removeMember": { args: { conversationId: string; personId: string }; result: Ok };
   "social.leave": { args: { conversationId: string }; result: Ok };
   "social.setNotify": { args: { conversationId?: string; communityId?: string; notify: SocialNotify }; result: Ok };
@@ -315,7 +316,7 @@ export type SocialCalls = {
   "social.updateCommunity": { args: { communityId: string; name?: string; iconAttachmentId?: string | null }; result: Ok };
   "social.deleteCommunity": { args: { communityId: string }; result: Ok };
   "social.leaveCommunity": { args: { communityId: string }; result: Ok };
-  "social.addCommunityMembers": { args: { communityId: string; memberIds: string[] }; result: Ok };
+  "social.addCommunityMembers": { args: { communityId: string; memberIds: string[] }; result: Ok & { notAdded: string[] } };
   "social.createChannel": {
     args: { communityId: string; name: string; topic?: string; private?: boolean };
     result: { conversationId: string };

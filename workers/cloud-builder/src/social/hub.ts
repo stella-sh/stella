@@ -327,7 +327,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   private async armAlarm(): Promise<void> {
     const next =
       this.one<{ at: number | null }>(
-        "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures)",
+        "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures UNION ALL SELECT MIN(until) FROM activity)",
       )?.at ?? null;
     if (next === null) return;
     const current = await this.ctx.storage.getAlarm();
@@ -939,6 +939,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   async leave(input: { personId: string }): Promise<HubResult<null>> {
     return await this.guard(() => {
       this.hubId();
+      if (!this.member(input.personId)) fail("NOT_FOUND", "You're not in this conversation.");
       this.departMember(input.personId, "left", this.kind() === "dm" ? null : { event: "left", actorId: input.personId });
       return null;
     });
@@ -1264,8 +1265,19 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       }
       this.run("DELETE FROM activity WHERE until <= ?", now);
       this.ctx.waitUntil(this.fanActivity(channel.channel_id, input.kind === "stella" ? member.person_id : null));
+      this.ctx.waitUntil(this.armAlarm());
       return null;
     });
+  }
+
+  /** Typing and Stella markers end on time even when no one sends anything, so watchers see them go. */
+  private async expireActivity(now: number): Promise<void> {
+    const expired = this.all<{ channel_id: string; person_id: string; kind: string }>("SELECT channel_id, person_id, kind FROM activity WHERE until <= ?", now);
+    if (expired.length === 0) return;
+    this.run("DELETE FROM activity WHERE until <= ?", now);
+    const channels = new Map<string, string | null>();
+    for (const row of expired) channels.set(row.channel_id, row.kind === "stella" ? row.person_id : (channels.get(row.channel_id) ?? null));
+    await Promise.all([...channels].map(([channelId, stellaPerson]) => this.fanActivity(channelId, stellaPerson).catch(() => undefined)));
   }
 
   private async fanActivity(channelId: string, alsoPersonId: string | null): Promise<void> {
@@ -1490,6 +1502,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   override async alarm(): Promise<void> {
     await this.dropReplacedPictures(false).catch(() => undefined);
     const now = Date.now();
+    await this.expireActivity(now);
     const due = this.all<{ person_id: string }>(
       "SELECT person_id FROM members WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?",
       now,

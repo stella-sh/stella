@@ -1195,6 +1195,10 @@ export const socialPeerInternals = {
   "social.peerDropped": peerDropped,
   "social.peerProfile": peerProfile,
   "social.peerForget": peerForget,
+  "social.peerIsFriend": (ctx: OwnerContext, raw: unknown): { friend: boolean } => {
+    const contact = contactOf(ctx.db, (raw as { personId: string }).personId);
+    return { friend: contact?.relation === "friend" && !contact.blocked };
+  },
 };
 
 /** After leaving a team, direct conversations with people who were only teammates stop accepting sends. */
@@ -1432,6 +1436,15 @@ export const applySummary = (
     const push = upsertConversation(ctx, me, summary, channel, own, peopleById);
     if (push) pushes.push(push);
     storeMessages(db, conversationId, own, options.replaceChannel === channel.id);
+    for (const message of own) {
+      if (!message.authorId) continue;
+      db.run(
+        "DELETE FROM social_activity WHERE conversation_id = ? AND person_id = ? AND (kind = 'typing' OR ? = 'stella')",
+        conversationId,
+        message.authorId,
+        message.via ?? "",
+      );
+    }
   }
   return { pushes };
 };
@@ -1491,23 +1504,65 @@ const teammateConfirmed = async (ctx: OwnerContext, personId: string): Promise<b
   return confirmed;
 };
 
+/** A request we sent may already be accepted while their acceptance is still on its way here; their gate is authoritative. */
+const acceptedMeanwhile = async (ctx: OwnerContext, contact: ContactRow | null): Promise<boolean> => {
+  const me = readMe(ctx.db);
+  if (!me || contact?.relation !== "outgoing" || !contact.owner_id) return false;
+  const answer = (await peerCall(ctx.env, contact.owner_id, "social.peerIsFriend", { personId: me.person_id }).catch(() => null)) as { friend: boolean } | null;
+  if (!answer?.friend) return false;
+  becomeFriends(ctx, contact.person_id);
+  return true;
+};
+
 const reachable = async (ctx: OwnerContext, personId: string): Promise<void> => {
   const contact = contactOf(ctx.db, personId);
   if (contact?.blocked) throw new RpcError("FORBIDDEN", "You blocked this person. Unblock them first.");
   if (contact?.blocks_me) throw new RpcError("FORBIDDEN", "You can only message friends and people on your teams.");
   if (contact?.relation === "friend") return;
   if (await teammateConfirmed(ctx, personId)) return;
+  if (await acceptedMeanwhile(ctx, contact)) return;
   throw new RpcError("FORBIDDEN", "You can only message friends and people on your teams.");
 };
 
-const peerAllows = async (ctx: OwnerContext, me: MeRow, target: HubIdentity): Promise<boolean> => {
-  const answer = (await peerCall(ctx.env, target.ownerId, "social.peerCanAdd", { personId: me.person_id }).catch(() => ({ ok: true }))) as { ok: boolean };
+type AddKind = "dm" | "group" | "community" | "channel";
+
+const peerAllows = async (ctx: OwnerContext, me: MeRow, target: HubIdentity, kind: AddKind = "dm"): Promise<boolean> => {
+  const answer = (await peerCall(ctx.env, target.ownerId, "social.peerCanAdd", { personId: me.person_id, kind }).catch(() => ({ ok: true }))) as { ok: boolean };
   return answer.ok;
 };
 
+/** Being added to a group, team or channel also needs good standing and room under the person's own team cap. */
 const peerCanAdd = (ctx: OwnerContext, raw: unknown): { ok: boolean } => {
-  const input = raw as { personId: string };
-  return { ok: !contactOf(ctx.db, input.personId)?.blocked && readMe(ctx.db) !== null };
+  const input = raw as { personId: string; kind?: AddKind };
+  const me = readMe(ctx.db);
+  if (!me || contactOf(ctx.db, input.personId)?.blocked) return { ok: false };
+  if (input.kind === undefined || input.kind === "dm") return { ok: true };
+  if (me.standing !== "ok") return { ok: false };
+  if (input.kind === "community") {
+    const teams = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_communities")?.n ?? 0;
+    if (teams >= SOCIAL_LIMITS.communitiesPerPersonMax) return { ok: false };
+  }
+  return { ok: true };
+};
+
+type AddOutcome = { added: HubIdentity[]; notAdded: string[] };
+
+/**
+ * Splits people into those who can be added and those who can't, for one reason the adder never learns:
+ * they blocked the adder, aren't in good standing, were deleted, or are at their own cap. People the adder
+ * can't reach at all (not a friend or teammate) are refused outright, since the adder already knows that.
+ */
+const addableOf = async (ctx: OwnerContext, me: MeRow, ids: string[], kind: Exclude<AddKind, "dm">, reach: boolean): Promise<AddOutcome> => {
+  const outcome: AddOutcome = { added: [], notAdded: [] };
+  for (const id of [...new Set(ids)].filter((each) => each !== me.person_id)) {
+    const blocksMe = contactOf(ctx.db, id)?.blocks_me === 1;
+    if (reach && !blocksMe) await reachable(ctx, id);
+    const identity = await peerIdentity(ctx, id).catch(() => null);
+    const allowed = identity ? await peerAllows(ctx, me, identity, kind) : false;
+    if (identity && allowed && !blocksMe) outcome.added.push(identity);
+    else outcome.notAdded.push(id);
+  }
+  return outcome;
 };
 
 export const openDm = async (ctx: OwnerContext, args: Args<"social.openDm">): Promise<Result<"social.openDm">> => {
@@ -1528,18 +1583,6 @@ export const openDm = async (ctx: OwnerContext, args: Args<"social.openDm">): Pr
   return { conversationId: hubId };
 };
 
-const friendOrTeammates = async (ctx: OwnerContext, me: MeRow, ids: string[]): Promise<HubIdentity[]> => {
-  const unique = [...new Set(ids)].filter((id) => id !== me.person_id);
-  const identities: HubIdentity[] = [];
-  for (const id of unique) {
-    if (contactOf(ctx.db, id)?.blocks_me) continue;
-    await reachable(ctx, id);
-    const identity = await peerIdentity(ctx, id);
-    if (await peerAllows(ctx, me, identity)) identities.push(identity);
-  }
-  return identities;
-};
-
 export const createGroup = async (ctx: OwnerContext, args: Args<"social.createGroup">): Promise<Result<"social.createGroup">> => {
   const me = requireUnlimited(ctx);
   const title = oneLineOf(args.title) ?? "";
@@ -1547,12 +1590,12 @@ export const createGroup = async (ctx: OwnerContext, args: Args<"social.createGr
   if (args.memberIds.length + 1 > SOCIAL_LIMITS.groupMaxMembers) throw new RpcError("BAD_REQUEST", `A group can have at most ${SOCIAL_LIMITS.groupMaxMembers} people.`);
   limit(ctx, "conversation");
   if (args.memberIds.every((id) => id === me.person_id)) throw new RpcError("BAD_REQUEST", "Add at least one person.");
-  const members = await friendOrTeammates(ctx, me, args.memberIds);
+  const { added, notAdded } = await addableOf(ctx, me, args.memberIds, "group", true);
   const hubId = newGroupHubId();
-  const summary = await hubValue(hubStub(ctx.env, hubId).init({ hubId, creator: selfOrThrow(ctx), members, title }));
-  storePeople(ctx.db, members, false, ctx.now);
+  const summary = await hubValue(hubStub(ctx.env, hubId).init({ hubId, creator: selfOrThrow(ctx), members: added, title }));
+  storePeople(ctx.db, added, false, ctx.now);
   adoptSummary(ctx, me, summary);
-  return { conversationId: hubId };
+  return { conversationId: hubId, notAdded };
 };
 
 export const updateGroup = async (ctx: OwnerContext, args: Args<"social.updateGroup">): Promise<Result<"social.updateGroup">> => {
@@ -1570,13 +1613,14 @@ export const addMembers = async (ctx: OwnerContext, args: Args<"social.addMember
   const me = requireUnlimited(ctx);
   const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   if (hubKindOf(hubId) === "community") {
-    await hubValue(hubStub(ctx.env, hubId).addChannelMembers({ personId: me.person_id, channelId, targetIds: [...new Set(args.memberIds)] }));
-    return { ok: true };
+    const { added, notAdded } = await addableOf(ctx, me, args.memberIds, "channel", false);
+    if (added.length) await hubValue(hubStub(ctx.env, hubId).addChannelMembers({ personId: me.person_id, channelId, targetIds: added.map((each) => each.id) }));
+    return { ok: true, notAdded };
   }
   if (hubKindOf(hubId) !== "group") throw new RpcError("BAD_REQUEST", "People can only be added to groups.");
-  const members = await friendOrTeammates(ctx, me, args.memberIds);
-  await hubValue(hubStub(ctx.env, hubId).addMembers({ personId: me.person_id, members }));
-  return { ok: true };
+  const { added, notAdded } = await addableOf(ctx, me, args.memberIds, "group", true);
+  if (added.length) await hubValue(hubStub(ctx.env, hubId).addMembers({ personId: me.person_id, members: added }));
+  return { ok: true, notAdded };
 };
 
 export const removeMember = async (ctx: OwnerContext, args: Args<"social.removeMember">): Promise<Result<"social.removeMember">> => {
@@ -1931,15 +1975,20 @@ export const addCommunityMembers = async (ctx: OwnerContext, args: Args<"social.
   const community = communityOf(ctx.db, args.communityId);
   if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can add people to a team.");
   limit(ctx, "invite");
-  for (const id of [...new Set(args.memberIds)]) {
-    if (id === me.person_id) continue;
+  const ids = [...new Set(args.memberIds)].filter((id) => id !== me.person_id);
+  for (const id of ids) {
     const contact = contactOf(ctx.db, id);
     if (contact?.blocked || contact?.relation !== "friend") throw new RpcError("FORBIDDEN", "You can add friends directly; send everyone else an invite link.");
-    const identity = await peerIdentity(ctx, id);
-    if (!(await peerAllows(ctx, me, identity))) throw new RpcError("FORBIDDEN", "You can add friends directly; send everyone else an invite link.");
-    await hubValue(hubStub(ctx.env, args.communityId).join({ member: identity, byPersonId: me.person_id }));
   }
-  return { ok: true };
+  const { added, notAdded } = await addableOf(ctx, me, ids, "community", false);
+  for (const identity of added) {
+    const joined = await hubStub(ctx.env, args.communityId).join({ member: identity, byPersonId: me.person_id });
+    if (!joined.ok) {
+      if (joined.code !== "FORBIDDEN") throw new RpcError(joined.code, joined.message);
+      notAdded.push(identity.id);
+    }
+  }
+  return { ok: true, notAdded };
 };
 
 export const createChannel = async (ctx: OwnerContext, args: Args<"social.createChannel">): Promise<Result<"social.createChannel">> => {
