@@ -14,6 +14,7 @@ import { menuSurface } from "../../kit/Menu";
 import { useWindowKeys } from "../../shell/window-keys";
 import { PersonAvatar } from "../messages/PersonAvatar";
 import { messagesNav } from "../messages/messages-nav";
+import { handleBesideName, nameInText } from "../messages/person-name";
 import { callPage, calls, setCallPagePost, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callUi, useCallUi, type Rect } from "./call-ui";
@@ -190,8 +191,8 @@ function useRingNotifications(rings: SocialIncomingCall[]) {
       void stella.engine
         .notify({
           id: `call-${ring.callId}`,
-          title: ring.kind === "group" ? ring.title : ring.from.name,
-          body: ring.kind === "group" ? t("calls.incoming.notifyGroup", { name: ring.from.name }) : t("calls.incoming.notify"),
+          title: ring.kind === "group" ? ring.title : nameInText(ring.from, t("messages.someone"), true),
+          body: ring.kind === "group" ? t("calls.incoming.notifyGroup", { name: nameInText(ring.from, t("messages.someone")) }) : t("calls.incoming.notify"),
           urgency: "critical",
         })
         .catch(() => {});
@@ -215,6 +216,7 @@ function IncomingCard({ ring }: { ring: SocialIncomingCall }) {
   const l = callLook(tk);
   const surface = menuSurface(tk);
   const group = ring.kind === "group";
+  const guard = handleBesideName(ring.from);
   const accept = () => {
     messagesNav.select(ring.conversationId);
     void calls.answer(ring);
@@ -244,11 +246,18 @@ function IncomingCard({ ring }: { ring: SocialIncomingCall }) {
         <PersonAvatar id={ring.from.id} name={ring.from.name} src={ring.from.avatarUrl} size={44} />
       </box>
       <col grow={1} shrink minW={0} gap={1}>
-        <text {...NAME} color={tk.c.textStrong} nowrap truncate>
-          {group ? ring.title : ring.from.name}
-        </text>
+        <row gap={5} align="center" minW={0}>
+          <text {...NAME} color={tk.c.textStrong} nowrap truncate shrink minW={0}>
+            {group ? ring.title : ring.from.name}
+          </text>
+          {!group && guard ? (
+            <text {...SMALL} color={tk.c.textWeak} nowrap shrink={false}>
+              {guard}
+            </text>
+          ) : null}
+        </row>
         <text {...SMALL} color={tk.c.textWeak} nowrap truncate>
-          {group ? t("calls.incoming.group", { name: ring.from.name.split(" ")[0] ?? ring.from.name }) : t("calls.incoming.title")}
+          {group ? t("calls.incoming.group", { name: nameInText(ring.from, t("messages.someone")) }) : t("calls.incoming.title")}
         </text>
       </col>
       <RingButton id={`call-decline-${ring.callId}`} label={t("calls.incoming.decline")} icon={CallIcons.PhoneOff} fill={l.redFill} hover={l.redHover} onPress={() => void calls.decline(ring)} />

@@ -10,6 +10,7 @@ import { calls, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { formatDuration } from "./call-ui";
 import { callLook } from "./CallControls";
+import { nameInText } from "../messages/person-name";
 
 const TEXT = look(fontSize.xs, 500, { lh: 1.35 });
 const JOIN = look(fontSize.xs, 600, { lh: 1.3 });
@@ -37,7 +38,7 @@ export const CallLine = memo(function CallLine({ id, started, ended, people, meI
       glyphColor = l.red;
     }
   } else {
-    const name = startedBy ? (people[startedBy]?.name ?? t("messages.someone")) : t("messages.someone");
+    const name = nameInText(startedBy ? people[startedBy] : undefined, t("messages.someone"));
     text = byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name });
     glyphColor = l.greenText;
   }

@@ -7,6 +7,7 @@ import { SOCIAL_CALL_LIMITS, socialCallTrackName, type SocialCall, type SocialIn
 import { backendClient } from "@/platform/backend/backend-client";
 import type { CallPage } from "../../../host/calls/call-page";
 import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
+import { nameInText } from "../messages/person-name";
 import type { ScreenPublisher, ScreenShareEvent, ScreenSources } from "../../../host/calls/screen-publisher";
 
 export type CallPhase = "idle" | "joining" | "connected" | "reconnecting";
@@ -301,7 +302,7 @@ class CallController {
     if (!call) return;
     const people: CallPagePerson[] = call.participants.map((p) => ({
       key: p.personId,
-      name: call.people[p.personId]?.name ?? "Someone",
+      name: nameInText(call.people[p.personId], "Someone", true),
       avatarUrl: call.people[p.personId]?.avatarUrl ?? null,
       me: p.personId === this.state.me,
       muted: p.muted,

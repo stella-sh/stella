@@ -9,10 +9,11 @@ import { fontSize, look, radius, useTokens } from "../../theme";
 import { chromeGlass, GlassSheen } from "../../shell/glass";
 import { COMPOSER_NARROW_W, composerShellMaxW } from "../../chat/Composer";
 import { messagesNav } from "../messages/messages-nav";
+import { handleBesideName, nameInText } from "../messages/person-name";
 import { useSocialInbox } from "../messages/social-source";
 import { useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
-import { firstName, formatDuration, useNow } from "./call-ui";
+import { formatDuration, useNow } from "./call-ui";
 import { callLook, DeafenButton, LeaveButton, MuteButton, ScreenButton } from "./CallControls";
 import { FaceStack } from "./CallStage";
 
@@ -39,8 +40,9 @@ export const CallBar = memo(function CallBar({ onScreen }: { onScreen: string | 
   const now = useNow(state.phase !== "idle");
   if (state.phase === "idle" || !state.conversationId || state.conversationId === onScreen) return null;
   const call = state.call;
-  const others = call?.participants.filter((p) => p.personId !== state.me).map((p) => call.people[p.personId]?.name) ?? [];
-  const title = conversation ? (conversation.kind === "channel" ? `#${conversation.title}` : conversation.title) : others.length > 0 ? others.map((n) => firstName(n, t("messages.someone"))).join(", ") : t("calls.call");
+  const others = call?.participants.filter((p) => p.personId !== state.me).map((p) => nameInText(call.people[p.personId], t("messages.someone"))) ?? [];
+  const title = conversation ? (conversation.kind === "channel" ? `#${conversation.title}` : conversation.title) : others.length > 0 ? others.join(", ") : t("calls.call");
+  const guard = conversation?.kind === "dm" ? handleBesideName(conversation.peer ?? undefined) : null;
   const status =
     state.phase === "joining"
       ? t("calls.connecting")
@@ -60,9 +62,16 @@ export const CallBar = memo(function CallBar({ onScreen }: { onScreen: string | 
             <Icon icon={conversation?.kind === "channel" ? CallIcons.Speaker : CallIcons.Phone} size={15} color={live ? l.onGreen : tk.c.textWeak} />
           </box>
           <col grow={1} shrink minW={0}>
-            <text {...TITLE} color={tk.c.textStrong} nowrap truncate>
-              {title}
-            </text>
+            <row gap={5} align="center" minW={0}>
+              <text {...TITLE} color={tk.c.textStrong} nowrap truncate shrink minW={0}>
+                {title}
+              </text>
+              {guard ? (
+                <text {...SMALL} color={tk.c.textWeak} nowrap shrink={false}>
+                  {guard}
+                </text>
+              ) : null}
+            </row>
             <text {...SMALL} features="'tnum' 1" color={live ? l.greenText : tk.c.textWeak} nowrap truncate>
               {status}
             </text>

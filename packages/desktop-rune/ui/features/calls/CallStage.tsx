@@ -10,9 +10,10 @@ import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backen
 import { Icon, Popover, PopoverHeader } from "../../kit";
 import { fontSize, look, radius, useTokens } from "../../theme";
 import { PersonAvatar } from "../messages/PersonAvatar";
+import { handleBesideName, nameInText } from "../messages/person-name";
 import { calls, callDeviceId, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
-import { callSplit, callUi, firstName, formatDuration, useCallSplit, useCallUi, useNow } from "./call-ui";
+import { callSplit, callUi, formatDuration, useCallSplit, useCallUi, useNow } from "./call-ui";
 import { callLook, CameraButton, DeafenButton, LeaveButton, MuteButton, ScreenButton, SettingsButton, VolumeSlider } from "./CallControls";
 
 const NAME = look(fontSize.sm, 550, { lh: 1.3 });
@@ -90,7 +91,7 @@ function CallStrip({ call }: { call: SocialCall }) {
   const local = useLocalOwnerMode();
   const mine = useBackendView("social.calls", local ? "skip" : {}).value?.mine;
   const elsewhere = mine?.conversationId === call.conversationId && mine.deviceId !== callDeviceId;
-  const names = call.participants.map((p) => firstName(call.people[p.personId]?.name, t("messages.someone")));
+  const names = call.participants.map((p) => nameInText(call.people[p.personId], t("messages.someone")));
   const who = names.length === 1 ? names[0] : names.length === 2 ? t("calls.twoNames", { a: names[0], b: names[1] }) : tPlural("calls.namesAndMore", names.length - 2, { a: names[0], b: names[1] });
   return (
     <row id="call-strip" w="full" shrink={false} px={16} pt={10} pb={2}>
@@ -146,12 +147,13 @@ function PersonChip({ call, personId, me, speaking, onMenu }: { call: SocialCall
   const deafened = me ? state.prefs.deafened : Boolean(p?.deafened);
   const connecting = !me && p !== undefined && p.sessionId === null;
   const name = me ? t("calls.you") : (person?.name ?? t("messages.someone"));
+  const guard = me ? null : handleBesideName(person);
   return (
     <row
       id={`call-person-${personId}`}
       role={me ? undefined : "button"}
       label={name}
-      title={me ? undefined : t("calls.person.menu", { name })}
+      title={me ? undefined : t("calls.person.menu", { name: nameInText(person, t("messages.someone"), true) })}
       focusable={!me}
       h={36}
       pl={2}
@@ -171,6 +173,11 @@ function PersonChip({ call, personId, me, speaking, onMenu }: { call: SocialCall
       <text {...NAME} color={tk.c.textStrong} nowrap maxW={150} truncate>
         {name}
       </text>
+      {guard ? (
+        <text {...SMALL} color={tk.c.textWeak} nowrap shrink={false}>
+          {guard}
+        </text>
+      ) : null}
       {screen ? <Icon icon={CallIcons.Screen} size={14} color={l.greenText} /> : null}
       {camera ? <Icon icon={CallIcons.Video} size={14} color={tk.c.textWeak} /> : null}
       {deafened ? <Icon icon={CallIcons.HeadphonesOff} size={14} color={l.red} /> : muted ? <Icon icon={CallIcons.MicOff} size={14} color={l.red} /> : null}
@@ -183,20 +190,23 @@ function PersonVolume({ call, personId, open, onOpenChange }: { call: SocialCall
   const t = useT();
   const tk = useTokens();
   const state = useCall();
-  const name = call.people[personId]?.name ?? t("messages.someone");
+  const person = call.people[personId];
+  const name = person?.name ?? t("messages.someone");
+  const inText = nameInText(person, t("messages.someone"), true);
+  const guard = handleBesideName(person);
   const volume = state.prefs.volumes[personId] ?? 1;
   return (
-    <Popover id={`call-person-volume-${personId}`} anchorTo={`call-person-${personId}`} open={open} onOpenChange={onOpenChange} side="bottom" align="start" width={260} label={t("calls.person.volume", { name })}>
+    <Popover id={`call-person-volume-${personId}`} anchorTo={`call-person-${personId}`} open={open} onOpenChange={onOpenChange} side="bottom" align="start" width={260} label={t("calls.person.volume", { name: inText })}>
       <col w="full" gap={10}>
         <PopoverHeader
-          title={name}
+          title={guard ? `${name} ${guard}` : name}
           trailing={
             <text {...SMALL} features="'tnum' 1" color={tk.c.textWeak} nowrap>
               {`${Math.round(volume * 100)}%`}
             </text>
           }
         />
-        <VolumeSlider id={`call-person-volume-slider-${personId}`} value={volume} label={t("calls.person.volume", { name })} onChange={(v) => calls.setVolume(personId, v)} />
+        <VolumeSlider id={`call-person-volume-slider-${personId}`} value={volume} label={t("calls.person.volume", { name: inText })} onChange={(v) => calls.setVolume(personId, v)} />
         <row w="full" justify="end">
           <box id={`call-person-mute-${personId}`} role="button" focusable h={28} px={10} center radius={radius.full} hover={callLook(tk).controlHover} onPress={() => calls.setVolume(personId, volume === 0 ? 1 : 0)}>
             <text {...NAME} color={tk.c.textBase} nowrap>

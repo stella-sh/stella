@@ -111,5 +111,3 @@ export const formatDuration = (ms: number): string => {
   const ss = String(s).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 };
-
-export const firstName = (name: string | undefined, fallback: string) => name?.trim().split(/\s+/u)[0] || fallback;
