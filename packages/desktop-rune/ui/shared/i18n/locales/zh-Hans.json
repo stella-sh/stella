@@ -2278,7 +2278,9 @@
         "deletionScheduled": "你的账户已安排删除。完成后我们会发邮件通知你。",
         "signInBeforeDelete": "请先登录，然后再删除账户。"
       },
-      "signedInToStellaAs": "已用 {email} 登录 Stella"
+      "signedInToStellaAs": "已用 {email} 登录 Stella",
+      "aiManage": "管理",
+      "aiSummary": "Claude、ChatGPT 和 Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "助手模型选择器",
@@ -2396,48 +2398,49 @@
       "useLabel": "使用的浏览器"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "添加通行密钥",
+      "description": "在网页版 Stella 上使用通行密钥登录，无需邮件链接。桌面端和移动端的登录方式不变。",
+      "loadError": "无法加载或更改通行密钥。请重试。",
+      "remove": "移除",
+      "title": "通行密钥",
+      "unnamed": "通行密钥",
       "confirmTitle": "要移除此通行密钥吗？",
       "confirmBody": "你将无法再用它登录。"
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "此设备",
+      "description": "所有已登录你账户的设备。如有不认识的设备，请将其退出登录。",
+      "loadError": "无法加载或更改登录会话。请重试。",
+      "revoke": "退出登录",
+      "revoking": "正在退出登录…",
+      "title": "已登录的设备",
       "confirmTitle": "要退出 {device} 吗？",
-      "confirmBody": "该设备需要重新登录才能使用你的账户。"
+      "confirmBody": "该设备需要重新登录才能使用你的账户。",
+      "unknownDevice": "未知设备"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "数据在 Stella Cloud 中加密存储，绝不会用于训练模型、出售或投放广告。Stella 员工无法查看你的消息内容。",
+      "exportAction": "下载",
+      "exportDone": "你的数据导出文件已下载。",
+      "exportError": "无法导出你的数据。请重试。",
+      "exportLabel": "下载我的数据",
+      "exporting": "正在准备…",
+      "logAccessed": "支持团队已使用访问权限",
+      "logGranted": "已授予支持访问权限",
+      "logRevoked": "支持访问权限已结束",
+      "supportActive": "开启至",
+      "supportError": "无法更改支持访问权限。请重试。",
+      "supportGrant": "授权 24 小时",
+      "supportLabel": "支持访问权限",
+      "supportOff": "已关闭。仅当 Stella 支持团队为你们正在共同处理的问题提出请求时才开启。",
+      "supportRevoke": "立即结束",
+      "title": "你在 Stella Cloud 中的数据"
     },
     "telemetry": {
       "accountError": "此设备上的遥测已关闭。暂时无法更新你的账户，Stella 会继续重试。",
       "description": "使用和可靠性数据。绝不包含你的消息或文件。",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "无法更改遥测设置。请重试。",
+      "title": "共享匿名使用指标"
     },
     "chatStorage": {
       "description": "在设备间同步聊天。关闭后仅保存在这台电脑上。",
@@ -2461,8 +2464,8 @@
     },
     "companion": {
       "description": "一个悬浮在桌面上的小 Stella。",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "无法更新桌面伙伴。",
+      "title": "桌面伙伴"
     },
     "connectedProviders": {
       "apiKey": "API 密钥",
@@ -2552,7 +2555,7 @@
       "cliMissing": "在这台电脑上安装 Claude Code，即可在此使用 Claude。",
       "connecting": "正在连接…",
       "enablePlanUsage": "启用 ChatGPT 套餐使用",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "在云端启用 ChatGPT 套餐使用",
       "errorGeneric": "操作未成功，请重试。",
       "finish": "连接",
       "moreLabel": "{name} 的选项",
@@ -2643,22 +2646,22 @@
       "saveMessageSound": "无法更新消息提示音设置。"
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "还没有电脑登录此账户。",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "无法读取此账户下的电脑。",
+        "update": "更改未生效。请重试。"
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "离线",
+      "online": "在线",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "正在等待那台电脑答复",
+        "declined": "已在那台电脑上拒绝",
+        "enabled": "正在接受工作",
+        "notEnabled": "未启用"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "这台电脑",
+      "title": "你的电脑",
+      "unnamed": "电脑"
     },
     "language": {
       "description": "用于应用界面和 Stella 的回复。",
@@ -2717,7 +2720,7 @@
         "addTitle": "收藏 — 置顶显示",
         "remove": "取消收藏"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "无法加载模型",
       "local": {
         "hint": "任何兼容 OpenAI 的本地服务器，例如 Ollama。",
         "modelNameAriaLabel": "本地模型名称",
@@ -2739,7 +2742,7 @@
       },
       "refresh": "刷新模型目录",
       "restrictedPlan": "{plan} 套餐不可用",
-      "retry": "Retry",
+      "retry": "重试",
       "saving": "正在保存…",
       "searchAriaLabel": "搜索模型",
       "searchPlaceholder": "搜索模型…",
@@ -2787,9 +2790,9 @@
       "title": "Stella 需要我时通知我"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "重新开始",
       "description": "重新进行新手引导。你的数据会保留。",
-      "title": "Onboarding"
+      "title": "新手引导"
     },
     "permissions": {
       "accessibility": {
@@ -2998,11 +3001,11 @@
       "description": "你选择记住的私密请求中的值，保存在你设备的安全存储中，直到你删除。Stella 使用它们时从不读取。",
       "empty": "这台电脑上没有保存私密值。",
       "saved": "保存于 {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "删除",
+      "deleteAll": "全部删除",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "无法加载已保存的值。",
+        "delete": "无法删除该值，请重试。",
         "rename": "无法重命名该值，请重试。",
         "devices": "没有成功，请重试。"
       },
@@ -3554,6 +3557,11 @@
       "searchApps": "搜索应用和视图",
       "noMatches": "没有匹配项",
       "browseAll": "浏览全部"
+    },
+    "accountMenu": {
+      "planUsage": "套餐与用量",
+      "theme": "主题",
+      "phone": "手机上的 Stella"
     }
   },
   "sidebar": {

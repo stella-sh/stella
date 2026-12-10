@@ -2278,7 +2278,9 @@
         "deletionScheduled": "Tài khoản của bạn đã được lên lịch xóa. Chúng tôi sẽ gửi email khi hoàn tất.",
         "signInBeforeDelete": "Đăng nhập trước khi xóa tài khoản của bạn."
       },
-      "signedInToStellaAs": "Đã đăng nhập Stella bằng {email}"
+      "signedInToStellaAs": "Đã đăng nhập Stella bằng {email}",
+      "aiManage": "Quản lý",
+      "aiSummary": "Claude, ChatGPT và Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Bộ chọn mô hình trợ lý",
@@ -2396,48 +2398,49 @@
       "useLabel": "Trình duyệt sử dụng"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Thêm khóa truy cập",
+      "description": "Đăng nhập vào Stella trên web bằng khóa truy cập thay cho liên kết qua email. Đăng nhập trên máy tính và di động không thay đổi.",
+      "loadError": "Không thể tải hoặc thay đổi khóa truy cập. Hãy thử lại.",
+      "remove": "Xóa",
+      "title": "Khóa truy cập",
+      "unnamed": "Khóa truy cập",
       "confirmTitle": "Xóa khóa truy cập này?",
       "confirmBody": "Bạn sẽ không thể đăng nhập bằng khóa này nữa."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Thiết bị này",
+      "description": "Mọi thiết bị đã đăng nhập vào tài khoản của bạn. Hãy đăng xuất những thiết bị bạn không nhận ra.",
+      "loadError": "Không thể tải hoặc thay đổi phiên đăng nhập. Hãy thử lại.",
+      "revoke": "Đăng xuất",
+      "revoking": "Đang đăng xuất…",
+      "title": "Thiết bị đã đăng nhập",
       "confirmTitle": "Đăng xuất {device}?",
-      "confirmBody": "Thiết bị đó sẽ cần đăng nhập lại để dùng tài khoản của bạn."
+      "confirmBody": "Thiết bị đó sẽ cần đăng nhập lại để dùng tài khoản của bạn.",
+      "unknownDevice": "Thiết bị không xác định"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Được mã hóa trong Stella Cloud, không bao giờ dùng để huấn luyện mô hình, bán hay hiển thị trong quảng cáo. Nhân viên Stella không xem được nội dung tin nhắn của bạn.",
+      "exportAction": "Tải xuống",
+      "exportDone": "Đã tải xuống bản xuất dữ liệu của bạn.",
+      "exportError": "Không thể xuất dữ liệu của bạn. Hãy thử lại.",
+      "exportLabel": "Tải xuống dữ liệu của tôi",
+      "exporting": "Đang chuẩn bị…",
+      "logAccessed": "Quyền truy cập hỗ trợ đã được dùng",
+      "logGranted": "Đã cấp quyền truy cập hỗ trợ",
+      "logRevoked": "Đã kết thúc quyền truy cập hỗ trợ",
+      "supportActive": "Bật đến",
+      "supportError": "Không thể thay đổi quyền truy cập hỗ trợ. Hãy thử lại.",
+      "supportGrant": "Cấp trong 24 giờ",
+      "supportLabel": "Quyền truy cập hỗ trợ",
+      "supportOff": "Đang tắt. Chỉ bật khi bộ phận hỗ trợ của Stella yêu cầu, cho một trường hợp hai bên đang cùng xử lý.",
+      "supportRevoke": "Kết thúc ngay",
+      "title": "Dữ liệu của bạn trong Stella Cloud"
     },
     "telemetry": {
       "accountError": "Đã tắt đo từ xa trên thiết bị này. Chưa thể cập nhật tài khoản của bạn; Stella sẽ tiếp tục thử.",
       "description": "Dữ liệu sử dụng và độ ổn định. Không bao giờ gồm tin nhắn hay tệp của bạn.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Không thể thay đổi cài đặt đo từ xa. Hãy thử lại.",
+      "title": "Chia sẻ số liệu sử dụng ẩn danh"
     },
     "chatStorage": {
       "description": "Đồng bộ cuộc trò chuyện giữa các thiết bị. Khi tắt, chúng ở lại máy tính này.",
@@ -2461,8 +2464,8 @@
     },
     "companion": {
       "description": "Một Stella nhỏ lơ lửng trên màn hình nền của bạn.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Không thể cập nhật bạn đồng hành trên màn hình nền.",
+      "title": "Bạn đồng hành trên màn hình nền"
     },
     "connectedProviders": {
       "apiKey": "Khóa API",
@@ -2552,7 +2555,7 @@
       "cliMissing": "Cài Claude Code trên máy tính này để dùng Claude tại đây.",
       "connecting": "Đang kết nối…",
       "enablePlanUsage": "Bật sử dụng gói ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Bật sử dụng gói ChatGPT trên đám mây",
       "errorGeneric": "Không thành công. Hãy thử lại.",
       "finish": "Kết nối",
       "moreLabel": "Tùy chọn cho {name}",
@@ -2643,22 +2646,22 @@
       "saveMessageSound": "Không thể cập nhật cài đặt âm báo tin nhắn."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Chưa có máy tính nào đăng nhập vào tài khoản này.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Không thể đọc danh sách máy tính của tài khoản này.",
+        "update": "Thay đổi chưa được áp dụng. Hãy thử lại."
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "Ngoại tuyến",
+      "online": "Trực tuyến",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Đang chờ trả lời trên máy đó",
+        "declined": "Đã bị từ chối trên máy đó",
+        "enabled": "Đang nhận việc",
+        "notEnabled": "Chưa bật"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Máy tính này",
+      "title": "Máy tính của bạn",
+      "unnamed": "Máy tính"
     },
     "language": {
       "description": "Cho ứng dụng và câu trả lời của Stella.",
@@ -2717,7 +2720,7 @@
         "addTitle": "Yêu thích — ghim lên đầu",
         "remove": "Bỏ yêu thích"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Không tải được mô hình",
       "local": {
         "hint": "Bất kỳ máy chủ cục bộ tương thích OpenAI nào, như Ollama.",
         "modelNameAriaLabel": "Tên mô hình cục bộ",
@@ -2739,7 +2742,7 @@
       },
       "refresh": "Làm mới danh mục mô hình",
       "restrictedPlan": "Không có trên gói {plan}",
-      "retry": "Retry",
+      "retry": "Thử lại",
       "saving": "Đang lưu…",
       "searchAriaLabel": "Tìm mô hình",
       "searchPlaceholder": "Tìm mô hình…",
@@ -2787,9 +2790,9 @@
       "title": "Thông báo khi Stella cần tôi"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Chạy lại",
       "description": "Chạy lại phần giới thiệu. Dữ liệu của bạn vẫn giữ nguyên.",
-      "title": "Onboarding"
+      "title": "Giới thiệu"
     },
     "permissions": {
       "accessibility": {
@@ -2998,11 +3001,11 @@
       "description": "Các giá trị từ yêu cầu riêng tư mà bạn chọn ghi nhớ, được giữ trong bộ nhớ an toàn trên thiết bị của bạn cho đến khi bạn xóa. Stella dùng chúng mà không bao giờ đọc.",
       "empty": "Không có giá trị riêng tư nào được lưu trên máy tính này.",
       "saved": "Đã lưu {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Xóa",
+      "deleteAll": "Xóa tất cả",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Không tải được các giá trị đã lưu.",
+        "delete": "Không xóa được giá trị đó. Hãy thử lại.",
         "rename": "Không đổi tên được giá trị đó. Hãy thử lại.",
         "devices": "Chưa thực hiện được. Hãy thử lại."
       },
@@ -3554,6 +3557,11 @@
       "searchApps": "Tìm ứng dụng và chế độ xem",
       "noMatches": "Không có kết quả",
       "browseAll": "Xem tất cả"
+    },
+    "accountMenu": {
+      "planUsage": "Gói và mức sử dụng",
+      "theme": "Chủ đề",
+      "phone": "Stella trên điện thoại của bạn"
     }
   },
   "sidebar": {

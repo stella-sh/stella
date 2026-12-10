@@ -2278,7 +2278,9 @@
         "deletionScheduled": "계정이 삭제되도록 예약되었습니다. 완료되면 이메일로 알려 드립니다.",
         "signInBeforeDelete": "계정을 삭제하기 전에 로그인하세요."
       },
-      "signedInToStellaAs": "{email}(으)로 Stella에 로그인됨"
+      "signedInToStellaAs": "{email}(으)로 Stella에 로그인됨",
+      "aiManage": "관리",
+      "aiSummary": "Claude, ChatGPT, Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "어시스턴트 모델 선택기",
@@ -2396,48 +2398,49 @@
       "useLabel": "사용할 브라우저"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "패스키 추가",
+      "description": "웹의 Stella에 이메일 링크 대신 패스키로 로그인합니다. 데스크톱과 모바일 로그인은 그대로입니다.",
+      "loadError": "패스키를 불러오거나 변경하지 못했습니다. 다시 시도하세요.",
+      "remove": "삭제",
+      "title": "패스키",
+      "unnamed": "패스키",
       "confirmTitle": "이 패스키를 삭제할까요?",
       "confirmBody": "더 이상 이 패스키로 로그인할 수 없습니다."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "이 기기",
+      "description": "내 계정에 로그인된 모든 기기입니다. 모르는 기기는 로그아웃하세요.",
+      "loadError": "세션을 불러오거나 변경하지 못했습니다. 다시 시도하세요.",
+      "revoke": "로그아웃",
+      "revoking": "로그아웃 중…",
+      "title": "로그인된 기기",
       "confirmTitle": "{device}에서 로그아웃할까요?",
-      "confirmBody": "이 기기에서 계정을 사용하려면 다시 로그인해야 합니다."
+      "confirmBody": "이 기기에서 계정을 사용하려면 다시 로그인해야 합니다.",
+      "unknownDevice": "알 수 없는 기기"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Stella Cloud에 암호화되어 저장되며, 모델 학습에 사용되거나 판매되거나 광고에 표시되지 않습니다. Stella 직원은 메시지 내용을 볼 수 없습니다.",
+      "exportAction": "다운로드",
+      "exportDone": "데이터 내보내기 파일을 다운로드했습니다.",
+      "exportError": "데이터를 내보내지 못했습니다. 다시 시도하세요.",
+      "exportLabel": "내 데이터 다운로드",
+      "exporting": "준비 중…",
+      "logAccessed": "지원팀 액세스 사용됨",
+      "logGranted": "지원팀 액세스 허용됨",
+      "logRevoked": "지원팀 액세스 종료됨",
+      "supportActive": "다음 시간까지 켜짐:",
+      "supportError": "지원팀 액세스를 변경하지 못했습니다. 다시 시도하세요.",
+      "supportGrant": "24시간 동안 허용",
+      "supportLabel": "지원팀 액세스",
+      "supportOff": "꺼짐. Stella 지원팀이 함께 처리 중인 문의를 위해 요청할 때만 켜세요.",
+      "supportRevoke": "지금 종료",
+      "title": "Stella Cloud의 내 데이터"
     },
     "telemetry": {
       "accountError": "이 기기에서는 원격 측정이 꺼져 있습니다. 아직 계정을 업데이트하지 못했으며 Stella가 계속 시도합니다.",
       "description": "사용 및 안정성 데이터. 메시지나 파일은 절대 포함되지 않습니다.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "원격 측정을 변경하지 못했습니다. 다시 시도하세요.",
+      "title": "익명 사용 지표 공유"
     },
     "chatStorage": {
       "description": "기기 간에 채팅을 동기화합니다. 끄면 이 컴퓨터에만 보관됩니다.",
@@ -2461,8 +2464,8 @@
     },
     "companion": {
       "description": "데스크톱 위에 떠 있는 작은 Stella.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "데스크톱 컴패니언을 업데이트하지 못했습니다.",
+      "title": "데스크톱 컴패니언"
     },
     "connectedProviders": {
       "apiKey": "API 키",
@@ -2552,7 +2555,7 @@
       "cliMissing": "여기서 Claude를 사용하려면 이 컴퓨터에 Claude Code를 설치하세요.",
       "connecting": "연결 중…",
       "enablePlanUsage": "ChatGPT 요금제 사용 활성화",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "클라우드에서 ChatGPT 요금제 사용 활성화",
       "errorGeneric": "실패했습니다. 다시 시도하세요.",
       "finish": "연결",
       "moreLabel": "{name} 옵션",
@@ -2643,22 +2646,22 @@
       "saveMessageSound": "메시지 소리 설정을 업데이트하지 못했습니다."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "아직 이 계정에 로그인한 컴퓨터가 없습니다.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "이 계정의 컴퓨터를 불러올 수 없습니다.",
+        "update": "변경 사항이 적용되지 않았습니다. 다시 시도하세요."
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "오프라인",
+      "online": "온라인",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "해당 컴퓨터에서 응답 대기 중",
+        "declined": "해당 컴퓨터에서 거절됨",
+        "enabled": "작업 받는 중",
+        "notEnabled": "사용 설정되지 않음"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "이 컴퓨터",
+      "title": "내 컴퓨터",
+      "unnamed": "컴퓨터"
     },
     "language": {
       "description": "앱과 Stella의 답변에 사용됩니다.",
@@ -2717,7 +2720,7 @@
         "addTitle": "즐겨찾기 — 맨 위에 고정",
         "remove": "즐겨찾기 해제"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "모델을 불러오지 못했습니다",
       "local": {
         "hint": "Ollama 같은 OpenAI 호환 로컬 서버.",
         "modelNameAriaLabel": "로컬 모델 이름",
@@ -2739,7 +2742,7 @@
       },
       "refresh": "모델 카탈로그 새로 고침",
       "restrictedPlan": "{plan} 요금제에서는 사용할 수 없음",
-      "retry": "Retry",
+      "retry": "다시 시도",
       "saving": "저장 중…",
       "searchAriaLabel": "모델 검색",
       "searchPlaceholder": "모델 검색…",
@@ -2787,9 +2790,9 @@
       "title": "Stella가 나를 필요로 할 때 알림"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "다시 진행",
       "description": "온보딩을 다시 진행합니다. 데이터는 유지됩니다.",
-      "title": "Onboarding"
+      "title": "온보딩"
     },
     "permissions": {
       "accessibility": {
@@ -2998,11 +3001,11 @@
       "description": "비공개 요청에서 기억하도록 선택한 값으로, 삭제할 때까지 내 기기의 보안 저장소에 보관됩니다. Stella는 값을 읽지 않고 사용합니다.",
       "empty": "이 컴퓨터에 저장된 비공개 값이 없어요.",
       "saved": "저장: {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "삭제",
+      "deleteAll": "모두 삭제",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "저장된 값을 불러오지 못했어요.",
+        "delete": "값을 삭제하지 못했어요. 다시 시도해 주세요.",
         "rename": "값의 이름을 바꾸지 못했어요. 다시 시도해 주세요.",
         "devices": "처리되지 않았습니다. 다시 시도해 주세요."
       },
@@ -3554,6 +3557,11 @@
       "searchApps": "앱 및 뷰 검색",
       "noMatches": "일치하는 항목 없음",
       "browseAll": "모두 보기"
+    },
+    "accountMenu": {
+      "planUsage": "요금제 및 사용량",
+      "theme": "테마",
+      "phone": "휴대폰에서 Stella 사용"
     }
   },
   "sidebar": {

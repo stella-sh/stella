@@ -2308,7 +2308,9 @@
         "deletionScheduled": "Удаление вашего аккаунта запланировано. Мы сообщим по электронной почте, когда всё будет готово.",
         "signInBeforeDelete": "Войдите, прежде чем удалять аккаунт."
       },
-      "signedInToStellaAs": "Вход в Stella выполнен как {email}"
+      "signedInToStellaAs": "Вход в Stella выполнен как {email}",
+      "aiManage": "Управлять",
+      "aiSummary": "Claude, ChatGPT и Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Выбор модели ассистента",
@@ -2426,48 +2428,49 @@
       "useLabel": "Используемый браузер"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Добавить ключ доступа",
+      "description": "Входите в Stella в браузере с помощью ключа доступа вместо ссылки из письма. Вход на компьютере и в мобильном приложении не меняется.",
+      "loadError": "Не удалось загрузить или изменить ключи доступа. Попробуйте ещё раз.",
+      "remove": "Удалить",
+      "title": "Ключи доступа",
+      "unnamed": "Ключ доступа",
       "confirmTitle": "Удалить этот ключ доступа?",
       "confirmBody": "Вы больше не сможете входить с ним."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Это устройство",
+      "description": "Все устройства, на которых выполнен вход в ваш аккаунт. Выйдите на тех, которые не узнаёте.",
+      "loadError": "Не удалось загрузить или изменить сеансы. Попробуйте ещё раз.",
+      "revoke": "Выйти",
+      "revoking": "Выходим…",
+      "title": "Устройства с выполненным входом",
       "confirmTitle": "Выйти на устройстве {device}?",
-      "confirmBody": "Этому устройству нужно будет снова войти, чтобы пользоваться вашим аккаунтом."
+      "confirmBody": "Этому устройству нужно будет снова войти, чтобы пользоваться вашим аккаунтом.",
+      "unknownDevice": "Неизвестное устройство"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Зашифрованы в Stella Cloud, никогда не используются для обучения моделей, не продаются и не показываются в рекламе. Сотрудники Stella не видят содержимое ваших сообщений.",
+      "exportAction": "Скачать",
+      "exportDone": "Экспорт ваших данных скачан.",
+      "exportError": "Не удалось экспортировать данные. Попробуйте ещё раз.",
+      "exportLabel": "Скачать мои данные",
+      "exporting": "Подготовка…",
+      "logAccessed": "Доступ поддержки использован",
+      "logGranted": "Доступ поддержки предоставлен",
+      "logRevoked": "Доступ поддержки завершён",
+      "supportActive": "Включён до",
+      "supportError": "Не удалось изменить доступ поддержки. Попробуйте ещё раз.",
+      "supportGrant": "Предоставить на 24 часа",
+      "supportLabel": "Доступ поддержки",
+      "supportOff": "Выключен. Включайте, только если об этом попросит поддержка Stella, для обращения, над которым вы работаете вместе.",
+      "supportRevoke": "Завершить сейчас",
+      "title": "Ваши данные в Stella Cloud"
     },
     "telemetry": {
       "accountError": "Телеметрия отключена на этом устройстве. Обновить ваш аккаунт пока не удалось; Stella продолжит попытки.",
       "description": "Данные об использовании и надёжности. Никогда ваши сообщения или файлы.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Не удалось изменить телеметрию. Попробуйте ещё раз.",
+      "title": "Делиться анонимными метриками использования"
     },
     "chatStorage": {
       "description": "Синхронизирует чаты между устройствами. Если выключено, они остаются на этом компьютере.",
@@ -2491,8 +2494,8 @@
     },
     "companion": {
       "description": "Маленькая Stella, парящая над рабочим столом.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Не удалось обновить компаньона на рабочем столе.",
+      "title": "Компаньон на рабочем столе"
     },
     "connectedProviders": {
       "apiKey": "Ключ API",
@@ -2582,7 +2585,7 @@
       "cliMissing": "Установите Claude Code на этот компьютер, чтобы пользоваться Claude здесь.",
       "connecting": "Подключение…",
       "enablePlanUsage": "Включить использование плана ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Включить использование плана ChatGPT в облаке",
       "errorGeneric": "Не получилось. Попробуйте ещё раз.",
       "finish": "Подключить",
       "moreLabel": "Параметры для {name}",
@@ -2673,22 +2676,22 @@
       "saveMessageSound": "Не удалось обновить настройку звука сообщений."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Пока ни на одном компьютере не выполнен вход в этот аккаунт.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Не удалось получить список компьютеров этого аккаунта.",
+        "update": "Изменение не применилось. Попробуйте ещё раз."
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "Не в сети",
+      "online": "В сети",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Ожидается ответ там",
+        "declined": "Отклонено там",
+        "enabled": "Принимает задачи",
+        "notEnabled": "Не включено"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Этот компьютер",
+      "title": "Ваши компьютеры",
+      "unnamed": "Компьютер"
     },
     "language": {
       "description": "Для приложения и ответов Stella.",
@@ -2747,7 +2750,7 @@
         "addTitle": "Избранное — закрепить сверху",
         "remove": "Убрать из избранного"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Не удалось загрузить модели",
       "local": {
         "hint": "Любой локальный сервер, совместимый с OpenAI, например Ollama.",
         "modelNameAriaLabel": "Название локальной модели",
@@ -2769,7 +2772,7 @@
       },
       "refresh": "Обновить каталог моделей",
       "restrictedPlan": "Недоступно на тарифе {plan}",
-      "retry": "Retry",
+      "retry": "Повторить",
       "saving": "Сохранение…",
       "searchAriaLabel": "Поиск моделей",
       "searchPlaceholder": "Поиск моделей…",
@@ -2817,9 +2820,9 @@
       "title": "Уведомлять, когда я нужен Stella"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Пройти заново",
       "description": "Пройти знакомство заново. Ваши данные сохранятся.",
-      "title": "Onboarding"
+      "title": "Знакомство"
     },
     "permissions": {
       "accessibility": {
@@ -3028,11 +3031,11 @@
       "description": "Значения из личных запросов, которые вы решили запомнить. Они хранятся в защищённом хранилище ваших устройств, пока вы их не удалите. Stella использует их, никогда их не читая.",
       "empty": "На этом компьютере нет сохранённых личных значений.",
       "saved": "Сохранено {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Удалить",
+      "deleteAll": "Удалить все",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Не удалось загрузить сохранённые значения.",
+        "delete": "Не удалось удалить значение. Попробуйте ещё раз.",
         "rename": "Не удалось переименовать значение. Попробуйте снова.",
         "devices": "Не получилось. Попробуйте ещё раз."
       },
@@ -3610,6 +3613,11 @@
       "searchApps": "Поиск приложений и представлений",
       "noMatches": "Ничего не найдено",
       "browseAll": "Показать все"
+    },
+    "accountMenu": {
+      "planUsage": "Тариф и использование",
+      "theme": "Тема",
+      "phone": "Stella на твоём телефоне"
     }
   },
   "sidebar": {

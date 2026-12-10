@@ -2288,7 +2288,9 @@
         "deletionScheduled": "Je account staat gepland voor verwijdering. We mailen je zodra het klaar is.",
         "signInBeforeDelete": "Meld je aan voordat je je account verwijdert."
       },
-      "signedInToStellaAs": "Ingelogd bij Stella als {email}"
+      "signedInToStellaAs": "Ingelogd bij Stella als {email}",
+      "aiManage": "Beheren",
+      "aiSummary": "Claude, ChatGPT en Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modelkiezer voor assistent",
@@ -2406,48 +2408,49 @@
       "useLabel": "Browser om te gebruiken"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
+      "add": "Passkey toevoegen",
+      "description": "Log op het web in bij Stella met een passkey in plaats van een e-maillink. Inloggen op desktop en mobiel blijft hetzelfde.",
+      "loadError": "Kan passkeys niet laden of wijzigen. Probeer het opnieuw.",
+      "remove": "Verwijderen",
       "title": "Passkeys",
       "unnamed": "Passkey",
       "confirmTitle": "Deze passkey verwijderen?",
       "confirmBody": "Je kunt er niet meer mee inloggen."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Dit apparaat",
+      "description": "Alle apparaten die bij je account zijn ingelogd. Meld apparaten af die je niet herkent.",
+      "loadError": "Kan sessies niet laden of wijzigen. Probeer het opnieuw.",
+      "revoke": "Afmelden",
+      "revoking": "Afmelden…",
+      "title": "Ingelogde apparaten",
       "confirmTitle": "{device} afmelden?",
-      "confirmBody": "Dat apparaat moet opnieuw inloggen om je account te gebruiken."
+      "confirmBody": "Dat apparaat moet opnieuw inloggen om je account te gebruiken.",
+      "unknownDevice": "Onbekend apparaat"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Versleuteld in Stella Cloud, nooit gebruikt om modellen te trainen, nooit verkocht of in advertenties getoond. Medewerkers van Stella kunnen de inhoud van je berichten niet zien.",
+      "exportAction": "Downloaden",
+      "exportDone": "Je gegevensexport is gedownload.",
+      "exportError": "Kan je gegevens niet exporteren. Probeer het opnieuw.",
+      "exportLabel": "Mijn gegevens downloaden",
+      "exporting": "Voorbereiden…",
+      "logAccessed": "Supporttoegang gebruikt",
+      "logGranted": "Supporttoegang verleend",
+      "logRevoked": "Supporttoegang beëindigd",
+      "supportActive": "Aan tot",
+      "supportError": "Kan supporttoegang niet wijzigen. Probeer het opnieuw.",
+      "supportGrant": "Verlenen voor 24 uur",
+      "supportLabel": "Supporttoegang",
+      "supportOff": "Uit. Zet dit alleen aan als Stella-support erom vraagt, voor een zaak waar jullie samen aan werken.",
+      "supportRevoke": "Nu beëindigen",
+      "title": "Je gegevens in Stella Cloud"
     },
     "telemetry": {
       "accountError": "Telemetrie staat uit op dit apparaat. Je account kon nog niet worden bijgewerkt; Stella blijft het proberen.",
       "description": "Gebruiks- en betrouwbaarheidsgegevens. Nooit je berichten of bestanden.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Kan telemetrie niet wijzigen. Probeer het opnieuw.",
+      "title": "Anonieme gebruiksstatistieken delen"
     },
     "chatStorage": {
       "description": "Synchroniseer chats tussen apparaten. Uit houdt ze op deze computer.",
@@ -2471,8 +2474,8 @@
     },
     "companion": {
       "description": "Een kleine Stella die boven je bureaublad zweeft.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Kan het bureaubladmaatje niet bijwerken.",
+      "title": "Bureaubladmaatje"
     },
     "connectedProviders": {
       "apiKey": "API-sleutel",
@@ -2562,7 +2565,7 @@
       "cliMissing": "Installeer Claude Code op deze computer om Claude hier te gebruiken.",
       "connecting": "Verbinden…",
       "enablePlanUsage": "Gebruik van ChatGPT-abonnement inschakelen",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Gebruik van ChatGPT-abonnement in de cloud inschakelen",
       "errorGeneric": "Dat is niet gelukt. Probeer het opnieuw.",
       "finish": "Verbinden",
       "moreLabel": "Opties voor {name}",
@@ -2653,21 +2656,21 @@
       "saveMessageSound": "Instelling voor berichtgeluid kon niet worden bijgewerkt."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Er is nog geen computer ingelogd op dit account.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Kan de computers van dit account niet ophalen.",
+        "update": "Die wijziging is niet gelukt. Probeer het opnieuw."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Wacht daar op antwoord",
+        "declined": "Daar geweigerd",
+        "enabled": "Neemt werk aan",
+        "notEnabled": "Niet ingeschakeld"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
+      "thisComputer": "Deze computer",
+      "title": "Je computers",
       "unnamed": "Computer"
     },
     "language": {
@@ -2727,7 +2730,7 @@
         "addTitle": "Favoriet — bovenaan vastzetten",
         "remove": "Favoriet verwijderen"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Kan modellen niet laden",
       "local": {
         "hint": "Elke lokale OpenAI-compatibele server, zoals Ollama.",
         "modelNameAriaLabel": "Naam lokaal model",
@@ -2749,7 +2752,7 @@
       },
       "refresh": "Modelcatalogus vernieuwen",
       "restrictedPlan": "Niet beschikbaar in het {plan}-abonnement",
-      "retry": "Retry",
+      "retry": "Opnieuw proberen",
       "saving": "Opslaan…",
       "searchAriaLabel": "Modellen zoeken",
       "searchPlaceholder": "Modellen zoeken…",
@@ -2797,9 +2800,9 @@
       "title": "Meld het als Stella me nodig heeft"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Opnieuw doorlopen",
       "description": "Doorloop de introductie opnieuw. Je gegevens blijven bewaard.",
-      "title": "Onboarding"
+      "title": "Introductie"
     },
     "permissions": {
       "accessibility": {
@@ -3008,11 +3011,11 @@
       "description": "Waarden uit privéverzoeken die je wilde laten onthouden, bewaard in de beveiligde opslag van je apparaten tot je ze verwijdert. Stella gebruikt ze zonder ze ooit te lezen.",
       "empty": "Er zijn geen privéwaarden bewaard op deze computer.",
       "saved": "Bewaard {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Verwijderen",
+      "deleteAll": "Alles verwijderen",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Kan opgeslagen waarden niet laden.",
+        "delete": "Kan die waarde niet verwijderen. Probeer het opnieuw.",
         "rename": "Kan de naam van die waarde niet wijzigen. Probeer het opnieuw.",
         "devices": "Dat is niet gelukt. Probeer het opnieuw."
       },
@@ -3574,6 +3577,11 @@
       "searchApps": "Zoek in apps en weergaven",
       "noMatches": "Geen resultaten",
       "browseAll": "Alles bekijken"
+    },
+    "accountMenu": {
+      "planUsage": "Abonnement en gebruik",
+      "theme": "Thema",
+      "phone": "Stella op je telefoon"
     }
   },
   "sidebar": {

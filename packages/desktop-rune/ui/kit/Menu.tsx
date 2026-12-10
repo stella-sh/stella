@@ -8,6 +8,8 @@ import { MENU_GLASS_RADIUS, menuGlass, POPOVER_GLASS_RADIUS } from "./menu-glass
 import { Icon, Icons, type IconData } from "./icons";
 import { DISABLED_OPACITY } from "./Button";
 import { FIELD_RADIUS, fieldFocusRing, fieldLook } from "./TextField";
+import { useLocale } from "@/shared/i18n/I18nProvider";
+import { localeDir } from "@stella/contracts/locales";
 
 type Side = "top" | "bottom" | "left" | "right";
 type Align = "start" | "center" | "end";
@@ -98,11 +100,13 @@ function MenuPanelGlass({ id, triggerId, side, align, sideOffset, minW, maxW, ma
   const t = useTokens();
   const entry = useMenuEntryFocus();
   const raise = useOverlayRaise(base);
+  // Menus and Select lists read in the interface's direction: in Arabic and Hebrew items, checks and icons sit on the right.
+  const dir = localeDir(useLocale());
   return (
     <Surface slot="menu" as="col"
       id={`${id}-content`}
       role="menu"
-      dir="ltr"
+      dir={dir}
       anchor={{ to: triggerId, side, align, gap: sideOffset, fit: matchTriggerWidth }}
       raise={raise}
       modal={{ clickOutside: true, returnFocus, livePages }}
@@ -394,10 +398,12 @@ export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bot
 function PopoverGlass({ id, triggerId, ownTrigger, side, align, sideOffset, width, maxH, padded, pad, label, close, children }: { id: string; triggerId: string; ownTrigger: boolean; side: Side; align: Align; sideOffset: number; width?: number; maxH?: number; padded: boolean; pad?: number; label?: string; close: () => void; children: ReactNode }) {
   const g = menuGlass(useTokens());
   const raise = useOverlayRaise(layer.popover);
+  const dir = localeDir(useLocale());
   return (
     <Surface slot="popover" as="col"
       id={`${id}-content`}
       role="dialog"
+      dir={dir}
       label={label}
       anchor={{ to: triggerId, side, align, gap: sideOffset }}
       raise={raise}

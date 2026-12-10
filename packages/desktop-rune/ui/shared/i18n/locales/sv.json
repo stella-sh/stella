@@ -2288,7 +2288,9 @@
         "deletionScheduled": "Ditt konto är schemalagt för radering. Vi mejlar dig när det är klart.",
         "signInBeforeDelete": "Logga in innan du raderar ditt konto."
       },
-      "signedInToStellaAs": "Inloggad i Stella som {email}"
+      "signedInToStellaAs": "Inloggad i Stella som {email}",
+      "aiManage": "Hantera",
+      "aiSummary": "Claude, ChatGPT och Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modellväljare för assistent",
@@ -2406,48 +2408,49 @@
       "useLabel": "Webbläsare att använda"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Lägg till en nyckel",
+      "description": "Logga in på Stella på webben med en nyckel i stället för en e-postlänk. Inloggning på dator och mobil ändras inte.",
+      "loadError": "Det gick inte att ladda eller ändra nycklar. Försök igen.",
+      "remove": "Ta bort",
+      "title": "Nycklar",
+      "unnamed": "Nyckel",
       "confirmTitle": "Ta bort den här nyckeln?",
       "confirmBody": "Du kan inte längre logga in med den."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Den här enheten",
+      "description": "Alla enheter som är inloggade på ditt konto. Logga ut dem du inte känner igen.",
+      "loadError": "Det gick inte att ladda eller ändra sessioner. Försök igen.",
+      "revoke": "Logga ut",
+      "revoking": "Loggar ut…",
+      "title": "Inloggade enheter",
       "confirmTitle": "Logga ut {device}?",
-      "confirmBody": "Enheten måste logga in igen för att använda ditt konto."
+      "confirmBody": "Enheten måste logga in igen för att använda ditt konto.",
+      "unknownDevice": "Okänd enhet"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Krypterat i Stella Cloud, används aldrig för att träna modeller, säljs aldrig och visas aldrig i annonser. Stellas personal kan inte se innehållet i dina meddelanden.",
+      "exportAction": "Ladda ned",
+      "exportDone": "Din dataexport har laddats ned.",
+      "exportError": "Det gick inte att exportera dina data. Försök igen.",
+      "exportLabel": "Ladda ned mina data",
+      "exporting": "Förbereder…",
+      "logAccessed": "Supportåtkomst använd",
+      "logGranted": "Supportåtkomst beviljad",
+      "logRevoked": "Supportåtkomst avslutad",
+      "supportActive": "På till",
+      "supportError": "Det gick inte att ändra supportåtkomsten. Försök igen.",
+      "supportGrant": "Bevilja i 24 timmar",
+      "supportLabel": "Supportåtkomst",
+      "supportOff": "Av. Slå bara på det här om Stellas support ber om det, för ett ärende ni arbetar med tillsammans.",
+      "supportRevoke": "Avsluta nu",
+      "title": "Dina data i Stella Cloud"
     },
     "telemetry": {
       "accountError": "Telemetri är avstängd på den här enheten. Ditt konto kunde inte uppdateras ännu; Stella fortsätter att försöka.",
       "description": "Användnings- och tillförlitlighetsdata. Aldrig dina meddelanden eller filer.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Det gick inte att ändra telemetrin. Försök igen.",
+      "title": "Dela anonym användningsstatistik"
     },
     "chatStorage": {
       "description": "Synka chattar mellan enheter. Av håller dem på den här datorn.",
@@ -2471,8 +2474,8 @@
     },
     "companion": {
       "description": "En liten Stella som svävar över skrivbordet.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Det gick inte att uppdatera skrivbordskompanjonen.",
+      "title": "Skrivbordskompanjon"
     },
     "connectedProviders": {
       "apiKey": "API-nyckel",
@@ -2562,7 +2565,7 @@
       "cliMissing": "Installera Claude Code på den här datorn för att använda Claude här.",
       "connecting": "Ansluter…",
       "enablePlanUsage": "Aktivera användning av ChatGPT-abonnemang",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Aktivera användning av ChatGPT-abonnemang i molnet",
       "errorGeneric": "Det fungerade inte. Försök igen.",
       "finish": "Anslut",
       "moreLabel": "Alternativ för {name}",
@@ -2653,22 +2656,22 @@
       "saveMessageSound": "Det gick inte att uppdatera inställningen för meddelandeljud."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Ingen dator är inloggad på det här kontot ännu.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Det gick inte att läsa datorerna på det här kontot.",
+        "update": "Ändringen gick inte igenom. Försök igen."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Väntar på svar där",
+        "declined": "Nekad där",
+        "enabled": "Tar emot arbete",
+        "notEnabled": "Inte aktiverad"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Den här datorn",
+      "title": "Dina datorer",
+      "unnamed": "Dator"
     },
     "language": {
       "description": "För appen och Stellas svar.",
@@ -2727,7 +2730,7 @@
         "addTitle": "Favorit — fäst överst",
         "remove": "Ta bort favorit"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Det gick inte att ladda modeller",
       "local": {
         "hint": "Valfri lokal OpenAI-kompatibel server, som Ollama.",
         "modelNameAriaLabel": "Namn på lokal modell",
@@ -2749,7 +2752,7 @@
       },
       "refresh": "Uppdatera modellkatalogen",
       "restrictedPlan": "Inte tillgänglig i planen {plan}",
-      "retry": "Retry",
+      "retry": "Försök igen",
       "saving": "Sparar…",
       "searchAriaLabel": "Sök modeller",
       "searchPlaceholder": "Sök modeller…",
@@ -2797,9 +2800,9 @@
       "title": "Meddela mig när Stella behöver mig"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Kör igen",
       "description": "Kör introduktionen igen. Dina data behålls.",
-      "title": "Onboarding"
+      "title": "Introduktion"
     },
     "permissions": {
       "accessibility": {
@@ -3008,11 +3011,11 @@
       "description": "Värden från privata förfrågningar som du valt att komma ihåg, sparade i dina enheters säkra lagring tills du tar bort dem. Stella använder dem utan att någonsin läsa dem.",
       "empty": "Inga privata värden är sparade på den här datorn.",
       "saved": "Sparat {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Radera",
+      "deleteAll": "Radera alla",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Det gick inte att ladda sparade värden.",
+        "delete": "Det gick inte att radera värdet. Försök igen.",
         "rename": "Det gick inte att byta namn på värdet. Försök igen.",
         "devices": "Det gick inte. Försök igen."
       },
@@ -3574,6 +3577,11 @@
       "searchApps": "Sök i appar och vyer",
       "noMatches": "Inga träffar",
       "browseAll": "Visa alla"
+    },
+    "accountMenu": {
+      "planUsage": "Abonnemang och användning",
+      "theme": "Tema",
+      "phone": "Stella på din mobil"
     }
   },
   "sidebar": {

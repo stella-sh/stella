@@ -2298,7 +2298,9 @@
         "deletionScheduled": "החשבון שלך מתוזמן למחיקה. נשלח לך אימייל כשזה יסתיים.",
         "signInBeforeDelete": "התחבר לפני מחיקת החשבון שלך."
       },
-      "signedInToStellaAs": "מחובר ל-Stella בתור {email}"
+      "signedInToStellaAs": "מחובר ל-Stella בתור {email}",
+      "aiManage": "ניהול",
+      "aiSummary": "Claude, ChatGPT ו-Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "בורר מודל העוזר",
@@ -2416,48 +2418,49 @@
       "useLabel": "דפדפן לשימוש"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "הוספת מפתח גישה",
+      "description": "התחברות ל-Stella באינטרנט עם מפתח גישה במקום קישור באימייל. ההתחברות במחשב ובנייד לא משתנה.",
+      "loadError": "לא ניתן היה לטעון או לשנות את מפתחות הגישה. נסה שוב.",
+      "remove": "הסר",
+      "title": "מפתחות גישה",
+      "unnamed": "מפתח גישה",
       "confirmTitle": "להסיר את מפתח הגישה הזה?",
       "confirmBody": "לא תוכל עוד להתחבר באמצעותו."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "המכשיר הזה",
+      "description": "כל המכשירים שמחוברים לחשבון שלך. נתק כל מכשיר שאינך מזהה.",
+      "loadError": "לא ניתן היה לטעון או לשנות את הסשנים. נסה שוב.",
+      "revoke": "נתק",
+      "revoking": "מנתק…",
+      "title": "מכשירים מחוברים",
       "confirmTitle": "לנתק את {device}?",
-      "confirmBody": "המכשיר יצטרך להתחבר שוב כדי להשתמש בחשבון שלך."
+      "confirmBody": "המכשיר יצטרך להתחבר שוב כדי להשתמש בחשבון שלך.",
+      "unknownDevice": "מכשיר לא ידוע"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "מוצפנים ב-Stella Cloud, ואף פעם לא משמשים לאימון מודלים, לא נמכרים ולא מוצגים בפרסומות. צוות Stella לא רואה את תוכן ההודעות שלך.",
+      "exportAction": "הורד",
+      "exportDone": "ייצוא הנתונים שלך הורד.",
+      "exportError": "לא ניתן היה לייצא את הנתונים שלך. נסה שוב.",
+      "exportLabel": "הורדת הנתונים שלי",
+      "exporting": "בהכנה…",
+      "logAccessed": "נעשה שימוש בגישת התמיכה",
+      "logGranted": "גישת התמיכה ניתנה",
+      "logRevoked": "גישת התמיכה הסתיימה",
+      "supportActive": "פעילה עד",
+      "supportError": "לא ניתן היה לשנות את גישת התמיכה. נסה שוב.",
+      "supportGrant": "הענקה ל-24 שעות",
+      "supportLabel": "גישת תמיכה",
+      "supportOff": "כבויה. יש להפעיל רק אם התמיכה של Stella מבקשת זאת, לצורך פנייה שאתם עובדים עליה יחד.",
+      "supportRevoke": "סיום עכשיו",
+      "title": "הנתונים שלך ב-Stella Cloud"
     },
     "telemetry": {
       "accountError": "הטלמטריה כבויה במכשיר הזה. עדיין לא ניתן היה לעדכן את החשבון שלך; Stella תמשיך לנסות.",
       "description": "נתוני שימוש ואמינות. אף פעם לא ההודעות או הקבצים שלך.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "לא ניתן היה לשנות את הטלמטריה. נסה שוב.",
+      "title": "שיתוף מדדי שימוש אנונימיים"
     },
     "chatStorage": {
       "description": "סנכרון צ׳אטים בין מכשירים. כשכבוי, הם נשארים במחשב הזה.",
@@ -2481,8 +2484,8 @@
     },
     "companion": {
       "description": "Stella קטנה שמרחפת מעל שולחן העבודה.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "לא ניתן היה לעדכן את מלווה שולחן העבודה.",
+      "title": "מלווה שולחן העבודה"
     },
     "connectedProviders": {
       "apiKey": "מפתח API",
@@ -2572,7 +2575,7 @@
       "cliMissing": "התקינו את Claude Code במחשב הזה כדי להשתמש כאן ב-Claude.",
       "connecting": "מתחבר…",
       "enablePlanUsage": "הפעלת השימוש במינוי ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "הפעלת השימוש במינוי ChatGPT בענן",
       "errorGeneric": "זה לא הצליח. נסו שוב.",
       "finish": "חיבור",
       "moreLabel": "אפשרויות עבור {name}",
@@ -2663,22 +2666,22 @@
       "saveMessageSound": "עדכון הגדרת צליל ההודעות נכשל."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "אף מחשב עדיין לא מחובר לחשבון הזה.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "לא ניתן היה לטעון את המחשבים בחשבון הזה.",
+        "update": "השינוי לא בוצע. נסה שוב."
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "לא מקוון",
+      "online": "מקוון",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "ממתין לתשובה שם",
+        "declined": "נדחה שם",
+        "enabled": "מקבל עבודה",
+        "notEnabled": "לא מופעל"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "המחשב הזה",
+      "title": "המחשבים שלך",
+      "unnamed": "מחשב"
     },
     "language": {
       "description": "לאפליקציה ולתשובות של Stella.",
@@ -2737,7 +2740,7 @@
         "addTitle": "מועדף — הצמד לראש הרשימה",
         "remove": "הסר מהמועדפים"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "טעינת המודלים נכשלה",
       "local": {
         "hint": "כל שרת מקומי תואם OpenAI, כמו Ollama.",
         "modelNameAriaLabel": "שם המודל המקומי",
@@ -2759,7 +2762,7 @@
       },
       "refresh": "רענן את קטלוג המודלים",
       "restrictedPlan": "לא זמין בתוכנית {plan}",
-      "retry": "Retry",
+      "retry": "נסה שוב",
       "saving": "שומר…",
       "searchAriaLabel": "חיפוש מודלים",
       "searchPlaceholder": "חפש מודלים…",
@@ -2807,9 +2810,9 @@
       "title": "להודיע לי כש-Stella צריכה אותי"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "הפעלה מחדש",
       "description": "הפעלה מחדש של תהליך ההיכרות. הנתונים שלכם נשמרים.",
-      "title": "Onboarding"
+      "title": "תהליך ההיכרות"
     },
     "permissions": {
       "accessibility": {
@@ -3018,11 +3021,11 @@
       "description": "ערכים מבקשות פרטיות שבחרת לזכור, שמורים באחסון המאובטח של המכשירים שלך עד שתמחק אותם. Stella משתמשת בהם בלי לקרוא אותם אף פעם.",
       "empty": "אין ערכים פרטיים שמורים במחשב הזה.",
       "saved": "נשמר {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "מחק",
+      "deleteAll": "מחק הכול",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "לא ניתן לטעון את הערכים השמורים.",
+        "delete": "לא ניתן למחוק את הערך. נסה שוב.",
         "rename": "לא ניתן לשנות את שם הערך. נסה שוב.",
         "devices": "זה לא עבר. נסה שוב."
       },
@@ -3592,6 +3595,11 @@
       "searchApps": "חיפוש באפליקציות ובתצוגות",
       "noMatches": "אין התאמות",
       "browseAll": "הצגת הכול"
+    },
+    "accountMenu": {
+      "planUsage": "תוכנית ושימוש",
+      "theme": "ערכת נושא",
+      "phone": "Stella בטלפון שלך"
     }
   },
   "sidebar": {

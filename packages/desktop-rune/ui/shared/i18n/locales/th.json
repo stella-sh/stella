@@ -2278,7 +2278,9 @@
         "deletionScheduled": "บัญชีของคุณถูกกำหนดให้ลบแล้ว เราจะส่งอีเมลแจ้งเมื่อเสร็จสิ้น",
         "signInBeforeDelete": "ลงชื่อเข้าใช้ก่อนลบบัญชีของคุณ"
       },
-      "signedInToStellaAs": "ลงชื่อเข้าใช้ Stella ด้วย {email}"
+      "signedInToStellaAs": "ลงชื่อเข้าใช้ Stella ด้วย {email}",
+      "aiManage": "จัดการ",
+      "aiSummary": "Claude, ChatGPT และ Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "ตัวเลือกโมเดลผู้ช่วย",
@@ -2396,48 +2398,49 @@
       "useLabel": "เบราว์เซอร์ที่ใช้"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "เพิ่มพาสคีย์",
+      "description": "ลงชื่อเข้าใช้ Stella บนเว็บด้วยพาสคีย์แทนลิงก์ทางอีเมล การลงชื่อเข้าใช้บนเดสก์ท็อปและมือถือยังเหมือนเดิม",
+      "loadError": "โหลดหรือเปลี่ยนแปลงพาสคีย์ไม่ได้ ลองอีกครั้ง",
+      "remove": "ลบ",
+      "title": "พาสคีย์",
+      "unnamed": "พาสคีย์",
       "confirmTitle": "ลบพาสคีย์นี้ไหม",
       "confirmBody": "คุณจะลงชื่อเข้าใช้ด้วยพาสคีย์นี้ไม่ได้อีก"
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "อุปกรณ์นี้",
+      "description": "อุปกรณ์ทั้งหมดที่ลงชื่อเข้าใช้บัญชีของคุณ ออกจากระบบเครื่องที่คุณไม่รู้จัก",
+      "loadError": "โหลดหรือเปลี่ยนแปลงเซสชันไม่ได้ ลองอีกครั้ง",
+      "revoke": "ออกจากระบบ",
+      "revoking": "กำลังออกจากระบบ…",
+      "title": "อุปกรณ์ที่ลงชื่อเข้าใช้",
       "confirmTitle": "ออกจากระบบ {device} ไหม",
-      "confirmBody": "อุปกรณ์นั้นต้องลงชื่อเข้าใช้อีกครั้งเพื่อใช้บัญชีของคุณ"
+      "confirmBody": "อุปกรณ์นั้นต้องลงชื่อเข้าใช้อีกครั้งเพื่อใช้บัญชีของคุณ",
+      "unknownDevice": "อุปกรณ์ที่ไม่รู้จัก"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "เข้ารหัสไว้ใน Stella Cloud ไม่ถูกนำไปฝึกโมเดล ขาย หรือแสดงในโฆษณา ทีมงาน Stella มองไม่เห็นเนื้อหาข้อความของคุณ",
+      "exportAction": "ดาวน์โหลด",
+      "exportDone": "ดาวน์โหลดข้อมูลที่ส่งออกของคุณแล้ว",
+      "exportError": "ส่งออกข้อมูลของคุณไม่ได้ ลองอีกครั้ง",
+      "exportLabel": "ดาวน์โหลดข้อมูลของฉัน",
+      "exporting": "กำลังเตรียม…",
+      "logAccessed": "มีการใช้สิทธิ์เข้าถึงของฝ่ายสนับสนุน",
+      "logGranted": "ให้สิทธิ์เข้าถึงแก่ฝ่ายสนับสนุนแล้ว",
+      "logRevoked": "สิทธิ์เข้าถึงของฝ่ายสนับสนุนสิ้นสุดแล้ว",
+      "supportActive": "เปิดถึง",
+      "supportError": "เปลี่ยนสิทธิ์เข้าถึงของฝ่ายสนับสนุนไม่ได้ ลองอีกครั้ง",
+      "supportGrant": "ให้สิทธิ์ 24 ชั่วโมง",
+      "supportLabel": "สิทธิ์เข้าถึงของฝ่ายสนับสนุน",
+      "supportOff": "ปิดอยู่ เปิดเฉพาะเมื่อฝ่ายสนับสนุนของ Stella ขอ สำหรับเคสที่คุณกำลังแก้ไขร่วมกัน",
+      "supportRevoke": "สิ้นสุดตอนนี้",
+      "title": "ข้อมูลของคุณใน Stella Cloud"
     },
     "telemetry": {
       "accountError": "ปิดการวัดและส่งข้อมูลทางไกลบนอุปกรณ์นี้แล้ว ยังอัปเดตบัญชีของคุณไม่ได้ Stella จะพยายามต่อไป",
       "description": "ข้อมูลการใช้งานและความเสถียร ไม่รวมข้อความหรือไฟล์ของคุณ",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "เปลี่ยนการตั้งค่าการวัดและส่งข้อมูลทางไกลไม่ได้ ลองอีกครั้ง",
+      "title": "แชร์สถิติการใช้งานแบบไม่ระบุตัวตน"
     },
     "chatStorage": {
       "description": "ซิงค์แชทข้ามอุปกรณ์ เมื่อปิด แชทจะอยู่ในคอมพิวเตอร์เครื่องนี้",
@@ -2461,8 +2464,8 @@
     },
     "companion": {
       "description": "Stella ตัวเล็กลอยอยู่เหนือเดสก์ท็อปของคุณ",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "อัปเดตคู่หูบนเดสก์ท็อปไม่ได้",
+      "title": "คู่หูบนเดสก์ท็อป"
     },
     "connectedProviders": {
       "apiKey": "คีย์ API",
@@ -2552,7 +2555,7 @@
       "cliMissing": "ติดตั้ง Claude Code ในคอมพิวเตอร์เครื่องนี้เพื่อใช้ Claude ที่นี่",
       "connecting": "กำลังเชื่อมต่อ…",
       "enablePlanUsage": "เปิดใช้แพ็กเกจ ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "เปิดใช้แพ็กเกจ ChatGPT บนคลาวด์",
       "errorGeneric": "ไม่สำเร็จ ลองอีกครั้ง",
       "finish": "เชื่อมต่อ",
       "moreLabel": "ตัวเลือกสำหรับ {name}",
@@ -2643,22 +2646,22 @@
       "saveMessageSound": "อัปเดตการตั้งค่าเสียงข้อความไม่สำเร็จ"
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "ยังไม่มีคอมพิวเตอร์เครื่องใดลงชื่อเข้าใช้บัญชีนี้",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "อ่านรายการคอมพิวเตอร์ในบัญชีนี้ไม่ได้",
+        "update": "การเปลี่ยนแปลงไม่สำเร็จ ลองอีกครั้ง"
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "ออฟไลน์",
+      "online": "ออนไลน์",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "กำลังรอคำตอบที่เครื่องนั้น",
+        "declined": "ถูกปฏิเสธที่เครื่องนั้น",
+        "enabled": "รับงานอยู่",
+        "notEnabled": "ยังไม่ได้เปิดใช้"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "คอมพิวเตอร์เครื่องนี้",
+      "title": "คอมพิวเตอร์ของคุณ",
+      "unnamed": "คอมพิวเตอร์"
     },
     "language": {
       "description": "สำหรับแอปและคำตอบของ Stella",
@@ -2717,7 +2720,7 @@
         "addTitle": "รายการโปรด — ปักหมุดไว้ด้านบน",
         "remove": "นำออกจากรายการโปรด"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "โหลดโมเดลไม่ได้",
       "local": {
         "hint": "เซิร์ฟเวอร์ภายในเครื่องที่รองรับ OpenAI เช่น Ollama",
         "modelNameAriaLabel": "ชื่อโมเดลในเครื่อง",
@@ -2739,7 +2742,7 @@
       },
       "refresh": "รีเฟรชแคตตาล็อกโมเดล",
       "restrictedPlan": "ไม่พร้อมใช้งานในแผน {plan}",
-      "retry": "Retry",
+      "retry": "ลองอีกครั้ง",
       "saving": "กำลังบันทึก…",
       "searchAriaLabel": "ค้นหาโมเดล",
       "searchPlaceholder": "ค้นหาโมเดล…",
@@ -2787,9 +2790,9 @@
       "title": "แจ้งเตือนเมื่อ Stella ต้องการฉัน"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "ดูอีกครั้ง",
       "description": "เริ่มการแนะนำใหม่ ข้อมูลของคุณยังอยู่",
-      "title": "Onboarding"
+      "title": "การแนะนำการใช้งาน"
     },
     "permissions": {
       "accessibility": {
@@ -2998,11 +3001,11 @@
       "description": "ค่าจากคำขอส่วนตัวที่คุณเลือกให้จดจำ เก็บไว้ในพื้นที่จัดเก็บที่ปลอดภัยของอุปกรณ์ของคุณจนกว่าคุณจะลบ Stella ใช้ค่าเหล่านี้โดยไม่เคยอ่าน",
       "empty": "ไม่มีค่าส่วนตัวที่บันทึกไว้ในคอมพิวเตอร์เครื่องนี้",
       "saved": "บันทึกเมื่อ {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "ลบ",
+      "deleteAll": "ลบทั้งหมด",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "โหลดค่าที่บันทึกไว้ไม่ได้",
+        "delete": "ลบค่านี้ไม่ได้ ลองอีกครั้ง",
         "rename": "เปลี่ยนชื่อค่านี้ไม่ได้ ลองอีกครั้ง",
         "devices": "ไม่สำเร็จ ลองอีกครั้ง"
       },
@@ -3554,6 +3557,11 @@
       "searchApps": "ค้นหาแอปและมุมมอง",
       "noMatches": "ไม่พบรายการที่ตรงกัน",
       "browseAll": "ดูทั้งหมด"
+    },
+    "accountMenu": {
+      "planUsage": "แพ็กเกจและการใช้งาน",
+      "theme": "ธีม",
+      "phone": "Stella บนมือถือของคุณ"
     }
   },
   "sidebar": {

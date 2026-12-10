@@ -38,8 +38,8 @@ export function useSettingsMenu(anchor: string) {
   };
 
   const destinations: SettingsDestination[] = [
-    { id: "settings", label: "Settings", icon: Icons.stella.Settings, onSelect: () => settingsDialog.open() },
-    { id: "theme", label: "Theme", icon: Icons.stella.Palette, onSelect: () => {
+    { id: "settings", label: t("settings.title"), icon: Icons.stella.Settings, onSelect: () => settingsDialog.open() },
+    { id: "theme", label: t("shell.accountMenu.theme"), icon: Icons.stella.Palette, onSelect: () => {
         pendingPopoverRef.current = "theme";
         void ThemePicker.preload();
       } },
@@ -48,7 +48,7 @@ export function useSettingsMenu(anchor: string) {
       ? [
           {
             id: "connect",
-            label: "Stella on your phone",
+            label: t("shell.accountMenu.phone"),
             icon: Icons.stella.Smartphone,
             hint: connectHint.active,
             onSelect: () => {
@@ -58,12 +58,12 @@ export function useSettingsMenu(anchor: string) {
           },
         ]
       : []),
-    { id: "connectors", label: "Connectors", icon: Icons.stella.Plug, onSelect: () => {
+    { id: "connectors", label: t("shell.connectors.title"), icon: Icons.stella.Plug, onSelect: () => {
         pendingPopoverRef.current = "connectors";
         void ConnectorsPopover.preload();
       } },
-    { id: "whats-new", label: "What's new", icon: Icons.stella.Sparkles, onSelect: () => whatsNewDialog.open() },
-    { id: "feedback", label: "Send feedback", icon: Icons.stella.CircleQuestionMark, onSelect: () => feedbackDialog.open() },
+    { id: "whats-new", label: t("shell.whatsNew.title"), icon: Icons.stella.Sparkles, onSelect: () => whatsNewDialog.open() },
+    { id: "feedback", label: t("sidebar.feedback"), icon: Icons.stella.CircleQuestionMark, onSelect: () => feedbackDialog.open() },
   ];
 
   const popovers = (

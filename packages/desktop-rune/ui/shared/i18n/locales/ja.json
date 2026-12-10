@@ -2278,7 +2278,9 @@
         "deletionScheduled": "アカウントの削除が予約されました。完了したらメールでお知らせします。",
         "signInBeforeDelete": "アカウントを削除する前にサインインしてください。"
       },
-      "signedInToStellaAs": "{email} で Stella にサインイン中"
+      "signedInToStellaAs": "{email} で Stella にサインイン中",
+      "aiManage": "管理",
+      "aiSummary": "Claude、ChatGPT、Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "アシスタントのモデルピッカー",
@@ -2396,48 +2398,49 @@
       "useLabel": "使用するブラウザ"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "パスキーを追加",
+      "description": "ウェブ版 Stella に、メールのリンクの代わりにパスキーでサインインできます。デスクトップとモバイルのサインインは変わりません。",
+      "loadError": "パスキーの読み込みまたは変更ができませんでした。もう一度お試しください。",
+      "remove": "削除",
+      "title": "パスキー",
+      "unnamed": "パスキー",
       "confirmTitle": "このパスキーを削除しますか？",
       "confirmBody": "今後このパスキーではサインインできなくなります。"
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "このデバイス",
+      "description": "アカウントにサインインしているすべてのデバイスです。見覚えのないものはサインアウトしてください。",
+      "loadError": "セッションの読み込みまたは変更ができませんでした。もう一度お試しください。",
+      "revoke": "サインアウト",
+      "revoking": "サインアウト中…",
+      "title": "サインイン中のデバイス",
       "confirmTitle": "{device} からサインアウトしますか？",
-      "confirmBody": "このデバイスでアカウントを使うには、もう一度サインインが必要になります。"
+      "confirmBody": "このデバイスでアカウントを使うには、もう一度サインインが必要になります。",
+      "unknownDevice": "不明なデバイス"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Stella Cloud で暗号化され、モデルの学習に使われることも、販売されることも、広告に表示されることもありません。Stella のスタッフがメッセージの内容を見ることはできません。",
+      "exportAction": "ダウンロード",
+      "exportDone": "データのエクスポートをダウンロードしました。",
+      "exportError": "データをエクスポートできませんでした。もう一度お試しください。",
+      "exportLabel": "自分のデータをダウンロード",
+      "exporting": "準備中…",
+      "logAccessed": "サポートアクセスが使用されました",
+      "logGranted": "サポートアクセスを許可しました",
+      "logRevoked": "サポートアクセスを終了しました",
+      "supportActive": "次の日時までオン:",
+      "supportError": "サポートアクセスを変更できませんでした。もう一度お試しください。",
+      "supportGrant": "24 時間許可する",
+      "supportLabel": "サポートアクセス",
+      "supportOff": "オフ。Stella サポートから依頼があった場合にのみ、一緒に対応中の件のためにオンにしてください。",
+      "supportRevoke": "今すぐ終了",
+      "title": "Stella Cloud 内のあなたのデータ"
     },
     "telemetry": {
       "accountError": "このデバイスのテレメトリーはオフです。アカウントはまだ更新できていません。Stella が再試行を続けます。",
       "description": "利用状況と信頼性のデータ。メッセージやファイルは含まれません。",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "テレメトリーを変更できませんでした。もう一度お試しください。",
+      "title": "匿名の利用状況データを共有"
     },
     "chatStorage": {
       "description": "チャットをデバイス間で同期します。オフにするとこのコンピュータに保存されます。",
@@ -2461,8 +2464,8 @@
     },
     "companion": {
       "description": "デスクトップに浮かぶ小さな Stella。",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "デスクトップコンパニオンを更新できませんでした。",
+      "title": "デスクトップコンパニオン"
     },
     "connectedProviders": {
       "apiKey": "API キー",
@@ -2552,7 +2555,7 @@
       "cliMissing": "ここで Claude を使うには、このコンピュータに Claude Code をインストールしてください。",
       "connecting": "接続中…",
       "enablePlanUsage": "ChatGPT のプランの使用を有効にする",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "クラウドで ChatGPT のプランの使用を有効にする",
       "errorGeneric": "うまくいきませんでした。もう一度お試しください。",
       "finish": "接続",
       "moreLabel": "{name} のオプション",
@@ -2643,22 +2646,22 @@
       "saveMessageSound": "メッセージ音の設定を更新できませんでした。"
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "このアカウントにサインインしているコンピュータはまだありません。",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "このアカウントのコンピュータを読み込めませんでした。",
+        "update": "変更を反映できませんでした。もう一度お試しください。"
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "オフライン",
+      "online": "オンライン",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "そのコンピュータで回答待ち",
+        "declined": "そのコンピュータで拒否",
+        "enabled": "作業を受け付け中",
+        "notEnabled": "有効になっていません"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "このコンピュータ",
+      "title": "あなたのコンピュータ",
+      "unnamed": "コンピュータ"
     },
     "language": {
       "description": "アプリと Stella の返答に使います。",
@@ -2717,7 +2720,7 @@
         "addTitle": "お気に入り — 上部に固定",
         "remove": "お気に入りから削除"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "モデルを読み込めませんでした",
       "local": {
         "hint": "Ollama など、OpenAI 互換のローカルサーバー。",
         "modelNameAriaLabel": "ローカルモデル名",
@@ -2739,7 +2742,7 @@
       },
       "refresh": "モデルカタログを更新",
       "restrictedPlan": "{plan} プランでは利用できません",
-      "retry": "Retry",
+      "retry": "再試行",
       "saving": "保存中…",
       "searchAriaLabel": "モデルを検索",
       "searchPlaceholder": "モデルを検索…",
@@ -2787,9 +2790,9 @@
       "title": "Stella が私を必要とするときに通知"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "やり直す",
       "description": "オンボーディングをやり直します。データはそのままです。",
-      "title": "Onboarding"
+      "title": "オンボーディング"
     },
     "permissions": {
       "accessibility": {
@@ -2998,11 +3001,11 @@
       "description": "プライベートなリクエストで記憶することを選んだ値です。削除するまであなたのデバイスの安全なストレージに保管されます。Stella は値を読むことなく使用します。",
       "empty": "このコンピュータに保存されたプライベートな値はありません。",
       "saved": "保存日時 {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "削除",
+      "deleteAll": "すべて削除",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "保存済みの値を読み込めませんでした。",
+        "delete": "値を削除できませんでした。もう一度お試しください。",
         "rename": "値の名前を変更できませんでした。もう一度お試しください。",
         "devices": "うまくいきませんでした。もう一度お試しください。"
       },
@@ -3554,6 +3557,11 @@
       "searchApps": "アプリとビューを検索",
       "noMatches": "一致なし",
       "browseAll": "すべて表示"
+    },
+    "accountMenu": {
+      "planUsage": "プランと使用量",
+      "theme": "テーマ",
+      "phone": "スマホで Stella"
     }
   },
   "sidebar": {

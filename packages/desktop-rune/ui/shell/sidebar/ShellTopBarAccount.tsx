@@ -21,6 +21,7 @@ export function HintDot({ top = -3, right = -3, left, size = 6, ring }: { top?: 
 
 export function SettingsMenuItems({ destinations, withPlan }: { destinations: SettingsDestination[]; withPlan: boolean }) {
   const t = useTokens();
+  const tr = useT();
   return (
     <>
       {destinations.map(({ id, label, icon, onSelect, hint }, index) => (
@@ -30,7 +31,7 @@ export function SettingsMenuItems({ destinations, withPlan }: { destinations: Se
           </MenuItem>
           {index === 0 && withPlan ? (
             <MenuItem id="settings-menu-plan" icon={Icons.stella.CreditCard} onSelect={() => planUsageDialog.open()}>
-              {"Plan & usage"}
+              {tr("shell.accountMenu.planUsage")}
             </MenuItem>
           ) : null}
         </Fragment>

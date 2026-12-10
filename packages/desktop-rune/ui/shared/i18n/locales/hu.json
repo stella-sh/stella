@@ -2288,7 +2288,9 @@
         "deletionScheduled": "A fiókod törlése ütemezve van. E-mailt küldünk, ha kész.",
         "signInBeforeDelete": "Jelentkezz be a fiókod törlése előtt."
       },
-      "signedInToStellaAs": "Bejelentkezve a Stellába: {email}"
+      "signedInToStellaAs": "Bejelentkezve a Stellába: {email}",
+      "aiManage": "Kezelés",
+      "aiSummary": "Claude, ChatGPT és Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Asszisztensmodell-választó",
@@ -2406,48 +2408,49 @@
       "useLabel": "Használt böngésző"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Hozzáférési kulcs hozzáadása",
+      "description": "Jelentkezz be a Stellába a weben hozzáférési kulccsal e-mailes hivatkozás helyett. Az asztali és a mobilos bejelentkezés nem változik.",
+      "loadError": "Nem sikerült betölteni vagy módosítani a hozzáférési kulcsokat. Próbáld újra.",
+      "remove": "Eltávolítás",
+      "title": "Hozzáférési kulcsok",
+      "unnamed": "Hozzáférési kulcs",
       "confirmTitle": "Eltávolítod ezt a hozzáférési kulcsot?",
       "confirmBody": "Többé nem tudsz vele bejelentkezni."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Ez az eszköz",
+      "description": "Minden eszköz, amely be van jelentkezve a fiókodba. Jelentkeztesd ki, amelyiket nem ismered fel.",
+      "loadError": "Nem sikerült betölteni vagy módosítani a munkameneteket. Próbáld újra.",
+      "revoke": "Kijelentkeztetés",
+      "revoking": "Kijelentkeztetés…",
+      "title": "Bejelentkezett eszközök",
       "confirmTitle": "Kijelentkezteted ezt: {device}?",
-      "confirmBody": "Az eszköznek újra be kell jelentkeznie a fiókod használatához."
+      "confirmBody": "Az eszköznek újra be kell jelentkeznie a fiókod használatához.",
+      "unknownDevice": "Ismeretlen eszköz"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "A Stella Cloudban titkosítva; soha nem használjuk modellek tanítására, nem adjuk el, és nem jelenik meg hirdetésekben. A Stella munkatársai nem látják az üzeneteid tartalmát.",
+      "exportAction": "Letöltés",
+      "exportDone": "Az adatexportod letöltve.",
+      "exportError": "Nem sikerült exportálni az adataidat. Próbáld újra.",
+      "exportLabel": "Adataim letöltése",
+      "exporting": "Előkészítés…",
+      "logAccessed": "Ügyfélszolgálati hozzáférés használva",
+      "logGranted": "Ügyfélszolgálati hozzáférés megadva",
+      "logRevoked": "Ügyfélszolgálati hozzáférés megszűnt",
+      "supportActive": "Bekapcsolva eddig:",
+      "supportError": "Nem sikerült módosítani az ügyfélszolgálati hozzáférést. Próbáld újra.",
+      "supportGrant": "Megadás 24 órára",
+      "supportLabel": "Ügyfélszolgálati hozzáférés",
+      "supportOff": "Kikapcsolva. Csak akkor kapcsold be, ha a Stella ügyfélszolgálata kéri, egy közösen kezelt ügyhöz.",
+      "supportRevoke": "Befejezés most",
+      "title": "Az adataid a Stella Cloudban"
     },
     "telemetry": {
       "accountError": "A telemetria ki van kapcsolva ezen az eszközön. A fiókodat még nem sikerült frissíteni; a Stella tovább próbálkozik.",
       "description": "Használati és megbízhatósági adatok. Soha nem az üzeneteid vagy fájljaid.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Nem sikerült módosítani a telemetriát. Próbáld újra.",
+      "title": "Névtelen használati mérőszámok megosztása"
     },
     "chatStorage": {
       "description": "Szinkronizálja a csevegéseket az eszközök között. Kikapcsolva ezen a gépen maradnak.",
@@ -2471,8 +2474,8 @@
     },
     "companion": {
       "description": "Egy kis Stella, amely az asztalod fölött lebeg.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Nem sikerült frissíteni az asztali társat.",
+      "title": "Asztali társ"
     },
     "connectedProviders": {
       "apiKey": "API-kulcs",
@@ -2562,7 +2565,7 @@
       "cliMissing": "Telepítsd a Claude Code-ot erre a gépre, hogy itt használhasd a Claude-ot.",
       "connecting": "Csatlakozás…",
       "enablePlanUsage": "ChatGPT-előfizetés használatának engedélyezése",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "ChatGPT-előfizetés használatának engedélyezése a felhőben",
       "errorGeneric": "Ez nem sikerült. Próbáld újra.",
       "finish": "Csatlakozás",
       "moreLabel": "{name} beállításai",
@@ -2653,22 +2656,22 @@
       "saveMessageSound": "Az üzenethang beállítását nem sikerült frissíteni."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Ebbe a fiókba még egy számítógép sincs bejelentkezve.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Nem sikerült beolvasni a fiókhoz tartozó számítógépeket.",
+        "update": "A módosítás nem sikerült. Próbáld újra."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Ott válaszra vár",
+        "declined": "Ott elutasítva",
+        "enabled": "Munkát fogad",
+        "notEnabled": "Nincs engedélyezve"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Ez a számítógép",
+      "title": "A számítógépeid",
+      "unnamed": "Számítógép"
     },
     "language": {
       "description": "Az alkalmazáshoz és a Stella válaszaihoz.",
@@ -2727,7 +2730,7 @@
         "addTitle": "Kedvenc — rögzítés felülre",
         "remove": "Eltávolítás a kedvencekből"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Nem sikerült betölteni a modelleket",
       "local": {
         "hint": "Bármilyen helyi, OpenAI-kompatibilis szerver, például az Ollama.",
         "modelNameAriaLabel": "Helyi modell neve",
@@ -2749,7 +2752,7 @@
       },
       "refresh": "Modellkatalógus frissítése",
       "restrictedPlan": "Nem érhető el a(z) {plan} csomagban",
-      "retry": "Retry",
+      "retry": "Újra",
       "saving": "Mentés…",
       "searchAriaLabel": "Modellek keresése",
       "searchPlaceholder": "Modellek keresése…",
@@ -2797,9 +2800,9 @@
       "title": "Értesítsen, ha Stellának szüksége van rám"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Újrafuttatás",
       "description": "A bevezetés újrafuttatása. Az adataid megmaradnak.",
-      "title": "Onboarding"
+      "title": "Bevezetés"
     },
     "permissions": {
       "accessibility": {
@@ -3008,11 +3011,11 @@
       "description": "Privát kérésekből megjegyzésre választott értékek, az eszközeid biztonságos tárhelyén, amíg nem törlöd őket. A Stella úgy használja őket, hogy soha nem olvassa el.",
       "empty": "Ezen a számítógépen nincs mentett privát érték.",
       "saved": "Mentve: {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Törlés",
+      "deleteAll": "Összes törlése",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Nem sikerült betölteni a mentett értékeket.",
+        "delete": "Nem sikerült törölni az értéket. Próbáld újra.",
         "rename": "Nem sikerült átnevezni az értéket. Próbáld újra.",
         "devices": "Ez nem sikerült. Próbáld újra."
       },
@@ -3574,6 +3577,11 @@
       "searchApps": "Appok és nézetek keresése",
       "noMatches": "Nincs találat",
       "browseAll": "Összes megtekintése"
+    },
+    "accountMenu": {
+      "planUsage": "Csomag és használat",
+      "theme": "Téma",
+      "phone": "Stella a telefonodon"
     }
   },
   "sidebar": {

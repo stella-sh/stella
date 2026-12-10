@@ -2298,7 +2298,9 @@
         "deletionScheduled": "Contul tău este programat pentru ștergere. Îți vom trimite un e-mail când este gata.",
         "signInBeforeDelete": "Conectează-te înainte de a-ți șterge contul."
       },
-      "signedInToStellaAs": "Conectat la Stella ca {email}"
+      "signedInToStellaAs": "Conectat la Stella ca {email}",
+      "aiManage": "Gestionează",
+      "aiSummary": "Claude, ChatGPT și Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Selector de model pentru asistent",
@@ -2416,48 +2418,49 @@
       "useLabel": "Browserul folosit"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Adaugă o cheie de acces",
+      "description": "Conectează-te la Stella pe web cu o cheie de acces în loc de un link primit pe e-mail. Conectarea pe desktop și pe mobil rămâne neschimbată.",
+      "loadError": "Cheile de acces nu au putut fi încărcate sau modificate. Încearcă din nou.",
+      "remove": "Elimină",
+      "title": "Chei de acces",
+      "unnamed": "Cheie de acces",
       "confirmTitle": "Elimini această cheie de acces?",
       "confirmBody": "Nu te vei mai putea conecta cu ea."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Acest dispozitiv",
+      "description": "Toate dispozitivele conectate la contul tău. Deconectează-le pe cele pe care nu le recunoști.",
+      "loadError": "Sesiunile nu au putut fi încărcate sau modificate. Încearcă din nou.",
+      "revoke": "Deconectează",
+      "revoking": "Se deconectează…",
+      "title": "Dispozitive conectate",
       "confirmTitle": "Deconectezi {device}?",
-      "confirmBody": "Dispozitivul va trebui să se conecteze din nou pentru a-ți folosi contul."
+      "confirmBody": "Dispozitivul va trebui să se conecteze din nou pentru a-ți folosi contul.",
+      "unknownDevice": "Dispozitiv necunoscut"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Criptate în Stella Cloud, niciodată folosite pentru antrenarea modelelor, vândute sau afișate în reclame. Personalul Stella nu poate vedea conținutul mesajelor tale.",
+      "exportAction": "Descarcă",
+      "exportDone": "Exportul datelor tale a fost descărcat.",
+      "exportError": "Datele tale nu au putut fi exportate. Încearcă din nou.",
+      "exportLabel": "Descarcă datele mele",
+      "exporting": "Se pregătește…",
+      "logAccessed": "Acces pentru asistență folosit",
+      "logGranted": "Acces pentru asistență acordat",
+      "logRevoked": "Acces pentru asistență încheiat",
+      "supportActive": "Activ până la",
+      "supportError": "Accesul pentru asistență nu a putut fi modificat. Încearcă din nou.",
+      "supportGrant": "Acordă pentru 24 de ore",
+      "supportLabel": "Acces pentru asistență",
+      "supportOff": "Dezactivat. Activează doar dacă asistența Stella îți cere, pentru un caz la care lucrați împreună.",
+      "supportRevoke": "Încheie acum",
+      "title": "Datele tale în Stella Cloud"
     },
     "telemetry": {
       "accountError": "Telemetria este dezactivată pe acest dispozitiv. Contul tău nu a putut fi actualizat încă; Stella va continua să încerce.",
       "description": "Date de utilizare și fiabilitate. Niciodată mesajele sau fișierele tale.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Telemetria nu a putut fi modificată. Încearcă din nou.",
+      "title": "Partajează statistici anonime de utilizare"
     },
     "chatStorage": {
       "description": "Sincronizează conversațiile între dispozitive. Dezactivat, rămân pe acest computer.",
@@ -2481,8 +2484,8 @@
     },
     "companion": {
       "description": "O Stella mică, plutind deasupra desktopului tău.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Însoțitorul de pe desktop nu a putut fi actualizat.",
+      "title": "Însoțitor pe desktop"
     },
     "connectedProviders": {
       "apiKey": "Cheie API",
@@ -2572,7 +2575,7 @@
       "cliMissing": "Instalează Claude Code pe acest computer ca să folosești Claude aici.",
       "connecting": "Se conectează…",
       "enablePlanUsage": "Activează utilizarea abonamentului ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Activează utilizarea abonamentului ChatGPT în cloud",
       "errorGeneric": "Nu a funcționat. Încearcă din nou.",
       "finish": "Conectează",
       "moreLabel": "Opțiuni pentru {name}",
@@ -2663,21 +2666,21 @@
       "saveMessageSound": "Setarea sunetului pentru mesaje nu a putut fi actualizată."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Niciun computer nu este conectat încă la acest cont.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Computerele de pe acest cont nu au putut fi citite.",
+        "update": "Modificarea nu a reușit. Încearcă din nou."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Se așteaptă un răspuns acolo",
+        "declined": "Refuzat acolo",
+        "enabled": "Acceptă lucru",
+        "notEnabled": "Neactivat"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
+      "thisComputer": "Acest computer",
+      "title": "Computerele tale",
       "unnamed": "Computer"
     },
     "language": {
@@ -2737,7 +2740,7 @@
         "addTitle": "Favorit — fixează sus",
         "remove": "Elimină de la favorite"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Modelele nu au putut fi încărcate",
       "local": {
         "hint": "Orice server local compatibil cu OpenAI, precum Ollama.",
         "modelNameAriaLabel": "Nume model local",
@@ -2759,7 +2762,7 @@
       },
       "refresh": "Reîmprospătează catalogul de modele",
       "restrictedPlan": "Indisponibil în planul {plan}",
-      "retry": "Retry",
+      "retry": "Reîncearcă",
       "saving": "Se salvează…",
       "searchAriaLabel": "Caută modele",
       "searchPlaceholder": "Caută modele…",
@@ -2807,9 +2810,9 @@
       "title": "Anunță-mă când Stella are nevoie de mine"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Reia",
       "description": "Reia ghidul de început. Datele tale rămân.",
-      "title": "Onboarding"
+      "title": "Ghid de început"
     },
     "permissions": {
       "accessibility": {
@@ -3018,11 +3021,11 @@
       "description": "Valori din cereri private pe care ai ales să le reții, păstrate în stocarea securizată a dispozitivelor tale până le ștergi. Stella le folosește fără să le citească vreodată.",
       "empty": "Nu există valori private salvate pe acest computer.",
       "saved": "Salvat {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Șterge",
+      "deleteAll": "Șterge tot",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Valorile stocate nu au putut fi încărcate.",
+        "delete": "Valoarea nu a putut fi ștearsă. Încearcă din nou.",
         "rename": "Valoarea nu a putut fi redenumită. Încearcă din nou.",
         "devices": "Nu a mers. Încearcă din nou."
       },
@@ -3592,6 +3595,11 @@
       "searchApps": "Caută aplicații și vizualizări",
       "noMatches": "Niciun rezultat",
       "browseAll": "Vezi tot"
+    },
+    "accountMenu": {
+      "planUsage": "Plan și utilizare",
+      "theme": "Temă",
+      "phone": "Stella pe telefonul tău"
     }
   },
   "sidebar": {
