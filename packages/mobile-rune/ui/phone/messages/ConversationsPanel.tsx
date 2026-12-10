@@ -17,7 +17,7 @@ import { phoneMenu, phoneSheet } from "../ask";
 import { Button, DrawerPage, DrawerTitle, errorText, Field, GlassCircle, Hairline, Note, PanelPageHeader, PRESS, Rise, SectionLabel, Spinner, tapLight, TEXT, notifySuccess, useRn, Toggle, SettingsRow } from "../kit";
 import { useWarmMount } from "../stage";
 import { useDrawerBack, useDrawerSubpage } from "../nav";
-import { countLabel } from "./unread";
+import { countLabel, UnreadBadge } from "./unread";
 import { firstName, messagesPage, openConversation, openStella, shownName, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
 import { upload } from "./PeopleChat";
@@ -88,7 +88,7 @@ function Pages({ showing, open, insets }: { showing: boolean; open: boolean; ins
 function pageTitle(page: MessagesPage, t: ReturnType<typeof useT>, inbox: SocialInbox | undefined): string {
   switch (page.name) {
     case "add-friend":
-      return t("messages.addFriend.title");
+      return t("messages.phone.friends");
     case "new-group":
       return t("messages.phone.newGroup");
     case "join-team":
@@ -164,7 +164,16 @@ function ListRoot({ inbox, signedIn, open, fromClosed }: { inbox: SocialInbox | 
         "title",
         <row w="full" align="center" justify="between">
           <DrawerTitle>{t("messages.title")}</DrawerTitle>
-          {signedIn && inbox?.me ? <GlassCircle id="phone-messages-add" icon={glyph("plus")} iconSize={20} label={t("messages.phone.add")} onPress={add} /> : null}
+          {signedIn && inbox?.me ? (
+            <row gap={8} align="center">
+              {/* Friend requests wait behind this button (its count), never as rows in the list. */}
+              <box>
+                <GlassCircle id="phone-messages-friends" icon={glyph("person-plus")} iconSize={20} label={inbox.incomingRequests.length ? t("messages.phone.friendsWaiting", { count: inbox.incomingRequests.length }) : t("messages.phone.friends")} onPress={() => messagesPage.set({ name: "add-friend" })} />
+                <UnreadBadge count={inbox.incomingRequests.length} />
+              </box>
+              <GlassCircle id="phone-messages-add" icon={glyph("plus")} iconSize={20} label={t("messages.phone.add")} onPress={add} />
+            </row>
+          ) : null}
         </row>,
       )}
       {rise(
@@ -181,21 +190,6 @@ function ListRoot({ inbox, signedIn, open, fromClosed }: { inbox: SocialInbox | 
       ) : (
         <>
           {inbox.standing === "suspended" ? rise("standing", <col mt={12}><Note tone="danger">{t("messages.phone.suspended")}</Note></col>) : null}
-          {inbox.incomingRequests.length > 0 || inbox.outgoingRequests.length > 0
-            ? rise(
-                "requests",
-                <col w="full">
-                  <Hairline space={16} />
-                  <SectionLabel>{tPlural("messages.list.requests", inbox.incomingRequests.length || inbox.outgoingRequests.length)}</SectionLabel>
-                  {inbox.incomingRequests.map((r) => (
-                    <RequestRow key={r.id} request={r} incoming />
-                  ))}
-                  {inbox.outgoingRequests.map((r) => (
-                    <RequestRow key={r.id} request={r} incoming={false} />
-                  ))}
-                </col>,
-              )
-            : null}
           {rise(
             "direct",
             <col w="full">
@@ -582,8 +576,29 @@ function AddFriendPage() {
       setFound({ ...found, relation: r.relation });
     }
   };
+  const inbox = useSocialInbox();
+  const tPlural = useTPlural();
+  const incoming = inbox?.incomingRequests ?? [];
+  const outgoing = inbox?.outgoingRequests ?? [];
   return (
     <col w="full" gap={14}>
+      {incoming.length ? (
+        <col w="full">
+          <SectionLabel>{tPlural("messages.list.requests", incoming.length)}</SectionLabel>
+          {incoming.map((r) => (
+            <RequestRow key={r.id} request={r} incoming />
+          ))}
+        </col>
+      ) : null}
+      {outgoing.length ? (
+        <col w="full">
+          <SectionLabel>{t("messages.phone.sentRequests")}</SectionLabel>
+          {outgoing.map((r) => (
+            <RequestRow key={r.id} request={r} incoming={false} />
+          ))}
+        </col>
+      ) : null}
+      {incoming.length || outgoing.length ? <Hairline space={4} /> : null}
       <SectionLabel>{t("messages.addFriend.byHandle")}</SectionLabel>
       <Field id="phone-messages-handle" value={handle} onChange={(v) => { setHandle(v); setFound(undefined); look.setError(null); }} placeholder={t("messages.addFriend.handlePlaceholder")} onSubmit={() => void find()} trailing={look.busy ? <Spinner color={c.textMuted} size={16} /> : undefined} />
       {found ? (
