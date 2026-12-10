@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { rune } from "../../chat/engine";
 import type { SocialCommunity, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
 import { useT, useTPlural } from "@/shared/i18n";
@@ -313,9 +313,32 @@ export const ConversationList = memo(function ConversationList({ selectedId, ste
   );
 });
 
+const NO_CONVERSATIONS: SocialConversation[] = [];
+
+/** The inbox's conversations newest first, each kept as the same object while unchanged, so only rows that changed re-render when the inbox is re-sent. */
+function useSortedConversations(list: SocialConversation[] | undefined): SocialConversation[] {
+  const held = useRef<{ byId: Map<string, { c: SocialConversation; json: string }>; out: SocialConversation[] }>({ byId: new Map(), out: NO_CONVERSATIONS });
+  return useMemo(() => {
+    if (!list) return NO_CONVERSATIONS;
+    const prev = held.current;
+    const byId = new Map<string, { c: SocialConversation; json: string }>();
+    const out = [...list]
+      .sort((a, b) => b.sortAt - a.sortAt)
+      .map((c) => {
+        const json = JSON.stringify(c);
+        const was = prev.byId.get(c.id);
+        const kept = was && was.json === json ? was.c : c;
+        byId.set(c.id, { c: kept, json });
+        return kept;
+      });
+    const same = out.length === prev.out.length && out.every((c, i) => c === prev.out[i]);
+    held.current = { byId, out: same ? prev.out : out };
+    return held.current.out;
+  }, [list]);
+}
 function PeopleRows({ inbox, selectedId }: { inbox: SocialInbox; selectedId: string | null }) {
   const t = useT();
-  const conversations = [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt);
+  const conversations = useSortedConversations(inbox.conversations);
   return (
     <>
       <list w="full" gap={1} estimate={ROW_H + 1} overscan={[8, 8]} growth={false}>
@@ -339,7 +362,7 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
   const tk = useTokens();
   const t = useT();
   const l = listLook(tk);
-  const conversations = ready && inbox ? [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt) : [];
+  const conversations = useSortedConversations(ready ? inbox?.conversations : undefined);
   const item = (id: string, label: string, selected: boolean, onPress: () => void, child: React.ReactNode, count: number, quiet: boolean, mention: boolean, calls: SocialConversation[] = []) => (
     <box key={id} id={`messages-rail-${id.replace(/[^\w-]/gu, "_")}`} role="button" label={label} title={label} titleSide="right" focusable selected={selected} w={44} h={44} shrink={false} center radius={radius.xl} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} onPress={onPress}>
       {child}
