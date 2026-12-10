@@ -884,7 +884,17 @@ after the app-source publish; stella.sh after the website deploy.
    the pin against the published build's `manifest.json`. In production this
    is fatal; dev and `--out` only warn. Fix a mismatch by publishing the
    engine for the new key and pinning it (`scripts/pin-rune-engine.mjs`),
-   never by approving around it. It then tells
+   never by approving around it. **Engine builds are reused by key:**
+   "Build Rune Engine" (every push; pushes to `master` build the darwin
+   engines too) and "Publish Rune Engine" keep each build as the Actions
+   artifact `stella-engine-<platform>-dist-hermes-<engine key>`
+   (`scripts/stored-engine-builds.mjs`). A publish whose engine key was
+   already built fetches those binaries instead of compiling, then signs
+   (Developer ID + allow-jit, Azure), packages and uploads them exactly as
+   before, in minutes. Platforms with no stored build (`master`'s run
+   still going, a key only the release branch has) compile there with
+   Build Rune Engine's Rust and Hermes caches; `reuse=false` compiles
+   all six. It then tells
    that namespace's backend, which pushes the version to connected desktops
    (pill within seconds); desktops don't poll, so if the notice fails, rerun
    the publish (it re-sends) or they see it at their next launch/reconnect.
