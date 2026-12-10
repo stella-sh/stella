@@ -284,7 +284,8 @@ function useSteadyPeople(people: Record<string, SocialPerson> | undefined): Reco
   return useMemo(() => Object.fromEntries(steady.map((p) => [p.id, p])), [steady]);
 }
 
-type Editing = { conversationId: string; seq: number; text: string } | null;
+/** `text` is what goes in the composer; `original` is the message as sent, for the Editing banner (they differ after a failed save). */
+type Editing = { conversationId: string; seq: number; text: string; original: string } | null;
 let editing: Editing = null;
 const editListeners = new Set<() => void>();
 const setEditing = (next: Editing) => {
@@ -355,7 +356,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
             ...(canSend ? [{ id: "reply", label: t("messages.actions.reply"), icon: "reply", run: () => messagesNav.replyTo({ conversationId, seq: m.seq }) }] : []),
             ...(m.text ? [{ id: "copy", label: t("messages.actions.copy"), icon: "copy", run: () => void rune().clipboard.writeText(m.text) }] : []),
             ...(canSend && canPin ? [{ id: "pin", label: m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin"), icon: "pin", run: () => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch((e: unknown) => failed(t, e)) }] : []),
-            ...(mine && m.text && canSend ? [{ id: "edit", label: t("messages.actions.edit"), icon: "pencil", run: () => setEditing({ conversationId, seq: m.seq, text: m.text }) }] : []),
+            ...(mine && m.text && canSend ? [{ id: "edit", label: t("messages.actions.edit"), icon: "pencil", run: () => setEditing({ conversationId, seq: m.seq, text: m.text, original: m.text }) }] : []),
             ...(mine
               ? [{ id: "delete", label: t("messages.actions.delete"), icon: "trash", destructive: true, afterClose: true, run: () => void confirmDelete(conversationId, m.seq, t) }]
               : [
@@ -505,12 +506,15 @@ function ActivityLine({ conversationId, fallback, people: threadPeople, meId }: 
   );
 }
 
+/** The call line's height and gap under it, kept clear at the top of the conversation it floats over. */
+const CALL_LINE_SPACE = 52;
+
 /** A call going on here: on the phone it shows, and joining it needs the computer for now. */
 function CallLine({ participants }: { participants: number }) {
   const t = useT();
   const c = useRn();
   return (
-    <row id="people-call-line" w="full" h={44} px={14} mb={8} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)}>
+    <row id="people-call-line" w="full" h={44} px={14} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)}>
       <Icon icon={glyph("phone-call")} size={16} color={c.ok} />
       <col grow={1} minW={0}>
         <text {...rt(14, 600, -0.1, 18)} color={c.text} maxLines={1}>
@@ -654,7 +658,9 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     return <col w="full" h="full" />;
   }
   const showNames = conversation.kind !== "dm";
+  const call = conversation.call;
   return (
+    <box w="full" h="full">
     <col
       id={scrollId}
       w="full"
@@ -669,8 +675,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
       }}
     >
       <col w="full" grow={1} />
-      <col w="full" px={12} pt={topPad} pb={bottomInset}>
-        {conversation.call ? <CallLine participants={conversation.call.participants} /> : null}
+      <col w="full" px={12} pt={topPad + (call ? CALL_LINE_SPACE : 0)} pb={bottomInset}>
         {hasOlder ? null : (
           <col w="full" align="center" py={18} gap={4}>
             <text {...rt(20, 700, -0.4, 26)} color={c.text} textAlign="center">
@@ -724,6 +729,12 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
         )}
       </col>
     </col>
+    {call ? (
+      <box absolute={{ left: 12, right: 12, top: topPad }} radius={radius["2xl"]} fill={c.background}>
+        <CallLine participants={call.participants} />
+      </box>
+    ) : null}
+    </box>
   );
 });
 
@@ -842,7 +853,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
         // A failed edit keeps its words: back in edit mode with them.
         notifyError();
         void phoneSheet({ message: t("messages.editFailed"), actions: [], cancel: t("common.gotIt"), alert: true });
-        setEditing({ conversationId, seq: was.seq, text });
+        setEditing({ conversationId, seq: was.seq, text, original: was.original });
       });
       return;
     }
@@ -903,7 +914,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
       setFocusRequestId((n) => n + 1);
     }
   };
-  const banner = editingHere ? { label: t("messages.phone.editing"), text: peoplePlainText(editingHere.text), cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: peoplePlainText(target.text) || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
+  const banner = editingHere ? { label: t("messages.phone.editing"), text: peoplePlainText(editingHere.original), cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: peoplePlainText(target.text) || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
   return (
     <col w="full">
       {maker !== null ? (
