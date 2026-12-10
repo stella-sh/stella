@@ -338,6 +338,7 @@ export type EngineEvent =
   | { t: "power"; kind: "suspend" | "resume" | "lock-screen" | "unlock-screen"; user?: boolean }
   | { t: "open-url"; url: string }
   | { t: "reopen"; visible: boolean }
+  | { t: "gpu-notice"; kind: "software" | "adapter-changed" | "other"; adapter: string; backend: string; previous: string | null }
   | { t: "app.visible"; visible: boolean }
   | { t: "stage"; kind: "swipe"; side: "start" | "end" }
   | { t: "stage"; kind: "release"; open: boolean }

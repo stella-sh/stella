@@ -906,6 +906,16 @@ fn main() {
     let app = app.land_loops_after(std::time::Duration::from_secs(30)).visible_gpu_sleep_after(std::time::Duration::from_secs(120));
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     rune::set_on_gpu_frozen(Some(Box::new(trim::gpu_released)));
+    // A window's GPU on a software renderer (WARP, llvmpipe) or moved to another adapter goes to the host's error
+    // reporting: a window stuck on WARP burned 4-5 cores on Windows for two releases with nothing in any log.
+    rune::on_gpu_notice(|notice| {
+        let kind = match notice.kind {
+            rune::GpuNoticeKind::SoftwareRenderer => "software",
+            rune::GpuNoticeKind::AdapterChanged => "adapter-changed",
+            _ => "other",
+        };
+        engine::send(serde_json::json!({ "t": "gpu-notice", "kind": kind, "adapter": notice.adapter, "backend": notice.backend, "previous": notice.previous }));
+    });
     let mut options = windows::options(&p);
     if let Some(at) = made_at {
         options.position = Some(at);

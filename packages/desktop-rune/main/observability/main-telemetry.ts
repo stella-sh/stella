@@ -69,6 +69,19 @@ export const initMainProcessTelemetry = (options: MainTelemetryOptions) => {
       recovered: false,
     });
   });
+  // A window drawing on a software renderer (WARP, llvmpipe) or moved to another GPU adapter: the backend label
+  // (`dx12-cpu`) is the code, the adapter's name stays local.
+  app.on("gpu-notice", (notice: { kind: string; backend: string }) => {
+    const code = notice.backend.replace(/[^A-Za-z0-9._+-]/g, "-").slice(0, 96);
+    void client.record({
+      type: "app.error",
+      component: "desktop-main",
+      severity: "warning",
+      errorClass: notice.kind === "software" ? "GpuSoftwareRenderer" : "GpuAdapterChanged",
+      ...(/^[A-Za-z0-9]/.test(code) ? { errorCode: code } : {}),
+      recovered: false,
+    });
+  });
   app.on("render-process-gone", (_event, _webContents, details) => {
     void client.record({
       type: "app.error",
