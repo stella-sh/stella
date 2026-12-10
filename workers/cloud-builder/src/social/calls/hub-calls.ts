@@ -506,6 +506,7 @@ export class HubCalls {
   }
 
   private async update(input: Extract<HubCallInput, { op: "update" }>): Promise<{ inCall: boolean }> {
+    if (!this.row(input.channelId, input.personId)) this.host.requireInChannel(input.personId, input.channelId);
     const call = this.call(input.channelId);
     const row = this.row(input.channelId, input.personId);
     if (!call || call.call_id !== input.callId || !row || row.device_id !== input.deviceId) return { inCall: false };
@@ -555,6 +556,8 @@ export class HubCalls {
   private async leave(input: Extract<HubCallInput, { op: "leave" }>): Promise<{ ok: true }> {
     const call = this.call(input.channelId);
     const row = this.row(input.channelId, input.personId);
+    // Someone with no place in this call and no place in the conversation: answer like any outsider.
+    if (!row) this.host.requireInChannel(input.personId, input.channelId);
     if (call && call.call_id === input.callId && row && row.device_id === input.deviceId) {
       this.remove([row]);
       await this.settle(input.channelId, Date.now());
@@ -563,6 +566,7 @@ export class HubCalls {
   }
 
   private async decline(input: Extract<HubCallInput, { op: "decline" }>): Promise<{ ok: true }> {
+    this.host.requireInChannel(input.personId, input.channelId);
     const call = this.call(input.channelId);
     if (call && call.call_id === input.callId) {
       const ringing = parse<string[]>(call.ringing, []);

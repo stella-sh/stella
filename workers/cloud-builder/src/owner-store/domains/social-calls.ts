@@ -123,6 +123,11 @@ const hubCall = (ctx: OwnerContext, raw: unknown): null => {
   if (!self || self.person_id !== input.personId) return null;
   if (!storeCall(ctx, input.conversationId, input.call, input.rev)) return null;
   const ring: SocialIncomingCall | null = input.ring;
+  // Rung by someone this account blocked: decline on its behalf, so the call doesn't list them as ringing.
+  if (ring && blockedIds(ctx.db).has(ring.from.id)) {
+    const { channelId } = target(input.conversationId);
+    void askHub(ctx, input.conversationId, { op: "decline", personId: input.personId, channelId, callId: ring.callId }).catch(() => undefined);
+  }
   if (ring && ring.until > ctx.now && !blockedIds(ctx.db).has(ring.from.id) && mine(ctx)?.conversation_id !== input.conversationId) {
     ctx.db.run(
       `INSERT INTO social_call_rings (conversation_id, call_id, ring_json, until) VALUES (?, ?, ?, ?)
