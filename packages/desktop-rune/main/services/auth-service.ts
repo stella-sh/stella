@@ -18,7 +18,7 @@ import type { PiRunnerTarget } from "@stella/node-shared/lifecycle-targets";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { parsePairingLink } from "@stella/contracts/self-host";
 import { parseConnectClaimLink } from "@stella/contracts/backend/integrations";
-import { askLinkText } from "@stella/contracts/install-source";
+import { askLinkText, inviteLinkCode } from "@stella/contracts/install-source";
 import { catalogAppFromLink, type CatalogApp } from "@stella/contracts/catalog-apps";
 import type { BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 import { BrowserSignIn } from "./browser-sign-in.js";
@@ -307,6 +307,8 @@ type AuthServiceOptions = {
   onAskLink?: (text: string) => void;
   /** A `stella://app?id=<id>` link to one of Stella's own catalog Apps (contracts/catalog-apps.ts). */
   onAppLink?: (app: CatalogApp) => void;
+  /** A `stella://invite/<code>` link: a Messages invite, shown before anything joins. */
+  onInviteLink?: (code: string) => void;
   onSecondInstanceFocus: (activation: SecondInstanceActivation) => void;
   onSessionInvalidated?: () => void;
   onBrowserSignInResult?: (result: BrowserSignInResult) => void;
@@ -1461,6 +1463,11 @@ export class AuthService {
     const catalogApp = this.options.onAppLink ? catalogAppFromLink(url, this.options.authProtocol) : null;
     if (catalogApp) {
       this.options.onAppLink?.(catalogApp);
+      return "auth";
+    }
+    const inviteCode = this.options.onInviteLink ? inviteLinkCode(url, this.options.authProtocol) : null;
+    if (inviteCode) {
+      this.options.onInviteLink?.(inviteCode);
       return "auth";
     }
     const connectCode = this.options.onConnectClaim ? parseConnectClaimLink(url) : null;

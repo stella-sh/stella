@@ -4592,7 +4592,14 @@
         "teamBody": "你受邀加入這個團隊。",
         "teamJoined": "你已經在這個團隊中。",
         "join": "加入團隊",
-        "done": "完成"
+        "done": "完成",
+        "teamFrom": "{name} 邀請你加入這個團隊。",
+        "groupBody": "你被邀請加入這個群組。",
+        "groupFrom": "{name} 邀請你加入這個群組。",
+        "groupJoined": "你已經在這個群組中。",
+        "joinGroup": "加入群組",
+        "notNow": "以後再說",
+        "groupUntitled": "群組"
       },
       "blocked": {
         "none": "你沒有封鎖任何人。",
@@ -4839,7 +4846,10 @@
         "namePlaceholder": "週末攀岩",
         "create": "建立群組",
         "noOneToAdd": "還沒有可新增的人。請先新增好友或加入團隊。",
-        "open": "開啟群組"
+        "open": "開啟群組",
+        "linkOff": "關閉",
+        "linkHint": "任何拿到連結的人都可以加入這個群組。",
+        "linkMake": "建立連結"
       },
       "leaveChannel": {
         "title": "要離開 #{name} 嗎？",

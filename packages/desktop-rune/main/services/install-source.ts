@@ -5,8 +5,10 @@ import path from "node:path";
 import {
   askInstallGuide,
   ASK_GUIDE_ID,
+  cleanInviteCode,
   installAskFromUrl,
   installGuideFromUrl,
+  installInviteFromUrl,
   installGuideUrl,
   isInstallGuideId,
   parseInstallGuide,
@@ -22,10 +24,25 @@ const COMMAND_TIMEOUT_MS = 4_000;
 const FETCH_TIMEOUT_MS = 5_000;
 const MAX_CANDIDATES = 4;
 
+/** A Messages invite waiting for this computer's person to see it: carried by the download, or opened as a stella://invite link. */
+export type PendingInvite = { code: string; source: "install" | "link"; atMs: number };
+
 type SavedSource = {
   checkedAtMs: number;
   guideId: string | null;
   guide: InstallGuide | null;
+  invite?: PendingInvite | null;
+};
+
+const PENDING_INVITE_MS = 60 * 24 * 60 * 60_000;
+
+const pendingInviteOf = (value: unknown): PendingInvite | null => {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const code = cleanInviteCode(raw.code);
+  const atMs = typeof raw.atMs === "number" ? raw.atMs : 0;
+  if (!code || (raw.source !== "install" && raw.source !== "link") || Date.now() - atMs > PENDING_INVITE_MS) return null;
+  return { code, source: raw.source, atMs };
 };
 
 const LAUNCHER_FILE: Record<string, RegExp> = {
@@ -186,23 +203,25 @@ const launcherHandoffUrls = async (): Promise<string[]> => {
     .slice(0, MAX_HANDOFF_URLS);
 };
 
-type FoundSource = { guideId: string | null; ask: string | null };
+type FoundSource = { guideId: string | null; ask: string | null; invite: string | null };
 
 export const findInstallSource = async (downloadsFolder: string | null): Promise<FoundSource> => {
-  const found: FoundSource = { guideId: null, ask: null };
+  const found: FoundSource = { guideId: null, ask: null, invite: null };
   const consider = (url: string) => {
     found.ask ??= installAskFromUrl(url);
     found.guideId ??= installGuideFromUrl(url);
+    found.invite ??= installInviteFromUrl(url);
   };
+  const anything = () => Boolean(found.ask || found.guideId || found.invite);
   for (const url of await launcherHandoffUrls()) consider(url);
-  if (found.ask || found.guideId) return found;
+  if (anything()) return found;
   const files = [
     ...(await recentLauncherDownloads(await downloadsFolders(downloadsFolder))),
     ...macAppBundles(),
   ];
   for (const file of files) {
     for (const url of await downloadUrls(file).catch(() => [])) consider(url);
-    if (found.ask || found.guideId) return found;
+    if (anything()) return found;
   }
   return found;
 };
@@ -226,6 +245,10 @@ type InstallSourceOptions = {
   isNewInstall: () => boolean;
   downloadsFolder: () => string | null;
   onGuideFound?: (guideId: string) => void;
+  /** A new install's download carried a Messages invite (stella.sh/i/<code>). */
+  onInviteFound?: (code: string) => void;
+  /** The waiting invite was set, answered or dropped. */
+  onInviteChanged?: () => void;
   /** The catalog App this new install was downloaded for (main's catalog launch), which its welcome is about. */
   catalogApp?: () => CatalogLaunchState | null;
 };
@@ -270,11 +293,16 @@ export class InstallSource {
       return null;
     }
     const found = await findInstallSource(this.options.downloadsFolder()).catch(
-      (): FoundSource => ({ guideId: null, ask: null }),
+      (): FoundSource => ({ guideId: null, ask: null, invite: null }),
     );
+    const invite: PendingInvite | null = found.invite ? { code: found.invite, source: "install", atMs: Date.now() } : null;
+    if (invite) {
+      this.options.onInviteFound?.(invite.code);
+      this.options.onInviteChanged?.();
+    }
     if (found.ask && this.options.catalogApp?.()?.mode !== "first") {
       const guide = askInstallGuide(found.ask);
-      await this.save({ checkedAtMs: Date.now(), guideId: null, guide });
+      await this.save({ checkedAtMs: Date.now(), guideId: null, guide, invite });
       this.options.onGuideFound?.(ASK_GUIDE_ID);
       return guide;
     }
@@ -283,9 +311,46 @@ export class InstallSource {
     // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
     const guideId = found.guideId ?? appGuide?.id ?? null;
     const guide = appGuide ?? (guideId && !isCatalogGuideId(guideId) ? await fetchInstallGuide(guideId) : null);
-    await this.save({ checkedAtMs: Date.now(), guideId, guide });
+    await this.save({ checkedAtMs: Date.now(), guideId, guide, invite });
     if (guideId) this.options.onGuideFound?.(guideId);
     return guide;
+  }
+
+  /**
+   * The invite this computer's person hasn't answered yet. It stays through sign-in, a different account and restarts,
+   * and only goes when someone presses Join/Add or Not now in the app (or it's gone stale), never by itself.
+   */
+  async pendingInvite(): Promise<PendingInvite | null> {
+    await this.guide();
+    return (await this.load())?.invite ?? null;
+  }
+
+  /** A stella://invite/<code> link opened in this install: the newest link is the one shown. */
+  async receiveInvite(code: string): Promise<void> {
+    const clean = cleanInviteCode(code);
+    if (!clean) return;
+    await this.guide();
+    await this.update((saved) => ({ ...saved, invite: { code: clean, source: "link", atMs: Date.now() } }));
+    this.options.onInviteChanged?.();
+  }
+
+  async clearInvite(code: string): Promise<void> {
+    await this.guide();
+    const current = (await this.load())?.invite;
+    if (!current || current.code !== cleanInviteCode(code)) return;
+    await this.update((saved) => ({ ...saved, invite: null }));
+    this.options.onInviteChanged?.();
+  }
+
+  private writing: Promise<void> = Promise.resolve();
+
+  private update(change: (saved: SavedSource) => SavedSource): Promise<void> {
+    const next = this.writing.then(async () => {
+      const saved = (await this.load()) ?? { checkedAtMs: Date.now(), guideId: null, guide: null };
+      await this.save(change(saved));
+    });
+    this.writing = next.catch(() => undefined);
+    return next;
   }
 
   private async load(): Promise<SavedSource | null> {
@@ -296,6 +361,7 @@ export class InstallSource {
         checkedAtMs: raw.checkedAtMs,
         guideId: isInstallGuideId(raw.guideId) ? raw.guideId : null,
         guide: parseInstallGuide(raw.guide),
+        invite: pendingInviteOf(raw.invite),
       };
     } catch {
       return null;

@@ -4710,7 +4710,14 @@
         "teamBody": "Hai ricevuto un invito a entrare in questo team.",
         "teamJoined": "Fai già parte di questo team.",
         "join": "Entra nel team",
-        "done": "Fatto"
+        "done": "Fatto",
+        "teamFrom": "{name} ti ha invitato a unirti a questo team.",
+        "groupBody": "Sei stato invitato a unirti a questo gruppo.",
+        "groupFrom": "{name} ti ha invitato a unirti a questo gruppo.",
+        "groupJoined": "Sei già in questo gruppo.",
+        "joinGroup": "Unisciti al gruppo",
+        "notNow": "Non ora",
+        "groupUntitled": "Gruppo"
       },
       "blocked": {
         "none": "Non hai bloccato nessuno.",
@@ -4961,7 +4968,10 @@
         "namePlaceholder": "Arrampicata nel weekend",
         "create": "Crea gruppo",
         "noOneToAdd": "Ancora nessuno da aggiungere. Prima aggiungi amici o unisciti a un team.",
-        "open": "Apri gruppo"
+        "open": "Apri gruppo",
+        "linkOff": "Disattiva",
+        "linkHint": "Chiunque abbia il link può unirsi a questo gruppo.",
+        "linkMake": "Crea un link"
       },
       "leaveChannel": {
         "title": "Uscire da #{name}?",

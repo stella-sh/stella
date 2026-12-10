@@ -4592,7 +4592,14 @@
         "teamBody": "Bạn được mời tham gia đội nhóm này.",
         "teamJoined": "Bạn đã ở trong đội nhóm này rồi.",
         "join": "Tham gia đội nhóm",
-        "done": "Xong"
+        "done": "Xong",
+        "teamFrom": "{name} đã mời bạn vào nhóm làm việc này.",
+        "groupBody": "Bạn được mời vào nhóm này.",
+        "groupFrom": "{name} đã mời bạn vào nhóm này.",
+        "groupJoined": "Bạn đã ở trong nhóm này.",
+        "joinGroup": "Vào nhóm",
+        "notNow": "Để sau",
+        "groupUntitled": "Nhóm"
       },
       "blocked": {
         "none": "Bạn chưa chặn ai.",
@@ -4841,7 +4848,10 @@
         "namePlaceholder": "Leo núi cuối tuần",
         "create": "Tạo nhóm",
         "noOneToAdd": "Chưa có ai để thêm. Hãy thêm bạn bè hoặc tham gia một đội nhóm trước.",
-        "open": "Mở nhóm"
+        "open": "Mở nhóm",
+        "linkOff": "Tắt",
+        "linkHint": "Ai có đường liên kết đều có thể vào nhóm này.",
+        "linkMake": "Tạo đường liên kết"
       },
       "leaveChannel": {
         "title": "Rời #{name}?",

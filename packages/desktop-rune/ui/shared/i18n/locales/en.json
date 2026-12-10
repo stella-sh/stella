@@ -4652,7 +4652,14 @@
         "teamBody": "You've been invited to join this team.",
         "teamJoined": "You're already on this team.",
         "join": "Join team",
-        "done": "Done"
+        "done": "Done",
+        "teamFrom": "{name} invited you to join this team.",
+        "groupBody": "You've been invited to join this group.",
+        "groupFrom": "{name} invited you to join this group.",
+        "groupJoined": "You're already in this group.",
+        "joinGroup": "Join group",
+        "notNow": "Not now",
+        "groupUntitled": "Group"
       },
       "blocked": {
         "none": "You haven't blocked anyone.",
@@ -4901,7 +4908,10 @@
         "namePlaceholder": "Weekend climbing",
         "create": "Create group",
         "noOneToAdd": "No one to add yet. Add friends or join a team first.",
-        "open": "Open group"
+        "open": "Open group",
+        "linkOff": "Turn off",
+        "linkHint": "Anyone with the link can join this group.",
+        "linkMake": "Make a link"
       },
       "leaveChannel": {
         "title": "Leave #{name}?",

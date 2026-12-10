@@ -37,6 +37,8 @@ export const selfHostPairLink = uiEvent<{ link: string }>("selfHostPairLink");
 export const websiteAsk = uiEvent<void>("websiteAsk");
 /** The catalog App to open changed (a `stella://app` link): the window reads `catalog.current` and `catalog.takeOpen`. */
 export const catalogAppChanged = uiEvent<void>("catalogAppChanged");
+/** The Messages invite waiting to be shown changed (a download's invite found, a stella://invite link, an answer). */
+export const pendingInviteChanged = uiEvent<void>("pendingInviteChanged");
 /** A Messages notification was clicked: the window shows that conversation. */
 export const messagesNotificationClicked = uiEvent<{ conversationId: string }>("messagesNotificationClicked");
 export const chatContextUpdated = uiEvent<ChatContextUpdate | null>("chatContextUpdated");

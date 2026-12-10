@@ -85,6 +85,10 @@ export const installInviteFromUrl = (raw: string | null | undefined): string | n
   }
 };
 
+/** The invite steps stella.sh counts (`invite/<step>:<friend|group|team>`); the app sends the last three. */
+export const INVITE_SITE_EVENTS = ["invite/view", "invite/open-app", "invite/download", "invite/invalid", "invite/install", "invite/accept", "invite/join"] as const;
+export type InviteSiteEvent = (typeof INVITE_SITE_EVENTS)[number];
+
 /** `stella://invite/<code>`: an invite opened in an installed Stella. */
 export const inviteLinkCode = (raw: string, protocol = "stella"): string | null => {
   try {

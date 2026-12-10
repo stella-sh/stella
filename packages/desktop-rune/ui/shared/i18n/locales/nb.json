@@ -4652,7 +4652,14 @@
         "teamBody": "Du er invitert til å bli med i dette teamet.",
         "teamJoined": "Du er allerede med i dette teamet.",
         "join": "Bli med i teamet",
-        "done": "Ferdig"
+        "done": "Ferdig",
+        "teamFrom": "{name} har invitert deg til dette teamet.",
+        "groupBody": "Du er invitert til denne gruppen.",
+        "groupFrom": "{name} har invitert deg til denne gruppen.",
+        "groupJoined": "Du er allerede i denne gruppen.",
+        "joinGroup": "Bli med i gruppen",
+        "notNow": "Ikke nå",
+        "groupUntitled": "Gruppe"
       },
       "blocked": {
         "none": "Du har ikke blokkert noen.",
@@ -4901,7 +4908,10 @@
         "namePlaceholder": "Helgeklatring",
         "create": "Opprett gruppe",
         "noOneToAdd": "Ingen å legge til ennå. Legg til venner eller bli med i et team først.",
-        "open": "Åpne gruppe"
+        "open": "Åpne gruppe",
+        "linkOff": "Slå av",
+        "linkHint": "Alle med lenken kan bli med i gruppen.",
+        "linkMake": "Lag en lenke"
       },
       "leaveChannel": {
         "title": "Forlate #{name}?",

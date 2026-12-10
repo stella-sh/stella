@@ -31,8 +31,9 @@ import { TelemetryEligibility } from "../observability/telemetry-eligibility.js"
 import { noteTelemetryOptIn } from "../observability/telemetry-opt-in.js";
 import { AnonymousCounts } from "../observability/anonymous-counts.js";
 import { InstallSource } from "../services/install-source.js";
+import { recordInviteSiteEvent } from "../services/invite-events.js";
 import { getMainLogger } from "../observability/main-logger.js";
-import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, } from "../api/events.js";
+import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, pendingInviteChanged, } from "../api/events.js";
 import { AskLinkInbox } from "../services/ask-link.js";
 import { CatalogLaunch } from "../services/catalog-launch.js";
 export const createBootstrapServices = (options) => {
@@ -105,6 +106,10 @@ export const createBootstrapServices = (options) => {
         onAppLink: (catalogApp) => {
             focusFullWindow();
             catalogLaunch.openLink(catalogApp);
+        },
+        onInviteLink: (code) => {
+            focusFullWindow();
+            void installSource.receiveInvite(code);
         },
         onConnectClaim: (code) => {
             void redeemConnectClaim({
@@ -201,6 +206,8 @@ export const createBootstrapServices = (options) => {
             }
         },
         onGuideFound: (guideId) => void anonymousCounts.recordInstallSource(guideId),
+        onInviteFound: () => recordInviteSiteEvent(() => anonymousCounts.allowed(), "invite/install", ""),
+        onInviteChanged: () => pendingInviteChanged.broadcast(options.getAllWindows()),
         catalogApp: () => catalogLaunch.current(),
     });
     void installSource.guide();

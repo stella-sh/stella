@@ -4768,7 +4768,14 @@
         "teamBody": "Máš pozvánku do tohoto týmu.",
         "teamJoined": "V tomto týmu už jsi.",
         "join": "Připojit se k týmu",
-        "done": "Hotovo"
+        "done": "Hotovo",
+        "teamFrom": "{name} vás zve do tohoto týmu.",
+        "groupBody": "Máte pozvánku do této skupiny.",
+        "groupFrom": "{name} vás zve do této skupiny.",
+        "groupJoined": "V této skupině už jste.",
+        "joinGroup": "Připojit se ke skupině",
+        "notNow": "Teď ne",
+        "groupUntitled": "Skupina"
       },
       "blocked": {
         "none": "Nikoho neblokuješ.",
@@ -5021,7 +5028,10 @@
         "namePlaceholder": "Víkendové lezení",
         "create": "Vytvořit skupinu",
         "noOneToAdd": "Zatím není koho přidat. Nejdřív si přidej přátele nebo se připoj k týmu.",
-        "open": "Otevřít skupinu"
+        "open": "Otevřít skupinu",
+        "linkOff": "Vypnout",
+        "linkHint": "Kdokoli s odkazem se může připojit k této skupině.",
+        "linkMake": "Vytvořit odkaz"
       },
       "leaveChannel": {
         "title": "Odejít z #{name}?",

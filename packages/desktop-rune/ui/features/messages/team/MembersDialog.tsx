@@ -11,6 +11,7 @@ import { findInInbox, isTeamAdmin, leaveChannel, teamAdmin } from "./team-admin"
 import { loadTeammates, useMembers } from "./team-data";
 import { MemberMenu, type MemberScope } from "./MemberMenu";
 import { PictureEditor } from "./TeamPicture";
+import { GroupLink } from "./GroupLink";
 import { BODY, EmptyLine, ErrorLine, NotAddedLine, FieldLabel, Hairline, PeoplePicker, PersonRow, RoleBadge, SearchField, SectionLabel, matchesPerson, useAction } from "./team-ui";
 
 const LIST_H = 340;
@@ -79,6 +80,7 @@ function MembersDialogBody({ conversation, team }: { conversation: SocialConvers
       ) : (
         <>
           {isGroup && conversation.canSend ? <RenameGroup conversation={conversation} /> : null}
+          {isGroup && conversation.canSend && me?.role === "owner" ? <GroupLink conversationId={conversation.id} /> : null}
           {isChannel && conversation.topic ? (
             <text {...BODY} color={tk.c.textWeak} px={24} pb={12} mt={-6} maxLines={3} truncate>
               {conversation.topic}
