@@ -3,11 +3,19 @@
 // read from ci.yml itself (every job, every matrix entry, every `run:` step but the install), so the gate and CI can't
 // drift apart: a check added to CI is a check the gate runs. Run it before `swarm-push`; red here is red on master.
 //   bun run gate [--job <id>]... [--list] [--stop] [--no-install] [--no-engine] [--parallel N]
+//   bun run gate --quick [--since <rev>]   (what swarm-push runs before a push to stella master)
+//   bun run gate --step "<job name> › <step name>"... [--json <file>]
 // --job runs only those jobs (ids from --list), --stop stops a job at its first failed step as CI does (by default the
 // gate runs every step so one pass shows every red), --parallel caps how many jobs run at once (default 3, 1 while
 // the machine's load is over 12). Logs: $TMPDIR/stella-gate/<step>.log; the last lines of each failed step print here.
 // When HEAD changes the engine (packages/desktop-rune/engine, ../p2p) or the phone app, the gate also asks
 // scripts/engine-pin-gate.mjs whether GitHub has built that exact tree green on every target; not yet is red too.
+// --quick runs only what the commits since --since (default origin/master) can break: the static checks that keep
+// breaking master (package boundaries, the Effect ratchet, generated files and prompt defaults) and the typecheck of
+// every CI package that contains or depends on a changed file; the engine pin check when they touch the engine or the
+// phone app; and the whole gate when they change ci.yml, the root package.json, bun.lock or a root tsconfig. A push that
+// touches only the engine, docs or other workflows needs no install. --step runs only the named steps (swarm-push uses it
+// to ask whether origin/master fails the same step); --json writes {ok, failures: [{job, step, command}]}.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -64,7 +72,75 @@ if (flag("--list")) {
   process.exit(0);
 }
 
-const selected = onlyJobs.size ? jobs.filter((job) => onlyJobs.has(job.id) || onlyJobs.has(job.id.split(":")[0])) : jobs;
+let selected = onlyJobs.size ? jobs.filter((job) => onlyJobs.has(job.id) || onlyJobs.has(job.id.split(":")[0])) : jobs;
+const ENGINE_DIRS = ["packages/desktop-rune/engine/", "packages/desktop-rune/p2p/", "packages/mobile-rune/"];
+let engineCheck = !onlyJobs.size && !flag("--no-engine");
+let needsInstall = !flag("--no-install");
+const onlySteps = new Set(values("--step"));
+if (onlySteps.size) {
+  selected = jobs
+    .map((job) => ({ ...job, steps: job.steps.filter((step) => onlySteps.has(`${job.name} › ${step.name}`)) }))
+    .filter((job) => job.steps.length);
+  engineCheck = false;
+} else if (flag("--quick")) {
+  const since = values("--since")[0] ?? "origin/master";
+  const diff = spawnSync("git", ["diff", "--name-only", `${since}...HEAD`], { cwd: root, encoding: "utf8" });
+  if (diff.status !== 0) {
+    console.error(`gate: can't diff ${since}...HEAD: ${diff.stderr.trim()}`);
+    process.exit(2);
+  }
+  const changed = diff.stdout.split("\n").filter(Boolean);
+  const whole = changed.some((file) => file === ".github/workflows/ci.yml" || file === "package.json" || file === "bun.lock" || /^tsconfig[^/]*\.json$/.test(file));
+  if (!whole) {
+    const engine = changed.filter((file) => ENGINE_DIRS.some((dir) => file.startsWith(dir)));
+    const code = changed.filter((file) => !engine.includes(file) && !/^[^/]+\.md$/.test(file) && !file.startsWith(".github/") && !file.startsWith("launcher/"));
+    // Workspace packages and what they depend on (workspace: dependencies, transitively).
+    const packages = new Map();
+    for (const top of ["packages", "workers"]) {
+      for (const entry of spawnSync("ls", [path.join(root, top)], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) {
+        try {
+          const manifest = JSON.parse(readFileSync(path.join(root, top, entry, "package.json"), "utf8"));
+          const deps = Object.entries({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies })
+            .filter(([, version]) => String(version).startsWith("workspace:"))
+            .map(([name]) => name);
+          packages.set(`${top}/${entry}`, { name: manifest.name, deps });
+        } catch {}
+      }
+    }
+    const dirOf = new Map([...packages].map(([dir, info]) => [info.name, dir]));
+    const reach = (dir, seen = new Set()) => {
+      if (seen.has(dir)) return seen;
+      seen.add(dir);
+      for (const dep of packages.get(dir)?.deps ?? []) if (dirOf.has(dep)) reach(dirOf.get(dep), seen);
+      return seen;
+    };
+    const rootScripts = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).scripts ?? {};
+    // The package a typecheck step checks: `bun run <script>` → the root script's `cd <dir>` / `--cwd <dir>`.
+    const packageOfStep = (step) => {
+      const script = /^bun run ([\w:-]+)\s*$/.exec(step.command.trim())?.[1];
+      const dir = /(?:cd|--cwd)\s+([\w./-]+)/.exec(rootScripts[script] ?? "")?.[1];
+      return dir?.replace(/\/$/, "");
+    };
+    const STATIC = /^bun run (check:boundary|check:ratchet|check:generated|prompts:check-defaults)\s*$/;
+    selected = jobs
+      .map((job) => ({
+        ...job,
+        steps: job.steps.filter((step) => {
+          if (!code.length) return false;
+          if (STATIC.test(step.command.trim())) return true;
+          if (!/typecheck/.test(step.command)) return false;
+          const dir = packageOfStep(step);
+          if (!dir || !packages.has(dir)) return true;
+          const covered = [...reach(dir)];
+          return code.some((file) => covered.some((pkg) => file.startsWith(`${pkg}/`)));
+        }),
+      }))
+      .filter((job) => job.steps.length);
+    engineCheck = engine.length > 0 && !flag("--no-engine");
+    if (!code.length) needsInstall = false;
+    console.log(`gate --quick: ${changed.length} file(s) changed since ${since}; ${selected.reduce((sum, job) => sum + job.steps.length, 0)} step(s)${engineCheck ? " + the engine pin check" : ""}`);
+  }
+}
 if (onlyJobs.size && selected.length === 0) {
   console.error(`gate: no job ${[...onlyJobs].join(", ")}; --list shows them`);
   process.exit(2);
@@ -93,7 +169,7 @@ const run = (label, command, env, cwd) =>
   });
 
 const started = performance.now();
-if (!flag("--no-install")) {
+if (needsInstall && selected.length) {
   for (const [command, env] of installs) {
     const result = await run("install", command, env, root);
     if (!result.ok) {
@@ -122,7 +198,7 @@ const worker = async () => {
 };
 await Promise.all(Array.from({ length: Math.min(parallel, selected.length) }, worker));
 
-if (!onlyJobs.size && !flag("--no-engine")) {
+if (engineCheck) {
   const pin = spawnSync("node", [path.join(root, "scripts/engine-pin-gate.mjs"), "--ref", "HEAD"], { cwd: root, encoding: "utf8" });
   const output = `${pin.stdout ?? ""}${pin.stderr ?? ""}`.trim();
   if (pin.status === 0) {
@@ -137,6 +213,10 @@ if (!onlyJobs.size && !flag("--no-engine")) {
 }
 
 const total = ((performance.now() - started) / 1000).toFixed(0);
+const jsonOut = values("--json")[0];
+if (jsonOut) {
+  writeFileSync(jsonOut, JSON.stringify({ ok: failures.length === 0, seconds: Number(total), failures: failures.map(({ job, step }) => ({ job: job.name, step: step.name, command: step.command.trim() })) }));
+}
 if (failures.length === 0) {
   console.log(`gate: green, ${selected.reduce((sum, job) => sum + job.steps.length, 0)} steps of ${selected.length} CI jobs in ${total} s`);
   process.exit(0);
