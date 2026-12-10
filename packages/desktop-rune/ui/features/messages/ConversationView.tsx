@@ -373,7 +373,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
     </col>
   ) : null;
   return (
-    <row w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
+    <row id={`messages-msg-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
       {mine ? null : first ? (
         <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
           <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
@@ -619,6 +619,13 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
 }
 
 /** One conversation's messages: day lines, the unread line, people's bubbles with their pictures, and who is typing. */
+/** Same fade as Stella's chat where the timeline runs under the composer and dock. */
+const END_FADE_STOPS: [number, number][] = [
+  [0.4, 0.86],
+  [0.72, 0.62],
+  [1, 0.4],
+];
+
 export const ConversationTimeline = memo(function ConversationTimeline({ conversationId, topInset, bottomInset }: { conversationId: string; topInset: number; bottomInset: number }) {
   const t = useT();
   const tPlural = useTPlural();
@@ -673,11 +680,12 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     if (readMark.unread <= 0 || nav.jump) return;
     const firstUnread = readMark.lastReadSeq + 1;
     void win.reveal(firstUnread).then((found) => {
-      if (found) setTimeout(() => void rune().scroll.toKey(scrollId, "unread", 120), 60);
+      if (found) setTimeout(() => void rune().scroll.toKey(scrollId, "messages-unread-line", 120), 60);
     });
   }, [win, readMark, nav.jump, scrollId]);
 
   const jump = nav.jump && nav.jump.conversationId === conversationId ? nav.jump : null;
+  const viewportRef = useRef(600);
   useEffect(() => {
     if (!jump || !win) return;
     let live = true;
@@ -685,8 +693,10 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       if (!live) return;
       messagesNav.clearJump();
       if (!found) return;
+      const centre = () => void rune().scroll.toKey(scrollId, `messages-msg-${jump.seq}`, Math.max(topInset + 24, viewportRef.current / 2 - 48));
       setTimeout(() => {
-        void rune().scroll.toKey(scrollId, `m-${jump.seq}`, 160);
+        centre();
+        setTimeout(centre, 220);
         setHighlight(jump.seq);
         setTimeout(() => setHighlight((h) => (h === jump.seq ? null : h)), 1600);
       }, 60);
@@ -699,6 +709,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const onScroll = useCallback(
     (p: ScrollPos) => {
       const viewport = p.viewport[1];
+      viewportRef.current = viewport;
       const fromEnd = p.maxY - p.y;
       const atEnd = fromEnd < 24;
       if (atEnd !== atEndRef.current) {
@@ -728,7 +739,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const newSinceAway = conversation.unread;
   return (
     <box w="full" h="full">
-      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup>
+      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { bottom: { size: bottomInset, stops: END_FADE_STOPS } } : undefined}>
         <col w="full" grow={1} />
         <col w="full" maxW={CONTENT_MAX_W} selfAlign="center" px={24} pt={topInset} pb={bottomInset}>
           {win.hasOlder ? (
@@ -758,7 +769,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
                 );
               if (row.kind === "system")
                 return (
-                  <row key={row.key} w="full" justify="center" py={6}>
+                  <row key={row.key} id={`messages-msg-${row.message.seq}`} w="full" justify="center" py={6}>
                     <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
                       {systemText(row.message, people, meId, t, conversation?.kind)}
                     </text>

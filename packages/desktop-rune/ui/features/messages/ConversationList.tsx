@@ -60,7 +60,7 @@ export function Badge({ count, quiet, mention }: { count: number; quiet?: boolea
 function previewLine(c: SocialConversation, meId: string | undefined, you: string): string {
   if (!c.last) return "";
   const who = c.last.authorId === meId ? you : c.kind === "dm" ? "" : c.last.authorName.split(" ")[0];
-  return who ? `${who}: ${c.last.text}` : c.last.text;
+  return who ? `${who}: \u2068${c.last.text}\u2069` : c.last.text;
 }
 
 const ConversationRow = memo(function ConversationRow({ c, variant, selected, meId }: { c: SocialConversation; variant: ListVariant; selected: boolean; meId: string | undefined }) {
