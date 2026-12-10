@@ -908,8 +908,9 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     if (shown && atEndRef.current) markRead();
   }, [latestSeq, shown, markRead]);
 
+  // social.focus is what keeps a Team channel delivering live messages here, so it runs while the conversation is open,
+  // whether or not the window has focus; only read marking waits for the person to actually be looking.
   useEffect(() => {
-    if (!shown) return;
     const say = () => void socialCall("social.focus", { conversationId }).catch(() => {});
     say();
     const timer = setInterval(say, 40_000);
@@ -917,7 +918,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       clearInterval(timer);
       void socialCall("social.focus", { conversationId: null }).catch(() => {});
     };
-  }, [conversationId, shown]);
+  }, [conversationId]);
 
   const landedRef = useRef(false);
   useEffect(() => {

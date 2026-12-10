@@ -342,7 +342,7 @@ function preview(conversation: SocialConversation, meId: string | undefined, t: 
   const files = last.attachments;
   const text = files && files.count > 0 && !peoplePlainText(last.text)
     ? files.count > 1 ? tPlural("messages.search.attachments", files.count) : files.image ? t("messages.photo") : files.name || t("messages.photo")
-    : peoplePlainText(last.text) || t("messages.photo");
+    : peoplePlainText(last.text) || t("messages.deleted"); // a sent message always has text or files: neither is a deleted last message
   if (last.authorId && last.authorId === meId) return `${t("messages.list.you")}: ${text}`;
   if (conversation.kind !== "dm" && last.authorName) {
     // A name that could pass for Stella carries its @handle here too.
