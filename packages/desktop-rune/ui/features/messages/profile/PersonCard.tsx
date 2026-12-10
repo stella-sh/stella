@@ -10,14 +10,14 @@ import { PersonAvatar, PRESENCE_COLORS } from "../PersonAvatar";
 import { socialCall, useSocialInbox } from "../social-source";
 import { closePersonCard, openMyProfile, openPersonCard, useProfileOverlays } from "./profile-store";
 import { messageDialogs } from "../MessageDialogs";
-import { messagePerson, useRelation } from "./people";
+import { messagePerson, useCanMessage, useRelation } from "./people";
 import { socialErrorText } from "./social-errors";
 
 const NAME = look(fontSize.xl, 650, { lh: 1.25, em: -0.02, family: font.display });
 const SUB = look(fontSize.sm, 400, { lh: 1.4 });
 const STATUS = look(fontSize.base, 400, { lh: 1.45 });
 const ERROR = look(fontSize.sm, 600, { lh: 1.4 });
-const CARD_W = 304;
+const CARD_W = 360;
 
 type Confirm = { kind: "removeFriend"; person: SocialPerson } | null;
 
@@ -75,7 +75,9 @@ const relationKey: Partial<Record<SocialRelation, string>> = {
 function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; onConfirm: (c: Confirm) => void }) {
   const t = useT();
   const tk = useTokens();
-  const { relation, contact } = useRelation(given);
+  const known = useRelation(given);
+  const { relation, contact } = known;
+  const canMessage = useCanMessage(given, known) === true;
   const me = useSocialInbox()?.me ?? null;
   const person: SocialPerson | SocialContact = relation === "self" && me ? me : (contact ?? given);
   const nickname = contact?.nickname ?? null;

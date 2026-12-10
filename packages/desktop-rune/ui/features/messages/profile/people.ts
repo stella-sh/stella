@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SocialContact, SocialPerson, SocialRelation } from "@stella/contracts/backend/social";
 import { messagesNav } from "../messages-nav";
 import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
@@ -23,6 +23,29 @@ export function useRelation(person: SocialPerson | null): KnownPerson {
     const passed = (person as Partial<SocialContact>).relation;
     return { relation: passed && passed !== "self" ? passed : "none", contact: null };
   }, [contacts, inbox, person]);
+}
+
+/**
+ * Whether the viewer may open a direct conversation with this person (a friend or teammate, no block either way).
+ * Read from what the card was opened with or the contact; when neither says, the backend's lookup answers.
+ * Null while it is still unknown.
+ */
+export function useCanMessage(person: SocialPerson, known: KnownPerson): boolean | null {
+  const { relation, contact } = known;
+  const given = contact?.canMessage ?? (person as { canMessage?: boolean }).canMessage;
+  const settled = relation === "self" || relation === "blocked" || relation === "friend" ? relation === "friend" : given;
+  const [looked, setLooked] = useState<{ id: string; can: boolean } | null>(null);
+  const needLookup = settled === undefined && Boolean(person.handle);
+  useEffect(() => {
+    if (!needLookup) return;
+    let live = true;
+    socialCall("social.lookup", { handle: person.handle })
+      .then((found) => { if (live) setLooked({ id: person.id, can: found?.id === person.id && found.canMessage === true }); })
+      .catch(() => { if (live) setLooked({ id: person.id, can: false }); });
+    return () => { live = false; };
+  }, [needLookup, person.handle, person.id]);
+  if (settled !== undefined) return settled;
+  return looked?.id === person.id ? looked.can : null;
 }
 
 /** Opens (or starts) the direct conversation with a person and shows it. */
