@@ -1036,9 +1036,47 @@ export class UiHostVault {
       );
     };
 
+    // The call page lives in the host; listeners re-attach across host swaps, every other member is read from the live page.
+    const callsProxy = () => {
+      const getPage = () => self.current?.calls;
+      const listen = (method: "subscribe" | "onMessage" | "onFrame" | "frames" | "onQuit") =>
+        (listener: (...args: any[]) => void) => persistSub((h) => h.calls[method](listener));
+      return new Proxy(
+        {
+          subscribe: listen("subscribe"),
+          onMessage: listen("onMessage"),
+          onFrame: listen("onFrame"),
+          frames: listen("frames"),
+          onQuit: listen("onQuit"),
+          wanted: () => Boolean(getPage()?.wanted()),
+          get isOpen() { return Boolean(getPage()?.isOpen); },
+          get kind() { return getPage()?.kind ?? "webview"; },
+          get elementId() { return getPage()?.elementId ?? "stella-call-page"; },
+          get scheme() { return getPage()?.scheme ?? "stella-call"; },
+          get url() { return getPage()?.url ?? "stella-call://page/index.html"; },
+        } as Record<string, any>,
+        {
+          get(target, prop) {
+            if (prop in target) return Reflect.get(target, prop);
+            const page = getPage();
+            const v = page ? Reflect.get(page, prop, page) : undefined;
+            if (typeof v === "function") {
+              return (...args: unknown[]) => {
+                const live = getPage();
+                if (!live) throw new Error("Host call page is unavailable.");
+                return runInHostScope(self.scope, () => live[prop](...args));
+              };
+            }
+            return v;
+          },
+        },
+      );
+    };
+
     this.facade = {
       media: mediaProxy("media"),
       voice: mediaProxy("voice"),
+      calls: callsProxy(),
       canPlayAudioStream: () => call((h) => h.canPlayAudioStream?.() === true, false),
       playAudioStream: (options: { volume: number; deviceId: string | null; format?: string }) => call((h) => h.playAudioStream?.(options) ?? null, null),
       imagePreview: (file: string, maxEdge: number) => callAsync("host.imagePreview", (h) => h.imagePreview(file, maxEdge)),
