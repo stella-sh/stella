@@ -2,6 +2,7 @@ import {
   CloudFileSource,
   prefetchDriveFile,
 } from "@/features/cloud/CloudFileSource";
+import { DriveLocalFirst, lookUpDriveLocalCopy } from "@/features/cloud/DriveLocalCopy";
 import { prefetchDisplayFileBytes } from "@/shared/hooks/use-display-file-data";
 import { MARKDOWN_PREVIEW_MAX_BYTES } from "./preview-parser";
 import { DELIMITED_PREVIEW_MAX_BYTES } from "./parse-delimited-rows";
@@ -441,6 +442,31 @@ const localPayloadToTabSpec = (
   }
 };
 
+/** The same payload naming this computer's copy of the Drive file (cloudDrivePath stays, so nothing is indexed twice). */
+const localDrivePayload = (payload: DisplayTabPayload, drivePath: string, localPath: string): DisplayTabPayload => {
+  const named = new Set([drivePath, `/${drivePath}`]);
+  const swap = (value: string) => (named.has(value) ? localPath : value);
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        (key === "filePath" || key === "sourcePath") && typeof entry === "string"
+          ? swap(entry)
+          : key === "filePaths" && Array.isArray(entry)
+            ? entry.map((item) => (typeof item === "string" ? swap(item) : item))
+            : walk(entry),
+      ]),
+    );
+  };
+  return walk(payload) as DisplayTabPayload;
+};
+
+/** Office previews are made from a file on disk: an online-only one is downloaded first by the desktop. */
+const needsFileOnDisk = (payload: DisplayTabPayload): boolean =>
+  payload.kind === "office" || (payload.kind === "file-artifact" && payload.artifactKind !== "delimited-table");
+
 export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => {
   const spec = { ...localPayloadToTabSpec(payload), payload };
   if (!payload.cloudDrivePath) return spec;
@@ -465,7 +491,16 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
     id: owner ? `drive:${owner}:${spec.id}` : `drive:${spec.id}`,
     render: nativeDriveCanvas
       ? spec.render
-      : () => createElement(CloudFileSource, { path, owner, children: spec.render() }),
+      : owner || payload.kind === "canvas-html"
+        ? () => createElement(CloudFileSource, { path, owner, children: spec.render() })
+        : // This account's Drive file: from this computer's Drive folder when it is all here, else the cloud copy.
+          () =>
+            createElement(DriveLocalFirst, {
+              drivePath: path,
+              localAlways: needsFileOnDisk(payload),
+              local: (localPath: string) => localPayloadToTabSpec(localDrivePayload(payload, path, localPath)).render(),
+              cloud: (copy) => createElement(CloudFileSource, { path, onlineOnly: copy?.state === "online-only", children: spec.render() }),
+            }),
   };
   recordArtifactFileEntry({ id: cloudSpec.id, kind: cloudSpec.kind, title: cloudSpec.title,
     filePath: path, createdAt: ("createdAt" in payload ? payload.createdAt : null) ?? Date.now(), payload });
@@ -473,6 +508,17 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
 };
 
 const DRIVE_PREFETCH_MAX_BYTES = 32 * 1024 * 1024;
+
+/** The cloud copy is fetched ahead only for a file this computer doesn't hold whole (its viewer reads the disk). */
+const prefetchDriveCopy = (drivePath: string, options: Parameters<typeof prefetchDriveFile>[1]): void => {
+  if (options?.owner) {
+    prefetchDriveFile(drivePath, options);
+    return;
+  }
+  void lookUpDriveLocalCopy(drivePath).then((copy) => {
+    if (copy?.state !== "here") prefetchDriveFile(drivePath, options);
+  });
+};
 
 const prefetchPayload = (payload: DisplayTabPayload): void => {
   const drivePath = payload.cloudDrivePath;
@@ -486,7 +532,7 @@ const prefetchPayload = (payload: DisplayTabPayload): void => {
       return;
     case "pdf":
       preloadPdfViewer();
-      if (drivePath) prefetchDriveFile(drivePath, { readMaxBytes: DRIVE_PREFETCH_MAX_BYTES, owner });
+      if (drivePath) prefetchDriveCopy(drivePath, { readMaxBytes: DRIVE_PREFETCH_MAX_BYTES, owner });
       else {
         const stat = typeof window !== "undefined" ? window.desktop?.display?.statPath : undefined;
         if (typeof stat === "function") {
@@ -503,25 +549,25 @@ const prefetchPayload = (payload: DisplayTabPayload): void => {
       return;
     case "markdown":
       preloadMarkdownViewer();
-      if (drivePath) prefetchDriveFile(drivePath, { readMaxBytes: MARKDOWN_PREVIEW_MAX_BYTES, owner });
+      if (drivePath) prefetchDriveCopy(drivePath, { readMaxBytes: MARKDOWN_PREVIEW_MAX_BYTES, owner });
       else prefetchDisplayFileBytes(payload.filePath, undefined, MARKDOWN_PREVIEW_MAX_BYTES);
       return;
     case "file-artifact":
       if (payload.artifactKind === "delimited-table") {
-        if (drivePath) prefetchDriveFile(drivePath, { readMaxBytes: DELIMITED_PREVIEW_MAX_BYTES, owner });
+        if (drivePath) prefetchDriveCopy(drivePath, { readMaxBytes: DELIMITED_PREVIEW_MAX_BYTES, owner });
         else prefetchDisplayFileBytes(payload.filePath, undefined, DELIMITED_PREVIEW_MAX_BYTES);
       }
       return;
     case "media":
       if (payload.asset.kind === "image") {
         const first = payload.asset.filePaths[0];
-        if (drivePath) prefetchDriveFile(drivePath, { readMaxBytes: DRIVE_PREFETCH_MAX_BYTES, owner });
+        if (drivePath) prefetchDriveCopy(drivePath, { readMaxBytes: DRIVE_PREFETCH_MAX_BYTES, owner });
         else if (first) prefetchDisplayFileBytes(first);
       } else if (
         drivePath &&
         (payload.asset.kind === "video" || payload.asset.kind === "audio")
       ) {
-        prefetchDriveFile(drivePath, { owner });
+        prefetchDriveCopy(drivePath, { owner });
       }
       return;
     default:

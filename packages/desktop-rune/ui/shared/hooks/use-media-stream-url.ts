@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { DisplayFileSourceContext } from "./display-file-source";
+import { DisplayFileSourceContext, DriveConnectionError } from "./display-file-source";
 import { localMediaUrl } from "./local-media-url";
 import { useLocalMediaFailure, type LocalMediaNoun } from "./use-local-media-failure";
 
@@ -33,9 +33,10 @@ export const useMediaStream = (filePath: string, noun: LocalMediaNoun) => {
       (url) => {
         if (live) setResolved({ key, url, failure: null });
       },
-      () => {
+      (caught: unknown) => {
         if (live) {
-          setResolved({ key, url: null, failure: `Couldn't load ${filenameOf(filePath)}.` });
+          const failure = caught instanceof DriveConnectionError ? caught.message : `Couldn't load ${filenameOf(filePath)}.`;
+          setResolved({ key, url: null, failure });
         }
       },
     );

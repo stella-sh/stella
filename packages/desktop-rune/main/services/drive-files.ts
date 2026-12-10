@@ -1,4 +1,5 @@
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, open, realpath } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import path from "node:path";
 import { driveLinkPath, safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { waitForConnectedRunner } from "../api/runtime-availability.js";
@@ -23,12 +24,46 @@ const driveFolder = (): string | null => {
   return dataDir ? path.join(dataDir, "drive") : null;
 };
 
+/**
+ * Whether a file in the Drive folder is a placeholder for one kept online only. macOS and Linux: no permissions (and,
+ * while one is being made in place on a disk without hard links, no blocks yet). Windows keeps its mode bits and denies
+ * reading by an access entry instead, so there the file is opened to see. Downloads land whole by rename, so any other
+ * file is complete.
+ */
+const isPlaceholder = async (filePath: string, stat: Stats): Promise<boolean> => {
+  if ((stat.mode & 0o777) === 0) return true;
+  if (process.platform === "win32") {
+    return await open(filePath, "r").then(
+      async (handle) => (await handle.close().catch(() => undefined), false),
+      (caught: NodeJS.ErrnoException) => caught?.code === "EPERM" || caught?.code === "EACCES",
+    );
+  }
+  return stat.size > 4096 && stat.blocks === 0;
+};
+
 /** A stella://drive link names a file in this computer's Drive folder; anything else is already a local path. */
 export const localDriveTarget = (target: string): string => {
   const drivePath = driveLinkPath(target);
   const folder = driveFolder();
   const safe = drivePath ? safeDriveRelativePath(drivePath) : null;
   return safe && folder ? path.join(folder, ...safe.split("/")) : target;
+};
+
+export type DriveLocalCopy = { path: string; state: "here" | "online-only" | "missing" };
+
+/**
+ * This computer's copy of the signed-in account's Drive file at drivePath, for Stella's own viewers: its path in the
+ * Drive folder and whether every byte is here (not a placeholder). Null when there is no Drive folder or the path can't
+ * be in it.
+ */
+export const driveLocalCopy = async (drivePath: string): Promise<DriveLocalCopy | null> => {
+  const folder = driveFolder();
+  const safe = typeof drivePath === "string" ? safeDriveRelativePath(drivePath.replace(/^\/+/u, "")) : null;
+  if (!folder || !safe) return null;
+  const local = path.join(folder, ...safe.split("/"));
+  const stat = await lstat(local).catch(() => null);
+  if (!stat?.isFile()) return { path: local, state: "missing" };
+  return { path: local, state: (await isPlaceholder(local, stat)) ? "online-only" : "here" };
 };
 
 /**
@@ -44,10 +79,10 @@ export const readyDriveFile = async (filePath: string): Promise<string | null> =
   const folder = await real(given);
   const resolved = path.join(await real(path.dirname(absolute)), path.basename(absolute));
   if (!resolved.startsWith(folder + path.sep)) return null;
-  // Placeholders have no permissions at all; any other file is already here and needs no runtime. A missing one may
-  // have been made on another computer while this one's runtime slept, which a sync pass brings.
+  // Only a placeholder needs the runtime; any other file is already here. A missing one may have been made on another
+  // computer while this one's runtime slept, which a sync pass brings.
   const stat = await lstat(resolved).catch((caught: NodeJS.ErrnoException) => (caught?.code === "ENOENT" ? "missing" : null));
-  if (stat === null || (stat !== "missing" && (!stat.isFile() || (stat.mode & 0o777) !== 0))) return null;
+  if (stat === null || (stat !== "missing" && (!stat.isFile() || !(await isPlaceholder(resolved, stat))))) return null;
   const name = path.basename(resolved);
   const current = source.getRunner();
   const runner = (current ??
@@ -59,6 +94,6 @@ export const readyDriveFile = async (filePath: string): Promise<string | null> =
   );
   if (!outcome || outcome.state !== "failed") return null;
   return outcome.offline
-    ? `${name} is kept in Stella Drive online only, and this computer can't reach Stella Drive right now. It opens once you're back online.`
+    ? `${name} is kept online only. Connect to the internet to open it.`
     : `Stella Drive couldn't download ${name}${outcome.error ? ` (${outcome.error})` : ""}.`;
 };

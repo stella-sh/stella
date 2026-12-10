@@ -82,7 +82,7 @@ import type {
   DisplayTrashPurgeResult,
 } from "@stella/contracts/desktop/desktop-types";
 import { notify, subscribe } from "./define.js";
-import { readyDriveFile } from "../services/drive-files.js";
+import { driveLocalCopy, readyDriveFile } from "../services/drive-files.js";
 import {
   displayCanvasHtmlChanged,
   displayOpenShareLink,
@@ -1128,6 +1128,8 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
             ...(options?.version ? { version: options.version } : {}),
             ...(options?.forceRefresh ? { forceRefresh: true } : {}),
           }),
+        /** Whether this computer's Drive folder holds all of an account Drive file, so viewers can read it from disk. */
+        driveLocalCopy: async (drivePath: string) => await driveLocalCopy(drivePath),
         listTrash: async (): Promise<{ items: DisplayTrashItem[]; errors: string[] }> =>
           await listDeferredDeletes({ stellaDataDir: requireStellaDataDir() }),
         forceDeleteTrash: async (payload: {
