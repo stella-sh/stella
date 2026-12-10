@@ -60,8 +60,16 @@ export function NewGroupDialog() {
       else next.add(id);
       return next;
     });
+  // One person and no name or picture is a direct message (as on the phone); a name or a picture makes it a group, even with one person.
+  const onlyPerson = selected.size === 1 && !name.trim() && !picture ? people.find((p) => selected.has(p.id)) : undefined;
   const create = () =>
     void run("create", async () => {
+      if (onlyPerson) {
+        const { conversationId } = await socialCall("social.openDm", { personId: onlyPerson.id });
+        teamAdmin.close();
+        messagesNav.select(conversationId);
+        return;
+      }
       const made = await creating.once((clientId) => socialCall("social.createGroup", { memberIds: [...selected], ...(name.trim() ? { title: name.trim() } : {}), clientId }));
       await saveDraftPicture({ kind: "group", conversationId: made.conversationId, name: name.trim() }, picture, t("messages.team.picture.failed"));
       if (made.notAdded.length > 0) {
@@ -117,7 +125,7 @@ export function NewGroupDialog() {
           </Button>
         ) : (
         <Button id="messages-new-group-create" variant="primary" size="md" disabled={selected.size === 0} busy={busy === "create"} onPress={create}>
-          {t("messages.team.group.create")}
+          {onlyPerson ? t("messages.team.message", { name: onlyPerson.name }) : t("messages.team.group.create")}
         </Button>
         )}
       </row>
