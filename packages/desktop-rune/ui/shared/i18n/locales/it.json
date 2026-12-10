@@ -4806,210 +4806,210 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
+        "owner": "Proprietario",
         "admin": "Admin"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Aggiungi",
+      "addPeople": "Aggiungi persone",
+      "back": "Indietro",
+      "done": "Fine",
+      "save": "Salva",
+      "optional": "Facoltativo",
+      "loading": "Caricamento…",
+      "copied": "Copiato",
+      "copyLink": "Copia link",
+      "noMatches": "Nessuno corrisponde",
+      "searchPeople": "Cerca persone",
+      "searchFriends": "Cerca amici",
+      "searchMembers": "Cerca membri",
+      "youHandle": "@{handle} · tu",
+      "message": "Scrivi a {name}",
+      "report": "Segnala {name}…",
+      "memberActions": "Azioni per {name}",
       "selected": {
-        "many": "{count} selected",
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "many": "{count} selezionati",
+        "one": "{count} selezionato",
+        "other": "{count} selezionati"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Nomina admin",
+      "removeAdmin": "Rimuovi come admin",
+      "removeFromTeam": "Rimuovi dal team",
+      "removeFromGroup": "Rimuovi dal gruppo",
+      "banFromTeam": "Bandisci dal team",
+      "banned": "Bandito",
+      "unban": "Revoca bando",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Rimuovere {name}?",
+        "body": "{name} lascia {team} e i suoi canali. Potrà tornare con un link di invito.",
+        "confirm": "Rimuovi"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Bandire {name}?",
+        "body": "{name} lascia {team} e non potrà rientrare, nemmeno con un link di invito, finché un admin non revoca il bando.",
+        "confirm": "Bandisci"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Rimuovere {name}?",
+        "body": "{name} lascia {group}. Conserverà i messaggi precedenti.",
+        "confirm": "Rimuovi"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Rimuovere questo messaggio?",
+        "body": "Viene rimosso per tutti qui. Chi l’ha scritto non riceve alcun avviso.",
+        "confirm": "Rimuovi"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "Crea un team",
+        "body": "La tua organizzazione in un unico posto: canali a cui chiunque può unirsi e #general per tutti.",
+        "name": "Nome del team",
+        "namePlaceholder": "Studio Acme",
+        "submit": "Crea team",
+        "haveLink": "Hai un link di invito?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Unisciti a un team",
+        "body": "Incolla il link di invito che ti hanno inviato.",
+        "link": "Link di invito",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Crea invece un team",
+        "continue": "Continua"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Invita persone in {team}",
+        "link": "Link di invito",
+        "making": "Creazione del link…",
+        "editLink": "Impostazioni del link",
+        "newLink": "Nuovo link di invito",
+        "addFriends": "Aggiungi amici direttamente",
+        "noFriends": "Tutti i tuoi amici fanno già parte di questo team.",
+        "add": "Aggiungi",
+        "added": "Aggiunto",
+        "notAdmin": "Solo il proprietario e gli admin del team possono invitare persone. Chiedi un link a uno di loro."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Link attivi",
+        "none": "Nessun link di invito attivo",
+        "expireAfter": "Scade dopo",
+        "maxUsesLabel": "Utilizzi massimi",
+        "noLimit": "Nessun limite",
+        "maxUses": "Fino a {count}",
+        "neverExpires": "Non scade mai",
+        "expires": "Scade il {when}",
+        "uses": "Utilizzi: {count}",
+        "usesOf": "Utilizzi: {count} su {max}",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 ora",
+          "1d": "1 giorno",
+          "7d": "7 giorni",
+          "30d": "30 giorni",
+          "never": "Mai"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Revoca link",
+        "revokeTitle": "Revocare questo link?",
+        "revokeBody": "Smette subito di funzionare. Chi si è già unito resta nel team."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Sfoglia canali",
+        "search": "Cerca canali",
+        "none": "Ancora nessun canale",
+        "everyone": "Tutti",
+        "joined": "Partecipi",
+        "join": "Unisciti",
+        "leave": "Esci",
+        "lastActive": "Ultimo messaggio: {when}",
+        "quiet": "Ancora nessun messaggio"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
-        "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "createTitle": "Crea un canale",
+        "createShort": "Nuovo canale",
+        "create": "Crea canale",
+        "editTitle": "Modifica #{name}",
+        "edit": "Modifica canale",
+        "name": "Nome",
+        "namePlaceholder": "revisioni-design",
+        "showsAs": "Appare come #{name}",
+        "nameRule": "Usa lettere minuscole non accentate, numeri e trattini.",
+        "topic": "Argomento",
+        "topicPlaceholder": "A cosa serve",
+        "private": "Canale privato",
+        "privateBody": "Lo vedono solo le persone aggiunte. Non si può cambiare in seguito.",
+        "privateTag": "Privato",
+        "isPrivate": "Privato: lo vedono solo le persone aggiunte.",
+        "delete": "Elimina canale",
+        "deleteTitle": "Eliminare #{name}?",
+        "deleteBody": "I suoi messaggi vengono eliminati per tutti. L’azione non si può annullare.",
+        "deleteConfirm": "Elimina canale"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Membri di {name}",
+        "addTitle": "Aggiungi persone a {name}",
+        "everyone": "Tutto il team · {count}",
+        "allInChannel": "Tutto il team è già qui."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Nuovo gruppo",
+        "name": "Nome del gruppo",
+        "namePlaceholder": "Arrampicata nel weekend",
+        "create": "Crea gruppo",
+        "noOneToAdd": "Ancora nessuno da aggiungere. Prima aggiungi amici o unisciti a un team."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Uscire da #{name}?",
+        "body": "Puoi unirti di nuovo da Sfoglia canali.",
+        "privateBody": "È privato: qualcuno del canale dovrà aggiungerti di nuovo.",
+        "confirm": "Esci dal canale"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Uscire da {name}?",
+        "body": "Non riceverai più i suoi messaggi e non potrai scriverci. Qualcuno dovrà aggiungerti di nuovo.",
+        "confirm": "Esci dal gruppo"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Esci dal team",
+        "title": "Uscire da {team}?",
+        "body": "Esci da tutti i canali. Per tornare ti servirà un nuovo invito.",
+        "ownerBody": "Esci da tutti i canali e un admin, o il membro di più lunga data, diventa proprietario.",
+        "confirm": "Esci dal team"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Elimina team",
+        "title": "Eliminare {team}?",
+        "body": "Tutti i canali e i messaggi vengono eliminati per tutti e i link di invito smettono di funzionare. L’azione non si può annullare.",
+        "confirm": "Elimina team"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Tutti i messaggi",
+        "mentions": "Solo @menzioni",
+        "none": "Niente"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Opzioni di {team}",
+        "invite": "Invita persone",
+        "settings": "Impostazioni del team",
+        "report": "Segnala team…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Impostazioni di {team}",
+        "name": "Nome del team",
+        "notifications": "Notifiche",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Generale",
+          "channels": "Canali",
+          "members": "Membri",
+          "invites": "Inviti"
         },
         "channelCount": {
-          "many": "{count} channels of {max}",
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "many": "{count} di canali su {max}",
+          "one": "{count} canale su {max}",
+          "other": "{count} canali su {max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Aggiungi foto",
+        "change": "Cambia foto",
+        "remove": "Rimuovi immagine",
+        "filter": "Immagini",
+        "failed": "Impossibile impostare l’immagine"
       }
     },
     "title": "Messaggi",

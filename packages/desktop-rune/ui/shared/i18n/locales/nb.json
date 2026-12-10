@@ -4747,208 +4747,208 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "Eier",
+        "admin": "Administrator"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Legg til",
+      "addPeople": "Legg til personer",
+      "back": "Tilbake",
+      "done": "Ferdig",
+      "save": "Lagre",
+      "optional": "Valgfritt",
+      "loading": "Laster…",
+      "copied": "Kopiert",
+      "copyLink": "Kopier lenke",
+      "noMatches": "Ingen samsvarer",
+      "searchPeople": "Søk etter personer",
+      "searchFriends": "Søk etter venner",
+      "searchMembers": "Søk etter medlemmer",
+      "youHandle": "@{handle} · du",
+      "message": "Send melding til {name}",
+      "report": "Rapporter {name}…",
+      "memberActions": "Handlinger for {name}",
       "selected": {
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "one": "{count} valgt",
+        "other": "{count} valgt"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Gjør til administrator",
+      "removeAdmin": "Fjern som administrator",
+      "removeFromTeam": "Fjern fra teamet",
+      "removeFromGroup": "Fjern fra gruppen",
+      "banFromTeam": "Utesteng fra teamet",
+      "banned": "Utestengte",
+      "unban": "Opphev utestengelsen",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Fjerne {name}?",
+        "body": "{name} forlater {team} og kanalene der. Personen kan komme tilbake med en invitasjonslenke.",
+        "confirm": "Fjern"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Utestenge {name}?",
+        "body": "{name} forlater {team} og kan ikke bli med igjen, selv ikke med en invitasjonslenke, før en administrator opphever utestengelsen.",
+        "confirm": "Utesteng"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Fjerne {name}?",
+        "body": "{name} forlater {group}. Personen beholder meldingene fra før.",
+        "confirm": "Fjern"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Fjerne denne meldingen?",
+        "body": "Den fjernes for alle her. Den som skrev den, får ikke beskjed.",
+        "confirm": "Fjern"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
+        "title": "Opprett et team",
+        "body": "Organisasjonen din på ett sted: kanaler folk kan bli med i, og #general for alle.",
+        "name": "Teamnavn",
         "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "submit": "Opprett team",
+        "haveLink": "Har du en invitasjonslenke?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Bli med i et team",
+        "body": "Lim inn invitasjonslenken du har fått.",
+        "link": "Invitasjonslenke",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Opprett et team i stedet",
+        "continue": "Fortsett"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Inviter personer til {team}",
+        "link": "Invitasjonslenke",
+        "making": "Lager en lenke…",
+        "editLink": "Lenkeinnstillinger",
+        "newLink": "Ny invitasjonslenke",
+        "addFriends": "Legg til venner direkte",
+        "noFriends": "Alle vennene dine er allerede med i dette teamet.",
+        "add": "Legg til",
+        "added": "Lagt til",
+        "notAdmin": "Bare teamets eier og administratorer kan invitere personer. Be en av dem om en lenke."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Aktive lenker",
+        "none": "Ingen aktive invitasjonslenker",
+        "expireAfter": "Utløper etter",
+        "maxUsesLabel": "Maks antall bruk",
+        "noLimit": "Ingen grense",
+        "maxUses": "{count} bruk",
+        "neverExpires": "Utløper aldri",
+        "expires": "Utløper {when}",
+        "uses": "{count} brukt",
+        "usesOf": "{count} av {max} brukt",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 time",
+          "1d": "1 dag",
+          "7d": "7 dager",
+          "30d": "30 dager",
+          "never": "Aldri"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Trekk tilbake lenken",
+        "revokeTitle": "Trekke tilbake denne lenken?",
+        "revokeBody": "Den slutter å virke med en gang. De som allerede har blitt med, blir værende i teamet."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Bla gjennom kanaler",
+        "search": "Søk etter kanaler",
+        "none": "Ingen kanaler ennå",
+        "everyone": "Alle",
+        "joined": "Medlem",
+        "join": "Bli med",
+        "leave": "Forlat",
+        "lastActive": "Siste melding: {when}",
+        "quiet": "Ingen meldinger ennå"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "Opprett en kanal",
+        "createShort": "Ny kanal",
+        "create": "Opprett kanal",
+        "editTitle": "Rediger #{name}",
+        "edit": "Rediger kanal",
+        "name": "Navn",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "Vises som #{name}",
+        "nameRule": "Bruk små bokstaver, tall og bindestreker.",
+        "topic": "Emne",
+        "topicPlaceholder": "Hva den er til",
+        "private": "Privat kanal",
+        "privateBody": "Bare de som er lagt til, kan se den. Dette kan ikke endres senere.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: Bare de som er lagt til, kan se den.",
+        "delete": "Slett kanal",
+        "deleteTitle": "Slette #{name}?",
+        "deleteBody": "Meldingene i den slettes for alle. Dette kan ikke angres.",
+        "deleteConfirm": "Slett kanal"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Medlemmer i {name}",
+        "addTitle": "Legg til personer i {name}",
+        "everyone": "Alle i teamet · {count}",
+        "allInChannel": "Alle i teamet er allerede her."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Ny gruppe",
+        "name": "Gruppenavn",
+        "namePlaceholder": "Helgeklatring",
+        "create": "Opprett gruppe",
+        "noOneToAdd": "Ingen å legge til ennå. Legg til venner eller bli med i et team først."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Forlate #{name}?",
+        "body": "Du kan bli med igjen fra Bla gjennom kanaler.",
+        "privateBody": "Den er privat: Noen i den må legge deg til igjen.",
+        "confirm": "Forlat kanalen"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Forlate {name}?",
+        "body": "Du får ikke lenger meldingene derfra og kan ikke sende til den. Noen må legge deg til igjen.",
+        "confirm": "Forlat gruppen"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Forlat teamet",
+        "title": "Forlate {team}?",
+        "body": "Du forlater alle kanalene. Du trenger en ny invitasjon for å komme tilbake.",
+        "ownerBody": "Du forlater alle kanalene, og en administrator, eller medlemmet som har vært med lengst, blir eier.",
+        "confirm": "Forlat teamet"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Slett teamet",
+        "title": "Slette {team}?",
+        "body": "Alle kanaler og meldinger slettes for alle, og invitasjonslenkene slutter å virke. Dette kan ikke angres.",
+        "confirm": "Slett teamet"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Alle meldinger",
+        "mentions": "Bare @omtaler",
+        "none": "Ingenting"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Alternativer for {team}",
+        "invite": "Inviter personer",
+        "settings": "Teaminnstillinger",
+        "report": "Rapporter teamet…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Innstillinger for {team}",
+        "name": "Teamnavn",
+        "notifications": "Varsler",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Generelt",
+          "channels": "Kanaler",
+          "members": "Medlemmer",
+          "invites": "Invitasjoner"
         },
         "channelCount": {
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "one": "{count} kanal av {max}",
+          "other": "{count} kanaler av {max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Legg til bilde",
+        "change": "Bytt bilde",
+        "remove": "Fjern bilde",
+        "filter": "Bilder",
+        "failed": "Kunne ikke angi bildet"
       }
     },
     "title": "Meldinger",

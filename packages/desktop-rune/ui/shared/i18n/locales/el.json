@@ -4747,208 +4747,208 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "Ιδιοκτήτης",
+        "admin": "Διαχειριστής"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Προσθήκη",
+      "addPeople": "Προσθήκη ατόμων",
+      "back": "Πίσω",
+      "done": "Τέλος",
+      "save": "Αποθήκευση",
+      "optional": "Προαιρετικό",
+      "loading": "Φόρτωση…",
+      "copied": "Αντιγράφηκε",
+      "copyLink": "Αντιγραφή συνδέσμου",
+      "noMatches": "Κανείς δεν ταιριάζει",
+      "searchPeople": "Αναζήτηση ατόμων",
+      "searchFriends": "Αναζήτηση φίλων",
+      "searchMembers": "Αναζήτηση μελών",
+      "youHandle": "@{handle} · εσύ",
+      "message": "Μήνυμα προς {name}",
+      "report": "Αναφορά: {name}…",
+      "memberActions": "Ενέργειες για {name}",
       "selected": {
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "one": "Επιλέχθηκε {count}",
+        "other": "Επιλέχθηκαν {count}"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Ορισμός ως διαχειριστή",
+      "removeAdmin": "Αφαίρεση διαχειριστή",
+      "removeFromTeam": "Αφαίρεση από την ομάδα",
+      "removeFromGroup": "Αφαίρεση από το γκρουπ",
+      "banFromTeam": "Αποκλεισμός από την ομάδα",
+      "banned": "Σε αποκλεισμό",
+      "unban": "Άρση αποκλεισμού",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Αφαίρεση: {name};",
+        "body": "{name} θα φύγει από την ομάδα {team} και τα κανάλια της. Μπορεί να επιστρέψει με έναν σύνδεσμο πρόσκλησης.",
+        "confirm": "Αφαίρεση"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Αποκλεισμός: {name};",
+        "body": "{name} θα φύγει από την ομάδα {team} και δεν θα μπορεί να ξαναμπεί, ούτε με σύνδεσμο πρόσκλησης, μέχρι κάποιος διαχειριστής να άρει τον αποκλεισμό.",
+        "confirm": "Αποκλεισμός"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Αφαίρεση: {name};",
+        "body": "{name} θα φύγει από το γκρουπ {group}. Θα κρατήσει τα προηγούμενα μηνύματα.",
+        "confirm": "Αφαίρεση"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Αφαίρεση αυτού του μηνύματος;",
+        "body": "Θα αφαιρεθεί για όλους εδώ. Όποιος το έγραψε δεν θα ενημερωθεί.",
+        "confirm": "Αφαίρεση"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
+        "title": "Δημιουργία ομάδας",
+        "body": "Ο οργανισμός σου σε ένα μέρος: κανάλια στα οποία μπορεί να μπει όποιος θέλει και το #general για όλους.",
+        "name": "Όνομα ομάδας",
         "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "submit": "Δημιουργία ομάδας",
+        "haveLink": "Έχεις σύνδεσμο πρόσκλησης;"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Συμμετοχή σε ομάδα",
+        "body": "Επικόλλησε τον σύνδεσμο πρόσκλησης που σου έστειλαν.",
+        "link": "Σύνδεσμος πρόσκλησης",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Ή δημιούργησε ομάδα",
+        "continue": "Συνέχεια"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Πρόσκληση ατόμων στην ομάδα {team}",
+        "link": "Σύνδεσμος πρόσκλησης",
+        "making": "Δημιουργία συνδέσμου…",
+        "editLink": "Ρυθμίσεις συνδέσμου",
+        "newLink": "Νέος σύνδεσμος πρόσκλησης",
+        "addFriends": "Απευθείας προσθήκη φίλων",
+        "noFriends": "Όλοι οι φίλοι σου είναι ήδη σε αυτή την ομάδα.",
+        "add": "Προσθήκη",
+        "added": "Προστέθηκε",
+        "notAdmin": "Μόνο ο ιδιοκτήτης και οι διαχειριστές της ομάδας μπορούν να προσκαλούν άτομα. Ζήτησε έναν σύνδεσμο από κάποιον από αυτούς."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Ενεργοί σύνδεσμοι",
+        "none": "Δεν υπάρχουν ενεργοί σύνδεσμοι πρόσκλησης",
+        "expireAfter": "Λήξη μετά από",
+        "maxUsesLabel": "Μέγιστες χρήσεις",
+        "noLimit": "Χωρίς όριο",
+        "maxUses": "Έως {count}",
+        "neverExpires": "Δεν λήγει ποτέ",
+        "expires": "Λήγει: {when}",
+        "uses": "Χρήσεις: {count}",
+        "usesOf": "Χρήσεις: {count} από {max}",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 ώρα",
+          "1d": "1 ημέρα",
+          "7d": "7 ημέρες",
+          "30d": "30 ημέρες",
+          "never": "Ποτέ"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Ανάκληση συνδέσμου",
+        "revokeTitle": "Ανάκληση αυτού του συνδέσμου;",
+        "revokeBody": "Θα σταματήσει να λειτουργεί αμέσως. Όσοι έχουν ήδη μπει παραμένουν στην ομάδα."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Περιήγηση στα κανάλια",
+        "search": "Αναζήτηση καναλιών",
+        "none": "Δεν υπάρχουν κανάλια ακόμα",
+        "everyone": "Όλοι",
+        "joined": "Συμμετέχεις",
+        "join": "Συμμετοχή",
+        "leave": "Αποχώρηση",
+        "lastActive": "Τελευταίο μήνυμα: {when}",
+        "quiet": "Δεν υπάρχουν μηνύματα ακόμα"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "Δημιουργία καναλιού",
+        "createShort": "Νέο κανάλι",
+        "create": "Δημιουργία καναλιού",
+        "editTitle": "Επεξεργασία #{name}",
+        "edit": "Επεξεργασία καναλιού",
+        "name": "Όνομα",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "Θα εμφανίζεται ως #{name}",
+        "nameRule": "Χρησιμοποίησε πεζά λατινικά γράμματα, αριθμούς και παύλες.",
+        "topic": "Θέμα",
+        "topicPlaceholder": "Σε τι χρησιμεύει",
+        "private": "Ιδιωτικό κανάλι",
+        "privateBody": "Το βλέπουν μόνο όσοι έχουν προστεθεί. Αυτό δεν αλλάζει αργότερα.",
+        "privateTag": "Ιδιωτικό",
+        "isPrivate": "Ιδιωτικό: το βλέπουν μόνο όσοι έχουν προστεθεί.",
+        "delete": "Διαγραφή καναλιού",
+        "deleteTitle": "Διαγραφή #{name};",
+        "deleteBody": "Τα μηνύματά του θα διαγραφούν για όλους. Αυτό δεν αναιρείται.",
+        "deleteConfirm": "Διαγραφή καναλιού"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Μέλη: {name}",
+        "addTitle": "Προσθήκη ατόμων σε {name}",
+        "everyone": "Όλη η ομάδα · {count}",
+        "allInChannel": "Όλη η ομάδα είναι ήδη εδώ."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Νέο γκρουπ",
+        "name": "Όνομα γκρουπ",
+        "namePlaceholder": "Αναρρίχηση το Σαββατοκύριακο",
+        "create": "Δημιουργία γκρουπ",
+        "noOneToAdd": "Δεν υπάρχει κανείς για προσθήκη ακόμα. Πρόσθεσε πρώτα φίλους ή μπες σε μια ομάδα."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Αποχώρηση από #{name};",
+        "body": "Μπορείς να ξαναμπείς από την «Περιήγηση στα κανάλια».",
+        "privateBody": "Είναι ιδιωτικό: κάποιο μέλος του πρέπει να σε προσθέσει ξανά.",
+        "confirm": "Αποχώρηση από το κανάλι"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Αποχώρηση από {name};",
+        "body": "Δεν θα λαμβάνεις πια τα μηνύματά του και δεν θα μπορείς να στέλνεις εκεί. Κάποιος πρέπει να σε προσθέσει ξανά.",
+        "confirm": "Αποχώρηση από το γκρουπ"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Αποχώρηση από την ομάδα",
+        "title": "Αποχώρηση από {team};",
+        "body": "Θα φύγεις από όλα τα κανάλια. Για να επιστρέψεις θα χρειαστείς νέα πρόσκληση.",
+        "ownerBody": "Θα φύγεις από όλα τα κανάλια και ιδιοκτήτης θα γίνει ένας διαχειριστής ή το παλαιότερο μέλος.",
+        "confirm": "Αποχώρηση από την ομάδα"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Διαγραφή ομάδας",
+        "title": "Διαγραφή {team};",
+        "body": "Όλα τα κανάλια και τα μηνύματα θα διαγραφούν για όλους και οι σύνδεσμοι πρόσκλησης θα σταματήσουν να λειτουργούν. Αυτό δεν αναιρείται.",
+        "confirm": "Διαγραφή ομάδας"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Όλα τα μηνύματα",
+        "mentions": "Μόνο @αναφορές",
+        "none": "Τίποτα"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Επιλογές: {team}",
+        "invite": "Πρόσκληση ατόμων",
+        "settings": "Ρυθμίσεις ομάδας",
+        "report": "Αναφορά ομάδας…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Ρυθμίσεις: {team}",
+        "name": "Όνομα ομάδας",
+        "notifications": "Ειδοποιήσεις",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Γενικά",
+          "channels": "Κανάλια",
+          "members": "Μέλη",
+          "invites": "Προσκλήσεις"
         },
         "channelCount": {
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "one": "{count} κανάλι από {max}",
+          "other": "{count} κανάλια από {max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Προσθήκη εικόνας",
+        "change": "Αλλαγή εικόνας",
+        "remove": "Αφαίρεση εικόνας",
+        "filter": "Εικόνες",
+        "failed": "Δεν ήταν δυνατός ο ορισμός της εικόνας"
       }
     },
     "title": "Μηνύματα",

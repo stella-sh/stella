@@ -4747,208 +4747,208 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "मालिक",
+        "admin": "एडमिन"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "जोड़ें",
+      "addPeople": "लोगों को जोड़ें",
+      "back": "वापस",
+      "done": "हो गया",
+      "save": "सहेजें",
+      "optional": "वैकल्पिक",
+      "loading": "लोड हो रहा है…",
+      "copied": "कॉपी हुआ",
+      "copyLink": "लिंक कॉपी करें",
+      "noMatches": "कोई मेल नहीं खाता",
+      "searchPeople": "लोग खोजें",
+      "searchFriends": "दोस्त खोजें",
+      "searchMembers": "सदस्य खोजें",
+      "youHandle": "@{handle} · आप",
+      "message": "{name} को मैसेज करें",
+      "report": "{name} की रिपोर्ट करें…",
+      "memberActions": "{name} के लिए विकल्प",
       "selected": {
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "one": "{count} चुना गया",
+        "other": "{count} चुने गए"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "एडमिन बनाएँ",
+      "removeAdmin": "एडमिन से हटाएँ",
+      "removeFromTeam": "टीम से हटाएँ",
+      "removeFromGroup": "ग्रुप से हटाएँ",
+      "banFromTeam": "टीम से बैन करें",
+      "banned": "बैन",
+      "unban": "बैन हटाएँ",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "{name} को हटाएँ?",
+        "body": "{name} {team} और उसके चैनलों से हट जाएँगे। वे इनवाइट लिंक से वापस आ सकते हैं।",
+        "confirm": "हटाएँ"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "{name} को बैन करें?",
+        "body": "{name} {team} से हट जाएँगे और जब तक कोई एडमिन बैन नहीं हटाता, इनवाइट लिंक से भी दोबारा नहीं जुड़ पाएँगे।",
+        "confirm": "बैन करें"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "{name} को हटाएँ?",
+        "body": "{name} {group} से हट जाएँगे। पहले के मैसेज उनके पास रहेंगे।",
+        "confirm": "हटाएँ"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "यह मैसेज हटाएँ?",
+        "body": "यह यहाँ सभी के लिए हट जाएगा। लिखने वाले को बताया नहीं जाएगा।",
+        "confirm": "हटाएँ"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "टीम बनाएँ",
+        "body": "आपका संगठन एक ही जगह: चैनल जिनसे लोग जुड़ सकते हैं, और सभी के लिए #general।",
+        "name": "टीम का नाम",
+        "namePlaceholder": "Acme स्टूडियो",
+        "submit": "टीम बनाएँ",
+        "haveLink": "इनवाइट लिंक है?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "टीम से जुड़ें",
+        "body": "किसी का भेजा हुआ इनवाइट लिंक पेस्ट करें।",
+        "link": "इनवाइट लिंक",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "इसके बजाय टीम बनाएँ",
+        "continue": "जारी रखें"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "{team} में लोगों को इनवाइट करें",
+        "link": "इनवाइट लिंक",
+        "making": "लिंक बन रहा है…",
+        "editLink": "लिंक की सेटिंग्स",
+        "newLink": "नया इनवाइट लिंक",
+        "addFriends": "दोस्तों को सीधे जोड़ें",
+        "noFriends": "आपके सभी दोस्त पहले से इस टीम में हैं।",
+        "add": "जोड़ें",
+        "added": "जोड़ा गया",
+        "notAdmin": "सिर्फ़ टीम के मालिक और एडमिन लोगों को इनवाइट कर सकते हैं। उनमें से किसी से लिंक माँगें।"
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "सक्रिय लिंक",
+        "none": "कोई सक्रिय इनवाइट लिंक नहीं",
+        "expireAfter": "इतने समय बाद खत्म",
+        "maxUsesLabel": "अधिकतम इस्तेमाल",
+        "noLimit": "कोई सीमा नहीं",
+        "maxUses": "{count} बार",
+        "neverExpires": "कभी खत्म नहीं होगा",
+        "expires": "{when} को खत्म होगा",
+        "uses": "{count} बार इस्तेमाल हुआ",
+        "usesOf": "{max} में से {count} बार इस्तेमाल हुआ",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 घंटा",
+          "1d": "1 दिन",
+          "7d": "7 दिन",
+          "30d": "30 दिन",
+          "never": "कभी नहीं"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "लिंक रद्द करें",
+        "revokeTitle": "यह लिंक रद्द करें?",
+        "revokeBody": "यह तुरंत काम करना बंद कर देगा। जो लोग पहले ही जुड़ चुके हैं, वे टीम में रहेंगे।"
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "चैनल देखें",
+        "search": "चैनल खोजें",
+        "none": "अभी कोई चैनल नहीं",
+        "everyone": "सभी",
+        "joined": "जुड़े हुए हैं",
+        "join": "जुड़ें",
+        "leave": "छोड़ें",
+        "lastActive": "आखिरी मैसेज: {when}",
+        "quiet": "अभी कोई मैसेज नहीं"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "चैनल बनाएँ",
+        "createShort": "नया चैनल",
+        "create": "चैनल बनाएँ",
+        "editTitle": "#{name} बदलें",
+        "edit": "चैनल बदलें",
+        "name": "नाम",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "#{name} के रूप में दिखेगा",
+        "nameRule": "अंग्रेज़ी के छोटे अक्षर, अंक और डैश इस्तेमाल करें।",
+        "topic": "विषय",
+        "topicPlaceholder": "यह किसलिए है",
+        "private": "प्राइवेट चैनल",
+        "privateBody": "इसे सिर्फ़ वही लोग देख सकते हैं जिन्हें इसमें जोड़ा गया है। इसे बाद में बदला नहीं जा सकता।",
+        "privateTag": "प्राइवेट",
+        "isPrivate": "प्राइवेट: सिर्फ़ जोड़े गए लोग इसे देख सकते हैं।",
+        "delete": "चैनल मिटाएँ",
+        "deleteTitle": "#{name} मिटाएँ?",
+        "deleteBody": "इसके मैसेज सभी के लिए मिट जाएँगे। इसे वापस नहीं लाया जा सकता।",
+        "deleteConfirm": "चैनल मिटाएँ"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "{name} के सदस्य",
+        "addTitle": "{name} में लोगों को जोड़ें",
+        "everyone": "टीम के सभी लोग · {count}",
+        "allInChannel": "टीम के सभी लोग पहले से यहाँ हैं।"
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "नया ग्रुप",
+        "name": "ग्रुप का नाम",
+        "namePlaceholder": "वीकेंड क्लाइम्बिंग",
+        "create": "ग्रुप बनाएँ",
+        "noOneToAdd": "अभी जोड़ने के लिए कोई नहीं है। पहले दोस्त जोड़ें या किसी टीम से जुड़ें।"
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "#{name} छोड़ें?",
+        "body": "आप “चैनल देखें” से दोबारा जुड़ सकते हैं।",
+        "privateBody": "यह प्राइवेट है: इसके किसी सदस्य को आपको दोबारा जोड़ना होगा।",
+        "confirm": "चैनल छोड़ें"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "{name} छोड़ें?",
+        "body": "आपको इसके मैसेज मिलना बंद हो जाएँगे और आप इसमें मैसेज नहीं भेज पाएँगे। किसी को आपको दोबारा जोड़ना होगा।",
+        "confirm": "ग्रुप छोड़ें"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "टीम छोड़ें",
+        "title": "{team} छोड़ें?",
+        "body": "आप सभी चैनल छोड़ देंगे। वापस आने के लिए नया इनवाइट चाहिए होगा।",
+        "ownerBody": "आप सभी चैनल छोड़ देंगे और कोई एडमिन, या सबसे पुराना सदस्य, मालिक बन जाएगा।",
+        "confirm": "टीम छोड़ें"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "टीम मिटाएँ",
+        "title": "{team} मिटाएँ?",
+        "body": "सभी चैनल और मैसेज सभी के लिए मिट जाएँगे, और इनवाइट लिंक काम करना बंद कर देंगे। इसे वापस नहीं लाया जा सकता।",
+        "confirm": "टीम मिटाएँ"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "सभी मैसेज",
+        "mentions": "सिर्फ़ @मेंशन",
+        "none": "कुछ नहीं"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "{team} के विकल्प",
+        "invite": "लोगों को इनवाइट करें",
+        "settings": "टीम की सेटिंग्स",
+        "report": "टीम की रिपोर्ट करें…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "{team} की सेटिंग्स",
+        "name": "टीम का नाम",
+        "notifications": "सूचनाएँ",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "बुनियादी",
+          "channels": "चैनल",
+          "members": "सदस्य",
+          "invites": "इनवाइट"
         },
         "channelCount": {
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "one": "{max} में से {count} चैनल",
+          "other": "{max} में से {count} चैनल"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "फ़ोटो जोड़ें",
+        "change": "फ़ोटो बदलें",
+        "remove": "तस्वीर हटाएँ",
+        "filter": "चित्र",
+        "failed": "तस्वीर सेट नहीं हो सकी"
       }
     },
     "title": "मैसेज",

@@ -4686,206 +4686,206 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "소유자",
+        "admin": "관리자"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "추가",
+      "addPeople": "사람 추가",
+      "back": "뒤로",
+      "done": "완료",
+      "save": "저장",
+      "optional": "선택 사항",
+      "loading": "불러오는 중…",
+      "copied": "복사됨",
+      "copyLink": "링크 복사",
+      "noMatches": "일치하는 사람이 없어요",
+      "searchPeople": "사람 검색",
+      "searchFriends": "친구 검색",
+      "searchMembers": "멤버 검색",
+      "youHandle": "@{handle} · 나",
+      "message": "{name}님에게 메시지 보내기",
+      "report": "{name}님 신고…",
+      "memberActions": "{name}님에 대한 작업",
       "selected": {
-        "other": "{count} selected"
+        "other": "{count}명 선택됨"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "관리자로 지정",
+      "removeAdmin": "관리자 해제",
+      "removeFromTeam": "팀에서 내보내기",
+      "removeFromGroup": "그룹에서 내보내기",
+      "banFromTeam": "팀에서 추방",
+      "banned": "추방된 멤버",
+      "unban": "추방 해제",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "{name}님을 내보낼까요?",
+        "body": "{name}님이 {team} 및 그 채널에서 나가게 돼요. 초대 링크가 있으면 다시 들어올 수 있어요.",
+        "confirm": "내보내기"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "{name}님을 추방할까요?",
+        "body": "{name}님이 {team}에서 나가게 되며, 관리자가 추방을 해제할 때까지는 초대 링크가 있어도 다시 들어올 수 없어요.",
+        "confirm": "추방"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "{name}님을 내보낼까요?",
+        "body": "{name}님이 {group}에서 나가게 돼요. 이전 메시지는 그대로 볼 수 있어요.",
+        "confirm": "내보내기"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "이 메시지를 삭제할까요?",
+        "body": "여기 있는 모든 사람에게서 삭제돼요. 작성자에게는 알리지 않아요.",
+        "confirm": "삭제"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "팀 만들기",
+        "body": "내 조직을 한곳에. 원하는 사람이 참여하는 채널과 모두가 함께하는 #general이 있어요.",
+        "name": "팀 이름",
+        "namePlaceholder": "Acme 스튜디오",
+        "submit": "팀 만들기",
+        "haveLink": "초대 링크가 있나요?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "팀 참여하기",
+        "body": "받은 초대 링크를 붙여 넣으세요.",
+        "link": "초대 링크",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "대신 팀 만들기",
+        "continue": "계속"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "{team}에 사람 초대",
+        "link": "초대 링크",
+        "making": "링크 만드는 중…",
+        "editLink": "링크 설정",
+        "newLink": "새 초대 링크",
+        "addFriends": "친구 바로 추가",
+        "noFriends": "모든 친구가 이미 이 팀에 있어요.",
+        "add": "추가",
+        "added": "추가됨",
+        "notAdmin": "팀 소유자와 관리자만 사람을 초대할 수 있어요. 그중 한 명에게 링크를 요청하세요."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "사용 중인 링크",
+        "none": "사용 중인 초대 링크가 없어요",
+        "expireAfter": "만료 기간",
+        "maxUsesLabel": "최대 사용 횟수",
+        "noLimit": "제한 없음",
+        "maxUses": "{count}회",
+        "neverExpires": "만료되지 않음",
+        "expires": "{when}에 만료",
+        "uses": "{count}회 사용됨",
+        "usesOf": "{max}회 중 {count}회 사용됨",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1시간",
+          "1d": "1일",
+          "7d": "7일",
+          "30d": "30일",
+          "never": "만료 없음"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "링크 사용 중지",
+        "revokeTitle": "이 링크를 사용 중지할까요?",
+        "revokeBody": "링크가 바로 작동을 멈춰요. 이미 참여한 사람은 팀에 그대로 남아요."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "채널 둘러보기",
+        "search": "채널 검색",
+        "none": "아직 채널이 없어요",
+        "everyone": "모두",
+        "joined": "참여 중",
+        "join": "참여",
+        "leave": "나가기",
+        "lastActive": "마지막 메시지: {when}",
+        "quiet": "아직 메시지가 없어요"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "채널 만들기",
+        "createShort": "새 채널",
+        "create": "채널 만들기",
+        "editTitle": "#{name} 수정",
+        "edit": "채널 수정",
+        "name": "이름",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "#{name}(으)로 표시돼요",
+        "nameRule": "영문 소문자(a–z), 숫자, 하이픈(-)을 사용하세요.",
+        "topic": "주제",
+        "topicPlaceholder": "어떤 채널인가요?",
+        "private": "비공개 채널",
+        "privateBody": "추가된 사람만 볼 수 있어요. 나중에 바꿀 수 없어요.",
+        "privateTag": "비공개",
+        "isPrivate": "비공개: 추가된 사람만 볼 수 있어요.",
+        "delete": "채널 삭제",
+        "deleteTitle": "#{name} 채널을 삭제할까요?",
+        "deleteBody": "채널의 메시지가 모든 사람에게서 삭제돼요. 되돌릴 수 없어요.",
+        "deleteConfirm": "채널 삭제"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "{name} 멤버",
+        "addTitle": "{name}에 사람 추가",
+        "everyone": "팀의 모든 사람 · {count}",
+        "allInChannel": "팀의 모든 사람이 이미 여기 있어요."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "새 그룹",
+        "name": "그룹 이름",
+        "namePlaceholder": "주말 클라이밍",
+        "create": "그룹 만들기",
+        "noOneToAdd": "아직 추가할 사람이 없어요. 먼저 친구를 추가하거나 팀에 참여하세요."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "#{name} 채널에서 나갈까요?",
+        "body": "채널 둘러보기에서 다시 참여할 수 있어요.",
+        "privateBody": "비공개 채널이라 채널에 있는 사람이 다시 추가해 줘야 해요.",
+        "confirm": "채널 나가기"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "{name}에서 나갈까요?",
+        "body": "이 그룹의 메시지를 더 이상 받지 않고 보낼 수도 없어요. 다시 들어오려면 누군가 추가해 줘야 해요.",
+        "confirm": "그룹 나가기"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "팀 나가기",
+        "title": "{team}에서 나갈까요?",
+        "body": "모든 채널에서 나가게 돼요. 다시 들어오려면 새 초대가 필요해요.",
+        "ownerBody": "모든 채널에서 나가게 되고, 관리자 또는 가장 오래된 멤버가 소유자가 돼요.",
+        "confirm": "팀 나가기"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "팀 삭제",
+        "title": "{team} 팀을 삭제할까요?",
+        "body": "모든 채널과 메시지가 모든 사람에게서 삭제되고 초대 링크도 작동하지 않게 돼요. 되돌릴 수 없어요.",
+        "confirm": "팀 삭제"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "모든 메시지",
+        "mentions": "@멘션만",
+        "none": "알림 없음"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "{team} 옵션",
+        "invite": "사람 초대",
+        "settings": "팀 설정",
+        "report": "팀 신고…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "{team} 설정",
+        "name": "팀 이름",
+        "notifications": "알림",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "기본",
+          "channels": "채널",
+          "members": "멤버",
+          "invites": "초대"
         },
         "channelCount": {
-          "other": "{count} channels of {max}"
+          "other": "채널 {max}개 중 {count}개"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "사진 추가",
+        "change": "사진 변경",
+        "remove": "사진 삭제",
+        "filter": "이미지",
+        "failed": "사진을 설정하지 못했어요"
       }
     },
     "title": "메시지",

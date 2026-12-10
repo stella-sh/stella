@@ -4806,210 +4806,210 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "Proprietar",
+        "admin": "Administrator"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Adaugă",
+      "addPeople": "Adaugă persoane",
+      "back": "Înapoi",
+      "done": "Gata",
+      "save": "Salvează",
+      "optional": "Opțional",
+      "loading": "Se încarcă…",
+      "copied": "Copiat",
+      "copyLink": "Copiază linkul",
+      "noMatches": "Nu se potrivește nimeni",
+      "searchPeople": "Caută persoane",
+      "searchFriends": "Caută prieteni",
+      "searchMembers": "Caută membri",
+      "youHandle": "@{handle} · tu",
+      "message": "Mesaj către {name}",
+      "report": "Raportează {name}…",
+      "memberActions": "Acțiuni pentru {name}",
       "selected": {
-        "few": "{count} selected",
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "few": "{count} persoane selectate",
+        "one": "{count} persoană selectată",
+        "other": "{count} de persoane selectate"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Fă administrator",
+      "removeAdmin": "Retrage rolul de administrator",
+      "removeFromTeam": "Elimină din echipă",
+      "removeFromGroup": "Elimină din grup",
+      "banFromTeam": "Interzice accesul în echipă",
+      "banned": "Cu acces interzis",
+      "unban": "Permite din nou accesul",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Elimini {name}?",
+        "body": "{name} iese din {team} și din canalele ei. Poate reveni cu un link de invitație.",
+        "confirm": "Elimină"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Interzici accesul pentru {name}?",
+        "body": "{name} iese din {team} și nu se mai poate alătura, nici măcar cu un link de invitație, până când un administrator îi permite din nou accesul.",
+        "confirm": "Interzice accesul"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Elimini {name}?",
+        "body": "{name} iese din {group}. Păstrează mesajele de dinainte.",
+        "confirm": "Elimină"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Elimini acest mesaj?",
+        "body": "Este eliminat pentru toți cei de aici. Cine l-a scris nu este anunțat.",
+        "confirm": "Elimină"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
+        "title": "Creează o echipă",
+        "body": "Organizația ta într-un singur loc: canale la care oamenii se pot alătura și #general pentru toată lumea.",
+        "name": "Numele echipei",
         "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "submit": "Creează echipa",
+        "haveLink": "Ai un link de invitație?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Alătură-te unei echipe",
+        "body": "Lipește linkul de invitație pe care l-ai primit.",
+        "link": "Link de invitație",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Creează în schimb o echipă",
+        "continue": "Continuă"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Invită persoane în {team}",
+        "link": "Link de invitație",
+        "making": "Se creează un link…",
+        "editLink": "Setările linkului",
+        "newLink": "Link nou de invitație",
+        "addFriends": "Adaugă prieteni direct",
+        "noFriends": "Toți prietenii tăi sunt deja în această echipă.",
+        "add": "Adaugă",
+        "added": "Adăugat",
+        "notAdmin": "Doar proprietarul și administratorii echipei pot invita persoane. Cere-i unuia dintre ei un link."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Linkuri active",
+        "none": "Niciun link de invitație activ",
+        "expireAfter": "Expiră după",
+        "maxUsesLabel": "Număr maxim de utilizări",
+        "noLimit": "Fără limită",
+        "maxUses": "Utilizări: {count}",
+        "neverExpires": "Nu expiră niciodată",
+        "expires": "Expiră: {when}",
+        "uses": "Utilizări: {count}",
+        "usesOf": "Utilizări: {count} din {max}",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 oră",
+          "1d": "1 zi",
+          "7d": "7 zile",
+          "30d": "30 de zile",
+          "never": "Niciodată"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Revocă linkul",
+        "revokeTitle": "Revoci acest link?",
+        "revokeBody": "Încetează să funcționeze imediat. Cei care s-au alăturat deja rămân în echipă."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Răsfoiește canalele",
+        "search": "Caută canale",
+        "none": "Încă nu există canale",
+        "everyone": "Toată lumea",
+        "joined": "Membru",
+        "join": "Alătură-te",
+        "leave": "Ieși",
+        "lastActive": "Ultimul mesaj: {when}",
+        "quiet": "Încă niciun mesaj"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
-        "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "createTitle": "Creează un canal",
+        "createShort": "Canal nou",
+        "create": "Creează canalul",
+        "editTitle": "Editează #{name}",
+        "edit": "Editează canalul",
+        "name": "Nume",
+        "namePlaceholder": "recenzii-design",
+        "showsAs": "Apare ca #{name}",
+        "nameRule": "Folosește litere mici, cifre și cratime.",
+        "topic": "Subiect",
+        "topicPlaceholder": "La ce folosește",
+        "private": "Canal privat",
+        "privateBody": "Doar persoanele adăugate îl pot vedea. Nu se poate schimba mai târziu.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: doar persoanele adăugate îl pot vedea.",
+        "delete": "Șterge canalul",
+        "deleteTitle": "Ștergi #{name}?",
+        "deleteBody": "Mesajele lui sunt șterse pentru toată lumea. Acțiunea nu poate fi anulată.",
+        "deleteConfirm": "Șterge canalul"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Membri în {name}",
+        "addTitle": "Adaugă persoane în {name}",
+        "everyone": "Toți cei din echipă · {count}",
+        "allInChannel": "Toți cei din echipă sunt deja aici."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Grup nou",
+        "name": "Numele grupului",
+        "namePlaceholder": "Escaladă în weekend",
+        "create": "Creează grupul",
+        "noOneToAdd": "Încă nu ai pe cine adăuga. Adaugă mai întâi prieteni sau alătură-te unei echipe."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Ieși din #{name}?",
+        "body": "Te poți alătura din nou din Răsfoiește canalele.",
+        "privateBody": "Este privat: cineva din canal trebuie să te adauge din nou.",
+        "confirm": "Ieși din canal"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Ieși din {name}?",
+        "body": "Nu mai primești mesajele grupului și nu mai poți scrie în el. Cineva trebuie să te adauge din nou.",
+        "confirm": "Ieși din grup"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Ieși din echipă",
+        "title": "Ieși din {team}?",
+        "body": "Ieși din toate canalele. Ca să revii, ai nevoie de o invitație nouă.",
+        "ownerBody": "Ieși din toate canalele, iar un administrator sau membrul cu cea mai mare vechime devine proprietar.",
+        "confirm": "Ieși din echipă"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Șterge echipa",
+        "title": "Ștergi {team}?",
+        "body": "Toate canalele și mesajele sunt șterse pentru toată lumea, iar linkurile de invitație nu mai funcționează. Acțiunea nu poate fi anulată.",
+        "confirm": "Șterge echipa"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Toate mesajele",
+        "mentions": "Doar @mențiuni",
+        "none": "Nimic"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Opțiuni pentru {team}",
+        "invite": "Invită persoane",
+        "settings": "Setările echipei",
+        "report": "Raportează echipa…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Setări pentru {team}",
+        "name": "Numele echipei",
+        "notifications": "Notificări",
         "tabs": {
           "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "channels": "Canale",
+          "members": "Membri",
+          "invites": "Invitații"
         },
         "channelCount": {
-          "few": "{count} channels of {max}",
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "few": "{count} canale din {max}",
+          "one": "{count} canal din {max}",
+          "other": "{count} de canale din {max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Adaugă fotografie",
+        "change": "Schimbă fotografia",
+        "remove": "Elimină imaginea",
+        "filter": "Imagini",
+        "failed": "Imaginea nu a putut fi setată"
       }
     },
     "title": "Mesaje",

@@ -4686,206 +4686,206 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "เจ้าของ",
+        "admin": "ผู้ดูแล"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "เพิ่ม",
+      "addPeople": "เพิ่มคน",
+      "back": "ย้อนกลับ",
+      "done": "เสร็จ",
+      "save": "บันทึก",
+      "optional": "ไม่บังคับ",
+      "loading": "กำลังโหลด…",
+      "copied": "คัดลอกแล้ว",
+      "copyLink": "คัดลอกลิงก์",
+      "noMatches": "ไม่มีใครตรงกัน",
+      "searchPeople": "ค้นหาคน",
+      "searchFriends": "ค้นหาเพื่อน",
+      "searchMembers": "ค้นหาสมาชิก",
+      "youHandle": "@{handle} · คุณ",
+      "message": "ส่งข้อความถึง {name}",
+      "report": "รายงาน {name}…",
+      "memberActions": "การดำเนินการสำหรับ {name}",
       "selected": {
-        "other": "{count} selected"
+        "other": "เลือกแล้ว {count} คน"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "ตั้งเป็นผู้ดูแล",
+      "removeAdmin": "ถอดจากผู้ดูแล",
+      "removeFromTeam": "นำออกจากทีม",
+      "removeFromGroup": "นำออกจากกลุ่ม",
+      "banFromTeam": "แบนจากทีม",
+      "banned": "ถูกแบน",
+      "unban": "เลิกแบน",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "นำ {name} ออกไหม",
+        "body": "{name} จะออกจาก {team} และช่องต่าง ๆ ในทีม และกลับมาได้ด้วยลิงก์เชิญ",
+        "confirm": "นำออก"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "แบน {name} ไหม",
+        "body": "{name} จะออกจาก {team} และกลับเข้ามาไม่ได้แม้จะมีลิงก์เชิญ จนกว่าผู้ดูแลจะเลิกแบน",
+        "confirm": "แบน"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "นำ {name} ออกไหม",
+        "body": "{name} จะออกจาก {group} แต่ยังเก็บข้อความก่อนหน้านี้ไว้ได้",
+        "confirm": "นำออก"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "นำข้อความนี้ออกไหม",
+        "body": "ข้อความจะถูกนำออกสำหรับทุกคนที่นี่ ผู้เขียนจะไม่ได้รับแจ้ง",
+        "confirm": "นำออก"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
+        "title": "สร้างทีม",
+        "body": "องค์กรของคุณในที่เดียว มีช่องที่ทุกคนเลือกเข้าร่วมได้ และ #general สำหรับทุกคน",
+        "name": "ชื่อทีม",
         "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "submit": "สร้างทีม",
+        "haveLink": "มีลิงก์เชิญใช่ไหม"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "เข้าร่วมทีม",
+        "body": "วางลิงก์เชิญที่มีคนส่งให้คุณ",
+        "link": "ลิงก์เชิญ",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "สร้างทีมแทน",
+        "continue": "ดำเนินการต่อ"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "เชิญคนเข้าร่วม {team}",
+        "link": "ลิงก์เชิญ",
+        "making": "กำลังสร้างลิงก์…",
+        "editLink": "การตั้งค่าลิงก์",
+        "newLink": "ลิงก์เชิญใหม่",
+        "addFriends": "เพิ่มเพื่อนโดยตรง",
+        "noFriends": "เพื่อนของคุณทุกคนอยู่ในทีมนี้แล้ว",
+        "add": "เพิ่ม",
+        "added": "เพิ่มแล้ว",
+        "notAdmin": "เฉพาะเจ้าของและผู้ดูแลทีมเท่านั้นที่เชิญคนได้ ลองขอลิงก์จากคนใดคนหนึ่ง"
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "ลิงก์ที่ใช้งานอยู่",
+        "none": "ไม่มีลิงก์เชิญที่ใช้งานอยู่",
+        "expireAfter": "หมดอายุหลังจาก",
+        "maxUsesLabel": "จำนวนครั้งสูงสุด",
+        "noLimit": "ไม่จำกัด",
+        "maxUses": "{count} ครั้ง",
+        "neverExpires": "ไม่มีวันหมดอายุ",
+        "expires": "หมดอายุ {when}",
+        "uses": "ใช้ไปแล้ว {count} ครั้ง",
+        "usesOf": "ใช้ไปแล้ว {count} จาก {max} ครั้ง",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 ชั่วโมง",
+          "1d": "1 วัน",
+          "7d": "7 วัน",
+          "30d": "30 วัน",
+          "never": "ไม่หมดอายุ"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "ยกเลิกลิงก์",
+        "revokeTitle": "ยกเลิกลิงก์นี้ไหม",
+        "revokeBody": "ลิงก์จะใช้ไม่ได้ทันที คนที่เข้าร่วมแล้วจะยังอยู่ในทีม"
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "เรียกดูช่อง",
+        "search": "ค้นหาช่อง",
+        "none": "ยังไม่มีช่อง",
+        "everyone": "ทุกคน",
+        "joined": "เข้าร่วมแล้ว",
+        "join": "เข้าร่วม",
+        "leave": "ออก",
+        "lastActive": "ข้อความล่าสุด {when}",
+        "quiet": "ยังไม่มีข้อความ"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "สร้างช่อง",
+        "createShort": "ช่องใหม่",
+        "create": "สร้างช่อง",
+        "editTitle": "แก้ไข #{name}",
+        "edit": "แก้ไขช่อง",
+        "name": "ชื่อ",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "แสดงเป็น #{name}",
+        "nameRule": "ใช้ตัวอักษรอังกฤษพิมพ์เล็ก (a–z) ตัวเลข และขีดกลาง",
+        "topic": "หัวข้อ",
+        "topicPlaceholder": "ช่องนี้ใช้ทำอะไร",
+        "private": "ช่องส่วนตัว",
+        "privateBody": "เฉพาะคนที่ถูกเพิ่มเท่านั้นที่เห็นได้ และเปลี่ยนภายหลังไม่ได้",
+        "privateTag": "ส่วนตัว",
+        "isPrivate": "ส่วนตัว: เฉพาะคนที่ถูกเพิ่มเท่านั้นที่เห็นได้",
+        "delete": "ลบช่อง",
+        "deleteTitle": "ลบ #{name} ไหม",
+        "deleteBody": "ข้อความในช่องจะถูกลบสำหรับทุกคน และเลิกทำไม่ได้",
+        "deleteConfirm": "ลบช่อง"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "สมาชิกของ {name}",
+        "addTitle": "เพิ่มคนใน {name}",
+        "everyone": "ทุกคนในทีม · {count}",
+        "allInChannel": "ทุกคนในทีมอยู่ที่นี่แล้ว"
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "กลุ่มใหม่",
+        "name": "ชื่อกลุ่ม",
+        "namePlaceholder": "ปีนผาวันหยุด",
+        "create": "สร้างกลุ่ม",
+        "noOneToAdd": "ยังไม่มีใครให้เพิ่ม เพิ่มเพื่อนหรือเข้าร่วมทีมก่อน"
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "ออกจาก #{name} ไหม",
+        "body": "คุณเข้าร่วมอีกครั้งได้จากเรียกดูช่อง",
+        "privateBody": "ช่องนี้เป็นส่วนตัว ต้องให้คนในช่องเพิ่มคุณกลับเข้ามา",
+        "confirm": "ออกจากช่อง"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "ออกจาก {name} ไหม",
+        "body": "คุณจะไม่ได้รับข้อความจากกลุ่มนี้และส่งข้อความไม่ได้อีก ต้องให้ใครสักคนเพิ่มคุณกลับเข้ามา",
+        "confirm": "ออกจากกลุ่ม"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "ออกจากทีม",
+        "title": "ออกจาก {team} ไหม",
+        "body": "คุณจะออกจากทุกช่อง และต้องมีคำเชิญใหม่จึงจะกลับมาได้",
+        "ownerBody": "คุณจะออกจากทุกช่อง และผู้ดูแลหรือสมาชิกที่อยู่มานานที่สุดจะเป็นเจ้าของแทน",
+        "confirm": "ออกจากทีม"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "ลบทีม",
+        "title": "ลบ {team} ไหม",
+        "body": "ทุกช่องและทุกข้อความจะถูกลบสำหรับทุกคน และลิงก์เชิญจะใช้ไม่ได้อีก การดำเนินการนี้เลิกทำไม่ได้",
+        "confirm": "ลบทีม"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "ข้อความทั้งหมด",
+        "mentions": "เฉพาะ @การกล่าวถึง",
+        "none": "ไม่แจ้งเตือน"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "ตัวเลือกของ {team}",
+        "invite": "เชิญคน",
+        "settings": "การตั้งค่าทีม",
+        "report": "รายงานทีม…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "การตั้งค่า {team}",
+        "name": "ชื่อทีม",
+        "notifications": "การแจ้งเตือน",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "ทั่วไป",
+          "channels": "ช่อง",
+          "members": "สมาชิก",
+          "invites": "คำเชิญ"
         },
         "channelCount": {
-          "other": "{count} channels of {max}"
+          "other": "{count} จาก {max} ช่อง"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "เพิ่มรูป",
+        "change": "เปลี่ยนรูป",
+        "remove": "นำรูปภาพออก",
+        "filter": "รูปภาพ",
+        "failed": "ตั้งรูปภาพไม่ได้"
       }
     },
     "title": "ข้อความ",

@@ -4686,206 +4686,206 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "擁有者",
+        "admin": "管理員"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "新增",
+      "addPeople": "新增成員",
+      "back": "返回",
+      "done": "完成",
+      "save": "儲存",
+      "optional": "選填",
+      "loading": "載入中…",
+      "copied": "已複製",
+      "copyLink": "複製連結",
+      "noMatches": "沒有符合的人",
+      "searchPeople": "搜尋聯絡人",
+      "searchFriends": "搜尋好友",
+      "searchMembers": "搜尋成員",
+      "youHandle": "@{handle} · 你",
+      "message": "傳訊息給 {name}",
+      "report": "檢舉 {name}…",
+      "memberActions": "對 {name} 的操作",
       "selected": {
-        "other": "{count} selected"
+        "other": "已選取 {count} 人"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "設為管理員",
+      "removeAdmin": "取消管理員",
+      "removeFromTeam": "從團隊移除",
+      "removeFromGroup": "從群組移除",
+      "banFromTeam": "從團隊停權",
+      "banned": "已停權",
+      "unban": "解除停權",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "要移除 {name} 嗎？",
+        "body": "{name} 將離開 {team} 及其頻道。對方可以透過邀請連結重新加入。",
+        "confirm": "移除"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "要將 {name} 停權嗎？",
+        "body": "{name} 將離開 {team}，在管理員解除停權之前，即使有邀請連結也無法重新加入。",
+        "confirm": "停權"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "要移除 {name} 嗎？",
+        "body": "{name} 將離開 {group}。對方仍會保留先前的訊息。",
+        "confirm": "移除"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "要移除這則訊息嗎？",
+        "body": "這裡的所有人都將看不到這則訊息。不會通知傳送者。",
+        "confirm": "移除"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "建立團隊",
+        "body": "把你的組織放在同一個地方：大家可以加入的頻道，以及所有人都在的 #general。",
+        "name": "團隊名稱",
+        "namePlaceholder": "Acme 工作室",
+        "submit": "建立團隊",
+        "haveLink": "有邀請連結嗎？"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "加入團隊",
+        "body": "貼上別人傳給你的邀請連結。",
+        "link": "邀請連結",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "改為建立團隊",
+        "continue": "繼續"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "邀請成員加入 {team}",
+        "link": "邀請連結",
+        "making": "正在產生連結…",
+        "editLink": "連結設定",
+        "newLink": "新增邀請連結",
+        "addFriends": "直接新增好友",
+        "noFriends": "你的好友都已經在這個團隊裡了。",
+        "add": "新增",
+        "added": "已新增",
+        "notAdmin": "只有團隊的擁有者和管理員可以邀請成員。請向他們索取連結。"
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "有效連結",
+        "none": "沒有有效的邀請連結",
+        "expireAfter": "有效期限",
+        "maxUsesLabel": "使用次數上限",
+        "noLimit": "不限",
+        "maxUses": "{count} 次",
+        "neverExpires": "永不過期",
+        "expires": "{when} 到期",
+        "uses": "已使用 {count} 次",
+        "usesOf": "已使用 {count}/{max} 次",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 小時",
+          "1d": "1 天",
+          "7d": "7 天",
+          "30d": "30 天",
+          "never": "永久"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "撤銷連結",
+        "revokeTitle": "要撤銷這個連結嗎？",
+        "revokeBody": "連結會立即失效。已加入的人仍會留在團隊中。"
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "瀏覽頻道",
+        "search": "搜尋頻道",
+        "none": "還沒有頻道",
+        "everyone": "所有人",
+        "joined": "已加入",
+        "join": "加入",
+        "leave": "離開",
+        "lastActive": "最後一則訊息：{when}",
+        "quiet": "還沒有訊息"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "建立頻道",
+        "createShort": "新增頻道",
+        "create": "建立頻道",
+        "editTitle": "編輯 #{name}",
+        "edit": "編輯頻道",
+        "name": "名稱",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "顯示為 #{name}",
+        "nameRule": "請使用小寫英文字母 (a–z)、數字和連字號。",
+        "topic": "主題",
+        "topicPlaceholder": "這個頻道的用途",
+        "private": "私人頻道",
+        "privateBody": "只有被加入的人才看得到。之後無法變更。",
+        "privateTag": "私人",
+        "isPrivate": "私人：只有被加入的人才看得到。",
+        "delete": "刪除頻道",
+        "deleteTitle": "要刪除 #{name} 嗎？",
+        "deleteBody": "其中的訊息將對所有人刪除。此動作無法復原。",
+        "deleteConfirm": "刪除頻道"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "{name} 的成員",
+        "addTitle": "新增成員到 {name}",
+        "everyone": "團隊所有人 · {count}",
+        "allInChannel": "團隊裡的所有人都已經在這裡了。"
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "新增群組",
+        "name": "群組名稱",
+        "namePlaceholder": "週末攀岩",
+        "create": "建立群組",
+        "noOneToAdd": "還沒有可新增的人。請先新增好友或加入團隊。"
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "要離開 #{name} 嗎？",
+        "body": "你可以從「瀏覽頻道」重新加入。",
+        "privateBody": "這是私人頻道：需要頻道裡的人重新把你加入。",
+        "confirm": "離開頻道"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "要離開 {name} 嗎？",
+        "body": "你將不再收到其中的訊息，也無法在其中傳送訊息。需要有人重新把你加入。",
+        "confirm": "離開群組"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "離開團隊",
+        "title": "要離開 {team} 嗎？",
+        "body": "你將離開所有頻道。需要新的邀請才能回來。",
+        "ownerBody": "你將離開所有頻道，一位管理員或加入最久的成員將成為擁有者。",
+        "confirm": "離開團隊"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "刪除團隊",
+        "title": "要刪除 {team} 嗎？",
+        "body": "所有頻道和訊息將對所有人刪除，邀請連結也會失效。此動作無法復原。",
+        "confirm": "刪除團隊"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "所有訊息",
+        "mentions": "僅 @提及",
+        "none": "不通知"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "{team} 選項",
+        "invite": "邀請成員",
+        "settings": "團隊設定",
+        "report": "檢舉團隊…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "{team} 設定",
+        "name": "團隊名稱",
+        "notifications": "通知",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "一般",
+          "channels": "頻道",
+          "members": "成員",
+          "invites": "邀請"
         },
         "channelCount": {
-          "other": "{count} channels of {max}"
+          "other": "{count}/{max} 個頻道"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "新增大頭貼",
+        "change": "更換大頭貼",
+        "remove": "移除圖片",
+        "filter": "圖片",
+        "failed": "無法設定圖片"
       }
     },
     "title": "訊息",

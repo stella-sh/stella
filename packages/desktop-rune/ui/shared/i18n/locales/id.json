@@ -4686,206 +4686,206 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
+        "owner": "Pemilik",
         "admin": "Admin"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Tambah",
+      "addPeople": "Tambah orang",
+      "back": "Kembali",
+      "done": "Selesai",
+      "save": "Simpan",
+      "optional": "Opsional",
+      "loading": "Memuat…",
+      "copied": "Disalin",
+      "copyLink": "Salin tautan",
+      "noMatches": "Tidak ada yang cocok",
+      "searchPeople": "Cari orang",
+      "searchFriends": "Cari teman",
+      "searchMembers": "Cari anggota",
+      "youHandle": "@{handle} · kamu",
+      "message": "Kirim pesan ke {name}",
+      "report": "Laporkan {name}…",
+      "memberActions": "Tindakan untuk {name}",
       "selected": {
-        "other": "{count} selected"
+        "other": "{count} dipilih"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Jadikan admin",
+      "removeAdmin": "Berhentikan sebagai admin",
+      "removeFromTeam": "Keluarkan dari tim",
+      "removeFromGroup": "Keluarkan dari grup",
+      "banFromTeam": "Larang masuk tim",
+      "banned": "Dilarang",
+      "unban": "Cabut larangan",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Keluarkan {name}?",
+        "body": "{name} keluar dari {team} dan semua salurannya. Mereka bisa kembali dengan tautan undangan.",
+        "confirm": "Keluarkan"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Larang {name}?",
+        "body": "{name} keluar dari {team} dan tidak bisa bergabung lagi, bahkan dengan tautan undangan, sampai admin mencabut larangannya.",
+        "confirm": "Larang"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Keluarkan {name}?",
+        "body": "{name} keluar dari {group}. Mereka tetap menyimpan pesan sebelumnya.",
+        "confirm": "Keluarkan"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Hapus pesan ini?",
+        "body": "Pesan dihapus untuk semua orang di sini. Penulisnya tidak diberi tahu.",
+        "confirm": "Hapus"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "Buat tim",
+        "body": "Organisasimu di satu tempat: saluran yang bisa diikuti orang, dan #general untuk semua.",
+        "name": "Nama tim",
+        "namePlaceholder": "Studio Acme",
+        "submit": "Buat tim",
+        "haveLink": "Punya tautan undangan?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Gabung ke tim",
+        "body": "Tempel tautan undangan yang dikirim kepadamu.",
+        "link": "Tautan undangan",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Buat tim saja",
+        "continue": "Lanjutkan"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Undang orang ke {team}",
+        "link": "Tautan undangan",
+        "making": "Membuat tautan…",
+        "editLink": "Pengaturan tautan",
+        "newLink": "Tautan undangan baru",
+        "addFriends": "Tambahkan teman langsung",
+        "noFriends": "Semua temanmu sudah ada di tim ini.",
+        "add": "Tambah",
+        "added": "Ditambahkan",
+        "notAdmin": "Hanya pemilik dan admin tim yang bisa mengundang orang. Minta tautan dari salah satu dari mereka."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Tautan aktif",
+        "none": "Tidak ada tautan undangan aktif",
+        "expireAfter": "Kedaluwarsa setelah",
+        "maxUsesLabel": "Maks. penggunaan",
+        "noLimit": "Tanpa batas",
+        "maxUses": "{count} kali",
+        "neverExpires": "Tidak pernah kedaluwarsa",
+        "expires": "Kedaluwarsa {when}",
+        "uses": "{count} kali dipakai",
+        "usesOf": "{count} dari {max} dipakai",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 jam",
+          "1d": "1 hari",
+          "7d": "7 hari",
+          "30d": "30 hari",
+          "never": "Tidak pernah"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Cabut tautan",
+        "revokeTitle": "Cabut tautan ini?",
+        "revokeBody": "Tautan langsung berhenti berfungsi. Orang yang sudah bergabung tetap di tim."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Jelajahi saluran",
+        "search": "Cari saluran",
+        "none": "Belum ada saluran",
+        "everyone": "Semua orang",
+        "joined": "Bergabung",
+        "join": "Gabung",
+        "leave": "Keluar",
+        "lastActive": "Pesan terakhir: {when}",
+        "quiet": "Belum ada pesan"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
+        "createTitle": "Buat saluran",
+        "createShort": "Saluran baru",
+        "create": "Buat saluran",
         "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
-        "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "edit": "Edit saluran",
+        "name": "Nama",
+        "namePlaceholder": "ulasan-desain",
+        "showsAs": "Tampil sebagai #{name}",
+        "nameRule": "Gunakan huruf kecil, angka, dan tanda hubung.",
+        "topic": "Topik",
+        "topicPlaceholder": "Untuk apa saluran ini",
+        "private": "Saluran privat",
+        "privateBody": "Hanya orang yang ditambahkan yang bisa melihatnya. Ini tidak bisa diubah nanti.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: hanya orang yang ditambahkan yang bisa melihatnya.",
+        "delete": "Hapus saluran",
+        "deleteTitle": "Hapus #{name}?",
+        "deleteBody": "Pesannya dihapus untuk semua orang. Ini tidak bisa dibatalkan.",
+        "deleteConfirm": "Hapus saluran"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Anggota {name}",
+        "addTitle": "Tambah orang ke {name}",
+        "everyone": "Semua orang di tim · {count}",
+        "allInChannel": "Semua orang di tim sudah ada di sini."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Grup baru",
+        "name": "Nama grup",
+        "namePlaceholder": "Panjat tebing akhir pekan",
+        "create": "Buat grup",
+        "noOneToAdd": "Belum ada yang bisa ditambahkan. Tambahkan teman atau gabung ke tim dulu."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Keluar dari #{name}?",
+        "body": "Kamu bisa bergabung lagi dari Jelajahi saluran.",
+        "privateBody": "Saluran ini privat: seseorang di dalamnya harus menambahkanmu lagi.",
+        "confirm": "Keluar dari saluran"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Keluar dari {name}?",
+        "body": "Kamu tidak lagi menerima pesannya dan tidak bisa mengirim ke sana. Seseorang harus menambahkanmu lagi.",
+        "confirm": "Keluar dari grup"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Keluar dari tim",
+        "title": "Keluar dari {team}?",
+        "body": "Kamu keluar dari semua saluran. Kamu perlu undangan baru untuk kembali.",
+        "ownerBody": "Kamu keluar dari semua saluran, dan seorang admin, atau anggota paling lama, menjadi pemilik.",
+        "confirm": "Keluar dari tim"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Hapus tim",
+        "title": "Hapus {team}?",
+        "body": "Semua saluran dan pesan dihapus untuk semua orang, dan tautan undangan berhenti berfungsi. Ini tidak bisa dibatalkan.",
+        "confirm": "Hapus tim"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Semua pesan",
+        "mentions": "Hanya @sebutan",
+        "none": "Tidak ada"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Opsi {team}",
+        "invite": "Undang orang",
+        "settings": "Pengaturan tim",
+        "report": "Laporkan tim…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Pengaturan {team}",
+        "name": "Nama tim",
+        "notifications": "Notifikasi",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Umum",
+          "channels": "Saluran",
+          "members": "Anggota",
+          "invites": "Undangan"
         },
         "channelCount": {
-          "other": "{count} channels of {max}"
+          "other": "{count} dari {max} saluran"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Tambah foto",
+        "change": "Ganti foto",
+        "remove": "Hapus gambar",
+        "filter": "Gambar",
+        "failed": "Gambar tidak dapat dipasang"
       }
     },
     "title": "Pesan",

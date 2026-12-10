@@ -4747,208 +4747,208 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "Ägare",
+        "admin": "Administratör"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Lägg till",
+      "addPeople": "Lägg till personer",
+      "back": "Tillbaka",
+      "done": "Klar",
+      "save": "Spara",
+      "optional": "Valfritt",
+      "loading": "Laddar…",
+      "copied": "Kopierat",
+      "copyLink": "Kopiera länk",
+      "noMatches": "Ingen matchar",
+      "searchPeople": "Sök bland personer",
+      "searchFriends": "Sök bland vänner",
+      "searchMembers": "Sök bland medlemmar",
+      "youHandle": "@{handle} · du",
+      "message": "Skicka meddelande till {name}",
+      "report": "Rapportera {name}…",
+      "memberActions": "Åtgärder för {name}",
       "selected": {
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "one": "{count} vald",
+        "other": "{count} valda"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Gör till administratör",
+      "removeAdmin": "Ta bort som administratör",
+      "removeFromTeam": "Ta bort från teamet",
+      "removeFromGroup": "Ta bort från gruppen",
+      "banFromTeam": "Bannlys från teamet",
+      "banned": "Bannlysta",
+      "unban": "Häv bannlysningen",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Ta bort {name}?",
+        "body": "{name} lämnar {team} och dess kanaler. Personen kan komma tillbaka med en inbjudningslänk.",
+        "confirm": "Ta bort"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Bannlysa {name}?",
+        "body": "{name} lämnar {team} och kan inte gå med igen, inte ens med en inbjudningslänk, förrän en administratör häver bannlysningen.",
+        "confirm": "Bannlys"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Ta bort {name}?",
+        "body": "{name} lämnar {group}. Personen behåller meddelandena från tidigare.",
+        "confirm": "Ta bort"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Ta bort det här meddelandet?",
+        "body": "Det tas bort för alla här. Den som skrev det får inte veta det.",
+        "confirm": "Ta bort"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
+        "title": "Skapa ett team",
+        "body": "Din organisation på ett ställe: kanaler som folk kan gå med i, och #general för alla.",
+        "name": "Teamnamn",
         "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "submit": "Skapa team",
+        "haveLink": "Har du en inbjudningslänk?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Gå med i ett team",
+        "body": "Klistra in inbjudningslänken du har fått.",
+        "link": "Inbjudningslänk",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Skapa ett team i stället",
+        "continue": "Fortsätt"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Bjud in personer till {team}",
+        "link": "Inbjudningslänk",
+        "making": "Skapar en länk…",
+        "editLink": "Länkinställningar",
+        "newLink": "Ny inbjudningslänk",
+        "addFriends": "Lägg till vänner direkt",
+        "noFriends": "Alla dina vänner är redan med i det här teamet.",
+        "add": "Lägg till",
+        "added": "Tillagd",
+        "notAdmin": "Bara teamets ägare och administratörer kan bjuda in personer. Be någon av dem om en länk."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Aktiva länkar",
+        "none": "Inga aktiva inbjudningslänkar",
+        "expireAfter": "Upphör efter",
+        "maxUsesLabel": "Max antal användningar",
+        "noLimit": "Ingen gräns",
+        "maxUses": "Användningar: {count}",
+        "neverExpires": "Upphör aldrig",
+        "expires": "Upphör {when}",
+        "uses": "Använd {count} ggr",
+        "usesOf": "Använd {count} av {max} ggr",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 timme",
+          "1d": "1 dag",
+          "7d": "7 dagar",
+          "30d": "30 dagar",
+          "never": "Aldrig"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Återkalla länken",
+        "revokeTitle": "Återkalla den här länken?",
+        "revokeBody": "Den slutar fungera direkt. De som redan har gått med är kvar i teamet."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Bläddra bland kanaler",
+        "search": "Sök bland kanaler",
+        "none": "Inga kanaler än",
+        "everyone": "Alla",
+        "joined": "Medlem",
+        "join": "Gå med",
+        "leave": "Lämna",
+        "lastActive": "Senaste meddelandet: {when}",
+        "quiet": "Inga meddelanden än"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "Skapa en kanal",
+        "createShort": "Ny kanal",
+        "create": "Skapa kanal",
+        "editTitle": "Redigera #{name}",
+        "edit": "Redigera kanal",
+        "name": "Namn",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "Visas som #{name}",
+        "nameRule": "Använd små bokstäver, siffror och bindestreck.",
+        "topic": "Ämne",
+        "topicPlaceholder": "Vad den är till för",
+        "private": "Privat kanal",
+        "privateBody": "Bara de som läggs till kan se den. Det går inte att ändra senare.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: bara de som har lagts till kan se den.",
+        "delete": "Radera kanal",
+        "deleteTitle": "Radera #{name}?",
+        "deleteBody": "Meddelandena i den raderas för alla. Det går inte att ångra.",
+        "deleteConfirm": "Radera kanal"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Medlemmar i {name}",
+        "addTitle": "Lägg till personer i {name}",
+        "everyone": "Alla i teamet · {count}",
+        "allInChannel": "Alla i teamet är redan här."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Ny grupp",
+        "name": "Gruppnamn",
+        "namePlaceholder": "Helgklättring",
+        "create": "Skapa grupp",
+        "noOneToAdd": "Ingen att lägga till än. Lägg till vänner eller gå med i ett team först."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Lämna #{name}?",
+        "body": "Du kan gå med igen från Bläddra bland kanaler.",
+        "privateBody": "Den är privat: någon i den måste lägga till dig igen.",
+        "confirm": "Lämna kanalen"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Lämna {name}?",
+        "body": "Du får inte längre gruppens meddelanden och kan inte skriva i den. Någon måste lägga till dig igen.",
+        "confirm": "Lämna gruppen"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Lämna teamet",
+        "title": "Lämna {team}?",
+        "body": "Du lämnar alla kanaler. Du behöver en ny inbjudan för att komma tillbaka.",
+        "ownerBody": "Du lämnar alla kanaler, och en administratör, eller den medlem som har varit med längst, blir ägare.",
+        "confirm": "Lämna teamet"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Radera teamet",
+        "title": "Radera {team}?",
+        "body": "Alla kanaler och meddelanden raderas för alla, och inbjudningslänkarna slutar fungera. Det går inte att ångra.",
+        "confirm": "Radera teamet"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Alla meddelanden",
+        "mentions": "Bara @omnämnanden",
+        "none": "Inget"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Alternativ för {team}",
+        "invite": "Bjud in personer",
+        "settings": "Teaminställningar",
+        "report": "Rapportera teamet…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Inställningar för {team}",
+        "name": "Teamnamn",
+        "notifications": "Aviseringar",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Allmänt",
+          "channels": "Kanaler",
+          "members": "Medlemmar",
+          "invites": "Inbjudningar"
         },
         "channelCount": {
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "one": "{count} kanal av {max}",
+          "other": "{count} kanaler av {max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Lägg till bild",
+        "change": "Byt bild",
+        "remove": "Ta bort bild",
+        "filter": "Bilder",
+        "failed": "Det gick inte att ställa in bilden"
       }
     },
     "title": "Meddelanden",

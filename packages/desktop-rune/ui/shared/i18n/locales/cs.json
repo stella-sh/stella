@@ -4865,212 +4865,212 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "Vlastník",
+        "admin": "Správce"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Přidat",
+      "addPeople": "Přidat lidi",
+      "back": "Zpět",
+      "done": "Hotovo",
+      "save": "Uložit",
+      "optional": "Nepovinné",
+      "loading": "Načítání…",
+      "copied": "Zkopírováno",
+      "copyLink": "Kopírovat odkaz",
+      "noMatches": "Nikdo neodpovídá",
+      "searchPeople": "Hledat lidi",
+      "searchFriends": "Hledat přátele",
+      "searchMembers": "Hledat členy",
+      "youHandle": "@{handle} · ty",
+      "message": "Zpráva pro {name}",
+      "report": "Nahlásit {name}…",
+      "memberActions": "Akce pro {name}",
       "selected": {
-        "few": "{count} selected",
-        "many": "{count} selected",
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "few": "Vybráno: {count}",
+        "many": "Vybráno: {count}",
+        "one": "Vybráno: {count}",
+        "other": "Vybráno: {count}"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Udělat správcem",
+      "removeAdmin": "Odebrat roli správce",
+      "removeFromTeam": "Odebrat z týmu",
+      "removeFromGroup": "Odebrat ze skupiny",
+      "banFromTeam": "Zabanovat v týmu",
+      "banned": "Ban",
+      "unban": "Zrušit ban",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Odebrat {name}?",
+        "body": "{name} opustí tým {team} i jeho kanály. Vrátit se může přes odkaz s pozvánkou.",
+        "confirm": "Odebrat"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Zabanovat {name}?",
+        "body": "{name} opustí tým {team} a nebude se moct vrátit, ani přes odkaz s pozvánkou, dokud některý správce ban nezruší.",
+        "confirm": "Zabanovat"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Odebrat {name}?",
+        "body": "{name} opustí skupinu {group}. Dosavadní zprávy uvidí dál.",
+        "confirm": "Odebrat"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Odebrat tuto zprávu?",
+        "body": "Zmizí všem, kdo tu jsou. Autor se to nedozví.",
+        "confirm": "Odebrat"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "Vytvořit tým",
+        "body": "Tvoje organizace na jednom místě: kanály, do kterých se lidé můžou přidat, a #general pro všechny.",
+        "name": "Název týmu",
+        "namePlaceholder": "Studio Acme",
+        "submit": "Vytvořit tým",
+        "haveLink": "Máš odkaz s pozvánkou?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Připojit se k týmu",
+        "body": "Vlož odkaz s pozvánkou, který ti někdo poslal.",
+        "link": "Odkaz s pozvánkou",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Raději vytvořit tým",
+        "continue": "Pokračovat"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Pozvat lidi do týmu {team}",
+        "link": "Odkaz s pozvánkou",
+        "making": "Vytváří se odkaz…",
+        "editLink": "Nastavení odkazu",
+        "newLink": "Nový odkaz s pozvánkou",
+        "addFriends": "Přidat přátele přímo",
+        "noFriends": "Všichni tvoji přátelé už v tomto týmu jsou.",
+        "add": "Přidat",
+        "added": "Přidáno",
+        "notAdmin": "Zvát lidi můžou jen vlastník a správci týmu. Požádej někoho z nich o odkaz."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Aktivní odkazy",
+        "none": "Žádné aktivní odkazy s pozvánkou",
+        "expireAfter": "Platnost",
+        "maxUsesLabel": "Max. počet použití",
+        "noLimit": "Bez omezení",
+        "maxUses": "{count} použití",
+        "neverExpires": "Platnost nevyprší",
+        "expires": "Vyprší {when}",
+        "uses": "Použito {count}×",
+        "usesOf": "Použito {count} z {max}",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 hodina",
+          "1d": "1 den",
+          "7d": "7 dní",
+          "30d": "30 dní",
+          "never": "Neomezená"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Zrušit odkaz",
+        "revokeTitle": "Zrušit tento odkaz?",
+        "revokeBody": "Hned přestane fungovat. Lidé, kteří se už připojili, v týmu zůstanou."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Procházet kanály",
+        "search": "Hledat kanály",
+        "none": "Zatím žádné kanály",
+        "everyone": "Všichni",
+        "joined": "Připojeno",
+        "join": "Připojit se",
+        "leave": "Odejít",
+        "lastActive": "Poslední zpráva: {when}",
+        "quiet": "Zatím žádné zprávy"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
-        "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "createTitle": "Vytvořit kanál",
+        "createShort": "Nový kanál",
+        "create": "Vytvořit kanál",
+        "editTitle": "Upravit #{name}",
+        "edit": "Upravit kanál",
+        "name": "Název",
+        "namePlaceholder": "design-review",
+        "showsAs": "Zobrazí se jako #{name}",
+        "nameRule": "Použij malá písmena bez diakritiky, číslice a pomlčky.",
+        "topic": "Téma",
+        "topicPlaceholder": "K čemu slouží",
+        "private": "Soukromý kanál",
+        "privateBody": "Uvidí ho jen lidé, kteří do něj byli přidáni. Později to nejde změnit.",
+        "privateTag": "Soukromý",
+        "isPrivate": "Soukromý: vidí ho jen přidaní lidé.",
+        "delete": "Smazat kanál",
+        "deleteTitle": "Smazat #{name}?",
+        "deleteBody": "Jeho zprávy se smažou všem. Nejde to vrátit zpět.",
+        "deleteConfirm": "Smazat kanál"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Členové: {name}",
+        "addTitle": "Přidat lidi do {name}",
+        "everyone": "Všichni v týmu · {count}",
+        "allInChannel": "Všichni z týmu už tu jsou."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Nová skupina",
+        "name": "Název skupiny",
+        "namePlaceholder": "Víkendové lezení",
+        "create": "Vytvořit skupinu",
+        "noOneToAdd": "Zatím není koho přidat. Nejdřív si přidej přátele nebo se připoj k týmu."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Odejít z #{name}?",
+        "body": "Znovu se můžeš připojit přes Procházet kanály.",
+        "privateBody": "Je soukromý: zpátky tě musí přidat někdo z jeho členů.",
+        "confirm": "Odejít z kanálu"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Odejít ze skupiny {name}?",
+        "body": "Přestanou ti chodit její zprávy a nebudeš do ní moct psát. Zpátky tě musí někdo přidat.",
+        "confirm": "Odejít ze skupiny"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Odejít z týmu",
+        "title": "Odejít z týmu {team}?",
+        "body": "Odejdeš ze všech kanálů. Pro návrat budeš potřebovat novou pozvánku.",
+        "ownerBody": "Odejdeš ze všech kanálů a vlastníkem se stane některý správce, případně nejdéle sloužící člen.",
+        "confirm": "Odejít z týmu"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Smazat tým",
+        "title": "Smazat tým {team}?",
+        "body": "Všechny kanály a zprávy se smažou všem a odkazy s pozvánkou přestanou fungovat. Nejde to vrátit zpět.",
+        "confirm": "Smazat tým"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Všechny zprávy",
+        "mentions": "Jen @zmínky",
+        "none": "Nic"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Možnosti týmu {team}",
+        "invite": "Pozvat lidi",
+        "settings": "Nastavení týmu",
+        "report": "Nahlásit tým…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Nastavení týmu {team}",
+        "name": "Název týmu",
+        "notifications": "Oznámení",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Obecné",
+          "channels": "Kanály",
+          "members": "Členové",
+          "invites": "Pozvánky"
         },
         "channelCount": {
-          "few": "{count} channels of {max}",
-          "many": "{count} channels of {max}",
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "few": "{count} kanály z {max}",
+          "many": "{count} kanálu z {max}",
+          "one": "{count} kanál z {max}",
+          "other": "{count} kanálů z {max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Přidat obrázek",
+        "change": "Změnit obrázek",
+        "remove": "Odebrat obrázek",
+        "filter": "Obrázky",
+        "failed": "Obrázek se nepodařilo nastavit"
       }
     },
     "title": "Zprávy",

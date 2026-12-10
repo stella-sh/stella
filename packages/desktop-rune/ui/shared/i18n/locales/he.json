@@ -4806,210 +4806,210 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "בעלים",
+        "admin": "מנהל/ת"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "הוספה",
+      "addPeople": "הוספת אנשים",
+      "back": "חזרה",
+      "done": "סיום",
+      "save": "שמירה",
+      "optional": "לא חובה",
+      "loading": "טוען…",
+      "copied": "הועתק",
+      "copyLink": "העתק קישור",
+      "noMatches": "אף אחד לא תואם",
+      "searchPeople": "חיפוש אנשים",
+      "searchFriends": "חיפוש חברים",
+      "searchMembers": "חיפוש משתתפים",
+      "youHandle": "@{handle} · אני",
+      "message": "הודעה ל-{name}",
+      "report": "דיווח על {name}…",
+      "memberActions": "פעולות עבור {name}",
       "selected": {
-        "one": "{count} selected",
-        "other": "{count} selected",
-        "two": "{count} selected"
+        "one": "נבחר אחד",
+        "other": "נבחרו {count}",
+        "two": "נבחרו {count}"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "מינוי למנהל/ת",
+      "removeAdmin": "הסרת הרשאת הניהול",
+      "removeFromTeam": "הסרה מהצוות",
+      "removeFromGroup": "הסרה מהקבוצה",
+      "banFromTeam": "הרחקה מהצוות",
+      "banned": "מורחק/ת",
+      "unban": "ביטול ההרחקה",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "להסיר את {name}?",
+        "body": "ההסרה תוציא את {name} מ-{team} ומהערוצים שלו. אפשר יהיה לחזור עם קישור הזמנה.",
+        "confirm": "הסרה"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "להרחיק את {name}?",
+        "body": "ההרחקה תוציא את {name} מ-{team} בלי אפשרות להצטרף שוב, גם לא עם קישור הזמנה, עד שמישהו מהמנהלים יבטל אותה.",
+        "confirm": "הרחקה"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "להסיר את {name}?",
+        "body": "ההסרה תוציא את {name} מ-{group}. ההודעות הקודמות יישארו אצלו/ה.",
+        "confirm": "הסרה"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "להסיר את ההודעה?",
+        "body": "היא תוסר אצל כולם כאן. מי שכתב אותה לא יקבל על כך הודעה.",
+        "confirm": "הסרה"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "יצירת צוות",
+        "body": "הארגון שלכם במקום אחד: ערוצים שאפשר להצטרף אליהם, ו-#general לכולם.",
+        "name": "שם הצוות",
+        "namePlaceholder": "סטודיו אקמה",
+        "submit": "יצירת הצוות",
+        "haveLink": "יש לכם קישור הזמנה?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "הצטרפות לצוות",
+        "body": "הדביקו את קישור ההזמנה שנשלח אליכם.",
+        "link": "קישור הזמנה",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "יצירת צוות במקום",
+        "continue": "המשך"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "הזמנת אנשים ל-{team}",
+        "link": "קישור הזמנה",
+        "making": "יוצר קישור…",
+        "editLink": "הגדרות הקישור",
+        "newLink": "קישור הזמנה חדש",
+        "addFriends": "הוספת חברים ישירות",
+        "noFriends": "כל החברים שלכם כבר בצוות הזה.",
+        "add": "הוספה",
+        "added": "נוסף/ה",
+        "notAdmin": "רק הבעלים והמנהלים של הצוות יכולים להזמין אנשים. בקשו קישור מאחד מהם."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "קישורים פעילים",
+        "none": "אין קישורי הזמנה פעילים",
+        "expireAfter": "תוקף",
+        "maxUsesLabel": "מספר שימושים מרבי",
+        "noLimit": "ללא הגבלה",
+        "maxUses": "עד {count}",
+        "neverExpires": "ללא תאריך תפוגה",
+        "expires": "בתוקף עד {when}",
+        "uses": "שימושים: {count}",
+        "usesOf": "שימושים: {count} מתוך {max}",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "שעה",
+          "1d": "יום",
+          "7d": "7 ימים",
+          "30d": "30 יום",
+          "never": "ללא הגבלה"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "ביטול הקישור",
+        "revokeTitle": "לבטל את הקישור?",
+        "revokeBody": "הוא יפסיק לפעול מייד. מי שכבר הצטרף נשאר בצוות."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "עיון בערוצים",
+        "search": "חיפוש ערוצים",
+        "none": "עדיין אין ערוצים",
+        "everyone": "כולם",
+        "joined": "הצטרפת",
+        "join": "הצטרפות",
+        "leave": "עזיבה",
+        "lastActive": "הודעה אחרונה: {when}",
+        "quiet": "עדיין אין הודעות"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "יצירת ערוץ",
+        "createShort": "ערוץ חדש",
+        "create": "יצירת הערוץ",
+        "editTitle": "עריכת #{name}",
+        "edit": "עריכת הערוץ",
+        "name": "שם",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "יוצג בתור #{name}",
+        "nameRule": "השתמשו באותיות קטנות באנגלית, בספרות ובמקפים.",
+        "topic": "נושא",
+        "topicPlaceholder": "למה הוא משמש",
+        "private": "ערוץ פרטי",
+        "privateBody": "רק מי שנוסף אליו יכול לראות אותו. אי אפשר לשנות את זה אחר כך.",
+        "privateTag": "פרטי",
+        "isPrivate": "פרטי: רק מי שנוסף אליו יכול לראות אותו.",
+        "delete": "מחיקת הערוץ",
+        "deleteTitle": "למחוק את #{name}?",
+        "deleteBody": "ההודעות שבו יימחקו אצל כולם. אי אפשר לבטל את הפעולה.",
+        "deleteConfirm": "מחיקת הערוץ"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "המשתתפים ב-{name}",
+        "addTitle": "הוספת אנשים ל-{name}",
+        "everyone": "כל הצוות · {count}",
+        "allInChannel": "כל הצוות כבר כאן."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "קבוצה חדשה",
+        "name": "שם הקבוצה",
+        "namePlaceholder": "טיפוס בסופ״ש",
+        "create": "יצירת הקבוצה",
+        "noOneToAdd": "עדיין אין את מי להוסיף. קודם הוסיפו חברים או הצטרפו לצוות."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "לעזוב את #{name}?",
+        "body": "אפשר להצטרף שוב דרך „עיון בערוצים”.",
+        "privateBody": "הערוץ פרטי: מישהו מהמשתתפים בו יצטרך להוסיף אתכם שוב.",
+        "confirm": "עזיבת הערוץ"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "לעזוב את {name}?",
+        "body": "לא תקבלו יותר את ההודעות שלה ולא תוכלו לשלוח אליה. מישהו יצטרך להוסיף אתכם שוב.",
+        "confirm": "עזיבת הקבוצה"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "עזיבת הצוות",
+        "title": "לעזוב את {team}?",
+        "body": "תעזבו את כל הערוצים. כדי לחזור תצטרכו הזמנה חדשה.",
+        "ownerBody": "תעזבו את כל הערוצים, והבעלות תעבור לאחד המנהלים, או למשתתף הוותיק ביותר.",
+        "confirm": "עזיבת הצוות"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "מחיקת הצוות",
+        "title": "למחוק את {team}?",
+        "body": "כל הערוצים וההודעות יימחקו אצל כולם, וקישורי ההזמנה יפסיקו לפעול. אי אפשר לבטל את הפעולה.",
+        "confirm": "מחיקת הצוות"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "כל ההודעות",
+        "mentions": "רק @אזכורים",
+        "none": "כלום"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "אפשרויות של {team}",
+        "invite": "הזמנת אנשים",
+        "settings": "הגדרות הצוות",
+        "report": "דיווח על הצוות…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "ההגדרות של {team}",
+        "name": "שם הצוות",
+        "notifications": "התראות",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "כללי",
+          "channels": "ערוצים",
+          "members": "משתתפים",
+          "invites": "הזמנות"
         },
         "channelCount": {
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}",
-          "two": "{count} channels of {max}"
+          "one": "ערוץ אחד מתוך {max}",
+          "other": "{count} ערוצים מתוך {max}",
+          "two": "{count} ערוצים מתוך {max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "הוספת תמונה",
+        "change": "החלפת התמונה",
+        "remove": "הסרת התמונה",
+        "filter": "תמונות",
+        "failed": "לא הצלחנו להגדיר את התמונה"
       }
     },
     "title": "הודעות",

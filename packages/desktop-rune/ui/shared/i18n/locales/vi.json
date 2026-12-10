@@ -4687,206 +4687,208 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "Chủ sở hữu",
+        "admin": "Quản trị viên"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Thêm",
+      "addPeople": "Thêm người",
+      "back": "Quay lại",
+      "done": "Xong",
+      "save": "Lưu",
+      "optional": "Không bắt buộc",
+      "loading": "Đang tải…",
+      "copied": "Đã sao chép",
+      "copyLink": "Sao chép liên kết",
+      "noMatches": "Không có ai khớp",
+      "searchPeople": "Tìm người",
+      "searchFriends": "Tìm bạn bè",
+      "searchMembers": "Tìm thành viên",
+      "youHandle": "@{handle} · bạn",
+      "message": "Nhắn tin cho {name}",
+      "report": "Báo cáo {name}…",
+      "memberActions": "Thao tác với {name}",
       "selected": {
-        "other": "{count} selected"
+        "one": "Đã chọn {count}",
+        "other": "Đã chọn {count}"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Đặt làm quản trị viên",
+      "removeAdmin": "Gỡ quyền quản trị viên",
+      "removeFromTeam": "Xóa khỏi đội nhóm",
+      "removeFromGroup": "Xóa khỏi nhóm",
+      "banFromTeam": "Cấm khỏi đội nhóm",
+      "banned": "Đã bị cấm",
+      "unban": "Bỏ cấm",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "Xóa {name}?",
+        "body": "{name} sẽ rời {team} và các kênh trong đó. Họ có thể quay lại bằng liên kết mời.",
+        "confirm": "Xóa"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "Cấm {name}?",
+        "body": "{name} sẽ rời {team} và không thể tham gia lại, kể cả bằng liên kết mời, cho đến khi một quản trị viên bỏ cấm.",
+        "confirm": "Cấm"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "Xóa {name}?",
+        "body": "{name} sẽ rời {group}. Họ vẫn giữ các tin nhắn trước đó.",
+        "confirm": "Xóa"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Gỡ tin nhắn này?",
+        "body": "Tin nhắn sẽ bị gỡ với mọi người ở đây. Người viết sẽ không được thông báo.",
+        "confirm": "Gỡ"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
+        "title": "Tạo đội nhóm",
+        "body": "Tổ chức của bạn ở một nơi: các kênh mọi người có thể tham gia và #general cho tất cả.",
+        "name": "Tên đội nhóm",
         "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "submit": "Tạo đội nhóm",
+        "haveLink": "Bạn có liên kết mời?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Tham gia đội nhóm",
+        "body": "Dán liên kết mời mà ai đó đã gửi cho bạn.",
+        "link": "Liên kết mời",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Tạo đội nhóm mới",
+        "continue": "Tiếp tục"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "Mời mọi người vào {team}",
+        "link": "Liên kết mời",
+        "making": "Đang tạo liên kết…",
+        "editLink": "Cài đặt liên kết",
+        "newLink": "Liên kết mời mới",
+        "addFriends": "Thêm bạn bè trực tiếp",
+        "noFriends": "Tất cả bạn bè của bạn đã ở trong đội nhóm này.",
+        "add": "Thêm",
+        "added": "Đã thêm",
+        "notAdmin": "Chỉ chủ sở hữu và quản trị viên của đội nhóm mới có thể mời người. Hãy xin liên kết từ một trong số họ."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Liên kết đang hoạt động",
+        "none": "Không có liên kết mời nào đang hoạt động",
+        "expireAfter": "Hết hạn sau",
+        "maxUsesLabel": "Số lượt dùng tối đa",
+        "noLimit": "Không giới hạn",
+        "maxUses": "{count} lượt",
+        "neverExpires": "Không bao giờ hết hạn",
+        "expires": "Hết hạn: {when}",
+        "uses": "Đã dùng {count} lượt",
+        "usesOf": "Đã dùng {count}/{max} lượt",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 giờ",
+          "1d": "1 ngày",
+          "7d": "7 ngày",
+          "30d": "30 ngày",
+          "never": "Không bao giờ"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Thu hồi liên kết",
+        "revokeTitle": "Thu hồi liên kết này?",
+        "revokeBody": "Liên kết sẽ ngừng hoạt động ngay. Những người đã tham gia vẫn ở lại đội nhóm."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Duyệt kênh",
+        "search": "Tìm kênh",
+        "none": "Chưa có kênh nào",
+        "everyone": "Mọi người",
+        "joined": "Đã tham gia",
+        "join": "Tham gia",
+        "leave": "Rời đi",
+        "lastActive": "Tin nhắn gần nhất: {when}",
+        "quiet": "Chưa có tin nhắn nào"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
-        "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "createTitle": "Tạo kênh",
+        "createShort": "Kênh mới",
+        "create": "Tạo kênh",
+        "editTitle": "Chỉnh sửa #{name}",
+        "edit": "Chỉnh sửa kênh",
+        "name": "Tên",
+        "namePlaceholder": "gop-y-thiet-ke",
+        "showsAs": "Hiển thị là #{name}",
+        "nameRule": "Dùng chữ thường không dấu, số và dấu gạch ngang.",
+        "topic": "Chủ đề",
+        "topicPlaceholder": "Kênh này dùng để làm gì",
+        "private": "Kênh riêng tư",
+        "privateBody": "Chỉ những người được thêm mới thấy kênh. Không thể thay đổi sau này.",
+        "privateTag": "Riêng tư",
+        "isPrivate": "Riêng tư: chỉ những người được thêm mới thấy.",
+        "delete": "Xóa kênh",
+        "deleteTitle": "Xóa #{name}?",
+        "deleteBody": "Tin nhắn trong kênh sẽ bị xóa với mọi người. Không thể hoàn tác.",
+        "deleteConfirm": "Xóa kênh"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "Thành viên của {name}",
+        "addTitle": "Thêm người vào {name}",
+        "everyone": "Mọi người trong đội nhóm · {count}",
+        "allInChannel": "Mọi người trong đội nhóm đều đã ở đây."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Nhóm mới",
+        "name": "Tên nhóm",
+        "namePlaceholder": "Leo núi cuối tuần",
+        "create": "Tạo nhóm",
+        "noOneToAdd": "Chưa có ai để thêm. Hãy thêm bạn bè hoặc tham gia một đội nhóm trước."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "Rời #{name}?",
+        "body": "Bạn có thể tham gia lại từ Duyệt kênh.",
+        "privateBody": "Kênh này riêng tư: ai đó trong kênh phải thêm lại bạn.",
+        "confirm": "Rời kênh"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "Rời {name}?",
+        "body": "Bạn sẽ không nhận được tin nhắn của nhóm và không thể gửi tin vào nhóm nữa. Phải có người thêm lại bạn.",
+        "confirm": "Rời nhóm"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Rời đội nhóm",
+        "title": "Rời {team}?",
+        "body": "Bạn sẽ rời mọi kênh. Bạn cần lời mời mới để quay lại.",
+        "ownerBody": "Bạn sẽ rời mọi kênh và một quản trị viên, hoặc thành viên lâu năm nhất, sẽ trở thành chủ sở hữu.",
+        "confirm": "Rời đội nhóm"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Xóa đội nhóm",
+        "title": "Xóa {team}?",
+        "body": "Mọi kênh và tin nhắn sẽ bị xóa với mọi người, và các liên kết mời sẽ ngừng hoạt động. Không thể hoàn tác.",
+        "confirm": "Xóa đội nhóm"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Tất cả tin nhắn",
+        "mentions": "Chỉ @nhắc đến",
+        "none": "Không thông báo"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "Tùy chọn của {team}",
+        "invite": "Mời mọi người",
+        "settings": "Cài đặt đội nhóm",
+        "report": "Báo cáo đội nhóm…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "Cài đặt {team}",
+        "name": "Tên đội nhóm",
+        "notifications": "Thông báo",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Chung",
+          "channels": "Kênh",
+          "members": "Thành viên",
+          "invites": "Lời mời"
         },
         "channelCount": {
-          "other": "{count} channels of {max}"
+          "one": "{count}/{max} kênh",
+          "other": "{count}/{max} kênh"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Thêm ảnh",
+        "change": "Đổi ảnh",
+        "remove": "Gỡ ảnh",
+        "filter": "Hình ảnh",
+        "failed": "Không đặt được ảnh"
       }
     },
     "title": "Tin nhắn",

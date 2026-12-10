@@ -4747,208 +4747,208 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "Sahip",
+        "admin": "Yönetici"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "Ekle",
+      "addPeople": "Kişi ekle",
+      "back": "Geri",
+      "done": "Bitti",
+      "save": "Kaydet",
+      "optional": "İsteğe bağlı",
+      "loading": "Yükleniyor…",
+      "copied": "Kopyalandı",
+      "copyLink": "Bağlantıyı kopyala",
+      "noMatches": "Eşleşen kimse yok",
+      "searchPeople": "Kişilerde ara",
+      "searchFriends": "Arkadaşlarda ara",
+      "searchMembers": "Üyelerde ara",
+      "youHandle": "@{handle} · sen",
+      "message": "Mesaj gönder: {name}",
+      "report": "Bildir: {name}…",
+      "memberActions": "{name} için işlemler",
       "selected": {
-        "one": "{count} selected",
-        "other": "{count} selected"
+        "one": "{count} kişi seçildi",
+        "other": "{count} kişi seçildi"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "Yönetici yap",
+      "removeAdmin": "Yöneticilikten çıkar",
+      "removeFromTeam": "Ekipten çıkar",
+      "removeFromGroup": "Gruptan çıkar",
+      "banFromTeam": "Ekipten yasakla",
+      "banned": "Yasaklananlar",
+      "unban": "Yasağı kaldır",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "{name} çıkarılsın mı?",
+        "body": "{name}, {team} ekibinden ve kanallarından ayrılır. Bir davet bağlantısıyla geri dönebilir.",
+        "confirm": "Çıkar"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "{name} yasaklansın mı?",
+        "body": "{name}, {team} ekibinden ayrılır ve bir yönetici yasağını kaldırana kadar davet bağlantısıyla bile yeniden katılamaz.",
+        "confirm": "Yasakla"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "{name} çıkarılsın mı?",
+        "body": "{name}, {group} grubundan ayrılır. Önceki mesajlar onda kalır.",
+        "confirm": "Çıkar"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "Bu mesaj kaldırılsın mı?",
+        "body": "Buradaki herkes için kaldırılır. Yazan kişiye bildirilmez.",
+        "confirm": "Kaldır"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "Ekip oluştur",
+        "body": "Kuruluşun tek bir yerde: isteyenin katılabileceği kanallar ve herkes için #general.",
+        "name": "Ekip adı",
+        "namePlaceholder": "Acme Stüdyo",
+        "submit": "Ekip oluştur",
+        "haveLink": "Davet bağlantın mı var?"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "Bir ekibe katıl",
+        "body": "Sana gönderilen davet bağlantısını yapıştır.",
+        "link": "Davet bağlantısı",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "Bunun yerine ekip oluştur",
+        "continue": "Devam et"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "{team} ekibine kişi davet et",
+        "link": "Davet bağlantısı",
+        "making": "Bağlantı oluşturuluyor…",
+        "editLink": "Bağlantı ayarları",
+        "newLink": "Yeni davet bağlantısı",
+        "addFriends": "Arkadaşları doğrudan ekle",
+        "noFriends": "Tüm arkadaşların zaten bu ekipte.",
+        "add": "Ekle",
+        "added": "Eklendi",
+        "notAdmin": "Yalnızca ekibin sahibi ve yöneticileri kişi davet edebilir. Onlardan birinden bağlantı iste."
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "Etkin bağlantılar",
+        "none": "Etkin davet bağlantısı yok",
+        "expireAfter": "Geçerlilik süresi",
+        "maxUsesLabel": "En fazla kullanım",
+        "noLimit": "Sınırsız",
+        "maxUses": "{count} kullanım",
+        "neverExpires": "Süresi dolmaz",
+        "expires": "Bitiş: {when}",
+        "uses": "{count} kez kullanıldı",
+        "usesOf": "{count}/{max} kullanıldı",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1 saat",
+          "1d": "1 gün",
+          "7d": "7 gün",
+          "30d": "30 gün",
+          "never": "Süresiz"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "Bağlantıyı iptal et",
+        "revokeTitle": "Bu bağlantı iptal edilsin mi?",
+        "revokeBody": "Hemen çalışmayı bırakır. Zaten katılmış olanlar ekipte kalır."
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "Kanallara göz at",
+        "search": "Kanallarda ara",
+        "none": "Henüz kanal yok",
+        "everyone": "Herkes",
+        "joined": "Katıldın",
+        "join": "Katıl",
+        "leave": "Ayrıl",
+        "lastActive": "Son mesaj: {when}",
+        "quiet": "Henüz mesaj yok"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
-        "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "createTitle": "Kanal oluştur",
+        "createShort": "Yeni kanal",
+        "create": "Kanal oluştur",
+        "editTitle": "#{name} kanalını düzenle",
+        "edit": "Kanalı düzenle",
+        "name": "Ad",
+        "namePlaceholder": "tasarim-incelemeleri",
+        "showsAs": "#{name} olarak görünür",
+        "nameRule": "Küçük harf, rakam ve kısa çizgi kullan.",
+        "topic": "Konu",
+        "topicPlaceholder": "Ne için kullanılacak",
+        "private": "Özel kanal",
+        "privateBody": "Yalnızca eklenen kişiler görebilir. Bu sonradan değiştirilemez.",
+        "privateTag": "Özel",
+        "isPrivate": "Özel: yalnızca eklenen kişiler görebilir.",
+        "delete": "Kanalı sil",
+        "deleteTitle": "#{name} silinsin mi?",
+        "deleteBody": "Mesajları herkes için silinir. Bu işlem geri alınamaz.",
+        "deleteConfirm": "Kanalı sil"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "{name} üyeleri",
+        "addTitle": "Kişi ekle: {name}",
+        "everyone": "Ekipteki herkes · {count}",
+        "allInChannel": "Ekipteki herkes zaten burada."
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "Yeni grup",
+        "name": "Grup adı",
+        "namePlaceholder": "Hafta sonu tırmanışı",
+        "create": "Grup oluştur",
+        "noOneToAdd": "Henüz eklenecek kimse yok. Önce arkadaş ekle ya da bir ekibe katıl."
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "#{name} kanalından ayrılmak istiyor musun?",
+        "body": "Kanallara göz at bölümünden yeniden katılabilirsin.",
+        "privateBody": "Bu kanal özel: içindeki birinin seni yeniden eklemesi gerekir.",
+        "confirm": "Kanaldan ayrıl"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "{name} grubundan ayrılmak istiyor musun?",
+        "body": "Mesajlarını artık almazsın ve gruba mesaj gönderemezsin. Birinin seni yeniden eklemesi gerekir.",
+        "confirm": "Gruptan ayrıl"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "Ekipten ayrıl",
+        "title": "{team} ekibinden ayrılmak istiyor musun?",
+        "body": "Tüm kanallardan ayrılırsın. Geri dönmek için yeni bir davet gerekir.",
+        "ownerBody": "Tüm kanallardan ayrılırsın ve bir yönetici ya da en eski üye ekibin sahibi olur.",
+        "confirm": "Ekipten ayrıl"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "Ekibi sil",
+        "title": "{team} silinsin mi?",
+        "body": "Tüm kanallar ve mesajlar herkes için silinir, davet bağlantıları da çalışmaz. Bu işlem geri alınamaz.",
+        "confirm": "Ekibi sil"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "Tüm mesajlar",
+        "mentions": "Yalnızca @bahsetmeler",
+        "none": "Hiçbiri"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "{team} seçenekleri",
+        "invite": "Kişi davet et",
+        "settings": "Ekip ayarları",
+        "report": "Ekibi bildir…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "{team} ayarları",
+        "name": "Ekip adı",
+        "notifications": "Bildirimler",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "Genel",
+          "channels": "Kanallar",
+          "members": "Üyeler",
+          "invites": "Davetler"
         },
         "channelCount": {
-          "one": "{count} channel of {max}",
-          "other": "{count} channels of {max}"
+          "one": "{count}/{max} kanal",
+          "other": "{count}/{max} kanal"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "Fotoğraf ekle",
+        "change": "Fotoğrafı değiştir",
+        "remove": "Resmi kaldır",
+        "filter": "Görseller",
+        "failed": "Resim ayarlanamadı"
       }
     },
     "title": "Mesajlar",

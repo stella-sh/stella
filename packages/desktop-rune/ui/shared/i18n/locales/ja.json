@@ -4686,206 +4686,206 @@
     },
     "team": {
       "roles": {
-        "owner": "Owner",
-        "admin": "Admin"
+        "owner": "オーナー",
+        "admin": "管理者"
       },
-      "add": "Add",
-      "addPeople": "Add people",
-      "back": "Back",
-      "done": "Done",
-      "save": "Save",
-      "optional": "Optional",
-      "loading": "Loading…",
-      "copied": "Copied",
-      "copyLink": "Copy link",
-      "noMatches": "No one matches",
-      "searchPeople": "Search people",
-      "searchFriends": "Search friends",
-      "searchMembers": "Search members",
-      "youHandle": "@{handle} · you",
-      "message": "Message {name}",
-      "report": "Report {name}…",
-      "memberActions": "Actions for {name}",
+      "add": "追加",
+      "addPeople": "メンバーを追加",
+      "back": "戻る",
+      "done": "完了",
+      "save": "保存",
+      "optional": "任意",
+      "loading": "読み込み中…",
+      "copied": "コピーしました",
+      "copyLink": "リンクをコピー",
+      "noMatches": "一致する人はいません",
+      "searchPeople": "人を検索",
+      "searchFriends": "友達を検索",
+      "searchMembers": "メンバーを検索",
+      "youHandle": "@{handle} · あなた",
+      "message": "{name} にメッセージを送信",
+      "report": "{name} を報告…",
+      "memberActions": "{name} の操作",
       "selected": {
-        "other": "{count} selected"
+        "other": "{count} 人を選択中"
       },
-      "makeAdmin": "Make admin",
-      "removeAdmin": "Remove admin",
-      "removeFromTeam": "Remove from team",
-      "removeFromGroup": "Remove from group",
-      "banFromTeam": "Ban from team",
-      "banned": "Banned",
-      "unban": "Unban",
+      "makeAdmin": "管理者にする",
+      "removeAdmin": "管理者から外す",
+      "removeFromTeam": "チームから削除",
+      "removeFromGroup": "グループから削除",
+      "banFromTeam": "チームへの参加を禁止",
+      "banned": "参加禁止",
+      "unban": "参加禁止を解除",
       "kick": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
-        "confirm": "Remove"
+        "title": "{name} を削除しますか？",
+        "body": "{name} は {team} とそのチャンネルから退出します。招待リンクがあれば再び参加できます。",
+        "confirm": "削除"
       },
       "ban": {
-        "title": "Ban {name}?",
-        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
-        "confirm": "Ban"
+        "title": "{name} を参加禁止にしますか？",
+        "body": "{name} は {team} から退出し、管理者が解除するまで、招待リンクがあっても再び参加できません。",
+        "confirm": "参加禁止にする"
       },
       "groupRemove": {
-        "title": "Remove {name}?",
-        "body": "{name} leaves {group}. They keep the messages from before.",
-        "confirm": "Remove"
+        "title": "{name} を削除しますか？",
+        "body": "{name} は {group} から退出します。それまでのメッセージは相手の手元に残ります。",
+        "confirm": "削除"
       },
       "removeMessage": {
-        "title": "Remove this message?",
-        "body": "It's removed for everyone here. Whoever wrote it is not told.",
-        "confirm": "Remove"
+        "title": "このメッセージを削除しますか？",
+        "body": "ここにいる全員の画面から削除されます。投稿者には通知されません。",
+        "confirm": "削除"
       },
       "create": {
-        "title": "Create a team",
-        "body": "Your organization in one place: channels people can join, and #general for everyone.",
-        "name": "Team name",
-        "namePlaceholder": "Acme Studio",
-        "submit": "Create team",
-        "haveLink": "Have an invite link?"
+        "title": "チームを作成",
+        "body": "組織のやり取りをひとつの場所に。自由に参加できるチャンネルと、全員が入る #general があります。",
+        "name": "チーム名",
+        "namePlaceholder": "Acme スタジオ",
+        "submit": "チームを作成",
+        "haveLink": "招待リンクをお持ちですか？"
       },
       "join": {
-        "title": "Join a team",
-        "body": "Paste the invite link someone sent you.",
-        "link": "Invite link",
+        "title": "チームに参加",
+        "body": "受け取った招待リンクを貼り付けてください。",
+        "link": "招待リンク",
         "linkPlaceholder": "https://…/i/…",
-        "back": "Create a team instead",
-        "continue": "Continue"
+        "back": "代わりにチームを作成",
+        "continue": "続ける"
       },
       "invite": {
-        "title": "Invite people to {team}",
-        "link": "Invite link",
-        "making": "Making a link…",
-        "editLink": "Link settings",
-        "newLink": "New invite link",
-        "addFriends": "Add friends directly",
-        "noFriends": "All your friends are already on this team.",
-        "add": "Add",
-        "added": "Added",
-        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+        "title": "{team} に招待",
+        "link": "招待リンク",
+        "making": "リンクを作成中…",
+        "editLink": "リンクの設定",
+        "newLink": "新しい招待リンク",
+        "addFriends": "友達を直接追加",
+        "noFriends": "友達は全員、すでにこのチームに参加しています。",
+        "add": "追加",
+        "added": "追加済み",
+        "notAdmin": "招待できるのはチームのオーナーと管理者だけです。どなたかにリンクをもらってください。"
       },
       "invites": {
-        "active": "Active links",
-        "none": "No active invite links",
-        "expireAfter": "Expire after",
-        "maxUsesLabel": "Max uses",
-        "noLimit": "No limit",
-        "maxUses": "{count} uses",
-        "neverExpires": "Never expires",
-        "expires": "Expires {when}",
-        "uses": "{count} used",
-        "usesOf": "{count} of {max} used",
+        "active": "有効なリンク",
+        "none": "有効な招待リンクはありません",
+        "expireAfter": "有効期限",
+        "maxUsesLabel": "使用回数の上限",
+        "noLimit": "上限なし",
+        "maxUses": "{count} 回",
+        "neverExpires": "無期限",
+        "expires": "{when} まで有効",
+        "uses": "{count} 回使用",
+        "usesOf": "{count}/{max} 回使用",
         "expiry": {
-          "1h": "1 hour",
-          "1d": "1 day",
-          "7d": "7 days",
-          "30d": "30 days",
-          "never": "Never"
+          "1h": "1時間",
+          "1d": "1日",
+          "7d": "7日",
+          "30d": "30日",
+          "never": "無期限"
         },
-        "revoke": "Revoke link",
-        "revokeTitle": "Revoke this link?",
-        "revokeBody": "It stops working right away. People who already joined stay on the team."
+        "revoke": "リンクを無効にする",
+        "revokeTitle": "このリンクを無効にしますか？",
+        "revokeBody": "すぐに使えなくなります。すでに参加した人はチームに残ります。"
       },
       "browse": {
-        "title": "Browse channels",
-        "search": "Search channels",
-        "none": "No channels yet",
-        "everyone": "Everyone",
-        "joined": "Joined",
-        "join": "Join",
-        "leave": "Leave",
-        "lastActive": "Last message {when}",
-        "quiet": "No messages yet"
+        "title": "チャンネルを探す",
+        "search": "チャンネルを検索",
+        "none": "まだチャンネルはありません",
+        "everyone": "全員",
+        "joined": "参加中",
+        "join": "参加",
+        "leave": "退出",
+        "lastActive": "最後のメッセージ: {when}",
+        "quiet": "まだメッセージはありません"
       },
       "channel": {
-        "createTitle": "Create a channel",
-        "createShort": "New channel",
-        "create": "Create channel",
-        "editTitle": "Edit #{name}",
-        "edit": "Edit channel",
-        "name": "Name",
+        "createTitle": "チャンネルを作成",
+        "createShort": "新しいチャンネル",
+        "create": "チャンネルを作成",
+        "editTitle": "#{name} を編集",
+        "edit": "チャンネルを編集",
+        "name": "名前",
         "namePlaceholder": "design-reviews",
-        "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
-        "topic": "Topic",
-        "topicPlaceholder": "What it's for",
-        "private": "Private channel",
-        "privateBody": "Only people added to it can see it. This can't be changed later.",
-        "privateTag": "Private",
-        "isPrivate": "Private: only people added can see it.",
-        "delete": "Delete channel",
-        "deleteTitle": "Delete #{name}?",
-        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
-        "deleteConfirm": "Delete channel"
+        "showsAs": "#{name} と表示されます",
+        "nameRule": "半角の英小文字、数字、ハイフンを使ってください。",
+        "topic": "トピック",
+        "topicPlaceholder": "このチャンネルの用途",
+        "private": "プライベートチャンネル",
+        "privateBody": "追加された人だけが見られます。あとから変更することはできません。",
+        "privateTag": "プライベート",
+        "isPrivate": "プライベート: 追加された人だけが見られます。",
+        "delete": "チャンネルを削除",
+        "deleteTitle": "#{name} を削除しますか？",
+        "deleteBody": "メッセージは全員の画面から削除されます。この操作は取り消せません。",
+        "deleteConfirm": "チャンネルを削除"
       },
       "members": {
-        "title": "Members of {name}",
-        "addTitle": "Add people to {name}",
-        "everyone": "Everyone on the team · {count}",
-        "allInChannel": "Everyone on the team is already here."
+        "title": "{name} のメンバー",
+        "addTitle": "{name} にメンバーを追加",
+        "everyone": "チームの全員 · {count}",
+        "allInChannel": "チームの全員がすでに参加しています。"
       },
       "group": {
-        "newTitle": "New group",
-        "name": "Group name",
-        "namePlaceholder": "Weekend climbing",
-        "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "newTitle": "新しいグループ",
+        "name": "グループ名",
+        "namePlaceholder": "週末クライミング",
+        "create": "グループを作成",
+        "noOneToAdd": "追加できる人がまだいません。先に友達を追加するか、チームに参加してください。"
       },
       "leaveChannel": {
-        "title": "Leave #{name}?",
-        "body": "You can join again from Browse channels.",
-        "privateBody": "It's private: someone in it has to add you back.",
-        "confirm": "Leave channel"
+        "title": "#{name} から退出しますか？",
+        "body": "「チャンネルを探す」からいつでも再参加できます。",
+        "privateBody": "プライベートチャンネルのため、再参加するにはメンバーに追加してもらう必要があります。",
+        "confirm": "チャンネルから退出"
       },
       "leaveGroup": {
-        "title": "Leave {name}?",
-        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
-        "confirm": "Leave group"
+        "title": "{name} から退出しますか？",
+        "body": "このグループのメッセージは届かなくなり、送信もできなくなります。再参加するには誰かに追加してもらう必要があります。",
+        "confirm": "グループから退出"
       },
       "leave": {
-        "row": "Leave team",
-        "title": "Leave {team}?",
-        "body": "You leave every channel. You'll need a new invite to come back.",
-        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
-        "confirm": "Leave team"
+        "row": "チームから退出",
+        "title": "{team} から退出しますか？",
+        "body": "すべてのチャンネルから退出します。戻るには新しい招待が必要です。",
+        "ownerBody": "すべてのチャンネルから退出します。管理者、または最も古くからのメンバーが新しいオーナーになります。",
+        "confirm": "チームから退出"
       },
       "delete": {
-        "row": "Delete team",
-        "title": "Delete {team}?",
-        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
-        "confirm": "Delete team"
+        "row": "チームを削除",
+        "title": "{team} を削除しますか？",
+        "body": "すべてのチャンネルとメッセージが全員の画面から削除され、招待リンクも使えなくなります。この操作は取り消せません。",
+        "confirm": "チームを削除"
       },
       "notify": {
-        "all": "All messages",
-        "mentions": "Only @mentions",
-        "none": "Nothing"
+        "all": "すべてのメッセージ",
+        "mentions": "@メンションのみ",
+        "none": "なし"
       },
       "menu": {
-        "label": "{team} options",
-        "invite": "Invite people",
-        "settings": "Team settings",
-        "report": "Report team…"
+        "label": "{team} のオプション",
+        "invite": "メンバーを招待",
+        "settings": "チームの設定",
+        "report": "チームを報告…"
       },
       "settings": {
-        "title": "{team} settings",
-        "name": "Team name",
-        "notifications": "Notifications",
+        "title": "{team} の設定",
+        "name": "チーム名",
+        "notifications": "通知",
         "tabs": {
-          "general": "General",
-          "channels": "Channels",
-          "members": "Members",
-          "invites": "Invites"
+          "general": "基本",
+          "channels": "チャンネル",
+          "members": "メンバー",
+          "invites": "招待"
         },
         "channelCount": {
-          "other": "{count} channels of {max}"
+          "other": "チャンネル {count}/{max}"
         }
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove picture",
-        "filter": "Images",
-        "failed": "Couldn't set the picture"
+        "add": "写真を追加",
+        "change": "写真を変更",
+        "remove": "画像を削除",
+        "filter": "画像",
+        "failed": "画像を設定できませんでした"
       }
     },
     "title": "メッセージ",
