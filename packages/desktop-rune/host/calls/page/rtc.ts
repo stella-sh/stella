@@ -18,10 +18,12 @@ export type SessionHooks = {
 };
 
 type LocalPublication = { transceiver: RTCRtpTransceiver; name: string; track: MediaStreamTrack | null };
+type CloseOffer = { type: "offer"; sdp: string };
 type Backoff = { attempts: number; until: number };
 
 const VIDEO_LINGER_MS = 2_000;
 const RETRY_MAX_MS = 5_000;
+const CLOSE_ATTEMPTS_MAX = 5;
 const MEDIA: SocialCallMedia[] = ["mic", "camera", "screen", "screenAudio"];
 
 const preferVp8 = (transceiver: RTCRtpTransceiver) => {
@@ -45,6 +47,9 @@ const transceiverInit = (media: SocialCallMedia): RTCRtpTransceiverInit => {
   return { direction: "sendonly" };
 };
 
+/** An offer or answer that didn't apply: the session can't be trusted any more. */
+class SdpFailure extends Error {}
+
 const describe = (description: RTCSessionDescription | null) => {
   if (!description) throw new Error("No local description");
   return { type: description.type as "offer" | "answer", sdp: description.sdp };
@@ -59,6 +64,8 @@ export class CallSession {
   readonly pulls = new Map<string, Pull>();
   private readonly local = new Map<SocialCallMedia, LocalPublication>();
   private readonly backoff = new Map<string, Backoff>();
+  /** Mids stopped here whose close the SFU hasn't confirmed yet (a refused or lost `close` is retried). */
+  private readonly closing = new Set<string>();
   private lastPublished = "";
   private running = false;
   private dirty = false;
@@ -123,6 +130,11 @@ export class CallSession {
     return result;
   }
 
+  /**
+   * A failure here ends the session (the page re-joins with a new one) only when it is the transport's or the SDP's: a
+   * publish, or an offer/answer that didn't apply. A signal the hub or SFU refuses for a subscribe, layer change or close
+   * (a track whose owner just left or re-joined, a stale session, a timeout) backs off on those tracks alone.
+   */
   private async reconcile() {
     await this.syncLocal();
     await this.syncPulls();
@@ -211,21 +223,45 @@ export class CallSession {
     else transceiver.stop();
   }
 
+  /** Closes stopped mids at the SFU (with those already waiting); a refused close is rolled back and retried with a backoff. */
   private async negotiateClose(mids: string[], tag: string | null) {
-    if (mids.length === 0) return;
-    if (tag !== null && mids.includes(tag)) {
-      const result = await this.signal({ op: "close", mids: [tag] });
-      for (const track of result.tracks ?? []) if (track.error) this.hooks.warn(`close ${track.mid}: ${track.error}`);
-      mids = mids.filter((mid) => mid !== tag);
-      if (mids.length === 0) return;
+    for (const mid of mids) this.closing.add(mid);
+    if (this.closing.size === 0 || this.waiting("close", performance.now())) return;
+    let pending = [...this.closing];
+    try {
+      if (tag !== null && pending.includes(tag)) {
+        const result = await this.signal({ op: "close", mids: [tag] });
+        for (const track of result.tracks ?? []) if (track.error) this.hooks.warn(`close ${track.mid}: ${track.error}`);
+        this.closing.delete(tag);
+        pending = pending.filter((mid) => mid !== tag);
+      }
+      if (pending.length > 0) {
+        await this.pc.setLocalDescription(await this.pc.createOffer());
+        this.alive();
+        let result: SocialCallSignalResult;
+        try {
+          result = await this.signal({ op: "close", mids: pending, offer: describe(this.pc.localDescription) as CloseOffer });
+        } catch (error) {
+          // Back to stable: the stopped transceivers stay stopped and the next offer closes them again.
+          if (!this.closed && this.pc.signalingState === "have-local-offer") await this.pc.setLocalDescription({ type: "rollback" });
+          throw error;
+        }
+        for (const track of result.tracks ?? []) if (track.error) this.hooks.warn(`close ${track.mid}: ${track.error}`);
+        if (result.sdp?.type !== "answer") throw new SdpFailure("Close: the SFU sent no answer");
+        await this.pc.setRemoteDescription(result.sdp).catch((error: Error) => {
+          throw new SdpFailure(`Close: ${error.message}`);
+        });
+        this.alive();
+        for (const mid of pending) this.closing.delete(mid);
+      }
+      this.backoff.delete("close");
+    } catch (error) {
+      if (this.closed || error instanceof SdpFailure) throw error;
+      // A close the SFU keeps refusing leaves m-lines nobody agrees on: start over with a new session.
+      if ((this.backoff.get("close")?.attempts ?? 0) >= CLOSE_ATTEMPTS_MAX) throw new SdpFailure(`Close kept failing: ${(error as Error)?.message ?? String(error)}`);
+      this.hooks.warn(`close ${pending.join(",")}: ${(error as Error)?.message ?? String(error)}; retrying`);
+      this.fail("close", performance.now());
     }
-    await this.pc.setLocalDescription(await this.pc.createOffer());
-    this.alive();
-    const result = await this.signal({ op: "close", mids, offer: describe(this.pc.localDescription) as { type: "offer"; sdp: string } });
-    for (const track of result.tracks ?? []) if (track.error) this.hooks.warn(`close ${track.mid}: ${track.error}`);
-    if (result.sdp?.type !== "answer") throw new Error("Close: the SFU sent no answer");
-    await this.pc.setRemoteDescription(result.sdp);
-    this.alive();
   }
 
   private waiting(key: string, now: number) {
@@ -263,47 +299,72 @@ export class CallSession {
       }
       closing.push(pull);
     }
-    for (const key of this.backoff.keys()) if (!key.startsWith("local:") && !wanted.has(key)) this.backoff.delete(key);
-    if (closing.length > 0) {
+    for (const key of this.backoff.keys()) {
+      if (key.startsWith("local:") || key === "close") continue;
+      if (!wanted.has(key.startsWith("layer:") ? key.slice(6) : key)) this.backoff.delete(key);
+    }
+    if (closing.length > 0 || this.closing.size > 0) {
       const tag = this.bundleTag();
       for (const pull of closing) {
         this.pulls.delete(pull.key);
         this.release(this.pc.getTransceivers().find((transceiver) => transceiver.mid === pull.mid), tag);
       }
-      this.hooks.pullsChanged();
+      if (closing.length > 0) this.hooks.pullsChanged();
       await this.negotiateClose(closing.map((pull) => pull.mid), tag);
     }
 
     const updates = [...this.pulls.values()].filter((pull) => {
       const want = wanted.get(pull.key);
-      return want?.rid !== undefined && want.rid !== pull.rid;
+      return want?.rid !== undefined && want.rid !== pull.rid && !this.waiting(`layer:${pull.key}`, now);
     });
     if (updates.length > 0) {
-      const result = await this.signal({
-        op: "update",
-        tracks: updates.map((pull) => ({ mid: pull.mid, sessionId: pull.sessionId, trackName: pull.trackName, simulcast: { preferredRid: wanted.get(pull.key)!.rid! } })),
-      });
-      for (const pull of updates) {
-        const outcome = result.tracks?.find((track) => track.mid === pull.mid);
-        if (outcome?.error) this.hooks.warn(`layer ${pull.trackName}: ${outcome.error}`);
-        else pull.rid = wanted.get(pull.key)!.rid;
+      try {
+        const result = await this.signal({
+          op: "update",
+          tracks: updates.map((pull) => ({ mid: pull.mid, sessionId: pull.sessionId, trackName: pull.trackName, simulcast: { preferredRid: wanted.get(pull.key)!.rid! } })),
+        });
+        for (const pull of updates) {
+          const outcome = result.tracks?.find((track) => track.mid === pull.mid);
+          if (outcome?.error) {
+            this.hooks.warn(`layer ${pull.trackName}: ${outcome.error}`);
+            this.fail(`layer:${pull.key}`, now);
+          } else {
+            this.backoff.delete(`layer:${pull.key}`);
+            pull.rid = wanted.get(pull.key)!.rid;
+          }
+        }
+      } catch (error) {
+        this.alive();
+        this.hooks.warn(`layers: ${(error as Error)?.message ?? String(error)}; retrying`);
+        for (const pull of updates) this.fail(`layer:${pull.key}`, now);
       }
     }
 
+    // A close still waiting at the SFU goes first: the SFU's next offer would still carry those m-lines.
+    if (this.closing.size > 0) return;
     const opening = [...wanted.values()].filter((want) => !this.pulls.has(want.key) && !this.waiting(want.key, now));
     if (opening.length === 0) return;
-    const result = await this.signal({
-      op: "subscribe",
-      tracks: opening.map((want) => ({
-        sessionId: want.sessionId,
-        trackName: want.trackName,
-        ...(want.rid ? { simulcast: { preferredRid: want.rid } } : {}),
-      })),
-    });
+    let result: SocialCallSignalResult;
+    try {
+      result = await this.signal({
+        op: "subscribe",
+        tracks: opening.map((want) => ({
+          sessionId: want.sessionId,
+          trackName: want.trackName,
+          ...(want.rid ? { simulcast: { preferredRid: want.rid } } : {}),
+        })),
+      });
+    } catch (error) {
+      this.alive();
+      this.hooks.warn(`subscribe ${opening.map((want) => want.trackName).join(",")}: ${(error as Error)?.message ?? String(error)}; retrying`);
+      for (const want of opening) this.fail(want.key, now);
+      return;
+    }
     const added: Pull[] = [];
     opening.forEach((want, index) => {
       const outcome = result.tracks?.find((track) => track.sessionId === want.sessionId && track.trackName === want.trackName) ?? result.tracks?.[index];
       if (!outcome?.mid || outcome.error) {
+        this.hooks.warn(`subscribe ${want.trackName}: ${outcome?.error ?? "no mid"}; retrying`);
         this.fail(want.key, now);
         return;
       }
