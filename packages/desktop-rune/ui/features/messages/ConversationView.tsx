@@ -14,7 +14,8 @@ import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
-import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
+import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { ChatRowHydrationContext, createRowHydrationStore, useChatRowHydrated } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
 import { EmoteMessageMenuItems, EmoteMessageText, ReactionGlyph } from "./emotes/EmoteParts";
@@ -661,22 +662,49 @@ const TOP_FADE = { size: 20, linear: true };
 
 /** One conversation's messages: day lines, the unread line, people's bubbles with their pictures, and who is typing. */
 
+const INITIAL_HYDRATE_ROWS = 16;
+const HYDRATE_OVERSCAN_ROWS = 8;
+
+/** A row's drawn height before it is built, so offscreen rows hold about the right space. */
+function estimatedRowHeight(row: Row, showName: boolean): number {
+  if (row.kind === "day") return 40;
+  if (row.kind === "unread") return 38;
+  if (row.kind === "system") return 30;
+  if (row.kind === "call") return 56;
+  const m = row.message;
+  const lines = Math.max(1, Math.min(24, Math.ceil(m.text.length / 60)));
+  return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + (m.attachments.length > 0 ? 220 : 0) + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
+}
+
+/** Only rows near the viewport are built in full; the rest are sized boxes carrying the row's id, so jumps still find them. */
+function HydratedRow({ rowKey, id, h, eager, children }: { rowKey: string; id: string | undefined; h: number; eager: boolean; children: React.ReactElement }) {
+  const hydrated = useChatRowHydrated(rowKey, eager);
+  return hydrated ? children : <box id={id} w="full" h={h} />;
+}
+
+/** The same object while its content is unchanged, so memoized rows don't rebuild on every live update. */
+function useStableValue<T>(value: T): T {
+  const ref = useRef<{ value: T; json: string } | null>(null);
+  const json = JSON.stringify(value ?? null);
+  if (ref.current === null || ref.current.json !== json) ref.current = { value, json };
+  return ref.current.value;
+}
 export const ConversationTimeline = memo(function ConversationTimeline({ conversationId, topInset, bottomInset }: { conversationId: string; topInset: number; bottomInset: number }) {
   const t = useT();
   const tPlural = useTPlural();
   const tk = useTokens();
   const l = bubbleLook(tk);
   const win = useThreadWindow(conversationId);
-  const inbox = useSocialInbox();
+  const meId = useSocialInboxValue((i) => i?.me?.id);
   const navJump = useMessagesNavValue((n) => n.jump);
   const navEditing = useMessagesNavValue((n) => n.editing);
-  const meId = inbox?.me?.id;
   const conversation = win?.thread.conversation ?? null;
   const scrollId = `messages-timeline-${conversationId.replace(/[^\w-]/gu, "_")}`;
   const [readMark, setReadMark] = useState<{ lastReadSeq: number; unread: number } | null>(null);
   if (readMark === null && conversation) setReadMark({ lastReadSeq: conversation.lastReadSeq, unread: conversation.unread });
   const mark = readMark ?? { lastReadSeq: 0, unread: 0 };
-  const rows = useMemo(() => (win ? buildRows(win.messages, mark.lastReadSeq, mark.unread) : []), [win, mark.lastReadSeq, mark.unread]);
+  const winMessages = win?.messages;
+  const rows = useMemo(() => (winMessages ? buildRows(winMessages, mark.lastReadSeq, mark.unread) : []), [winMessages, mark.lastReadSeq, mark.unread]);
   const [away, setAway] = useState(false);
   const [highlight, setHighlight] = useState<number | null>(null);
   const atEndRef = useRef(true);
@@ -769,9 +797,71 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     } else void rune().scroll.to(scrollId, "end", { animate: true });
   }, [scrollId]);
 
-  if (!win || !conversation) return null;
-  const showNames = conversation.kind !== "dm";
-  const people = win.people;
+  const showNames = conversation ? conversation.kind !== "dm" : false;
+  const editingSeq = navEditing?.conversationId === conversationId ? navEditing.seq : null;
+  const people = win?.people;
+  const stableConversation = useStableValue(conversation);
+  const items = useMemo(() => {
+    if (!people) return [];
+    const draw = (row: Row): React.ReactElement => {
+      if (row.kind === "day") return <ChatTimeDivider timestampMs={row.at} />;
+      if (row.kind === "unread")
+        return (
+          <row id="messages-unread-line" w="full" align="center" gap={10} py={10}>
+            <box grow={1} h={1} fill={l.divider} />
+            <text {...SMALL} weight={600} color={l.unreadText} nowrap>
+              {t("messages.newMessages")}
+            </text>
+            <box grow={1} h={1} fill={l.divider} />
+          </row>
+        );
+      if (row.kind === "call") return <CallLine id={`messages-msg-${row.seq}`} started={row.started} ended={row.ended} people={people} meId={meId} conversation={stableConversation} />;
+      if (row.kind === "system")
+        return (
+          <row id={`messages-msg-${row.message.seq}`} w="full" justify="center" py={6}>
+            <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
+              {systemText(row.message, people, meId, t, stableConversation?.kind)}
+            </text>
+          </row>
+        );
+      const m = row.message;
+      return (
+        <MessageRow
+          m={m}
+          first={row.first}
+          last={row.last}
+          mine={m.authorId === meId}
+          author={m.authorId ? people[m.authorId] : undefined}
+          showName={showNames}
+          conversationId={conversationId}
+          highlight={highlight === m.seq}
+          editing={editingSeq === m.seq}
+        />
+      );
+    };
+    return rows.map((row) => {
+      const seq = row.kind === "message" || row.kind === "system" ? row.message.seq : row.kind === "call" ? row.seq : null;
+      const eager = row.kind === "day" || row.kind === "unread" || (seq !== null && (seq === highlight || seq === editingSeq));
+      return (
+        <HydratedRow key={row.key} rowKey={row.key} id={seq === null ? undefined : `messages-msg-${seq}`} h={estimatedRowHeight(row, showNames)} eager={eager}>
+          {draw(row)}
+        </HydratedRow>
+      );
+    });
+  }, [rows, people, meId, showNames, conversationId, highlight, editingSeq, stableConversation, t, tk, l]);
+  const rowHydration = useMemo(() => createRowHydrationStore(), []);
+  const rowKeys = useMemo(() => rows.map((row) => row.key), [rows]);
+  rowHydration.reset(conversationId, rowKeys.slice(-INITIAL_HYDRATE_ROWS));
+  const rowKeysRef = useRef(rowKeys);
+  rowKeysRef.current = rowKeys;
+  const onVisibleRows = useCallback(
+    (r: { first: number; last: number; end: number }) => {
+      if (r.end > r.first) rowHydration.hydrateRange(r.first - HYDRATE_OVERSCAN_ROWS, r.last + HYDRATE_OVERSCAN_ROWS, rowKeysRef.current);
+    },
+    [rowHydration],
+  );
+
+  if (!win || !conversation || !people) return null;
   const newSinceAway = conversation.unread;
   return (
     <box w="full" h="full">
@@ -785,50 +875,11 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
           ) : (
             <ConversationStart conversation={conversation} />
           )}
-          <list w="full" estimate={56} overscan={[12, 12]} growth={false}>
-            {rows.map((row) => {
-              if (row.kind === "day")
-                return (
-                  <box key={row.key} w="full">
-                    <ChatTimeDivider timestampMs={row.at} />
-                  </box>
-                );
-              if (row.kind === "unread")
-                return (
-                  <row key={row.key} id="messages-unread-line" w="full" align="center" gap={10} py={10}>
-                    <box grow={1} h={1} fill={l.divider} />
-                    <text {...SMALL} weight={600} color={l.unreadText} nowrap>
-                      {t("messages.newMessages")}
-                    </text>
-                    <box grow={1} h={1} fill={l.divider} />
-                  </row>
-                );
-              if (row.kind === "call") return <CallLine key={row.key} id={`messages-msg-${row.seq}`} started={row.started} ended={row.ended} people={people} meId={meId} conversation={conversation ?? null} />;
-              if (row.kind === "system")
-                return (
-                  <row key={row.key} id={`messages-msg-${row.message.seq}`} w="full" justify="center" py={6}>
-                    <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
-                      {systemText(row.message, people, meId, t, conversation?.kind)}
-                    </text>
-                  </row>
-                );
-              const m = row.message;
-              return (
-                <MessageRow
-                  key={row.key}
-                  m={m}
-                  first={row.first}
-                  last={row.last}
-                  mine={m.authorId === meId}
-                  author={m.authorId ? people[m.authorId] : undefined}
-                  showName={showNames}
-                  conversationId={conversationId}
-                  highlight={highlight === m.seq}
-                  editing={navEditing?.conversationId === conversationId && navEditing.seq === m.seq}
-                />
-              );
-            })}
-          </list>
+          <ChatRowHydrationContext.Provider value={rowHydration}>
+            <list w="full" estimate={56} overscan={[12, 12]} growth={false} onVisibleRows={onVisibleRows}>
+              {items}
+            </list>
+          </ChatRowHydrationContext.Provider>
           {win.detached ? null : <ActivityLine activity={win.thread.activity} people={people} meId={meId} />}
         </col>
       </col>
