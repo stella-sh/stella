@@ -28,7 +28,7 @@ import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
 import { useOnScreenConversation } from "./notify/on-screen";
-import { handleBesideName, nameInText } from "./person-name";
+import { handleBesideName, nameInText, handleText } from "./person-name";
 import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
@@ -571,7 +571,7 @@ export function ConversationStart({ conversation }: { conversation: SocialConver
         </text>
       ) : conversation.kind === "dm" && p.peer ? (
         <text {...SMALL} size={fontSize.base} color={tk.c.textWeak}>
-          {`@${p.peer.handle}`}
+          {handleText(p.peer.handle)}
         </text>
       ) : null}
     </col>
@@ -648,7 +648,7 @@ export function useConversationPresentation(conversation: SocialConversation | n
   const guard = conversation.kind === "dm" ? handleBesideName(peer ?? undefined) : null;
   const plain =
     conversation.kind === "dm"
-      ? peer?.status || (peer?.presence === "online" ? t("messages.presence.online") : peer?.presence === "idle" ? t("messages.presence.idle") : `@${peer?.handle ?? ""}`)
+      ? peer?.status || (peer?.presence === "online" ? t("messages.presence.online") : peer?.presence === "idle" ? t("messages.presence.idle") : handleText(peer?.handle ?? ""))
       : conversation.kind === "channel"
         ? conversation.topic || (team?.name ?? "")
         : tPlural("messages.members", conversation.memberCount);

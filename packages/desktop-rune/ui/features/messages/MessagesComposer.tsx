@@ -17,7 +17,7 @@ import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { peoplePlainText } from "./people-text";
-import { groupTitleInText, nameInText } from "./person-name";
+import { groupTitleInText, nameInText, handleText } from "./person-name";
 import { useWindowKeys } from "../../shell/window-keys";
 import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
 import { attachmentPreview } from "./attachment-name";
@@ -148,7 +148,7 @@ function MentionSuggestions({ choices, active, onPick }: { choices: MentionChoic
           </text>
           {c.person || c.handle === STELLA_CHOICE ? (
             <text {...SMALL} color={tk.c.textWeaker} nowrap>
-              {`@${c.handle}`}
+              {handleText(c.handle)}
             </text>
           ) : null}
         </row>

@@ -12,7 +12,7 @@ import { closePersonCard, openMyProfile, openPersonCard, useProfileOverlays } fr
 import { messageDialogs } from "../MessageDialogs";
 import { messagePerson, useCanMessage, useRelation } from "./people";
 import { socialErrorText } from "./social-errors";
-import { nameInText } from "../person-name";
+import { nameInText, handleText } from "../person-name";
 
 const NAME = look(fontSize.xl, 650, { lh: 1.25, em: -0.02, family: font.display });
 const SUB = look(fontSize.sm, 400, { lh: 1.4 });
@@ -109,7 +109,7 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
 
   const presence = person.presence && person.presence !== "offline" ? person.presence : null;
   const relationLabel = relationKey[relation] ? t(relationKey[relation]!) : null;
-  const subline = [nickname ? person.name : null, `@${person.handle}`, relationLabel].filter(Boolean).join(" · ");
+  const subline = [nickname ? person.name : null, handleText(person.handle), relationLabel].filter(Boolean).join(" · ");
 
   const primary = (() => {
     switch (relation) {

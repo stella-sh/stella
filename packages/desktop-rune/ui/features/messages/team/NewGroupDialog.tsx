@@ -11,6 +11,7 @@ import { loadTeammates } from "./team-data";
 import type { PreparedPicture } from "../profile/profile-picture";
 import { DraftPicture, saveDraftPicture } from "./TeamPicture";
 import { BODY, ErrorLine, FieldLabel, Hairline, NotAddedLine, PeoplePicker, useAction } from "./team-ui";
+import { handleText } from "../person-name";
 
 /** Start a group with friends and teammates, optionally named. */
 export function NewGroupDialog() {
@@ -49,7 +50,7 @@ export function NewGroupDialog() {
   const notes = useMemo(() => {
     const out = new Map<string, string>();
     const friendIds = new Set(friends.map((f) => f.id));
-    for (const [id, x] of teammates ?? []) if (!friendIds.has(id)) out.set(id, `@${x.person.handle} · ${x.team}`);
+    for (const [id, x] of teammates ?? []) if (!friendIds.has(id)) out.set(id, `${handleText(x.person.handle)} · ${x.team}`);
     return out;
   }, [friends, teammates]);
   const toggle = (id: string) =>

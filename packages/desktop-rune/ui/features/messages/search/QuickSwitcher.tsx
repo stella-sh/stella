@@ -14,6 +14,7 @@ import { messagesNav, useMessagesNav } from "../messages-nav";
 import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
 import { messagesPanel, useMessagesPanel, SWITCHER_CHORD } from "./panel-store";
 import { titleRuns } from "./hit-text";
+import { handleText } from "../person-name";
 
 const FIELD_ID = "messages-switcher-field";
 const FIELD_KEYS = ["ArrowUp", "ArrowDown", "Enter", "Escape", "Tab"];
@@ -82,7 +83,7 @@ function buildItems(inbox: SocialInbox, friends: SocialContact[], tPlural: Retur
       key: c.id,
       kind: c.kind === "group" ? "group" : "dm",
       title: c.title,
-      sub: c.kind === "group" ? tPlural("messages.members", c.memberCount) : c.peer ? `@${c.peer.handle}` : "",
+      sub: c.kind === "group" ? tPlural("messages.members", c.memberCount) : c.peer ? handleText(c.peer.handle) : "",
       handle: c.peer?.handle ?? null,
       nickname: friend?.nickname ?? null,
       conversationId: c.id,
@@ -138,7 +139,7 @@ function buildItems(inbox: SocialInbox, friends: SocialContact[], tPlural: Retur
       key: `person:${f.id}`,
       kind: "person",
       title: f.nickname || f.name,
-      sub: f.nickname ? `${f.name} · @${f.handle}` : `@${f.handle}`,
+      sub: f.nickname ? `${f.name} · ${handleText(f.handle)}` : handleText(f.handle),
       handle: f.handle,
       nickname: f.nickname,
       conversationId: f.dmConversationId,

@@ -10,6 +10,7 @@ import { socialCall } from "../social-source";
 import { closeInvite, openInvite, useProfileOverlays } from "./profile-store";
 import { messagePerson, useRelation } from "./people";
 import { socialErrorText } from "./social-errors";
+import { handleText } from "../person-name";
 
 const TITLE = look(fontSize["2xl"], 650, { lh: 1.2, em: -0.02, family: font.display });
 const BODY = look(fontSize.md, 400, { lh: 1.45 });
@@ -136,7 +137,7 @@ function FriendInvite({ code, preview }: { code: string; preview: Extract<Social
             ? t("messages.profile.invite.blocked", { name: person.name })
             : t("messages.profile.invite.friendBody", { name: person.name });
   return (
-    <Frame art={<PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={72} />} title={person.name} sub={`@${person.handle}`} body={body} error={error}>
+    <Frame art={<PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={72} />} title={person.name} sub={handleText(person.handle)} body={body} error={error}>
       {relation === "friend" ? (
         <Button id="messages-invite-message" variant="primary" size="lg" w="full" busy={busy} onPress={() => void message()}>
           {t("messages.profile.card.message")}
