@@ -4568,102 +4568,102 @@
         "hintClose": "Close"
       }
     },
-    "title": "Messages",
-    "someone": "Someone",
-    "photo": "Photo",
-    "edited": "edited",
-    "deleted": "This message was deleted",
-    "pinned": "Pinned",
-    "viaStella": "Sent by Stella",
-    "newMessages": "New",
-    "replyingTo": "Replying to {name}",
-    "cancelReply": "Cancel reply",
-    "backToList": "All messages",
+    "title": "メッセージ",
+    "someone": "誰か",
+    "photo": "写真",
+    "edited": "編集済み",
+    "deleted": "このメッセージは削除されました",
+    "pinned": "ピン留め",
+    "viaStella": "Stella が送信",
+    "newMessages": "新着",
+    "replyingTo": "{name} に返信",
+    "cancelReply": "返信をキャンセル",
+    "backToList": "すべてのメッセージ",
     "members": {
-      "other": "{count} members"
+      "other": "メンバー {count} 人"
     },
     "presence": {
-      "online": "Active now",
-      "idle": "Away"
+      "online": "オンライン",
+      "idle": "離席中"
     },
     "list": {
-      "you": "You",
-      "callLive": "{count} in a call",
-      "wantsToBeFriends": "@{handle} wants to be friends",
-      "browseChannels": "Browse channels",
-      "addFriend": "Add friend",
-      "newConversation": "New conversation",
+      "you": "あなた",
+      "callLive": "{count} 人が通話中",
+      "wantsToBeFriends": "@{handle} から友達リクエスト",
+      "browseChannels": "チャンネルを探す",
+      "addFriend": "友達を追加",
+      "newConversation": "新しい会話",
       "requests": {
-        "other": "Friend requests"
+        "other": "友達リクエスト"
       },
-      "direct": "Direct messages",
-      "teams": "Teams"
+      "direct": "ダイレクトメッセージ",
+      "teams": "チーム"
     },
     "requests": {
-      "accept": "Accept",
-      "decline": "Decline"
+      "accept": "承認",
+      "decline": "拒否"
     },
     "sidebar": {
-      "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "collapse": "サイドバーを閉じる",
+      "expand": "サイドバーを開く"
     },
     "actions": {
-      "more": "More",
-      "react": "React",
-      "reply": "Reply",
-      "pin": "Pin",
-      "unpin": "Unpin",
-      "copy": "Copy text",
-      "edit": "Edit",
-      "delete": "Delete",
-      "report": "Report message…",
-      "block": "Block {name}"
+      "more": "その他",
+      "react": "リアクション",
+      "reply": "返信",
+      "pin": "ピン留め",
+      "unpin": "ピン留めを外す",
+      "copy": "テキストをコピー",
+      "edit": "編集",
+      "delete": "削除",
+      "report": "メッセージを報告…",
+      "block": "{name} をブロック"
     },
     "header": {
-      "call": "Start a call",
-      "pins": "Pinned messages",
-      "search": "Search in conversation",
-      "members": "Members",
-      "more": "More"
+      "call": "通話を開始",
+      "pins": "ピン留めしたメッセージ",
+      "search": "会話内を検索",
+      "members": "メンバー",
+      "more": "その他"
     },
     "system": {
-      "created": "{name} started this group",
-      "added": "{name} added {people}",
-      "joined": "{name} joined",
-      "left": "{name} left",
-      "removed": "{name} removed {person}",
-      "renamed": "{name} renamed this to {title}",
-      "pinned": "{name} pinned a message",
-      "callStarted": "{name} started a call",
-      "callEnded": "Call ended"
+      "created": "{name} がこのグループを作成しました",
+      "added": "{name} が {people} を追加しました",
+      "joined": "{name} が参加しました",
+      "left": "{name} が退出しました",
+      "removed": "{name} が {person} を削除しました",
+      "renamed": "{name} が名前を「{title}」に変更しました",
+      "pinned": "{name} がメッセージをピン留めしました",
+      "callStarted": "{name} が通話を開始しました",
+      "callEnded": "通話が終了しました"
     },
     "activity": {
-      "typingOne": "{name} is typing",
-      "typingMany": "{names} are typing",
-      "stellaWorking": "{name}'s Stella is working on a reply"
+      "typingOne": "{name} が入力中",
+      "typingMany": "{names} が入力中",
+      "stellaWorking": "{name} の Stella が返信を作成中"
     },
     "composer": {
-      "person": "Message {name}",
-      "group": "Message {name}",
-      "channel": "Message #{name}"
+      "person": "{name} にメッセージを送信",
+      "group": "{name} にメッセージを送信",
+      "channel": "#{name} にメッセージを送信"
     },
     "empty": {
-      "title": "No conversation open",
-      "body": "Pick someone on the left, or add a friend to start."
+      "title": "開いている会話はありません",
+      "body": "左から相手を選ぶか、友達を追加して始めましょう。"
     },
     "addFriend": {
-      "title": "Add a friend",
-      "byHandle": "Their @handle",
-      "handlePlaceholder": "@handle",
-      "send": "Send request",
-      "sent": "Request sent to {name}",
-      "notFound": "No one has that handle",
-      "yourLink": "Your invite link",
-      "linkHint": "Anyone with this link can send you a friend request.",
-      "copy": "Copy link",
-      "copied": "Copied",
-      "pending": "Waiting for {name} to accept"
+      "title": "友達を追加",
+      "byHandle": "相手の @ユーザー名",
+      "handlePlaceholder": "@ユーザー名",
+      "send": "リクエストを送信",
+      "sent": "{name} にリクエストを送信しました",
+      "notFound": "そのユーザー名の人は見つかりません",
+      "yourLink": "あなたの招待リンク",
+      "linkHint": "このリンクを知っている人は誰でも、あなたに友達リクエストを送れます。",
+      "copy": "リンクをコピー",
+      "copied": "コピーしました",
+      "pending": "{name} の承認待ち"
     },
-    "you": "you"
+    "you": "あなた"
   }
 }

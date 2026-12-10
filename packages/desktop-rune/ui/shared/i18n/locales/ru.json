@@ -4744,108 +4744,108 @@
         "hintClose": "Close"
       }
     },
-    "title": "Messages",
-    "someone": "Someone",
-    "photo": "Photo",
-    "edited": "edited",
-    "deleted": "This message was deleted",
-    "pinned": "Pinned",
-    "viaStella": "Sent by Stella",
-    "newMessages": "New",
-    "replyingTo": "Replying to {name}",
-    "cancelReply": "Cancel reply",
-    "backToList": "All messages",
+    "title": "Сообщения",
+    "someone": "Кто-то",
+    "photo": "Фото",
+    "edited": "изменено",
+    "deleted": "Сообщение удалено",
+    "pinned": "Закреплено",
+    "viaStella": "Отправлено Stella",
+    "newMessages": "Новые",
+    "replyingTo": "Ответ для {name}",
+    "cancelReply": "Отменить ответ",
+    "backToList": "Все сообщения",
     "members": {
-      "few": "{count} members",
-      "many": "{count} members",
-      "one": "{count} member",
-      "other": "{count} members"
+      "few": "{count} участника",
+      "many": "{count} участников",
+      "one": "{count} участник",
+      "other": "{count} участника"
     },
     "presence": {
-      "online": "Active now",
-      "idle": "Away"
+      "online": "В сети",
+      "idle": "Нет на месте"
     },
     "list": {
-      "you": "You",
-      "callLive": "{count} in a call",
-      "wantsToBeFriends": "@{handle} wants to be friends",
-      "browseChannels": "Browse channels",
-      "addFriend": "Add friend",
-      "newConversation": "New conversation",
+      "you": "Вы",
+      "callLive": "В звонке: {count}",
+      "wantsToBeFriends": "@{handle} хочет добавить тебя в друзья",
+      "browseChannels": "Обзор каналов",
+      "addFriend": "Добавить друга",
+      "newConversation": "Новый разговор",
       "requests": {
-        "few": "Friend requests",
-        "many": "Friend requests",
-        "one": "Friend request",
-        "other": "Friend requests"
+        "few": "Заявки в друзья",
+        "many": "Заявки в друзья",
+        "one": "Заявка в друзья",
+        "other": "Заявки в друзья"
       },
-      "direct": "Direct messages",
-      "teams": "Teams"
+      "direct": "Личные сообщения",
+      "teams": "Команды"
     },
     "requests": {
-      "accept": "Accept",
-      "decline": "Decline"
+      "accept": "Принять",
+      "decline": "Отклонить"
     },
     "sidebar": {
-      "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "collapse": "Свернуть боковую панель",
+      "expand": "Развернуть боковую панель"
     },
     "actions": {
-      "more": "More",
-      "react": "React",
-      "reply": "Reply",
-      "pin": "Pin",
-      "unpin": "Unpin",
-      "copy": "Copy text",
-      "edit": "Edit",
-      "delete": "Delete",
-      "report": "Report message…",
-      "block": "Block {name}"
+      "more": "Ещё",
+      "react": "Реакция",
+      "reply": "Ответить",
+      "pin": "Закрепить",
+      "unpin": "Открепить",
+      "copy": "Копировать текст",
+      "edit": "Изменить",
+      "delete": "Удалить",
+      "report": "Пожаловаться на сообщение…",
+      "block": "Заблокировать {name}"
     },
     "header": {
-      "call": "Start a call",
-      "pins": "Pinned messages",
-      "search": "Search in conversation",
-      "members": "Members",
-      "more": "More"
+      "call": "Позвонить",
+      "pins": "Закреплённые сообщения",
+      "search": "Поиск в разговоре",
+      "members": "Участники",
+      "more": "Ещё"
     },
     "system": {
-      "created": "{name} started this group",
-      "added": "{name} added {people}",
-      "joined": "{name} joined",
-      "left": "{name} left",
-      "removed": "{name} removed {person}",
-      "renamed": "{name} renamed this to {title}",
-      "pinned": "{name} pinned a message",
-      "callStarted": "{name} started a call",
-      "callEnded": "Call ended"
+      "created": "{name} создал(а) эту группу",
+      "added": "{name} добавил(а) {people}",
+      "joined": "{name} — новый участник",
+      "left": "{name} вышел(а)",
+      "removed": "{name} удалил(а) {person}",
+      "renamed": "{name} изменил(а) название на «{title}»",
+      "pinned": "{name} закрепил(а) сообщение",
+      "callStarted": "{name} начал(а) звонок",
+      "callEnded": "Звонок завершён"
     },
     "activity": {
-      "typingOne": "{name} is typing",
-      "typingMany": "{names} are typing",
-      "stellaWorking": "{name}'s Stella is working on a reply"
+      "typingOne": "{name} печатает",
+      "typingMany": "{names} печатают",
+      "stellaWorking": "Stella ({name}) пишет ответ"
     },
     "composer": {
-      "person": "Message {name}",
-      "group": "Message {name}",
-      "channel": "Message #{name}"
+      "person": "Сообщение для {name}",
+      "group": "Сообщение в {name}",
+      "channel": "Сообщение в #{name}"
     },
     "empty": {
-      "title": "No conversation open",
-      "body": "Pick someone on the left, or add a friend to start."
+      "title": "Разговор не выбран",
+      "body": "Выбери кого-нибудь слева или добавь друга, чтобы начать."
     },
     "addFriend": {
-      "title": "Add a friend",
-      "byHandle": "Their @handle",
-      "handlePlaceholder": "@handle",
-      "send": "Send request",
-      "sent": "Request sent to {name}",
-      "notFound": "No one has that handle",
-      "yourLink": "Your invite link",
-      "linkHint": "Anyone with this link can send you a friend request.",
-      "copy": "Copy link",
-      "copied": "Copied",
-      "pending": "Waiting for {name} to accept"
+      "title": "Добавить друга",
+      "byHandle": "@имя пользователя",
+      "handlePlaceholder": "@имя",
+      "send": "Отправить заявку",
+      "sent": "Заявка отправлена: {name}",
+      "notFound": "Пользователя с таким именем нет",
+      "yourLink": "Твоя ссылка-приглашение",
+      "linkHint": "Любой, у кого есть эта ссылка, может отправить тебе заявку в друзья.",
+      "copy": "Скопировать ссылку",
+      "copied": "Скопировано",
+      "pending": "Ждём, пока {name} примет заявку"
     },
-    "you": "you"
+    "you": "ты"
   }
 }

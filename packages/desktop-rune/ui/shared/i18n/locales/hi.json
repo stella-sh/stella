@@ -4628,104 +4628,104 @@
         "hintClose": "Close"
       }
     },
-    "title": "Messages",
-    "someone": "Someone",
-    "photo": "Photo",
-    "edited": "edited",
-    "deleted": "This message was deleted",
-    "pinned": "Pinned",
-    "viaStella": "Sent by Stella",
-    "newMessages": "New",
-    "replyingTo": "Replying to {name}",
-    "cancelReply": "Cancel reply",
-    "backToList": "All messages",
+    "title": "मैसेज",
+    "someone": "कोई",
+    "photo": "फ़ोटो",
+    "edited": "संपादित",
+    "deleted": "यह मैसेज मिटा दिया गया",
+    "pinned": "पिन किया गया",
+    "viaStella": "Stella ने भेजा",
+    "newMessages": "नए",
+    "replyingTo": "{name} को जवाब",
+    "cancelReply": "जवाब रद्द करें",
+    "backToList": "सभी मैसेज",
     "members": {
-      "one": "{count} member",
-      "other": "{count} members"
+      "one": "{count} सदस्य",
+      "other": "{count} सदस्य"
     },
     "presence": {
-      "online": "Active now",
-      "idle": "Away"
+      "online": "अभी सक्रिय",
+      "idle": "दूर"
     },
     "list": {
-      "you": "You",
-      "callLive": "{count} in a call",
-      "wantsToBeFriends": "@{handle} wants to be friends",
-      "browseChannels": "Browse channels",
-      "addFriend": "Add friend",
-      "newConversation": "New conversation",
+      "you": "आप",
+      "callLive": "कॉल में {count}",
+      "wantsToBeFriends": "@{handle} आपसे दोस्ती करना चाहते हैं",
+      "browseChannels": "चैनल देखें",
+      "addFriend": "दोस्त जोड़ें",
+      "newConversation": "नई बातचीत",
       "requests": {
-        "one": "Friend request",
-        "other": "Friend requests"
+        "one": "फ़्रेंड रिक्वेस्ट",
+        "other": "फ़्रेंड रिक्वेस्ट"
       },
-      "direct": "Direct messages",
-      "teams": "Teams"
+      "direct": "डायरेक्ट मैसेज",
+      "teams": "टीमें"
     },
     "requests": {
-      "accept": "Accept",
-      "decline": "Decline"
+      "accept": "स्वीकारें",
+      "decline": "अस्वीकारें"
     },
     "sidebar": {
-      "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "collapse": "साइडबार छोटा करें",
+      "expand": "साइडबार बड़ा करें"
     },
     "actions": {
-      "more": "More",
-      "react": "React",
-      "reply": "Reply",
-      "pin": "Pin",
-      "unpin": "Unpin",
-      "copy": "Copy text",
-      "edit": "Edit",
-      "delete": "Delete",
-      "report": "Report message…",
-      "block": "Block {name}"
+      "more": "और",
+      "react": "रिएक्ट करें",
+      "reply": "जवाब दें",
+      "pin": "पिन करें",
+      "unpin": "अनपिन करें",
+      "copy": "टेक्स्ट कॉपी करें",
+      "edit": "बदलें",
+      "delete": "मिटाएँ",
+      "report": "मैसेज की रिपोर्ट करें…",
+      "block": "{name} को ब्लॉक करें"
     },
     "header": {
-      "call": "Start a call",
-      "pins": "Pinned messages",
-      "search": "Search in conversation",
-      "members": "Members",
-      "more": "More"
+      "call": "कॉल शुरू करें",
+      "pins": "पिन किए गए मैसेज",
+      "search": "बातचीत में खोजें",
+      "members": "सदस्य",
+      "more": "और"
     },
     "system": {
-      "created": "{name} started this group",
-      "added": "{name} added {people}",
-      "joined": "{name} joined",
-      "left": "{name} left",
-      "removed": "{name} removed {person}",
-      "renamed": "{name} renamed this to {title}",
-      "pinned": "{name} pinned a message",
-      "callStarted": "{name} started a call",
-      "callEnded": "Call ended"
+      "created": "{name} ने यह ग्रुप बनाया",
+      "added": "{name} ने {people} को जोड़ा",
+      "joined": "{name} जुड़े",
+      "left": "{name} चले गए",
+      "removed": "{name} ने {person} को हटाया",
+      "renamed": "{name} ने नाम बदलकर {title} रखा",
+      "pinned": "{name} ने एक मैसेज पिन किया",
+      "callStarted": "{name} ने कॉल शुरू की",
+      "callEnded": "कॉल खत्म हुई"
     },
     "activity": {
-      "typingOne": "{name} is typing",
-      "typingMany": "{names} are typing",
-      "stellaWorking": "{name}'s Stella is working on a reply"
+      "typingOne": "{name} टाइप कर रहे हैं",
+      "typingMany": "{names} टाइप कर रहे हैं",
+      "stellaWorking": "{name} की Stella जवाब लिख रही है"
     },
     "composer": {
-      "person": "Message {name}",
-      "group": "Message {name}",
-      "channel": "Message #{name}"
+      "person": "{name} को मैसेज करें",
+      "group": "{name} में मैसेज करें",
+      "channel": "#{name} में मैसेज करें"
     },
     "empty": {
-      "title": "No conversation open",
-      "body": "Pick someone on the left, or add a friend to start."
+      "title": "कोई बातचीत खुली नहीं है",
+      "body": "शुरू करने के लिए बाईं ओर किसी को चुनें, या कोई दोस्त जोड़ें।"
     },
     "addFriend": {
-      "title": "Add a friend",
-      "byHandle": "Their @handle",
-      "handlePlaceholder": "@handle",
-      "send": "Send request",
-      "sent": "Request sent to {name}",
-      "notFound": "No one has that handle",
-      "yourLink": "Your invite link",
-      "linkHint": "Anyone with this link can send you a friend request.",
-      "copy": "Copy link",
-      "copied": "Copied",
-      "pending": "Waiting for {name} to accept"
+      "title": "दोस्त जोड़ें",
+      "byHandle": "उनका @यूज़रनेम",
+      "handlePlaceholder": "@यूज़रनेम",
+      "send": "रिक्वेस्ट भेजें",
+      "sent": "{name} को रिक्वेस्ट भेजी गई",
+      "notFound": "इस यूज़रनेम वाला कोई नहीं है",
+      "yourLink": "आपका इनवाइट लिंक",
+      "linkHint": "जिसके पास भी यह लिंक है, वह आपको फ़्रेंड रिक्वेस्ट भेज सकता है।",
+      "copy": "लिंक कॉपी करें",
+      "copied": "कॉपी हुआ",
+      "pending": "{name} के स्वीकार करने का इंतज़ार है"
     },
-    "you": "you"
+    "you": "आप"
   }
 }

@@ -4686,106 +4686,106 @@
         "hintClose": "Close"
       }
     },
-    "title": "Messages",
-    "someone": "Someone",
-    "photo": "Photo",
-    "edited": "edited",
-    "deleted": "This message was deleted",
-    "pinned": "Pinned",
-    "viaStella": "Sent by Stella",
-    "newMessages": "New",
-    "replyingTo": "Replying to {name}",
-    "cancelReply": "Cancel reply",
-    "backToList": "All messages",
+    "title": "Mesaje",
+    "someone": "Cineva",
+    "photo": "Fotografie",
+    "edited": "editat",
+    "deleted": "Acest mesaj a fost șters",
+    "pinned": "Fixat",
+    "viaStella": "Trimis de Stella",
+    "newMessages": "Noi",
+    "replyingTo": "Răspuns pentru {name}",
+    "cancelReply": "Anulează răspunsul",
+    "backToList": "Toate mesajele",
     "members": {
-      "few": "{count} members",
-      "one": "{count} member",
-      "other": "{count} members"
+      "few": "{count} membri",
+      "one": "{count} membru",
+      "other": "{count} de membri"
     },
     "presence": {
-      "online": "Active now",
-      "idle": "Away"
+      "online": "Activ acum",
+      "idle": "Absent"
     },
     "list": {
-      "you": "You",
-      "callLive": "{count} in a call",
-      "wantsToBeFriends": "@{handle} wants to be friends",
-      "browseChannels": "Browse channels",
-      "addFriend": "Add friend",
-      "newConversation": "New conversation",
+      "you": "Tu",
+      "callLive": "{count} în apel",
+      "wantsToBeFriends": "@{handle} vrea să fiți prieteni",
+      "browseChannels": "Răsfoiește canalele",
+      "addFriend": "Adaugă prieten",
+      "newConversation": "Conversație nouă",
       "requests": {
-        "few": "Friend requests",
-        "one": "Friend request",
-        "other": "Friend requests"
+        "few": "Cereri de prietenie",
+        "one": "Cerere de prietenie",
+        "other": "Cereri de prietenie"
       },
-      "direct": "Direct messages",
-      "teams": "Teams"
+      "direct": "Mesaje directe",
+      "teams": "Echipe"
     },
     "requests": {
-      "accept": "Accept",
-      "decline": "Decline"
+      "accept": "Acceptă",
+      "decline": "Refuză"
     },
     "sidebar": {
-      "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "collapse": "Restrânge bara laterală",
+      "expand": "Extinde bara laterală"
     },
     "actions": {
-      "more": "More",
-      "react": "React",
-      "reply": "Reply",
-      "pin": "Pin",
-      "unpin": "Unpin",
-      "copy": "Copy text",
-      "edit": "Edit",
-      "delete": "Delete",
-      "report": "Report message…",
-      "block": "Block {name}"
+      "more": "Mai mult",
+      "react": "Reacționează",
+      "reply": "Răspunde",
+      "pin": "Fixează",
+      "unpin": "Anulează fixarea",
+      "copy": "Copiază textul",
+      "edit": "Editează",
+      "delete": "Șterge",
+      "report": "Raportează mesajul…",
+      "block": "Blochează {name}"
     },
     "header": {
-      "call": "Start a call",
-      "pins": "Pinned messages",
-      "search": "Search in conversation",
-      "members": "Members",
-      "more": "More"
+      "call": "Începe un apel",
+      "pins": "Mesaje fixate",
+      "search": "Caută în conversație",
+      "members": "Membri",
+      "more": "Mai mult"
     },
     "system": {
-      "created": "{name} started this group",
-      "added": "{name} added {people}",
-      "joined": "{name} joined",
-      "left": "{name} left",
-      "removed": "{name} removed {person}",
-      "renamed": "{name} renamed this to {title}",
-      "pinned": "{name} pinned a message",
-      "callStarted": "{name} started a call",
-      "callEnded": "Call ended"
+      "created": "{name} a creat acest grup",
+      "added": "{name} a adăugat: {people}",
+      "joined": "{name} s-a alăturat",
+      "left": "{name} a ieșit",
+      "removed": "{name} a eliminat: {person}",
+      "renamed": "{name} a schimbat numele în {title}",
+      "pinned": "{name} a fixat un mesaj",
+      "callStarted": "{name} a început un apel",
+      "callEnded": "Apel încheiat"
     },
     "activity": {
-      "typingOne": "{name} is typing",
-      "typingMany": "{names} are typing",
-      "stellaWorking": "{name}'s Stella is working on a reply"
+      "typingOne": "{name} scrie",
+      "typingMany": "{names} scriu",
+      "stellaWorking": "Stella ({name}) pregătește un răspuns"
     },
     "composer": {
-      "person": "Message {name}",
-      "group": "Message {name}",
-      "channel": "Message #{name}"
+      "person": "Mesaj către {name}",
+      "group": "Mesaj către {name}",
+      "channel": "Mesaj în #{name}"
     },
     "empty": {
-      "title": "No conversation open",
-      "body": "Pick someone on the left, or add a friend to start."
+      "title": "Nicio conversație deschisă",
+      "body": "Alege pe cineva din stânga sau adaugă un prieten ca să începi."
     },
     "addFriend": {
-      "title": "Add a friend",
-      "byHandle": "Their @handle",
-      "handlePlaceholder": "@handle",
-      "send": "Send request",
-      "sent": "Request sent to {name}",
-      "notFound": "No one has that handle",
-      "yourLink": "Your invite link",
-      "linkHint": "Anyone with this link can send you a friend request.",
-      "copy": "Copy link",
-      "copied": "Copied",
-      "pending": "Waiting for {name} to accept"
+      "title": "Adaugă un prieten",
+      "byHandle": "@numele de utilizator",
+      "handlePlaceholder": "@utilizator",
+      "send": "Trimite cererea",
+      "sent": "Cerere trimisă către {name}",
+      "notFound": "Nimeni nu are acest nume de utilizator",
+      "yourLink": "Linkul tău de invitație",
+      "linkHint": "Oricine are acest link îți poate trimite o cerere de prietenie.",
+      "copy": "Copiază linkul",
+      "copied": "Copiat",
+      "pending": "Se așteaptă ca {name} să accepte"
     },
-    "you": "you"
+    "you": "tu"
   }
 }

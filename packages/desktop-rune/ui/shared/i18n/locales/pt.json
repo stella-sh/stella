@@ -4686,106 +4686,106 @@
         "hintClose": "Close"
       }
     },
-    "title": "Messages",
-    "someone": "Someone",
-    "photo": "Photo",
-    "edited": "edited",
-    "deleted": "This message was deleted",
-    "pinned": "Pinned",
-    "viaStella": "Sent by Stella",
-    "newMessages": "New",
-    "replyingTo": "Replying to {name}",
-    "cancelReply": "Cancel reply",
-    "backToList": "All messages",
+    "title": "Mensagens",
+    "someone": "Alguém",
+    "photo": "Foto",
+    "edited": "editada",
+    "deleted": "Esta mensagem foi apagada",
+    "pinned": "Fixada",
+    "viaStella": "Enviada pela Stella",
+    "newMessages": "Novas",
+    "replyingTo": "Respondendo a {name}",
+    "cancelReply": "Cancelar resposta",
+    "backToList": "Todas as mensagens",
     "members": {
-      "many": "{count} members",
-      "one": "{count} member",
-      "other": "{count} members"
+      "many": "{count} de membros",
+      "one": "{count} membro",
+      "other": "{count} membros"
     },
     "presence": {
-      "online": "Active now",
-      "idle": "Away"
+      "online": "Ativo agora",
+      "idle": "Ausente"
     },
     "list": {
-      "you": "You",
-      "callLive": "{count} in a call",
-      "wantsToBeFriends": "@{handle} wants to be friends",
-      "browseChannels": "Browse channels",
-      "addFriend": "Add friend",
-      "newConversation": "New conversation",
+      "you": "Você",
+      "callLive": "{count} em chamada",
+      "wantsToBeFriends": "@{handle} quer adicionar você como amigo",
+      "browseChannels": "Explorar canais",
+      "addFriend": "Adicionar amigo",
+      "newConversation": "Nova conversa",
       "requests": {
-        "many": "Friend requests",
-        "one": "Friend request",
-        "other": "Friend requests"
+        "many": "Pedidos de amizade",
+        "one": "Pedido de amizade",
+        "other": "Pedidos de amizade"
       },
-      "direct": "Direct messages",
-      "teams": "Teams"
+      "direct": "Mensagens diretas",
+      "teams": "Equipes"
     },
     "requests": {
-      "accept": "Accept",
-      "decline": "Decline"
+      "accept": "Aceitar",
+      "decline": "Recusar"
     },
     "sidebar": {
-      "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "collapse": "Recolher barra lateral",
+      "expand": "Expandir barra lateral"
     },
     "actions": {
-      "more": "More",
-      "react": "React",
-      "reply": "Reply",
-      "pin": "Pin",
-      "unpin": "Unpin",
-      "copy": "Copy text",
-      "edit": "Edit",
-      "delete": "Delete",
-      "report": "Report message…",
-      "block": "Block {name}"
+      "more": "Mais",
+      "react": "Reagir",
+      "reply": "Responder",
+      "pin": "Fixar",
+      "unpin": "Desafixar",
+      "copy": "Copiar texto",
+      "edit": "Editar",
+      "delete": "Excluir",
+      "report": "Denunciar mensagem…",
+      "block": "Bloquear {name}"
     },
     "header": {
-      "call": "Start a call",
-      "pins": "Pinned messages",
-      "search": "Search in conversation",
-      "members": "Members",
-      "more": "More"
+      "call": "Iniciar chamada",
+      "pins": "Mensagens fixadas",
+      "search": "Pesquisar na conversa",
+      "members": "Membros",
+      "more": "Mais"
     },
     "system": {
-      "created": "{name} started this group",
-      "added": "{name} added {people}",
-      "joined": "{name} joined",
-      "left": "{name} left",
-      "removed": "{name} removed {person}",
-      "renamed": "{name} renamed this to {title}",
-      "pinned": "{name} pinned a message",
-      "callStarted": "{name} started a call",
-      "callEnded": "Call ended"
+      "created": "{name} criou este grupo",
+      "added": "{name} adicionou {people}",
+      "joined": "{name} entrou",
+      "left": "{name} saiu",
+      "removed": "{name} removeu {person}",
+      "renamed": "{name} mudou o nome para {title}",
+      "pinned": "{name} fixou uma mensagem",
+      "callStarted": "{name} iniciou uma chamada",
+      "callEnded": "Chamada encerrada"
     },
     "activity": {
-      "typingOne": "{name} is typing",
-      "typingMany": "{names} are typing",
-      "stellaWorking": "{name}'s Stella is working on a reply"
+      "typingOne": "{name} está digitando",
+      "typingMany": "{names} estão digitando",
+      "stellaWorking": "A Stella de {name} está preparando uma resposta"
     },
     "composer": {
-      "person": "Message {name}",
-      "group": "Message {name}",
-      "channel": "Message #{name}"
+      "person": "Mensagem para {name}",
+      "group": "Mensagem para {name}",
+      "channel": "Mensagem em #{name}"
     },
     "empty": {
-      "title": "No conversation open",
-      "body": "Pick someone on the left, or add a friend to start."
+      "title": "Nenhuma conversa aberta",
+      "body": "Escolha alguém à esquerda ou adicione um amigo para começar."
     },
     "addFriend": {
-      "title": "Add a friend",
-      "byHandle": "Their @handle",
-      "handlePlaceholder": "@handle",
-      "send": "Send request",
-      "sent": "Request sent to {name}",
-      "notFound": "No one has that handle",
-      "yourLink": "Your invite link",
-      "linkHint": "Anyone with this link can send you a friend request.",
-      "copy": "Copy link",
-      "copied": "Copied",
-      "pending": "Waiting for {name} to accept"
+      "title": "Adicionar um amigo",
+      "byHandle": "O @usuario da pessoa",
+      "handlePlaceholder": "@usuario",
+      "send": "Enviar pedido",
+      "sent": "Pedido enviado para {name}",
+      "notFound": "Ninguém tem esse nome de usuário",
+      "yourLink": "Seu link de convite",
+      "linkHint": "Qualquer pessoa com este link pode enviar um pedido de amizade para você.",
+      "copy": "Copiar link",
+      "copied": "Copiado",
+      "pending": "Aguardando {name} aceitar"
     },
-    "you": "you"
+    "you": "você"
   }
 }
