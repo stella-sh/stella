@@ -120,6 +120,8 @@ import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-ses
 import { driveDirectPutKey } from "../owner-store/domains/drive.js";
 import { requireSignedCaller } from "../http/caller.js";
 import { ownerGateStub } from "../rpc-release.js";
+// Static: social-core must initialise before social-files sets its send hooks, which a lazy chunk would reorder.
+import { publicInviteResponse } from "../social/invite-public.js";
 
 const SOCKET_HANDOFF_TIMEOUT_MS = 15_000;
 
@@ -1028,7 +1030,6 @@ app.get("/.well-known/stella", async (c) => {
   return await discoveryRoute(c.env as unknown as Cloudflare.Env);
 });
 app.get("/api/social/invite/:code", async (c) => {
-  const { publicInviteResponse } = await import("../social/invite-public.js");
   return await publicInviteResponse(c.req.raw, c.env as unknown as Cloudflare.Env, c.req.param("code"), (promise) => c.executionCtx.waitUntil(promise));
 });
 
