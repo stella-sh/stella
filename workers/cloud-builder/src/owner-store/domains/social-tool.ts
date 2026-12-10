@@ -13,6 +13,7 @@ import {
   requestFriend,
   respondFriend,
   send,
+  socialToolRefusal,
   type InboxRow,
 } from "./social-core.js";
 import { parseConversationId } from "../../social/protocol.js";
@@ -163,7 +164,12 @@ const readText = async (ctx: OwnerContext, conversationId: string, label: string
 export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ text: string; conversationId?: string }> => {
   const args = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const action = str(args, "action", 32);
+  const task = str(args, "task", 200).trim() || undefined;
   if (!readMe(ctx.db)) throw new RpcError("FORBIDDEN", "Messages needs a profile: the user sets it up by opening Messages.");
+  if (action === "people" || action === "add" || action === "respond") {
+    const refusal = await socialToolRefusal(ctx, task, action, null);
+    if (refusal) return { text: refusal };
+  }
   if (action === "people") return { text: await people(ctx) };
   if (action === "emotes" || action === "make_emote") return { text: await emotesTool(ctx, action, args) };
   if (action === "add") {
@@ -171,7 +177,7 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
     const found = await lookup(ctx, { handle });
     if (!found) return { text: `No one on Messages has the handle @${handle}.` };
     const result = await requestFriend(ctx, { personId: found.id });
-    return { text: result.relation === "friend" ? `${found.name} (@${found.handle}) is now a friend.` : `Friend request sent to ${found.name} (@${found.handle}).` };
+    return { text: result.relation === "friend" ? `${q(found.name)} (@${found.handle}) is now a friend.` : `Friend request sent to ${q(found.name)} (@${found.handle}).` };
   }
   if (action === "respond") {
     const to = str(args, "to", 200).trim().toLowerCase().replace(/^@/u, "");
@@ -182,7 +188,7 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
     }
     const request = matches[0]!;
     const result = await respondFriend(ctx, { personId: request.id, accept: args.accept === true });
-    return { text: result.relation === "friend" ? `Accepted: ${request.name} (@${request.handle}) is now a friend.` : `Declined the request from ${request.name}.` };
+    return { text: result.relation === "friend" ? `Accepted: ${q(request.name)} (@${request.handle}) is now a friend.` : `Declined the request from ${q(request.name)} (@${request.handle}).` };
   }
   if (action !== "read" && action !== "send" && action !== "resolve") {
     throw new RpcError("BAD_REQUEST", "action must be people, read, send, resolve, add, respond, emotes or make_emote.");
@@ -190,6 +196,8 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
   const to = str(args, "to", 200);
   const direct = parseConversationId(to.trim()) ? ctx.db.one<{ conversation_id: string }>("SELECT conversation_id FROM social_inbox WHERE conversation_id = ?", to.trim()) : null;
   const resolution: Resolution = direct ? { target: { conversationId: direct.conversation_id, personId: null, label: "", keys: [] } } : resolveTo(ctx, to);
+  const refusal = await socialToolRefusal(ctx, task, action, "text" in resolution ? null : resolution.target.conversationId);
+  if (refusal) return { text: refusal };
   if ("text" in resolution) return { text: resolution.text };
   const conversationId = await conversationFor(ctx, resolution.target);
   const label = resolution.target.label || targets(ctx).find((target) => target.conversationId === conversationId)?.label || conversationId;

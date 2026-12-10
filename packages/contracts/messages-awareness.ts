@@ -9,17 +9,28 @@ export type MessagesAwareness = {
 const MAX_LISTED = 20;
 const MAX_NAME_CHARS = 80;
 
-const clean = (value: string): string => value.replace(/[\u0000-\u001f\u007f<>]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, MAX_NAME_CHARS);
+const clean = (value: string): string =>
+  value
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069<>]/gu, " ")
+    .replace(/\[(?=\s*(?:End )?External Content)/giu, "(")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, MAX_NAME_CHARS);
 
-const personName = (person: { name: string; handle: string }): string => `${clean(person.name)} (@${clean(person.handle)})`;
+/** Names and titles other people chose go in as one quoted string, so they read as data. */
+const quoted = (value: string): string => JSON.stringify(clean(value));
+
+const QUOTED_NAME = /^"(?:[^"\\\u0000-\u001f<>]|\\["\\])*" \((?:@[a-z0-9_]+|group|team channel)\)$/u;
+
+const handleOf = (person: { handle: string }): string => `@${person.handle.replace(/[^a-z0-9_]/gu, "")}`;
 
 const conversationName = (conversation: SocialConversation, communities: ReadonlyMap<string, string>): string => {
-  if (conversation.kind === "dm" && conversation.peer) return personName(conversation.peer);
+  if (conversation.kind === "dm" && conversation.peer) return `${quoted(conversation.peer.name)} (${handleOf(conversation.peer)})`;
   if (conversation.kind === "channel") {
     const community = conversation.communityId ? communities.get(conversation.communityId) : undefined;
-    return `${clean(community ?? "")}/#${clean(conversation.title)}`;
+    return `${quoted(`${community ?? ""}/#${conversation.title}`)} (team channel)`;
   }
-  return `${clean(conversation.title)} (group)`;
+  return `${quoted(conversation.title)} (group)`;
 };
 
 export const messagesAwarenessOf = (inbox: SocialInbox | null | undefined): MessagesAwareness | undefined => {
@@ -43,7 +54,7 @@ export const messagesAwarenessOf = (inbox: SocialInbox | null | undefined): Mess
       count: conversation.unread,
       ...(conversation.mentioned ? { mentioned: true as const } : {}),
     }));
-  return { unread, requests: (inbox.incomingRequests ?? []).map(personName) };
+  return { unread, requests: (inbox.incomingRequests ?? []).map(handleOf) };
 };
 
 export const readMessagesAwareness = (value: unknown): MessagesAwareness | undefined => {
@@ -53,10 +64,13 @@ export const readMessagesAwareness = (value: unknown): MessagesAwareness | undef
   const unread = record.unread.flatMap((entry) => {
     const item = entry as { name?: unknown; count?: unknown; mentioned?: unknown } | null;
     return item && typeof item.name === "string" && typeof item.count === "number" && item.count > 0
-      ? [{ name: clean(item.name), count: Math.floor(item.count), ...(item.mentioned === true ? { mentioned: true as const } : {}) }]
+      ? [{ name: QUOTED_NAME.test(item.name) ? item.name : quoted(item.name), count: Math.floor(item.count), ...(item.mentioned === true ? { mentioned: true as const } : {}) }]
       : [];
   });
-  const requests = record.requests.filter((name): name is string => typeof name === "string").map(clean);
+  const requests = record.requests.flatMap((name) => {
+    const handle = typeof name === "string" ? /@([a-z0-9_]+)\)?$/u.exec(name.trim())?.[1] : undefined;
+    return handle ? [`@${handle}`] : [];
+  });
   return { unread, requests };
 };
 
