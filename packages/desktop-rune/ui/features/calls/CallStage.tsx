@@ -11,7 +11,7 @@ import { Icon, Popover, PopoverHeader } from "../../kit";
 import { fontSize, look, radius, useTokens } from "../../theme";
 import { PersonAvatar } from "../messages/PersonAvatar";
 import { handleBesideName, nameInText } from "../messages/person-name";
-import { calls, callDeviceId, useCall } from "./call-controller";
+import { calls, callDeviceId, useCall, useIsSpeaking } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callSplit, callUi, formatDuration, useCallSplit, useCallUi, useNow } from "./call-ui";
 import { callLook, CameraButton, DeafenButton, LeaveButton, MuteButton, ScreenButton, SettingsButton, VolumeSlider } from "./CallControls";
@@ -133,8 +133,9 @@ function EndedStrip({ durationMs }: { durationMs: number }) {
   );
 }
 
-function PersonChip({ call, personId, me, speaking, onMenu }: { call: SocialCall; personId: string; me: boolean; speaking: boolean; onMenu: () => void }) {
+function PersonChip({ call, personId, me, onMenu }: { call: SocialCall; personId: string; me: boolean; onMenu: () => void }) {
   const t = useT();
+  const speaking = useIsSpeaking(personId);
   const tk = useTokens();
   const l = callLook(tk);
   const state = useCall();
@@ -312,7 +313,7 @@ function InCallStage({ conversationId }: { conversationId: string }) {
     <box grow={1} minW={0} scrollX clipFade={[0, 0, 16, 0]}>
       <row w="fit" gap={6} align="center">
         {call
-          ? people.map((p) => <PersonChip key={p.personId} call={call} personId={p.personId} me={p.personId === state.me} speaking={state.speaking.includes(p.personId)} onMenu={() => setMenuFor(p.personId)} />)
+          ? people.map((p) => <PersonChip key={p.personId} call={call} personId={p.personId} me={p.personId === state.me} onMenu={() => setMenuFor(p.personId)} />)
           : null}
       </row>
     </box>

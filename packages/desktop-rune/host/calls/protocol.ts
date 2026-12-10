@@ -88,15 +88,18 @@ export type ToCallPage =
 export type FromCallPage =
   | { t: "hello"; caps: { rtc: boolean; displayMedia: boolean; setSinkId: boolean; userAgent: string } }
   /** A signalling request to forward to `social.callSignal`; answer with `signalRet`. */
-  | { t: "signal"; id: number; signal: SocialCallSignal }
+  | { t: "signal"; id: number; signal: SocialCallSignal; sessionId: string }
   /** What this device publishes now (forward to `social.callUpdate`). */
   | { t: "published"; tracks: Partial<Record<SocialCallMedia, string | null>> }
+  /** `failed` comes only from the host: the page itself is gone (its Chromium exited or crashed, its WebView was lost). */
   | { t: "connection"; state: CallPageConnection; detail?: string }
+  /** A camera or screen permission prompt or picker may be showing (WebView2 draws it inside the page's own box): keep the page large while `on`. */
+  | { t: "prompt"; media: "camera" | "screen"; on: boolean }
   | { t: "devices"; devices: CallPageDevices }
   /** About 10 times a second: my input level (0..1) and who is speaking now (keys). */
   | { t: "levels"; me: number; speaking: string[] }
   /** The camera or share stopped on its own (device unplugged, the share's own Stop button, a refusal). */
-  | { t: "ended"; media: "camera" | "screen"; reason: string }
+  | { t: "ended"; media: "camera" | "screen"; reason: string; starting?: boolean }
   /** A tile was clicked (focus it) or double-clicked. */
   | { t: "tile"; key: string; action: "focus" | "unfocus" }
   /** Every 5 seconds while connected. */

@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 import { SOCIAL_CALL_LIMITS, socialCallTrackName, type SocialCall, type SocialIncomingCall } from "@stella/contracts/backend/social-calls";
+import { BackendRequestError } from "@stella/contracts/backend/client";
 import { backendClient } from "@/platform/backend/backend-client";
 import type { CallPage } from "../../../host/calls/call-page";
 import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
@@ -22,16 +23,17 @@ export type CallState = {
   prefs: CallPagePrefs;
   camera: boolean;
   screen: boolean;
-  /** My input level 0..1 (only while the call bar or stage shows it). */
-  level: number;
-  speaking: string[];
   devices: CallPageDevices;
   connection: CallPageConnection;
   /** The large tile on the stage (`<personId>:camera` or `<personId>:screen`), or null for the grid. */
   focus: string | null;
+  /** What went wrong, as a `calls.errors.*` key or the backend's own message; shown once as a toast. */
   error: string | null;
   joinedAt: number | null;
-  /** The platform's screen/window picker is open: WebView2 draws it inside the call page's own box, so the page must be large while this is true. */
+  /**
+   * The platform's screen/window picker or a camera permission prompt may be open: WebView2 draws them inside the call
+   * page's own box, so the page must be large while this is true.
+   */
   picking: boolean;
   /** Stella's own screen and window picker is open (Windows' native share, ScreenPicker). */
   pickingNative: boolean;
@@ -41,7 +43,7 @@ export type CallState = {
   nativeUdp: boolean | null;
 };
 
-type CallPageApi = Pick<CallPage, "kind" | "elementId" | "url" | "scheme" | "isOpen" | "wanted" | "subscribe" | "onMessage" | "frames" | "open" | "close" | "send" | "request" | "receive" | "lost" | "setStage" | "click" | "onQuit">;
+type CallPageApi = Pick<CallPage, "kind" | "elementId" | "url" | "scheme" | "isOpen" | "epoch" | "wanted" | "subscribe" | "onMessage" | "frames" | "open" | "close" | "restart" | "send" | "request" | "receive" | "lost" | "setStage" | "click" | "onQuit">;
 
 const noCallPage: CallPageApi = {
   kind: "webview",
@@ -49,12 +51,14 @@ const noCallPage: CallPageApi = {
   url: "stella-call://page/index.html",
   scheme: "stella-call",
   isOpen: false,
+  epoch: 0,
   wanted: () => false,
   subscribe: () => () => false,
   onMessage: () => () => false,
   frames: () => () => {},
   open: () => {},
   close: () => {},
+  restart: () => {},
   send: () => {},
   request: () => Promise.resolve({ status: 404, body: "" }),
   receive: () => {},
@@ -89,6 +93,28 @@ const session: CallSession = ((globalThis as { [SESSION_KEY]?: CallSession })[SE
 });
 const DEVICE_ID = session.deviceId;
 const RECONNECT_GIVE_UP_MS = 60_000;
+/** A connect that isn't "connected" by then is a failed attempt (the page may be gone without a word). */
+const CONNECT_WATCHDOG_MS = 20_000;
+const STATS_LOG_MS = 60_000;
+
+/** My input level and who is speaking, about 10 times a second while anyone talks: its own store, so `useCall` readers don't redraw with it. */
+export type CallLevels = { level: number; speaking: string[] };
+const QUIET: CallLevels = { level: 0, speaking: [] };
+const levels = {
+  value: QUIET,
+  listeners: new Set<() => void>(),
+  get: () => levels.value,
+  set(next: CallLevels) {
+    levels.value = next;
+    for (const listener of levels.listeners) listener();
+  },
+  subscribe: (listener: () => void) => {
+    levels.listeners.add(listener);
+    return () => {
+      levels.listeners.delete(listener);
+    };
+  },
+};
 
 const loadPrefs = (): CallPagePrefs => {
   const base: CallPagePrefs = { muted: false, deafened: false, input: null, output: null, camera: null, voiceProcessing: true, outputVolume: 1, volumes: {} };
@@ -109,8 +135,6 @@ const IDLE = (prefs: CallPagePrefs): CallState => ({
   prefs,
   camera: false,
   screen: false,
-  level: 0,
-  speaking: [],
   devices: { inputs: [], outputs: [], cameras: [] },
   connection: "closed",
   focus: null,
@@ -130,6 +154,14 @@ class CallController {
   private reconnecting = false;
   private everIn = false;
   private generation = 0;
+  /** The SFU session of the connect now in use (signals name it; a CONFLICT for an older one is dropped). */
+  private sessionId: string | null = null;
+  /** The page's host died: the next connect opens a new page first. */
+  private pageDead = false;
+  private reconnectAgain = false;
+  private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private pickingMedia: "camera" | "screen" | null = null;
+  private statsLoggedAt = 0;
 
   private attachedTo: CallPageApi | null = null;
 
@@ -142,9 +174,8 @@ class CallController {
     const held = globalThis as { [ATTACHED]?: () => void };
     held[ATTACHED]?.();
     const offMessage = page.onMessage((message) => this.onPage(message));
-    const offQuit = page.onQuit(() => {
-      if (this.inCall()) void this.leave();
-    });
+    // Quitting ends this device's part at once (the hub would otherwise drop it after SOCIAL_CALL_LIMITS.staleMs); the host holds the quit for it.
+    const offQuit = page.onQuit(() => (this.inCall() ? this.leave() : undefined));
     const offScreen = hostScreenShare()?.onEvent((event) => this.onScreenShare(event));
     held[ATTACHED] = () => {
       offMessage();
@@ -164,16 +195,19 @@ class CallController {
     const old = previous as unknown as Record<string, unknown>;
     const self = this as unknown as Record<string, unknown>;
     if (old.heartbeat) clearInterval(old.heartbeat as ReturnType<typeof setInterval>);
-    for (const key of ["state", "everIn", "reconnectSince", "reconnecting", "generation"]) {
+    if (old.watchdog) clearTimeout(old.watchdog as ReturnType<typeof setTimeout>);
+    for (const key of ["state", "everIn", "reconnectSince", "reconnecting", "reconnectAgain", "generation", "sessionId", "pageDead", "pickingMedia", "statsLoggedAt"]) {
       self[key] = old[key];
       Object.defineProperty(old, key, { configurable: true, get: () => self[key], set: (value) => (self[key] = value) });
     }
     Object.defineProperty(old, "heartbeat", { configurable: true, get: () => this.heartbeat, set: () => undefined });
+    Object.defineProperty(old, "watchdog", { configurable: true, get: () => this.watchdog, set: () => undefined });
     old.set = (patch: Partial<CallState>) => this.set(patch);
     this.attach();
     if (this.state.phase !== "idle") {
       this.heartbeat = setInterval(() => void this.beat(), SOCIAL_CALL_LIMITS.heartbeatMs);
       this.heartbeat.unref?.();
+      if (this.state.phase !== "connected") this.armWatchdog();
     }
   }
 
@@ -225,18 +259,41 @@ class CallController {
     }
   }
 
-  private async connect(conversationId: string, ring: boolean, generation: number) {
-    const result = await backendClient.call("social.callJoin", { conversationId, deviceId: DEVICE_ID, muted: this.state.prefs.muted, ring });
-    if (generation !== this.generation) {
+  /** Joins at the hub and hands the page its session. `resume`: a reconnect, which must not take the call back from another device. */
+  private async connect(conversationId: string, ring: boolean, generation: number, resume = false) {
+    if (this.pageDead) {
+      // The page's host is gone (Chromium exited, the WebView was lost): open() is a no-op while it is mounted.
+      this.pageDead = false;
+      console.error("[calls] the call page is gone; opening a new one");
+      callPage.restart((message) => callPagePost(message));
+    }
+    const result = await backendClient.call("social.callJoin", { conversationId, deviceId: DEVICE_ID, muted: this.state.prefs.muted, ring, ...(resume ? { resume: true } : {}) });
+    if (generation !== this.generation || this.state.phase === "idle") {
+      // Left (or moved to another device) while this join was on its way: don't adopt it.
       void backendClient.call("social.callLeave", { conversationId, callId: result.call.callId, deviceId: DEVICE_ID }).catch(() => undefined);
       return;
     }
     const me = result.call.participants.find((p) => p.deviceId === DEVICE_ID)?.personId ?? null;
+    this.sessionId = result.sessionId;
     this.set({ callId: result.call.callId, call: result.call, me, joinedAt: this.state.joinedAt ?? Date.now(), error: null });
     callPage.send({ t: "prefs", prefs: this.state.prefs });
     callPage.send({ t: "connect", sessionId: result.sessionId, iceServers: result.iceServers, me: me ?? "", deviceId: DEVICE_ID });
     this.pushPeople();
     if (this.state.camera) callPage.send({ t: "camera", on: true });
+    this.armWatchdog();
+  }
+
+  /** Not "connected" within CONNECT_WATCHDOG_MS of a connect: a failed attempt, and the page (silent all along) is opened again. */
+  private armWatchdog() {
+    if (this.watchdog) clearTimeout(this.watchdog);
+    const generation = this.generation;
+    this.watchdog = setTimeout(() => {
+      this.watchdog = null;
+      if (generation !== this.generation || this.state.phase === "idle" || this.state.phase === "connected") return;
+      console.error(`[calls] not connected ${CONNECT_WATCHDOG_MS / 1000} s after connecting; opening the call page again`);
+      this.pageDead = true;
+      void this.reconnect();
+    }, CONNECT_WATCHDOG_MS);
   }
 
   async leave() {
@@ -249,10 +306,18 @@ class CallController {
   }
 
   private stopLocal() {
+    // Retires every join, reconnect and watchdog in flight: none of them adopts the call after this.
+    this.generation++;
     if (this.state.nativeShare || this.state.pickingNative) hostScreenShare()?.close();
     if (this.heartbeat) clearInterval(this.heartbeat);
+    if (this.watchdog) clearTimeout(this.watchdog);
     this.heartbeat = null;
+    this.watchdog = null;
     this.reconnectSince = null;
+    this.sessionId = null;
+    this.pageDead = false;
+    this.pickingMedia = null;
+    levels.set(QUIET);
     callPage.send({ t: "close" });
     callPage.close();
     this.set({ ...IDLE(this.state.prefs), devices: this.state.devices });
@@ -290,7 +355,7 @@ class CallController {
     else if (this.everIn && (!mine || mine.deviceId !== DEVICE_ID)) {
       // Joined from another device, or dropped as stale: this device's part is over.
       this.stopLocal();
-      if (mine) this.set({ error: "You joined this call from another device." });
+      if (mine) this.set({ error: "calls.errors.elsewhere" });
       return;
     }
     this.set({ call });
@@ -342,7 +407,8 @@ class CallController {
   }
 
   setCamera(on: boolean) {
-    this.set({ camera: on });
+    this.set({ camera: on, ...(!on && this.pickingMedia === "camera" ? { picking: false } : {}) });
+    if (!on && this.pickingMedia === "camera") this.pickingMedia = null;
     if (callPage.isOpen) callPage.send({ t: "camera", on });
   }
 
@@ -358,6 +424,7 @@ class CallController {
       this.set({ pickingNative: false });
       return;
     }
+    this.pickingMedia = on ? "screen" : null;
     this.set({ screen: on, picking: on });
     if (callPage.isOpen) callPage.send({ t: "screen", on });
   }
@@ -434,8 +501,15 @@ class CallController {
   /** The platform's own picker and getDisplayMedia in the call page. */
   private fallbackToPageShare() {
     hostScreenShare()?.close();
+    this.pickingMedia = "screen";
     this.set({ pickingNative: false, nativeShare: null, screen: true, picking: true });
     if (callPage.isOpen) callPage.send({ t: "screen", on: true });
+  }
+
+  /** The dimmed window behind an open picker or prompt was clicked: give up on what it was for. */
+  cancelPicking() {
+    if (this.pickingMedia === "camera") this.setCamera(false);
+    else this.setScreen(false);
   }
 
   setDevice(kind: "input" | "output" | "camera", id: string | null) {
@@ -463,41 +537,81 @@ class CallController {
           callPage.send({ t: "signalRet", id: message.id, ok: false, error: "Not in a call." });
           return;
         }
+        const sessionId = message.sessionId ?? this.sessionId ?? undefined;
         backendClient
-          .call("social.callSignal", { conversationId, callId, deviceId: DEVICE_ID, signal: message.signal })
+          .call("social.callSignal", { conversationId, callId, deviceId: DEVICE_ID, signal: message.signal, ...(sessionId ? { sessionId } : {}) })
           .then(
             (value) => callPage.send({ t: "signalRet", id: message.id, ok: true, value }),
-            (error: Error) => callPage.send({ t: "signalRet", id: message.id, ok: false, error: error.message }),
+            (error: Error) => {
+              // A signal from a connection a re-join already replaced: its page session is gone, nobody waits for it.
+              if (error instanceof BackendRequestError && error.code === "CONFLICT" && sessionId !== this.sessionId) return;
+              callPage.send({ t: "signalRet", id: message.id, ok: false, error: error.message });
+            },
           );
         return;
       }
       case "published":
-        if ("screen" in message.tracks) this.set({ picking: false, screen: Boolean(message.tracks.screen) });
+        if ("screen" in message.tracks) {
+          if (this.pickingMedia === "screen") this.pickingMedia = null;
+          this.set({ picking: false, screen: Boolean(message.tracks.screen) });
+        }
         this.update({ tracks: message.tracks });
         return;
+      case "prompt":
+        if (message.on) {
+          this.pickingMedia = message.media;
+          this.set({ picking: true });
+        } else if (this.pickingMedia === message.media) {
+          this.pickingMedia = null;
+          this.set({ picking: false });
+        }
+        return;
       case "connection":
+        if (this.state.phase === "idle") return;
         this.set({ connection: message.state });
         if (message.state === "connected") {
           this.reconnectSince = null;
+          if (this.watchdog) clearTimeout(this.watchdog);
+          this.watchdog = null;
           this.set({ phase: "connected" });
-        } else if ((message.state === "failed" || message.state === "reconnecting") && this.state.phase !== "idle") void this.reconnect();
+        } else if (message.state === "failed" || message.state === "reconnecting") {
+          // `failed` comes only from the host: the page itself is gone.
+          if (message.state === "failed") {
+            console.error(`[calls] the call page's host failed: ${message.detail ?? "no detail"}`);
+            this.pageDead = true;
+          }
+          void this.reconnect();
+        }
         return;
       case "devices":
         this.set({ devices: message.devices });
         return;
-      case "levels":
-        if (Math.abs(message.me - this.state.level) > 0.02 || message.speaking.join() !== this.state.speaking.join()) {
-          this.set({ level: message.me, speaking: message.speaking });
-        }
+      case "levels": {
+        const now = levels.get();
+        const same = message.speaking.join() === now.speaking.join();
+        // The speaking list keeps its identity while it doesn't change: rings that read only it don't redraw with the level.
+        if (Math.abs(message.me - now.level) > 0.02 || !same) levels.set({ level: message.me, speaking: same ? now.speaking : message.speaking });
         return;
+      }
       case "ended":
-        if (message.media === "camera") this.set({ camera: false });
-        else this.set({ screen: false, picking: false });
+        if (message.media === "camera") {
+          if (this.pickingMedia === "camera") this.pickingMedia = null;
+          // A camera that didn't start says so; one turned off by hand or unplugged just goes off.
+          this.set({ camera: false, picking: this.pickingMedia !== null && this.state.picking, ...(message.starting ? { error: "calls.errors.camera" } : {}) });
+        } else {
+          if (this.pickingMedia === "screen") this.pickingMedia = null;
+          this.set({ screen: false, picking: false });
+        }
         return;
       case "log":
         return;
-      default:
-        if ((message as { t: string }).t === "stats") console.error(`[calls] stats ${JSON.stringify(message)}`);
+      case "stats":
+        // Once a minute is enough for a log: the page samples every 5 s for the whole call.
+        if (Date.now() - this.statsLoggedAt >= STATS_LOG_MS) {
+          this.statsLoggedAt = Date.now();
+          const { t: _t, ...stats } = message;
+          console.error(`[calls] stats ${JSON.stringify(stats)}`);
+        }
         return;
       case "tile":
         this.set({ focus: message.action === "focus" ? message.key : null });
@@ -505,40 +619,73 @@ class CallController {
     }
   }
 
-  /** The connection to the SFU failed: join again from this device (a fresh session) until it holds or a minute passes. */
+  /**
+   * The connection to the SFU failed (or the page is gone, or a connect never came up): join again from this device (a
+   * fresh session, and a fresh page when its host died) until it holds or a minute passes.
+   */
   private async reconnect() {
-    if (this.reconnecting) return;
+    if (this.reconnecting) {
+      // A failure while a re-join is on its way (the page died under it): go again once that one is done.
+      this.reconnectAgain = true;
+      return;
+    }
     const { conversationId } = this.state;
-    if (!conversationId) return;
+    if (!conversationId || this.state.phase === "idle") return;
     if (this.reconnectSince !== null && Date.now() - this.reconnectSince > RECONNECT_GIVE_UP_MS) {
-      this.stopLocal();
-      this.set({ error: "The call's connection was lost." });
+      this.giveUp();
       return;
     }
     this.reconnecting = true;
+    this.reconnectAgain = false;
     const repeat = this.reconnectSince !== null;
     this.reconnectSince ??= Date.now();
     this.set({ phase: "reconnecting" });
-    // A session that keeps failing right after it was made: wait a little before the next one.
-    if (repeat) await new Promise((resolve) => setTimeout(resolve, 1_500));
     const generation = this.generation;
     try {
+      // A session that keeps failing right after it was made: wait a little before the next one.
+      if (repeat) await new Promise((resolve) => setTimeout(resolve, 1_500));
       while (this.generation === generation && this.state.phase === "reconnecting") {
         try {
-          await this.connect(conversationId, false, generation);
+          await this.connect(conversationId, false, generation, true);
           return;
-        } catch {
-          if (Date.now() - (this.reconnectSince ?? Date.now()) > RECONNECT_GIVE_UP_MS) {
+        } catch (error) {
+          if (this.generation !== generation) return;
+          const code = error instanceof BackendRequestError ? error.code : null;
+          if (code === "CONFLICT" && /another device/i.test((error as Error).message)) {
+            // The call moved to another device of mine while this one was reconnecting: it stays there.
             this.stopLocal();
-            this.set({ error: "The call's connection was lost." });
+            this.set({ error: "calls.errors.elsewhere" });
             return;
           }
-          await new Promise((resolve) => setTimeout(resolve, 2_000));
+          if (code === "NOT_FOUND") {
+            // A resume never starts a call: this one ended while the connection was down.
+            this.stopLocal();
+            return;
+          }
+          if (Date.now() - (this.reconnectSince ?? Date.now()) > RECONNECT_GIVE_UP_MS) {
+            this.giveUp();
+            return;
+          }
+          const wait = code === "RATE_LIMITED" ? Math.max(5_000, (error as BackendRequestError).retryAfterMs ?? 0) : 2_000;
+          await new Promise((resolve) => setTimeout(resolve, wait));
         }
       }
     } finally {
       this.reconnecting = false;
+      const phase = this.state.phase as CallPhase;
+      if (this.reconnectAgain && this.generation === generation && phase !== "idle" && phase !== "connected") {
+        this.reconnectAgain = false;
+        void this.reconnect();
+      }
+      this.reconnectAgain = false;
     }
+  }
+
+  private giveUp() {
+    const { conversationId, callId } = this.state;
+    this.stopLocal();
+    this.set({ error: "calls.errors.lost" });
+    if (conversationId && callId) void backendClient.call("social.callLeave", { conversationId, callId, deviceId: DEVICE_ID }).catch(() => undefined);
   }
 }
 
@@ -552,8 +699,13 @@ const previous = session.controller;
 export const calls = (session.controller = new CallController());
 if (previous?.inCall()) calls.takeOver(previous);
 
-// Quitting ends this device's part at once (the hub would otherwise drop it after SOCIAL_CALL_LIMITS.staleMs).
-
 export const useCall = (): CallState => useSyncExternalStore(calls.subscribe, calls.get);
+
+/** My input level and who is speaking: only the meter and the speaking rings read it. */
+export const useCallLevels = (): CallLevels => useSyncExternalStore(levels.subscribe, levels.get);
+/** Who is speaking now (redraws only when that changes). */
+export const useCallSpeaking = (): string[] => useSyncExternalStore(levels.subscribe, () => levels.get().speaking);
+/** Whether this person is speaking now (redraws only when that flips). */
+export const useIsSpeaking = (personId: string): boolean => useSyncExternalStore(levels.subscribe, () => levels.get().speaking.includes(personId));
 
 export const callDeviceId = DEVICE_ID;

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icon, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, Popover, PopoverHeader, Select, Switch, type IconData } from "../../kit";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
-import { calls, useCall } from "./call-controller";
+import { calls, useCall, useCallLevels } from "./call-controller";
 import { CallIcons } from "./call-icons";
 
 export const CALL_GREEN = "#30a46c";
@@ -192,8 +192,9 @@ export function VolumeSlider({ id, value, max = 2, label, onChange }: { id: stri
 function LevelMeter() {
   const tk = useTokens();
   const l = callLook(tk);
-  const call = useCall();
-  const level = call.prefs.muted ? 0 : Math.min(1, call.level * 1.6);
+  const muted = useCall().prefs.muted;
+  const { level: input } = useCallLevels();
+  const level = muted ? 0 : Math.min(1, input * 1.6);
   return (
     <box w="full" h={6} radius={radius.full} fill={l.track} clip={radius.full}>
       <box absolute={{ left: 0, top: 0 }} h={6} w={`${Math.round(level * 100)}%`} radius={radius.full} fill={l.green} motion={{ dur: 0.08 }} />

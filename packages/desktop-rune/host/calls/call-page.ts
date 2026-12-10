@@ -3,7 +3,7 @@
 // pipe to it. The call controller (ui/features/calls/call-controller.ts) drives it.
 
 import { blob, freeBlob } from "../bridge";
-import { app } from "../platform/app";
+import { app, type PreventableEvent } from "../platform/app";
 import { buildCallPage } from "./build";
 import type { FromCallPage, ToCallPage } from "./protocol";
 
@@ -19,6 +19,10 @@ export type CallStageSize = { w: number; h: number; scale: number; visible: bool
 
 export const callPageHostKind = (): CallPageHostKind =>
   (process.env.STELLA_RUNE_CALL_HOST ?? (process.platform === "linux" ? "chromium" : "webview")) === "chromium" ? "chromium" : "webview";
+
+/** How long a quit waits for the call's leave to reach the backend. */
+const QUIT_LEAVE_WAIT_MS = 1_500;
+const QUIT_HOLD = Symbol.for("stella.calls.quitHold");
 
 const html = (script: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="dark light"><title>Stella call</title></head><body><script>${script.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
@@ -39,6 +43,7 @@ export class CallPage {
   private queue: ToCallPage[] = [];
   private changed = new Set<() => void>();
   private post: ((message: ToCallPage) => Promise<void>) | null = null;
+  private opened = 0;
 
   subscribe(listener: () => void) {
     this.changed.add(listener);
@@ -87,11 +92,42 @@ export class CallPage {
     void this.chromium?.click(x, y);
   }
 
-  /** The app is quitting (the UI's way to the host's before-quit). */
-  onQuit(listener: () => void) {
-    app.on("before-quit", listener);
+  /**
+   * The app is quitting (the UI's way to the host's before-quit). A listener that returns a promise (a leave on its way to
+   * the backend) holds the quit until it settles or QUIT_LEAVE_WAIT_MS passes, then quits again; before-quit is
+   * synchronous and the process exits in the same tick, so without the hold the leave would die with it.
+   */
+  onQuit(listener: () => Promise<unknown> | void) {
+    const g = globalThis as { [QUIT_HOLD]?: "waiting" | "done" };
+    const handler = (event: PreventableEvent) => {
+      if (g[QUIT_HOLD] === "waiting") {
+        event.preventDefault();
+        return;
+      }
+      if (g[QUIT_HOLD] === "done") return;
+      const pending = listener();
+      if (!pending) return;
+      event.preventDefault();
+      g[QUIT_HOLD] = "waiting";
+      const started = Date.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, QUIT_LEAVE_WAIT_MS);
+      });
+      void Promise.race([pending.catch(() => undefined), deadline]).finally(() => {
+        clearTimeout(timer);
+        console.log(`[calls] left the call on quit (${Date.now() - started} ms)`);
+        g[QUIT_HOLD] = "done";
+        app.quit();
+        // Someone else held this quit: a later one starts over.
+        setImmediate(() => {
+          if (!app.isQuitting()) g[QUIT_HOLD] = undefined;
+        });
+      });
+    };
+    app.on("before-quit", handler);
     return () => {
-      app.off("before-quit", listener);
+      app.off("before-quit", handler);
     };
   }
 
@@ -107,9 +143,11 @@ export class CallPage {
     if (this.mounted) return;
     this.mounted = true;
     this.ready = false;
+    this.opened++;
+    const opened = this.opened;
     if (this.kind === "chromium") {
       void import("./chromium-call").then(({ ChromiumCallHost }) => {
-        if (!this.mounted) return;
+        if (!this.mounted || this.opened !== opened) return;
         const host: ChromiumHost = new ChromiumCallHost({
           source: () => this.script().then(html),
           message: (data: unknown) => this.receive(data),
@@ -122,7 +160,9 @@ export class CallPage {
         this.post = (message) => host.post(message);
         host.start();
         if (this.stage) host.setStage(this.stage);
-      }).catch((error: Error) => this.receive({ t: "connection", state: "failed", detail: `The call page's host didn't load: ${error.message}` }));
+      }).catch((error: Error) => {
+        if (this.mounted && this.opened === opened) this.receive({ t: "connection", state: "failed", detail: `The call page's host didn't load: ${error.message}` });
+      });
     } else {
       this.post = postToWebview;
     }
@@ -140,8 +180,22 @@ export class CallPage {
     this.emitChanged();
   }
 
+  /**
+   * The page's host is gone (Chromium exited or crashed, the WebView was lost): open a fresh one. The queued state
+   * (`prefs`, `people`, `layout`) waits for the new page's `hello`; the caller sends `connect` again.
+   */
+  restart(postToWebview: (message: ToCallPage) => Promise<void>) {
+    this.close();
+    this.open(postToWebview);
+  }
+
   get isOpen() {
     return this.mounted;
+  }
+
+  /** Counts opens: a WebView element keyed on it is a new one after a restart, and the UI re-sends its layout. 0 while closed. */
+  get epoch() {
+    return this.mounted ? this.opened : 0;
   }
 
   get chromiumHost() {
@@ -190,7 +244,7 @@ export class CallPage {
     for (const listener of this.listeners) listener(message);
   }
 
-  /** The page's WebView went away (crash, window closed). */
+  /** The page's WebView went away (crash, window closed). Reported as `failed`, which only ever means the page's host is gone. */
   lost(reason: string) {
     if (!this.mounted) return;
     this.ready = false;

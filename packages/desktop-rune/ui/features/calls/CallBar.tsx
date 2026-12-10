@@ -11,11 +11,17 @@ import { COMPOSER_NARROW_W, composerShellMaxW } from "../../chat/Composer";
 import { messagesNav } from "../messages/messages-nav";
 import { handleBesideName, nameInText } from "../messages/person-name";
 import { useSocialInbox } from "../messages/social-source";
-import { useCall } from "./call-controller";
+import type { SocialCall } from "@stella/contracts/backend/social-calls";
+import { useCall, useCallSpeaking } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { formatDuration, useNow } from "./call-ui";
 import { callLook, DeafenButton, LeaveButton, MuteButton, ScreenButton } from "./CallControls";
 import { FaceStack } from "./CallStage";
+
+/** The bar's faces with rings on whoever speaks (their own store: the bar doesn't redraw with the level). */
+function SpeakingFaces({ call }: { call: SocialCall }) {
+  return <FaceStack call={call} max={4} size={22} speaking={useCallSpeaking()} />;
+}
 
 const TITLE = look(fontSize.sm, 600, { lh: 1.3 });
 const SMALL = look(fontSize.xs, 500, { lh: 1.3 });
@@ -76,7 +82,7 @@ export const CallBar = memo(function CallBar({ onScreen }: { onScreen: string | 
               {status}
             </text>
           </col>
-          {call && call.participants.length > 0 ? <FaceStack call={call} max={4} size={22} speaking={state.speaking} /> : null}
+          {call && call.participants.length > 0 ? <SpeakingFaces call={call} /> : null}
         </row>
         <MuteButton size={36} />
         <DeafenButton size={36} />

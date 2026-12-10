@@ -37,6 +37,15 @@ const useCallPageOpen = () =>
     },
     () => callPage.isOpen,
   );
+/** Which page this is (0 while none): a restart after the page's host died makes a new one, which needs its layout again. */
+const useCallPageEpoch = () =>
+  useSyncExternalStore(
+    (l) => {
+      const off = callPage.subscribe(l);
+      return () => void off();
+    },
+    () => callPage.epoch,
+  );
 const useCallPageWanted = () =>
   useSyncExternalStore(
     (l) => {
@@ -62,22 +71,23 @@ function usePageRect(): { rect: Rect; visible: boolean; picking: boolean } {
 /** Keeps the page told whether its stage shows, which tile is large, and the theme. */
 function useLayoutToPage(visible: boolean) {
   const state = useCall();
-  const open = useCallPageOpen();
+  const epoch = useCallPageEpoch();
   const dark = useTokens().dark;
   useEffect(() => {
-    if (open) callPage.send({ t: "layout", layout: { visible, focus: state.focus, dark } });
-  }, [open, visible, state.focus, dark]);
+    if (epoch) callPage.send({ t: "layout", layout: { visible, focus: state.focus, dark } });
+  }, [epoch, visible, state.focus, dark]);
 }
 
 /** The screen picker draws inside the page's own box: while it is open the page is large, over a dimmed window. */
 function PickerScrim({ picking }: { picking: boolean }) {
   if (!picking) return null;
-  return <box id="call-picker-scrim" fixed absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} raise={layer.dialog - 1} fill={callLook(useTokens()).scrim} enter={{ opacity: 0, dur: 0.16 }} onSize={(s) => callUi.setWindow(s)} onPress={() => calls.setScreen(false)} />;
+  return <box id="call-picker-scrim" fixed absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} raise={layer.dialog - 1} fill={callLook(useTokens()).scrim} enter={{ opacity: 0, dur: 0.16 }} onSize={(s) => callUi.setWindow(s)} onPress={() => calls.cancelPicking()} />;
 }
 
 /** Windows and macOS: the page's WebView in the main window. */
 function CallWebView() {
   const wanted = useCallPageWanted();
+  const epoch = useCallPageEpoch();
   const { rect, visible, picking } = usePageRect();
   useLayoutToPage(visible);
   if (!wanted) return null;
@@ -86,6 +96,7 @@ function CallWebView() {
       <PickerScrim picking={picking} />
       <box id="call-page-box" fixed absolute={{ left: rect.x, top: rect.y }} w={rect.w} h={rect.h} raise={picking ? layer.dialog : 1} radius={visible ? radius.xl : 0} clip={visible ? radius.xl : 0}>
         <webview
+          key={epoch}
           id={callPage.elementId}
           w="full"
           h="full"
@@ -113,6 +124,7 @@ function CallWebView() {
 /** Linux: the page runs in headless Chromium; its stage arrives as frames, drawn in the slot, and clicks go back. */
 function CallScreencast() {
   const open = useCallPageOpen();
+  const epoch = useCallPageEpoch();
   const { rect, visible, picking } = usePageRect();
   const [src, setSrc] = useState<string | undefined>(undefined);
   const pressed = useRef(false);
@@ -126,8 +138,8 @@ function CallScreencast() {
     };
   }, [open]);
   useEffect(() => {
-    if (open) callPage.setStage({ w: Math.max(1, Math.round(rect.w)), h: Math.max(1, Math.round(rect.h)), scale: globalThis.devicePixelRatio || 1, visible });
-  }, [open, rect.w, rect.h, visible]);
+    if (epoch) callPage.setStage({ w: Math.max(1, Math.round(rect.w)), h: Math.max(1, Math.round(rect.h)), scale: globalThis.devicePixelRatio || 1, visible });
+  }, [epoch, rect.w, rect.h, visible]);
   if (!open || !visible) return null;
   return (
     <>
@@ -321,7 +333,7 @@ function useCallErrors() {
   const t = useT();
   const error = useCall().error;
   useEffect(() => {
-    if (error) showToast({ title: t("calls.errorTitle"), description: error, variant: "error" });
+    if (error) showToast({ title: t("calls.errorTitle"), description: error.startsWith("calls.errors.") ? t(error) : error, variant: "error" });
   }, [error, t]);
 }
 

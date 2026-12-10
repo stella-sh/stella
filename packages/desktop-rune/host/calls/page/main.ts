@@ -16,6 +16,8 @@ const SIGNAL_TIMEOUT_MS = 20_000;
 const LEVEL_TICK_MS = 50;
 const STATS_MS = 5_000;
 const FIRST_AUDIO_WAIT_MS = 30_000;
+/** A camera that hasn't started by then (a permission prompt nobody can see, a driver that hangs) is reported off. */
+const CAMERA_START_MS = 10_000;
 
 type Connect = Extract<ToCallPage, { t: "connect" }>;
 type Screen = { video: MediaStreamTrack; audio: MediaStreamTrack | null };
@@ -47,7 +49,7 @@ const errorText = (error: unknown) => (error instanceof Error ? `${error.name}: 
 
 const signals = new Map<number, { resolve(value: SocialCallSignalResult): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
 let nextSignal = 1;
-const signal = (request: SocialCallSignal) =>
+const signal = (request: SocialCallSignal, sessionId: string) =>
   new Promise<SocialCallSignalResult>((resolve, reject) => {
     const id = nextSignal++;
     const timer = setTimeout(() => {
@@ -55,7 +57,7 @@ const signal = (request: SocialCallSignal) =>
       reject(new Error(`signal ${request.op} timed out`));
     }, SIGNAL_TIMEOUT_MS);
     signals.set(id, { resolve, reject, timer });
-    send({ t: "signal", id, signal: request });
+    send({ t: "signal", id, signal: request, sessionId });
   });
 
 const setConnection = (state: Extract<FromCallPage, { t: "connection" }>["state"], detail?: string) => {
@@ -187,7 +189,7 @@ const startSession = (message: Connect) => {
   let connectedOnce = false;
   let awaitingAudio = false;
   const current: CallSession = new CallSession(message.sessionId, message.iceServers, {
-    signal,
+    signal: (request) => signal(request, message.sessionId),
     wantedLocal,
     wantedPulls,
     pullsChanged: () => {
@@ -309,22 +311,71 @@ const cameraConstraints = (deviceId: string | null): MediaTrackConstraints => ({
   frameRate: { ideal: 30, max: 30 },
 });
 
+/** getUserMedia that gives up after `ms`; a stream that arrives later is stopped. */
+const mediaWithin = (request: Promise<MediaStream>, ms: number) =>
+  new Promise<MediaStream>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      settled = true;
+      reject(new DOMException("The camera didn't start in time.", "TimeoutError"));
+    }, ms);
+    request.then(
+      (stream) => {
+        if (settled) return void stream.getTracks().forEach((track) => track.stop());
+        settled = true;
+        clearTimeout(timer);
+        resolve(stream);
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+
+/** The browser will ask before it gives this device (WebView2 draws that prompt inside the page's own box). */
+const willPrompt = async (name: "camera" | "microphone") => {
+  try {
+    return (await navigator.permissions.query({ name: name as PermissionName })).state === "prompt";
+  } catch {
+    return false;
+  }
+};
+
+let cameraAttempt = 0;
 const startCamera = async () => {
   cameraWanted = true;
+  const attempt = ++cameraAttempt;
   const setting = prefs.camera ?? "";
+  const prompting = await willPrompt("camera");
+  if (prompting) send({ t: "prompt", media: "camera", on: true });
   let track: MediaStreamTrack | null = null;
+  const started = performance.now();
   try {
-    track = (await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(prefs.camera) })).getVideoTracks()[0] ?? null;
-  } catch (error) {
-    if (prefs.camera) track = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(null) }).then((s) => s.getVideoTracks()[0] ?? null, () => null);
-    if (!track) {
-      if (cameraWanted) send({ t: "ended", media: "camera", reason: errorText(error) });
-      cameraWanted = false;
-      return;
+    try {
+      track = (await mediaWithin(navigator.mediaDevices.getUserMedia({ video: cameraConstraints(prefs.camera) }), CAMERA_START_MS)).getVideoTracks()[0] ?? null;
+    } catch (error) {
+      const timedOut = (error as Error)?.name === "TimeoutError";
+      if (prefs.camera && !timedOut) {
+        const left = Math.max(1_000, CAMERA_START_MS - (performance.now() - started));
+        track = await mediaWithin(navigator.mediaDevices.getUserMedia({ video: cameraConstraints(null) }), left).then((s) => s.getVideoTracks()[0] ?? null, () => null);
+      }
+      if (!track) {
+        log("warn", `camera: ${errorText(error)}`);
+        if (cameraWanted && attempt === cameraAttempt) {
+          send({ t: "ended", media: "camera", reason: errorText(error), starting: true });
+          cameraWanted = false;
+        }
+        return;
+      }
     }
+  } finally {
+    if (prompting) send({ t: "prompt", media: "camera", on: false });
   }
   if (!track) return;
-  if (!cameraWanted || closed) {
+  if (!cameraWanted || closed || attempt !== cameraAttempt) {
     track.stop();
     return;
   }
