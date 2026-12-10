@@ -209,8 +209,12 @@ const LEGACY_PLAN_INCLUDES = [
 
 const LEGACY_PLAN_TAGLINE = "No longer sold. Yours for as long as you stay subscribed.";
 
-/** What Stella Cloud's monthly allowance is capped at, in what Stella pays its providers. Keeps every subscriber above cost. */
-export const STELLA_CLOUD_MONTHLY_COST_CAP_USD = 12;
+/**
+ * What Stella Cloud's monthly allowance is capped at, in what Stella pays its providers. Sized so the worst case
+ * (allowance spent, 200 GB of Drive full, fixed infra, card, tax-handling and foreign-card fees, one step of overrun
+ * per lane) still leaves about $2 of the $20: at $12 that case lost a few cents.
+ */
+export const STELLA_CLOUD_MONTHLY_COST_CAP_USD = 10;
 
 const NO_BUDGET: PlanBudget = { rollingUsd: 0, rollingWindowHours: 5, weeklyUsd: 0, monthlyUsd: 0, oneTimeUsd: 0 };
 
