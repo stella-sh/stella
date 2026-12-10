@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { SocialCommunity, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
 import { messagesNav } from "../messages-nav";
+import { socialCall } from "../social-source";
 
 export type TeamSettingsTab = "general" | "channels" | "members" | "invites";
 
@@ -82,4 +83,20 @@ export const isTeamAdmin = (team: Pick<SocialCommunity, "role"> | null | undefin
 export const stepOutOfTeam = (team: Pick<SocialCommunity, "channels">) => {
   const open = messagesNav.get().conversationId;
   if (open && team.channels.some((c) => c.id === open)) messagesNav.select(null);
+};
+
+/** The channel to land in after stepping out of another one: the team's first channel other than it. */
+export const fallbackChannelOf = (team: Pick<SocialCommunity, "channels"> | null, except: string): string | null => team?.channels.find((c) => c.id !== except)?.id ?? null;
+
+/** Leaves a channel; when it is the open one, moves to another channel of the team first so the pane never empties. */
+export const leaveChannel = async (team: Pick<SocialCommunity, "channels"> | null, conversationId: string): Promise<void> => {
+  const wasOpen = messagesNav.get().conversationId === conversationId;
+  const fallback = fallbackChannelOf(team, conversationId);
+  if (wasOpen) messagesNav.select(fallback);
+  try {
+    await socialCall("social.leave", { conversationId });
+  } catch (cause) {
+    if (wasOpen) messagesNav.select(conversationId);
+    throw cause;
+  }
 };

@@ -453,7 +453,7 @@ export function ConversationStart({ conversation }: { conversation: SocialConver
       {conversation.kind === "dm" ? (
         <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} src={p.peer?.avatarUrl} size={64} />
       ) : conversation.kind === "group" ? (
-        <GroupAvatar size={64} />
+        <GroupAvatar size={64} src={conversation.avatarUrl} />
       ) : (
         <box w={64} h={64} center radius={radius["4xl"]} fill={mixOklch(tk.c.foreground, tk.dark ? 8 : 5, "transparent")}>
           <ChannelGlyph size={28} isPrivate={conversation.private} color={tk.c.textBase} />
@@ -584,7 +584,7 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
           <ChannelGlyph size={16} isPrivate={conversation.private} color={tk.c.textBase} />
         </box>
       ) : conversation.kind === "group" ? (
-        <GroupAvatar size={30} />
+        <GroupAvatar size={30} src={conversation.avatarUrl} />
       ) : (
         <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} size={30} presence={p.peer?.presence} />
       )}

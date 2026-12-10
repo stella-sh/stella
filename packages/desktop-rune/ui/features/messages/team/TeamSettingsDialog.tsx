@@ -12,6 +12,7 @@ import { useBans, useBrowseChannels, useInvites, useMembers } from "./team-data"
 import { isGeneralChannel } from "./BrowseChannelsDialog";
 import { InviteOptions, inviteArgs, inviteIsLive, useInviteText, type ExpiryChoice, type UsesChoice } from "./InviteDialog";
 import { MemberMenu } from "./MemberMenu";
+import { PictureEditor } from "./TeamPicture";
 import { BODY, EmptyLine, ErrorLine, FieldLabel, Hairline, META, NAME, PersonRow, RoleBadge, SearchField, SectionLabel, matchesPerson, useAction, useCardFill, useRowHover } from "./team-ui";
 
 const BODY_H = 440;
@@ -37,7 +38,7 @@ export function TeamSettingsDialog({ team, tab }: { team: SocialCommunity; tab: 
     <Dialog id="messages-team-settings" open onOpenChange={(open) => !open && teamAdmin.close()} size="lg" fit label={t("messages.team.settings.title", { team: team.name })}>
       <DialogHeader>
         <row grow={1} shrink minW={0} gap={12} align="center">
-          <TeamAvatar id={team.id} name={team.name} size={32} />
+          <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />
           <DialogTitle>{team.name}</DialogTitle>
         </row>
         <DialogCloseButton id="messages-team-settings-close" />
@@ -98,6 +99,9 @@ function GeneralTab({ team }: { team: SocialCommunity }) {
         <FieldLabel>{t("messages.team.settings.name")}</FieldLabel>
         {admin ? (
           <row w="full" gap={8} align="center">
+            <box pr={8}>
+              <PictureEditor id="messages-team-settings-picture" owner={{ kind: "team", communityId: team.id, name: team.name }} seed={team.id} src={team.iconUrl} size={36} />
+            </box>
             <col grow={1} minW={0}>
               <TextField id="messages-team-settings-name" value={name} label={t("messages.team.settings.name")} hideLabel maxLength={SOCIAL_LIMITS.titleMaxChars} onValueChange={setName} onSubmit={rename} />
             </col>

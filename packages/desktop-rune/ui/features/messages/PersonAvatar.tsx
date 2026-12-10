@@ -41,8 +41,9 @@ export const PersonAvatar = memo(function PersonAvatar({ id, name, src, size, pr
   );
 });
 
-export const GroupAvatar = memo(function GroupAvatar({ size }: { size: number }) {
+export const GroupAvatar = memo(function GroupAvatar({ size, src }: { size: number; src?: string | null }) {
   const t = useTokens();
+  if (src) return <image src={src} fit="cover" w={size} h={size} radius={size / 2} shrink={false} />;
   return (
     <box w={size} h={size} center shrink={false} radius={size / 2} fill={t.c.surfaceInset}>
       <Icon icon={MessagesIcons.Users} size={Math.round(size * 0.5)} color={t.c.textWeak} />
@@ -50,9 +51,12 @@ export const GroupAvatar = memo(function GroupAvatar({ size }: { size: number })
   );
 });
 
-export const TeamAvatar = memo(function TeamAvatar({ id, name, size }: { id: string; name: string; size: number }) {
+export const teamAvatarRadius = (size: number) => Math.round(size * 0.28);
+
+export const TeamAvatar = memo(function TeamAvatar({ id, name, size, src }: { id: string; name: string; size: number; src?: string | null }) {
+  if (src) return <image src={src} fit="cover" w={size} h={size} radius={teamAvatarRadius(size)} shrink={false} />;
   return (
-    <box w={size} h={size} center shrink={false} radius={Math.round(size * 0.28)} fill={hueOf(id)}>
+    <box w={size} h={size} center shrink={false} radius={teamAvatarRadius(size)} fill={hueOf(id)}>
       <text size={Math.round(size * 0.42)} weight={700} lineHeight={Math.round(size * 0.42) + 2} color={fixed.white} nowrap>
         {initialsOf(name).slice(0, 1)}
       </text>

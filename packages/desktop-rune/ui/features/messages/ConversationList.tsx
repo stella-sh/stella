@@ -92,7 +92,7 @@ const ConversationRow = memo(function ConversationRow({ c, variant, selected, me
       focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }}
       onPress={() => messagesNav.select(c.id)}
     >
-      {c.kind === "group" ? <GroupAvatar size={s.avatar} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={s.avatar} presence={c.peer?.presence} ring={selected ? undefined : tk.c.background} />}
+      {c.kind === "group" ? <GroupAvatar size={s.avatar} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={s.avatar} presence={c.peer?.presence} ring={selected ? undefined : tk.c.background} />}
       <col grow={1} minW={0} gap={variant === "sidebar" ? 0 : 1}>
         <row w="full" align="center" gap={6}>
           <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate dir={textDir(c.title)}>
@@ -198,7 +198,7 @@ function TeamBlock({ team, selectedId, variant }: { team: SocialCommunity; selec
         hoverGroup
         onPress={() => setOpen((v) => !v)}
       >
-        <TeamAvatar id={team.id} name={team.name} size={variant === "full" ? 32 : variant === "page" ? 28 : 24} />
+        <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={variant === "full" ? 32 : variant === "page" ? 28 : 24} />
         <text {...TITLE} weight={600} color={tk.c.textStrong} grow={1} shrink minW={0} nowrap truncate>
           {team.name}
         </text>
@@ -320,10 +320,10 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
       <box w={24} h={1} my={6} fill={l.hairline} />
       <col w="full" grow={1} minH={0} scrollY align="center" gap={4}>
         {conversations.map((c) =>
-          item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned),
+          item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned),
         )}
         {inbox.communities.map((team) =>
-          item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned)),
+          item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned)),
         )}
       </col>
       <FriendsButton id="messages-rail-friends" size="md" />

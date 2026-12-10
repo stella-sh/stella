@@ -8,6 +8,8 @@ import { messagesNav } from "../messages-nav";
 import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
 import { teamAdmin } from "./team-admin";
 import { loadTeammates } from "./team-data";
+import type { PreparedPicture } from "../profile/profile-picture";
+import { DraftPicture, saveDraftPicture } from "./TeamPicture";
 import { BODY, ErrorLine, FieldLabel, Hairline, PeoplePicker, useAction } from "./team-ui";
 
 /** Start a group with friends and teammates, optionally named. */
@@ -19,6 +21,7 @@ export function NewGroupDialog() {
   const contacts = useSocialContacts();
   const [teammates, setTeammates] = useState<Map<string, { person: SocialPerson; team: string }> | null>(null);
   const [name, setName] = useState("");
+  const [picture, setPicture] = useState<PreparedPicture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const { busy, error, run } = useAction();
   const teams = useMemo(() => inbox?.communities ?? [], [inbox?.communities]);
@@ -57,6 +60,7 @@ export function NewGroupDialog() {
   const create = () =>
     void run("create", async () => {
       const made = await socialCall("social.createGroup", { memberIds: [...selected], ...(name.trim() ? { title: name.trim() } : {}) });
+      await saveDraftPicture({ kind: "group", conversationId: made.conversationId, name: name.trim() }, picture, t("messages.team.picture.failed"));
       teamAdmin.close();
       messagesNav.select(made.conversationId);
     });
@@ -76,7 +80,14 @@ export function NewGroupDialog() {
         >
           {t("messages.team.group.name")}
         </FieldLabel>
-        <TextField id="messages-new-group-name" value={name} placeholder={t("messages.team.group.namePlaceholder")} label={t("messages.team.group.name")} hideLabel maxLength={SOCIAL_LIMITS.titleMaxChars} onValueChange={setName} />
+        <row w="full" gap={8} align="center">
+          <box pr={8}>
+            <DraftPicture id="messages-new-group-picture" shape="group" seed="new-group" name={name} picture={picture} onChange={setPicture} size={36} />
+          </box>
+          <col grow={1} minW={0}>
+            <TextField id="messages-new-group-name" value={name} placeholder={t("messages.team.group.namePlaceholder")} label={t("messages.team.group.name")} hideLabel maxLength={SOCIAL_LIMITS.titleMaxChars} onValueChange={setName} />
+          </col>
+        </row>
       </col>
       <col w="full" h={360} px={24} pb={8}>
         {contacts && teammates ? <PeoplePicker id="messages-new-group-picker" people={people} selected={selected} onToggle={toggle} max={SOCIAL_LIMITS.groupMaxMembers - 1} empty={t("messages.team.group.noOneToAdd")} notes={notes} autoFocus /> : null}

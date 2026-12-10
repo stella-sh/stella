@@ -86,7 +86,7 @@ function buildItems(inbox: SocialInbox, friends: SocialContact[], tPlural: Retur
       nickname: friend?.nickname ?? null,
       conversationId: c.id,
       personId: c.peer?.id ?? null,
-      avatar: c.kind === "group" ? null : { id: c.peer?.id ?? c.id, name: c.title, src: c.avatarUrl, presence: c.peer?.presence },
+      avatar: c.kind === "group" ? { id: c.id, name: c.title, src: c.avatarUrl } : { id: c.peer?.id ?? c.id, name: c.title, src: c.avatarUrl, presence: c.peer?.presence },
       isPrivate: false,
       unread: c.notify === "none" ? 0 : c.unread,
       mentioned: c.mentioned,
@@ -180,8 +180,8 @@ function ItemIcon({ item }: { item: Item }) {
         <ChannelGlyph size={14} isPrivate={item.isPrivate} color={tk.c.textBase} />
       </box>
     );
-  if (item.kind === "group") return <GroupAvatar size={28} />;
-  if (item.kind === "team") return <TeamAvatar id={item.avatar!.id} name={item.avatar!.name} size={28} />;
+  if (item.kind === "group") return <GroupAvatar size={28} src={item.avatar?.src} />;
+  if (item.kind === "team") return <TeamAvatar id={item.avatar!.id} name={item.avatar!.name} src={item.avatar!.src} size={28} />;
   return <PersonAvatar id={item.avatar!.id} name={item.avatar!.name} src={item.avatar!.src} size={28} presence={item.avatar!.presence} ring={tk.c.overlayTop} />;
 }
 

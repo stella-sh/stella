@@ -7,7 +7,7 @@ import { ChannelGlyph, TeamAvatar } from "../PersonAvatar";
 import { messagesNav } from "../messages-nav";
 import { socialCall } from "../social-source";
 import { shortTime } from "../time";
-import { isTeamAdmin, teamAdmin } from "./team-admin";
+import { isTeamAdmin, leaveChannel, teamAdmin } from "./team-admin";
 import { useBrowseChannels } from "./team-data";
 import { BODY, EmptyLine, ErrorLine, META, NAME, SearchField, useAction, useRowHover } from "./team-ui";
 
@@ -41,14 +41,14 @@ export function BrowseChannelsDialog({ team }: { team: SocialCommunity }) {
     });
   const leave = (channel: SocialConversation) =>
     void run(channel.id, async () => {
-      await socialCall("social.leave", { conversationId: channel.id });
+      await leaveChannel(team, channel.id);
       setRevision((n) => n + 1);
     });
   return (
     <Dialog id="messages-team-browse" open onOpenChange={(next) => !next && teamAdmin.close()} size="md" fit label={t("messages.team.browse.title")}>
       <DialogHeader>
         <row grow={1} shrink minW={0} gap={10} align="center">
-          <TeamAvatar id={team.id} name={team.name} size={28} />
+          <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={28} />
           <DialogTitle>{t("messages.team.browse.title")}</DialogTitle>
         </row>
         <row gap={4} align="center" shrink={false}>

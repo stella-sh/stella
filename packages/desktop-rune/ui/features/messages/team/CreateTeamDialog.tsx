@@ -7,6 +7,8 @@ import { messagesLinks } from "../messages-links";
 import { messagesNav } from "../messages-nav";
 import { socialCall } from "../social-source";
 import { teamAdmin } from "./team-admin";
+import type { PreparedPicture } from "../profile/profile-picture";
+import { DraftPicture, saveDraftPicture } from "./TeamPicture";
 import { BODY, ErrorLine, FieldLabel, Hairline, useAction } from "./team-ui";
 
 /** Make a new team, or join one with an invite link; the two share one dialog so either is a click away. */
@@ -28,12 +30,14 @@ function CreateForm() {
   const t = useT();
   const tk = useTokens();
   const [name, setName] = useState("");
+  const [picture, setPicture] = useState<PreparedPicture | null>(null);
   const { busy, error, run } = useAction();
   const trimmed = name.trim();
   const create = () => {
     if (!trimmed || busy) return;
     void run("create", async () => {
       const made = await socialCall("social.createCommunity", { name: trimmed });
+      await saveDraftPicture({ kind: "team", communityId: made.communityId, name: trimmed }, picture, t("messages.team.picture.failed"));
       messagesNav.select(made.conversationId);
       teamAdmin.open({ kind: "invite", communityId: made.communityId });
     });
@@ -44,7 +48,14 @@ function CreateForm() {
       <col w="full" px={24} pb={20} gap={16}>
         <col w="full" gap={8}>
           <FieldLabel>{t("messages.team.create.name")}</FieldLabel>
-          <TextField id="messages-team-create-name" value={name} placeholder={t("messages.team.create.namePlaceholder")} label={t("messages.team.create.name")} hideLabel autoFocus maxLength={SOCIAL_LIMITS.titleMaxChars} onValueChange={setName} onSubmit={create} />
+          <row w="full" gap={8} align="center">
+            <box pr={8}>
+              <DraftPicture id="messages-team-create-picture" shape="team" seed="new-team" name={trimmed} picture={picture} onChange={setPicture} size={36} />
+            </box>
+            <col grow={1} minW={0}>
+              <TextField id="messages-team-create-name" value={name} placeholder={t("messages.team.create.namePlaceholder")} label={t("messages.team.create.name")} hideLabel autoFocus maxLength={SOCIAL_LIMITS.titleMaxChars} onValueChange={setName} onSubmit={create} />
+            </col>
+          </row>
           <ErrorLine error={error} />
         </col>
         <row w="full" justify="end" gap={8}>

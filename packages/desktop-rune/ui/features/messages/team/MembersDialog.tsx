@@ -5,12 +5,12 @@ import { useT, useTPlural } from "@/shared/i18n";
 import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, Icons, TextField } from "../../../kit";
 import { useTokens } from "../../../theme";
 import { ChannelGlyph, GroupAvatar } from "../PersonAvatar";
-import { messagesNav } from "../messages-nav";
 import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
 import { forgetGroupRole } from "./moderation";
-import { findInInbox, isTeamAdmin, teamAdmin } from "./team-admin";
+import { findInInbox, isTeamAdmin, leaveChannel, teamAdmin } from "./team-admin";
 import { loadTeammates, useMembers } from "./team-data";
 import { MemberMenu, type MemberScope } from "./MemberMenu";
+import { PictureEditor } from "./TeamPicture";
 import { BODY, EmptyLine, ErrorLine, FieldLabel, Hairline, PeoplePicker, PersonRow, RoleBadge, SearchField, SectionLabel, matchesPerson, useAction } from "./team-ui";
 
 const LIST_H = 340;
@@ -59,17 +59,17 @@ function MembersDialogBody({ conversation, team }: { conversation: SocialConvers
       body: isChannel ? (conversation.private ? t("messages.team.leaveChannel.privateBody") : t("messages.team.leaveChannel.body")) : t("messages.team.leaveGroup.body"),
       confirmLabel: isChannel ? t("messages.team.leaveChannel.confirm") : t("messages.team.leaveGroup.confirm"),
       run: async () => {
-        await socialCall("social.leave", { conversationId: conversation.id });
+        if (isChannel) await leaveChannel(team, conversation.id);
+        else await socialCall("social.leave", { conversationId: conversation.id });
         forgetGroupRole(conversation.id);
         teamAdmin.close();
-        if (isChannel) messagesNav.select(team?.channels[0]?.id ?? null);
       },
     });
   return (
     <Dialog id="messages-members" open onOpenChange={(open) => !open && teamAdmin.close()} size="md" fit label={t("messages.team.members.title", { name: title })}>
       <DialogHeader>
         <row grow={1} shrink minW={0} gap={10} align="center">
-          {isChannel ? <ChannelGlyph size={20} isPrivate={conversation.private} color={tk.c.textWeak} /> : isGroup ? <GroupAvatar size={28} /> : null}
+          {isChannel ? <ChannelGlyph size={20} isPrivate={conversation.private} color={tk.c.textWeak} /> : isGroup ? <GroupAvatar size={28} src={conversation.avatarUrl} /> : null}
           <DialogTitle>{adding ? t("messages.team.members.addTitle", { name: title }) : isChannel ? conversation.title : title}</DialogTitle>
         </row>
         <DialogCloseButton id="messages-members-close" />
@@ -152,6 +152,9 @@ function RenameGroup({ conversation }: { conversation: SocialConversation }) {
     <col w="full" px={24} pb={14} gap={8}>
       <FieldLabel>{t("messages.team.group.name")}</FieldLabel>
       <row w="full" gap={8} align="center">
+        <box pr={8}>
+          <PictureEditor id="messages-members-group-picture" owner={{ kind: "group", conversationId: conversation.id, name: conversation.title }} seed={conversation.id} src={conversation.avatarUrl} size={36} />
+        </box>
         <col grow={1} minW={0}>
           <TextField id="messages-members-group-name" value={name} label={t("messages.team.group.name")} hideLabel maxLength={SOCIAL_LIMITS.titleMaxChars} onValueChange={setName} onSubmit={save} />
         </col>

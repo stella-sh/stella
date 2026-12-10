@@ -232,7 +232,7 @@ export const MessagesTopIdentity = memo(function MessagesTopIdentity({ stella }:
         {conversation.kind === "channel" ? (
           <ChannelGlyph size={15} isPrivate={conversation.private} color={tk.c.textBase} />
         ) : conversation.kind === "group" ? (
-          <GroupAvatar size={24} />
+          <GroupAvatar size={24} src={conversation.avatarUrl} />
         ) : (
           <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} size={24} presence={p.peer?.presence} ring={tk.c.surfaceBase} />
         )}
@@ -258,7 +258,7 @@ export const MessagesTopIdentity = memo(function MessagesTopIdentity({ stella }:
         <Panel id="messages-channel-switcher-panel" anchor="messages-top-identity" open={switcherOpen} onClose={() => setSwitcherOpen(false)} side="bottom" align="center" gap={8} w={300} label={p.team.name}>
           <col w="full" pad={8} gap={2}>
             <row w="full" h={40} px={6} gap={10} align="center">
-              <TeamAvatar id={p.team.id} name={p.team.name} size={26} />
+              <TeamAvatar id={p.team.id} name={p.team.name} src={p.team.iconUrl} size={26} />
               <col grow={1} minW={0}>
                 <text size={fontSize.base} weight={600} lineHeight={17} color={tk.c.textStrong} nowrap truncate>
                   {p.team.name}
