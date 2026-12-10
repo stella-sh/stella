@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AccountProvider } from "@stella/contracts/backend/providers";
 import { backendClient } from "@/platform/backend/backend-client";
+import { useT } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { phoneAlert, phoneSheet } from "../ask";
 import { glyph } from "../icons";
@@ -10,7 +11,7 @@ import { EngineAccountSection } from "./EngineAccounts";
 import { Dimmed, errorText, LineField, Note, Spinner, tapLight } from "../kit";
 import { ProviderConnect } from "./ProviderConnect";
 import { ProviderMark } from "./ProviderMark";
-import type { Brain, ModelOption, ModelSettings } from "./use-model-settings";
+import { preferredProviderModel, type Brain, type ModelOption, type ModelSettings } from "./use-model-settings";
 import { radius } from "../../../../desktop-rune/ui/theme";
 
 // packages/mobile's chat-settings/ProviderPages: every brain (Ready, then Add a provider), and one
@@ -142,6 +143,7 @@ export function BrainPage({ settings, brainId }: { settings: ModelSettings; brai
 
 function AccountProviderPage({ settings, provider, brainId }: { settings: ModelSettings; provider: AccountProvider; brainId: string }) {
   const c = useRn();
+  const t = useT();
   const connection = provider.connection;
   const connected = connection?.status === "ok";
   const [replacing, setReplacing] = useState(false);
@@ -155,13 +157,18 @@ function AccountProviderPage({ settings, provider, brainId }: { settings: ModelS
 
   const onConnected = () => {
     setReplacing(false);
-    void loadProviderModels(provider.id, true);
+    void loadProviderModels(provider.id, true).then((list) => {
+      // A chat with nothing to run on (no Stella models on this account) starts on the key just saved.
+      if (!list || settings.hostedModels || settings.engine !== "stella") return;
+      const model = preferredProviderModel(provider.id, list);
+      if (model) settings.selectProviderModel(provider.id, model);
+    });
   };
 
   const remove = async () => {
     const picked = await phoneSheet({
       title: `Remove ${provider.label}?`,
-      message: settings.brainId === brainId ? "Its key is deleted from your account and this chat goes back to Stella." : "Its key is deleted from your account.",
+      message: settings.brainId === brainId && settings.hostedModels ? "Its key is deleted from your account and this chat goes back to Stella." : "Its key is deleted from your account.",
       actions: [{ id: "remove", label: "Remove" }],
       destructive: "remove",
       cancel: "Cancel",
@@ -187,6 +194,16 @@ function AccountProviderPage({ settings, provider, brainId }: { settings: ModelS
         </row>
       ) : null}
 
+      {!connected && provider.id === "google" ? (
+        <col w="full" mb={14}>
+          <Note>{t("mobile.connectAi.googleKeyNote")}</Note>
+        </col>
+      ) : null}
+      {!connected && provider.id === "openrouter" ? (
+        <col w="full" mb={14}>
+          <Note>{t("mobile.connectAi.openrouterNote")}</Note>
+        </col>
+      ) : null}
       {!connected || replacing ? (
         <col w="full" gap={12}>
           <ProviderConnect provider={provider} onConnected={onConnected} />

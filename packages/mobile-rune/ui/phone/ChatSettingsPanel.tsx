@@ -1,4 +1,5 @@
-import { useDrawerBack, useDrawerSubpage } from "./nav";
+import { takeChatSettingsPage, useChatSettingsPageRequest, useDrawerBack, useDrawerSubpage } from "./nav";
+import { ConnectAiLanes } from "./connect-ai/ConnectAi";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useT } from "@/shared/i18n";
@@ -17,7 +18,7 @@ import { useModelSettings } from "./chat-settings/use-model-settings";
 // the model (its brain and models), Thinking, and the engine's account, with the Providers,
 // Accounts and one-brain pages behind them.
 
-type Route = { name: "home" } | { name: "providers" } | { name: "accounts" } | { name: "brain"; id: string; from: "home" | "providers" };
+type Route = { name: "home" } | { name: "connect" } | { name: "providers"; from?: "connect" } | { name: "accounts" } | { name: "brain"; id: string; from: "home" | "providers" | "connect" };
 
 const RESET_AFTER_CLOSE_MS = 350;
 
@@ -39,6 +40,17 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
     firstMount.current = false;
   }, []);
 
+  // Something outside asked for one of the drawer's pages (the connect card, from a chat that needs an AI).
+  const asked = useChatSettingsPageRequest();
+  useEffect(() => {
+    if (!asked || !open) return;
+    const next = takeChatSettingsPage();
+    if (next === "connect") {
+      setForward(true);
+      setRoute({ name: "connect" });
+    }
+  }, [asked, open]);
+
   useEffect(() => {
     if (open) return;
     const timer = setTimeout(() => setRoute({ name: "home" }), RESET_AFTER_CLOSE_MS);
@@ -52,12 +64,14 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
   const back = () => {
     tapLight();
     if (route.name === "brain" && route.from === "providers") go({ name: "providers" }, false);
+    else if ((route.name === "brain" || route.name === "providers") && route.from === "connect") go({ name: "connect" }, false);
     else go({ name: "home" }, false);
   };
 
   const accountsFor = settings ? accountsEngine(settings) : null;
   const title = t("mobile.nav.chatSettingsLabel");
-  const home = route.name === "home" || !settings || (route.name === "accounts" && !accountsFor);
+  // The connect card works signed out too (your computer, or sign in); every other page needs the account's settings.
+  const home = route.name === "home" || (!settings && route.name !== "connect") || (route.name === "accounts" && !accountsFor);
   useDrawerBack("chat-settings", open && !home, back);
   useDrawerSubpage("chat-settings", !home);
   let i = 0;
@@ -68,7 +82,20 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
   );
 
   let page: ReactNode;
-  if (home || !settings) {
+  if (route.name === "connect") {
+    page = (
+      <>
+        <PanelPageHeader backLabel={t("mobile.common.back")} onBack={back} title={t("mobile.connectAi.title")} />
+        <ConnectAiLanes
+          targets={{
+            openBrain: (id) => (settings ? go({ name: "brain", id, from: "connect" }) : undefined),
+            openProviders: () => (settings ? go({ name: "providers", from: "connect" }) : undefined),
+            openPlaces: () => go({ name: "home" }, false),
+          }}
+        />
+      </>
+    );
+  } else if (home || !settings) {
     page = (
       <>
         {rise(<DrawerTitle>{title}</DrawerTitle>)}
@@ -84,7 +111,7 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
             {rise(
               <>
                 <Hairline space={14} />
-                <BrainSection settings={settings} active={open} onOpenProviders={() => go({ name: "providers" })} onOpenBrain={(id) => go({ name: "brain", id, from: "home" })} />
+                <BrainSection settings={settings} active={open} onOpenProviders={() => go({ name: "providers" })} onOpenBrain={(id) => go({ name: "brain", id, from: "home" })} onOpenConnect={() => go({ name: "connect" })} />
               </>,
             )}
             {settings.supportsEffortSelection

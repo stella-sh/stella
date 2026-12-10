@@ -166,3 +166,34 @@ const subscribePage = (l: () => void) => {
 const readPage = () => accountPage;
 
 export const useAccountPageRequest = () => useSyncExternalStore(subscribePage, readPage, readPage);
+
+/** A page of the chat settings drawer that something outside it asked for (the connect card, from a chat that needs an AI). */
+export type ChatSettingsPageRequest = "connect";
+let chatSettingsPage: ChatSettingsPageRequest | null = null;
+const chatPageListeners = new Set<() => void>();
+const emitChatPage = () => chatPageListeners.forEach((l) => l());
+
+/** Opens the chat settings drawer on one of its pages. */
+export function openChatSettingsPage(page: ChatSettingsPageRequest) {
+  chatSettingsPage = page;
+  emitChatPage();
+  if (nav.drawer !== "chat-settings") open("chat-settings");
+}
+
+export function takeChatSettingsPage(): ChatSettingsPageRequest | null {
+  const page = chatSettingsPage;
+  chatSettingsPage = null;
+  if (page) emitChatPage();
+  return page;
+}
+
+const subscribeChatPage = (l: () => void) => {
+  chatPageListeners.add(l);
+  return () => {
+    chatPageListeners.delete(l);
+  };
+};
+const readChatPage = () => chatSettingsPage;
+
+export const useChatSettingsPageRequest = () =>
+  useSyncExternalStore(subscribeChatPage, readChatPage, readChatPage);

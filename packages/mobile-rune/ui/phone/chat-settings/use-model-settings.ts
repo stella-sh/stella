@@ -80,6 +80,20 @@ const COMPUTER_BRAINS: ReadonlyArray<{ provider: ComputerOnlyProviderId; label: 
 
 const computerDefaultModel = (reported: readonly string[]): string => antigravityModelOptions(reported)[0]?.id ?? ANTIGRAVITY_MODEL_IDS[0]!;
 
+/**
+ * The model to start a newly connected key on: a free one where the provider has them (OpenRouter's
+ * `:free` models, Google's free-tier Gemini 4 Hydrogen), otherwise the provider's first.
+ */
+export function preferredProviderModel(provider: string, models: readonly ProviderModel[]): string | null {
+  const free =
+    provider === "openrouter"
+      ? models.find((model) => model.id.endsWith(":free"))
+      : provider === "google"
+        ? models.find((model) => /hydrogen/i.test(model.id))
+        : undefined;
+  return (free ?? models[0])?.id ?? null;
+}
+
 export type ProviderModelsState = { status: "loading" } | { status: "error" } | { status: "ready"; models: ProviderModel[] };
 
 type Loaded = { scope: string; catalog: StellaCatalogModel[]; engineModels: EngineModelCatalog };
@@ -102,6 +116,9 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
   const engines = useBackendValue("engines.get", on);
   const providerSettings = useBackendValue("providers.get", on);
   const devices = useBackendValue("devices.list", on);
+  const billing = useBackendValue("billing.status", on);
+  // Stella's own models only for an account that has them (a legacy plan); false only when the backend says so.
+  const hostedModels = managedModels && billing?.hostedModels !== false;
 
   const currentScope = useRef<string | null>(scope);
   const writing = useRef(false);
@@ -270,12 +287,33 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
     [engineModels, execution, selectEngineModel],
   );
 
-  // A server without Stella's own models moves a chat still on Stella to a signed-in engine.
+  // A server or account without Stella's own models moves a chat still on Stella to what the account
+  // connected: a ChatGPT plan, a Claude plan the cloud can run, then a provider key (the backend
+  // runs the same order, but the phone sets it so the picker shows what answers).
+  const cloudContainers = Boolean(billing?.cloudSandbox?.enabled);
+  const keyed = useMemo(() => providers?.find((provider) => provider.connection?.status === "ok")?.id ?? null, [providers]);
+  const movedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (managedModels || !serverExecution || serverExecution.engine !== "stella" || !connectedProviders) return;
-    const target: ModelEngine | null = connectedProviders.includes("anthropic") ? "anthropic" : connectedProviders.includes("chatgpt") ? "chatgpt" : null;
-    if (target) selectEngine(target);
-  }, [managedModels, serverExecution, connectedProviders, selectEngine]);
+    if (!scope || movedFor.current === scope) return;
+    if (hostedModels || !serverExecution || serverExecution.engine !== "stella" || !connectedProviders) return;
+    if (managedModels && !billing) return;
+    const target: ModelEngine | null = connectedProviders.includes("chatgpt")
+      ? "chatgpt"
+      : connectedProviders.includes("anthropic") && (!managedModels || cloudContainers)
+        ? "anthropic"
+        : null;
+    if (target) {
+      movedFor.current = scope;
+      selectEngine(target);
+      return;
+    }
+    if (!keyed) return;
+    movedFor.current = scope;
+    void loadProviderModels(keyed).then((list) => {
+      const model = list ? preferredProviderModel(keyed, list) : null;
+      if (model) selectProviderModel(keyed, model);
+    });
+  }, [scope, hostedModels, managedModels, billing, cloudContainers, serverExecution, connectedProviders, keyed, selectEngine, loadProviderModels, selectProviderModel]);
 
   const selectEffort = useCallback(
     (next: ReasoningEffortLevel) => {
@@ -285,7 +323,7 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
   );
 
   const brains = useMemo((): Brain[] => {
-    const builtIn: Brain[] = MODEL_ENGINE_OPTIONS.filter((option) => managedModels || option.id !== "stella").map((option) => ({
+    const builtIn: Brain[] = MODEL_ENGINE_OPTIONS.filter((option) => hostedModels || option.id !== "stella").map((option) => ({
       id: option.id,
       kind: "engine",
       engine: option.id,
@@ -295,7 +333,7 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
     const computer: Brain[] = COMPUTER_BRAINS.map((brain) => ({ id: providerBrainId(brain.provider), kind: "computer", provider: brain.provider, label: brain.label, mark: brain.provider }));
     const accounts: Brain[] = (providers ?? []).map((provider) => ({ id: providerBrainId(provider.id), kind: "provider", provider, label: provider.label, mark: provider.id }));
     return [...builtIn, ...computer, ...accounts];
-  }, [managedModels, providers]);
+  }, [hostedModels, providers]);
 
   const providerModelState = useCallback((provider: string): ProviderModelsState | undefined => providerModels[provider], [providerModels]);
 
@@ -349,6 +387,7 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
       effort,
       supportsEffortSelection,
       connectedProviders,
+      hostedModels,
       computerSignIns,
       computerDefaultModel: computerDefaultModel(antigravityModels),
       modelsFor,
@@ -363,6 +402,7 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
       brains,
       computerSignIns,
       connectedProviders,
+      hostedModels,
       effort,
       engine,
       execution,

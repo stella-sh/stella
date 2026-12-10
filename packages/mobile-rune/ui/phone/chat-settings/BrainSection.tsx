@@ -3,7 +3,7 @@ import type { EngineConnection, EngineProvider } from "@stella/contracts/backend
 import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useT } from "@/shared/i18n";
-import { Icon } from "../../../../desktop-rune/ui/kit";
+import { Icon, Icons } from "../../../../desktop-rune/ui/kit";
 import { glyph } from "../icons";
 import { Button, ChoiceRow, rt, SectionLabel, TEXT, useRn, WordPicker } from "../kit";
 import { Note, openMenu, Spinner, Switcher, tapLight, type MenuChoice } from "../kit";
@@ -25,7 +25,7 @@ export const brainReady = (brain: Brain, settings: ModelSettings) => {
   return settings.connectedProviders?.includes(brain.engine) ?? false;
 };
 
-export function BrainSection({ settings, active, onOpenProviders, onOpenBrain }: { settings: ModelSettings; active: boolean; onOpenProviders: () => void; onOpenBrain: (brainId: string) => void }) {
+export function BrainSection({ settings, active, onOpenProviders, onOpenBrain, onOpenConnect }: { settings: ModelSettings; active: boolean; onOpenProviders: () => void; onOpenBrain: (brainId: string) => void; onOpenConnect: () => void }) {
   const c = useRn();
   const t = useT();
   const { refresh } = settings;
@@ -68,6 +68,25 @@ export function BrainSection({ settings, active, onOpenProviders, onOpenBrain }:
     { id: "other", label: "Other", selected: current?.kind === "provider", run: onOpenProviders },
   ];
   const title = current?.label ?? "Stella";
+
+  // An account without Stella's own models whose chat has nothing to run on yet: the connect card, not a model list.
+  if (ready && !settings.hostedModels && settings.engine === "stella") {
+    return (
+      <col w="full">
+        <SectionLabel>Model</SectionLabel>
+        <Switcher
+          id="phone-chat-settings-connect"
+          mark={<Icon icon={Icons.stella.Plug} size={20} color={c.text} />}
+          title={t("mobile.connectAi.title")}
+          label={t("mobile.connectAi.title")}
+          onPress={() => {
+            tapLight();
+            onOpenConnect();
+          }}
+        />
+      </col>
+    );
+  }
 
   return (
     <col w="full">
