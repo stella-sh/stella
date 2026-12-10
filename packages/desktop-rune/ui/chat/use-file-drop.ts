@@ -20,25 +20,38 @@ type UseFileDropReturn = {
   dropHandlers: RuneDropHandlers;
 };
 
-/** A second delivery of the same files within this long is one drop arriving twice. */
-const REPEAT_DROP_MS = 1500;
+const nameOf = (filePath: string) => filePath.split(/[\\/]/).pop()!.toLowerCase();
+const sizeOf = (filePath: string): number | null => {
+  try {
+    return Bun.file(filePath).size;
+  } catch {
+    return null;
+  }
+};
+/** The engine's own copy of a dragged file (Windows writes the virtual-file formats out under rune-drops). */
+const isEngineCopy = (filePath: string) => /[\\/]rune-drops[\\/]/iu.test(filePath);
+
+/**
+ * On Windows, Explorer offers a drag both as real paths and as virtual files, and the engine hands over both: each file
+ * once at its real path and once as its rune-drops copy. A copy whose real file (same name and size) is in the same drop goes.
+ */
+function withoutEngineCopies(paths: string[]): string[] {
+  const real = paths.filter((p) => !isEngineCopy(p));
+  if (real.length === paths.length) return paths;
+  const realKeys = new Set(real.map((p) => `${nameOf(p)}\n${sizeOf(p)}`));
+  return paths.filter((p) => !isEngineCopy(p) || !realKeys.has(`${nameOf(p)}\n${sizeOf(p)}`));
+}
 
 export function useFileDrop({ setChatContext, onDropText: takeText, disabled = false }: UseFileDropOptions): UseFileDropReturn {
   const [isDragOver, setIsDragOver] = useState(false);
   const takeTextRef = useRef(takeText);
   takeTextRef.current = takeText;
   const onDropHover = useCallback((over: boolean) => setIsDragOver(!disabled && over), [disabled]);
-  const lastDropRef = useRef<{ key: string; at: number } | null>(null);
   const onDropFiles = useCallback(
     (paths: string[]) => {
       setIsDragOver(false);
-      const unique = [...new Set(paths)];
+      const unique = withoutEngineCopies([...new Set(paths)]);
       if (disabled || unique.length === 0) return;
-      // The Windows engine can hand one drop over twice; the same files again this soon is that, not a second drop by hand.
-      const key = [...unique].sort().join("\n");
-      const now = Date.now();
-      if (lastDropRef.current && lastDropRef.current.key === key && now - lastDropRef.current.at < REPEAT_DROP_MS) return;
-      lastDropRef.current = { key, at: now };
       void attachPathsToContext(unique, setChatContext);
     },
     [disabled, setChatContext],
