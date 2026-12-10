@@ -5305,6 +5305,25 @@
       "signIn": "Zaloguj się",
       "failedTitle": "Wiadomości się nie wczytały",
       "failedBody": "Sprawdź połączenie i otwórz Wiadomości ponownie."
+    },
+    "emotes": {
+      "make": "Make an emote",
+      "makeFrom": "Make “{prompt}” as an emote",
+      "describe": "Describe an emote…",
+      "hint": "Type what you want and press Enter",
+      "making": "Making it…",
+      "ready": "Enter keeps it",
+      "failed": "Couldn't make that emote",
+      "name": "Emote name",
+      "again": "Again",
+      "keep": "Keep",
+      "back": "Back to emoji",
+      "addToMine": "Add {name} to yours",
+      "addToTeam": "Add {name} to this team",
+      "removeFromTeam": "Remove {name} from this team",
+      "report": "Report {name}",
+      "added": "{name} is yours now",
+      "addedToTeam": "{name} added to this team"
     }
   },
   "calls": {

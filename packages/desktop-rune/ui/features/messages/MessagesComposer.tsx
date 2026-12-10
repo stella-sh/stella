@@ -2,13 +2,16 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type SetStateA
 import type { SocialMessage, SocialPerson } from "@stella/contracts/backend/social";
 import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
-import { useT } from "@/shared/i18n";
+import { useLocale, useT } from "@/shared/i18n";
 import { Composer } from "../../chat/Composer";
 import { IconButton, Icons, showToast } from "../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
 import { chromeGlass } from "../../shell/glass";
 import { messagesNav, useMessagesNav } from "./messages-nav";
 import { EmojiPicker } from "./EmojiPicker";
+import { emojiName, searchEmoji } from "./emoji/emoji-catalog";
+import { ColonSuggestions, colonChoices, replaceColonQuery, type ColonChoice } from "./emotes/EmoteParts";
+import { requestEmoteMaker, takeEmoteMakerPrompt, useEmoteMakerRequest, useSendableEmotes } from "./emotes/emotes-store";
 import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
 import { useWindowKeys } from "../../shell/window-keys";
@@ -58,13 +61,34 @@ async function upload(conversationId: string, file: Upload): Promise<string> {
 }
 
 
-function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
+function EmojiButton({ onPick, communityId }: { onPick: (emoji: string) => void; communityId: string | null }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const request = useEmoteMakerRequest();
+  const [makePrompt, setMakePrompt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!request) return;
+    setMakePrompt(takeEmoteMakerPrompt());
+    setOpen(true);
+  }, [request?.nonce]);
   return (
     <>
       <IconButton id="messages-composer-emoji" slot="composer.control" slotVariant="tool" size="lg" icon={MessagesIcons.Smile} label={t("messages.emoji.title")} title={t("messages.emoji.title")} expanded={open} onPress={() => setOpen((v) => !v)} />
-      <EmojiPicker id="messages-composer-emoji-picker" anchor="messages-composer-emoji" open={open} side="top" align="end" onClose={() => setOpen(false)} onPick={onPick} />
+      <EmojiPicker
+        key={makePrompt === null ? "grid" : `make:${request?.nonce ?? 0}`}
+        id="messages-composer-emoji-picker"
+        anchor="messages-composer-emoji"
+        open={open}
+        side="top"
+        align="end"
+        communityId={communityId}
+        makePrompt={makePrompt}
+        onClose={() => {
+          setOpen(false);
+          setMakePrompt(null);
+        }}
+        onPick={onPick}
+      />
     </>
   );
 }
@@ -90,6 +114,7 @@ const MENTION_AT_END = /(^|\s)@([a-z0-9_]{0,20})$/iu;
 
 type MentionChoice = { handle: string; person: SocialPerson | null };
 const MENTION_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Enter", "Escape"];
+const COLON_MAKE_KEYS = ["Tab", "Escape"];
 
 function mentionChoices(message: string, people: SocialPerson[], everyone: boolean): MentionChoice[] {
   const match = MENTION_AT_END.exec(message);
@@ -134,6 +159,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [focusAsk, setFocusAsk] = useState(0);
   const editing = nav.editing?.conversationId === conversationId ? nav.editing : null;
   const editTarget = useRef<SocialMessage | null>(null);
   const typedAt = useRef(0);
@@ -242,20 +268,51 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
   const choices = mentionDismissedAt === message ? [] : allChoices;
   const active = Math.min(mentionActive, Math.max(0, choices.length - 1));
   useEffect(() => setMentionActive(0), [allChoices.length]);
+  const communityId = conversation?.communityId ?? null;
+  const locale = useLocale();
+  const sendableEmotes = useSendableEmotes(communityId);
+  const allColon = useMemo(
+    () => (allChoices.length > 0 ? [] : colonChoices(message, sendableEmotes, (q) => searchEmoji(q, locale, 8).map((e) => ({ glyph: e.glyph, name: `:${emojiName(e, locale).replace(/\s+/gu, "_")}:` })))),
+    [allChoices.length, message, sendableEmotes, locale],
+  );
+  const [colonActive, setColonActive] = useState(0);
+  const [colonDismissedAt, setColonDismissedAt] = useState<string | null>(null);
+  const colon = colonDismissedAt === message ? [] : allColon;
+  const colonAt = Math.min(colonActive, Math.max(0, colon.length - 1));
+  useEffect(() => setColonActive(0), [allColon.length]);
+  const pickColon = useCallback(
+    (choice: ColonChoice) => {
+      if (choice.make) {
+        setMessage((prev) => replaceColonQuery(prev, ""));
+        requestEmoteMaker(choice.make);
+      } else setMessage((prev) => replaceColonQuery(prev, choice.insert));
+    },
+    [setMessage],
+  );
+  const onlyMake = colon.length === 1 && Boolean(colon[0]!.make);
   const canEditLast = message.length === 0 && lastMine !== null && !editing;
   const composerKeys = useMemo(() => {
     if (choices.length > 0) return MENTION_KEYS;
+    if (colon.length > 0) return onlyMake ? COLON_MAKE_KEYS : MENTION_KEYS;
     const keys: string[] = [];
     if (canEditLast) keys.push("ArrowUp");
     if (editing || replyTarget) keys.push("Escape");
     return keys;
-  }, [choices.length, canEditLast, editing, replyTarget]);
+  }, [choices.length, colon.length, onlyMake, canEditLast, editing, replyTarget]);
   const onComposerKey = (key: string): boolean => {
     if (choices.length > 0) {
       if (key === "ArrowDown") setMentionActive((active + 1) % choices.length);
       else if (key === "ArrowUp") setMentionActive((active - 1 + choices.length) % choices.length);
       else if (key === "Tab" || key === "Enter") pickMention(choices[active]!.handle);
       else if (key === "Escape") setMentionDismissedAt(message);
+      else return false;
+      return true;
+    }
+    if (colon.length > 0) {
+      if (key === "ArrowDown") setColonActive((colonAt + 1) % colon.length);
+      else if (key === "ArrowUp") setColonActive((colonAt - 1 + colon.length) % colon.length);
+      else if (key === "Tab" || (key === "Enter" && !onlyMake)) pickColon(colon[colonAt]!);
+      else if (key === "Escape") setColonDismissedAt(message);
       else return false;
       return true;
     }
@@ -273,8 +330,16 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
   const composerKeyRef = useRef(onComposerKey);
   composerKeyRef.current = onComposerKey;
   const people = useMemo(
-    () => ({ placeholder, accessory: <EmojiButton onPick={(emoji) => setMessage((m) => m + emoji)} />, keys: composerKeys, onKey: (key: string) => composerKeyRef.current(key) }),
-    [placeholder, setMessage, composerKeys],
+    () => ({ placeholder, accessory: (
+        <EmojiButton
+          communityId={communityId}
+          onPick={(emoji) => {
+            setMessage((m) => (emoji.startsWith(":") ? `${m}${m && !/\s$/u.test(m) ? " " : ""}${emoji} ` : m + emoji));
+            setFocusAsk((n) => n + 1);
+          }}
+        />
+      ), keys: composerKeys, onKey: (key: string) => composerKeyRef.current(key) }),
+    [placeholder, setMessage, composerKeys, communityId],
   );  const tooLong = message.length > SOCIAL_LIMITS.messageMaxChars;
   return (
     <col w="full">
@@ -284,9 +349,11 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
         <ComposerBar id="messages-replying" label={t("messages.replyingTo", { name: replyTarget.authorName ?? t("messages.someone") })} text={replyTarget.text || t("messages.photo")} cancelLabel={t("messages.cancelReply")} onCancel={() => messagesNav.replyTo(null)} />
       ) : null}
       <MentionSuggestions choices={choices} active={active} onPick={pickMention} />
+      <ColonSuggestions choices={colon} active={colonAt} onPick={pickColon} maxW={BAR_W} />
       <Composer
         message={message}
         setMessage={setMessage}
+        focusRequestId={focusAsk || undefined}
         chatContext={chatContext}
         setChatContext={setChatContext}
         selectedText={selectedText}
