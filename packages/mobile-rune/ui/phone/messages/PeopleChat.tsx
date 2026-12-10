@@ -20,11 +20,11 @@ import { ColonSuggestions, colonChoices, EmoteMaker, EmoteMessageText, ReactionG
 import { useSendableEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
 import { emojiName, searchEmoji } from "../../../../desktop-rune/ui/features/messages/emoji/emoji-catalog";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "../../../../desktop-rune/ui/features/messages/people-text";
+import { useChatSurfaceLook } from "../../../../desktop-rune/ui/chat/chat-text";
 import { openPersonLink, PeopleMarkdown } from "../../../../desktop-rune/ui/features/messages/PeopleMarkdown";
 import { fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
 import { messagesOutbox, outboxEntryOf, useOutboxEntries, withOutbox } from "../../../../desktop-rune/ui/features/messages/outbox";
 import { rememberEmote, useMessageEmotes, useQuickReactionEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
-import { CHAT_TEXT } from "../../../../desktop-rune/ui/kit";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
@@ -175,7 +175,9 @@ function MessageText({ id, text: raw, color, mine = false }: { id: string; text:
   // A person's words: never Stella's chat Markdown. Formatting goes through the people renderer
   // (no images, http(s)/mailto links only); plain words stay plain spans.
   const text = cleanPeopleText(raw);
-  const chat = useMemo(() => ({ ...CHAT_TEXT, color }), [color]);
+  // The phone chat's markdown look (17 pt, bold at semibold as in Stella's replies), not the desktop's medium bold.
+  const look = useChatSurfaceLook().markdown;
+  const chat = useMemo(() => ({ ...look, color }), [look, color]);
   if (PEOPLE_MARKDOWN_HINT.test(text)) return <PeopleMarkdown id={id} text={text} chat={chat} mine={mine} />;
   const parts = text.split(/(@[a-z0-9_]{3,20}|https?:\/\/\S+)/giu).filter(Boolean);
   return (
