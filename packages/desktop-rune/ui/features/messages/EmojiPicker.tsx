@@ -43,6 +43,7 @@ const CELL = 36;
 const GRID_PAD = 8;
 const LABEL_H = 30;
 const GRID_H = CELL * 8 + LABEL_H;
+const SECTIONS_H = 34;
 const WIDTH = COLS * CELL + GRID_PAD * 2 + 2;
 const GLYPH = 24;
 const TONE_GLYPH = 18;
@@ -248,6 +249,7 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
   const windowFirst = Math.max(0, visible.first - WINDOW_BEFORE);
   const windowLast = visible.last + WINDOW_AFTER;
   const sections: SectionId[] = useMemo(() => ["recent", ...emojiCatalog().groups.map((g) => g.id)], []);
+  const gridH = searching ? GRID_H + SECTIONS_H : GRID_H;
   const g = menuGlass(tk);
   const f = fieldLook(tk);
   const edge = fieldEdge(tk, { focused: !toneOpen });
@@ -331,7 +333,7 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
         </box>
       </row>
       {searching ? null : (
-        <row w="full" px={GRID_PAD} pb={6} justify="between" align="center">
+        <row w="full" h={SECTIONS_H} px={GRID_PAD} pb={6} justify="between" align="center">
           {sections.map((section) => {
             const has = grid.sectionRow.has(section);
             const on = shownSection === section;
@@ -363,7 +365,7 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
       )}
       <box w="full" h={1} fill={tk.c.borderWeak} />
       {grid.cells.length === 0 ? (
-        <col id={`${id}-empty`} w="full" h={GRID_H} center gap={6}>
+        <col id={`${id}-empty`} w="full" h={gridH} center gap={6}>
           <text size={EMPTY_GLYPH} lineHeight={EMPTY_GLYPH + 6}>
             {"\u{1F50E}"}
           </text>
@@ -372,7 +374,7 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
           </text>
         </col>
       ) : (
-        <col id={scrollId} w="full" h={GRID_H} scrollY noScrollAnchor px={GRID_PAD} pb={GRID_PAD}>
+        <col id={scrollId} w="full" h={gridH} scrollY noScrollAnchor px={GRID_PAD} pb={GRID_PAD}>
           <list role="grid" label={t("messages.emoji.title")} w="full" estimate={CELL} overscan={OVERSCAN} growth={false} onVisibleRows={onVisibleRows}>
             {grid.rows.map((row, index) =>
               index < windowFirst || index > windowLast ? (
