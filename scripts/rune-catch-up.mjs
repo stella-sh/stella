@@ -128,13 +128,24 @@ function vendorCheck(cwd) {
     const pkgName = toml.match(/^\[package\][^[]*?^name = "([^"]+)"/ms)?.[1] ?? crate;
     const version = toml.match(/^\[package\][^[]*?^version = "([^"]+)"/ms)?.[1];
     if (!version) { bad.push(`${crate}: no version`); continue; }
-    const dir = join(scratch, `${pkgName}-${version}`);
+    // The patch may rename the package (vendor/tiny-skia-path is "rune-tiny-skia-path"): the
+    // pristine crate is then published under the folder's name.
     const crateFile = join(scratch, `${crate}.crate`);
-    run("curl", ["-sfL", "-o", crateFile, `https://static.crates.io/crates/${pkgName}/${pkgName}-${version}.crate`]);
+    const published = [...new Set([pkgName, crate])].find((n) =>
+      run("curl", ["-sfL", "--retry", "3", "-o", crateFile, `https://static.crates.io/crates/${n}/${n}-${version}.crate`], { ok: true, quiet: true }).code === 0);
+    if (!published) { bad.push(`${crate}: no crates.io crate ${pkgName} or ${crate} ${version}`); continue; }
+    const dir = join(scratch, `${published}-${version}`);
     run("tar", ["xzf", crateFile, "-C", scratch]);
     run("git", ["init", "-q"], { cwd: dir });
     const applied = run("git", ["apply", "--whitespace=nowarn", join(cwd, "vendor", name)], { cwd: dir, ok: true, quiet: true });
-    if (applied.code !== 0) { bad.push(`${crate}: vendor/${name} doesn't apply to ${pkgName} ${version}: ${applied.err.split("\n")[0]}`); continue; }
+    if (applied.code !== 0) { bad.push(`${crate}: vendor/${name} doesn't apply to ${published} ${version}: ${applied.err.split("\n")[0]}`); continue; }
+    // What the crate's vendor script leaves out of the published crate (accesskit_macos: tests/).
+    const script = join(cwd, "scripts", `vendor-${crate.replaceAll("_", "-")}.sh`);
+    if (existsSync(script)) {
+      for (const m of readFileSync(script, "utf8").matchAll(/^rm -rf vendor\/([\w-]+)\/([\w./-]+)$/gm)) {
+        if (m[1] === crate && !m[2].includes("..")) rmSync(join(dir, m[2]), { recursive: true, force: true });
+      }
+    }
     const diff = run("diff", ["-rq", "-x", ".git", "-x", ".cargo_vcs_info.json", "-x", "Cargo.toml.orig", "-x", "Cargo.lock", dir, join(cwd, "vendor", crate)], { ok: true, quiet: true });
     if (diff.code !== 0) bad.push(`${crate}: pristine + patch != vendor/${crate}:\n    ${diff.out.split("\n").slice(0, 8).join("\n    ")}`);
   }
