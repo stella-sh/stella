@@ -1,4 +1,5 @@
 import { CONTEXT_HANDOFF_TOOL } from "@stella/contracts/context-handoff";
+import { STELLA_FIRST_TOOLS } from "@stella/contracts/stella-first";
 import { type CodeAgentToolSpec, WORKER_CODE_DESCRIPTION } from "@stella/contracts/worker-code-mode";
 import { resolveClaudeCodeToolSet } from "@stella/runtime/kernel/integrations/claude-code-native-tools.js";
 import { buildDemotedCodeSuffix, fitCodeDescriptionForClaudeCode } from "@stella/runtime/kernel/tools/code-catalog.js";
@@ -78,6 +79,7 @@ export const resolveCloudAgentToolCatalog = (toolHost: Pick<ToolHost, "getToolCa
     .map(forCloud)
     .concat(cloudAgentHandoffTool)
     .concat(cloudAgentHelperTools);
+  const cardTools = inCode.filter((tool) => STELLA_FIRST_TOOLS.includes(tool.name));
   const code = byName.get("code");
   if (!code) throw new Error("The cloud tool catalog has no code tool.");
   const codeTool: ToolMetadata = {
@@ -90,7 +92,8 @@ export const resolveCloudAgentToolCatalog = (toolHost: Pick<ToolHost, "getToolCa
     claudeToolSet,
     cloudToolMetadata: fitted.tools,
     codeToolNames: [...cloudGeneralToolNames(), ...CLOUD_CODE_AGENT_TOOLS],
-    codeAgentTools: [cloudAgentMessageTool, cloudAgentMoveTool, cloudAgentHandoffTool].map(
+    // Cards are agent tools so this turn shows them to Stella first (cloud-stella-first.ts).
+    codeAgentTools: [cloudAgentMessageTool, cloudAgentMoveTool, cloudAgentHandoffTool, ...cardTools].map(
       (tool): CodeAgentToolSpec => ({ name: tool.name, description: tool.description, parameters: tool.parameters }),
     ),
     codePrompt: fitted.systemPrompt.trim(),

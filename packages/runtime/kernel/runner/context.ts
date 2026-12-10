@@ -1,4 +1,5 @@
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
+import path from "node:path";
 import { resolveRuntimeSourceAsset } from "../shared/runtime-paths.js";
 import { createCloudTranscriptWriter } from "./cloud-transcript-write.js";
 import { createRuntimeLogger } from "../debug.js";
@@ -126,6 +127,7 @@ export const createRunnerContext = ({
     getAuthToken: () =>
       (context.state?.authToken ?? envAuthToken ?? "").trim() || null,
     ownerScopeOf: resolveJwtOwnerScope,
+    driveFolder: path.join(stellaDataDir, "drive"),
     onLog: (event, fields) => {
       console.warn(`[device-files] ${event}`, fields);
     },

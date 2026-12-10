@@ -842,8 +842,8 @@ Check a manifest: `jq -c .release app-bundle-rune.json | bun scripts/app-release
 
 Edit `packages/runtime/extensions/stella-runtime/{agent-metadata,prompts}/*.md`,
 run `bun run prompts:sync-defaults`, commit. Deploying cloud-builder publishes
-them to cloud turns and to desktops, which fetch `/api/stella/prompts/v3`; no
-app-source publish is needed. Check: `curl -s <backend>/api/stella/prompts/v3`
+them to cloud turns and to desktops, which fetch `/api/stella/prompts/v4`; no
+app-source publish is needed. Check: `curl -s <backend>/api/stella/prompts/v4`
 revision equals `bun run prompts:check-defaults`.
 
 ## Desktop
@@ -943,14 +943,21 @@ after the app-source publish; stella.sh after the website deploy.
    (`scripts/stored-engine-builds.mjs`). A publish whose engine key was
    already built fetches those binaries instead of compiling, then signs
    (Developer ID + allow-jit, Azure), packages and uploads them exactly as
-   before, in minutes. Platforms with no stored build (`master`'s run
-   still going, a key only the release branch has) compile there with
-   Build Rune Engine's Rust and Hermes caches; `reuse=false` compiles
-   all six. A new engine key reaches master only green on every target:
+   before, in minutes. A platform that a Build Rune Engine run is still
+   building for the key is waited for (input `wait-minutes`, default
+   30); one with no stored build (a key only the release branch has)
+   compiles there with Build Rune Engine's Rust and Hermes caches;
+   `reuse=false` compiles all six. `master`'s darwin builds are also
+   signed and packaged as they're built
+   (`packages/desktop-rune/scripts/ci/mac-engine-app.sh`, artifact
+   `…-<engine key>-app`), so such a publish needs no macOS runner. A new engine key reaches master only green on every target:
    `node scripts/engine-pin-gate.mjs --ref <branch> --dispatch` (all six
-   engines, the htmlpage scroll/sticky check, and the phone's iOS/Android
-   links for a phone tree, read from GitHub; 0 green, 1 red, 2 pending),
-   then `--land`. It then tells
+   engines and the htmlpage scroll/sticky check when the engine key moves on
+   master, the phone's iOS/Android links when the phone app's key moves,
+   read from GitHub; 0 green, 1 red, 2 pending), then `--land`. Its
+   dispatches build only those targets, a newer one for the same branch
+   cancels the older, and it holds off while a publish runs or another
+   branch's gate run holds macOS runners (at most 2 of the 5). It then tells
    that namespace's backend, which pushes the version to connected desktops
    (pill within seconds); desktops don't poll, so if the notice fails, rerun
    the publish (it re-sends) or they see it at their next launch/reconnect.

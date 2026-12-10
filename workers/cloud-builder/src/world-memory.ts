@@ -12,9 +12,12 @@ import {
   type MemoryFileStore,
 } from "@stella/node-shared/memory/memory-client.js";
 import {
+  MAIN_MEMORY_RELATIVE_PATH,
   MEMORIES_DIR,
   PERSONALITY_FILE,
+  RULES_MEMORY_RELATIVE_PATH,
 } from "@stella/node-shared/memory/memory-layout.js";
+import { MEMORY_LAYOUT_BACKUP_DIR } from "@stella/node-shared/memory/memory-layout-2.js";
 import { releasingStub } from "./rpc-release.js";
 import { worldName } from "./workspace.js";
 import type { WorldEntry, WorldListingEntry } from "./world/types.js";
@@ -94,6 +97,12 @@ export const readWorldStellaTexts = async (
     ? await world.readFiles(paths)
     : await Promise.all(paths.map((path) => world.readFile(path)));
   return results.map((bytes) => (bytes === null ? null : decoder.decode(bytes)));
+};
+
+/** main.md and rules.md as a task's startup reads them. */
+export const readTaskMemory = async (world: MemoryWorld): Promise<{ main?: string; rules?: string }> => {
+  const [main, rules] = await readWorldStellaTexts(world, [MAIN_MEMORY_RELATIVE_PATH, RULES_MEMORY_RELATIVE_PATH]);
+  return { ...(main ? { main } : {}), ...(rules ? { rules } : {}) };
 };
 
 const COMMIT_ATTEMPTS = 3;
@@ -357,6 +366,7 @@ export const createWorldMemorySync = (
 export const WORLD_MEMORY_WIPE_PATHS: readonly string[] = [
   worldStellaPath(MEMORIES_DIR),
   worldStellaPath(WORLD_PERSONALITY_FILE),
+  worldStellaPath(MEMORY_LAYOUT_BACKUP_DIR),
 ];
 
 export const wipeWorldMemory = (world: MemoryWorld): Promise<number> =>

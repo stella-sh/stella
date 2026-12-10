@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DisplayFolderListing } from "@stella/contracts/desktop/desktop-types";
 import { translateNow, useT } from "@/shared/i18n";
 import { contextMenu } from "../../chat/context-menu";
@@ -10,8 +10,11 @@ import { EmptyState, Icon, Icons } from "../../kit";
 import { derive, fixed, look, mixOklch, useTokens, type Tokens, fontSize, radius } from "../../theme";
 import { PreviewProblem } from "./preview-states";
 import { listDriveFolder } from "@/features/cloud/drive-folder";
+import { folderKeepPath, keepMenuItem, setDriveKept, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
+import { KeepStateMark } from "@/features/cloud/DriveKeepMark";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
+import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 import { PENDING_THUMB, pngAspect, useDriveMirrorPath, useDriveThumbnailState, useLocalThumbnailState, type StripThumbKind, type ThumbState } from "../workspace-stage/strip-thumbnails";
 
 const FOLDER_ROW_H = 36;
@@ -62,7 +65,7 @@ type LoadState = { status: "loading" } | { status: "ready"; listing: DisplayFold
 type FolderEntry = DisplayFolderListing["entries"][number];
 
 /** Where a folder's files come from: this computer's disk, or Stella Drive (thumbnails only for the account's own Drive). */
-type ThumbSource = { drive: boolean; thumbs: boolean };
+type ThumbSource = { drive: boolean; thumbs: boolean; owner: string | null };
 
 const thumbKindOf = (entry: FolderEntry, source: ThumbSource): StripThumbKind | null => {
   if (!source.thumbs || entry.kind === "directory") return null;
@@ -124,20 +127,34 @@ function PlayBadge({ size }: { size: number }) {
   );
 }
 
-const useEntryMenu = (entry: FolderEntry, onOpen: (entry: FolderEntry) => void, onDelete?: (entry: FolderEntry) => void) => {
+/** The path "Keep on this computer" uses for an entry (a folder's ends in "/"). */
+const keepPathOf = (entry: FolderEntry): string => (entry.kind === "directory" ? folderKeepPath(entry.path) : entry.path);
+
+const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: FolderEntry) => void, onDelete?: (entry: FolderEntry) => void, keepOn = false) => {
   const onPress = useCallback(() => onOpen(entry), [entry, onOpen]);
   const remove = useCallback(() => onDelete?.(entry), [entry, onDelete]);
-  const onContextMenu = useMemo(
-    () => (onDelete ? contextMenu(() => [[{ label: translateNow("contextMenu.open"), run: onPress }], [{ label: "Delete", run: remove }]]) : undefined),
-    [onDelete, onPress, remove],
-  );
-  return { onPress, remove, onContextMenu };
+  const keep = useDriveKeepView();
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const onContextMenu = useMemo(() => {
+    const saving = source.drive && entry.kind !== "directory";
+    if (!onDelete && !keepOn && !saving) return undefined;
+    return contextMenu(() => {
+      const keeping = keepOn ? keepMenuItem(keepRef.current, keepPathOf(entry)) : null;
+      return [
+        [{ label: translateNow("contextMenu.open"), run: onPress }, ...(saving ? [driveSaveMenuItem(entry.path, source.owner)] : [])],
+        ...(keeping ? [[keeping]] : []),
+        ...(onDelete ? [[{ label: "Delete", run: remove }]] : []),
+      ];
+    });
+  }, [entry, keepOn, onDelete, onPress, remove, source.drive, source.owner]);
+  return { onPress, remove, onContextMenu, keepState: keepOn ? keep.get(keepPathOf(entry)) : undefined };
 };
 
-const FolderRow = memo(function FolderRow({ entry, source, slot, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; slot: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; slot: boolean; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
   const t = useTokens();
   const l = folderLook(t);
-  const { onPress, remove, onContextMenu } = useEntryMenu(entry, onOpen, onDelete);
+  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
   const kind = thumbKindOf(entry, source);
   const thumb = useEntryThumb(kind, entry, source.drive);
   const pictured = kind !== null && !(thumb.done && !thumb.url);
@@ -156,6 +173,7 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, onOpen, onDelet
         <text {...FOLDER_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate>
           {entry.name}
         </text>
+        <KeepStateMark state={keepState} folder={entry.kind === "directory"} />
         <text {...FOLDER_SIZE_LOOK} shrink={false} features="'tnum' 1" color={t.c.textWeak}>
           {entry.kind === "directory" ? "" : formatSize(entry.sizeBytes)}
         </text>
@@ -170,10 +188,10 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, onOpen, onDelet
 });
 
 /** One file as a tile: its still (or its icon and extension) over its name and size, as the chat's media tiles. */
-const FolderTile = memo(function FolderTile({ entry, source, w, h, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; w: number; h: number; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; w: number; h: number; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
   const t = useTokens();
   const l = folderLook(t);
-  const { onPress, remove, onContextMenu } = useEntryMenu(entry, onOpen, onDelete);
+  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
   const kind = thumbKindOf(entry, source);
   const thumb = useEntryThumb(kind, entry, source.drive);
   const ext = (extensionOf(entry.path) ?? "").toUpperCase();
@@ -201,6 +219,7 @@ const FolderTile = memo(function FolderTile({ entry, source, w, h, onOpen, onDel
           <text {...TILE_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate="middle">
             {entry.name}
           </text>
+          <KeepStateMark state={keepState} size={12} />
           <text {...TILE_SIZE_LOOK} shrink={false} features="'tnum' 1" color={t.c.textWeak}>
             {formatSize(entry.sizeBytes)}
           </text>
@@ -220,7 +239,7 @@ const FolderTile = memo(function FolderTile({ entry, source, w, h, onOpen, onDel
  * only rows near the viewport hold real tiles, so a thumbnail is asked for once its row comes
  * near, and every row keeps its final height from the start (nothing moves as stills arrive).
  */
-function FolderGrid({ entries, width, source, onOpen, onDelete }: { entries: readonly FolderEntry[]; width: number; source: ThumbSource; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+function FolderGrid({ entries, width, source, keepOn, onOpen, onDelete }: { entries: readonly FolderEntry[]; width: number; source: ThumbSource; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
   const t = useTokens();
   const columns = Math.max(2, Math.min(GRID_MAX_COLUMNS, Math.floor((width + GRID_GAP) / (TILE_MIN_W + GRID_GAP))));
   const tileW = Math.max(1, Math.floor((width - GRID_GAP * (columns - 1)) / columns));
@@ -247,7 +266,7 @@ function FolderGrid({ entries, width, source, onOpen, onDelete }: { entries: rea
       rows.push(
         <row key={index} w="full" gap={GRID_GAP} pb={pb} align="start">
           {slice.map((entry) => (
-            <FolderTile key={entry.path} entry={entry} source={source} w={tileW} h={tileH} onOpen={onOpen} onDelete={onDelete} />
+            <FolderTile key={entry.path} entry={entry} source={source} w={tileW} h={tileH} keepOn={keepOn} onOpen={onOpen} onDelete={onDelete} />
           ))}
         </row>,
       );
@@ -267,6 +286,43 @@ function FolderGrid({ entries, width, source, onOpen, onDelete }: { entries: rea
     </list>
   );
 }
+/** Keeps the open Drive folder on this computer (its files now and ones added later), or lets it go back to the cloud. */
+const FolderKeepToggle = memo(function FolderKeepToggle({ folder, kept, keptBy, pending }: { folder: string; kept: boolean; keptBy: string | null; pending: boolean }) {
+  const tk = useTokens();
+  const l = folderLook(tk);
+  const inherited = keptBy !== null;
+  const label = kept ? (pending ? "Downloading to keep" : "Kept on this computer") : "Keep on this computer";
+  const title = inherited
+    ? `Kept with “${nameOf(keptBy)}”`
+    : kept
+      ? "Let it go back to the cloud when not needed"
+      : "Download this folder and keep it, with files added later";
+  return (
+    <row
+      id="folder-tab-keep"
+      role="button"
+      label={label}
+      title={title}
+      focusable={!inherited}
+      shrink={false}
+      align="center"
+      gap={6}
+      h={28}
+      px={10}
+      radius={radius.md}
+      border={tk.c.borderWeak}
+      hover={inherited ? undefined : l.backHover}
+      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }}
+      onPress={inherited ? undefined : () => void setDriveKept([folderKeepPath(folder)], !kept)}
+    >
+      <Icon icon={kept ? Icons.stella.CheckCircle2 : Icons.stella.Download} size={14} strokeWidth={2} color={kept ? tk.c.textStrong : tk.c.textMuted} />
+      <text {...look(fontSize.sm, 500)} color={kept ? tk.c.textStrong : tk.c.textBase} nowrap>
+        {label}
+      </text>
+    </row>
+  );
+});
+
 export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; drive?: { owner: string | null } }) => {
   const t = useT();
   const tk = useTokens();
@@ -285,7 +341,7 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   const inDrive = drive !== undefined;
   const owner = drive?.owner ?? null;
   const canDelete = inDrive && owner === null;
-  const source = useMemo<ThumbSource>(() => ({ drive: inDrive, thumbs: !inDrive || owner === null }), [inDrive, owner]);
+  const source = useMemo<ThumbSource>(() => ({ drive: inDrive, thumbs: !inDrive || owner === null, owner }), [inDrive, owner]);
 
   useEffect(() => (inDrive ? onDriveTrashChange(() => setAttempt((value) => value + 1)) : undefined), [inDrive]);
 
@@ -334,6 +390,15 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   }, []);
 
   const entries = state.status === "ready" ? state.listing.entries : null;
+  // "Keep on this computer" is for the account's own Drive, which this computer syncs.
+  const keepable = inDrive && owner === null;
+  const keepPaths = useMemo(
+    () => (keepable ? [folderKeepPath(current), ...(entries ?? []).map((entry) => (entry.kind === "directory" ? folderKeepPath(entry.path) : entry.path))] : []),
+    [current, entries, keepable],
+  );
+  const keep = useDriveKeep(keepPaths, keepable);
+  const keepOn = keepable && keep.onDemand;
+  const folderKeep = keepOn ? keep.get(folderKeepPath(current)) : undefined;
   // A folder that is mostly pictures, videos and PDFs shows as a grid of tiles (subfolders stay rows
   // above it); any other folder stays a list, with a small still beside each file that has one.
   const layout = useMemo(() => {
@@ -379,25 +444,26 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
           <Icon icon={Icons.stella.Folder} size={18} color={tk.c.textMuted} />
         </row>
       )}
-      <col minW={0}>
+      <col minW={0} grow={1}>
         <text role="heading" {...look(fontSize.lg, 600, { em: -0.01 })} color={tk.c.textStrong} nowrap truncate title={current}>
           {nameOf(current)}
         </text>
         <Subtitle>{state.status === "ready" && state.listing.deviceName ? t("shell.display.folder.onDevice", { device: state.listing.deviceName }) : inDrive ? `Stella Drive / ${current}` : current}</Subtitle>
       </col>
+      {keepOn ? <FolderKeepToggle folder={current} kept={Boolean(folderKeep?.kept)} keptBy={folderKeep?.keptBy ?? null} pending={Boolean(folderKeep?.kept && folderKeep.local === false)} /> : null}
     </row>
   );
 
   const renderRows = (entries: readonly FolderEntry[]) => {
     if (!virtualized) {
-      return entries.map((entry) => <FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} onOpen={openEntry} onDelete={onDelete} />);
+      return entries.map((entry) => <FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} />);
     }
     const start = Math.min(range.start, entries.length);
     const end = Math.min(Math.max(range.end, Math.min(entries.length, 64)), entries.length);
     const visible = [];
     for (let i = start; i < end; i += 1) {
       const entry = entries[i]!;
-      visible.push(<FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} onOpen={openEntry} onDelete={onDelete} />);
+      visible.push(<FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} />);
     }
     return (
       <>
@@ -422,11 +488,11 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
             {layout.directories.length > 0 ? (
               <col role="list" shrink={false}>
                 {layout.directories.map((entry) => (
-                  <FolderRow key={entry.path} entry={entry} source={source} slot={false} onOpen={openEntry} onDelete={onDelete} />
+                  <FolderRow key={entry.path} entry={entry} source={source} slot={false} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} />
                 ))}
               </col>
             ) : null}
-            {width > 0 ? <FolderGrid entries={layout.files} width={width} source={source} onOpen={openEntry} onDelete={onDelete} /> : null}
+            {width > 0 ? <FolderGrid entries={layout.files} width={width} source={source} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} /> : null}
           </col>
         ) : (
           <col role="list" shrink={false}>

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDriveLocalCopy } from "@/features/cloud/DriveLocalCopy";
 import type { FileEntry } from "@/features/workspace-display/files-index";
 import type { DisplayTab } from "@/features/workspace-display/types";
 import { formatTimestampHeader } from "@/features/chat/lib/message-time-labels";
@@ -21,14 +22,15 @@ const stripLook = (t: Tokens) =>
     empty: mixOklch(t.c.foreground, 8, "transparent"),
   }));
 
-type ThumbSource = { kind: "image" | "video" | "pdf"; filePath: string; drivePath: string | null };
+type ThumbSource = { kind: "image" | "video" | "pdf"; filePath: string; drivePath: string | null; peer?: boolean };
 
 const thumbSourceOf = (entry: FileEntry): ThumbSource | null => {
   const payload = entry.payload;
   const drivePath = payload.cloudDrivePath ?? null;
-  if (payload.kind === "media" && payload.asset.kind === "image" && payload.asset.filePaths[0]) return { kind: "image", filePath: payload.asset.filePaths[0], drivePath };
-  if (payload.kind === "media" && payload.asset.kind === "video") return { kind: "video", filePath: payload.asset.filePath, drivePath };
-  if (payload.kind === "pdf") return { kind: "pdf", filePath: payload.filePath, drivePath };
+  const peer = Boolean(payload.cloudDriveOwner);
+  if (payload.kind === "media" && payload.asset.kind === "image" && payload.asset.filePaths[0]) return { kind: "image", filePath: payload.asset.filePaths[0], drivePath, peer };
+  if (payload.kind === "media" && payload.asset.kind === "video") return { kind: "video", filePath: payload.asset.filePath, drivePath, peer };
+  if (payload.kind === "pdf") return { kind: "pdf", filePath: payload.filePath, drivePath, peer };
   return null;
 };
 
@@ -52,12 +54,17 @@ function LocalPhotoThumb({ path }: { path: string }) {
 }
 
 function Thumb({ source, visible }: { source: ThumbSource; visible: boolean }) {
-  const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
-  const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath));
-  if (!source.drivePath && source.kind === "image" && /\.(?:jpe?g|png)$/i.test(source.filePath)) {
-    return visible ? <LocalPhotoThumb key={source.filePath} path={source.filePath} /> : <ThumbImage url={null} />;
+  // A Drive file this computer holds whole is drawn from its Drive folder (no download, and offline too).
+  const copy = useDriveLocalCopy(source.peer ? null : source.drivePath);
+  const here = copy?.state === "here" ? copy.path : null;
+  const fromDisk = !source.drivePath || here !== null;
+  const filePath = here ?? source.filePath;
+  const local = useStripThumbnail(source.kind, filePath, fromDisk);
+  const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", !fromDisk && copy !== undefined);
+  if (fromDisk && source.kind === "image" && /\.(?:jpe?g|png)$/i.test(filePath)) {
+    return visible ? <LocalPhotoThumb key={filePath} path={filePath} /> : <ThumbImage url={null} />;
   }
-  return <ThumbImage url={source.drivePath ? drive : local} />;
+  return <ThumbImage url={fromDisk ? local : drive} />;
 }
 
 function PageThumb({ source, size }: { source: ThumbSource; size: number }) {

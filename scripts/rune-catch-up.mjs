@@ -18,7 +18,11 @@
 //   node scripts/rune-catch-up.mjs tick [--max N]       one scheduled step: whichever of the above is due (merges at
 //                                                       most 25 first-parent upstream commits a step: measured on
 //                                                       Dec 10, 10 gave 3 conflicted files, 25 gave 6, 50 gave 32, a
-//                                                       whole day (167) gave 165)
+//                                                       whole day (167) gave 165). A waiting candidate is advanced on
+//                                                       every tick (the watch runs every 30 min); a new candidate is
+//                                                       merged at most every 2 h, so CI's hosted macOS runners (5 at a
+//                                                       time, shared with releases) see at most ~12 candidates a day,
+//                                                       each built by one gate run at a time (≤2 macOS jobs).
 //
 // --dry-run (merge, pin) does everything but push. STELLA_RUNE_LINE names another fork branch as the line (trials).
 // Exit codes: 0 done / nothing to do, 1 failed (a red gate, a broken check), 2 waiting on CI, 3 needs a person or an
@@ -53,6 +57,10 @@ const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1
 const DRY = flag("--dry-run") || process.env.STELLA_RUNE_CATCHUP_DRY === "1";
 const DIR = process.env.STELLA_RUNE_CATCHUP_DIR ?? join(homedir(), ".cache", "stella-rune-catchup");
 const CLONE = join(DIR, "rune");
+// A new candidate at most this often. The gate builds a candidate's desktop pin (darwin-arm64 + darwin-x64) and then its
+// phone pin (iOS) one after the other on hosted macOS runners, ~100 runner-minutes and ~1.5 h of wall time per candidate.
+const MERGE_EVERY_MS = 2 * 60 * 60 * 1000;
+const MERGED_AT = join(DIR, "merged-at");
 
 function run(file, argv, { cwd = REPO, ok = false, quiet = false, env } = {}) {
   const r = spawnSync(file, argv, { cwd, encoding: "utf8", env: env ? { ...process.env, ...env } : process.env, maxBuffer: 1 << 28 });
@@ -120,13 +128,24 @@ function vendorCheck(cwd) {
     const pkgName = toml.match(/^\[package\][^[]*?^name = "([^"]+)"/ms)?.[1] ?? crate;
     const version = toml.match(/^\[package\][^[]*?^version = "([^"]+)"/ms)?.[1];
     if (!version) { bad.push(`${crate}: no version`); continue; }
-    const dir = join(scratch, `${pkgName}-${version}`);
+    // The patch may rename the package (vendor/tiny-skia-path is "rune-tiny-skia-path"): the
+    // pristine crate is then published under the folder's name.
     const crateFile = join(scratch, `${crate}.crate`);
-    run("curl", ["-sfL", "-o", crateFile, `https://static.crates.io/crates/${pkgName}/${pkgName}-${version}.crate`]);
+    const published = [...new Set([pkgName, crate])].find((n) =>
+      run("curl", ["-sfL", "--retry", "3", "-o", crateFile, `https://static.crates.io/crates/${n}/${n}-${version}.crate`], { ok: true, quiet: true }).code === 0);
+    if (!published) { bad.push(`${crate}: no crates.io crate ${pkgName} or ${crate} ${version}`); continue; }
+    const dir = join(scratch, `${published}-${version}`);
     run("tar", ["xzf", crateFile, "-C", scratch]);
     run("git", ["init", "-q"], { cwd: dir });
     const applied = run("git", ["apply", "--whitespace=nowarn", join(cwd, "vendor", name)], { cwd: dir, ok: true, quiet: true });
-    if (applied.code !== 0) { bad.push(`${crate}: vendor/${name} doesn't apply to ${pkgName} ${version}: ${applied.err.split("\n")[0]}`); continue; }
+    if (applied.code !== 0) { bad.push(`${crate}: vendor/${name} doesn't apply to ${published} ${version}: ${applied.err.split("\n")[0]}`); continue; }
+    // What the crate's vendor script leaves out of the published crate (accesskit_macos: tests/).
+    const script = join(cwd, "scripts", `vendor-${crate.replaceAll("_", "-")}.sh`);
+    if (existsSync(script)) {
+      for (const m of readFileSync(script, "utf8").matchAll(/^rm -rf vendor\/([\w-]+)\/([\w./-]+)$/gm)) {
+        if (m[1] === crate && !m[2].includes("..")) rmSync(join(dir, m[2]), { recursive: true, force: true });
+      }
+    }
     const diff = run("diff", ["-rq", "-x", ".git", "-x", ".cargo_vcs_info.json", "-x", "Cargo.toml.orig", "-x", "Cargo.lock", dir, join(cwd, "vendor", crate)], { ok: true, quiet: true });
     if (diff.code !== 0) bad.push(`${crate}: pristine + patch != vendor/${crate}:\n    ${diff.out.split("\n").slice(0, 8).join("\n    ")}`);
   }
@@ -208,7 +227,12 @@ function pin() {
   for (const p of PINS) {
     if (flag("--no-phone") && p.name === "phone") continue;
     const wt = join(DIR, `stella-${p.name}`);
-    if (!existsSync(join(wt, ".git"))) run("git", ["clone", "--quiet", "--reference-if-able", run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]).out, "--dissociate", STELLA, wt], { cwd: DIR });
+    if (!existsSync(join(wt, ".git"))) {
+      // Blobless and without --reference: borrowing from a checkout that is itself a partial
+      // clone (the watch's stella-master) fails with "pack has unresolved deltas".
+      rmSync(wt, { recursive: true, force: true });
+      run("git", ["clone", "--quiet", "--filter=blob:none", STELLA, wt], { cwd: DIR });
+    }
     git(wt, "fetch", "--quiet", "origin", `+refs/heads/${p.base}:refs/remotes/origin/${p.base}`);
     git(wt, "checkout", "--quiet", "-B", p.branch, `origin/${p.base}`);
     for (const engine of p.engines) {
@@ -297,7 +321,13 @@ function tick() {
     finish(g, g === 2 ? "waiting on CI" : "the candidate's gate is red: fix it on the candidate (fork) or the pin branches");
   }
   if (!s.behindFirstParent) finish(0, "nothing to merge");
+  const mergedAt = existsSync(MERGED_AT) ? Number(readFileSync(MERGED_AT, "utf8").trim()) || 0 : 0;
+  if (Date.now() - mergedAt < MERGE_EVERY_MS) {
+    finish(0, `next merge after ${new Date(mergedAt + MERGE_EVERY_MS).toISOString().slice(11, 16)}Z (one candidate per 2 h keeps CI's macOS runners free for releases)`);
+  }
   if (!opt("--max")) args.push("--max", "25");
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(MERGED_AT, String(Date.now()));
   merge();
   pin();
   finish(gate({ dispatch: true }) === 1 ? 1 : 2, "candidate pinned; CI is building it");

@@ -160,7 +160,7 @@ const request = (key: string, run: () => Promise<string | null>): Thumb => {
 };
 
 // The desktop keeps the signed-in account's Drive synced into <data dir>/drive (runtime drive-sync). A file
-// there with the size the Drive lists is that file, so its still is drawn from disk: no download, full detail.
+// there with the size the Drive lists (and not a placeholder for one kept online only) is that file, so its still is drawn from disk: no download, full detail.
 const DRIVE_MIRROR_KEPT = 2_000;
 const mirrorChecks = new Map<string, string | null>();
 const driveMirrorRoot = () => join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "drive");
@@ -183,7 +183,8 @@ export const useDriveMirrorPath = (drivePath: string | null, sizeBytes: number):
     let live = true;
     const local = join(driveMirrorRoot(), ...drivePath.split("/"));
     void stat(local).then(
-      (info) => (info.isFile() && info.size === sizeBytes ? local : null),
+      // A file kept online only stands there as a placeholder with no permissions: not a copy.
+      (info) => (info.isFile() && info.size === sizeBytes && (info.mode & 0o777) !== 0 ? local : null),
       () => null,
     ).then((path) => {
       if (mirrorChecks.size >= DRIVE_MIRROR_KEPT) mirrorChecks.delete(mirrorChecks.keys().next().value!);

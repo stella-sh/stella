@@ -144,10 +144,13 @@ import {
 } from "../tools/code-tool.js";
 import type { ReplConnectClient } from "../connectors/connect-service.js";
 import { resolveToolFallbackCwd } from "../tools/cwd.js";
+import { handsOnKey, noteHandsOn } from "../tools/hands-on.js";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import {
   CODE_AGENT_TOOLS,
+  CODE_AGENT_VALUE_TOOLS,
   codeAgentToolBridge,
+  codeAgentToolValue,
   orchestratorBridgeThread,
   codeModeEnv,
   workerCodeMode,
@@ -741,9 +744,13 @@ export const NODE_REPL_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 const replToolNamesForContext = (context: ToolContext): string[] => {
   const agentTools = context.codeAgentTools;
+  // A task's cards are agent tools only in code mode; Stella's own code keeps ask_user as a direct call.
+  const bridged = (name: string) =>
+    CODE_AGENT_TOOLS.includes(name) &&
+    (workerCodeMode(context.agentType) || !CODE_AGENT_VALUE_TOOLS.includes(name));
   const names = agentTools
     ? [
-        ...(context.allowedToolNames ?? []).filter((name) => !CODE_AGENT_TOOLS.includes(name)),
+        ...(context.allowedToolNames ?? []).filter((name) => !bridged(name)),
         ...agentTools.map((tool) => tool.name),
       ]
     : (context.allowedToolNames ?? []);
@@ -1647,6 +1654,9 @@ class NodeReplKernel {
     this.cancelIdleTimer?.();
     this.cancelIdleTimer = null;
     const run = async () => {
+      // A worker drops what it is sent before it is ready (a standby worker reads only its bind until then), so a
+      // first cell sent while the worker still starts would never run.
+      await this.readyPromise;
       if (this.closed) {
         throw new KernelTerminatedError("Kernel closed.", "closed");
       }
@@ -2041,6 +2051,7 @@ class NodeReplKernel {
     message: Extract<WorkerToNodeReplParentMessage, { type: "sky-call" }>,
   ) {
     const active = this.active;
+    noteHandsOn(handsOnKey(active?.context));
     if (
       !this.deviceControl ||
       !active ||
@@ -2345,6 +2356,7 @@ class NodeReplKernel {
     message: Extract<WorkerToNodeReplParentMessage, { type: "browser-call" }>,
   ) {
     const active = this.active;
+    noteHandsOn(handsOnKey(active?.context));
     if (
       !this.deviceControl ||
       !active ||
@@ -3194,10 +3206,17 @@ class NodeReplKernel {
             `A background code job can't call ${message.toolName}; do that from a new code call.`,
           );
         }
-        const outcome = await bridge(message.toolName, message.args);
+        // A card waits on the user (and on Stella first), so like a direct call it holds the cell's clock.
+        const run = () => bridge(message.toolName, message.args);
+        const outcome = this.toolHoldsCell?.(message.toolName) ? await this.whileHeld(active, run) : await run();
         if (outcome.isError) throw new Error(outcome.text || `${message.toolName} failed and gave no reason.`);
         if (!this.closed && this.active === active) {
-          this.post({ type: "tool-result", callId: message.callId, ok: true, value: outcome.text });
+          this.post({
+            type: "tool-result",
+            callId: message.callId,
+            ok: true,
+            value: codeAgentToolValue(message.toolName, outcome.text),
+          });
         }
       } catch (error) {
         if (!this.closed && this.active === active) this.postToolError(message.callId, error);

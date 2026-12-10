@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, powerSaveBlocker, shell } from "../../host/
 import { spawn } from "node:child_process";
 import { copyFile, readdir, rename, stat, unlink } from "node:fs/promises";
 import { createWriteStream, existsSync, watch } from "node:fs";
+import { localDriveTarget, readyDriveFile } from "../services/drive-files.js";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fetchWithInactivity, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
@@ -716,7 +717,7 @@ export const createSystemApi = (options) => {
             showItemInFolder: notify(
                 /** @type {(filePath: string) => unknown} */ ((filePath) => {
                     if (typeof filePath === "string" && filePath.trim()) {
-                        const trimmed = filePath.trim();
+                        const trimmed = localDriveTarget(filePath.trim());
                         // A cloud-world path has nothing to reveal on this machine, and
                         // Finder answers one by surfacing an unrelated window. This
                         // channel is fire-and-forget, so the only honest reply is to do
@@ -725,7 +726,15 @@ export const createSystemApi = (options) => {
                             console.debug("[system] shell:showItemInFolder ignored a cloud workspace path");
                             return;
                         }
-                        shell.showItemInFolder(trimmed);
+                        // A Stella Drive file kept online only comes down meanwhile, so opening it from there works; one
+                        // another computer made a moment ago is brought here first, so there is something to show.
+                        if (existsSync(trimmed)) {
+                            shell.showItemInFolder(trimmed);
+                            void readyDriveFile(trimmed);
+                        }
+                        else {
+                            void readyDriveFile(trimmed).finally(() => shell.showItemInFolder(trimmed));
+                        }
                     }
                 }),
             ),
@@ -804,13 +813,16 @@ export const createSystemApi = (options) => {
                 /** @type {(caller: Caller, sourcePathArg: string, defaultNameArg?: string) => { ok: boolean; path?: string; canceled?: boolean; error?: string } | Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>} */ (async (caller, sourcePathArg, defaultNameArg) => {
                     const payload = { sourcePath: sourcePathArg, defaultName: defaultNameArg };
                     const sourcePath = typeof payload?.sourcePath === "string"
-                        ? payload.sourcePath.trim()
+                        ? localDriveTarget(payload.sourcePath.trim())
                         : "";
                     if (!sourcePath) {
                         return { ok: false, error: "Missing source file." };
                     }
                     try {
-                        const sourceStat = await stat(sourcePath);
+                        const sourceStat = await stat(sourcePath).catch(async (caught) => {
+                            if (caught?.code !== "ENOENT" || (await readyDriveFile(sourcePath)) !== null) throw caught;
+                            return await stat(sourcePath);
+                        });
                         if (!sourceStat.isFile()) {
                             return { ok: false, error: "Only files can be saved." };
                         }
@@ -826,6 +838,10 @@ export const createSystemApi = (options) => {
                             : await dialog.showSaveDialog(saveOptions);
                         if (result.canceled || !result.filePath) {
                             return { ok: false, canceled: true };
+                        }
+                        const notReady = await readyDriveFile(sourcePath);
+                        if (notReady) {
+                            return { ok: false, error: notReady };
                         }
                         await copyFile(sourcePath, result.filePath);
                         return { ok: true, path: result.filePath };

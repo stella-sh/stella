@@ -435,4 +435,10 @@ safeguards: {
     name?: string;
   }>;
   googleWorkspaceDisconnect: () => Promise<{ ok: boolean }>;
+  /** What this computer keeps of these Stella Drive paths (a folder's path ends in "/"). */
+  driveKeepState: (paths: string[]) => Promise<import("@stella/contracts/drive-keep").DriveKeepSnapshot>;
+  /** Keeps Drive files or folders on this computer, or lets them go back to the cloud when not needed. */
+  driveSetKept: (paths: string[], kept: boolean) => Promise<{ ok: boolean }>;
+  /** Downloads Drive files kept online only (absolute paths in the Drive folder, or relative to it). */
+  driveEnsureLocal: (paths: string[]) => Promise<import("../drive-sync/drive-sync.js").DriveLocalResult[]>;
 };

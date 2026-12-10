@@ -7,7 +7,8 @@ import {
   remoteConversations,
   subscribeRemoteConversations,
 } from "@stella/contracts/remote-conversations";
-import { DisplayFileSourceContext } from "@/shared/hooks/display-file-source";
+import { BackendRequestError } from "@stella/contracts/backend/client";
+import { DisplayFileSourceContext, DriveConnectionError } from "@/shared/hooks/display-file-source";
 import {
   backendClient,
   subscribeBackendAccount,
@@ -203,7 +204,35 @@ const usePeerDriveGeneration = (owner: DriveOwner): number => {
   return generation;
 };
 
-export function CloudFileSource({ path, owner, children }: { path: string; owner?: DriveOwner; children: ReactNode }) {
+const CONNECTION_FAILURE = /fetch|network|connect|offline|unreachable|timed? ?out|ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN/iu;
+
+/** Whether a Drive read failed because this computer can't reach Stella Drive (as opposed to the file or the account). */
+const isConnectionFailure = (caught: unknown): boolean => {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (caught instanceof BackendRequestError) {
+    // Offline, the sign-in can't be refreshed either, so that is how a lost connection often first shows.
+    if (caught.reason === "sign_in_unconfirmed" || caught.reason === "timeout") return true;
+    return caught.code === "UNAVAILABLE" && CONNECTION_FAILURE.test(caught.message);
+  }
+  return caught instanceof TypeError || (caught instanceof Error && (caught.name === "TimeoutError" || CONNECTION_FAILURE.test(caught.message)));
+};
+
+const OFFLINE_ONLINE_ONLY = "This file is kept online only. Connect to the internet to open it.";
+const OFFLINE = "Connect to the internet to open this file.";
+
+const sayingWhenOffline = async <T,>(work: () => Promise<T>, message: string | null): Promise<T> => {
+  try {
+    return await work();
+  } catch (caught) {
+    throw message !== null && isConnectionFailure(caught) ? new DriveConnectionError(message) : caught;
+  }
+};
+
+/**
+ * A Drive file's viewer reads the cloud copy. `onlineOnly`: this computer keeps the file only online, so without a
+ * connection it can't be shown at all (said plainly rather than as a sign-in or load error).
+ */
+export function CloudFileSource({ path, owner, onlineOnly = false, children }: { path: string; owner?: DriveOwner; onlineOnly?: boolean; children: ReactNode }) {
   const id = useId();
   const peerGeneration = usePeerDriveGeneration(owner);
   const revision = useDriveFileRevision(owner ? null : path);
@@ -235,20 +264,21 @@ export function CloudFileSource({ path, owner, children }: { path: string; owner
     if (!owner) driveFileVersions.track(path);
   }, [owner, path]);
   const tag = revision || current.tag;
+  const offlineMessage = owner ? null : onlineOnly ? OFFLINE_ONLINE_ONLY : OFFLINE;
   const source = useMemo(() => tag === null ? null : ({
     key: owner ? `drive:${owner}:${path}:${tag}` : `drive:${path}:${tag}`,
     drivePath: path,
     ...(owner ? { driveOwner: owner } : {}),
     async mediaUrl() {
-      return (await driveFileLink(path, owner)).url;
+      return await sayingWhenOffline(async () => (await driveFileLink(path, owner)).url, offlineMessage);
     },
     peekMediaUrl() {
       return peekDriveFileLink(path, owner)?.url ?? null;
     },
     async read(filePath: string, maxBytes = 32 * 1024 * 1024) {
-      return await readDriveFile(drivePathFor(path, filePath), maxBytes, owner);
+      return await sayingWhenOffline(async () => await readDriveFile(drivePathFor(path, filePath), maxBytes, owner), offlineMessage);
     },
-  }), [owner, path, tag]);
+  }), [offlineMessage, owner, path, tag]);
   if (!source) return null;
   return <DisplayFileSourceContext.Provider value={source}>{children}</DisplayFileSourceContext.Provider>;
 }

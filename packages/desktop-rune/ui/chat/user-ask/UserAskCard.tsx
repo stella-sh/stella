@@ -1,4 +1,4 @@
-import { memo, useCallback, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskField, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
 import { USER_ASK_MAX_NOTE, userAskFieldInputKind, userAskOffersRemember } from "@stella/contracts/user-ask";
 import { userAskSecureRecord } from "@stella/contracts/user-ask-deck";
@@ -11,6 +11,22 @@ import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../
 import { floatingCard } from "../surfaces";
 
 const NARROW_W = 600;
+
+/** A card that just appeared ignores taps, clicks and answer keys this long, so it can't take a tap meant for what was under it. */
+export const USER_ASK_ARM_MS = 900;
+
+/** Opacity of a card's answers while it arms; they fade to full as it starts taking answers. */
+export const USER_ASK_UNARMED_OPACITY = 0.4;
+
+/** False for USER_ASK_ARM_MS after the card shows `armKey` (on mount, and again whenever the key changes). */
+export function useUserAskArmed(armKey: string | number): boolean {
+  const [armedFor, setArmedFor] = useState<string | number | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setArmedFor(armKey), USER_ASK_ARM_MS);
+    return () => clearTimeout(timer);
+  }, [armKey]);
+  return armedFor === armKey;
+}
 
 export const useUserAskLook = () => {
   const t = useTokens();
@@ -261,6 +277,7 @@ function UserAskSecureInputBody({
   detail,
   relayed,
   busy,
+  armed,
   narrow,
   onAnswerFields,
   onDecline,
@@ -268,6 +285,7 @@ function UserAskSecureInputBody({
   detail: UserAskSecureInputDetail;
   relayed: boolean;
   busy: boolean;
+  armed: boolean;
   narrow: boolean;
   onAnswerFields: (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string) => void;
   onDecline: (note: string) => void;
@@ -283,7 +301,7 @@ function UserAskSecureInputBody({
   const [noteHovered, setNoteHovered] = useState(false);
 
   const submit = () => {
-    if (busy) return;
+    if (busy || !armed) return;
     const blank = detail.fields.find((field) => !field.optional && !(values[field.id] ?? "").trim());
     if (blank) {
       setMissing(t("userAsk.secureInput.required", { label: blank.label }));
@@ -351,8 +369,8 @@ function UserAskSecureInputBody({
             />
             </row>
           ) : null}
-          <row align="center" gap={6} shrink={false}>
-            <Button variant="secondary" size="lg" disabled={busy} onPress={() => onDecline(note.trim())}>
+          <row align="center" gap={6} shrink={false} opacity={armed ? 1 : USER_ASK_UNARMED_OPACITY} motion={{ dur: 0.2, bounce: 0 }}>
+            <Button variant="secondary" size="lg" disabled={busy} onPress={() => armed && onDecline(note.trim())}>
               {t("userAsk.secureInput.decline")}
             </Button>
             <Button variant="primary" size="lg" disabled={busy} onPress={submit}>
@@ -367,6 +385,7 @@ function UserAskSecureInputBody({
 
 export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: UserAskSecureInputDetail }) {
   const t = useT();
+  const armed = useUserAskArmed(ask.askId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [narrow, setNarrow] = useState(false);
@@ -405,7 +424,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   return (
     <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow}>
       <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />
-      <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+      <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} busy={busy} armed={armed} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
       {error ? <UserAskError>{error}</UserAskError> : null}
     </UserAskFrame>
   );

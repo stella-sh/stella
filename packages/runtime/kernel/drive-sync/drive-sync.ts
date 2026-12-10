@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants, createReadStream, createWriteStream, openAsBlob, promises as fs, watch, type FSWatcher } from "node:fs";
 import { createRequire } from "node:module";
@@ -17,6 +18,7 @@ import {
 } from "@stella/contracts/backend/drive";
 import { safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { DRIVE_TRANSFERS_ROOT, isSyncedDrivePath } from "@stella/contracts/drive-hidden-paths";
+import type { DriveKeepSnapshot, DriveKeepState } from "@stella/contracts/drive-keep";
 import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { SqliteConnection, type SqliteDriverDatabase } from "@stella/node-shared/storage/shared.js";
 import { contentTypeFor } from "../device-files/linked-file-publisher.js";
@@ -28,7 +30,7 @@ export const driveFolderPath = (stellaDataDir: string): string => path.join(stel
 
 export type DriveSyncAuth = { baseUrl: string; authToken: string; owner: string };
 
-export type DriveSync = {
+export type DriveSync = DriveOnDemand & {
   folder: string;
   nudge: () => void;
   idle: () => Promise<void>;
@@ -36,8 +38,48 @@ export type DriveSync = {
 };
 
 type RemoteEntry = { updatedAt: number; size: number; downloadUrl?: string };
-type LocalEntry = { size: number; mtimeMs: number; ino: string };
+/** placeholder: a file with no permissions at all, which is how a file kept only online stands in the folder. */
+type LocalEntry = { size: number; mtimeMs: number; ino: string; atimeMs?: number; placeholder?: boolean };
 type BaseEntry = { remoteUpdatedAt: number; size: number; sha256: string; localMtimeMs: number; localIno: string };
+/**
+ * What this computer keeps of a synced file. online: only a placeholder is here and the bytes stay in the Drive until
+ * something needs them. usedAtMs: the last time Stella saw it needed here (opened, downloaded on demand, written).
+ * origin: "here" when this computer wrote it, "there" when it came from the Drive, "" when not known. pinned: kept
+ * here whatever its use.
+ */
+type BaseKeep = { online: boolean; usedAtMs: number; origin: "here" | "there" | ""; pinned: boolean };
+type BaseRow = BaseEntry & BaseKeep;
+
+export type { DriveKeepSnapshot, DriveKeepState };
+
+/** The answer for one path asked for with ensureLocal. */
+export type DriveLocalResult =
+  | { path: string; state: "local" | "downloaded" | "not-in-drive" }
+  | { path: string; state: "failed"; offline: boolean; error: string };
+
+export type DriveOnDemand = {
+  /** Downloads the given Drive paths that are kept online only, so they can be read here. Relative to the Drive. */
+  ensureLocal: (paths: string[], options?: { signal?: AbortSignal }) => Promise<DriveLocalResult[]>;
+  /** Whether a Drive path is a placeholder here (kept online only), from the sync's own records. */
+  isOnlineOnly: (path: string) => boolean;
+  /** Paths kept online only here, for matching what a command names. */
+  onlineOnlyPaths: () => string[];
+  /** Downloaded files here large enough to give their space back later, for recording when they are used. */
+  keptPaths: () => string[];
+  /** Records that these files were needed here now, so they stay on this computer. */
+  markUsed: (paths: string[]) => void;
+  /**
+   * Keeps files or folders (a path ending in "/") on this computer, downloading them, or lets them go back to the cloud
+   * when not needed: one not used here lately gives its space back now. A kept folder keeps the files in it now and any
+   * added later. Downloads run in the sync's passes; this returns once the choice is recorded (and, letting go, once the
+   * space is given back).
+   */
+  setPinned: (paths: string[], pinned: boolean) => Promise<void>;
+  /** What this computer keeps of these Drive paths. onDemand false: every file stays here, so keeping changes nothing. */
+  keepState: (paths: string[]) => DriveKeepSnapshot;
+  /** Gives the space of these files back now, leaving placeholders (only files the Drive holds unchanged). */
+  freeUp: (paths: string[]) => Promise<{ freed: number; bytes: number }>;
+};
 
 const LIST_PAGE = 1_000;
 const TRANSFERS = 8;
@@ -50,6 +92,22 @@ const REMOTE_POLL_MS = 5 * 60_000;
 const OWNER_SETTLE_MS = 5_000;
 const LOCK_RETRY_MS = 30_000;
 const DISK_RESERVE_BYTES = 2 * 1024 * 1024 * 1024;
+// On-demand files. A file the Drive holds stays only online on this computer (a placeholder in the folder) unless
+// it is small, pinned, made here, or needed here lately; its bytes come down when something needs them. Transfers
+// follow the same rule: the computer they are for downloads them when its task names them.
+const KEEP_SMALL_BYTES = 256 * 1024;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEEP_USED_MS = 14 * DAY_MS;
+const KEEP_MADE_HERE_MS = 60 * DAY_MS;
+// When the disk runs low, anything not needed in the last day goes back to the cloud, least recently used first.
+const KEEP_UNDER_PRESSURE_MS = DAY_MS;
+const LOW_SPACE_MIN_BYTES = 10 * 1024 * 1024 * 1024;
+const LOW_SPACE_SHARE = 0.1;
+const EVICT_EVERY_MS = 15 * 60_000;
+// A placeholder that still takes more than this on disk sits on a filesystem without sparse files; it is cut to 0.
+const PLACEHOLDER_MAX_ALLOCATED = 64 * 1024;
+const WINDOWS = process.platform === "win32";
+const ON_DEMAND = true;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
 const FOLDER_TRASH_LIMIT = 50;
@@ -153,16 +211,67 @@ class UploadHeld extends Error {
   }
 }
 
-const localOf = (stat: { size: number; mtimeMs: number; ino: number | bigint; dev: number | bigint }): LocalEntry => ({
+/**
+ * Whether a file is one of Drive's placeholders. Elsewhere: no permissions at all (mode 000). On Windows, where a mode
+ * can't refuse reads: a sparse file that takes no disk and whose data nobody may read (see windowsPlaceholder); it is
+ * recognised by its size and allocation, since only files larger than KEEP_SMALL_BYTES ever become placeholders.
+ */
+const isPlaceholderStat = (stat: { size: number; mode?: number; blocks?: number | bigint }): boolean =>
+  WINDOWS
+    ? stat.size > KEEP_SMALL_BYTES && stat.blocks !== undefined && Number(stat.blocks) === 0
+    : stat.mode !== undefined && (stat.mode & 0o777) === 0;
+
+const runQuiet = (file: string, args: string[]): Promise<void> =>
+  new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true, timeout: 30_000 }, (error, stdout, stderr) =>
+      error ? reject(new Error(`${path.basename(file)} failed: ${String(stderr || stdout || error.message).trim()}`)) : resolve(),
+    );
+  });
+const SYSTEM32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+
+/**
+ * Windows: turns an empty file into a placeholder of `size` bytes. It is made sparse first (fsutil, no administrator
+ * needed for one's own files), so its size costs no disk, then nobody may read its data (a deny "read data" entry for
+ * Everyone, which leaves looking at it, renaming, linking and deleting it alone): a program that opens it is refused
+ * ("Access is denied") instead of reading zeros. A downloaded file replaces it as a new file, with the folder's usual
+ * permissions.
+ */
+const windowsPlaceholder = async (file: string, size: number, when: Date): Promise<void> => {
+  await runQuiet(path.join(SYSTEM32, "fsutil.exe"), ["sparse", "setflag", file]);
+  if (size > 0) await fs.truncate(file, size);
+  await fs.utimes(file, when, when).catch(() => undefined);
+  await runQuiet(path.join(SYSTEM32, "icacls.exe"), [file, "/deny", "*S-1-1-0:(RD)"]);
+};
+
+const localOf = (stat: { size: number; mtimeMs: number; atimeMs?: number; mode?: number; blocks?: number | bigint; ino: number | bigint; dev: number | bigint }): LocalEntry => ({
   size: stat.size,
   mtimeMs: stat.mtimeMs,
   ino: `${stat.dev}:${stat.ino}`,
+  ...(stat.atimeMs !== undefined ? { atimeMs: stat.atimeMs } : {}),
+  ...(isPlaceholderStat(stat) ? { placeholder: true } : {}),
 });
+
+/** The free and total bytes of the disk holding a folder, or null when it can't be told. */
+const diskSpace = async (dir: string): Promise<{ free: number; total: number } | null> =>
+  fs.statfs(dir).then(
+    (stat) => ({ free: Number(stat.bavail) * Number(stat.bsize), total: Number(stat.blocks) * Number(stat.bsize) }),
+    () => null,
+  );
+
+const lowSpaceLine = (total: number): number => Math.max(LOW_SPACE_MIN_BYTES, total * LOW_SPACE_SHARE);
+
+/** An error that means the Drive couldn't be reached at all (no network, DNS, refused), as opposed to a refusal. */
+const looksOffline = (error: unknown): boolean => {
+  const text = `${errorCode(error) ?? ""} ${describe(error)} ${describe((error as { cause?: unknown } | undefined)?.cause)}`;
+  return /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|UND_ERR_CONNECT|fetch failed|Unable to connect|network|offline|timed out/i.test(text);
+};
 
 export const startDriveSync = (deps: {
   stellaDataDir: string;
   deviceName: string;
   getAuth: () => DriveSyncAuth | null;
+  /** False keeps every Drive file downloaded on this computer (the behaviour before on-demand files). */
+  onDemand?: boolean;
   onLog?: (event: string, fields: Record<string, unknown>) => void;
 }): DriveSync => {
   const folder = driveFolderPath(deps.stellaDataDir);
@@ -186,7 +295,40 @@ export const startDriveSync = (deps: {
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
   let localTimer: (() => void) | null = null;
-  let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0 };
+  let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, placeholders: 0, freed: 0 };
+  // Paths a download on demand, a placeholder or giving space back is working on outside a pass's own jobs. A pass
+  // neither plans for nor deletes them meanwhile: such a file is briefly not at its name while it is swapped.
+  const inFlight = new Map<string, Promise<unknown>>();
+  let lastEvictionAt = 0;
+  // A moved placeholder's old name (key) waits to be deleted from the Drive until its new name (value) is sent up.
+  const heldMoves = new Map<string, string>();
+  let evicting: Promise<void> | null = null;
+  // Windows: placeholders work only where this folder's disk takes sparse files and per-file permissions (NTFS); found
+  // out once per folder by making one, so anything else keeps every file.
+  let windowsPlaceholdersFor: string | null = null;
+  let windowsPlaceholdersOk = false;
+  const onDemandOn = () =>
+    ON_DEMAND && (!WINDOWS || (windowsPlaceholdersOk && windowsPlaceholdersFor === rootId)) && deps.onDemand !== false && deps.getAuth()?.owner !== "local";
+  const probeWindowsPlaceholders = async (): Promise<void> => {
+    if (!WINDOWS || rootId === null || windowsPlaceholdersFor === rootId) return;
+    windowsPlaceholdersFor = rootId;
+    const probe = path.join(folder, `.stella-placeholder-probe-${randomUUID()}`);
+    try {
+      await fs.writeFile(probe, "", { flag: "wx" });
+      await windowsPlaceholder(probe, 4 * KEEP_SMALL_BYTES, new Date());
+      const refused = await fs.readFile(probe).then(
+        () => false,
+        (error: unknown) => ["EPERM", "EACCES"].includes(errorCode(error) ?? ""),
+      );
+      windowsPlaceholdersOk = refused && isPlaceholderStat(await fs.lstat(probe));
+      if (!windowsPlaceholdersOk) log("placeholders-unsupported", { reason: refused ? "the disk doesn't take sparse files" : "the file could still be read" });
+    } catch (error) {
+      windowsPlaceholdersOk = false;
+      log("placeholders-unsupported", { error: describe(error) });
+    } finally {
+      await fs.rm(probe, { force: true }).catch(() => undefined);
+    }
+  };
   let remoteTimer: (() => void) | null = null;
   let heldDeletions = 0;
   let replaceUnguardedUntil = 0;
@@ -239,43 +381,105 @@ export const startDriveSync = (deps: {
   };
 
   const meta = (key: string): string | null =>
-    (db!.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? null;
+    (db!.statements.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? null;
   const setMeta = (key: string, value: string) =>
-    db!.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+    db!.statements.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
 
-  const baseOf = (owner: string, rel: string): BaseEntry | null => {
-    const row = db!
-      .prepare("SELECT remote_updated_at, size, sha256, local_mtime_ms, local_ino FROM base WHERE owner = ? AND path = ?")
-      .get(owner, rel) as
-      | { remote_updated_at: number; size: number; sha256: string; local_mtime_ms: number; local_ino: string }
-      | undefined;
-    return row
-      ? { remoteUpdatedAt: Number(row.remote_updated_at), size: Number(row.size), sha256: row.sha256, localMtimeMs: Number(row.local_mtime_ms), localIno: row.local_ino }
-      : null;
+  type BaseSqlRow = {
+    path: string;
+    remote_updated_at: number;
+    size: number;
+    sha256: string;
+    local_mtime_ms: number;
+    local_ino: string;
+    online: number;
+    used_at: number;
+    origin: string;
+    pinned: number;
   };
-  const allBases = (owner: string): Map<string, BaseEntry> => {
-    const rows = db!
-      .prepare("SELECT path, remote_updated_at, size, sha256, local_mtime_ms, local_ino FROM base WHERE owner = ?")
-      .all(owner) as Array<{ path: string; remote_updated_at: number; size: number; sha256: string; local_mtime_ms: number; local_ino: string }>;
-    return new Map(
-      rows.map((row) => [
-        row.path,
-        { remoteUpdatedAt: Number(row.remote_updated_at), size: Number(row.size), sha256: row.sha256, localMtimeMs: Number(row.local_mtime_ms), localIno: row.local_ino },
-      ]),
-    );
+  const BASE_COLUMNS = "path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned";
+  const rowOf = (row: BaseSqlRow): BaseRow => ({
+    remoteUpdatedAt: Number(row.remote_updated_at),
+    size: Number(row.size),
+    sha256: row.sha256,
+    localMtimeMs: Number(row.local_mtime_ms),
+    localIno: row.local_ino,
+    online: Number(row.online) === 1,
+    usedAtMs: Number(row.used_at),
+    origin: row.origin === "here" || row.origin === "there" ? row.origin : "",
+    pinned: Number(row.pinned) === 1,
+  });
+  const baseOf = (owner: string, rel: string): BaseRow | null => {
+    const row = db!.statements.prepare(`SELECT ${BASE_COLUMNS} FROM base WHERE owner = ? AND path = ?`).get(owner, rel) as BaseSqlRow | undefined;
+    return row ? rowOf(row) : null;
   };
-  const putBase = (owner: string, rel: string, entry: BaseEntry) =>
-    db!
+  const allBases = (owner: string): Map<string, BaseRow> => {
+    const rows = db!.statements.prepare(`SELECT ${BASE_COLUMNS} FROM base WHERE owner = ?`).all(owner) as BaseSqlRow[];
+    return new Map(rows.map((row) => [row.path, rowOf(row)]));
+  };
+  /** Records a synced version. What this computer keeps of the file carries over from the row already there unless given. */
+  const putBase = (owner: string, rel: string, entry: BaseEntry, keep: Partial<BaseKeep> = {}) => {
+    const before = baseOf(owner, rel);
+    const online = keep.online ?? false;
+    const usedAtMs = keep.usedAtMs ?? before?.usedAtMs ?? 0;
+    const origin = keep.origin ?? before?.origin ?? "";
+    const pinned = keep.pinned ?? before?.pinned ?? false;
+    db!.statements
       .prepare(
-        `INSERT INTO base (owner, path, remote_updated_at, size, sha256, local_mtime_ms, local_ino) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO base (owner, path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(owner, path) DO UPDATE SET remote_updated_at = excluded.remote_updated_at, size = excluded.size,
-           sha256 = excluded.sha256, local_mtime_ms = excluded.local_mtime_ms, local_ino = excluded.local_ino`,
+           sha256 = excluded.sha256, local_mtime_ms = excluded.local_mtime_ms, local_ino = excluded.local_ino,
+           online = excluded.online, used_at = excluded.used_at, origin = excluded.origin, pinned = excluded.pinned`,
       )
-      .run(owner, rel, entry.remoteUpdatedAt, entry.size, entry.sha256, entry.localMtimeMs, entry.localIno);
-  const dropBase = (owner: string, rel: string) => db!.prepare("DELETE FROM base WHERE owner = ? AND path = ?").run(owner, rel);
+      .run(owner, rel, entry.remoteUpdatedAt, entry.size, entry.sha256, entry.localMtimeMs, entry.localIno, online ? 1 : 0, usedAtMs, origin, pinned ? 1 : 0);
+  };
+  const setUsed = (owner: string, rel: string, at: number) =>
+    db!.statements.prepare("UPDATE base SET used_at = MAX(used_at, ?) WHERE owner = ? AND path = ?").run(at, owner, rel);
+  const setPinnedRow = (owner: string, rel: string, pinned: boolean) =>
+    db!.statements.prepare("UPDATE base SET pinned = ? WHERE owner = ? AND path = ?").run(pinned ? 1 : 0, owner, rel);
+  // Kept folders, read once per owner: the keep rules ask for every path in a pass.
+  const keptFolderCache = new Map<string, Set<string>>();
+  const keptFolders = (owner: string): Set<string> => {
+    let found = keptFolderCache.get(owner);
+    if (!found) {
+      const rows = db!.statements.prepare("SELECT path FROM kept_folders WHERE owner = ?").all(owner) as Array<{ path: string }>;
+      found = new Set(rows.map((row) => row.path));
+      keptFolderCache.set(owner, found);
+    }
+    return found;
+  };
+  /** The kept folder rel is in (itself included when it is one), or null. */
+  const keptFolderOf = (owner: string, rel: string): string | null => {
+    const folders = keptFolders(owner);
+    if (folders.size === 0) return null;
+    for (let end = rel.length; end > 0; end = rel.lastIndexOf("/", end - 1)) {
+      const candidate = rel.slice(0, end);
+      if (folders.has(candidate)) return candidate;
+    }
+    return null;
+  };
+  const keepFolder = (owner: string, dir: string) => {
+    db!.statements.prepare("INSERT OR IGNORE INTO kept_folders (owner, path) VALUES (?, ?)").run(owner, dir);
+    keptFolders(owner).add(dir);
+  };
+  /** Stops keeping dir and every folder inside it. */
+  const releaseFolder = (owner: string, dir: string) => {
+    for (const kept of [...keptFolders(owner)]) {
+      if (kept !== dir && !kept.startsWith(`${dir}/`)) continue;
+      db!.statements.prepare("DELETE FROM kept_folders WHERE owner = ? AND path = ?").run(owner, kept);
+      keptFolders(owner).delete(kept);
+    }
+  };
+  /** The synced paths inside a folder. */
+  const basesUnder = (owner: string, dir: string): Array<[string, BaseRow]> =>
+    (db!.statements.prepare(`SELECT ${BASE_COLUMNS} FROM base WHERE owner = ? AND path > ? AND path < ?`).all(owner, `${dir}/`, `${dir}0`) as BaseSqlRow[]).map(
+      (row) => [row.path, rowOf(row)],
+    );
+  const dropBase = (owner: string, rel: string) => db!.statements.prepare("DELETE FROM base WHERE owner = ? AND path = ?").run(owner, rel);
   const clearBases = (owner: string): number => {
-    const { count } = db!.prepare("SELECT COUNT(*) AS count FROM base WHERE owner = ?").get(owner) as { count: number };
-    db!.prepare("DELETE FROM base WHERE owner = ?").run(owner);
+    const { count } = db!.statements.prepare("SELECT COUNT(*) AS count FROM base WHERE owner = ?").get(owner) as { count: number };
+    db!.statements.prepare("DELETE FROM base WHERE owner = ?").run(owner);
     return count;
   };
 
@@ -297,8 +501,21 @@ export const startDriveSync = (deps: {
         local_ino TEXT NOT NULL,
         PRIMARY KEY (owner, path)
       )`);
-      connection.exec(`CREATE TABLE IF NOT EXISTS placing (
-        id TEXT PRIMARY KEY,
+      // On-demand files (added later): older rows read as fully downloaded, origin unknown, not pinned.
+      const baseColumns = new Set(
+        (connection.statements.prepare("PRAGMA table_info(base)").all() as Array<{ name: string }>).map((column) => column.name),
+      );
+      for (const [name, sql] of [
+        ["online", "online INTEGER NOT NULL DEFAULT 0"],
+        ["used_at", "used_at REAL NOT NULL DEFAULT 0"],
+        ["origin", "origin TEXT NOT NULL DEFAULT ''"],
+        ["pinned", "pinned INTEGER NOT NULL DEFAULT 0"],
+      ] as const) {
+        if (!baseColumns.has(name)) connection.exec(`ALTER TABLE base ADD COLUMN ${sql}`);
+      }
+      // Folders kept on this computer (no trailing "/"): every file in one stays downloaded, including ones added later.
+      connection.exec(`CREATE TABLE IF NOT EXISTS kept_folders (owner TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY (owner, path))`);
+      connection.exec(`CREATE TABLE IF NOT EXISTS placing (        id TEXT PRIMARY KEY,
         owner TEXT NOT NULL,
         path TEXT NOT NULL,
         size INTEGER NOT NULL,
@@ -322,7 +539,7 @@ export const startDriveSync = (deps: {
     for (const name of await fs.readdir(tmpDir).catch(() => [] as string[])) {
       // Half-written downloads and upload copies a crash left behind; nothing else can be using them now that
       // the state database is held exclusively.
-      if (name.endsWith(".part") || name.endsWith(".stage")) await fs.rm(path.join(tmpDir, name), { force: true }).catch(() => undefined);
+      if (name.endsWith(".part") || name.endsWith(".stage") || name.endsWith(".placeholder")) await fs.rm(path.join(tmpDir, name), { force: true }).catch(() => undefined);
     }
     return true;
   };
@@ -418,8 +635,15 @@ export const startDriveSync = (deps: {
   // file as deleted by the user and trash it from the Drive. So the bases go first, durably, and only then
   // does an empty folder appear; a crash in between leaves no folder, never an empty one with old bases.
   const adoptOwner = async (key: string) => {
-    rootId = null;
     const current = meta("folder_owner");
+    if (current === key && rootId !== null) {
+      // Still the folder this owner's bases describe: nothing changes, so work outside the pass (a download on demand,
+      // giving space back) carries on meanwhile instead of finding the folder unproven for a moment.
+      const root = await probeDir(folder).catch(() => "other" as const);
+      const generation = typeof root === "object" ? await readMarker().catch(() => null) : null;
+      if (typeof root === "object" && generation !== null && identityOf(root.ino, generation) === rootId && meta(`folder_id:${key}`) === rootId) return;
+    }
+    rootId = null;
     const idKey = `folder_id:${key}`;
     if (current !== key) {
       closeWatcher();
@@ -712,7 +936,7 @@ export const startDriveSync = (deps: {
   const claimAside = async (owner: string, rel: string): Promise<Claim | null> => {
     const id = randomUUID();
     const file = path.join(tmpDir, `${id}.claim`);
-    db!.prepare("INSERT INTO claims (id, owner, path, discard, created_at) VALUES (?, ?, ?, 0, ?)").run(id, owner, rel, Date.now());
+    db!.statements.prepare("INSERT INTO claims (id, owner, path, discard, created_at) VALUES (?, ?, ?, 0, ?)").run(id, owner, rel, Date.now());
     try {
       const before = await fs.lstat(localPath(rel));
       if (!before.isFile()) throw new Error(`${rel} in the Drive folder is not a regular file`);
@@ -739,8 +963,8 @@ export const startDriveSync = (deps: {
       throw error;
     });
 
-  const dropClaim = (id: string) => db!.prepare("DELETE FROM claims WHERE id = ?").run(id);
-  const markDiscard = (id: string) => db!.prepare("UPDATE claims SET discard = 1 WHERE id = ?").run(id);
+  const dropClaim = (id: string) => db!.statements.prepare("DELETE FROM claims WHERE id = ?").run(id);
+  const markDiscard = (id: string) => db!.statements.prepare("UPDATE claims SET discard = 1 WHERE id = ?").run(id);
 
   const discardClaim = async (claim: { id: string; file: string }) => {
     markDiscard(claim.id);
@@ -772,17 +996,17 @@ export const startDriveSync = (deps: {
     const source = await fs.lstat(from);
     const sourceSha = await hashFile(from);
     const id = randomUUID();
-    db!.prepare("INSERT INTO placing (id, owner, path, size, sha256, ino) VALUES (?, ?, ?, ?, ?, NULL)").run(id, owner, rel, source.size, sourceSha);
+    db!.statements.prepare("INSERT INTO placing (id, owner, path, size, sha256, ino) VALUES (?, ?, ?, ?, ?, NULL)").run(id, owner, rel, source.size, sourceSha);
     let handle: Awaited<ReturnType<typeof fs.open>>;
     try {
       handle = await fs.open(target, fsConstants.O_RDWR | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o644);
     } catch (error) {
-      db!.prepare("DELETE FROM placing WHERE id = ?").run(id);
+      db!.statements.prepare("DELETE FROM placing WHERE id = ?").run(id);
       if (errorCode(error) === "EEXIST") return null;
       throw error;
     }
     try {
-      db!.prepare("UPDATE placing SET ino = ? WHERE id = ?").run(localOf(await handle.stat()).ino, id);
+      db!.statements.prepare("UPDATE placing SET ino = ? WHERE id = ?").run(localOf(await handle.stat()).ino, id);
       const buffer = Buffer.allocUnsafe(256 * 1024);
       const input = await fs.open(from, "r");
       try {
@@ -806,7 +1030,7 @@ export const startDriveSync = (deps: {
         at += bytesRead;
       }
       const settled = localOf(await handle.stat());
-      db!.prepare("DELETE FROM placing WHERE id = ?").run(id);
+      db!.statements.prepare("DELETE FROM placing WHERE id = ?").run(id);
       return sameEntry(filled, settled) && filled.size === source.size && readBack.digest("hex") === sourceSha ? settled : "unverified";
     } finally {
       await handle.close().catch(() => undefined);
@@ -815,7 +1039,7 @@ export const startDriveSync = (deps: {
 
   /** A fill a crash interrupted: an incomplete file there is kept as a conflicted copy, never deleted. */
   const recoverPlacing = async (owner: string): Promise<void> => {
-    const rows = db!.prepare("SELECT id, path, size, sha256, ino FROM placing WHERE owner = ?").all(owner) as Array<{
+    const rows = db!.statements.prepare("SELECT id, path, size, sha256, ino FROM placing WHERE owner = ?").all(owner) as Array<{
       id: string;
       path: string;
       size: number;
@@ -833,7 +1057,7 @@ export const startDriveSync = (deps: {
             log("partial-kept", { path: row.path });
           } else if (claim) await putBack(owner, claim);
         }
-        db!.prepare("DELETE FROM placing WHERE id = ?").run(row.id);
+        db!.statements.prepare("DELETE FROM placing WHERE id = ?").run(row.id);
       } catch (error) {
         log("placing-recover-failed", { path: row.path, error: describe(error) });
       }
@@ -876,12 +1100,15 @@ export const startDriveSync = (deps: {
    */
   const recoverClaims = async (owner: string): Promise<void> => {
     await recoverPlacing(owner);
-    const rows = db!.prepare("SELECT id, path, discard FROM claims WHERE owner = ? ORDER BY created_at").all(owner) as Array<{
+    const rows = db!.statements.prepare("SELECT id, path, discard FROM claims WHERE owner = ? ORDER BY created_at").all(owner) as Array<{
       id: string;
       path: string;
       discard: number;
     }>;
     for (const row of rows) {
+      // Taken aside a moment ago by work still running beside the pass (giving space back, a download on demand): that
+      // work settles it. Only a claim nothing is working on (a crash's, or one left after a failure) is recovered.
+      if (inFlight.has(row.path)) continue;
       const claim = { id: row.id, file: path.join(tmpDir, `${row.id}.claim`), rel: row.path };
       try {
         if (!(await lstatOrAbsent(claim.file))) dropClaim(claim.id);
@@ -896,14 +1123,25 @@ export const startDriveSync = (deps: {
     }
   };
 
+  /**
+   * Downloads a Drive file to rel. sourceRel downloads another Drive path's bytes there (a placeholder moved here);
+   * record false leaves rel unrecorded, so the next pass sends it up as a new file. makeRoom first gives back the space
+   * of files not needed lately when the disk is too full for this one.
+   */
   const download = async (
     client: BackendClient,
     owner: string,
     rel: string,
     entry: RemoteEntry,
     expectedLocal: LocalEntry | null,
+    options: { sourceRel?: string; record?: boolean; usedAtMs?: number; makeRoom?: boolean } = {},
   ): Promise<void> => {
-    const free = await fs.statfs(folder).then((stat) => Number(stat.bavail) * Number(stat.bsize)).catch(() => Infinity);
+    const from = options.sourceRel ?? rel;
+    let free = (await diskSpace(folder))?.free ?? Infinity;
+    if (free - entry.size < DISK_RESERVE_BYTES && options.makeRoom) {
+      await makeRoom(owner, entry.size + DISK_RESERVE_BYTES - free, new Set([rel, from]));
+      free = (await diskSpace(folder))?.free ?? Infinity;
+    }
     if (free - entry.size < DISK_RESERVE_BYTES) throw new Error(`not enough free disk for ${entry.size} bytes`);
     let fileUrl = entry.downloadUrl;
     let expectedSize = entry.size;
@@ -914,7 +1152,7 @@ export const startDriveSync = (deps: {
       if (response && !response.ok) response = null;
     }
     if (!response) {
-      const file = await client.call("drive.fileUrl", { path: rel });
+      const file = await client.call("drive.fileUrl", { path: from });
       fileUrl = file.url;
       expectedSize = file.sizeBytes;
       fileUpdatedAt = file.updatedAt;
@@ -942,9 +1180,9 @@ export const startDriveSync = (deps: {
       // are the listed revision only if the path still holds it now (revision stamps never repeat).
       let stamp = fileUpdatedAt;
       if (stamp === undefined) {
-        const page = await client.call("drive.list", { prefix: rel, order: "path", limit: 1 });
+        const page = await client.call("drive.list", { prefix: from, order: "path", limit: 1 });
         const current = page.files[0];
-        if (current?.path !== rel || current.updatedAt !== entry.updatedAt || current.sizeBytes !== size) {
+        if (current?.path !== from || current.updatedAt !== entry.updatedAt || current.sizeBytes !== size) {
           remoteDirty = true;
           again = true;
           return;
@@ -981,20 +1219,435 @@ export const startDriveSync = (deps: {
         again = true;
         return;
       }
-      remote?.set(rel, { updatedAt: stamp, size });
-      putBase(owner, rel, { remoteUpdatedAt: stamp, size, sha256, localMtimeMs: placed.mtimeMs, localIno: placed.ino });
       counts.downloaded += 1;
+      if (options.record === false) return;
+      remote?.set(rel, { updatedAt: stamp, size });
+      const before = baseOf(owner, rel);
+      putBase(
+        owner,
+        rel,
+        { remoteUpdatedAt: stamp, size, sha256, localMtimeMs: placed.mtimeMs, localIno: placed.ino },
+        { online: false, origin: before?.origin || "there", ...(options.usedAtMs !== undefined ? { usedAtMs: options.usedAtMs } : {}) },
+      );
     } finally {
       await fs.rm(temporary, { force: true }).catch(() => undefined);
     }
   };
 
+  /** Runs fn for one path once nothing else outside a pass's jobs is working on it. */
+  const withPath = async <T>(rel: string, fn: () => Promise<T>): Promise<T> => {
+    for (let held = inFlight.get(rel); held; held = inFlight.get(rel)) await held.catch(() => undefined);
+    const work = fn();
+    const marker = work.finally(() => {
+      if (inFlight.get(rel) === marker) inFlight.delete(rel);
+    });
+    // The caller gets work's failure; the marker only tells others when the path is free.
+    marker.catch(() => undefined);
+    inFlight.set(rel, marker);
+    return await work;
+  };
+
+  /** When a file was last needed on this computer, as far as Stella knows: used through Stella, or written here. */
+  const lastUsed = (base: BaseRow): number => Math.max(base.usedAtMs, base.origin === "here" ? base.localMtimeMs : 0);
+  const keepWindow = (base: BaseRow): number => (base.origin === "here" ? KEEP_MADE_HERE_MS : KEEP_USED_MS);
+
+  /** Whether a Drive file's bytes should be on this computer rather than only online. */
+  const wantLocal = (owner: string, rel: string, size: number, base: BaseRow | null, now: number): boolean => {
+    if (!onDemandOn() || size <= KEEP_SMALL_BYTES) return true;
+    if (base?.pinned || keptFolderOf(owner, rel) !== null) return true;
+    if (!base) return false;
+    return !base.online && now - lastUsed(base) < keepWindow(base);
+  };
+
+  /**
+   * A placeholder for a file of `size` bytes: a file with no permissions at all, so nothing reads it by mistake (a
+   * read fails instead of giving wrong bytes) while it still shows in the folder at its full size. It is sparse, so it
+   * takes no space; on a disk without sparse files it is empty instead.
+   */
+  const placePlaceholder = async (rel: string, size: number, mtimeMs: number): Promise<LocalEntry | null> => {
+    const target = localPath(rel);
+    const when = new Date(mtimeMs > 0 && mtimeMs < Date.now() + DAY_MS ? mtimeMs : Date.now());
+    const fill = async (handle: Awaited<ReturnType<typeof fs.open>>) => {
+      if (size > 0) await handle.truncate(size);
+      if (Number((await handle.stat()).blocks) * 512 > PLACEHOLDER_MAX_ALLOCATED) await handle.truncate(0);
+    };
+    const made = path.join(tmpDir, `${randomUUID()}.placeholder`);
+    const handle = await fs.open(made, "wx", 0o600);
+    try {
+      if (!WINDOWS) await fill(handle);
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+    try {
+      if (WINDOWS) await windowsPlaceholder(made, size, when);
+      else {
+        await fs.utimes(made, when, when).catch(() => undefined);
+        await fs.chmod(made, 0o000);
+      }
+      const ready = localOf(await fs.lstat(made));
+      try {
+        await fs.link(made, target);
+        return ready;
+      } catch (error) {
+        if (errorCode(error) === "EEXIST") return null;
+        if (!LINK_UNSUPPORTED.has(errorCode(error) ?? "")) throw error;
+      }
+      // No hard links on this disk: made in place, exclusively, so nothing already at the name is touched.
+      let direct: Awaited<ReturnType<typeof fs.open>>;
+      try {
+        direct = await fs.open(target, fsConstants.O_RDWR | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
+      } catch (error) {
+        if (errorCode(error) === "EEXIST") return null;
+        throw error;
+      }
+      if (WINDOWS) {
+        await direct.close().catch(() => undefined);
+        try {
+          await windowsPlaceholder(target, size, when);
+        } catch (error) {
+          // Never leave a readable file of zeros at the name: an unfinished placeholder goes.
+          await fs.rm(target, { force: true }).catch(() => undefined);
+          throw error;
+        }
+        return localOf(await fs.lstat(target));
+      }
+      try {
+        await fill(direct);
+        await direct.chmod(0o000);
+        await direct.utimes(when, when).catch(() => undefined);
+        return localOf(await direct.stat());
+      } finally {
+        await direct.close().catch(() => undefined);
+      }
+    } finally {
+      await fs.rm(made, { force: true }).catch(() => undefined);
+    }
+  };
+
+  /**
+   * Leaves a placeholder for the Drive's version of rel instead of its bytes. What is at the name is judged once taken
+   * aside, as for a download: the version this computer synced is dropped (the Drive holds it), anything else is kept
+   * as a conflicted copy.
+   */
+  const installPlaceholder = async (owner: string, rel: string, entry: RemoteEntry, expectedLocal: LocalEntry | null): Promise<void> => {
+    await realParent(rel, true);
+    const claim = await claimAside(owner, rel);
+    let superseded: Claim | null = null;
+    let placed: LocalEntry | null;
+    try {
+      if (claim) {
+        if (expectedLocal !== null && sameEntry(claim.stat, expectedLocal)) {
+          markDiscard(claim.id);
+          superseded = claim;
+        } else {
+          await keepAsConflictedCopy(owner, claim.file, rel);
+          dropClaim(claim.id);
+        }
+      }
+      placed = await placePlaceholder(rel, entry.size, entry.updatedAt);
+    } catch (error) {
+      if (claim) await putBack(owner, claim).catch(() => undefined);
+      throw error;
+    }
+    if (superseded) await discardClaim(superseded);
+    if (!placed) {
+      log("placeholder-deferred", { path: rel, reason: "a new file was saved at this name meanwhile" });
+      again = true;
+      return;
+    }
+    remote?.set(rel, { updatedAt: entry.updatedAt, size: entry.size });
+    const before = baseOf(owner, rel);
+    putBase(
+      owner,
+      rel,
+      { remoteUpdatedAt: entry.updatedAt, size: entry.size, sha256: "", localMtimeMs: placed.mtimeMs, localIno: placed.ino },
+      { online: true, origin: before?.origin || "there" },
+    );
+    counts.placeholders += 1;
+  };
+
+  /**
+   * Gives a synced file's space back, leaving a placeholder. Only a file whose bytes are proven to be the version the
+   * Drive holds now (same revision, unchanged here, same hash as when it synced) goes; anything else stays. Returns the
+   * bytes freed.
+   */
+  const evictOne = async (owner: string, rel: string): Promise<number> => {
+    const base = baseOf(owner, rel);
+    const listed = remote?.get(rel);
+    if (!base || base.online || !base.sha256) return 0;
+    if (!listed || listed.updatedAt !== base.remoteUpdatedAt || listed.size !== base.size) return 0;
+    if (!(await realParent(rel, false))) return 0;
+    const now = await statLocal(rel).catch(() => null);
+    if (!now || now.placeholder || !sameLocal(now, base) || now.size !== base.size) return 0;
+    // Hashed in place, so the file stays readable while it is checked; it is only taken aside once proven.
+    if ((await hashFile(localPath(rel))) !== base.sha256) {
+      log("evict-skipped", { path: rel, reason: "its bytes differ from the synced version" });
+      return 0;
+    }
+    const claim = await claimAside(owner, rel);
+    if (!claim) return 0;
+    let placed: LocalEntry | null;
+    try {
+      if (!sameLocal(claim.stat, base)) {
+        await putBack(owner, claim);
+        return 0;
+      }
+      placed = await placePlaceholder(rel, base.size, base.remoteUpdatedAt);
+    } catch (error) {
+      await putBack(owner, claim).catch(() => undefined);
+      throw error;
+    }
+    // The taken bytes are the Drive's current version, proven above, so they can go whether or not the placeholder
+    // got the name (a file saved there meanwhile is a new local version, which the next pass sends up).
+    await discardClaim(claim);
+    if (placed) putBase(owner, rel, { ...base, localMtimeMs: placed.mtimeMs, localIno: placed.ino }, { online: true });
+    counts.freed += 1;
+    return base.size;
+  };
+
+  /**
+   * The synced files that could give their space back now, least recently needed first. keepMs is how recently a file
+   * must have been needed to stay; null uses each file's own window (made here or not).
+   */
+  const evictionCandidates = (owner: string, now: number, keepMs: number | null, exclude?: Set<string>): Array<{ rel: string; size: number }> => {
+    const found: Array<{ rel: string; size: number; used: number }> = [];
+    for (const [rel, base] of allBases(owner)) {
+      if (base.online || base.pinned || !base.sha256 || base.size <= KEEP_SMALL_BYTES || inFlight.has(rel) || exclude?.has(rel)) continue;
+      if (keptFolderOf(owner, rel) !== null) continue;
+      const listed = remote?.get(rel);
+      if (!listed || listed.updatedAt !== base.remoteUpdatedAt) continue;
+      if (base.origin === "") {
+        // Synced before this computer kept track: a file sent up from here was written before the Drive stamped it,
+        // one downloaded here was written after.
+        const origin = base.localMtimeMs < base.remoteUpdatedAt ? "here" : "there";
+        db!.statements.prepare("UPDATE base SET origin = ? WHERE owner = ? AND path = ?").run(origin, owner, rel);
+        base.origin = origin;
+      }
+      const used = lastUsed(base);
+      if (now - used >= (keepMs ?? keepWindow(base))) found.push({ rel, size: base.size, used });
+    }
+    return found.sort((a, b) => a.used - b.used).map(({ rel, size }) => ({ rel, size }));
+  };
+
+  /** Gives back the space of files not needed lately (or, when the disk is low, not needed today). */
+  const runEviction = async (owner: string): Promise<void> => {
+    const now = Date.now();
+    const space = await diskSpace(folder);
+    const low = space !== null && space.free < lowSpaceLine(space.total);
+    if (!low && now - lastEvictionAt < EVICT_EVERY_MS) return;
+    lastEvictionAt = now;
+    let freedBytes = 0;
+    let files = 0;
+    const regular = evictionCandidates(owner, now, null);
+    const pressured = low ? evictionCandidates(owner, now, KEEP_UNDER_PRESSURE_MS, new Set(regular.map((c) => c.rel))) : [];
+    const need = low && space ? lowSpaceLine(space.total) - space.free : 0;
+    for (const [index, candidate] of [...regular, ...pressured].entries()) {
+      if (stopped || session?.key !== owner) break;
+      if (index >= regular.length && freedBytes >= need) break;
+      try {
+        const freed = await withPath(candidate.rel, () => evictOne(owner, candidate.rel));
+        if (freed > 0) {
+          freedBytes += freed;
+          files += 1;
+        }
+      } catch (error) {
+        log("evict-failed", { path: candidate.rel, error: describe(error) });
+      }
+    }
+    if (files > 0) log("space-freed", { files, bytes: freedBytes, lowSpace: low });
+  };
+
+  /** Frees at least `bytes` (when it can) from files not needed today, for a download that doesn't fit. */
+  const makeRoom = async (owner: string, bytes: number, exclude: Set<string>): Promise<void> => {
+    let freedBytes = 0;
+    for (const candidate of evictionCandidates(owner, Date.now(), KEEP_UNDER_PRESSURE_MS, exclude)) {
+      if (freedBytes >= bytes) break;
+      freedBytes += await withPath(candidate.rel, () => evictOne(owner, candidate.rel)).catch(() => 0);
+    }
+    if (freedBytes > 0) log("space-freed", { bytes: freedBytes, forDownload: true });
+  };
+
+  const kickEviction = (owner: string) => {
+    if (evicting || !onDemandOn()) return;
+    evicting = runEviction(owner)
+      .catch((error) => log("evict-failed", { error: describe(error) }))
+      .finally(() => {
+        evicting = null;
+      });
+  };
+
+  const relOf = (given: string): string | null => {
+    const absolute = path.isAbsolute(given) ? path.resolve(given) : path.resolve(folder, given);
+    if (!absolute.startsWith(folder + path.sep)) return null;
+    const rel = absolute.slice(folder.length + 1).split(path.sep).join("/");
+    return syncable(rel) ? rel : null;
+  };
+  const currentOwner = (): string | null => session?.key ?? (db ? meta("folder_owner") : null);
+
+  const ensureOne = async (rel: string): Promise<DriveLocalResult> => {
+    const owner = currentOwner();
+    const active = session;
+    if (!db || !owner) return { path: rel, state: "failed", offline: false, error: "Stella Drive isn't syncing on this computer yet" };
+    return await withPath(rel, async () => {
+      const base = baseOf(owner, rel);
+      const here = await statLocal(rel).catch(() => null);
+      if (!base?.online) {
+        if (base) setUsed(owner, rel, Date.now());
+        return { path: rel, state: here || base ? "local" : "not-in-drive" };
+      }
+      // Deleted here meanwhile: the next pass sends that delete to the Drive, so it isn't brought back.
+      if (!here) return { path: rel, state: "not-in-drive" };
+      if (!here.placeholder && !sameLocal(here, base)) return { path: rel, state: "local" };
+      if (!active || active.key !== owner) {
+        return { path: rel, state: "failed", offline: true, error: "this computer isn't connected to Stella Drive right now" };
+      }
+      try {
+        await download(active.client, owner, rel, { updatedAt: base.remoteUpdatedAt, size: base.size }, here, { usedAtMs: Date.now(), makeRoom: true });
+      } catch (error) {
+        const offline = looksOffline(error);
+        log("on-demand-failed", { path: rel, offline, error: describe(error) });
+        return { path: rel, state: "failed", offline, error: offline ? "this computer can't reach Stella Drive right now" : describe(error) };
+      }
+      const after = baseOf(owner, rel);
+      if (after && !after.online) {
+        log("on-demand", { path: rel, bytes: after.size });
+        return { path: rel, state: "downloaded" };
+      }
+      return { path: rel, state: "failed", offline: false, error: "the file changed while it was downloading; try again" };
+    });
+  };
+
+  const onDemandApi: DriveOnDemand = {
+    ensureLocal: async (paths, options) => {
+      const rels = [...new Set(paths.map((given) => relOf(given) ?? given))];
+      const results: DriveLocalResult[] = [];
+      let next = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(4, rels.length) }, async () => {
+          while (next < rels.length && !options?.signal?.aborted) {
+            const given = rels[next++]!;
+            results.push(syncable(given) ? await ensureOne(given) : { path: given, state: "not-in-drive" });
+          }
+        }),
+      );
+      if (results.some((result) => result.state === "downloaded")) schedule();
+      return results;
+    },
+    isOnlineOnly: (given) => {
+      const owner = currentOwner();
+      const rel = relOf(given);
+      return Boolean(owner && rel && baseOf(owner, rel)?.online);
+    },
+    onlineOnlyPaths: () => {
+      const owner = currentOwner();
+      if (!db || !owner) return [];
+      return (db.statements.prepare("SELECT path FROM base WHERE owner = ? AND online = 1").all(owner) as Array<{ path: string }>).map((row) => row.path);
+    },
+    keptPaths: () => {
+      const owner = currentOwner();
+      if (!db || !owner) return [];
+      return (
+        db.statements.prepare("SELECT path FROM base WHERE owner = ? AND online = 0 AND size > ?").all(owner, KEEP_SMALL_BYTES) as Array<{ path: string }>
+      ).map((row) => row.path);
+    },
+    markUsed: (paths) => {
+      const owner = currentOwner();
+      if (!db || !owner) return;
+      const now = Date.now();
+      for (const given of paths) {
+        const rel = relOf(given);
+        if (rel) setUsed(owner, rel, now);
+      }
+    },
+    setPinned: async (paths, pinned) => {
+      const owner = currentOwner();
+      if (!db || !owner) return;
+      const files: string[] = [];
+      const folders: string[] = [];
+      for (const given of paths) {
+        const folderish = given.endsWith("/");
+        const rel = relOf(folderish ? given.replace(/\/+$/, "") : given);
+        if (rel) (folderish ? folders : files).push(rel);
+      }
+      if (pinned) {
+        for (const rel of files) setPinnedRow(owner, rel, true);
+        for (const dir of folders) keepFolder(owner, dir);
+        // The next pass downloads what is kept and only online here (and keeps trying while it can't).
+        schedule();
+        return;
+      }
+      const released = new Set(files);
+      for (const rel of files) setPinnedRow(owner, rel, false);
+      for (const dir of folders) {
+        releaseFolder(owner, dir);
+        for (const [rel, base] of basesUnder(owner, dir)) {
+          if (base.pinned) setPinnedRow(owner, rel, false);
+          released.add(rel);
+        }
+      }
+      if (!onDemandOn() || released.size === 0) return;
+      // Let go: what isn't needed here by the usual rules (used lately, made here lately) goes back to the cloud now.
+      for (const candidate of evictionCandidates(owner, Date.now(), null)) {
+        if (stopped || !released.has(candidate.rel)) continue;
+        await withPath(candidate.rel, () => evictOne(owner, candidate.rel)).catch((error: unknown) => {
+          log("evict-failed", { path: candidate.rel, error: describe(error) });
+          return 0;
+        });
+      }
+    },
+    keepState: (paths) => {
+      const owner = currentOwner();
+      const onDemand = onDemandOn();
+      const states: DriveKeepState[] = [];
+      for (const given of paths) {
+        const folderish = given.endsWith("/");
+        const rel = relOf(folderish ? given.replace(/\/+$/, "") : given);
+        if (!db || !owner || !rel) {
+          states.push({ path: given, kept: false, keptBy: null, local: null });
+          continue;
+        }
+        const own = folderish ? keptFolders(owner).has(rel) : Boolean(baseOf(owner, rel)?.pinned);
+        const parent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        const by = own || !parent ? null : keptFolderOf(owner, parent);
+        let local: boolean | null;
+        if (folderish) {
+          const inside = basesUnder(owner, rel);
+          local = inside.length === 0 ? null : inside.every(([, base]) => !base.online);
+        } else {
+          const base = baseOf(owner, rel);
+          local = base ? !base.online : null;
+        }
+        states.push({ path: given, kept: own || by !== null, keptBy: by === null ? null : `${by}/`, local });
+      }
+      return { onDemand, states };
+    },
+    freeUp: async (paths) => {
+      const owner = currentOwner();
+      if (!db || !owner || !onDemandOn()) return { freed: 0, bytes: 0 };
+      let freed = 0;
+      let bytes = 0;
+      for (const rel of paths.map(relOf).filter((rel): rel is string => rel !== null)) {
+        // A file in a kept folder stays: the folder brings it straight back.
+        if (keptFolderOf(owner, rel) !== null) continue;
+        setPinnedRow(owner, rel, false);
+        const gone = await withPath(rel, () => evictOne(owner, rel)).catch((error: unknown) => {
+          log("evict-failed", { path: rel, error: describe(error) });
+          return 0;
+        });
+        if (gone > 0) {
+          freed += 1;
+          bytes += gone;
+        }
+      }
+      return { freed, bytes };
+    },
+  };
   const upload = async (
     client: BackendClient,
     owner: string,
     rel: string,
     local: LocalEntry,
-    base: BaseEntry | null,
+    base: BaseRow | null,
     replace: boolean,
   ): Promise<"done" | "unsettled" | "conflict"> => {
     const source = localPath(rel);
@@ -1017,7 +1670,7 @@ export const startDriveSync = (deps: {
       if (!after || after.size !== size || after.mtimeMs !== local.mtimeMs || after.ino !== local.ino) return "unsettled";
       const sha256 = hash.digest("hex");
       if (replace && base && base.sha256 === sha256 && base.size === size) {
-        putBase(owner, rel, { ...base, localMtimeMs: after.mtimeMs, localIno: after.ino });
+        putBase(owner, rel, { ...base, localMtimeMs: after.mtimeMs, localIno: after.ino }, { online: false });
         return "done";
       }
       if (replace && Date.now() < replaceUnguardedUntil) throw new UploadHeld();
@@ -1101,7 +1754,12 @@ export const startDriveSync = (deps: {
       if (record.keptExisting) return "conflict";
       // The cursor stays: another device's write committed before this one may not have been fetched yet.
       remote?.set(rel, { updatedAt: record.updatedAt, size: record.sizeBytes });
-      putBase(owner, rel, { remoteUpdatedAt: record.updatedAt, size, sha256, localMtimeMs: after.mtimeMs, localIno: after.ino });
+      putBase(
+        owner,
+        rel,
+        { remoteUpdatedAt: record.updatedAt, size, sha256, localMtimeMs: after.mtimeMs, localIno: after.ino },
+        { online: false, origin: "here", usedAtMs: Math.max(base?.usedAtMs ?? 0, after.mtimeMs) },
+      );
       counts.uploaded += 1;
       return "done";
     } catch (error) {
@@ -1317,6 +1975,7 @@ export const startDriveSync = (deps: {
     const active = await ensureSession();
     if (!active) return;
     const { client, key: owner } = active;
+    await probeWindowsPlaceholders();
     await recoverClaims(owner);
     if (!watcher) startWatcher();
     if (remoteDirty || !remote) {
@@ -1342,11 +2001,40 @@ export const startDriveSync = (deps: {
     const localByCase = new Map([...local.keys()].map((rel) => [caseKey(rel), rel]));
     const bases = allBases(owner);
     const paths = new Set<string>([...snapshot.keys(), ...local.keys(), ...bases.keys()]);
+    // A kept folder that no longer holds anything (deleted, or moved away) stops being kept.
+    for (const dir of keptFolders(owner)) {
+      if (![...paths].some((rel) => rel.startsWith(`${dir}/`))) releaseFolder(owner, dir);
+    }
     const spelling = foldCase ? caseSpellings(owner, paths, snapshot, local, localByCase, bases) : null;
     const distinct = spelling?.distinct;
     const seenCase = new Map<string, string>();
-    const downloads: Array<{ rel: string; entry: RemoteEntry; expected: LocalEntry | null }> = [];
-    const uploads: Array<{ rel: string; local: LocalEntry; base: BaseEntry | null; replace: boolean }> = [];
+    const onDemand = onDemandOn();
+    const downloads: Array<{ rel: string; entry: RemoteEntry; expected: LocalEntry | null; base: BaseRow | null }> = [];
+    const placeholders: Array<{ rel: string; entry: RemoteEntry; expected: LocalEntry | null; base: BaseRow | null }> = [];
+    const uploads: Array<{ rel: string; local: LocalEntry; base: BaseRow | null; replace: boolean }> = [];
+    // A placeholder this computer made, showing up at another name, was moved or renamed here: its bytes come down
+    // from where it was into its new name, which then goes up as a new file, and only after that does the old name's
+    // delete go to the Drive. A placeholder nothing here made (copied in some other way) is never sent up.
+    const onlineByIno = new Map<string, string>();
+    for (const [rel, base] of bases) if (base.online) onlineByIno.set(base.localIno, rel);
+    const movedPlaceholders: Array<{ rel: string; src: string; entry: RemoteEntry; local: LocalEntry }> = [];
+    const movedFrom = new Set<string>();
+    for (const [src, dst] of heldMoves) {
+      if (bases.has(dst) || !local.has(dst)) heldMoves.delete(src);
+      else movedFrom.add(src);
+    }
+    for (const [rel, entry] of local) {
+      if (!entry.placeholder || bases.get(rel)?.online || inFlight.has(rel)) continue;
+      const src = onlineByIno.get(entry.ino);
+      const listed = src !== undefined ? snapshot.get(src) : undefined;
+      if (src !== undefined && src !== rel && listed && !local.has(src)) {
+        movedPlaceholders.push({ rel, src, entry: listed, local: entry });
+        movedFrom.add(src);
+      } else if (!collisionsLogged.has(`placeholder:${rel}`)) {
+        collisionsLogged.add(`placeholder:${rel}`);
+        log("placeholder-unknown", { path: rel });
+      }
+    }
     const localRemovals: Array<{ rel: string; base: BaseEntry }> = [];
     const remoteDeletions: string[] = [];
     // Gone from the Drive and not seen here: the base is the only record that this file was ever synced, so it
@@ -1369,10 +2057,17 @@ export const startDriveSync = (deps: {
       const holder = seenCase.get(folded);
       if (!separate && holder !== undefined && holder !== rel) continue;
       seenCase.set(folded, rel);
-      if (!due(rel)) continue;
+      if (!due(rel) || inFlight.has(rel)) continue;
       const r = snapshot.get(rel) ?? null;
       const l = local.get(rel) ?? (separate ? undefined : local.get(localByCase.get(folded) ?? "")) ?? null;
-      const b = bases.get(rel) ?? null;
+      let b = bases.get(rel) ?? null;
+      if (l?.placeholder && !b?.online) continue;
+      if (b?.online && l?.placeholder && !sameLocal(l, b)) {
+        // Still the placeholder, only touched (its time or name's inode changed): nothing to send up.
+        b = { ...b, localMtimeMs: l.mtimeMs, localIno: l.ino };
+        putBase(owner, rel, b, { online: true });
+        bases.set(rel, b);
+      }
       const remoteMoved = r ? !b || r.updatedAt !== b.remoteUpdatedAt : Boolean(b);
       const localMoved = l ? !b || !sameLocal(l, b) : Boolean(b);
       const settleWindow = rel.startsWith(`${DRIVE_TRANSFERS_ROOT}/`) ? TRANSFERS_SETTLE_MS : SETTLE_MS;
@@ -1383,20 +2078,23 @@ export const startDriveSync = (deps: {
       }
       if (!remoteMoved && !localMoved) {
         if (b && !r && !l) forgotten.push(rel);
+        // A placeholder for a file kept here (by itself or its folder) comes down.
+        else if (r && b?.online && l?.placeholder && onDemand && wantLocal(owner, rel, r.size, b, now)) downloads.push({ rel, entry: r, expected: l, base: b });
         continue;
       }
       if (remoteMoved && !localMoved) {
-        if (r) downloads.push({ rel, entry: r, expected: l });
+        if (r && onDemand && !wantLocal(owner, rel, r.size, b, now)) placeholders.push({ rel, entry: r, expected: l, base: b });
+        else if (r) downloads.push({ rel, entry: r, expected: l, base: b });
         else if (b) localRemovals.push({ rel, base: b });
         continue;
       }
       if (!remoteMoved && localMoved) {
         if (l) uploads.push({ rel, local: l, base: b, replace: Boolean(b && r) });
-        else if (b && r) remoteDeletions.push(rel);
-        else if (b) forgotten.push(rel);
+        else if (b && r && !movedFrom.has(rel)) remoteDeletions.push(rel);
+        else if (b && !r) forgotten.push(rel);
         continue;
       }
-      if (r) downloads.push({ rel, entry: r, expected: null });
+      if (r) downloads.push({ rel, entry: r, expected: null, base: b });
       else if (l) uploads.push({ rel, local: l, base: null, replace: false });
       else forgotten.push(rel);
     }
@@ -1416,7 +2114,7 @@ export const startDriveSync = (deps: {
     for (const { rel, base } of localRemovals) {
       jobs.push(async () => {
         try {
-          await removeLocal(owner, rel, base);
+          await withPath(rel, () => removeLocal(owner, rel, base));
         } catch (error) {
           failed(rel, error);
         }
@@ -1429,6 +2127,7 @@ export const startDriveSync = (deps: {
         let outcome: Awaited<ReturnType<typeof trashRemoteFolder>>;
         try {
           // Re-proven just before the request: the folder (and the Drive folder itself) is still genuinely gone here.
+          if (rels.some((rel) => inFlight.has(rel))) return;
           if ((await Promise.all(rels.map((rel) => localGap(rel)))).some((gap) => gap === null)) return;
           outcome = await trashRemoteFolder(client, owner, dir, rels, bases);
         } catch (error) {
@@ -1445,7 +2144,7 @@ export const startDriveSync = (deps: {
         // A server without the folder check: each file still goes only if it is at the synced revision.
         for (const rel of rels) {
           try {
-            if (!(await localGap(rel))) continue;
+            if (inFlight.has(rel) || !(await localGap(rel))) continue;
             if ((await trashRemote(client, owner, rel, bases.get(rel)!)) === "conflict") remoteDirty = true;
           } catch (error) {
             failed(rel, error);
@@ -1458,7 +2157,7 @@ export const startDriveSync = (deps: {
       if (inFolders.has(rel)) continue;
       jobs.push(async () => {
         try {
-          if (!(await localGap(rel))) return;
+          if (inFlight.has(rel) || !(await localGap(rel))) return;
           if ((await trashRemote(client, owner, rel, bases.get(rel)!)) === "conflict") remoteDirty = true;
         } catch (error) {
           failed(rel, error);
@@ -1468,7 +2167,7 @@ export const startDriveSync = (deps: {
     for (const { rel, local: l, base, replace } of uploads) {
       jobs.push(async () => {
         try {
-          const outcome = await upload(client, owner, rel, l, base, replace);
+          const outcome = await withPath(rel, () => upload(client, owner, rel, l, base, replace));
           if (outcome === "unsettled") unsettled = true;
           if (outcome === "conflict") {
             remoteDirty = true;
@@ -1479,20 +2178,67 @@ export const startDriveSync = (deps: {
         }
       });
     }
-    for (const { rel, entry, expected } of downloads) {
+    // Planned from records read before any job ran: one that a download on demand or giving space back changed since
+    // is left for the next pass to plan again.
+    const unchangedSince = (rel: string, planned: BaseRow | null): boolean => {
+      const now = baseOf(owner, rel);
+      if (!now || !planned) return now === planned;
+      return now.remoteUpdatedAt === planned.remoteUpdatedAt && now.localIno === planned.localIno && now.localMtimeMs === planned.localMtimeMs && now.online === planned.online;
+    };
+    const remoteMissing = (error: unknown) =>
+      errorCode(error) === "NOT_FOUND" || (error instanceof BackendRequestError && error.code === "NOT_FOUND");
+    for (const { rel, entry, expected, base } of downloads) {
       jobs.push(async () => {
         try {
-          await download(client, owner, rel, entry, expected);
+          await withPath(rel, async () => {
+            if (!unchangedSince(rel, base)) {
+              again = true;
+              return;
+            }
+            // Coming down because it is kept here: room is made for it from files not needed today.
+            await download(client, owner, rel, entry, expected, base?.online ? { makeRoom: true } : {});
+          });
         } catch (error) {
-          if (errorCode(error) === "NOT_FOUND" || (error instanceof BackendRequestError && error.code === "NOT_FOUND")) remoteDirty = true;
+          if (remoteMissing(error)) remoteDirty = true;
           else failed(rel, error);
         }
       });
     }
+    for (const { rel, entry, expected, base } of placeholders) {
+      jobs.push(async () => {
+        try {
+          await withPath(rel, async () => {
+            if (!unchangedSince(rel, base)) {
+              again = true;
+              return;
+            }
+            await installPlaceholder(owner, rel, entry, expected);
+          });
+        } catch (error) {
+          failed(rel, error);
+        }
+      });
+    }
+    for (const move of movedPlaceholders) {
+      jobs.push(async () => {
+        try {
+          await withPath(move.rel, () =>
+            download(client, owner, move.rel, move.entry, move.local, { sourceRel: move.src, record: false, makeRoom: true }),
+          );
+          heldMoves.set(move.src, move.rel);
+          log("placeholder-moved", { path: move.rel, from: move.src });
+          again = true;
+        } catch (error) {
+          if (remoteMissing(error)) remoteDirty = true;
+          else failed(move.rel, error);
+        }
+      });
+    }
     await runAll(jobs);
+    if (onDemand) kickEviction(owner);
     if (Object.values(counts).some((count) => count > 0)) {
       log("synced", { ...counts });
-      counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0 };
+      counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, placeholders: 0, freed: 0 };
     }
     for (const rel of [...retryAt.keys()]) if (!paths.has(rel)) retryAt.delete(rel);
     if (unsettled) later(Math.max(25, minSettleRemainingMs), schedule);
@@ -1530,10 +2276,11 @@ export const startDriveSync = (deps: {
   schedule();
 
   return {
+    ...onDemandApi,
     folder,
     nudge: schedule,
     idle: async () => {
-      while (running) await running;
+      while (running || evicting) await (running ?? evicting);
     },
     stop: async () => {
       stopped = true;
@@ -1542,6 +2289,8 @@ export const startDriveSync = (deps: {
       watcher?.close();
       watcher = null;
       await running?.catch(() => undefined);
+      await evicting?.catch(() => undefined);
+      await Promise.allSettled([...inFlight.values()]);
       unwatchRemote();
       db?.close();
       db = null;

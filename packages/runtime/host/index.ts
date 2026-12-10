@@ -141,6 +141,7 @@ import type {
 } from "./worker-lifecycle.js";
 type HostHandler = (...args: any[]) => any;
 
+const DRIVE_KEEP_CONFIG_WAIT_MS = 3_000;
 const placementPrincipal = (backendUrl: string | null, authToken: string | null): string | null => {
   const subject = tokenSubject(authToken);
   if (!backendUrl || !subject) return null;
@@ -1067,6 +1068,7 @@ export class StellaRuntimeHost {
             "email-page",
             "chat-failover",
             "agent-model-switch",
+            "memory-layout-2",
             ...(this.stellaOnOwnPlan({ claudeCode, chatGpt, antigravity: Boolean(antigravity) }) ? (["upkeep"] as const) : []),
             ...(claudeCode ? (["claude-code"] as const) : []),
             ...(claudeCode && this.claudeCodeLogin.fableUsesCredits ? (["claude-fable-on-credits"] as const) : []),
@@ -1573,6 +1575,13 @@ export class StellaRuntimeHost {
     this.events.emit("runtime-disconnected", { reason: "stopped" });
   }
   async configure(params: RuntimeConfigureParams) {
+    const applying = this.configureNow(params);
+    // Settles once this account change has reached the runtime worker too (see driveKeepState).
+    this.configuring = Promise.allSettled([this.configuring, applying]);
+    return await applying;
+  }
+  private configuring: Promise<unknown> = Promise.resolve();
+  private async configureNow(params: RuntimeConfigureParams) {
     const before = this.configCache;
     this.configCache = { ...this.configCache, ...params };
     const after = this.configCache;
@@ -2892,6 +2901,63 @@ export class StellaRuntimeHost {
       METHOD_NAMES.INTERNAL_WORKER_KILL_ALL_SHELLS,
       undefined,
       { ensureWorker: false, recordActivity: true },
+    );
+  }
+  async driveKeepState(paths: string[]): Promise<import("@stella/contracts/drive-keep").DriveKeepSnapshot> {
+    // Until the app has said who is signed in here (and a signed-in app has handed over its token), the runtime's
+    // Drive sync stands on the signed-out local Drive and would say every file stays here: not an answer yet.
+    const signedIn = this.configCache.hasConnectedAccount;
+    if (signedIn === undefined || (signedIn && (!this.getConfiguredHostAuthToken() || !this.getConfiguredHostBackendUrl()))) {
+      return { onDemand: false, states: [], pending: true };
+    }
+    // The account reaches the worker a moment after it is recorded here; asked before that, its Drive sync would answer
+    // for the signed-out local Drive.
+    let timer: HostTimerHandle | undefined;
+    const settled = await Promise.race([
+      this.configuring.then(() => true),
+      new Promise<false>((resolve) => {
+        timer = forkDelayed(DRIVE_KEEP_CONFIG_WAIT_MS, () => resolve(false));
+      }),
+    ]);
+    timer?.cancel();
+    if (!settled) return { onDemand: false, states: [], pending: true };
+    return await this.requestWorker<import("@stella/contracts/drive-keep").DriveKeepSnapshot>(
+      METHOD_NAMES.INTERNAL_WORKER_DRIVE_KEEP_STATE,
+      { paths },
+      { ensureWorker: true, recordActivity: false },
+    );
+  }
+  /** Downloads Drive paths kept online only (waking the runtime), so a program opening them by path gets the file. */
+  async driveEnsureLocal(paths: string[]) {
+    type Result = import("../kernel/drive-sync/drive-sync.js").DriveLocalResult;
+    // Only placeholders (no permissions at all) and files not here yet need the runtime, so opening a file that is
+    // already here never wakes it.
+    const folder = path.join(this.options.initializeParams.stellaDataDirPath, "drive");
+    const needed: string[] = [];
+    const results: Result[] = [];
+    for (const given of paths) {
+      const resolved = path.resolve(folder, given);
+      const rel = path.relative(folder, resolved);
+      const inside = rel && !rel.startsWith("..") && !path.isAbsolute(rel);
+      const stat = inside ? await fs.lstat(path.join(folder, rel)).catch(() => null) : null;
+      if (inside && (!stat || (stat.isFile() && (stat.mode & 0o777) === 0))) needed.push(resolved);
+      else results.push({ path: given, state: inside ? "local" : "not-in-drive" });
+    }
+    if (needed.length === 0) return results;
+    return [
+      ...results,
+      ...(await this.requestWorker<Result[]>(
+        METHOD_NAMES.INTERNAL_WORKER_DRIVE_ENSURE_LOCAL,
+        { paths: needed },
+        { ensureWorker: true, recordActivity: true },
+      )),
+    ];
+  }
+  async driveSetKept(paths: string[], kept: boolean) {
+    return await this.requestWorker<{ ok: boolean }>(
+      METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT,
+      { paths, kept },
+      { ensureWorker: true, recordActivity: true },
     );
   }
   async resumeUpkeep() {

@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { useCloudMemoryReimport } from "@/features/cloud/use-cloud-memory-reimport";
 import { useMemorySyncStatus } from "@/features/cloud/use-memory-sync-status";
+import { LocalMemoryEraseDialog, useLocalMemoryErase } from "./LocalMemoryErase";
 
 const issueCopy = (code: string | null): string => {
   if (code === "stale_epoch" || code === "owner_generation_changed") {
@@ -48,9 +49,7 @@ export function CloudMemoryReimportSettings() {
   const [confirmation, setConfirmation] = useState<"upload" | "erase" | null>(
     null,
   );
-  const [eraseState, setEraseState] = useState<
-    { kind: "idle" } | { kind: "erasing" } | { kind: "failed"; error: string }
-  >({ kind: "idle" });
+  const { state: eraseState, erase } = useLocalMemoryErase();
 
   useLayoutEffect(() => {
     setConfirmation(null);
@@ -71,23 +70,8 @@ export function CloudMemoryReimportSettings() {
 
   const confirmErase = useCallback(() => {
     setConfirmation(null);
-    const api = window.desktop?.memorySync;
-    if (!api) return;
-    setEraseState({ kind: "erasing" });
-    void api
-      .eraseLocal()
-      .then((result) =>
-        setEraseState(
-          result.ok ? { kind: "idle" } : { kind: "failed", error: result.error },
-        ),
-      )
-      .catch((error: unknown) =>
-        setEraseState({
-          kind: "failed",
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-  }, []);
+    erase();
+  }, [erase]);
 
   if (!identity || !eligible || !status) return null;
 
@@ -155,24 +139,13 @@ export function CloudMemoryReimportSettings() {
           </row>
       </Dialog>
 
-      <Dialog id="cloud-memory-reimport-settings-2" open={confirmation === "erase"} onOpenChange={(open) => {
-          if (!open) setConfirmation(null);
-        }} fit>
-          <DialogHeader>
-            <DialogTitle>Erase this computer's Memory?</DialogTitle>
-        </DialogHeader>
-          <DialogDescription>
-              Deletes PERSONALITY.md and the Markdown files
-              under memories/ in this computer's Stella folder, then syncs with
-              the cloud's Memory. Other computers keep theirs. This cannot be
-              undone.
-            </DialogDescription>
-          <row w="full" justify="end" gap={8} px={24} pb={20}>
-            <Button size="lg" onPress={() => setConfirmation(null)}>{t("common.cancel")}</Button>
-            <Button variant="destructive" size="lg" onPress={confirmErase}>Erase
-            </Button>
-          </row>
-      </Dialog>
+      <LocalMemoryEraseDialog
+        id="cloud-memory-reimport-settings-2"
+        open={confirmation === "erase"}
+        description="Deletes PERSONALITY.md, everything under memories/ and Memory's backups in this computer's Stella folder, then syncs with the cloud's Memory. Other computers keep theirs. This cannot be undone."
+        onCancel={() => setConfirmation(null)}
+        onErase={confirmErase}
+      />
     </>
   );
 }

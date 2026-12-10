@@ -1,4 +1,5 @@
 import { configureRuntimeAppServices } from "../services/runtime-app-services.js";
+import { configureDriveFiles } from "../services/drive-files.js";
 import { createAgentApi } from "../api/agent.js";
 import { registerRuntimeAvailabilityBridge } from "../api/runtime-availability-bridge.js";
 import { createBrowserApi } from "../api/browser.js";
@@ -46,6 +47,7 @@ import { upkeepChoiceChanged } from "../api/events.js";
 import { createUiStateKvApi } from "../api/ui-state.js";
 import { createVoiceApi } from "../api/voice.js";
 import { createDictationApi } from "../api/dictation.js";
+import { createDriveKeepApi } from "../api/drive-keep.js";
 import { createShowStellaApi } from "../api/show-stella.js";
 import { createCompanionApi } from "../api/companion.js";
 import { clearPendingRemoteExecutionRequest, getAllWindows, pendingRemoteExecutionRequest, } from "./context.js";
@@ -98,6 +100,11 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     configureRuntimeAppServices({
         getRunner: lifecycle.getRunner,
         onRunnerChanged: lifecycle.onRunnerChanged,
+    });
+    configureDriveFiles({
+        getRunner: lifecycle.getRunner,
+        onRunnerChanged: lifecycle.onRunnerChanged,
+        stellaDataDir: () => state.stellaDataDirPath ?? config.stellaDataDirPath,
     });
     if (!state.inAppBrowserService) {
         state.inAppBrowserService = new InAppBrowserService({
@@ -821,6 +828,10 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         companion: companionApi,
         dictation: dictationTap.api,
         display: display.api,
+        driveKeep: createDriveKeepApi({
+            getStellaHostRunner: lifecycle.getRunner,
+            onStellaHostRunnerChanged: lifecycle.onRunnerChanged,
+        }),
         externalOpener: externalOpenerApi,
         inAppBrowser: inAppBrowser.api,
         localChat: localChatApi,

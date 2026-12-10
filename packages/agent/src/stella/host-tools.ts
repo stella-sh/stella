@@ -1,4 +1,5 @@
 import type { Context } from "@earendil-works/chord/context";
+import { STELLA_FIRST_TOOLS } from "@stella/contracts/stella-first";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
@@ -312,7 +313,8 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
       await holdTold;
     }
     const details = jsonDetails(outcome.details);
-    const meter = codeMode ? await workerMeter(api, context).catch(() => undefined) : undefined;
+    // A card's answer goes back to the cell that asked as its value, so it carries no meter.
+    const meter = codeMode && !STELLA_FIRST_TOOLS.includes(spec.name) ? await workerMeter(api, context).catch(() => undefined) : undefined;
     const content = outcome.content.length > 0 ? outcome.content : [{ type: "text" as const, text: "(no output)" }];
     return {
       output: meter ? [...content, { type: "text" as const, text: meter }] : content,
@@ -394,6 +396,13 @@ export function stellaToolExtensions(host: StellaToolHost | undefined): Extensio
       tools: host
         ? [
             ...specs.filter((spec) => !(code && spec.codeOnly)).map((spec) => register(role, spec, host)),
+            // A task's cards stay agent tools in code mode, callable only by its code (CODE_AGENT_TOOLS), so a card
+            // asked from a cell still goes to Stella first (stellaFirstWraps) instead of straight to the user.
+            ...(role === "general"
+              ? specs
+                  .filter((spec) => code && spec.codeOnly && STELLA_FIRST_TOOLS.includes(spec.name))
+                  .map((spec): ToolRegistration => ({ ...register(role, spec, host), callers: ["tools"] }))
+              : []),
             ...(role === "orchestrator" ? [reactTool as unknown as ToolRegistration] : []),
           ]
         : [],

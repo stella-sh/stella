@@ -13,6 +13,7 @@ import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conve
 import { CloudAccountCards } from "../../global/cloud/CloudAccountCards";
 import { CloudMemoryWipeSettings } from "../../global/cloud/CloudMemoryWipeSettings";
 import { CloudMemoryReimportSettings } from "../../global/cloud/CloudMemoryReimportSettings";
+import { LocalMemoryEraseSettings } from "../../global/cloud/LocalMemoryErase";
 import { useT } from "@/shared/i18n";
 import { platformCapabilities } from "@/platform/capabilities";
 import { SettingsToggleCard } from "./settings-toggle-card";
@@ -88,6 +89,7 @@ export function PrivacyTab() {
               : undefined
           } retryLabel={t("common.tryAgain")} />
       )}
+      {signedOut ? <LocalMemoryEraseSettings /> : null}
       {isCloudConversationReady ? <AlwaysOnSettingsCard /> : null}
       {window.desktop?.upkeep || isCloudConversationReady ? <UpkeepSettingsCard /> : null}
       {platformCapabilities.nativeBridges && session.hasConnectedAccount ? <ThisComputerWorkCard /> : null}

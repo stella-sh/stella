@@ -79,6 +79,7 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
         clock.current = { time: s.time, at: performance.now(), playing: s.playing };
         setTime(s.time);
         if (s.duration && s.duration > 0) setPlayerDuration(s.duration);
+        music.progress(s.time, s.duration && s.duration > 0 ? s.duration : (current.duration ?? 0), s.playing);
         if (!endedOnce && s.error) {
           endedOnce = true;
           music.playbackFailed();
@@ -205,7 +206,9 @@ const NowPlaying = memo(function NowPlaying({ song, genre, making, waiting, prob
     ? null
     : !song
       ? making
-        ? t("music.makingFirst")
+        ? waiting
+          ? t("music.makingNext")
+          : t("music.makingFirst")
         : genre
           ? null
           : t("music.pickGenre")

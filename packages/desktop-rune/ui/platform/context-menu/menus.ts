@@ -15,6 +15,7 @@ import {
 } from "@/features/chat/lib/stella-web-links";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
 import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
+import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 export { revealLabel };
 
 import {
@@ -147,6 +148,8 @@ export type FileMenuOptions = {
   addToChat?: MenuAction | null;
   /** Leave out "Copy link" for a Drive file where a Share menu already offers one. */
   copyLink?: boolean;
+  /** Whose Drive a stella://drive path is in: the remote conversation's owner, or none for this account's own. */
+  driveOwner?: string | null;
 };
 
 type Presence = "here" | "missing" | "elsewhere";
@@ -199,7 +202,8 @@ export const fileMenu =
             : null
           : options.addToChat;
       if (add) keep.push(add);
-      if (keep.length > 0) sections.push(keep);
+      keep.push(driveSaveMenuItem(drive, options.driveOwner));
+      sections.push(keep);
       return sections;
     }
     if (here) {

@@ -37,6 +37,8 @@ import { sanitizeStellaBase } from "./runner/shared.js";
 import { readLocalOwnerEndpoint } from "./local-owner-endpoint.js";
 import { hostname } from "node:os";
 import path from "node:path";
+import { lstat } from "node:fs/promises";
+import { withDeadline } from "@stella/contracts/request-deadline";
 import type {
   AgentHealth,
   PiReportDelivery,
@@ -45,6 +47,8 @@ import type {
 } from "./runner/types.js";
 
 const AGENT_CONTROL_TIMEOUT_MS = 20_000;
+const DRIVE_PASS_WAIT_MS = 15_000;
+const DRIVE_KEEP_START_WAIT_MS = 5_000;
 
 const withinAgentControlTimeout = <A>(call: Promise<A>, message: string): Promise<A> =>
   raceWithTimeoutError(
@@ -145,7 +149,7 @@ export const createStellaHostRunner = (
   context.toolHost.setToolCallHooks(context.hookEmitter);
   process.env.STELLA_DRIVE = path.join(context.stellaDataDir, "drive");
   let driveSyncStopped = false;
-  let driveSyncHandle: { nudge: () => void; stop: () => Promise<void> } | null = null;
+  let driveSyncHandle: import("./drive-sync/drive-sync.js").DriveSync | null = null;
   let driveSyncStartPromise: Promise<void> | null = null;
   const resolveDriveAuth = () => {
     const baseUrl = context.state?.backendUrl?.trim();
@@ -154,21 +158,31 @@ export const createStellaHostRunner = (
       const scope = resolveJwtOwnerScope(authToken);
       return scope ? { baseUrl, authToken, owner: `${baseUrl}\0${scope}` } : null;
     }
+    // Signed in, but the sign-in isn't confirmed (offline, or still starting): the folder stays the account's, with
+    // nothing synced until it is. Only a real sign-out (no connected account) hands it to the signed-out local Drive,
+    // which parks the account's folder; an account switch shows up as a token for another owner.
+    if (context.state.hasConnectedAccount === true) return null;
     const local = readLocalOwnerEndpoint(context.stellaDataDir);
     return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
   };
   const ensureDriveSyncStarted = () => {
     if (driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
-    if (!resolveDriveAuth()) return;
-    driveSyncStartPromise = import("./drive-sync/drive-sync.js")
-      .then(({ startDriveSync }) => {
+    // A signed-in account's sync starts even before its sign-in is confirmed, so its folder works offline: files kept
+    // here open, and one kept online only is reported as needing a connection.
+    if (!resolveDriveAuth() && context.state.hasConnectedAccount !== true) return;
+    driveSyncStartPromise = Promise.all([import("./drive-sync/drive-sync.js"), import("./drive-sync/drive-access.js")])
+      .then(([{ startDriveSync }, { setDriveAccess }]) => {
         if (driveSyncStopped) return;
-        driveSyncHandle = startDriveSync({
+        const sync = startDriveSync({
           stellaDataDir: context.stellaDataDir,
           deviceName: hostname().trim() || context.deviceId,
           getAuth: resolveDriveAuth,
+          // STELLA_DRIVE_KEEP_ALL=1 keeps every Drive file downloaded on this computer.
+          onDemand: process.env.STELLA_DRIVE_KEEP_ALL !== "1",
           onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
         });
+        driveSyncHandle = sync;
+        setDriveAccess({ folder: sync.folder, drive: sync });
       })
       .catch((error: unknown) => {
         driveSyncStartPromise = null;
@@ -186,6 +200,7 @@ export const createStellaHostRunner = (
     stop: async () => {
       driveSyncStopped = true;
       await driveSyncStartPromise?.catch(() => undefined);
+      if (driveSyncHandle) (await import("./drive-sync/drive-access.js")).setDriveAccess(null);
       await driveSyncHandle?.stop();
     },
   };
@@ -209,8 +224,11 @@ export const createStellaHostRunner = (
     }
   };
   const setHasConnectedAccount = (value: boolean) => {
+    const changed = context.state.hasConnectedAccount !== Boolean(value);
     context.state.hasConnectedAccount = Boolean(value);
     restartReportInbox();
+    // Which Drive the folder holds follows sign-out and sign-in (see resolveDriveAuth).
+    if (changed) driveSync.nudge();
   };
   const webSearch = async (
     query: string,
@@ -725,6 +743,38 @@ export const createStellaHostRunner = (
     agentLogs: {
       append: async (args) => await context.backend.require().call("agentLogs.append", args),
       read: async (args) => await context.backend.require().call("agentLogs.read", args),
+    },
+    driveKeepState: async (paths) => {
+      ensureDriveSyncStarted();
+      if (driveSyncStartPromise) {
+        await withDeadline({ label: "Drive sync start", timeoutMs: DRIVE_KEEP_START_WAIT_MS }, () => driveSyncStartPromise ?? Promise.resolve()).catch(() => undefined);
+      }
+      if (driveSyncHandle) return driveSyncHandle.keepState(paths);
+      // Still starting: not an answer yet.
+      if (!driveSyncStopped && driveSyncStartPromise) return { onDemand: false, states: [], pending: true };
+      return { onDemand: false, states: [] };
+    },
+    driveEnsureLocal: async (paths) => {
+      ensureDriveSyncStarted();
+      await driveSyncStartPromise?.catch(() => undefined);
+      const sync = driveSyncHandle;
+      if (!sync) return paths.map((given) => ({ path: given, state: "failed" as const, offline: false, error: "Stella Drive isn't syncing on this computer" }));
+      // A file another computer made while this runtime slept isn't in the folder until a sync pass brings it.
+      const missing = await Promise.all(paths.map((given) => lstat(path.resolve(sync.folder, given)).then(() => false, () => true)));
+      if (missing.some(Boolean)) {
+        sync.nudge();
+        await withDeadline({ label: "Drive sync pass", timeoutMs: DRIVE_PASS_WAIT_MS }, () => sync.idle()).catch(() => undefined);
+      }
+      return await sync.ensureLocal(paths);
+    },
+    driveSetKept: async (paths, kept) => {
+      const sync = driveSyncHandle;
+      if (!sync) throw new Error("Stella Drive isn't syncing on this computer yet.");
+      // Recorded at once; downloads (or giving space back) carry on in the sync, and the Files page follows along.
+      void sync.setPinned(paths, kept).catch((error: unknown) => {
+        console.warn("[drive-sync] keep failed:", error instanceof Error ? error.message : String(error));
+      });
+      return { ok: true };
     },
     googleWorkspaceGetAuthStatus: async () => {
       const [{ listConnectorAccounts }, { GOOGLE_WORKSPACE_ACCOUNTS }] =

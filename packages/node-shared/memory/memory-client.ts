@@ -4,11 +4,16 @@ import {
   MAIN_MEMORY_INJECTED_MAX_CHARS,
   MAIN_MEMORY_RELATIVE_PATH,
   MEMORIES_DIR,
-  memoryCapNote,
+  mainMemoryCapNote,
   PERSONALITY_FILE,
-  RULES_MEMORY_MAX_CHARS,
   RULES_MEMORY_RELATIVE_PATH,
 } from "./memory-layout.js";
+import {
+  keepMemoryLayoutMarker,
+  MEMORY_SUBTOPICS_HEADING,
+  memorySubtopicLines,
+  parseMainMemory,
+} from "./memory-layout-2.js";
 
 export const MEMORY_FILE_MAX_CHARS = 32_000;
 export const MEMORY_SYNC_MAX_BYTES = 512 * 1024;
@@ -147,11 +152,42 @@ export const isMemoryPath = (path: string): boolean => {
 export const isSyncedMemoryPath = (path: string): boolean =>
   path === PERSONALITY_FILE || isMemoryPath(path);
 
-export const memoryFileMaxChars = (path: string): number => {
-  if (path === MAIN_MEMORY_RELATIVE_PATH) return MAIN_MEMORY_INJECTED_MAX_CHARS;
-  if (path === RULES_MEMORY_RELATIVE_PATH) return RULES_MEMORY_MAX_CHARS;
-  return MEMORY_FILE_MAX_CHARS;
+export const memoryFileMaxChars = (path: string): number =>
+  path === MAIN_MEMORY_RELATIVE_PATH ? MAIN_MEMORY_INJECTED_MAX_CHARS : MEMORY_FILE_MAX_CHARS;
+
+export type MemoryClientRole = "orchestrator" | "worker";
+
+const AREAS_PREFIX = `${MEMORIES_DIR}/areas/`;
+
+const areaStem = (path: string): string | undefined => {
+  if (!path.startsWith(AREAS_PREFIX) || !path.endsWith(".md")) return undefined;
+  const stem = path.slice(AREAS_PREFIX.length, -3);
+  return stem.includes("/") ? undefined : stem;
 };
+
+/** The area a flat area file belongs to: the head whose `## Sub-topics` lists it, else the shortest existing head
+ *  its name extends (`<head>-<topic>`), else itself. */
+export const memoryAreaOf = (
+  stem: string,
+  stems: ReadonlySet<string>,
+  headText: (head: string) => string | null | undefined,
+): string => {
+  const segments = stem.replace(/-\d+[a-z]?$/u, "").split("-");
+  const heads = segments
+    .map((_, i) => segments.slice(0, i + 1).join("-"))
+    .filter((prefix) => prefix !== stem && stems.has(prefix));
+  for (const head of [...heads].reverse()) {
+    if (memorySubtopicLines(headText(head) ?? "").has(`${stem}.md`)) return head;
+  }
+  return heads[0] ?? stem;
+};
+
+const areaSplitInstruction = (area: string): string =>
+  `Split it by topic: move whole parts into new files memories/areas/${area}-<topic>.md, named for what they hold (never a number, "part" or a log), list each under "${MEMORY_SUBTOPICS_HEADING}" in memories/areas/${area}.md as "- ${area}-<topic>.md: what it holds", then write this file again without what moved, dropping nothing that still holds.`;
+
+export const RULES_RETIRED_MESSAGE =
+  "there is no rules.md: the user's standing rules live in main.md with how they want things done.";
+export const MAIN_IS_STELLAS_MESSAGE = "main.md is Stella's: send_message her anything that belongs everywhere.";
 
 const expectShaOption = (options: unknown): string | null | undefined => {
   if (options === undefined || options === null) return undefined;
@@ -173,32 +209,37 @@ const expectShaOption = (options: unknown): string | null | undefined => {
 const shortSha = (sha: string | null): string =>
   sha ? visibleSha(sha) : "no file";
 
+/** Why a write that grows a memory file past its limit is refused, or undefined when it may go ahead. A write that
+ *  doesn't grow a file already over its limit is allowed, so the file can be split down. */
 export const memoryFileLimitError = (
   path: string,
   before: string | null,
   after: string,
+  area?: string,
 ): string | undefined => {
-  if (path === MAIN_MEMORY_RELATIVE_PATH || !isMemoryPath(path)) return undefined;
+  if (!isMemoryPath(path)) return undefined;
   const maxChars = memoryFileMaxChars(path);
-  const chars = codePoints(redactMemoryText(after));
+  const size = (text: string) =>
+    path === MAIN_MEMORY_RELATIVE_PATH ? residentMemoryChars(text) : codePoints(redactMemoryText(text));
+  const chars = size(after);
   if (chars <= maxChars) return undefined;
-  if (before !== null && chars <= codePoints(redactMemoryText(before))) return undefined;
-  return `${path} would be ${chars.toLocaleString("en-US")} characters; its limit is ${maxChars.toLocaleString("en-US")}, and past it the rest is cut from context. Nothing was written. Curate it down (rewrite stale lines, or move area detail into its area file under memories/areas/) and write again.`;
+  if (before !== null && chars <= size(before)) return undefined;
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  if (path === MAIN_MEMORY_RELATIVE_PATH) {
+    return `${path} would be ${fmt(chars)}/${fmt(maxChars)} characters, and past that it is cut from your context. Nothing was written. Move area detail into its area file, close finished ## Open lines, or tighten lines, then write again.`;
+  }
+  const stem = areaStem(path);
+  const instruction = stem
+    ? areaSplitInstruction(area ?? stem)
+    : "Split it by topic into new area files under memories/areas/, each named for what it holds, then write this file again without what moved, dropping nothing that still holds.";
+  return `${path} would be ${fmt(chars)} characters; its limit is ${fmt(maxChars)}. Nothing was written. ${instruction}`;
 };
 
 export const prepareMemoryWrite = async (
   path: string,
   content: string,
 ): Promise<{ bytes: Uint8Array; sha: string }> => {
-  const text = redactMemoryText(content);
-  const chars = codePoints(text);
-  const maxChars = memoryFileMaxChars(path);
-  if (path !== MAIN_MEMORY_RELATIVE_PATH && chars > maxChars) {
-    throw new Error(
-      `memory.write: ${path} would be ${chars.toLocaleString("en-US")} characters; its limit is ${maxChars.toLocaleString("en-US")}. Nothing was written. Curate it down (rewrite stale lines, or move area detail into its area file under memories/areas/) and write again.`,
-    );
-  }
-  const bytes = encoder.encode(text);
+  const bytes = encoder.encode(redactMemoryText(content));
   return { bytes, sha: await memorySha(bytes) };
 };
 
@@ -222,10 +263,96 @@ export const memorySyncTooLargeMessage = (path: string, bytes: number): string =
 export const memorySyncTooManyMessage = (path: string): string =>
   `${path} wasn't added to the account's memory: it already holds ${MEMORY_SYNC_MAX_FILES.toLocaleString("en-US")} memory files, the most that sync across the user's devices.`;
 
-const residentRank = (path: string): number =>
-  path === MAIN_MEMORY_RELATIVE_PATH ? 0 : path === RULES_MEMORY_RELATIVE_PATH ? 1 : 2;
+const residentRank = (path: string): number => (path === MAIN_MEMORY_RELATIVE_PATH ? 0 : 1);
 
-export const createMemoryClient = (store: MemoryFileStore): MemoryClient => ({
+const areasIndexStems = (main: string): Set<string> => {
+  const out = new Set<string>();
+  for (const section of parseMainMemory(main).sections) {
+    if (section.kind !== "areas") continue;
+    for (const line of section.lines) {
+      const match = line.match(/^\s*[-*]\s+`?(?:areas\/)?([\w.-]+?)\.md`?/u);
+      if (match) out.add(match[1]!);
+    }
+  }
+  return out;
+};
+
+const memoryNotes = async (
+  store: MemoryFileStore,
+  path: string,
+  text: string,
+  role: MemoryClientRole,
+): Promise<string[]> => {
+  const notes: string[] = [];
+  if (path === MAIN_MEMORY_RELATIVE_PATH) {
+    const note = mainMemoryCapNote(residentMemoryChars(text));
+    if (note) notes.push(note);
+    return notes;
+  }
+  const chars = codePoints(text);
+  const max = memoryFileMaxChars(path);
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  if (chars > max) {
+    notes.push(`${path} is ${fmt(chars)}/${fmt(max)} characters, over its limit: a write that grows it will be refused until it is split into sub-topics.`);
+  } else if (chars >= max * 0.9) {
+    notes.push(`${path} is ${fmt(chars)}/${fmt(max)} characters, near its limit; past it, it gets split into sub-topics.`);
+  }
+  const stem = areaStem(path);
+  if (!stem) return notes;
+  const { stems, headText } = await areaView(store);
+  const area = memoryAreaOf(stem, stems, headText);
+  if (area !== stem) {
+    if (!memorySubtopicLines((await headText(area)) ?? "").has(`${stem}.md`)) {
+      notes.push(`List it under "${MEMORY_SUBTOPICS_HEADING}" in memories/areas/${area}.md ("- ${stem}.md: what it holds"), or it won't be found.`);
+    }
+    return notes;
+  }
+  const listed = memorySubtopicLines(text);
+  const children: string[] = [];
+  for (const other of [...stems].sort()) {
+    if (other === stem || !other.startsWith(`${stem}-`) || listed.has(`${other}.md`)) continue;
+    if (memoryAreaOf(other, stems, headText) === stem) children.push(`${other}.md`);
+  }
+  if (children.length) {
+    notes.push(`Not listed under "${MEMORY_SUBTOPICS_HEADING}" here yet: ${children.join(", ")}. Add a line for each ("- <name>.md: what it holds"), or it won't be found.`);
+  }
+  const main = await store.read(MAIN_MEMORY_RELATIVE_PATH);
+  if (!areasIndexStems(main ? decoder.decode(main) : "").has(stem)) {
+    notes.push(
+      role === "worker"
+        ? `areas/${stem}.md is a new area: tell Stella in your report so she lists it in main.md.`
+        : `areas/${stem}.md isn't in main.md's "## Areas" yet; add "- ${stem}.md: what it holds" there, or it won't be found.`,
+    );
+  }
+  return notes;
+};
+
+const areaView = async (
+  store: MemoryFileStore,
+): Promise<{ stems: Set<string>; headText: (head: string) => string | undefined }> => {
+  const stems = new Set<string>();
+  for (const file of await store.list()) {
+    const stem = areaStem(file.path);
+    if (stem) stems.add(stem);
+  }
+  const texts = new Map<string, string | undefined>();
+  await Promise.all(
+    [...stems]
+      .filter((stem) => [...stems].some((other) => other !== stem && other.startsWith(`${stem}-`)))
+      .map(async (head) => {
+        const bytes = await store.read(`${AREAS_PREFIX}${head}.md`);
+        texts.set(head, bytes ? decoder.decode(bytes) : undefined);
+      }),
+  );
+  return { stems, headText: (head) => texts.get(head) };
+};
+
+export const createMemoryClient = (
+  store: MemoryFileStore,
+  options: { role?: MemoryClientRole } = {},
+): MemoryClient => {
+  const role = options.role ?? "orchestrator";
+  return {
   read: async (input) => {
     const path = memoryPath(input, "read");
     const bytes = await store.read(path);
@@ -240,31 +367,43 @@ export const createMemoryClient = (store: MemoryFileStore): MemoryClient => ({
     if (typeof content !== "string") {
       throw new Error(`memory.write: content for ${path} must be a string.`);
     }
+    if (path === RULES_MEMORY_RELATIVE_PATH) {
+      throw new Error(`memory.write: ${RULES_RETIRED_MESSAGE}${role === "worker" ? ` ${MAIN_IS_STELLAS_MESSAGE}` : ""} Nothing was written.`);
+    }
+    if (role === "worker" && path === MAIN_MEMORY_RELATIVE_PATH) {
+      throw new Error(`memory.write: ${MAIN_IS_STELLAS_MESSAGE} Nothing was written.`);
+    }
     const expected = expectShaOption(options);
     const changed = (actualSha: string | null) =>
       new Error(
         `memory.write: ${path} changed since that sha was taken (expected ${shortSha(expected ?? null)}, found ${shortSha(actualSha)}). Nothing was written; read it again, reapply the edit, and write with the new sha.`,
       );
     let expectSha = expected;
+    const current = await store.read(path);
+    const currentSha = current === null ? null : await memorySha(current);
     if (typeof expected === "string" && expected.length < 64) {
-      const current = await store.read(path);
-      const currentSha = current === null ? null : await memorySha(current);
       if (currentSha === null || !currentSha.startsWith(expected)) {
         throw changed(currentSha);
       }
       expectSha = currentSha;
     }
-    const { bytes, sha } = await prepareMemoryWrite(path, content);
+    const before = current === null ? null : decoder.decode(current);
+    const text = path === MAIN_MEMORY_RELATIVE_PATH ? keepMemoryLayoutMarker(before, content) : content;
+    const stem = areaStem(path);
+    if (memoryFileLimitError(path, before, text) !== undefined) {
+      const area = stem
+        ? await areaView(store).then(({ stems, headText }) => memoryAreaOf(stem, stems, headText))
+        : undefined;
+      throw new Error(`memory.write: ${memoryFileLimitError(path, before, text, area)}`);
+    }
+    const { bytes, sha } = await prepareMemoryWrite(path, text);
     const outcome = await store.write(path, bytes, sha, expectSha);
     if (!outcome.ok) throw changed(outcome.actualSha);
-    const note =
-      path === MAIN_MEMORY_RELATIVE_PATH || path === RULES_MEMORY_RELATIVE_PATH
-        ? memoryCapNote(path, residentMemoryChars(decoder.decode(bytes)))
-        : undefined;
+    const notes = await memoryNotes(store, path, decoder.decode(bytes), role).catch(() => []);
     return {
       sha: visibleSha(sha),
       bytes: bytes.byteLength,
-      ...(note ? { note } : {}),
+      ...(notes.length ? { note: notes.join(" ") } : {}),
     };
   },
   list: async () =>
@@ -278,7 +417,8 @@ export const createMemoryClient = (store: MemoryFileStore): MemoryClient => ({
         sha: visibleSha(file.sha),
         updatedAt: new Date(file.updatedAt).toISOString(),
       })),
-});
+  };
+};
 
 export const runMemoryRequest = async (
   client: MemoryClient,

@@ -129,6 +129,7 @@ export const EXECUTION_CAPABILITIES = [
   "agent-model-switch",
   "upkeep",
   "always-on",
+  "memory-layout-2",
 ] as const;
 export type ExecutionCapability = (typeof EXECUTION_CAPABILITIES)[number];
 

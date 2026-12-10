@@ -14,13 +14,36 @@ export const WORKER_CODE_DESCRIPTION =
   "A failed cell names its kind and line (ParseError, ExecutionFailure, ToolFailure, InvalidToolInput, UnknownTool); tool calls that finished before the failure keep their results in `lastCalls`, so reuse them instead of calling again. " +
   "Long work: a cell still running after 2.5 minutes, like a command after its timeout, carries on in the background, and you are notified automatically with its output when it finishes. Do not poll for it, even if you need its result to continue: repeatedly sleeping and reading or searching its output is polling, not useful work. One look at its output is fine if it lets you do useful work now. Keep working on anything that does not depend on it (a new code call runs at once, in a fresh session if a cell is still running); if you have nothing else to do, end your response and you will be resumed when it finishes. When your task ends (finished, failed or stopped), the commands, servers and code runtime it left running end with it; a later message resumes the task.";
 
+/**
+ * The tools a task's `code` cells reach through its agent (pi-durable, or the cloud task's own turn) instead of the
+ * code runtime, so they run with the agent's wraps. ask_user and request_secure_input are here so a card asked
+ * from code goes to Stella first like a flat call (stella-first), never straight to the user.
+ */
 export const CODE_AGENT_TOOLS: readonly string[] = [
   "spawn_agent",
   "stop_agent",
   "switch_to",
   "send_message",
   "handoff",
+  "ask_user",
+  "request_secure_input",
 ];
+
+/** Agent tools a cell reads a value from (`{ outcome, answers, … }`): the bridge's JSON text is parsed back for it. */
+export const CODE_AGENT_VALUE_TOOLS: readonly string[] = ["ask_user", "request_secure_input"];
+
+/** The JSON object a value tool's bridged text carries, or the text itself (Stella's answer, an error). */
+export const codeAgentToolValue = (name: string, text: string): unknown => {
+  if (!CODE_AGENT_VALUE_TOOLS.includes(name)) return text;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return text;
+  try {
+    const value: unknown = JSON.parse(trimmed);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : text;
+  } catch {
+    return text;
+  }
+};
 
 export type CodeAgentToolSpec = Readonly<{ name: string; description: string; parameters: Record<string, unknown> }>;
 

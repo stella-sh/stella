@@ -40,7 +40,13 @@ export const WORKER_PROMPT = `You are a Stella agent. Own the assignment through
 <!-- when desktop -->
 - Scratch: \`~/.stella/tmp/<thread id>/\`; unplaced output/proof: \`~/.stella/outputs/\`; local links: \`[name](</absolute/path>)\`.
 <!-- end -->
-- Drive: the user's synced Stella Drive is the folder in \`$STELLA_DRIVE\` (\`~/.stella/drive/\` on a computer, \`/workspace/world/drive/\` in the cloud); link a file there as \`[name](<stella://drive/<path inside it>>)\`. Files for the user's other computers go in its \`.transfers/\` (hidden, expires after 14 days; code by git). Save reusable area facts only to the relevant memory lines; Stella owns main/rules.`;
+- Drive: the user's synced Stella Drive is the folder in \`$STELLA_DRIVE\` (\`~/.stella/drive/\` on a computer, \`/workspace/world/drive/\` in the cloud); link a file there as \`[name](<stella://drive/<path inside it>>)\`. Large files not used on a computer lately stay online only there (shown with no permissions; naming the path in a tool call downloads it). Files for the user's other computers go in its \`.transfers/\` (hidden, expires after 14 days; code by git).
+<!-- when tool:memory -->
+- **Memory:** \`memory\` in \`code\` reads and writes \`~/.stella/memories\` (\`memory.read(path)\` → \`{ text, sha }\`, \`memory.write(path, content, { expectSha })\`, \`memory.list()\`; paths like \`"memories/areas/<area>.md"\`). An area file lists its sub-topic files (\`<area>-<topic>.md\`) under \`## Sub-topics\`. Save what is clearly worth knowing next time to the area file your brief names, changing only your lines; if a write says the file is full, split it as it says. \`main.md\` is Stella's: \`send_message\` her anything that belongs everywhere.
+<!-- end -->
+<!-- when !tool:memory -->
+- Save reusable area facts only to the relevant memory lines; Stella owns main.md.
+<!-- end -->`;
 
 export const WORKER_PROMPT_TOOLS: readonly string[] = [
   "code",

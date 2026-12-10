@@ -27,12 +27,15 @@ import {
   type SecureFillOutcome,
 } from "@stella/contracts/secure-fill";
 import { prepareAskUser, userAskResolutionResult } from "./defs/ask-user-def.js";
+import { askTouchesScreen, handsOnKey, handsOnRecently } from "./hands-on.js";
 import type { ToolContext, ToolResult } from "./types.js";
 
 export type AskUserRequest = {
   questions: readonly UserAskQuestion[];
   timeoutMs?: number;
   blocking: boolean;
+  /** Shown only on this computer and never pushed (contracts userAskComputerBound). */
+  computerBound?: true;
   conversationId?: string;
   agentId?: string;
   toolCallId?: string;
@@ -50,6 +53,7 @@ export type SecureInputRequest = {
   fields: readonly UserAskField[];
   save?: SecureInputSaveRequest;
   savedOnly?: true;
+  computerBound?: true;
   conversationId?: string;
   agentId?: string;
   toolCallId?: string;
@@ -199,11 +203,14 @@ export const handleAskUser = async (
   });
   if (!prepared.ok) return { error: prepared.error };
   const { questions, blocking, timeoutMs } = prepared;
+  const computerBound =
+    prepared.atComputer ?? (askTouchesScreen(questions) && handsOnRecently(handsOnKey(context)));
   try {
     const resolution = await config.askUser({
       questions,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       blocking,
+      ...(computerBound ? { computerBound: true as const } : {}),
       ...contextFields(context, args),
     }, signal);
     return userAskResolutionResult(resolution, questions);
@@ -358,6 +365,7 @@ export const handleRequestSecureInput = async (
         ...(replace ? { replace: true } : {}),
       },
       ...(savedOnly ? { savedOnly: true as const } : {}),
+      ...(args.at_computer === true ? { computerBound: true as const } : {}),
       ...contextFields(context, args),
     }, signal);
     if (resolution === null || resolution.outcome === "not_saved") {

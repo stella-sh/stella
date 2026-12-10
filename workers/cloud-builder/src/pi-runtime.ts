@@ -466,7 +466,7 @@ export type PiRuntimeOptions = {
   agentTools(authority: PiAuthority, delivery?: PiAgentFileDelivery): Promise<readonly CloudCodeSourceAgentTool[]>;
   browserHandoff?(handoff: PiBrowserHandoff, signal: AbortSignal | undefined): Promise<PiBrowserHandoffEnd>;
   agentGuard?(authority: PiAuthority, turnId: string): Promise<PiAgentGuard>;
-  rules?(authority: PiAuthority): Promise<string | null>;
+  taskMemory?(authority: PiAuthority): Promise<{ main?: string; rules?: string } | null>;
   claudeCode?: ClaudeCodeTransport & {
     resolvedModel?(alias: string): string | undefined;
     contextWindow?(model: string): number | undefined;
@@ -945,10 +945,10 @@ export class PiConversationRuntime {
         id === "agents/orchestrator.md" ? (await turn()).orchestratorPrompt : bundledPrompt(id),
       personality: async () => (await turn()).personality,
       memory: async () => (await turn()).memory,
-      rules: async () => {
+      taskMemory: async () => {
         const state = await this.#agentState();
-        if (!(this.#memoryEnabled ?? state.memoryEnabled) || !this.#options.rules) return undefined;
-        return (await this.#options.rules(state.authority)) ?? undefined;
+        if (!(this.#memoryEnabled ?? state.memoryEnabled) || !this.#options.taskMemory) return undefined;
+        return (await this.#options.taskMemory(state.authority)) ?? undefined;
       },
       skillsCatalog: async () => this.#binding?.sources.skillsCatalog ?? (await this.#agentState()).skillsCatalog,
       executionContext: async () =>

@@ -7,6 +7,7 @@ import {
   createMemoryClient,
   isMemoryPath,
   type MemoryClient,
+  type MemoryClientRole,
   type MemoryFileInfo,
   type MemoryFileStore,
 } from "@stella/node-shared/memory/memory-client.js";
@@ -162,8 +163,9 @@ const createDiskMemoryStore = (stellaDataDir: string): MemoryFileStore => {
 export const createDiskMemory = (
   stellaDataDir: string,
   enabled: () => boolean,
+  role: MemoryClientRole = "orchestrator",
 ): MemoryClient => {
-  const client = createMemoryClient(createDiskMemoryStore(stellaDataDir));
+  const client = createMemoryClient(createDiskMemoryStore(stellaDataDir), { role });
   const assertEnabled = () => {
     if (!enabled()) throw new Error("memory is turned off for this user.");
   };

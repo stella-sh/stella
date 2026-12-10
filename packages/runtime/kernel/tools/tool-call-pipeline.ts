@@ -2,6 +2,8 @@ import type { JsonObject, Tool } from "@earendil-works/pi-ai";
 import type { HookEmitter } from "../extensions/hook-emitter.js";
 import { TOOL_RESULT_SANITIZED } from "./safety.js";
 import type { ToolContext, ToolResult } from "./types.js";
+import { TOOL_RESULT_SHELL_CHANNELS } from "./types.js";
+import { prepareDriveFiles, recoverDriveFiles } from "../drive-sync/drive-access.js";
 
 type ValidateToolArgumentsFn =
   (typeof import("@earendil-works/pi-ai/utils/validation"))["validateToolArguments"];
@@ -55,6 +57,32 @@ const nullBooleansAsFalse = (
     }
   }
   return coerced ?? args;
+};
+
+const toolResultText = (result: ToolResult): string => {
+  const channels = result[TOOL_RESULT_SHELL_CHANNELS];
+  return [
+    typeof result.result === "string" ? result.result : "",
+    result.error ?? "",
+    channels ? `${channels.stdout}\n${channels.stderr}` : "",
+  ].join("\n");
+};
+
+/** A note for the model on a tool's result: in a shell's stderr, before a trailing hint, or at the end. */
+const withNote = (result: ToolResult, note: string): ToolResult => {
+  const channels = result[TOOL_RESULT_SHELL_CHANNELS];
+  if (channels) {
+    return { ...result, [TOOL_RESULT_SHELL_CHANNELS]: { ...channels, stderr: `${channels.stderr.replace(/\n*$/, "")}${channels.stderr.trim() ? "\n" : ""}${note}\n` } };
+  }
+  if (typeof result.result === "string") {
+    const details = result.details as { hint?: unknown } | undefined;
+    const hint = typeof details?.hint === "string" ? `\nHint: ${details.hint}` : null;
+    const text = result.result;
+    if (hint && text.endsWith(hint)) return { ...result, result: `${text.slice(0, -hint.length)}\n${note}${hint}` };
+    return { ...result, result: `${text}\n\n${note}` };
+  }
+  if (result.error) return { ...result, error: `${result.error}\n${note}` };
+  return result;
 };
 
 export type ToolCallPipelineArgs = {
@@ -125,7 +153,12 @@ export const runToolCallPipeline = async (
     }
   }
 
+  // Drive files kept online only that this call names come down first; ones it still ran into are fetched after.
+  const drivePrepared = await prepareDriveFiles(call.toolName, effectiveArgs).catch(() => null);
   let toolResult = await call.execute(effectiveArgs);
+  const driveRecovered = await recoverDriveFiles(call.toolName, effectiveArgs, toolResultText(toolResult)).catch(() => null);
+  const driveNote = [drivePrepared, driveRecovered].filter(Boolean).join("\n");
+  if (driveNote) toolResult = withNote(toolResult, driveNote);
 
   if (call.hookEmitter) {
     const mayHaveAfterHook =

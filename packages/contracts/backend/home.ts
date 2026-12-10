@@ -61,6 +61,7 @@ export type MemorySyncListing = {
   memoryEpoch: string;
   importDisposition: MemoryImportDisposition;
   files: MemorySyncFile[];
+  memoryLayout?: 2;
 };
 
 type MemorySyncFenced = {
@@ -90,13 +91,15 @@ export type HomeCalls = {
       content: string;
       expectSha: string | null;
       importing: boolean;
+      /** Sent by desktops that know memory layout 2, once the listing says the cloud is on it. */
+      clientLayout?: 2;
     };
     result:
       | { status: "written"; sha: string; bytes: number }
       | { status: "conflict"; actualSha: string | null };
   };
   "memory.files.delete": {
-    args: MemorySyncFenced & { path: string; expectSha: string };
+    args: MemorySyncFenced & { path: string; expectSha: string; clientLayout?: 2 };
     result:
       | { status: "deleted" | "missing" }
       | { status: "conflict"; actualSha: string | null };

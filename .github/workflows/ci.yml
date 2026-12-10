@@ -30,6 +30,10 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
       - name: Restore Bun package cache
         uses: actions/cache@v4
         with:
@@ -62,6 +66,10 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
       - name: Restore Bun package cache
         uses: actions/cache@v4
         with:
@@ -87,6 +95,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
 
       - name: Restore Bun package cache
         uses: actions/cache@v4
@@ -139,6 +151,10 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
       - name: Restore Bun package cache
         uses: actions/cache@v4
         with:
@@ -178,6 +194,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
 
       - name: Restore Bun package cache
         uses: actions/cache@v4

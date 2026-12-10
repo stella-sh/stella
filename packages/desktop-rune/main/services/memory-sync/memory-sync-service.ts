@@ -32,7 +32,6 @@ import {
   MAIN_MEMORY_RELATIVE_PATH,
   MEMORIES_DIR,
   PERSONALITY_FILE,
-  RULES_MEMORY_RELATIVE_PATH,
 } from "@stella/node-shared/memory/memory-layout.js";
 import { tokenSubject } from "../engine-account-access.js";
 import {
@@ -43,7 +42,13 @@ import {
   type MemoriesRoot,
 } from "./local-memory-files.js";
 import { mergeLines } from "./memory-line-merge.js";
-import { memoryMergeBrief, type MemoryMerge } from "./memory-merge-brief.js";
+import {
+  backupLocalMemories,
+  eraseLayoutBackups,
+  hasLayoutBackup,
+  migrateLocalMemoryLayout,
+} from "./memory-layout-local.js";
+import { memoryMergePrompt, readMergedFile, type MemoryMerge } from "./memory-merge-prompt.js";
 import {
   planMemorySync,
   type MemorySyncAction,
@@ -74,6 +79,14 @@ const MERGED_DIR = "merged";
 const BASE_DIR = "base";
 const RUNNER_SETTLE_MS = 60 * 60_000;
 const REFUSED_RETRY_MS = 6 * 60 * 60_000;
+/**
+ * A merge run started by this build: one model call made here, never an agent, so it leaves no conversation,
+ * report, agent thread or log. Runner ids starting with MEMORY_MERGE_AGENT_PREFIX are merge agents older builds
+ * started; they are still stopped as agents.
+ */
+const MERGE_CALL_PREFIX = "merge-call-";
+const isMergeCall = (runner: string): boolean => runner.startsWith(MERGE_CALL_PREFIX);
+const MERGE_CALL_MAX_OUTPUT_TOKENS = 32_000;
 const INPUT_DIR = "input";
 const EVIDENCE_DIR = "evidence";
 const ACCOUNT_DIR = "account";
@@ -89,9 +102,10 @@ type Refusal = { sha: string; at: number; reason: string };
 type Origin = { owner: string | null; epoch: string | null };
 
 /**
- * One merge agent run. It gets its own copy of the displaced version (`input/<runner>/`), the live file it
- * started from (`base/<runner>/`, digest kept here), and writes `merged/<runner>/`; deleting its own input after
- * writing the output in full is its completion receipt, so runs never share one.
+ * One merge run (a model call, or an agent from an older build). It gets its own copy of the displaced version
+ * (`input/<runner>/`), the live file it started from (`base/<runner>/`, digest kept here), and writes
+ * `merged/<runner>/`; deleting its own input after writing the output in full is its completion receipt, so runs
+ * never share one.
  */
 type Generation = { base: string };
 
@@ -228,7 +242,9 @@ type Receipt =
   | { kind: "retire" }
   | { kind: "done"; outputs: Array<{ bytes: Uint8Array; base: Uint8Array | null }> };
 
-type RunnerDebt = { id: string; at: number };
+/** A merge agent (started by an older build) still owed a stop. `finished`: its merge was already read back (written in full or gone), so it has
+ * nothing left to write; the stop only tidies it up. */
+type RunnerDebt = { id: string; at: number; finished?: true };
 
 type SyncState = {
   version: 1;
@@ -354,9 +370,9 @@ const parseState = (raw: string): SyncState => {
         }))
       : [],
     runnerDebt: Array.isArray(value.runnerDebt)
-      ? value.runnerDebt.filter(
-          (debt): debt is RunnerDebt => typeof debt?.id === "string" && typeof debt.at === "number",
-        )
+      ? value.runnerDebt
+          .filter((debt): debt is RunnerDebt => typeof debt?.id === "string" && typeof debt.at === "number")
+          .map((debt) => ({ id: debt.id, at: debt.at, ...(debt.finished === true ? { finished: true as const } : {}) }))
       : [],
     sent: Object.fromEntries(
       Object.entries(value.sent ?? {}).flatMap(([file, entry]): Array<[string, SentWrite]> => {
@@ -475,7 +491,7 @@ const mergedMemory = (
   const merged = mergeLines(original, left, right);
   if (merged === null) return null;
   if (
-    (relative === MAIN_MEMORY_RELATIVE_PATH || relative === RULES_MEMORY_RELATIVE_PATH) &&
+    relative === MAIN_MEMORY_RELATIVE_PATH &&
     [...merged].length > memoryFileMaxChars(relative)
   ) {
     return null;
@@ -510,11 +526,17 @@ export type MemorySyncServiceOptions = {
   getBackendUrl: () => string | null;
   getAuthToken: () => Promise<string | null>;
   hasConnectedAccount: () => boolean;
-  dispatchAgentBrief: (brief: {
-    threadId: string;
-    description: string;
-    prompt: string;
-  }) => Promise<{ threadId: string } | void>;
+  signedOut?: () => boolean;
+  memoryEnabled?: () => boolean;
+  /** One model call on the merge route; cancelled through `signal`. Throws when no model is usable. */
+  completeMerge: (request: {
+    requestId: string;
+    systemPrompt: string;
+    userText: string;
+    maxOutputTokens: number;
+    signal: AbortSignal;
+  }) => Promise<string>;
+  /** Stops a merge agent an older build started. */
   stopAgent: (threadId: string) => Promise<boolean>;
   broadcast: (status: MemorySyncStatus) => void;
   log?: (event: string, data?: Record<string, unknown>) => void;
@@ -548,6 +570,12 @@ export class MemorySyncService {
   private preserved: PendingMerge[] = [];
   private passOrigin: Origin = { owner: null, epoch: null };
   private heldForChoice = true;
+  /** Merge calls running in this process. One that isn't here isn't running: it ended, or died with the app. */
+  private readonly calls = new Map<string, { abort: AbortController; done: Promise<void> }>();
+  /** How finished calls that left no result ended, read (once) when their merge is next looked at. */
+  private readonly callOutcomes = new Map<string, "invalid" | "error">();
+  private callErrors = 0;
+  private callsPausedUntil = 0;
 
   constructor(private readonly options: MemorySyncServiceOptions) {
     this.local = new LocalMemoryFiles(
@@ -640,32 +668,80 @@ export class MemorySyncService {
     return this.status;
   }
 
+  private layoutCurrent = false;
+
+  async migrateSignedOutLayout(): Promise<void> {
+    if (this.layoutCurrent || !this.options.signedOut?.() || this.options.memoryEnabled?.() === false) return;
+    while (this.running) await this.running.catch(() => undefined);
+    if (this.layoutCurrent || !this.options.signedOut?.()) return;
+    const work = this.migrateLayoutNow();
+    this.running = work;
+    try {
+      await work;
+    } finally {
+      this.release(work);
+    }
+  }
+
+  private async migrateLayoutNow(): Promise<void> {
+    try {
+      const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
+      if (outcome.status === "busy") return;
+      this.layoutCurrent = !("moved" in outcome) || outcome.moved.length === 0;
+      if (outcome.status === "migrated" || outcome.status === "recovered") {
+        this.log(`memory_layout.${outcome.status}`, {
+          writes: outcome.writes,
+          deletes: outcome.deletes,
+          moved: outcome.moved,
+          backup: outcome.backup,
+        });
+      }
+    } catch (error) {
+      this.log("memory_layout.failed", { message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  /** Signed out, or held after the account's Memory was erased. A finished merge run never holds it up. */
   async eraseLocal(): Promise<MemorySyncEraseResult> {
     while (this.running) await this.running.catch(() => undefined);
-    if (this.status.phase !== "held" || this.status.heldReason !== "wiped") {
-      return { ok: false, error: "This computer's memory is not on hold." };
+    const signedOut = this.subject === null && this.options.signedOut?.() === true;
+    if (!signedOut && (this.status.phase !== "held" || this.status.heldReason !== "wiped")) {
+      return {
+        ok: false,
+        error: "This computer's Memory syncs with your account: erase the account's Memory first, then this computer's.",
+      };
     }
     const work = (async () => {
       const state = await this.loadState();
-      const runners = new Set([
+      const writing = new Set([
         ...[...state.merges, ...this.preserved].flatMap((merge) => merge.runners),
-        ...state.runnerDebt.map((debt) => debt.id),
+        ...state.runnerDebt.filter((debt) => !debt.finished).map((debt) => debt.id),
+        ...this.calls.keys(),
       ]);
-      for (const runner of runners) {
-        const stopped = await this.options.stopAgent(runner).catch(() => false);
+      const finished = state.runnerDebt.filter((debt) => debt.finished && !writing.has(debt.id)).map((debt) => debt.id);
+      for (const runner of writing) {
+        const stopped = await this.stopRunner(runner);
         if (!stopped) {
           throw new Error(
             "A memory merge that was running couldn't be stopped, so nothing was erased. Try again in a moment.",
           );
         }
       }
+      for (const runner of finished) await this.stopRunner(runner);
       this.preserved = [];
       await fs.rm(path.join(this.stateDir, CONFLICTS_DIR), { recursive: true, force: true });
       await fs.rm(path.join(this.stateDir, ANCESTORS_DIR), { recursive: true, force: true });
       await fs.rm(path.join(this.stateDir, RESOLVED_DIR), { recursive: true, force: true });
       const files = await this.local.erase();
+      await eraseLayoutBackups(this.options.stellaDataDir);
       await this.saveState({ ...emptyState(), owner: state.owner });
-      this.log("memory_sync.erased_local", { files, merges: state.merges.length, runners: runners.size });
+      await fs.rm(path.join(this.stateDir, STATE_BACKUP_FILE), { force: true });
+      this.log("memory_sync.erased_local", {
+        files,
+        merges: state.merges.length,
+        runners: writing.size + finished.length,
+        signedOut,
+      });
     })();
     const running = work.catch(() => undefined);
     this.running = running;
@@ -679,7 +755,7 @@ export class MemorySyncService {
     } finally {
       this.release(running);
     }
-    await this.syncNow();
+    if (!signedOut) await this.syncNow();
     return { ok: true };
   }
 
@@ -710,6 +786,7 @@ export class MemorySyncService {
 
   dispose(): void {
     this.disposed = true;
+    for (const call of this.calls.values()) call.abort.abort();
     this.stop();
     this.client?.value.dispose();
     this.client = null;
@@ -873,7 +950,7 @@ export class MemorySyncService {
       if (error instanceof MemoriesRootChanged) throw new PassStopped("MEMORIES_ROOT_CHANGED");
       throw error;
     }
-    const local = scanned.files;
+    let local = scanned.files;
     if (
       mode === "local" &&
       state.epoch !== null &&
@@ -898,6 +975,10 @@ export class MemorySyncService {
       );
     }
     this.lastFullPassAt = steadyNow();
+    if (listing.memoryLayout === 2 && local.size > 0 && !(await hasLayoutBackup(this.options.stellaDataDir))) {
+      const backup = await backupLocalMemories(this.options.stellaDataDir);
+      this.log("memory_layout.backed_up", { files: local.size, backup });
+    }
 
     const inEpoch = state.owner === subject && state.epoch === listing.memoryEpoch;
     const importing = !inEpoch && local.size > 0;
@@ -923,6 +1004,30 @@ export class MemorySyncService {
       };
     }
     this.passOrigin = { owner: subject, epoch: listing.memoryEpoch };
+    // A main.md still on the old layout that moved on from what this computer last synced (or was never synced)
+    // is migrated here first, so it meets the cloud's layout-2 memory on the same layout rather than as a conflict.
+    if (
+      listing.memoryLayout === 2 &&
+      local.has(MAIN_MEMORY_RELATIVE_PATH) &&
+      state.files[MAIN_MEMORY_RELATIVE_PATH]?.local !== local.get(MAIN_MEMORY_RELATIVE_PATH)
+    ) {
+      const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
+      if (outcome.status === "migrated" || outcome.status === "recovered") {
+        this.log(`memory_layout.${outcome.status}`, {
+          writes: outcome.writes,
+          deletes: outcome.deletes,
+          moved: outcome.moved,
+          backup: outcome.backup,
+        });
+        try {
+          scanned = await this.local.scan();
+        } catch (error) {
+          if (error instanceof MemoriesRootChanged) throw new PassStopped("MEMORIES_ROOT_CHANGED");
+          throw error;
+        }
+        local = scanned.files;
+      }
+    }
 
     const cloud = new Map(listing.files.map((file) => [file.path, file.sha]));
     const files: Record<string, SyncedPair> = { ...state.files };
@@ -1041,6 +1146,7 @@ export class MemorySyncService {
       backend,
       epoch: listing.memoryEpoch,
       importing,
+      layout: listing.memoryLayout,
       root: rootProven ? root : null,
       files,
       refused,
@@ -1223,6 +1329,7 @@ export class MemorySyncService {
       backend: BackendClient;
       epoch: string;
       importing: boolean;
+      layout?: 2 | undefined;
       root: MemoriesRoot | null;
       files: Record<string, SyncedPair>;
       refused: Record<string, string>;
@@ -1249,6 +1356,7 @@ export class MemorySyncService {
       else delete sent[action.path];
     };
     const fence = { expectedMemoryEpoch: epoch };
+    const writeFence = { ...fence, ...(context.layout === 2 ? { clientLayout: 2 as const } : {}) };
     switch (action.kind) {
       case "record": {
         const bytes = await this.local.read(action.path);
@@ -1288,7 +1396,7 @@ export class MemorySyncService {
         try {
           const outcome = await this.callCloud(() =>
             backend.call("memory.files.write", {
-              ...fence,
+              ...writeFence,
               path: action.path,
               content,
               expectSha: action.expectCloud,
@@ -1347,7 +1455,7 @@ export class MemorySyncService {
         try {
           outcome = await this.callCloud(() =>
             backend.call("memory.files.delete", {
-              ...fence,
+              ...writeFence,
               path: action.path,
               expectSha: action.expectCloud,
             }),
@@ -1409,7 +1517,7 @@ export class MemorySyncService {
           try {
             outcome = await this.callCloud(() =>
               backend.call("memory.files.write", {
-                ...fence,
+                ...writeFence,
                 path: action.path,
                 content,
                 expectSha: remote.sha,
@@ -1474,7 +1582,7 @@ export class MemorySyncService {
   /**
    * A journaled cloud write whose outcome can't be known, where landing and not landing would sync the file to
    * different results. Nothing is decided for the user: this computer's version goes to a conflict copy (with the
-   * earlier versions the write was decided from, as evidence) for a merge agent, the account's version goes in
+   * earlier versions the write was decided from, as evidence) for merging, the account's version goes in
    * place, and every input is archived when the merge finishes. With one side absent, the version that exists
    * is kept.
    */
@@ -1552,7 +1660,7 @@ export class MemorySyncService {
   }
 
   /**
-   * What syncing the file would end in from each basis (a sha, "absent", or a merge agent), as the planner and
+   * What syncing the file would end in from each basis (a sha, "absent", or a merge), as the planner and
    * the line merge would do it. Reads both versions only when a line merge decides it.
    */
   private async reconcile(
@@ -1902,11 +2010,183 @@ export class MemorySyncService {
     return found;
   }
 
+  /**
+   * Stops one merge run. A call is cancelled and waited out, so it writes nothing afterwards; one not running here
+   * is already over. A merge agent from an older build is stopped as an agent.
+   */
+  private async stopRunner(id: string): Promise<boolean> {
+    if (!isMergeCall(id)) return await this.options.stopAgent(id).catch(() => false);
+    const call = this.calls.get(id);
+    if (!call) return true;
+    call.abort.abort();
+    await call.done;
+    return true;
+  }
+
+  /**
+   * Clears the merge calls that are over without a result: failed, stopped, refused, or cut off when Stella
+   * quit mid-call. Their files go, so a new call starts on this pass instead of the merge waiting out
+   * MERGE_SHOWN_MS for a run that will never finish. Only an answer the model got wrong counts as an attempt.
+   * False when a run's files couldn't be read or cleared: the merge then waits for a later pass.
+   */
+  private async reapCalls(merge: PendingMerge): Promise<boolean> {
+    let reaped = false;
+    let readable = true;
+    for (const runner of [...merge.runners]) {
+      if (!isMergeCall(runner) || this.calls.has(runner)) continue;
+      const files = this.mergeFiles(merge, runner);
+      if (files !== null) {
+        const input = await probe(() => fs.lstat(files.input));
+        const output = await probe(() => fs.lstat(files.output));
+        if (input.kind === "unknown" || output.kind === "unknown") {
+          readable = false;
+          continue;
+        }
+        if (input.kind === "absent" && output.kind === "present") continue;
+        try {
+          await fs.rm(files.input, { force: true });
+          await fs.rm(files.output, { force: true });
+          await fs.rm(files.base, { force: true });
+        } catch {
+          readable = false;
+          continue;
+        }
+      }
+      const outcome = this.callOutcomes.get(runner);
+      this.callOutcomes.delete(runner);
+      merge.runners = merge.runners.filter((id) => id !== runner);
+      const { [runner]: _over, ...generations } = merge.generations ?? {};
+      merge.generations = generations;
+      if (outcome !== "invalid") merge.attempts = Math.max(0, (merge.attempts ?? 1) - 1);
+      reaped = true;
+    }
+    // Past MERGE_ATTEMPTS wrong answers the merge stays as it is, as a merge agent's unfinished runs did.
+    if (reaped && (merge.attempts ?? 0) < MERGE_ATTEMPTS && !merge.runners.some((id) => this.calls.has(id))) {
+      merge.dispatchedAt = null;
+    }
+    return readable;
+  }
+
+  private async askModel(
+    requestId: string,
+    prompt: { systemPrompt: string; userText: string },
+    signal: AbortSignal,
+  ): Promise<string> {
+    signal.throwIfAborted();
+    let onAbort = () => {};
+    const stopped = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new Error("The merge was stopped."));
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    const answer = this.options.completeMerge({
+      requestId,
+      ...prompt,
+      maxOutputTokens: MERGE_CALL_MAX_OUTPUT_TOKENS,
+      signal,
+    });
+    answer.catch(() => undefined);
+    try {
+      return await Promise.race([answer, stopped]);
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+
+  /**
+   * Runs one merge as a model call in this process and writes its result where a merge agent would have: the
+   * merged file in full first, then its own input deleted as the receipt. A stopped call writes neither.
+   */
+  private startMergeCall(run: {
+    runner: string;
+    path: string;
+    input: string;
+    output: string;
+    base: string;
+    evidence: readonly string[];
+  }): void {
+    const abort = new AbortController();
+    const signal = abort.signal;
+    const done = (async () => {
+      let outcome: "merged" | "skipped" | "stopped" | "invalid" | "error" = "skipped";
+      try {
+        const mine = await fs.readFile(run.input, "utf8").catch((error: NodeJS.ErrnoException) => {
+          if (error?.code === "ENOENT") return null;
+          throw error;
+        });
+        // Its input is gone: erased, or retired, before the call began. Nothing of it comes back.
+        if (mine === null) return;
+        const account = await fs.readFile(run.base, "utf8");
+        const earlier: string[] = [];
+        for (const file of run.evidence) {
+          const text = await fs.readFile(file, "utf8").catch(() => null);
+          if (text !== null) earlier.push(text);
+        }
+        const limit = memoryFileMaxChars(run.path);
+        const endsWithNewline = mine.endsWith("\n") || account.endsWith("\n");
+        let merged: string | null = null;
+        let tooLong: { text: string; chars: number } | undefined;
+        for (let round = 0; round < 2 && merged === null; round += 1) {
+          const answer = await this.askModel(
+            `${run.runner}:${round}`,
+            memoryMergePrompt({ path: run.path, account, mine, earlier, ...(tooLong ? { tooLong } : {}) }),
+            signal,
+          );
+          const text = readMergedFile(answer, endsWithNewline);
+          if (text === null) break;
+          if (text.length > limit || encoder.encode(text).byteLength > MEMORY_SYNC_MAX_BYTES) {
+            tooLong = { text, chars: text.length };
+            continue;
+          }
+          merged = text;
+        }
+        if (merged === null) {
+          outcome = "invalid";
+          return;
+        }
+        if (signal.aborted) {
+          outcome = "stopped";
+          return;
+        }
+        await fs.mkdir(path.dirname(run.output), { recursive: true });
+        await writeDurably(run.output, merged, true);
+        if (signal.aborted) {
+          outcome = "stopped";
+          return;
+        }
+        await fs.rm(run.input);
+        outcome = "merged";
+      } catch (error) {
+        outcome = signal.aborted ? "stopped" : "error";
+        if (outcome === "error") {
+          this.log("memory_sync.merge_call_failed", {
+            path: run.path,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      } finally {
+        if (outcome === "invalid" || outcome === "error") this.callOutcomes.set(run.runner, outcome);
+        // A failed call, or an answer that held no usable file, waits before the next try, longer each time.
+        this.calls.delete(run.runner);
+        if (outcome !== "error") this.log("memory_sync.merge_call_ended", { path: run.path, outcome });
+        if (outcome === "error" || outcome === "invalid") {
+          this.callErrors += 1;
+          const wait = Math.min(ERROR_RETRY_MIN_MS * 2 ** (this.callErrors - 1), ERROR_RETRY_MAX_MS);
+          this.callsPausedUntil = steadyNow() + wait;
+          this.request("full", wait);
+        } else {
+          if (outcome === "merged") this.callErrors = 0;
+          if (outcome !== "stopped") this.request("full", 0);
+        }
+      }
+    })();
+    this.calls.set(run.runner, { abort, done });
+  }
+
   /** Stops each runner; true only when every one is confirmed stopped. The rest stay owed a stop. */
   private async stopRunners(runners: readonly string[], debt: RunnerDebt[], now: number): Promise<boolean> {
     let all = true;
     for (const id of runners) {
-      const stopped = await this.options.stopAgent(id).catch(() => false);
+      const stopped = await this.stopRunner(id);
       const owed = debt.findIndex((entry) => entry.id === id);
       if (stopped && owed !== -1) debt.splice(owed, 1);
       if (!stopped && owed === -1) debt.push({ id, at: now });
@@ -1921,8 +2201,14 @@ export class MemorySyncService {
   ): Promise<SyncState> {
     const now = Date.now();
     const debt = [...state.runnerDebt];
+    // A call whose receipt was read has ended; only an older build's agent is owed a stop.
     const owe = (runners: readonly string[]) => {
-      for (const id of runners) if (!debt.some((entry) => entry.id === id)) debt.push({ id, at: now });
+      for (const id of runners) {
+        if (isMergeCall(id)) continue;
+        const owed = debt.find((entry) => entry.id === id);
+        if (owed) owed.finished = true;
+        else debt.push({ id, at: now, finished: true });
+      }
     };
     const live: PendingMerge[] = [];
     const blocked = new Set<PendingMerge>();
@@ -1959,6 +2245,11 @@ export class MemorySyncService {
           live.push(merge);
           blocked.add(merge);
         }
+        continue;
+      }
+      if (merge.runners.some(isMergeCall) && !(await this.reapCalls(merge))) {
+        live.push(merge);
+        blocked.add(merge);
         continue;
       }
       const attempts = merge.attempts ?? (merge.dispatchedAt === null ? 0 : 1);
@@ -2055,8 +2346,10 @@ export class MemorySyncService {
     const due = debt.filter((entry) => savedAgeMs(entry.at, now) > RUNNER_SETTLE_MS).map((entry) => entry.id);
     if (due.length > 0) {
       const stillOwed = debt.filter((entry) => !due.includes(entry.id));
+      const finished = new Set(debt.filter((entry) => entry.finished).map((entry) => entry.id));
       const retried: RunnerDebt[] = [];
       await this.stopRunners(due, retried, now);
+      for (const entry of retried) if (finished.has(entry.id)) entry.finished = true;
       debt.splice(0, debt.length, ...stillOwed, ...retried);
     }
 
@@ -2071,10 +2364,10 @@ export class MemorySyncService {
 
     let next: SyncState = { ...state, merges: live, runnerDebt: debt };
     const waiting = live.filter((merge) => merge.dispatchedAt === null && !blocked.has(merge));
-    if (waiting.length === 0) return next;
-    const runner = `${MEMORY_MERGE_AGENT_PREFIX}${randomUUID()}`;
-    const ready: Array<PendingMerge & { output: string; base: string }> = [];
+    if (waiting.length === 0 || steadyNow() < this.callsPausedUntil) return next;
+    const started: Array<Parameters<MemorySyncService["startMergeCall"]>[0]> = [];
     for (const merge of waiting) {
+      const runner = `${MERGE_CALL_PREFIX}${randomUUID()}`;
       const files = this.mergeFiles(merge, runner);
       const current = await this.local.read(merge.path).catch(() => null);
       if (files === null || current === null) {
@@ -2098,38 +2391,21 @@ export class MemorySyncService {
       merge.runners = [...merge.runners, runner];
       merge.dispatchedAt = now;
       merge.attempts = (merge.attempts ?? 0) + 1;
-      ready.push({ ...merge, copy: files.input, output: files.output, base: files.base });
+      started.push({
+        runner,
+        path: merge.path,
+        input: files.input,
+        output: files.output,
+        base: files.base,
+        evidence: merge.evidence ?? [],
+      });
     }
-    if (ready.length === 0) return next;
+    if (started.length === 0) return next;
     next = { ...next, merges: live };
+    // Recorded before any call starts: a call cut off by a restart is then found and run again.
     await this.saveState(next);
-    try {
-      const dispatched = await this.options.dispatchAgentBrief({
-        threadId: runner,
-        ...memoryMergeBrief(ready),
-      });
-      if (dispatched && dispatched.threadId !== runner) {
-        for (const merge of waiting) {
-          if (merge.runners.includes(runner)) merge.runners.push(dispatched.threadId);
-        }
-      }
-      this.log("memory_sync.merge_dispatched", { files: ready.length });
-    } catch (error) {
-      for (const merge of waiting) {
-        if (!merge.runners.includes(runner)) continue;
-        merge.dispatchedAt = null;
-        merge.attempts = Math.max(0, (merge.attempts ?? 1) - 1);
-        // The run never started: its input would otherwise read as a run still working.
-        const { [runner]: _unstarted, ...generations } = merge.generations ?? {};
-        merge.generations = generations;
-        const files = this.mergeFiles(merge, runner);
-        if (files) await fs.rm(files.input, { force: true }).catch(() => undefined);
-      }
-      await this.saveState(next);
-      this.log("memory_sync.merge_dispatch_failed", {
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
+    for (const run of started) this.startMergeCall(run);
+    this.log("memory_sync.merge_started", { files: started.length });
     return next;
   }
 

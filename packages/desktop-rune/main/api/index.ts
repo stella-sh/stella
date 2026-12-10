@@ -12,6 +12,7 @@ import type { createChatEvidenceApi } from "./chat-evidence.js";
 import type { createCloudHomeSyncApi } from "./cloud-home-sync.js";
 import type { createCompanionApi } from "./companion.js";
 import type { createDictationApi } from "./dictation.js";
+import type { createDriveKeepApi } from "./drive-keep.js";
 import type { createDisplayApi } from "./display.js";
 import type { createExternalOpenerApi } from "./external-opener.js";
 import type { createInAppBrowserApi } from "./in-app-browser.js";
@@ -51,6 +52,7 @@ export type DesktopModules = {
   cloudHomeSync: ApiOf<typeof createCloudHomeSyncApi>;
   companion: ApiOf<typeof createCompanionApi>;
   dictation: ApiOf<typeof createDictationApi>;
+  driveKeep: ApiOf<typeof createDriveKeepApi>;
   display: ApiOf<typeof createDisplayApi>;
   externalOpener: ApiOf<typeof createExternalOpenerApi>;
   inAppBrowser: ApiOf<typeof createInAppBrowserApi>;

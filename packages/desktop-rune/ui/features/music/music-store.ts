@@ -49,6 +49,8 @@ const LIBRARY_KEY = "stella.music.library";
 const LIBRARY_MAX = 500;
 const LIBRARY_SYNC_LIMIT = 100;
 const MAKE_ATTEMPTS = 3;
+const NEXT_LEAD_MIN_S = 45;
+const NEXT_LEAD_MAX_S = 120;
 
 const savedGenre = uiState.getItem(GENRE_KEY);
 
@@ -177,6 +179,7 @@ export const syncMusicLibrary = (): void => {
 let steerDraft: string | null = null;
 let making: { token: number; key: string; stop: () => void } | null = null;
 let makeToken = 0;
+let lastMakeMs = 0;
 
 const abandon = (job: { key?: string; jobId?: string }): void => {
   const args = job.jobId ? { jobId: job.jobId } : job.key ? { clientRequestKey: job.key } : null;
@@ -271,7 +274,8 @@ const makeNext = (): void => {
   let request = ask();
   making = { token, key: request.key, stop: () => undefined };
   const current = () => making?.token === token;
-  const placeholder: MusicSong = { id: `pending-${token}`, genre, steer, state: "making", at: Date.now() };
+  const began = Date.now();
+  const placeholder: MusicSong = { id: `pending-${token}`, genre, steer, state: "making", at: began };
   set({ next: placeholder, problem: null });
   void (async () => {
     for (let attempt = 0; attempt < MAKE_ATTEMPTS; attempt += 1) {
@@ -330,6 +334,7 @@ const makeNext = (): void => {
       const { src, envelope } = await keepLocally({ id: jobId }, finished.url);
       if (!current()) return;
       making = null;
+      lastMakeMs = Date.now() - began;
       onReady({ id: jobId, genre, steer, state: "ready", at: Date.now(), src, envelope, ...(finished.duration ? { duration: finished.duration } : {}) });
       return;
     }
@@ -351,7 +356,18 @@ const advance = (): void => {
   if (!next || next.state !== "ready") return;
   openToken += 1;
   set({ current: next, next: null, playing: true, advanceWhenReady: false, opening: null });
-  makeNext();
+};
+
+const nextLead = (): number => Math.min(NEXT_LEAD_MAX_S, Math.max(NEXT_LEAD_MIN_S, (lastMakeMs / 1000) * 2));
+
+const stationNext = (): void => {
+  if (state.next?.state === "ready") {
+    advance();
+    return;
+  }
+  openToken += 1;
+  set({ current: null, playing: false, advanceWhenReady: true, opening: null });
+  if (!state.next) makeNext();
 };
 
 const libraryAfterCurrent = (): MusicSong | null => {
@@ -389,7 +405,7 @@ const openSong = async (id: string, fresh = false): Promise<void> => {
   }
   const opened: MusicSong = { ...song, state: "ready", src: found.src, envelope: found.envelope, ...(link?.duration ? { duration: link.duration } : {}) };
   if (fresh && state.current?.id === id) set({ current: null });
-  set({ current: opened, playing: true, opening: null, problem: null });
+  set({ current: opened, playing: true, advanceWhenReady: false, opening: null, problem: null });
   addToLibrary([opened]);
 };
 
@@ -450,14 +466,15 @@ export const music = {
     return state.station !== null || libraryAfterCurrent() !== null;
   },
 
+  progress(time: number, duration: number, playing: boolean): void {
+    if (!playing || !state.playing || !state.current || !state.station || state.next || making || state.problem) return;
+    if (!(duration > 0) || duration - time > nextLead() || !signedIn()) return;
+    makeNext();
+  },
+
   skip(): void {
     if (state.station) {
-      if (state.next?.state === "ready") {
-        advance();
-        return;
-      }
-      set({ advanceWhenReady: true });
-      if (!state.next) makeNext();
+      stationNext();
       return;
     }
     const after = libraryAfterCurrent();
@@ -466,12 +483,7 @@ export const music = {
 
   ended(): void {
     if (state.station) {
-      if (state.next?.state === "ready") {
-        advance();
-        return;
-      }
-      set({ advanceWhenReady: true, playing: false });
-      if (!state.next) makeNext();
+      stationNext();
       return;
     }
     set({ playing: false });
@@ -500,7 +512,7 @@ export const music = {
       return;
     }
     if (state.station) {
-      set({ advanceWhenReady: state.current !== null });
+      set({ advanceWhenReady: state.current !== null && !state.playing });
       makeNext();
     }
   },

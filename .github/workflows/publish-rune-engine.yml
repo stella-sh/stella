@@ -15,6 +15,10 @@ on:
         description: "Reuse the builds Build Rune Engine already made of this engine version (off: compile all six here)"
         type: boolean
         default: true
+      wait-minutes:
+        description: "Wait up to this long for a Build Rune Engine run still building this engine version, instead of compiling"
+        type: number
+        default: 30
 
 permissions:
   contents: read
@@ -38,6 +42,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       published: ${{ steps.v.outputs.published }}
       stored: ${{ steps.v.outputs.stored }}
+      signed-darwin: ${{ steps.v.outputs.signed-darwin }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,19 +56,28 @@ jobs:
           version="$(node scripts/engine-version.mjs HEAD)"
           [[ "$version" =~ ^[0-9a-f]{12}$ ]] || { echo "bad engine version '$version'" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          published=false
           if [[ "${{ inputs.force }}" != "true" ]] && curl -sfI "$PUBLIC_BASE/$version/manifest.json" > /dev/null; then
+            published=true
             echo "published=true" >> "$GITHUB_OUTPUT"
             echo "stella-engine $version is already published: $PUBLIC_BASE/$version/manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           # The engine version is the engine's source tree, so a build Build Rune Engine (or an earlier run of this
           # workflow) stored under it is this build: the platforms found are fetched, not compiled.
-          stored='{}'
-          if [[ "$REUSE" != "false" ]]; then
+          # A platform that a Build Rune Engine run is still building for this version is waited for (up to
+          # wait-minutes): its build usually lands well before a compile here would finish.
+          # master's darwin builds come signed and packaged too (<stored name>-app); with both, the macos job below
+          # runs on Linux and only collects them.
+          stored='{}' signed='{}'
+          if [[ "$REUSE" != "false" && "$published" != "true" ]]; then
             stored=$(node scripts/stored-engine-builds.mjs --version "$version" --profile dist --features "$ENGINE_FEATURES" \
-              linux-x64 linux-arm64 darwin-arm64 darwin-x64 win-x64 win-arm64)
+              --wait-minutes "${{ inputs.wait-minutes }}" linux-x64 linux-arm64 darwin-arm64 darwin-x64 win-x64 win-arm64)
+            signed=$(node scripts/stored-engine-builds.mjs --version "$version" --profile dist --features "$ENGINE_FEATURES" \
+              --suffix -app darwin-arm64 darwin-x64)
           fi
           echo "stored=$stored" >> "$GITHUB_OUTPUT"
-          echo "Stored builds of $version reused: $stored" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "signed-darwin=$signed" >> "$GITHUB_OUTPUT"
+          echo "Stored builds of $version reused: $stored; signed darwin apps: $signed" | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: version
@@ -254,21 +268,63 @@ jobs:
         run: rm -f "${RUNNER_TEMP//\\//}/rune_deploy_key" "${RUNNER_TEMP//\\//}/hermes_deploy_key"
 
   # Stella.app/Contents/MacOS/stella-engine, signed like the Electron identity (Developer ID, no
-  # hardened runtime), so privacy grants already given to Stella carry over (DISTRIBUTION.md).
+  # hardened runtime), so privacy grants already given to Stella carry over (DISTRIBUTION.md):
+  # packages/desktop-rune/scripts/ci/mac-engine-app.sh. When master's Build Rune Engine already signed and packaged
+  # both darwin builds of this version with it (<stored name>-app), this job only collects them, on Linux: hosted
+  # macOS runners are the ones that queue.
   macos:
     needs: [version, build]
-    runs-on: macos-15
+    runs-on: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-arm64'] && fromJSON(needs.version.outputs.signed-darwin)['darwin-x64'] && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 30
+    env:
+      SIGNED_ARM64: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-arm64'] || '' }}
+      SIGNED_X64: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-x64'] || '' }}
     steps:
+      - name: Signed darwin-arm64 app
+        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: stella-engine-darwin-arm64-dist-hermes-${{ needs.version.outputs.version }}-app
+          run-id: ${{ env.SIGNED_ARM64 }}
+          github-token: ${{ github.token }}
+          path: signed
+      - name: Signed darwin-x64 app
+        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: stella-engine-darwin-x64-dist-hermes-${{ needs.version.outputs.version }}-app
+          run-id: ${{ env.SIGNED_X64 }}
+          github-token: ${{ github.token }}
+          path: signed
+      - name: Collect the signed apps
+        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != ''
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cd signed
+          for platform in darwin-arm64 darwin-x64; do
+            sha256sum -c "stella-engine-$platform.zip.sha256"
+            jq -e --arg v "$VERSION" --arg p "$platform" '.engineVersion == $v and .platform == $p and .signed == "developer-id"' "stella-engine-$platform.zip.json"
+            cp "stella-engine-$platform.zip" ../out/
+          done
+          echo "darwin: Stella.app signed by Build Rune Engine (runs $SIGNED_ARM64, $SIGNED_X64)" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -la ../out
       - uses: actions/checkout@v4
+        if: env.SIGNED_ARM64 == '' || env.SIGNED_X64 == ''
         with:
           fetch-depth: 1
-          sparse-checkout: packages/desktop/build
+          sparse-checkout: |
+            packages/desktop/build
+            packages/desktop-rune/scripts/ci
       - uses: actions/download-artifact@v4
+        if: env.SIGNED_ARM64 == '' || env.SIGNED_X64 == ''
         with:
           pattern: raw-darwin-*
           path: raw
       - name: Bundle and sign
+        if: env.SIGNED_ARM64 == '' || env.SIGNED_X64 == ''
         env:
           VERSION: ${{ needs.version.outputs.version }}
           PUBLISH: ${{ inputs.publish }}
@@ -277,63 +333,10 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
           set -euo pipefail
-          identity="-"
-          if [[ "$PUBLISH" == "true" ]]; then
-            cert_path="$RUNNER_TEMP/stella-certificate.p12"
-            keychain_path="$RUNNER_TEMP/stella-signing.keychain-db"
-            keychain_password="$(openssl rand -base64 32)"
-            printf '%s' "$APPLE_CERTIFICATE" | base64 --decode -o "$cert_path"
-            security create-keychain -p "$keychain_password" "$keychain_path"
-            security set-keychain-settings -lut 21600 "$keychain_path"
-            security unlock-keychain -p "$keychain_password" "$keychain_path"
-            security import "$cert_path" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain_path"
-            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain_path"
-            security list-keychains -d user -s "$keychain_path" login.keychain-db
-            rm -f "$cert_path"
-            identity="$APPLE_SIGNING_IDENTITY"
-            [[ "$identity" == "Developer ID Application:"* ]] || identity="Developer ID Application: $identity"
-          fi
-          requirement="anchor apple generic and identifier \"com.stella.app\" and certificate leaf[subject.OU] = \"$APPLE_TEAM\""
-          mkdir -p out
-          for platform in darwin-arm64 darwin-x64; do
-            work="$RUNNER_TEMP/$platform"
-            app="$work/Stella.app"
-            rm -rf "$work" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-            cp "raw/raw-$platform/stella-engine" "$app/Contents/MacOS/stella-engine"
-            chmod 755 "$app/Contents/MacOS/stella-engine"
-            cp packages/desktop/build/icon.icns "$app/Contents/Resources/Stella.icns"
-            cat > "$app/Contents/Info.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleIdentifier</key><string>com.stella.app</string>
-            <key>CFBundleExecutable</key><string>stella-engine</string>
-            <key>CFBundleName</key><string>Stella</string>
-            <key>CFBundleDisplayName</key><string>Stella</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleIconFile</key><string>Stella</string>
-            <key>CFBundleShortVersionString</key><string>1.0</string>
-            <key>CFBundleVersion</key><string>$VERSION</string>
-            <key>LSMinimumSystemVersion</key><string>12.3</string>
-            <key>NSHighResolutionCapable</key><true/>
-            <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-            <key>NSMicrophoneUsageDescription</key><string>Stella uses your microphone for voice conversations and screen recordings.</string>
-            <key>NSSpeechRecognitionUsageDescription</key><string>Stella turns your dictation into text on this Mac.</string>
-          </dict>
-          </plist>
-          PLIST
-            plutil -lint "$app/Contents/Info.plist"
-            if [[ "$identity" == "-" ]]; then
-              codesign --force --deep --entitlements packages/desktop/build/engine.entitlements.plist --sign - "$app"
-            else
-              codesign --force --deep --timestamp --entitlements packages/desktop/build/engine.entitlements.plist --keychain "$keychain_path" --sign "$identity" "$app"
-              codesign --verify --deep --strict --verbose=2 -R="$requirement" "$app"
-            fi
-            ditto -c -k --keepParent "$app" "out/stella-engine-$platform.zip"
-          done
-          [[ -n "${keychain_path:-}" ]] && security delete-keychain "$keychain_path"
-          ls -la out
+          # Unpublished builds are signed ad-hoc.
+          if [[ "$PUBLISH" != "true" ]]; then unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY; fi
+          packages/desktop-rune/scripts/ci/mac-engine-app.sh "$VERSION" out \
+            darwin-arm64=raw/raw-darwin-arm64/stella-engine darwin-x64=raw/raw-darwin-x64/stella-engine
       - uses: actions/upload-artifact@v4
         with:
           name: packaged-darwin

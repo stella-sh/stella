@@ -200,7 +200,8 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
         const agent = await role(input, context);
         if (workerCodeMode(agent.agentType)) {
           const historyOn = (await sources.codeHistory?.(agent.agentType, context)) ?? false;
-          const contract = renderPreambleCached(WORKER_PROMPT, WORKER_PROMPT_TOOLS, historyOn, false);
+          const memoryOn = sources.env !== "cloud" && (await memory(input, context)).enabled;
+          const contract = renderPreambleCached(WORKER_PROMPT, WORKER_PROMPT_TOOLS, historyOn, memoryOn);
           const guidance = (await sources.workerGuidance?.(context))?.trim();
           return guidance ? `${contract}\n\n${guidance}` : contract;
         }
@@ -231,7 +232,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
     section(
       "standing-rules",
       async (input, context) => {
-        if ((await role(input, context)).agentType !== "orchestrator") return standingRulesSection(await sources.rules?.(context));
+        if ((await role(input, context)).agentType !== "orchestrator") return standingRulesSection(await sources.taskMemory?.(context));
         const docs = await memory(input, context);
         return docs.enabled ? rulesDoc(docs.rules) : undefined;
       },
