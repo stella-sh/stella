@@ -11,7 +11,7 @@ import {
 import { getCachedDateTimeFormat } from "@/app/usage/format";
 import { useT } from "@/shared/i18n";
 
-const deviceLabel = (session: AccountSessionSummary): string => {
+const deviceLabel = (session: AccountSessionSummary, unknown: string): string => {
   const ua = session.userAgent ?? "";
   if (/iphone/i.test(ua)) return "iPhone";
   if (/ipad/i.test(ua)) return "iPad";
@@ -19,7 +19,7 @@ const deviceLabel = (session: AccountSessionSummary): string => {
   if (/windows/i.test(ua)) return "Windows";
   if (/macintosh|mac os/i.test(ua)) return "Mac";
   if (/linux/i.test(ua)) return "Linux";
-  return ua ? ua.slice(0, 48) : "Unknown device";
+  return ua ? ua.slice(0, 48) : unknown;
 };
 
 const LOAD_TIMEOUT_MS = 15_000;
@@ -93,8 +93,8 @@ export function SessionsCard() {
               {session.current && !session.userAgent
                 ? t("settings.sessions.current")
                 : session.current
-                  ? `${deviceLabel(session)} · ${t("settings.sessions.current")}`
-                  : deviceLabel(session)}
+                  ? `${deviceLabel(session, t("settings.sessions.unknownDevice"))} · ${t("settings.sessions.current")}`
+                  : deviceLabel(session, t("settings.sessions.unknownDevice"))}
             </text>
             <text w="full" {...s.settingsRowSublabel}>
               {[
@@ -125,7 +125,7 @@ export function SessionsCard() {
         onOpenChange={(open) => {
           if (!open) setConfirming(null);
         }}
-        title={t("settings.sessions.confirmTitle", { device: confirming ? deviceLabel(confirming) : "" })}
+        title={t("settings.sessions.confirmTitle", { device: confirming ? deviceLabel(confirming, t("settings.sessions.unknownDevice")) : "" })}
         body={t("settings.sessions.confirmBody")}
         confirmLabel={t("settings.sessions.revoke")}
         onConfirm={() => (confirming ? revoke(confirming.id) : undefined)}
