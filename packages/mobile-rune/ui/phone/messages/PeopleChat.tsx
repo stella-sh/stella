@@ -20,7 +20,7 @@ import { openExternalUrl } from "@/platform/desktop/open-external";
 import { glyph } from "../icons";
 import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
-import { firstName, newClientId, shownName } from "./state";
+import { firstName, newClientId, shownName, traceMark } from "./state";
 import { takeJump, useJumpTarget } from "./jump";
 import { reportMessage, blockPerson } from "./safety";
 
@@ -459,6 +459,11 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   }, [conversationId]);
 
   useEffect(() => () => void (chatAtEnd.current = true), []);
+  // Dev timing: each time the newest message shown changes (like Stella's chat.tail), for switch and receive times.
+  const tail = messages[messages.length - 1];
+  useEffect(() => {
+    if (tail) traceMark(`people.tail ${messages.length} ${tail.text.slice(0, 16).replace(/\s+/gu, " ")}`);
+  }, [conversationId, tail?.seq]);
   if (!thread || !conversation) {
     return <col w="full" h="full" />;
   }

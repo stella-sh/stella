@@ -16,8 +16,12 @@ export const peopleConversationId = (): string | null => {
   return nav.open ? nav.conversationId : null;
 };
 
+/** Dev timing (STELLA_TRACE=1): a mark in Documents/marks.json, with a `.frame` mark once it is on screen. */
+export const traceMark = (name: string) => (globalThis as { __stellaTrace?: { mark(name: string): void } }).__stellaTrace?.mark(name);
+
 /** Shows a conversation in the chat tab and puts the drawer away. */
 export function openConversation(conversationId: string) {
+  traceMark(`people.open ${conversationId}`);
   messagesNav.select(conversationId);
   const nav = phoneNav.get();
   if (nav.tab !== "chat") phoneNav.selectTab("chat");
@@ -26,6 +30,7 @@ export function openConversation(conversationId: string) {
 
 /** Back to Stella's own chat. */
 export function openStella() {
+  traceMark("stella.open");
   messagesNav.close();
   const nav = phoneNav.get();
   if (nav.tab !== "chat") phoneNav.selectTab("chat");
