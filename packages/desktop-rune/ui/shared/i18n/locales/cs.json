@@ -1583,13 +1583,16 @@
       },
       "messages": {
         "account": "Chcete si to všechno zachovat? Účet Stella vás doprovází na každém zařízení.",
-        "accountSignedIn": "Jste přihlášeni, takže vás vše provází mezi zařízeními. Jedna volitelná věc navíc:",
+        "accountSignedIn": "Jste přihlášeni, takže vás vše provází mezi zařízeními.",
         "computer": "Pokud máte Mac nebo PC, můžu pracovat i na něm.",
         "gmail": "Spousta života se odehrává v e-mailu. Připoj Gmail a pomůžu ti s ním.",
         "hello": "Dobrý den, jsem Stella.\n\nNejsem chatbot. Řekněte mi, co potřebujete, a já to zařídím, na pozadí, zatímco se věnujete svému dni.",
         "ready": "To je vše. Poznám vás postupně.\n\nCo uděláme jako první?",
         "showcase": "Takhle to vypadá.",
-        "theme": "A teď: jak mám vypadat?"
+        "theme": "A teď: jak mám vypadat?",
+        "ai": "Běžím na vaší vlastní AI. Připojte zde svůj tarif ChatGPT, nebo použijte bezplatný klíč z Google AI Studio či OpenRouter.",
+        "aiSignedOut": "Běžím na vaší vlastní AI: na té ve vašem počítači, nebo na jiné, kterou připojíte po přihlášení.",
+        "readyNoAi": "A je to. Zprávy, sdílené pohledy a aplikace už fungují a já budu připravená, jakmile připojíte svou AI."
       },
       "progressLabel": "Krok {current} z {total}",
       "ready": {
@@ -1612,7 +1615,8 @@
             "title": "Nastav připomínku"
           }
         },
-        "startersLabel": "Vyzkoušejte něco z toho"
+        "startersLabel": "Vyzkoušejte něco z toho",
+        "lookAround": "Rozhlédnout se"
       },
       "replies": {
         "accountDone": "Hotovo.",
@@ -1624,7 +1628,9 @@
         "helloDone": "Ukaž mi to.",
         "showcaseDone": "Rozumím.",
         "themeDone": "Tenhle.",
-        "themeSkipped": "Ponechat výchozí."
+        "themeSkipped": "Ponechat výchozí.",
+        "aiDone": "Připojeno.",
+        "aiSkipped": "Nejdřív se rozhlédnu."
       },
       "send": "Odeslat",
       "showcase": {
@@ -1734,6 +1740,14 @@
         "confirm": "Hotovo",
         "reset": "Ponechat výchozí",
         "themes": "Motiv"
+      },
+      "ai": {
+        "otherWays": "Bezplatné klíče z Google AI Studio nebo OpenRouter, jakýkoli jiný klíč API nebo váš počítač.",
+        "moreWays": "Další možnosti",
+        "signedOutBody": "Přihlaste se, abyste mohli připojit ChatGPT nebo klíč API. Zprávy, sdílené pohledy a aplikace fungují i bez toho.",
+        "settledTitle": "AI připojena",
+        "settledSkippedTitle": "Zatím bez AI",
+        "settledSkippedBody": "Připojte ji kdykoli v nastavení chatu"
       }
     },
     "search": {
@@ -1977,6 +1991,56 @@
       "checking": "Ověřuji počítač…",
       "computers": "Vaše počítače",
       "cloudChats": "{name} ukládá své chaty do vašeho účtu Stella. Přihlaste se tu tímto účtem a zobrazte je."
+    },
+    "connectAi": {
+      "title": "Připojte vlastní AI",
+      "body": "Stella běží na vaší vlastní AI: na vašem tarifu ChatGPT, Claude nebo Gemini, klíči API nebo lokálním modelu.",
+      "noticeAction": "Připojit",
+      "bubble": "Stella běží na vaší vlastní AI. Pro odeslání ji připojte.",
+      "pillLead": "Stella běží na vaší vlastní AI.",
+      "computerSection": "Váš počítač",
+      "computerPair": "Spárovat počítač",
+      "computerUse": "Použít {name}",
+      "computerUseAny": "Použít váš počítač",
+      "computerDetail": "Chaty běží tam, na AI, kterou má: Claude, Gemini nebo lokální model",
+      "planSection": "Tarif, za který už platíte",
+      "chatgptDetail": "Plus nebo Pro",
+      "claudeDetail": "Pro nebo Max",
+      "freeSection": "Bezplatné možnosti",
+      "googleKey": "Klíč Google AI Studio",
+      "googleKeyDetail": "Bezplatný tarif: Gemini 4 Hydrogen, omezený limity požadavků. Google může použít to, co odešlete, ke zlepšování svých produktů.",
+      "googleKeyNote": "Funguje zde bezplatný klíč Google AI Studio (aistudio.google.com/apikey). Jeho bezplatný tarif používá Gemini 4 Hydrogen s limity požadavků Google a Google může použít to, co odešlete, ke zlepšování svých produktů.",
+      "openrouterDetail": "Bezplatné modely, zhruba 50 požadavků denně",
+      "openrouterNote": "Bezplatné modely OpenRouter nepotřebují kredit: zhruba 50 požadavků denně. Získejte klíč na openrouter.ai/keys.",
+      "keySection": "Klíč API",
+      "keys": "Anthropic, OpenAI, OpenRouter a další",
+      "accountSection": "Vaše vlastní AI",
+      "signIn": "Přihlásit se",
+      "signInDetail": "Pro připojení ChatGPT nebo klíče API",
+      "lookAround": "Nejdřív se rozhlédnout"
+    },
+    "plans": {
+      "heading": "Tarify",
+      "lede": "Stella je na vaší vlastní AI zdarma. Stella Cloud ji udrží v chodu i při vypnutém počítači.",
+      "yourPlan": "Váš tarif",
+      "legacyNote": "Již se neprodává. Zůstává váš, dokud si udržujete předplatné.",
+      "cloudReady": "Úkoly a plány teď běží dál i při vypnutém počítači.",
+      "tagline": {
+        "free": "Stella na vaší vlastní AI",
+        "cloud": "Stella běží dál i při vypnutém počítači"
+      },
+      "includes": {
+        "ownAi": "Celá aplikace na vaší vlastní AI",
+        "messages": "Zprávy, sdílené pohledy a aplikace",
+        "drive": "{size} úložiště Drive",
+        "cloudTasks": "Úkoly a plány běží v cloudu na vaší vlastní AI",
+        "voice": "Živý hlas",
+        "media": "Obrázky, video, hudba a 3D",
+        "stellaModels": "Modely Stella",
+        "legacyCloud": "Úkoly běží dál i při vypnutém počítači",
+        "proUsage": "2.5x využití oproti Plus",
+        "maxUsage": "5x využití oproti Plus"
+      }
     }
   },
   "onboarding": {

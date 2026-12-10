@@ -1563,13 +1563,16 @@
       },
       "messages": {
         "account": "Haluatko säilyttää kaiken tämän? Stella-tili seuraa sinua jokaiselle laitteelle.",
-        "accountSignedIn": "Olet kirjautunut sisään, joten kaikki seuraa sinua laitteelta toiselle. Yksi valinnainen lisä:",
+        "accountSignedIn": "Olet kirjautunut sisään, joten kaikki seuraa sinua laitteelta toiselle.",
         "computer": "Jos sinulla on Mac tai PC, voin työskennellä myös sillä.",
         "gmail": "Suuri osa elämästä kulkee sähköpostin kautta. Yhdistä Gmail, niin autan sinua sen kanssa.",
         "hello": "Hei, olen Stella.\n\nEn ole chatbot. Kerro, mitä tarvitset, niin hoidan sen taustalla, kun sinä jatkat päiväsi touhuja.",
         "ready": "Siinä kaikki. Opin tuntemaan sinut matkan varrella.\n\nMistä aloitetaan?",
         "showcase": "Tältä se näyttää.",
-        "theme": "Entä miltä minun pitäisi näyttää?"
+        "theme": "Entä miltä minun pitäisi näyttää?",
+        "ai": "Toimin omalla tekoälylläsi. Yhdistä ChatGPT-tilauksesi täällä tai käytä maksutonta avainta Google AI Studiosta tai OpenRouterista.",
+        "aiSignedOut": "Toimin omalla tekoälylläsi: tietokoneesi tekoälyllä tai sellaisella, jonka yhdistät sisäänkirjautumisen jälkeen.",
+        "readyNoAi": "Valmista. Viestit, jaetut näkymät ja sovellukset toimivat nyt, ja olen valmis heti kun yhdistät tekoälysi."
       },
       "progressLabel": "Vaihe {current}/{total}",
       "ready": {
@@ -1592,7 +1595,8 @@
             "title": "Aseta muistutus"
           }
         },
-        "startersLabel": "Kokeile jotain näistä"
+        "startersLabel": "Kokeile jotain näistä",
+        "lookAround": "Katsele ympärillesi"
       },
       "replies": {
         "accountDone": "Valmista.",
@@ -1604,7 +1608,9 @@
         "helloDone": "Näytä.",
         "showcaseDone": "Selvä.",
         "themeDone": "Tämä.",
-        "themeSkipped": "Pidä oletus."
+        "themeSkipped": "Pidä oletus.",
+        "aiDone": "Yhdistetty.",
+        "aiSkipped": "Katselen ensin ympärilleni."
       },
       "send": "Lähetä",
       "showcase": {
@@ -1714,6 +1720,14 @@
         "confirm": "Valmis",
         "reset": "Pidä oletus",
         "themes": "Teema"
+      },
+      "ai": {
+        "otherWays": "Maksuttomat avaimet Google AI Studiosta tai OpenRouterista, mikä tahansa muu API-avain tai tietokoneesi.",
+        "moreWays": "Muut tavat",
+        "signedOutBody": "Kirjaudu sisään yhdistääksesi ChatGPT:n tai API-avaimen. Viestit, jaetut näkymät ja sovellukset toimivat ilman sitä.",
+        "settledTitle": "Tekoäly yhdistetty",
+        "settledSkippedTitle": "Ei vielä tekoälyä",
+        "settledSkippedBody": "Yhdistä se milloin tahansa keskustelun asetuksista"
       }
     },
     "search": {
@@ -1957,6 +1971,56 @@
       "checking": "Tarkistetaan tietokonetta…",
       "computers": "Omat tietokoneet",
       "cloudChats": "{name} säilyttää keskustelunsa Stella-tililläsi. Kirjaudu täällä samalla tilillä nähdäksesi ne."
+    },
+    "connectAi": {
+      "title": "Yhdistä tekoälysi",
+      "body": "Stella toimii omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella tai paikallisella mallilla.",
+      "noticeAction": "Yhdistä",
+      "bubble": "Stella toimii omalla tekoälylläsi. Yhdistä se lähettääksesi tämän.",
+      "pillLead": "Stella toimii omalla tekoälylläsi.",
+      "computerSection": "Tietokoneesi",
+      "computerPair": "Liitä tietokone pariksi",
+      "computerUse": "Käytä laitetta {name}",
+      "computerUseAny": "Käytä tietokonettasi",
+      "computerDetail": "Keskustelut ajetaan siellä sen omalla tekoälyllä: Claude, Gemini tai paikallinen malli",
+      "planSection": "Tilaus, josta jo maksat",
+      "chatgptDetail": "Plus tai Pro",
+      "claudeDetail": "Pro tai Max",
+      "freeSection": "Maksuttomat vaihtoehdot",
+      "googleKey": "Google AI Studio -avain",
+      "googleKeyDetail": "Maksuton taso: Gemini 4 Hydrogen, pyyntörajoitettu. Google voi käyttää lähettämiäsi tietoja tuotteidensa parantamiseen.",
+      "googleKeyNote": "Maksuton Google AI Studio -avain toimii täällä (aistudio.google.com/apikey). Sen maksuton taso käyttää Gemini 4 Hydrogen -mallia Googlen pyyntörajoituksilla, ja Google voi käyttää lähettämiäsi tietoja tuotteidensa parantamiseen.",
+      "openrouterDetail": "Maksuttomat mallit, noin 50 pyyntöä päivässä",
+      "openrouterNote": "OpenRouterin maksuttomat mallit eivät vaadi saldoa: noin 50 pyyntöä päivässä. Hanki avain osoitteesta openrouter.ai/keys.",
+      "keySection": "API-avain",
+      "keys": "Anthropic, OpenAI, OpenRouter ja muita",
+      "accountSection": "Oma tekoälysi",
+      "signIn": "Kirjaudu sisään",
+      "signInDetail": "ChatGPT:n tai API-avaimen yhdistämiseen",
+      "lookAround": "Katsele ensin ympärillesi"
+    },
+    "plans": {
+      "heading": "Tilaukset",
+      "lede": "Stella on maksuton omalla tekoälylläsi. Stella Cloud pitää sen toiminnassa, kun tietokoneesi on pois päältä.",
+      "yourPlan": "Tilauksesi",
+      "legacyNote": "Ei enää myynnissä. Pysyy sinulla niin kauan kuin pidät tilauksesi voimassa.",
+      "cloudReady": "Tehtävät ja ajastukset jatkavat nyt toimintaansa, kun tietokoneesi on pois päältä.",
+      "tagline": {
+        "free": "Stella omalla tekoälylläsi",
+        "cloud": "Stella jatkaa toimintaansa, kun tietokoneesi on pois päältä"
+      },
+      "includes": {
+        "ownAi": "Koko sovellus omalla tekoälylläsi",
+        "messages": "Viestit, jaetut näkymät ja sovellukset",
+        "drive": "{size} Drive-tallennustilaa",
+        "cloudTasks": "Tehtävät ja ajastukset ajetaan pilvessä omalla tekoälylläsi",
+        "voice": "Reaaliaikainen ääni",
+        "media": "Kuva, video, musiikki ja 3D",
+        "stellaModels": "Stellan mallit",
+        "legacyCloud": "Tehtävät jatkavat toimintaansa, kun tietokoneesi on pois päältä",
+        "proUsage": "2.5x Plus-tilauksen käyttö",
+        "maxUsage": "5x Plus-tilauksen käyttö"
+      }
     }
   },
   "onboarding": {

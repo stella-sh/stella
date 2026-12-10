@@ -1573,13 +1573,16 @@
       },
       "messages": {
         "account": "¿Quieres conservar todo esto? Una cuenta de Stella te acompaña a todos tus dispositivos.",
-        "accountSignedIn": "Ya iniciaste sesión, así que todo te acompaña entre dispositivos. Un extra opcional:",
+        "accountSignedIn": "Ya iniciaste sesión, así que todo te acompaña entre dispositivos.",
         "computer": "Si tienes un Mac o un PC, también puedo trabajar en él.",
         "gmail": "Gran parte de la vida pasa por el correo. Conecta Gmail y te ayudo con el tuyo.",
         "hello": "Hola, soy Stella.\n\nNo soy un chatbot. Dime lo que necesitas y lo hago, en segundo plano, mientras tú sigues con tu día.",
         "ready": "Eso es todo. Te iré conociendo sobre la marcha.\n\n¿Qué hacemos primero?",
         "showcase": "Así se ve.",
-        "theme": "Ahora, ¿cómo quieres que me vea?"
+        "theme": "Ahora, ¿cómo quieres que me vea?",
+        "ai": "Funciono con tu propia IA. Conecta aquí tu plan de ChatGPT o usa una clave gratuita de Google AI Studio u OpenRouter.",
+        "aiSignedOut": "Funciono con tu propia IA: la de tu equipo o una que conectes al iniciar sesión.",
+        "readyNoAi": "Listo. Mensajes, Vistas compartidas y Apps ya funcionan, y estaré lista en cuanto conectes tu IA."
       },
       "progressLabel": "Paso {current} de {total}",
       "ready": {
@@ -1602,7 +1605,8 @@
             "title": "Pon un recordatorio"
           }
         },
-        "startersLabel": "Prueba una de estas"
+        "startersLabel": "Prueba una de estas",
+        "lookAround": "Echar un vistazo"
       },
       "replies": {
         "accountDone": "Todo listo.",
@@ -1614,7 +1618,9 @@
         "helloDone": "Enséñamelo.",
         "showcaseDone": "Entendido.",
         "themeDone": "Esta.",
-        "themeSkipped": "Dejar la predeterminada."
+        "themeSkipped": "Dejar la predeterminada.",
+        "aiDone": "Conectada.",
+        "aiSkipped": "Primero echaré un vistazo."
       },
       "send": "Enviar",
       "showcase": {
@@ -1724,6 +1730,14 @@
         "confirm": "Listo",
         "reset": "Dejar la predeterminada",
         "themes": "Tema"
+      },
+      "ai": {
+        "otherWays": "Claves gratuitas de Google AI Studio u OpenRouter, cualquier otra clave API o tu equipo.",
+        "moreWays": "Otras formas",
+        "signedOutBody": "Inicia sesión para conectar ChatGPT o una clave API. Mensajes, Vistas compartidas y Apps funcionan sin eso.",
+        "settledTitle": "IA conectada",
+        "settledSkippedTitle": "Sin IA todavía",
+        "settledSkippedBody": "Conecta una en cualquier momento desde los ajustes del chat"
       }
     },
     "search": {
@@ -1967,6 +1981,56 @@
       "checking": "Comprobando el ordenador…",
       "computers": "Tus ordenadores",
       "cloudChats": "{name} guarda sus chats en tu cuenta de Stella. Inicia sesión aquí con ella para verlos."
+    },
+    "connectAi": {
+      "title": "Conecta tu IA",
+      "body": "Stella funciona con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave API o un modelo local.",
+      "noticeAction": "Conectar",
+      "bubble": "Stella funciona con tu propia IA. Conecta una para enviar esto.",
+      "pillLead": "Stella funciona con tu propia IA.",
+      "computerSection": "Tu equipo",
+      "computerPair": "Vincular tu equipo",
+      "computerUse": "Usar {name}",
+      "computerUseAny": "Usar tu equipo",
+      "computerDetail": "Los chats se ejecutan ahí, con la IA que tenga: Claude, Gemini o un modelo local",
+      "planSection": "Un plan que ya pagas",
+      "chatgptDetail": "Plus o Pro",
+      "claudeDetail": "Pro o Max",
+      "freeSection": "Opciones gratuitas",
+      "googleKey": "Clave de Google AI Studio",
+      "googleKeyDetail": "Nivel gratuito: Gemini 4 Hydrogen, con límite de frecuencia. Google puede usar lo que envíes para mejorar sus productos.",
+      "googleKeyNote": "Aquí funciona una clave gratuita de Google AI Studio (aistudio.google.com/apikey). Su nivel gratuito ejecuta Gemini 4 Hydrogen con los límites de frecuencia de Google, y Google puede usar lo que envíes para mejorar sus productos.",
+      "openrouterDetail": "Modelos gratuitos, unas 50 solicitudes al día",
+      "openrouterNote": "Los modelos gratuitos de OpenRouter no requieren saldo: unas 50 solicitudes al día. Obtén una clave en openrouter.ai/keys.",
+      "keySection": "Clave API",
+      "keys": "Anthropic, OpenAI, OpenRouter y más",
+      "accountSection": "Tu propia IA",
+      "signIn": "Iniciar sesión",
+      "signInDetail": "Para conectar ChatGPT o una clave API",
+      "lookAround": "Echar un vistazo primero"
+    },
+    "plans": {
+      "heading": "Planes",
+      "lede": "Stella es gratis con tu propia IA. Stella Cloud la mantiene funcionando con tu equipo apagado.",
+      "yourPlan": "Tu plan",
+      "legacyNote": "Ya no está a la venta. Es tuyo mientras sigas suscrito.",
+      "cloudReady": "Las tareas y programaciones ahora siguen ejecutándose con tu equipo apagado.",
+      "tagline": {
+        "free": "Stella con tu propia IA",
+        "cloud": "Stella sigue funcionando con tu equipo apagado"
+      },
+      "includes": {
+        "ownAi": "Toda la app con tu propia IA",
+        "messages": "Mensajes, Vistas compartidas y Apps",
+        "drive": "{size} de almacenamiento en Drive",
+        "cloudTasks": "Las tareas y programaciones se ejecutan en la nube con tu propia IA",
+        "voice": "Voz en vivo",
+        "media": "Imagen, video, música y 3D",
+        "stellaModels": "Modelos de Stella",
+        "legacyCloud": "Las tareas siguen ejecutándose con tu equipo apagado",
+        "proUsage": "2.5x el uso de Plus",
+        "maxUsage": "5x el uso de Plus"
+      }
     }
   },
   "onboarding": {

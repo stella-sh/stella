@@ -1553,13 +1553,16 @@
       },
       "messages": {
         "account": "Muốn giữ lại tất cả những điều này? Tài khoản Stella sẽ đi cùng bạn trên mọi thiết bị.",
-        "accountSignedIn": "Bạn đã đăng nhập, nên mọi thứ sẽ đi cùng bạn giữa các thiết bị. Còn một tùy chọn nữa:",
+        "accountSignedIn": "Bạn đã đăng nhập, nên mọi thứ sẽ đi cùng bạn giữa các thiết bị.",
         "computer": "Nếu bạn có Mac hoặc PC, mình cũng làm việc được trên đó.",
         "gmail": "Phần lớn cuộc sống diễn ra qua email. Kết nối Gmail và mình sẽ giúp bạn xử lý.",
         "hello": "Xin chào, mình là Stella.\n\nMình không phải chatbot. Cứ nói bạn cần gì, mình sẽ lo xong ở chế độ nền, trong lúc bạn tiếp tục ngày của mình.",
         "ready": "Xong rồi. Mình sẽ dần hiểu bạn hơn trong lúc dùng.\n\nMình làm gì đầu tiên nhé?",
         "showcase": "Đây là cách mọi thứ diễn ra.",
-        "theme": "Giờ thì, mình nên trông như thế nào?"
+        "theme": "Giờ thì, mình nên trông như thế nào?",
+        "ai": "Tôi chạy trên AI của riêng bạn. Kết nối gói ChatGPT của bạn tại đây, hoặc dùng khóa miễn phí từ Google AI Studio hoặc OpenRouter.",
+        "aiSignedOut": "Tôi chạy trên AI của riêng bạn: trên máy tính của bạn, hoặc AI bạn kết nối sau khi đăng nhập.",
+        "readyNoAi": "Xong rồi. Tin nhắn, Chế độ xem dùng chung và Ứng dụng đã hoạt động, và tôi sẽ sẵn sàng ngay khi bạn kết nối AI của mình."
       },
       "progressLabel": "Bước {current}/{total}",
       "ready": {
@@ -1582,7 +1585,8 @@
             "title": "Đặt lời nhắc"
           }
         },
-        "startersLabel": "Thử một trong những gợi ý này"
+        "startersLabel": "Thử một trong những gợi ý này",
+        "lookAround": "Xem qua"
       },
       "replies": {
         "accountDone": "Xong rồi.",
@@ -1594,7 +1598,9 @@
         "helloDone": "Cho mình xem.",
         "showcaseDone": "Hiểu rồi.",
         "themeDone": "Chọn cái này.",
-        "themeSkipped": "Giữ mặc định."
+        "themeSkipped": "Giữ mặc định.",
+        "aiDone": "Đã kết nối.",
+        "aiSkipped": "Tôi muốn xem qua trước."
       },
       "send": "Gửi",
       "showcase": {
@@ -1704,6 +1710,14 @@
         "confirm": "Xong",
         "reset": "Giữ mặc định",
         "themes": "Chủ đề"
+      },
+      "ai": {
+        "otherWays": "Khóa miễn phí từ Google AI Studio hoặc OpenRouter, bất kỳ khóa API nào khác, hoặc máy tính của bạn.",
+        "moreWays": "Cách khác",
+        "signedOutBody": "Đăng nhập để kết nối ChatGPT hoặc khóa API. Tin nhắn, Chế độ xem dùng chung và Ứng dụng vẫn hoạt động mà không cần AI.",
+        "settledTitle": "Đã kết nối AI",
+        "settledSkippedTitle": "Chưa có AI",
+        "settledSkippedBody": "Kết nối bất cứ lúc nào trong Cài đặt trò chuyện"
       }
     },
     "search": {
@@ -1947,6 +1961,56 @@
       "checking": "Đang kiểm tra máy tính…",
       "computers": "Máy tính của bạn",
       "cloudChats": "{name} lưu các cuộc trò chuyện trong tài khoản Stella của bạn. Đăng nhập tại đây bằng tài khoản đó để xem."
+    },
+    "connectAi": {
+      "title": "Kết nối AI của bạn",
+      "body": "Stella chạy trên AI của riêng bạn: gói ChatGPT, Claude hoặc Gemini của bạn, khóa API hoặc mô hình cục bộ.",
+      "noticeAction": "Kết nối",
+      "bubble": "Stella chạy trên AI của riêng bạn. Hãy kết nối một AI để gửi tin này.",
+      "pillLead": "Stella chạy trên AI của riêng bạn.",
+      "computerSection": "Máy tính của bạn",
+      "computerPair": "Ghép nối máy tính của bạn",
+      "computerUse": "Dùng {name}",
+      "computerUseAny": "Dùng máy tính của bạn",
+      "computerDetail": "Các cuộc trò chuyện chạy trên máy tính đó, bằng AI có sẵn: Claude, Gemini hoặc mô hình cục bộ",
+      "planSection": "Gói bạn đã trả phí",
+      "chatgptDetail": "Plus hoặc Pro",
+      "claudeDetail": "Pro hoặc Max",
+      "freeSection": "Tùy chọn miễn phí",
+      "googleKey": "Khóa Google AI Studio",
+      "googleKeyDetail": "Bậc miễn phí: Gemini 4 Hydrogen, có giới hạn tốc độ. Google có thể sử dụng nội dung bạn gửi để cải thiện sản phẩm của họ.",
+      "googleKeyNote": "Bạn có thể dùng khóa Google AI Studio miễn phí tại đây (aistudio.google.com/apikey). Bậc miễn phí chạy Gemini 4 Hydrogen theo giới hạn tốc độ của Google, và Google có thể sử dụng nội dung bạn gửi để cải thiện sản phẩm của họ.",
+      "openrouterDetail": "Các mô hình miễn phí, khoảng 50 yêu cầu mỗi ngày",
+      "openrouterNote": "Các mô hình miễn phí của OpenRouter không cần số dư: khoảng 50 yêu cầu mỗi ngày. Lấy khóa tại openrouter.ai/keys.",
+      "keySection": "Khóa API",
+      "keys": "Anthropic, OpenAI, OpenRouter và nhiều dịch vụ khác",
+      "accountSection": "AI của riêng bạn",
+      "signIn": "Đăng nhập",
+      "signInDetail": "Để kết nối ChatGPT hoặc khóa API",
+      "lookAround": "Xem qua trước"
+    },
+    "plans": {
+      "heading": "Các gói",
+      "lede": "Stella miễn phí khi dùng AI của riêng bạn. Stella Cloud giúp ứng dụng tiếp tục chạy ngay cả khi tắt máy tính.",
+      "yourPlan": "Gói của bạn",
+      "legacyNote": "Không còn mở bán. Vẫn thuộc về bạn chừng nào bạn còn duy trì đăng ký.",
+      "cloudReady": "Tác vụ và lịch trình giờ đây vẫn tiếp tục chạy khi bạn tắt máy tính.",
+      "tagline": {
+        "free": "Stella trên AI của riêng bạn",
+        "cloud": "Stella tiếp tục hoạt động khi bạn tắt máy tính"
+      },
+      "includes": {
+        "ownAi": "Toàn bộ ứng dụng trên AI của riêng bạn",
+        "messages": "Tin nhắn, Chế độ xem dùng chung và Ứng dụng",
+        "drive": "{size} dung lượng Drive",
+        "cloudTasks": "Tác vụ và lịch trình chạy trên đám mây bằng AI của riêng bạn",
+        "voice": "Giọng nói trực tiếp",
+        "media": "Hình ảnh, video, âm nhạc và 3D",
+        "stellaModels": "Các mô hình của Stella",
+        "legacyCloud": "Tác vụ tiếp tục chạy khi bạn tắt máy tính",
+        "proUsage": "Mức sử dụng gấp 2.5x so với Plus",
+        "maxUsage": "Mức sử dụng gấp 5x so với Plus"
+      }
     }
   },
   "onboarding": {

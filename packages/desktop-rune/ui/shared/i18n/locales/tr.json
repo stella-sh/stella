@@ -1563,13 +1563,16 @@
       },
       "messages": {
         "account": "Bunların hepsini saklamak ister misiniz? Bir Stella hesabı sizinle her cihaza gelir.",
-        "accountSignedIn": "Giriş yaptınız, yani her şey cihazlar arasında sizinle birlikte. İsteğe bağlı bir ekstra daha:",
+        "accountSignedIn": "Giriş yaptınız, yani her şey cihazlar arasında sizinle birlikte.",
         "computer": "Bir Mac'iniz ya da PC'niz varsa onda da çalışabilirim.",
         "gmail": "Hayatın büyük kısmı e-postadan geçiyor. Gmail'i bağla, sana yardım edeyim.",
         "hello": "Merhaba, ben Stella.\n\nSohbet botu değilim. Neye ihtiyacınız olduğunu söyleyin, siz gününüze devam ederken ben arka planda hallederim.",
         "ready": "Hepsi bu. Zamanla sizi tanıyacağım.\n\nİlk olarak ne yapalım?",
         "showcase": "İşte nasıl göründüğü.",
-        "theme": "Şimdi, nasıl görünmemi istersiniz?"
+        "theme": "Şimdi, nasıl görünmemi istersiniz?",
+        "ai": "Ben kendi yapay zekanla çalışırım. ChatGPT planını buradan bağla veya Google AI Studio ya da OpenRouter'dan ücretsiz bir anahtar kullan.",
+        "aiSignedOut": "Ben kendi yapay zekanla çalışırım: bilgisayarındakiyle ya da giriş yaptığında bağlayacağın bir tanesiyle.",
+        "readyNoAi": "Hepsi bu kadar. Mesajlar, paylaşılan Görünümler ve Uygulamalar şimdi çalışıyor; yapay zekanı bağladığın an ben de hazırım."
       },
       "progressLabel": "Adım {current} / {total}",
       "ready": {
@@ -1592,7 +1595,8 @@
             "title": "Hatırlatıcı kur"
           }
         },
-        "startersLabel": "Şunlardan birini deneyin"
+        "startersLabel": "Şunlardan birini deneyin",
+        "lookAround": "Etrafa bak"
       },
       "replies": {
         "accountDone": "Tamam.",
@@ -1604,7 +1608,9 @@
         "helloDone": "Göster.",
         "showcaseDone": "Anladım.",
         "themeDone": "Bu olsun.",
-        "themeSkipped": "Varsayılan kalsın."
+        "themeSkipped": "Varsayılan kalsın.",
+        "aiDone": "Bağlandı.",
+        "aiSkipped": "Önce etrafa bakacağım."
       },
       "send": "Gönder",
       "showcase": {
@@ -1714,6 +1720,14 @@
         "confirm": "Bitti",
         "reset": "Varsayılan kalsın",
         "themes": "Tema"
+      },
+      "ai": {
+        "otherWays": "Google AI Studio veya OpenRouter'dan ücretsiz anahtarlar, başka herhangi bir API anahtarı ya da bilgisayarın.",
+        "moreWays": "Diğer yollar",
+        "signedOutBody": "ChatGPT veya bir API anahtarı bağlamak için giriş yap. Mesajlar, paylaşılan Görünümler ve Uygulamalar bunlar olmadan da çalışır.",
+        "settledTitle": "Yapay zeka bağlandı",
+        "settledSkippedTitle": "Henüz yapay zeka yok",
+        "settledSkippedBody": "İstediğin zaman Sohbet ayarları üzerinden bağla"
       }
     },
     "search": {
@@ -1957,6 +1971,56 @@
       "checking": "Bilgisayar kontrol ediliyor…",
       "computers": "Bilgisayarlarınız",
       "cloudChats": "{name} sohbetlerini Stella hesabınızda tutar. Görmek için burada o hesapla oturum açın."
+    },
+    "connectAi": {
+      "title": "Yapay zekanı bağla",
+      "body": "Stella kendi yapay zekanla çalışır: ChatGPT, Claude veya Gemini planın, bir API anahtarı ya da yerel bir model.",
+      "noticeAction": "Bağla",
+      "bubble": "Stella kendi yapay zekanla çalışır. Bunu göndermek için birini bağla.",
+      "pillLead": "Stella kendi yapay zekanla çalışır.",
+      "computerSection": "Bilgisayarın",
+      "computerPair": "Bilgisayarını eşleştir",
+      "computerUse": "{name} kullan",
+      "computerUseAny": "Bilgisayarını kullan",
+      "computerDetail": "Sohbetler orada, mevcut yapay zeka üzerinde çalışır: Claude, Gemini veya yerel bir model",
+      "planSection": "Zaten ödeme yaptığın bir plan",
+      "chatgptDetail": "Plus veya Pro",
+      "claudeDetail": "Pro veya Max",
+      "freeSection": "Ücretsiz seçenekler",
+      "googleKey": "Google AI Studio anahtarı",
+      "googleKeyDetail": "Ücretsiz katman: Gemini 4 Hydrogen, hız sınırlı. Google, gönderdiklerini ürünlerini geliştirmek için kullanabilir.",
+      "googleKeyNote": "Ücretsiz bir Google AI Studio anahtarı burada çalışır (aistudio.google.com/apikey). Ücretsiz katmanı, Google'ın hız sınırlarıyla Gemini 4 Hydrogen çalıştırır ve Google, gönderdiklerini ürünlerini geliştirmek için kullanabilir.",
+      "openrouterDetail": "Ücretsiz modeller, günde yaklaşık 50 istek",
+      "openrouterNote": "OpenRouter'ın ücretsiz modelleri kredi gerektirmez: günde yaklaşık 50 istek. openrouter.ai/keys adresinden bir anahtar al.",
+      "keySection": "API anahtarı",
+      "keys": "Anthropic, OpenAI, OpenRouter ve daha fazlası",
+      "accountSection": "Kendi yapay zekan",
+      "signIn": "Giriş yap",
+      "signInDetail": "ChatGPT veya bir API anahtarı bağlamak için",
+      "lookAround": "Önce etrafa bak"
+    },
+    "plans": {
+      "heading": "Planlar",
+      "lede": "Stella kendi yapay zekanla ücretsizdir. Stella Cloud, bilgisayarın kapalıyken de çalışmasını sağlar.",
+      "yourPlan": "Planın",
+      "legacyNote": "Artık satılmıyor. Aboneliğin devam ettiği sürece senin.",
+      "cloudReady": "Görevler ve zamanlamalar artık bilgisayarın kapalıyken de çalışmaya devam eder.",
+      "tagline": {
+        "free": "Kendi yapay zekanla Stella",
+        "cloud": "Stella, bilgisayarın kapalıyken de çalışmaya devam eder"
+      },
+      "includes": {
+        "ownAi": "Tüm uygulama kendi yapay zekanla",
+        "messages": "Mesajlar, paylaşılan Görünümler ve Uygulamalar",
+        "drive": "{size} Drive depolama alanı",
+        "cloudTasks": "Görevler ve zamanlamalar bulutta kendi yapay zekanla çalışır",
+        "voice": "Canlı ses",
+        "media": "Görsel, video, müzik ve 3D",
+        "stellaModels": "Stella'nın modelleri",
+        "legacyCloud": "Görevler bilgisayarın kapalıyken de çalışmaya devam eder",
+        "proUsage": "Plus'a göre 2.5x kullanım",
+        "maxUsage": "Plus'a göre 5x kullanım"
+      }
     }
   },
   "onboarding": {

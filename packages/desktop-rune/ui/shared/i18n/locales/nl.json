@@ -1563,13 +1563,16 @@
       },
       "messages": {
         "account": "Wil je dit allemaal bewaren? Een Stella-account volgt je naar elk apparaat.",
-        "accountSignedIn": "Je bent ingelogd, dus alles volgt je tussen je apparaten. Nog één optioneel extraatje:",
+        "accountSignedIn": "Je bent ingelogd, dus alles volgt je tussen je apparaten.",
         "computer": "Heb je een Mac of PC, dan kan ik daar ook aan het werk.",
         "gmail": "Veel van het leven loopt via e-mail. Koppel Gmail en ik help je met de jouwe.",
         "hello": "Hoi, ik ben Stella.\n\nIk ben geen chatbot. Vertel me wat je nodig hebt en ik regel het, op de achtergrond, terwijl jij verder gaat met je dag.",
         "ready": "Dat was het. Ik leer je gaandeweg kennen.\n\nWat gaan we als eerste doen?",
         "showcase": "Zo ziet dat eruit.",
-        "theme": "Nu, hoe moet ik eruitzien?"
+        "theme": "Nu, hoe moet ik eruitzien?",
+        "ai": "Ik draai op je eigen AI. Koppel hier je ChatGPT-abonnement, of gebruik een gratis sleutel van Google AI Studio of OpenRouter.",
+        "aiSignedOut": "Ik draai op je eigen AI: die van je computer, of een die je koppelt zodra je bent ingelogd.",
+        "readyNoAi": "Dat is alles. Berichten, gedeelde weergaven en apps werken nu, en ik sta klaar zodra je je AI koppelt."
       },
       "progressLabel": "Stap {current} van {total}",
       "ready": {
@@ -1592,7 +1595,8 @@
             "title": "Stel een herinnering in"
           }
         },
-        "startersLabel": "Probeer er een"
+        "startersLabel": "Probeer er een",
+        "lookAround": "Rondkijken"
       },
       "replies": {
         "accountDone": "Alles klaar.",
@@ -1604,7 +1608,9 @@
         "helloDone": "Laat maar zien.",
         "showcaseDone": "Begrepen.",
         "themeDone": "Deze.",
-        "themeSkipped": "Houd de standaard."
+        "themeSkipped": "Houd de standaard.",
+        "aiDone": "Gekoppeld.",
+        "aiSkipped": "Ik kijk eerst even rond."
       },
       "send": "Verstuur",
       "showcase": {
@@ -1714,6 +1720,14 @@
         "confirm": "Klaar",
         "reset": "Houd de standaard",
         "themes": "Thema"
+      },
+      "ai": {
+        "otherWays": "Gratis sleutels van Google AI Studio of OpenRouter, een andere API-sleutel of je computer.",
+        "moreWays": "Andere manieren",
+        "signedOutBody": "Log in om ChatGPT of een API-sleutel te koppelen. Berichten, gedeelde weergaven en apps werken ook zonder.",
+        "settledTitle": "AI gekoppeld",
+        "settledSkippedTitle": "Nog geen AI",
+        "settledSkippedBody": "Koppel er altijd een via chatinstellingen"
       }
     },
     "search": {
@@ -1957,6 +1971,56 @@
       "checking": "Computer controleren…",
       "computers": "Je computers",
       "cloudChats": "{name} bewaart zijn chats in je Stella-account. Log hier met dat account in om ze te zien."
+    },
+    "connectAi": {
+      "title": "Koppel je AI",
+      "body": "Stella draait op je eigen AI: je ChatGPT-, Claude- of Gemini-abonnement, een API-sleutel of een lokaal model.",
+      "noticeAction": "Koppelen",
+      "bubble": "Stella draait op je eigen AI. Koppel er een om dit te versturen.",
+      "pillLead": "Stella draait op je eigen AI.",
+      "computerSection": "Je computer",
+      "computerPair": "Koppel je computer",
+      "computerUse": "Gebruik {name}",
+      "computerUseAny": "Gebruik je computer",
+      "computerDetail": "Chats draaien daar, op de AI die erop staat: Claude, Gemini of een lokaal model",
+      "planSection": "Een abonnement waar je al voor betaalt",
+      "chatgptDetail": "Plus of Pro",
+      "claudeDetail": "Pro of Max",
+      "freeSection": "Gratis opties",
+      "googleKey": "Google AI Studio-sleutel",
+      "googleKeyDetail": "Gratis niveau: Gemini 4 Hydrogen, met gebruikslimiet. Google kan wat je stuurt gebruiken om zijn producten te verbeteren.",
+      "googleKeyNote": "Een gratis Google AI Studio-sleutel werkt hier (aistudio.google.com/apikey). Het gratis niveau draait Gemini 4 Hydrogen met de gebruikslimieten van Google, en Google kan wat je stuurt gebruiken om zijn producten te verbeteren.",
+      "openrouterDetail": "Gratis modellen, ongeveer 50 verzoeken per dag",
+      "openrouterNote": "De gratis modellen van OpenRouter hebben geen tegoed nodig: ongeveer 50 verzoeken per dag. Haal een sleutel op via openrouter.ai/keys.",
+      "keySection": "API-sleutel",
+      "keys": "Anthropic, OpenAI, OpenRouter en meer",
+      "accountSection": "Je eigen AI",
+      "signIn": "Inloggen",
+      "signInDetail": "Om ChatGPT of een API-sleutel te koppelen",
+      "lookAround": "Eerst rondkijken"
+    },
+    "plans": {
+      "heading": "Abonnementen",
+      "lede": "Stella is gratis met je eigen AI. Stella Cloud laat alles doorwerken terwijl je computer uitstaat.",
+      "yourPlan": "Jouw abonnement",
+      "legacyNote": "Niet meer te koop. Van jou zolang je geabonneerd blijft.",
+      "cloudReady": "Taken en planningen blijven nu draaien terwijl je computer uitstaat.",
+      "tagline": {
+        "free": "Stella op je eigen AI",
+        "cloud": "Stella blijft doorwerken als je computer uitstaat"
+      },
+      "includes": {
+        "ownAi": "De hele app op je eigen AI",
+        "messages": "Berichten, gedeelde weergaven en apps",
+        "drive": "{size} Drive-opslag",
+        "cloudTasks": "Taken en planningen draaien in de cloud op je eigen AI",
+        "voice": "Live spraak",
+        "media": "Afbeelding, video, muziek en 3D",
+        "stellaModels": "Modellen van Stella",
+        "legacyCloud": "Taken blijven draaien als je computer uitstaat",
+        "proUsage": "2.5x het gebruik van Plus",
+        "maxUsage": "5x het gebruik van Plus"
+      }
     }
   },
   "onboarding": {

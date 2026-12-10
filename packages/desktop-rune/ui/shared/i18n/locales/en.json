@@ -1579,13 +1579,16 @@
       },
       "messages": {
         "account": "Want to keep all of this? A Stella account follows you to every device.",
-        "accountSignedIn": "You're signed in, so everything follows you between devices. One optional extra:",
+        "accountSignedIn": "You're signed in, so everything follows you between devices.",
         "computer": "If you have a Mac or PC, I can work on it too.",
         "gmail": "So much of life runs through email. Connect Gmail and I can help with yours.",
         "hello": "Hi, I'm Stella.\n\nI'm not a chatbot. Tell me what you need and I get it done, in the background, while you get on with your day.",
         "ready": "That's it. I'll get to know you as we go.\n\nWhat should we do first?",
         "showcase": "Here's what that looks like.",
-        "theme": "Now, how should I look?"
+        "theme": "Now, how should I look?",
+        "ai": "I run on your own AI. Connect your ChatGPT plan here, or use a free key from Google AI Studio or OpenRouter.",
+        "aiSignedOut": "I run on your own AI: your computer's, or one you connect once you're signed in.",
+        "readyNoAi": "That's it. Messages, shared Views and Apps work now, and I'm ready the moment you connect your AI."
       },
       "progressLabel": "Step {current} of {total}",
       "ready": {
@@ -1608,7 +1611,8 @@
             "title": "Set a reminder"
           }
         },
-        "startersLabel": "Try one of these"
+        "startersLabel": "Try one of these",
+        "lookAround": "Look around"
       },
       "replies": {
         "accountDone": "All set.",
@@ -1620,7 +1624,9 @@
         "helloDone": "Show me.",
         "showcaseDone": "Got it.",
         "themeDone": "That one.",
-        "themeSkipped": "Keep the default."
+        "themeSkipped": "Keep the default.",
+        "aiDone": "Connected.",
+        "aiSkipped": "I'll look around first."
       },
       "send": "Send",
       "showcase": {
@@ -1730,6 +1736,14 @@
         "confirm": "Done",
         "reset": "Keep the default",
         "themes": "Theme"
+      },
+      "ai": {
+        "otherWays": "Free keys from Google AI Studio or OpenRouter, any other API key, or your computer.",
+        "moreWays": "Other ways",
+        "signedOutBody": "Sign in to connect ChatGPT or an API key. Messages, shared Views and Apps work without one.",
+        "settledTitle": "AI connected",
+        "settledSkippedTitle": "No AI yet",
+        "settledSkippedBody": "Connect one any time from chat settings"
       }
     },
     "search": {
@@ -2043,6 +2057,56 @@
       "checking": "Checking the computer…",
       "computers": "Your computers",
       "cloudChats": "{name} keeps its chats in your Stella account. Sign in here with it to see them."
+    },
+    "connectAi": {
+      "title": "Connect your AI",
+      "body": "Stella runs on your own AI: your ChatGPT, Claude or Gemini plan, an API key or a local model.",
+      "noticeAction": "Connect",
+      "bubble": "Stella runs on your own AI. Connect one to send this.",
+      "pillLead": "Stella runs on your own AI.",
+      "computerSection": "Your computer",
+      "computerPair": "Pair your computer",
+      "computerUse": "Use {name}",
+      "computerUseAny": "Use your computer",
+      "computerDetail": "Chats run there, on the AI it has: Claude, Gemini or a local model",
+      "planSection": "A plan you already pay for",
+      "chatgptDetail": "Plus or Pro",
+      "claudeDetail": "Pro or Max",
+      "freeSection": "Free options",
+      "googleKey": "Google AI Studio key",
+      "googleKeyDetail": "Free tier: Gemini 4 Hydrogen, rate-limited. Google may use what you send to improve its products.",
+      "googleKeyNote": "A free Google AI Studio key works here (aistudio.google.com/apikey). Its free tier runs Gemini 4 Hydrogen with Google's rate limits, and Google may use what you send to improve its products.",
+      "openrouterDetail": "Free models, about 50 requests a day",
+      "openrouterNote": "OpenRouter's free models need no credit: about 50 requests a day. Get a key at openrouter.ai/keys.",
+      "keySection": "API key",
+      "keys": "Anthropic, OpenAI, OpenRouter and more",
+      "accountSection": "Your own AI",
+      "signIn": "Sign in",
+      "signInDetail": "To connect ChatGPT or an API key",
+      "lookAround": "Look around first"
+    },
+    "plans": {
+      "heading": "Plans",
+      "lede": "Stella is free on your own AI. Stella Cloud keeps it working with your computer off.",
+      "yourPlan": "Your plan",
+      "legacyNote": "No longer sold. Yours for as long as you stay subscribed.",
+      "cloudReady": "Tasks and schedules now keep running with your computer off.",
+      "tagline": {
+        "free": "Stella on your own AI",
+        "cloud": "Stella keeps working with your computer off"
+      },
+      "includes": {
+        "ownAi": "The whole app on your own AI",
+        "messages": "Messages, shared Views and Apps",
+        "drive": "{size} of Drive storage",
+        "cloudTasks": "Tasks and schedules run in the cloud on your own AI",
+        "voice": "Live voice",
+        "media": "Image, video, music and 3D",
+        "stellaModels": "Stella's models",
+        "legacyCloud": "Tasks keep running with your computer off",
+        "proUsage": "2.5x the usage of Plus",
+        "maxUsage": "5x the usage of Plus"
+      }
     }
   },
   "onboarding": {

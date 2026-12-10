@@ -1563,13 +1563,16 @@
       },
       "messages": {
         "account": "Vill du behålla allt det här? Med ett Stella-konto följer det med dig till alla dina enheter.",
-        "accountSignedIn": "Du är inloggad, så allt följer med dig mellan enheter. Ett valfritt extra:",
+        "accountSignedIn": "Du är inloggad, så allt följer med dig mellan enheter.",
         "computer": "Har du en Mac eller PC kan jag jobba på den också.",
         "gmail": "Mycket av livet går via mejl. Anslut Gmail så kan jag hjälpa dig med ditt.",
         "hello": "Hej, jag är Stella.\n\nJag är ingen chattbot. Säg vad du behöver så fixar jag det, i bakgrunden, medan du går vidare med din dag.",
         "ready": "Det var allt. Jag lär känna dig allteftersom.\n\nVad ska vi göra först?",
         "showcase": "Så här ser det ut.",
-        "theme": "Nu, hur ska jag se ut?"
+        "theme": "Nu, hur ska jag se ut?",
+        "ai": "Jag drivs av din egen AI. Anslut ditt ChatGPT-abonnemang här, eller använd en kostnadsfri nyckel från Google AI Studio eller OpenRouter.",
+        "aiSignedOut": "Jag drivs av din egen AI: den på din dator, eller en som du ansluter när du har loggat in.",
+        "readyNoAi": "Klart. Meddelanden, delade vyer och appar fungerar nu, och jag är redo så fort du ansluter din AI."
       },
       "progressLabel": "Steg {current} av {total}",
       "ready": {
@@ -1592,7 +1595,8 @@
             "title": "Skapa en påminnelse"
           }
         },
-        "startersLabel": "Prova något av det här"
+        "startersLabel": "Prova något av det här",
+        "lookAround": "Se dig omkring"
       },
       "replies": {
         "accountDone": "Klart.",
@@ -1604,7 +1608,9 @@
         "helloDone": "Visa mig.",
         "showcaseDone": "Uppfattat.",
         "themeDone": "Den där.",
-        "themeSkipped": "Behåll standard."
+        "themeSkipped": "Behåll standard.",
+        "aiDone": "Ansluten.",
+        "aiSkipped": "Jag ser mig omkring först."
       },
       "send": "Skicka",
       "showcase": {
@@ -1714,6 +1720,14 @@
         "confirm": "Klar",
         "reset": "Behåll standard",
         "themes": "Tema"
+      },
+      "ai": {
+        "otherWays": "Kostnadsfria nycklar från Google AI Studio eller OpenRouter, valfri annan API-nyckel eller din dator.",
+        "moreWays": "Andra sätt",
+        "signedOutBody": "Logga in för att ansluta ChatGPT eller en API-nyckel. Meddelanden, delade vyer och appar fungerar utan en.",
+        "settledTitle": "AI ansluten",
+        "settledSkippedTitle": "Ingen AI ännu",
+        "settledSkippedBody": "Anslut en när som helst i Chattinställningar"
       }
     },
     "search": {
@@ -1957,6 +1971,56 @@
       "checking": "Kontrollerar datorn…",
       "computers": "Dina datorer",
       "cloudChats": "{name} sparar sina chattar i ditt Stella-konto. Logga in här med det kontot för att se dem."
+    },
+    "connectAi": {
+      "title": "Anslut din AI",
+      "body": "Stella drivs av din egen AI: ditt ChatGPT-, Claude- eller Gemini-abonnemang, en API-nyckel eller en lokal modell.",
+      "noticeAction": "Anslut",
+      "bubble": "Stella drivs av din egen AI. Anslut en för att skicka det här.",
+      "pillLead": "Stella drivs av din egen AI.",
+      "computerSection": "Din dator",
+      "computerPair": "Parkoppla din dator",
+      "computerUse": "Använd {name}",
+      "computerUseAny": "Använd din dator",
+      "computerDetail": "Chattar körs där, på den AI den har: Claude, Gemini eller en lokal modell",
+      "planSection": "Ett abonnemang du redan betalar för",
+      "chatgptDetail": "Plus eller Pro",
+      "claudeDetail": "Pro eller Max",
+      "freeSection": "Kostnadsfria alternativ",
+      "googleKey": "Nyckel för Google AI Studio",
+      "googleKeyDetail": "Kostnadsfri nivå: Gemini 4 Hydrogen, med hastighetsbegränsning. Google kan använda det du skickar för att förbättra sina produkter.",
+      "googleKeyNote": "En kostnadsfri Google AI Studio-nyckel fungerar här (aistudio.google.com/apikey). Den kostnadsfria nivån kör Gemini 4 Hydrogen med Googles hastighetsbegränsningar, och Google kan använda det du skickar för att förbättra sina produkter.",
+      "openrouterDetail": "Kostnadsfria modeller, cirka 50 förfrågningar om dagen",
+      "openrouterNote": "OpenRouters kostnadsfria modeller kräver inget saldo: cirka 50 förfrågningar om dagen. Hämta en nyckel på openrouter.ai/keys.",
+      "keySection": "API-nyckel",
+      "keys": "Anthropic, OpenAI, OpenRouter med flera",
+      "accountSection": "Din egen AI",
+      "signIn": "Logga in",
+      "signInDetail": "För att ansluta ChatGPT eller en API-nyckel",
+      "lookAround": "Se dig omkring först"
+    },
+    "plans": {
+      "heading": "Abonnemang",
+      "lede": "Stella är gratis på din egen AI. Stella Cloud håller det igång även när datorn är avstängd.",
+      "yourPlan": "Ditt abonnemang",
+      "legacyNote": "Säljs inte längre. Ditt så länge du behåller abonnemanget.",
+      "cloudReady": "Uppgifter och scheman fortsätter nu att köras även när datorn är avstängd.",
+      "tagline": {
+        "free": "Stella på din egen AI",
+        "cloud": "Stella fortsätter arbeta när datorn är avstängd"
+      },
+      "includes": {
+        "ownAi": "Hela appen på din egen AI",
+        "messages": "Meddelanden, delade vyer och appar",
+        "drive": "{size} Drive-lagring",
+        "cloudTasks": "Uppgifter och scheman körs i molnet på din egen AI",
+        "voice": "Direkt röst",
+        "media": "Bild, video, musik och 3D",
+        "stellaModels": "Stellas modeller",
+        "legacyCloud": "Uppgifter fortsätter köras när datorn är avstängd",
+        "proUsage": "2.5x så mycket användning som Plus",
+        "maxUsage": "5x så mycket användning som Plus"
+      }
     }
   },
   "onboarding": {

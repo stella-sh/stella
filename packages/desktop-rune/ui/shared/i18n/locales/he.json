@@ -1573,13 +1573,16 @@
       },
       "messages": {
         "account": "רוצים לשמור את כל זה? חשבון Stella עוקב אחריכם לכל מכשיר.",
-        "accountSignedIn": "אתם מחוברים, אז הכול עובר איתכם בין המכשירים. עוד תוספת אחת, לא חובה:",
+        "accountSignedIn": "אתם מחוברים, אז הכול עובר איתכם בין המכשירים.",
         "computer": "אם יש לכם Mac או PC, אוכל לעבוד גם עליו.",
         "gmail": "הרבה מהחיים עובר דרך האימייל. חבר את Gmail ואעזור לך עם שלך.",
         "hello": "היי, אני Stella.\n\nאני לא צ'אטבוט. ספרו לי מה אתם צריכים, ואני אסדר את זה ברקע, בזמן שאתם ממשיכים עם היום שלכם.",
         "ready": "זהו. אכיר אתכם תוך כדי תנועה.\n\nבמה נתחיל?",
         "showcase": "ככה זה נראה.",
-        "theme": "ועכשיו, איך אתם רוצים שאראה?"
+        "theme": "ועכשיו, איך אתם רוצים שאראה?",
+        "ai": "אני פועלת על ה-AI שלך. אפשר לחבר כאן את תוכנית ChatGPT שלך, או להשתמש במפתח חינמי מ-Google AI Studio או OpenRouter.",
+        "aiSignedOut": "אני פועלת על ה-AI שלך: זה שבמחשב שלך, או AI שמחברים אחרי ההתחברות.",
+        "readyNoAi": "זהו. הודעות, תצוגות ואפליקציות משותפות עובדות עכשיו, ואני מוכנה ברגע שמחברים את ה-AI שלך."
       },
       "progressLabel": "שלב {current} מתוך {total}",
       "ready": {
@@ -1602,7 +1605,8 @@
             "title": "להגדיר תזכורת"
           }
         },
-        "startersLabel": "נסו אחד מאלה"
+        "startersLabel": "נסו אחד מאלה",
+        "lookAround": "להציץ"
       },
       "replies": {
         "accountDone": "הכול מוכן.",
@@ -1614,7 +1618,9 @@
         "helloDone": "תראי לי.",
         "showcaseDone": "הבנתי.",
         "themeDone": "זה.",
-        "themeSkipped": "להשאיר את ברירת המחדל."
+        "themeSkipped": "להשאיר את ברירת המחדל.",
+        "aiDone": "חובר.",
+        "aiSkipped": "אציץ קודם."
       },
       "send": "שליחה",
       "showcase": {
@@ -1724,6 +1730,14 @@
         "confirm": "סיום",
         "reset": "להשאיר את ברירת המחדל",
         "themes": "ערכת נושא"
+      },
+      "ai": {
+        "otherWays": "מפתחות חינמיים מ-Google AI Studio או OpenRouter, כל מפתח API אחר, או המחשב שלך.",
+        "moreWays": "דרכים נוספות",
+        "signedOutBody": "יש להתחבר כדי לחבר את ChatGPT או מפתח API. הודעות, תצוגות ואפליקציות משותפות עובדות גם בלי.",
+        "settledTitle": "AI מחובר",
+        "settledSkippedTitle": "עדיין אין AI",
+        "settledSkippedBody": "אפשר לחבר בכל עת דרך הגדרות צ׳אט"
       }
     },
     "search": {
@@ -1967,6 +1981,56 @@
       "checking": "בודק את המחשב…",
       "computers": "המחשבים שלכם",
       "cloudChats": "{name} שומר את השיחות שלו בחשבון Stella שלכם. היכנסו כאן עם החשבון הזה כדי לראות אותן."
+    },
+    "connectAi": {
+      "title": "חיבור ה-AI שלך",
+      "body": "Stella פועלת על ה-AI שלך: תוכנית ChatGPT, Claude או Gemini שלך, מפתח API או מודל מקומי.",
+      "noticeAction": "חיבור",
+      "bubble": "Stella פועלת על ה-AI שלך. חבר אחד כדי לשלוח את זה.",
+      "pillLead": "Stella פועלת על ה-AI שלך.",
+      "computerSection": "המחשב שלך",
+      "computerPair": "צימוד המחשב שלך",
+      "computerUse": "שימוש ב-{name}",
+      "computerUseAny": "שימוש במחשב שלך",
+      "computerDetail": "הצ׳אטים רצים שם, על ה-AI שמותקן בו: Claude, Gemini או מודל מקומי",
+      "planSection": "תוכנית שכבר משלמים עליה",
+      "chatgptDetail": "Plus או Pro",
+      "claudeDetail": "Pro או Max",
+      "freeSection": "אפשרויות חינמיות",
+      "googleKey": "מפתח Google AI Studio",
+      "googleKeyDetail": "שכבה חינמית: Gemini 4 Hydrogen, עם הגבלת קצב. Google עשויה להשתמש במה ששולחים כדי לשפר את המוצרים שלה.",
+      "googleKeyNote": "מפתח חינמי של Google AI Studio עובד כאן (aistudio.google.com/apikey). השכבה החינמית שלו מריצה את Gemini 4 Hydrogen עם מגבלות הקצב של Google, ו-Google עשויה להשתמש במה ששולחים כדי לשפר את המוצרים שלה.",
+      "openrouterDetail": "מודלים חינמיים, כ-50 בקשות ביום",
+      "openrouterNote": "המודלים החינמיים של OpenRouter לא דורשים יתרה: כ-50 בקשות ביום. אפשר לקבל מפתח בכתובת openrouter.ai/keys.",
+      "keySection": "מפתח API",
+      "keys": "Anthropic, OpenAI, OpenRouter ועוד",
+      "accountSection": "ה-AI שלך",
+      "signIn": "התחברות",
+      "signInDetail": "כדי לחבר את ChatGPT או מפתח API",
+      "lookAround": "להציץ קודם"
+    },
+    "plans": {
+      "heading": "תוכניות",
+      "lede": "Stella חינמית עם ה-AI שלך. Stella Cloud שומרת עליה פעילה גם כשהמחשב שלך כבוי.",
+      "yourPlan": "התוכנית שלך",
+      "legacyNote": "לא נמכרת יותר. שלך כל עוד המנוי שלך נשאר פעיל.",
+      "cloudReady": "משימות ותזמונים ממשיכים לרוץ עכשיו גם כשהמחשב שלך כבוי.",
+      "tagline": {
+        "free": "Stella על ה-AI שלך",
+        "cloud": "Stella ממשיכה לעבוד כשהמחשב שלך כבוי"
+      },
+      "includes": {
+        "ownAi": "כל האפליקציה על ה-AI שלך",
+        "messages": "הודעות, תצוגות ואפליקציות משותפות",
+        "drive": "{size} של אחסון ב-Drive",
+        "cloudTasks": "משימות ותזמונים רצים בענן על ה-AI שלך",
+        "voice": "קול בזמן אמת",
+        "media": "תמונות, וידאו, מוזיקה ותלת-ממד",
+        "stellaModels": "המודלים של Stella",
+        "legacyCloud": "משימות ממשיכות לרוץ כשהמחשב שלך כבוי",
+        "proUsage": "2.5x מהשימוש של Plus",
+        "maxUsage": "5x מהשימוש של Plus"
+      }
     }
   },
   "onboarding": {

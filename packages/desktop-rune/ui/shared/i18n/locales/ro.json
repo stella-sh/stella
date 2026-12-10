@@ -1573,13 +1573,16 @@
       },
       "messages": {
         "account": "Vrei să păstrezi tot ce vezi aici? Un cont Stella te urmează pe toate dispozitivele.",
-        "accountSignedIn": "Te-ai conectat, așa că totul te urmează de la un dispozitiv la altul. Încă un extra, opțional:",
+        "accountSignedIn": "Te-ai conectat, așa că totul te urmează de la un dispozitiv la altul.",
         "computer": "Dacă ai un Mac sau un PC, pot lucra și pe el.",
         "gmail": "O mare parte din viață trece prin e-mail. Conectează Gmail și te ajut cu al tău.",
         "hello": "Salut, sunt Stella.\n\nNu sunt un chatbot. Spune-mi ce ai nevoie și mă ocup eu, pe fundal, cât timp tu îți vezi de ziua ta.",
         "ready": "Asta e tot. Te voi cunoaște pe parcurs.\n\nCu ce începem?",
         "showcase": "Uite cum arată asta.",
-        "theme": "Acum, cum să arăt?"
+        "theme": "Acum, cum să arăt?",
+        "ai": "Rulez pe propriul tău AI. Conectează aici planul tău ChatGPT sau folosește o cheie gratuită de la Google AI Studio sau OpenRouter.",
+        "aiSignedOut": "Rulez pe propriul tău AI: cel de pe computerul tău sau unul pe care îl conectezi după autentificare.",
+        "readyNoAi": "Gata. Mesajele, vizualizările partajate și aplicațiile funcționează acum, iar eu sunt pregătită imediat ce îți conectezi AI-ul."
       },
       "progressLabel": "Pasul {current} din {total}",
       "ready": {
@@ -1602,7 +1605,8 @@
             "title": "Setează un memento"
           }
         },
-        "startersLabel": "Încearcă una dintre acestea"
+        "startersLabel": "Încearcă una dintre acestea",
+        "lookAround": "Explorează"
       },
       "replies": {
         "accountDone": "Gata.",
@@ -1614,7 +1618,9 @@
         "helloDone": "Arată-mi.",
         "showcaseDone": "Am înțeles.",
         "themeDone": "Pe acesta.",
-        "themeSkipped": "Las-o pe cea implicită."
+        "themeSkipped": "Las-o pe cea implicită.",
+        "aiDone": "Conectat.",
+        "aiSkipped": "Explorez mai întâi."
       },
       "send": "Trimite",
       "showcase": {
@@ -1724,6 +1730,14 @@
         "confirm": "Gata",
         "reset": "Păstrează implicitul",
         "themes": "Temă"
+      },
+      "ai": {
+        "otherWays": "Chei gratuite de la Google AI Studio sau OpenRouter, orice altă cheie API sau computerul tău.",
+        "moreWays": "Alte opțiuni",
+        "signedOutBody": "Conectează-te pentru a conecta ChatGPT sau o cheie API. Mesajele, vizualizările partajate și aplicațiile funcționează și fără.",
+        "settledTitle": "AI conectat",
+        "settledSkippedTitle": "Niciun AI încă",
+        "settledSkippedBody": "Conectează unul oricând din Setări chat"
       }
     },
     "search": {
@@ -1967,6 +1981,56 @@
       "checking": "Se verifică computerul…",
       "computers": "Computerele tale",
       "cloudChats": "{name} își păstrează conversațiile în contul tău Stella. Autentifică-te aici cu acel cont ca să le vezi."
+    },
+    "connectAi": {
+      "title": "Conectează-ți AI-ul",
+      "body": "Stella rulează pe propriul tău AI: planul tău ChatGPT, Claude sau Gemini, o cheie API sau un model local.",
+      "noticeAction": "Conectează",
+      "bubble": "Stella rulează pe propriul tău AI. Conectează unul pentru a trimite asta.",
+      "pillLead": "Stella rulează pe propriul tău AI.",
+      "computerSection": "Computerul tău",
+      "computerPair": "Asociază computerul tău",
+      "computerUse": "Folosește {name}",
+      "computerUseAny": "Folosește computerul tău",
+      "computerDetail": "Conversațiile rulează acolo, pe AI-ul de pe el: Claude, Gemini sau un model local",
+      "planSection": "Un plan pe care îl plătești deja",
+      "chatgptDetail": "Plus sau Pro",
+      "claudeDetail": "Pro sau Max",
+      "freeSection": "Opțiuni gratuite",
+      "googleKey": "Cheie Google AI Studio",
+      "googleKeyDetail": "Nivel gratuit: Gemini 4 Hydrogen, cu limită de rată. Google poate folosi ce trimiți pentru a-și îmbunătăți produsele.",
+      "googleKeyNote": "O cheie gratuită Google AI Studio funcționează aici (aistudio.google.com/apikey). Nivelul gratuit rulează Gemini 4 Hydrogen cu limitele de rată ale Google, iar Google poate folosi ce trimiți pentru a-și îmbunătăți produsele.",
+      "openrouterDetail": "Modele gratuite, aproximativ 50 de cereri pe zi",
+      "openrouterNote": "Modelele gratuite de la OpenRouter nu necesită credit: aproximativ 50 de cereri pe zi. Obține o cheie pe openrouter.ai/keys.",
+      "keySection": "Cheie API",
+      "keys": "Anthropic, OpenAI, OpenRouter și altele",
+      "accountSection": "Propriul tău AI",
+      "signIn": "Conectează-te",
+      "signInDetail": "Pentru a conecta ChatGPT sau o cheie API",
+      "lookAround": "Explorează mai întâi"
+    },
+    "plans": {
+      "heading": "Planuri",
+      "lede": "Stella este gratuită pe propriul tău AI. Stella Cloud o menține activă și când computerul tău este oprit.",
+      "yourPlan": "Planul tău",
+      "legacyNote": "Nu se mai vinde. Al tău cât timp rămâi abonat.",
+      "cloudReady": "Sarcinile și programările continuă acum să ruleze cu computerul oprit.",
+      "tagline": {
+        "free": "Stella pe propriul tău AI",
+        "cloud": "Stella continuă să lucreze cu computerul oprit"
+      },
+      "includes": {
+        "ownAi": "Întreaga aplicație pe propriul tău AI",
+        "messages": "Mesaje, vizualizări partajate și aplicații",
+        "drive": "{size} de stocare în Drive",
+        "cloudTasks": "Sarcinile și programările rulează în cloud pe propriul tău AI",
+        "voice": "Voce live",
+        "media": "Imagine, video, muzică și 3D",
+        "stellaModels": "Modelele Stella",
+        "legacyCloud": "Sarcinile continuă să ruleze cu computerul oprit",
+        "proUsage": "2.5x utilizarea din Plus",
+        "maxUsage": "5x utilizarea din Plus"
+      }
     }
   },
   "onboarding": {

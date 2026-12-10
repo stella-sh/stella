@@ -1553,13 +1553,16 @@
       },
       "messages": {
         "account": "ここまでの内容を残しておきませんか？ Stellaアカウントなら、どのデバイスにもついていきます。",
-        "accountSignedIn": "サインイン済みなので、すべてのデバイスで引き継がれます。もうひとつ、任意のおまけがあります。",
+        "accountSignedIn": "サインイン済みなので、すべてのデバイスで引き継がれます。",
         "computer": "MacやPCがあれば、そちらでも作業できます。",
         "gmail": "暮らしの多くはメールで動いています。Gmail を連携すれば、メールのことも手伝えます。",
         "hello": "こんにちは、Stellaです。\n\n私はチャットボットではありません。必要なことを伝えてもらえれば、あなたが一日を過ごしている間に、バックグラウンドで片づけます。",
         "ready": "以上です。使いながら、あなたのことを知っていきますね。\n\nまず何から始めましょうか？",
         "showcase": "こんなふうに動きます。",
-        "theme": "さて、私の見た目はどうしましょう？"
+        "theme": "さて、私の見た目はどうしましょう？",
+        "ai": "私はお使いのAIで動きます。ここでChatGPTプランを接続するか、Google AI StudioまたはOpenRouterの無料キーを使ってください。",
+        "aiSignedOut": "私はお使いのAIで動きます。お使いのコンピューターのAI、またはサインイン後に接続するAIが使えます。",
+        "readyNoAi": "準備完了です。メッセージ、共有ビュー、アプリは今から使えます。AIを接続していただければ、すぐに始められます。"
       },
       "progressLabel": "ステップ {current}/{total}",
       "ready": {
@@ -1582,7 +1585,8 @@
             "title": "リマインダーを設定"
           }
         },
-        "startersLabel": "こんなことから試してみてください"
+        "startersLabel": "こんなことから試してみてください",
+        "lookAround": "見てみる"
       },
       "replies": {
         "accountDone": "完了。",
@@ -1594,7 +1598,9 @@
         "helloDone": "見せて。",
         "showcaseDone": "わかった。",
         "themeDone": "これにする。",
-        "themeSkipped": "デフォルトのままで。"
+        "themeSkipped": "デフォルトのままで。",
+        "aiDone": "接続しました。",
+        "aiSkipped": "まずは見てみます。"
       },
       "send": "送信",
       "showcase": {
@@ -1704,6 +1710,14 @@
         "confirm": "完了",
         "reset": "デフォルトのまま",
         "themes": "テーマ"
+      },
+      "ai": {
+        "otherWays": "Google AI StudioやOpenRouterの無料キー、その他のAPIキー、またはお使いのコンピューター。",
+        "moreWays": "その他の方法",
+        "signedOutBody": "ChatGPTやAPIキーを接続するにはサインインしてください。メッセージ、共有ビュー、アプリはなしでも使えます。",
+        "settledTitle": "AI接続済み",
+        "settledSkippedTitle": "AI未接続",
+        "settledSkippedBody": "チャット設定からいつでも接続できます"
       }
     },
     "search": {
@@ -1947,6 +1961,56 @@
       "checking": "コンピュータを確認しています…",
       "computers": "自分のコンピュータ",
       "cloudChats": "{name} のチャットは Stella アカウントに保存されています。表示するには、ここでそのアカウントにサインインしてください。"
+    },
+    "connectAi": {
+      "title": "自分のAIを接続",
+      "body": "Stellaはお使いのAIで動きます。ChatGPT、Claude、Geminiのプラン、APIキー、ローカルモデルに対応しています。",
+      "noticeAction": "接続",
+      "bubble": "Stellaはお使いのAIで動きます。送信するにはAIを接続してください。",
+      "pillLead": "Stellaはお使いのAIで動きます。",
+      "computerSection": "お使いのコンピューター",
+      "computerPair": "コンピューターをペアリング",
+      "computerUse": "{name}を使う",
+      "computerUseAny": "自分のコンピューターを使う",
+      "computerDetail": "コンピューター上のAI（Claude、Gemini、ローカルモデル）でチャットを実行します",
+      "planSection": "すでにお支払い中のプラン",
+      "chatgptDetail": "PlusまたはPro",
+      "claudeDetail": "ProまたはMax",
+      "freeSection": "無料オプション",
+      "googleKey": "Google AI Studioキー",
+      "googleKeyDetail": "無料枠：Gemini 4 Hydrogen（レート制限あり）。Googleは送信内容を製品改善に使用する場合があります。",
+      "googleKeyNote": "無料のGoogle AI Studioキーがここで使えます（aistudio.google.com/apikey）。無料枠ではGoogleのレート制限付きでGemini 4 Hydrogenが動作し、Googleは送信内容を製品改善に使用する場合があります。",
+      "openrouterDetail": "無料モデル、1日あたり約50リクエスト",
+      "openrouterNote": "OpenRouterの無料モデルはクレジット不要で、1日あたり約50リクエスト使えます。キーは openrouter.ai/keys で取得できます。",
+      "keySection": "APIキー",
+      "keys": "Anthropic、OpenAI、OpenRouterほか",
+      "accountSection": "自分のAI",
+      "signIn": "サインイン",
+      "signInDetail": "ChatGPTやAPIキーを接続するため",
+      "lookAround": "まずは見てみる"
+    },
+    "plans": {
+      "heading": "プラン",
+      "lede": "Stellaはお使いのAIで無料で使えます。Stella Cloudならコンピューターの電源がオフでも動き続けます。",
+      "yourPlan": "ご利用中のプラン",
+      "legacyNote": "販売終了済み。契約を続けている間はずっとご利用いただけます。",
+      "cloudReady": "コンピューターの電源がオフでも、タスクやスケジュールが実行され続けます。",
+      "tagline": {
+        "free": "お使いのAIでStellaを使う",
+        "cloud": "コンピューターがオフでもStellaが動き続ける"
+      },
+      "includes": {
+        "ownAi": "アプリ全体をお使いのAIで利用",
+        "messages": "メッセージ、共有ビュー、アプリ",
+        "drive": "{size}のDriveストレージ",
+        "cloudTasks": "タスクとスケジュールをお使いのAIでクラウド実行",
+        "voice": "ライブ音声",
+        "media": "画像、動画、音楽、3D",
+        "stellaModels": "Stellaのモデル",
+        "legacyCloud": "コンピューターがオフでもタスクが動き続ける",
+        "proUsage": "Plusの2.5xの利用量",
+        "maxUsage": "Plusの5xの利用量"
+      }
     }
   },
   "onboarding": {

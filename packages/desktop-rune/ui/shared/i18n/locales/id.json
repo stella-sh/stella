@@ -1553,13 +1553,16 @@
       },
       "messages": {
         "account": "Ingin menyimpan semua ini? Akun Stella ikut bersama Anda ke setiap perangkat.",
-        "accountSignedIn": "Anda sudah masuk, jadi semuanya ikut berpindah antarperangkat. Satu tambahan opsional:",
+        "accountSignedIn": "Anda sudah masuk, jadi semuanya ikut berpindah antarperangkat.",
         "computer": "Kalau Anda punya Mac atau PC, saya bisa bekerja di sana juga.",
         "gmail": "Banyak urusan hidup lewat email. Hubungkan Gmail dan aku bisa membantu mengurusnya.",
         "hello": "Hai, saya Stella.\n\nSaya bukan chatbot. Katakan apa yang Anda butuhkan, dan saya yang menyelesaikannya di latar belakang, selagi Anda menjalani hari.",
         "ready": "Itu saja. Saya akan mengenal Anda seiring waktu.\n\nApa yang sebaiknya kita kerjakan lebih dulu?",
         "showcase": "Seperti inilah wujudnya.",
-        "theme": "Sekarang, saya sebaiknya tampil seperti apa?"
+        "theme": "Sekarang, saya sebaiknya tampil seperti apa?",
+        "ai": "Saya berjalan dengan AI Anda sendiri. Hubungkan paket ChatGPT Anda di sini, atau gunakan kunci gratis dari Google AI Studio atau OpenRouter.",
+        "aiSignedOut": "Saya berjalan dengan AI Anda sendiri: dari komputer Anda, atau yang Anda hubungkan setelah masuk.",
+        "readyNoAi": "Selesai. Pesan, tampilan dan aplikasi bersama sudah bisa dipakai sekarang, dan saya langsung siap begitu Anda menghubungkan AI Anda."
       },
       "progressLabel": "Langkah {current} dari {total}",
       "ready": {
@@ -1582,7 +1585,8 @@
             "title": "Buat pengingat"
           }
         },
-        "startersLabel": "Coba salah satu ini"
+        "startersLabel": "Coba salah satu ini",
+        "lookAround": "Lihat-lihat"
       },
       "replies": {
         "accountDone": "Sudah siap.",
@@ -1594,7 +1598,9 @@
         "helloDone": "Tunjukkan.",
         "showcaseDone": "Mengerti.",
         "themeDone": "Yang itu.",
-        "themeSkipped": "Pakai bawaan."
+        "themeSkipped": "Pakai bawaan.",
+        "aiDone": "Terhubung.",
+        "aiSkipped": "Saya lihat-lihat dulu."
       },
       "send": "Kirim",
       "showcase": {
@@ -1704,6 +1710,14 @@
         "confirm": "Selesai",
         "reset": "Pakai bawaan",
         "themes": "Tema"
+      },
+      "ai": {
+        "otherWays": "Kunci gratis dari Google AI Studio atau OpenRouter, kunci API lain, atau komputer Anda.",
+        "moreWays": "Cara lain",
+        "signedOutBody": "Masuk untuk menghubungkan ChatGPT atau kunci API. Pesan, tampilan dan aplikasi bersama tetap berfungsi tanpanya.",
+        "settledTitle": "AI terhubung",
+        "settledSkippedTitle": "Belum ada AI",
+        "settledSkippedBody": "Hubungkan kapan saja dari pengaturan obrolan"
       }
     },
     "search": {
@@ -1947,6 +1961,56 @@
       "checking": "Memeriksa komputer…",
       "computers": "Komputermu",
       "cloudChats": "{name} menyimpan chat di akun Stella milikmu. Masuk di sini dengan akun tersebut untuk melihatnya."
+    },
+    "connectAi": {
+      "title": "Hubungkan AI Anda",
+      "body": "Stella berjalan dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, atau model lokal.",
+      "noticeAction": "Hubungkan",
+      "bubble": "Stella berjalan dengan AI Anda sendiri. Hubungkan satu untuk mengirim ini.",
+      "pillLead": "Stella berjalan dengan AI Anda sendiri.",
+      "computerSection": "Komputer Anda",
+      "computerPair": "Pasangkan komputer Anda",
+      "computerUse": "Gunakan {name}",
+      "computerUseAny": "Gunakan komputer Anda",
+      "computerDetail": "Obrolan berjalan di sana, pada AI yang ada: Claude, Gemini, atau model lokal",
+      "planSection": "Paket yang sudah Anda bayar",
+      "chatgptDetail": "Plus atau Pro",
+      "claudeDetail": "Pro atau Max",
+      "freeSection": "Opsi gratis",
+      "googleKey": "Kunci Google AI Studio",
+      "googleKeyDetail": "Tingkat gratis: Gemini 4 Hydrogen, dengan batas laju. Google dapat menggunakan apa yang Anda kirim untuk meningkatkan produknya.",
+      "googleKeyNote": "Kunci Google AI Studio gratis bisa dipakai di sini (aistudio.google.com/apikey). Tingkat gratisnya menjalankan Gemini 4 Hydrogen dengan batas laju Google, dan Google dapat menggunakan apa yang Anda kirim untuk meningkatkan produknya.",
+      "openrouterDetail": "Model gratis, sekitar 50 permintaan per hari",
+      "openrouterNote": "Model gratis OpenRouter tidak memerlukan saldo: sekitar 50 permintaan per hari. Dapatkan kunci di openrouter.ai/keys.",
+      "keySection": "Kunci API",
+      "keys": "Anthropic, OpenAI, OpenRouter, dan lainnya",
+      "accountSection": "AI Anda sendiri",
+      "signIn": "Masuk",
+      "signInDetail": "Untuk menghubungkan ChatGPT atau kunci API",
+      "lookAround": "Lihat-lihat dulu"
+    },
+    "plans": {
+      "heading": "Paket",
+      "lede": "Stella gratis dengan AI Anda sendiri. Stella Cloud membuatnya tetap bekerja saat komputer Anda mati.",
+      "yourPlan": "Paket Anda",
+      "legacyNote": "Tidak lagi dijual. Tetap milik Anda selama Anda terus berlangganan.",
+      "cloudReady": "Tugas dan jadwal kini tetap berjalan saat komputer Anda mati.",
+      "tagline": {
+        "free": "Stella dengan AI Anda sendiri",
+        "cloud": "Stella tetap bekerja saat komputer Anda mati"
+      },
+      "includes": {
+        "ownAi": "Seluruh aplikasi dengan AI Anda sendiri",
+        "messages": "Pesan, tampilan dan aplikasi bersama",
+        "drive": "Penyimpanan Drive {size}",
+        "cloudTasks": "Tugas dan jadwal berjalan di cloud dengan AI Anda sendiri",
+        "voice": "Suara langsung",
+        "media": "Gambar, video, musik, dan 3D",
+        "stellaModels": "Model Stella",
+        "legacyCloud": "Tugas tetap berjalan saat komputer Anda mati",
+        "proUsage": "2.5x penggunaan Plus",
+        "maxUsage": "5x penggunaan Plus"
+      }
     }
   },
   "onboarding": {

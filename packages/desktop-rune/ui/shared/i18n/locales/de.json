@@ -1563,13 +1563,16 @@
       },
       "messages": {
         "account": "Möchtest du das alles behalten? Ein Stella-Konto begleitet dich auf jedes Gerät.",
-        "accountSignedIn": "Du bist angemeldet, also begleitet dich alles von Gerät zu Gerät. Ein optionales Extra:",
+        "accountSignedIn": "Du bist angemeldet, also begleitet dich alles von Gerät zu Gerät.",
         "computer": "Wenn du einen Mac oder PC hast, kann ich auch dort arbeiten.",
         "gmail": "Ein großer Teil des Lebens läuft über E-Mail. Verbinde Gmail, und ich helfe dir dabei.",
         "hello": "Hi, ich bin Stella.\n\nIch bin kein Chatbot. Sag mir, was du brauchst, und ich erledige es, im Hintergrund, während du deinen Tag weiterlebst.",
         "ready": "Das war's. Ich lerne dich unterwegs kennen.\n\nWomit fangen wir an?",
         "showcase": "So sieht das aus.",
-        "theme": "Und jetzt: Wie soll ich aussehen?"
+        "theme": "Und jetzt: Wie soll ich aussehen?",
+        "ai": "Ich laufe auf deiner eigenen KI. Verbinde hier deinen ChatGPT-Plan oder nutze einen kostenlosen Schlüssel von Google AI Studio oder OpenRouter.",
+        "aiSignedOut": "Ich laufe auf deiner eigenen KI: der auf deinem Computer oder einer, die du nach dem Anmelden verbindest.",
+        "readyNoAi": "Das war’s. Nachrichten, geteilte Ansichten und Apps funktionieren jetzt, und ich bin bereit, sobald du deine KI verbindest."
       },
       "progressLabel": "Schritt {current} von {total}",
       "ready": {
@@ -1592,7 +1595,8 @@
             "title": "Erinnerung setzen"
           }
         },
-        "startersLabel": "Probier eins davon"
+        "startersLabel": "Probier eins davon",
+        "lookAround": "Umschauen"
       },
       "replies": {
         "accountDone": "Alles klar.",
@@ -1604,7 +1608,9 @@
         "helloDone": "Zeig's mir.",
         "showcaseDone": "Verstanden.",
         "themeDone": "Dieses.",
-        "themeSkipped": "Standard beibehalten."
+        "themeSkipped": "Standard beibehalten.",
+        "aiDone": "Verbunden.",
+        "aiSkipped": "Ich schaue mich erst mal um."
       },
       "send": "Senden",
       "showcase": {
@@ -1714,6 +1720,14 @@
         "confirm": "Fertig",
         "reset": "Standard beibehalten",
         "themes": "Theme"
+      },
+      "ai": {
+        "otherWays": "Kostenlose Schlüssel von Google AI Studio oder OpenRouter, ein beliebiger anderer API-Schlüssel oder dein Computer.",
+        "moreWays": "Andere Wege",
+        "signedOutBody": "Melde dich an, um ChatGPT oder einen API-Schlüssel zu verbinden. Nachrichten, geteilte Ansichten und Apps funktionieren auch ohne.",
+        "settledTitle": "KI verbunden",
+        "settledSkippedTitle": "Noch keine KI",
+        "settledSkippedBody": "Jederzeit in den Chat-Einstellungen verbinden"
       }
     },
     "search": {
@@ -1957,6 +1971,56 @@
       "checking": "Computer wird geprüft…",
       "computers": "Deine Computer",
       "cloudChats": "{name} speichert seine Chats in deinem Stella-Konto. Melde dich hier damit an, um sie zu sehen."
+    },
+    "connectAi": {
+      "title": "Verbinde deine KI",
+      "body": "Stella läuft auf deiner eigenen KI: deinem ChatGPT-, Claude- oder Gemini-Plan, einem API-Schlüssel oder einem lokalen Modell.",
+      "noticeAction": "Verbinden",
+      "bubble": "Stella läuft auf deiner eigenen KI. Verbinde eine, um das zu senden.",
+      "pillLead": "Stella läuft auf deiner eigenen KI.",
+      "computerSection": "Dein Computer",
+      "computerPair": "Computer koppeln",
+      "computerUse": "{name} verwenden",
+      "computerUseAny": "Deinen Computer verwenden",
+      "computerDetail": "Chats laufen dort auf der vorhandenen KI: Claude, Gemini oder ein lokales Modell",
+      "planSection": "Ein Plan, für den du bereits bezahlst",
+      "chatgptDetail": "Plus oder Pro",
+      "claudeDetail": "Pro oder Max",
+      "freeSection": "Kostenlose Optionen",
+      "googleKey": "Google AI Studio-Schlüssel",
+      "googleKeyDetail": "Kostenlose Stufe: Gemini 4 Hydrogen, mit Ratenlimit. Google kann das, was du sendest, zur Verbesserung seiner Produkte verwenden.",
+      "googleKeyNote": "Ein kostenloser Google AI Studio-Schlüssel funktioniert hier (aistudio.google.com/apikey). In der kostenlosen Stufe läuft Gemini 4 Hydrogen mit den Ratenlimits von Google, und Google kann das, was du sendest, zur Verbesserung seiner Produkte verwenden.",
+      "openrouterDetail": "Kostenlose Modelle, etwa 50 Anfragen pro Tag",
+      "openrouterNote": "Die kostenlosen Modelle von OpenRouter brauchen kein Guthaben: etwa 50 Anfragen pro Tag. Hol dir einen Schlüssel unter openrouter.ai/keys.",
+      "keySection": "API-Schlüssel",
+      "keys": "Anthropic, OpenAI, OpenRouter und mehr",
+      "accountSection": "Deine eigene KI",
+      "signIn": "Anmelden",
+      "signInDetail": "Um ChatGPT oder einen API-Schlüssel zu verbinden",
+      "lookAround": "Erst mal umschauen"
+    },
+    "plans": {
+      "heading": "Pläne",
+      "lede": "Stella ist mit deiner eigenen KI kostenlos. Mit Stella Cloud läuft sie auch bei ausgeschaltetem Computer weiter.",
+      "yourPlan": "Dein Plan",
+      "legacyNote": "Nicht mehr im Verkauf. Bleibt deiner, solange du abonniert bleibst.",
+      "cloudReady": "Aufgaben und Zeitpläne laufen jetzt auch bei ausgeschaltetem Computer weiter.",
+      "tagline": {
+        "free": "Stella auf deiner eigenen KI",
+        "cloud": "Stella arbeitet auch bei ausgeschaltetem Computer weiter"
+      },
+      "includes": {
+        "ownAi": "Die gesamte App auf deiner eigenen KI",
+        "messages": "Nachrichten, geteilte Ansichten und Apps",
+        "drive": "{size} Drive-Speicher",
+        "cloudTasks": "Aufgaben und Zeitpläne laufen in der Cloud auf deiner eigenen KI",
+        "voice": "Live-Sprache",
+        "media": "Bild, Video, Musik und 3D",
+        "stellaModels": "Modelle von Stella",
+        "legacyCloud": "Aufgaben laufen bei ausgeschaltetem Computer weiter",
+        "proUsage": "2.5x so viel Nutzung wie Plus",
+        "maxUsage": "5x so viel Nutzung wie Plus"
+      }
     }
   },
   "onboarding": {

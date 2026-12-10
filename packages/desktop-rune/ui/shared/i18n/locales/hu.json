@@ -1563,13 +1563,16 @@
       },
       "messages": {
         "account": "Szeretnéd megőrizni mindezt? A Stella-fiók minden eszközödre elkísér.",
-        "accountSignedIn": "Be vagy jelentkezve, így minden követ az eszközeid között. Még egy opcionális dolog:",
+        "accountSignedIn": "Be vagy jelentkezve, így minden követ az eszközeid között.",
         "computer": "Ha van Mac-ed vagy PC-d, azon is tudok dolgozni.",
         "gmail": "Az élet nagy része e-mailen zajlik. Csatlakoztasd a Gmailt, és segítek vele.",
         "hello": "Szia, Stella vagyok.\n\nNem vagyok chatbot. Mondd el, mire van szükséged, és én elintézem a háttérben, amíg te a napoddal foglalkozol.",
         "ready": "Ennyi. Menet közben megismerlek.\n\nMivel kezdjük?",
         "showcase": "Így néz ez ki a gyakorlatban.",
-        "theme": "És most: hogyan nézzek ki?"
+        "theme": "És most: hogyan nézzek ki?",
+        "ai": "A saját AI-odon futok. Csatlakoztasd itt a ChatGPT-csomagodat, vagy használj ingyenes kulcsot a Google AI Studio vagy az OpenRouter oldaláról.",
+        "aiSignedOut": "A saját AI-odon futok: a számítógépedén, vagy azon, amit bejelentkezés után csatlakoztatsz.",
+        "readyNoAi": "Ennyi az egész. Az üzenetek, megosztott nézetek és appok már működnek, én pedig készen állok, amint csatlakoztatod az AI-odat."
       },
       "progressLabel": "{current}. lépés, összesen {total}",
       "ready": {
@@ -1592,7 +1595,8 @@
             "title": "Emlékeztető beállítása"
           }
         },
-        "startersLabel": "Próbáld ki valamelyiket"
+        "startersLabel": "Próbáld ki valamelyiket",
+        "lookAround": "Körülnézés"
       },
       "replies": {
         "accountDone": "Kész.",
@@ -1604,7 +1608,9 @@
         "helloDone": "Mutasd.",
         "showcaseDone": "Értem.",
         "themeDone": "Ez lesz.",
-        "themeSkipped": "Maradjon az alapértelmezett."
+        "themeSkipped": "Maradjon az alapértelmezett.",
+        "aiDone": "Csatlakoztatva.",
+        "aiSkipped": "Előbb körülnézek."
       },
       "send": "Küldés",
       "showcase": {
@@ -1714,6 +1720,14 @@
         "confirm": "Kész",
         "reset": "Maradjon az alapértelmezett",
         "themes": "Téma"
+      },
+      "ai": {
+        "otherWays": "Ingyenes kulcsok a Google AI Studio vagy az OpenRouter oldaláról, bármilyen más API-kulcs vagy a számítógéped.",
+        "moreWays": "Más módok",
+        "signedOutBody": "Jelentkezz be ChatGPT vagy API-kulcs csatlakoztatásához. Az üzenetek, megosztott nézetek és appok enélkül is működnek.",
+        "settledTitle": "AI csatlakoztatva",
+        "settledSkippedTitle": "Még nincs AI",
+        "settledSkippedBody": "Bármikor csatlakoztathatsz egyet a csevegés beállításaiban"
       }
     },
     "search": {
@@ -1957,6 +1971,56 @@
       "checking": "A számítógép ellenőrzése…",
       "computers": "Saját számítógépek",
       "cloudChats": "{name} a Stella-fiókodban tárolja a beszélgetéseit. Jelentkezz be itt azzal a fiókkal, hogy lásd őket."
+    },
+    "connectAi": {
+      "title": "Csatlakoztasd az AI-odat",
+      "body": "A Stella a saját AI-odon fut: a ChatGPT-, Claude- vagy Gemini-csomagodon, egy API-kulcson vagy helyi modellen.",
+      "noticeAction": "Csatlakoztatás",
+      "bubble": "A Stella a saját AI-odon fut. Csatlakoztass egyet az üzenet elküldéséhez.",
+      "pillLead": "A Stella a saját AI-odon fut.",
+      "computerSection": "A számítógéped",
+      "computerPair": "Számítógép párosítása",
+      "computerUse": "{name} használata",
+      "computerUseAny": "A számítógéped használata",
+      "computerDetail": "A csevegések ott futnak, a rajta lévő AI-on: Claude, Gemini vagy helyi modell",
+      "planSection": "Csomag, amiért már fizetsz",
+      "chatgptDetail": "Plus vagy Pro",
+      "claudeDetail": "Pro vagy Max",
+      "freeSection": "Ingyenes lehetőségek",
+      "googleKey": "Google AI Studio-kulcs",
+      "googleKeyDetail": "Ingyenes szint: Gemini 4 Hydrogen, sebességkorláttal. A Google felhasználhatja a küldött tartalmakat a termékei fejlesztésére.",
+      "googleKeyNote": "Egy ingyenes Google AI Studio-kulcs itt is működik (aistudio.google.com/apikey). Az ingyenes szint a Gemini 4 Hydrogen modellt futtatja a Google sebességkorlátaival, és a Google felhasználhatja a küldött tartalmakat a termékei fejlesztésére.",
+      "openrouterDetail": "Ingyenes modellek, napi kb. 50 kérés",
+      "openrouterNote": "Az OpenRouter ingyenes modelljeihez nem kell egyenleg: napi kb. 50 kérés. Szerezz kulcsot az openrouter.ai/keys oldalon.",
+      "keySection": "API-kulcs",
+      "keys": "Anthropic, OpenAI, OpenRouter és mások",
+      "accountSection": "A saját AI-od",
+      "signIn": "Bejelentkezés",
+      "signInDetail": "ChatGPT vagy API-kulcs csatlakoztatásához",
+      "lookAround": "Előbb körülnézek"
+    },
+    "plans": {
+      "heading": "Csomagok",
+      "lede": "A Stella ingyenes a saját AI-odon. A Stella Cloud akkor is működésben tartja, ha a számítógéped ki van kapcsolva.",
+      "yourPlan": "A csomagod",
+      "legacyNote": "Már nem értékesítjük. A tiéd marad, amíg aktív az előfizetésed.",
+      "cloudReady": "A feladatok és ütemezések mostantól akkor is futnak tovább, ha a számítógéped ki van kapcsolva.",
+      "tagline": {
+        "free": "Stella a saját AI-odon",
+        "cloud": "A Stella kikapcsolt számítógépnél is dolgozik"
+      },
+      "includes": {
+        "ownAi": "A teljes alkalmazás a saját AI-odon",
+        "messages": "Üzenetek, megosztott nézetek és appok",
+        "drive": "{size} Drive-tárhely",
+        "cloudTasks": "A feladatok és ütemezések a felhőben futnak a saját AI-odon",
+        "voice": "Élő hang",
+        "media": "Kép, videó, zene és 3D",
+        "stellaModels": "A Stella modelljei",
+        "legacyCloud": "A feladatok kikapcsolt számítógépnél is futnak",
+        "proUsage": "2.5x annyi használat, mint a Plus csomagban",
+        "maxUsage": "5x annyi használat, mint a Plus csomagban"
+      }
     }
   },
   "onboarding": {

@@ -1553,13 +1553,16 @@
       },
       "messages": {
         "account": "想把这一切都留下来吗？Stella 账户会跟着您出现在每台设备上。",
-        "accountSignedIn": "您已登录，所以一切都会在设备之间跟着您。还有一个可选项：",
+        "accountSignedIn": "您已登录，所以一切都会在设备之间跟着您。",
         "computer": "如果您有 Mac 或 PC，我也能在上面工作。",
         "gmail": "生活中很多事都通过邮件进行。连接 Gmail，我就能帮你处理邮件。",
         "hello": "您好，我是 Stella。\n\n我不是聊天机器人。告诉我您需要什么，我会在后台把事情办好，您只管继续过好这一天。",
         "ready": "就这些。相处久了，我会慢慢了解您。\n\n我们先做点什么？",
         "showcase": "来看看是什么样子。",
-        "theme": "接下来，我该是什么样子？"
+        "theme": "接下来，我该是什么样子？",
+        "ai": "我运行在你自己的 AI 上。在这里连接你的 ChatGPT 套餐，或使用 Google AI Studio 或 OpenRouter 的免费密钥。",
+        "aiSignedOut": "我运行在你自己的 AI 上：你电脑上的 AI，或你登录后连接的 AI。",
+        "readyNoAi": "就这些。消息、共享视图和应用现在就可以使用，只要你连接了你的 AI，我随时准备就绪。"
       },
       "progressLabel": "第 {current} 步，共 {total} 步",
       "ready": {
@@ -1582,7 +1585,8 @@
             "title": "设置提醒"
           }
         },
-        "startersLabel": "试试这些"
+        "startersLabel": "试试这些",
+        "lookAround": "随便看看"
       },
       "replies": {
         "accountDone": "搞定。",
@@ -1594,7 +1598,9 @@
         "helloDone": "给我看看。",
         "showcaseDone": "明白了。",
         "themeDone": "就这个。",
-        "themeSkipped": "保持默认。"
+        "themeSkipped": "保持默认。",
+        "aiDone": "已连接。",
+        "aiSkipped": "我先随便看看。"
       },
       "send": "发送",
       "showcase": {
@@ -1704,6 +1710,14 @@
         "confirm": "完成",
         "reset": "保持默认",
         "themes": "主题"
+      },
+      "ai": {
+        "otherWays": "来自 Google AI Studio 或 OpenRouter 的免费密钥、任何其他 API 密钥，或你的电脑。",
+        "moreWays": "其他方式",
+        "signedOutBody": "登录以连接 ChatGPT 或 API 密钥。无需连接 AI 即可使用消息、共享视图和应用。",
+        "settledTitle": "AI 已连接",
+        "settledSkippedTitle": "尚未连接 AI",
+        "settledSkippedBody": "可随时在聊天设置中连接"
       }
     },
     "search": {
@@ -1947,6 +1961,56 @@
       "checking": "正在检查电脑…",
       "computers": "你的电脑",
       "cloudChats": "{name} 的聊天保存在你的 Stella 账户中。在这里登录该账户即可查看。"
+    },
+    "connectAi": {
+      "title": "连接你的 AI",
+      "body": "Stella 运行在你自己的 AI 上：你的 ChatGPT、Claude 或 Gemini 套餐、API 密钥或本地模型。",
+      "noticeAction": "连接",
+      "bubble": "Stella 运行在你自己的 AI 上。连接一个即可发送。",
+      "pillLead": "Stella 运行在你自己的 AI 上。",
+      "computerSection": "你的电脑",
+      "computerPair": "配对你的电脑",
+      "computerUse": "使用 {name}",
+      "computerUseAny": "使用你的电脑",
+      "computerDetail": "聊天在你的电脑上运行，使用它已有的 AI：Claude、Gemini 或本地模型",
+      "planSection": "你已付费的套餐",
+      "chatgptDetail": "Plus 或 Pro",
+      "claudeDetail": "Pro 或 Max",
+      "freeSection": "免费选项",
+      "googleKey": "Google AI Studio 密钥",
+      "googleKeyDetail": "免费额度：Gemini 4 Hydrogen，有速率限制。Google 可能会使用你发送的内容来改进其产品。",
+      "googleKeyNote": "这里可以使用免费的 Google AI Studio 密钥（aistudio.google.com/apikey）。其免费额度运行 Gemini 4 Hydrogen，受 Google 的速率限制，且 Google 可能会使用你发送的内容来改进其产品。",
+      "openrouterDetail": "免费模型，每天约 50 次请求",
+      "openrouterNote": "OpenRouter 的免费模型无需充值：每天约 50 次请求。在 openrouter.ai/keys 获取密钥。",
+      "keySection": "API 密钥",
+      "keys": "Anthropic、OpenAI、OpenRouter 等",
+      "accountSection": "你自己的 AI",
+      "signIn": "登录",
+      "signInDetail": "以连接 ChatGPT 或 API 密钥",
+      "lookAround": "先随便看看"
+    },
+    "plans": {
+      "heading": "套餐",
+      "lede": "使用你自己的 AI 时 Stella 免费。Stella Cloud 让它在你电脑关机时也能持续运行。",
+      "yourPlan": "你的套餐",
+      "legacyNote": "已停止销售。只要你保持订阅，即可继续使用。",
+      "cloudReady": "现在即使电脑关机，任务和定时计划也会继续运行。",
+      "tagline": {
+        "free": "运行在你自己 AI 上的 Stella",
+        "cloud": "电脑关机时 Stella 依然持续工作"
+      },
+      "includes": {
+        "ownAi": "使用你自己的 AI 畅用整个应用",
+        "messages": "消息、共享视图和应用",
+        "drive": "{size} Drive 存储空间",
+        "cloudTasks": "任务和定时计划在云端运行于你自己的 AI 上",
+        "voice": "实时语音",
+        "media": "图像、视频、音乐和 3D",
+        "stellaModels": "Stella 的模型",
+        "legacyCloud": "电脑关机时任务也会继续运行",
+        "proUsage": "Plus 用量的 2.5x",
+        "maxUsage": "Plus 用量的 5x"
+      }
     }
   },
   "onboarding": {
