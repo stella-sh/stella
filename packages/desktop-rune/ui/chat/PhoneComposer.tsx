@@ -431,8 +431,10 @@ function ComposerImpl({
       dictation.commitAndSend();
       return;
     }
+    // Dev trace (STELLA_TRACE=1): when a send starts, so a timing reads from here to the bubble drawn (`chat.tail` / `people.tail`).
+    (globalThis as { __stellaTrace?: { mark(name: string): void } }).__stellaTrace?.mark(`composer.send ${people ? "people" : "stella"}`);
     onSendRef.current();
-  }, [canSubmit, dictation.commitAndSend, dictation.isRecording, dictation.isTranscribing]);
+  }, [canSubmit, people, dictation.commitAndSend, dictation.isRecording, dictation.isTranscribing]);
   const submitPress = useMemo(() => (onPhone() ? keepKeyboard(submitComposer) : submitComposer), [keepKeyboard, submitComposer]);
 
   const composerState = deriveComposerState({ message, chatContext, selectedText, conversationId, requireConversationId: !sidebar });
