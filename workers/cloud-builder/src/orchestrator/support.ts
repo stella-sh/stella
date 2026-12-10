@@ -1,4 +1,5 @@
 import type { EmoteAccess } from "@stella/contracts/emotes";
+import type { MessagesAwareness } from "@stella/contracts/messages-awareness";
 import type { SafeguardBlockInfo } from "@stella/contracts/safeguard-block";
 import { reportStatusOf, type AgentAttemptOutcome } from "@stella/contracts/agent-status";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
@@ -105,6 +106,7 @@ export const cloudExecutionContext = (
   emailAccounts?: string[] | null,
   emotes?: EmoteAccess | null,
   alwaysOn?: boolean,
+  messages?: MessagesAwareness,
 ): ExecutionContextSnapshot =>
   createExecutionContextSnapshot({
     devices: destinations?.devices ?? null,
@@ -113,6 +115,7 @@ export const cloudExecutionContext = (
     ...(emailAccounts?.length ? { email: { accounts: emailAccounts } } : {}),
     ...(emotes ? { emotes } : {}),
     ...(alwaysOn ? { alwaysOn } : {}),
+    ...(messages ? { messages } : {}),
   });
 
 export const piModelSpec = (

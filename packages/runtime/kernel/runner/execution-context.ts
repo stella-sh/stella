@@ -20,6 +20,7 @@ import { forgetGatewaySessionCapabilities } from "../gateway-session.js";
 import type { BillingStatus } from "@stella/contracts/backend/billing";
 import type { AccountStanding } from "@stella/contracts/account-standing";
 import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
+import { messagesAwarenessOf, type MessagesAwareness } from "@stella/contracts/messages-awareness";
 
 const MAX_CATALOG_BYTES = 128 * 1024;
 const FALLBACK_READ_TIMEOUT_MS = 1_000;
@@ -212,6 +213,16 @@ export const loadAlwaysOn = async (client: BackendClient | null): Promise<boolea
   return alwaysOnIsActive(status);
 };
 
+/** Who has unread messages in Messages, held live so the count is current at every turn without reading a message. */
+export const loadMessagesAwareness = async (client: BackendClient | null): Promise<MessagesAwareness | undefined> => {
+  if (!client) return undefined;
+  const held = holdView(client, "social.inbox", {});
+  if (held.failed) return undefined;
+  if (held.value) return messagesAwarenessOf(held.value);
+  const inbox = await client.read("social.inbox", {}, { timeoutMs: FALLBACK_READ_TIMEOUT_MS }).catch(() => null);
+  return messagesAwarenessOf(inbox);
+};
+
 export const loadDeviceExecutionContext = async (args: {
   deviceId: string;
   baseUrl: string | null;
@@ -221,13 +232,15 @@ export const loadDeviceExecutionContext = async (args: {
   loadMedia?: () => Promise<MediaAccess | undefined>;
   loadEmail?: () => Promise<EmailAccess | undefined>;
   loadEmotes?: () => Promise<EmoteAccess | undefined>;
+  loadMessages?: () => Promise<MessagesAwareness | undefined>;
   loadAlwaysOn?: () => Promise<boolean>;
 }): Promise<ExecutionContextSnapshot> => {
-  const [snapshot, media, email, emotes, alwaysOn] = await Promise.all([
+  const [snapshot, media, email, emotes, messages, alwaysOn] = await Promise.all([
     loadDevices(args),
     args.loadMedia?.().catch(() => undefined),
     args.loadEmail?.().catch(() => undefined),
     args.loadEmotes?.().catch(() => undefined),
+    args.loadMessages?.().catch(() => undefined),
     args.loadAlwaysOn?.().catch(() => false),
   ]);
   return {
@@ -235,6 +248,7 @@ export const loadDeviceExecutionContext = async (args: {
     ...(media ? { media } : {}),
     ...(email ? { email } : {}),
     ...(emotes ? { emotes } : {}),
+    ...(messages ? { messages } : {}),
     ...(alwaysOn ? { alwaysOn: true as const } : {}),
   };
 };

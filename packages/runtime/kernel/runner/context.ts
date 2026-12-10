@@ -477,6 +477,7 @@ export const createRunnerContext = ({
         loadEmailAccess,
         loadEmoteAccess,
         loadMediaAccess,
+        loadMessagesAwareness,
       } = await import("./execution-context.js");
       const authToken = context.state.authToken;
       const baseUrl = authToken ? await cloudRealtimeBaseUrl() : null;
@@ -493,6 +494,7 @@ export const createRunnerContext = ({
           }),
         loadEmail: () => loadEmailAccess(authToken ? context.backend.client() : null),
         loadEmotes: () => loadEmoteAccess(authToken ? context.backend.client() : null, baseUrl),
+        loadMessages: () => loadMessagesAwareness(authToken ? context.backend.client() : null),
         loadAlwaysOn: () => loadAlwaysOn(authToken ? context.backend.client() : null),
       });
     },

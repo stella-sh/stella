@@ -6,6 +6,7 @@ import {
   renderEmailAccess,
   renderAlwaysOn,
   renderEmotesAccess,
+  renderMessagesUnread,
   renderMediaAccess,
 } from "@stella/contracts/execution-context";
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
@@ -290,6 +291,13 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       orchestratorOnly(async (input, context) => {
         const snapshot = await executionContext(input, context);
         return snapshot && renderEmotesAccess(snapshot);
+      }),
+    ),
+    section(
+      "unread-messages",
+      orchestratorOnly(async (input, context) => {
+        const snapshot = await executionContext(input, context);
+        return snapshot && renderMessagesUnread(snapshot);
       }),
     ),
     section(
