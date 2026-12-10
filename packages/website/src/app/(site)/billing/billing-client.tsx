@@ -67,7 +67,6 @@ const usedPercent = (used: number, limit: number): string => {
 /** The only plan a checkout can start. */
 type SoldPaidPlan = typeof CLOUD_PLAN;
 
-const LEGACY_LEDE = "No longer sold. Yours, unchanged, for as long as you stay subscribed.";
 
 const planFeatures = (plan: BillingPlan): readonly string[] => PLAN_CATALOG[plan].includes;
 
@@ -651,7 +650,7 @@ function PlanSection({
     <Section
       id="plan"
       title={legacy ? "Your plan" : "Choose your plan"}
-      lede={legacy ? LEGACY_LEDE : "Stella runs on your own AI on every plan."}
+      lede={legacy ? undefined : "Stella runs on your own AI on every plan."}
     >
       <div className="billing-plans" data-count={shown.length} role="list">
         {shown.map((id) => {
