@@ -1,6 +1,6 @@
 import { MEDIA_MODELS } from "@stella/contracts/media-models";
-import { BUDGET_COVERS, INCLUDED_IN_EVERY_PLAN, PLAN_CATALOG, PLAN_ORDER, planPriceLabel } from "@/lib/plans";
-import { formatStorageSize } from "@stella/contracts/billing-plans";
+import { BUDGET_COVERS, INCLUDED_IN_EVERY_PLAN, PLAN_CATALOG, SOLD_PLAN_ORDER, planPriceLabel, type BillingPlan } from "@/lib/plans";
+import { LEGACY_BILLING_PLANS, formatStorageSize } from "@stella/contracts/billing-plans";
 import { getSiteUrl } from "@/lib/site-url";
 
 export type ProductDoc = {
@@ -15,31 +15,35 @@ const abs = (path: string): string => new URL(path, getSiteUrl()).href;
 const docUrl = (slug: string): string => abs(`/docs/${slug}.md`);
 
 const planNames = (): string => {
-  const labels = PLAN_ORDER.map((id) => PLAN_CATALOG[id].label);
+  const labels = SOLD_PLAN_ORDER.map((id) => PLAN_CATALOG[id].label);
   return `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
 };
 
-const driveSizes = (): string =>
-  PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} ${formatStorageSize(PLAN_CATALOG[id].limits.driveBytes)}`).join(", ");
+const driveOf = (id: BillingPlan): string => formatStorageSize(PLAN_CATALOG[id].limits.driveBytes);
 
-const MODELS = (): string => `Stella is the app; the thinking comes from a model you choose. Any one of these is enough, and they mix freely.
+const driveSizes = (): string =>
+  `${SOLD_PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} ${driveOf(id)}`).join(", ")} (Plus, Pro and Max subscribers keep ${LEGACY_BILLING_PLANS.map(driveOf).join(", ")})`;
+
+const MODELS = (): string => `Stella is the app; the thinking comes from an AI you connect. Any one of these is enough, and they mix freely. Stella doesn't include a model of its own in Free or Stella Cloud. Every way to connect, step by step, with what each costs: ${docUrl("connect-your-ai")}.
 
 ## Use an AI plan you already pay for
 Stella adds no charge and no limit of its own on these; use counts against that plan. Sign in under Settings › AI plans.
 - **ChatGPT** (Plus, Pro and other ChatGPT plans): Sign in with ChatGPT, then turn on "Enable ChatGPT plan use" for the account. Works on your computers and in the cloud.
 - **Claude** (Pro, Max, Ultra, or a Team or Enterprise seat): through Claude Code, Anthropic's own tool. Stella installs it in one click if it's missing, keeps it updated and repairs a broken install. Sign in on each computer or in the cloud; connect several Claude accounts and choose which one each computer uses.
-- **Gemini** (a personal Google account; Google AI Pro and Ultra give the most use): Sign in with Google in the same tab. Gemini runs as Google ships it, with Google's own instructions and built-in tools, on the computer you signed in on, and shows in the model picker on that computer and on your phone.
+- **Gemini** (a personal Google account, on the desktop app): Sign in with Google in the same tab. Without a paid Google plan this is Google's free plan (Gemini 4 Hydrogen, with a weekly limit Google sets); Google AI Pro and Ultra give more use and stronger models. Gemini runs as Google ships it, with Google's own instructions and built-in tools, on the computer you signed in on, and shows in the model picker on that computer and on your phone.
 
 When a plan hits its own usage limit, a card in the chat shows what paused, with a Resume button.
 
-## Stella's own models
-With a Stella account, Stella's hosted models work with nothing to set up. Free includes a one-time trial on DeepSeek V4.1 Flash, for chat and tasks; live voice comes with the paid plans. Plus (${planPriceLabel("plus")}), Pro (${planPriceLabel("pro")}) and Max (${planPriceLabel("max")}) give you a smarter Stella: GPT-6.1 Terra in the main chat, DeepSeek V4.1 Flash in tasks. Each includes live voice, image, video, music and 3D, and the cloud. They differ in how much use they include: Pro gives 2.5 times Plus's usage and Max 5 times, from one shared budget. See ${docUrl("plans-privacy-and-self-hosting")}.
-
 ## Your own API keys
 Add a key from the model picker: Anthropic, OpenAI, Google, xAI, OpenRouter, Vercel AI Gateway, Cerebras, Hugging Face, Kimi (Moonshot), MiniMax, Z.AI, OpenCode, and GitHub Copilot by sign-in. A key added while signed in is saved to your Stella account, so it also works on your phone and in the cloud; signed out, it stays on that computer. Stella never bills use on your own key. New models from your providers appear in the picker as soon as they are released, and any unlisted model id can be typed in.
+- A free Google AI Studio key goes in the Google field: Gemini 4 Hydrogen on Google's free tier, with Google's rate limits. Google may use what you send on the free tier to improve its products.
+- An OpenRouter key with no credit reaches OpenRouter's free models, about 50 requests a day.
 
 ## Local models
-Stella doesn't run models itself; it uses a local OpenAI-compatible server. Models on Ollama (127.0.0.1:11434), LM Studio (:1234), Jan (:1337), llama.cpp's server (:8080) and vLLM (:8000) appear in the model picker by themselves; for any other server, enter its address and the model name. Local models never use a Stella budget. Setup, what stays on your computer signed out vs signed in, and how Stella compares with LM Studio, Jan and Msty Studio: ${abs("/ai/local-ai-app.md")}.
+Stella doesn't run models itself; it uses a local OpenAI-compatible server. Models on Ollama (127.0.0.1:11434), LM Studio (:1234), Jan (:1337), llama.cpp's server (:8080) and vLLM (:8000) appear in the model picker by themselves; for any other server, enter its address and the model name. Local models cost nothing but your own hardware. Setup, what stays on your computer signed out vs signed in, and how Stella compares with LM Studio, Jan and Msty Studio: ${abs("/ai/local-ai-app.md")}.
+
+## Stella's own models (Plus, Pro and Max)
+Stella's hosted models (GPT-6.1 Terra in the main chat, DeepSeek V4.1 Flash in tasks) stay with Plus, Pro and Max subscribers, unchanged and from their plan's budget, for as long as they stay subscribed, and with prepaid credit bought before they were retired, until it is spent. They are no longer sold; Free and Stella Cloud don't include them. See ${docUrl("plans-privacy-and-self-hosting")}.
 
 ## Choosing a model
 - The model picker (Models in the top bar, or in the composer) sets the model and reasoning effort for a chat. Each chat remembers its choice, and the picker shows only models the place the chat runs can use.
@@ -48,6 +52,58 @@ Stella doesn't run models itself; it uses a local OpenAI-compatible server. Mode
 - Realtime voice (Stella voices, OpenAI or Grok), read-aloud (Speechify or OpenAI) and image generation each have their own provider, set in the model picker's Voice and Image tabs.
 `;
 
+const CONNECT_YOUR_AI = (): string => `Stella runs on your own AI. Free and Stella Cloud don't include a model: you connect one, and you can connect several. With none connected, Stella still opens, and Messages, shared Views and Apps, Drive and Settings all work; anything that needs an AI shows a card with these ways to connect.
+
+## Already on this computer
+If this computer already has a Claude Code, ChatGPT or Gemini sign-in, or a local model server running, the desktop app finds it and offers it as one click, with no browser.
+
+## A plan you already pay for
+Use counts against that plan; Stella adds no charge and no limit of its own. Settings › AI plans.
+- **ChatGPT**: Sign in with ChatGPT, then turn on "Enable ChatGPT plan use". Desktop, phone, web and the cloud.
+- **Claude** (Pro, Max, Ultra, Team or Enterprise): Stella installs Claude Code, Anthropic's own tool, and you sign in to Claude. Each computer and the cloud.
+- **Gemini** (Google AI Pro or Ultra): Sign in with Google on the desktop app. The computer you signed in on.
+
+## Free options
+These cost nothing. Each has limits set by whoever runs it, and they can change.
+- **A Google AI Studio key**: create one at https://aistudio.google.com/apikey and paste it into the Google field in the model picker. Google's free tier gives Gemini 4 Hydrogen with Google's rate limits; Google may use what you send on the free tier to improve its products. Desktop, phone, web and the cloud.
+- **Gemini with your Google account**: Sign in with Google on the desktop app (Settings › AI plans). Google's free plan gives Gemini 4 Hydrogen with a weekly limit Google sets; personal Google accounts, 18 or over, in the countries Google supports. Desktop only. It is never part of Stella Cloud.
+- **OpenRouter's free models**: create a key at https://openrouter.ai/keys and add it under OpenRouter in the model picker. About 50 requests a day, set by OpenRouter. Desktop, phone, web and the cloud.
+- **A local model**: install Ollama (https://ollama.com) or LM Studio (https://lmstudio.ai), download a model, and it appears in the model picker. Free; your own computer does the work, so speed depends on your hardware. The computer it runs on.
+
+## An API key
+Add a key in the model picker: OpenRouter, Anthropic, OpenAI, Google, xAI and the others listed in ${docUrl("models")}. The provider bills you for what you use; Stella adds nothing. Signed in, the key is saved to your account and works on every device and in the cloud.
+
+## Which work where
+- Desktop app: all of the above.
+- Phone and ${abs("/chat")}: ChatGPT, an API key (a Google AI Studio key or OpenRouter included), or your computer: a chat can run on a computer of yours that is on, with whatever that computer has connected.
+- The cloud (Stella Cloud): ChatGPT, Claude Code and API keys. Gemini through your Google account and local models stay on your computer.
+
+## Google's terms, in one sentence
+For Gemini with your Google account, Stella runs Google's own Antigravity program, unchanged, on your computer: your Google sign-in stays with that program and never reaches Stella, and Google's terms and limits apply.
+`;
+
+const STELLA_CLOUD = (): string => {
+  const cloud = PLAN_CATALOG.cloud;
+  return `Stella Cloud is Stella's one paid plan: ${planPriceLabel("cloud")}, billed monthly. Stella itself is free; Stella Cloud pays for what costs Stella money to run.
+
+## What it adds
+${cloud.includes.map((line) => `- ${line}`).join("\n")}
+- Hosted web search, maps and the cloud browser, and hosted sites and previews
+- Schedules can fire ${cloud.limits.scheduleFiresPerDay} times a day (Free: ${PLAN_CATALOG.free.limits.scheduleFiresPerDay})
+
+## It runs on your own AI
+Stella Cloud doesn't include a model. Tasks in the cloud think with your ChatGPT plan, Claude Code on your Claude plan, or an API key (a free Google AI Studio key or OpenRouter included). Gemini through your Google account and local models run only on your computer, so cloud tasks don't use them. How to connect each: ${docUrl("connect-your-ai")}.
+
+## The allowance
+What Stella runs on its own servers draws on one monthly allowance, in any mix: ${sentenceList(BUDGET_COVERS)}. 5-hour and weekly limits pace it so one busy stretch can't use the month. At a limit, that work pauses until it resets; extra credit keeps it going. Your own AI never touches the allowance. See it in Plan & usage, in the app or at ${abs("/billing")}.
+
+## Billing
+Monthly, no yearly plan. Cancel any time in the app or at ${abs("/billing")}; it stays on to the end of the month you paid for, then the account is on Free. There is no student discount.
+
+## Plus, Pro and Max
+These plans are no longer sold. Subscribers keep them unchanged, Stella's own models included, for as long as they stay subscribed, and can switch to Stella Cloud at ${abs("/billing")} (it replaces their plan and can't be undone).
+`;
+};
 const MEMORY_AND_TASKS = (): string => `## One ongoing conversation
 Stella is built around one conversation that keeps going: ask, follow up, come back tomorrow, and the context is still there. Results, reminders and scheduled work land in the same chat. A fresh chat is one click away when you want it; past chats stay in History.
 
@@ -89,9 +145,9 @@ const DEVICES_AND_CLOUD = (): string => `## Where Stella runs
 - Settings › General › Keep computer awake stops the computer sleeping while Stella is open.
 
 ## The cloud
-- On paid plans, tasks can run in Stella's cloud, each in its own computer with a browser, so they keep going when your computers are off. Scheduled work and apps run there too.
+- On Stella Cloud (and the older Plus, Pro and Max plans), tasks can run in Stella's cloud, each in its own computer with a browser, so they keep going when your computers are off. Scheduled work and apps run there too. See ${docUrl("stella-cloud")}.
 - Choose where a chat runs from the top bar, or just say it: "do this on my work laptop", "run this in the cloud". A running task can move itself to another computer or the cloud and keep its history.
-- ChatGPT, Claude Code, your API keys and Stella's models all work in the cloud.
+- Your ChatGPT plan, Claude Code and your API keys work in the cloud (and Stella's own models, for Plus, Pro and Max subscribers). Gemini through your Google account and local models stay on your computer.
 
 ## Stella Drive and files
 - Stella Drive is your file space in Stella's cloud: ${driveSizes()}. It is limited by total size, not by how many files you keep. Files Stella makes in the cloud land there, and Drive links open on every device with previews for images, audio, video, PDFs and web pages. Share any Drive file as a link (see ${docUrl("apps-files-and-media")}).
@@ -131,10 +187,10 @@ const VOICE_AND_COMPANION = (): string => `## Dictation
 - Press the dictation shortcut (tap Option on a Mac, Ctrl+M on Windows and Linux; change it in Settings › Shortcuts) to start, and press again to finish. The words go into Stella's own message box, not into other apps. With another app in front, the shortcut opens the desktop companion, and pressing it again sends what you said to Stella.
 - Or press the mic in the composer, on any device. On the phone it keeps recording when you switch apps.
 - Settings › Audio: Super Fast dictation keeps the mic warm so the first word is never lost; dictation sounds; microphone and speaker choice.
-- Dictation is on every plan. Where it is transcribed: on Windows and Linux, on your computer by Stella's own engine (a one-time 173 MB download) when signed out or on Free; on a Mac, signed out, by Apple's on-device speech recognition; signed in on a Mac, or on a paid plan, by Stella's cloud dictation. Signed out with your own OpenRouter key, it uses that key. Compared with Wispr Flow and Handy: ${abs("/ai/wispr-flow-alternative.md")}.
+- Dictation is on every plan. Where it is transcribed: signed out or on Free, on your computer (on Windows and Linux by Stella's own engine, a one-time 173 MB download; on a Mac by Apple's on-device speech recognition), or through your own OpenRouter key if you added one; on Stella Cloud, by Stella's cloud dictation. Compared with Wispr Flow and Handy: ${abs("/ai/wispr-flow-alternative.md")}.
 
 ## Read aloud
-Stella can speak her replies (Speechify or OpenAI voices). Play any reply from its actions, or turn on Read replies aloud from the composer's + menu or the companion's menu. It's on every plan.
+Stella can speak her replies (Speechify or OpenAI voices). Play any reply from its actions, or turn on Read replies aloud from the composer's + menu or the companion's menu. It comes with Stella Cloud.
 
 ## "Hey Stella"
 Turn on the wake word in Settings › Audio and say "Hey Stella" to start a voice conversation with no clicking. It listens on your computer, stays off until you turn it on, and steps back when you say "bye".
@@ -143,7 +199,7 @@ Turn on the wake word in Settings › Audio and say "Hey Stella" to start a voic
 - Talk back and forth like a phone call. Stella hears you in real time, answers out loud, uses her tools and keeps tasks going, and can look at your screen when you ask.
 - Start it from the composer, the voice shortcut (Cmd+Shift+D on Mac, Ctrl+Shift+D elsewhere), "Hey Stella", or the phone app.
 - Voices: Stella voices, OpenAI or Grok. The transcript stays in the conversation with a short summary.
-- Live voice comes with every paid plan, or runs on your own OpenAI or xAI key.
+- Live voice comes with Stella Cloud, or runs on your own OpenAI or xAI key.
 
 ## Show Stella
 - Record your screen while you talk, to show Stella what you mean: press Option+Shift+S (Alt+Shift+S on Windows), or pick Record screen from the + menu. It works from any app on Mac and Windows.
@@ -191,18 +247,18 @@ On the desktop, one row under the message box holds your places and Apps: Files,
 Stella searches and reads the web and answers with sources, and shows places, routes and maps in the chat.
 
 ## Images, video, music, speech and 3D
-Ask in plain words ("make a 10-second clip of…", "turn this photo into a 3D model") and Stella picks the model. Generation comes with every paid plan and uses its usage budget. Video always has sound. Current models:
+Ask in plain words ("make a 10-second clip of…", "turn this photo into a 3D model") and Stella picks the model. Generation comes with Stella Cloud and uses its allowance. Video always has sound. Current models:
 ${mediaLines()}
 
 Transcription of audio and video files works on every plan. Agents calling these models directly: ${abs("/docs/media")}.
 `;
 
 const EMAIL_AND_SCHEDULES = (): string => `## Email
-- Connect Gmail (one or more Google accounts) and Stella reads your new mail at set times (three times a day on paid plans, once a day on Free). Urgent mail wakes her in between and reaches your phone.
+- Connect Gmail (one or more Google accounts) and Stella reads your new mail at set times (three times a day on Stella Cloud, once a day on Free). Urgent mail wakes her in between and reaches your phone.
 - The Email page, on the computer, the web and the phone, keeps what matters: **Needs you** (with her suggestion and a drafted reply), **I handled** (with undo), and **Waiting on others**. Noise is left out, with Clear all and Unsubscribe for it; a log shows what Stella did.
 - Replies stay Gmail drafts until you tap Send. Stella never sends or archives on her own unless a standing instruction says so.
 - Teach it in plain English: "tell me right away when my landlord emails", "when an invoice arrives, file it in Drive", "newsletters don't matter". Mail you dismiss teaches her too.
-- On Free, Stella sorts your mail; prepared replies and summaries need a paid plan or your own OpenRouter key.
+- On Free, Stella sorts your mail; prepared replies and summaries need Stella Cloud or your own OpenRouter key.
 - Beyond the Email page, Stella can find emails, catch up on threads and draft or send replies whenever you ask.
 
 ## Schedules
@@ -210,7 +266,7 @@ Ask in plain words and Stella sets it up; a card in the chat confirms it, and th
 - **Reminders**: a message at a time or on repeat, with Done and Snooze.
 - **Scheduled tasks**: Stella does a piece of work at a time or on repeat ("every Monday at 8, summarize my week") and reports back in the chat.
 - **Watches**: a small check runs on a timer without using AI (a price, a page, a delivery status) and Stella steps in only when it finds something, so watching is cheap.
-- On Free, scheduled work runs on your computer and waits for it if it is off or asleep; on paid plans it can run in the cloud. Daily runs per plan: ${PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} ${PLAN_CATALOG[id].limits.scheduleFiresPerDay}`).join(", ")}.
+- On Free, scheduled work runs on your computer and waits for it if it is off or asleep; on Stella Cloud it can run in the cloud. Daily runs per plan: ${SOLD_PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} ${PLAN_CATALOG[id].limits.scheduleFiresPerDay}`).join(", ")}.
 `;
 
 const CONNECTORS_AND_LOGINS = (): string => `## Connect your apps
@@ -257,37 +313,36 @@ A view (see ${docUrl("apps-files-and-media")}) is a new mini-app Stella makes; h
 MIT licence: https://github.com/stella-sh/stella.
 `;
 
-const planLine = (id: (typeof PLAN_ORDER)[number]): string => {
+const planLine = (id: (typeof SOLD_PLAN_ORDER)[number]): string => {
   const plan = PLAN_CATALOG[id];
   const extras = plan.cloudContainers ? plan.includes : [...plan.includes, "tasks on your own computers"];
-  const what = id === "free"
-    ? "the full app on your own ChatGPT, Claude or Gemini plan, API keys or local models, plus a one-time free trial of Stella's models"
-    : plan.tagline.toLowerCase();
-  return `- **${plan.label}** — ${planPriceLabel(id)}: ${what}; ${extras.join("; ")}.`;
+  return `- **${plan.label}** — ${planPriceLabel(id)}: ${plan.tagline.toLowerCase()}; ${extras.join("; ")}.`;
 };
 
 const PLANS_PRIVACY_SELF_HOST = (): string => `## Plans
-Plans are ${planNames()}. There is no Go plan any more; pages that list one are out of date.
-${PLAN_ORDER.map(planLine).join("\n")}
+Plans are ${planNames()}. Stella runs on your own AI on both: neither includes a model. How to connect one, and the free options: ${docUrl("connect-your-ai")}.
+${SOLD_PLAN_ORDER.map(planLine).join("\n")}
 
 Every plan includes: ${sentenceList(INCLUDED_IN_EVERY_PLAN)}.
 
-On your own ChatGPT, Claude or Gemini plan, Stella costs nothing on top and sets no limit of its own. Free needs no credit card. Live voice conversation comes with every paid plan; dictation, read-aloud and "Hey Stella" are on every plan.
+On your own ChatGPT, Claude or Gemini plan, Stella costs nothing on top and sets no limit of its own. Free needs no credit card and isn't a trial. Live voice conversation and read-aloud come with Stella Cloud; dictation and "Hey Stella" are on every plan. More on Stella Cloud: ${docUrl("stella-cloud")}.
+
+## Plus, Pro and Max
+${LEGACY_BILLING_PLANS.map((id) => `${PLAN_CATALOG[id].label} (${planPriceLabel(id)})`).join(", ")} are no longer sold, and there is no Go plan. Whoever subscribes to one keeps it unchanged (Stella's own models, the plan's budget and price, extra credit) for as long as they stay subscribed. These plans can't be bought again or switched between; a subscriber who cancels moves to Free when the paid month ends, and can switch to Stella Cloud at any time (it replaces the old plan and can't be undone). Pages that list Plus, Pro, Max, a Go plan or a free trial of Stella's models as on sale are out of date.
 
 ## Billing and discounts
-- Paid plans are billed monthly; there is no yearly plan. Change or cancel any time in the app (Plan & usage) or at ${abs("/billing")}. Cancelling keeps your plan to the end of the month you paid for.
-- There is no student or education discount. Students use Stella free on the ChatGPT, Claude or Gemini plan they already have, and Free needs no credit card.
-- Extra credit tops up the usage budget at any time without changing plan.
+- Stella Cloud is billed monthly; there is no yearly plan. Change or cancel any time in the app (Plan & usage) or at ${abs("/billing")}. Cancelling keeps your plan to the end of the month you paid for.
+- There is no student or education discount. Students use Stella free on the ChatGPT, Claude or Gemini plan they already have, or on a free option, and Free needs no credit card.
+- Extra credit tops up the allowance of Stella Cloud and the older plans at any time without changing plan.
 
-## The usage budget
-One budget pays for everything Stella runs on her side: ${sentenceList(BUDGET_COVERS)}. Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, that use pauses until it resets; extra credit keeps it going. Work on your own plan, API keys or local models doesn't touch it. See usage and change plans in Plan & usage.
-
+## The usage allowance
+Stella Cloud's allowance pays for what Stella runs on her side: ${sentenceList(BUDGET_COVERS)}. 5-hour and weekly limits pace it across the month so one busy stretch can't use it all up. If you hit 100%, that use pauses until it resets; extra credit keeps it going. Work on your own plan, API keys or local models doesn't touch it. Plus, Pro and Max budgets also pay for Stella's own models; near a limit, new chats and tasks there start on a lighter model until it resets. See usage and change plans in Plan & usage.
 ## Without an account
 The desktop app works signed out, on your own ChatGPT, Claude or Gemini plan, API keys or local models. Conversations, memory and files stay on your computer and nothing about your conversations goes to Stella's servers. Sign in later and choose whether to add them to your account.
 
 ## Your data
 - Signed in, conversations and task records are stored, encrypted, in Stella Cloud. They are never used to train models, sold, or shown in ads, and Stella staff have no view of your message content. Turn off Save chat history in the cloud (Settings › Privacy) to keep chats on that computer.
-- Stella's own models pass requests through Stella's infrastructure so billing and limits work; the providers that serve them handle data under their own policies. On your own plan or key, requests go to that provider.
+- On your own plan or key, requests go to that provider under its own policies. Stella's own models (Plus, Pro and Max) pass requests through Stella's infrastructure so billing and limits work; the providers that serve them handle data under their own policies.
 - Settings › Privacy: download your data, delete your data, grant 24-hour support access only when you choose, turn anonymous usage metrics off. Settings › Account: signed-in devices, passkeys, sign out everywhere, delete account.
 - Send feedback (in the account menu) has a Send anonymously option that leaves your name, email and account off the note; the Stella team then can't reply to it.
 - Privacy policy: ${abs("/privacy.md")}. Terms: ${abs("/terms.md")}.
@@ -305,10 +360,22 @@ Run Stella's server on your own Cloudflare account: about $5 a month for Cloudfl
 
 export const PRODUCT_DOCS: ProductDoc[] = [
   {
+    slug: "connect-your-ai",
+    title: "Connect your AI",
+    covers: "Every way to give Stella an AI and what each costs: a plan you already pay for, free options (a Google AI Studio key, Gemini with a Google account, OpenRouter's free models, a local model), API keys, and which work on desktop, phone, web and in the cloud.",
+    body: CONNECT_YOUR_AI,
+  },
+  {
     slug: "models",
     title: "Models and AI plans",
-    covers: "Using your ChatGPT, Claude or Gemini plan, Stella's own models, your API keys, local models, and choosing a model per chat or task.",
+    covers: "Using your ChatGPT, Claude or Gemini plan, your API keys, local models, Stella's own models for Plus, Pro and Max subscribers, and choosing a model per chat or task.",
     body: MODELS,
+  },
+  {
+    slug: "stella-cloud",
+    title: "Stella Cloud",
+    covers: "Stella's one paid plan: tasks and schedules in the cloud with your computer off, on your own AI; Drive storage, live voice and media; the allowance and its limits; billing; and Plus, Pro and Max.",
+    body: STELLA_CLOUD,
   },
   {
     slug: "memory-and-tasks",
@@ -361,7 +428,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "plans-privacy-and-self-hosting",
     title: "Plans, privacy and self-hosting",
-    covers: "What each plan costs and includes, the usage budget, billing, cancelling and discounts, using Stella without an account, where your data lives, anonymous feedback, post-quantum encryption, HIPAA and health information, account controls, and running your own server.",
+    covers: "What Free and Stella Cloud cost and include, Plus, Pro and Max for their subscribers, the usage allowance, billing, cancelling and discounts, using Stella without an account, where your data lives, anonymous feedback, post-quantum encryption, HIPAA and health information, account controls, and running your own server.",
     body: PLANS_PRIVACY_SELF_HOST,
   },
 ];
@@ -369,7 +436,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
 export const getProductDoc = (slug: string): ProductDoc | undefined =>
   PRODUCT_DOCS.find((doc) => doc.slug === slug);
 
-export const PRODUCT_SUMMARY = "Stella (stella.sh) is a personal AI assistant made by FromYou LLC. You talk to it in one ongoing chat on Mac, Windows, Linux, iPhone, iPad, Android or the web, and it does the work: it uses your computer and browser, works with your files, makes documents, pages, apps and media, sorts your email, runs schedules, and works on several tasks in the background while you keep talking. It runs on the ChatGPT, Claude or Gemini plan you already pay for, your own API keys, local models, or Stella's own models, and the desktop app can rewrite any part of itself when you ask. Open source (MIT).";
+export const PRODUCT_SUMMARY = "Stella (stella.sh) is a personal AI assistant made by FromYou LLC. You talk to it in one ongoing chat on Mac, Windows, Linux, iPhone, iPad, Android or the web, and it does the work: it uses your computer and browser, works with your files, makes documents, pages, apps and media, sorts your email, runs schedules, and works on several tasks in the background while you keep talking. It runs on your own AI: the ChatGPT, Claude or Gemini plan you already pay for, your own API keys, local models, or a free option such as a Gemini key from Google; and the desktop app can rewrite any part of itself when you ask. Open source (MIT).";
 
 export const renderProductDocsIndex = (): string => `# Stella product docs
 
@@ -377,7 +444,7 @@ export const renderProductDocsIndex = (): string => `# Stella product docs
 
 ${PRODUCT_SUMMARY}
 
-Plans: ${PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} (${planPriceLabel(id)})`).join(", ")}. Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.
+Plans: ${SOLD_PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} (${planPriceLabel(id)})`).join(", ")}. Stella runs on your own AI on both; free options included (${docUrl("connect-your-ai")}).
 
 ## Topics
 ${PRODUCT_DOCS.map((doc) => `- [${doc.title}](${docUrl(doc.slug)}): ${doc.covers}`).join("\n")}

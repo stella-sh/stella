@@ -11,15 +11,15 @@ const SIGNED_OUT_SECTION_9_LINE = ANONYMOUS_COUNTS_ENABLED
 const ANONYMOUS_COUNTS_PARAGRAPH = ANONYMOUS_COUNTS_ENABLED
   ? `
 
-Anonymous usage counts. The desktop app and its installer send a few anonymous counts from when Stella is first installed. If you are signed out and choose your own AI (a Claude, ChatGPT, or Gemini plan, an API key, or a local model), they stop once it has answered your first message; signing in or using Stella's own AI starts them again. The counts are: installs, updates and setup progress, which stella.sh page it was downloaded from, which kind of AI you use, first and failed replies, how many messages you send on the first day, paid plan and credit purchases, days the app is opened, a rough description of the computer's hardware (graphics maker and type, graphics and system memory in size ranges, processor type, and operating system version, so we know which computers could run AI on their own), and your answer to the optional "How did you find Stella?" question. Each count carries the app version, operating system, and a random identifier created on your computer, which we hash before storing. Counts never include your messages, files, or account identifiers; your IP address is used only briefly to limit abuse and is not stored. In the EU, the UK, and a few other places, we ask before sending. You can turn counts off in Settings → Privacy.`
+Anonymous usage counts. The desktop app and its installer send a few anonymous counts from when Stella is first installed. If you are signed out and choose your own AI (a Claude, ChatGPT, or Gemini plan, an API key, or a local model), they stop once it has answered your first message; signing in starts them again. The counts are: installs, updates and setup progress, which stella.sh page it was downloaded from, which kind of AI you use, first and failed replies, how many messages you send on the first day, paid plan and credit purchases, days the app is opened, a rough description of the computer's hardware (graphics maker and type, graphics and system memory in size ranges, processor type, and operating system version, so we know which computers could run AI on their own), and your answer to the optional "How did you find Stella?" question. Each count carries the app version, operating system, and a random identifier created on your computer, which we hash before storing. Counts never include your messages, files, or account identifiers; your IP address is used only briefly to limit abuse and is not stored. In the EU, the UK, and a few other places, we ask before sending. You can turn counts off in Settings → Privacy.`
   : "";
 
 export const LEGAL_TITLES: Record<LegalDocument, string> = { terms: "Terms of Service", privacy: "Privacy Policy" };
 export const LEGAL_LAST_UPDATED = "November 22, 2026";
-export const PRIVACY_LAST_UPDATED = "December 8, 2026";
+export const PRIVACY_LAST_UPDATED = "December 10, 2026";
 
 export const TERMS_OF_SERVICE = `Stella — FROMYOU, LLC
-Last updated: November 30, 2026
+Last updated: December 10, 2026
 
 1. Who we are and what these Terms cover
 
@@ -41,7 +41,7 @@ You can use the Stella desktop app without an account. Signed out, it runs on yo
 
 Stella coordinates AI agents that can work on your computers, in your browser and applications, with connected accounts, and in hosted sandboxes. Capabilities include reading and changing files, executing commands, using websites, sending communications, working with repositories, generating media, scheduling work, creating apps and previews, and synchronizing conversations and files across devices.
 
-You can use Stella-managed AI, supported provider API keys such as OpenRouter, supported engine accounts such as Claude or ChatGPT, or supported local models. Availability depends on the client, execution location, connected accounts, plan, provider restrictions, and server configuration. Not every feature is available on every route or plan. When you are signed in, your own engine login or key does not make all hosted features free or prevent conversation and task records from being stored by Stella.
+You can use supported provider API keys such as OpenRouter or Google, supported engine accounts such as Claude, ChatGPT, or Gemini, supported local models, and, on plans that include it, Stella-managed AI. Availability depends on the client, execution location, connected accounts, plan, provider restrictions, and server configuration. Not every feature is available on every route or plan. When you are signed in, your own engine login or key does not make all hosted features free or prevent conversation and task records from being stored by Stella.
 
 Stella is a research preview. Features may be incomplete, unreliable, changed, or discontinued. We do not guarantee uninterrupted availability or that any particular model, provider, integration, or feature will remain available. We will honor applicable notice, refund, and other consumer obligations when we change or discontinue paid services.
 
@@ -75,9 +75,9 @@ When you connect a Claude, ChatGPT, or other engine account or supply an API key
 
 Connecting another service authorizes Stella to perform the actions within the access you approve and the tasks you direct, including ongoing or scheduled tasks. Disconnecting access does not undo completed actions or remove copies already stored in conversations or by the other service. Third-party services, websites, MCP servers, models, skills, and extensions have their own terms and privacy practices. Review them before granting access. Nothing here limits your rights against us for our own conduct under applicable law.
 
-7. Free allowance, paid plans, and billing
+7. Free and paid plans, and billing
 
-Our hosted Service offers free and paid plans. The free plan includes a one-time managed-use allowance, not a recurring promise of unlimited or periodically renewed free inference. Paid plans offer the limits and capabilities shown at purchase. Some capabilities require a paid plan even if you bring your own model account or key. Usage can include model inference and other metered hosted work; the plan display explains applicable allowances and limits.
+Our hosted Service offers free and paid plans. The free plan does not include Stella-managed AI; you use your own model account, API key, or local model. Paid plans offer the limits and capabilities shown at purchase. Plans we no longer sell continue unchanged for subscribers while their subscription continues, and Stella-managed AI is available only on plans and credit purchases that include it. Some capabilities require a paid plan even if you bring your own model account or key. Usage can include model inference and other metered hosted work; the plan display explains applicable allowances and limits.
 
 The price, billing interval, included features, usage limits, and any applicable taxes are disclosed before purchase. Paid subscriptions automatically renew for the disclosed interval unless canceled. By subscribing, you authorize recurring charges to your selected payment method through the applicable billing provider. Website and desktop subscriptions are processed through Stripe. If a subscription is offered through Apple or Google, that store's billing and subscription rules also apply, and you must manage that subscription through the store.
 
@@ -187,9 +187,9 @@ Stella is privacy-first. The desktop app can run locally without an account, as 
 
 Using Stella without an account
 
-You can use the desktop app without an account. While you are signed out, Stella runs on your computer and keeps your conversations, memory, and files only on that computer. The AI runs through what you bring: your own Claude Code or ChatGPT sign-in on that computer, your own API keys (requests go directly to that provider), or local models. Those providers receive the content needed for your requests under their own terms. If you use Stella's own AI (Starter AI) without signing in, your requests to it go through our hosted service as described in this policy. Otherwise nothing about your conversations is sent to FROMYOU while you are signed out; the app only downloads public app configuration, prompts, and update information from our servers. ${SIGNED_OUT_TELEMETRY_LINE}
+You can use the desktop app without an account. While you are signed out, Stella runs on your computer and keeps your conversations, memory, and files only on that computer. The AI runs through what you bring: your own Claude Code, ChatGPT, or Gemini sign-in on that computer, your own API keys (requests go directly to that provider), or local models. Those providers receive the content needed for your requests under their own terms. Nothing about your conversations is sent to FROMYOU while you are signed out; the app only downloads public app configuration, prompts, and update information from our servers. ${SIGNED_OUT_TELEMETRY_LINE}
 
-Signing in is optional on the desktop and required for the mobile app. It adds Stella-managed models, the mobile app, Drive, cloud tasks and schedules, and sync across devices. Once you sign in, information goes to our hosted service for those features as described in this policy. When you sign in, Stella asks whether to keep your existing local chat on that computer or sync it to your account; it is not uploaded without your choice.
+Signing in is optional on the desktop and required for the mobile app. It adds the mobile app, Messages, Drive, sync across devices, and, on plans that include them, cloud tasks and schedules and Stella-managed models. Once you sign in, information goes to our hosted service for those features as described in this policy. When you sign in, Stella asks whether to keep your existing local chat on that computer or sync it to your account; it is not uploaded without your choice.
 
 Self-hosting
 

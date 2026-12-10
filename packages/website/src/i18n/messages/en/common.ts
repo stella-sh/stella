@@ -3,11 +3,11 @@ export const common = {
   meta: {
     titleDefault: "Stella — Use ChatGPT, Claude or Gemini on your computer. Free.",
     description:
-      "Stella is the easiest way to use ChatGPT, Claude or Gemini on your computer: it uses your computer, browses the web and works with your files, all from one chat. For Mac, Windows, Linux, iPhone, Android and the web. Free, with no account or AI plan needed, and your own plan works too. Open source.",
+      "Stella is the easiest way to use ChatGPT, Claude or Gemini on your computer: it uses your computer, browses the web and works with your files, all from one chat. For Mac, Windows, Linux, iPhone, Android and the web. Free on your own AI: the plan you already have, an API key, a local model or a free option. Open source.",
     shareImageAlt: "Stella — your personal AI assistant in your browser, on desktop, and on mobile.",
   },
   /** Also lib/answers' PRICE_LINE (the .md files and FAQ read it from here). */
-  priceLine: "Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.",
+  priceLine: "Free, on your own AI: your ChatGPT, Claude or Gemini plan, an API key, a local model, or a free option such as a Gemini key from Google.",
   header: {
     home: "Stella home",
     learn: "Learn",
@@ -55,10 +55,10 @@ export const common = {
   },
   download: {
     downloadStella: "Download Stella",
-    /** Beside the download button wherever it gets the desktop app. */
-    freeNote: "Free. No account or AI plan needed.",
-    /** Beside the phone's App Store / Google Play button: the phone app needs an account, the computer app doesn't. */
-    freeNoteComputer: "Free. On your computer, no account or AI plan needed.",
+    /** Beside the download button wherever it gets the desktop app. Stella needs an AI to think with: the visitor's own or a free one. */
+    freeNote: "Free. Use your own AI, or a free one.",
+    /** Beside the phone's App Store / Google Play button, where the main button gets the phone app. */
+    freeNoteComputer: "Free on your computer, with your own AI or a free one.",
     installStella: "Install Stella",
     downloadForMac: "Download for Mac",
     downloadForWindows: "Download for Windows",

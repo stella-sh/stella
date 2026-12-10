@@ -2,7 +2,7 @@ import {
   BUDGET_COVERS,
   INCLUDED_IN_EVERY_PLAN,
   PLAN_CATALOG,
-  PLAN_ORDER,
+  SOLD_PLAN_ORDER,
   type BillingPlan,
 } from "@stella/contracts/billing-plans";
 import { PRICE_LINE } from "@/lib/answers";
@@ -10,12 +10,13 @@ import { planIncludeParams } from "@/lib/plan-copy";
 
 /**
  * Plan names, taglines and feature lines come from PLAN_CATALOG so English stays
- * single-sourced; numbers inside them (storage, usage multiples) become
- * `{placeholders}` filled from the catalog at render time (see lib/plan-copy.ts).
+ * single-sourced; numbers inside them (storage) become `{placeholders}` filled from
+ * the catalog at render time (see lib/plan-copy.ts). Only the plans on sale
+ * (SOLD_PLAN_ORDER: Free and Stella Cloud) appear here.
  */
 function planTemplate(id: BillingPlan, line: string): string {
-  const { drive, multiple } = planIncludeParams(id);
-  return line.split(drive).join("{drive}").split(`${multiple}x `).join("{multiple}x ");
+  const { drive } = planIncludeParams(id);
+  return line.split(drive).join("{drive}");
 }
 
 const planCopy = (id: BillingPlan) => ({
@@ -28,49 +29,88 @@ const planCopy = (id: BillingPlan) => ({
 export const pricing = {
   meta: {
     title: "Pricing",
-    description: "Stella plans: {plans}. One budget pays for everything Stella runs for you.",
-    /** One plan in the description list, e.g. "Plus — $20/mo, smarter stella". */
+    description: "Stella is free on your own AI. Plans: {plans}.",
+    /** One plan in the description list, e.g. "Stella Cloud — $20/mo, stella keeps working with your computer off". */
     planSummary: "{plan} — {price}, {tagline}",
     /** Lowercase taglines as they read mid-sentence in the description. */
     planSummaryTaglines: Object.fromEntries(
-      PLAN_ORDER.map((id) => [id, PLAN_CATALOG[id].tagline.toLowerCase()]),
-    ) as Record<BillingPlan, string>,
+      SOLD_PLAN_ORDER.map((id) => [id, PLAN_CATALOG[id].tagline.toLowerCase()]),
+    ) as Record<"free" | "cloud", string>,
   },
   pricePerMonth: "{price}/mo",
   plans: {
     free: planCopy("free"),
-    plus: planCopy("plus"),
-    pro: planCopy("pro"),
-    max: planCopy("max"),
+    cloud: planCopy("cloud"),
   },
   hero: {
     eyebrow: "Pricing",
-    title: "Free with your AI plan",
-    lede: "No AI plan? Plus, Pro and Max give you Stella’s AI. Have one? They add images, video, music, live voice and cloud tasks.",
+    title: "Free on your own AI",
+    lede: "Stella is free. You bring the AI: a plan you already have, an API key, or one of the free options below. Stella Cloud keeps Stella working with your computer off.",
   },
   table: {
     label: "Plans",
-    recommended: "Recommended",
-    freeTagline: "On your ChatGPT, Claude or Gemini plan",
     perMonth: "per month",
     noCardNeeded: "No card needed",
     choosePlan: "Choose {plan}",
     getStella: "Get Stella",
   },
+  legacy: {
+    title: "On Plus, Pro or Max?",
+    body: "Nothing changes while you stay subscribed: same models, same usage, same price. These plans are no longer sold.",
+    link: "See your plan",
+  },
+  ai: {
+    title: "What the AI costs",
+    lede: "Stella doesn’t sell AI. It thinks with the one you connect, and you can mix several.",
+    lanes: [
+      {
+        name: "A plan you already have",
+        cost: "Nothing extra",
+        body: "Your ChatGPT, Claude or Gemini plan. What Stella does counts against that plan.",
+      },
+      {
+        name: "A free Gemini API key",
+        cost: "Free",
+        body: "Google AI Studio’s free tier: Gemini 4 Hydrogen, with Google’s rate limits. Google may use what you send to improve its products. Works on desktop, phone and web.",
+      },
+      {
+        name: "Gemini with your Google account",
+        cost: "Free",
+        body: "Google’s free plan, on the desktop app: Gemini 4 Hydrogen, with a weekly limit Google sets.",
+      },
+      {
+        name: "OpenRouter’s free models",
+        cost: "Free",
+        body: "About 50 requests a day, set by OpenRouter. Works on desktop, phone and web.",
+      },
+      {
+        name: "A local model",
+        cost: "Free",
+        body: "Ollama or LM Studio on your own computer. Your hardware does the work.",
+      },
+      {
+        name: "An API key",
+        cost: "What you use",
+        body: "OpenRouter, Anthropic, OpenAI, Google and more. The provider bills you; Stella adds nothing.",
+      },
+    ],
+    note: "Free options are set by Google, OpenRouter and the model makers, and can change.",
+    link: "How to connect each",
+  },
   pool: {
-    title: "One budget for everything",
-    body: "Stella’s models, voice, images, video, music, 3D and cloud all draw from it, in any mix. Pro and Max multiply the whole budget.",
+    title: "What Stella Cloud pays for",
+    body: "Cloud tasks, images, video, music, 3D, live voice and web search draw on one monthly allowance, in any mix. Your own AI never touches it.",
   },
   mix: {
-    title: "Spend it any way",
-    body: "Chat, tasks, voice, images: one pool.",
+    title: "One allowance",
+    body: "The work Stella runs on its own servers, in any mix.",
   },
   pace: {
     title: "Paced to last the month",
     body: "Limits reset every 5 hours and every week. Extra credit covers the gap.",
   },
   included: {
-    title: "Every plan includes",
+    title: "Free and Stella Cloud both include",
     /** Same order as INCLUDED_IN_EVERY_PLAN. */
     items: [...INCLUDED_IN_EVERY_PLAN] as string[],
   },
@@ -78,20 +118,20 @@ export const pricing = {
     title: "Questions.",
     items: [
       {
-        q: "What's the difference between Plus, Pro and Max?",
-        a: "All three run GPT-6.1 Terra in chat and DeepSeek V4.1 Flash in tasks. Pro gives 2.5 times Plus's usage and runs many tasks at once; Max gives 5 times. It's one budget, so that holds whatever mix you use.",
+        q: "Do I need to pay for an AI?",
+        a: "No. A plan you already have costs nothing extra, and there are free options: a Gemini API key from Google AI Studio, Gemini with your Google account on the desktop app, OpenRouter’s free models, or a local model. Each has its own limits, set by whoever runs it.",
       },
       {
-        q: "What does the budget cover?",
-        a: "Everything Stella runs on its servers: its AI, tasks, image, video, music and 3D, live voice, web search, the cloud and hosted sites and previews. One pool for all of it. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max.",
+        q: "Does Stella Cloud include an AI model?",
+        a: "No. Stella Cloud runs your tasks in the cloud on your own AI: your ChatGPT or Claude plan, or an API key. Gemini through your Google account runs only on your computer and isn’t part of Stella Cloud.",
       },
       {
-        q: "What happens near a limit?",
-        a: "New chats switch to a lighter model until the limit resets. At 100%, Stella pauses until then, or add extra credit to keep going.",
+        q: "What does Stella Cloud’s allowance cover?",
+        a: "What Stella runs on its own servers: tasks in the cloud, image, video, music and 3D, live voice and read-aloud, web search, maps and the cloud browser, and hosted sites. Near a limit you can wait for the reset or add extra credit.",
       },
       {
-        q: "Do my own models count against it?",
-        a: "No. Your Claude, ChatGPT or Gemini plan, API keys and local models never touch it.",
+        q: "I’m on Plus, Pro or Max. What changes?",
+        a: "Nothing, while you stay subscribed: the same models, usage and price. Those plans are no longer sold, so if you cancel, you move to Free and can take Stella Cloud whenever you like.",
       },
       {
         q: "Can I change or cancel?",

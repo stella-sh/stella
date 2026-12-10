@@ -147,7 +147,10 @@ export function neighbours(page: { niche: string; slug: string; related: string[
 
 export const GUIDE_LABEL = "Just ask Stella";
 
-export const FREE_LINE = "Free. No account or AI plan needed.";
+export const FREE_LINE = "Free. Use your own AI, or a free one.";
+
+/** Added to a guide's own "Is Stella free?" answer, so every guide says what the visitor brings. */
+const OWN_AI_NOTE = "Stella itself is free and runs on your own AI: your ChatGPT, Claude or Gemini plan, an API key, a local model or a free Gemini key from Google.";
 
 export const PLATFORM_NAMES: Record<Platform, string> = {
   windows: "Windows",
@@ -156,7 +159,7 @@ export const PLATFORM_NAMES: Record<Platform, string> = {
 };
 
 export function sharedFaq(page: ProblemPage): Faq[] {
-  return [{ q: "Is Stella free?", a: page.costNote ?? `Yes. ${PRICE_LINE}` }];
+  return [{ q: "Is Stella free?", a: page.costNote ? `${page.costNote} ${OWN_AI_NOTE}` : `Yes. ${PRICE_LINE}` }];
 }
 
 export const formatDate = (iso: string) =>

@@ -465,7 +465,7 @@
 
 .billing-plans {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-top: 1px solid var(--b-line);
   border-bottom: 1px solid var(--b-line);
 }
@@ -547,6 +547,39 @@
 .billing-plan-btn {
   width: 100%;
   max-width: 180px;
+}
+
+.billing-plans[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.billing-plan-btn--none {
+  display: block;
+  height: 36px;
+}
+
+.billing-confirm {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 20px 18px;
+  border: 1px solid var(--b-line);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.billing-confirm strong {
+  font-size: 17px;
+  font-weight: 640;
+  color: var(--b-ink);
+}
+
+.billing-confirm p {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 14px;
+  color: var(--b-muted);
 }
 
 .billing-plan-btn--current {
@@ -654,15 +687,13 @@
 }
 
 @container billing (max-width: 640px) {
-  .billing-plans {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .billing-plans,
+  .billing-plans[data-count="3"] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .billing-plan:nth-child(odd) {
+  .billing-plan + .billing-plan {
     border-left: 0;
-  }
-
-  .billing-plan:nth-child(n + 3) {
     border-top: 1px solid var(--b-line);
   }
 }

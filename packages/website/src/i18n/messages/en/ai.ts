@@ -1,6 +1,6 @@
 import { COPY_PROMPT_LABELS } from "@/components/copy-prompt-labels";
 import { MODEL_STRIP_LABELS } from "@/components/problems/model-strip-labels";
-import { ANSWER_GROUPS, PRICE_LINE, TRIAL_LINE } from "@/lib/answers";
+import { ANSWER_GROUPS, PRICE_LINE } from "@/lib/answers";
 import { LOCALIZABLE_ANSWER_PAGES, textProjection, type TextTree } from "@/lib/answers-i18n";
 import { PLAN_MATRIX, PLAN_MATRIX_SOURCES } from "@/lib/plan-matrix";
 import { DEMO_CAPTIONS, DEMO_UI } from "@/lib/demo";
@@ -29,8 +29,8 @@ export const ai = {
     answer: groupTitle("answer"),
   },
   breadcrumbAnswers: "Stella answers",
-  /** Offer text in the SoftwareApplication JSON-LD (lib/answers.ts PRICE_LINE and TRIAL_LINE). */
-  offerDescription: `${PRICE_LINE} ${TRIAL_LINE}`,
+  /** Offer text in the SoftwareApplication JSON-LD (lib/answers.ts PRICE_LINE). */
+  offerDescription: PRICE_LINE,
 
   sideBySide: "Side by side.",
   sideBySideLink: "Side by side",

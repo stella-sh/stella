@@ -8,7 +8,7 @@ export const dynamic = "force-static";
 
 const TITLE = "Chat with Stella | Stella";
 const DESCRIPTION =
-  "Use Stella from the web, with cloud execution and your connected computers.";
+  "Use Stella from the web, on your own AI or through your connected computers.";
 const OG_IMAGE_ALT =
   "Stella — your personal AI assistant in your browser, on desktop, and on mobile.";
 

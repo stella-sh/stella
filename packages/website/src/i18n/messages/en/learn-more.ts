@@ -61,11 +61,11 @@ export const learnMore = {
       },
       media: {
         title: "Create media",
-        body: "Help make images, video, audio, 3D assets, small apps, games, mockups, and visual artifacts. Image, video, music, and 3D generation come with every paid plan.",
+        body: "Help make images, video, audio, 3D assets, small apps, games, mockups, and visual artifacts. Image, video, music, and 3D generation come with Stella Cloud.",
       },
       voice: {
         title: "Listen and speak",
-        body: "Use in-app dictation, OS-wide dictation, read-aloud, and realtime voice. Wake-word activation is optional. Dictation, read-aloud and wake word are on every plan; realtime voice comes with every paid plan.",
+        body: "Use in-app dictation, OS-wide dictation, read-aloud, and realtime voice. Wake-word activation is optional. Dictation and wake word are on every plan; read-aloud and realtime voice come with Stella Cloud.",
       },
       routines: {
         title: "Run routines",
@@ -118,11 +118,11 @@ export const learnMore = {
   },
   models: {
     eyebrow: "Models",
-    title: "Use Stella, BYOK, local models, or Claude Code",
+    title: "Your own plan, BYOK, local models, or Claude Code",
     body: [
-      "Stella has a managed path for convenience and a provider-control path for people who want to bring their own providers.",
-      "Stella Provider lets you start using strong models without setting up accounts everywhere. Requests pass through Stella's infrastructure so billing and limits can work. Responses may be buffered briefly for stream recovery, and providers may retain submitted data under their policies.",
-      "You can also add your own provider credentials, use local runtimes, and use Claude Code directly as the assistant engine. Provider and engine options depend on the client you use.",
+      "Stella runs on the AI you connect: your ChatGPT, Claude or Gemini plan, your own provider credentials, a local runtime, or Claude Code directly as the assistant engine. Free options include a Gemini API key from Google AI Studio, Gemini with a Google account on the desktop app, and OpenRouter's free models. Provider and engine options depend on the client you use.",
+      "On your own plan or key, requests go to that provider under its own policies.",
+      "Plus, Pro and Max subscribers also have Stella Provider, Stella's own models. Those requests pass through Stella's infrastructure so billing and limits can work. Responses may be buffered briefly for stream recovery, and providers may retain submitted data under their policies.",
     ],
   },
   whatsNew: {

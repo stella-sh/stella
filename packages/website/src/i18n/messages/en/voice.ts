@@ -27,7 +27,7 @@ export const voice = {
   everyComputer: {
     eyebrow: "Every computer",
     title: "It works on every computer.",
-    body: "On Windows and Linux, Stella transcribes on your own computer with its own speech engine when you're signed out or on Free. On a Mac, signed out, Apple's on-device speech recognition does it. Signed in on a Mac, or on a paid plan, Stella's cloud dictation takes over.",
+    body: "On Windows and Linux, Stella transcribes on your own computer with its own speech engine when you're signed out or on Free. On a Mac, Apple's on-device speech recognition does it. On Stella Cloud, Stella's cloud dictation takes over.",
   },
   wakeWord: {
     eyebrow: "Wake word",
@@ -39,7 +39,7 @@ export const voice = {
     title: "Have a real conversation.",
     body: "Talk back and forth like a phone call. Stella hears you in real time, answers out loud, and can even take a look at your screen when you ask her to.",
     planNote:
-      'Live conversation comes with every <link>paid plan</link>. Dictation, read-aloud and "Hey Stella" are on every plan.',
+      'Live conversation and read-aloud come with <link>Stella Cloud</link>. Dictation and "Hey Stella" are on every plan.',
   },
   /** Text inside the animated app mock-ups next to each section. */
   mock: {

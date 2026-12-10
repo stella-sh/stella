@@ -1067,7 +1067,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       ["Which games can it make mods for?", "Minecraft, Stardew Valley, Skyrim, Balatro, RimWorld, GTA 5 and many more that take mods."],
       ["Do I need to code?", "No. You describe it and play it."],
       ["Can't ChatGPT make mods already?", "In a browser it writes code you then put together yourself. Stella runs that same ChatGPT, Claude or Gemini plan on your PC and puts the finished mod in your game."],
-      ["Is it really free?", "Yes, with no account or AI plan needed. Your Claude, Gemini or ChatGPT plan works too."],
+      ["Is it really free?", "Yes. Stella is free on your own AI: your Claude, Gemini or ChatGPT plan, an API key, a local model or a free Gemini key from Google."],
     ],
     byHand: [
       "Pick a game with an official or popular mod tool.",

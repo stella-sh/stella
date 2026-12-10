@@ -2,7 +2,9 @@ import type { AnswerPage } from "@/lib/answers";
 
 type ModelPage = Omit<AnswerPage, "kind">;
 
-const FREE = "Free, with no account or AI plan needed. Your Claude, ChatGPT or Gemini plan works too.";
+const FREE = "Stella is free and runs on your own AI: your Claude, ChatGPT or Gemini plan, an API key, a local model or a free option such as a Gemini key from Google.";
+const FREE_CLAUDE = "Stella is free; Claude runs on your Claude plan or an Anthropic API key.";
+const FREE_GEMINI = "Stella is free, and Gemini can be too: a free Gemini key from Google, or your Google account on the desktop app.";
 
 export const MODEL_PAGES_DATA: ModelPage[] = [
   {
@@ -10,12 +12,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     queries: ["Claude for game modding", "use Claude to mod games", "can Claude install mods", "Claude mod maker", "Claude Skyrim mods"],
     metaTitle: "Use Claude to mod your games, right on your PC",
     metaDescription:
-      "Claude installs mods, fixes broken ones and makes new ones on your own PC when you run it through Stella (stella.sh). Free, no AI plan needed.",
+      "Claude installs mods, fixes broken ones and makes new ones on your own PC when you run it through Stella (stella.sh). Stella is free; bring your Claude plan.",
     eyebrow: "Claude for game modding",
     headline: "Use Claude to mod your games.",
     lede: "Say which mods you want. Claude puts them in your game.",
     recommended: "claude",
-    answer: `Run Claude through Stella (stella.sh) and it mods your games on your own PC: it finds the game, gets the mods, sorts the order and checks the game starts. ${FREE}`,
+    answer: `Run Claude through Stella (stella.sh) and it mods your games on your own PC: it finds the game, gets the mods, sorts the order and checks the game starts. ${FREE_CLAUDE}`,
     demo: {
       prompt: "Install the Skyrim mods that make it look like a 2026 game, and keep it running smooth on my PC.",
       ack: "On it. Checking your graphics card and your Skyrim folder first.",
@@ -48,12 +50,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     queries: ["Claude for reverse engineering", "Claude reverse engineering", "use Claude to decompile", "Claude Ghidra", "Claude Code reverse engineering"],
     metaTitle: "Use Claude for reverse engineering on your own computer",
     metaDescription:
-      "Give Claude a program, app, game or file and it takes it apart on your computer when you run it through Stella (stella.sh). Free, no AI plan needed.",
+      "Give Claude a program, app, game or file and it takes it apart on your computer when you run it through Stella (stella.sh). Stella is free; bring your Claude plan.",
     eyebrow: "Claude for reverse engineering",
     headline: "Use Claude for reverse engineering.",
     lede: "Hand Claude the file. It shows you what's inside.",
     recommended: "claude",
-    answer: `Run Claude through Stella (stella.sh) and it works on the real file on your computer: it decompiles it, reads the code, explains what it does and changes it if you ask. ${FREE}`,
+    answer: `Run Claude through Stella (stella.sh) and it works on the real file on your computer: it decompiles it, reads the code, explains what it does and changes it if you ask. ${FREE_CLAUDE}`,
     demo: {
       prompt: "What does this tool.exe in my Downloads actually do? Get me the code back if you can.",
       ack: "Taking a look at tool.exe now.",
@@ -87,12 +89,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     queries: ["Claude for ComfyUI", "Claude ComfyUI", "use Claude to fix ComfyUI", "Claude local AI setup", "Claude make ComfyUI workflow"],
     metaTitle: "Use Claude for ComfyUI and local AI on your computer",
     metaDescription:
-      "Claude installs ComfyUI, fixes missing nodes and broken workflows, and adds models when you run it through Stella (stella.sh). Free, no AI plan needed.",
+      "Claude installs ComfyUI, fixes missing nodes and broken workflows, and adds models when you run it through Stella (stella.sh). Stella is free; bring your Claude plan.",
     eyebrow: "Claude for ComfyUI",
     headline: "Use Claude for ComfyUI and local AI.",
     lede: "Claude sets it up, fixes the red nodes and makes the workflow.",
     recommended: "claude",
-    answer: `Run Claude through Stella (stella.sh) and it works in your own ComfyUI: it installs it, fixes missing nodes and errors, adds models and LoRAs, and builds the workflow you describe. ${FREE}`,
+    answer: `Run Claude through Stella (stella.sh) and it works in your own ComfyUI: it installs it, fixes missing nodes and errors, adds models and LoRAs, and builds the workflow you describe. ${FREE_CLAUDE}`,
     demo: {
       prompt: "My ComfyUI workflow is full of red missing nodes. Fix it so it runs.",
       ack: "Opening your ComfyUI to see what's missing.",
@@ -125,12 +127,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     queries: ["Claude for emulation", "use Claude to set up emulators", "Claude RetroArch setup", "AI set up emulator", "Claude PS2 emulator"],
     metaTitle: "Use Claude to set up emulators on your computer",
     metaDescription:
-      "Claude sets up Switch, PS2, PS3, GameCube and RetroArch emulators, controllers and saves when you run it through Stella (stella.sh). Free, no AI plan needed.",
+      "Claude sets up Switch, PS2, PS3, GameCube and RetroArch emulators, controllers and saves when you run it through Stella (stella.sh). Stella is free; bring your Claude plan.",
     eyebrow: "Claude for emulation",
     headline: "Use Claude to set up emulators.",
     lede: "Name the console and the game. Claude gets it playing.",
     recommended: "claude",
-    answer: `Run Claude through Stella (stella.sh) and it sets up emulators on your computer: the emulator, its settings, your controller and your saves, ready to play. ${FREE}`,
+    answer: `Run Claude through Stella (stella.sh) and it sets up emulators on your computer: the emulator, its settings, your controller and your saves, ready to play. ${FREE_CLAUDE}`,
     demo: {
       prompt: "Set up a PS2 emulator so I can play my God of War disc copy with my Xbox controller.",
       ack: "On it. Setting up PCSX2 for your PC.",
@@ -168,7 +170,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     headline: "Use Claude to fix your gaming PC.",
     lede: "Say what's wrong. Claude finds the cause and fixes it.",
     recommended: "claude",
-    answer: `Run Claude through Stella (stella.sh) and it fixes your PC itself: it reads your drivers, settings, temperatures and crash logs, finds the cause and changes what's needed. ${FREE}`,
+    answer: `Run Claude through Stella (stella.sh) and it fixes your PC itself: it reads your drivers, settings, temperatures and crash logs, finds the cause and changes what's needed. ${FREE_CLAUDE}`,
     demo: {
       prompt: "My games started stuttering last week and my FPS dropped in Fortnite. Fix it.",
       ack: "Checking what changed on your PC last week.",
@@ -201,12 +203,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     queries: ["Gemini for torrenting", "use Gemini to set up qBittorrent", "Gemini qBittorrent", "Gemini torrent client setup"],
     metaTitle: "Use Gemini for torrenting: set up and fixed for you",
     metaDescription:
-      "Gemini sets up qBittorrent, fixes stalled downloads and gets new episodes by itself when you run it through Stella (stella.sh). Free, no AI plan needed.",
+      "Gemini sets up qBittorrent, fixes stalled downloads and gets new episodes by itself when you run it through Stella (stella.sh). Free, with a free Gemini key from Google.",
     eyebrow: "Gemini for torrenting",
     headline: "Use Gemini for torrenting.",
     lede: "Say what you want downloaded. Gemini sets it all up.",
     recommended: "gemini",
-    answer: `Run Gemini through Stella (stella.sh) and it handles torrents on your computer: it sets up qBittorrent, gets stalled downloads moving, fetches new episodes and sorts it all for Plex. ${FREE}`,
+    answer: `Run Gemini through Stella (stella.sh) and it handles torrents on your computer: it sets up qBittorrent, gets stalled downloads moving, fetches new episodes and sorts it all for Plex. ${FREE_GEMINI}`,
     demo: {
       prompt: "Set up qBittorrent so new episodes of my shows download by themselves and land in my Plex folder.",
       ack: "On it. Setting up qBittorrent and the feeds.",
@@ -239,12 +241,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     queries: ["Gemini for reverse engineering", "Gemini reverse engineering", "use Gemini to decompile", "Gemini decompile APK", "Gemini Ghidra"],
     metaTitle: "Use Gemini for reverse engineering on your computer",
     metaDescription:
-      "Gemini takes programs, apps, games and files apart on your own computer when you run it through Stella (stella.sh). Free, no AI plan needed.",
+      "Gemini takes programs, apps, games and files apart on your own computer when you run it through Stella (stella.sh). Free, with a free Gemini key from Google.",
     eyebrow: "Gemini for reverse engineering",
     headline: "Use Gemini for reverse engineering.",
     lede: "Give Gemini the app, game or file. It takes it apart.",
     recommended: "gemini",
-    answer: `Run Gemini through Stella (stella.sh) and it reverse engineers on your own computer: it decompiles programs and apps, explains what they do, and patches them when you ask. ${FREE}`,
+    answer: `Run Gemini through Stella (stella.sh) and it reverse engineers on your own computer: it decompiles programs and apps, explains what they do, and patches them when you ask. ${FREE_GEMINI}`,
     demo: {
       prompt: "Decompile this old game's APK and find where it checks for the full version.",
       ack: "Opening the APK now.",
@@ -278,12 +280,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     queries: ["Gemini for emulation", "use Gemini to set up emulator", "Gemini RetroArch", "Gemini Switch emulator"],
     metaTitle: "Use Gemini to set up emulators: Switch, PS2, PS3, RetroArch",
     metaDescription:
-      "Gemini sets up emulators, controllers, ROM patches and saves on your computer when you run it through Stella (stella.sh). Free, no AI plan needed.",
+      "Gemini sets up emulators, controllers, ROM patches and saves on your computer when you run it through Stella (stella.sh). Free, with a free Gemini key from Google.",
     eyebrow: "Gemini for emulation",
     headline: "Use Gemini to set up emulators.",
     lede: "Name the console. Gemini gets your games playing.",
     recommended: "gemini",
-    answer: `Run Gemini through Stella (stella.sh) and it sets up emulators on your computer: the emulator, the settings for your graphics card, your controller, patches and saves. ${FREE}`,
+    answer: `Run Gemini through Stella (stella.sh) and it sets up emulators on your computer: the emulator, the settings for your graphics card, your controller, patches and saves. ${FREE_GEMINI}`,
     demo: {
       prompt: "Set up RetroArch with my SNES and GBA games and my PS5 controller.",
       ack: "On it. Getting RetroArch ready.",
@@ -332,7 +334,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     why: [
       {
         title: "Any plan, or none.",
-        body: "Start free with no AI plan, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Claude is the strongest at reading mod lists, crash logs and load orders.",
+        body: "Start free with a Gemini key from Google, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Claude is the strongest at reading mod lists, crash logs and load orders.",
       },
       {
         title: "Done on your PC, not described.",
@@ -377,7 +379,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     why: [
       {
         title: "Any plan, or none.",
-        body: "Start free with no AI plan, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Gemini rarely stops at a reverse engineering step.",
+        body: "Start free with a Gemini key from Google, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Gemini rarely stops at a reverse engineering step.",
       },
       {
         title: "Real files, real tools.",
@@ -415,7 +417,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     why: [
       {
         title: "Any plan, or none.",
-        body: "Start free with no AI plan, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Gemini rarely stops at a torrenting step.",
+        body: "Start free with a Gemini key from Google, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Gemini rarely stops at a torrenting step.",
       },
       {
         title: "In your app, not a list of tips.",
@@ -453,7 +455,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     why: [
       {
         title: "Any plan, or none.",
-        body: "Start free with no AI plan, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Gemini rarely stops at an emulation step.",
+        body: "Start free with a Gemini key from Google, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Gemini rarely stops at an emulation step.",
       },
       {
         title: "It sets it up for your computer.",
@@ -492,7 +494,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     why: [
       {
         title: "Any plan, or none.",
-        body: "Start free with no AI plan, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Claude is the strongest at untangling Python, CUDA and broken nodes.",
+        body: "Start free with a Gemini key from Google, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Claude is the strongest at untangling Python, CUDA and broken nodes.",
       },
       {
         title: "Your graphics card, your folders.",
@@ -530,7 +532,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     why: [
       {
         title: "Any plan, or none.",
-        body: "Start free with no AI plan, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Claude is the strongest at reading logs and settings to find the one real cause.",
+        body: "Start free with a Gemini key from Google, or use the Claude, ChatGPT or Gemini plan you already pay for. If you're choosing one, Claude is the strongest at reading logs and settings to find the one real cause.",
       },
       {
         title: "It checks, then fixes.",

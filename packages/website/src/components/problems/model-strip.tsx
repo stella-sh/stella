@@ -62,11 +62,11 @@ export function PlanCallout({
 }) {
   return (
     <div className={`${s.plan} ${className ?? ""}`}>
-      <p className={s.planTitle}>Your Claude, Gemini or ChatGPT plan works too.</p>
+      <p className={s.planTitle}>Runs on your Claude, Gemini or ChatGPT plan.</p>
       <p className={s.planBody}>{body}</p>
       <ModelList recommended={recommended} className={s.planList} />
       <p className={s.planNone}>
-        No plan? <Link href="/pricing">Stella&rsquo;s own AI</Link> answers from the first message, with no account.
+        No plan? <Link href="/pricing#ai">Free options</Link> work too: a Gemini key from Google, OpenRouter&rsquo;s free models or a local model.
       </p>
     </div>
   );

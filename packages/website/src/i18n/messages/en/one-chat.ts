@@ -7,7 +7,7 @@ export const oneChat = {
   },
   finale: {
     title: "Ask once. Keep talking.",
-    body: "One ongoing chat, with the work happening behind it — on your ChatGPT, Claude or Gemini plan, or Stella's models. Tasks run on your computer on every plan, and <link>paid plans</link> run them in the cloud too, several at once.",
+    body: "One ongoing chat, with the work happening behind it — on your ChatGPT, Claude or Gemini plan, an API key or a local model. Tasks run on your computer on every plan, and <link>Stella Cloud</link> runs them in the cloud too, several at once.",
   },
   hero: {
     eyebrow: "One chat",
@@ -32,15 +32,15 @@ export const oneChat = {
   anyBrain: {
     eyebrow: "Any brain you like",
     title: "Use the plan you already have.",
-    body: "Stella runs on the ChatGPT, Claude or Gemini plan you already pay for: sign in with ChatGPT or Google, or use your Claude plan through Claude Code. Your own key or a local model works too, and new accounts get a small free trial of Stella's own models.",
+    body: "Stella runs on the ChatGPT, Claude or Gemini plan you already pay for: sign in with ChatGPT or Google, or use your Claude plan through Claude Code. Your own key or a local model works too, and so do free options such as a Gemini key from Google.",
     zeroSetup: "zero setup",
     localModel: "Local model",
     ownKey: "Your own key",
   },
   builtIn: {
     eyebrow: "Built in",
-    title: "Pictures, voice, and more — on every paid plan.",
-    body: "Ask Stella to make an image, a video, a song, or a spoken reading, and she just does it. It runs on the house models with nothing extra to wire up, and it comes with every <link>paid plan</link>.",
+    title: "Pictures, voice, and more — with Stella Cloud.",
+    body: "Ask Stella to make an image, a video, a song, or a spoken reading, and she just does it. It runs on the house models with nothing extra to wire up, and it comes with <link>Stella Cloud</link>.",
     images: "Images",
     video: "Video",
     music: "Music",

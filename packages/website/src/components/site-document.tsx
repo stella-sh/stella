@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { I18nProvider } from "@/i18n/client";
 import { textDir, type Locale } from "@/i18n/config";
 import { getMessages, ogLocale } from "@/i18n/server";
-import { PLAN_CATALOG, PLAN_ORDER } from "@/lib/plans";
+import { PLAN_CATALOG, SOLD_PLAN_ORDER } from "@/lib/plans";
 import { IBM_Plex_Mono, Manrope, Mona_Sans } from "next/font/google";
 import { getSiteUrl } from "@/lib/site-url";
 import { AfterDownloadHost } from "@/components/after-download";
@@ -151,15 +151,15 @@ const siteJsonLd = (description: string) => ({
         "Browses the web and fills in forms",
         "Creates and edits documents, spreadsheets, presentations and PDFs",
         "One ongoing chat with tasks running in the background",
-        "Several tasks at once, on your computer or in the cloud (paid plans)",
-        "Image, video, music and 3D generation (paid plans)",
+        "Several tasks at once, on your computer or in the cloud (Stella Cloud)",
+        "Image, video, music and 3D generation (Stella Cloud)",
         "Dictation and “Hey Stella” wake word",
-        "Runs on the ChatGPT, Claude or Gemini plan you already have (Claude through Claude Code, Gemini on a Google AI plan), your own API keys, local models or Stella's models",
+        "Runs on the ChatGPT, Claude or Gemini plan you already have (Claude through Claude Code, Gemini on a Google AI plan), your own API keys, local models, or a free Gemini key from Google",
         "Changes itself on request: rewrites any part of its own app, with preview and undo",
         "Open source under MIT",
       ],
       offers: [
-        ...PLAN_ORDER.map((id) => ({
+        ...SOLD_PLAN_ORDER.map((id) => ({
           "@type": "Offer",
           name: PLAN_CATALOG[id].label,
           price: String(PLAN_CATALOG[id].monthlyPriceCents / 100),

@@ -9,8 +9,9 @@ import pr from "./pricing.module.css";
 
 const percent = (used: number, limit: number) => `${Math.round(Math.min(1, used / limit) * 100)}%`;
 
-const SPEND_COLORS = ["#703cff", "#00a3ff", "#ff4ac0", "#ff9d2e", "#13b37a", "#8b8b95"];
-const SAMPLE_SPEND: readonly number[] & Pick<typeof BUDGET_COVERS, "length"> = [7.4, 4.85, 3.2, 1.15, 0.9, 0.55];
+const SPEND_COLORS = ["#703cff", "#00a3ff", "#ff4ac0", "#ff9d2e", "#13b37a"];
+/** An example month on Stella Cloud, one amount per BUDGET_COVERS line (USD of its allowance). */
+const SAMPLE_SPEND: readonly number[] & Pick<typeof BUDGET_COVERS, "length"> = [3.1, 2.2, 1.35, 0.8, 0.45];
 
 export function BudgetVisual() {
   const ref = useRef<HTMLDivElement>(null);
@@ -22,8 +23,8 @@ export function BudgetVisual() {
   const lastSegPct = useRef<string[]>([]);
 
   const m = useMessages("pricing");
-  const plan = PLAN_CATALOG.pro;
-  const planName = m.plans.pro.label;
+  const plan = PLAN_CATALOG.cloud;
+  const planName = m.plans.cloud.label;
   const limit = plan.budget.monthlyUsd;
 
   usePlayOnce(
@@ -127,7 +128,7 @@ export function PaceVisual() {
   const lastFull = useRef<boolean[]>([]);
 
   const m = useMessages("pricing");
-  const budget = PLAN_CATALOG.plus.budget;
+  const budget = PLAN_CATALOG.cloud.budget;
   const windows = [
     {
       label: fmt(m.panel.nextHours, { hours: budget.rollingWindowHours }),
@@ -180,7 +181,7 @@ export function PaceVisual() {
   );
 
   return (
-    <div ref={ref} className={pr.panel} aria-label={fmt(m.panel.windowsLabel, { plan: m.plans.plus.label })} role="img">
+    <div ref={ref} className={pr.panel} aria-label={fmt(m.panel.windowsLabel, { plan: m.plans.cloud.label })} role="img">
       <div className={pr.panelBar}>
         <span className={pr.panelDots} aria-hidden="true">
           <i />
