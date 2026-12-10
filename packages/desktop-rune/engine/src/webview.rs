@@ -390,7 +390,7 @@ fn stopped(n: u32) -> El {
         .fill(button)
         .center()
         .child(label("Reload", 13.0, ink, Some(500.0)))
-        .on_press_tx(move |_s: &mut Win, _tx: &mut rune::Tx| revive(n));
+        .on_press(move |_s: &mut Win, _tx: &mut rune::Tx| revive(n));
     rune::col()
         .key("stopped")
         .w_full()
