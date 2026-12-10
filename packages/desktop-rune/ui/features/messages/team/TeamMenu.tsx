@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SocialCommunity, SocialNotify } from "@stella/contracts/backend/social";
 import { useT } from "@/shared/i18n";
-import { DropdownMenu, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, type IconButtonSize } from "../../../kit";
+import { DropdownMenu, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, type IconButtonSize } from "../../../kit";
 import { MessagesIcons } from "../icons";
 import { messageDialogs } from "../MessageDialogs";
 import { socialCall } from "../social-source";
@@ -12,7 +12,7 @@ export function TeamMenuButton({ team, size = "sm", icon = "more" }: { team: Soc
   const t = useT();
   const [open, setOpen] = useState(false);
   const admin = isTeamAdmin(team);
-  const setNotify = (notify: SocialNotify) => void socialCall("social.setNotify", { communityId: team.id, notify });
+  const setNotify = (notify: SocialNotify) => void socialCall("social.setNotify", { communityId: team.id, notify }).catch(() => showToast(t("messages.failed")));
   const leave = () =>
     teamAdmin.confirm({
       id: "messages-team-leave",

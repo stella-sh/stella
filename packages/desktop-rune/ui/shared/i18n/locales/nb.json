@@ -5116,6 +5116,17 @@
       "added": "{name} er din nå",
       "addedToTeam": "{name} er lagt til i teamet",
       "readyTap": "Trykk på Behold for å lagre den"
+    },
+    "fileTooBig": "{name} er over 100 MB, så den kan ikke sendes.",
+    "editFailed": "Endringen kunne ikke lagres. Teksten din er tilbake i feltet.",
+    "outbox": {
+      "notSent": "Ikke sendt",
+      "tooBig": "Ikke sendt: en fil er over 100 MB",
+      "retry": "Prøv igjen",
+      "delete": "Slett",
+      "cancel": "Avbryt",
+      "uploading": "Laster opp {percent} %",
+      "sending": "Sender…"
     }
   }
 }

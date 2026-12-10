@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
 import { useViewport } from "../../kit/viewport";
 import { useSocialInboxValue } from "./social-source";
+import { messagesOutbox, onMessagesAccountChange } from "./outbox";
 
 const COLLAPSED_KEY = "stella.messages.sidebarCollapsed";
 /** Below this window width the sidebar starts collapsed until the person chooses. */
@@ -18,10 +19,10 @@ export type MessagesNav = {
   jump: { conversationId: string; seq: number; nonce: number } | null;
 };
 
-let nav: MessagesNav = { open: false, conversationId: null, addFriendOpen: false, replyTo: null, editing: null, jump: null };
+const INITIAL: MessagesNav = { open: false, conversationId: null, addFriendOpen: false, replyTo: null, editing: null, jump: null };
+let nav: MessagesNav = INITIAL;
 let jumpNonce = 0;
 const listeners = new Set<() => void>();
-const drafts = new Map<string, string>();
 
 const set = (patch: Partial<MessagesNav>) => {
   nav = { ...nav, ...patch };
@@ -54,20 +55,20 @@ export const messagesNav = {
   /** Shows a people conversation in place of Stella's chat; with no conversation, the way into Messages. */
   open(conversationId?: string | null) {
     const next = conversationId === undefined ? nav.conversationId : conversationId;
-    set({ open: true, conversationId: next, ...(next !== nav.conversationId ? { replyTo: null, editing: null } : {}) });
+    set({ open: true, conversationId: next, ...(next !== nav.conversationId ? { replyTo: next ? messagesOutbox.replyTarget(next) : null, editing: null } : {}) });
   },
   /** Back to Stella's chat. */
   close() {
-    set({ open: false, replyTo: null });
+    set({ open: false });
   },
   select(conversationId: string | null) {
     if (conversationId === nav.conversationId && nav.open) return;
-    set({ open: true, conversationId, replyTo: null, editing: null, jump: null });
+    set({ open: true, conversationId, replyTo: conversationId ? messagesOutbox.replyTarget(conversationId) : null, editing: null, jump: null });
   },
   /** Opens a conversation at one message, loading the history around it when needed. */
   jumpTo(conversationId: string, seq: number) {
     jumpNonce += 1;
-    set({ open: true, conversationId, replyTo: nav.conversationId === conversationId ? nav.replyTo : null, editing: null, jump: { conversationId, seq, nonce: jumpNonce } });
+    set({ open: true, conversationId, replyTo: messagesOutbox.replyTarget(conversationId), editing: null, jump: { conversationId, seq, nonce: jumpNonce } });
   },
   clearJump() {
     if (nav.jump) set({ jump: null });
@@ -84,18 +85,23 @@ export const messagesNav = {
   setAddFriendOpen(open: boolean) {
     set({ addFriendOpen: open });
   },
+  /** Each conversation keeps its own reply target (with its draft), restored when it's shown again. */
   replyTo(target: MessagesNav["replyTo"]) {
+    const conversationId = target?.conversationId ?? nav.replyTo?.conversationId ?? nav.conversationId;
+    if (conversationId) messagesOutbox.setReplyTarget(conversationId, target);
     set({ replyTo: target, editing: null });
   },
   edit(target: { conversationId: string; seq: number } | null) {
-    set({ editing: target, replyTo: null });
+    set({ editing: target, replyTo: target || !nav.conversationId ? null : messagesOutbox.replyTarget(nav.conversationId) });
   },
-  draft: (conversationId: string) => drafts.get(conversationId) ?? "",
-  setDraft(conversationId: string, text: string) {
-    if (text) drafts.set(conversationId, text);
-    else drafts.delete(conversationId);
-  },
+  draft: (conversationId: string) => messagesOutbox.draft(conversationId),
+  setDraft: (conversationId: string, text: string) => messagesOutbox.setDraft(conversationId, text),
 };
+
+onMessagesAccountChange(() => {
+  jumpNonce = 0;
+  set(INITIAL);
+});
 
 export const useMessagesNav = (): MessagesNav => useSyncExternalStore(subscribe, messagesNav.get);
 /** One field of the navigation, so a component re-renders only when that field changes. `pick` must return a value that stays the same while unchanged. */

@@ -5183,6 +5183,17 @@
       "added": "{name} e al tău acum",
       "addedToTeam": "{name} a fost adăugat în echipă",
       "readyTap": "Atinge Păstrează ca să-l salvezi"
+    },
+    "fileTooBig": "{name} depășește 100 MB, așa că nu poate fi trimis.",
+    "editFailed": "Modificarea nu a putut fi salvată. Textul tău a revenit în casetă.",
+    "outbox": {
+      "notSent": "Netrimis",
+      "tooBig": "Netrimis: un fișier depășește 100 MB",
+      "retry": "Reîncearcă",
+      "delete": "Șterge",
+      "cancel": "Anulează",
+      "uploading": "Se încarcă {percent}%",
+      "sending": "Se trimite…"
     }
   }
 }

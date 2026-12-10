@@ -5183,6 +5183,17 @@
       "added": "{name} ora è tua",
       "addedToTeam": "{name} aggiunta a questo team",
       "readyTap": "Tocca Tieni per salvarla"
+    },
+    "fileTooBig": "{name} supera i 100 MB, quindi non può essere inviato.",
+    "editFailed": "Impossibile salvare la modifica. Il tuo testo è tornato nella casella.",
+    "outbox": {
+      "notSent": "Non inviato",
+      "tooBig": "Non inviato: un file supera i 100 MB",
+      "retry": "Riprova",
+      "delete": "Elimina",
+      "cancel": "Annulla",
+      "uploading": "Caricamento {percent}%",
+      "sending": "Invio…"
     }
   }
 }

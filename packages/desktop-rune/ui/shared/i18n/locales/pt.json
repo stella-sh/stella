@@ -5183,6 +5183,17 @@
       "added": "{name} agora é seu",
       "addedToTeam": "{name} adicionado a esta equipe",
       "readyTap": "Toque em Ficar para salvar"
+    },
+    "fileTooBig": "{name} tem mais de 100 MB, por isso não pode ser enviado.",
+    "editFailed": "Não foi possível guardar a edição. O teu texto voltou para a caixa.",
+    "outbox": {
+      "notSent": "Não enviada",
+      "tooBig": "Não enviada: um ficheiro tem mais de 100 MB",
+      "retry": "Tentar de novo",
+      "delete": "Eliminar",
+      "cancel": "Cancelar",
+      "uploading": "A carregar {percent}%",
+      "sending": "A enviar…"
     }
   }
 }

@@ -5116,6 +5116,17 @@
       "added": "{name} är din nu",
       "addedToTeam": "{name} har lagts till i teamet",
       "readyTap": "Tryck på Behåll för att spara den"
+    },
+    "fileTooBig": "{name} är större än 100 MB och kan inte skickas.",
+    "editFailed": "Ändringen kunde inte sparas. Din text är tillbaka i rutan.",
+    "outbox": {
+      "notSent": "Inte skickat",
+      "tooBig": "Inte skickat: en fil är större än 100 MB",
+      "retry": "Försök igen",
+      "delete": "Radera",
+      "cancel": "Avbryt",
+      "uploading": "Laddar upp {percent} %",
+      "sending": "Skickar…"
     }
   }
 }

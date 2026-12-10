@@ -5183,6 +5183,17 @@
       "added": "{name} est à toi maintenant",
       "addedToTeam": "{name} ajoutée à cette équipe",
       "readyTap": "Touche Garder pour l’enregistrer"
+    },
+    "fileTooBig": "{name} dépasse 100 Mo et ne peut pas être envoyé.",
+    "editFailed": "Impossible d'enregistrer la modification. Ton texte est revenu dans le champ.",
+    "outbox": {
+      "notSent": "Non envoyé",
+      "tooBig": "Non envoyé : un fichier dépasse 100 Mo",
+      "retry": "Réessayer",
+      "delete": "Supprimer",
+      "cancel": "Annuler",
+      "uploading": "Envoi du fichier {percent} %",
+      "sending": "Envoi…"
     }
   }
 }

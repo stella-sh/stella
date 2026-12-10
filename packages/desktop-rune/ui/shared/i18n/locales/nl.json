@@ -5116,6 +5116,17 @@
       "added": "{name} is nu van jou",
       "addedToTeam": "{name} toegevoegd aan dit team",
       "readyTap": "Tik op Houden om te bewaren"
+    },
+    "fileTooBig": "{name} is groter dan 100 MB en kan niet worden verstuurd.",
+    "editFailed": "De wijziging kon niet worden opgeslagen. Je tekst staat weer in het vak.",
+    "outbox": {
+      "notSent": "Niet verstuurd",
+      "tooBig": "Niet verstuurd: een bestand is groter dan 100 MB",
+      "retry": "Opnieuw",
+      "delete": "Verwijderen",
+      "cancel": "Annuleren",
+      "uploading": "Uploaden {percent}%",
+      "sending": "Versturen…"
     }
   }
 }

@@ -5116,6 +5116,17 @@
       "added": "{name} mostantól a tiéd",
       "addedToTeam": "{name} hozzáadva ehhez a csapathoz",
       "readyTap": "Koppints a Megtartás gombra a mentéshez"
+    },
+    "fileTooBig": "A(z) {name} nagyobb 100 MB-nál, ezért nem küldhető el.",
+    "editFailed": "A szerkesztést nem sikerült menteni. A szöveged visszakerült a mezőbe.",
+    "outbox": {
+      "notSent": "Nincs elküldve",
+      "tooBig": "Nincs elküldve: egy fájl nagyobb 100 MB-nál",
+      "retry": "Újra",
+      "delete": "Törlés",
+      "cancel": "Mégse",
+      "uploading": "Feltöltés {percent}%",
+      "sending": "Küldés…"
     }
   }
 }

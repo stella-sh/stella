@@ -33,6 +33,8 @@ import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
 import { CallHeaderButton } from "../calls/CallHeaderButton";
 import { CallLine } from "../calls/CallLine";
+import { messagesOutbox, useOutboxEntries, withOutbox } from "./outbox";
+import { OutboxStatus, UploadBar } from "./OutboxStatus";
 
 const NAME = look(fontSize.sm, 600, { lh: 1.3 });
 const SMALL = look(fontSize.xs, 400, { lh: 1.35 });
@@ -67,6 +69,14 @@ type Row =
   | { kind: "call"; key: string; seq: number; started: SocialMessage | null; ended: SocialMessage | null }
   | { kind: "message"; key: string; message: SocialMessage; first: boolean; last: boolean };
 
+/** A message's row key: a message sent from this computer keeps the key of its pending row. */
+const rowKeyOf = (m: SocialMessage): string => messagesOutbox.rowKey(m.id) ?? (m.id.startsWith("outbox:") ? messagesOutbox.pendingRowKey(m.id.slice(7)) : `m-${m.seq}`);
+/** A message row's element id. A message sent from here keeps its pending row's id, so the engine doesn't swap the element when the server copy lands. */
+const messageElementId = (m: SocialMessage): string => {
+  const key = rowKeyOf(m);
+  return key.startsWith("m-") ? `messages-msg-${m.seq}` : `messages-msg-${key}`;
+};
+
 export function buildRows(messages: SocialMessage[], lastReadSeq: number, unread: number): Row[] {
   const rows: Row[] = [];
   // A call reads as one line: each call_started pairs with the next call_ended, which carries it.
@@ -99,7 +109,7 @@ export function buildRows(messages: SocialMessage[], lastReadSeq: number, unread
     const next = messages[i + 1];
     const joinsPrev = Boolean(prev && !prev.system && prev.authorId === m.authorId && m.createdAt - prev.createdAt < RUN_GAP_MS && sameDay(prev.createdAt, m.createdAt) && !(unread > 0 && m.seq === lastReadSeq + 1));
     const joinsNext = Boolean(next && !next.system && next.authorId === m.authorId && next.createdAt - m.createdAt < RUN_GAP_MS && sameDay(next.createdAt, m.createdAt) && !(unread > 0 && next.seq === lastReadSeq + 1));
-    rows.push({ kind: "message", key: `m-${m.seq}`, message: m, first: !joinsPrev, last: !joinsNext });
+    rows.push({ kind: "message", key: rowKeyOf(m), message: m, first: !joinsPrev, last: !joinsNext });
     prev = m;
   });
   return rows;
@@ -209,7 +219,7 @@ export function Reactions({ m, conversationId, mine }: { m: SocialMessage; conve
           radius={radius.xl}
           fill={r.mine ? l.chipMine : l.chip}
           border={r.mine ? l.chipMineBorder : tk.c.borderWeak}
-          onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine })}
+          onPress={() => react(conversationId, m, r.emoji)}
         >
           <ReactionGlyph emoji={r.emoji} m={m} communityId={communityId} />
           <text size={fontSize.xs} weight={600} lineHeight={14} features="'tnum' 1" color={r.mine ? tk.c.textStrong : tk.c.textWeak}>
@@ -253,11 +263,17 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
 
 export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
   const tk = useTokens();
-  const src = useAttachmentSource(conversationId, attachment.id);
+  const local = messagesOutbox.thumb(attachment.id);
+  const remote = useAttachmentSource(conversationId, local ? null : attachment.id);
+  const src = local ?? remote;
   const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
   const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
-  if (!src) return <box w={w} h={h} radius={radius["3xl"]} fill={bubbleLook(tk).chip} />;
-  return <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} onPress={() => openAttachment(conversationId, attachment)} />;
+  return (
+    <box w={w} h={h} radius={radius["3xl"]} fill={src ? undefined : bubbleLook(tk).chip}>
+      {src ? <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} onPress={() => openAttachment(conversationId, attachment)} /> : null}
+      <UploadBar conversationId={conversationId} attachmentId={attachment.id} corner={radius["3xl"]} />
+    </box>
+  );
 }
 
 async function openAttachment(conversationId: string, attachment: SocialMessage["attachments"][number]) {
@@ -310,6 +326,7 @@ export function FileAttachment({ conversationId, attachment, mine, from }: { con
         </text>
       </col>
       <Icon icon={Icons.stella.Download} size={15} color={tk.c.textWeak} />
+      <UploadBar conversationId={conversationId} attachmentId={attachment.id} corner={radius.xl} />
     </row>
   );
 }
@@ -424,6 +441,8 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
   const files = m.deleted ? [] : m.attachments.filter((a) => !a.contentType.startsWith("image/"));
   const caption = m.editedAt && !m.deleted ? t("messages.edited") : null;
   const openAuthor = author ? () => messagesLinks.openPerson(author, `messages-author-${m.seq}`) : undefined;
+  const pendingId = m.id.startsWith("outbox:") ? m.id.slice(7) : null;
+  const acts = actions && !pendingId;
   const bubble = hasText ? (
     <col maxW="full" minW={0} py={s.user.py + 1} px={s.user.px + 1} radius={s.user.radius} fill={fill} border={m.deleted ? tk.c.borderWeak : editing ? tk.c.primary : undefined} align="start">
       {m.replyTo && !m.deleted ? <ReplyQuote preview={m.replyTo} mine={mine} conversationId={conversationId} /> : null}
@@ -437,7 +456,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
     </col>
   ) : null;
   return (
-    <row id={`messages-msg-${m.seq}`} onContextMenu={actions && !m.deleted ? () => setMenuOpen(true) : undefined} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
+    <row id={messageElementId(m)} onContextMenu={acts && !m.deleted ? () => setMenuOpen(true) : undefined} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
       {mine ? null : first ? (
         <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
           <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
@@ -462,7 +481,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           </row>
         ) : null}
         <row align="center" gap={6} justify={mine ? "end" : "start"} minW={0}>
-          {actions && mine && !m.deleted ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} /> : null}
+          {acts && mine && !m.deleted ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} /> : null}
           <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
             {images.map((a) => (
               <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
@@ -472,10 +491,11 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
             ))}
             {bubble}
           </col>
-          {!actions || mine || m.deleted ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} />}
+          {!acts || mine || m.deleted ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} />}
         </row>
         {m.linkPreview && !m.deleted ? <LinkCard preview={m.linkPreview} conversationId={conversationId} /> : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} />
+        {pendingId ? <OutboxStatus conversationId={conversationId} clientId={pendingId} /> : null}
         {m.pinned || m.via === "stella" || caption ? (
           <row gap={10} align="center" px={4} pt={2}>
             {m.pinned ? (
@@ -721,6 +741,8 @@ function useStableValue<T>(value: T): T {
   if (ref.current === null || ref.current.json !== json) ref.current = { value, json };
   return ref.current.value;
 }
+const NO_ARRIVED: string[] = [];
+
 export const ConversationTimeline = memo(function ConversationTimeline({ conversationId, topInset, bottomInset }: { conversationId: string; topInset: number; bottomInset: number }) {
   const t = useT();
   const tPlural = useTPlural();
@@ -736,7 +758,17 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   if (readMark === null && conversation) setReadMark({ lastReadSeq: conversation.lastReadSeq, unread: conversation.unread });
   const mark = readMark ?? { lastReadSeq: 0, unread: 0 };
   const winMessages = win?.messages;
-  const rows = useMemo(() => (winMessages ? buildRows(winMessages, mark.lastReadSeq, mark.unread) : []), [winMessages, mark.lastReadSeq, mark.unread]);
+  const detached = win?.detached ?? false;
+  const outbox = useOutboxEntries(conversationId);
+  const merged = useMemo(() => (winMessages && !detached ? withOutbox(winMessages, outbox, meId) : { messages: winMessages ?? [], arrived: NO_ARRIVED }), [winMessages, detached, outbox, meId]);
+  useEffect(() => messagesOutbox.landed(conversationId, merged.arrived), [conversationId, merged.arrived]);
+  const outboxCount = outbox.length;
+  const sentCount = useRef(outboxCount);
+  useEffect(() => {
+    if (outboxCount > sentCount.current) void rune().scroll.to(scrollId, "end", { animate: true });
+    sentCount.current = outboxCount;
+  }, [outboxCount, scrollId]);
+  const rows = useMemo(() => (winMessages ? buildRows(merged.messages, mark.lastReadSeq, mark.unread) : []), [winMessages, merged.messages, mark.lastReadSeq, mark.unread]);
   const [away, setAway] = useState(false);
   const [highlight, setHighlight] = useState<number | null>(null);
   const atEndRef = useRef(true);
@@ -793,7 +825,8 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       if (!live) return;
       messagesNav.clearJump();
       if (!found) return;
-      const centre = () => void rune().scroll.toKey(scrollId, `messages-msg-${jump.seq}`, Math.max(topInset + 24, viewportRef.current / 2 - 48));
+      const sentHere = messagesOutbox.rowKeyOfSeq(conversationId, jump.seq);
+      const centre = () => void rune().scroll.toKey(scrollId, sentHere ? `messages-msg-${sentHere}` : `messages-msg-${jump.seq}`, Math.max(topInset + 24, viewportRef.current / 2 - 48));
       setTimeout(() => {
         centre();
         setTimeout(centre, 220);
@@ -879,7 +912,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       const seq = row.kind === "message" || row.kind === "system" ? row.message.seq : row.kind === "call" ? row.seq : null;
       const eager = row.kind === "day" || row.kind === "unread" || (seq !== null && (seq === highlight || seq === editingSeq));
       return (
-        <HydratedRow key={row.key} rowKey={row.key} id={seq === null ? undefined : `messages-msg-${seq}`} h={estimatedRowHeight(row, showNames)} eager={eager}>
+        <HydratedRow key={row.key} rowKey={row.key} id={row.kind === "message" || row.kind === "system" ? messageElementId(row.message) : seq === null ? undefined : `messages-msg-${seq}`} h={estimatedRowHeight(row, showNames)} eager={eager}>
           {draw(row)}
         </HydratedRow>
       );

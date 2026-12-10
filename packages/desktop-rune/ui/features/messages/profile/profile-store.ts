@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { SocialPerson } from "@stella/contracts/backend/social";
+import { onMessagesAccountChange } from "../outbox";
 
 export type PersonCardSide = "top" | "bottom" | "left" | "right";
 
@@ -21,6 +22,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
+
+onMessagesAccountChange(() => set({ card: null, myProfile: false, invite: null }));
 
 export const useProfileOverlays = (): ProfileOverlays => useSyncExternalStore(subscribe, () => state);
 

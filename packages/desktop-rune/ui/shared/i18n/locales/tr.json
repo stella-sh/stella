@@ -5116,6 +5116,17 @@
       "added": "{name} artık senin",
       "addedToTeam": "{name} bu ekibe eklendi",
       "readyTap": "Kaydetmek için Sakla'ya dokun"
+    },
+    "fileTooBig": "{name} 100 MB'tan büyük olduğu için gönderilemez.",
+    "editFailed": "Düzenleme kaydedilemedi. Metnin kutuya geri kondu.",
+    "outbox": {
+      "notSent": "Gönderilmedi",
+      "tooBig": "Gönderilmedi: bir dosya 100 MB'tan büyük",
+      "retry": "Yeniden dene",
+      "delete": "Sil",
+      "cancel": "İptal",
+      "uploading": "Yükleniyor %{percent}",
+      "sending": "Gönderiliyor…"
     }
   }
 }

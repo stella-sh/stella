@@ -3,6 +3,7 @@ import type { SocialEmote, SocialEmoteCalls } from "@stella/contracts/backend/so
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { uiState } from "@/platform/ui-state";
 import { socialCall, useSocialInbox } from "../social-source";
+import { onMessagesAccountChange } from "../outbox";
 
 type TeamEmotes = SocialEmoteCalls["social.teamEmotes"]["result"];
 
@@ -22,6 +23,12 @@ const bumpTeams = () => {
   teamRevision += 1;
   for (const listener of teamListeners) listener();
 };
+
+onMessagesAccountChange(() => {
+  teams.clear();
+  teamLoads.clear();
+  bumpTeams();
+});
 
 /** Fetches a Team's emotes again (after a change here, or when the picker opens and they are a minute old). */
 export function refreshTeamEmotes(communityId: string, force = false): Promise<void> {

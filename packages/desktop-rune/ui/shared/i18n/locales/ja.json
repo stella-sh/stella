@@ -5048,6 +5048,17 @@
       "added": "{name} があなたのものになりました",
       "addedToTeam": "{name} をこのチームに追加しました",
       "readyTap": "保存をタップして保存"
+    },
+    "fileTooBig": "{name} は 100 MB を超えているため送信できません。",
+    "editFailed": "編集を保存できませんでした。テキストは入力欄に戻してあります。",
+    "outbox": {
+      "notSent": "送信されていません",
+      "tooBig": "送信されていません: 100 MB を超えるファイルがあります",
+      "retry": "再試行",
+      "delete": "削除",
+      "cancel": "キャンセル",
+      "uploading": "アップロード中 {percent}%",
+      "sending": "送信中…"
     }
   }
 }

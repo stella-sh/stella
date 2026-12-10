@@ -23,7 +23,16 @@ export type HostMessageBox = Omit<HostDialogRequest, "resolve">;
 
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body?: string | null };
 
+/** A signed PUT of one file from disk (master's host/services/file-upload.ts); this branch's host doesn't carry it yet. */
+export type FileUploadRequest = { path: string; url: string; headers: Record<string, string>; bytes: number };
+export type FileUpload = { done: Promise<{ bytes: number }>; cancel(): void };
+
 export type UiHost = {
+  /** Uploads with progress (master's host); absent here, so Messages falls back to fetch. */
+  uploads?: {
+    file(request: FileUploadRequest, onProgress?: (sent: number) => void): FileUpload;
+    spool(dataUrl: string, path: string): Promise<{ bytes: number }>;
+  };
   /** The WebView running the DOM WebRTC, WebAudio and MediaSource modules (ui/host/MediaWebView.tsx). */
   media: MediaPage;
   /** The page realtime voice runs in: `media`, or on Linux its own page in the on-demand Chromium. */

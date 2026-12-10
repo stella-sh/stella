@@ -12,6 +12,7 @@ import { socialCall, useSocialContacts, useSocialInbox } from "../social-source"
 import { messagesPanel, useMessagesPanel, type SearchScope } from "./panel-store";
 import { MessageCard, placesOf, type ConversationPlace } from "./MessageCard";
 import { jumpToMessage, searchTerms } from "./hit-text";
+import { onMessagesAccountChange } from "../outbox";
 
 const FIELD_ID = "messages-search-field";
 const RESULTS_ID = "messages-search-results";
@@ -34,6 +35,10 @@ type Results = {
 
 let lastResults: Results | null = null;
 let lastActive: { key: string; index: number } = { key: "", index: -1 };
+onMessagesAccountChange(() => {
+  lastResults = null;
+  lastActive = { key: "", index: -1 };
+});
 
 const hitId = (hit: SocialSearchHit) => `messages-search-hit-${hit.conversationId.replace(/[^\w-]/gu, "_")}-${hit.message.seq}`;
 

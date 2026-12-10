@@ -5116,6 +5116,17 @@
       "added": "{name} gehört jetzt dir",
       "addedToTeam": "{name} wurde diesem Team hinzugefügt",
       "readyTap": "Tippe auf Behalten, um es zu speichern"
+    },
+    "fileTooBig": "{name} ist größer als 100 MB und kann nicht gesendet werden.",
+    "editFailed": "Die Änderung konnte nicht gespeichert werden. Dein Text steht wieder im Eingabefeld.",
+    "outbox": {
+      "notSent": "Nicht gesendet",
+      "tooBig": "Nicht gesendet: Eine Datei ist größer als 100 MB",
+      "retry": "Erneut versuchen",
+      "delete": "Löschen",
+      "cancel": "Abbrechen",
+      "uploading": "Wird hochgeladen {percent} %",
+      "sending": "Wird gesendet…"
     }
   }
 }

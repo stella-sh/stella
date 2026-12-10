@@ -144,6 +144,12 @@ const REFRESH_EARLY_MS = 60_000;
 const urls = new Map<string, { url: string; expiresAt: number }>();
 const pending = new Map<string, Promise<string | undefined>>();
 
+/** Drops every held attachment URL (another account signed in). */
+export function forgetAttachmentUrls(): void {
+  urls.clear();
+  pending.clear();
+}
+
 /** A short-lived URL for an attachment, minted per member and reused until shortly before it expires. */
 export function attachmentUrl(conversationId: string, attachmentId: string): Promise<string | undefined> {
   const held = urls.get(attachmentId);

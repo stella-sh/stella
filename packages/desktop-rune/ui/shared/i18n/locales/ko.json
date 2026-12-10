@@ -5048,6 +5048,17 @@
       "added": "{name}이(가) 이제 내 거예요",
       "addedToTeam": "{name}을(를) 이 팀에 추가했어요",
       "readyTap": "저장을 탭하면 저장돼요"
+    },
+    "fileTooBig": "{name}은(는) 100MB를 넘어서 보낼 수 없어요.",
+    "editFailed": "수정을 저장하지 못했어요. 입력한 내용은 입력창에 다시 넣어 두었어요.",
+    "outbox": {
+      "notSent": "보내지 못함",
+      "tooBig": "보내지 못함: 100MB가 넘는 파일이 있어요",
+      "retry": "다시 시도",
+      "delete": "삭제",
+      "cancel": "취소",
+      "uploading": "업로드 중 {percent}%",
+      "sending": "보내는 중…"
     }
   }
 }

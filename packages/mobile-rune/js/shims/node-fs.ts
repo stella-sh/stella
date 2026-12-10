@@ -37,6 +37,9 @@ export const promises = {
   writeFile: async (p: string, d: unknown) => writeFileSync(p, d),
   rm: async () => undefined,
   unlink: async () => undefined,
+  copyFile: async (from: string, to: string) => {
+    if (!__native.writeFile(String(to), readFileSync(String(from)) as Uint8Array)) throw new Error(`EIO: copyFile ${from} -> ${to}`);
+  },
   /** A finished write into place (the emote cache writes a .part, then renames it). */
   rename: async (from: string, to: string) => {
     if (!__native.moveFile(String(from), String(to))) throw new Error(`ENOENT: rename ${from} -> ${to}`);
@@ -56,5 +59,5 @@ export const promises = {
     };
   },
 };
-export const { mkdtemp, readdir, readFile, rm, writeFile, stat, mkdir, unlink, open, rename } = promises;
+export const { mkdtemp, readdir, readFile, rm, writeFile, stat, mkdir, unlink, open, rename, copyFile } = promises;
 export default { writeSync, existsSync, mkdirSync, rmSync, unlinkSync, readFileSync, writeFileSync, statSync, readdirSync, watch, promises };

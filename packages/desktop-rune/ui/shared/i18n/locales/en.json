@@ -5204,6 +5204,17 @@
       "added": "{name} is yours now",
       "addedToTeam": "{name} added to this team",
       "readyTap": "Tap Keep to save it"
+    },
+    "fileTooBig": "{name} is over 100 MB, so it can't be sent.",
+    "editFailed": "Couldn't save the edit. Your text is back in the box.",
+    "outbox": {
+      "notSent": "Not sent",
+      "tooBig": "Not sent: a file is over 100 MB",
+      "retry": "Retry",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "uploading": "Uploading {percent}%",
+      "sending": "Sending…"
     }
   }
 }

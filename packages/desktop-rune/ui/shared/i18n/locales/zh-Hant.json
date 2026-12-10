@@ -5048,6 +5048,17 @@
       "added": "{name} 現在是你的了",
       "addedToTeam": "已把 {name} 加到這個團隊",
       "readyTap": "點一下「保留」即可儲存"
+    },
+    "fileTooBig": "{name} 超過 100 MB，無法傳送。",
+    "editFailed": "無法儲存修改。你的文字已放回輸入框。",
+    "outbox": {
+      "notSent": "未傳送",
+      "tooBig": "未傳送：有檔案超過 100 MB",
+      "retry": "重試",
+      "delete": "刪除",
+      "cancel": "取消",
+      "uploading": "正在上傳 {percent}%",
+      "sending": "正在傳送…"
     }
   }
 }
