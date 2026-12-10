@@ -896,10 +896,14 @@ after the app-source publish; stella.sh after the website deploy.
    (`scripts/stored-engine-builds.mjs`). A publish whose engine key was
    already built fetches those binaries instead of compiling, then signs
    (Developer ID + allow-jit, Azure), packages and uploads them exactly as
-   before, in minutes. Platforms with no stored build (`master`'s run
-   still going, a key only the release branch has) compile there with
-   Build Rune Engine's Rust and Hermes caches; `reuse=false` compiles
-   all six. A new engine key reaches master only green on every target:
+   before, in minutes. A platform that a Build Rune Engine run is still
+   building for the key is waited for (input `wait-minutes`, default
+   30); one with no stored build (a key only the release branch has)
+   compiles there with Build Rune Engine's Rust and Hermes caches;
+   `reuse=false` compiles all six. `master`'s darwin builds are also
+   signed and packaged as they're built
+   (`packages/desktop-rune/scripts/ci/mac-engine-app.sh`, artifact
+   `…-<engine key>-app`), so such a publish needs no macOS runner. A new engine key reaches master only green on every target:
    `node scripts/engine-pin-gate.mjs --ref <branch> --dispatch` (all six
    engines, the htmlpage scroll/sticky check, and the phone's iOS/Android
    links for a phone tree, read from GitHub; 0 green, 1 red, 2 pending),

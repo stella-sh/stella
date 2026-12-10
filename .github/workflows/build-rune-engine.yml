@@ -116,7 +116,9 @@ jobs:
         with:
           ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
-          sparse-checkout: packages/desktop-rune
+          sparse-checkout: |
+            packages/desktop-rune
+            packages/desktop/build
 
       - name: Stored build
         if: matrix.stored
@@ -254,6 +256,34 @@ jobs:
             echo "|---:|---:|---:|---:|"
             echo "| $bytes | $(awk "BEGIN{printf \"%.1f\", $bytes/1048576}") | $(awk "BEGIN{printf \"%.1f\", $gzipped/1048576}") | $BUILD_SECONDS |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # master's darwin builds are also signed and packaged here, exactly as Publish Rune Engine's macos job would
+      # (scripts/ci/mac-engine-app.sh, Developer ID + allow-jit), and kept as <stored name>-app, so publishing this engine
+      # needs no macOS runner (hosted macOS capacity is the scarce one). Stored before the raw build, so a publish
+      # that sees the raw build sees this too.
+      - name: Sign the darwin engine (master)
+        if: runner.os == 'macOS' && !matrix.stored && github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          APPLE_TEAM: ${{ vars.STELLA_APPLE_TEAM_ID || '7UVYHQ763X' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/app"
+          ../scripts/ci/mac-engine-app.sh "${{ needs.plan.outputs.version }}" "$out" "${{ matrix.platform }}=$RUNNER_TEMP/engine/stella-engine-${{ matrix.platform }}"
+          cd "$out"
+          zip="stella-engine-${{ matrix.platform }}.zip"
+          shasum -a 256 "$zip" > "$zip.sha256"
+          echo "{\"platform\":\"${{ matrix.platform }}\",\"engineVersion\":\"${{ needs.plan.outputs.version }}\",\"signed\":\"developer-id\",\"sha\":\"$GITHUB_SHA\"}" > "$zip.json"
+          echo "SIGNED_APP=1" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED_APP == '1'
+        with:
+          name: ${{ env.STORED_NAME }}-app
+          path: ${{ runner.temp }}/app/
+          if-no-files-found: error
 
       - name: Linux shared libraries
         if: runner.os == 'Linux' && !matrix.stored
