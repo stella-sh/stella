@@ -58,6 +58,7 @@ export class ScreenPublisher {
   private listeners = new Set<(event: ScreenShareEvent) => void>();
   private signal: ((signal: SocialCallSignal) => Promise<SocialCallSignalResult>) | null = null;
   private sharing = false;
+  private statsLogged = 0;
 
   /** Windows with the helper installed. */
   available(): boolean {
@@ -181,6 +182,10 @@ export class ScreenPublisher {
   private emit(event: ScreenShareEvent) {
     if (event.t === "log") (event.level === "debug" ? console.log : console.error)(`[screen-share] ${event.text}`);
     if (event.t === "state") console.error(`[screen-share] ${event.state}: ${JSON.stringify(event)}`);
+    if (event.t === "stats" && Date.now() - this.statsLogged >= 30_000) {
+      this.statsLogged = Date.now();
+      console.log(`[screen-share] stats: ${JSON.stringify(event)}`);
+    }
     for (const listener of this.listeners) listener(event);
   }
 
