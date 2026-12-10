@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { SOCIAL_INVITE_CODE_PATTERN, type SocialPublicInvite } from "@stella/contracts/backend/social";
 import { invitePerson, resolveInvite } from "../owner-store/domains/social-core.js";
 import { RpcError } from "../owner-store/errors.js";
@@ -92,7 +93,7 @@ export const publicInviteResponse = async (request: Request, env: Cloudflare.Env
   const db = env.DB;
   const settle = async (response: Response): Promise<Response> => {
     const wait = ANSWER_FLOOR_MS - (Date.now() - started);
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (wait > 0) await Effect.runPromise(Effect.sleep(wait));
     return response;
   };
   if (!db) return settle(json(503, { status: "busy", retryAfterSec: 30 }, { "retry-after": "30" }));
