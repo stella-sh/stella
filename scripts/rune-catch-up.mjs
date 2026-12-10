@@ -18,7 +18,11 @@
 //   node scripts/rune-catch-up.mjs tick [--max N]       one scheduled step: whichever of the above is due (merges at
 //                                                       most 25 first-parent upstream commits a step: measured on
 //                                                       Dec 10, 10 gave 3 conflicted files, 25 gave 6, 50 gave 32, a
-//                                                       whole day (167) gave 165)
+//                                                       whole day (167) gave 165). A waiting candidate is advanced on
+//                                                       every tick (the watch runs every 30 min); a new candidate is
+//                                                       merged at most every 2 h, so CI's hosted macOS runners (5 at a
+//                                                       time, shared with releases) see at most ~12 candidates a day,
+//                                                       each built by one gate run at a time (≤2 macOS jobs).
 //
 // --dry-run (merge, pin) does everything but push. STELLA_RUNE_LINE names another fork branch as the line (trials).
 // Exit codes: 0 done / nothing to do, 1 failed (a red gate, a broken check), 2 waiting on CI, 3 needs a person or an
@@ -53,6 +57,10 @@ const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1
 const DRY = flag("--dry-run") || process.env.STELLA_RUNE_CATCHUP_DRY === "1";
 const DIR = process.env.STELLA_RUNE_CATCHUP_DIR ?? join(homedir(), ".cache", "stella-rune-catchup");
 const CLONE = join(DIR, "rune");
+// A new candidate at most this often. The gate builds a candidate's desktop pin (darwin-arm64 + darwin-x64) and then its
+// phone pin (iOS) one after the other on hosted macOS runners, ~100 runner-minutes and ~1.5 h of wall time per candidate.
+const MERGE_EVERY_MS = 2 * 60 * 60 * 1000;
+const MERGED_AT = join(DIR, "merged-at");
 
 function run(file, argv, { cwd = REPO, ok = false, quiet = false, env } = {}) {
   const r = spawnSync(file, argv, { cwd, encoding: "utf8", env: env ? { ...process.env, ...env } : process.env, maxBuffer: 1 << 28 });
@@ -297,7 +305,13 @@ function tick() {
     finish(g, g === 2 ? "waiting on CI" : "the candidate's gate is red: fix it on the candidate (fork) or the pin branches");
   }
   if (!s.behindFirstParent) finish(0, "nothing to merge");
+  const mergedAt = existsSync(MERGED_AT) ? Number(readFileSync(MERGED_AT, "utf8").trim()) || 0 : 0;
+  if (Date.now() - mergedAt < MERGE_EVERY_MS) {
+    finish(0, `next merge after ${new Date(mergedAt + MERGE_EVERY_MS).toISOString().slice(11, 16)}Z (one candidate per 2 h keeps CI's macOS runners free for releases)`);
+  }
   if (!opt("--max")) args.push("--max", "25");
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(MERGED_AT, String(Date.now()));
   merge();
   pin();
   finish(gate({ dispatch: true }) === 1 ? 1 : 2, "candidate pinned; CI is building it");

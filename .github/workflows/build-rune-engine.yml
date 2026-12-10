@@ -683,8 +683,9 @@ jobs:
   # scripts/engine-pin-gate.mjs dispatches them for a pin.
   phone-ios:
     name: phone (ios-sim build + link)
-    needs: plan
-    if: needs.plan.outputs.phone == '1'
+    # After the engines when one run builds both (targets all): the run then holds at most 2 hosted macOS runners.
+    needs: [plan, engine]
+    if: ${{ !cancelled() && needs.plan.outputs.phone == '1' }}
     runs-on: macos-15
     timeout-minutes: 90
     defaults:
