@@ -4752,6 +4752,7 @@
     },
     "search": {
       "title": "Recherche",
+      "withPerson": "With {name}",
       "clear": "Effacer la recherche",
       "placeholderIn": "Rechercher dans {place}",
       "placeholderEverywhere": "Rechercher dans tous les messages",

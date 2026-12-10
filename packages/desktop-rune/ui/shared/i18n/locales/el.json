@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Αναζήτηση",
+      "withPerson": "With {name}",
       "clear": "Εκκαθάριση αναζήτησης",
       "placeholderIn": "Αναζήτηση σε {place}",
       "placeholderEverywhere": "Αναζήτηση σε όλα τα μηνύματα",

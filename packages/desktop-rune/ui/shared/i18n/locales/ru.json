@@ -4810,6 +4810,7 @@
     },
     "search": {
       "title": "Поиск",
+      "withPerson": "With {name}",
       "clear": "Очистить поиск",
       "placeholderIn": "Поиск: {place}",
       "placeholderEverywhere": "Поиск по всем сообщениям",

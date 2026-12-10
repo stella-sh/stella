@@ -4752,6 +4752,7 @@
     },
     "search": {
       "title": "Căutare",
+      "withPerson": "With {name}",
       "clear": "Șterge căutarea",
       "placeholderIn": "Caută în {place}",
       "placeholderEverywhere": "Caută în toate mesajele",

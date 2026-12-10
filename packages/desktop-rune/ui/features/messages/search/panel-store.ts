@@ -7,12 +7,13 @@ export type MessagesPanelState = {
   scope: SearchScope;
   query: string;
   fromPersonId: string | null;
+  fromName: string | null;
   /** Bumped whenever the search field should take focus again (a repeated shortcut). */
   focusNonce: number;
   switcherOpen: boolean;
 };
 
-let state: MessagesPanelState = { kind: null, scope: "conversation", query: "", fromPersonId: null, focusNonce: 0, switcherOpen: false };
+let state: MessagesPanelState = { kind: null, scope: "conversation", query: "", fromPersonId: null, fromName: null, focusNonce: 0, switcherOpen: false };
 const listeners = new Set<() => void>();
 
 const set = (patch: Partial<MessagesPanelState>) => {
@@ -35,16 +36,16 @@ export const messagesPanel = {
     else set({ kind, ...(kind === "search" ? { scope: "conversation" as const, focusNonce: state.focusNonce + 1 } : {}) });
   },
   openSearch(options: { scope: SearchScope; query?: string }) {
-    set({ kind: "search", scope: options.scope, ...(options.query !== undefined ? { query: options.query, fromPersonId: null } : {}), focusNonce: state.focusNonce + 1, switcherOpen: false });
+    set({ kind: "search", scope: options.scope, ...(options.query !== undefined ? { query: options.query, fromPersonId: null, fromName: null } : {}), focusNonce: state.focusNonce + 1, switcherOpen: false });
   },
   setScope(scope: SearchScope) {
-    set({ scope, fromPersonId: scope === state.scope ? state.fromPersonId : null });
+    set(scope === state.scope ? { scope } : { scope, fromPersonId: null, fromName: null });
   },
   setQuery(query: string) {
     set({ query });
   },
-  setFrom(fromPersonId: string | null) {
-    set({ fromPersonId });
+  setFrom(person: { id: string; name: string } | null) {
+    set({ fromPersonId: person?.id ?? null, fromName: person?.name ?? null });
   },
   close() {
     set({ kind: null });

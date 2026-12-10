@@ -4634,6 +4634,7 @@
     },
     "search": {
       "title": "Tìm kiếm",
+      "withPerson": "With {name}",
       "clear": "Xóa tìm kiếm",
       "placeholderIn": "Tìm trong {place}",
       "placeholderEverywhere": "Tìm trong tất cả tin nhắn",

@@ -4634,6 +4634,7 @@
     },
     "search": {
       "title": "Cari",
+      "withPerson": "With {name}",
       "clear": "Hapus pencarian",
       "placeholderIn": "Cari di {place}",
       "placeholderEverywhere": "Cari di semua pesan",

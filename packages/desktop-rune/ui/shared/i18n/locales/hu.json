@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Keresés",
+      "withPerson": "With {name}",
       "clear": "Keresés törlése",
       "placeholderIn": "Keresés itt: {place}",
       "placeholderEverywhere": "Keresés az összes üzenetben",

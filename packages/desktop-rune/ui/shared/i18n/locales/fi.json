@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Haku",
+      "withPerson": "With {name}",
       "clear": "Tyhjennä haku",
       "placeholderIn": "Hae: {place}",
       "placeholderEverywhere": "Hae kaikista viesteistä",

@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Search",
+      "withPerson": "With {name}",
       "clear": "Clear search",
       "placeholderIn": "Search {place}",
       "placeholderEverywhere": "Search all messages",

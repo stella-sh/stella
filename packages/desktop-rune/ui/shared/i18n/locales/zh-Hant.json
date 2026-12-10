@@ -4634,6 +4634,7 @@
     },
     "search": {
       "title": "搜尋",
+      "withPerson": "With {name}",
       "clear": "清除搜尋",
       "placeholderIn": "在 {place} 中搜尋",
       "placeholderEverywhere": "搜尋所有訊息",

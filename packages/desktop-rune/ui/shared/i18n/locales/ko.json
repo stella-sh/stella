@@ -4634,6 +4634,7 @@
     },
     "search": {
       "title": "검색",
+      "withPerson": "With {name}",
       "clear": "검색 지우기",
       "placeholderIn": "{place}에서 검색",
       "placeholderEverywhere": "모든 메시지 검색",

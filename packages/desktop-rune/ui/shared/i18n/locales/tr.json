@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Ara",
+      "withPerson": "With {name}",
       "clear": "Aramayı temizle",
       "placeholderIn": "Ara: {place}",
       "placeholderEverywhere": "Tüm mesajlarda ara",

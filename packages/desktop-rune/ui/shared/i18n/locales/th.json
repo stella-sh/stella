@@ -4634,6 +4634,7 @@
     },
     "search": {
       "title": "ค้นหา",
+      "withPerson": "With {name}",
       "clear": "ล้างการค้นหา",
       "placeholderIn": "ค้นหาใน {place}",
       "placeholderEverywhere": "ค้นหาในข้อความทั้งหมด",

@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Søk",
+      "withPerson": "With {name}",
       "clear": "Tøm søket",
       "placeholderIn": "Søk i {place}",
       "placeholderEverywhere": "Søk i alle meldinger",

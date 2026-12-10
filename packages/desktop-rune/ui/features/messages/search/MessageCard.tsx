@@ -6,6 +6,7 @@ import { StellaCharacter } from "../../../kit/StellaCharacter";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../../theme";
 import { ChannelGlyph, GroupAvatar, PersonAvatar } from "../PersonAvatar";
 import { MessagesIcons } from "../icons";
+import { handleBesideName } from "../person-name";
 import { attachmentLine, hitTime, markedRuns, snippetAround } from "./hit-text";
 
 const NAME = look(fontSize.sm, 600, { lh: 1.3 });
@@ -18,7 +19,7 @@ export const cardLook = (t: Tokens) =>
   derive(t, "messages-search-card", (t) => ({
     hover: mixOklch(t.c.foreground, t.dark ? 6 : 4.5, "transparent"),
     active: mixOklch(t.c.foreground, t.dark ? 10 : 7.5, "transparent"),
-    mark: { color: t.c.textStrong, bg: mixOklch(t.c.warning, t.dark ? 34 : 30, "transparent") },
+    mark: { color: t.c.textStrong, bg: mixOklch(t.c.primary, t.dark ? 38 : 22, "transparent") },
   }));
 
 export type ConversationPlace = { kind: SocialConversation["kind"]; title: string; private: boolean; teamName: string | null; peer: SocialPerson | null };
@@ -33,11 +34,12 @@ export function placesOf(inbox: SocialInbox | undefined): Map<string, Conversati
 }
 
 function WhereLine({ place, fallbackTitle }: { place: ConversationPlace | undefined; fallbackTitle: string }) {
+  const t = useT();
   const tk = useTokens();
-  const title = place?.title ?? fallbackTitle;
+  const title = place?.kind === "dm" || !place ? t("messages.search.withPerson", { name: place?.title ?? fallbackTitle }) : place.title;
   return (
     <row gap={6} align="center" pl={AVATAR + 10} pb={4} minW={0}>
-      {place?.kind === "channel" ? <ChannelGlyph size={11} isPrivate={place.private} color={tk.c.textWeak} /> : place?.kind === "group" ? <Icon icon={MessagesIcons.Users} size={11} color={tk.c.textWeak} /> : null}
+      {place?.kind === "channel" ? <ChannelGlyph size={11} isPrivate={place.private} color={tk.c.textWeak} /> : <Icon icon={place?.kind === "group" ? MessagesIcons.Users : MessagesIcons.Messages} size={11} color={tk.c.textWeak} />}
       <text {...WHERE} color={tk.c.textWeak} nowrap truncate shrink minW={0}>
         {place?.kind === "channel" && place.teamName ? `${title} · ${place.teamName}` : title}
       </text>
@@ -75,6 +77,7 @@ export const MessageCard = memo(function MessageCard({
   const l = cardLook(tk);
   const name = message.authorId && message.authorId === meId ? t("messages.list.you") : (author?.name ?? t("messages.someone"));
   const text = message.deleted ? t("messages.deleted") : message.text.trim() ? snippetAround(message.text, terms) : attachmentLine(message, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) });
+  const handle = message.authorId && message.authorId === meId ? null : handleBesideName(author);
   const label = `${name}: ${text}`;
   return (
     <col
@@ -103,6 +106,11 @@ export const MessageCard = memo(function MessageCard({
             <text {...NAME} color={tk.c.textStrong} nowrap truncate shrink minW={0}>
               {name}
             </text>
+            {handle ? (
+              <text {...META} color={tk.c.textWeak} nowrap shrink={false}>
+                {handle}
+              </text>
+            ) : null}
             {message.via === "stella" ? <StellaCharacter size={11} state="idle" eyeColor={tk.c.surfaceBase} /> : null}
             <text {...META} color={tk.c.textWeaker} nowrap shrink={false} grow={1}>
               {hitTime(message.createdAt, (time) => t("messages.search.today", { time }))}

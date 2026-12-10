@@ -305,7 +305,7 @@ function SwitcherSurface() {
   const recent = !trimmed;
   return (
     <>
-      <Scrim id="messages-switcher-scrim" color={mixOklch(tk.c.scrim, 70, "transparent")} raise={layer.dialog} />
+      <Scrim id="messages-switcher-scrim" color={tk.c.scrim} raise={layer.dialog} />
       <col id="messages-switcher-layer" fixed inset={0} raise={layer.dialog + 1} align="center" px={16} onPress={close}>
         <box w={1} h="14%" shrink />
         <col
@@ -392,7 +392,10 @@ function SwitcherSurface() {
           <box w="full" h={1} fill={tk.c.borderWeak} />
           <row w="full" h={38} px={20} gap={18} align="center">
             <row gap={6} align="center">
-              <Keybind keys={["↑", "↓"]} />
+              <row gap={3} align="center">
+                <Keybind keys="↑" />
+                <Keybind keys="↓" />
+              </row>
               <text {...HINT} color={tk.c.textWeak}>
                 {t("messages.search.switcher.hintMove")}
               </text>

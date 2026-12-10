@@ -4810,6 +4810,7 @@
     },
     "search": {
       "title": "Hledat",
+      "withPerson": "With {name}",
       "clear": "Vymazat hledání",
       "placeholderIn": "Hledat: {place}",
       "placeholderEverywhere": "Hledat ve všech zprávách",

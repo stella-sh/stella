@@ -4752,6 +4752,7 @@
     },
     "search": {
       "title": "חיפוש",
+      "withPerson": "With {name}",
       "clear": "ניקוי החיפוש",
       "placeholderIn": "חיפוש ב-{place}",
       "placeholderEverywhere": "חיפוש בכל ההודעות",

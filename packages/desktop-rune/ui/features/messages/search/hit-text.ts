@@ -82,7 +82,5 @@ export function attachmentLine(m: Pick<SocialMessage, "attachments">, words: { p
 
 /** Opens the conversation at that message (the timeline loads around it and marks it). */
 export function jumpToMessage(conversationId: string, seq: number): void {
-  const nav = messagesNav as typeof messagesNav & { jumpTo?: (conversationId: string, seq: number) => void };
-  if (nav.jumpTo) nav.jumpTo(conversationId, seq);
-  else nav.select(conversationId);
+  messagesNav.jumpTo(conversationId, seq);
 }

@@ -4810,6 +4810,7 @@
     },
     "search": {
       "title": "Szukaj",
+      "withPerson": "With {name}",
       "clear": "Wyczyść wyszukiwanie",
       "placeholderIn": "Szukaj: {place}",
       "placeholderEverywhere": "Szukaj we wszystkich wiadomościach",

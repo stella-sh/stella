@@ -3,6 +3,7 @@ import type { SocialConversation } from "@stella/contracts/backend/social";
 import { useT } from "@/shared/i18n";
 import { IconButton, Icons } from "../../../kit";
 import { font, fontSize, look, radius, useTokens } from "../../../theme";
+import { listLook } from "../ConversationList";
 import { messagesPanel, SIDE_PANEL_W, useMessagesPanel } from "./panel-store";
 import { PinsPanel } from "./PinsPanel";
 import { SearchPanel } from "./SearchPanel";
@@ -50,7 +51,7 @@ export const MessagesSidePanel = memo(function MessagesSidePanel({ conversation,
     );
   }
   return (
-    <col id="messages-side-panel" role="complementary" w={SIDE_PANEL_W} shrink={false} h="full" minH={0} pb={bottomInset} borderSides={[1, 0, 0, 0]} border={tk.c.borderWeak} enter={{ opacity: 0, dur: 0.15 }}>
+    <col id="messages-side-panel" role="complementary" w={SIDE_PANEL_W} shrink={false} h="full" minH={0} pb={bottomInset} fill={listLook(tk).panel} borderSides={[1, 0, 0, 0]} border={tk.c.borderWeak} enter={{ opacity: 0, dur: 0.15 }}>
       {header}
       {content}
     </col>

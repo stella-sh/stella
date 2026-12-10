@@ -4634,6 +4634,7 @@
     },
     "search": {
       "title": "検索",
+      "withPerson": "With {name}",
       "clear": "検索をクリア",
       "placeholderIn": "{place} を検索",
       "placeholderEverywhere": "すべてのメッセージを検索",

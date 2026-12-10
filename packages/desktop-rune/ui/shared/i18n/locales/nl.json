@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Zoeken",
+      "withPerson": "With {name}",
       "clear": "Zoekopdracht wissen",
       "placeholderIn": "Zoeken in {place}",
       "placeholderEverywhere": "Alle berichten doorzoeken",

@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "Sök",
+      "withPerson": "With {name}",
       "clear": "Rensa sökning",
       "placeholderIn": "Sök i {place}",
       "placeholderEverywhere": "Sök i alla meddelanden",

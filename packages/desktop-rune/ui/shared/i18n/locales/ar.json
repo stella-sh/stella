@@ -4926,6 +4926,7 @@
     },
     "search": {
       "title": "البحث",
+      "withPerson": "With {name}",
       "clear": "مسح البحث",
       "placeholderIn": "البحث في {place}",
       "placeholderEverywhere": "البحث في كل الرسائل",

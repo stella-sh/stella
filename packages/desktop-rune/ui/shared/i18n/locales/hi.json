@@ -4694,6 +4694,7 @@
     },
     "search": {
       "title": "खोज",
+      "withPerson": "With {name}",
       "clear": "खोज साफ़ करें",
       "placeholderIn": "{place} में खोजें",
       "placeholderEverywhere": "सभी मैसेज में खोजें",
