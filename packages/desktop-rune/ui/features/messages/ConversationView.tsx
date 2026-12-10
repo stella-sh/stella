@@ -411,15 +411,17 @@ function react(conversationId: string, m: SocialMessage, emoji: string) {
   void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !held?.mine }).catch(() => showToast(translateNow("messages.failed")));
 }
 
-function HoverActions({ m, conversationId, mine, author, open, setOpen }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined; open: boolean; setOpen: (open: boolean) => void }) {
+/** The hover action bar's width, held empty on rows that aren't in use so text never reflows when it appears. */
+const ACTIONS_W = 88;
+
+function HoverActions({ m, conversationId, mine, author, open, setOpen, picker, setPicker }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined; open: boolean; setOpen: (open: boolean) => void; picker: boolean; setPicker: React.Dispatch<React.SetStateAction<boolean>> }) {
   const t = useT();
   const tk = useTokens();
   const l = bubbleLook(tk);
-  const [picker, setPicker] = useState(false);
   const pickerAnchor = `messages-react-${m.seq}`;
   const communityId = useCommunityOf(conversationId);
   return (
-    <row gap={0} align="center" px={2} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
+    <row gap={0} align="center" justify="center" w={ACTIONS_W} shrink={false} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
       <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
@@ -433,6 +435,9 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
   const t = useT();
   const tk = useTokens();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [pointerIn, setPointerIn] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
   const s = useChatSurfaceLook();
   const l = bubbleLook(tk);
   const fill = m.deleted ? "transparent" : mine ? tk.c.chatUserBubbleFill : m.mentionsMe ? l.mention : l.theirs;
@@ -444,6 +449,8 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
   const openAuthor = author ? () => messagesLinks.openPerson(author, `messages-author-${m.seq}`) : undefined;
   const pendingId = m.id.startsWith("outbox:") ? m.id.slice(7) : null;
   const acts = actions && !pendingId;
+  // The action bar is built only for the row in use, not for every row on screen.
+  const showActs = acts && !m.deleted && (pointerIn || focusIn || menuOpen || picker);
   const bubble = hasText ? (
     <col maxW="full" minW={0} py={s.user.py + 1} px={s.user.px + 1} radius={s.user.radius} fill={fill} border={m.deleted ? tk.c.borderWeak : editing ? tk.c.primary : undefined} align="start">
       {m.replyTo && !m.deleted ? <ReplyQuote preview={m.replyTo} mine={mine} conversationId={conversationId} /> : null}
@@ -457,7 +464,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
     </col>
   ) : null;
   return (
-    <row id={messageElementId(m)} onContextMenu={acts && !m.deleted ? () => setMenuOpen(true) : undefined} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
+    <row id={messageElementId(m)} onContextMenu={acts && !m.deleted ? () => setMenuOpen(true) : undefined} onHover={acts ? setPointerIn : undefined} onFocusWithin={acts ? setFocusIn : undefined} focusable={acts && !m.deleted} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
       {mine ? null : first ? (
         <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
           <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
@@ -482,7 +489,8 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           </row>
         ) : null}
         <row align="center" gap={6} justify={mine ? "end" : "start"} minW={0}>
-          {acts && mine && !m.deleted ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} /> : null}
+          {acts && mine && !m.deleted && !showActs ? <box w={ACTIONS_W} shrink={false} /> : null}
+          {showActs && mine ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} picker={picker} setPicker={setPicker} /> : null}
           <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
             {images.map((a) => (
               <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
@@ -492,7 +500,8 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
             ))}
             {bubble}
           </col>
-          {!acts || mine || m.deleted ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} />}
+          {showActs && !mine ? <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} picker={picker} setPicker={setPicker} /> : null}
+          {acts && !mine && !m.deleted && !showActs ? <box w={ACTIONS_W} shrink={false} /> : null}
         </row>
         {m.linkPreview && !m.deleted ? <LinkCard preview={m.linkPreview} conversationId={conversationId} /> : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} />
