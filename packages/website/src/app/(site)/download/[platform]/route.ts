@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { catalogApp } from "@stella/contracts/catalog-apps";
-import { cleanAskText, cleanInviteCode, INSTALL_GUIDE_PATTERN } from "@stella/contracts/install-source";
+import { cleanAskText, cleanInviteCode, INSTALL_GUIDE_PATTERN, inviteDownloadFileName } from "@stella/contracts/install-source";
 import { isSharedViewSlug, SHARED_VIEW_PARAM } from "@stella/contracts/view-share";
 import { LATER_ASSETS, RELEASE_ASSETS } from "@/lib/downloads";
 
@@ -25,6 +25,20 @@ const isLaterAssetPublished = async (target: string): Promise<boolean> => {
   );
   if (published) publishedLaterAssets.set(target, now + LATER_ASSET_CACHE_TTL_MS);
   return published;
+};
+
+const namedDownload = async (target: string, fileName: string): Promise<Response | null> => {
+  const upstream = await fetch(target).catch(() => null);
+  if (!upstream?.ok || !upstream.body) return null;
+  const headers = new Headers({
+    "content-type": upstream.headers.get("content-type") ?? "application/octet-stream",
+    "content-disposition": `attachment; filename="${fileName}"`,
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  });
+  const length = upstream.headers.get("content-length");
+  if (length) headers.set("content-length", length);
+  return new Response(upstream.body, { status: 200, headers });
 };
 
 export async function GET(
@@ -54,6 +68,13 @@ export async function GET(
   const invite = cleanInviteCode(query.get("invite"));
   const rawShare = query.get(SHARED_VIEW_PARAM)?.trim();
   const share = isSharedViewSlug(rawShare) ? rawShare : null;
+  // Windows drops that recorded URL (Mark of the Web) when SmartScreen lets the file run, before the launcher can read
+  // it, so a Windows download carrying an invite is served from here under a name that carries it
+  // (Stella-invite-<code>.exe); the app finds it in Downloads by that name (contracts/install-source.ts).
+  if (invite && target === RELEASE_ASSETS.windows) {
+    const named = await namedDownload(target, inviteDownloadFileName(invite));
+    if (named) return named;
+  }
   if (from || app || ask || share || invite) {
     const url = new URL(target);
     if (from) url.searchParams.set("from", from);

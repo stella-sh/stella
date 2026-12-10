@@ -8,6 +8,7 @@ import {
   cleanInviteCode,
   installAskFromUrl,
   installGuideFromUrl,
+  installInviteFromFileName,
   installInviteFromUrl,
   installGuideUrl,
   isInstallGuideId,
@@ -226,6 +227,8 @@ export const findInstallSource = async (downloadsFolder: string | null): Promise
     ...macAppBundles(),
   ];
   for (const file of files) {
+    // A Windows download's name carries its invite (Mark of the Web is gone once SmartScreen has let it run).
+    found.invite ??= installInviteFromFileName(path.basename(file));
     for (const url of await downloadUrls(file).catch(() => [])) consider(url);
     if (anything()) return found;
   }

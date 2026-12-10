@@ -115,7 +115,9 @@ const write = (env, request, event, detail, page, guide, share = "", ref = "") =
 };
 
 export const recordDownload = (request, env, response, parsedUrl) => {
-  if (request.method !== "GET" || response.status !== 302) return;
+  // A redirect to the file, or the file itself under a name carrying an invite (download/[platform]/route.ts).
+  const served = response.status === 302 || (response.status === 200 && /^attachment/i.test(response.headers.get("content-disposition") ?? ""));
+  if (request.method !== "GET" || !served) return;
   const url = parsedUrl ?? new URL(request.url);
   const match = DOWNLOAD.exec(url.pathname);
   if (!match) return;
