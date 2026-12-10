@@ -1,6 +1,5 @@
 import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import type { SocialPerson, SocialRole } from "@stella/contracts/backend/social";
-import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import { useT } from "@/shared/i18n";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { Button, Checkbox, Icon, Icons, TextField } from "../../../kit";
@@ -148,16 +147,6 @@ export const matchesPerson = (person: Pick<SocialPerson, "name" | "handle">, que
 };
 
 /** Lowercase, words joined by dashes, only what a channel name may hold. */
-export const channelNameFrom = (raw: string): string =>
-  raw
-    .toLowerCase()
-    .replace(/^#+/u, "")
-    .replace(/[\s_]+/gu, "-")
-    .replace(/[^a-z0-9-]/gu, "")
-    .replace(/-{2,}/gu, "-")
-    .replace(/^-+/u, "")
-    .slice(0, SOCIAL_LIMITS.channelNameMaxChars);
-
 export function CopyField({ id, value, placeholder }: { id: string; value: string | null; placeholder?: string }) {
   const t = useT();
   const tk = useTokens();
@@ -246,5 +235,20 @@ export function LockNote({ children }: { children: ReactNode }) {
         {children}
       </text>
     </row>
+  );
+}
+/** People an add couldn't take: one plain line each, never a reason (a block must stay deniable). */
+export function NotAddedLine({ names }: { names: readonly string[] }) {
+  const tk = useTokens();
+  const t = useT();
+  if (names.length === 0) return null;
+  return (
+    <col w="full" gap={2} role="status">
+      {names.map((name, i) => (
+        <text key={`${name}-${i}`} {...BODY} color={tk.c.textWeak} w="full">
+          {t("messages.team.cantAdd", { name })}
+        </text>
+      ))}
+    </col>
   );
 }

@@ -4951,7 +4951,8 @@
         "name": "Nombre del grupo",
         "namePlaceholder": "Escalada de fin de semana",
         "create": "Crear grupo",
-        "noOneToAdd": "Aún no hay nadie a quien añadir. Primero añade amigos o únete a un equipo."
+        "noOneToAdd": "Aún no hay nadie a quien añadir. Primero añade amigos o únete a un equipo.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "¿Salir de #{name}?",
@@ -5010,7 +5011,8 @@
         "remove": "Quitar imagen",
         "filter": "Imágenes",
         "failed": "No se pudo poner la imagen"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "Mensajes",
     "someone": "Alguien",

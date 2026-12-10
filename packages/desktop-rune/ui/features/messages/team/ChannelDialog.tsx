@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SocialCommunity, SocialConversation } from "@stella/contracts/backend/social";
-import { SOCIAL_CHANNEL_NAME_PATTERN, SOCIAL_LIMITS } from "@stella/contracts/backend/social";
+import { normalizeSocialChannelName, SOCIAL_CHANNEL_NAME_PATTERN, SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import { useT } from "@/shared/i18n";
 import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, Switch, TextField } from "../../../kit";
 import { radius, useTokens } from "../../../theme";
@@ -10,7 +10,7 @@ import { socialCall } from "../social-source";
 import { teamAdmin } from "./team-admin";
 import { useBrowseChannels } from "./team-data";
 import { isGeneralChannel } from "./BrowseChannelsDialog";
-import { BODY, ErrorLine, FieldLabel, NAME, channelNameFrom, useAction, useCardFill } from "./team-ui";
+import { BODY, ErrorLine, FieldLabel, NAME, useAction, useCardFill } from "./team-ui";
 
 /** Make a channel, or rename one, change its topic or delete it. */
 export function ChannelDialog({ team, conversationId }: { team: SocialCommunity; conversationId?: string }) {
@@ -38,7 +38,7 @@ function ChannelForm({ team, existing, canDelete }: { team: SocialCommunity; exi
   const [topic, setTopic] = useState(existing?.topic ?? "");
   const [isPrivate, setPrivate] = useState(false);
   const { busy, error, run } = useAction();
-  const clean = channelNameFrom(name).replace(/-+$/u, "");
+  const clean = normalizeSocialChannelName(name);
   const valid = SOCIAL_CHANNEL_NAME_PATTERN.test(clean);
   const changed = !existing || clean !== existing.title || topic.trim() !== existing.topic;
   const submit = () => {

@@ -4831,7 +4831,8 @@
         "name": "Tên nhóm",
         "namePlaceholder": "Leo núi cuối tuần",
         "create": "Tạo nhóm",
-        "noOneToAdd": "Chưa có ai để thêm. Hãy thêm bạn bè hoặc tham gia một đội nhóm trước."
+        "noOneToAdd": "Chưa có ai để thêm. Hãy thêm bạn bè hoặc tham gia một đội nhóm trước.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Rời #{name}?",
@@ -4889,7 +4890,8 @@
         "remove": "Gỡ ảnh",
         "filter": "Hình ảnh",
         "failed": "Không đặt được ảnh"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "Tin nhắn",
     "someone": "Ai đó",

@@ -4868,7 +4868,7 @@
         "name": "Name",
         "namePlaceholder": "design-reviews",
         "showsAs": "Shows as #{name}",
-        "nameRule": "Use lowercase letters, numbers and dashes.",
+        "nameRule": "Use letters, numbers, dashes and underscores.",
         "topic": "Topic",
         "topicPlaceholder": "What it's for",
         "private": "Private channel",
@@ -4891,7 +4891,8 @@
         "name": "Group name",
         "namePlaceholder": "Weekend climbing",
         "create": "Create group",
-        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+        "noOneToAdd": "No one to add yet. Add friends or join a team first.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Leave #{name}?",
@@ -4949,7 +4950,8 @@
         "remove": "Remove picture",
         "filter": "Images",
         "failed": "Couldn't set the picture"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "Messages",
     "someone": "Someone",

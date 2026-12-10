@@ -4829,7 +4829,8 @@
         "name": "ชื่อกลุ่ม",
         "namePlaceholder": "ปีนผาวันหยุด",
         "create": "สร้างกลุ่ม",
-        "noOneToAdd": "ยังไม่มีใครให้เพิ่ม เพิ่มเพื่อนหรือเข้าร่วมทีมก่อน"
+        "noOneToAdd": "ยังไม่มีใครให้เพิ่ม เพิ่มเพื่อนหรือเข้าร่วมทีมก่อน",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "ออกจาก #{name} ไหม",
@@ -4886,7 +4887,8 @@
         "remove": "นำรูปภาพออก",
         "filter": "รูปภาพ",
         "failed": "ตั้งรูปภาพไม่ได้"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "ข้อความ",
     "someone": "ใครบางคน",

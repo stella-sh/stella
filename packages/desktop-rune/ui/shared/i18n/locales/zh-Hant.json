@@ -4829,7 +4829,8 @@
         "name": "群組名稱",
         "namePlaceholder": "週末攀岩",
         "create": "建立群組",
-        "noOneToAdd": "還沒有可新增的人。請先新增好友或加入團隊。"
+        "noOneToAdd": "還沒有可新增的人。請先新增好友或加入團隊。",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "要離開 #{name} 嗎？",
@@ -4886,7 +4887,8 @@
         "remove": "移除圖片",
         "filter": "圖片",
         "failed": "無法設定圖片"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "訊息",
     "someone": "有人",

@@ -4891,7 +4891,8 @@
         "name": "Grup adı",
         "namePlaceholder": "Hafta sonu tırmanışı",
         "create": "Grup oluştur",
-        "noOneToAdd": "Henüz eklenecek kimse yok. Önce arkadaş ekle ya da bir ekibe katıl."
+        "noOneToAdd": "Henüz eklenecek kimse yok. Önce arkadaş ekle ya da bir ekibe katıl.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "#{name} kanalından ayrılmak istiyor musun?",
@@ -4949,7 +4950,8 @@
         "remove": "Resmi kaldır",
         "filter": "Görseller",
         "failed": "Resim ayarlanamadı"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "Mesajlar",
     "someone": "Biri",

@@ -4829,7 +4829,8 @@
         "name": "グループ名",
         "namePlaceholder": "週末クライミング",
         "create": "グループを作成",
-        "noOneToAdd": "追加できる人がまだいません。先に友達を追加するか、チームに参加してください。"
+        "noOneToAdd": "追加できる人がまだいません。先に友達を追加するか、チームに参加してください。",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "#{name} から退出しますか？",
@@ -4886,7 +4887,8 @@
         "remove": "画像を削除",
         "filter": "画像",
         "failed": "画像を設定できませんでした"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "メッセージ",
     "someone": "誰か",

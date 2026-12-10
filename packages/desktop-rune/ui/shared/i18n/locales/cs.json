@@ -5011,7 +5011,8 @@
         "name": "Název skupiny",
         "namePlaceholder": "Víkendové lezení",
         "create": "Vytvořit skupinu",
-        "noOneToAdd": "Zatím není koho přidat. Nejdřív si přidej přátele nebo se připoj k týmu."
+        "noOneToAdd": "Zatím není koho přidat. Nejdřív si přidej přátele nebo se připoj k týmu.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Odejít z #{name}?",
@@ -5071,7 +5072,8 @@
         "remove": "Odebrat obrázek",
         "filter": "Obrázky",
         "failed": "Obrázek se nepodařilo nastavit"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "Zprávy",
     "someone": "Někdo",

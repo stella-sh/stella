@@ -11,7 +11,7 @@ import { findInInbox, isTeamAdmin, leaveChannel, teamAdmin } from "./team-admin"
 import { loadTeammates, useMembers } from "./team-data";
 import { MemberMenu, type MemberScope } from "./MemberMenu";
 import { PictureEditor } from "./TeamPicture";
-import { BODY, EmptyLine, ErrorLine, FieldLabel, Hairline, PeoplePicker, PersonRow, RoleBadge, SearchField, SectionLabel, matchesPerson, useAction } from "./team-ui";
+import { BODY, EmptyLine, ErrorLine, NotAddedLine, FieldLabel, Hairline, PeoplePicker, PersonRow, RoleBadge, SearchField, SectionLabel, matchesPerson, useAction } from "./team-ui";
 
 const LIST_H = 340;
 
@@ -187,6 +187,7 @@ function AddToConversation({ conversation, team, existing, onDone, onAdded }: { 
     };
   }, [team, communityIds.join(",")]);
   const inThere = useMemo(() => new Set(existing.map((m) => m.id)), [existing]);
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const people: SocialPerson[] = useMemo(() => {
     if (team) return (teamMembers.data ?? []).filter((m) => !inThere.has(m.id) && m.relation !== "self");
     const seen = new Set<string>();
@@ -208,8 +209,13 @@ function AddToConversation({ conversation, team, existing, onDone, onAdded }: { 
     });
   const add = () =>
     void run("add", async () => {
-      await socialCall("social.addMembers", { conversationId: conversation.id, memberIds: [...selected] });
+      const result = await socialCall("social.addMembers", { conversationId: conversation.id, memberIds: [...selected] });
       onAdded();
+      if (result.notAdded.length > 0) {
+        setLeftOut(result.notAdded.map((id) => people.find((p) => p.id === id)?.name ?? t("messages.someone")));
+        setSelected(new Set());
+        return;
+      }
       onDone();
     });
   const ready = team ? Boolean(teamMembers.data) : Boolean(contacts) && teammates !== null;
@@ -219,7 +225,10 @@ function AddToConversation({ conversation, team, existing, onDone, onAdded }: { 
         {ready ? <PeoplePicker id="messages-members-picker" people={people} selected={selected} onToggle={toggle} max={room} empty={team ? t("messages.team.members.allInChannel") : t("messages.team.group.noOneToAdd")} autoFocus /> : null}
       </col>
       <row w="full" px={24}>
-        <ErrorLine error={error ?? teamMembers.error} />
+        <col w="full" gap={4}>
+          <ErrorLine error={error ?? teamMembers.error} />
+          <NotAddedLine names={leftOut} />
+        </col>
       </row>
       <Hairline />
       <row w="full" px={24} py={14} gap={8} align="center">

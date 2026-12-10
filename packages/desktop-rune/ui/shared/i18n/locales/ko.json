@@ -4829,7 +4829,8 @@
         "name": "그룹 이름",
         "namePlaceholder": "주말 클라이밍",
         "create": "그룹 만들기",
-        "noOneToAdd": "아직 추가할 사람이 없어요. 먼저 친구를 추가하거나 팀에 참여하세요."
+        "noOneToAdd": "아직 추가할 사람이 없어요. 먼저 친구를 추가하거나 팀에 참여하세요.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "#{name} 채널에서 나갈까요?",
@@ -4886,7 +4887,8 @@
         "remove": "사진 삭제",
         "filter": "이미지",
         "failed": "사진을 설정하지 못했어요"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "메시지",
     "someone": "누군가",

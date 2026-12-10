@@ -5131,7 +5131,8 @@
         "name": "اسم المجموعة",
         "namePlaceholder": "تسلّق نهاية الأسبوع",
         "create": "إنشاء المجموعة",
-        "noOneToAdd": "لا يوجد أحد لإضافته بعد. أضف أصدقاء أو انضم إلى فريق أولًا."
+        "noOneToAdd": "لا يوجد أحد لإضافته بعد. أضف أصدقاء أو انضم إلى فريق أولًا.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "مغادرة #{name}؟",
@@ -5193,7 +5194,8 @@
         "remove": "إزالة الصورة",
         "filter": "الصور",
         "failed": "تعذّر تعيين الصورة"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "الرسائل",
     "someone": "شخص ما",

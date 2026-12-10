@@ -4951,7 +4951,8 @@
         "name": "Nome del gruppo",
         "namePlaceholder": "Arrampicata nel weekend",
         "create": "Crea gruppo",
-        "noOneToAdd": "Ancora nessuno da aggiungere. Prima aggiungi amici o unisciti a un team."
+        "noOneToAdd": "Ancora nessuno da aggiungere. Prima aggiungi amici o unisciti a un team.",
+        "open": "Open group"
       },
       "leaveChannel": {
         "title": "Uscire da #{name}?",
@@ -5010,7 +5011,8 @@
         "remove": "Rimuovi immagine",
         "filter": "Immagini",
         "failed": "Impossibile impostare l’immagine"
-      }
+      },
+      "cantAdd": "{name} can't be added right now"
     },
     "title": "Messaggi",
     "someone": "Qualcuno",
