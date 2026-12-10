@@ -1507,7 +1507,7 @@ export const createGroup = async (ctx: OwnerContext, args: Args<"social.createGr
 
 export const updateGroup = async (ctx: OwnerContext, args: Args<"social.updateGroup">): Promise<Result<"social.updateGroup">> => {
   const me = requireWriter(ctx);
-  const { hubId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId } = await knownOrFetched(ctx, args.conversationId);
   if (hubKindOf(hubId) !== "group") throw new RpcError("BAD_REQUEST", "Only groups can be renamed here.");
   const title = oneLineOf(args.title);
   if (title !== undefined && title.length > SOCIAL_LIMITS.titleMaxChars) throw new RpcError("BAD_REQUEST", `A title is at most ${SOCIAL_LIMITS.titleMaxChars} characters.`);
@@ -1518,7 +1518,7 @@ export const updateGroup = async (ctx: OwnerContext, args: Args<"social.updateGr
 
 export const addMembers = async (ctx: OwnerContext, args: Args<"social.addMembers">): Promise<Result<"social.addMembers">> => {
   const me = requireUnlimited(ctx);
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   if (hubKindOf(hubId) === "community") {
     await hubValue(hubStub(ctx.env, hubId).addChannelMembers({ personId: me.person_id, channelId, targetIds: [...new Set(args.memberIds)] }));
     return { ok: true };
@@ -1531,14 +1531,14 @@ export const addMembers = async (ctx: OwnerContext, args: Args<"social.addMember
 
 export const removeMember = async (ctx: OwnerContext, args: Args<"social.removeMember">): Promise<Result<"social.removeMember">> => {
   const me = requireWriter(ctx);
-  const { hubId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId } = await knownOrFetched(ctx, args.conversationId);
   await hubValue(hubStub(ctx.env, hubId).removeMember({ personId: me.person_id, targetId: args.personId, ban: false }));
   return { ok: true };
 };
 
 export const leave = async (ctx: OwnerContext, args: Args<"social.leave">): Promise<Result<"social.leave">> => {
   const me = requireMe(ctx);
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   if (hubKindOf(hubId) === "community") {
     await hubValue(hubStub(ctx.env, hubId).leaveChannel({ personId: me.person_id, channelId }));
     ctx.db.run("DELETE FROM social_inbox WHERE conversation_id = ?", args.conversationId);
@@ -1564,10 +1564,9 @@ export const setNotify = (ctx: OwnerContext, args: Args<"social.setNotify">): Re
   return { ok: true };
 };
 
-export const markRead = (ctx: OwnerContext, args: Args<"social.markRead">): Result<"social.markRead"> => {
+export const markRead = async (ctx: OwnerContext, args: Args<"social.markRead">): Promise<Result<"social.markRead">> => {
   requireMe(ctx);
-  const row = ctx.db.one<{ last_seq: number }>("SELECT last_seq FROM social_inbox WHERE conversation_id = ?", args.conversationId);
-  if (!row) throw new RpcError("NOT_FOUND", "That conversation isn't in your list.");
+  const { row } = await knownOrFetched(ctx, args.conversationId);
   const seq = Math.min(args.seq, row.last_seq);
   ctx.db.run(
     `UPDATE social_inbox SET last_read_seq = MAX(last_read_seq, ?), mentioned = CASE WHEN ? >= last_seq THEN 0 ELSE mentioned END,
@@ -1633,7 +1632,7 @@ export const members = async (ctx: OwnerContext, args: Args<"social.members">): 
   if (args.communityId) {
     hubId = args.communityId;
   } else if (args.conversationId) {
-    const ref = knownConversation(ctx.db, args.conversationId);
+    const ref = await knownOrFetched(ctx, args.conversationId);
     hubId = ref.hubId;
     channelId = hubKindOf(hubId) === "community" ? ref.channelId : undefined;
   } else {
@@ -1744,14 +1743,14 @@ export const send = async (
 
 export const editMessage = async (ctx: OwnerContext, args: Args<"social.edit">): Promise<Result<"social.edit">> => {
   const me = requireWriter(ctx);
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   await hubValue(hubStub(ctx.env, hubId).edit({ personId: me.person_id, channelId, seq: args.seq, text: args.text }));
   return { ok: true };
 };
 
 export const deleteMessage = async (ctx: OwnerContext, args: Args<"social.delete">, moderator = false): Promise<Result<"social.delete">> => {
   const me = moderator ? requireWriter(ctx) : requireMe(ctx);
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   await hubValue(hubStub(ctx.env, hubId).remove({ personId: me.person_id, channelId, seq: args.seq, moderator }));
   return { ok: true };
 };
@@ -1766,7 +1765,7 @@ const isReaction = (emoji: string): boolean => {
 export const react = async (ctx: OwnerContext, args: Args<"social.react">): Promise<Result<"social.react">> => {
   const me = requireWriter(ctx);
   if (!isReaction(args.emoji)) throw new RpcError("BAD_REQUEST", "That isn't a reaction.");
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   await hubValue(hubStub(ctx.env, hubId).react({ personId: me.person_id, channelId, seq: args.seq, emoji: args.emoji, on: args.on }));
   return { ok: true };
 };
@@ -1904,7 +1903,7 @@ export const createChannel = async (ctx: OwnerContext, args: Args<"social.create
 
 export const updateChannel = async (ctx: OwnerContext, args: Args<"social.updateChannel">): Promise<Result<"social.updateChannel">> => {
   const me = requireWriter(ctx);
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   const topic = topicOf(args.topic);
   await hubValue(
     hubStub(ctx.env, hubId).updateChannel({
@@ -1919,7 +1918,7 @@ export const updateChannel = async (ctx: OwnerContext, args: Args<"social.update
 
 export const deleteChannel = async (ctx: OwnerContext, args: Args<"social.deleteChannel">): Promise<Result<"social.deleteChannel">> => {
   const me = requireWriter(ctx);
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   await hubValue(hubStub(ctx.env, hubId).deleteChannel({ personId: me.person_id, channelId }));
   await refreshHub(ctx, me, hubId);
   return { ok: true };
