@@ -4978,7 +4978,8 @@
     "activity": {
       "typingOne": "{name} กำลังพิมพ์",
       "typingMany": "{names} กำลังพิมพ์",
-      "stellaWorking": "Stella ของ {name} กำลังเขียนคำตอบ"
+      "stellaWorking": "Stella ของ {name} กำลังเขียนคำตอบ",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "ส่งข้อความถึง {name}",

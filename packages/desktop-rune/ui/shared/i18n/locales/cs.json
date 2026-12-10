@@ -5169,7 +5169,8 @@
     "activity": {
       "typingOne": "{name} píše",
       "typingMany": "{names} píšou",
-      "stellaWorking": "Stella ({name}) píše odpověď"
+      "stellaWorking": "Stella ({name}) píše odpověď",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Zpráva pro {name}",

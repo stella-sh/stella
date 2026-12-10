@@ -5106,7 +5106,8 @@
     "activity": {
       "typingOne": "{name} מקליד/ה",
       "typingMany": "{names} מקלידים",
-      "stellaWorking": "Stella של {name} כותבת תשובה"
+      "stellaWorking": "Stella של {name} כותבת תשובה",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "הודעה ל-{name}",

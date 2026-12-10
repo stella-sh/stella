@@ -569,20 +569,50 @@ export function ConversationStart({ conversation }: { conversation: SocialConver
   );
 }
 /** The typing line, fed by its own live view so the timeline doesn't re-render when someone types. */
-function LiveActivity({ conversationId, people, meId }: { conversationId: string; people: Record<string, SocialPerson>; meId: string | undefined }) {
+function LiveActivity({
+  conversationId,
+  people,
+  meId,
+  notice,
+}: {
+  conversationId: string;
+  people: Record<string, SocialPerson>;
+  meId: string | undefined;
+  notice: SocialThread["stellaNotice"];
+}) {
   const live = useSocialActivity(conversationId);
   const known = useMemo(() => (live ? { ...live.people, ...people } : people), [live, people]);
-  return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} />;
+  return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} notice={notice} />;
 }
 const NO_ACTIVITY: SocialThread["activity"] = [];
 
-export function ActivityLine({ activity: all, people, meId }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson>; meId: string | undefined }) {
+export function ActivityLine({
+  activity: all,
+  people,
+  meId,
+  notice,
+}: {
+  activity: SocialThread["activity"];
+  people: Record<string, SocialPerson>;
+  meId: string | undefined;
+  notice?: SocialThread["stellaNotice"];
+}) {
   const t = useT();
   const tk = useTokens();
   const activity = all.filter((a) => a.personId !== meId || a.kind === "stella");
   const typing = activity.filter((a) => a.kind === "typing").map((a) => nameInText(people[a.personId], t("messages.someone")));
   const stella = activity.filter((a) => a.kind === "stella").map((a) => nameInText(people[a.personId], t("messages.someone")));
-  if (typing.length === 0 && stella.length === 0) return null;
+  if (typing.length === 0 && stella.length === 0) {
+    if (notice !== "needs_computer") return null;
+    return (
+      <row gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
+        <StellaCharacter size={14} eyeColor={tk.c.surfaceBase} />
+        <text {...SMALL} color={tk.c.textWeak} nowrap>
+          {t("messages.activity.stellaNeedsComputer")}
+        </text>
+      </row>
+    );
+  }
   const label = stella.length > 0 ? t("messages.activity.stellaWorking", { name: stella[0] }) : typing.length === 1 ? t("messages.activity.typingOne", { name: typing[0] }) : t("messages.activity.typingMany", { names: typing.join(", ") });
   return (
     <row gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
@@ -1027,7 +1057,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
               {items}
             </list>
           </ChatRowHydrationContext.Provider>
-          {win.detached ? null : <LiveActivity conversationId={conversationId} people={people} meId={meId} />}
+          {win.detached ? null : <LiveActivity conversationId={conversationId} people={people} meId={meId} notice={win.thread.stellaNotice} />}
         </col>
       </col>
       {away || win.detached ? (

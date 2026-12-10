@@ -4978,7 +4978,8 @@
     "activity": {
       "typingOne": "{name} 正在輸入",
       "typingMany": "{names} 正在輸入",
-      "stellaWorking": "{name} 的 Stella 正在撰寫回覆"
+      "stellaWorking": "{name} 的 Stella 正在撰寫回覆",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "傳訊息給 {name}",

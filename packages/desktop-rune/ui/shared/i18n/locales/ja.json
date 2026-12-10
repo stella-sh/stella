@@ -4978,7 +4978,8 @@
     "activity": {
       "typingOne": "{name} が入力中",
       "typingMany": "{names} が入力中",
-      "stellaWorking": "{name} の Stella が返信を作成中"
+      "stellaWorking": "{name} の Stella が返信を作成中",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "{name} にメッセージを送信",

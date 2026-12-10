@@ -5106,7 +5106,8 @@
     "activity": {
       "typingOne": "{name} scrie",
       "typingMany": "{names} scriu",
-      "stellaWorking": "Stella ({name}) pregătește un răspuns"
+      "stellaWorking": "Stella ({name}) pregătește un răspuns",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Mesaj către {name}",

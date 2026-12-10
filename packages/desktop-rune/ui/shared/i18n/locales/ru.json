@@ -5169,7 +5169,8 @@
     "activity": {
       "typingOne": "{name} печатает",
       "typingMany": "{names} печатают",
-      "stellaWorking": "Stella ({name}) пишет ответ"
+      "stellaWorking": "Stella ({name}) пишет ответ",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Сообщение для {name}",

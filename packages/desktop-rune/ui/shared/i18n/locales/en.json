@@ -5043,7 +5043,8 @@
     "activity": {
       "typingOne": "{name} is typing",
       "typingMany": "{names} are typing",
-      "stellaWorking": "{name}'s Stella is working on a reply"
+      "stellaWorking": "{name}'s Stella is working on a reply",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Message {name}",

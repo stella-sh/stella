@@ -5295,7 +5295,8 @@
     "activity": {
       "typingOne": "{name} يكتب",
       "typingMany": "{names} يكتبون",
-      "stellaWorking": "Stella الخاصة بـ{name} تكتب ردًا"
+      "stellaWorking": "Stella الخاصة بـ{name} تكتب ردًا",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "رسالة إلى {name}",

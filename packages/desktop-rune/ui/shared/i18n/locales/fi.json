@@ -5043,7 +5043,8 @@
     "activity": {
       "typingOne": "{name} kirjoittaa",
       "typingMany": "{names} kirjoittavat",
-      "stellaWorking": "Stella ({name}) kirjoittaa vastausta"
+      "stellaWorking": "Stella ({name}) kirjoittaa vastausta",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Viesti henkilölle {name}",

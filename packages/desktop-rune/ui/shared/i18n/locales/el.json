@@ -5043,7 +5043,8 @@
     "activity": {
       "typingOne": "{name} πληκτρολογεί",
       "typingMany": "{names} πληκτρολογούν",
-      "stellaWorking": "Η Stella ({name}) γράφει απάντηση"
+      "stellaWorking": "Η Stella ({name}) γράφει απάντηση",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Μήνυμα προς {name}",

@@ -5043,7 +5043,8 @@
     "activity": {
       "typingOne": "{name} is aan het typen",
       "typingMany": "{names} zijn aan het typen",
-      "stellaWorking": "De Stella van {name} werkt aan een antwoord"
+      "stellaWorking": "De Stella van {name} werkt aan een antwoord",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Bericht aan {name}",

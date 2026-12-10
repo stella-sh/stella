@@ -5169,7 +5169,8 @@
     "activity": {
       "typingOne": "{name} pisze",
       "typingMany": "{names} piszą",
-      "stellaWorking": "Stella ({name}) pisze odpowiedź"
+      "stellaWorking": "Stella ({name}) pisze odpowiedź",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Wiadomość do {name}",

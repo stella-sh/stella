@@ -5106,7 +5106,8 @@
     "activity": {
       "typingOne": "{name} está digitando",
       "typingMany": "{names} estão digitando",
-      "stellaWorking": "A Stella de {name} está preparando uma resposta"
+      "stellaWorking": "A Stella de {name} está preparando uma resposta",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Mensagem para {name}",
