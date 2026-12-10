@@ -23,7 +23,7 @@ import { AntigravitySignInPrompt } from "@/global/antigravity/AntigravitySignInP
 import { ClaudeLoginPrompt } from "@/global/claude/ClaudeLoginPrompt";
 import { ClaudeCliInstallStatus } from "@/global/claude/ClaudeCliInstallStatus";
 import { EngineConnectPrompt } from "@/global/cloud/EngineConnectPrompt";
-import { BrandIcon, Button, Icon, IconButton, Icons, Notice, type IconData, type NoticeAction } from "../kit";
+import { BrandIcon, Button, Icon, Icons, Notice, type IconData, type NoticeAction } from "../kit";
 import { APP_TRACKING, derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
 import { ChooserFrame, ComposerAlignedRow, NOTICE_RADIUS, NoticeRow, NoticeText, noticeSurface } from "./composer-notice-frame";
 import { ConnectAiCard } from "./ConnectAiCard";

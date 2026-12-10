@@ -310,7 +310,7 @@ export function BillingPanel() {
             {notice}
           </text>
         ) : null}
-        <UsageSection status={status} plan={plan} now={now} f={f} t={t} busy={busy} layout={layout} onCheckout={checkout} onPortal={portal} />
+        <UsageSection status={status} plan={plan} now={now} f={f} t={t} busy={busy} layout={layout} onCheckout={checkout} />
         <PlanSection status={status} plan={plan} f={f} t={t} busy={busy} layout={layout} first={!usageShown} onCheckout={checkout} onPortal={portal} />
         {plan === "cloud" || holdsLegacyPlan(status) ? (
           <CreditSection status={status} f={f} t={t} busy={busy} layout={layout} onBuy={buyCredit} />
@@ -345,7 +345,6 @@ function UsageSection({
   busy,
   layout,
   onCheckout,
-  onPortal,
 }: {
   status: BillingStatus;
   plan: BillingPlan;
@@ -355,7 +354,6 @@ function UsageSection({
   busy: Busy;
   layout: Layout;
   onCheckout: (plan: PaidBillingPlan) => void;
-  onPortal: () => void;
 }) {
   const s = useBillingScreen();
   const locale = useLocale();
