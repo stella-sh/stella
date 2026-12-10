@@ -1,5 +1,6 @@
 import { isUserAskSecretHandle } from "@stella/contracts/user-ask";
 import { redactWrappedSecretTokens } from "@stella/contracts/secret-redaction";
+import { redactPaymentCards } from "@stella/contracts/payment-card-redaction";
 import { isBrowserSecretPlaceholder } from "@stella/node-shared/browser/secret-placeholder.js";
 
 const STRUCTURAL_TAG_RE =
@@ -168,6 +169,7 @@ export const redactSensitiveText = (
     out = out.replace(JWT_RE, (token) => maskSecret(token));
   }
   if (!options?.codeFile) {
+    out = redactPaymentCards(out);
     if (out.includes("=") && ENV_KEYWORD_RE.test(out)) {
       out = out.replace(
         ENV_ASSIGN_RE,

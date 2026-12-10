@@ -1,4 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
+import { redactPaymentCards } from "@stella/contracts/payment-card-redaction";
 import {
   EMPTY_SECRET_FINGERPRINTS,
   redactSecretFingerprints,
@@ -82,5 +83,6 @@ export const currentSecureValueFingerprints =
 export const redactSecureValues = async <T>(value: T): Promise<T> =>
   redactSecretFingerprintsDeep(value, await currentSecureValueFingerprints());
 
+/** Saved secure values, and card numbers and security codes Stella never saw saved (payment-card-redaction.ts). */
 export const redactSecureValuesInText = async (text: string): Promise<string> =>
-  redactSecretFingerprints(text, await currentSecureValueFingerprints());
+  redactPaymentCards(redactSecretFingerprints(text, await currentSecureValueFingerprints()));

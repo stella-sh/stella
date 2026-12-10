@@ -50,6 +50,7 @@ import {
 } from "@stella/contracts/agent-rules";
 import { helperStoppedText, helperWaker, isUnlistedWaker, quietEndVerdict, starterMessageSender, teammateWaker, transcriptPeers, UNLISTED_WORK_WAKER } from "@stella/contracts/agent-waiting";
 import { AGENT_REPORT_MAX_CHARS, agentReportBody, parseAgentReportId } from "@stella/contracts/backend/agent-reports";
+import { redactPaymentCards } from "@stella/contracts/payment-card-redaction";
 import {
   DONE_ACCEPTED_TEXT,
   DONE_ALREADY_SENT,
@@ -2608,7 +2609,9 @@ export function stellaAgents(host: StellaAgentsHost) {
       done: opt(bool({ description: SEND_MESSAGE_DONE_DESCRIPTION })),
     }),
     replay: "safe",
-    execute: async (args, api, context) => {
+    execute: async (rawArgs, api, context) => {
+      // A report or note never carries a whole card number or security code a task handled (payment-card-redaction.ts).
+      const args = { ...rawArgs, message: redactPaymentCards(rawArgs.message) };
       const threadId = args.thread_id.trim();
       const model = args.model?.trim() || undefined;
       if (args.destination?.trim()) return await moveElsewhere(api, threadId, args.message, args.destination, context, model);
