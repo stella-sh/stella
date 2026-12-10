@@ -5,8 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { SOCIAL_CALL_LIMITS, type SocialCall, type SocialIncomingCall } from "@stella/contracts/backend/social-calls";
 import { backendClient } from "@/platform/backend/backend-client";
-import { callPage } from "../../../host/calls/call-page";
-import { app } from "../../../host/platform/app";
+import type { CallPage } from "../../../host/calls/call-page";
 import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
 
 export type CallPhase = "idle" | "joining" | "connected" | "reconnecting";
@@ -33,6 +32,32 @@ export type CallState = {
   /** The platform's screen/window picker is open: WebView2 draws it inside the call page's own box, so the page must be large while this is true. */
   picking: boolean;
 };
+
+type CallPageApi = Pick<CallPage, "kind" | "elementId" | "url" | "scheme" | "isOpen" | "wanted" | "subscribe" | "onMessage" | "frames" | "open" | "close" | "send" | "request" | "receive" | "lost" | "setStage" | "click" | "onQuit">;
+
+const noCallPage: CallPageApi = {
+  kind: "webview",
+  elementId: "stella-call-page",
+  url: "stella-call://page/index.html",
+  scheme: "stella-call",
+  isOpen: false,
+  wanted: () => false,
+  subscribe: () => () => false,
+  onMessage: () => () => false,
+  frames: () => () => {},
+  open: () => {},
+  close: () => {},
+  send: () => {},
+  request: () => Promise.resolve({ status: 404, body: "" }),
+  receive: () => {},
+  lost: () => {},
+  setStage: () => {},
+  click: () => {},
+  onQuit: () => () => {},
+};
+
+/** The host's call page (`stella.host.calls`); a window with no host (the web) has none. */
+export const callPage: CallPageApi = globalThis.stella?.host?.calls ?? noCallPage;
 
 const PREFS_KEY = "stella.calls.prefs";
 const DEVICE_ID = `d${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
@@ -367,7 +392,7 @@ export const setCallPagePost = (post: (message: unknown) => Promise<void>) => {
 export const calls = new CallController();
 
 // Quitting ends this device's part at once (the hub would otherwise drop it after SOCIAL_CALL_LIMITS.staleMs).
-app.on("before-quit", () => {
+callPage.onQuit(() => {
   if (calls.inCall()) void calls.leave();
 });
 

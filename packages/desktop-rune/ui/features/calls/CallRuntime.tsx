@@ -14,10 +14,7 @@ import { menuSurface } from "../../kit/Menu";
 import { useWindowKeys } from "../../shell/window-keys";
 import { PersonAvatar } from "../messages/PersonAvatar";
 import { messagesNav } from "../messages/messages-nav";
-import { blob, freeBlob } from "../../../host/bridge";
-import { CALL_PAGE_ELEMENT, CALL_PAGE_SCHEME, CALL_PAGE_URL, callPage } from "../../../host/calls/call-page";
-import { Notification } from "../../../host/platform/native";
-import { calls, setCallPagePost, useCall } from "./call-controller";
+import { callPage, calls, setCallPagePost, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callUi, useCallUi, type Rect } from "./call-ui";
 import { CALL_GREEN, callLook } from "./CallControls";
@@ -30,8 +27,22 @@ const HIDDEN: Rect = { x: 0, y: 0, w: 1, h: 1 };
 const PICKER_SHARE = 0.8;
 const CARD_W = 340;
 
-const useCallPageOpen = () => useSyncExternalStore((l) => callPage.subscribe(l), () => callPage.isOpen);
-const useCallPageWanted = () => useSyncExternalStore((l) => callPage.subscribe(l), () => callPage.wanted());
+const useCallPageOpen = () =>
+  useSyncExternalStore(
+    (l) => {
+      const off = callPage.subscribe(l);
+      return () => void off();
+    },
+    () => callPage.isOpen,
+  );
+const useCallPageWanted = () =>
+  useSyncExternalStore(
+    (l) => {
+      const off = callPage.subscribe(l);
+      return () => void off();
+    },
+    () => callPage.wanted(),
+  );
 
 /** Where the call page goes: the screen picker's large box, the stage's slot, or out of the way. */
 function usePageRect(): { rect: Rect; visible: boolean; picking: boolean } {
@@ -73,12 +84,12 @@ function CallWebView() {
       <PickerScrim picking={picking} />
       <box id="call-page-box" fixed absolute={{ left: rect.x, top: rect.y }} w={rect.w} h={rect.h} raise={picking ? layer.dialog : 1} radius={visible ? radius.xl : 0} clip={visible ? radius.xl : 0}>
         <webview
-          id={CALL_PAGE_ELEMENT}
+          id={callPage.elementId}
           w="full"
           h="full"
           transparent
-          url={CALL_PAGE_URL}
-          protocols={[CALL_PAGE_SCHEME]}
+          url={callPage.url}
+          protocols={[callPage.scheme]}
           microphone
           radius={visible ? radius.xl : 0}
           onRequest={(r) => {
@@ -106,30 +117,14 @@ function CallScreencast() {
   useLayoutToPage(visible);
   useEffect(() => {
     if (!open) return;
-    let current = 0;
-    const off = callPage.onFrame((jpeg) => {
-      const previous = current;
-      current = blob(Buffer.from(jpeg, "base64"));
-      setSrc(`blob:${current}`);
-      if (previous) freeBlob(previous);
-    });
+    const off = callPage.frames(setSrc);
     return () => {
       off();
-      if (current) freeBlob(current);
       setSrc(undefined);
     };
   }, [open]);
   useEffect(() => {
-    if (!open) return;
-    const stage = { w: Math.max(1, Math.round(rect.w)), h: Math.max(1, Math.round(rect.h)), scale: globalThis.devicePixelRatio || 1, visible };
-    const push = () => callPage.chromiumHost?.setStage(stage);
-    push();
-    const off = callPage.onMessage((m) => {
-      if (m.t === "hello") push();
-    });
-    return () => {
-      off();
-    };
+    if (open) callPage.setStage({ w: Math.max(1, Math.round(rect.w)), h: Math.max(1, Math.round(rect.h)), scale: globalThis.devicePixelRatio || 1, visible });
   }, [open, rect.w, rect.h, visible]);
   if (!open || !visible) return null;
   return (
@@ -150,7 +145,7 @@ function CallScreencast() {
           if (p.kind === "down" && p.button === "left") pressed.current = true;
           if (p.kind === "up" && pressed.current) {
             pressed.current = false;
-            void callPage.chromiumHost?.click(p.x, p.y);
+            callPage.click(p.x, p.y);
           }
           if (p.kind === "leave") pressed.current = false;
         }}
@@ -183,28 +178,24 @@ const windowFocused = () => typeof document !== "undefined" && document.visibili
 /** An OS notification for each new ring while the window isn't in front. */
 function useRingNotifications(rings: SocialIncomingCall[]) {
   const t = useT();
-  const shown = useRef(new Map<string, Notification>());
+  const shown = useRef(new Set<string>());
   useEffect(() => {
     const live = new Set(rings.map((r) => r.callId));
     for (const ring of rings) {
-      if (shown.current.has(ring.callId) || windowFocused()) continue;
-      const note = new Notification({
-        title: ring.kind === "group" ? ring.title : ring.from.name,
-        body: ring.kind === "group" ? t("calls.incoming.notifyGroup", { name: ring.from.name }) : t("calls.incoming.notify"),
-        urgency: "critical",
-      });
-      note.on("click", () => {
-        window.desktop?.window?.show?.();
-        messagesNav.select(ring.conversationId);
-      });
-      note.show();
-      shown.current.set(ring.callId, note);
+      if (shown.current.has(ring.callId)) continue;
+      shown.current.add(ring.callId);
+      if (windowFocused()) continue;
+      // A click on it brings the window forward, where the ring's card is.
+      void stella.engine
+        .notify({
+          id: `call-${ring.callId}`,
+          title: ring.kind === "group" ? ring.title : ring.from.name,
+          body: ring.kind === "group" ? t("calls.incoming.notifyGroup", { name: ring.from.name }) : t("calls.incoming.notify"),
+          urgency: "critical",
+        })
+        .catch(() => {});
     }
-    for (const [callId, note] of shown.current) {
-      if (live.has(callId)) continue;
-      note.close();
-      shown.current.delete(callId);
-    }
+    for (const callId of shown.current) if (!live.has(callId)) shown.current.delete(callId);
   }, [rings, t]);
 }
 
@@ -329,7 +320,7 @@ export const CallRuntime = memo(function CallRuntime() {
   useCallShortcuts();
   useCallErrors();
   useEffect(() => {
-    setCallPagePost((message) => stella.engine.webview.post(CALL_PAGE_ELEMENT, message).then(() => undefined));
+    setCallPagePost((message) => stella.engine.webview.post(callPage.elementId, message).then(() => undefined));
   }, []);
   return (
     <>

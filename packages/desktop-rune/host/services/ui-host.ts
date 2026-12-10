@@ -7,6 +7,7 @@ import { WebContents } from "../platform/web-contents";
 import type { PageKey, PagePointer, PageWheel } from "../platform/chromium-page";
 import { desktopApiFor, type DesktopApi } from "./desktop-api";
 import { mediaPage, voicePage, type MediaPage } from "../media/media-page";
+import { callPage, type CallPage } from "../calls/call-page";
 import type { P2pApi } from "@stella/contracts/p2p";
 import { p2pApi } from "./p2p";
 import { localOwnerApi, type LocalOwnerApi } from "./local-owner";
@@ -23,6 +24,8 @@ export type WebviewRequest = { rid: number; scheme: string; url: string; method:
 export type UiHost = {
   media: MediaPage;
   voice: MediaPage;
+  /** The call page (ui/features/calls/call-controller.ts drives it). */
+  calls: CallPage;
   canPlayAudioStream(): boolean;
   playAudioStream(options: { volume: number; deviceId: string | null; format?: string }): AudioStreamPlayback | null;
   imagePreview(file: string, maxEdge: number): Promise<ImagePreview | null>;
@@ -229,6 +232,7 @@ export function createUiHost(): UiHost {
   return {
     media: mediaPage,
     voice: voicePage,
+    calls: callPage,
     canPlayAudioStream,
     playAudioStream,
     imagePreview,

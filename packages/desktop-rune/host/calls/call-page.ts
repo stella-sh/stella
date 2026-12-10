@@ -2,6 +2,8 @@
 // and macOS; headless Chromium on Linux, whose stage arrives as screencast frames) and the message
 // pipe to it. The call controller (ui/features/calls/call-controller.ts) drives it.
 
+import { blob, freeBlob } from "../bridge";
+import { app } from "../platform/app";
 import { buildCallPage } from "./build";
 import type { FromCallPage, ToCallPage } from "./protocol";
 
@@ -13,6 +15,8 @@ export type CallPageHostKind = "webview" | "chromium";
 
 type ChromiumHost = import("./chromium-call").ChromiumCallHost;
 
+export type CallStageSize = { w: number; h: number; scale: number; visible: boolean };
+
 export const callPageHostKind = (): CallPageHostKind =>
   (process.env.STELLA_RUNE_CALL_HOST ?? (process.platform === "linux" ? "chromium" : "webview")) === "chromium" ? "chromium" : "webview";
 
@@ -22,6 +26,10 @@ const html = (script: string) =>
 /** One call page at a time; it lives while a call is going on (or being joined). */
 export class CallPage {
   readonly kind = callPageHostKind();
+  readonly elementId = CALL_PAGE_ELEMENT;
+  readonly url = CALL_PAGE_URL;
+  readonly scheme = CALL_PAGE_SCHEME;
+  private stage: CallStageSize | null = null;
   private source: Promise<string> | null = null;
   private listeners = new Set<(message: FromCallPage) => void>();
   private frameListeners = new Set<(jpeg: string, w: number, h: number) => void>();
@@ -52,6 +60,41 @@ export class CallPage {
     return () => this.frameListeners.delete(listener);
   }
 
+  /** Linux: each screencast frame as an image source (`blob:N`) for a `<surface>`; the previous frame's blob is freed. */
+  frames(listener: (src: string) => void) {
+    let current = 0;
+    const off = this.onFrame((jpeg) => {
+      const previous = current;
+      current = blob(Buffer.from(jpeg, "base64"));
+      listener(`blob:${current}`);
+      if (previous) freeBlob(previous);
+    });
+    return () => {
+      off();
+      if (current) freeBlob(current);
+      current = 0;
+    };
+  }
+
+  /** Linux: the stage's size in window points, the display scale and whether it shows; kept for a host that starts later. */
+  setStage(stage: CallStageSize) {
+    this.stage = stage;
+    this.chromium?.setStage(stage);
+  }
+
+  /** Linux: a click on the stage, in points from its top left. */
+  click(x: number, y: number) {
+    void this.chromium?.click(x, y);
+  }
+
+  /** The app is quitting (the UI's way to the host's before-quit). */
+  onQuit(listener: () => void) {
+    app.on("before-quit", listener);
+    return () => {
+      app.off("before-quit", listener);
+    };
+  }
+
   script() {
     this.source ??= buildCallPage().catch((error: Error) => {
       this.source = null;
@@ -78,6 +121,7 @@ export class CallPage {
         this.chromium = host;
         this.post = (message) => host.post(message);
         host.start();
+        if (this.stage) host.setStage(this.stage);
       });
     } else {
       this.post = postToWebview;
