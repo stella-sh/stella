@@ -76,6 +76,21 @@ export const CATALOG_APPS: readonly CatalogApp[] = [
       { label: "Add photos to the boxes", prompt: "Change Family Tree Chart so each person’s box can show a photo I pick for them." },
       { label: "Make a fan chart", prompt: "Change Family Tree Chart so it can also draw ancestors as a round fan chart." },
     ] },
+  { id: "renpy-extractor", title: "Ren’Py Extractor", view: "renpy-extractor.view.tsx", helper: "renpy-extractor.helper.ts",
+    starters: [
+      { label: "Make a CG gallery", prompt: "Change Ren’Py Extractor so it shows the unpacked images as a gallery I can scroll through, biggest first." },
+      { label: "Translate the script", prompt: "Take the .rpy scripts Ren’Py Extractor decompiled and write a translation file for them in the language I pick." },
+    ] },
+  { id: "minecraft-shader-checker", title: "Minecraft Shader Checker", view: "minecraft-shader-checker.view.tsx", helper: "minecraft-shader-checker.helper.ts",
+    starters: [
+      { label: "Pick shaders for my PC", prompt: "Look at this computer’s graphics card and suggest three Minecraft shader packs that will run smoothly on it, with download links." },
+      { label: "Keep my mods updated", prompt: "Every week, check the mods in my Minecraft instance against Modrinth the way Minecraft Shader Checker does, and tell me which have updates for my version." },
+    ] },
+  { id: "exe-inspector", title: "EXE Inspector", view: "exe-inspector.view.tsx", helper: "exe-inspector.helper.ts",
+    starters: [
+      { label: "Check my Downloads", prompt: "Look at every .exe and .msi in my Downloads the way EXE Inspector does and tell me which aren’t signed or don’t match their signature." },
+      { label: "Explain what it does", prompt: "Explain in plain words what the program I opened in EXE Inspector is likely to do, from its imports, strings and signer." },
+    ] },
 ];
 
 /** The guide-id namespace the catalog's downloads use; reserved for it (never a /how guide). */
