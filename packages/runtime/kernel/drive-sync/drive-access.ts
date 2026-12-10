@@ -1,4 +1,5 @@
 import path from "node:path";
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 
 import type { DriveOnDemand, DriveLocalResult } from "./drive-sync.js";
 
@@ -195,14 +196,14 @@ const textOf = (toolName: string, args: Record<string, unknown>, folder?: string
 /** work's answer, or "late" once ms have passed (work carries on by itself). */
 const within = async <T>(work: Promise<T>, ms: number): Promise<T | "late"> => {
   work.catch(() => undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopTimer = () => {};
   const late = new Promise<"late">((resolve) => {
-    timer = setTimeout(() => resolve("late"), ms);
+    stopTimer = forkDelayed(ms, () => resolve("late"));
   });
   try {
     return await Promise.race([work, late]);
   } finally {
-    clearTimeout(timer);
+    stopTimer();
   }
 };
 

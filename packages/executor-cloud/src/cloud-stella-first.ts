@@ -9,6 +9,7 @@ import {
   stellaFirstRepliedText,
   stellaFirstUnreachableText,
 } from "@stella/contracts/stella-first";
+import { sleepUnlessAborted } from "@stella/node-shared/shared/effect-timers.js";
 import type { ToolResult } from "@stella/runtime/kernel/tools/types.js";
 import type { AgentInbox, InboxMessage } from "./agent-inbox.js";
 import type { AgentToolReply } from "./code-keeper-protocol.js";
@@ -17,16 +18,7 @@ const SECURE_INPUT_SAVED_ONLY_ARG = "__savedOnly";
 
 export const isStellaFirstTool = (name: string): boolean => STELLA_FIRST_TOOLS.includes(name);
 
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", done);
-      resolve();
-    }
-    signal?.addEventListener("abort", done, { once: true });
-  });
+const sleep = sleepUnlessAborted;
 
 const replyOf = (result: ToolResult): AgentToolReply =>
   result.error !== undefined

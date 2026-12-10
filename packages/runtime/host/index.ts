@@ -2910,14 +2910,14 @@ export class StellaRuntimeHost {
     }
     // The account reaches the worker a moment after it is recorded here; asked before that, its Drive sync would answer
     // for the signed-out local Drive.
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: HostTimerHandle | undefined;
     const settled = await Promise.race([
       this.configuring.then(() => true),
       new Promise<false>((resolve) => {
-        timer = setTimeout(() => resolve(false), DRIVE_KEEP_CONFIG_WAIT_MS);
+        timer = forkDelayed(DRIVE_KEEP_CONFIG_WAIT_MS, () => resolve(false));
       }),
     ]);
-    clearTimeout(timer);
+    timer?.cancel();
     if (!settled) return { onDemand: false, states: [], pending: true };
     return await this.requestWorker<import("@stella/contracts/drive-keep").DriveKeepSnapshot>(
       METHOD_NAMES.INTERNAL_WORKER_DRIVE_KEEP_STATE,
