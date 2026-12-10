@@ -304,29 +304,62 @@ export const startDriveSync = (deps: {
   const heldMoves = new Map<string, string>();
   let evicting: Promise<void> | null = null;
   // Windows: placeholders work only where this folder's disk takes sparse files and per-file permissions (NTFS); found
-  // out once per folder by making one, so anything else keeps every file.
+  // out once per folder by making one, so anything else keeps every file. The answer is kept in state.sqlite under the
+  // folder's identity, so a runtime that starts or wakes knows it before its first pass has proven the folder again.
   let windowsPlaceholdersFor: string | null = null;
   let windowsPlaceholdersOk = false;
+  let windowsProbe: Promise<void> | null = null;
+  const placeholdersKey = (id: string) => `windows_placeholders:${id}`;
   const onDemandOn = () =>
     ON_DEMAND && (!WINDOWS || (windowsPlaceholdersOk && windowsPlaceholdersFor === rootId)) && deps.onDemand !== false && deps.getAuth()?.owner !== "local";
+  // Whether files here are kept in the cloud until needed, or null while that isn't known yet: the state isn't open,
+  // or (Windows) this folder's disk hasn't been tried since the folder was last proven and nothing was recorded for it.
+  const onDemandKnown = (owner: string | null): boolean | null => {
+    if (!ON_DEMAND || deps.onDemand === false || deps.getAuth()?.owner === "local") return false;
+    if (!db) return null;
+    if (!WINDOWS) return true;
+    if (rootId !== null && windowsPlaceholdersFor === rootId && !windowsProbe) return windowsPlaceholdersOk;
+    const id = rootId ?? (owner ? meta(`folder_id:${owner}`) : null);
+    const recorded = id ? meta(placeholdersKey(id)) : null;
+    return recorded === null ? null : recorded === "1";
+  };
   const probeWindowsPlaceholders = async (): Promise<void> => {
-    if (!WINDOWS || rootId === null || windowsPlaceholdersFor === rootId) return;
-    windowsPlaceholdersFor = rootId;
-    const probe = path.join(folder, `.stella-placeholder-probe-${randomUUID()}`);
+    if (!WINDOWS || rootId === null) return;
+    if (windowsProbe) return await windowsProbe;
+    if (windowsPlaceholdersFor === rootId) return;
+    const id = rootId;
+    const recorded = meta(placeholdersKey(id));
+    if (recorded !== null) {
+      windowsPlaceholdersOk = recorded === "1";
+      windowsPlaceholdersFor = id;
+      return;
+    }
+    windowsProbe = (async () => {
+      let ok = false;
+      const probe = path.join(folder, `.stella-placeholder-probe-${randomUUID()}`);
+      try {
+        await fs.writeFile(probe, "", { flag: "wx" });
+        await windowsPlaceholder(probe, 4 * KEEP_SMALL_BYTES, new Date());
+        const refused = await fs.readFile(probe).then(
+          () => false,
+          (error: unknown) => ["EPERM", "EACCES"].includes(errorCode(error) ?? ""),
+        );
+        ok = refused && isPlaceholderStat(await fs.lstat(probe));
+        if (!ok) log("placeholders-unsupported", { reason: refused ? "the disk doesn't take sparse files" : "the file could still be read" });
+      } catch (error) {
+        ok = false;
+        log("placeholders-unsupported", { error: describe(error) });
+      } finally {
+        await fs.rm(probe, { force: true }).catch(() => undefined);
+      }
+      windowsPlaceholdersOk = ok;
+      windowsPlaceholdersFor = id;
+      if (db) setMeta(placeholdersKey(id), ok ? "1" : "0");
+    })();
     try {
-      await fs.writeFile(probe, "", { flag: "wx" });
-      await windowsPlaceholder(probe, 4 * KEEP_SMALL_BYTES, new Date());
-      const refused = await fs.readFile(probe).then(
-        () => false,
-        (error: unknown) => ["EPERM", "EACCES"].includes(errorCode(error) ?? ""),
-      );
-      windowsPlaceholdersOk = refused && isPlaceholderStat(await fs.lstat(probe));
-      if (!windowsPlaceholdersOk) log("placeholders-unsupported", { reason: refused ? "the disk doesn't take sparse files" : "the file could still be read" });
-    } catch (error) {
-      windowsPlaceholdersOk = false;
-      log("placeholders-unsupported", { error: describe(error) });
+      await windowsProbe;
     } finally {
-      await fs.rm(probe, { force: true }).catch(() => undefined);
+      windowsProbe = null;
     }
   };
   let remoteTimer: (() => void) | null = null;
@@ -1597,7 +1630,12 @@ export const startDriveSync = (deps: {
     },
     keepState: (paths) => {
       const owner = currentOwner();
-      const onDemand = onDemandOn();
+      const onDemand = onDemandKnown(owner);
+      // Not known yet (the runtime has just started or woken): the first pass finds out, and the caller asks again.
+      if (onDemand === null) {
+        schedule();
+        return { onDemand: false, states: [], pending: true };
+      }
       const states: DriveKeepState[] = [];
       for (const given of paths) {
         const folderish = given.endsWith("/");
