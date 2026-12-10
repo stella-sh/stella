@@ -320,6 +320,7 @@ export type SocialCalls = {
   "social.setRole": { args: { communityId: string; personId: string; role: Exclude<SocialRole, "owner"> }; result: Ok };
   "social.kick": { args: { communityId: string; personId: string; ban?: boolean }; result: Ok };
   "social.unban": { args: { communityId: string; personId: string }; result: Ok };
+  "social.bans": { args: { communityId: string }; result: { people: Array<SocialPerson & { bannedAt: number }> } };
   "social.removeMessage": { args: { conversationId: string; seq: number }; result: Ok };
   "social.createInvite": { args: { communityId: string; maxUses?: number; expiresInMs?: number }; result: SocialInvite };
   "social.invites": { args: { communityId: string }; result: { invites: SocialInvite[] } };

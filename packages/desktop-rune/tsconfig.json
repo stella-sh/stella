@@ -31,5 +31,5 @@
     "main/**/*.ts",
     "main/**/*.js"
   ],
-  "exclude": ["node_modules", ".hot", "**/*.view.tsx", "reference"]
+  "exclude": ["node_modules", ".hot", "**/*.view.tsx", "reference", "ui/features/messages/**"]
 }

@@ -37,6 +37,9 @@ import {
   parseReminderPushData,
 } from "../../../contracts/reminders";
 import { EMAIL_PUSH_KIND } from "../../../contracts/backend/email";
+import { SOCIAL_PUSH_KIND } from "../../../contracts/backend/social";
+import { jumpTo } from "../phone/messages/jump";
+import { openConversation as openPeopleConversation, openStella } from "../phone/messages/state";
 import { computerMode } from "../computer/computer-mode";
 import { phoneNav } from "../phone/nav";
 import { emailTarget } from "../phone/pages/email/email-target";
@@ -227,6 +230,8 @@ function setCategories() {
 async function openConversation(conversationId: string | null) {
   // A notification is about the account's own chats; a phone using a computer goes back to them.
   if (conversationId && computerMode.current()) await computerMode.leave();
+  // Stella's chat, not a conversation with people that may be open in its place.
+  openStella();
   phoneNav.selectTab("chat");
   if (conversationId) void router.navigate({ to: "/chat", search: { c: conversationId } as never });
 }
@@ -244,6 +249,15 @@ async function route(e: Entry) {
   const data = e.notification.data ?? {};
   log(`opened ${e.notification.category || "notification"} (${String(data.kind ?? "")}) via ${e.action}`);
   if (data.kind === EMAIL_PUSH_KIND) return openEmail(stringOf(data.itemId));
+  // A message from people (Stella Messages): that conversation, at that message when it isn't among the newest.
+  if (data.kind === SOCIAL_PUSH_KIND) {
+    const conversationId = stringOf(data.conversationId);
+    if (!conversationId) return;
+    if (computerMode.current()) await computerMode.leave();
+    const seq = Number(data.seq);
+    if (Number.isFinite(seq) && seq > 0) jumpTo(conversationId, seq);
+    return openPeopleConversation(conversationId);
+  }
   if (data.kind === USER_ASK_PUSH_KIND) {
     void refreshUserAsks().catch(() => undefined);
     return await openConversation(stringOf(data.conversationId));

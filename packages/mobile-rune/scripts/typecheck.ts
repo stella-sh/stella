@@ -14,7 +14,9 @@ let inOurs = false;
 for (const line of run.stdout.toString().split("\n")) {
   if (!line) continue;
   if (!line.startsWith(" ")) {
-    inOurs = !line.startsWith("../");
+    // Stella Messages' shared files (carried from the desktop by sync-messaging.ts) count where the
+    // phone uses them: the desktop-only ones are written against master's kit and left out here.
+    inOurs = !line.startsWith("../") || line.startsWith("../desktop-rune/ui/features/messages/");
     if (inOurs) ours++;
     else foreign++;
   }

@@ -1,13 +1,16 @@
 import { memo, useState } from "react";
 import type { SocialCommunity, SocialContact, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
 import { useT, useTPlural } from "@/shared/i18n";
-import { Icon, IconButton, Icons, withStroke } from "../../kit";
+import { DropdownMenu, Icon, IconButton, Icons, MenuItem, withStroke } from "../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav } from "./messages-nav";
 import { socialCall, useSocialInbox } from "./social-source";
+import { messagesLinks } from "./messages-links";
+import { handleBesideName } from "./person-name";
+import { newConversation } from "./NewConversationDialog";
 import { shortTime } from "./time";
 
 export type ListVariant = "page" | "sidebar" | "full";
@@ -91,6 +94,11 @@ const ConversationRow = memo(function ConversationRow({ c, variant, selected, me
           <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate>
             {c.title}
           </text>
+          {c.kind === "dm" && handleBesideName(c.peer ?? undefined) ? (
+            <text {...META} color={tk.c.textWeak} nowrap shrink={false}>
+              {handleBesideName(c.peer ?? undefined)}
+            </text>
+          ) : null}
           {c.notify === "none" ? <Icon icon={MessagesIcons.BellOff} size={12} color={tk.c.textWeaker} /> : null}
           {variant !== "sidebar" && c.last ? (
             <text {...META} color={strong ? tk.c.textBase : tk.c.textWeaker} nowrap shrink={false}>
@@ -230,7 +238,7 @@ export function TeamChannels({ team, selectedId, variant, onPick }: { team: Soci
           {team.channels.map((c) => (
             <ChannelRow key={c.id} c={c} selected={selectedId === c.id} variant={variant} />
           ))}
-          <row id={`messages-browse-${team.id}`} role="button" focusable w="full" h={variant === "full" ? 40 : 32} pl={variant === "full" ? 18 : 12} gap={8} align="center" radius={radius.md} hover={l.hover} hoverGroup>
+          <row id={`messages-browse-${team.id}`} role="button" focusable onPress={() => messagesLinks.teamAdmin({ kind: "browse", communityId: team.id })} w="full" h={variant === "full" ? 40 : 32} pl={variant === "full" ? 18 : 12} gap={8} align="center" radius={radius.md} hover={l.hover} hoverGroup>
             <Icon icon={MessagesIcons.Compass} size={14} color={tk.c.textWeaker} hoverColor={tk.c.textBase} />
             <text {...TITLE} size={fontSize.base} weight={450} color={tk.c.textWeaker} hoverColor={tk.c.textBase} nowrap>
               {t("messages.list.browseChannels")}
@@ -243,13 +251,32 @@ export function TeamChannels({ team, selectedId, variant, onPick }: { team: Soci
 export function ListHeader({ variant, onCollapse }: { variant: ListVariant; onCollapse?: () => void }) {
   const t = useT();
   const tk = useTokens();
+  const [newOpen, setNewOpen] = useState(false);
   return (
     <row w="full" h={variant === "full" ? 56 : 44} pl={variant === "full" ? 14 : 10} pr={variant === "sidebar" ? 2 : 4} align="center" gap={2} shrink={false}>
       <text {...(variant === "full" ? HEADING_FULL : variant === "page" ? HEADING : SECTION)} color={variant === "sidebar" ? tk.c.textWeaker : tk.c.textStrong} grow={1} nowrap>
         {t("messages.title")}
       </text>
       <IconButton id={`messages-add-friend-${variant}`} icon={MessagesIcons.UserPlus} label={t("messages.list.addFriend")} title={t("messages.list.addFriend")} size="sm" onPress={() => messagesNav.setAddFriendOpen(true)} />
-      <IconButton id={`messages-new-group-${variant}`} icon={Icons.stella.Pencil} label={t("messages.list.newConversation")} title={t("messages.list.newConversation")} size="sm" />
+      <DropdownMenu
+        id={`messages-new-${variant}`}
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        side="bottom"
+        align="end"
+        minW={200}
+        trigger={(trigger) => <IconButton id={trigger.id} icon={Icons.stella.Pencil} label={t("messages.list.newConversation")} title={t("messages.list.newConversation")} size="sm" expanded={trigger.open} onPress={trigger.toggle} />}
+      >
+        <MenuItem id="messages-new-message" icon={MessagesIcons.Messages} onSelect={() => newConversation.open()}>
+          {t("messages.new.message")}
+        </MenuItem>
+        <MenuItem id="messages-new-group" icon={MessagesIcons.Users} onSelect={() => messagesLinks.teamAdmin({ kind: "newGroup" })}>
+          {t("messages.new.group")}
+        </MenuItem>
+        <MenuItem id="messages-new-team" icon={MessagesIcons.Hash} onSelect={() => messagesLinks.teamAdmin({ kind: "create" })}>
+          {t("messages.new.team")}
+        </MenuItem>
+      </DropdownMenu>
       {onCollapse ? <IconButton id="messages-sidebar-collapse" icon={MessagesIcons.PanelLeft} label={t("messages.sidebar.collapse")} title={t("messages.sidebar.collapse")} size="sm" onPress={onCollapse} /> : null}
     </row>
   );

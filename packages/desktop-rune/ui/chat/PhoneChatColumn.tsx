@@ -44,6 +44,7 @@ import type { HostElement } from "../../host/reconciler";
 import type { ChatListBinding as RuneChatListBinding, ChatScrollThumb, ChatScrollThumbHandle } from "./use-chat-scroll-management";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
+import { PeopleComposer, PeopleTimeline, peopleScrollId, usePeopleConversationId } from "./people-slot";
 
 
 const CONTENT_PAD_BOTTOM = 28;
@@ -349,7 +350,10 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
   const focus = useConversationFocus(conversationId);
   // The scroll flags (`scroll.flags`) are read only where they draw something, so scrolling doesn't render this column.
   const { noteManualScroll, scrollToBottom, list, flags } = scroll;
-  const chatScrollId = (list as unknown as RuneChatListBinding).scrollId;
+  // A conversation with people takes the chat's place, under the same bar and over the same composer.
+  const people = usePeopleConversationId();
+  const stellaScrollId = (list as unknown as RuneChatListBinding).scrollId;
+  const chatScrollId = people ? peopleScrollId(people) : stellaScrollId;
   useEffect(() => {
     if (!onPhone()) return undefined;
     notePhoneChatScroll(chatScrollId);
@@ -551,7 +555,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
-  const scrollButtonHidden = assistantReplyPeek.visible || timelineAway || scroll.isOpeningScroll || Boolean(focus);
+  const scrollButtonHidden = assistantReplyPeek.visible || timelineAway || scroll.isOpeningScroll || Boolean(focus) || Boolean(people);
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
     [dismissReplyPeek, jumpToBottom, replyPeekText, replyPeekVisible],
@@ -579,7 +583,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
             <SessionPausedBanner />
           </col>
           <box grow={1} minH={0} w="full" mt={topLift ? -topLift : undefined} clip={0} hidden={timelineAway} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
-            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
+            <box w="full" h="full" hidden={scroll.isOpeningScroll || Boolean(people)} inert={Boolean(focus) || Boolean(people)}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
                   <TimelineEndClearanceContext.Provider value={endClearance}>
@@ -614,6 +618,11 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
             ) : (
               <ConversationFocusOverlay conversationId={conversationId} />
             )}
+            {people ? (
+              <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}>
+                <PeopleTimeline key={people} conversationId={people} topPad={CHAT_TOP_PAD + topLift} bottomInset={endClearance} />
+              </box>
+            ) : null}
           </box>
           {/* Two layers. The outer takes no spring on the phone: on an element with `motion`
               every prop change eases on it, the keyboard's per-frame lift too, and the composer
@@ -654,17 +663,17 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
             {onPhone() && !overViewer ? <ChatTapShield scrollId={chatScrollId} /> : null}
             {onPhone() ? <ScrollToBottomSlot flags={flags} hidden={scrollButtonHidden} place={PHONE_SCROLL_BTN_PLACE} onPress={jumpToBottom} shield={overViewer ? undefined : chatScrollId} /> : null}
             <col id={onPhone() ? PHONE_COMPOSER_ABOVE_ID : undefined} w="full" shrink minH={0} onLayout={composerArea.chatAbove}>
-              <ComposerStackPeek replyPeek={chatReplyPeek} />
-              <AboveComposerCards conversationId={conversationId} flags={flags} />
+              {people ? null : <ComposerStackPeek replyPeek={chatReplyPeek} />}
+              {people ? null : <AboveComposerCards conversationId={conversationId} flags={flags} />}
             </col>
             <col w="full" shrink={false} onLayout={composerArea.chatComposer} enter={composerEntering ? COMPOSER_ENTER_ANIM : undefined}>
-              {renderComposer(null)}
+              {people ? <PeopleComposer key={people} conversationId={people} /> : renderComposer(null)}
             </col>
           </col>
           </col>
           {onPhone() ? null : <ScrollToBottomSlot flags={flags} hidden={scrollButtonHidden} place={{ bottom: composerStackH + composerBottom }} onPress={jumpToBottom} />}
         </col>
-        {onPhone() ? <PhoneScrollIndicator scrollId={(list as unknown as RuneChatListBinding).scrollId} bottomInset={composerStackH} /> : <ChatScrollbar bind={bindThumb} onDrag={handleThumbDrag} />}
+        {onPhone() ? <PhoneScrollIndicator scrollId={chatScrollId} bottomInset={composerStackH} /> : <ChatScrollbar bind={bindThumb} onDrag={handleThumbDrag} />}
       </row>
     </row>
   );
