@@ -440,7 +440,7 @@ function RequestRow({ request, incoming }: { request: SocialContact; incoming: b
           {shownName(request)}
         </text>
         <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
-          {incoming ? t("messages.list.wantsToBeFriends", { handle: request.handle }) : t("messages.addFriend.pending", { name: firstName(request.name) })}
+          {incoming ? t("messages.phone.wantsToBeFriends", { handle: request.handle }) : t("messages.phone.requestPending", { name: firstName(request.name) })}
         </text>
       </col>
       {busy ? <Spinner color={c.textMuted} /> : incoming ? null : <Button id={`phone-messages-request-cancel-${request.handle}`} size="sm" label={t("mobile.common.cancel")} onPress={cancel} />}
@@ -659,7 +659,7 @@ function AddFriendPage() {
     <col w="full" gap={14}>
       {incoming.length ? (
         <col w="full">
-          <SectionLabel>{tPlural("messages.list.requests", incoming.length)}</SectionLabel>
+          <SectionLabel>{tPlural("messages.phone.requests", incoming.length)}</SectionLabel>
           {incoming.map((r) => (
             <RequestRow key={r.id} request={r} incoming />
           ))}
@@ -675,7 +675,7 @@ function AddFriendPage() {
       ) : null}
       {incoming.length || outgoing.length ? <Hairline space={4} /> : null}
       <SectionLabel>{t("messages.addFriend.byHandle")}</SectionLabel>
-      <Field id="phone-messages-handle" value={handle} onChange={(v) => { setHandle(v); setFound(undefined); look.setError(null); }} placeholder={t("messages.addFriend.handlePlaceholder")} onSubmit={() => void find()} trailing={look.busy ? <Spinner color={c.textMuted} size={16} /> : undefined} />
+      <Field id="phone-messages-handle" value={handle} onChange={(v) => { setHandle(v); setFound(undefined); look.setError(null); }} placeholder={t("messages.phone.handlePlaceholder")} onSubmit={() => void find()} trailing={look.busy ? <Spinner color={c.textMuted} size={16} /> : undefined} />
       {found ? (
         <PersonCard person={found}>
           {/* Friendship first, as on the desktop: someone you share a group with can be messaged and still be asked. */}
