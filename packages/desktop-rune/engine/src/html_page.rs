@@ -7,11 +7,19 @@
 //! `receive` (queued here until the page opens), and the page's `post(data)` arrives as `pageMessage` `{ data }`.
 //! `pagePress` goes out on each primary-button press and non-modifier key down the element gets from real input, never
 //! from page scripts, so the UI can tell a user acted.
+//!
+//! Frames: once a page has painted it draws only when its window runs a frame (the display's refresh, counted by the
+//! window's `on_frame_encoded` and handed out in its `poll`), one page frame per window frame and none while one is
+//! still being made, so an animating page runs at the display's rate and never faster. A page draws and runs its
+//! timers only while it shows: on screen (any part of it, inside its scrollers and clips), drawn (not hidden or faded
+//! out, as a minimised stage is) and in a window that is on screen. A `still` page (a chat card's picture) settles for
+//! a moment after it opens, a message or a resize, then holds.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use rune::{El, KeyEvent, PointerButton, Tx, el};
 use serde_json::{Value, json};
@@ -34,7 +42,31 @@ struct Slot {
     /// Whether what the open page reports still belongs to this slot: cleared when it's replaced or forgotten, so a
     /// closing page's late messages and states don't reach the UI.
     live: Arc<AtomicBool>,
+    /// The page asked for a frame (set from its thread; see `poll`).
+    want: Arc<AtomicBool>,
+    /// The window (node) the page is in, once laid out.
+    window: Option<u32>,
+    /// Any part of the element is on screen.
+    on_screen: bool,
+    /// The element is drawn where it shows: not hidden (a minimised stage stays mounted, hidden), faded out or clipped
+    /// away.
+    drawn: bool,
+    /// Its window is on screen (as of that window's last poll).
+    window_shown: bool,
+    still: bool,
+    /// A still page draws until then.
+    settle_until: Option<Instant>,
+    /// What the page was last told about showing.
+    told: Option<bool>,
+    /// A still page has come on screen since it opened (it settles again the first time it does).
+    seen: bool,
+    /// The window frame (see `FRAMES`) the page last got a frame in.
+    fed: u64,
 }
+
+/// How long a still page keeps drawing after it opens, gets a message or is resized, so what it does at load (fonts,
+/// a first animation frame, data it was sent) is in its picture.
+const STILL_SETTLE: Duration = Duration::from_millis(1200);
 
 /// Messages a page may post to the UI, as JSON text; larger ones are dropped.
 const MAX_MESSAGE: usize = 1 << 20;
@@ -45,7 +77,90 @@ impl Slot {
     fn retire(&mut self) {
         self.live.store(false, Ordering::Release);
         self.live = Arc::new(AtomicBool::new(true));
+        self.want = Arc::new(AtomicBool::new(false));
         self.host = None;
+        self.told = None;
+        self.seen = false;
+    }
+
+    /// Whether the page shows now and so may draw and run its timers.
+    fn shows(&self, now: Instant) -> bool {
+        self.host.is_some() && self.on_screen && self.drawn && self.window_shown && (!self.still || self.settle_until.is_some_and(|t| now < t))
+    }
+
+    /// Tells the page whether it shows, when that changed.
+    fn tell(&mut self, now: Instant) {
+        let shows = self.shows(now);
+        if self.told != Some(shows)
+            && let Some(host) = &self.host
+        {
+            host.set_visible(shows);
+            self.told = Some(shows);
+        }
+    }
+
+    fn settle(&mut self) {
+        if self.still {
+            self.settle_until = Some(Instant::now() + STILL_SETTLE);
+            self.tell(Instant::now());
+        }
+    }
+}
+
+/// From a window's poll, which runs at the start of each of its frames: tells its pages whether they show, and gives a
+/// page that shows and asked for a frame one, at most one per window frame (so never faster than the display, and with
+/// the whole frame to draw in; what it draws lands in the window's next frame). Keeps the window running frames at the
+/// display's rate while such a page wants them. A still page that is settling wakes the window when it should hold.
+pub fn poll(window: u32, tx: &mut Tx) {
+    let visible = tx.window_visible();
+    let now = Instant::now();
+    let seq = FRAMES.with(|f| f.borrow().get(&window).copied().unwrap_or(0));
+    let (frames, until) = PAGES.with(|m| {
+        let mut frames = false;
+        let mut until: Option<Instant> = None;
+        for slot in m.borrow_mut().values_mut() {
+            if slot.window != Some(window) {
+                continue;
+            }
+            slot.window_shown = visible;
+            slot.tell(now);
+            if !slot.shows(now) {
+                continue;
+            }
+            if slot.want.load(Ordering::Acquire) {
+                frames = true;
+                if seq > slot.fed && slot.want.swap(false, Ordering::AcqRel)
+                    && let Some(host) = &slot.host
+                {
+                    slot.fed = seq;
+                    host.frame();
+                }
+            }
+            if slot.still
+                && let Some(t) = slot.settle_until
+            {
+                until = Some(until.map_or(t, |u| u.min(t)));
+            }
+        }
+        (frames, until)
+    });
+    if frames {
+        tx.wake_after(Duration::ZERO);
+    }
+    if let Some(t) = until {
+        tx.wake_after(t.saturating_duration_since(now) + Duration::from_millis(1));
+    }
+}
+
+/// After each frame a window ran, drawn or not (a page whose new pixels are not in yet still gets the next frame):
+/// counts it. A window that is covered or minimised runs none, and `poll` gives no page a frame while it is not shown.
+pub fn on_frame(f: &rune::FrameEncoded) {
+    let window = match f.window() {
+        None | Some("main") => crate::engine::read(|e| e.main_node),
+        Some(key) => key.strip_prefix('w').and_then(|n| n.parse().ok()),
+    };
+    if let Some(window) = window {
+        FRAMES.with(|f| *f.borrow_mut().entry(window).or_insert(0) += 1);
     }
 }
 
@@ -57,6 +172,9 @@ impl Drop for Slot {
 
 thread_local! {
     static PAGES: RefCell<HashMap<u32, Slot>> = RefCell::new(HashMap::new());
+    /// Frames each window has run (drawn, or due with nothing new to draw), by window node: a page gets at most one frame
+    /// per window frame.
+    static FRAMES: RefCell<HashMap<u32, u64>> = RefCell::new(HashMap::new());
 }
 
 pub fn forget(n: u32) {
@@ -98,6 +216,7 @@ fn open(n: u32, slot: &mut Slot) {
     let (width, height, scale) = slot.size;
     let pixels = slot.pixels.clone();
     let live = slot.live.clone();
+    let want = slot.want.clone();
     let embed = Embed {
         frame: Arc::new(move |w, h, rgba| pixels.set(w, h, rgba)),
         state: Arc::new(move |s| {
@@ -120,6 +239,10 @@ fn open(n: u32, slot: &mut Slot) {
         custom: None,
         remote: true,
         clipboard: None,
+        frames: Some(Arc::new(move || {
+            want.store(true, Ordering::Release);
+            crate::windows::wake_all();
+        })),
     };
     match PageHost::open(Open { html, base_url: base, width, height, scale, dark }, embed) {
         Ok(host) => {
@@ -127,6 +250,12 @@ fn open(n: u32, slot: &mut Slot) {
                 host.post(json);
             }
             slot.host = Some(host);
+            slot.told = None;
+            if slot.still {
+                slot.settle();
+            } else {
+                slot.tell(Instant::now());
+            }
         }
         Err(reasons) => {
             slot.refused = true;
@@ -148,7 +277,10 @@ pub fn command(cmd: &str, n: u32, v: &Value) -> Result<Value, String> {
                 let mut m = m.borrow_mut();
                 let slot = m.entry(n).or_insert_with(Slot::new);
                 match &slot.host {
-                    Some(host) => host.post(json),
+                    Some(host) => {
+                        host.post(json);
+                        slot.settle();
+                    }
                     // A page the engine refused is shown in a <webview>, which the UI posts to instead.
                     None if slot.refused => {}
                     None => {
@@ -167,7 +299,26 @@ pub fn command(cmd: &str, n: u32, v: &Value) -> Result<Value, String> {
 
 impl Slot {
     fn new() -> Slot {
-        Slot { key: 0, host: None, pixels: rune::Pixels::new(), size: (0, 0, 1.0), doc: None, refused: false, outbox: Vec::new(), live: Arc::new(AtomicBool::new(true)) }
+        Slot {
+            key: 0,
+            host: None,
+            pixels: rune::Pixels::new(),
+            size: (0, 0, 1.0),
+            doc: None,
+            refused: false,
+            outbox: Vec::new(),
+            live: Arc::new(AtomicBool::new(true)),
+            want: Arc::new(AtomicBool::new(false)),
+            window: None,
+            on_screen: false,
+            drawn: false,
+            window_shown: true,
+            still: false,
+            settle_until: None,
+            told: None,
+            seen: false,
+            fed: 0,
+        }
     }
 }
 
@@ -246,10 +397,17 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let html = p.html.clone().unwrap_or_default();
     let base = p.url.clone();
     let dark = p.dark.unwrap_or(false);
+    let still = p.still;
     let k = key_of(&html, base.as_deref(), dark);
     let pixels = PAGES.with(|m| {
         let mut m = m.borrow_mut();
         let slot = m.entry(n).or_insert_with(Slot::new);
+        if slot.still != still {
+            slot.still = still;
+            slot.settle_until = None;
+            slot.settle();
+            slot.tell(Instant::now());
+        }
         if slot.key != k {
             // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
             // posted before it.
@@ -271,16 +429,49 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             let scale = crate::engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.as_ref()?.scale())).unwrap_or(1.0) as f32;
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
             with_slot(n, |slot| {
+                slot.window = Some(s.node);
                 if slot.size == (w, h, scale) {
                     return;
                 }
                 slot.size = (w, h, scale);
                 match &slot.host {
-                    Some(host) => host.resize(w, h, scale, false),
+                    Some(host) => {
+                        host.resize(w, h, scale, false);
+                        slot.settle();
+                    }
                     None if !slot.refused => open(n, slot),
                     None => {}
                 }
             });
+        })
+        .on_intersection(rune::IntersectionSpec::new(), move |_s: &mut Win, e: rune::IntersectionEntry, tx: &mut Tx| {
+            // Any part on screen counts: a page half scrolled away still animates where it shows.
+            let now = Instant::now();
+            let shows = with_slot(n, |slot| {
+                slot.on_screen = e.is_intersecting;
+                if e.is_intersecting && !slot.seen {
+                    slot.seen = true;
+                    slot.settle();
+                }
+                slot.tell(now);
+                slot.shows(now) && slot.want.load(Ordering::Acquire)
+            });
+            if shows == Some(true) {
+                tx.wake_after(Duration::ZERO);
+            }
+            tx.live_only();
+        })
+        .on_drawn_shows(move |_s: &mut Win, on: bool, tx: &mut Tx| {
+            let now = Instant::now();
+            let shows = with_slot(n, |slot| {
+                slot.drawn = on;
+                slot.tell(now);
+                slot.shows(now) && slot.want.load(Ordering::Acquire)
+            });
+            if shows == Some(true) {
+                tx.wake_after(Duration::ZERO);
+            }
+            tx.live_only();
         })
         .pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
         .on_pointer_move_local(move |_s: &mut Win, ev: rune::PointerEvent, tx: &mut Tx| {

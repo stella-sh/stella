@@ -259,7 +259,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
         w="full"
         html={html}
         dark={theme.dark}
-        {...(still ? { inert: true } : {})}
+        {...(still ? { inert: true, still: true } : {})}
         onPageState={(e: HtmlPageState) => {
           if (e.state === "fallback") {
             console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);

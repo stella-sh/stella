@@ -842,7 +842,7 @@ fn open(node: u32, p: &Props) {
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
         .state(Win { node, main: false, inputs: HashMap::new(), bg: None })
-        .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture));
+        .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture).on_frame_encoded(crate::html_page::on_frame));
     let handle = rune::open_window(spec);
     engine::with(|e| {
         let slot = e.windows.entry(node).or_default();
@@ -1711,6 +1711,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         }
     }
     minimize_when_shown(node, tx);
+    crate::html_page::poll(node, tx);
     crate::control::tick(s, tx);
     crate::dormant_input::poll(s, tx);
     if s.main {

@@ -64,6 +64,7 @@ fn main() {
         custom: None,
         remote: true,
         clipboard: None,
+        frames: None,
     };
     let pss_before = pss_mb();
     let t0 = Instant::now();

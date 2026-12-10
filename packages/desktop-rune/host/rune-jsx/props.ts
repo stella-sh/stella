@@ -458,6 +458,8 @@ export type HtmlPageProps = BoxProps & {
   /** Schemes the UI serves the page's images (only images: the page's own loads of anything else on them are refused), answered by `onPageRequest` + `engine.htmlpage.respond`. */
   protocols?: string[];
   onPageRequest?: (r: HtmlPageRequest) => void;
+  /** A picture of the page (a card, a tool's shot): it draws while it settles after opening, a message or a resize, then holds still. Pages that aren't still draw at the display's rate while they show, and nothing while they don't. */
+  still?: boolean;
   onPageState?: (e: HtmlPageState) => void;
   /** What the page sent with `window.__stellaBridge.post(data)` (JSON; over 1 MiB is dropped). Send back with `engine.htmlpage.post`. */
   onPageMessage?: (e: HtmlPageMessage) => void;

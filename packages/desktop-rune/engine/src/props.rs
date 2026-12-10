@@ -844,6 +844,8 @@ pub struct Props {
     pub preload: Option<String>,
     pub protocols: Vec<String>,
     pub microphone: bool,
+    /// `<htmlpage>`: a picture of the page (a chat card, a tool's shot): it settles, then holds still.
+    pub still: bool,
 
     pub kind: Option<String>,
     pub min_size: Option<[f32; 2]>,
