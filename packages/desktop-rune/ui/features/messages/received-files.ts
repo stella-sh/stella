@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { SocialAttachment } from "@stella/contracts/backend/social";
@@ -29,11 +30,38 @@ const sizeAt = (path: string): number | null => {
   }
 };
 
+/** The person's Downloads folder, including one they moved: Windows keeps it in the registry, Linux in user-dirs.dirs. */
+let downloads: Promise<string> | null = null;
+function downloadsDir(): Promise<string> {
+  const fallback = join(homedir(), "Downloads");
+  downloads ??= new Promise<string>((resolve) => {
+    if (process.platform === "win32") {
+      execFile("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "/v", "{374DE290-123F-4565-9164-39C4925E467B}"], { timeout: 3000, windowsHide: true, encoding: "utf8" }, (error, out) => {
+        const value = error ? undefined : out.match(/REG_(?:EXPAND_)?SZ\s+(.+)\s*$/mu)?.[1]?.trim();
+        resolve(value ? value.replace(/%([^%]+)%/gu, (whole, name: string) => process.env[name] ?? whole) : fallback);
+      });
+      return;
+    }
+    if (process.platform === "linux") {
+      try {
+        const config = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+        const line = readFileSync(join(config, "user-dirs.dirs"), "utf8").match(/^XDG_DOWNLOAD_DIR="([^"]+)"/mu)?.[1];
+        const dir = line?.replace(/^\$HOME/u, homedir());
+        if (dir && dir !== homedir()) return resolve(dir);
+      } catch {
+        /* no user-dirs.dirs: the usual folder */
+      }
+    }
+    resolve(fallback);
+  });
+  return downloads;
+}
+
 /** Saves a received file to Downloads under its own name (an already-saved copy of the same size is reused) and returns its path. */
 async function saveReceivedFile(conversationId: string, attachment: SocialAttachment): Promise<string | null> {
   const known = saved.get(attachment.id);
   if (known && sizeAt(known) === attachment.bytes) return known;
-  const dir = join(homedir(), "Downloads");
+  const dir = await downloadsDir();
   mkdirSync(dir, { recursive: true });
   const { stem, ext } = diskName(attachment);
   let path = join(dir, stem + ext);
