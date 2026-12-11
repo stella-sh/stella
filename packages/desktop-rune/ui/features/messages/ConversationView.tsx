@@ -975,9 +975,13 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     if (shown && atEndRef.current) markRead();
   }, [latestSeq, shown, markRead]);
   // A window away from the live end (a jump, or a gap the live window jumped over) is read from where it shows: the end
-  // counts as reached again only when the person scrolls there, not because the view was at the end before.
+  // counts as reached again only when the person scrolls there, not because the view was at the end before. Joining the
+  // live end again keeps the view where it is too: it follows new messages once the person reaches the end.
+  const [following, setFollowing] = useState(true);
   useEffect(() => {
-    if (detached) atEndRef.current = false;
+    if (!detached) return;
+    atEndRef.current = false;
+    setFollowing(false);
   }, [detached]);
 
   // social.focus is what keeps a Team channel delivering live messages here, so it runs while the conversation is open,
@@ -1029,7 +1033,10 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       const atEnd = fromEnd < 24;
       if (atEnd !== atEndRef.current) {
         atEndRef.current = atEnd;
-        if (atEnd) markRead();
+        if (atEnd) {
+          setFollowing(true);
+          markRead();
+        }
       }
       setAway(fromEnd > viewport * 0.75);
       const w = winRef.current;
@@ -1042,6 +1049,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
 
   const toLatest = useCallback(() => {
     const w = winRef.current;
+    setFollowing(true);
     if (w?.detached) {
       w.toLatest();
       setTimeout(() => void rune().scroll.to(scrollId, "end", { animate: false }), 30);
@@ -1116,7 +1124,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const newSinceAway = conversation.unread;
   return (
     <box w="full" h="full">
-      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { top: TOP_FADE, bottom: { size: bottomInset, stops: END_FADE_STOPS } } : { top: TOP_FADE }}>
+      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached && following} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { top: TOP_FADE, bottom: { size: bottomInset, stops: END_FADE_STOPS } } : { top: TOP_FADE }}>
         <col w="full" grow={1} />
         <col w="full" maxW={CONTENT_MAX_W} selfAlign="center" px={24} pt={topInset} pb={bottomInset}>
           {win.hasOlder ? (
