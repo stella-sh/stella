@@ -45,7 +45,8 @@ export function uiCacheKey(spec: UiCacheSpec): string {
 }
 
 export async function validUiCache(dir: string = UI_CACHE_DIR): Promise<{ file: string; key: string } | null> {
-  const build = await currentBuild(dir);
+  // Another release's build (<slot>/packages/desktop-rune/.cache/ui) is checked against that release's own files.
+  const build = await currentBuild(dir, dir === UI_CACHE_DIR ? REPO_ROOT : path.resolve(dir, "../../../.."));
   if (!build || !(await stampOf(build.file)) || !(await stampOf(`${build.file}.jsc`))) return null;
   return { file: build.file, key: build.key };
 }

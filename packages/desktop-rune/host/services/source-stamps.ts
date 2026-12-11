@@ -159,7 +159,11 @@ export async function stampAll(files: string[], extra: string[] = []): Promise<R
   return out;
 }
 
-export async function currentBuild(dir: string): Promise<BuildManifest | null> {
+/**
+ * The build `dir` records as current, when every input it was built from is still as it was. `root` is the tree those
+ * inputs are in: this host's by default, another release slot's when its build is taken in place.
+ */
+export async function currentBuild(dir: string, root = REPO_ROOT): Promise<BuildManifest | null> {
   let manifest: BuildManifest;
   try {
     manifest = JSON.parse(readFileSync(path.join(dir, "current.json"), "utf8")) as BuildManifest;
@@ -178,7 +182,8 @@ export async function currentBuild(dir: string): Promise<BuildManifest | null> {
   ) {
     return null;
   }
-  const verifiedHead = readBootVerifiedHead();
+  // The launcher's verified HEAD speaks for this checkout's builds only.
+  const verifiedHead = root === REPO_ROOT ? readBootVerifiedHead() : null;
   const sidecarPath = path.join(dir, VERIFIED_SIDECAR);
   const gitDir = verifiedHead ? resolveGitDirSync() : null;
   const currentHead = gitDir ? readCurrentGitHeadSync() : null;
@@ -206,7 +211,7 @@ export async function currentBuild(dir: string): Promise<BuildManifest | null> {
       const key = keys[i]!;
       const expected = manifest.stamps[key];
       if (typeof expected !== "string" || expected.length === 0) return null;
-      checks[i - offset] = stampMatches(pathOf(key), expected);
+      checks[i - offset] = stampMatches(path.isAbsolute(key) ? key : path.join(root, key), expected);
     }
     const results = await Promise.all(checks);
     for (let i = 0; i < results.length; i++) {
