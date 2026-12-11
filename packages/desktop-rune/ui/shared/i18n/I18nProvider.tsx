@@ -103,7 +103,10 @@ export function I18nProviderBase({
     const loc = initialLocale();
     return { locale: loc, catalog: getLoadedCatalog(loc) };
   });
-  const { locale, catalog } = state;
+  const { locale } = state;
+  // What this module has loaded for the locale wins over the catalog kept in state: an interface swapped in place keeps
+  // its component state, and the new interface's strings would otherwise wait for the next change of language.
+  const catalog = getLoadedCatalog(locale) ?? state.catalog;
   const targetLocaleRef = useRef<Locale>(locale);
   const loadSeqRef = useRef(0);
 
@@ -123,7 +126,8 @@ export function I18nProviderBase({
   }, []);
 
   useEffect(() => {
-    if (catalog !== undefined) return;
+    // Not loaded in this module yet (a lazy locale, also after an in-place swap): the kept catalog shows meanwhile.
+    if (getLoadedCatalog(locale) !== undefined) return;
     const seq = ++loadSeqRef.current;
     void loadCatalog(locale).then((loaded) => {
       if (seq !== loadSeqRef.current) return;

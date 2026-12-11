@@ -17,6 +17,7 @@ import {
   readRuntimeAotBuild,
   readRuntimeAotPin,
 } from "../kernel/shared/runtime-aot.js";
+import { isPrebuiltReleaseDir } from "@stella/node-shared/shared/prebuilt-release.js";
 import { forkDelayed } from "./effect-runtime.js";
 import { BASH, CLOSE_INHERITED_THEN_EXEC, onPath } from "./lifecycle/spawn.js";
 
@@ -113,6 +114,11 @@ export const requestRuntimeBytecodeBuild = (args: {
   reason: string;
 }): void => {
   if (!enabled() || args.reason === "disabled") return;
+  // A release slot is immutable and ships its worker build: nothing is built into it.
+  if (isPrebuiltReleaseDir(args.stellaRoot)) {
+    getFileLogger()?.process("runtime-bytecode.build-skipped", { reason: args.reason, why: "prebuilt-release" });
+    return;
+  }
   if (pending || running) return;
   pending = { stellaRoot: args.stellaRoot };
   getFileLogger()?.process("runtime-bytecode.build-requested", { reason: args.reason });

@@ -4,7 +4,7 @@ import { getMainLogger } from "../observability/main-logger.js";
 import { t } from "../services/i18n-service.js";
 import { shutdownBootstrapRuntime } from "./resets.js";
 import { initializeBootstrapApplication } from "./runtime.js";
-import { isLauncherPresent, launcherExitCode, relaunchApp, reportFailed, } from "../launcher-client.js";
+import { isLauncherPresent, launcherExitCode, relaunchApp, reportFailed, reportLauncherStartupFailed, } from "../launcher-client.js";
 import { failBootstrapReady, markBootstrapReady } from "../../host/services/main-context.ts";
 const QUIT_PHASE_DEADLINE_MS = {
     "before-quit": 4_000,
@@ -73,6 +73,7 @@ export const registerBootstrapLifecycle = (context) => {
             : String(error);
         console.error("Fatal startup failure:", error);
         if (isLauncherPresent()) {
+            reportLauncherStartupFailed(detail);
             reportFailed(detail);
             app.exit(1);
             return;

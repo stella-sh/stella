@@ -49,11 +49,16 @@ const detectLauncher = (): boolean => {
   if (launcherPipe() || process.platform === "win32") {
     return Boolean(launcherPipe());
   }
+  let fdSocket = false;
   try {
-    return fstatSync(3).isSocket();
-  } catch {
-    return false;
-  }
+    fdSocket = fstatSync(3).isSocket();
+  } catch {}
+  if (fdSocket) return true;
+  // A launcher whose spawn chain can't hand down fd 3 (a sandbox, an exec wrapper) names only its socket: connect there
+  // from the first open, as after a lost fd-3 channel.
+  if (!launcherSocket()) return false;
+  launcherVault.fdChannelTaken = true;
+  return true;
 };
 
 export const isLauncherPresent = (): boolean => (launcherVault.present ??= detectLauncher());
@@ -74,26 +79,34 @@ const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
  * that started is never ended for a silent channel. Path: STELLA_LAUNCHER_STATUS_FILE (the launcher's
  * `<root>/run/start-<launcher pid>-…json`, one per start, removed when that start ends). Written whole by rename:
  *   { "pid": number,          // the host process that wrote it
- *     "phase": "host-connected" | "window-painted" | "ready",   // furthest startup phase, never goes back
+ *     "phase": "host-connected" | "window-painted" | "ready" | "failed",   // furthest startup phase, never goes back
  *     "channel": string,      // "connecting" | "connected" | "closed" | "<errno code>: <message>"
  *     "turn": boolean,        // a reply was running at the last look (checked every 5 s until the window painted)
+ *     "spawnGen"?: string,    // STELLA_LAUNCHER_SPAWN_GEN as the supervisor gave it to this spawn: a record from another
+ *                             // spawn (an orphan host, a file that couldn't be deleted) is never taken for this one
+ *     "error"?: string,       // with phase "failed": startup failed for good after the window painted (a dead runtime),
+ *                             // so the supervisor recovers instead of waiting on a painted window
  *     "at": string }          // ISO time of this write; the file's mtime is what launchers check for freshness
  * Launchers: ready or window-painted = started (taken as ready); turn true with an mtime under 30 s old = started;
  * host-connected = one more ready timeout; nothing = not started (restart the same version once, then go back).
  * Fields may be added; existing ones keep their meaning.
  */
+const spawnGen = (): string | undefined => process.env.STELLA_LAUNCHER_SPAWN_GEN?.trim() || undefined;
+
 const writeStatus = () => {
   const file = statusFile();
-  if (!file || !launcherVault.phase) return;
+  if (!file || (!launcherVault.phase && !launcherVault.startupError)) return;
   const temp = `${file}.${process.pid}.tmp`;
   try {
     writeFileSync(
       temp,
       JSON.stringify({
         pid: process.pid,
-        phase: launcherVault.phase,
+        phase: launcherVault.startupError ? "failed" : launcherVault.phase,
         channel: launcherVault.channelState,
         turn: launcherVault.turn,
+        spawnGen: spawnGen(),
+        ...(launcherVault.startupError ? { error: launcherVault.startupError } : {}),
         at: new Date().toISOString(),
       }),
     );
@@ -385,6 +398,21 @@ export const reportPrepared = (prepared: { lockHash?: string; head?: string }) =
 
 export const reportFailed = (reason: string) => {
   send({ op: "failed", reason: reason.slice(0, 4_000) });
+};
+
+/**
+ * Startup failed for good after the window may already have painted (the runtime never came up): the status file says
+ * phase "failed" with the error, and the channel gets startup-failed, so the supervisor recovers this spawn instead of
+ * keeping a painted window whose runtime is dead (it never kills a painted window for silence alone).
+ */
+export const reportLauncherStartupFailed = (error: string) => {
+  if (!isLauncherPresent()) return;
+  const detail = error.slice(0, 4_000) || "startup failed";
+  if (launcherVault.startupError === detail) return;
+  launcherVault.startupError = detail;
+  writeStatus();
+  send({ op: "startup-failed", error: detail });
+  getMainLogger()?.process("startup.launcher-startup-failed", { error: detail.slice(0, 300), phase: launcherVault.phase });
 };
 
 const sendNow = (message: Record<string, unknown>): Promise<void> => {

@@ -65,9 +65,8 @@ Removing the worktree is what marks a draft finished, so remove it only when the
 
 What it takes to take effect, so you can tell the user:
 
-- Interface only: it swaps into the running window in under a second, with no restart. Changed components refresh in place, keeping their state, scroll, focus and text. A change to a component's hook calls, or to a module other than components, remounts the window behind a still frame; stores and every unchanged module keep their state.
-- Runtime or contracts: built-in tool changes swap into the running runtime; anything else restarts it at once, and running tasks resume on the new one.
-- Host, main services or dependencies: swapped into the running host when it can be, otherwise Stella relaunches; the window comes back where the user was.
+- Interface only (`packages/desktop-rune/ui/`): it swaps into the running window in under a second, with no restart. Changed components refresh in place, keeping their state, scroll, focus and text. A change to a component's hook calls, or to a module other than components, remounts the window behind a still frame; stores and every unchanged module keep their state. An interface file the host also loads (the launch theme, `ui/shared/lib/stella-send-message.ts` and a few others) counts as a host change.
+- Anything else (runtime, contracts, agent, host, main services, shared modules, `public/`, dependencies): Stella restarts once, in about a second, into the new version, built ahead so it starts from boot files. The window comes back where the user was with unsent text kept, and running tasks resume on the new version.
 
 If an interface change does not load or throws while rendering, Stella takes it back by itself and the card shows what went wrong. Reopen the draft (`git worktree add "$STELLA_DRAFTS_DIR/<name>" draft/<name>`, no `-b`), fix it, and finish again.
 

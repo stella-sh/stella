@@ -53,14 +53,44 @@ const resolveIn = async (root: string, from: string, spec: string): Promise<stri
   return target ? probe(path.join(pkg.dir, target)) : null;
 };
 
+/** The host's runtime entry: main and the host services, everything the host process runs besides the kernel. */
+const HOST_RUNTIME_ENTRY = "host/services/host-runtime.ts";
+
+/** Where the host bundle records every file it was built from (its `stamps`, keyed by repo-relative or absolute path). */
+const HOST_BUNDLE_RECORD = path.join(RUNE, ".cache", "host", "current.json");
+
+const recordedHostInputs = async (root: string): Promise<string[]> => {
+  try {
+    const parsed = JSON.parse(await fs.readFile(path.join(root, HOST_BUNDLE_RECORD), "utf8")) as { stamps?: Record<string, unknown> };
+    return Object.keys(parsed.stamps ?? {})
+      .map((key) => normalizeRepoPath(path.isAbsolute(key) ? path.relative(root, key) : key))
+      .filter((rel) => rel && !rel.startsWith(".."));
+  } catch {
+    return [];
+  }
+};
+
 /**
- * The app files that stay loaded in the host's kernel for the life of the process, as repo-relative paths: the
- * static and literal dynamic imports reachable from the kernel modules of either host (Bun's `main.tsx`, the
- * engine VM's `hermes-main.ts`), and the boot linker the engine reads. A swap replaces none of them.
+ * Every app file the host process holds loaded (kernel and host runtime: static and literal dynamic imports, plus what
+ * the host bundle recorded it was built from), as repo-relative paths. A change to one of them goes in only by restart.
  */
-export const residentKernelPaths = async (root: string): Promise<Set<string>> => {
+export const hostLoadedPaths = async (root: string): Promise<Set<string>> => {
+  const [walked, recorded] = await Promise.all([
+    importClosure(root, [...KERNEL_MODULE_REL_PATHS, HOST_RUNTIME_ENTRY]),
+    recordedHostInputs(root),
+  ]);
+  for (const rel of recorded) walked.add(rel);
+  return walked;
+};
+
+/**
+ * The app files reachable from `entries` (paths inside desktop-rune) as repo-relative paths: their static and literal
+ * dynamic imports, workspace packages and `@/` included, node_modules left out, plus the boot linker the engine reads.
+ * The kernel entries cover either host (Bun's `main.tsx`, the engine VM's `hermes-main.ts`).
+ */
+const importClosure = async (root: string, entries: readonly string[]): Promise<Set<string>> => {
   const seen = new Set<string>();
-  const pending = KERNEL_MODULE_REL_PATHS.map((rel) => path.join(root, RUNE, rel));
+  const pending = entries.map((rel) => path.join(root, RUNE, rel));
   while (pending.length > 0) {
     const file = pending.pop()!;
     if (seen.has(file)) continue;
@@ -83,17 +113,18 @@ export const residentKernelPaths = async (root: string): Promise<Set<string>> =>
   return new Set([...relative, ...BOOT_READS]);
 };
 
-const memo = new Map<string, Promise<Set<string>>>();
+const hostMemo = new Map<string, Promise<Set<string>>>();
 
-/** `residentKernelPaths` of the checkout at `cwd`, once per commit it runs. */
-export const residentKernelPathsAt = (cwd: string, commit: string): Promise<Set<string>> => {
+/** `hostLoadedPaths` of the checkout at `cwd`, once per commit it runs. */
+export const hostLoadedPathsAt = (cwd: string, commit: string): Promise<Set<string>> => {
   const key = `${cwd}\0${commit}`;
-  let found = memo.get(key);
+  let found = hostMemo.get(key);
   if (!found) {
-    if (memo.size > 8) memo.clear();
-    found = residentKernelPaths(cwd);
-    found.catch(() => memo.delete(key));
-    memo.set(key, found);
+    if (hostMemo.size > 8) hostMemo.clear();
+    found = hostLoadedPaths(cwd);
+    found.catch(() => hostMemo.delete(key));
+    hostMemo.set(key, found);
   }
   return found;
 };
+

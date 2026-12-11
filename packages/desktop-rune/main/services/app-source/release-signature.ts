@@ -235,7 +235,8 @@ const commitTemp = async (temp: string, file: string) => {
   }
 };
 
-const durableWrite = async (file: string, text: string) => commitTemp(await writeTemp(file, text), file);
+/** Writes file durably: an exclusive temp file beside it, fsynced (F_FULLFSYNC on macOS), renamed over it, the directory fsynced. */
+export const durableWrite = async (file: string, text: string) => commitTemp(await writeTemp(file, text), file);
 
 const LOCK_WAIT_MS = 10_000;
 const LOCK_STALE_MS = 60_000;

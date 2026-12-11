@@ -11,7 +11,7 @@ import { app } from "../platform/app";
 import { engine, onEngine, viaEngine, warnOnce } from "../platform/engine";
 import type { WebContents } from "../platform/web-contents";
 import { attachHostScopeToEmitter, currentHostScope, HostGenerationScope, runAsKernel, runInHostScope } from "./host-scope";
-import type { ApplySettleSpec, HostSwapOutcome, HostSwapStats, KernelRollbackSpec } from "./handover";
+import type { HostSwapStats } from "./handover";
 import { ownByCaller } from "../services/ui-scope";
 
 type Deferred = { promise: Promise<void>; resolve: () => void };
@@ -148,6 +148,8 @@ export const launcherVault = {
   turn: false,
   turnProbe: null as (() => Promise<boolean>) | null,
   turnTimer: null as ReturnType<typeof setTimeout> | null,
+  /** Set when startup failed for good (reportLauncherStartupFailed): the status file then says phase "failed". */
+  startupError: null as string | null,
   exiting: false,
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),
@@ -1358,39 +1360,24 @@ export class ViewsHostVault {
 export const viewsHostVault = new ViewsHostVault();
 
 export type KernelUiSwapBridge = {
-  apply(paths: string[], options?: { reload?: boolean; freshBuilder?: boolean }): Promise<
+  apply(paths: string[]): Promise<
     | { mode: "none" | "hot" }
     | { mode: "swap"; swaps: number }
     | { mode: "reload"; reason?: string }
     | { mode: "failed"; error: string; reloaded: boolean }
   >;
   quietFor(): Promise<number | null>;
-  freshBuilder(): void;
   setWatcherPaused?(paused: boolean): void;
-  recheckDeps?(): Promise<boolean>;
-};
-
-export type SwapHostMainRequest = {
-  reason: string;
-  paths: string[];
-  settle?: ApplySettleSpec | null;
-  hasUiChanges?: boolean;
-  hasDepChanges?: boolean;
-  freshBuilder?: boolean;
-  rollbackSpec?: KernelRollbackSpec | null;
-  drainTimeoutMs?: number;
-  testOptions?: {
-    skipRebuild?: boolean;
-  };
+  /** Swaps in the interface build of the finished release unpacked at `slotDir` (an in-place update between slots). */
+  applyRelease?(slotDir: string): Promise<
+    | { mode: "swap"; swaps: number }
+    | { mode: "reload"; reason?: string }
+    | { mode: "failed"; error: string; reloaded: boolean }
+  >;
 };
 
 export const hostSwapHooks = {
   uiBridge: null as KernelUiSwapBridge | null,
-  swapHostMain: (async () => ({
-    ok: false,
-    fallback: "restart",
-    reason: "Host swapper is not initialized.",
-  })) as (req: SwapHostMainRequest) => Promise<HostSwapOutcome>,
   getStats: (() => null) as () => HostSwapStats | null,
   handleControl: (async () => null) as (req: Request) => Promise<Response | null>,
   warnOnce,

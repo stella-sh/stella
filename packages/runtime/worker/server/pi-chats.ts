@@ -43,6 +43,7 @@ import { isTeammateWaker, scheduleWaker, UNLISTED_SCHEDULES_WAKER } from "@stell
 import { pidIsAlive, readProcessCommand, readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
 import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js";
 import { prepareStoredLocalChatPayload } from "../../kernel/storage/local-chat-payload.js";
+import { redactSecureValues } from "../../kernel/shared/secure-value-redaction.js";
 import { prepareChatInput } from "./chat-input.js";
 import { piUserContent } from "./pi-chat-input.js";
 import { brainFor } from "./pi-brain.js";
@@ -1157,7 +1158,9 @@ const tellTasksOfStoppedShells = async (
   for (const shell of saved.shells ?? []) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
   const endedByAgent = new Map<string, EndedUntold[]>();
   const stopped = new Set((saved.shells ?? []).map((shell) => shell.sessionId));
-  for (const exit of saved.ended ?? []) {
+  // Recorded while the app was going (or gone), the output was redacted with the fingerprints known then: values saved
+  // since are taken out now, before a task reads it.
+  for (const exit of await redactSecureValues(saved.ended ?? [])) {
     if (stopped.has(exit.sessionId)) continue;
     endedByAgent.set(exit.agentId, [...(endedByAgent.get(exit.agentId) ?? []), exit]);
   }

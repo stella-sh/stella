@@ -13,7 +13,7 @@ import { createDisplayApi } from "../api/display.js";
 import { createLocalChatApi } from "../api/local-chat.js";
 import { createNativeIntegrationApi } from "../api/native-integration.js";
 import { app, BrowserWindow, powerMonitor, shell } from "../../host/platform/index.ts";
-import { hostDialogs, hostSwapHooks, viewsHostVault } from "../../host/kernel/platform-vault.ts";
+import { hostDialogs, viewsHostVault } from "../../host/kernel/platform-vault.ts";
 import { createSystemIdle } from "../../host/platform/system-idle.ts";
 import { createUserOccupied } from "../../host/platform/user-occupied.ts";
 import { mediaPage, voicePage } from "../../host/media/media-page.ts";
@@ -72,6 +72,8 @@ import { createAppSourceApi } from "../api/app-source.js";
 import { createBackendLiveApi } from "../api/backend-live.js";
 import { createSelfHostApi } from "../api/self-host.js";
 import { AppSourceService } from "../services/app-source/app-source-service.js";
+import { resolveInstallLayout } from "../services/app-source/release-updater.js";
+import { resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release";
 import { noteRelaunchWindow, UpdateTransition } from "../services/app-source/update-transition.js";
 import { t } from "../services/i18n-service.js";
 import { buildAndUploadWebRenderer } from "../services/app-source/web-renderer.js";
@@ -538,11 +540,14 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         state.updateTransition = updateTransition;
         state.processRuntime.registerCleanup("before-quit", "update-hold", () => updateTransition.finishHold());
         const systemIdle = createSystemIdle((event, data) => getMainLogger()?.process(event, data));
+        // Stella may run from an immutable release slot (#105): app-source works in the editable checkout behind it.
+        const runningAppDir = state.stellaAppDir ?? config.stellaAppDir;
+        const installLayout = resolveInstallLayout(runningAppDir, resolveSourceAppDir(runningAppDir));
         const appSourceService = new AppSourceService({
-            stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
+            stellaAppDir: installLayout.sourceAppDir,
+            installLayout,
+            applyRelease: (slotDir) => state.rendererSource?.applyRelease(slotDir),
             installed: process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1"),
-            handoverPending: Boolean(state.handover?.appSource?.pendingCommit),
-            swappedIn: Boolean(state.handover),
             initialState: state.handover?.appSource?.lastPublishedState,
             broadcast: (next) => {
                 if (next.waiting.some((offer) => offer.kind === "draft" && !offer.stale) ||
@@ -554,13 +559,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 state.updateOutcomes?.observe();
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
-            requestRuntimeRestart: (options) => state.stellaHostRunner?.requestRuntimeRestart(options),
-            applyRuntimeChanges: (paths, options) => state.stellaHostRunner?.applyRuntimeChanges(paths, options),
-            restartRuntimeWorker: async () => (await state.stellaHostRunner?.restartRuntimeWorker()) ?? false,
-            runtimeRestarted: (timeoutMs) => state.stellaHostRunner?.runtimeRestarted(timeoutMs) ?? Promise.resolve(false),
-            applyRendererChanges: (paths, options) => state.rendererSource?.applyChanges(paths, options),
-            freshUiBuilder: () => state.rendererSource?.freshBuilder?.(),
-            swapHostMain: (req) => hostSwapHooks.swapHostMain(req),
+            applyRendererChanges: (paths) => state.rendererSource?.applyChanges(paths),
             userQuietFor: async () => {
                 if (state.showStella?.isActive()) return 0;
                 if (!stellaWindowFocused()) return null;
@@ -684,7 +683,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         if (process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1")) {
             const updateOutcomes = new UpdateOutcomes({
                 stellaDataDirPath: state.stellaDataDirPath ?? config.stellaDataDirPath,
-                stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
+                stellaAppDir: installLayout.sourceAppDir,
                 updateWait: () => appSourceService.updateWait(),
                 settled: () => appSourceService.updateSettled(),
                 allowed: () => services.anonymousCounts?.allowed() ?? false,

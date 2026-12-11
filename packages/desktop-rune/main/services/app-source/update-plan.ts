@@ -1,13 +1,20 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { BUILTIN_MERGE_CONFIG, git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import {
-  isChildBuildScriptPath,
   isKernelSourcePath,
   isReloadableHostMainPath,
   normalizeRepoPath,
   REQUIRES_RESTART_MARKER,
 } from "../../../host/kernel/kernel-files.ts";
-import { residentKernelPathsAt } from "./kernel-closure.js";
-import { classifyDepsStatic, isHardRestartDepConfigPath, type DepTarget } from "./dep-classify.js";
+import { hostLoadedPathsAt } from "./kernel-closure.js";
+
+/** Package policy files: any change to them installs the packages again. */
+const isPackagePolicyPath = (norm: string): boolean =>
+  norm.startsWith("patches/") ||
+  norm === "bunfig.toml" ||
+  norm === ".npmrc" ||
+  norm === "packages/desktop/scripts/postinstall-workspace.mjs";
 
 export const isDepConfigPath = (file: string) => {
   const norm = file.replaceAll("\\", "/").replace(/^\.\//, "");
@@ -15,7 +22,7 @@ export const isDepConfigPath = (file: string) => {
     norm === "bun.lock" ||
     norm === "package.json" ||
     norm.endsWith("/package.json") ||
-    isHardRestartDepConfigPath(norm)
+    isPackagePolicyPath(norm)
   );
 };
 
@@ -42,21 +49,38 @@ export const touchesKernel = (paths: string[]) =>
 export const touchesHostOrMain = (paths: string[]) =>
   paths.some((file) => isReloadableHostMainPath(file));
 
-export const touchesChildBuildScripts = (paths: string[]) =>
-  paths.some((file) => isChildBuildScriptPath(file));
-
 const INTERFACE_PREFIX = "packages/desktop-rune/ui/";
 const PUBLIC_PREFIX = "packages/desktop-rune/public/";
+/** Read by main's i18n service from disk (not bundled): main reloads its catalogs after a UI swap that changes them. */
+export const LOCALE_CATALOG_PREFIX = "packages/desktop-rune/ui/shared/i18n/locales/";
 
 export const touchesUi = (paths: string[]) =>
   paths.some((file) => file.startsWith(INTERFACE_PREFIX) || file.startsWith(PUBLIC_PREFIX));
 
 export const relaunches = (paths: string[]) => touchesKernel(paths);
 
+/** Every changed file is the window's interface (`ui/`). Not yet a swap: `classifyChangeSet` also checks the host loads none. */
 export const interfaceOnly = (paths: string[]) =>
   paths.length > 0 && !installs(paths) && paths.every((file) => file.startsWith(INTERFACE_PREFIX));
 
+/**
+ * How a change goes in. There are two ways:
+ * - `ui-swap`: only the window's interface changes, and the host process loads none of the changed files. The running
+ *   window swaps the changed modules in place (or remounts behind a still frame) and takes the swap back by itself when
+ *   it fails to load or render. Nothing else restarts.
+ * - `restart`: anything else (host, main, runtime, contracts, agent, shared modules, packages, the engine pin, an
+ *   interface file the host also loads, a `@stella-requires-restart` marker). Stella restarts once into the new version,
+ *   booting from boot bundles built for it before the restart; the runtime worker is kept across the restart when
+ *   nothing it runs changed.
+ */
 export type ChangeSetClassification =
+  | {
+      mode: "ui-swap";
+      hasDeps: false;
+      hasUi: boolean;
+      hasHostMain: false;
+      hasRuntime: false;
+    }
   | {
       mode: "restart";
       reason: string;
@@ -65,24 +89,6 @@ export type ChangeSetClassification =
       hasHostMain: boolean;
       hasRuntime: boolean;
       transient?: boolean;
-    }
-  | {
-      mode: "host-swap";
-      hasDeps: boolean;
-      depTargets: DepTarget[];
-      depRemovedCount: number;
-      hasUi: boolean;
-      hasHostMain: boolean;
-      hasRuntime: boolean;
-      hasBuildScripts: boolean;
-    }
-  | {
-      mode: "ui-or-runtime";
-      hasDeps: false;
-      hasUi: boolean;
-      hasHostMain: false;
-      hasRuntime: boolean;
-      hasBuildScripts: boolean;
     };
 
 const FULL_SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -96,28 +102,12 @@ async function hasRequiresRestartMarker(
   paths: string[],
   signal?: AbortSignal,
 ): Promise<{ ok: true; found: boolean } | { ok: false; reason: string }> {
-  if (
-    paths.length === 0 ||
-    paths.every((p) => p.replaceAll("\\", "/").replace(/^\.\//, "") === "packages/desktop-rune/host/kernel/kernel-files.ts")
-  ) {
-    return { ok: true, found: false };
-  }
+  if (paths.length === 0) return { ok: true, found: false };
   let res;
   try {
     res = await gitRaw(
       cwd,
-      [
-        "diff",
-        "-U0",
-        "--no-renames",
-        from,
-        to,
-        "-S",
-        REQUIRES_RESTART_MARKER,
-        "--",
-        ".",
-        ":!packages/desktop-rune/host/kernel/kernel-files.ts",
-      ],
+      ["diff", "-U0", "--no-renames", from, to, "-S", REQUIRES_RESTART_MARKER, "--", ...paths],
       { signal },
     );
   } catch (error) {
@@ -135,136 +125,86 @@ async function hasRequiresRestartMarker(
   return { ok: true, found: false };
 }
 
+/** hasRequiresRestartMarker for two unpacked trees: a line with the marker in `to`'s copy that `from`'s doesn't have. */
+async function addsRequiresRestartMarkerInTrees(
+  fromDir: string,
+  toDir: string,
+  paths: string[],
+): Promise<{ ok: true; found: boolean } | { ok: false; reason: string }> {
+  const lines = async (dir: string, file: string) =>
+    (await readFile(path.join(dir, ...file.split("/")), "utf8").catch(() => ""))
+      .split("\n")
+      .filter((line) => line.includes(REQUIRES_RESTART_MARKER));
+  for (const file of paths) {
+    const [before, after] = await Promise.all([lines(fromDir, file), lines(toDir, file)]);
+    const had = new Set(before);
+    if (after.some((line) => !had.has(line))) return { ok: true, found: true };
+  }
+  return { ok: true, found: false };
+}
+
 export async function classifyChangeSet(
   cwd: string,
   from: string,
   to: string,
   paths: string[],
   signal?: AbortSignal,
-  options?: { canonical?: boolean },
+  options?: {
+    canonical?: boolean;
+    /**
+     * Two unpacked trees to read instead of git (release slots, which have no .git): `from`'s host-loaded files are
+     * walked in trees.from, and the restart marker is looked for in the files themselves.
+     */
+    trees?: { from: string; to: string };
+  },
 ): Promise<ChangeSetClassification> {
   const cacheablePair = Boolean(options?.canonical) && FULL_SHA_RE.test(from) && FULL_SHA_RE.test(to);
-  const cacheKey = cacheablePair ? `${cwd}\0${from}\0${to}` : "";
+  const cacheKey = cacheablePair ? `${options?.trees ? `${options.trees.from}\0${options.trees.to}` : cwd}\0${from}\0${to}` : "";
   if (cacheKey) {
     const cached = changeSetCache.get(cacheKey);
     if (cached) return cached;
   }
-
   const remember = (result: ChangeSetClassification): ChangeSetClassification => {
-    if (!cacheKey) return result;
-    if (result.mode === "restart" && result.transient) return result;
-    if (result.mode === "host-swap" && result.depRemovedCount > 0) return result;
-    if (result.mode === "restart" && result.reason.startsWith("Removed package ")) return result;
+    if (!cacheKey || (result.mode === "restart" && result.transient)) return result;
     if (changeSetCache.size >= CHANGE_SET_CACHE_LIMIT) changeSetCache.clear();
     changeSetCache.set(cacheKey, result);
     return result;
   };
-
-  const hasDeps = installs(paths);
   const hasUi = touchesUi(paths);
-  const hasHostMain = touchesHostOrMain(paths);
-  const hasRuntime = restartsRuntime(paths);
-  const hasBuildScripts = touchesChildBuildScripts(paths);
-
-  if (touchesKernel(paths)) {
-    return remember({ mode: "restart", reason: "kernel-or-engine-change", hasDeps, hasUi, hasHostMain, hasRuntime });
-  }
-  const resident = await residentKernelPathsAt(cwd, from);
-  const residentChange = paths.find((file) => resident.has(normalizeRepoPath(file)) && !file.startsWith(INTERFACE_PREFIX));
-  if (residentChange) {
-    return remember({ mode: "restart", reason: `${residentChange} stays loaded in the host kernel`, hasDeps, hasUi, hasHostMain, hasRuntime });
-  }
-  if (hasDeps) {
-    for (const file of paths) {
-      if (isHardRestartDepConfigPath(file)) {
-        return remember({
-          mode: "restart",
-          reason: `${file} changed (patch/config/postinstall changes require full install & restart).`,
-          hasDeps: true,
-          hasUi,
-          hasHostMain,
-          hasRuntime,
-        });
-      }
-    }
-    const [markerRes, depCheck] = await Promise.all([
-      hasRequiresRestartMarker(cwd, from, to, paths, signal),
-      classifyDepsStatic(cwd, from, to, paths, signal),
-    ]);
-    if (!markerRes.ok) {
-      return remember({
-        mode: "restart",
-        reason: `Could not inspect diff for restart markers: ${markerRes.reason}`,
-        hasDeps,
-        hasUi,
-        hasHostMain,
-        hasRuntime,
-        transient: true,
-      });
-    }
-    if (markerRes.found) {
-      return remember({ mode: "restart", reason: "requires-restart-marker", hasDeps, hasUi, hasHostMain, hasRuntime });
-    }
-    if (!depCheck.pureJs) {
-      return remember({
-        mode: "restart",
-        reason: depCheck.reason,
-        hasDeps: true,
-        hasUi,
-        hasHostMain,
-        hasRuntime,
-        ...(depCheck.transient ? { transient: true } : {}),
-      });
-    }
-    const depsChanged = depCheck.requiresInstall;
-    return remember({
-      mode: "host-swap",
-      hasDeps: depsChanged,
-      depTargets: depCheck.targets,
-      depRemovedCount: depCheck.removed.length,
-      hasUi: hasUi || depsChanged,
-      hasHostMain: hasHostMain || depsChanged,
-      hasRuntime: hasRuntime || depsChanged,
-      hasBuildScripts,
-    });
-  }
-  const markerRes = await hasRequiresRestartMarker(cwd, from, to, paths, signal);
-  if (!markerRes.ok) {
-    return remember({
-      mode: "restart",
-      reason: `Could not inspect diff for restart markers: ${markerRes.reason}`,
-      hasDeps,
-      hasUi,
-      hasHostMain,
-      hasRuntime,
-      transient: true,
-    });
-  }
-  if (markerRes.found) {
-    return remember({ mode: "restart", reason: "requires-restart-marker", hasDeps, hasUi, hasHostMain, hasRuntime });
-  }
-  if (hasHostMain) {
-    return remember({
-      mode: "host-swap",
-      hasDeps: false,
-      depTargets: [],
-      depRemovedCount: 0,
-      hasUi,
-      hasHostMain: true,
-      hasRuntime,
-      hasBuildScripts,
-    });
-  }
-  return remember({
-    mode: "ui-or-runtime",
-    hasDeps: false,
+  const restart = (reason: string, transient = false): ChangeSetClassification => ({
+    mode: "restart",
+    reason,
+    hasDeps: installs(paths),
     hasUi,
-    hasHostMain: false,
-    hasRuntime,
-    hasBuildScripts,
+    hasHostMain: touchesHostOrMain(paths),
+    hasRuntime: restartsRuntime(paths),
+    ...(transient ? { transient: true } : {}),
   });
-}
+  const swap: ChangeSetClassification = { mode: "ui-swap", hasDeps: false, hasUi, hasHostMain: false, hasRuntime: false };
 
+  // A merge whose tree is the one already running changes nothing.
+  if (paths.length === 0) return remember(swap);
+  if (!interfaceOnly(paths)) {
+    const first = paths.find((file) => !file.startsWith(INTERFACE_PREFIX)) ?? paths[0]!;
+    return remember(restart(touchesKernel(paths) ? "kernel-or-engine-change" : installs(paths) ? "packages-change" : `${first} is not interface-only`));
+  }
+  // An interface file the host process also loads (a module the host bundle or kernel imports) would leave the host on
+  // its old copy while the window runs the new one.
+  let hostLoaded: Set<string>;
+  try {
+    hostLoaded = await hostLoadedPathsAt(options?.trees?.from ?? cwd, from);
+  } catch (error) {
+    return restart(`Could not list the files the host loads: ${error instanceof Error ? error.message : String(error)}`, true);
+  }
+  const shared = paths.find((file) => hostLoaded.has(normalizeRepoPath(file)));
+  if (shared) return remember(restart(`${shared} is also loaded by the host`));
+  const marker = options?.trees
+    ? await addsRequiresRestartMarkerInTrees(options.trees.from, options.trees.to, paths)
+    : await hasRequiresRestartMarker(cwd, from, to, paths, signal);
+  if (!marker.ok) return restart(`Could not inspect diff for restart markers: ${marker.reason}`, true);
+  if (marker.found) return remember(restart("requires-restart-marker"));
+  return remember(swap);
+}
 export type UpdatePlan =
   | { kind: "none" }
   | {

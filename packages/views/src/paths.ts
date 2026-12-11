@@ -65,3 +65,20 @@ export const viewLiveKey = (filePath: string): string => {
   const named = viewIdentityFromPath(filePath);
   return named ? `view:${named.conversationId}/${named.slug}` : filePath;
 };
+
+/** Where an installed Stella keeps its catalog Apps (contracts/catalog-apps.ts), inside its data folder: one path per App for good, never a release slot's. */
+export const CATALOG_DATA_DIR_NAME = "catalog";
+
+const INSTALL_CATALOG_VIEW_RE = /^(.+)[\\/]packages[\\/]desktop-rune[\\/]catalog[\\/]([\w.-]{1,128}\.view\.tsx)$/u;
+
+/**
+ * The file name of a catalog App's view opened from inside an installed Stella's own folder: its `app` checkout (every
+ * install before release slots, and the editable checkout beside them) or a `releases/<commit>` slot. Null for anything
+ * else, a developer's checkout included, whose catalog is edited in place.
+ */
+export const installedCatalogViewName = (filePath: string): string | null => {
+  const match = INSTALL_CATALOG_VIEW_RE.exec(filePath);
+  if (!match) return null;
+  const parts = match[1]!.split(/[\\/]/u);
+  return parts.at(-1) === "app" || parts.at(-2) === "releases" ? match[2]! : null;
+};

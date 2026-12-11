@@ -1,7 +1,12 @@
+import path from "node:path";
+import { isPrebuiltReleaseDir } from "../../../node-shared/shared/prebuilt-release";
+
 export const uiBuildMode = (): "production" | "development" => {
   const forced = process.env.STELLA_RUNE_UI_MODE;
   if (forced === "production" || forced === "development") return forced;
-  return process.env.STELLA_LAUNCHER === "1" ? "production" : "development";
+  // A release slot carries production builds only, and nothing can rebuild it in another mode.
+  if (process.env.STELLA_LAUNCHER === "1" || isPrebuiltReleaseDir(path.resolve(import.meta.dir, "../../../.."))) return "production";
+  return "development";
 };
 
 const REACT_MODULES = ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-reconciler", "react-reconciler/constants", "scheduler"];

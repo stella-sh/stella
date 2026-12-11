@@ -2,7 +2,6 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { DirectoryLinkError, linkDirectory, removeScratchDir } from "@stella/node-shared/app-source/dir-links.js";
 import { git, gitRaw, run } from "@stella/node-shared/app-source/git.js";
-import { classifyDepsStatic, inspectStagedPackages, type DepTarget } from "./dep-classify.js";
 import { installs, LAUNCHER_MANIFEST } from "./update-plan.js";
 import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
@@ -551,58 +550,40 @@ export const buildOnScratch = async (args: {
   }
 };
 
-export type StagedDepResult =
-  | { ok: true; pureJs: true; inspected: number; stagedDir: string; ms: number; cleanup: () => Promise<void> }
-  | { ok: true; pureJs: false; reason: string; ms: number }
-  | { ok: false; output: string; ms: number };
+const RUNTIME_BYTECODE_BUILDER = path.join("packages", "runtime", "scripts", "build-worker-bytecode.mjs");
+const RUNTIME_BYTECODE_TIMEOUT_MS = 2 * 60_000;
 
-export const stageAndClassifyDependencies = async (args: {
-  cwd: string;
-  to: string;
-  scratch: string;
-  targets: DepTarget[];
-  allowEmptyForRemovalOnly?: boolean;
-  log: Log;
-  background?: boolean;
-  signal?: AbortSignal;
-}): Promise<StagedDepResult> => {
-  const { cwd, to, scratch, targets, allowEmptyForRemovalOnly, log, background, signal } = args;
+/**
+ * Builds the runtime worker's bytecode in the checkout at `cwd` with `bun` (the one the next start runs the worker on),
+ * so a restart into a version whose runtime changed starts its worker from bytecode instead of transforming its sources.
+ * Stamped by the files on disk, so it runs in the live checkout after the move. A failure only costs that speed: the
+ * worker starts from source and builds it in the background as before.
+ */
+export const buildRuntimeBytecode = async (cwd: string, bun: string, log: Log): Promise<boolean> => {
   const startedAt = Date.now();
-  const cleanup = async () => {
-    await removeScratchDir(scratch).catch(() => undefined);
-  };
+  const script = path.join(cwd, RUNTIME_BYTECODE_BUILDER);
   try {
-    await writeManifests(cwd, to, scratch, signal);
-    const install = await installPackagesIn(scratch, signal, background ?? true);
-    if (install.code !== 0) {
-      await cleanup();
-      const output = `${install.stdout}\n${install.stderr}`.trim().slice(-OUTPUT_LIMIT);
-      log("app-source.stage-deps-failed", { code: install.code, ms: Date.now() - startedAt });
-      return { ok: false, output: output || `bun install exited with code ${install.code}`, ms: Date.now() - startedAt };
-    }
-    const inspected = await inspectStagedPackages(scratch, targets, { allowEmptyForRemovalOnly });
-    const ms = Date.now() - startedAt;
-    log("app-source.stage-deps", {
-      code: 0,
-      pureJs: inspected.pureJs,
-      ...(inspected.pureJs ? { inspected: inspected.inspected } : { reason: inspected.reason }),
-      ms,
+    if (!(await isFile(script))) return false;
+    const result = await run(bun, [script, "--no-aot"], {
+      cwd,
+      env: { STELLA_BUN_PATH: bun },
+      timeoutMs: RUNTIME_BYTECODE_TIMEOUT_MS,
     });
-    if (!inspected.pureJs) {
-      await cleanup();
-      return { ok: true, pureJs: false, reason: inspected.reason, ms };
-    }
-    return { ok: true, pureJs: true, inspected: inspected.inspected, stagedDir: scratch, ms, cleanup };
-  } catch (error) {
-    await cleanup();
-    return {
-      ok: false,
-      output: error instanceof Error ? error.message : String(error),
+    log("app-source.runtime-bytecode-built", {
+      code: result.code,
       ms: Date.now() - startedAt,
-    };
+      ...(result.code === 0 ? {} : { output: `${result.stdout}\n${result.stderr}`.trim().slice(-OUTPUT_LIMIT) }),
+    });
+    return result.code === 0;
+  } catch (error) {
+    log("app-source.runtime-bytecode-built", {
+      code: -1,
+      ms: Date.now() - startedAt,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return false;
   }
 };
-
 export const checkMergedUpdate = async (
   cwd: string,
   commit: string,
@@ -616,48 +597,21 @@ export const checkMergedUpdate = async (
     log("app-source.update-gate", { code: 0, ms: 0, skipped: "no build inputs changed" });
     return { ok: true };
   }
-  let stagedCleanup: (() => Promise<void>) | null = null;
-  let nodeModulesSource = options.nodeModulesSource;
-  try {
-    const hasDepFiles = files ? installs(files) : false;
-    if (!nodeModulesSource && hasDepFiles && files) {
-      const staticCls = await classifyDepsStatic(cwd, "HEAD", commit, files, options.signal);
-      if (staticCls.pureJs && staticCls.requiresInstall) {
-        const staged = await stageAndClassifyDependencies({
-          cwd,
-          to: commit,
-          scratch: `${scratch}-gate-deps`,
-          targets: staticCls.targets,
-          allowEmptyForRemovalOnly: staticCls.removed.length > 0,
-          log,
-          background: options.background,
-          signal: options.signal,
-        });
-        if (!staged.ok) {
-          return { ok: false, output: staged.output };
-        }
-        if (staged.pureJs) {
-          nodeModulesSource = staged.stagedDir;
-          stagedCleanup = staged.cleanup;
-        }
-      }
-    }
-    const result = await buildOnScratch({
-      cwd,
-      commit,
-      scratch,
-      ...options,
-      nodeModulesSource,
-      installPackagesIfLinkedFails: hasDepFiles && !nodeModulesSource,
-      ...(runtime ? { checkRuntime: { log } } : {}),
-    });
-    log("app-source.update-gate", { code: result.ok ? 0 : 1, ms: result.ms, runtime });
-    return result.ok
-      ? { ok: true, ...(result.bootBundles ? { bootBundles: result.bootBundles } : {}), ...(result.runtimeChecked ? { runtimeChecked: true } : {}) }
-      : { ok: false, output: result.output };
-  } finally {
-    await stagedCleanup?.();
-  }
+  // A change to the packages is built and checked against its own, installed into the scratch tree: the boot bundles
+  // it keeps then hold what the restart installs.
+  const hasDepFiles = files ? installs(files) : false;
+  const result = await buildOnScratch({
+    cwd,
+    commit,
+    scratch,
+    ...options,
+    ...(hasDepFiles && !options.nodeModulesSource ? { installPackages: true } : {}),
+    ...(runtime ? { checkRuntime: { log } } : {}),
+  });
+  log("app-source.update-gate", { code: result.ok ? 0 : 1, ms: result.ms, runtime });
+  return result.ok
+    ? { ok: true, ...(result.bootBundles ? { bootBundles: result.bootBundles } : {}), ...(result.runtimeChecked ? { runtimeChecked: true } : {}) }
+    : { ok: false, output: result.output };
 };
 
 export const prepareInstallAhead = async (cwd: string, log: Log): Promise<boolean> => {

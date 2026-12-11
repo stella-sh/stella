@@ -3,7 +3,7 @@ import type { EngineSettling } from "./services/main-boot";
 import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { createElement } from "react";
 import * as bridge from "./bridge";
 import { command, commitCtx, currentGeneration, engine, listen, now, onEngineEvent, stats } from "./bridge";
@@ -40,7 +40,6 @@ import {
   bootInitialHostRuntime,
   getHostSwapStats,
   prefetchInitialHostRuntime,
-  swapHostMain,
 } from "./kernel/host-swapper";
 
 const SWAP_QUIET_MS = 80;
@@ -359,11 +358,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     try { return statSync(absolute).mtimeMs <= watchSwapStartedAt; } catch { return watchSwapStartedAt > 0; }
   };
 
-  function swapForUpdate(paths: string[], opts?: { freshBuilder?: boolean }): Promise<boolean> {
-    if (opts?.freshBuilder) {
-      ui.freshBuilder();
-      return applySwap(paths.join(", ") || "app-source-deps", now());
-    }
+  function swapForUpdate(paths: string[]): Promise<boolean> {
     if (pending) return swap();
     if (!watchSwap && watchSwapOk && paths.length > 0 && paths.every(builtByWatcher)) return Promise.resolve(true);
     return applySwap(paths.join(", ") || "app-source", now());
@@ -495,12 +490,16 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       }
     };
     hostSwapHooks.uiBridge = {
-      async apply(paths, opts) {
-        const ok = await swapForUpdate(paths, { freshBuilder: opts?.freshBuilder });
+      async apply(paths) {
+        const ok = await swapForUpdate(paths);
+        return ok ? { mode: "swap", swaps: swapN } : { mode: "failed", error: store.get().error ?? "swap failed", reloaded: false };
+      },
+      async applyRelease(slotDir) {
+        ui.useRelease(join(slotDir, "packages", "desktop-rune", ".cache", "ui"));
+        const ok = await applySwap(`release ${basename(slotDir).slice(0, 12)}`, now());
         return ok ? { mode: "swap", swaps: swapN } : { mode: "failed", error: store.get().error ?? "swap failed", reloaded: false };
       },
       async quietFor() { return now() - lastInput; },
-      freshBuilder() { ui.freshBuilder(); },
       setWatcherPaused(paused: boolean) {
         if (paused && !watcherPaused) heldWhilePaused = 0;
         watcherPaused = paused;
@@ -597,38 +596,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
         rss_mb: process.memoryUsage().rss / 1048576,
         heap_mb: process.memoryUsage().heapUsed / 1048576,
       };
-    },
-    async "host-swap-stats"(q) {
-      if (q.get("gc") === "1") {
-        Bun.gc(true);
-        Bun.shrink();
-      }
-      return {
-        ...getHostSwapStats(),
-        uiLiveGenerations: ui.liveGenerations(),
-        rss_mb: Math.round((process.memoryUsage().rss / 1048576) * 10) / 10,
-        heap_mb: Math.round((process.memoryUsage().heapUsed / 1048576) * 10) / 10,
-        pid: process.pid,
-      };
-    },
-    async "host-swap"(q) {
-      const n = Math.max(1, Number(q.get("n") ?? 1));
-      const results = [];
-      for (let i = 0; i < n; i++) {
-        results.push(await swapHostMain({
-          reason: q.get("reason") ?? `ctl-swap-${i + 1}`,
-          paths: [],
-          hasUiChanges: q.get("ui") === "1",
-          hasDepChanges: q.get("deps") === "1",
-          freshBuilder: q.get("fresh") === "1",
-        }));
-      }
-      if (q.get("gc") === "1") {
-        await sleep(200);
-        Bun.gc(true);
-        Bun.shrink();
-      }
-      return { results, stats: getHostSwapStats() };
     },
     async swap(q) {
       const n = Number(q.get("n") ?? 1);
