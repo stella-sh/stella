@@ -4972,7 +4972,10 @@ export class AppSourceService {
     return {
       key,
       run: async () => {
-        if (!(await this.autoMoment(key, true, "plain update"))) return;
+        // A release that swaps into the window waits like any interface change; one that restarts waits for a moment
+        // a restart can take (never one that would move the window or interrupt a call).
+        const restart = (await plain.restartsFor().catch(() => true)) ?? true;
+        if (!(await this.autoMoment(key, restart, "plain update"))) return;
         const result = await this.applyPlain(true);
         // Taken, or one only the person may take (a version the supervisor went back from): not tried again by itself.
         if (result.ok || /went back from this version/.test(result.error ?? "")) {

@@ -437,6 +437,22 @@ export class ReleaseUpdater {
   }
 
   /**
+   * Whether the staged release would restart Stella (true) or swap into the open window (false); null with nothing
+   * staged. What an automatic update waits for depends on it: a restart waits for a moment that may move the window.
+   */
+  async restartsFor(): Promise<boolean | null> {
+    const staged = this.staged;
+    if (!staged || staged.commit !== this.offer?.commit) return null;
+    const from = await this.runningCommit();
+    const { paths } = await this.changedPaths(from, staged.commit, this.currentDir, staged.slotDir);
+    const cls = await classifyChangeSet(this.options.layout.sourceAppDir, from ?? staged.commit, staged.commit, paths, undefined, {
+      canonical: Boolean(from),
+      trees: { from: this.currentDir, to: staged.slotDir },
+    });
+    return cls.mode !== "ui-swap";
+  }
+
+  /**
    * Puts the staged release in: an interface-only change swaps into the open window (the supervisor starts the new
    * slot next time), anything else restarts once into it (exit 75). `auto` never takes a version the supervisor fled.
    */
