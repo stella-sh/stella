@@ -37,7 +37,12 @@ type KeepingSocket = typeof net.Socket & { kept?: (name: string) => net.Socket |
 let nextSignId = 1;
 const pendingSigns = new Map<number, PendingSign>();
 
-const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || null;
+/** Windows' named pipe, or the Unix socket the Rust supervisor serves beside fd 3: both are dialled again for the life of the run. */
+const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || process.env.STELLA_LAUNCHER_SOCKET?.trim() || null;
+const spawnGen = (): number | undefined => {
+  const gen = Number(process.env.STELLA_LAUNCHER_SPAWN_GEN);
+  return Number.isSafeInteger(gen) && gen > 0 ? gen : undefined;
+};
 const statusFile = (): string | null => process.env.STELLA_LAUNCHER_STATUS_FILE?.trim() || null;
 
 const detectLauncher = (): boolean => {
@@ -71,7 +76,7 @@ const writeStatus = () => {
   if (!file || !launcherVault.phase) return;
   const temp = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(temp, JSON.stringify({ pid: process.pid, phase: launcherVault.phase, channel: launcherVault.channelState, at: new Date().toISOString() }));
+    writeFileSync(temp, JSON.stringify({ pid: process.pid, spawnGen: spawnGen(), phase: launcherVault.phase, channel: launcherVault.channelState, at: new Date().toISOString() }));
     renameSync(temp, file);
   } catch {}
 };

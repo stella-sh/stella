@@ -1,0 +1,365 @@
+//! Getting a version onto disk: the PQ-signed finished app bundle (releases/<commit>, no git, no bun install),
+//! a --source checkout (tests and development), and the bun / stella-engine runtimes a slot pins.
+use crate::ffi::{self, SarStatement};
+use crate::paths::Paths;
+use crate::util::{self, short};
+use crate::{log, Ctx};
+use serde_json::Value;
+use std::ffi::CString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub fn is_url(s: &str) -> bool {
+    s.starts_with("https://") || s.starts_with("http://") || s.starts_with("file://")
+}
+
+/// curl, present on every Linux desktop, macOS and Windows 10+.
+pub fn fetch_to(url: &str, dest: &Path) -> Result<(), String> {
+    if let Some(local) = url.strip_prefix("file://") {
+        return fs::copy(local, dest).map(|_| ()).map_err(|e| format!("{local}: {e}"));
+    }
+    if !is_url(url) {
+        return fs::copy(url, dest).map(|_| ()).map_err(|e| format!("{url}: {e}"));
+    }
+    let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
+    let mut cmd = Command::new(curl);
+    cmd.args(["-fsSL", "--retry", "3", "--retry-delay", "2", "--connect-timeout", "30", "-o"]).arg(dest).arg(url);
+    crate::platform::hide_window(&mut cmd);
+    let o = cmd.output().map_err(|e| format!("curl could not run: {e}"))?;
+    if !o.status.success() {
+        return Err(format!("download of {url} failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
+    }
+    Ok(())
+}
+
+pub fn fetch_text(url: &str) -> Result<String, String> {
+    let tmp = std::env::temp_dir().join(format!("stella-fetch-{}-{}", std::process::id(), util::wall_ms()));
+    let r = fetch_to(url, &tmp).and_then(|_| fs::read_to_string(&tmp).map_err(|e| e.to_string()));
+    let _ = fs::remove_file(&tmp);
+    r
+}
+
+pub fn download_verified(url: &str, dest: &Path, sha256: &str) -> Result<(), String> {
+    let partial = PathBuf::from(format!("{}.download", dest.display()));
+    fetch_to(url, &partial)?;
+    let actual = util::sha256_file(&partial).unwrap_or_default();
+    if !actual.eq_ignore_ascii_case(sha256) {
+        let _ = fs::remove_file(&partial);
+        return Err(format!("checksum mismatch for {url}: expected {sha256}, got {actual}"));
+    }
+    fs::rename(&partial, dest).map_err(|e| e.to_string())
+}
+
+pub fn extract_tar_gz(archive: &Path, dir: &Path) -> Result<(), String> {
+    let f = fs::File::open(archive).map_err(|e| e.to_string())?;
+    let mut t = tar::Archive::new(flate2::read::GzDecoder::new(f));
+    t.set_preserve_permissions(true);
+    t.set_overwrite(true);
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for entry in t.entries().map_err(|e| e.to_string())? {
+        let mut e = entry.map_err(|e| e.to_string())?;
+        let p = e.path().map_err(|e| e.to_string())?.to_path_buf();
+        if p.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
+            return Err(format!("the archive names {} outside its folder", p.display()));
+        }
+        if cfg!(windows) && e.header().entry_type().is_symlink() {
+            continue; // made as junctions from the release marker's links
+        }
+        e.unpack_in(dir).map_err(|err| format!("{}: {err}", p.display()))?;
+    }
+    Ok(())
+}
+
+pub fn extract_zip_member(archive: &Path, member: &str, dest: &Path) -> Result<(), String> {
+    let f = fs::File::open(archive).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+    let mut m = z.by_name(member).map_err(|_| format!("the archive has no {member}"))?;
+    let tmp = PathBuf::from(format!("{}.partial", dest.display()));
+    let mut out = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    std::io::copy(&mut m, &mut out).map_err(|e| e.to_string())?;
+    drop(out);
+    crate::platform::set_executable(&tmp);
+    fs::rename(&tmp, dest).map_err(|e| e.to_string())
+}
+
+pub fn extract_zip_all(archive: &Path, dir: &Path) -> Result<(), String> {
+    let f = fs::File::open(archive).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+    z.extract(dir).map_err(|e| e.to_string())
+}
+
+fn launcher_json(slot: &Path) -> Option<Value> {
+    util::read_json(&slot.join("packages/desktop/launcher.json"))
+}
+
+fn bun_key() -> String {
+    let k = crate::platform::platform_key().to_string();
+    if k == "linux-x64" || k == "win-x64" {
+        let baseline = if cfg!(target_os = "linux") {
+            !util::read_string(Path::new("/proc/cpuinfo")).map(|c| c.contains(" avx2")).unwrap_or(true)
+        } else {
+            false
+        };
+        if baseline {
+            return format!("{k}-baseline");
+        }
+    }
+    k
+}
+
+/// The bun the slot pins (runtimes/bun-<version>/bun), downloaded and checked when missing; --bun wins.
+pub fn ensure_bun(ctx: &Ctx, slot: &Path) -> Result<PathBuf, String> {
+    if let Some(b) = &ctx.opts.local_bun {
+        return Ok(PathBuf::from(b));
+    }
+    let j = launcher_json(slot).ok_or("this version has no packages/desktop/launcher.json")?;
+    let bun = j.get("bun").ok_or("launcher.json pins no bun")?;
+    let version = bun.get("version").and_then(|v| v.as_str()).ok_or("bun version")?;
+    let key = bun_key();
+    let a = bun.pointer(&format!("/assets/{key}")).ok_or_else(|| format!("no bun for {key}"))?;
+    let (url, sha, member, member_sha) = (
+        a.get("url").and_then(|v| v.as_str()).unwrap_or(""),
+        a.get("sha256").and_then(|v| v.as_str()).unwrap_or(""),
+        a.get("member").and_then(|v| v.as_str()).unwrap_or(""),
+        a.get("memberSha256").and_then(|v| v.as_str()).unwrap_or(""),
+    );
+    let dir = ctx.paths.runtimes().join(format!("bun-{version}"));
+    let bin = dir.join(format!("bun{}", util::exe_suffix()));
+    if bin.is_file() && (member_sha.is_empty() || util::sha256_file(&bin).map(|s| s.eq_ignore_ascii_case(member_sha)).unwrap_or(false)) {
+        return Ok(bin);
+    }
+    log!("install: downloading bun {version} ({key})");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let zip = ctx.paths.runtimes().join(format!(".bun-{version}.zip"));
+    download_verified(url, &zip, sha)?;
+    let r = extract_zip_member(&zip, member, &bin);
+    let _ = fs::remove_file(&zip);
+    r?;
+    if !member_sha.is_empty() && !util::sha256_file(&bin).map(|s| s.eq_ignore_ascii_case(member_sha)).unwrap_or(false) {
+        let _ = fs::remove_file(&bin);
+        return Err("bun's checksum doesn't match its pin".into());
+    }
+    log!("install: bun {version} ready");
+    Ok(bin)
+}
+
+/// The stella-engine the slot pins (runtimes/stella-engine-<version>), with its .sha256 record as the C
+/// launcher kept it; STELLA_LAUNCHER_ENGINE_BIN / --engine-bin wins.
+pub fn ensure_engine(ctx: &Ctx, slot: &Path) -> Result<(PathBuf, String), String> {
+    if !slot.join("packages/desktop-rune/host/main.tsx").is_file() {
+        return Err(format!("This version of Stella has no Rune app ({} is missing).", slot.join("packages/desktop-rune/host/main.tsx").display()));
+    }
+    if let Some(b) = &ctx.opts.engine_bin {
+        return Ok((PathBuf::from(b), "local".into()));
+    }
+    let j = launcher_json(slot).ok_or("this version has no packages/desktop/launcher.json")?;
+    let e = j.get("stellaEngine").ok_or("launcher.json pins no stella-engine")?;
+    let version = e.get("version").and_then(|v| v.as_str()).ok_or("engine version")?.to_string();
+    let key = crate::platform::platform_key();
+    let a = e.pointer(&format!("/assets/{key}")).ok_or_else(|| format!("This version of Stella has no Rune engine for {key}."))?;
+    let url = a.get("url").and_then(|v| v.as_str()).unwrap_or("");
+    let sha = a.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
+    let member = a.get("member").and_then(|v| v.as_str());
+    let app = a.get("app").and_then(|v| v.as_str());
+    let vc = CString::new(version.clone()).unwrap();
+    if unsafe { ffi::sar_engine_version_ok(vc.as_ptr()) } == 0 {
+        return Err(format!("stella-engine's version {version} is not a plain name"));
+    }
+    let dir = ctx.paths.runtimes().join(format!("stella-engine-{version}"));
+    let bin = crate::platform::engine_binary(&dir, app);
+    let mark = dir.join(".sha256");
+    if bin.is_file() {
+        let had = util::read_string(&mark).unwrap_or_default();
+        let mut it = had.lines();
+        let ok = it.next().map(|s| s.eq_ignore_ascii_case(sha)).unwrap_or(false)
+            && it.next().map(|b| app.is_some() || util::sha256_file(&bin).map(|x| x.eq_ignore_ascii_case(b.trim())).unwrap_or(false)).unwrap_or(false);
+        if ok {
+            return Ok((bin, version));
+        }
+        log!("install: stella-engine {version} here is not the one {} pins; downloading it again", short(sha));
+        util::remove_tree(&dir);
+    }
+    log!("install: downloading stella-engine {version} from {url}");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let zip = ctx.paths.runtimes().join(format!(".stella-engine-{version}.download.zip"));
+    download_verified(url, &zip, sha)?;
+    let r = if let Some(app) = app {
+        crate::platform::install_engine_app(&zip, &dir, app)
+    } else {
+        extract_zip_member(&zip, member.unwrap_or("stella-engine"), &bin)
+    };
+    let _ = fs::remove_file(&zip);
+    if let Err(e) = r {
+        util::remove_tree(&dir);
+        return Err(e);
+    }
+    let record = format!("{sha}\n{}\n", if app.is_some() { "app".into() } else { util::sha256_file(&bin).unwrap_or_default() });
+    util::durable_write(&mark, record.as_bytes()).map_err(|e| e.to_string())?;
+    log!("install: stella-engine {version} ready");
+    Ok((bin, version))
+}
+
+// ---- The signed app bundle ----
+
+pub struct Published {
+    pub commit: String,
+    pub generation: i64,
+    pub archive_url: String,
+    pub archive_sha: String,
+    pub complete: bool,
+}
+
+pub fn namespace() -> String {
+    std::env::var("STELLA_LAUNCHER_APP_NAMESPACE").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "stella".into())
+}
+
+pub fn manifest_location() -> String {
+    if let Ok(m) = std::env::var("STELLA_LAUNCHER_BUNDLE_MANIFEST") {
+        if !m.trim().is_empty() {
+            return m.trim().to_string();
+        }
+    }
+    format!("{}/app-bundles/{}/app-bundle-rune.json", crate::config::get().releases_url, namespace())
+}
+
+fn resolve(manifest: &str, file: &str) -> String {
+    if is_url(file) || Path::new(file).is_absolute() {
+        return file.to_string();
+    }
+    match manifest.rfind('/') {
+        Some(i) => format!("{}/{}", &manifest[..i], file),
+        None => file.to_string(),
+    }
+}
+
+/// The published bundle, its PQ release signature checked against the pinned keys and the shared
+/// app-release-state floor (the same checks app_release.c gives every launcher).
+pub fn published(paths: &Paths) -> Result<Published, String> {
+    let loc = manifest_location();
+    let text = if is_url(&loc) { fetch_text(&loc)? } else { fs::read_to_string(&loc).map_err(|e| format!("{loc}: {e}"))? };
+    let j: Value = serde_json::from_str(&text).map_err(|_| format!("{loc} is not JSON"))?;
+    let key = crate::platform::platform_key();
+    let commit = j.get("commit").and_then(|c| c.as_str()).filter(|c| util::is_commit(c)).ok_or("the manifest names no commit")?.to_string();
+    let p = j.pointer(&format!("/platforms/{key}")).ok_or_else(|| format!("the manifest has no {key} bundle"))?;
+    let file = p.get("url").or_else(|| p.get("file")).and_then(|v| v.as_str()).ok_or("the bundle has no file")?;
+    let mut sha = p.get("sha256").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let pins = crate::config::app_release_pins(paths.isolated);
+    let (pins_c, plat_c, ns_c, br_c, root_c) = (CString::new(pins.clone()).unwrap(), CString::new(key).unwrap(), CString::new(namespace()).unwrap(), CString::new("rune").unwrap(), CString::new(paths.root.to_string_lossy().as_bytes()).unwrap());
+    let mut st = SarStatement::zeroed();
+    let mut why = vec![0 as std::os::raw::c_char; 512];
+    let verdict = unsafe { ffi::sar_check_manifest(text.as_ptr() as *const _, text.len(), pins_c.as_ptr(), plat_c.as_ptr(), ns_c.as_ptr(), br_c.as_ptr(), &mut st, why.as_mut_ptr(), why.len()) };
+    if verdict == ffi::SAR_INVALID {
+        return Err(format!("the app bundle's release signature is invalid: {}", ffi::cstr_field(&why)));
+    }
+    if verdict == ffi::SAR_VALID {
+        sha = ffi::cstr_field(&st.archive_sha256);
+    }
+    let admit = unsafe { ffi::sar_admit(root_c.as_ptr(), pins_c.as_ptr(), ns_c.as_ptr(), br_c.as_ptr(), verdict, &st, 0, why.as_mut_ptr(), why.len()) };
+    if admit != 0 {
+        return Err(format!("the app bundle isn't allowed here: {}", ffi::cstr_field(&why)));
+    }
+    if verdict == ffi::SAR_ABSENT && unsafe { ffi::sar_pins_present(pins_c.as_ptr()) } != 0 {
+        return Err("the app bundle carries no release signature".into());
+    }
+    Ok(Published {
+        commit,
+        generation: if verdict == ffi::SAR_VALID { st.generation } else { 0 },
+        archive_url: resolve(&loc, file),
+        archive_sha: sha,
+        complete: j.get("complete").and_then(|c| c.as_bool()).unwrap_or(false) || p.get("complete").and_then(|c| c.as_bool()).unwrap_or(false),
+    })
+}
+
+/// Unpacks the published bundle into releases/<commit> (atomically: a staging folder renamed into place).
+pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
+    let dest = ctx.paths.releases().join(&p.commit);
+    if crate::slots::slot_ok(&dest) {
+        return Ok(dest);
+    }
+    fs::create_dir_all(ctx.paths.releases()).map_err(|e| e.to_string())?;
+    let archive = ctx.paths.releases().join(format!(".download-{}-{}.tar.gz", short(&p.commit), std::process::id()));
+    log!("install: downloading release {} ({})", short(&p.commit), p.archive_url);
+    download_verified(&p.archive_url, &archive, &p.archive_sha)?;
+    let staging = ctx.paths.releases().join(format!(".staging-{}-{}", short(&p.commit), std::process::id()));
+    util::remove_tree(&staging);
+    let r = extract_tar_gz(&archive, &staging);
+    let _ = fs::remove_file(&archive);
+    r?;
+    if let Some(marker) = util::read_json(&staging.join(".stella-prebuilt-release.json")) {
+        crate::platform::make_links(&staging, &marker)?;
+    }
+    if !crate::slots::slot_ok(&staging) {
+        util::remove_tree(&staging);
+        return Err("the bundle holds no packages/desktop-rune/host/main.tsx".into());
+    }
+    util::remove_tree(&dest);
+    fs::rename(&staging, &dest).map_err(|e| e.to_string())?;
+    util::fsync_dir(&ctx.paths.releases());
+    if !p.complete {
+        log!("install: release {} is a first-stage bundle (not complete); its packages are installed now", short(&p.commit));
+        let bun = ensure_bun(ctx, &dest)?;
+        bun_install(&bun, &dest)?;
+    }
+    log!("install: release {} unpacked at releases/{}", short(&p.commit), p.commit);
+    Ok(dest)
+}
+
+pub fn bun_install(bun: &Path, dir: &Path) -> Result<(), String> {
+    log!("install: installing packages in {}", dir.display());
+    let mut cmd = Command::new(bun);
+    cmd.args(["install", "--frozen-lockfile"]).current_dir(dir);
+    crate::platform::hide_window(&mut cmd);
+    let o = cmd.output().map_err(|e| format!("bun could not run: {e}"))?;
+    if !o.status.success() {
+        let err = String::from_utf8_lossy(&o.stderr);
+        return Err(format!("bun install failed: {}", err.lines().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")));
+    }
+    Ok(())
+}
+
+/// A --source install: clone into app (origin stella-upstream, like every launcher), install its packages.
+pub fn install_from_source(ctx: &Ctx, source: &str, git: &Path) -> Result<String, String> {
+    let app = ctx.paths.app();
+    let staging = ctx.paths.root.join("app.partial");
+    util::remove_tree(&staging);
+    let mut args: Vec<String> = vec!["clone".into(), "--origin".into(), "stella-upstream".into()];
+    if let Some(r) = &ctx.opts.source_ref {
+        args.push("--branch".into());
+        args.push(r.clone());
+    }
+    args.push(source.into());
+    args.push(staging.display().to_string());
+    log!("install: cloning {source}{}", ctx.opts.source_ref.as_ref().map(|r| format!(" ({r})")).unwrap_or_default());
+    let o = Command::new(git).args(&args).current_dir(&ctx.paths.root).output().map_err(|e| e.to_string())?;
+    if !o.status.success() {
+        return Err(format!("git clone failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
+    }
+    let head = crate::slots::git_head(git, &staging).ok_or("the clone has no HEAD")?;
+    let bun = ensure_bun(ctx, &staging)?;
+    bun_install(&bun, &staging)?;
+    fs::rename(&staging, &app).map_err(|e| e.to_string())?;
+    log!("install: app is {} from {source}", short(&head));
+    Ok(head)
+}
+
+/// The git the install uses: STELLA_GIT_BIN, the launcher's own runtime, or the system's.
+pub fn find_git(paths: &Paths) -> Option<PathBuf> {
+    if let Ok(g) = std::env::var("STELLA_GIT_BIN") {
+        if Path::new(&g).is_file() {
+            return Some(PathBuf::from(g));
+        }
+    }
+    if let Ok(dir) = fs::read_dir(paths.runtimes()) {
+        let mut found: Vec<PathBuf> = dir.flatten().map(|e| e.path()).filter(|p| p.file_name().map(|n| n.to_string_lossy().starts_with("git-")).unwrap_or(false)).collect();
+        found.sort();
+        for d in found.iter().rev() {
+            for c in [d.join("bin/git"), d.join("cmd/git.exe"), d.join("bin/git.exe")] {
+                if c.is_file() {
+                    return Some(c);
+                }
+            }
+        }
+    }
+    util::which("git")
+}
