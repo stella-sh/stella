@@ -517,7 +517,12 @@ export async function listen(extra?: (e: EngineEvent) => void) {
 
   let pending: Uint8Array[] = [];
   let pendingLength = 0;
-  const onChunk = (chunk: Uint8Array) => {
+  const onChunk = (chunk: Uint8Array | string) => {
+    // The phone's event stream (mobile-rune js/bun-shim.ts) hands over whole JSON lines as text.
+    if (typeof chunk === "string") {
+      emitLines(chunk);
+      return;
+    }
     const nl = chunk.lastIndexOf(10);
     if (nl < 0) {
       pending.push(chunk.slice());
@@ -556,7 +561,7 @@ export async function listen(extra?: (e: EngineEvent) => void) {
   }
   const inFd = Number(process.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0);
   const stream = inFd === 0 ? Bun.stdin.stream() : Bun.file(inFd).stream();
-  for await (const chunk of stream) onChunk(chunk);
+  for await (const chunk of stream as AsyncIterable<Uint8Array | string>) onChunk(chunk);
   flushGeoQueue();
   process.exit(0);
 }
