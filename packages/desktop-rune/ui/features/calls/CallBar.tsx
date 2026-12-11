@@ -17,6 +17,7 @@ import { CallIcons } from "./call-icons";
 import { formatDuration, useNow } from "./call-ui";
 import { callLook, DeafenButton, LeaveButton, MuteButton, ScreenButton } from "./CallControls";
 import { FaceStack } from "./CallStage";
+import { useCallsAvailable } from "./calls-available";
 
 /** The bar's faces with rings on whoever speaks (their own store: the bar doesn't redraw with the level). */
 function SpeakingFaces({ call }: { call: SocialCall }) {
@@ -36,7 +37,7 @@ export function useInboxConversation(conversationId: string | null): SocialConve
   return inbox.conversations.find((c) => c.id === conversationId) ?? inbox.communities.flatMap((team) => team.channels).find((c) => c.id === conversationId);
 }
 
-export const CallBar = memo(function CallBar({ onScreen }: { onScreen: string | null }) {
+const CallBarHere = memo(function CallBarHere({ onScreen }: { onScreen: string | null }) {
   const t = useT();
   const tk = useTokens();
   const l = callLook(tk);
@@ -104,3 +105,7 @@ function ComposerWidth({ children }: { children: React.ReactNode }) {
     </col>
   );
 }
+/** Nothing where the server has no calls. */
+export const CallBar = memo(function CallBar(props: React.ComponentProps<typeof CallBarHere>) {
+  return useCallsAvailable() ? <CallBarHere {...props} /> : null;
+});

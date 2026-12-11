@@ -15,6 +15,7 @@ import { calls, callDeviceId, canHostCalls, useCall, useIsSpeaking } from "./cal
 import { CallIcons } from "./call-icons";
 import { callSplit, callUi, formatDuration, useCallSplit, useCallUi, useNow } from "./call-ui";
 import { callLook, CameraButton, DeafenButton, LeaveButton, MuteButton, ScreenButton, SettingsButton, VolumeSlider } from "./CallControls";
+import { useCallsAvailable } from "./calls-available";
 
 const NAME = look(fontSize.sm, 550, { lh: 1.3 });
 const TITLE = look(fontSize.base, 600, { lh: 1.3, em: -0.005 });
@@ -362,7 +363,7 @@ function InCallStage({ conversationId }: { conversationId: string }) {
   );
 }
 
-export const CallStage = memo(function CallStage({ conversationId }: { conversationId: string }) {
+const CallStageHere = memo(function CallStageHere({ conversationId }: { conversationId: string }) {
   const state = useCall();
   const ui = useCallUi();
   const mine = state.phase !== "idle" && state.conversationId === conversationId;
@@ -371,4 +372,8 @@ export const CallStage = memo(function CallStage({ conversationId }: { conversat
   if (live && live.participants.length > 0) return <CallStrip call={live} />;
   if (ui.ended?.conversationId === conversationId) return <EndedStrip durationMs={ui.ended.durationMs} />;
   return null;
+});
+/** Nothing where the server has no calls. */
+export const CallStage = memo(function CallStage(props: React.ComponentProps<typeof CallStageHere>) {
+  return useCallsAvailable() ? <CallStageHere {...props} /> : null;
 });

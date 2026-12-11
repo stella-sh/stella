@@ -10,6 +10,7 @@ import { array, boolean, empty, json, literal, nullable, number, object, optiona
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { hubKindOf, parseConversationId } from "../../social/protocol.js";
+import { callsConfigured } from "../../social/calls/hub-calls.js";
 import * as core from "./social-core.js";
 import { attach, attachDriveFile, attachmentUrl, purgeSocialFiles, SOCIAL_FILES_MIGRATION, socialFilesJobs } from "./social-files.js";
 import { report, setStanding, socialSafetyJobs } from "./social-safety.js";
@@ -335,7 +336,7 @@ export const socialDomain = {
     "social.tool": { scope: "owner", parse: toolArgs, handler: socialTool },
   },
   views: {
-    "social.inbox": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.inbox, clock: true, read: (ctx) => core.readInbox(ctx) },
+    "social.inbox": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.inbox, clock: true, read: (ctx) => ({ ...core.readInbox(ctx), callsAvailable: callsConfigured(ctx.env) }) },
     "social.contacts": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.contacts, clock: true, read: (ctx) => core.readContacts(ctx) },
     "social.thread": {
       parse: object({ conversationId: conversation(), activity: optional(boolean()) }),

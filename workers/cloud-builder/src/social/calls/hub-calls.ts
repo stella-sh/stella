@@ -33,6 +33,12 @@ export type RealtimeEnv = {
   REALTIME_TURN_KEY_TOKEN?: string;
 };
 
+/** The server can carry calls: it has the Realtime app (without it every join answers "Calls aren't set up on this server"). */
+export const callsConfigured = (env: unknown): boolean => {
+  const { REALTIME_APP_ID: app, REALTIME_APP_TOKEN: token } = env as RealtimeEnv;
+  return Boolean(app?.trim() && token?.trim());
+};
+
 /** What the hub gives its calls. Every method is one of the hub's own helpers. */
 export type CallHost = {
   sql: SqlStorage;

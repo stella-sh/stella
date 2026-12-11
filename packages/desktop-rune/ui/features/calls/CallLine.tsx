@@ -11,6 +11,7 @@ import { CallIcons } from "./call-icons";
 import { formatDuration } from "./call-ui";
 import { callLook } from "./CallControls";
 import { nameInText } from "../messages/person-name";
+import { useCallsAvailable } from "./calls-available";
 
 const TEXT = look(fontSize.xs, 500, { lh: 1.35 });
 const JOIN = look(fontSize.xs, 600, { lh: 1.3 });
@@ -20,6 +21,7 @@ export const CallLine = memo(function CallLine({ id, started, ended, people, meI
   const tk = useTokens();
   const l = callLook(tk);
   const state = useCall();
+  const available = useCallsAvailable();
   const startedBy = started?.system?.event === "call_started" ? started.system.actorId : undefined;
   const byMe = startedBy !== undefined && startedBy === meId;
   const durationMs = ended?.system?.event === "call_ended" ? ended.system.durationMs : 0;
@@ -42,7 +44,7 @@ export const CallLine = memo(function CallLine({ id, started, ended, people, meI
     text = byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name });
     glyphColor = l.greenText;
   }
-  const live = !ended && conversation?.call && conversation.id && !(state.phase !== "idle" && state.conversationId === conversation.id);
+  const live = available && !ended && conversation?.call && conversation.id && !(state.phase !== "idle" && state.conversationId === conversation.id);
   return (
     <row id={id} w="full" justify="center" align="center" gap={6} py={6}>
       <Icon icon={glyph} size={12} color={glyphColor} />

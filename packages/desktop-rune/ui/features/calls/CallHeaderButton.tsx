@@ -9,10 +9,11 @@ import { fontSize, look, radius, useTokens } from "../../theme";
 import { calls, canHostCalls, useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callLook } from "./CallControls";
+import { useCallsAvailable } from "./calls-available";
 
 const LABEL = look(fontSize.sm, 600, { lh: 1.3 });
 
-export const CallHeaderButton = memo(function CallHeaderButton({ conversation }: { conversation: SocialConversation }) {
+const CallHeaderButtonHere = memo(function CallHeaderButtonHere({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const tk = useTokens();
   const l = callLook(tk);
@@ -60,4 +61,8 @@ export const CallHeaderButton = memo(function CallHeaderButton({ conversation }:
   }
   const label = channel ? t("calls.joinVoice") : t("calls.start");
   return <IconButton id="messages-header-call" icon={channel ? CallIcons.Speaker : CallIcons.Phone} label={label} title={label} size="md" onPress={() => void calls.join(conversation.id, { ring: !channel })} />;
+});
+/** Nothing where the server has no calls. */
+export const CallHeaderButton = memo(function CallHeaderButton(props: React.ComponentProps<typeof CallHeaderButtonHere>) {
+  return useCallsAvailable() ? <CallHeaderButtonHere {...props} /> : null;
 });

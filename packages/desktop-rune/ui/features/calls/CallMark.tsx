@@ -8,11 +8,12 @@ import { fontSize, look, radius, useTokens } from "../../theme";
 import { useCall } from "./call-controller";
 import { CallIcons } from "./call-icons";
 import { callLook } from "./CallControls";
+import { useCallsAvailable } from "./calls-available";
 
 const COUNT = look(fontSize.xs, 650, { lh: 1.3 });
 const RAIL_MARK = 16;
 
-export const CallMark = memo(function CallMark({ conversation }: { conversation: SocialConversation }) {
+const CallMarkHere = memo(function CallMarkHere({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const tk = useTokens();
   const l = callLook(tk);
@@ -29,7 +30,7 @@ export const CallMark = memo(function CallMark({ conversation }: { conversation:
   );
 });
 /** The collapsed sidebar's mark on a picture: a green speaker at its lower left (presence sits lower right) while a call goes on in any of these conversations, ringed when I'm in it. */
-export const CallRailMark = memo(function CallRailMark({ conversations }: { conversations: SocialConversation[] }) {
+const CallRailMarkHere = memo(function CallRailMarkHere({ conversations }: { conversations: SocialConversation[] }) {
   const t = useT();
   const tk = useTokens();
   const l = callLook(tk);
@@ -43,4 +44,14 @@ export const CallRailMark = memo(function CallRailMark({ conversations }: { conv
       <Icon icon={CallIcons.Speaker} size={9} color={l.onGreen} />
     </box>
   );
+});
+
+/** Nothing where the server has no calls. */
+export const CallMark = memo(function CallMark(props: React.ComponentProps<typeof CallMarkHere>) {
+  return useCallsAvailable() ? <CallMarkHere {...props} /> : null;
+});
+
+/** Nothing where the server has no calls. */
+export const CallRailMark = memo(function CallRailMark(props: React.ComponentProps<typeof CallRailMarkHere>) {
+  return useCallsAvailable() ? <CallRailMarkHere {...props} /> : null;
 });

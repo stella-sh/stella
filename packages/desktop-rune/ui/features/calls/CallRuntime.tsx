@@ -21,6 +21,7 @@ import { CallIcons } from "./call-icons";
 import { callUi, useCallUi, type Rect } from "./call-ui";
 import { CALL_GREEN, callLook } from "./CallControls";
 import { ScreenPicker } from "./ScreenPicker";
+import { useCallsAvailable } from "./calls-available";
 
 const NAME = look(fontSize.md, 650, { lh: 1.25, em: -0.01 });
 const SMALL = look(fontSize.sm, 450, { lh: 1.35 });
@@ -342,9 +343,10 @@ function useCallErrors() {
   }, [error, t]);
 }
 
-/** Calls' always-mounted pieces (the page, the picker, ringing). Nothing at all where this device can't be in a call: no ringing to answer. */
+/** Calls' always-mounted pieces (the page, the picker, ringing). Nothing at all where this device can't be in a call or the server has no calls: no ringing to answer. */
 export const CallRuntime = memo(function CallRuntime() {
-  return canHostCalls() ? <CallRuntimeHere /> : null;
+  const available = useCallsAvailable();
+  return canHostCalls() && available ? <CallRuntimeHere /> : null;
 });
 
 const CallRuntimeHere = memo(function CallRuntimeHere() {

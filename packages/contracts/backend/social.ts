@@ -146,6 +146,11 @@ export type SocialInbox = {
   incomingRequests: SocialContact[];
   outgoingRequests: SocialContact[];
   unread: number;
+  /**
+   * This server can carry calls (it has a Realtime app to relay them). Absent (an older server) reads as false:
+   * no call buttons, rings or call bar; call lines already in a conversation still show.
+   */
+  callsAvailable?: boolean;
 };
 
 export type SocialAttachment = {
