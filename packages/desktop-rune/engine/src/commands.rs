@@ -640,6 +640,7 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                     (None, None) => {}
                 }
             }
+            "window.stacking" => return Ok(crate::stacking::of(&handle(st).ok_or("window not open")?)),
             "window.getBounds" | "window.state" => {
                 let h = handle(st).ok_or("window not open")?;
                 let p = h.placement().ok_or("window not placed yet")?;
