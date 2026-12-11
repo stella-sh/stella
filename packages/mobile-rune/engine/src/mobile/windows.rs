@@ -636,6 +636,7 @@ fn poll_inner(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         push_inputs(s);
     }
     crate::view_frames::poll(tx);
+    crate::html_page::poll(node, tx);
     changed
 }
 

@@ -45,6 +45,11 @@ pub struct Embed {
     /// Whether the page may fetch from the network.
     pub remote: bool,
     pub clipboard: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    /// The display's clock: the page asks for a frame with it, and gets one when the embedder calls [`PageHost::frame`]
+    /// (at the display's next refresh). Once a page has painted, its animation frame callbacks and what changed in it
+    /// (from timers, messages or input) are drawn only in those frames, so it never draws faster than the display.
+    /// Without one (examples, CI), a 16 ms ticker runs the page's animation and changes paint at once.
+    pub frames: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 pub struct Open {
@@ -172,6 +177,8 @@ pub(crate) struct Ctx {
     pub tick_gen: u64,
     /// The content height last reported, CSS pixels.
     pub content_h: f32,
+    /// A frame was asked of the display clock ([`Embed::frames`]) and hasn't come yet.
+    pub asked: bool,
 }
 
 thread_local! {
@@ -238,10 +245,12 @@ pub(crate) fn pump() {
         return;
     }
     let animating = c.page.animating();
-    if !(c.dirty || (animating && tick) || !c.painted) {
-        if animating && !c.animating {
-            c.animating = true;
-            tick_while_animating(c.runner.clone(), c.tick_gen);
+    // With the display's clock, what changed since the last frame waits for the next one: a page that changes itself
+    // from timers (or many messages) draws at the display's rate at most, not once per change.
+    let wait_for_frame = c.embed.frames.is_some() && c.painted && !tick;
+    if wait_for_frame || !(c.dirty || (animating && tick) || !c.painted) {
+        if animating || (wait_for_frame && c.dirty) {
+            next_frame(c);
         }
         return;
     }
@@ -257,11 +266,38 @@ pub(crate) fn pump() {
         freeze();
         return;
     }
-    if animating && !c.animating {
+    if animating {
+        next_frame(c);
+    }
+    c.animating = animating;
+}
+
+/// Makes sure the page's next animation frame comes: asks the display's clock once (see [`Embed::frames`]), or starts
+/// the page's own ticker if it isn't running.
+fn next_frame(c: &mut Ctx) {
+    if let Some(ask) = &c.embed.frames {
+        if !c.asked {
+            c.asked = true;
+            ask();
+        }
+    } else if !c.animating {
         c.animating = true;
         tick_while_animating(c.runner.clone(), c.tick_gen);
     }
-    c.animating = animating;
+}
+
+/// A frame from the display's clock: animation frame callbacks run, then what changed is drawn. Asks for the next one
+/// while the document animates or scripts want frames.
+fn display_frame() {
+    let Some(c) = ctx() else { return };
+    c.asked = false;
+    TICK.set(true);
+    pump();
+    TICK.set(false);
+    #[cfg(feature = "js")]
+    if crate::js_wants_frames() {
+        want_frames();
+    }
 }
 
 /// Renders and hands the raster over.
@@ -360,11 +396,9 @@ fn tick_while_animating(runner: Runner, generation: u64) {
 #[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn want_frames() {
     if let Some(c) = ctx()
-        && !c.animating
         && Gate::level(&c.gate.lock()) == Sleep::Awake
     {
-        c.animating = true;
-        tick_while_animating(c.runner.clone(), c.tick_gen);
+        next_frame(c);
     }
 }
 
@@ -425,6 +459,8 @@ pub struct PageHost {
     runner: Runner,
     closed: Arc<AtomicBool>,
     gate: Arc<Gate>,
+    /// A display frame is queued on the page's thread (see [`PageHost::frame`]).
+    frame_queued: Arc<AtomicBool>,
 }
 
 fn pointer(x: f32, y: f32, button: Option<Button>, buttons: u8, mods: u32) -> BlitzPointerEvent {
@@ -545,6 +581,7 @@ impl PageHost {
                 freeze_after_paint: false,
                 tick_gen: 0,
                 content_h: 0.0,
+                asked: false,
             });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
@@ -556,7 +593,21 @@ impl PageHost {
             }
             pump();
         }));
-        Ok(PageHost { runner, closed, gate })
+        Ok(PageHost { runner, closed, gate, frame_queued: Arc::new(AtomicBool::new(false)) })
+    }
+
+    /// The display refreshed for a page that asked for a frame ([`Embed::frames`]): it runs its animation frame
+    /// callbacks and draws. A frame still waiting to run takes this one in, so a slow page drops refreshes instead of
+    /// queueing them.
+    pub fn frame(&self) {
+        if self.frame_queued.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let q = self.frame_queued.clone();
+        self.runner.post(Box::new(move || {
+            q.store(false, Ordering::Release);
+            display_frame();
+        }));
     }
 
     /// Freezes the page or lets it run again (see [`Sleep`]). Cheap to call with the level it already has.

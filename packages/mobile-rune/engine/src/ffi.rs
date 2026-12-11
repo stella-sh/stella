@@ -297,6 +297,10 @@ pub extern "C" fn sme_frame(h: *mut Host) -> SmeFrame {
 #[unsafe(no_mangle)]
 pub extern "C" fn sme_frame_at(h: *mut Host, ahead: f64) -> SmeFrame {
     let Some(h) = host(h) else { return SmeFrame { drew: false, animating: false, wake_after: -1.0, cpu_us: 0, scrolling: false } };
+    // A frame means the app is on screen again (the display link runs only then): native HTML pages run on.
+    if !crate::html_page::app_visible() {
+        crate::html_page::set_app_visible(true);
+    }
     let t0 = crate::trace::begin();
     crate::stage::step();
     let t_frame = crate::trace::begin();
@@ -320,6 +324,10 @@ pub extern "C" fn sme_frame_at(h: *mut Host, ahead: f64) -> SmeFrame {
         crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).forget_pending();
     }
     crate::view_frames::after_frame();
+    // Native HTML pages step with the display link too (html_page.rs): this tick was a frame of the app's window.
+    if let Some(main) = crate::engine::read(|e| e.main_node) {
+        crate::html_page::frame_ran(main);
+    }
     if f.drew && crate::a11y::active() {
         crate::a11y::update(h.host.runtime_mut());
     }
@@ -650,6 +658,10 @@ fn purge_native_heap() {
 /// (`LayerHost::trim_memory`). On a phone those textures are most of the app's memory.
 #[unsafe(no_mangle)]
 pub extern "C" fn sme_rest(h: *mut Host, all: bool) {
+    if all {
+        // Left the screen: native HTML pages freeze now (no window frame runs to tell them) until the next frame.
+        crate::html_page::set_app_visible(false);
+    }
     if let Some(h) = host(h) {
         h.host.trim_memory(all);
     }

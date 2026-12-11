@@ -51,6 +51,7 @@ fn main() {
         custom: None,
         remote: false,
         clipboard: None,
+        frames: None,
     };
     let t0 = Instant::now();
     let host = match PageHost::open(Open { html, base_url: Some(base), width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark: false, transparent: false }, embed) {

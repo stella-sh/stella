@@ -19,11 +19,19 @@
 //! On a touchscreen (the phone) a finger is a finger to the page: a tap clicks, a drag pans what scrolls in it. A page
 //! whose document fits its box has nothing to pan up or down, so a vertical drag that starts on it scrolls what holds
 //! it (a chat), as the wheel does, and the page lets go of the touch without a click; sideways drags stay the page's.
+//!
+//! Frames: once a page has painted it draws only when its window runs a frame (the display's refresh: each display-link
+//! tick is counted by `frame_ran`, and frames are handed out in the window's `poll`), one page frame per window frame
+//! and on a phone at most 60 a second (as Safari runs `requestAnimationFrame`), so an animating page never runs faster
+//! than the display. A page runs only while it shows: on screen (any part of it, inside its scrollers and clips), drawn
+//! (not hidden or faded out) and in a window that is on screen (on a phone, the app in front). One that doesn't show is
+//! frozen as at `pageSleep` 1 (no timers, frames or paints; its picture stays) until it shows again.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use rune::{El, KeyEvent, PointerButton, Tx, el};
 use serde_json::{Value, json};
@@ -56,6 +64,49 @@ struct Slot {
     box_h: Arc<std::sync::atomic::AtomicU32>,
     /// Pressed or posted to since it opened: its state is its own, so it's frozen at sleep 2, never closed.
     touched: bool,
+    /// The page asked for a frame (set from its thread; see `poll`).
+    want: Arc<AtomicBool>,
+    /// The window (node) the page is in, once laid out.
+    window: Option<u32>,
+    /// Any part of the element is on screen.
+    on_screen: bool,
+    /// The element is drawn where it shows: not hidden, faded out or clipped away.
+    drawn: bool,
+    /// Its window is on screen (as of that window's last poll).
+    window_shown: bool,
+    /// The window frame (see `FRAMES`) the page last got a frame in, and when.
+    fed: u64,
+    fed_at: Option<Instant>,
+}
+
+/// The shortest time between two frames of a page. Phones run their display at up to 120 Hz; a page there runs at most
+/// 60 frames a second (Safari's rate for `requestAnimationFrame`), every other refresh, which halves what an animating
+/// page costs in heat and battery. The desktop runs pages at its display's rate.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+const MIN_FRAME_GAP: Duration = Duration::from_micros(15_000);
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+const MIN_FRAME_GAP: Duration = Duration::ZERO;
+
+/// Whether the app is in front (a phone's; always on the desktop, whose windows say it themselves).
+static APP_SHOWN: AtomicBool = AtomicBool::new(true);
+
+/// Whether the app is in front, as [`set_app_visible`] last said.
+pub fn app_visible() -> bool {
+    APP_SHOWN.load(Ordering::Acquire)
+}
+
+/// The app left the screen or came back (a phone: `sme_rest` for everything, then its next display-link frame): its
+/// pages freeze or run again. Engine thread.
+pub fn set_app_visible(visible: bool) {
+    APP_SHOWN.store(visible, Ordering::Release);
+    // At once: an app out of sight runs no window frames, so no poll would freeze its pages.
+    PAGES.with(|m| {
+        for slot in m.borrow_mut().values_mut() {
+            slot.window_shown = visible;
+            slot.tell();
+        }
+    });
+    crate::windows::wake_all();
 }
 
 /// Whether a document `content` CSS px tall fits a box `box_bits` (f32 bits, CSS px) tall: nothing to scroll up or down.
@@ -74,6 +125,32 @@ impl Slot {
         self.live = Arc::new(AtomicBool::new(true));
         self.host = None;
         self.touched = false;
+        self.want = Arc::new(AtomicBool::new(false));
+    }
+
+    /// The element shows: on screen, drawn and in a window that is.
+    fn seen(&self) -> bool {
+        self.on_screen && self.drawn && self.window_shown
+    }
+
+    /// How far the open page sleeps: as the UI asked, and frozen (as at 1) while it doesn't show.
+    fn level(&self) -> Sleep {
+        match self.sleep {
+            Sleep::Awake if !self.seen() => Sleep::Paused,
+            level => level,
+        }
+    }
+
+    /// Runs frames: open, awake and showing.
+    fn shows(&self) -> bool {
+        self.host.is_some() && self.level() == Sleep::Awake
+    }
+
+    /// Tells the open page how far it sleeps now (cheap when that didn't change).
+    fn tell(&self) {
+        if let Some(host) = &self.host {
+            host.sleep(self.level());
+        }
     }
 
     /// Applies the sleep level the UI asked for: freezes or wakes the open page, closes an untouched one at 2, and opens
@@ -89,7 +166,7 @@ impl Slot {
                 self.pixels.set(0, 0, Vec::new());
                 self.doc = self.src.clone();
             }
-            Some(host) => host.sleep(level),
+            Some(_) => self.tell(),
             None if level != Sleep::Released && self.doc.is_some() && self.size.0 > 0 => open(n, self),
             None => {}
         }
@@ -118,6 +195,57 @@ pub fn refits() -> Vec<u32> {
 
 thread_local! {
     static PAGES: RefCell<HashMap<u32, Slot>> = RefCell::new(HashMap::new());
+    /// Frames each window has run (drawn, or due with nothing new to draw), by window node: a page gets at most one frame
+    /// per window frame.
+    static FRAMES: RefCell<HashMap<u32, u64>> = RefCell::new(HashMap::new());
+}
+
+/// From a window's poll, which runs at the start of each of its frames: freezes or wakes its pages as their window
+/// shows or not, and gives a page that shows and asked for a frame one, at most one per window frame and
+/// `MIN_FRAME_GAP` apart (so never faster than the display; what it draws lands in a later window frame). Keeps the
+/// window running frames while such a page waits for one.
+pub fn poll(window: u32, tx: &mut Tx) {
+    let visible = tx.window_visible() && APP_SHOWN.load(Ordering::Acquire);
+    let now = Instant::now();
+    let seq = FRAMES.with(|f| f.borrow().get(&window).copied().unwrap_or(0));
+    let wake = PAGES.with(|m| {
+        let mut wake: Option<Duration> = None;
+        for slot in m.borrow_mut().values_mut() {
+            if slot.window != Some(window) {
+                continue;
+            }
+            if slot.window_shown != visible {
+                slot.window_shown = visible;
+                slot.tell();
+            }
+            if !slot.shows() || !slot.want.load(Ordering::Acquire) {
+                continue;
+            }
+            let wait = slot.fed_at.map_or(Duration::ZERO, |t| (t + MIN_FRAME_GAP).saturating_duration_since(now));
+            if seq > slot.fed && wait.is_zero() {
+                if slot.want.swap(false, Ordering::AcqRel)
+                    && let Some(host) = &slot.host
+                {
+                    slot.fed = seq;
+                    slot.fed_at = Some(now);
+                    host.frame();
+                }
+            } else {
+                // Asked, but this window frame (or the gap) isn't over yet: a later frame hands it out.
+                wake = Some(wake.map_or(wait, |w| w.min(wait)));
+            }
+        }
+        wake
+    });
+    if let Some(after) = wake {
+        tx.wake_after(after);
+    }
+}
+
+/// A window ran a frame (drawn, or due with nothing new to draw; on a phone, each display-link tick): a page that asked
+/// may get its next one.
+pub fn frame_ran(window: u32) {
+    FRAMES.with(|f| *f.borrow_mut().entry(window).or_insert(0) += 1);
 }
 
 pub fn forget(n: u32) {
@@ -159,6 +287,7 @@ fn open(n: u32, slot: &mut Slot) {
     let painted_size = std::sync::Mutex::new((0u32, 0u32));
     let content_h = slot.content_h.clone();
     let box_h = slot.box_h.clone();
+    let want = slot.want.clone();
     let embed = Embed {
         frame: Arc::new(move |w, h, rgba| pixels.set(w, h, rgba)),
         state: Arc::new(move |s| {
@@ -198,6 +327,10 @@ fn open(n: u32, slot: &mut Slot) {
         custom: None,
         remote: true,
         clipboard: None,
+        frames: Some(Arc::new(move || {
+            want.store(true, Ordering::Release);
+            crate::windows::wake_all();
+        })),
     };
     match PageHost::open(Open { html, base_url: base, width, height, scale, dark, transparent }, embed) {
         Ok(host) => {
@@ -207,8 +340,8 @@ fn open(n: u32, slot: &mut Slot) {
             for json in slot.outbox.drain(..) {
                 host.post(json);
             }
-            if slot.sleep != Sleep::Awake {
-                host.sleep(slot.sleep);
+            if slot.level() != Sleep::Awake {
+                host.sleep(slot.level());
             }
             slot.host = Some(host);
         }
@@ -268,6 +401,13 @@ impl Slot {
             content_h: Arc::new(std::sync::atomic::AtomicU32::new(f32::INFINITY.to_bits())),
             box_h: Arc::new(std::sync::atomic::AtomicU32::new(0f32.to_bits())),
             touched: false,
+            want: Arc::new(AtomicBool::new(false)),
+            window: None,
+            on_screen: false,
+            drawn: false,
+            window_shown: true,
+            fed: 0,
+            fed_at: None,
         }
     }
 }
@@ -304,6 +444,20 @@ fn touch(n: u32, d: &mut rune::Drag, mods: u32, tx: &mut Tx, focus_key: &str) {
         }
     };
     send(n, Input::Touch { phase, x: d.x, y: d.y, mods });
+}
+
+/// The element came on screen or left, or started or stopped being drawn: the page freezes or runs on, and a page that
+/// waits for a frame gets one at the window's next frame.
+fn shown_changed(n: u32, tx: &mut Tx, f: impl FnOnce(&mut Slot)) {
+    let waiting = with_slot(n, |slot| {
+        f(slot);
+        slot.tell();
+        slot.shows() && slot.want.load(Ordering::Acquire)
+    });
+    if waiting == Some(true) {
+        tx.wake_after(Duration::ZERO);
+    }
+    tx.live_only();
 }
 
 fn with_slot<R>(n: u32, f: impl FnOnce(&mut Slot) -> R) -> Option<R> {
@@ -415,10 +569,11 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let page = el().pixels(&pixels);
     // A page that fits gives vertical finger drags to what scrolls around it; the page hears a cancelled touch.
     let page = if fits { page.touch_drag_axis(true) } else { page };
-    page.on_layout_tx(move |_s: &mut Win, r: [f32; 4], tx: &mut Tx| {
+    page.on_layout_tx(move |s: &mut Win, r: [f32; 4], tx: &mut Tx| {
             let scale = tx.scale();
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
             with_slot(n, |slot| {
+                slot.window = Some(s.node);
                 if slot.size == (w, h, scale) {
                     return;
                 }
@@ -434,6 +589,13 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
                     None => {}
                 }
             });
+        })
+        .on_intersection(rune::IntersectionSpec::new(), move |_s: &mut Win, e: rune::IntersectionEntry, tx: &mut Tx| {
+            // Any part on screen counts: a page half scrolled away still animates where it shows.
+            shown_changed(n, tx, |slot| slot.on_screen = e.is_intersecting);
+        })
+        .on_drawn_shows(move |_s: &mut Win, on: bool, tx: &mut Tx| {
+            shown_changed(n, tx, |slot| slot.drawn = on);
         })
         .pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
         .on_pointer_move_local(move |_s: &mut Win, ev: rune::PointerEvent, tx: &mut Tx| {

@@ -1338,6 +1338,26 @@
   g.localStorage = storage(0);
   g.sessionStorage = storage(1);
 
+  // ---------- timers ----------
+  // HTML's clamp: a timer five or more deep in timers that started timers waits at least 4 ms, and so does every
+  // interval, so a page that animates with setTimeout(f, 0) runs its script at most 250 times a second (what it changes
+  // is drawn at the display's next frame either way). Timers don't run while the page isn't on screen.
+  (function () {
+    var setT = g.setTimeout, setI = g.setInterval, nest = 0;
+    function nested(fn, args, level) { return function () { var was = nest; nest = level; try { return fn.apply(g, args); } finally { nest = was; } }; }
+    g.setTimeout = function (fn, ms) {
+      if (typeof fn !== "function") return setT.apply(g, arguments);
+      var level = nest + 1; ms = +ms || 0;
+      if (level > 5 && ms < 4) ms = 4;
+      return setT(nested(fn, Array.prototype.slice.call(arguments, 2), level), ms);
+    };
+    g.setInterval = function (fn, ms) {
+      if (typeof fn !== "function") return setI.apply(g, arguments);
+      ms = +ms || 0;
+      return setI(nested(fn, Array.prototype.slice.call(arguments, 2), 6), ms < 4 ? 4 : ms);
+    };
+  })();
+
   // ---------- frames and observers ----------
   var rafs = [], rafId = 0;
   g.requestAnimationFrame = function (f) { var id = ++rafId; rafs.push({ id: id, f: f }); N.frames(true); return id; };
