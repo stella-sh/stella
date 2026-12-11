@@ -138,11 +138,15 @@ export const resolveManagedRoute = (args: {
         "This turn was admitted for a connected engine, not the managed model lane.",
       );
     }
-    if (selection.requestedModel !== turn.execution.model) {
+    // The pin is what the client asked for; the plan decides what runs. A pick the account's plan
+    // doesn't include (a Free account's saved GPT-6.1 Terra) runs Stella's default model, as it
+    // does on a session capability, instead of failing every turn as a mismatch.
+    const asked = requested || STELLA_DEFAULT_MODEL;
+    if (asked !== turn.execution.model && selection.requestedModel !== turn.execution.model) {
       throw new GatewayError(
         403,
         "execution_mismatch",
-        `This turn is pinned to "${turn.execution.model}"; "${selection.requestedModel}" is not available.`,
+        `This turn is pinned to "${turn.execution.model}"; the request asked for "${asked}".`,
       );
     }
   }

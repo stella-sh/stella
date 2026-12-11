@@ -1,4 +1,4 @@
-import { modelUnavailableText } from "@stella/contracts/gateway/model-unavailable";
+import { executionMismatchText, modelUnavailableText } from "@stella/contracts/gateway/model-unavailable";
 import { WORKER_MODEL_TOOLS } from "@stella/contracts/worker-code-mode";
 import { historyReadFromEnd, historyReadRange } from "@stella/contracts/history-search";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
@@ -698,7 +698,8 @@ const agentFailureText = (message: AssistantMessage | undefined): string =>
 export const unansweredText = (settled: { reason: string; detail?: unknown }): string => {
   const detail = typeof settled.detail === "string" ? settled.detail.trim() : "";
   if (detail && isSafeguardBlockText(detail)) return safeguardTaskFailure(undefined);
-  const unavailable = settled.reason === "model_error" ? modelUnavailableText(detail) : null;
+  const unavailable =
+    settled.reason === "model_error" ? (modelUnavailableText(detail) ?? executionMismatchText(detail)) : null;
   if (unavailable) return unavailable;
   if (settled.reason !== "model_error") {
     const said = runFailureText({ reason: settled.reason as RunFailureReason, ...(detail ? { detail } : {}) });

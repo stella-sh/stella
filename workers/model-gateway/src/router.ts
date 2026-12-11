@@ -390,7 +390,7 @@ const handleRelay = async (
 ): Promise<Response> => {
   const timing = new RelayTiming();
   let status: number | undefined;
-  let refusal: { code: string; quotaScope?: string } | undefined;
+  let refusal: { code: string; message?: string; quotaScope?: string } | undefined;
   let lane = "unknown";
   let forwarded = false;
   let ledgerScope: "owner-relay-v2" | "capability" | undefined;
@@ -553,6 +553,8 @@ const handleRelay = async (
     status = gatewayError.status;
     refusal = {
       code: gatewayError.code,
+      // Only the gateway's own sentences (an execution_mismatch names both model ids), never an arbitrary error's text.
+      ...(isGatewayError(error) ? { message: gatewayError.message.slice(0, 300) } : {}),
       ...(gatewayError.quota ? { quotaScope: gatewayError.quota.scope } : {}),
     };
     throw error;
