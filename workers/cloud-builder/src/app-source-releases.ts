@@ -304,9 +304,9 @@ export class AppReleaseChannel extends DurableObject<Env> {
 
 const RELEASES_GET_CACHE_MAX_HOSTS = 32;
 
+// Values only, never a shared in-flight promise: another request can't await it once its own request has ended.
 type WorkerReleasesState = {
   entries: Map<string, TimedReleasesSnapshot>;
-  inflight: Map<string, Promise<TimedReleasesSnapshot | null>>;
   epoch: Map<string, number>;
 };
 
@@ -315,7 +315,7 @@ const workerReleasesState = new WeakMap<object, WorkerReleasesState>();
 const releasesStateFor = (ns: object): WorkerReleasesState => {
   let state = workerReleasesState.get(ns);
   if (!state) {
-    state = { entries: new Map(), inflight: new Map(), epoch: new Map() };
+    state = { entries: new Map(), epoch: new Map() };
     workerReleasesState.set(ns, state);
   }
   return state;
@@ -372,62 +372,52 @@ const fetchReleasesSnapshot = async (
   }
   if (cached) state.entries.delete(host);
 
-  const existing = state.inflight.get(host);
-  if (existing) return existing;
-
   const key = releasesCacheKey(host);
   const gen = state.epoch.get(host) ?? 0;
-  const pending = (async (): Promise<TimedReleasesSnapshot | null> => {
-    const cache = await openReleasesCache();
-    const edgeHit = await cache?.match(key).catch(() => undefined);
-    if (edgeHit && edgeHit.ok) {
-      const hitNow = Date.now();
-      const remainingMs = remainingEdgeReleaseMs(edgeHit, hitNow);
-      if (remainingMs > 0) {
-        const body = await edgeHit.text();
-        const etag = edgeHit.headers.get("etag") ?? (await etagFor(body));
-        const snapshot: TimedReleasesSnapshot = { body, etag, expiresAt: hitNow + remainingMs };
-        if ((state.epoch.get(host) ?? 0) === gen) storeReleasesEntry(state, host, snapshot);
-        return snapshot;
-      }
-      await edgeHit.body?.cancel().catch(() => {});
+  const cache = await openReleasesCache();
+  const edgeHit = await cache?.match(key).catch(() => undefined);
+  if (edgeHit && edgeHit.ok) {
+    const hitNow = Date.now();
+    const remainingMs = remainingEdgeReleaseMs(edgeHit, hitNow);
+    if (remainingMs > 0) {
+      const body = await edgeHit.text();
+      const etag = edgeHit.headers.get("etag") ?? (await etagFor(body));
+      const snapshot: TimedReleasesSnapshot = { body, etag, expiresAt: hitNow + remainingMs };
+      if ((state.epoch.get(host) ?? 0) === gen) storeReleasesEntry(state, host, snapshot);
+      return snapshot;
     }
+    await edgeHit.body?.cancel().catch(() => {});
+  }
 
-    const channel = env.APP_RELEASES.get(env.APP_RELEASES.idFromName(OBJECT_NAME));
-    const response = await channel.fetch(new Request(url.toString(), { method: "GET" }));
-    if (!response.ok) return null;
-    const body = await response.text();
-    const etag = response.headers.get("etag") ?? (await etagFor(body));
-    const storedAt = Date.now();
-    const snapshot: TimedReleasesSnapshot = { body, etag, expiresAt: storedAt + RELEASES_GET_CACHE_TTL_MS };
-    if ((state.epoch.get(host) ?? 0) === gen) {
-      storeReleasesEntry(state, host, snapshot);
-      if (cache) {
-        const write = cache
-          .put(
-            key,
-            new Response(body, {
-              status: 200,
-              headers: {
-                "content-type": "application/json",
-                "cache-control": RELEASES_CACHE_CONTROL_FULL,
-                etag,
-                [RELEASES_CACHED_AT_HEADER]: String(storedAt),
-              },
-            }),
-          )
-          .catch(() => {});
-        if (waitUntil) waitUntil(write);
-        else await write;
-      }
+  const channel = env.APP_RELEASES.get(env.APP_RELEASES.idFromName(OBJECT_NAME));
+  const response = await channel.fetch(new Request(url.toString(), { method: "GET" }));
+  if (!response.ok) return null;
+  const body = await response.text();
+  const etag = response.headers.get("etag") ?? (await etagFor(body));
+  const storedAt = Date.now();
+  const snapshot: TimedReleasesSnapshot = { body, etag, expiresAt: storedAt + RELEASES_GET_CACHE_TTL_MS };
+  if ((state.epoch.get(host) ?? 0) === gen) {
+    storeReleasesEntry(state, host, snapshot);
+    if (cache) {
+      const write = cache
+        .put(
+          key,
+          new Response(body, {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "cache-control": RELEASES_CACHE_CONTROL_FULL,
+              etag,
+              [RELEASES_CACHED_AT_HEADER]: String(storedAt),
+            },
+          }),
+        )
+        .catch(() => {});
+      if (waitUntil) waitUntil(write);
+      else await write;
     }
-    return snapshot;
-  })().finally(() => {
-    if (state.inflight.get(host) === pending) state.inflight.delete(host);
-  });
-
-  state.inflight.set(host, pending);
-  return pending;
+  }
+  return snapshot;
 };
 
 export const handleAppSourceReleases = async (
@@ -472,7 +462,6 @@ export const handleAppSourceReleases = async (
       const state = releasesStateFor(env.APP_RELEASES);
       state.epoch.set(host, (state.epoch.get(host) ?? 0) + 1);
       state.entries.delete(host);
-      state.inflight.delete(host);
       const cache = await openReleasesCache();
       await cache?.delete(releasesCacheKey(host)).catch(() => {});
     }
