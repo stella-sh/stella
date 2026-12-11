@@ -79,7 +79,7 @@ export function CrateRun() {
     const start = performance.now() - elapsed.current * 1000;
     let frame: number;
     function draw(now: number) {
-      const time = Math.min(duration, (now - start) / 1000);
+      const time = Math.max(0, Math.min(duration, (now - start) / 1000));
       const index = Math.floor(time / spacing);
       if (index > Math.floor(elapsed.current / spacing)) {
         if (player.current === target.current) setScore((n) => n + 1);
