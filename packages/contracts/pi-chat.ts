@@ -376,17 +376,38 @@ const toolOutput = (
   return kept + (output.append ?? "");
 };
 
+/** What a call that was already running when this window joined is doing, from its call in the entries. */
+const slotActivity = (entries: PiChatState["entries"], callId: string, name: string): string | undefined => {
+  for (let index = entries.length - 1; index >= 0 && index >= entries.length - 40; index -= 1) {
+    const message = entries[index]!.model?.[0];
+    if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
+    for (const block of message.content) {
+      if (block.type !== "toolCall" || block.id !== callId) continue;
+      const activity = workingToolName(name, block.arguments);
+      return activity !== name ? activity : undefined;
+    }
+  }
+  return undefined;
+};
+
 const reduceOne = (state: PiChatState, event: PiChatEvent): PiChatState => {
   switch (event.type) {
     case "snapshot": {
       const tools: PiChatState["tools"] = {};
+      const entries = mergePiEntries(state.entries, event.entries);
       for (const slot of event.tools) {
-        tools[slot.callId] = { name: slot.name, status: slot.status, ...(slot.output ? { output: slot.output } : {}) };
+        const activity = state.tools[slot.callId]?.activity ?? slotActivity(entries, slot.callId, slot.name);
+        tools[slot.callId] = {
+          name: slot.name,
+          status: slot.status,
+          ...(slot.output ? { output: slot.output } : {}),
+          ...(activity ? { activity } : {}),
+        };
       }
       const idle = event.run === undefined;
       return {
         ...state,
-        entries: mergePiEntries(state.entries, event.entries),
+        entries,
         running: !idle,
         runFirst: event.run?.first,
         ...(idle && event.inbox.length === 0 ? { queued: [] } : {}),
@@ -450,7 +471,14 @@ const reduceOne = (state: PiChatState, event: PiChatEvent): PiChatState => {
       return {
         ...state,
         entries: event.entry ? appendEntry(state.entries, event.entry) : state.entries,
-        tools: { ...state.tools, [event.toolCallId]: { name: event.toolName, status: "done" } },
+        tools: {
+          ...state.tools,
+          [event.toolCallId]: {
+            name: event.toolName,
+            status: "done",
+            ...(state.tools[event.toolCallId]?.activity ? { activity: state.tools[event.toolCallId]!.activity } : {}),
+          },
+        },
       };
     case "submission": {
       const { record } = event;

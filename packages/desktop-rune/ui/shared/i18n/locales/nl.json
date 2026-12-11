@@ -441,7 +441,9 @@
           "checkingTasks": "Nog taken aan het bekijken",
           "checkingMyNotes": "Nog mijn notities aan het bekijken",
           "switchingOver": "Nog aan het overschakelen",
-          "movingOver": "Nog aan het verhuizen"
+          "movingOver": "Nog aan het verhuizen",
+          "checkingEmail": "Nog steeds je e-mail aan het checken",
+          "checkingDrive": "Nog steeds je Drive aan het checken"
         },
         "status": {
           "image": [
@@ -492,11 +494,9 @@
           ],
           "schedule": [
             "Inplannen",
-            "Agenda erbij pakken",
             "Voorlopig noteren",
             "Vastleggen",
             "Datum vrijhouden",
-            "In je agenda zetten",
             "Tijd vastzetten",
             "Aantekenen",
             "Herinnering instellen",
@@ -880,7 +880,6 @@
           ],
           "memory": [
             "Mijn notities bekijken",
-            "Terugkijken",
             "Mijn notities erbij pakken"
           ],
           "slackMemory": [
@@ -900,6 +899,81 @@
             "Ik regel het",
             "Ernaar kijken",
             "Ik zit erbovenop"
+          ],
+          "startTask": [
+            "Start een taak"
+          ],
+          "messageTask": [
+            "Stuur een taak een bericht"
+          ],
+          "messageStella": [
+            "Stuur Stella een bericht"
+          ],
+          "reportBack": [
+            "Breng verslag uit"
+          ],
+          "lookAtStella": [
+            "Bekijk mijn venster"
+          ],
+          "email": [
+            "Check je e-mail"
+          ],
+          "emailDraft": [
+            "Schrijf een antwoord"
+          ],
+          "emailSend": [
+            "Verstuur de e-mail"
+          ],
+          "emailTidy": [
+            "Ruim je inbox op"
+          ],
+          "emailPage": [
+            "Werk je E-mailpagina bij"
+          ],
+          "view": [
+            "Bouw een weergave"
+          ],
+          "viewRead": [
+            "Open een weergave"
+          ],
+          "drive": [
+            "Check je Drive"
+          ],
+          "driveSave": [
+            "Sla op in je Drive"
+          ],
+          "askStella": [
+            "Vraag het Stella"
+          ],
+          "stellaUsage": [
+            "Check het gebruik"
+          ],
+          "connectPlan": [
+            "Zet de koppelopties klaar"
+          ],
+          "connectApp": [
+            "Koppel een app"
+          ],
+          "connectorCall": [
+            "Gebruik een gekoppelde app"
+          ],
+          "skill": [
+            "Lees me in"
+          ],
+          "makingMusic": [
+            "Maak muziek"
+          ],
+          "makingSpeech": [
+            "Neem een stem op"
+          ],
+          "making3d": [
+            "Maak een 3D-model"
+          ],
+          "transcribing": [
+            "Transcribeer"
+          ],
+          "mediaModels": [
+            "Kies een model"
           ]
         }
       },

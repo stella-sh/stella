@@ -433,7 +433,9 @@
           "checkingTasks": "Masih memeriksa tugas",
           "checkingMyNotes": "Masih memeriksa catatan saya",
           "switchingOver": "Masih beralih",
-          "movingOver": "Masih berpindah"
+          "movingOver": "Masih berpindah",
+          "checkingEmail": "Masih memeriksa emailmu",
+          "checkingDrive": "Masih memeriksa Drive-mu"
         },
         "status": {
           "image": [
@@ -484,11 +486,9 @@
           ],
           "schedule": [
             "Menjadwalkan",
-            "Mengatur kalender",
             "Menuliskannya di agenda",
             "Mengamankan slotnya",
             "Mencatat tanggalnya",
-            "Menambahkan ke kalender Anda",
             "Mengunci waktunya",
             "Menandainya",
             "Membuat pengingat",
@@ -872,7 +872,6 @@
           ],
           "memory": [
             "Memeriksa catatan saya",
-            "Menengok ke belakang",
             "Membuka catatan saya"
           ],
           "slackMemory": [
@@ -892,6 +891,81 @@
             "Menanganinya",
             "Menyelidikinya",
             "Mengusutnya"
+          ],
+          "startTask": [
+            "Memulai tugas"
+          ],
+          "messageTask": [
+            "Mengirim pesan ke tugas"
+          ],
+          "messageStella": [
+            "Mengirim pesan ke Stella"
+          ],
+          "reportBack": [
+            "Melapor balik"
+          ],
+          "lookAtStella": [
+            "Melihat jendela saya"
+          ],
+          "email": [
+            "Memeriksa emailmu"
+          ],
+          "emailDraft": [
+            "Menulis balasan"
+          ],
+          "emailSend": [
+            "Mengirim email"
+          ],
+          "emailTidy": [
+            "Merapikan kotak masuk"
+          ],
+          "emailPage": [
+            "Memperbarui halaman Email"
+          ],
+          "view": [
+            "Membuat tampilan"
+          ],
+          "viewRead": [
+            "Membuka tampilan"
+          ],
+          "drive": [
+            "Memeriksa Drive-mu"
+          ],
+          "driveSave": [
+            "Menyimpan ke Drive-mu"
+          ],
+          "askStella": [
+            "Bertanya ke Stella"
+          ],
+          "stellaUsage": [
+            "Memeriksa penggunaan"
+          ],
+          "connectPlan": [
+            "Menyiapkan opsi koneksi"
+          ],
+          "connectApp": [
+            "Menghubungkan aplikasi"
+          ],
+          "connectorCall": [
+            "Memakai aplikasi yang terhubung"
+          ],
+          "skill": [
+            "Membaca dulu"
+          ],
+          "makingMusic": [
+            "Membuat musik"
+          ],
+          "makingSpeech": [
+            "Merekam suara"
+          ],
+          "making3d": [
+            "Membuat model 3D"
+          ],
+          "transcribing": [
+            "Mentranskripsi"
+          ],
+          "mediaModels": [
+            "Memilih model"
           ]
         }
       },

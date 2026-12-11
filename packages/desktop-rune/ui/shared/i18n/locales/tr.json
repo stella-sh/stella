@@ -441,7 +441,9 @@
           "checkingTasks": "Hâlâ görevlere bakıyorum",
           "checkingMyNotes": "Hâlâ notlarıma bakıyorum",
           "switchingOver": "Hâlâ geçiş yapıyorum",
-          "movingOver": "Hâlâ taşınıyorum"
+          "movingOver": "Hâlâ taşınıyorum",
+          "checkingEmail": "Hâlâ e-postana bakıyorum",
+          "checkingDrive": "Hâlâ Drive'ına bakıyorum"
         },
         "status": {
           "image": [
@@ -492,11 +494,9 @@
           ],
           "schedule": [
             "Zamanlıyorum",
-            "Takvime işliyorum",
             "Ajandaya yazıyorum",
             "Ayarlıyorum",
             "Tarihi kaydediyorum",
-            "Takvimine ekliyorum",
             "Saati kesinleştiriyorum",
             "İşaretliyorum",
             "Hatırlatıcı kuruyorum",
@@ -880,7 +880,6 @@
           ],
           "memory": [
             "Notlarıma bakıyorum",
-            "Geçmişe bakıyorum",
             "Notlarımı açıyorum"
           ],
           "slackMemory": [
@@ -900,6 +899,81 @@
             "Hallediyorum",
             "İnceliyorum",
             "İş bende"
+          ],
+          "startTask": [
+            "Bir görev başlatıyorum"
+          ],
+          "messageTask": [
+            "Bir göreve mesaj atıyorum"
+          ],
+          "messageStella": [
+            "Stella'ya mesaj atıyorum"
+          ],
+          "reportBack": [
+            "Rapor veriyorum"
+          ],
+          "lookAtStella": [
+            "Pencereme bakıyorum"
+          ],
+          "email": [
+            "E-postana bakıyorum"
+          ],
+          "emailDraft": [
+            "Bir yanıt yazıyorum"
+          ],
+          "emailSend": [
+            "E-postayı gönderiyorum"
+          ],
+          "emailTidy": [
+            "Gelen kutunu topluyorum"
+          ],
+          "emailPage": [
+            "E-posta sayfanı güncelliyorum"
+          ],
+          "view": [
+            "Bir görünüm oluşturuyorum"
+          ],
+          "viewRead": [
+            "Bir görünüm açıyorum"
+          ],
+          "drive": [
+            "Drive'ına bakıyorum"
+          ],
+          "driveSave": [
+            "Drive'ına kaydediyorum"
+          ],
+          "askStella": [
+            "Stella'ya soruyorum"
+          ],
+          "stellaUsage": [
+            "Kullanımı kontrol ediyorum"
+          ],
+          "connectPlan": [
+            "Bağlantı seçeneklerini hazırlıyorum"
+          ],
+          "connectApp": [
+            "Bir uygulama bağlıyorum"
+          ],
+          "connectorCall": [
+            "Bağlı bir uygulamayı kullanıyorum"
+          ],
+          "skill": [
+            "Konuyu okuyorum"
+          ],
+          "makingMusic": [
+            "Müzik yapıyorum"
+          ],
+          "makingSpeech": [
+            "Ses kaydediyorum"
+          ],
+          "making3d": [
+            "3D model yapıyorum"
+          ],
+          "transcribing": [
+            "Yazıya döküyorum"
+          ],
+          "mediaModels": [
+            "Bir model seçiyorum"
           ]
         }
       },

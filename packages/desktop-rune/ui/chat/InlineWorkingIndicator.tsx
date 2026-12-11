@@ -37,6 +37,8 @@ export function InlineWorkingIndicator({
   turnAfterReply,
   runningTool,
   runningToolId,
+  lastStepId,
+  lastStepName,
   status,
   waitingOn,
   compacting,
@@ -47,8 +49,8 @@ export function InlineWorkingIndicator({
   const t = useT();
   const tokens = useTokens();
   const liveProps = useMemo<InlineWorkingIndicatorProps>(
-    () => ({ runningTool, runningToolId, status, waitingOn, compacting, minimumVisibleMs }),
-    [runningTool, runningToolId, status, waitingOn, compacting, minimumVisibleMs],
+    () => ({ runningTool, runningToolId, lastStepId, lastStepName, status, waitingOn, compacting, minimumVisibleMs }),
+    [runningTool, runningToolId, lastStepId, lastStepName, status, waitingOn, compacting, minimumVisibleMs],
   );
   const frozenPropsRef = useRef<InlineWorkingIndicatorProps>(liveProps);
   useEffect(() => {
@@ -217,6 +219,8 @@ export function InlineWorkingIndicator({
             waitingOn={displayProps.waitingOn}
             toolName={displayProps.runningTool}
             toolCallId={displayProps.runningToolId}
+            lastStepId={displayProps.lastStepId}
+            lastStepName={displayProps.lastStepName}
             compacting={displayProps.compacting}
             isReasoning={!displayProps.runningTool}
             reasoningSeed={reasoningSeed}

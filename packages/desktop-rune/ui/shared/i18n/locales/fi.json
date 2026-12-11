@@ -441,7 +441,9 @@
           "checkingTasks": "Tarkistetaan yhä tehtäviä",
           "checkingMyNotes": "Katsotaan yhä muistiinpanojani",
           "switchingOver": "Vaihdetaan yhä",
-          "movingOver": "Siirrytään yhä"
+          "movingOver": "Siirrytään yhä",
+          "checkingEmail": "Tarkistan yhä sähköpostiasi",
+          "checkingDrive": "Tarkistan yhä Driveasi"
         },
         "status": {
           "image": [
@@ -492,11 +494,9 @@
           ],
           "schedule": [
             "Ajastetaan",
-            "Avataan kalenteri",
             "Merkitään alustavasti",
             "Varataan aika",
             "Varataan päivä",
-            "Lisätään kalenteriisi",
             "Lyödään aika lukkoon",
             "Merkitään ylös",
             "Asetetaan muistutus",
@@ -880,7 +880,6 @@
           ],
           "memory": [
             "Katsotaan muistiinpanojani",
-            "Katsotaan taaksepäin",
             "Otetaan muistiinpanoni esiin"
           ],
           "slackMemory": [
@@ -900,6 +899,81 @@
             "Hoidetaan",
             "Selvitetään asiaa",
             "Paneudutaan asiaan"
+          ],
+          "startTask": [
+            "Aloitan tehtävän"
+          ],
+          "messageTask": [
+            "Viestitän tehtävälle"
+          ],
+          "messageStella": [
+            "Viestitän Stellalle"
+          ],
+          "reportBack": [
+            "Raportoin takaisin"
+          ],
+          "lookAtStella": [
+            "Katson ikkunaani"
+          ],
+          "email": [
+            "Tarkistan sähköpostisi"
+          ],
+          "emailDraft": [
+            "Kirjoitan vastausta"
+          ],
+          "emailSend": [
+            "Lähetän sähköpostin"
+          ],
+          "emailTidy": [
+            "Siivoan saapuneita"
+          ],
+          "emailPage": [
+            "Päivitän Sähköposti-sivuasi"
+          ],
+          "view": [
+            "Rakennan näkymää"
+          ],
+          "viewRead": [
+            "Avaan näkymän"
+          ],
+          "drive": [
+            "Tarkistan Drivesi"
+          ],
+          "driveSave": [
+            "Tallennan Driveesi"
+          ],
+          "askStella": [
+            "Kysyn Stellalta"
+          ],
+          "stellaUsage": [
+            "Tarkistan käyttöä"
+          ],
+          "connectPlan": [
+            "Valmistelen yhdistämisvaihtoehtoja"
+          ],
+          "connectApp": [
+            "Yhdistän sovellusta"
+          ],
+          "connectorCall": [
+            "Käytän yhdistettyä sovellusta"
+          ],
+          "skill": [
+            "Luen aiheesta"
+          ],
+          "makingMusic": [
+            "Teen musiikkia"
+          ],
+          "makingSpeech": [
+            "Äänitän ääntä"
+          ],
+          "making3d": [
+            "Teen 3D-mallia"
+          ],
+          "transcribing": [
+            "Litteroin"
+          ],
+          "mediaModels": [
+            "Valitsen mallia"
           ]
         }
       },

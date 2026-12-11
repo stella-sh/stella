@@ -441,7 +441,9 @@
           "checkingTasks": "Kollar fortfarande uppgifter",
           "checkingMyNotes": "Kollar fortfarande mina anteckningar",
           "switchingOver": "Växlar fortfarande över",
-          "movingOver": "Flyttar fortfarande över"
+          "movingOver": "Flyttar fortfarande över",
+          "checkingEmail": "Kollar fortfarande din mejl",
+          "checkingDrive": "Kollar fortfarande din Drive"
         },
         "status": {
           "image": [
@@ -492,11 +494,9 @@
           ],
           "schedule": [
             "Schemalägger",
-            "Ordnar kalendern",
             "Skriver in det",
             "Bokar det",
             "Reserverar datumet",
-            "Lägger in i kalendern",
             "Spikar tiden",
             "Antecknar det",
             "Skapar en påminnelse",
@@ -880,7 +880,6 @@
           ],
           "memory": [
             "Kollar mina anteckningar",
-            "Tittar tillbaka",
             "Tar fram mina anteckningar"
           ],
           "slackMemory": [
@@ -900,6 +899,81 @@
             "Tar hand om det",
             "Tittar närmare på det",
             "Tar mig an saken"
+          ],
+          "startTask": [
+            "Startar en uppgift"
+          ],
+          "messageTask": [
+            "Skriver till en uppgift"
+          ],
+          "messageStella": [
+            "Skriver till Stella"
+          ],
+          "reportBack": [
+            "Rapporterar tillbaka"
+          ],
+          "lookAtStella": [
+            "Tittar på mitt fönster"
+          ],
+          "email": [
+            "Kollar din mejl"
+          ],
+          "emailDraft": [
+            "Skriver ett svar"
+          ],
+          "emailSend": [
+            "Skickar mejlet"
+          ],
+          "emailTidy": [
+            "Städar i inkorgen"
+          ],
+          "emailPage": [
+            "Uppdaterar din Mejl-sida"
+          ],
+          "view": [
+            "Bygger en vy"
+          ],
+          "viewRead": [
+            "Öppnar en vy"
+          ],
+          "drive": [
+            "Kollar din Drive"
+          ],
+          "driveSave": [
+            "Sparar i din Drive"
+          ],
+          "askStella": [
+            "Frågar Stella"
+          ],
+          "stellaUsage": [
+            "Kollar användningen"
+          ],
+          "connectPlan": [
+            "Gör anslutningsvalen redo"
+          ],
+          "connectApp": [
+            "Ansluter en app"
+          ],
+          "connectorCall": [
+            "Använder en ansluten app"
+          ],
+          "skill": [
+            "Läser på"
+          ],
+          "makingMusic": [
+            "Gör musik"
+          ],
+          "makingSpeech": [
+            "Spelar in en röst"
+          ],
+          "making3d": [
+            "Gör en 3D-modell"
+          ],
+          "transcribing": [
+            "Transkriberar"
+          ],
+          "mediaModels": [
+            "Väljer en modell"
           ]
         }
       },

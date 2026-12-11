@@ -348,15 +348,18 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
     call: { toolCallId: string; name: string; args: unknown },
     phase: "start" | "end",
     isError?: boolean,
+    writing?: boolean,
   ): void {
     if (this.live?.turnId === turn.turnId) {
       if (phase === "start") {
-        this.live.tools.push({
-          toolCallId: call.toolCallId,
-          name: call.name,
-          phase: "start",
-        });
-        if (this.live.tools.length > LIVE_TOOL_LIMIT) this.live.tools.shift();
+        if (!this.live.tools.some((tool) => tool.toolCallId === call.toolCallId)) {
+          this.live.tools.push({
+            toolCallId: call.toolCallId,
+            name: call.name,
+            phase: "start",
+          });
+          if (this.live.tools.length > LIVE_TOOL_LIMIT) this.live.tools.shift();
+        }
       } else {
         const entry = this.live.tools.find(
           (tool) => tool.toolCallId === call.toolCallId,
@@ -376,7 +379,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
         ? { argsPreview: previewArgs(call.args) }
         : { isError: isError === true }),
     });
-    this.slack().tool(turn.turnId, call.toolCallId, call.name, phase, isError);
+    if (!writing) this.slack().tool(turn.turnId, call.toolCallId, call.name, phase, isError);
   }
 
   protected async holdForClaudeUsageLimit(

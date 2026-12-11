@@ -441,7 +441,9 @@
           "checkingTasks": "Sjekker fortsatt oppgaver",
           "checkingMyNotes": "Sjekker fortsatt notatene mine",
           "switchingOver": "Bytter fortsatt over",
-          "movingOver": "Flytter fortsatt over"
+          "movingOver": "Flytter fortsatt over",
+          "checkingEmail": "Sjekker fortsatt e-posten din",
+          "checkingDrive": "Sjekker fortsatt Drive-en din"
         },
         "status": {
           "image": [
@@ -492,11 +494,9 @@
           ],
           "schedule": [
             "Planlegger",
-            "Ordner kalenderen",
             "Skriver det inn",
             "Booker det",
             "Holder av datoen",
-            "Legger til i kalenderen",
             "Spikrer tidspunktet",
             "Noterer det",
             "Setter en påminnelse",
@@ -880,7 +880,6 @@
           ],
           "memory": [
             "Sjekker notatene mine",
-            "Ser tilbake",
             "Henter frem notatene mine"
           ],
           "slackMemory": [
@@ -900,6 +899,81 @@
             "Tar hånd om det",
             "Ser nærmere på det",
             "Er på saken"
+          ],
+          "startTask": [
+            "Starter en oppgave"
+          ],
+          "messageTask": [
+            "Skriver til en oppgave"
+          ],
+          "messageStella": [
+            "Skriver til Stella"
+          ],
+          "reportBack": [
+            "Rapporterer tilbake"
+          ],
+          "lookAtStella": [
+            "Ser på vinduet mitt"
+          ],
+          "email": [
+            "Sjekker e-posten din"
+          ],
+          "emailDraft": [
+            "Skriver et svar"
+          ],
+          "emailSend": [
+            "Sender e-posten"
+          ],
+          "emailTidy": [
+            "Rydder i innboksen"
+          ],
+          "emailPage": [
+            "Oppdaterer E-post-siden din"
+          ],
+          "view": [
+            "Bygger en visning"
+          ],
+          "viewRead": [
+            "Åpner en visning"
+          ],
+          "drive": [
+            "Sjekker Drive-en din"
+          ],
+          "driveSave": [
+            "Lagrer i Drive-en din"
+          ],
+          "askStella": [
+            "Spør Stella"
+          ],
+          "stellaUsage": [
+            "Sjekker forbruk"
+          ],
+          "connectPlan": [
+            "Gjør tilkoblingsvalgene klare"
+          ],
+          "connectApp": [
+            "Kobler til en app"
+          ],
+          "connectorCall": [
+            "Bruker en tilkoblet app"
+          ],
+          "skill": [
+            "Leser meg opp"
+          ],
+          "makingMusic": [
+            "Lager musikk"
+          ],
+          "makingSpeech": [
+            "Tar opp en stemme"
+          ],
+          "making3d": [
+            "Lager en 3D-modell"
+          ],
+          "transcribing": [
+            "Transkriberer"
+          ],
+          "mediaModels": [
+            "Velger en modell"
           ]
         }
       },

@@ -433,7 +433,9 @@
           "checkingTasks": "아직 작업 확인 중",
           "checkingMyNotes": "아직 메모 확인 중",
           "switchingOver": "아직 전환 중",
-          "movingOver": "아직 이동 중"
+          "movingOver": "아직 이동 중",
+          "checkingEmail": "아직 이메일 확인 중",
+          "checkingDrive": "아직 Drive 확인 중"
         },
         "status": {
           "image": [
@@ -484,11 +486,9 @@
           ],
           "schedule": [
             "일정 잡는 중",
-            "캘린더에 넣는 중",
             "일단 적어 두는 중",
             "예약하는 중",
             "날짜 잡아 두는 중",
-            "캘린더에 추가하는 중",
             "시간 확정하는 중",
             "표시해 두는 중",
             "알림 설정하는 중",
@@ -872,7 +872,6 @@
           ],
           "memory": [
             "메모 확인 중",
-            "되짚어 보는 중",
             "메모 꺼내 보는 중"
           ],
           "slackMemory": [
@@ -892,6 +891,81 @@
             "처리하는 중",
             "알아보는 중",
             "맡겨 주세요"
+          ],
+          "startTask": [
+            "작업 시작 중"
+          ],
+          "messageTask": [
+            "작업에 메시지 보내는 중"
+          ],
+          "messageStella": [
+            "Stella에게 메시지 보내는 중"
+          ],
+          "reportBack": [
+            "보고하는 중"
+          ],
+          "lookAtStella": [
+            "내 창 보는 중"
+          ],
+          "email": [
+            "이메일 확인 중"
+          ],
+          "emailDraft": [
+            "답장 쓰는 중"
+          ],
+          "emailSend": [
+            "이메일 보내는 중"
+          ],
+          "emailTidy": [
+            "받은편지함 정리 중"
+          ],
+          "emailPage": [
+            "이메일 페이지 업데이트 중"
+          ],
+          "view": [
+            "뷰 만드는 중"
+          ],
+          "viewRead": [
+            "뷰 여는 중"
+          ],
+          "drive": [
+            "Drive 확인 중"
+          ],
+          "driveSave": [
+            "Drive에 저장 중"
+          ],
+          "askStella": [
+            "Stella에게 묻는 중"
+          ],
+          "stellaUsage": [
+            "사용량 확인 중"
+          ],
+          "connectPlan": [
+            "연결 옵션 준비 중"
+          ],
+          "connectApp": [
+            "앱 연결 중"
+          ],
+          "connectorCall": [
+            "연결된 앱 사용 중"
+          ],
+          "skill": [
+            "자료 읽는 중"
+          ],
+          "makingMusic": [
+            "음악 만드는 중"
+          ],
+          "makingSpeech": [
+            "음성 녹음 중"
+          ],
+          "making3d": [
+            "3D 모델 만드는 중"
+          ],
+          "transcribing": [
+            "받아쓰는 중"
+          ],
+          "mediaModels": [
+            "모델 고르는 중"
           ]
         }
       },

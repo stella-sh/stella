@@ -1199,6 +1199,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             { toolCallId: tool.toolCallId, name: tool.name, args: tool.args },
             tool.phase,
             tool.isError,
+            tool.writing,
           ),
       );
       await assertExactTurnActive();

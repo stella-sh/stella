@@ -449,7 +449,9 @@
           "checkingTasks": "Je vérifie encore les tâches",
           "checkingMyNotes": "Je consulte encore mes notes",
           "switchingOver": "Je bascule encore",
-          "movingOver": "Je change encore d’endroit"
+          "movingOver": "Je change encore d’endroit",
+          "checkingEmail": "Je consulte encore tes e-mails",
+          "checkingDrive": "Je regarde encore ton Drive"
         },
         "status": {
           "image": [
@@ -500,11 +502,9 @@
           ],
           "schedule": [
             "Je planifie",
-            "Je mets ça à l’agenda",
             "Je le note au crayon",
             "Je réserve le créneau",
             "Je retiens la date",
-            "J’ajoute à votre agenda",
             "Je bloque l’horaire",
             "Je le note",
             "Je crée un rappel",
@@ -888,7 +888,6 @@
           ],
           "memory": [
             "Je consulte mes notes",
-            "Je remonte le fil",
             "Je ressors mes notes"
           ],
           "slackMemory": [
@@ -908,6 +907,81 @@
             "Je gère",
             "Je me penche dessus",
             "Je mène l’enquête"
+          ],
+          "startTask": [
+            "Je lance une tâche"
+          ],
+          "messageTask": [
+            "J'écris à une tâche"
+          ],
+          "messageStella": [
+            "J'écris à Stella"
+          ],
+          "reportBack": [
+            "Je fais mon rapport"
+          ],
+          "lookAtStella": [
+            "Je regarde ma fenêtre"
+          ],
+          "email": [
+            "Je consulte tes e-mails"
+          ],
+          "emailDraft": [
+            "J'écris une réponse"
+          ],
+          "emailSend": [
+            "J'envoie l'e-mail"
+          ],
+          "emailTidy": [
+            "Je range ta boîte de réception"
+          ],
+          "emailPage": [
+            "Je mets à jour ta page E-mail"
+          ],
+          "view": [
+            "Je construis une vue"
+          ],
+          "viewRead": [
+            "J'ouvre une vue"
+          ],
+          "drive": [
+            "Je regarde ton Drive"
+          ],
+          "driveSave": [
+            "J'enregistre dans ton Drive"
+          ],
+          "askStella": [
+            "Je demande à Stella"
+          ],
+          "stellaUsage": [
+            "Je vérifie l'utilisation"
+          ],
+          "connectPlan": [
+            "Je prépare les options de connexion"
+          ],
+          "connectApp": [
+            "Je connecte une app"
+          ],
+          "connectorCall": [
+            "J'utilise une app connectée"
+          ],
+          "skill": [
+            "Je me renseigne"
+          ],
+          "makingMusic": [
+            "Je compose de la musique"
+          ],
+          "makingSpeech": [
+            "J'enregistre une voix"
+          ],
+          "making3d": [
+            "Je crée un modèle 3D"
+          ],
+          "transcribing": [
+            "Je transcris"
+          ],
+          "mediaModels": [
+            "Je choisis un modèle"
           ]
         }
       },

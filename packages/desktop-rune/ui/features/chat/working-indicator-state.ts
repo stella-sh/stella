@@ -41,6 +41,9 @@ const translatedStatus = (args: { toolName?: string; seed?: string }): string =>
 
 export type InlineWorkingIndicatorProps = {
   runningTool?: string;
+  /** The turn's latest finished call, under the name of what it did: a call that came and went within one update still gets its turn. */
+  lastStepId?: string;
+  lastStepName?: string;
   compacting?: boolean;
   runningToolId?: string;
   status?: string | null;
@@ -63,6 +66,7 @@ export function buildInlineWorkingIndicatorProps({
   turnAfterReply,
   activeToolName,
   activeToolCallId,
+  lastStep,
   runtimeStatusText,
   heldStatusText,
   isCompacting,
@@ -74,6 +78,7 @@ export function buildInlineWorkingIndicatorProps({
   turnAfterReply?: boolean;
   activeToolName?: string | null;
   activeToolCallId?: string | null;
+  lastStep?: { toolCallId: string; toolName: string } | null;
   runtimeStatusText?: string | null;
   heldStatusText?: string | null;
   isCompacting?: boolean;
@@ -93,6 +98,7 @@ export function buildInlineWorkingIndicatorProps({
     ...(isStreaming && turnAfterReply ? { turnAfterReply: true } : {}),
     runningTool: isToolActive ? (activeToolName ?? undefined) : undefined,
     runningToolId: isToolActive ? (activeToolCallId ?? undefined) : undefined,
+    ...(isStreaming && lastStep ? { lastStepId: lastStep.toolCallId, lastStepName: lastStep.toolName } : {}),
     status: isThinking ? (runtimeStatusText ?? null) : null,
     ...(isThinking && heldStatusText ? { waitingOn: heldStatusText } : {}),
     ...(isThinking && isCompacting ? { compacting: true } : {}),
@@ -223,7 +229,7 @@ export function getWorkingIndicatorDisplayStatus({
       if (toolName) {
         return translatedStatus({ toolName, seed: toolCallId });
       }
-      return translatedStatus({ toolName: "spawn_agent", seed: "" });
+      return translatedStatus({ toolName: "agent", seed: "" });
     }
   }
 

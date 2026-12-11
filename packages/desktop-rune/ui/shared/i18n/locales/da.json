@@ -441,7 +441,9 @@
           "checkingTasks": "Tjekker stadig opgaver",
           "checkingMyNotes": "Tjekker stadig mine noter",
           "switchingOver": "Skifter stadig over",
-          "movingOver": "Flytter stadig over"
+          "movingOver": "Flytter stadig over",
+          "checkingEmail": "Tjekker stadig din mail",
+          "checkingDrive": "Tjekker stadig dit Drive"
         },
         "status": {
           "image": [
@@ -492,11 +494,9 @@
           ],
           "schedule": [
             "Planlægger",
-            "Ordner kalenderen",
             "Skriver det ind",
             "Booker det",
             "Reserverer datoen",
-            "Føjer til din kalender",
             "Slår tidspunktet fast",
             "Noterer det",
             "Sætter en påmindelse",
@@ -880,7 +880,6 @@
           ],
           "memory": [
             "Tjekker mine noter",
-            "Kigger tilbage",
             "Finder mine noter frem"
           ],
           "slackMemory": [
@@ -900,6 +899,81 @@
             "Klarer det",
             "Ser nærmere på det",
             "Er på sagen"
+          ],
+          "startTask": [
+            "Starter en opgave"
+          ],
+          "messageTask": [
+            "Skriver til en opgave"
+          ],
+          "messageStella": [
+            "Skriver til Stella"
+          ],
+          "reportBack": [
+            "Melder tilbage"
+          ],
+          "lookAtStella": [
+            "Kigger på mit vindue"
+          ],
+          "email": [
+            "Tjekker din mail"
+          ],
+          "emailDraft": [
+            "Skriver et svar"
+          ],
+          "emailSend": [
+            "Sender mailen"
+          ],
+          "emailTidy": [
+            "Rydder op i indbakken"
+          ],
+          "emailPage": [
+            "Opdaterer din Mail-side"
+          ],
+          "view": [
+            "Bygger en visning"
+          ],
+          "viewRead": [
+            "Åbner en visning"
+          ],
+          "drive": [
+            "Tjekker dit Drive"
+          ],
+          "driveSave": [
+            "Gemmer på dit Drive"
+          ],
+          "askStella": [
+            "Spørger Stella"
+          ],
+          "stellaUsage": [
+            "Tjekker forbrug"
+          ],
+          "connectPlan": [
+            "Gør forbindelsesmulighederne klar"
+          ],
+          "connectApp": [
+            "Forbinder en app"
+          ],
+          "connectorCall": [
+            "Bruger en forbundet app"
+          ],
+          "skill": [
+            "Læser op på det"
+          ],
+          "makingMusic": [
+            "Laver musik"
+          ],
+          "makingSpeech": [
+            "Optager en stemme"
+          ],
+          "making3d": [
+            "Laver en 3D-model"
+          ],
+          "transcribing": [
+            "Transskriberer"
+          ],
+          "mediaModels": [
+            "Vælger en model"
           ]
         }
       },

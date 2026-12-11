@@ -49,11 +49,9 @@ export const WORKING_STATUS_PHRASES = {
   ],
   schedule: [
     "Scheduling",
-    "Calendaring",
     "Penciling it in",
     "Booking it",
     "Saving the date",
-    "Adding to your calendar",
     "Locking in the time",
     "Marking it down",
     "Setting a reminder",
@@ -437,7 +435,6 @@ export const WORKING_STATUS_PHRASES = {
   ],
   memory: [
     "Checking my notes",
-    "Looking back",
     "Pulling up my notes",
   ],
   slackMemory: [
@@ -448,6 +445,81 @@ export const WORKING_STATUS_PHRASES = {
   slackRepo: [
     "Choosing the repository",
     "Picking the project",
+  ],
+  startTask: [
+    "Starting a task",
+  ],
+  messageTask: [
+    "Messaging a task",
+  ],
+  messageStella: [
+    "Messaging Stella",
+  ],
+  reportBack: [
+    "Reporting back",
+  ],
+  lookAtStella: [
+    "Looking at my window",
+  ],
+  email: [
+    "Checking your email",
+  ],
+  emailDraft: [
+    "Writing a reply",
+  ],
+  emailSend: [
+    "Sending the email",
+  ],
+  emailTidy: [
+    "Tidying your inbox",
+  ],
+  emailPage: [
+    "Updating your Email page",
+  ],
+  view: [
+    "Building a view",
+  ],
+  viewRead: [
+    "Opening a view",
+  ],
+  drive: [
+    "Checking your Drive",
+  ],
+  driveSave: [
+    "Saving to your Drive",
+  ],
+  askStella: [
+    "Asking Stella",
+  ],
+  stellaUsage: [
+    "Checking usage",
+  ],
+  connectPlan: [
+    "Getting the connect options ready",
+  ],
+  connectApp: [
+    "Connecting an app",
+  ],
+  connectorCall: [
+    "Using a connected app",
+  ],
+  skill: [
+    "Reading up on it",
+  ],
+  makingMusic: [
+    "Making music",
+  ],
+  makingSpeech: [
+    "Recording a voice",
+  ],
+  making3d: [
+    "Making a 3D model",
+  ],
+  transcribing: [
+    "Transcribing",
+  ],
+  mediaModels: [
+    "Picking a model",
   ],
   fallback: [
     "Working on it",
@@ -471,8 +543,8 @@ const TOOL_PHRASE_LIST: Record<string, WorkingStatusPhraseList> = {
   schedule: "schedule",
   context: "context",
   remember: "remember",
-  spawn_agent: "agentWork",
-  send_message: "agentWork",
+  spawn_agent: "startTask",
+  send_message: "messageTask",
   stop_agent: "stopAgent",
   bash: "shellCommand",
   exec_command: "shellCommand",
@@ -534,7 +606,48 @@ const TOOL_PHRASE_LIST: Record<string, WorkingStatusPhraseList> = {
   memory: "memory",
   slack_memory: "slackMemory",
   slack_repo: "slackRepo",
+  start_task: "startTask",
+  message_task: "messageTask",
+  message_stella: "messageStella",
+  report_back: "reportBack",
+  look_at_stella: "lookAtStella",
+  email: "email",
+  email_draft: "emailDraft",
+  email_send: "emailSend",
+  email_tidy: "emailTidy",
+  email_page: "emailPage",
+  view: "view",
+  view_kit: "view",
+  view_read: "viewRead",
+  schedule_list: "cronList",
+  drive: "drive",
+  drive_save: "driveSave",
+  ask_stella: "askStella",
+  stella_usage: "stellaUsage",
+  connect_plan: "connectPlan",
+  connect_app: "connectApp",
+  connector_call: "connectorCall",
+  skill: "skill",
+  making_music: "makingMusic",
+  making_speech: "makingSpeech",
+  making3d: "making3d",
+  transcribing: "transcribing",
+  media_models: "mediaModels",
+  media_job: "mediaGenerate",
+  media_jobs: "mediaGenerate",
+  read_file: "read",
+  view_file: "read",
+  update_plan: "todoWrite",
+  steps: "todoWrite",
+  task_create: "todoWrite",
+  task_update: "todoWrite",
+  agent_status: "taskList",
+  monitor: "bashOutput",
+  task_stop: "killShell",
 };
+
+/** Families named by a prefix: X's tools (x_search, x_post, ...). */
+const phraseListKey = (key: string): string => (key.startsWith("x_") ? "x" : key);
 
 const RAW_TOOL_STATUS_PATTERN =
   /^(?:running|executing|calling|invoking)\s+(.+)$/i;
@@ -560,7 +673,7 @@ const toToolStatusKey = (value: string): string => {
   return Object.hasOwn(ANTIGRAVITY_TOOL_KEYS, key) ? ANTIGRAVITY_TOOL_KEYS[key]! : key;
 };
 
-const CODE_TOOL_KEYS = new Set(["code", "node_repl"]);
+const CODE_TOOL_KEYS = new Set(["code", "node_repl", "js"]);
 
 const HISTORY_CALL = /\bhistory\s*\.\s*(read|search|sql|threads)\s*\(/g;
 const THREAD_OPTION = /[{,]\s*(?:\\?["'])?thread(?:\\?["'])?\s*[:,}]/;
@@ -604,44 +717,316 @@ export function historyActivity(source: string): HistoryActivity | undefined {
   return own ? "history" : undefined;
 }
 
-type CodeActivity = readonly [RegExp, string] | ((source: string) => string | undefined);
+type ToolArgs = Record<string, unknown>;
 
-const CODE_ACTIVITY_PATTERNS: readonly CodeActivity[] = [
-  [/\bmemory\s*\.\s*(?:write|edit|append|update|remove|delete)\s*\(/, "remember"],
-  [/\bmemory\s*\.\s*(?:read|list|search)\s*\(/, "memory"],
-  historyActivity,
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_image\b/, "media_image"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_(?:generate|job)\b/, "media_generate"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])x_[a-z]+\b/, "x"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])image_gen\b/, "image_gen"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])video_gen\b/, "video_gen"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])web\b/, "web"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])schedule_/, "schedule"],
-  [/\bsky\s*\./, "computer_use"],
-  [/\bbrowser\s*\./, "browser"],
+const asArgs = (value: unknown): ToolArgs =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as ToolArgs) : {};
+
+const textArg = (args: ToolArgs, ...keys: string[]): string | undefined => {
+  for (const key of keys) {
+    const value = args[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return undefined;
+};
+
+/** The user's memory folder (`~/.stella/memories`, or `memories/...` as memory.* names it). */
+const MEMORY_PATH = /\.stella\/memories\b|(?:^|[\s"'`(=:])~?\/?memories\/[\w.*-]/;
+/** The user's Stella Drive: `$STELLA_DRIVE`, `~/.stella/drive`, the cloud's `/workspace/world/drive`, `stella://drive` links. */
+const DRIVE_PATH = /\.stella\/drive\b|\bSTELLA_DRIVE\b|\/workspace\/world\/drive\b|stella:\/\/drive\b/;
+const PATH_KEY = /^(?:file_?path|path|paths|filepath|notebook_?path|absolute_?path|target_?file|directory_?path|dir|directory|search_?path|search_?directory|cwd|workdir|command|command_?line|cmd)$/i;
+
+/** The paths and commands a call names, never its contents (a note that mentions a memory file isn't a read of it). */
+const pathText = (args: ToolArgs): string => {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(args)) {
+    if (!PATH_KEY.test(key)) continue;
+    if (typeof value === "string") parts.push(value);
+    else if (Array.isArray(value)) for (const item of value) if (typeof item === "string") parts.push(item);
+  }
+  return parts.join("\n");
+};
+
+const placeOf = (text: string): "memory" | "drive" | undefined =>
+  MEMORY_PATH.test(text) ? "memory" : DRIVE_PATH.test(text) ? "drive" : undefined;
+
+/** Antigravity's own tools other than the four it names reach Stella as `agy_tool` with the real one in `tool`. */
+const ANTIGRAVITY_WIRE_KEYS: Readonly<Record<string, string>> = {
+  run_command: "bash",
+  command_status: "bash_output",
+  read_terminal: "bash_output",
+  send_command_input: "write_stdin",
+  list_dir: "ls",
+  view_file: "read",
+  view_file_outline: "read",
+  view_code_item: "read",
+  view_content_chunk: "read",
+  grep_search: "grep",
+  codebase_search: "grep",
+  find_by_name: "find",
+  read_url_content: "web_fetch",
+  search_web: "web_search",
+  write_to_file: "write",
+  replace_file_content: "edit",
+  multi_replace_file_content: "edit",
+  generate_image: "image_gen",
+  browser_subagent: "browser",
+  open_browser_url: "browser",
+  read_browser_page: "browser",
+};
+
+const MEDIA_KINDS: readonly (readonly [RegExp, string])[] = [
+  [/transcri|whisper|speech[-_]?to[-_]?text|\bstt\b|scribe/i, "transcribing"],
+  [/video|veo|kling|sora|runway|hailuo|seedance|\bwan\b|pika|luma/i, "video_gen"],
+  [/music|song|suno|lyria|udio|\baudio\b|sound/i, "making_music"],
+  [/tts|speech|voice|eleven|narrat/i, "making_speech"],
+  [/3d|mesh|trellis|tripo|rodin|hunyuan3d/i, "making3d"],
+  [/image|flux|imagen|sdxl|seedream|recraft|ideogram|nano[-_]?banana|gpt[-_]?image/i, "media_image"],
 ];
 
-export function workingToolName(name: string, args?: unknown): string {
-  if (!CODE_TOOL_KEYS.has(toToolStatusKey(name)) || args === undefined) {
-    return name;
+const EMAIL_ACTIONS: Readonly<Record<string, string>> = {
+  draft: "email_draft",
+  send: "email_send",
+  archive: "email_tidy",
+  page: "email_page",
+};
+
+/** What a call is doing, from its name and arguments, where they say more than the name alone. */
+function toolActivity(key: string, args: ToolArgs): string | undefined {
+  if (key === "agy_tool") {
+    const wire = textArg(args, "tool");
+    if (!wire) return undefined;
+    const wireKey = toToolStatusKey(wire);
+    const mapped = ANTIGRAVITY_WIRE_KEYS[wireKey] ?? (wireKey.startsWith("browser_") ? "browser" : undefined);
+    return mapped ? (toolActivity(mapped, args) ?? mapped) : undefined;
   }
-  let source: string;
-  if (typeof args === "string") source = args.replace(/\\[nrt]/g, " ");
-  else if (args && typeof args === "object" && typeof (args as { code?: unknown }).code === "string") source = (args as { code: string }).code;
-  else {
-    try {
-      source = JSON.stringify(args) ?? "";
-    } catch {
-      return name;
+  if (key.startsWith("x_")) return "x";
+  switch (key) {
+    case "read":
+    case "read_file":
+    case "view_file":
+    case "ls":
+    case "glob":
+    case "grep":
+    case "find":
+    case "bash":
+    case "exec_command":
+    case "shell":
+    case "local_shell":
+    case "powershell":
+      return placeOf(pathText(args));
+    case "write":
+    case "write_file":
+    case "edit":
+    case "edit_file":
+    case "multi_edit":
+    case "str_replace":
+    case "notebook_edit":
+    case "apply_patch": {
+      const patched = /\*\*\* (?:Update|Add) File: (\S+)/.exec(textArg(args, "patch", "input") ?? "")?.[1] ?? "";
+      const place = placeOf(`${pathText(args)}\n${patched}`);
+      return place === "memory" ? "remember" : place === "drive" ? "drive_save" : undefined;
     }
+    case "web":
+      return textArg(args, "url") ? "web_fetch" : textArg(args, "query") ? "web_search" : undefined;
+    case "spawn_agent":
+      return "start_task";
+    case "send_message": {
+      if (args.done === true) return "report_back";
+      const to = textArg(args, "thread_id", "to", "threadId");
+      return to?.toLowerCase() === "stella" ? "message_stella" : "message_task";
+    }
+    case "schedule":
+      return args.action === "list" ? "schedule_list" : undefined;
+    case "email":
+      return EMAIL_ACTIONS[textArg(args, "action") ?? ""] ?? undefined;
+    case "view":
+      return args.read === true ? "view_read" : undefined;
+    case "view_kit":
+      return "view";
+    case "switch_to":
+      return textArg(args, "destination") ? "switch_destination" : undefined;
+    case "media_generate": {
+      const model = textArg(args, "model") ?? "";
+      return MEDIA_KINDS.find(([pattern]) => pattern.test(model))?.[1];
+    }
+    case "media_job":
+    case "media_jobs":
+      return "media_generate";
+    case "agent_status":
+      return "task_list";
+    case "task_create":
+    case "task_update":
+    case "update_plan":
+    case "steps":
+      return "todo_write";
+    case "monitor":
+      return "bash_output";
+    case "task_stop":
+      return "kill_shell";
   }
-  for (const entry of CODE_ACTIVITY_PATTERNS) {
-    const activity = typeof entry === "function" ? entry(source) : entry[0].test(source) ? entry[1] : undefined;
-    if (activity) return activity;
-  }
-  return name;
+  return undefined;
 }
 
+/** How much a cell's call says about what it is doing: the lowest rank names the cell, the earliest call among equals. */
+const ACTIVITY_RANK: Readonly<Record<string, number>> = {
+  ask_user: 0,
+  request_secure_input: 0,
+  request_credential: 0,
+  media_image: 1,
+  media_generate: 1,
+  image_gen: 1,
+  video_gen: 1,
+  making_music: 1,
+  making_speech: 1,
+  making3d: 1,
+  transcribing: 1,
+  x: 1,
+  browser: 1,
+  computer_use: 1,
+  switch_to: 1,
+  switch_destination: 1,
+  view: 1,
+  html: 1,
+  map: 1,
+  remember: 2.5,
+  history: 3,
+  task_history: 3,
+  task_list: 3,
+  memory: 3,
+  drive: 3,
+  drive_save: 3,
+  view_read: 3,
+  connector_status: 3,
+  stella_usage: 3,
+  media_models: 3,
+  tool_search: 3,
+  skill: 3,
+  read: 4,
+  write: 4,
+  edit: 4,
+  ls: 4,
+  bash: 4,
+  grep: 4,
+  glob: 4,
+  code: 5,
+};
+
+const rankOf = (activity: string): number => ACTIVITY_RANK[activity] ?? 2;
+
+const TOOL_CALL = /\b(?:tools|functions|default_api)\s*(?:\.\s*|\[\s*\\?["'`])(\$?[A-Za-z_][\w]*)(?:\\?["'`]\s*\])?\s*(?=\()/g;
+const LITERAL_FIELD = /([A-Za-z_]\w*)\\?["']?\s*:\s*(?:\\?(["'`])((?:\\.|(?!\\?\2)[^\\])*?)\\?\2|(true|false))/g;
+
+/** The fields of an object literal written in a call, as far as they are plain strings and booleans. */
+const literalArgs = (text: string): ToolArgs => {
+  const out: ToolArgs = {};
+  for (const field of text.matchAll(LITERAL_FIELD)) {
+    if (field[1]! in out) continue;
+    out[field[1]!] = field[4] !== undefined ? field[4] === "true" : field[3]!;
+  }
+  return out;
+};
+
+const CONNECT_CALL = /\bconnect\s*\.\s*(discover|connectors|tools|remove|addMcp|callTool)\s*\(/g;
+const FS_CALLS: readonly RegExp[] = [
+  /\b(?:fs\s*\.\s*(?:promises\s*\.\s*)?|fsp\s*\.\s*)([A-Za-z]+)\s*\(/g,
+  /\b(readFile|readFileSync|readdir|readdirSync|opendir|existsSync|statSync|writeFile|writeFileSync|appendFile|appendFileSync|mkdirSync|cpSync|copyFile|copyFileSync|renameSync|rmSync|unlinkSync)\s*\(/g,
+  /\bBun\s*\.\s*(file|write)\s*\(/g,
+];
+const FS_READ = /^(?:read(?!dir)|file$|createRead)/;
+const FS_LIST = /^(?:readdir|opendir|stat|lstat|exists|access|realpath)/;
+const FS_WRITE = /^(?:write|append|mkdir|cp|copy|rename|rm|unlink|createWrite|symlink|link|truncate)/;
+const SHELL_CALL = /\bsh\s*(?:`|\()/g;
+const FIXED_CODE_CALLS: readonly (readonly [RegExp, string])[] = [
+  [/\bmemory\s*\.\s*(?:write|edit|append|update|remove|delete)\s*\(/g, "remember"],
+  [/\bmemory\s*\.\s*(?:read|list|search)\s*\(/g, "memory"],
+  [/\bsky\s*\./g, "computer_use"],
+  [/\b(?:browser|tab)\s*\.\s*\w+/g, "browser"],
+];
+
+/** What a `code` cell is doing: every call it makes that has a name of its own, the most telling one winning. */
+function codeActivity(source: string): string | undefined {
+  let best: { rank: number; at: number; activity: string } | undefined;
+  const offer = (activity: string | undefined, at: number) => {
+    if (!activity) return;
+    const rank = rankOf(activity);
+    if (!best || rank < best.rank || (rank === best.rank && at < best.at)) best = { rank, at, activity };
+  };
+  for (const [pattern, activity] of FIXED_CODE_CALLS) {
+    for (const call of source.matchAll(pattern)) offer(activity, call.index);
+  }
+  const history = historyActivity(source);
+  if (history) offer(history, source.search(/\bhistory\s*\.\s*(?:read|search|sql|threads)\s*\(/));
+  for (const call of source.matchAll(TOOL_CALL)) {
+    const name = call[1]!;
+    if (name === "$search" || name === "$describe") {
+      offer("tool_search", call.index);
+      continue;
+    }
+    if (name.startsWith("$")) continue;
+    const key = toToolStatusKey(name);
+    if (CODE_TOOL_KEYS.has(key)) continue;
+    const args = literalArgs(callArgs(source, call.index + call[0].length + 1));
+    offer(toolActivity(key, args) ?? key, call.index);
+  }
+  for (const call of source.matchAll(CONNECT_CALL)) {
+    offer(call[1] === "callTool" ? "connector_call" : call[1] === "addMcp" ? "connect_app" : "connector_status", call.index);
+  }
+  const place = placeOf(source);
+  for (const pattern of FS_CALLS) {
+    for (const call of source.matchAll(pattern)) {
+      const op = call[1]!;
+      const kind = FS_READ.test(op) ? "read" : FS_LIST.test(op) ? "ls" : FS_WRITE.test(op) ? "write" : undefined;
+      if (!kind) continue;
+      const looks = kind !== "write";
+      offer(
+        place === "memory" ? (looks ? "memory" : "remember") : place === "drive" ? (looks ? "drive" : "drive_save") : kind,
+        call.index,
+      );
+    }
+  }
+  for (const call of source.matchAll(SHELL_CALL)) {
+    const from = call.index + call[0].length;
+    const command = call[0].endsWith("`") ? source.slice(from, Math.max(from, source.indexOf("`", from))) : callArgs(source, from);
+    offer(placeOf(command) ?? (place === "memory" ? "memory" : place === "drive" ? "drive" : "bash"), call.index);
+  }
+  return best?.activity;
+}
+
+const codeSource = (args: unknown): string | undefined => {
+  if (typeof args === "string") return args.replace(/\\[nrt]/g, " ");
+  if (args && typeof args === "object") {
+    const code = (args as { code?: unknown; source?: unknown }).code ?? (args as { source?: unknown }).source;
+    if (typeof code === "string") return code;
+  }
+  try {
+    return JSON.stringify(args) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The name the working indicator shows a call under: the tool's own name, or, where its arguments say more, what it
+ * is doing (a `code` cell reading memory is "memory", `send_message` with `done` is "report_back"). Arguments may be
+ * partial (a call still being written) or a JSON preview cut short; whatever they don't say yet keeps the tool's name.
+ */
+export function workingToolName(name: string, args?: unknown): string {
+  if (args === undefined) return name;
+  const key = toToolStatusKey(name);
+  if (CODE_TOOL_KEYS.has(key)) {
+    const source = codeSource(args);
+    return (source && codeActivity(source)) || name;
+  }
+  if (typeof args === "string") {
+    try {
+      return toolActivity(key, asArgs(JSON.parse(args))) ?? name;
+    } catch {
+      return toolActivity(key, literalArgs(args)) ?? name;
+    }
+  }
+  return toolActivity(key, asArgs(args)) ?? name;
+}
 const looksLikeJsonBlob = (value: string): boolean => {
   const trimmed = value.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) return true;
@@ -664,7 +1049,7 @@ export type WorkingStatusDisplay = { text: string; ref?: WorkingStatusRef };
 const COMMAND_FAILED_TEXT = "Command failed";
 const COMMAND_FAILED: WorkingStatusRef = { kind: "commandFailed" };
 
-const hasToolPhrases = (toolKey: string): boolean => Object.hasOwn(TOOL_PHRASE_LIST, toolKey);
+const hasToolPhrases = (toolKey: string): boolean => Object.hasOwn(TOOL_PHRASE_LIST, phraseListKey(toolKey));
 
 const tryFriendlyExecCommandStatus = (value: string): WorkingStatusRef | undefined => {
   const plainResult = PLAIN_EXEC_COMMAND_RESULT_PATTERN.exec(value);
@@ -806,6 +1191,8 @@ export const WORKING_STILL_STATUSES = {
   checkingMyNotes: "Still checking my notes",
   switchingOver: "Still switching over",
   movingOver: "Still moving over",
+  checkingEmail: "Still checking your email",
+  checkingDrive: "Still checking your Drive",
 } as const satisfies Record<string, string>;
 
 export type WorkingStillStatus = keyof typeof WORKING_STILL_STATUSES;
@@ -852,11 +1239,32 @@ const STILL_STATUS_BY_NAME: Record<string, WorkingStillStatus> = {
   memory: "checkingMyNotes",
   switch_to: "switchingOver",
   switch_destination: "movingOver",
+  look_at_stella: "looking",
+  email: "checkingEmail",
+  email_draft: "writing",
+  view: "buildingIt",
+  view_kit: "buildingIt",
+  view_read: "looking",
+  drive: "checkingDrive",
+  drive_save: "writing",
+  start_task: "onIt",
+  message_task: "onIt",
+  message_stella: "onIt",
+  making_music: "generating",
+  making_speech: "generating",
+  making3d: "generating",
+  transcribing: "generating",
+  media_job: "generating",
+  read_file: "reading",
+  view_file: "reading",
+  ls: "lookingForFiles",
+  find: "lookingForFiles",
 };
 
 export function computeStillStatusRef(toolName: string): WorkingStatusRef {
   const key = toToolStatusKey(toolName);
-  return { kind: "still", id: Object.hasOwn(STILL_STATUS_BY_NAME, key) ? STILL_STATUS_BY_NAME[key]! : "workingOnIt" };
+  const named = phraseListKey(key) === "x" ? "x" : key;
+  return { kind: "still", id: Object.hasOwn(STILL_STATUS_BY_NAME, named) ? STILL_STATUS_BY_NAME[named]! : "workingOnIt" };
 }
 
 export function computeStillStatus(toolName: string): string {
@@ -873,7 +1281,7 @@ export function computeStatusRef({
   if (!toolName) return undefined;
   const normalizedToolName = toToolStatusKey(toolName);
   const list: WorkingStatusPhraseList = hasToolPhrases(normalizedToolName)
-    ? TOOL_PHRASE_LIST[normalizedToolName]!
+    ? TOOL_PHRASE_LIST[phraseListKey(normalizedToolName)]!
     : "fallback";
   return {
     kind: "phrase",

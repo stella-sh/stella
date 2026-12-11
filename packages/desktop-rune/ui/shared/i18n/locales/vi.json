@@ -433,7 +433,9 @@
           "checkingTasks": "Vẫn đang xem các tác vụ",
           "checkingMyNotes": "Vẫn đang xem ghi chú của mình",
           "switchingOver": "Vẫn đang chuyển đổi",
-          "movingOver": "Vẫn đang chuyển sang"
+          "movingOver": "Vẫn đang chuyển sang",
+          "checkingEmail": "Vẫn đang xem email của bạn",
+          "checkingDrive": "Vẫn đang xem Drive của bạn"
         },
         "status": {
           "image": [
@@ -484,11 +486,9 @@
           ],
           "schedule": [
             "Đang lên lịch",
-            "Đang xếp lịch",
             "Đang ghi tạm vào lịch",
             "Đang đặt lịch",
             "Đang giữ ngày",
-            "Đang thêm vào lịch của bạn",
             "Đang chốt giờ",
             "Đang đánh dấu lại",
             "Đang đặt lời nhắc",
@@ -872,7 +872,6 @@
           ],
           "memory": [
             "Đang xem ghi chú của mình",
-            "Đang xem lại",
             "Đang mở ghi chú của mình"
           ],
           "slackMemory": [
@@ -892,6 +891,81 @@
             "Đang lo việc này",
             "Đang xem xét",
             "Đang theo sát việc này"
+          ],
+          "startTask": [
+            "Đang bắt đầu một tác vụ"
+          ],
+          "messageTask": [
+            "Đang nhắn cho một tác vụ"
+          ],
+          "messageStella": [
+            "Đang nhắn cho Stella"
+          ],
+          "reportBack": [
+            "Đang báo lại"
+          ],
+          "lookAtStella": [
+            "Đang xem cửa sổ của mình"
+          ],
+          "email": [
+            "Đang xem email của bạn"
+          ],
+          "emailDraft": [
+            "Đang viết thư trả lời"
+          ],
+          "emailSend": [
+            "Đang gửi email"
+          ],
+          "emailTidy": [
+            "Đang dọn hộp thư đến"
+          ],
+          "emailPage": [
+            "Đang cập nhật trang Email"
+          ],
+          "view": [
+            "Đang tạo một chế độ xem"
+          ],
+          "viewRead": [
+            "Đang mở một chế độ xem"
+          ],
+          "drive": [
+            "Đang xem Drive của bạn"
+          ],
+          "driveSave": [
+            "Đang lưu vào Drive của bạn"
+          ],
+          "askStella": [
+            "Đang hỏi Stella"
+          ],
+          "stellaUsage": [
+            "Đang kiểm tra mức dùng"
+          ],
+          "connectPlan": [
+            "Đang chuẩn bị các lựa chọn kết nối"
+          ],
+          "connectApp": [
+            "Đang kết nối một ứng dụng"
+          ],
+          "connectorCall": [
+            "Đang dùng một ứng dụng đã kết nối"
+          ],
+          "skill": [
+            "Đang tìm hiểu"
+          ],
+          "makingMusic": [
+            "Đang làm nhạc"
+          ],
+          "makingSpeech": [
+            "Đang thu giọng nói"
+          ],
+          "making3d": [
+            "Đang làm mô hình 3D"
+          ],
+          "transcribing": [
+            "Đang chép lời"
+          ],
+          "mediaModels": [
+            "Đang chọn mô hình"
           ]
         }
       },

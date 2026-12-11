@@ -433,7 +433,9 @@
           "checkingTasks": "仍在查看任务",
           "checkingMyNotes": "仍在翻看我的笔记",
           "switchingOver": "仍在切换",
-          "movingOver": "仍在转移"
+          "movingOver": "仍在转移",
+          "checkingEmail": "还在查看你的邮件",
+          "checkingDrive": "还在查看你的 Drive"
         },
         "status": {
           "image": [
@@ -484,11 +486,9 @@
           ],
           "schedule": [
             "正在安排日程",
-            "正在排进日历",
             "正在暂定时间",
             "正在预约",
             "正在留出日期",
-            "正在添加到你的日历",
             "正在敲定时间",
             "正在记下来",
             "正在设置提醒",
@@ -872,7 +872,6 @@
           ],
           "memory": [
             "正在翻看我的笔记",
-            "正在回顾",
             "正在调出我的笔记"
           ],
           "slackMemory": [
@@ -892,6 +891,81 @@
             "正在办理",
             "正在了解情况",
             "正在跟进"
+          ],
+          "startTask": [
+            "正在启动任务"
+          ],
+          "messageTask": [
+            "正在给任务发消息"
+          ],
+          "messageStella": [
+            "正在给 Stella 发消息"
+          ],
+          "reportBack": [
+            "正在汇报"
+          ],
+          "lookAtStella": [
+            "正在查看我的窗口"
+          ],
+          "email": [
+            "正在查看你的邮件"
+          ],
+          "emailDraft": [
+            "正在写回复"
+          ],
+          "emailSend": [
+            "正在发送邮件"
+          ],
+          "emailTidy": [
+            "正在整理收件箱"
+          ],
+          "emailPage": [
+            "正在更新邮件页面"
+          ],
+          "view": [
+            "正在制作视图"
+          ],
+          "viewRead": [
+            "正在打开视图"
+          ],
+          "drive": [
+            "正在查看你的 Drive"
+          ],
+          "driveSave": [
+            "正在保存到你的 Drive"
+          ],
+          "askStella": [
+            "正在问 Stella"
+          ],
+          "stellaUsage": [
+            "正在查看用量"
+          ],
+          "connectPlan": [
+            "正在准备连接选项"
+          ],
+          "connectApp": [
+            "正在连接应用"
+          ],
+          "connectorCall": [
+            "正在使用已连接的应用"
+          ],
+          "skill": [
+            "正在了解一下"
+          ],
+          "makingMusic": [
+            "正在制作音乐"
+          ],
+          "makingSpeech": [
+            "正在录制语音"
+          ],
+          "making3d": [
+            "正在制作 3D 模型"
+          ],
+          "transcribing": [
+            "正在转写"
+          ],
+          "mediaModels": [
+            "正在挑选模型"
           ]
         }
       },

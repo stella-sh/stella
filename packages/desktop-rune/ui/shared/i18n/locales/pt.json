@@ -447,7 +447,9 @@
           "checkingTasks": "Ainda verificando as tarefas",
           "checkingMyNotes": "Ainda consultando minhas anotações",
           "switchingOver": "Ainda fazendo a troca",
-          "movingOver": "Ainda fazendo a mudança"
+          "movingOver": "Ainda fazendo a mudança",
+          "checkingEmail": "Ainda verificando seu e-mail",
+          "checkingDrive": "Ainda verificando seu Drive"
         },
         "status": {
           "image": [
@@ -498,11 +500,9 @@
           ],
           "schedule": [
             "Agendando",
-            "Colocando na agenda",
             "Anotando a lápis",
             "Reservando",
             "Guardando a data",
-            "Adicionando à sua agenda",
             "Fixando o horário",
             "Marcando",
             "Criando um lembrete",
@@ -886,7 +886,6 @@
           ],
           "memory": [
             "Consultando minhas anotações",
-            "Olhando para trás",
             "Abrindo minhas anotações"
           ],
           "slackMemory": [
@@ -906,6 +905,81 @@
             "Cuidando disso",
             "Analisando isso",
             "Já estou nisso"
+          ],
+          "startTask": [
+            "Iniciando uma tarefa"
+          ],
+          "messageTask": [
+            "Enviando mensagem a uma tarefa"
+          ],
+          "messageStella": [
+            "Enviando mensagem à Stella"
+          ],
+          "reportBack": [
+            "Dando retorno"
+          ],
+          "lookAtStella": [
+            "Olhando minha janela"
+          ],
+          "email": [
+            "Verificando seu e-mail"
+          ],
+          "emailDraft": [
+            "Escrevendo uma resposta"
+          ],
+          "emailSend": [
+            "Enviando o e-mail"
+          ],
+          "emailTidy": [
+            "Organizando sua caixa de entrada"
+          ],
+          "emailPage": [
+            "Atualizando sua página de E-mail"
+          ],
+          "view": [
+            "Criando uma visualização"
+          ],
+          "viewRead": [
+            "Abrindo uma visualização"
+          ],
+          "drive": [
+            "Verificando seu Drive"
+          ],
+          "driveSave": [
+            "Salvando no seu Drive"
+          ],
+          "askStella": [
+            "Perguntando à Stella"
+          ],
+          "stellaUsage": [
+            "Verificando o uso"
+          ],
+          "connectPlan": [
+            "Preparando as opções de conexão"
+          ],
+          "connectApp": [
+            "Conectando um app"
+          ],
+          "connectorCall": [
+            "Usando um app conectado"
+          ],
+          "skill": [
+            "Me informando"
+          ],
+          "makingMusic": [
+            "Fazendo música"
+          ],
+          "makingSpeech": [
+            "Gravando uma voz"
+          ],
+          "making3d": [
+            "Fazendo um modelo 3D"
+          ],
+          "transcribing": [
+            "Transcrevendo"
+          ],
+          "mediaModels": [
+            "Escolhendo um modelo"
           ]
         }
       },

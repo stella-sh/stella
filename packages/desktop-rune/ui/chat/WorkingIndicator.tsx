@@ -26,11 +26,21 @@ import { useChatSurfaceLook } from "./chat-text";
 
 const INDICATOR_MARK_SIZE_PX = 24;
 
+/** A step that ended while the label before it was still held (a quick memory read) still gets its turn before Thinking. */
+const keepsStepTurn = (waiting: { reasoning: boolean; status: string }, next: { reasoning: boolean }): boolean =>
+  !waiting.reasoning && Boolean(waiting.status) && next.reasoning;
+
+/** The call on screen, better named once more of it is known (a Read whose path turns out to be a memory file). */
+const sameStepRenamed = (shown: { step?: string; reasoning: boolean }, next: { step?: string; reasoning: boolean }): boolean =>
+  Boolean(shown.step) && shown.step === next.step && !next.reasoning;
+
 interface WorkingIndicatorProps {
   status?: string;
   waitingOn?: string;
   toolName?: string;
   toolCallId?: string;
+  lastStepId?: string;
+  lastStepName?: string;
   compacting?: boolean;
   isReasoning?: boolean;
   reasoningSeed?: string;
@@ -61,6 +71,8 @@ export function WorkingIndicator({
   waitingOn,
   toolName,
   toolCallId,
+  lastStepId,
+  lastStepName,
   compacting,
   isReasoning,
   reasoningSeed,
@@ -100,16 +112,46 @@ export function WorkingIndicator({
   const liveDisplay = useMemo(() => {
     return {
       reasoning,
+      step: toolName ? (toolCallId ?? toolName) : undefined,
       status: waiting ? waiting : reasoning ? thinkingText : longTool && toolName ? getWorkingIndicatorStillText(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
       characterState,
     };
   }, [reasoning, status, waiting, toolName, toolCallId, thinkingText, longTool, characterState, tr]);
-  const liveDotsOnly = liveDisplay.characterState === "thinking" && !liveDisplay.status && !compacting;
+  // A call that started and ended within one update was never live here (or only while its arguments were still
+  // coming, under its tool's name): when it shows up as the latest finished step, it still gets its turn, by its name.
+  const seenStepsRef = useRef(new Set<string>(lastStepId ? [lastStepId] : []));
+  const lastLiveStepRef = useRef<{ step: string; status: string } | null>(null);
+  const [finishedStep, setFinishedStep] = useState<typeof liveDisplay | null>(null);
+  useLayoutEffect(() => {
+    if (!liveDisplay.step) return;
+    seenStepsRef.current.add(liveDisplay.step);
+    lastLiveStepRef.current = { step: liveDisplay.step, status: liveDisplay.status };
+  }, [liveDisplay]);
+  useLayoutEffect(() => {
+    if (!lastStepId || !lastStepName || toolName) return;
+    const status = getWorkingIndicatorDisplayStatus({ toolName: lastStepName, toolCallId: lastStepId });
+    const lastLive = lastLiveStepRef.current;
+    const unseen = !seenStepsRef.current.has(lastStepId);
+    const renamed = lastLive?.step === lastStepId && lastLive.status !== status;
+    if (!status || (!unseen && !renamed)) return;
+    seenStepsRef.current.add(lastStepId);
+    lastLiveStepRef.current = { step: lastStepId, status };
+    setFinishedStep({ reasoning: false, step: lastStepId, status, characterState: pickWorkingIndicatorToolPose(lastStepId) });
+  }, [lastStepId, lastStepName, toolName]);
+  useEffect(() => {
+    if (!finishedStep) return;
+    const timer = setTimeout(() => setFinishedStep(null), 0);
+    return () => clearTimeout(timer);
+  }, [finishedStep]);
+  const offered = finishedStep ?? liveDisplay;
+  const liveDotsOnly = offered.characterState === "thinking" && !offered.status && !compacting;
   const held = useMinimumVisibleValue(
-    liveDisplay,
-    liveDisplay.reasoning ? 0 : minimumVisibleMs,
+    offered,
+    offered.reasoning ? 0 : minimumVisibleMs,
     (a, b) => a.status === b.status && a.characterState === b.characterState,
     liveDotsOnly ? WORKING_INDICATOR_DOTS_SETTLE_MS : 0,
+    keepsStepTurn,
+    sameStepRenamed,
   );
   const dotsOnly = held.characterState === "thinking" && !held.status && !compacting;
   const surface = useChatSurfaceLook();

@@ -457,7 +457,9 @@
           "checkingTasks": "Stále kontroluji úlohy",
           "checkingMyNotes": "Stále procházím poznámky",
           "switchingOver": "Stále přepínám",
-          "movingOver": "Stále se přesouvám"
+          "movingOver": "Stále se přesouvám",
+          "checkingEmail": "Stále kontroluji tvůj e-mail",
+          "checkingDrive": "Stále kontroluji tvůj Drive"
         },
         "status": {
           "image": [
@@ -508,11 +510,9 @@
           ],
           "schedule": [
             "Plánuji",
-            "Zapisuji do kalendáře",
             "Předběžně to zapisuji",
             "Rezervuji termín",
             "Ukládám datum",
-            "Přidávám do vašeho kalendáře",
             "Potvrzuji čas",
             "Poznamenávám si to",
             "Nastavuji připomínku",
@@ -896,7 +896,6 @@
           ],
           "memory": [
             "Procházím poznámky",
-            "Ohlížím se zpět",
             "Otevírám si poznámky"
           ],
           "slackMemory": [
@@ -916,6 +915,81 @@
             "Řeším to",
             "Zkoumám to",
             "Už se tomu věnuji"
+          ],
+          "startTask": [
+            "Spouštím úlohu"
+          ],
+          "messageTask": [
+            "Píšu úloze"
+          ],
+          "messageStella": [
+            "Píšu Stelle"
+          ],
+          "reportBack": [
+            "Podávám zprávu"
+          ],
+          "lookAtStella": [
+            "Dívám se na své okno"
+          ],
+          "email": [
+            "Kontroluji tvůj e-mail"
+          ],
+          "emailDraft": [
+            "Píšu odpověď"
+          ],
+          "emailSend": [
+            "Odesílám e-mail"
+          ],
+          "emailTidy": [
+            "Uklízím doručenou poštu"
+          ],
+          "emailPage": [
+            "Aktualizuji stránku E-mailu"
+          ],
+          "view": [
+            "Stavím zobrazení"
+          ],
+          "viewRead": [
+            "Otevírám zobrazení"
+          ],
+          "drive": [
+            "Kontroluji tvůj Drive"
+          ],
+          "driveSave": [
+            "Ukládám na tvůj Drive"
+          ],
+          "askStella": [
+            "Ptám se Stelly"
+          ],
+          "stellaUsage": [
+            "Kontroluji využití"
+          ],
+          "connectPlan": [
+            "Připravuji možnosti připojení"
+          ],
+          "connectApp": [
+            "Připojuji aplikaci"
+          ],
+          "connectorCall": [
+            "Používám připojenou aplikaci"
+          ],
+          "skill": [
+            "Načítám si to"
+          ],
+          "makingMusic": [
+            "Tvořím hudbu"
+          ],
+          "makingSpeech": [
+            "Nahrávám hlas"
+          ],
+          "making3d": [
+            "Tvořím 3D model"
+          ],
+          "transcribing": [
+            "Přepisuji"
+          ],
+          "mediaModels": [
+            "Vybírám model"
           ]
         }
       },

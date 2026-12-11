@@ -1250,9 +1250,13 @@ async function startRun() {
   if (lent || standInMode) env[DRAFT_COPY_ENV] = "1";
   if (lent || standInMode) env[DRAFT_AI_ENV] = standInMode ? "stand-in" : "real";
   if (draft) env.STELLA_RUNE_UI_MODE ??= "production";
+  // The lender's Gemini CLI by its real path: a version manager's shim (mise) runs it from an install folder the jail
+  // doesn't hand in, so the copy would find no `agy` and quietly run every Gemini pick elsewhere.
+  const lentAgy = lent?.antigravityHome && !env.STELLA_ANTIGRAVITY_CLI_BIN && !WIN ? lenderAgyBinary() : undefined;
   if (lent) {
     env[LENT_AI_FILE_ENV] = lent.file;
     if (lent.antigravityHome && !env.STELLA_ANTIGRAVITY_CLI_HOME) env.STELLA_ANTIGRAVITY_CLI_HOME = lent.antigravityHome;
+    if (lentAgy) env.STELLA_ANTIGRAVITY_CLI_BIN = lentAgy;
   }
   if (standInMode) {
     delete env.STELLA_ANTIGRAVITY_CLI_HOME;
@@ -1275,7 +1279,7 @@ async function startRun() {
   const swayChoice = !MAC && !WIN && !headless && !has("--show") ? ensureSway() : undefined;
   const tools = WIN && (process.env.STELLA_VERIFY_HOME_JAIL === "0" || !existsSync(TEST_ACCOUNT_RECORD)) ? { shared: [] as string[], refused: [] as string[] } : homeToolFolders(realUserHome(), env.PATH ?? "", {
     guarded: WIN ? [] : (process.env.XCURSOR_PATH ?? "").split(path.delimiter),
-    named: [engineFolder, WIN ? path.dirname(BUN) : BUN, draft ? "" : gitCommon, chromium.bundle ?? "", ...(WIN ? [path.join(launcherRoot(), "runtimes")] : []), ...(swayChoice?.path ? [swayChoice.path] : []), ...(swayChoice?.libDir ? [swayChoice.libDir] : [])],
+    named: [engineFolder, WIN ? path.dirname(BUN) : BUN, draft ? "" : gitCommon, ...(lentAgy ? [path.dirname(lentAgy)] : []), chromium.bundle ?? "", ...(WIN ? [path.join(launcherRoot(), "runtimes")] : []), ...(swayChoice?.path ? [swayChoice.path] : []), ...(swayChoice?.libDir ? [swayChoice.libDir] : [])],
   });
   const jailPaths = {
     writable: [REPO, evidenceDir],
@@ -1784,6 +1788,17 @@ type Owner = { pid: number; born: number; /** its program's name only: a command
 
 const SHELL_NAMES = new Set(["sh", "bash", "dash", "zsh", "ksh", "mksh", "tcsh", "csh", "fish", "pwsh", "powershell", "cmd"]);
 const WRAPPER_NAMES = new Set(["bun", "bunx", "node", "npx", "npm", "pnpm", "pnpx", "yarn", "deno", "tsx", "ts-node", "env", "timeout", "nohup", "setsid", "stdbuf", "nice", "ionice", "xargs", "make", "flock", "sudo", "doas", "script", "time", "mise", "direnv", "uv", "uvx", "python", "python3", "bwrap", "sandbox-exec", "stella-task-scope"]);
+/** This computer's `agy` as the file that runs, past a mise shim (whose target lives in mise's install folder). */
+function lenderAgyBinary(): string | undefined {
+  const viaMise = spawnSync("mise", ["which", "agy"], { encoding: "utf8" });
+  const onPath = spawnSync("sh", ["-c", "command -v agy"], { encoding: "utf8" });
+  for (const found of [viaMise.status === 0 ? viaMise.stdout : "", onPath.status === 0 ? onPath.stdout : ""].map((out) => out.trim().split("\n")[0] ?? "")) {
+    if (!found || /[\\/]mise[\\/]shims[\\/]/.test(found)) continue;
+    try { return realpathSync(found); } catch {}
+  }
+  return undefined;
+}
+
 const AGENT_CLI_NAMES = new Set(["claude", "codex", "agy", "antigravity", "gemini", "opencode"]);
 
 const programOf = (p: Proc): { name: string; args: string[]; login: boolean } => {

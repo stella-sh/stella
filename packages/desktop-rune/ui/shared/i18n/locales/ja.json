@@ -433,7 +433,9 @@
           "checkingTasks": "まだタスクを確認中",
           "checkingMyNotes": "まだメモを確認中",
           "switchingOver": "まだ切り替え中",
-          "movingOver": "まだ移動中"
+          "movingOver": "まだ移動中",
+          "checkingEmail": "まだメールを確認中",
+          "checkingDrive": "まだDriveを確認中"
         },
         "status": {
           "image": [
@@ -484,11 +486,9 @@
           ],
           "schedule": [
             "スケジュール設定中",
-            "カレンダーに登録中",
             "仮で入れています",
             "予定を押さえています",
             "日付を確保しています",
-            "カレンダーに追加中",
             "時間を確定しています",
             "書き留めています",
             "リマインダーを設定中",
@@ -872,7 +872,6 @@
           ],
           "memory": [
             "メモを確認中",
-            "振り返っています",
             "メモを開いています"
           ],
           "slackMemory": [
@@ -892,6 +891,81 @@
             "対応中",
             "調べています",
             "お任せください"
+          ],
+          "startTask": [
+            "タスクを開始中"
+          ],
+          "messageTask": [
+            "タスクにメッセージ中"
+          ],
+          "messageStella": [
+            "Stellaにメッセージ中"
+          ],
+          "reportBack": [
+            "報告中"
+          ],
+          "lookAtStella": [
+            "自分のウィンドウを確認中"
+          ],
+          "email": [
+            "メールを確認中"
+          ],
+          "emailDraft": [
+            "返信を作成中"
+          ],
+          "emailSend": [
+            "メールを送信中"
+          ],
+          "emailTidy": [
+            "受信トレイを整理中"
+          ],
+          "emailPage": [
+            "メールページを更新中"
+          ],
+          "view": [
+            "ビューを作成中"
+          ],
+          "viewRead": [
+            "ビューを開いています"
+          ],
+          "drive": [
+            "Driveを確認中"
+          ],
+          "driveSave": [
+            "Driveに保存中"
+          ],
+          "askStella": [
+            "Stellaに確認中"
+          ],
+          "stellaUsage": [
+            "使用量を確認中"
+          ],
+          "connectPlan": [
+            "接続の選択肢を準備中"
+          ],
+          "connectApp": [
+            "アプリを接続中"
+          ],
+          "connectorCall": [
+            "接続したアプリを使用中"
+          ],
+          "skill": [
+            "調べています"
+          ],
+          "makingMusic": [
+            "音楽を作成中"
+          ],
+          "makingSpeech": [
+            "音声を録音中"
+          ],
+          "making3d": [
+            "3Dモデルを作成中"
+          ],
+          "transcribing": [
+            "文字起こし中"
+          ],
+          "mediaModels": [
+            "モデルを選択中"
           ]
         }
       },

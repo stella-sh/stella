@@ -449,7 +449,9 @@
           "checkingTasks": "Încă verific sarcinile",
           "checkingMyNotes": "Încă îmi verific notițele",
           "switchingOver": "Încă fac trecerea",
-          "movingOver": "Încă mă mut"
+          "movingOver": "Încă mă mut",
+          "checkingEmail": "Încă îți verific e-mailul",
+          "checkingDrive": "Încă îți verific Drive-ul"
         },
         "status": {
           "image": [
@@ -500,11 +502,9 @@
           ],
           "schedule": [
             "Programez",
-            "Trec în calendar",
             "Notez cu creionul",
             "Rezerv intervalul",
             "Rețin data",
-            "Adaug în calendarul tău",
             "Fixez ora",
             "Îmi notez",
             "Setez un memento",
@@ -888,7 +888,6 @@
           ],
           "memory": [
             "Îmi verific notițele",
-            "Mă uit în urmă",
             "Îmi deschid notițele"
           ],
           "slackMemory": [
@@ -908,6 +907,81 @@
             "Rezolv",
             "Mă uit la asta",
             "Am preluat cazul"
+          ],
+          "startTask": [
+            "Pornesc o sarcină"
+          ],
+          "messageTask": [
+            "Scriu unei sarcini"
+          ],
+          "messageStella": [
+            "Îi scriu Stellei"
+          ],
+          "reportBack": [
+            "Raportez"
+          ],
+          "lookAtStella": [
+            "Mă uit la fereastra mea"
+          ],
+          "email": [
+            "Îți verific e-mailul"
+          ],
+          "emailDraft": [
+            "Scriu un răspuns"
+          ],
+          "emailSend": [
+            "Trimit e-mailul"
+          ],
+          "emailTidy": [
+            "Fac ordine în inbox"
+          ],
+          "emailPage": [
+            "Actualizez pagina E-mail"
+          ],
+          "view": [
+            "Construiesc o vizualizare"
+          ],
+          "viewRead": [
+            "Deschid o vizualizare"
+          ],
+          "drive": [
+            "Îți verific Drive-ul"
+          ],
+          "driveSave": [
+            "Salvez în Drive-ul tău"
+          ],
+          "askStella": [
+            "O întreb pe Stella"
+          ],
+          "stellaUsage": [
+            "Verific utilizarea"
+          ],
+          "connectPlan": [
+            "Pregătesc opțiunile de conectare"
+          ],
+          "connectApp": [
+            "Conectez o aplicație"
+          ],
+          "connectorCall": [
+            "Folosesc o aplicație conectată"
+          ],
+          "skill": [
+            "Mă documentez"
+          ],
+          "makingMusic": [
+            "Fac muzică"
+          ],
+          "makingSpeech": [
+            "Înregistrez o voce"
+          ],
+          "making3d": [
+            "Fac un model 3D"
+          ],
+          "transcribing": [
+            "Transcriu"
+          ],
+          "mediaModels": [
+            "Aleg un model"
           ]
         }
       },

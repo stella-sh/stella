@@ -441,7 +441,9 @@
           "checkingTasks": "Még mindig a feladatokat ellenőrzöm",
           "checkingMyNotes": "Még mindig a jegyzeteimet nézem",
           "switchingOver": "Még mindig váltok",
-          "movingOver": "Még mindig költözöm"
+          "movingOver": "Még mindig költözöm",
+          "checkingEmail": "Még mindig az e-mailjeidet nézem",
+          "checkingDrive": "Még mindig a Drive-odat nézem"
         },
         "status": {
           "image": [
@@ -492,11 +494,9 @@
           ],
           "schedule": [
             "Ütemezek",
-            "Naptárba teszem",
             "Bejegyzem",
             "Lefoglalom",
             "Megjelölöm a napot",
-            "Felveszem a naptáradba",
             "Rögzítem az időpontot",
             "Felírom",
             "Emlékeztetőt állítok be",
@@ -880,7 +880,6 @@
           ],
           "memory": [
             "Átnézem a jegyzeteimet",
-            "Visszatekintek",
             "Előveszem a jegyzeteimet"
           ],
           "slackMemory": [
@@ -900,6 +899,81 @@
             "Intézem",
             "Utánanézek",
             "Már nyomozok"
+          ],
+          "startTask": [
+            "Elindítok egy feladatot"
+          ],
+          "messageTask": [
+            "Üzenek egy feladatnak"
+          ],
+          "messageStella": [
+            "Üzenek Stellának"
+          ],
+          "reportBack": [
+            "Beszámolok"
+          ],
+          "lookAtStella": [
+            "Megnézem az ablakomat"
+          ],
+          "email": [
+            "Megnézem az e-mailjeidet"
+          ],
+          "emailDraft": [
+            "Írok egy választ"
+          ],
+          "emailSend": [
+            "Elküldöm az e-mailt"
+          ],
+          "emailTidy": [
+            "Rendet rakok a beérkezőkben"
+          ],
+          "emailPage": [
+            "Frissítem az E-mail oldaladat"
+          ],
+          "view": [
+            "Építek egy nézetet"
+          ],
+          "viewRead": [
+            "Megnyitok egy nézetet"
+          ],
+          "drive": [
+            "Megnézem a Drive-odat"
+          ],
+          "driveSave": [
+            "Mentem a Drive-odra"
+          ],
+          "askStella": [
+            "Megkérdezem Stellát"
+          ],
+          "stellaUsage": [
+            "Megnézem a használatot"
+          ],
+          "connectPlan": [
+            "Előkészítem a csatlakozási lehetőségeket"
+          ],
+          "connectApp": [
+            "Csatlakoztatok egy appot"
+          ],
+          "connectorCall": [
+            "Egy csatlakoztatott appot használok"
+          ],
+          "skill": [
+            "Utánaolvasok"
+          ],
+          "makingMusic": [
+            "Zenét készítek"
+          ],
+          "makingSpeech": [
+            "Hangot veszek fel"
+          ],
+          "making3d": [
+            "3D modellt készítek"
+          ],
+          "transcribing": [
+            "Átírom szövegre"
+          ],
+          "mediaModels": [
+            "Modellt választok"
           ]
         }
       },
