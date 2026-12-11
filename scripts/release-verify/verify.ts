@@ -48,7 +48,7 @@ import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSyn
 import os from "node:os";
 import path from "node:path";
 import { copyAgedData, SCHEDULE_STATE, storesIn, swapInAgedGit } from "./lib/aged.ts";
-import { buildCLauncher, buildSignedBundle, isSupervisor, lastCSource, launcherVersion, localReleaseLine, makeUntidy, publishChannel, rehearsalEnv, rehearsalKeys, stageLauncherRelease, type Keys, type LocalRelease } from "./lib/rehearsal.ts";
+import { buildCLauncher, buildSignedBundle, isSupervisor, channelManifestUrl, lastCSource, launcherVersion, localReleaseLine, makeUntidy, publishChannel, rehearsalEnv, rehearsalKeys, stageLauncherRelease, type Keys, type LocalRelease } from "./lib/rehearsal.ts";
 import { Install, must, sh, sleep, startDisplay, stopDisplay, type Display } from "./lib/rig.ts";
 import { startStandIn, type StandIn } from "./lib/standin.ts";
 import { authEnv, bootstrap, makeServed, NOTES, refOf, releaseBack, releases, resolveRelease, routeInstall, serveRune, syncMirror, type Release, type Served } from "./lib/upstream.ts";
@@ -321,7 +321,7 @@ async function legFresh(c: Candidate, launcher: string) {
   const run = new LegRun("fresh");
   // #105 on the supervisor: the finished bundle unpacks into releases/<commit> and starts there (no hydration).
   const slot = supervisor && is105(c);
-  if (slot) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+  if (slot) { await rehearsalKeysOnce(); await prepareLine(c, run); channelTo(c.commit); }
   const inst = slot ? newRehearsalInstall("fresh", launcher) : newInstall("fresh", launcher);
   try {
     const s = served("fresh", c.commit, c);
@@ -366,7 +366,7 @@ async function freshInstallOf(run: LegRun, inst: Install, rel: Release, c: Candi
 async function legJump(c: Candidate, launcher: string, list: Release[]) {
   const run = new LegRun("jump");
   // A release three back runs on the launcher it shipped with: with the supervisor as --launcher, the last C launcher.
-  if (supervisor && is105(c)) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+  if (supervisor && is105(c)) { await rehearsalKeysOnce(); await prepareLine(c, run); channelTo(c.commit); }
   const inst = supervisor && is105(c) ? newRehearsalInstall("jump", await preLauncher(run, launcher)) : newInstall("jump", await preLauncher(run, launcher));
   try {
     const back = Number(opt("jump-back", "3"));
@@ -390,7 +390,7 @@ async function legJump(c: Candidate, launcher: string, list: Release[]) {
 
 async function legRollback(c: Candidate, launcher: string, list: Release[]) {
   const run = new LegRun("rollback");
-  if (supervisor && is105(c)) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+  if (supervisor && is105(c)) { await rehearsalKeysOnce(); await prepareLine(c, run); channelTo(c.commit); }
   const inst = supervisor && is105(c) ? newRehearsalInstall("rollback", await preLauncher(run, launcher)) : newInstall("rollback", await preLauncher(run, launcher));
   try {
     const kg = opt("known-good") ? resolveRelease(list, opt("known-good")) : list.find((r) => r.commit !== c.commit && sh("git", ["--git-dir", c.git, "merge-base", "--is-ancestor", r.commit, c.commit]).code === 0);
@@ -632,6 +632,13 @@ async function preLauncher(run: LegRun, launcher: string) {
   return supervisor ? oldLauncher(run) : launcher;
 }
 
+/** Moves the rehearsal channel to `commit`; the stand-in's bootstrap offers it to a #105 fresh install (an old
+ *  release's fresh install sets its own manifest after this). */
+function channelTo(commit: string) {
+  publishChannel(standin!.files, commit);
+  standin!.setManifest(channelManifestUrl(standin!.url));
+}
+
 function rvEnv(extra: Record<string, string> = {}) {
   return { ...rehearsalEnv(keys!, standin!.url), ...extra };
 }
@@ -772,7 +779,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     await bootAndTurn(run, inst, `#${kg!.n} on aged data`, "Reply with exactly the word ok and nothing else. (rv-t1)", { from });
     await inst.stop();
     // #105.0 arrives through the release's own update path on the field launcher (git, prepare, apply).
-    publishChannel(standin!.files, c.commit);
+    channelTo(c.commit);
     const t105 = await takeCandidate(run, inst, s, c, `#${c.release} arrives`, hold);
     await bootAndTurn(run, inst, `#${c.release} under C`, "Reply with exactly the word ok and nothing else. (rv-t2)", { from: t105.readyFrom });
     run.check(await inst.shows("rv-t1"), `#${c.release} under C: chat kept`, "the aged conversation is open with its turn");
@@ -798,7 +805,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     await inst.stop();
     // Forward again on a fixed release: #kg (code from before #105) takes it by git under the supervisor; slots.json
     // follows the checkout it moved.
-    publishChannel(standin!.files, r1.commit);
+    channelTo(r1.commit);
     const t1 = await takeCandidate(run, inst, s, { ...c, commit: r1.commit }, `${r1.name} arrives (git, under the supervisor)`);
     const followed = await waitRunning(inst, r1.commit, 3 * 60_000);
     const followLine = inst.logSince(t1.from).split("\n").find((x) => /slots\.json follows it/.test(x));
@@ -810,7 +817,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     // A plain update that needs a restart: the finished bundle unpacks into its slot, exit 75, the supervisor starts
     // the slot (the install leaves the checkout it ran from for good).
     serveRune(s, r2.commit);
-    publishChannel(standin!.files, r2.commit);
+    channelTo(r2.commit);
     await inst.stop();
     from = inst.logSize();
     const at2 = Date.now();
@@ -832,7 +839,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     // A plain update, interface only, slot to slot: swapped into the open window, no restart. The running Stella looks
     // at the channel at its start and every 15 minutes; a start makes it look now.
     serveRune(s, r3.commit);
-    publishChannel(standin!.files, r3.commit);
+    channelTo(r3.commit);
     await inst.stop();
     from = inst.logSize();
     const at3 = Date.now();
@@ -871,7 +878,7 @@ async function legCustomFallback(c: Candidate, launcher: string) {
   let inst: Install | undefined;
   try {
     await prepareLine(c, run);
-    publishChannel(standin!.files, c.commit);
+    channelTo(c.commit);
     inst = newRehearsalInstall("custom-fallback", launcher);
     routeInstall(inst.home, ARTIFACTS_PROD, served("custom-fallback", c.commit, c));
     inst.start();
@@ -927,7 +934,7 @@ async function legSkipFive(c: Candidate, launcher: string, list: Release[]) {
     if (!from) run.fail(`release ${back} back`, `no published release ${c.major - back} on rune`);
     const pre = await preLauncher(run, launcher);
     run.note("route", `#${from!.n} (${from!.commit.slice(0, 12)}, ${from!.date.slice(0, 10)}) → candidate #${c.release} ${c.commit.slice(0, 12)}, ${back} releases at once${supervisor ? `, then launcher ${launcherVersion(launcher)}` : ""}`);
-    if (supervisor) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+    if (supervisor) { await rehearsalKeysOnce(); await prepareLine(c, run); channelTo(c.commit); }
     const inst = supervisor ? newRehearsalInstall("skip-five", pre) : newInstall("skip-five", pre);
     inst0.v = inst;
     const s = served("skip-five", from!.commit, c);

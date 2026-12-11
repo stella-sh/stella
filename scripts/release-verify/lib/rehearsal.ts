@@ -212,6 +212,12 @@ export function buildSignedBundle(opts: { commit: string; git: string; work: str
   return { manifestRel: `app-bundles/${RV_NAMESPACE}/${opts.commit}/app-bundle.json`, manifest };
 }
 
+/** The channel's manifest URL: what the stand-in's bootstrap offers a #105 fresh install (as prod's offers its channel).
+ *  Not an environment override, which every launcher in the install would take, the old C one's first install too. */
+export function channelManifestUrl(standinUrl: string) {
+  return `${standinUrl}/rv/files/app-bundles/${RV_NAMESPACE}/app-bundle-rune.json`;
+}
+
 /** Moves the channel: <files>/app-bundles/${RV_NAMESPACE}/app-bundle-rune.json becomes `commit`'s manifest. */
 export function publishChannel(files: string, commit: string) {
   const ns = path.join(files, "app-bundles", RV_NAMESPACE);
@@ -223,7 +229,6 @@ export function rehearsalEnv(keys: Keys, standinUrl: string): Record<string, str
   return {
     STELLA_APP_RELEASE_PUBLIC_KEY: keys.appPublic,
     STELLA_APP_BUNDLES_URL: `${standinUrl}/rv/files/app-bundles`,
-    STELLA_LAUNCHER_BUNDLE_MANIFEST: `${standinUrl}/rv/files/app-bundles/${RV_NAMESPACE}/app-bundle-rune.json`,
     STELLA_LAUNCHER_APP_NAMESPACE: RV_NAMESPACE,
     STELLA_APP_RELEASE_NAMESPACE: RV_NAMESPACE,
     STELLA_LAUNCHER_UPDATE_URL: `${standinUrl}/rv/files/launcher/stable`,
