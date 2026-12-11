@@ -39,7 +39,7 @@ pub struct Embed {
     pub state: Arc<dyn Fn(PageState) + Send + Sync>,
     /// Loads for schemes other than data:, file: and http(s):.
     pub custom: Option<crate::net::Custom>,
-    /// Whether the page may fetch from the network.
+    /// Whether the page may fetch from the network at all (where it may go is the page's [`crate::policy::Policy`]).
     pub remote: bool,
     pub clipboard: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
@@ -124,6 +124,9 @@ impl Runner {
 pub(crate) struct Ctx {
     pub page: Page,
     pub embed: Embed,
+    /// What the page may load (its folder, the origins it may reach), fixed when it opens.
+    #[cfg_attr(not(feature = "js"), allow(dead_code))]
+    pub policy: Arc<crate::policy::Policy>,
     pub opened: Instant,
     pub painted: bool,
     pub dirty: bool,
@@ -483,6 +486,7 @@ impl PageHost {
         }
         let closed = Arc::new(AtomicBool::new(false));
         let opened = Instant::now();
+        let policy = Arc::new(crate::policy::Policy::for_page(o.base_url.as_deref()));
         let runner = start_runner(verdict.scripts)?;
         let r2 = runner.clone();
         let scripts = verdict.scripts;
@@ -502,12 +506,12 @@ impl PageHost {
                     }));
                 }
             });
-            let net = Arc::new(crate::net::Net::new(wake.clone(), embed.custom.clone(), embed.remote));
+            let net = Arc::new(crate::net::Net::new(wake.clone(), embed.custom.clone(), embed.remote, policy.clone()));
             let pending = net.pending.clone();
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
             let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
-            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false, booting: false, glide: None, fast_ticks: Arc::new(AtomicBool::new(false)) });
+            let c = Box::new(Ctx { page, embed, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false, booting: false, glide: None, fast_ticks: Arc::new(AtomicBool::new(false)) });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]

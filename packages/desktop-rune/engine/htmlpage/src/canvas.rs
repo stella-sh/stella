@@ -130,6 +130,9 @@ struct Canvas {
     gradients: HashMap<u32, Gradient>,
     patterns: HashMap<u32, (PatternSrc, Extend, Extend)>,
     renderer: Option<VelloCpuImageRenderer>,
+    /// It has drawn an image from a file or the network (or a canvas that had): its pixels can't be read back
+    /// (`getImageData`, `toDataURL`), as a WebView's opaque-origin page can't read a cross-origin image's.
+    tainted: bool,
 }
 
 impl Canvas {
@@ -145,6 +148,7 @@ impl Canvas {
             gradients: HashMap::new(),
             patterns: HashMap::new(),
             renderer: None,
+            tainted: false,
         }
     }
     fn bounds(&self) -> Rect {
@@ -354,6 +358,15 @@ impl Reader<'_> {
     fn s(&mut self) -> &str {
         self.strs.next().unwrap_or("")
     }
+}
+
+/// Whether drawing node `id` taints a canvas: another canvas that is tainted, or an image that isn't a `data:` URL.
+fn taints(doc: &BaseDocument, id: NodeId, canvases: &HashMap<u64, Canvas>) -> bool {
+    if let Some(c) = canvases.get(&id.as_u64()) {
+        return c.tainted;
+    }
+    let src = doc.get_node(id).and_then(|n| n.element_data()).and_then(|e| e.attr(blitz_dom::LocalName::from("src")));
+    !src.is_some_and(|s| s.trim_start().get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:")))
 }
 
 fn image_of(
@@ -686,6 +699,9 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                         }
                     };
                     let (x, y) = (ext(r.n()), ext(r.n()));
+                    if taints(doc, node, map) {
+                        c.tainted = true;
+                    }
                     c.patterns.insert(pid, (PatternSrc::Node(node), x, y));
                 }
                 29 => c.state.fill = Src::Pattern(r.n() as u32),
@@ -1063,6 +1079,9 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                     }) else {
                         continue;
                     };
+                    if taints(doc, node, map) {
+                        c.tainted = true;
+                    }
                     let [mut sx, mut sy, mut sw, mut sh, dx, dy, mut dw, mut dh] = v;
                     if sw.is_nan() {
                         (sx, sy, sw, sh) = (0.0, 0.0, iw as f64, ih as f64);
@@ -1121,11 +1140,13 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                     }
                     scene.reset();
                     let renderer = c.renderer.take().filter(|_| (w, h) == (c.w, c.h));
-                    let (gradients, patterns) = (
+                    let (gradients, patterns, tainted) = (
                         std::mem::take(&mut c.gradients),
                         std::mem::take(&mut c.patterns),
+                        c.tainted,
                     );
                     c = Canvas::new(w, h);
+                    c.tainted = tainted;
                     c.renderer = renderer;
                     c.gradients = gradients;
                     c.patterns = patterns;
@@ -1243,6 +1264,11 @@ fn publish(doc: &mut BaseDocument, id: NodeId) {
         ))))
     };
     node.mark_ancestors_dirty();
+}
+
+/// Whether canvas `id`'s pixels may be read back (it never drew a file or network image).
+pub(crate) fn readable(id: NodeId) -> bool {
+    CANVASES.with_borrow(|cs| cs.map.get(&id.as_u64()).is_none_or(|c| !c.tainted))
 }
 
 /// `getImageData`: straight-alpha RGBA of a rectangle (transparent outside the canvas).

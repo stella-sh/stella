@@ -1398,7 +1398,7 @@ impl<'doc> DocumentMutator<'doc> {
 
         self.doc.net_provider.fetch(
             self.doc.id(),
-            self.doc.build_request(url),
+            self.doc.build_request(url, "style"),
             Box::new(handler),
         );
     }
