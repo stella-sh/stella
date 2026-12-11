@@ -50,3 +50,4 @@ name = "bridgeshot"
 parley_engine = { path = "../vendor/parley_engine-0.13" }
 blitz-dom = { path = "../vendor/blitz-dom" }
 blitz-paint = { path = "../vendor/blitz-paint" }
+anyrender_vello_cpu = { path = "../vendor/anyrender_vello_cpu" }
