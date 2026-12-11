@@ -41,7 +41,7 @@ export type HtmlViewInit = {
 /** What the page sends. */
 export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
-  | { type: "stella:view-press"; nonce: string }
+  | { type: "stella:view-press"; nonce: string; next: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
   | { type: "stella:view-drive-src"; id: number; src: string }
   | { type: "stella:view-ready"; height?: number };
@@ -330,13 +330,67 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   }
 
   // Presses: the engine's own page reports real input itself (and the frame ignores these from it); a WebView (desktop,
-  // phones) or the web's iframe hears of them only from here, as messages carrying the nonce only this script knows.
+  // phones) or the web's iframe hears of them only from here. Each press carries the token the host expects (sent in the
+  // hello, before any of the page's own code ran) and the next one, so a token is good for one press only. Page script
+  // must never see one: what sends them is taken now, while only Stella's code has run. In a WebView that is the native
+  // message handler itself (wry's window.ipc and window.__stellaBridge look theirs up on every call, so a page could wrap
+  // them), and the token is written into the message text here, with nothing a page can replace (no JSON.stringify,
+  // toString or toJSON); the next token's random bytes come from a getRandomValues bound now.
   {
-    toHost({ type: "stella:view-hello", nonce: nonce });
+    var applyNow = typeof Reflect === "object" && Reflect && typeof Reflect.apply === "function" ? Reflect.apply : null;
+    var Bytes = Uint8Array;
+    var HEX = "0123456789abcdef";
+    var fillRandom = null;
+    try {
+      if (typeof crypto === "object" && crypto && typeof crypto.getRandomValues === "function") fillRandom = crypto.getRandomValues.bind(crypto);
+    } catch (e) {}
+    var randomNow = Math.random;
+    var floorNow = Math.floor;
+    var freshToken = function () {
+      var bytes = new Bytes(16);
+      if (fillRandom) fillRandom(bytes);
+      else for (var r = 0; r < 16; r++) bytes[r] = floorNow(randomNow() * 256);
+      var out = "";
+      for (var i = 0; i < 16; i++) out += HEX[bytes[i] >> 4] + HEX[bytes[i] & 15];
+      return out;
+    };
+    var sendPress = (function () {
+      if (!applyNow) return null;
+      var text = function (token, next) {
+        return '{"data":{"type":"stella:view-press","nonce":"' + token + '","next":"' + next + '"},"targetOrigin":"*"}';
+      };
+      try {
+        var handlers = native && window.webkit && window.webkit.messageHandlers;
+        var handler = handlers && handlers.ipc;
+        var post = handler && handler.postMessage;
+        if (typeof post === "function") return function (token, next) { applyNow(post, handler, [text(token, next)]); };
+      } catch (e) {}
+      try {
+        var webview = native && window.chrome && window.chrome.webview;
+        var send = webview && webview.postMessage;
+        if (typeof send === "function") return function (token, next) { applyNow(send, webview, [text(token, next)]); };
+      } catch (e) {}
+      try {
+        if (framed) {
+          var parent = window.parent;
+          var postToParent = parent.postMessage;
+          return function (token, next) { applyNow(postToParent, parent, [{ type: "stella:view-press", nonce: token, next: next }, "*"]); };
+        }
+        if (native && typeof native.post === "function") {
+          var nativePost = native.post;
+          return function (token, next) { applyNow(nativePost, native, [{ type: "stella:view-press", nonce: token, next: next }, "*"]); };
+        }
+      } catch (e) {}
+      return null;
+    })();
+    var pressToken = nonce;
+    toHost({ type: "stella:view-hello", nonce: pressToken });
     var pressed = function (event) {
-      if (!event.isTrusted) return;
+      if (!event.isTrusted || !sendPress) return;
       if (event.type === "keydown" && (event.key === "Shift" || event.key === "Control" || event.key === "Alt" || event.key === "Meta")) return;
-      toHost({ type: "stella:view-press", nonce: nonce });
+      var token = pressToken;
+      pressToken = freshToken();
+      try { sendPress(token, pressToken); } catch (e) {}
     };
     window.addEventListener("pointerdown", pressed, true);
     window.addEventListener("keydown", pressed, true);

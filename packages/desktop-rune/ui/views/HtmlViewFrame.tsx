@@ -103,6 +103,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
   /** What the page holds: the values it was started with, its own changes and what it was sent since. */
   const known = useRef<{ storage: Record<string, unknown>; data: unknown; theme: Theme; insets: HtmlViewInsets | undefined } | null>(null);
   const nonce = useRef<string | null>(null);
+  /** Hellos since the page last started loading: the bridge sends one before any page script runs, so a second one is forged. */
+  const hellos = useRef(0);
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
   const onShownRef = useRef(onShown);
@@ -116,6 +118,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     const storage = { ...(s.storage ?? {}) };
     known.current = { storage: { ...storage }, data: s.data ?? null, theme: th, insets: ins };
     nonce.current = null;
+    hellos.current = 0;
     return injectHtmlViewBridge(snapshot.html, {
       storage,
       data: s.data ?? null,
@@ -189,11 +192,17 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       }
       if (still || !views) return;
       if (m.type === "stella:view-hello") {
-        if (fromWebview && nonce.current === null && typeof m.nonce === "string" && m.nonce.length >= 16) nonce.current = m.nonce;
+        if (!fromWebview) return;
+        hellos.current += 1;
+        // A page that slips a hello of its own in around a reload loses presses until its next load, rather than holding a token it chose.
+        nonce.current = hellos.current === 1 && typeof m.nonce === "string" && m.nonce.length >= 16 ? m.nonce : null;
         return;
       }
       if (m.type === "stella:view-press") {
-        if (fromWebview && nonce.current !== null && m.nonce === nonce.current) {
+        // One press per token: each press names the token the last one handed on (the hello's first) and the next. A token
+        // the page could somehow have read is spent by the press it came with, so it can't be sent again later.
+        if (fromWebview && nonce.current !== null && m.nonce === nonce.current && typeof m.next === "string" && m.next.length >= 16 && m.next !== m.nonce) {
+          nonce.current = m.next;
           drive.pressed();
           views.press?.(filePath);
         }
@@ -303,6 +312,11 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       onRequest={(r: WebviewRequest) => servePicture(r.url, r.headers, (res) => stella.engine.webview.respond(r.rid, res))}
       onMessage={(m: WebviewMessage) => onPage(m.data, true)}
       onLoad={(e: { phase: string }) => {
+        // A new document (a Reload after the page stopped, or the page navigating) starts with a new bridge and its own hello.
+        if (e.phase === "started") {
+          nonce.current = null;
+          hellos.current = 0;
+        }
         if (e.phase === "finished") onShownRef.current?.();
       }}
     />
