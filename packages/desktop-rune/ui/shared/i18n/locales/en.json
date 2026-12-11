@@ -5144,6 +5144,7 @@
       "searchApps": "Search Apps and Views",
       "noMatches": "No matches",
       "browseAll": "Browse all",
+      "recentlyOpened": "Recently opened",
       "age": {
         "justNow": "Just now",
         "minutes": {
@@ -5238,6 +5239,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "File",
+      "viewMeta": "View",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Delete {title}",
       "removeItem": "Remove {title}",

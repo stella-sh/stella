@@ -9,6 +9,7 @@ import {
 } from "./source-diff-batches";
 import type { DisplayTabSpec, OpenTabOptions } from "./types";
 import { viewAtom } from "@/platform/view-state/view-state";
+import { recordViewerOpens } from "./recently-opened";
 
 type WorkspaceDisplayPayloadAdapter = {
   payloadToTabSpec: (payload: DisplayTabPayload) => DisplayTabSpec;
@@ -88,6 +89,7 @@ export const registerWorkspaceDisplayPayloadAdapter = (
     return;
   }
   reopenRememberedItems(nextAdapter);
+  recordViewerOpens();
   displayTabs.subscribeTabList(rememberOpenItems);
   fileViewer.subscribe(rememberOpenItems);
 };

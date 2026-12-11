@@ -5103,6 +5103,7 @@
       "searchApps": "ค้นหาแอปและมุมมอง",
       "noMatches": "ไม่พบรายการที่ตรงกัน",
       "browseAll": "ดูทั้งหมด",
+      "recentlyOpened": "เปิดล่าสุด",
       "age": {
         "justNow": "เมื่อสักครู่",
         "minutes": {
@@ -5194,6 +5195,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "ไฟล์",
+      "viewMeta": "มุมมอง",
+      "appMeta": "แอป",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "ลบ {title}",
       "removeItem": "นำ {title} ออก",

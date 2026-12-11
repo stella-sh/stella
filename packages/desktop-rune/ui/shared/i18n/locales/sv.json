@@ -5144,6 +5144,7 @@
       "searchApps": "Sök i appar och vyer",
       "noMatches": "Inga träffar",
       "browseAll": "Visa alla",
+      "recentlyOpened": "Nyligen öppnade",
       "age": {
         "justNow": "Nyss",
         "minutes": {
@@ -5238,6 +5239,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fil",
+      "viewMeta": "Vy",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Radera {title}",
       "removeItem": "Ta bort {title}",

@@ -5144,6 +5144,7 @@
       "searchApps": "ऐप्स और व्यू खोजें",
       "noMatches": "कोई मिलान नहीं",
       "browseAll": "सभी देखें",
+      "recentlyOpened": "हाल ही में खोले गए",
       "age": {
         "justNow": "अभी-अभी",
         "minutes": {
@@ -5238,6 +5239,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "फ़ाइल",
+      "viewMeta": "व्यू",
+      "appMeta": "ऐप",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "{title} मिटाएँ",
       "removeItem": "{title} हटाएँ",

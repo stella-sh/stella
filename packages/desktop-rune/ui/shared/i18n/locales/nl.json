@@ -5144,6 +5144,7 @@
       "searchApps": "Zoek in apps en weergaven",
       "noMatches": "Geen resultaten",
       "browseAll": "Alles bekijken",
+      "recentlyOpened": "Recent geopend",
       "age": {
         "justNow": "Zojuist",
         "minutes": {
@@ -5238,6 +5239,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Bestand",
+      "viewMeta": "Weergave",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "{title} verwijderen",
       "removeItem": "{title} uit de lijst halen",

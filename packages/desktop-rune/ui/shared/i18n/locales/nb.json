@@ -5144,6 +5144,7 @@
       "searchApps": "Søk i apper og visninger",
       "noMatches": "Ingen treff",
       "browseAll": "Se alle",
+      "recentlyOpened": "Nylig åpnet",
       "age": {
         "justNow": "Nå nettopp",
         "minutes": {
@@ -5238,6 +5239,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fil",
+      "viewMeta": "Visning",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Slett {title}",
       "removeItem": "Fjern {title}",

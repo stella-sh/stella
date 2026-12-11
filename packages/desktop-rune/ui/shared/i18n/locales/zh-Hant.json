@@ -5103,6 +5103,7 @@
       "searchApps": "搜尋應用程式和檢視",
       "noMatches": "沒有相符項目",
       "browseAll": "瀏覽全部",
+      "recentlyOpened": "最近開啟",
       "age": {
         "justNow": "剛剛",
         "minutes": {
@@ -5194,6 +5195,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "檔案",
+      "viewMeta": "檢視",
+      "appMeta": "應用程式",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "刪除 {title}",
       "removeItem": "移除 {title}",

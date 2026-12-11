@@ -5144,6 +5144,7 @@
       "searchApps": "Appok és nézetek keresése",
       "noMatches": "Nincs találat",
       "browseAll": "Összes megtekintése",
+      "recentlyOpened": "Legutóbb megnyitott",
       "age": {
         "justNow": "Épp most",
         "minutes": {
@@ -5238,6 +5239,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fájl",
+      "viewMeta": "Nézet",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Törlés: {title}",
       "removeItem": "Eltávolítás: {title}",

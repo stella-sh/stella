@@ -5185,6 +5185,7 @@
       "searchApps": "חיפוש באפליקציות ובתצוגות",
       "noMatches": "אין התאמות",
       "browseAll": "הצגת הכול",
+      "recentlyOpened": "נפתחו לאחרונה",
       "age": {
         "justNow": "עכשיו",
         "minutes": {
@@ -5282,6 +5283,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "קובץ",
+      "viewMeta": "תצוגה",
+      "appMeta": "אפליקציה",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "מחיקת {title}",
       "removeItem": "הסרת {title}",

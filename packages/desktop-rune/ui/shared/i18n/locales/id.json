@@ -5103,6 +5103,7 @@
       "searchApps": "Cari aplikasi dan tampilan",
       "noMatches": "Tidak ada yang cocok",
       "browseAll": "Lihat semua",
+      "recentlyOpened": "Baru dibuka",
       "age": {
         "justNow": "Baru saja",
         "minutes": {
@@ -5194,6 +5195,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "File",
+      "viewMeta": "Tampilan",
+      "appMeta": "Aplikasi",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Hapus {title}",
       "removeItem": "Hapus {title}",

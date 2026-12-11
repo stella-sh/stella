@@ -5226,6 +5226,7 @@
       "searchApps": "Поиск приложений и представлений",
       "noMatches": "Ничего не найдено",
       "browseAll": "Показать все",
+      "recentlyOpened": "Недавно открытые",
       "age": {
         "justNow": "Только что",
         "minutes": {
@@ -5326,6 +5327,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Файл",
+      "viewMeta": "Представление",
+      "appMeta": "Приложение",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Удалить {title}",
       "removeItem": "Убрать {title}",

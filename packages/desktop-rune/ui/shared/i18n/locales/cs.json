@@ -5226,6 +5226,7 @@
       "searchApps": "Hledat v aplikacích a zobrazeních",
       "noMatches": "Žádné shody",
       "browseAll": "Zobrazit vše",
+      "recentlyOpened": "Nedávno otevřené",
       "age": {
         "justNow": "Právě teď",
         "minutes": {
@@ -5326,6 +5327,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Soubor",
+      "viewMeta": "Zobrazení",
+      "appMeta": "Aplikace",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Smazat {title}",
       "removeItem": "Odebrat {title}",

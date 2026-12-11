@@ -5103,6 +5103,7 @@
       "searchApps": "Tìm ứng dụng và chế độ xem",
       "noMatches": "Không có kết quả",
       "browseAll": "Xem tất cả",
+      "recentlyOpened": "Mở gần đây",
       "age": {
         "justNow": "Vừa xong",
         "minutes": {
@@ -5194,6 +5195,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Tệp",
+      "viewMeta": "Chế độ xem",
+      "appMeta": "Ứng dụng",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Xóa {title}",
       "removeItem": "Gỡ {title}",

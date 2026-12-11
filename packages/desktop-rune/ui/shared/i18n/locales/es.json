@@ -5167,6 +5167,7 @@
       "searchApps": "Buscar apps y vistas",
       "noMatches": "Sin coincidencias",
       "browseAll": "Ver todo",
+      "recentlyOpened": "Abiertos recientemente",
       "age": {
         "justNow": "Ahora mismo",
         "minutes": {
@@ -5261,6 +5262,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Archivo",
+      "viewMeta": "Vista",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Eliminar {title}",
       "removeItem": "Quitar {title}",

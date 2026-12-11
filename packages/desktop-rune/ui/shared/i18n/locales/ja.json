@@ -5103,6 +5103,7 @@
       "searchApps": "アプリとビューを検索",
       "noMatches": "一致なし",
       "browseAll": "すべて表示",
+      "recentlyOpened": "最近開いた項目",
       "age": {
         "justNow": "たった今",
         "minutes": {
@@ -5194,6 +5195,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "ファイル",
+      "viewMeta": "ビュー",
+      "appMeta": "アプリ",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "{title} を削除",
       "removeItem": "{title} を取り除く",

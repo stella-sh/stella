@@ -5308,6 +5308,7 @@
       "searchApps": "ابحث في التطبيقات والعروض",
       "noMatches": "لا توجد نتائج",
       "browseAll": "عرض الكل",
+      "recentlyOpened": "فُتح مؤخرًا",
       "age": {
         "justNow": "الآن",
         "minutes": {
@@ -5414,6 +5415,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "ملف",
+      "viewMeta": "عرض",
+      "appMeta": "تطبيق",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "حذف {title}",
       "removeItem": "إزالة {title}",

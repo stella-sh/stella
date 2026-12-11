@@ -5185,6 +5185,7 @@
       "searchApps": "Caută aplicații și vizualizări",
       "noMatches": "Niciun rezultat",
       "browseAll": "Vezi tot",
+      "recentlyOpened": "Deschise recent",
       "age": {
         "justNow": "Chiar acum",
         "minutes": {
@@ -5282,6 +5283,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fișier",
+      "viewMeta": "Vizualizare",
+      "appMeta": "Aplicație",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Șterge {title}",
       "removeItem": "Elimină {title}",

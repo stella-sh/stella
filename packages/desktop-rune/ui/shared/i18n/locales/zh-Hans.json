@@ -5103,6 +5103,7 @@
       "searchApps": "搜索应用和视图",
       "noMatches": "没有匹配项",
       "browseAll": "浏览全部",
+      "recentlyOpened": "最近打开",
       "age": {
         "justNow": "刚刚",
         "minutes": {
@@ -5194,6 +5195,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "文件",
+      "viewMeta": "视图",
+      "appMeta": "应用",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "删除 {title}",
       "removeItem": "移除 {title}",

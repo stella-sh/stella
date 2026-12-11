@@ -5103,6 +5103,7 @@
       "searchApps": "앱 및 뷰 검색",
       "noMatches": "일치하는 항목 없음",
       "browseAll": "모두 보기",
+      "recentlyOpened": "최근에 연 항목",
       "age": {
         "justNow": "방금",
         "minutes": {
@@ -5194,6 +5195,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "파일",
+      "viewMeta": "뷰",
+      "appMeta": "앱",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "{title} 삭제",
       "removeItem": "{title} 제거",

@@ -5144,6 +5144,7 @@
       "searchApps": "Αναζήτηση σε εφαρμογές και προβολές",
       "noMatches": "Κανένα αποτέλεσμα",
       "browseAll": "Προβολή όλων",
+      "recentlyOpened": "Άνοιξαν πρόσφατα",
       "age": {
         "justNow": "Μόλις τώρα",
         "minutes": {
@@ -5238,6 +5239,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Αρχείο",
+      "viewMeta": "Προβολή",
+      "appMeta": "Εφαρμογή",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Διαγραφή {title}",
       "removeItem": "Αφαίρεση {title}",
