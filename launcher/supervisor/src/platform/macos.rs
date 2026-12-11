@@ -126,12 +126,17 @@ fn c_name(raw: &[c_char]) -> String {
 
 /// Whether pid runs one of Stella's own executables (super::is_stella_image), as proc_pidpath names it.
 pub fn is_own_exe(pid: u32) -> bool {
+    exe_of(pid).map(|exe| super::is_stella_image(&exe)).unwrap_or(false)
+}
+
+/// The executable pid runs, as proc_pidpath names it.
+pub fn exe_of(pid: u32) -> Option<String> {
     let mut buf = [0u8; 4096];
     let n = unsafe { libc::proc_pidpath(pid as c_int, buf.as_mut_ptr() as *mut c_void, buf.len() as u32) };
     if n <= 0 {
-        return false;
+        return None;
     }
-    super::is_stella_image(&String::from_utf8_lossy(&buf[..(n as usize).min(buf.len())]))
+    Some(String::from_utf8_lossy(&buf[..(n as usize).min(buf.len())]).to_string())
 }
 /// Every process this user can inspect: libproc's pid list and each one's BSD info (parent, group, name,
 /// stopped / zombie).

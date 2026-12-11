@@ -878,14 +878,16 @@ fn stella_own(pid: u32, main_pid: u32, parents: &HashMap<u32, u32>) -> bool {
         if (main_pid != 0 && parent == main_pid) || parent == 0 || parent == pid || parent == std::process::id() {
             return true;
         }
-        let p = Handle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, parent) });
+        let p = Handle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, parent) });
         if !p.valid() {
             return true;
         }
         let parent_at = process_start_time(p.0);
         let parent_image = process_image(p.0);
-        // A later process took the id of a parent that is gone.
-        if parent_at == 0 || at == 0 || parent_at > at {
+        let exited = unsafe { WaitForSingleObject(p.0, 0) } != WAIT_TIMEOUT;
+        // A parent that has exited (a handle still open to it opens, but its image can't be read any more), or whose id
+        // a later process took, is gone.
+        if exited || parent_image.is_empty() || parent_at == 0 || at == 0 || parent_at > at {
             return true;
         }
         pid = parent;
@@ -1995,3 +1997,14 @@ pub fn stage_update(paths: &crate::paths::Paths, download: &Path, version: i64) 
     replace_file(download, &candidate).map_err(|e| format!("could not stage the update at {}: {e}", candidate.display()))?;
     Ok(candidate)
 }
+/// Windows: an engine a killed launcher leaves ends with Stella's job (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE), so there is
+/// nothing to record or to end at the next start.
+pub struct ActiveEngine;
+impl ActiveEngine {
+    pub fn note(_paths: &crate::paths::Paths, _pid: u32, _slot: &Path, _engine: &Path, _bun: &Path) -> ActiveEngine {
+        ActiveEngine
+    }
+}
+#[allow(dead_code)]
+pub fn forget_active_engine(_paths: &crate::paths::Paths) {}
+pub fn end_orphaned_engines(_paths: &crate::paths::Paths) {}

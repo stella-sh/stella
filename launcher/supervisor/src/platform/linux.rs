@@ -52,9 +52,14 @@ pub fn process_table() -> ProcTable {
 /// Whether pid runs one of Stella's own executables (super::is_stella_image), as /proc/<pid>/exe names it; a
 /// binary replaced or deleted while it runs reads "<path> (deleted)" and still counts.
 pub fn is_own_exe(pid: u32) -> bool {
-    let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) else { return false };
+    exe_of(pid).map(|exe| super::is_stella_image(&exe)).unwrap_or(false)
+}
+
+/// The executable pid runs, without the " (deleted)" a replaced binary's path carries.
+pub fn exe_of(pid: u32) -> Option<String> {
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
     let exe = exe.to_string_lossy();
-    super::is_stella_image(exe.strip_suffix(" (deleted)").unwrap_or(&exe))
+    Some(exe.strip_suffix(" (deleted)").unwrap_or(&exe).to_string())
 }
 /// The pid of a channel connection's other end.
 pub fn peer_pid(c: &super::Conn) -> Option<u32> {

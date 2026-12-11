@@ -312,6 +312,8 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
             return out;
         }
     };
+    // Recorded while it runs, so a launcher started after this one was killed ends it (platform::end_orphaned_engines).
+    let _active_engine = platform::ActiveEngine::note(&ctx.paths, child.pid, &launch.dir, &launch.engine, &launch.bun);
     crate::setup::startup_phase("spawned");
     crate::reopen::set_running(true);
     if counts_start {

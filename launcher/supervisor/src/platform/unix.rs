@@ -819,3 +819,147 @@ fn session_leftovers(table: &ProcTable) -> Vec<u32> {
     *s = keep;
     out
 }
+// ---- An engine a killed launcher left running ----
+// Each engine leads its own session and is reparented away from a launcher that dies (kill -9), so nothing would end
+// it: it keeps Stella's single-instance lock, and the next launch's Stella quits at once ("Stella quit before it
+// finished starting"). The launcher keeps <root>/run/active-engine.json while an engine of its runs, and a launcher
+// that starts with the root's lock (no other launcher of this root lives) ends what an earlier one left.
+
+fn active_engine_file(paths: &crate::paths::Paths) -> PathBuf {
+    paths.run_dir().join("active-engine.json")
+}
+
+/// The record of the engine that runs now, removed when it is dropped (the engine has ended).
+pub struct ActiveEngine {
+    file: PathBuf,
+}
+impl ActiveEngine {
+    pub fn note(paths: &crate::paths::Paths, pid: u32, slot: &Path, engine: &Path, bun: &Path) -> ActiveEngine {
+        let file = active_engine_file(paths);
+        let start = super::process_table().get(&pid).map(|p| p.start).unwrap_or(0);
+        let record = serde_json::json!({
+            "pid": pid,
+            "sid": pid,
+            "start": start,
+            "slot": slot.display().to_string(),
+            "engine": engine.display().to_string(),
+            "bun": bun.display().to_string(),
+        });
+        if let Err(e) = write_private(&file, record.to_string().as_bytes()) {
+            log!("supervisor: could not write {}: {e}", file.display());
+        }
+        ActiveEngine { file }
+    }
+}
+impl Drop for ActiveEngine {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+    }
+}
+pub fn forget_active_engine(paths: &crate::paths::Paths) {
+    let _ = std::fs::remove_file(active_engine_file(paths));
+}
+
+/// A stella-engine executable: Linux's binary, or the app macOS runs it as.
+fn engine_like(exe: &str) -> bool {
+    exe.rsplit('/').next() == Some("stella-engine") || (cfg!(target_os = "macos") && exe.contains(".app/Contents/MacOS/"))
+}
+
+/// At a start that holds the root's lock (not on trial): ends the engine an earlier launcher of this root left
+/// running when it was killed, with what of Stella's own is left in its session (its host, git). The recorded engine
+/// (active-engine.json, by pid and start time), and any stella-engine running from <root>/runtimes/ (an engine a
+/// killed C or Swift launcher left, which never wrote the record). Only git (asked to end, never killed) and Stella's
+/// own programs are signalled: an app Stella opened for the person in that session keeps running.
+pub fn end_orphaned_engines(paths: &crate::paths::Paths) {
+    let file = active_engine_file(paths);
+    let record = crate::util::read_json(&file);
+    let text = |k: &str| record.as_ref().and_then(|r| r.get(k)).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(PathBuf::from);
+    let (slot, engine, bun) = (text("slot"), text("engine"), text("bun"));
+    let mut roots: Vec<&Path> = vec![&paths.root];
+    roots.extend(slot.as_deref());
+    let exes: Vec<&Path> = [engine.as_deref(), bun.as_deref()].into_iter().flatten().collect();
+    super::set_own_programs(&roots, &exes);
+    let table = super::process_table();
+    let me = std::process::id();
+    let mut found: HashSet<u32> = HashSet::new();
+    let mut leaders: Vec<(u32, u64)> = vec![];
+    if let Some(r) = &record {
+        let num = |k: &str| r.get(k).and_then(|v| v.as_u64()).unwrap_or(0);
+        let (pid, sid, start) = (num("pid") as u32, num("sid") as u32, num("start"));
+        if pid > 1 && pid != me && start != 0 && table.get(&pid).map(|p| !p.zombie && p.start == start).unwrap_or(false) {
+            found.insert(pid);
+        }
+        if sid > 1 && start != 0 {
+            leaders.push((sid, start));
+        }
+    }
+    let runtimes = std::fs::canonicalize(paths.runtimes()).unwrap_or_else(|_| paths.runtimes()).display().to_string();
+    let runtimes = runtimes.trim_end_matches('/').to_string();
+    for (pid, p) in &table {
+        if *pid == me || p.zombie || found.contains(pid) {
+            continue;
+        }
+        let Some(exe) = super::exe_of(*pid) else { continue };
+        if exe.len() > runtimes.len() + 1 && exe.starts_with(&runtimes) && exe[runtimes.len()..].starts_with('/') && engine_like(&exe) {
+            found.insert(*pid);
+            if p.sid == *pid {
+                leaders.push((*pid, p.start));
+            }
+        }
+    }
+    let mut left_alone: HashSet<u32> = HashSet::new();
+    for &(sid, start) in &leaders {
+        for (pid, p) in &table {
+            if *pid == me || *pid == sid || p.zombie || p.sid != sid || p.start < start || found.contains(pid) {
+                continue;
+            }
+            if super::is_git_name(&p.name) || super::is_own_exe(*pid) {
+                found.insert(*pid);
+            } else {
+                super::note_left(&mut left_alone, &Member { pid: *pid, name: p.name.clone() }, "session");
+            }
+        }
+    }
+    if found.is_empty() {
+        let _ = std::fs::remove_file(&file);
+        return;
+    }
+    // Followed by pid and start time, so a pid a later process takes is never signalled.
+    let members: Vec<(Member, u64)> = found.iter().filter_map(|pid| table.get(pid).map(|p| (Member { pid: *pid, name: p.name.clone() }, p.start))).collect();
+    log!(
+        "supervisor: ending orphaned stella-engine tree from an earlier launcher: {}",
+        members.iter().map(|(m, _)| format!("{} ({})", m.pid, m.name)).collect::<Vec<_>>().join(", ")
+    );
+    let live = |git: bool| -> Vec<Member> {
+        let t = super::process_table();
+        members.iter().filter(|(m, start)| m.is_git() == git && t.get(&m.pid).map(|p| !p.zombie && p.start == *start).unwrap_or(false)).map(|(m, _)| m.clone()).collect()
+    };
+    for (m, _) in &members {
+        unsafe {
+            libc::kill(m.pid as i32, libc::SIGTERM);
+            libc::kill(m.pid as i32, libc::SIGCONT);
+        }
+    }
+    let wait = |git: bool, seconds: f64| {
+        let until = crate::util::monotonic() + seconds;
+        while !live(git).is_empty() && crate::util::monotonic() < until {
+            crate::util::sleep_ms(50);
+        }
+        live(git)
+    };
+    let stuck = wait(false, 3.0);
+    for m in &stuck {
+        log!("supervisor: orphaned {} ({}) didn't end within 3s; killing it", m.pid, m.name);
+        unsafe { libc::kill(m.pid as i32, libc::SIGKILL) };
+    }
+    let survived = if stuck.is_empty() { vec![] } else { wait(false, 2.0) };
+    let git = wait(true, 5.0);
+    if !survived.is_empty() {
+        log!("supervisor: {} orphaned process(es) survive SIGKILL; going on", survived.len());
+    }
+    if !git.is_empty() {
+        log!("supervisor: leaving {} git process(es) of the earlier launcher's Stella to finish", git.len());
+    }
+    log!("supervisor: the orphaned stella-engine tree is ended");
+    let _ = std::fs::remove_file(&file);
+}

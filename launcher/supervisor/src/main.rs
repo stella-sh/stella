@@ -708,6 +708,11 @@ fn main() {
     }
     platform::adopt_earlier();
     platform::become_subreaper();
+    // This launcher holds the root's lock and isn't on trial: no other launcher of this root runs, so an engine still
+    // running from it was left by one that was killed (kill -9), and keeps Stella's single-instance lock.
+    if trial.is_none() {
+        platform::end_orphaned_engines(&paths);
+    }
     platform::listen_reopen(&paths);
     platform::install_signal_handlers();
     if opts.recovery && trial.is_none() {
@@ -781,6 +786,7 @@ fn adopt(ctx: &mut Ctx, candidate: u32) -> bool {
         util::sleep_ms(500);
     }
     let _ = std::fs::remove_file(status);
+    platform::forget_active_engine(&ctx.paths);
     log!("supervisor: the adopted Stella quit");
     true
 }
