@@ -1,3 +1,4 @@
+import { RESULTS_FENCE, readResultCard, resultCardText, type ResultCard } from "./result-cards.js";
 import { wrapSystemReminder } from "./system-reminders.js";
 export type ReplySegment =
   | { kind: "markdown"; text: string }
@@ -8,17 +9,21 @@ export type ReplySegment =
       source: string;
       closed: boolean;
     }
-  | { kind: "next"; text: string; closed: boolean };
+  | { kind: "next"; text: string; closed: boolean }
+  | { kind: "results"; index: number; card: ResultCard | null; problem: string | null; closed: boolean };
 
 export const NEXT_STEP_FENCE = "next";
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)(.*)$/u;
 const QUICK_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*view(?=\s|$)/iu;
-const BLOCK_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*(?:view|next)(?=\s|$)/iu;
+const BLOCK_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*(?:view|next|results)(?=\s|$)/iu;
+const RESULTS_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*results(?=\s|$)/iu;
 
 export const hasInlineViews = (text: string): boolean => /view/iu.test(text) && QUICK_RE.test(text);
 
-export const hasInlineBlocks = (text: string): boolean => /view|next/iu.test(text) && BLOCK_RE.test(text);
+export const hasInlineBlocks = (text: string): boolean => /view|next|results/iu.test(text) && BLOCK_RE.test(text);
+
+export const hasResultCards = (text: string): boolean => /results/iu.test(text) && RESULTS_RE.test(text);
 
 const oneLine = (lines: readonly string[]): string => lines.join(" ").replace(/\s+/gu, " ").trim();
 
@@ -33,7 +38,12 @@ export function splitInlineViews(text: string): ReplySegment[] {
   const out: ReplySegment[] = [];
   let prose: string[] = [];
   let index = 0;
-  let open: { char: string; len: number; view: { title: string; body: string[] } | null; next?: string[] } | null = null;
+  let results = 0;
+  let open: { char: string; len: number; view: { title: string; body: string[] } | null; next?: string[]; results?: string[] } | null = null;
+  const pushResults = (body: readonly string[], closed: boolean) => {
+    const read = closed ? readResultCard(body.join("\n")) : null;
+    out.push({ kind: "results", index: results++, card: read && "card" in read ? read.card : null, problem: read && "problem" in read ? read.problem : null, closed });
+  };
   const flushProse = () => {
     const joined = prose.join("\n");
     if (joined.trim()) out.push({ kind: "markdown", text: joined });
@@ -43,6 +53,13 @@ export function splitInlineViews(text: string): ReplySegment[] {
     if (open) {
       const close = FENCE_RE.exec(line);
       const closes = close !== null && close[1]![0] === open.char && close[1]!.length >= open.len && close[2] === "" && close[3]!.trim() === "";
+      if (open.results) {
+        if (closes) {
+          pushResults(open.results, true);
+          open = null;
+        } else open.results.push(line);
+        continue;
+      }
       if (open.next) {
         if (closes) {
           const step = oneLine(open.next);
@@ -78,6 +95,11 @@ export function splitInlineViews(text: string): ReplySegment[] {
       open = { char: marker[0]!, len: marker.length, view: null, next: [] };
       continue;
     }
+    if (fence[2]!.toLowerCase() === RESULTS_FENCE) {
+      flushProse();
+      open = { char: marker[0]!, len: marker.length, view: null, results: [] };
+      continue;
+    }
     if (fence[2]!.toLowerCase() === "view") {
       flushProse();
       open = { char: marker[0]!, len: marker.length, view: { title: titleFrom(fence[3]!), body: [] } };
@@ -89,6 +111,9 @@ export function splitInlineViews(text: string): ReplySegment[] {
   if (open?.view) {
     flushProse();
     out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: false });
+  } else if (open?.results) {
+    flushProse();
+    pushResults(open.results, false);
   } else if (open?.next) {
     flushProse();
     out.push({ kind: "next", text: oneLine(open.next), closed: false });
@@ -111,6 +136,7 @@ export const inlineViewsAsText = (text: string, label: (title: string) => string
     ? splitInlineViews(text)
         .flatMap((segment) => {
           if (segment.kind === "next") return [];
+          if (segment.kind === "results") return segment.card ? [resultCardText(segment.card)] : [];
           const line = segment.kind === "markdown" ? segment.text.trim() : label(segment.title).trim();
           return line ? [line] : [];
         })
@@ -168,6 +194,16 @@ export const inlineViewFixNote = (broken: ReadonlyArray<{ title: string; problem
         : `${broken.length} \`\`\`view blocks in your reply wouldn't draw, so the user sees the reply without them:`,
       ...broken.flatMap(({ title, problems }, i) => [...(broken.length > 1 ? [`Block ${title ? `"${title}"` : i + 1}:`] : []), ...problems.map((p) => `- ${p}`)]),
       "Send the fixed block now as a message of its own, with no text around it and no word about the failure (`tools.view_kit` gives a component's props and checks a block). If your reply says enough without it, or you already sent the fix, answer <no-reply/> instead.",
+    ].join("\n"),
+  );
+
+/** What goes back to Stella when ```results blocks in her reply couldn't be read (the chat leaves them out). */
+export const resultsFixNote = (problems: readonly string[]): string =>
+  wrapSystemReminder(
+    [
+      problems.length === 1 ? "The ```results block in your reply couldn't be read, so the user sees the reply without it:" : `${problems.length} \`\`\`results blocks in your reply couldn't be read, so the user sees the reply without them:`,
+      ...problems.map((problem) => `- ${problem}`),
+      "Send the fixed block now as a message of its own, with no text around it and no word about the failure. If your reply says enough without it, answer <no-reply/> instead.",
     ].join("\n"),
   );
 
