@@ -1,3 +1,4 @@
+import { SWARM_GUIDE, SWARM_MOMENTS, SWARM_PROMPTS, SWARM_SETUP } from "./pages/swarm";
 import { PRICE_LINE } from "@/lib/answers";
 import { appDownloadPath, appOpensLine, appPath, liveCatalogApp } from "@/lib/catalog-apps";
 import {
@@ -38,6 +39,15 @@ const absLinks = (text: string) => text.replace(/\]\(\//g, `](${getSiteUrl().ori
 
 export function problemBody(page: ProblemPage, level = 2): string {
   const h = "#".repeat(level);
+  if (page === SWARM_GUIDE) {
+    return [
+      page.answer, "", `${h} Watch xQc Gaming, December 11, 2026`, "",
+      ...SWARM_MOMENTS.map((m) => `- [${m.time} — ${m.label}](${m.href})`), "",
+      ...page.faq.flatMap(({ q, a }) => [`${h} ${q}`, "", a, ""]),
+      `${h} Try parallel tasks in Stella`, "", SWARM_SETUP, "",
+      ...SWARM_PROMPTS.flatMap(({ name, text }) => [`**${name}**`, "", `> ${text}`, ""]),
+    ].join("\n");
+  }
   const lines = [page.answer, "", `${h} What you get`, "", ...page.gets.map((line) => `- ${line}`), "", `${h} Ask Stella`, "", `> ${page.prompt}`, ""];
   const run = guideRun(`${page.niche}/${page.slug}`);
   if (run) lines.push(runResultMarkdown(run, h), "");

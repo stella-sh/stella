@@ -30,6 +30,20 @@
     box-shadow 160ms ease;
 }
 
+/* Leave the driving controls and copyable prompt clear on the playable guide. */
+body:has([data-playable-guide]) .launcher {
+  padding: 0 12px;
+}
+
+body:has([data-playable-guide]) .launcher > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .launcher:hover {
   transform: translateY(-1px);
   box-shadow:

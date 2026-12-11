@@ -1,3 +1,5 @@
+import { SwarmPage } from "@/components/problems/swarm-page";
+import { SWARM_GUIDE } from "@/lib/problems/pages/swarm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -118,6 +120,8 @@ export default async function ProblemPageRoute({ params }: Params) {
   const page = getProblemPage(nicheSlug, problem);
   const niche = getNiche(nicheSlug);
   if (!page || !niche) notFound();
+
+  if (page === SWARM_GUIDE) return <SwarmPage />;
 
   const site = getSiteUrl();
   const faq = [...page.faq, ...sharedFaq(page)];
