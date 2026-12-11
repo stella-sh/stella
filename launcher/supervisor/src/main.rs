@@ -41,6 +41,10 @@ pub struct Ctx {
     pub trial: Option<platform::TrialHandle>,
     pub hold_pid: Option<u32>,
     pub adopt_from: Option<u32>,
+    /// Failed starts in a row without a ready in this run (MAX_FAILED_STARTS).
+    pub failed_starts: u32,
+    /// The version the recovery ladder chose in this run: slots.json isn't moved off it to follow the checkout.
+    pub ladder_pick: Option<String>,
     pub ui: ui::Ui,
     pub _lock: Option<platform::InstanceLock>,
 }
@@ -167,6 +171,10 @@ fn follow_checkout_head(ctx: &Ctx, s: Slots) -> Slots {
     if head == s.active {
         return s;
     }
+    if ctx.ladder_pick.as_deref() == Some(s.active.as_str()) {
+        log!("slots: the checkout is at {}, but the recovery ladder chose {}; slots.json stays", short(&head), short(&s.active));
+        return s;
+    }
     let from = s.active.clone();
     match slots::update(&ctx.paths, |cur| {
         let Some(mut x) = cur else { return Ok(None) };
@@ -234,6 +242,110 @@ fn git_in_app(ctx: &Ctx, args: &[&str]) -> bool {
     std::process::Command::new(git).args(args).current_dir(ctx.paths.app()).output().map(|o| o.status.success()).unwrap_or(false)
 }
 
+/// Failed starts in a row without a ready, in one run of this launcher, after which the ladder stops and the
+/// recovery window says so (whatever the rungs would still try).
+const MAX_FAILED_STARTS: u32 = 6;
+
+const DISK_FULL: &str = "The disk is full, so Stella can't start or go back to an earlier version. Free up some space, then choose Start.";
+
+/// The checkout's HEAD (git when there is one, else read from .git directly).
+fn app_head(ctx: &Ctx) -> Option<String> {
+    let app = ctx.paths.app();
+    ctx.git.as_deref().and_then(|g| slots::git_head(g, &app)).or_else(|| slots::read_head_plain(&app))
+}
+
+fn git_out(ctx: &Ctx, args: &[&str]) -> Option<Vec<u8>> {
+    let git = ctx.git.as_ref()?;
+    let o = std::process::Command::new(git).args(args).current_dir(ctx.paths.app()).stdin(std::process::Stdio::null()).output().ok()?;
+    o.status.success().then_some(o.stdout)
+}
+
+/// The files storage_restore::reader_of reads, taken from `commit` in the checkout's git into a scratch folder, so
+/// what a version of the checkout reads is known before the checkout is moved to it.
+fn reader_tree_from_git(ctx: &Ctx, commit: &str) -> Option<std::path::PathBuf> {
+    ctx.git.as_ref()?;
+    let dir = ctx.paths.run_dir().join(format!("rung4-reader-{}-{}", std::process::id(), util::wall_ms()));
+    let mut any = false;
+    for file in ["packages/node-shared/storage-formats/manifest.json", "packages/agent/package.json", "packages/agent/src/storage/pi-way-back.ts"] {
+        if let Some(bytes) = git_out(ctx, &["show", &format!("{commit}:{file}")]) {
+            let dest = dir.join(file);
+            if dest.parent().map(|p| std::fs::create_dir_all(p).is_ok()).unwrap_or(false) && std::fs::write(&dest, bytes).is_ok() {
+                any = true;
+            }
+        }
+    }
+    if any {
+        Some(dir)
+    } else {
+        util::remove_tree(&dir);
+        None
+    }
+}
+
+fn nul_list(bytes: &[u8]) -> Vec<String> {
+    bytes.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).to_string()).collect()
+}
+
+/// Rung 4 into the checkout: brings app to `k` and says whether HEAD is k now. Dead lock files go first; then
+/// `git reset --keep`; when edits or files in the way stop it, those are moved to
+/// <git dir>/stella-set-aside/rung4-<ms>/ (kept, as the source syncer keeps them) and `git reset --hard` runs.
+fn checkout_at(ctx: &Ctx, k: &str) -> bool {
+    if app_head(ctx).as_deref() == Some(k) {
+        return true;
+    }
+    if ctx.git.is_none() {
+        log!("recovery: rung 4: no git here to move the checkout with");
+        return false;
+    }
+    let app = ctx.paths.app();
+    clear_dead_git_locks(&app);
+    if git_in_app(ctx, &["reset", "-q", "--keep", k]) && app_head(ctx).as_deref() == Some(k) {
+        log!("recovery: rung 4: the checkout is back at {}", short(k));
+        return true;
+    }
+    let Some(gitdir) = git_out(ctx, &["rev-parse", "--absolute-git-dir"]).map(|o| String::from_utf8_lossy(&o).trim().to_string()).filter(|d| std::path::Path::new(d).is_absolute()) else {
+        log!("recovery: rung 4: the checkout's git dir can't be read");
+        return false;
+    };
+    // Tracked files with changes of their own (reset --hard would overwrite them) and files git doesn't track where k
+    // has one (it would overwrite those too).
+    let mut clashing: Vec<String> = git_out(ctx, &["status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames"])
+        .map(|o| nul_list(&o).into_iter().filter_map(|e| e.get(3..).map(str::to_string)).collect())
+        .unwrap_or_default();
+    clashing.extend(git_out(ctx, &["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", "HEAD", k]).map(|o| nul_list(&o)).unwrap_or_default());
+    clashing.sort();
+    clashing.dedup();
+    let aside = std::path::Path::new(&gitdir).join("stella-set-aside").join(format!("rung4-{}", util::wall_ms()));
+    let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = vec![];
+    for rel in &clashing {
+        let from = app.join(rel);
+        if std::fs::symlink_metadata(&from).is_err() {
+            continue;
+        }
+        let to = aside.join(rel);
+        let placed = to.parent().map(|p| std::fs::create_dir_all(p).is_ok()).unwrap_or(false) && std::fs::rename(&from, &to).is_ok();
+        if placed {
+            moved.push((to, from));
+        } else {
+            log!("recovery: rung 4: could not set {rel} aside");
+        }
+    }
+    if !moved.is_empty() {
+        log!("recovery: rung 4: set {} file(s) that stood in the way aside in {}", moved.len(), aside.display());
+    }
+    if !git_in_app(ctx, &["reset", "-q", "--hard", k]) {
+        log!("recovery: rung 4: git reset --hard {} failed", short(k));
+    }
+    let ok = app_head(ctx).as_deref() == Some(k);
+    if ok {
+        log!("recovery: rung 4: the checkout is back at {}", short(k));
+    } else if !moved.is_empty() {
+        // The checkout didn't move: what was set aside goes back where it was.
+        let back = moved.iter().rev().filter(|(aside, place)| std::fs::symlink_metadata(place).is_err() && std::fs::rename(aside, place).is_ok()).count();
+        log!("recovery: rung 4: put {back} of {} set-aside file(s) back", moved.len());
+    }
+    ok
+}
 /// After a pre-stable failure of the active version: the ladder's next rung. Ok = start again (the slot may
 /// have moved), Err = every viable version failed (recovery window).
 fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
@@ -245,13 +357,26 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
         *e += 1;
         *e
     };
+    if n >= 2 {
+        rec.flee(&c);
+    }
+    // The count lives in memory (recovery.rs), so a lost save never restarts the ladder; but a full disk also keeps
+    // Stella from starting and every rung below from writing, so it is said as it is instead of trying on.
+    if let Err(e) = rec.save(&ctx.paths) {
+        if util::is_disk_full(&e) {
+            log!("recovery: the disk is full; not trying on");
+            return Err(DISK_FULL.into());
+        }
+    }
+    ctx.failed_starts += 1;
+    if ctx.failed_starts > MAX_FAILED_STARTS {
+        log!("recovery: {} starts in a row failed before ready; not trying on", ctx.failed_starts);
+        return Err(format!("{} (Stella failed to start {} times in a row)", out.reason, ctx.failed_starts));
+    }
     if n == 1 {
-        rec.save(&ctx.paths);
         log!("recovery: rung 1: starting {} once more before going back ({})", short(&c), out.reason);
         return Ok(());
     }
-    rec.flee(&c);
-    rec.save(&ctx.paths);
     // Rung 2: a custom install falls back to the clean release its changes sit on (the changes stay in app).
     if s.mode == "custom" {
         if let (Some(b), Some(bp)) = (&s.base_release, &s.base_release_path) {
@@ -269,6 +394,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
                     log!("recovery: refs/stella/returned-from = {}", short(&c));
                 }
                 note_returned_from(ctx, &c);
+                ctx.ladder_pick = Some(b.clone());
                 log!("recovery: rung 2: this install's own version {} doesn't start; starting the clean release {} it sits on", short(&c), short(&b));
                 return Ok(());
             }
@@ -294,33 +420,38 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
     if let (Some(k), Some(kp)) = (&s.known_good, &s.known_good_path) {
         let dir = ctx.paths.at(kp);
         if *k != c && !rec.fled(k) && slots::slot_ok(&dir) {
-            let reader = storage_restore::reader_of(&dir);
+            let (k, kp) = (k.clone(), kp.clone());
+            // What k reads, from k's own files: for the checkout (still at the version that failed) out of git.
+            let from_git = if kp == "app" && app_head(ctx).as_deref() != Some(k.as_str()) { reader_tree_from_git(ctx, &k) } else { None };
+            let reader = storage_restore::reader_of(from_git.as_deref().unwrap_or(&dir));
+            if let Some(t) = &from_git {
+                util::remove_tree(t);
+            }
             let data = ctx.paths.data_dir();
             let plan = storage_restore::plan(&data, &reader);
-            let readable = match plan {
-                storage_restore::Plan::Readable => true,
-                storage_restore::Plan::Restore(list) => match storage_restore::restore(&list, &reader, k) {
-                    Ok(n) => {
-                        log!("recovery: rung 4: restored {n} store(s) to formats {} reads ({})", short(k), reader.source);
-                        true
-                    }
+            // The checkout is moved (and seen at k) before the data is touched or slots.json names k: a rung 4 that
+            // can't move it is no rung 4, and the ladder goes on to a fresh copy of the release (rung 5) or the window.
+            let mut readable = !matches!(plan, storage_restore::Plan::Refused(_));
+            if let storage_restore::Plan::Refused(why) = &plan {
+                log!("recovery: rung 4: not going back to {}: {why}", short(&k));
+            }
+            if readable && kp == "app" && !checkout_at(ctx, &k) {
+                log!("recovery: rung 4: the checkout can't be brought back to {}; going back there isn't possible", short(&k));
+                readable = false;
+            }
+            if let (true, storage_restore::Plan::Restore(list)) = (readable, &plan) {
+                match storage_restore::restore(list, &reader, &k) {
+                    Ok(n) => log!("recovery: rung 4: restored {n} store(s) to formats {} reads ({})", short(&k), reader.source),
                     Err(e) => {
-                        log!("recovery: rung 4: could not restore the data {} reads: {e}", short(k));
-                        false
+                        log!("recovery: rung 4: could not restore the data {} reads: {e}", short(&k));
+                        readable = false;
+                        if kp == "app" && s.active_path == "app" && !git_in_app(ctx, &["reset", "-q", "--keep", &c]) {
+                            log!("recovery: rung 4: the checkout stays at {}", short(&k));
+                        }
                     }
-                },
-                storage_restore::Plan::Refused(why) => {
-                    log!("recovery: rung 4: not going back to {}: {why}", short(k));
-                    false
                 }
-            };
+            }
             if readable {
-                let (k, kp) = (k.clone(), kp.clone());
-                if kp == "app" && s.active_path == "app" && ctx.git.is_some() {
-                    if !git_in_app(ctx, &["reset", "--keep", &k]) {
-                        log!("recovery: rung 4: the checkout couldn't move back to {}", short(&k));
-                    }
-                }
                 let custom = kp == "app" && s.mode == "custom";
                 slots::update(&ctx.paths, |cur| {
                     let mut x = cur.ok_or("slots.json")?;
@@ -333,6 +464,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
                     log!("recovery: refs/stella/returned-from = {}", short(&c));
                 }
                 note_returned_from(ctx, &c);
+                ctx.ladder_pick = Some(k.clone());
                 log!("recovery: rung 4: going back to the last working version {} ({kp})", short(&k));
                 return Ok(());
             }
@@ -423,6 +555,10 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
         };
         let out = supervise::supervise(ctx, &launch);
         final_ready = out.ready;
+        if out.ready {
+            ctx.failed_starts = 0;
+            ctx.ladder_pick = None;
+        }
         match out.kind {
             Kind::Quit => {
                 log!("supervisor: Stella quit{}", if out.reason.is_empty() { String::new() } else { format!(" ({})", out.reason) });
@@ -438,10 +574,18 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             Kind::Relaunch => {
                 let mut rec = recovery::Recovery::load(&ctx.paths);
                 let storm = !out.stable && rec.note_exit75(&launch.commit);
-                rec.save(&ctx.paths);
+                let _ = rec.save(&ctx.paths);
                 if !storm {
                     log!("supervisor: Stella asked to be started again (exit 75)");
                     updater::before_restart(ctx, &launch.dir);
+                    // A launcher tried at this restart that stopped while its Stella works: that Stella is kept and
+                    // watched (M9), never started a second time beside it.
+                    #[cfg(unix)]
+                    if let Some(candidate) = ctx.adopt_from.take() {
+                        if adopt(ctx, candidate) {
+                            return 0;
+                        }
+                    }
                     continue;
                 }
                 log!("supervisor: more than {} restarts (exit 75) of {} within 60s without becoming stable", recovery::EXIT75_STORM, short(&launch.commit));
@@ -490,7 +634,9 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
         ui::Answer::Start | ui::Answer::Accept | ui::Answer::Repair => {
             let mut rec = recovery::Recovery::load(&ctx.paths);
             rec.tried.clear();
-            rec.save(&ctx.paths);
+            let _ = rec.save(&ctx.paths);
+            ctx.failed_starts = 0;
+            ctx.ladder_pick = None;
             ctx.opts.recovery_choice = cli::Choice::Quit;
             launcher_run(ctx)
         }
@@ -509,11 +655,15 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
             }
             let mut rec = recovery::Recovery::load(&ctx.paths);
             rec.tried.clear();
-            rec.save(&ctx.paths);
+            let _ = rec.save(&ctx.paths);
+            ctx.failed_starts = 0;
+            ctx.ladder_pick = None;
             ctx.opts.recovery_choice = cli::Choice::Quit;
             launcher_run(ctx)
         }
         ui::Answer::Reinstall => {
+            ctx.failed_starts = 0;
+            ctx.ladder_pick = None;
             if let Ok(p) = install::published(&ctx.paths, &ctx.backend_url()) {
                 util::remove_tree(&ctx.paths.releases().join(&p.commit));
                 if install::stage_release(ctx, &p).is_ok() {
@@ -582,7 +732,7 @@ fn main() {
             l.truncate(16);
             l
         };
-        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, hold_pid: None, adopt_from: None, ui: ui::Ui::new(), _lock: lock };
+        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, hold_pid: None, adopt_from: None, failed_starts: 0, ladder_pick: None, ui: ui::Ui::new(), _lock: lock };
         if let Some(file) = ctx.opts.start_hold.clone() {
             // The hold the launcher before this one left up while it handed over (a Swift launcher's trial).
             match util::read_json(std::path::Path::new(&file)) {

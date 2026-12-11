@@ -602,7 +602,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
                 promote_known_good(ctx, launch);
                 let mut rec = crate::recovery::Recovery::load(&ctx.paths);
                 rec.reached_stable(&launch.commit);
-                rec.save(&ctx.paths);
+                let _ = rec.save(&ctx.paths);
             }
         }
         if let Some(t) = self_test_quit {
