@@ -594,6 +594,7 @@ export class UpdatePreparer {
   private paused = 0;
   private disposed = false;
   private retryTimer: NodeJS.Timeout | null = null;
+  private retryAt = 0;
   private readonly ledger: PrepareLedger;
   private readonly releaseKeys: () => readonly AppReleasePublicKey[];
   private readonly bundleBase: string;
@@ -816,7 +817,11 @@ export class UpdatePreparer {
       this.noteHeld(candidate, verdict.why, verdict.at);
     }
     if (!job) {
-      if (Number.isFinite(due) && !this.retryTimer) {
+      // One timer, at the earliest time anything held is due: a long hold (an exhausted target's day) must not delay a
+      // shorter one set later (a newer tip's backoff).
+      if (Number.isFinite(due) && (!this.retryTimer || due < this.retryAt)) {
+        if (this.retryTimer) clearTimeout(this.retryTimer);
+        this.retryAt = due;
         this.retryTimer = setTimeout(() => {
           this.retryTimer = null;
           this.next();
