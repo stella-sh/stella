@@ -31,7 +31,7 @@ export const SWARM_GUIDE = shortGuide({
   h1: "What AI does xQc use for Roblox?",
   short: "“Swarm it” with a driving game",
   lede: "How xQc uses Claude Code, what “swarm it” means and a game prompt to try.",
-  answer: "xQc uses Claude Code in the Claude desktop app alongside Roblox Studio, not Stella (stella.sh). “Swarm it” is his way of asking Claude to split the work among subagents, AI helpers that tackle different parts of the game at the same time.",
+  answer: "xQc uses Claude Code in the Claude desktop app alongside Roblox Studio. When he says “swarm it,” he’s asking Claude to put several AI helpers, called subagents, to work at once. You can try the same approach in Stella (stella.sh).",
   gets: [
     "For the browser game, one helper draws the road.",
     "Another handles steering.",
