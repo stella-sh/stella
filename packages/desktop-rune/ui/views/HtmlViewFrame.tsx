@@ -4,16 +4,13 @@ import type { ViewSnapshot } from "@stella/views/session";
 import { htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
 import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import { MONA_SANS_FILE } from "../theme/fonts";
 
 type Theme = HtmlViewInit["theme"];
 
-const engineFeatures = (): Set<string> =>
-  new Set((typeof process !== "undefined" ? (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "") : "").split(/[\s,]+/u).filter(Boolean));
-
-/** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) unless STELLA_NATIVE_HTML=0. */
-export const nativeHtmlViews = (): boolean =>
-  (typeof process === "undefined" || process.env?.STELLA_NATIVE_HTML !== "0") && engineFeatures().has("html-page-bridge");
+/** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) when it confines pages, unless STELLA_NATIVE_HTML=0. */
+export const nativeHtmlViews = (): boolean => nativeHtmlAllowed(["html-page-bridge"]);
 
 /** A local file path as a `file:` URL (POSIX or Windows), or null for anything else (a web asset URL). */
 const fileUrl = (file: string): string | null => {
