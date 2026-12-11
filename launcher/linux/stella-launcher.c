@@ -2108,6 +2108,42 @@ static GMutex g_focus_lock;
 static char g_focus_token[256];
 static volatile sig_atomic_t g_finishing_setup, g_reopened;
 
+/* An unattended restart (an update, a change from another computer, going back) that Stella asked to keep in the
+ * background (exiting {"quiet":…}). Every start until one is ready gets STELLA_LAUNCH_QUIET and no activation token,
+ * a launcher it hands over to gets QUIET_ENV, and this launcher's window isn't shown meanwhile: Wayland maps a window
+ * with the focus, so a failure waits until someone opens Stella. 0: not quiet. */
+#define QUIET_ENV "STELLA_LAUNCHER_QUIET"
+static const char *const QUIET_KINDS[] = {NULL, "behind", "minimized", "hidden"};
+static gint g_quiet, g_quiet_unshown;
+
+/* Anything else non-empty Stella sends is still a background restart. */
+static int quiet_kind(const char *value) {
+    int i;
+    if (!value || !*value) return 0;
+    for (i = 1; i < 4; i++)
+        if (!strcmp(value, QUIET_KINDS[i])) return i;
+    return 1;
+}
+
+static const char *quiet_now(void) {
+    int kind = g_atomic_int_get(&g_quiet);
+    return kind > 0 && kind < 4 ? QUIET_KINDS[kind] : NULL;
+}
+
+static void quiet_set(int kind, const char *why) {
+    if (kind < 1 || kind > 3) return;
+    g_atomic_int_set(&g_quiet_unshown, 0);
+    g_atomic_int_set(&g_quiet, kind);
+    LOG("launcher: %s; it stays in the background (%s) until Stella is ready", why, QUIET_KINDS[kind]);
+}
+
+static void quiet_end(const char *why) {
+    const char *was = quiet_now();
+    if (!was) return;
+    g_atomic_int_set(&g_quiet, 0);
+    LOG("launcher: quiet restart (%s) over: %s", was, why);
+}
+
 typedef struct {
     GMutex lock;
     GCond cond;
@@ -2713,6 +2749,7 @@ static gboolean ui_socket_ready(gint fd, GIOCondition condition, gpointer data) 
         char token[sizeof(g_focus_token)] = {0};
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
         if (read(client, &ask, 1) != 1) ask = 0;
+        quiet_end("Stella was opened");
         if (ask == 'f') {
             double deadline = now_seconds() + 1.0;
             size_t got = 0;
@@ -2927,7 +2964,20 @@ static void ui_build(void) {
 }
 
 static gboolean ui_render_cb(gpointer data) { (void)data; ui_render_main(); return G_SOURCE_REMOVE; }
-static gboolean ui_present_cb(gpointer data) { (void)data; ui_present_main(); return G_SOURCE_REMOVE; }
+static gboolean ui_present_cb(gpointer data) {
+    const char *quiet = quiet_now();
+    (void)data;
+    if (quiet) {
+        if (!g_atomic_int_get(&g_quiet_unshown)) {
+            g_atomic_int_set(&g_quiet_unshown, 1);
+            LOG("ui: quiet restart (%s): the window isn't shown (it would take the focus); it shows when Stella is opened",
+                quiet);
+        }
+        return G_SOURCE_REMOVE;
+    }
+    ui_present_main();
+    return G_SOURCE_REMOVE;
+}
 static gboolean ui_hide_cb(gpointer data) { (void)data; ui_hide_main(); return G_SOURCE_REMOVE; }
 
 static void ui_show(void) { if (g_ui) g_idle_add(ui_present_cb, NULL); }
@@ -3073,7 +3123,7 @@ static StrList base_environment(void) {
                               "STELLA_LAUNCHER_RTTIME_RELAUNCHED",
                               "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN", "STELLA_RUNE_ROOT", "STELLA_RUNE_BUN",
                               "STELLA_RUNE_SERVICES", "STELLA_LAUNCHER_STATUS_FILE", "STELLA_LAUNCHER_SOCKET",
-                              NULL};
+                              "STELLA_LAUNCH_QUIET", QUIET_ENV, NULL};
     const char *harness[] = {"STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY", "STELLA_V2_DEV_USER_DATA_DIR",
                              "STELLA_REMOTE_DEBUG_PORT", "STELLA_DEV_HARNESS_SESSION_TOKEN",
                              "STELLA_DRAFT_COPY", "STELLA_DRAFT_AI", "STELLA_STAND_IN_SCRIPT", "STELLA_LENT_AI_FILE", NULL};
@@ -3166,6 +3216,12 @@ static StrList electron_environment(void) {
         env_set(&env, "STELLA_LAUNCHER_USER_DATA_DIR", P.isolated_user_data);
         env_set(&env, "STELLA_DATA_DIR", P.isolated_home);
         env_set(&env, "STELLA_V2_DEV_DATA_DIR", P.isolated_home);
+    }
+    if (quiet_now()) {
+        /* The engine keeps its window in the background; an activation token would hand it the focus. */
+        env_set(&env, "STELLA_LAUNCH_QUIET", quiet_now());
+        env_unset(&env, "XDG_ACTIVATION_TOKEN");
+        env_unset(&env, "DESKTOP_STARTUP_ID");
     }
     return env;
 }
@@ -5627,6 +5683,7 @@ static Electron *electron_spawn(const char *executable, char **err) {
         }
     }
     if ((link = open_url_take())) sl_push(&argv, link);
+    if (quiet_now()) LOG("launcher: quiet restart (%s)", quiet_now());
 
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
@@ -5787,6 +5844,7 @@ typedef enum { OUT_QUIT, OUT_RELAUNCH, OUT_CRASHED, OUT_FAILED } OutcomeKind;
 
 typedef struct {
     OutcomeKind kind;
+    int quiet; /* OUT_RELAUNCH: Stella asked for a background restart (a quiet kind) */
     double since_ready;
     int teardown_forced;
     char *detail;
@@ -5872,7 +5930,7 @@ static void setup_start_ready(const char *version);
 static void setup_start_unready(const Outcome *result, int shutdown_requested);
 static void setup_stage_touch(int stage);
 
-static int late_exit_notice(Electron *e, int *code, int *expected) {
+static int late_exit_notice(Electron *e, int *code, int *expected, int *quiet) {
     char buf[4096];
     ssize_t n;
     size_t off = 0;
@@ -5892,6 +5950,7 @@ static int late_exit_notice(Electron *e, int *code, int *expected) {
             mj_get_number(msg, "code", &c);
             *code = (int)c;
             if (meant && meant->type == MJ_BOOL && meant->boolean) *expected = 1;
+            *quiet = quiet_kind(mj_get_string(msg, "quiet"));
             found = 1;
         }
         mj_free(msg);
@@ -5905,6 +5964,7 @@ static void supervise_take_ready(double *ready_at, double *timers, const char *s
     *ready_at = now_seconds();
     g_setup_startup.ready = 1;
     LOG("supervisor: ready");
+    quiet_end("Stella is ready");
     trial_confirm();
     if (setup_active(SETUP_INSTALL)) {
         setup_end(SETUP_INSTALL, "done", NULL);
@@ -5940,7 +6000,7 @@ static Outcome supervise(const char *electron_bin) {
     double timers[T_COUNT] = {0};
     double ready_at = 0, now;
     char *pending_reason = NULL;
-    int quit_requested = 0, announced = 0, announced_code = 0, exited = 0, links_due;
+    int quit_requested = 0, announced = 0, announced_code = 0, announced_quiet = 0, exited = 0, links_due;
     int expected_exit = 0;
     int shutdown_requested = 0;
     int counts_start;
@@ -6086,7 +6146,10 @@ static Outcome supervise(const char *electron_bin) {
                         }
                         announced = 1;
                         announced_code = (int)code;
-                        LOG("supervisor: %s is exiting with %d", child, announced_code);
+                        announced_quiet = quiet_kind(mj_get_string(msg, "quiet"));
+                        LOG("supervisor: %s is exiting with %d%s%s%s", child, announced_code,
+                            announced_quiet ? " (quiet: " : "", announced_quiet ? QUIET_KINDS[announced_quiet] : "",
+                            announced_quiet ? ")" : "");
                         timers[T_EXIT_GRACE] = now_seconds() + 10;
                         if (expected_exit || announced_code == RELAUNCH_EXIT_CODE) setup_end(SETUP_START, NULL, NULL);
                     } else if (op && !strcmp(op, "failed")) {
@@ -6247,7 +6310,7 @@ static Outcome supervise(const char *electron_bin) {
                 if (n < 0) LOG("supervisor: %s's output pipe is still held open by processes it started", child);
             }
             if (e->engine) session_end_left(e->ended || WIFSIGNALED(e->status));
-            if (!announced && late_exit_notice(e, &announced_code, &expected_exit)) {
+            if (!announced && late_exit_notice(e, &announced_code, &expected_exit, &announced_quiet)) {
                 announced = 1;
                 LOG("supervisor: %s announced its exit with %d as it exited", child, announced_code);
             }
@@ -6289,7 +6352,11 @@ static Outcome supervise(const char *electron_bin) {
             result.kind = OUT_QUIT;
             goto done;
         }
-        if (sig == 0 && code == RELAUNCH_EXIT_CODE) { result.kind = OUT_RELAUNCH; goto done; }
+        if (sig == 0 && code == RELAUNCH_EXIT_CODE) {
+            result.kind = OUT_RELAUNCH;
+            result.quiet = announced ? announced_quiet : 0;
+            goto done;
+        }
         if (quit_requested && !(sig == 0 && code == 0)) {
             result.kind = OUT_FAILED;
             result.reason = xasprintf("Stella didn't quit cleanly when asked (%s).", detail);
@@ -7183,9 +7250,16 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         return 0;
     }
     for (e = environ; *e; e++)
-        if (strncmp(*e, "STELLA_LAUNCHER_LOCK_FD=", 24) && strncmp(*e, "STELLA_LAUNCHER_TRIAL_FD=", 25)) sl_push(&env, *e);
+        if (strncmp(*e, "STELLA_LAUNCHER_LOCK_FD=", 24) && strncmp(*e, "STELLA_LAUNCHER_TRIAL_FD=", 25) &&
+            strncmp(*e, QUIET_ENV "=", sizeof(QUIET_ENV)))
+            sl_push(&env, *e);
     sl_push(&env, "STELLA_LAUNCHER_LOCK_FD=3");
     sl_push(&env, "STELLA_LAUNCHER_TRIAL_FD=4");
+    if (quiet_now()) {
+        char *quiet = xasprintf(QUIET_ENV "=%s", quiet_now());
+        sl_push(&env, quiet);
+        free(quiet);
+    }
     if (g_session_count) {
         char *sessions = sessions_env();
         sl_push(&env, sessions);
@@ -7406,9 +7480,11 @@ static void hand_over_if_updated(int show) {
             *eq = 0;
             setenv(links.items[k], eq + 1, 1);
         }
+        if (quiet_now()) setenv(QUIET_ENV, quiet_now(), 1);
         LOG("update: handing over to %d", version);
         execv(installed, args.items);
         LOG("update: could not start %s: %s", installed, strerror(errno));
+        unsetenv(QUIET_ENV);
         for (k = 0; k < links.count; k++) unsetenv(links.items[k]);
         sl_free(&links);
         sl_free(&args);
@@ -9229,6 +9305,7 @@ static int launcher_run(void) {
                 ui_show();
             }
             command = ui_wait_command();
+            quiet_end("a choice in the window");
             check_update = 1;
             quiet_check = 0;
             LOG("launcher: the window asks for %s",
@@ -9365,6 +9442,8 @@ static int launcher_run(void) {
             case OUT_RELAUNCH:
                 LOG(outcome.teardown_forced ? "launcher: relaunch requested after a forced teardown"
                                             : "launcher: relaunch requested");
+                if (outcome.quiet) quiet_set(outcome.quiet, "Stella restarts by itself");
+                else quiet_end("Stella restarts as asked");
                 sl_free(&outcome.output);
                 free(outcome.detail);
                 command = CMD_START;
@@ -9808,6 +9887,12 @@ int main(int argc, char **argv) {
     parse_options(argc, argv);
     if (O.source) app_release_note_remote(O.source);
     if (links) LOG("launcher: opened with %d stella:// link%s", links, links == 1 ? "" : "s");
+    {
+        /* A launcher handing over in a quiet restart's chain (a trial, a newer launcher). */
+        const char *quiet = getenv(QUIET_ENV);
+        if (quiet && *quiet) quiet_set(quiet_kind(quiet), "handed a restart Stella asked to keep in the background");
+        unsetenv(QUIET_ENV);
+    }
 
     lock_fd = trial_adopt();
     if (lock_fd < 0) lock_fd = open(P.lock_file, O_CREAT | O_RDWR | O_CLOEXEC, 0600);

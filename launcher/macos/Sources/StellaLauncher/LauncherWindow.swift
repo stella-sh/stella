@@ -169,6 +169,8 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         view?.render(state)
         switch show {
         case .keep: break
+        case .reveal where QuietRestart.current != nil, .front where QuietRestart.current != nil:
+            presentQuietly()
         case .reveal: if !wantsVisible || !window.isVisible { present() }
         case .front: present()
         case .hide: hideWindow()
@@ -211,6 +213,16 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(view)
+    }
+
+    /// A quiet restart: progress stays hidden; a failure or outside change (which needs a choice) is ordered in behind
+    /// every other app's windows, without activating, and comes forward when Stella is opened.
+    private func presentQuietly() {
+        guard let window else { return }
+        let needsChoice = state.phase == .failed || state.phase == .changed
+        guard QuietRestart.keepsWindow(needsChoice ? "a choice" : "progress"), needsChoice else { return }
+        wantsVisible = true
+        if !window.isVisible { window.orderBack(nil) }
     }
 
     private func hideWindow() {

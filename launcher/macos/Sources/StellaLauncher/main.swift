@@ -85,6 +85,12 @@ Logger.shared = Logger(url: paths.launcherLog)
 var options = parseOptions()
 if !options.selfTest, !options.startNow, NSEvent.modifierFlags.contains(.option) { options.recovery = true }
 
+// A launcher handing over in a quiet restart's chain (a trial, a newer launcher).
+if let quiet = QuietRestart.kind(ProcessInfo.processInfo.environment[QuietRestart.environment]) {
+    QuietRestart.set(quiet, why: "handed a restart Stella asked to keep in the background")
+}
+unsetenv(QuietRestart.environment)
+
 LauncherTrial.adopt(lockFile: paths.lockFile)
 if !LauncherTrial.pending, let installed = InstalledCopy.of(Bundle.main.bundleURL) {
     InstalledCopy.forward(to: installed)
