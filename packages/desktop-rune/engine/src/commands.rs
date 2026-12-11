@@ -19,6 +19,12 @@ fn rid_of(v: &Value) -> Option<u64> {
     v.get("rid").and_then(|r| r.as_u64())
 }
 
+/// The bytes a command sent alongside it (`blob`: an id from the host's blob table).
+fn command_blob(v: &Value) -> Option<std::sync::Arc<[u8]>> {
+    let id = v.get("blob").and_then(Value::as_u64)? as u32;
+    engine::read(|e| e.blobs.get(&id).cloned())
+}
+
 #[cfg(feature = "webview")]
 fn webview_blob(v: &Value) -> Option<std::sync::Arc<[u8]>> {
     let id = v.get("blob").and_then(Value::as_u64)? as u32;
@@ -749,7 +755,7 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
             }
             c if c.starts_with("htmlpage.") => {
                 let n = target(&v).ok_or("no target")?;
-                return crate::html_page::command(c, n, &v);
+                return crate::html_page::command(c, n, &v, command_blob(&v));
             }
             c if c.starts_with("control.") => return crate::control::command(st, tx, rid, c, &v),
             "resize" => tx.resize_window((f(&v, "w").unwrap_or(1280.0), f(&v, "h").unwrap_or(820.0))),

@@ -538,11 +538,12 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 /// Words only builds with page scripts (Hermes) have: `html-page-bridge` is `<htmlpage>`'s message bridge
-/// (`htmlpage.post`, `pageMessage`, `pagePress`).
+/// (`htmlpage.post`, `pageMessage`, `pagePress`); `html-page-schemes` is its `protocols` the UI answers (`pageRequest`,
+/// `htmlpage.respond`).
 #[cfg(feature = "hermes")]
 macro_rules! hermes_features {
     () => {
-        " html-page-bridge"
+        " html-page-bridge html-page-schemes"
     };
 }
 #[cfg(not(feature = "hermes"))]

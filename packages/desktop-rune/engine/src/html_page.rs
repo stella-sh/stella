@@ -14,11 +14,16 @@
 //! timers only while it shows: on screen (any part of it, inside its scrollers and clips), drawn (not hidden or faded
 //! out, as a minimised stage is) and in a window that is on screen. A `still` page (a chat card's picture) settles for
 //! a moment after it opens, a message or a resize, then holds.
+//!
+//! `protocols` names schemes the UI serves the page (an HTML View's Drive pictures): a load of one is `pageRequest`
+//! `{ rid, url, scheme }`, answered with `htmlpage.respond` `{ req, status, body | blob }`. The page's policy lets only
+//! images reach them, so the page shows what they give and never reads it.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rune::{El, KeyEvent, PointerButton, Tx, el};
@@ -36,6 +41,8 @@ struct Slot {
     size: (u32, u32, f32),
     /// The document and where it resolves its links, until it opens.
     doc: Option<(String, Option<String>, bool)>,
+    /// Schemes the UI answers for the page (`protocols`).
+    protocols: Vec<String>,
     refused: bool,
     /// Messages (JSON text) for the page, posted before it opened; delivered right after it does.
     outbox: Vec<String>,
@@ -74,13 +81,14 @@ const MAX_MESSAGE: usize = 1 << 20;
 const MAX_OUTBOX: usize = 256;
 
 impl Slot {
-    fn retire(&mut self) {
+    fn retire(&mut self, n: u32) {
         self.live.store(false, Ordering::Release);
         self.live = Arc::new(AtomicBool::new(true));
         self.want = Arc::new(AtomicBool::new(false));
         self.host = None;
         self.told = None;
         self.seen = false;
+        fail_requests(n);
     }
 
     /// Whether the page shows now and so may draw and run its timers.
@@ -170,6 +178,45 @@ impl Drop for Slot {
     }
 }
 
+type Done = Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>;
+
+/// Loads on a `protocols` scheme the UI hasn't answered yet: request id → (element, what finishes the load).
+static REQUESTS: Mutex<Option<HashMap<u64, (u32, Done)>>> = Mutex::new(None);
+static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
+
+/// Ends the element's unanswered loads (its page closed or was replaced).
+fn fail_requests(n: u32) {
+    let ended: Vec<Done> = {
+        let mut map = REQUESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(map) = map.as_mut() else { return };
+        let ids: Vec<u64> = map.iter().filter(|(_, (owner, _))| *owner == n).map(|(id, _)| *id).collect();
+        ids.into_iter().filter_map(|id| map.remove(&id)).map(|(_, done)| done).collect()
+    };
+    for done in ended {
+        done(Err("the page closed".into()));
+    }
+}
+
+/// Loads of the page's `protocols` schemes, handed to the UI as `pageRequest`.
+fn custom_loads(n: u32, protocols: &[String], live: Arc<AtomicBool>) -> Option<stella_htmlpage::net::Custom> {
+    if protocols.is_empty() {
+        return None;
+    }
+    let schemes: Vec<String> = protocols.iter().map(|s| s.to_ascii_lowercase()).collect();
+    Some(Arc::new(move |url: String, done: Done| {
+        let scheme = url.split(':').next().unwrap_or("").to_ascii_lowercase();
+        if !schemes.contains(&scheme) {
+            return done(Err(format!("unsupported scheme {scheme}")));
+        }
+        if !live.load(Ordering::Acquire) {
+            return done(Err("the page closed".into()));
+        }
+        let rid = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+        REQUESTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(rid, (n, done));
+        emit(n, "pageRequest", json!({ "rid": rid, "url": url, "scheme": scheme }));
+    }))
+}
+
 thread_local! {
     static PAGES: RefCell<HashMap<u32, Slot>> = RefCell::new(HashMap::new());
     /// Frames each window has run (drawn, or due with nothing new to draw), by window node: a page gets at most one frame
@@ -180,6 +227,7 @@ thread_local! {
 pub fn forget(n: u32) {
     let slot = PAGES.with(|m| m.borrow_mut().remove(&n));
     drop(slot);
+    fail_requests(n);
 }
 
 fn event(n: u32, state: Value) {
@@ -195,11 +243,15 @@ fn emit(n: u32, name: &str, extra: Value) {
     crate::windows::send_any_thread(v);
 }
 
-fn key_of(html: &str, base: Option<&str>, dark: bool) -> u64 {
+fn key_of(html: &str, base: Option<&str>, dark: bool, protocols: &[String]) -> u64 {
     let mut h = xxhash_rust::xxh3::Xxh3::new();
     h.update(html.as_bytes());
     h.update(base.unwrap_or("").as_bytes());
     h.update(&[dark as u8]);
+    for scheme in protocols {
+        h.update(scheme.as_bytes());
+        h.update(&[0]);
+    }
     h.digest()
 }
 
@@ -236,7 +288,7 @@ fn open(n: u32, slot: &mut Slot) {
                 PageState::Message(_) => {}
             }
         }),
-        custom: None,
+        custom: custom_loads(n, &slot.protocols, slot.live.clone()),
         remote: true,
         clipboard: None,
         frames: Some(Arc::new(move || {
@@ -266,8 +318,32 @@ fn open(n: u32, slot: &mut Slot) {
 }
 
 /// `htmlpage.post` `{ target | n, data }`: `data` goes to the page's `__stellaBridge.receive` as it is (JSON).
-pub fn command(cmd: &str, n: u32, v: &Value) -> Result<Value, String> {
+/// `htmlpage.respond` `{ target | n, req, status, body | blob }`: the answer to this element's `pageRequest` `req`.
+pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<Value, String> {
     match cmd {
+        "htmlpage.respond" => {
+            let rid = v.get("req").and_then(Value::as_u64).ok_or("htmlpage.respond: needs req")?;
+            let done = {
+                let mut map = REQUESTS.lock().unwrap_or_else(|e| e.into_inner());
+                let map = map.as_mut().ok_or("no such request")?;
+                match map.get(&rid) {
+                    Some((owner, _)) if *owner == n => map.remove(&rid).map(|(_, done)| done),
+                    _ => None,
+                }
+            }
+            .ok_or("no such request")?;
+            let status = v.get("status").and_then(Value::as_u64).unwrap_or(200);
+            if !(200..300).contains(&status) {
+                done(Err(format!("status {status}")));
+                return Ok(Value::Null);
+            }
+            let body = match v.get("blob").and_then(Value::as_u64) {
+                Some(_) => blob.map(|b| b.to_vec()).unwrap_or_default(),
+                None => v.get("body").and_then(Value::as_str).unwrap_or("").as_bytes().to_vec(),
+            };
+            done(Ok(body));
+            Ok(Value::Null)
+        }
         "htmlpage.post" => {
             let json = v.get("data").cloned().unwrap_or(Value::Null).to_string();
             if !crate::engine::read(|e| e.tree.get(n).is_some_and(|node| node.kind == Kind::HtmlPage)) {
@@ -305,6 +381,7 @@ impl Slot {
             pixels: rune::Pixels::new(),
             size: (0, 0, 1.0),
             doc: None,
+            protocols: Vec::new(),
             refused: false,
             outbox: Vec::new(),
             live: Arc::new(AtomicBool::new(true)),
@@ -398,7 +475,8 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let base = p.url.clone();
     let dark = p.dark.unwrap_or(false);
     let still = p.still;
-    let k = key_of(&html, base.as_deref(), dark);
+    let protocols = p.protocols.clone();
+    let k = key_of(&html, base.as_deref(), dark, &protocols);
     let pixels = PAGES.with(|m| {
         let mut m = m.borrow_mut();
         let slot = m.entry(n).or_insert_with(Slot::new);
@@ -415,9 +493,10 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
                 slot.outbox.clear();
             }
             slot.key = k;
-            slot.retire();
+            slot.retire(n);
             slot.refused = false;
             slot.doc = Some((html, base, dark));
+            slot.protocols = protocols;
             if slot.size.0 > 0 {
                 open(n, slot);
             }
