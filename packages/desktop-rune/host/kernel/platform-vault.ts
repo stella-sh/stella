@@ -143,6 +143,11 @@ export const launcherVault = {
   channelConnects: 0,
   reconnectAttempt: 0,
   reconnectTimer: null as ReturnType<typeof setTimeout> | null,
+  /** The fd-3 channel (macOS and Linux launchers) opens once; after it is lost the host connects to STELLA_LAUNCHER_SOCKET. */
+  fdChannelTaken: false,
+  turn: false,
+  turnProbe: null as (() => Promise<boolean>) | null,
+  turnTimer: null as ReturnType<typeof setTimeout> | null,
   exiting: false,
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),

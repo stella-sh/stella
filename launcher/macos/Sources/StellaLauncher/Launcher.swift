@@ -394,6 +394,7 @@ final class Launcher {
 
     private func launch() -> (reason: String, output: [String], kind: FailureKind)? {
         var restart = handedOverStart
+        var restartedAfterTimeout = false
         while true {
             ui.update {
                 $0.phase = .starting
@@ -417,6 +418,8 @@ final class Launcher {
                     $0.progressTo = 1
                 }
                 let ended = supervise(electronApp: electronApp.app)
+                let endedBy = setupStartup?.termination
+                if setupStartup?.ready == true { restartedAfterTimeout = false }
                 if case .relaunch = ended {} else { giveUpTrial("Stella stopped before it was ready") }
                 switch ended {
                 case .quit:
@@ -444,6 +447,11 @@ final class Launcher {
                         return ("Stella crashed twice shortly after starting (\(detail)).", output, .start)
                     }
                 case let .failed(reason, output):
+                    if !restartedAfterTimeout && endedBy == "timeout" {
+                        log("launcher: \(reason) Starting the same version once more before going back")
+                        restartedAfterTimeout = true
+                        continue
+                    }
                     if recoverStartFailure() {
                         log("launcher: \(reason)")
                         continue
@@ -1191,7 +1199,8 @@ final class Launcher {
                         "STELLA_DEV_RESTART_REQUEST_FILE", "STELLA_DEV_USER_QUIT_REQUEST_FILE",
                         "STELLA_ELECTRON_DEV_RUNNER_PID", "STELLA_ELECTRON_READY_FILE", "NODE_OPTIONS",
                         "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN", "STELLA_RUNE_ROOT", "STELLA_RUNE_BUN",
-                        "STELLA_RUNE_SERVICES", "STELLA_APP_HYDRATION"]
+                        "STELLA_RUNE_SERVICES", "STELLA_APP_HYDRATION", "STELLA_LAUNCHER_STATUS_FILE", "STELLA_LAUNCHER_SOCKET",
+                        ElectronProcess.earlierSessionsVariable]
         let harness = ["STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY", "STELLA_V2_DEV_USER_DATA_DIR",
                        "STELLA_REMOTE_DEBUG_PORT", "STELLA_DEV_HARNESS_SESSION_TOKEN",
                        "STELLA_DRAFT_COPY", "STELLA_DRAFT_AI", "STELLA_STAND_IN_SCRIPT", "STELLA_LENT_AI_FILE"]
@@ -1264,6 +1273,53 @@ final class Launcher {
         case failed(String, [String])
     }
 
+    private static var starts = 0
+
+    /// Each start's status file and reconnect socket live in the launcher's private run folder; a socket path too long
+    /// for an address goes to the user's private temporary folder instead.
+    /// Temp packs a fetch ended mid-transfer leaves in the checkout (git removes its lock files on SIGTERM, not these),
+    /// once nothing can still be writing them: before a start, older than a minute.
+    private func sweepTmpPacks() {
+        let dir = paths.app.appendingPathComponent(".git/objects/pack")
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        var count = 0
+        var bytes: UInt64 = 0
+        for name in names where name.hasPrefix("tmp_") {
+            let path = dir.appendingPathComponent(name).path
+            guard let attrs = try? fm.attributesOfItem(atPath: path), attrs[.type] as? FileAttributeType == .typeRegular,
+                  let modified = attrs[.modificationDate] as? Date, Date().timeIntervalSince(modified) > 60 else { continue }
+            let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
+            if unlink(path) == 0 {
+                count += 1
+                bytes += size
+            }
+        }
+        if count > 0 { log("supervisor: removed \(count) temp pack file(s) (\(bytes >> 20) MB) an ended fetch left") }
+    }
+    private func startLiveness() -> ElectronProcess.Liveness {
+        let run = paths.root.appendingPathComponent("run")
+        try? FileManager.default.createDirectory(at: run, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if let names = try? FileManager.default.contentsOfDirectory(atPath: run.path) {
+            for name in names where name.hasPrefix("start-") {
+                let file = run.appendingPathComponent(name)
+                if let modified = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date,
+                   Date().timeIntervalSince(modified) > 10 * 86400 {
+                    unlink(file.path)
+                }
+            }
+        }
+        let name = "start-\(getpid())-\(Launcher.starts)"
+        Launcher.starts += 1
+        var socket = run.appendingPathComponent("\(name).sock").path
+        if socket.utf8.count >= 100 {
+            socket = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("stella-\(name).sock").path
+        }
+        let lose = paths.isolated && ProcessInfo.processInfo.environment["STELLA_LAUNCHER_TEST_LOST_PIPE"] == "1"
+        if lose { socket = run.appendingPathComponent("\(name)-lost.sock").path }
+        return ElectronProcess.Liveness(socketPath: socket, statusFile: run.appendingPathComponent("\(name).json"), loseChannel: lose)
+    }
+
     private func supervise(electronApp: URL) -> Outcome {
         let ended = superviseRun(electronApp: electronApp)
         if setup.active(.start) {
@@ -1298,8 +1354,10 @@ final class Launcher {
                                                     engine: engine?.version)
         let child = engine == nil ? "Electron" : "stella-engine"
         let process: ElectronProcess
+        let liveness = startLiveness()
         do {
             if let engine {
+                sweepTmpPacks()
                 var env = electronEnvironment()
                 env["STELLA_LAUNCHER_ENGINE"] = "rune"
                 env["STELLA_RUNE_SERVICES"] = "1"
@@ -1308,7 +1366,8 @@ final class Launcher {
                 env["STELLA_RUNE_ROOT"] = paths.app.appendingPathComponent("packages/desktop-rune").path
                 if let bin = runtimes?.bunBin ?? bun?.bin { env["STELLA_RUNE_BUN"] = bin.path }
                 process = try ElectronProcess(
-                    executable: engine.bin, args: [], cwd: paths.app, env: env, logFile: paths.electronLog, isEngine: true)
+                    executable: engine.bin, args: [], cwd: paths.app, env: env, logFile: paths.electronLog, isEngine: true,
+                    liveness: liveness)
             } else {
                 process = try ElectronProcess(
                     executable: electronApp.appendingPathComponent("Contents/MacOS/Electron"),
@@ -1318,7 +1377,8 @@ final class Launcher {
                     args: [paths.app.path, "-ApplePersistenceIgnoreState", "YES"],
                     cwd: paths.app,
                     env: electronEnvironment(),
-                    logFile: paths.electronLog)
+                    logFile: paths.electronLog,
+                    liveness: liveness)
             }
         } catch {
             setupStartup?.termination = "spawn-failed"
@@ -1347,53 +1407,72 @@ final class Launcher {
         var teardownForced = false
         var focusAsked = 0
         var focusPending = false
+        var waitedLonger = false
+        var channelDropped = false
+        let dropChannelOn = paths.isolated ? ProcessInfo.processInfo.environment["STELLA_LAUNCHER_TEST_DROP_CHANNEL"] : nil
+        let dropChannelForTest = { (on: String) in
+            guard !channelDropped, dropChannelOn == on else { return }
+            channelDropped = true
+            log("supervisor: test: dropping Stella's channel on \(on)")
+            process.dropChannel()
+        }
+        let takeReady = { [self] in
+            readyAt = Date()
+            setupStartup?.ready = true
+            log("supervisor: ready")
+            if OpenLinks.waiting { process.events.post(.timer("focus")) }
+            if setup.active(.install) {
+                setup.end(.install, "done")
+                setup.flushLater()
+            }
+            setup.startReady(version: startVersion, readyFile: paths.startReadyFile)
+            if bundleStage {
+                if state.current.bundleCommit != nil && state.current.bundleReadyAt == nil {
+                    state.update(paths) {
+                        if $0.bundleCommit != nil && $0.bundleReadyAt == nil {
+                            $0.bundleReadyAt = ISO8601DateFormatter().string(from: Date())
+                        }
+                    }
+                }
+                startHydration()
+            }
+            hold.hide(after: 0.25)
+            ui.update(show: .hide) {
+                $0.phase = .running
+                $0.version = String(spawnedHead.prefix(7))
+            }
+            process.after(options.stableSeconds, "stable")
+            updater.confirmTrial()
+            updater.startedSuccessfully()
+            if options.selfTest {
+                if options.captureDir != nil { ui.captureRunning() }
+                process.after(options.captureDir != nil ? max(options.hold, 4) : options.hold, "self-test-quit")
+            }
+        }
         while let event = process.events.next(until: nil) {
             switch event {
             case let .message(message):
                 switch message["op"] as? String {
                 case "startup":
+                    let phase = message["phase"] as? String
                     if readyAt == nil, pending == nil, announcedExit == nil {
                         let was = setupStartup?.phase
-                        setupStartup?.advance(message["phase"] as? String)
+                        setupStartup?.advance(phase)
                         if setupStartup?.phase != was { setup.touch(.start) }
                     }
+                    if phase == "host-connected" { dropChannelForTest("host-connected") }
                 case "ready":
-                    guard readyAt == nil else { break }
+                    guard readyAt == nil else {
+                        log("supervisor: \(child) reported ready again on a new connection")
+                        dropChannelForTest("ready")
+                        break
+                    }
                     guard pending == nil, announcedExit == nil else {
                         log("supervisor: \(child) reported ready after this run was ended; ignored")
                         break
                     }
-                    readyAt = Date()
-                    setupStartup?.ready = true
-                    log("supervisor: ready")
-                    if OpenLinks.waiting { process.events.post(.timer("focus")) }
-                    if setup.active(.install) {
-                        setup.end(.install, "done")
-                        setup.flushLater()
-                    }
-                    setup.startReady(version: startVersion, readyFile: paths.startReadyFile)
-                    if bundleStage {
-                        if state.current.bundleCommit != nil && state.current.bundleReadyAt == nil {
-                            state.update(paths) {
-                                if $0.bundleCommit != nil && $0.bundleReadyAt == nil {
-                                    $0.bundleReadyAt = ISO8601DateFormatter().string(from: Date())
-                                }
-                            }
-                        }
-                        startHydration()
-                    }
-                    hold.hide(after: 0.25)
-                    ui.update(show: .hide) {
-                        $0.phase = .running
-                        $0.version = String(spawnedHead.prefix(7))
-                    }
-                    process.after(options.stableSeconds, "stable")
-                    updater.confirmTrial()
-                    updater.startedSuccessfully()
-                    if options.selfTest {
-                        if options.captureDir != nil { ui.captureRunning() }
-                        process.after(options.captureDir != nil ? max(options.hold, 4) : options.hold, "self-test-quit")
-                    }
+                    takeReady()
+                    dropChannelForTest("ready")
                 case "focused":
                     focusPending = false
                 case "sign":
@@ -1411,6 +1490,7 @@ final class Launcher {
                 case "exiting":
                     let code = (message["code"] as? NSNumber)?.int32Value ?? 0
                     announcedExit = code
+                    process.exitAnnounced = true
                     if (message["expected"] as? Bool) == true { expectedExit = true }
                     log("supervisor: \(child) is exiting with \(code)")
                     process.after(10, "exit-grace")
@@ -1433,10 +1513,30 @@ final class Launcher {
                     setup.touch(.start)
                     process.after(SetupReport.startTouchSeconds, "start-touch")
                 case "ready-timeout" where readyAt == nil && pending == nil && announcedExit == nil:
-                    log("supervisor: no ready within \(Int(options.readyTimeout))s")
-                    setupStartup?.termination = "timeout"
-                    pending = ("Stella didn't finish starting within \(Int(options.readyTimeout)) seconds.", process.output.lastLines)
-                    process.terminate()
+                    let waited = Int(options.readyTimeout) * (waitedLonger ? 2 : 1)
+                    let status = process.readStatus()
+                    let channel = status.channel.isEmpty ? "none" : status.channel
+                    log("supervisor: no ready within \(waited)s; channel: \(process.channelSummary()); status file: "
+                        + "\(status.phase.isEmpty ? "none" : status.phase) (channel \(channel)\(status.turn ? ", a reply running" : ""))")
+                    if status.phase == "ready" || status.phase == "window-painted" || status.turn {
+                        log("supervisor: Stella started but nothing arrived on its channel (\(channel)); taking its status file")
+                        setupStartup?.advance("host-connected")
+                        setupStartup?.advance("window-painted")
+                        takeReady()
+                    } else if status.phase == "host-connected" && !waitedLonger {
+                        log("supervisor: Stella's host is up but not ready yet (channel \(channel)); giving it another \(Int(options.readyTimeout))s")
+                        waitedLonger = true
+                        setupStartup?.advance("host-connected")
+                        process.after(options.readyTimeout, "ready-timeout")
+                    } else {
+                        setupStartup?.termination = "timeout"
+                        pending = ("Stella didn't finish starting within \(waited) seconds.", process.output.lastLines)
+                        process.terminate()
+                    }
+                case "stable" where process.endedAt() != nil || process.isEnding():
+                    // Not for a start that has died (its exit is reported once what it left is ended) or that this
+                    // launcher is ending: neither is proof it works.
+                    process.after(0.2, "stable")
                 case "stable" where pending == nil && !spawnedHead.isEmpty:
                     guard let git else { break }
                     do {
@@ -1521,7 +1621,7 @@ final class Launcher {
                 guard let readyAt else {
                     return .failed("Stella stopped before it finished starting (\(detail)).", output)
                 }
-                return .crashed(sinceReady: Date().timeIntervalSince(readyAt), detail: detail, output: output)
+                return .crashed(sinceReady: (process.endedAt() ?? Date()).timeIntervalSince(readyAt), detail: detail, output: output)
             }
         }
         return .failed("Lost track of Stella.", [])

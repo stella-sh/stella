@@ -3072,7 +3072,7 @@ static StrList base_environment(void) {
                               "STELLA_ELECTRON_DEV_RUNNER_PID", "STELLA_ELECTRON_READY_FILE", "NODE_OPTIONS",
                               "STELLA_LAUNCHER_RTTIME_RELAUNCHED",
                               "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN", "STELLA_RUNE_ROOT", "STELLA_RUNE_BUN",
-                              "STELLA_RUNE_SERVICES",
+                              "STELLA_RUNE_SERVICES", "STELLA_LAUNCHER_STATUS_FILE", "STELLA_LAUNCHER_SOCKET",
                               NULL};
     const char *harness[] = {"STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY", "STELLA_V2_DEV_USER_DATA_DIR",
                              "STELLA_REMOTE_DEBUG_PORT", "STELLA_DEV_HARNESS_SESSION_TOKEN",
@@ -5135,6 +5135,21 @@ typedef struct {
     double kill_at;
     int engine;
     long log_unchecked;
+    /* The host can connect again (launcher-client.ts) on this listening socket after its fd-3 channel is lost. */
+    int listen_fd;
+    char *socket_path;
+    /* The host writes its furthest startup phase, its channel's state and whether a turn is running here. */
+    char *status_file;
+    int accepted, refused;
+    char last_refused[96];
+    /* The engine leads its own session (POSIX_SPAWN_SETSID): everything it and its hosts start that doesn't detach
+     * (setsid) stays in it, so what outlives the engine is found by session id. Its start time tells it from a
+     * process that later reuses its pid. */
+    unsigned long long start;
+    /* This launcher ended it (electron_terminate): what its session leaves behind is ended too. */
+    int ended;
+    /* When it was reaped: a crash's time after ready, not counting the cleanup after it. */
+    double reaped_at;
 } Electron;
 
 static Electron *volatile g_current;
@@ -5226,6 +5241,320 @@ static int sandbox_usable(const char *electron) {
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
+static void electron_free(Electron *e);
+static int proc_stat(pid_t pid, char *state, pid_t *ppid, pid_t *pgrp);
+
+/* A launcher that couldn't remove its start files leaves them; ten days on they go. */
+static void prune_start_files(const char *run) {
+    DIR *dir = opendir(run);
+    struct dirent *entry;
+    time_t now = time(NULL);
+    if (!dir) return;
+    while ((entry = readdir(dir))) {
+        struct stat st;
+        char *path;
+        if (strncmp(entry->d_name, "start-", 6) != 0) continue;
+        path = xasprintf("%s/%s", run, entry->d_name);
+        if (lstat(path, &st) == 0 && !S_ISDIR(st.st_mode) && now - st.st_mtime > 10 * 86400) unlink(path);
+        free(path);
+    }
+    closedir(dir);
+}
+
+/* The fd-3 channel can't be opened again once the host loses it, so each start also listens on a socket in the
+ * launcher's private run folder (or a private /tmp folder when that path is too long for a socket address): the host
+ * connects there after losing its channel (launcher-client.ts), and only Stella's own processes are taken. */
+static void channel_listen(Electron *e, const char *run, const char *name) {
+    struct sockaddr_un addr;
+    char *path = xasprintf("%s/%s.sock", run, name);
+    int fd;
+    if (strlen(path) >= sizeof(addr.sun_path)) {
+        char *dir = xasprintf("/tmp/stella-launcher-%u", (unsigned)geteuid());
+        struct stat st;
+        free(path);
+        path = NULL;
+        mkdir(dir, 0700);
+        if (lstat(dir, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 077))
+            path = xasprintf("%s/%s.sock", dir, name);
+        free(dir);
+        if (!path || strlen(path) >= sizeof(addr.sun_path)) {
+            LOG("supervisor: no reconnect socket for Stella's channel: no private folder with a short enough path");
+            free(path);
+            return;
+        }
+    }
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    memcpy(addr.sun_path, path, strlen(path) + 1);
+    unlink(path);
+    fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0 || bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(fd, 4) != 0) {
+        LOG("supervisor: no reconnect socket for Stella's channel (%s): %s", path, strerror(errno));
+        if (fd >= 0) close(fd);
+        unlink(path);
+        free(path);
+        return;
+    }
+    e->listen_fd = fd;
+    e->socket_path = path;
+}
+
+static int pid_descends_from(pid_t pid, pid_t ancestor) {
+    int depth;
+    for (depth = 0; depth < 32 && pid > 1; depth++) {
+        char state;
+        pid_t ppid;
+        if (pid == ancestor) return 1;
+        if (!proc_stat(pid, &state, &ppid, NULL)) return 0;
+        pid = ppid;
+    }
+    return 0;
+}
+
+/* Takes Stella's host back on the reconnect socket; anything that isn't the engine or one of its descendants is let go. */
+static void channel_accept(Electron *e) {
+    for (;;) {
+        struct ucred cred;
+        socklen_t len = sizeof(cred);
+        int fd = accept4(e->listen_fd, NULL, NULL, SOCK_CLOEXEC);
+        if (fd < 0) {
+            if (errno == EINTR) continue;
+            return;
+        }
+        memset(&cred, 0, sizeof(cred));
+        if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 || cred.uid != geteuid() ||
+            !pid_descends_from(cred.pid, e->pid)) {
+            e->refused++;
+            snprintf(e->last_refused, sizeof(e->last_refused), "pid %d uid %u", (int)cred.pid, (unsigned)cred.uid);
+            LOG("channel: refused a client %s didn't start (%s)", e->engine ? "stella-engine" : "Electron", e->last_refused);
+            close(fd);
+            continue;
+        }
+        if (e->chan >= 0) close(e->chan);
+        e->chan = fd;
+        e->chan_len = 0;
+        e->accepted++;
+        LOG("channel: Stella's host connected again (pid %d, connection %d)", (int)cred.pid, e->accepted + 1);
+    }
+}
+
+/* What the host last wrote to its status file (main/launcher-client.ts): its furthest startup phase, its channel's
+ * state, and whether a reply was running when it last looked (fresh only while it keeps rewriting the file). */
+static void read_start_status(const Electron *e, char *phase, size_t phase_size, char *channel, size_t channel_size,
+                              int *turn) {
+    size_t len = 0;
+    char *data = e->status_file ? read_file(e->status_file, &len) : NULL;
+    struct stat st;
+    mj_value *status;
+    const char *p, *ch;
+    const mj_value *running;
+    if (!data) return;
+    status = mj_parse(data, len);
+    p = mj_get_string(status, "phase");
+    ch = mj_get_string(status, "channel");
+    running = mj_get(status, "turn");
+    if (p) snprintf(phase, phase_size, "%s", p);
+    if (ch) snprintf(channel, channel_size, "%s", ch);
+    if (running && running->type == MJ_BOOL && running->boolean && stat(e->status_file, &st) == 0 &&
+        time(NULL) - st.st_mtime <= 30)
+        *turn = 1;
+    mj_free(status);
+    free(data);
+}
+
+static void proc_comm(pid_t pid, char *comm, size_t size) {
+    char path[64];
+    FILE *f;
+    snprintf(comm, size, "?");
+    snprintf(path, sizeof(path), "/proc/%d/comm", (int)pid);
+    if ((f = fopen(path, "re"))) {
+        if (fgets(comm, (int)size, f)) comm[strcspn(comm, "\n")] = 0;
+        fclose(f);
+    }
+}
+
+/* A process's state, session id and start time (clock ticks after boot) from /proc/<pid>/stat. */
+static int proc_session(pid_t pid, char *state, pid_t *sid, unsigned long long *start) {
+    char path[64], buf[1024], *close_paren;
+    long session;
+    FILE *f;
+    size_t n;
+    snprintf(path, sizeof(path), "/proc/%d/stat", (int)pid);
+    f = fopen(path, "re");
+    if (!f) return 0;
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    close_paren = strrchr(buf, ')');
+    if (!close_paren ||
+        sscanf(close_paren + 1, " %c %*d %*d %ld %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d %*d %*d %*d %*d %llu",
+               state, &session, start) != 3)
+        return 0;
+    *sid = (pid_t)session;
+    return 1;
+}
+
+/* git and its helpers (git-remote-http, git-upload-pack, ...): killed mid-write they leave 0-byte lock files in .git
+ * that wedge every later sync, so they are only ever asked to end (git removes its lock files on SIGTERM). */
+static int is_git_comm(const char *comm) { return !strncmp(comm, "git", 3); }
+
+/* The sessions of the engines this launcher started (and, on trial, of the launcher that started it,
+ * STELLA_LAUNCHER_EARLIER_SESSIONS): a runtime one start leaves for the next to reuse (the runtime-aot worker after a
+ * relaunch) stays in the earlier engine's session, so a sweep covers every one of them that still has members. */
+static struct {
+    pid_t sid;
+    unsigned long long start;
+} g_sessions[8];
+static int g_session_count;
+/* Filled by each session_signal: whether each session's leader runs, and how many members it still has. */
+static int g_session_live[8], g_session_members[8];
+
+static void session_remember(pid_t sid, unsigned long long start) {
+    int i;
+    if (sid <= 1 || !start) return;
+    for (i = 0; i < g_session_count; i++)
+        if (g_sessions[i].sid == sid && g_sessions[i].start == start) return;
+    if (g_session_count == (int)(sizeof(g_sessions) / sizeof(g_sessions[0]))) {
+        memmove(g_sessions, g_sessions + 1, sizeof(g_sessions[0]) * (size_t)(g_session_count - 1));
+        g_session_count--;
+    }
+    g_sessions[g_session_count].sid = sid;
+    g_sessions[g_session_count].start = start;
+    g_session_count++;
+}
+
+/* "sid:start,..." for a launcher this one starts on trial. */
+static char *sessions_env(void) {
+    char *out = xstrdup("STELLA_LAUNCHER_EARLIER_SESSIONS="), *next;
+    int i;
+    for (i = 0; i < g_session_count; i++) {
+        next = xasprintf("%s%s%d:%llu", out, i ? "," : "", (int)g_sessions[i].sid, g_sessions[i].start);
+        free(out);
+        out = next;
+    }
+    return out;
+}
+
+static void sessions_adopt(void) {
+    const char *value = getenv("STELLA_LAUNCHER_EARLIER_SESSIONS");
+    char *copy, *item, *save = NULL;
+    if (!value || !*value) {
+        unsetenv("STELLA_LAUNCHER_EARLIER_SESSIONS");
+        return;
+    }
+    copy = xstrdup(value);
+    for (item = strtok_r(copy, ",", &save); item; item = strtok_r(NULL, ",", &save)) {
+        int sid = 0;
+        unsigned long long start = 0;
+        if (sscanf(item, "%d:%llu", &sid, &start) == 2) session_remember((pid_t)sid, start);
+    }
+    free(copy);
+    unsetenv("STELLA_LAUNCHER_EARLIER_SESSIONS");
+}
+
+/* What is left of those sessions, signalled with sig (0: only counted): git members only when git is set, the others
+ * only when others is set. Returns how many non-git members there are and, in *git_left, how many git members. A
+ * session whose leader runs (a live engine) is skipped, as is one whose leader's pid a later process took. */
+static int session_signal(int sig, int git, int others, int *git_left) {
+    DIR *proc;
+    struct dirent *entry;
+    char state;
+    pid_t sid;
+    unsigned long long start;
+    int left = 0, i;
+    if (git_left) *git_left = 0;
+    for (i = 0; i < g_session_count; i++) {
+        g_session_members[i] = 0;
+        /* Its leader still leads it: a live engine (a new process can't take a session id while members remain). */
+        g_session_live[i] = proc_session(g_sessions[i].sid, &state, &sid, &start) && state != 'Z' && sid == g_sessions[i].sid;
+    }
+    proc = opendir("/proc");
+    while (proc && (entry = readdir(proc))) {
+        pid_t pid;
+        char comm[64];
+        int is_git, ours = -1;
+        if (!isdigit((unsigned char)entry->d_name[0])) continue;
+        pid = (pid_t)atol(entry->d_name);
+        if (!proc_session(pid, &state, &sid, &start) || state == 'Z') continue;
+        for (i = 0; i < g_session_count && ours < 0; i++)
+            if (!g_session_live[i] && sid == g_sessions[i].sid && pid != sid && start >= g_sessions[i].start) ours = i;
+        if (ours < 0) continue;
+        g_session_members[ours]++;
+        proc_comm(pid, comm, sizeof(comm));
+        is_git = is_git_comm(comm);
+        if (is_git && git_left) (*git_left)++;
+        if (!is_git) left++;
+        if (sig && (is_git ? git : others)) {
+            LOG("supervisor: pid %d (%s) Stella started outlived stella-engine; %s", (int)pid, comm,
+                sig == SIGKILL ? "killing it" : "asking it to end");
+            kill(pid, sig);
+        }
+    }
+    if (proc) closedir(proc);
+    return left;
+}
+
+/* After an engine is reaped, before anything else (the next start, the launcher's exit). When this launcher ended
+ * Stella (a start that never got ready, a quit or teardown that never finished) or the engine died from a signal (a
+ * crash, the OOM killer), what its sessions still run (a hung host the engine couldn't end, a runtime an earlier
+ * start left) would keep Stella's single-instance lock from the next start: it is asked to end and, 3 s later,
+ * killed, except git, which is only asked to end and waited for up to 5 s more. When Stella quit by itself, only git
+ * it left (a fetch its quit didn't stop) is asked to end and waited for, so it can't race the next start's git;
+ * anything else is left (a runtime the next start reuses). Processes Stella detached (an app it opened for the
+ * person) are in sessions of their own and never touched. */
+static void session_end_left(int ending) {
+    double until;
+    int others, git, i, kept = 0;
+    others = session_signal(0, 0, 0, &git);
+    if (git || (ending && others)) {
+        session_signal(SIGTERM, 1, ending, NULL);
+        if (ending && others) {
+            until = now_seconds() + 3;
+            while ((others = session_signal(0, 0, 0, &git)) && now_seconds() < until) usleep(100 * 1000);
+            if (others) session_signal(SIGKILL, 0, 1, NULL);
+        }
+        until = now_seconds() + 5;
+        while (((others = session_signal(0, 0, 0, &git)), git) && now_seconds() < until) usleep(100 * 1000);
+        if (git) LOG("supervisor: %d git process(es) Stella started still running after SIGTERM; leaving them", git);
+    }
+    /* Sessions with nothing left are forgotten. */
+    session_signal(0, 0, 0, &git);
+    for (i = 0; i < g_session_count; i++)
+        if (g_session_live[i] || g_session_members[i]) g_sessions[kept++] = g_sessions[i];
+    g_session_count = kept;
+}
+/* Whether the child has ended (a zombie not reaped yet, or gone). */
+static int child_ended(const Electron *e) {
+    char state;
+    pid_t sid;
+    unsigned long long start;
+    return !proc_session(e->pid, &state, &sid, &start) || state == 'Z';
+}
+
+/* Temp packs a fetch ended mid-transfer leaves in the checkout (git removes its lock files on SIGTERM, not these),
+ * once nothing can still be writing them: before a start, older than a minute. */
+static void sweep_tmp_packs(void) {
+    char *dir = xasprintf("%s/.git/objects/pack", P.app);
+    DIR *d = opendir(dir);
+    struct dirent *entry;
+    time_t now = time(NULL);
+    unsigned long long bytes = 0;
+    int count = 0;
+    while (d && (entry = readdir(d))) {
+        struct stat st;
+        char *path;
+        if (strncmp(entry->d_name, "tmp_", 4) != 0) continue;
+        path = xasprintf("%s/%s", dir, entry->d_name);
+        if (lstat(path, &st) == 0 && S_ISREG(st.st_mode) && now - st.st_mtime > 60 && unlink(path) == 0) {
+            bytes += (unsigned long long)st.st_size;
+            count++;
+        }
+        free(path);
+    }
+    if (d) closedir(d);
+    if (count) LOG("supervisor: removed %d temp pack file(s) (%llu MB) an ended fetch left", count, bytes >> 20);
+    free(dir);
+}
 static Electron *electron_spawn(const char *executable, char **err) {
     Electron *e = calloc(1, sizeof(*e));
     int pair[2], outp[2], child_chan, rc;
@@ -5235,7 +5564,7 @@ static Electron *electron_spawn(const char *executable, char **err) {
     StrList argv = {0}, env = electron_environment();
     char *stamp, *link = NULL;
 
-    e->chan = e->out = -1;
+    e->chan = e->out = e->listen_fd = -1;
     log_trim(P.electron_log);
     e->log = fopen(P.electron_log, "a");
     stamp = iso_now();
@@ -5255,11 +5584,34 @@ static Electron *electron_spawn(const char *executable, char **err) {
     child_chan = fcntl(pair[1], F_DUPFD_CLOEXEC, 10);
     close(pair[1]);
     e->chan = pair[0];
+    {
+        static int starts;
+        int lost = P.isolated && getenv("STELLA_LAUNCHER_TEST_LOST_PIPE") && !strcmp(getenv("STELLA_LAUNCHER_TEST_LOST_PIPE"), "1");
+        char *run = xasprintf("%s/run", P.root);
+        char *name = xasprintf("start-%d-%d", (int)getpid(), starts++);
+        mkdirs(run, 0700);
+        prune_start_files(run);
+        e->status_file = xasprintf("%s/%s.json", run, name);
+        unlink(e->status_file);
+        env_set(&env, "STELLA_LAUNCHER_STATUS_FILE", e->status_file);
+        if (lost) {
+            LOG("supervisor: test: Stella's channel is closed from this end and its reconnect socket is never served");
+            e->socket_path = xasprintf("%s/%s-lost.sock", run, name);
+            close(e->chan);
+            e->chan = -1;
+        } else {
+            channel_listen(e, run, name);
+        }
+        if (e->socket_path) env_set(&env, "STELLA_LAUNCHER_SOCKET", e->socket_path);
+        free(run);
+        free(name);
+    }
 
     sl_push(&argv, executable);
     if (g_engine_bin && !strcmp(executable, g_engine_bin)) {
         char *rune_root = xasprintf("%s/packages/desktop-rune", P.app);
         e->engine = 1;
+        sweep_tmp_packs();
         env_set(&env, "STELLA_LAUNCHER_ENGINE", "rune");
         env_set(&env, "STELLA_RUNE_SERVICES", "1");
         env_set(&env, "STELLA_RUNE_ROOT", rune_root);
@@ -5287,7 +5639,7 @@ static Electron *electron_spawn(const char *executable, char **err) {
     sigfillset(&all);
     posix_spawnattr_setsigmask(&attr, &none);
     posix_spawnattr_setsigdefault(&attr, &all);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | (e->engine ? POSIX_SPAWN_SETSID : 0));
     rc = posix_spawn(&e->pid, executable, &fa, &attr, argv.items, env.items);
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
@@ -5306,12 +5658,20 @@ static Electron *electron_spawn(const char *executable, char **err) {
     if (rc != 0) {
         *err = xasprintf("posix_spawn %s: %s", executable, strerror(rc));
         close(outp[0]);
-        close(e->chan);
-        if (e->log) fclose(e->log);
-        free(e);
+        if (e->chan >= 0) close(e->chan);
+        e->chan = -1;
+        e->out = -1;
+        e->log_unchecked = 0;
+        electron_free(e);
         return NULL;
     }
     e->out = outp[0];
+    if (e->engine) {
+        char state;
+        pid_t sid;
+        if (!proc_session(e->pid, &state, &sid, &e->start)) e->start = 0;
+        session_remember(e->pid, e->start);
+    }
     LOG("supervisor: spawned %s pid %d", g_engine_bin && !strcmp(executable, g_engine_bin) ? "stella-engine" : "Electron",
         (int)e->pid);
     return e;
@@ -5333,6 +5693,7 @@ static int electron_send(Electron *e, const char *json_line) {
 
 static void electron_terminate(Electron *e) {
     if (e->reaped) return;
+    e->ended = 1;
     kill(e->pid, SIGTERM);
     if (e->kill_at == 0) e->kill_at = now_seconds() + 8;
 }
@@ -5387,8 +5748,18 @@ static void engine_hard_stop(Electron *e) {
     }
     if (proc) closedir(proc);
     if (host > 0) {
-        LOG("supervisor: ending stella-engine's host group %d", (int)host);
-        kill(-host, SIGKILL);
+        LOG("supervisor: ending stella-engine's host group %d (git in it is only asked to end)", (int)host);
+        proc = opendir("/proc");
+        while (proc && (entry = readdir(proc))) {
+            pid_t pid;
+            char comm[64];
+            if (!isdigit((unsigned char)entry->d_name[0])) continue;
+            pid = (pid_t)atol(entry->d_name);
+            if (!proc_stat(pid, &state, &ppid, &pgrp) || pgrp != host) continue;
+            proc_comm(pid, comm, sizeof(comm));
+            kill(pid, is_git_comm(comm) ? SIGTERM : SIGKILL);
+        }
+        if (proc) closedir(proc);
         if (!wait_for_state(host, "Z", 2.0)) LOG("supervisor: host %d had not ended 2s after SIGKILL", (int)host);
     }
     kill(e->pid, SIGKILL);
@@ -5398,6 +5769,13 @@ static void electron_free(Electron *e) {
     int i;
     if (e->chan >= 0) close(e->chan);
     if (e->out >= 0) close(e->out);
+    if (e->listen_fd >= 0) {
+        close(e->listen_fd);
+        unlink(e->socket_path);
+    }
+    if (e->status_file) unlink(e->status_file);
+    free(e->socket_path);
+    free(e->status_file);
     if (e->log) fclose(e->log);
     for (i = 0; i < OUTPUT_LINES; i++) free(e->lines[i]);
     free(e->partial);
@@ -5523,6 +5901,38 @@ static int late_exit_notice(Electron *e, int *code, int *expected) {
     return found;
 }
 
+static void supervise_take_ready(double *ready_at, double *timers, const char *start_version) {
+    *ready_at = now_seconds();
+    g_setup_startup.ready = 1;
+    LOG("supervisor: ready");
+    trial_confirm();
+    if (setup_active(SETUP_INSTALL)) {
+        setup_end(SETUP_INSTALL, "done", NULL);
+        setup_counts_flush_later();
+    }
+    setup_start_ready(start_version);
+    if (g_bundle_stage) {
+        int first = 0;
+        pthread_mutex_lock(&state_lock);
+        if (S.bundle_commit && !S.bundle_ready_at) {
+            S.bundle_ready_at = iso_now();
+            first = 1;
+        }
+        pthread_mutex_unlock(&state_lock);
+        if (first) state_save();
+        hydrate_start();
+    }
+    timers[T_STABLE] = *ready_at + O.stable_seconds;
+    ui_set(PHASE_RUNNING, NULL);
+    if (O.self_test && g_ui && O.capture_dir) {
+        g_idle_add(ui_tour_cb, NULL);
+        timers[T_SELF_TEST_QUIT] = *ready_at + (O.hold > 4 ? O.hold : 4);
+    } else {
+        ui_hide();
+        if (O.self_test) timers[T_SELF_TEST_QUIT] = *ready_at + O.hold;
+    }
+}
+
 static Outcome supervise(const char *electron_bin) {
     Outcome result;
     Electron *e;
@@ -5536,6 +5946,8 @@ static Outcome supervise(const char *electron_bin) {
     int counts_start;
     char start_version[SETUP_START_VERSION_MAX];
     double start_touched = 0;
+    int waited_longer = 0, drop_channel = 0, channel_dropped = 0;
+    const char *drop_on = P.isolated ? getenv("STELLA_LAUNCHER_TEST_DROP_CHANNEL") : NULL;
 
     memset(&result, 0, sizeof(result));
     const char *child = g_engine_bin && !strcmp(electron_bin, g_engine_bin) ? "stella-engine" : "Electron";
@@ -5582,13 +5994,14 @@ static Outcome supervise(const char *electron_bin) {
     timers[T_READY_TIMEOUT] = now_seconds() + O.ready_timeout;
 
     while (!exited) {
-        struct pollfd fds[3];
+        struct pollfd fds[4];
         int nfds = 0, i, wait_ms = 200;
         char buf[16384];
         pid_t w;
         if (e->chan >= 0) { fds[nfds].fd = e->chan; fds[nfds].events = POLLIN; nfds++; }
         if (e->out >= 0) { fds[nfds].fd = e->out; fds[nfds].events = POLLIN; nfds++; }
         if (g_focus_wake >= 0) { fds[nfds].fd = g_focus_wake; fds[nfds].events = POLLIN; nfds++; }
+        if (e->listen_fd >= 0) { fds[nfds].fd = e->listen_fd; fds[nfds].events = POLLIN; nfds++; }
         if (poll(fds, (nfds_t)nfds, wait_ms) > 0) {
             for (i = 0; i < nfds; i++) {
                 ssize_t n;
@@ -5598,6 +6011,11 @@ static Outcome supervise(const char *electron_bin) {
                     while (eventfd_read(g_focus_wake, &count) < 0 && errno == EINTR) {}
                     continue;
                 }
+                if (fds[i].fd == e->listen_fd) {
+                    channel_accept(e);
+                    continue;
+                }
+                if (fds[i].fd != e->out && fds[i].fd != e->chan) continue;
                 n = read(fds[i].fd, buf, sizeof(buf));
                 if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
                 if (fds[i].fd == e->out) {
@@ -5605,7 +6023,16 @@ static Outcome supervise(const char *electron_bin) {
                     else output_append(e, buf, (size_t)n);
                     continue;
                 }
-                if (n <= 0) { close(e->chan); e->chan = -1; continue; }
+                if (n <= 0) {
+                    char state;
+                    close(e->chan);
+                    e->chan = -1;
+                    e->chan_len = 0;
+                    if (e->listen_fd >= 0 && !announced && proc_stat(e->pid, &state, NULL, NULL) && state != 'Z' &&
+                        state != 'X')
+                        LOG("channel: Stella's host closed its channel; listening for it again");
+                    continue;
+                }
                 append_buf(&e->chan_buf, &e->chan_len, buf, (size_t)n);
                 for (;;) {
                     char *nl = e->chan_buf ? memchr(e->chan_buf, '\n', e->chan_len) : NULL;
@@ -5618,48 +6045,25 @@ static Outcome supervise(const char *electron_bin) {
                     if (!msg) LOG("channel: ignored malformed line %.200s", e->chan_buf);
                     op = mj_get_string(msg, "op");
                     if (op && !strcmp(op, "startup")) {
+                        const char *phase = mj_get_string(msg, "phase");
                         if (!ready_at && !pending_reason && !announced) {
                             const char *was = g_setup_startup.phase;
-                            setup_startup_progress(&g_setup_startup, mj_get_string(msg, "phase"));
+                            setup_startup_progress(&g_setup_startup, phase);
                             if (g_setup_startup.phase != was) {
                                 setup_stage_touch(SETUP_START);
                                 start_touched = now_seconds();
                             }
                         }
+                        if (drop_on && phase && !strcmp(drop_on, phase) && !strcmp(phase, "host-connected")) drop_channel = 1;
                     } else if (op && !strcmp(op, "ready")) {
                         if (pending_reason || announced) {
                             if (ready_at == 0) LOG("supervisor: %s reported ready after this run was ended; ignored", child);
                         } else if (ready_at == 0) {
-                            ready_at = now_seconds();
-                            g_setup_startup.ready = 1;
-                            LOG("supervisor: ready");
-                            trial_confirm();
-                            if (setup_active(SETUP_INSTALL)) {
-                                setup_end(SETUP_INSTALL, "done", NULL);
-                                setup_counts_flush_later();
-                            }
-                            setup_start_ready(start_version);
-                            if (g_bundle_stage) {
-                                int first = 0;
-                                pthread_mutex_lock(&state_lock);
-                                if (S.bundle_commit && !S.bundle_ready_at) {
-                                    S.bundle_ready_at = iso_now();
-                                    first = 1;
-                                }
-                                pthread_mutex_unlock(&state_lock);
-                                if (first) state_save();
-                                hydrate_start();
-                            }
-                            timers[T_STABLE] = ready_at + O.stable_seconds;
-                            ui_set(PHASE_RUNNING, NULL);
-                            if (O.self_test && g_ui && O.capture_dir) {
-                                g_idle_add(ui_tour_cb, NULL);
-                                timers[T_SELF_TEST_QUIT] = ready_at + (O.hold > 4 ? O.hold : 4);
-                            } else {
-                                ui_hide();
-                                if (O.self_test) timers[T_SELF_TEST_QUIT] = ready_at + O.hold;
-                            }
+                            supervise_take_ready(&ready_at, timers, start_version);
+                        } else {
+                            LOG("supervisor: %s reported ready again on a new connection", child);
                         }
+                        if (drop_on && !strcmp(drop_on, "ready")) drop_channel = 1;
                     } else if (op && !strcmp(op, "focused")) {
                         const mj_value *focused = mj_get(msg, "focused");
                         timers[T_FOCUS] = 0;
@@ -5704,6 +6108,16 @@ static Outcome supervise(const char *electron_bin) {
             }
         }
 
+        if (drop_channel && !channel_dropped) {
+            channel_dropped = 1;
+            LOG("supervisor: test: dropping Stella's channel on %s", drop_on);
+            if (e->chan >= 0) {
+                shutdown(e->chan, SHUT_RDWR);
+                close(e->chan);
+                e->chan = -1;
+                e->chan_len = 0;
+            }
+        }
         now = now_seconds();
         links_due = ready_at && !pending_reason && !announced && !quit_requested && !g_shutdown;
         if (g_atomic_int_get(&g_focus) || (links_due && open_url_waiting())) {
@@ -5741,14 +6155,39 @@ static Outcome supervise(const char *electron_bin) {
             switch (i) {
             case T_READY_TIMEOUT:
                 if (ready_at == 0 && !pending_reason && !announced) {
-                    LOG("supervisor: no ready within %ds", (int)O.ready_timeout);
-                    g_setup_startup.termination = "timeout";
-                    pending_reason = xasprintf("Stella didn't finish starting within %d seconds.", (int)O.ready_timeout);
-                    electron_terminate(e);
+                    char phase[32] = "", channel[160] = "";
+                    int turn = 0, waited = (int)O.ready_timeout * (waited_longer ? 2 : 1);
+                    read_start_status(e, phase, sizeof(phase), channel, sizeof(channel), &turn);
+                    LOG("supervisor: no ready within %ds; channel: %s, %d reconnection(s), %d refused%s%s; status file: %s "
+                        "(channel %s%s)",
+                        waited, e->chan >= 0 ? "connected" : "not connected", e->accepted, e->refused,
+                        e->last_refused[0] ? ", last refused " : "", e->last_refused, phase[0] ? phase : "none",
+                        channel[0] ? channel : "none", turn ? ", a reply running" : "");
+                    if (!strcmp(phase, "ready") || !strcmp(phase, "window-painted") || turn) {
+                        LOG("supervisor: Stella started but nothing arrived on its channel (%s); taking its status file",
+                            channel[0] ? channel : "none");
+                        setup_startup_progress(&g_setup_startup, "host-connected");
+                        setup_startup_progress(&g_setup_startup, "window-painted");
+                        supervise_take_ready(&ready_at, timers, start_version);
+                    } else if (!strcmp(phase, "host-connected") && !waited_longer) {
+                        LOG("supervisor: Stella's host is up but not ready yet (channel %s); giving it another %ds",
+                            channel[0] ? channel : "none", (int)O.ready_timeout);
+                        waited_longer = 1;
+                        setup_startup_progress(&g_setup_startup, "host-connected");
+                        timers[T_READY_TIMEOUT] = now + O.ready_timeout;
+                    } else {
+                        g_setup_startup.termination = "timeout";
+                        pending_reason = xasprintf("Stella didn't finish starting within %d seconds.", waited);
+                        electron_terminate(e);
+                    }
                 }
                 break;
             case T_STABLE:
-                if (!pending_reason && *spawned_head) {
+                /* Not for a start that has died (reaped on this loop's next turn) or that this launcher is ending:
+                 * neither is proof it works. */
+                if (e->ended || child_ended(e)) {
+                    timers[T_STABLE] = now + 0.2;
+                } else if (!pending_reason && *spawned_head) {
                     char *out = GIT("update-ref", KNOWN_GOOD_REF, spawned_head);
                     if (out) LOG("supervisor: %ds stable; %s = %.12s", (int)O.stable_seconds, KNOWN_GOOD_REF, spawned_head);
                     else LOG("supervisor: could not mark known-good: %s", last_error());
@@ -5798,6 +6237,7 @@ static Outcome supervise(const char *electron_bin) {
         w = waitpid(e->pid, &e->status, WNOHANG);
         if (w == e->pid) {
             e->reaped = 1;
+            e->reaped_at = now_seconds();
             exited = 1;
             if (e->out >= 0) {
                 ssize_t n;
@@ -5806,6 +6246,7 @@ static Outcome supervise(const char *electron_bin) {
                     if (n > 0) output_append(e, buf, (size_t)n);
                 if (n < 0) LOG("supervisor: %s's output pipe is still held open by processes it started", child);
             }
+            if (e->engine) session_end_left(e->ended || WIFSIGNALED(e->status));
             if (!announced && late_exit_notice(e, &announced_code, &expected_exit)) {
                 announced = 1;
                 LOG("supervisor: %s announced its exit with %d as it exited", child, announced_code);
@@ -5818,6 +6259,7 @@ static Outcome supervise(const char *electron_bin) {
         int sig = WIFSIGNALED(e->status) ? WTERMSIG(e->status) : 0;
         char *detail = sig ? xasprintf("signal %d", sig) : xasprintf("exit %d", code);
         StrList output = output_last_lines(e);
+        double reaped_at = e->reaped_at;
         LOG("supervisor: %s exited (%s)", child, detail);
         g_current = NULL;
         electron_free(e);
@@ -5870,7 +6312,7 @@ static Outcome supervise(const char *electron_bin) {
             goto done;
         }
         result.kind = OUT_CRASHED;
-        result.since_ready = now_seconds() - ready_at;
+        result.since_ready = reaped_at - ready_at;
     }
 done:
     if (setup_active(SETUP_START)) setup_start_unready(&result, shutdown_requested);
@@ -6744,6 +7186,11 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         if (strncmp(*e, "STELLA_LAUNCHER_LOCK_FD=", 24) && strncmp(*e, "STELLA_LAUNCHER_TRIAL_FD=", 25)) sl_push(&env, *e);
     sl_push(&env, "STELLA_LAUNCHER_LOCK_FD=3");
     sl_push(&env, "STELLA_LAUNCHER_TRIAL_FD=4");
+    if (g_session_count) {
+        char *sessions = sessions_env();
+        sl_push(&env, sessions);
+        free(sessions);
+    }
     open_urls_env(&env);
     {
         StrList args = {0};
@@ -8755,6 +9202,7 @@ static int recover_start_failure(const char *ran_engine) {
 
 static int launcher_run(void) {
     SkEarlyCrashes crashes = {0};
+    int restarted_after_timeout = 0;
     char *ran_engine = NULL;
     Command command = g_ui && O.recovery && !O.self_test ? CMD_NONE : CMD_START;
     int check_update = !O.start, quiet_check = !O.start && !O.recovery, handed_over = O.start;
@@ -8877,6 +9325,7 @@ static int launcher_run(void) {
             ran_engine = g_engine_bin && !strcmp(electron, g_engine_bin) && g_engine_version ? xstrdup(g_engine_version)
                                                                                            : NULL;
             free(electron);
+            if (g_setup_startup.ready) restarted_after_timeout = 0;
             switch (outcome.kind) {
             case OUT_QUIT:
                 if (outcome.reason) {
@@ -8947,6 +9396,16 @@ static int launcher_run(void) {
                 break;
             }
             case OUT_FAILED:
+                if (!restarted_after_timeout && g_setup_startup.termination &&
+                    !strcmp(g_setup_startup.termination, "timeout")) {
+                    LOG("launcher: %s Starting the same version once more before going back", outcome.reason);
+                    restarted_after_timeout = 1;
+                    free(outcome.reason);
+                    sl_free(&outcome.output);
+                    free(outcome.detail);
+                    command = CMD_START;
+                    continue;
+                }
                 if (recover_start_failure(ran_engine)) {
                     LOG("launcher: %s", outcome.reason);
                     free(outcome.reason);
@@ -9264,6 +9723,7 @@ static int trial_adopt(void) {
     struct stat held, file;
     unsetenv("STELLA_LAUNCHER_LOCK_FD");
     unsetenv("STELLA_LAUNCHER_TRIAL_FD");
+    sessions_adopt();
     if (trial_fd > 2 && fcntl(trial_fd, F_SETFD, FD_CLOEXEC) == 0) g_trial_fd = trial_fd;
     if (lock_fd <= 2) return -1;
     if (fstat(lock_fd, &held) != 0 || stat(P.lock_file, &file) != 0 || held.st_dev != file.st_dev ||
