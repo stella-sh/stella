@@ -44,6 +44,21 @@ export const gitDirsOf = async (sourceAppDir: string): Promise<{ gitDir: string;
   return { gitDir, commonDir: common ? path.resolve(gitDir, common) : gitDir };
 };
 
+/** A ref of sourceAppDir's repository read from the files (the loose ref, then packed-refs), without running git. */
+export const readRefFromFiles = async (sourceAppDir: string, ref: string): Promise<string | null> => {
+  const dirs = await gitDirsOf(sourceAppDir);
+  if (!dirs) return null;
+  const sha = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+  const loose = (await fs.readFile(path.join(dirs.commonDir, ref), "utf8").catch(() => "")).trim();
+  if (sha.test(loose)) return loose;
+  const packed = await fs.readFile(path.join(dirs.commonDir, "packed-refs"), "utf8").catch(() => "");
+  for (const line of packed.split("\n")) {
+    const [commit, name] = line.trim().split(" ");
+    if (name === ref && commit && sha.test(commit)) return commit;
+  }
+  return null;
+};
+
 /** A lock no git can still be writing behind: an empty one after a minute, any other after five. */
 const EMPTY_LOCK_STALE_MS = 60_000;
 

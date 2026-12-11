@@ -33,6 +33,7 @@ import {
   releaseSlotPath,
   updateReleaseSlots,
 } from "./release-slots.js";
+import { readRefFromFiles } from "./source-hygiene.js";
 import { syncLocalSourceToRelease, type SourceSyncResult } from "./source-syncer.js";
 import { classifyChangeSet, LOCALE_CATALOG_PREFIX, type ChangeSetClassification } from "./update-plan.js";
 
@@ -275,7 +276,11 @@ export class ReleaseUpdater {
           );
         } else if (head) {
           const customization = await classifyInstallCustomization({ installRoot: root, sourceAppDir: layout.sourceAppDir, upstreamBranch: this.options.branch() });
-          await initializeSlotsFromExistingInstall(root, head, customization.customized, { baseRelease: customization.baseRelease });
+          // Under a launcher from before #105 this is often the first start of an update the app just moved the
+          // checkout to: it isn't known-good until it has run, and the version that last was is the checkout's
+          // refs/stella/known-good (what the supervisor takes when it makes slots.json).
+          const knownGood = await readRefFromFiles(layout.sourceAppDir, "refs/stella/known-good");
+          await initializeSlotsFromExistingInstall(root, head, customization.customized, { baseRelease: customization.baseRelease, knownGood });
         }
         this.options.log("app-source.slots-initialized", { head: head?.slice(0, 12) ?? null, slot: layout.slot });
       }

@@ -256,17 +256,18 @@ const requireState = (state: ReleaseSlotsState | null): ReleaseSlotsState => {
 
 /**
  * The first slots.json of an install that so far started from its checkout (a pre-#105 install, or one the
- * supervisor just took over): it keeps starting <installRoot>/app at currentHead, which is also its
- * last-known-good version, so going back from the first release slot needs no copy of app. An existing
- * slots.json is returned as it is.
+ * supervisor just took over): it keeps starting <installRoot>/app at currentHead, and its last-known-good version
+ * is the checkout's too (options.knownGood, refs/stella/known-good, as the supervisor reads it; currentHead without
+ * one), so going back from the first release slot needs no copy of app. An existing slots.json is returned as it is.
  */
 export const initializeSlotsFromExistingInstall = async (
   installRoot: string,
   currentHead: string,
   customized: boolean,
-  options: { baseRelease?: string | null } = {},
+  options: { baseRelease?: string | null; knownGood?: string | null } = {},
 ): Promise<ReleaseSlotsState> => {
   if (!isReleaseCommit(currentHead)) throw new ReleaseSlotsError(`${currentHead} is not a commit sha`);
+  const knownGood = isReleaseCommit(options.knownGood) ? options.knownGood : currentHead;
   const base = options.baseRelease ?? null;
   const baseReleasePath = base && customized && (await fs.stat(releaseSlotDir(installRoot, base)).then(() => true, () => false))
     ? releaseSlotPath(base)
@@ -277,7 +278,7 @@ export const initializeSlotsFromExistingInstall = async (
       mode: customized ? "custom" : "slot",
       active: currentHead,
       activePath: APP_CHECKOUT_PATH,
-      knownGood: currentHead,
+      knownGood,
       knownGoodPath: APP_CHECKOUT_PATH,
       baseRelease: customized ? base : null,
       baseReleasePath,
