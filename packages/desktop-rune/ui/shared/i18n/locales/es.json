@@ -40,6 +40,13 @@
         "heading": "Integradas",
         "email": "Correo",
         "music": "Música"
+      },
+      "sharedRun": {
+        "title": "¿Ejecutar «{title}»?",
+        "bodyApp": "Esta app viene de un enlace que alguien compartió en {site}. Todavía no se ha ejecutado nada de ella. Ejecútala solo si confías en quien te envió el enlace.",
+        "bodyView": "Esta vista viene de un enlace que alguien compartió en {site}. Todavía no se ha ejecutado nada de ella. Ejecútala solo si confías en quien te envió el enlace.",
+        "run": "Ejecutar",
+        "failed": "No se pudo abrir «{title}». Vuelve a probar el enlace."
       }
     },
     "chat": {

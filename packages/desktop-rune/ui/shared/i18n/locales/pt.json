@@ -40,6 +40,13 @@
         "heading": "Integrados",
         "email": "E-mail",
         "music": "Música"
+      },
+      "sharedRun": {
+        "title": "Executar “{title}”?",
+        "bodyApp": "Este app vem de um link que alguém compartilhou em {site}. Nada dele foi executado ainda. Execute-o apenas se confiar em quem enviou o link.",
+        "bodyView": "Esta visualização vem de um link que alguém compartilhou em {site}. Nada dela foi executado ainda. Execute-a apenas se confiar em quem enviou o link.",
+        "run": "Executar",
+        "failed": "Não foi possível abrir “{title}”. Tente o link novamente."
       }
     },
     "chat": {

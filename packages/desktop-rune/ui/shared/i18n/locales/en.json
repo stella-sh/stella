@@ -40,6 +40,13 @@
         "heading": "Built in",
         "email": "Email",
         "music": "Music"
+      },
+      "sharedRun": {
+        "title": "Run “{title}”?",
+        "bodyApp": "This app comes from a link someone shared on {site}. Nothing of it has run yet. Run it only if you trust whoever sent you the link.",
+        "bodyView": "This view comes from a link someone shared on {site}. Nothing of it has run yet. Run it only if you trust whoever sent you the link.",
+        "run": "Run",
+        "failed": "Couldn't open “{title}”. Try the link again."
       }
     },
     "chat": {

@@ -53,6 +53,8 @@ const renderShared = async (
   } catch {
     return { handled: false, viewUrl };
   }
+  // A shared View or App: the window opens it, or asks the person to run it first (shell/catalog/shared-view-open.ts).
+  if ((raw as { kind?: unknown } | null)?.kind === "shared-view") return { handled: true, viewUrl };
   const payload: DisplayTabPayload | null = normalizeDisplayPayload(raw);
   if (!payload || payload.kind !== "canvas-html") return { handled: false, viewUrl };
   openDisplayPayloadTab(payload, { activate: true });

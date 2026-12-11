@@ -434,6 +434,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         deviceFileLocator,
         peerDeviceFiles,
         getActiveConversationId: () => services.uiStateService.state.conversationId?.trim() || null,
+        sharedViewTake: services.sharedViewTake,
         getDeviceId: () => state.deviceId,
         getAuthToken: () => services.authService.getAuthToken(),
         getStellaAppDir: lifecycle.getStellaAppDir,

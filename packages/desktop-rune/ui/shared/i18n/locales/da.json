@@ -40,6 +40,13 @@
         "heading": "Indbyggede",
         "email": "E-mail",
         "music": "Musik"
+      },
+      "sharedRun": {
+        "title": "Kør “{title}”?",
+        "bodyApp": "Denne app kommer fra et link, som nogen har delt på {site}. Intet af den har kørt endnu. Kør den kun, hvis du stoler på den, der sendte dig linket.",
+        "bodyView": "Denne visning kommer fra et link, som nogen har delt på {site}. Intet af den har kørt endnu. Kør den kun, hvis du stoler på den, der sendte dig linket.",
+        "run": "Kør",
+        "failed": "Kunne ikke åbne “{title}”. Prøv linket igen."
       }
     },
     "chat": {
