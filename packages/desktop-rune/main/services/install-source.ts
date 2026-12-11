@@ -5,10 +5,8 @@ import path from "node:path";
 import {
   askInstallGuide,
   ASK_GUIDE_ID,
-  cleanInviteCode,
   installAskFromUrl,
   installGuideFromUrl,
-  installInviteFromUrl,
   installGuideUrl,
   isInstallGuideId,
   parseInstallGuide,
@@ -17,7 +15,6 @@ import {
 import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
 import { forkGuideId, isForkGuideId, sharedViewFromUrl, sharedViewRefFromUrl } from "@stella/contracts/view-share";
 import type { TakenSharedView } from "./shared-view-take.js";
-import type { RecoveredDownload } from "./download-carry.js";
 
 const STATE_FILE = "install-source.json";
 const LAUNCHER_HANDOFF_FILE = "download-source";
@@ -27,25 +24,10 @@ const COMMAND_TIMEOUT_MS = 4_000;
 const FETCH_TIMEOUT_MS = 5_000;
 const MAX_CANDIDATES = 4;
 
-/** A Messages invite waiting for this computer's person to see it: carried by the download, or opened as a stella://invite link. */
-export type PendingInvite = { code: string; source: "install" | "link"; atMs: number };
-
 type SavedSource = {
   checkedAtMs: number;
   guideId: string | null;
   guide: InstallGuide | null;
-  invite?: PendingInvite | null;
-};
-
-const PENDING_INVITE_MS = 60 * 24 * 60 * 60_000;
-
-const pendingInviteOf = (value: unknown): PendingInvite | null => {
-  if (!value || typeof value !== "object") return null;
-  const raw = value as Record<string, unknown>;
-  const code = cleanInviteCode(raw.code);
-  const atMs = typeof raw.atMs === "number" ? raw.atMs : 0;
-  if (!code || (raw.source !== "install" && raw.source !== "link") || Date.now() - atMs > PENDING_INVITE_MS) return null;
-  return { code, source: raw.source, atMs };
 };
 
 const LAUNCHER_FILE: Record<string, RegExp> = {
@@ -206,29 +188,27 @@ const launcherHandoffUrls = async (): Promise<string[]> => {
     .slice(0, MAX_HANDOFF_URLS);
 };
 
-type FoundSource = { guideId: string | null; ask: string | null; invite: string | null; share: string | null; shareRef?: string | null };
+type FoundSource = { guideId: string | null; ask: string | null; share: string | null; shareRef?: string | null };
 
 export const findInstallSource = async (downloadsFolder: string | null, recovered: readonly string[] = []): Promise<FoundSource> => {
-  const found: FoundSource = { guideId: null, ask: null, invite: null, share: null };
+  const found: FoundSource = { guideId: null, ask: null, share: null };
   const consider = (url: string) => {
     found.ask ??= installAskFromUrl(url);
     found.guideId ??= installGuideFromUrl(url);
-    found.invite ??= installInviteFromUrl(url);
     if (!found.share && sharedViewFromUrl(url)) {
       found.share = sharedViewFromUrl(url);
       found.shareRef = sharedViewRefFromUrl(url);
     }
   };
-  const anything = () => Boolean(found.ask || found.guideId || found.invite);
   for (const url of new Set([...(await launcherHandoffUrls()), ...recovered])) consider(url);
-  if (anything()) return found;
+  if (found.ask || found.guideId) return found;
   const files = [
     ...(await recentLauncherDownloads(await downloadsFolders(downloadsFolder))),
     ...macAppBundles(),
   ];
   for (const file of files) {
     for (const url of await downloadUrls(file).catch(() => [])) consider(url);
-    if (anything()) return found;
+    if (found.ask || found.guideId) return found;
   }
   return found;
 };
@@ -252,14 +232,10 @@ type InstallSourceOptions = {
   isNewInstall: () => boolean;
   downloadsFolder: () => string | null;
   onGuideFound?: (guideId: string) => void;
-  /** A new install's download carried a Messages invite (stella.sh/i/<code>). */
-  onInviteFound?: (code: string) => void;
-  /** The waiting invite was set, answered or dropped. */
-  onInviteChanged?: () => void;
   /** The catalog App this new install was downloaded for (main's catalog launch), which its welcome is about. */
   catalogApp?: () => CatalogLaunchState | null;
   /** Windows: what the download carried, recovered from its name (download-carry.ts); settles before the source is looked for. */
-  recoveredDownload?: () => Promise<RecoveredDownload>;
+  recoveredDownload?: () => Promise<string[]>;
   /** Takes in the shared View or App a download was made for and leaves it to open beside the welcome. */
   takeShared?: (share: string, ref: string | null) => Promise<TakenSharedView | null>;
 };
@@ -307,32 +283,24 @@ export class InstallSource {
       if (guide) await this.save({ ...saved, guide });
       return guide;
     }
-    const recovered = (await this.options.recoveredDownload?.().catch(() => null)) ?? { urls: [], pending: false };
-    // A later boot looks again only for a Windows download whose carry couldn't be asked for at first boot.
-    if (!this.options.isNewInstall() && recovered.urls.length === 0) {
-      if (!recovered.pending) await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
+    if (!this.options.isNewInstall()) {
+      await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
       return null;
     }
-    const found = await findInstallSource(this.options.downloadsFolder(), recovered.urls).catch(
-      (): FoundSource => ({ guideId: null, ask: null, invite: null, share: null }),
+    const recovered = (await this.options.recoveredDownload?.().catch(() => [])) ?? [];
+    const found = await findInstallSource(this.options.downloadsFolder(), recovered).catch(
+      (): FoundSource => ({ guideId: null, ask: null, share: null }),
     );
-    // Nothing found yet while the Windows download's carry is still to be asked for: not looked at, so the next boot tries.
-    if (recovered.pending && !found.ask && !found.guideId && !found.invite && !found.share) return null;
-    const invite: PendingInvite | null = found.invite ? { code: found.invite, source: "install", atMs: Date.now() } : null;
-    if (invite) {
-      this.options.onInviteFound?.(invite.code);
-      this.options.onInviteChanged?.();
-    }
     const taken = found.share && this.options.catalogApp?.()?.mode !== "first" ? await this.options.takeShared?.(found.share, found.shareRef ?? null).catch(() => null) : null;
     if (taken) {
       const guide = sharedInstallGuide(taken);
-      await this.save({ checkedAtMs: Date.now(), guideId: guide.id, guide, invite });
+      await this.save({ checkedAtMs: Date.now(), guideId: guide.id, guide });
       this.options.onGuideFound?.(guide.id);
       return guide;
     }
     if (found.ask && this.options.catalogApp?.()?.mode !== "first") {
       const guide = askInstallGuide(found.ask);
-      await this.save({ checkedAtMs: Date.now(), guideId: null, guide, invite });
+      await this.save({ checkedAtMs: Date.now(), guideId: null, guide });
       this.options.onGuideFound?.(ASK_GUIDE_ID);
       return guide;
     }
@@ -341,46 +309,9 @@ export class InstallSource {
     // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
     const guideId = found.guideId ?? appGuide?.id ?? null;
     const guide = appGuide ?? (guideId && !isCatalogGuideId(guideId) && !isForkGuideId(guideId) ? await fetchInstallGuide(guideId) : null);
-    await this.save({ checkedAtMs: Date.now(), guideId, guide, invite });
+    await this.save({ checkedAtMs: Date.now(), guideId, guide });
     if (guideId) this.options.onGuideFound?.(guideId);
     return guide;
-  }
-
-  /**
-   * The invite this computer's person hasn't answered yet. It stays through sign-in, a different account and restarts,
-   * and only goes when someone presses Join/Add or Not now in the app (or it's gone stale), never by itself.
-   */
-  async pendingInvite(): Promise<PendingInvite | null> {
-    await this.guide();
-    return (await this.load())?.invite ?? null;
-  }
-
-  /** A stella://invite/<code> link opened in this install: the newest link is the one shown. */
-  async receiveInvite(code: string): Promise<void> {
-    const clean = cleanInviteCode(code);
-    if (!clean) return;
-    await this.guide();
-    await this.update((saved) => ({ ...saved, invite: { code: clean, source: "link", atMs: Date.now() } }));
-    this.options.onInviteChanged?.();
-  }
-
-  async clearInvite(code: string): Promise<void> {
-    await this.guide();
-    const current = (await this.load())?.invite;
-    if (!current || current.code !== cleanInviteCode(code)) return;
-    await this.update((saved) => ({ ...saved, invite: null }));
-    this.options.onInviteChanged?.();
-  }
-
-  private writing: Promise<void> = Promise.resolve();
-
-  private update(change: (saved: SavedSource) => SavedSource): Promise<void> {
-    const next = this.writing.then(async () => {
-      const saved = (await this.load()) ?? { checkedAtMs: Date.now(), guideId: null, guide: null };
-      await this.save(change(saved));
-    });
-    this.writing = next.catch(() => undefined);
-    return next;
   }
 
   private async load(): Promise<SavedSource | null> {
@@ -391,7 +322,6 @@ export class InstallSource {
         checkedAtMs: raw.checkedAtMs,
         guideId: isInstallGuideId(raw.guideId) ? raw.guideId : null,
         guide: parseInstallGuide(raw.guide),
-        invite: pendingInviteOf(raw.invite),
       };
     } catch {
       return null;

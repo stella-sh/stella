@@ -169,13 +169,12 @@ export const webEngine: Engine = {
     saveFile: async (o = {}) => downloadPath(o.defaultPath),
   },
   notify: async (n) => {
-    if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     const note = new Notification(n.title, { body: n.body, silent: n.silent, tag: n.id });
     note.onclick = () => {
       window.focus();
       emit({ t: "notification", id: n.id, action: "click" });
     };
-    return true;
   },
   app: { setBadge: async () => false, setAppUserModelId: async () => {} },
   power: { block: async () => false, unblock: async () => false },

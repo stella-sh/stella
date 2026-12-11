@@ -17,14 +17,11 @@ export type XApiOperation =
       body?: unknown;
     };
 
-export type MessagesApiOperation = { op: "call"; name: string; args: Record<string, unknown> };
-
 export type NativeApiHttpResult = { status: number; body: unknown };
 
 export type NativeApiRequest =
   | { api: "media"; operation: MediaOperation }
-  | { api: "x"; operation: XApiOperation }
-  | { api: "messages"; operation: MessagesApiOperation };
+  | { api: "x"; operation: XApiOperation };
 
 export const NATIVE_API_PATH = "/api/cloud/native-api";
 

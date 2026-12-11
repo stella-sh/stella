@@ -1,6 +1,6 @@
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
 import { useOptimisticStop } from "@/features/chat/hooks/use-optimistic-stop";
@@ -125,8 +125,6 @@ type ComposerProps = {
   dropTextRef?: MutableRefObject<((text: string) => void) | null>;
   replyPeek?: AssistantReplyPeekProps | null;
   suggestionsActive?: boolean;
-  /** Writing to people, not Stella: no model choice, no @model suggestions, no live voice. */
-  people?: { placeholder: string; accessory?: ReactNode; keys?: string[]; onKey?: (key: string) => boolean };
 };
 
 export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
@@ -238,7 +236,6 @@ type ComposerRightControlsProps = {
   onMicFocus: (isFocused: boolean) => void;
   onToggleRealtimeVoice: () => void;
   onSubmit: () => void;
-  accessory?: ReactNode;
 };
 
 const ComposerRightControls = memo(function ComposerRightControls({
@@ -256,7 +253,6 @@ const ComposerRightControls = memo(function ComposerRightControls({
   onMicFocus,
   onToggleRealtimeVoice,
   onSubmit,
-  accessory,
 }: ComposerRightControlsProps) {
   return (
     <>
@@ -268,7 +264,6 @@ const ComposerRightControls = memo(function ComposerRightControls({
       {dictationOwnsControls ? null : (
         <row key="buttons" shrink={false} align="center" gap={8} matched={`${inputId}-right`} matchedInPlace motion={SHELL_SPRING}>
           <row align="center" gap={2}>
-            {accessory}
             {transcribingShown ? <DictationCancelButton onClick={onCancelDictation} /> : null}
             {dictationEnabled ? (
               <MemoComposerMicButton
@@ -306,10 +301,8 @@ function ComposerImpl({
   isDragOver = false,
   dropTextRef,
   replyPeek,
-  suggestionsActive: suggestionsWanted = true,
-  people,
+  suggestionsActive = true,
 }: ComposerProps) {
-  const suggestionsActive = suggestionsWanted && !people;
   const t = useT();
   const tokens = useTokens();
   const voiceVisible = useRealtimeVoiceOffered();
@@ -356,7 +349,7 @@ function ComposerImpl({
     () => deriveComposerState({ hasMessage: false, chatContext, selectedText, conversationId, requireConversationId: true }).placeholderKey,
     [chatContext, conversationId, selectedText],
   );
-  const placeholder = people ? people.placeholder : t(placeholderKey);
+  const placeholder = t(placeholderKey);
   const dictationInFlight = dictation.isRecording || dictation.isTranscribing;
   const sentFromDictation = dictation.isSendPending;
   const dictationShown = dictationInFlight && !sentFromDictation;
@@ -374,11 +367,11 @@ function ComposerImpl({
   const [nativeLines, setNativeLines] = useState(1);
   if (message.length === 0 && nativeLines !== 1) setNativeLines(1);
   const onInputLines = useCallback((e: { lines: number }) => setNativeLines((prev) => (prev === e.lines ? prev : e.lines)), []);
-  const forceExpanded = dictationBelow || transcribingShown || (modelPinned && !people) || boxed;
+  const forceExpanded = dictationBelow || transcribingShown || modelPinned || boxed;
   const pill = usePillExpansion(message, forceExpanded, allowAsciiFastPath, nativeLines);
   const isExpanded = pill.expanded || forceExpanded;
   const wrap = useWrapReserve(message, isExpanded, nativeLines);
-  const modelPillShown = useModelPillShown(!people && (modelPinned || computerChat), isExpanded);
+  const modelPillShown = useModelPillShown(modelPinned || computerChat, isExpanded);
 
   useEffect(() => () => composerTabMemory.flush(), []);
 
@@ -428,7 +421,7 @@ function ComposerImpl({
   );
 
   const hasAttachedChips = useMemo(() => hasAttachedComposerChips(chatContext, selectedText), [chatContext, selectedText]);
-  const showRealtimeVoice = !people && voiceVisible && Boolean(conversationId) && !hasText && !hasAttachedChips && !dictationShown;
+  const showRealtimeVoice = voiceVisible && Boolean(conversationId) && !hasText && !hasAttachedChips && !dictationShown;
   const toggleRealtimeVoice = useCallback(() => {
     window.desktop?.voice?.toggleRtc?.();
   }, []);
@@ -483,10 +476,7 @@ function ComposerImpl({
   const dictationInFlightRef = useRef(dictationInFlight);
   dictationInFlightRef.current = dictationInFlight;
 
-  const peopleKeyRef = useRef(people?.onKey);
-  peopleKeyRef.current = people?.onKey;
   const onKey = useCallback((event: InputKeyEvent) => {
-    if (peopleKeyRef.current?.(event.key)) return;
     if (modelMentionTriggerRef.current && modelMentionMenuRef.current?.handleKeyDown({ key: event.key, preventDefault: () => {} } as never) === true) return;
     if (event.key === "Escape" && canStopRef.current && !modelMentionTriggerRef.current && !dictationInFlightRef.current) requestStopRef.current();
   }, []);
@@ -559,9 +549,9 @@ function ComposerImpl({
         pb={isExpanded ? FIELD_PAD_BOTTOM : 3.5}
         px={isExpanded ? FIELD_PAD_X : PILL_INPUT_PAD_X}
         maxH={INPUT_MAX_H}
-        marks={people ? EMPTY_MARKS : mentionMarks}
+        marks={mentionMarks}
         pasteAsEvent={PASTE_AS_ATTACHMENT}
-        keys={modelMentionTrigger ? MENU_KEYS : people?.keys?.length ? people.keys : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
+        keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
         onKey={onKey}
         onInput={onInput}
         onSelection={onSelection}
@@ -574,7 +564,6 @@ function ComposerImpl({
   );
   const rightControls = (
     <ComposerRightControls
-      accessory={people?.accessory}
       inputId={inputId}
       dictationOwnsControls={dictationOwnsControls}
       showModelPicker={modelPillShown}

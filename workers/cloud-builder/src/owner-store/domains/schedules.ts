@@ -51,7 +51,6 @@ import { agentReportReceipt } from "@stella/contracts/backend/agent-reports";
 import { deliverScheduledMessage, scheduleTargetThread } from "./agent-threads.js";
 import { agentChangeHooks } from "./agent-events.js";
 import { isMemoryUpkeepJob, memoryUpkeepSettled } from "./memory-upkeep.js";
-import { isStellaMentionRun, stellaMentionRunSettled } from "./messages-stella.js";
 import { isReflectionJob, reflectionSettled } from "./always-on.js";
 import { isAgentStopReason } from "@stella/contracts/agent-status";
 import type { OwnerEvent } from "@stella/contracts/turn-plane/owner-events";
@@ -2814,10 +2813,6 @@ const runSettled = (ctx: OwnerContext, raw: unknown): { known: boolean } => {
   }
   if (isReflectionJob(args.clientMsgId)) {
     reflectionSettled(ctx, args.clientMsgId, args.state);
-    return { known: true };
-  }
-  if (isStellaMentionRun(args.clientMsgId)) {
-    stellaMentionRunSettled(ctx, args.clientMsgId, args.state);
     return { known: true };
   }
   const fireId = args.clientMsgId.startsWith("schedule:") ? args.clientMsgId.slice("schedule:".length) : "";

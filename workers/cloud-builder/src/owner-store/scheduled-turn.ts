@@ -50,7 +50,7 @@ const startOnDesktop = async (
       subject: input.computerOnly ? "computer" : "cloud",
       targetMode: "device",
       targetDeviceId: input.targetDeviceId,
-      ...(input.computerOnly?.ownDevice || input.ownDevice ? { requestingDeviceId: input.targetDeviceId } : {}),
+      ...(input.computerOnly?.ownDevice ? { requestingDeviceId: input.targetDeviceId } : {}),
       conversationId: input.conversationId,
       requiredCapabilities: ["chat", ...(input.requiredCapabilities ?? [])],
       payload: {
@@ -64,7 +64,6 @@ const startOnDesktop = async (
                 description: input.agent.description,
                 ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
                 ...(input.agent.topTier ? { topTier: true as const } : {}),
-                ...(input.agent.noReport ? { noReport: true as const } : {}),
               },
             }
           : {}),
@@ -107,7 +106,6 @@ const startInCloud = async (
             threadId: agentThreadId,
             description: input.agent.description.slice(0, 1_000),
             ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
-            ...(input.agent.noReport ? { noReport: true as const } : {}),
             ...(input.agent.cloudModel ? { model: input.agent.cloudModel } : {}),
             ...(input.reservation ? { reservation: input.reservation } : {}),
           },

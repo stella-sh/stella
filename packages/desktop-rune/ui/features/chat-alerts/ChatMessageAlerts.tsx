@@ -7,8 +7,7 @@ import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useChatScrollFlag } from "@/features/chat/chat-scroll-flags";
 import { uiState } from "@/platform/ui-state";
 import { messageSoundPreferences, playMessageSound } from "./message-sound";
-import { setAppBadgePart } from "./app-badge";
-import { useMessagesNavValue } from "@/features/messages/messages-nav";
+import { fixed } from "@/theme";
 
 const SEEN_SEQUENCE_KEY_PREFIX = "stella.chatSeenSequence:";
 const MIN_SOUND_GAP_MS = 1_500;
@@ -100,6 +99,41 @@ const subscribeWindowAttention = (listener: () => void) => {
   };
 };
 
+let cachedOverlayCount = -1;
+let cachedOverlayUrl: string | undefined;
+
+const overlayIconFor = (count: number): string | undefined => {
+  if (window.desktop?.platform !== "win32" || count <= 0) return undefined;
+  const clamped = count > 99 ? 100 : count;
+  if (clamped === cachedOverlayCount) return cachedOverlayUrl;
+  const size = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return undefined;
+  context.fillStyle = fixed.badge;
+  context.beginPath();
+  context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  context.fill();
+  const label = count > 99 ? "99+" : String(count);
+  context.fillStyle = fixed.white;
+  context.font = `600 ${label.length > 2 ? 13 : label.length > 1 ? 17 : 20}px "Segoe UI", sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(label, size / 2, size / 2 + 1);
+  cachedOverlayCount = clamped;
+  cachedOverlayUrl = canvas.toDataURL("image/png");
+  return cachedOverlayUrl;
+};
+
+const publishBadge = (count: number) => {
+  window.desktop?.system?.setUnreadBadge?.({
+    count,
+    ...(count > 0 ? { overlayIconDataUrl: overlayIconFor(count) } : {}),
+  });
+};
+
 type SoundSession = {
   conversationId: string;
   known: ReadonlyMap<string, string>;
@@ -133,8 +167,7 @@ export function ChatMessageAlerts({
   const windowAttention = useSyncExternalStore(subscribeWindowAttention, readWindowAttention);
   const summary = useMemo(() => summarize(messages), [messages]);
   const loaded = conversationId !== null && !chat.conversation.isInitialLoading;
-  const peopleShown = useMessagesNavValue((nav) => nav.open);
-  const watching = windowAttention && isOnChatRoute && !peopleShown;
+  const watching = windowAttention && isOnChatRoute;
   const attentive =
     useChatScrollFlag(watching ? chat.scroll.flags : null, "isNearBottom", false) &&
     watching;
@@ -172,10 +205,10 @@ export function ChatMessageAlerts({
   );
 
   useEffect(() => {
-    setAppBadgePart("stella", unread);
+    publishBadge(unread);
   }, [unread]);
 
-  useEffect(() => () => setAppBadgePart("stella", 0), []);
+  useEffect(() => () => publishBadge(0), []);
 
   const sessionRef = useRef<SoundSession | null>(null);
   const attentiveRef = useRef(attentive);

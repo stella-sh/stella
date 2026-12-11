@@ -1072,14 +1072,6 @@ const saveArgs = object({
 const saveFromCloud = (ctx: OwnerContext, raw: unknown): Promise<SavedCanvasShare> =>
   save(ctx, saveArgs(raw));
 
-const saveViewArgs = object({
-  viewId: string({ min: 3, max: 300, pattern: VIEW_INDEX_ID_PATTERN }),
-  visibility: optional(literal("private", "public")),
-});
-
-const saveViewFromCloud = (ctx: OwnerContext, raw: unknown): Promise<SavedCanvasShare> =>
-  saveView(ctx, saveViewArgs(raw));
-
 const revoke = async (ctx: OwnerContext, args: { slug: string }): Promise<{ revoked: true }> => {
   enforceOwnerRateLimit(
     ctx.db,
@@ -1234,7 +1226,10 @@ export const sharesDomain = {
     },
     "shares.saveView": {
       scope: "owner",
-      parse: saveViewArgs,
+      parse: object({
+        viewId: string({ min: 3, max: 300, pattern: VIEW_INDEX_ID_PATTERN }),
+        visibility: optional(literal("private", "public")),
+      }),
       handler: saveView,
     },
   },
@@ -1258,7 +1253,6 @@ export const sharesDomain = {
   },
   internal: {
     "shares.saveCanvas": saveFromCloud,
-    "shares.saveView": saveViewFromCloud,
   },
   jobs: {
     [EXPIRE_JOB]: { run: expire },

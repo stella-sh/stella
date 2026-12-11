@@ -288,7 +288,6 @@ export function desktopContextSources(options: DesktopSourcesOptions): StellaCon
         devices: devicesKnown ? devices : null,
         destination: options.destination,
         media: access.media ?? options.media?.(),
-        messages: loaded?.messages,
       });
     },
     locale: async () => options.locale?.(),

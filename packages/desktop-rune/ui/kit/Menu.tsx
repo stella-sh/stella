@@ -365,12 +365,10 @@ export type PopoverProps = {
   padded?: boolean;
   pad?: number;
   label?: string;
-  /** A large panel packed with colourful content: a heavier veil so what's behind doesn't bleed through. */
-  dense?: boolean;
   children: ReactNode;
 };
 
-export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bottom", align = "center", sideOffset = 4, width, maxH, padded = true, pad, label, dense = false, children }: PopoverProps) {
+export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bottom", align = "center", sideOffset = 4, width, maxH, padded = true, pad, label, children }: PopoverProps) {
   const triggerId = anchorTo ?? `${id}-trigger`;
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
@@ -387,7 +385,7 @@ export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bot
       {open ? (
         <MenuClose.Provider value={close}>
           <AppModeScope>
-            <PopoverGlass id={id} triggerId={triggerId} ownTrigger={!!trigger} side={side} align={align} sideOffset={sideOffset} width={width} maxH={maxH} padded={padded} pad={pad} label={label} dense={dense} close={close}>
+            <PopoverGlass id={id} triggerId={triggerId} ownTrigger={!!trigger} side={side} align={align} sideOffset={sideOffset} width={width} maxH={maxH} padded={padded} pad={pad} label={label} close={close}>
               {children}
             </PopoverGlass>
           </AppModeScope>
@@ -397,8 +395,8 @@ export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bot
   );
 }
 
-function PopoverGlass({ id, triggerId, ownTrigger, side, align, sideOffset, width, maxH, padded, pad, label, dense, close, children }: { id: string; triggerId: string; ownTrigger: boolean; side: Side; align: Align; sideOffset: number; width?: number; maxH?: number; padded: boolean; pad?: number; label?: string; dense: boolean; close: () => void; children: ReactNode }) {
-  const g = menuGlass(useTokens(), dense);
+function PopoverGlass({ id, triggerId, ownTrigger, side, align, sideOffset, width, maxH, padded, pad, label, close, children }: { id: string; triggerId: string; ownTrigger: boolean; side: Side; align: Align; sideOffset: number; width?: number; maxH?: number; padded: boolean; pad?: number; label?: string; close: () => void; children: ReactNode }) {
+  const g = menuGlass(useTokens());
   const raise = useOverlayRaise(layer.popover);
   const dir = localeDir(useLocale());
   return (

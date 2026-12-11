@@ -111,7 +111,7 @@ import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { normalizeDrivePath } from "./drive.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent, endedKind, recordAgentChange, startedKind } from "./agent-events.js";
 import { agentInvariants } from "./agent-invariants.js";
-import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, isUnreported, liveDescendants, markUnreported, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
+import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, liveDescendants, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
 import {
   WAITING_FOR_MAX_CHARS,
   helperStoppedText,
@@ -521,7 +521,7 @@ const postAgentLifecycleCard = async (
   row: ThreadRow,
   outcome: Parameters<typeof agentLifecycleCard>[1],
 ): Promise<void> => {
-  if (row.parent_thread_id !== null || isUnreported(ctx.db, row.thread_id)) return;
+  if (row.parent_thread_id !== null) return;
   const conversationId = journalConversationOf(ctx.db, row);
   if (!conversationId || !row.owner_generation) return;
   await ctx.host.postConversationCard({
@@ -2618,7 +2618,7 @@ const switchAgentModel = async (
   return { threadId: thread.thread_id, command: "message", outcome: running ? "steered" : "resumed" };
 };
 
-export const deliverAgentMessage = async (
+const deliverAgentMessage = async (
   ctx: OwnerContext,
   args: {
     ownerGeneration: string;
@@ -5178,7 +5178,6 @@ const startComputerThread = async (
       throw rejectStart("thread_identity_conflict", "That agent id belongs to a different agent.");
     }
     markScheduled(ctx.db, existing.thread_id, args.scheduled);
-    if (args.noReport) markUnreported(ctx.db, existing.thread_id, ctx.now);
     if (args.attemptGeneration === existing.attempt_generation) {
       if (existing.description !== args.description || existing.agent_type !== args.agentType) {
         throw rejectStart("attempt_replay_conflict", "That agent attempt was already started differently.");
@@ -5254,7 +5253,6 @@ const startComputerThread = async (
       ),
   );
   markScheduled(ctx.db, args.threadId, args.scheduled);
-  if (args.noReport) markUnreported(ctx.db, args.threadId, ctx.now);
   await postAgentLifecycleCard(ctx, readThread(ctx.db, args.threadId)!, { kind: "started" });
   return { threadId: args.threadId };
 };
@@ -6821,7 +6819,6 @@ export const agentThreadsDomain = {
         attemptGeneration: number({ int: true, min: 1 }),
         parentThreadId: optional(id()),
         scheduled: optional(literal(true)),
-        noReport: optional(literal(true)),
       }),
       handler: startComputerThread,
     },

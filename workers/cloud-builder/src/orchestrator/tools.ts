@@ -28,7 +28,6 @@ import {
 import { worldRelativeToolPath } from "../world/path.js";
 import { createCloudScheduleTools } from "../cloud-schedule-tools.js";
 import { createCloudEmailTools } from "../cloud-email-tools.js";
-import { createCloudMessagesTool } from "../cloud-messages-tools.js";
 import { createCloudStellaUsageTool } from "../cloud-stella-usage-tool.js";
 import { billingMetered } from "../billing/plans.js";
 import {
@@ -270,7 +269,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       }),
       ...createCloudScheduleTools(toolContext),
       ...createCloudEmailTools(toolContext),
-      createCloudMessagesTool({ ownerInternal: toolContext.ownerInternal, conversationId: turn.conversationId }),
       ...(billingMetered(this.env as unknown as Cloudflare.Env) ? [createCloudStellaUsageTool(toolContext)] : []),
       createCloudConnectorStatusTool({
         directory: connectors,

@@ -1,7 +1,6 @@
 import { app } from "../../host/platform/index.ts";
 import path from "node:path";
 import { DESKTOP_DIR, STELLA_APP_DIR } from "../app-paths.js";
-import { resolveNativeHelperPath } from "../native-helper-path.js";
 import { AuthService, launcherServerId } from "../services/auth-service.js";
 import { SelfHostService } from "../services/self-host-service.js";
 import { redeemConnectClaim } from "../services/connect-claim-service.js";
@@ -31,10 +30,9 @@ import { TelemetryEligibility } from "../observability/telemetry-eligibility.js"
 import { noteTelemetryOptIn } from "../observability/telemetry-opt-in.js";
 import { AnonymousCounts } from "../observability/anonymous-counts.js";
 import { InstallSource } from "../services/install-source.js";
-import { recordInviteSiteEvent } from "../services/invite-events.js";
 import { recoverWindowsDownloadCarry } from "../services/download-carry.js";
 import { getMainLogger } from "../observability/main-logger.js";
-import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, pendingInviteChanged, sharedViewPending, } from "../api/events.js";
+import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, sharedViewPending, } from "../api/events.js";
 import { AskLinkInbox } from "../services/ask-link.js";
 import { CatalogLaunch } from "../services/catalog-launch.js";
 import { SharedViewTake } from "../services/shared-view-take.js";
@@ -86,14 +84,13 @@ export const createBootstrapServices = (options) => {
     // name brings it back (download-carry.ts). The catalog App takes it first, then the install source looks.
     const recoveredDownload = recoverWindowsDownloadCarry({
         isNewInstall: isNewInstallAtBoot,
-        stellaDataDirPath: config.stellaDataDirPath,
         downloadsFolder,
         log: (message) => console.log(`[install-source] ${message}`),
     })
-        .catch(() => ({ urls: [], pending: false }))
-        .then((recovered) => {
-        catalogLaunch.adoptDownload(recovered.urls);
-        return recovered;
+        .catch(() => [])
+        .then((urls) => {
+        catalogLaunch.adoptDownload(urls);
+        return urls;
     });
     const sharedViewTake = new SharedViewTake({
         stellaDataDirPath: config.stellaDataDirPath,
@@ -136,10 +133,6 @@ export const createBootstrapServices = (options) => {
         onAppLink: (catalogApp) => {
             focusFullWindow();
             catalogLaunch.openLink(catalogApp);
-        },
-        onInviteLink: (code) => {
-            focusFullWindow();
-            void installSource.receiveInvite(code);
         },
         // A shared View or App's "Open in Stella": the View itself; the request the link also carries only when it can't be had.
         onShareLink: (share, askText) => {
@@ -235,8 +228,6 @@ export const createBootstrapServices = (options) => {
         isNewInstall: () => isNewInstallAtBoot,
         downloadsFolder,
         onGuideFound: (guideId) => void anonymousCounts.recordInstallSource(guideId),
-        onInviteFound: () => recordInviteSiteEvent(() => anonymousCounts.allowed(), "invite/install", ""),
-        onInviteChanged: () => pendingInviteChanged.broadcast(options.getAllWindows()),
         catalogApp: () => catalogLaunch.current(),
         recoveredDownload: () => recoveredDownload,
         takeShared: (share, ref) => sharedViewTake.openLink(share, ref),
@@ -365,7 +356,6 @@ export const createBootstrapServices = (options) => {
     void captureService.restoreAttachments();
     const globalInputHook = new MouseHookManager();
     return {
-        resolveNativeHelperPath,
         authService,
         askLinkInbox,
         catalogLaunch,

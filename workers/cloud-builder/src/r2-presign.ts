@@ -281,8 +281,6 @@ export const presignR2Url = async (
     expiresInSeconds: number;
     now?: number;
     contentDisposition?: string;
-    /** PUT only: the exact body size the URL accepts. */
-    contentLength?: number;
   },
 ): Promise<string> => {
   if (
@@ -302,7 +300,7 @@ export const presignR2Url = async (
     ["X-Amz-Credential", `${signer.accessKeyId}/${scope}`],
     ["X-Amz-Date", amzDate],
     ["X-Amz-Expires", String(args.expiresInSeconds)],
-    ["X-Amz-SignedHeaders", args.contentLength !== undefined ? "content-length;host" : "host"],
+    ["X-Amz-SignedHeaders", "host"],
     ...(args.contentDisposition !== undefined
       ? ([["response-content-disposition", args.contentDisposition]] as Array<[string, string]>)
       : []),
@@ -315,8 +313,8 @@ export const presignR2Url = async (
     args.method,
     url.pathname,
     canonicalQuery,
-    args.contentLength !== undefined ? `content-length:${args.contentLength}\nhost:${url.host}\n` : `host:${url.host}\n`,
-    args.contentLength !== undefined ? "content-length;host" : "host",
+    `host:${url.host}\n`,
+    "host",
     UNSIGNED_PAYLOAD,
   ].join("\n");
   const result = await signature(signer, amzDate, canonicalRequest);

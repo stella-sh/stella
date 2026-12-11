@@ -3423,44 +3423,5 @@
         }
       ]
     }
-  },
-  "invite": {
-    "meta": {
-      "friend": "{name} mengajak Anda berteman di Stella",
-      "group": "{name} mengundang Anda ke {group} di Stella",
-      "groupUntitled": "{name} mengundang Anda ke sebuah grup di Stella",
-      "team": "{name} mengundang Anda ke {team} di Stella",
-      "description": "Buka di Stella. Gratis untuk Windows, Mac, Linux, iPhone, dan Android."
-    },
-    "members": {
-      "one": "{count} anggota",
-      "other": "{count} anggota"
-    },
-    "friendBody": "<b>{name}</b> mengajak Anda berteman.",
-    "groupBody": "<b>{name}</b> mengundang Anda ke grup ini.",
-    "teamBody": "<b>{name}</b> mengundang Anda bergabung ke tim ini.",
-    "untitledGroup": "Sebuah grup",
-    "open": "Buka di Stella",
-    "browser": "Lanjutkan di browser",
-    "noApp": "Belum punya Stella? <link>Unduh</link>",
-    "noAppPhone": "Belum punya Stella? <link>Dapatkan aplikasinya</link>",
-    "missing": {
-      "title": "Dapatkan Stella untuk membuka undangan ini",
-      "desktop": "Setelah terpasang, undangannya sudah menunggu Anda.",
-      "phone": "Setelah terpasang, buka tautan ini lagi.",
-      "terminal": "Atau pasang dari terminal",
-      "otherSystems": "Sistem lain",
-      "copyLink": "Salin tautan"
-    },
-    "invalid": {
-      "title": "Undangan ini tidak berlaku",
-      "body": "Minta tautan baru kepada pengirimnya.",
-      "home": "Ke Stella"
-    },
-    "busy": {
-      "title": "Coba lagi sebentar lagi",
-      "body": "Undangan ini tidak bisa dimuat sekarang.",
-      "retry": "Coba lagi"
-    }
   }
 }

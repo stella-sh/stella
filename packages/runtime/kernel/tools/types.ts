@@ -1,7 +1,6 @@
 import type {
   BuiltinNamespace,
   MediaOperation,
-  MessagesApiOperation,
   NativeApiHttpResult,
   XApiOperation,
 } from "@stella/contracts/native-api-tools";
@@ -196,7 +195,6 @@ export type ToolHostOptions = {
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
   requestMedia?: (operation: MediaOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   requestXApi?: (operation: XApiOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
-  requestMessages?: (operation: MessagesApiOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   mediaOutputDir?: string;
   mediaFileRoots?: { drive?: string };
   getOwnerBackendAuth?: () => { baseUrl: string; authToken: string } | null;

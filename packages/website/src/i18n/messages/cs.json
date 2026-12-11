@@ -3430,44 +3430,5 @@
         }
       ]
     }
-  },
-  "invite": {
-    "meta": {
-      "friend": "{name} vás zve mezi přátele ve Stelle",
-      "group": "{name} vás zve do skupiny {group} ve Stelle",
-      "groupUntitled": "{name} vás zve do skupiny ve Stelle",
-      "team": "{name} vás zve do týmu {team} ve Stelle",
-      "description": "Otevřete ji ve Stelle. Zdarma pro Windows, Mac, Linux, iPhone a Android."
-    },
-    "members": {
-      "one": "{count} člen",
-      "other": "Členové: {count}"
-    },
-    "friendBody": "<b>{name}</b> vás zve mezi přátele.",
-    "groupBody": "<b>{name}</b> vás zve do této skupiny.",
-    "teamBody": "<b>{name}</b> vás zve do tohoto týmu.",
-    "untitledGroup": "Skupina",
-    "open": "Otevřít ve Stelle",
-    "browser": "Pokračovat v prohlížeči",
-    "noApp": "Nemáte Stellu? <link>Stáhněte si ji</link>",
-    "noAppPhone": "Nemáte Stellu? <link>Stáhnout aplikaci</link>",
-    "missing": {
-      "title": "Stáhněte si Stellu a otevřete tuto pozvánku",
-      "desktop": "Po instalaci na vás pozvánka počká.",
-      "phone": "Po instalaci otevřete tento odkaz znovu.",
-      "terminal": "Nebo ji nainstalujte z terminálu",
-      "otherSystems": "Jiné systémy",
-      "copyLink": "Kopírovat odkaz"
-    },
-    "invalid": {
-      "title": "Tato pozvánka nefunguje",
-      "body": "Požádejte odesílatele o nový odkaz.",
-      "home": "Přejít na Stellu"
-    },
-    "busy": {
-      "title": "Zkuste to za chvíli znovu",
-      "body": "Pozvánku teď nejde načíst.",
-      "retry": "Zkusit znovu"
-    }
   }
 }

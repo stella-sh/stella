@@ -3430,44 +3430,5 @@
         }
       ]
     }
-  },
-  "invite": {
-    "meta": {
-      "friend": "{name} zaprasza Cię do znajomych w Stelli",
-      "group": "{name} zaprasza Cię do grupy {group} w Stelli",
-      "groupUntitled": "{name} zaprasza Cię do grupy w Stelli",
-      "team": "{name} zaprasza Cię do zespołu {team} w Stelli",
-      "description": "Otwórz w Stelli. Za darmo na Windows, Maca, Linuksa, iPhone’a i Androida."
-    },
-    "members": {
-      "one": "{count} członek",
-      "other": "Członkowie: {count}"
-    },
-    "friendBody": "<b>{name}</b> zaprasza Cię do znajomych.",
-    "groupBody": "<b>{name}</b> zaprasza Cię do tej grupy.",
-    "teamBody": "<b>{name}</b> zaprasza Cię do tego zespołu.",
-    "untitledGroup": "Grupa",
-    "open": "Otwórz w Stelli",
-    "browser": "Kontynuuj w przeglądarce",
-    "noApp": "Nie masz Stelli? <link>Pobierz</link>",
-    "noAppPhone": "Nie masz Stelli? <link>Pobierz aplikację</link>",
-    "missing": {
-      "title": "Pobierz Stellę, aby otworzyć zaproszenie",
-      "desktop": "Po instalacji zaproszenie będzie na Ciebie czekać.",
-      "phone": "Po instalacji otwórz ten link jeszcze raz.",
-      "terminal": "Albo zainstaluj z terminala",
-      "otherSystems": "Inne systemy",
-      "copyLink": "Kopiuj link"
-    },
-    "invalid": {
-      "title": "To zaproszenie nie działa",
-      "body": "Poproś osobę, która je wysłała, o nowy link.",
-      "home": "Przejdź do Stelli"
-    },
-    "busy": {
-      "title": "Spróbuj ponownie za chwilę",
-      "body": "Nie można teraz wczytać zaproszenia.",
-      "retry": "Spróbuj ponownie"
-    }
   }
 }

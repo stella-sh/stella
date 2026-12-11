@@ -79,13 +79,7 @@ export type CloudPiAgentRequest = {
   ownPlan?: true;
   model?: string;
   reservation?: CloudPiAgentReservation;
-  /** Its reports and messages never reach Stella's chat (scheduled-runs `noReport`). */
-  noReport?: true;
 };
-
-/** The journaled prompt of a turn that only started a task; no conversation context imports it. */
-export const isTaskStartPrompt = (message: unknown): boolean =>
-  Boolean(message && typeof message === "object" && (message as { taskStart?: unknown }).taskStart === true);
 
 export const PI_AGENT_THREAD_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 

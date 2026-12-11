@@ -3423,44 +3423,5 @@
         }
       ]
     }
-  },
-  "invite": {
-    "meta": {
-      "friend": "دعاك {name} لتصبحا صديقين على Stella",
-      "group": "دعاك {name} إلى {group} على Stella",
-      "groupUntitled": "دعاك {name} إلى مجموعة على Stella",
-      "team": "دعاك {name} إلى {team} على Stella",
-      "description": "افتحها في Stella. مجانًا على Windows وMac وLinux وiPhone وAndroid."
-    },
-    "members": {
-      "one": "{count} عضو",
-      "other": "الأعضاء: {count}"
-    },
-    "friendBody": "دعاك <b>{name}</b> لتصبحا صديقين.",
-    "groupBody": "دعاك <b>{name}</b> إلى هذه المجموعة.",
-    "teamBody": "دعاك <b>{name}</b> للانضمام إلى هذا الفريق.",
-    "untitledGroup": "مجموعة",
-    "open": "فتح في Stella",
-    "browser": "المتابعة في المتصفح",
-    "noApp": "ليس لديك Stella؟ <link>نزّله</link>",
-    "noAppPhone": "ليس لديك Stella؟ <link>احصل على التطبيق</link>",
-    "missing": {
-      "title": "احصل على Stella لفتح هذه الدعوة",
-      "desktop": "بعد التثبيت ستجد الدعوة بانتظارك.",
-      "phone": "بعد التثبيت، افتح هذا الرابط مرة أخرى.",
-      "terminal": "أو ثبّته من الطرفية",
-      "otherSystems": "أنظمة أخرى",
-      "copyLink": "نسخ الرابط"
-    },
-    "invalid": {
-      "title": "هذه الدعوة لا تعمل",
-      "body": "اطلب رابطًا جديدًا ممن أرسلها.",
-      "home": "الذهاب إلى Stella"
-    },
-    "busy": {
-      "title": "حاول مرة أخرى بعد قليل",
-      "body": "تعذّر تحميل هذه الدعوة الآن.",
-      "retry": "إعادة المحاولة"
-    }
   }
 }

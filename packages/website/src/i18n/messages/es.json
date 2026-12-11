@@ -3423,44 +3423,5 @@
         }
       ]
     }
-  },
-  "invite": {
-    "meta": {
-      "friend": "{name} te invita a ser amigos en Stella",
-      "group": "{name} te invita a {group} en Stella",
-      "groupUntitled": "{name} te invita a un grupo en Stella",
-      "team": "{name} te invita a {team} en Stella",
-      "description": "Ábrela en Stella. Gratis en Windows, Mac, Linux, iPhone y Android."
-    },
-    "members": {
-      "one": "{count} miembro",
-      "other": "{count} miembros"
-    },
-    "friendBody": "<b>{name}</b> te invita a ser amigos.",
-    "groupBody": "<b>{name}</b> te invita a este grupo.",
-    "teamBody": "<b>{name}</b> te invita a unirte a este equipo.",
-    "untitledGroup": "Un grupo",
-    "open": "Abrir en Stella",
-    "browser": "Seguir en el navegador",
-    "noApp": "¿No tienes Stella? <link>Descárgalo</link>",
-    "noAppPhone": "¿No tienes Stella? <link>Consigue la app</link>",
-    "missing": {
-      "title": "Consigue Stella para abrir esta invitación",
-      "desktop": "Cuando lo instales, la invitación te estará esperando.",
-      "phone": "Cuando esté instalado, vuelve a abrir este enlace.",
-      "terminal": "O instálalo desde una terminal",
-      "otherSystems": "Otros sistemas",
-      "copyLink": "Copiar enlace"
-    },
-    "invalid": {
-      "title": "Esta invitación no funciona",
-      "body": "Pide un enlace nuevo a quien te la envió.",
-      "home": "Ir a Stella"
-    },
-    "busy": {
-      "title": "Vuelve a intentarlo en un momento",
-      "body": "Ahora mismo no se puede cargar esta invitación.",
-      "retry": "Reintentar"
-    }
   }
 }

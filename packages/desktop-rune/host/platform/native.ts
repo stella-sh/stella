@@ -515,7 +515,6 @@ export class Tray extends EventEmitter {
 }
 
 const notifications = new Map<string, Notification>();
-const NOTIFY_RETRY_MS = 1_000;
 let nextNotification = 1;
 const NOTIFICATION_RUN_KEY = "notification-run";
 const notificationRun = (() => {
@@ -548,31 +547,9 @@ export class Notification extends EventEmitter {
   show() {
     this.shownAt = Date.now();
     notifications.set(this.id, this);
-    void this.post(true);
-  }
-  /**
-   * The engine answers false when the system won't post it: notifications turned off for the app, no identity to post
-   * under, or (Linux) the notification service not connected yet, which the engine only starts on the first post. That
-   * last one clears within moments, so a refused notification is tried once more before it counts as failed.
-   */
-  private async post(retry: boolean): Promise<void> {
-    const shown = await viaEngine("notify", (e) => e.notify({ id: this.id, title: this.title, body: this.body, icon: this.icon, silent: this.silent, urgency: this.urgency }), () => {
+    void viaEngine("notify", (e) => e.notify({ id: this.id, title: this.title, body: this.body, icon: this.icon, silent: this.silent, urgency: this.urgency }), () => {
       console.error(`[notification] ${this.title}: ${this.body}`);
-      return true;
-    });
-    if (shown !== false) {
-      this.emit("show", {});
-      return;
-    }
-    if (retry && notifications.has(this.id)) {
-      setTimeout(() => {
-        if (notifications.has(this.id)) void this.post(false);
-      }, NOTIFY_RETRY_MS);
-      return;
-    }
-    notifications.delete(this.id);
-    console.error(`[notification] the system refused "${this.title}"`);
-    this.emit("failed", {}, "refused");
+    }).then(() => this.emit("show", {}));
   }
   close() {
     notifications.delete(this.id);

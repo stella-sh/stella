@@ -236,10 +236,6 @@
         "name": "SLACK_PREVIEW_DATA",
         "class_name": "SlackPreviewData",
       },
-      {
-        "name": "SOCIAL_HUBS",
-        "class_name": "SocialHub",
-      },
     ],
   },
   "migrations": [
@@ -294,10 +290,6 @@
     {
       "tag": "v13",
       "new_sqlite_classes": ["SlackPreviewData"],
-    },
-    {
-      "tag": "v14",
-      "new_sqlite_classes": ["SocialHub"],
     },
   ],
   "previews": {
@@ -463,10 +455,6 @@
           "name": "SLACK_PREVIEW_DATA",
           "class_name": "SlackPreviewData",
         },
-        {
-          "name": "SOCIAL_HUBS",
-          "class_name": "SocialHub",
-        },
       ],
     },
   },
@@ -611,10 +599,6 @@
             "name": "SLACK_PREVIEW_DATA",
             "class_name": "SlackPreviewData",
           },
-          {
-            "name": "SOCIAL_HUBS",
-            "class_name": "SocialHub",
-          },
         ],
       },
       "migrations": [
@@ -669,10 +653,6 @@
         {
           "tag": "v13",
           "new_sqlite_classes": ["SlackPreviewData"],
-        },
-        {
-          "tag": "v14",
-          "new_sqlite_classes": ["SocialHub"],
         },
       ],
     },
@@ -869,10 +849,6 @@
             "name": "SLACK_PREVIEW_DATA",
             "class_name": "SlackPreviewData",
           },
-          {
-            "name": "SOCIAL_HUBS",
-            "class_name": "SocialHub",
-          },
         ],
       },
       "migrations": [
@@ -927,10 +903,6 @@
         {
           "tag": "v13",
           "new_sqlite_classes": ["SlackPreviewData"],
-        },
-        {
-          "tag": "v14",
-          "new_sqlite_classes": ["SocialHub"],
         },
       ],
     },

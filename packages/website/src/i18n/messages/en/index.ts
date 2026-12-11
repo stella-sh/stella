@@ -4,7 +4,6 @@ import { askStella } from "./ask-stella";
 import { common } from "./common";
 import { downloadPage } from "./download-page";
 import { engines } from "./engines";
-import { invite } from "./invite";
 import { landing } from "./landing";
 import { learnMore } from "./learn-more";
 import { oneChat } from "./one-chat";
@@ -28,7 +27,6 @@ export const en = {
   learnMore,
   ai,
   aiPages,
-  invite,
 };
 
 export type Messages = typeof en;
