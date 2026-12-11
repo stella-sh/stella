@@ -6,7 +6,7 @@ import path from "node:path";
 // node_modules/@stella/* links before any build plugin runs, so a module the new version added there (one the old
 // version doesn't have) makes the check fail and the install never updates. Their graph imports workspace code by
 // relative path only.
-const ENTRIES = [
+export const DESKTOP_BUILD_SCRIPT_ENTRIES = [
   "packages/desktop-rune/host/services/host-bundle-build.ts",
   "packages/desktop-rune/scripts/build-boot-bundles.ts",
   "packages/desktop-rune/host/services/ui-build-child.ts",
@@ -52,7 +52,7 @@ export async function check(root) {
       }
     }
   };
-  for (const entry of ENTRIES) {
+  for (const entry of DESKTOP_BUILD_SCRIPT_ENTRIES) {
     const file = path.join(root, entry);
     if (existsSync(file)) walk(file);
     else problems.push(`${entry}: missing (the update check runs it)`);
