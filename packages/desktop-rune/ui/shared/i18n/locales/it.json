@@ -2115,14 +2115,19 @@
         "pickedNotFolder": "{path} non è una cartella",
         "wholeDisk": "Un intero disco non può essere la cartella di una vista: scegli una cartella al suo interno",
         "bytesLimit": "I dati inviati da una vista possono occupare fino a {megabytes} MB",
-        "holdsDataRemove": "«{path}» contiene dati di Stella, che le viste non possono rimuovere"
+        "holdsDataRemove": "«{path}» contiene dati di Stella, che le viste non possono rimuovere",
+        "removeManyPaths": "remove() accetta un percorso o un elenco di percorsi",
+        "removeManyLimit": "remove() accetta al massimo {max} percorsi alla volta"
       },
       "trash": {
         "otherDisk": "{name} si trova su un disco diverso da quello del Cestino, quindi non è stato rimosso",
         "failed": "Impossibile spostare {name} nel Cestino ({error})",
         "recycleBinFailed": "Impossibile spostare {name} nel Cestino",
         "recycleBinFailedDetail": "Impossibile spostare {name} nel Cestino: {error}",
-        "none": "Questo sistema non ha un Cestino che Stella possa usare"
+        "none": "Questo sistema non ha un Cestino che Stella possa usare",
+        "noRecycleBin": "{name} si trova su un'unità senza Cestino (chiavetta USB, scheda di memoria o unità di rete), quindi non è stato rimosso",
+        "tooBigForRecycleBin": "{name} è troppo grande per il Cestino, quindi non è stato rimosso",
+        "deleteFailed": "Impossibile eliminare {name} ({error})"
       },
       "files": {
         "limit": "I file di una vista possono occupare fino a {megabytes} MB",

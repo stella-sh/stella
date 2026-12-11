@@ -2094,14 +2094,19 @@
         "pickedNotFolder": "{path} không phải là thư mục",
         "wholeDisk": "Không thể dùng cả ổ đĩa làm thư mục của chế độ xem: hãy chọn một thư mục trên ổ đĩa đó",
         "bytesLimit": "Dữ liệu byte từ chế độ xem có thể lên tới {megabytes} MB",
-        "holdsDataRemove": "“{path}” chứa dữ liệu riêng của Stella, chế độ xem không thể xóa"
+        "holdsDataRemove": "“{path}” chứa dữ liệu riêng của Stella, chế độ xem không thể xóa",
+        "removeManyPaths": "remove() nhận một đường dẫn hoặc danh sách đường dẫn",
+        "removeManyLimit": "remove() nhận tối đa {max} đường dẫn mỗi lần"
       },
       "trash": {
         "otherDisk": "{name} nằm trên ổ đĩa khác với Thùng rác nên chưa bị xóa",
         "failed": "Không thể chuyển {name} vào Thùng rác ({error})",
         "recycleBinFailed": "Không thể chuyển {name} vào Thùng rác",
         "recycleBinFailedDetail": "Không thể chuyển {name} vào Thùng rác: {error}",
-        "none": "Hệ thống này không có Thùng rác mà Stella dùng được"
+        "none": "Hệ thống này không có Thùng rác mà Stella dùng được",
+        "noRecycleBin": "{name} nằm trên ổ không có Thùng rác (USB, thẻ nhớ hoặc ổ mạng), nên chưa bị xóa",
+        "tooBigForRecycleBin": "{name} quá lớn để vào Thùng rác, nên chưa bị xóa",
+        "deleteFailed": "Không thể xóa {name} ({error})"
       },
       "files": {
         "limit": "Tệp từ chế độ xem có thể lên tới {megabytes} MB",

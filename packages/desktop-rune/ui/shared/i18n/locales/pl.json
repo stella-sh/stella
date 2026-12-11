@@ -2136,14 +2136,19 @@
         "pickedNotFolder": "{path} nie jest folderem",
         "wholeDisk": "Cały dysk nie może być folderem widoku: wybierz folder na tym dysku",
         "bytesLimit": "Bajty z widoku mogą mieć najwyżej {megabytes} MB",
-        "holdsDataRemove": "„{path}” zawiera własne dane Stelli, których widoki nie mogą usuwać"
+        "holdsDataRemove": "„{path}” zawiera własne dane Stelli, których widoki nie mogą usuwać",
+        "removeManyPaths": "remove() przyjmuje ścieżkę lub listę ścieżek",
+        "removeManyLimit": "remove() przyjmuje naraz najwyżej {max} ścieżek"
       },
       "trash": {
         "otherDisk": "{name} jest na innym dysku niż Kosz, więc nie usunięto tego elementu",
         "failed": "Nie udało się przenieść {name} do Kosza ({error})",
         "recycleBinFailed": "Nie udało się przenieść {name} do Kosza",
         "recycleBinFailedDetail": "Nie udało się przenieść {name} do Kosza: {error}",
-        "none": "Ten system nie ma Kosza, z którego Stella mogłaby skorzystać"
+        "none": "Ten system nie ma Kosza, z którego Stella mogłaby skorzystać",
+        "noRecycleBin": "{name} jest na dysku bez Kosza (pendrive, karta pamięci lub dysk sieciowy), więc nie został usunięty",
+        "tooBigForRecycleBin": "{name} jest za duży dla Kosza, więc nie został usunięty",
+        "deleteFailed": "Nie udało się usunąć {name} ({error})"
       },
       "files": {
         "limit": "Pliki z widoku mogą mieć najwyżej {megabytes} MB",

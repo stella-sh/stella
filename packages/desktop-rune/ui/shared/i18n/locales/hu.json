@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "Nem mappa: {path}",
         "wholeDisk": "Egy teljes lemez nem lehet egy nézet mappája: válassz rajta egy mappát",
         "bytesLimit": "A nézetből érkező bájtok mérete legfeljebb {megabytes} MB lehet",
-        "holdsDataRemove": "A(z) „{path}” a Stella saját adatait tartalmazza, amelyeket a nézetek nem távolíthatnak el"
+        "holdsDataRemove": "A(z) „{path}” a Stella saját adatait tartalmazza, amelyeket a nézetek nem távolíthatnak el",
+        "removeManyPaths": "A remove() egy elérési utat vagy elérési utak listáját fogadja",
+        "removeManyLimit": "A remove() egyszerre legfeljebb {max} elérési utat fogad"
       },
       "trash": {
         "otherDisk": "A(z) {name} másik lemezen van, mint a Kuka, ezért nem lett eltávolítva",
         "failed": "A(z) {name} elemet nem sikerült a Kukába helyezni ({error})",
         "recycleBinFailed": "A(z) {name} elemet nem sikerült a Lomtárba helyezni",
         "recycleBinFailedDetail": "A(z) {name} elemet nem sikerült a Lomtárba helyezni: {error}",
-        "none": "Ezen a rendszeren nincs olyan kuka, amelyet a Stella használhatna"
+        "none": "Ezen a rendszeren nincs olyan kuka, amelyet a Stella használhatna",
+        "noRecycleBin": "A(z) {name} Lomtár nélküli meghajtón van (USB-kulcs, memóriakártya vagy hálózati meghajtó), ezért nem lett eltávolítva",
+        "tooBigForRecycleBin": "A(z) {name} túl nagy a Lomtárhoz, ezért nem lett eltávolítva",
+        "deleteFailed": "A(z) {name} nem törölhető ({error})"
       },
       "files": {
         "limit": "A nézetből érkező fájlok mérete legfeljebb {megabytes} MB lehet",

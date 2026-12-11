@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "{path} er ikke en mappe",
         "wholeDisk": "En hel disk kan ikke være en visnings mappe: vælg en mappe på den",
         "bytesLimit": "Bytes fra en visning må højst fylde {megabytes} MB",
-        "holdsDataRemove": "“{path}” indeholder Stellas egne data, som visninger ikke kan fjerne"
+        "holdsDataRemove": "“{path}” indeholder Stellas egne data, som visninger ikke kan fjerne",
+        "removeManyPaths": "remove() tager en sti eller en liste af stier",
+        "removeManyLimit": "remove() tager højst {max} stier ad gangen"
       },
       "trash": {
         "otherDisk": "{name} ligger på en anden disk end papirkurven, så den blev ikke fjernet",
         "failed": "{name} kunne ikke flyttes til papirkurven ({error})",
         "recycleBinFailed": "{name} kunne ikke flyttes til papirkurven",
         "recycleBinFailedDetail": "{name} kunne ikke flyttes til papirkurven: {error}",
-        "none": "Dette system har ingen papirkurv, som Stella kan bruge"
+        "none": "Dette system har ingen papirkurv, som Stella kan bruge",
+        "noRecycleBin": "{name} ligger på et drev uden Papirkurv (et USB-stik, et hukommelseskort eller et netværksdrev), så det blev ikke fjernet",
+        "tooBigForRecycleBin": "{name} er for stor til Papirkurven, så den blev ikke fjernet",
+        "deleteFailed": "{name} kunne ikke slettes ({error})"
       },
       "files": {
         "limit": "Filer fra en visning må højst fylde {megabytes} MB",

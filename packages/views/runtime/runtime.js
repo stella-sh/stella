@@ -2573,7 +2573,10 @@ const __sv_main = (() => {
     hidden(folder, "move", move);
     hidden(folder, "rename", move);
     hidden(folder, "copy", (from, to, options) => op("copy", [rel(from), rel(to), options || {}]));
-    hidden(folder, "remove", (path) => op("remove", [rel(path)]));
+    hidden(folder, "remove", (path, options) => {
+      const how = { permanently: !!(options && options.permanently) };
+      return Array.isArray(path) ? op("removeMany", [path.map(rel), how]) : op("remove", [rel(path), how]);
+    });
     return folder;
   }
 

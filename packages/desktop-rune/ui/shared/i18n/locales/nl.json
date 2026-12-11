@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "{path} is geen map",
         "wholeDisk": "Een hele schijf kan niet de map van een weergave zijn: kies een map op die schijf",
         "bytesLimit": "Bytes uit een weergave mogen maximaal {megabytes} MB zijn",
-        "holdsDataRemove": "‘{path}’ bevat de eigen gegevens van Stella, die weergaven niet kunnen verwijderen"
+        "holdsDataRemove": "‘{path}’ bevat de eigen gegevens van Stella, die weergaven niet kunnen verwijderen",
+        "removeManyPaths": "remove() neemt een pad of een lijst met paden",
+        "removeManyLimit": "remove() neemt maximaal {max} paden tegelijk"
       },
       "trash": {
         "otherDisk": "{name} staat op een andere schijf dan de prullenmand en is daarom niet verwijderd",
         "failed": "{name} kon niet naar de prullenmand worden verplaatst ({error})",
         "recycleBinFailed": "{name} kon niet naar de prullenbak worden verplaatst",
         "recycleBinFailedDetail": "{name} kon niet naar de prullenbak worden verplaatst: {error}",
-        "none": "Dit systeem heeft geen prullenmand die Stella kan gebruiken"
+        "none": "Dit systeem heeft geen prullenmand die Stella kan gebruiken",
+        "noRecycleBin": "{name} staat op een station zonder Prullenbak (een USB-stick, geheugenkaart of netwerkstation) en is daarom niet verwijderd",
+        "tooBigForRecycleBin": "{name} is te groot voor de Prullenbak en is daarom niet verwijderd",
+        "deleteFailed": "{name} kon niet worden verwijderd ({error})"
       },
       "files": {
         "limit": "Bestanden uit een weergave mogen maximaal {megabytes} MB zijn",

@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "{path} isn't a folder",
         "wholeDisk": "A whole disk can't be a view's folder: pick a folder on it",
         "bytesLimit": "Bytes from a view can be up to {megabytes} MB",
-        "holdsDataRemove": "\"{path}\" holds Stella's own data, which views can't remove"
+        "holdsDataRemove": "\"{path}\" holds Stella's own data, which views can't remove",
+        "removeManyPaths": "remove() takes a path or a list of paths",
+        "removeManyLimit": "remove() takes up to {max} paths at a time"
       },
       "trash": {
         "otherDisk": "{name} is on another disk than the Trash, so it wasn't removed",
         "failed": "{name} couldn't go to the Trash ({error})",
         "recycleBinFailed": "{name} couldn't go to the Recycle Bin",
         "recycleBinFailedDetail": "{name} couldn't go to the Recycle Bin: {error}",
-        "none": "This system has no Trash Stella can use"
+        "none": "This system has no Trash Stella can use",
+        "noRecycleBin": "{name} is on a drive with no Recycle Bin (a USB stick, memory card or network drive), so it wasn't removed",
+        "tooBigForRecycleBin": "{name} is too big for the Recycle Bin, so it wasn't removed",
+        "deleteFailed": "{name} couldn't be deleted ({error})"
       },
       "files": {
         "limit": "Files from a view can be up to {megabytes} MB",

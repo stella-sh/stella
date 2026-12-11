@@ -461,7 +461,10 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     hidden(folder, "move", move);
     hidden(folder, "rename", move);
     hidden(folder, "copy", function (from, to, options) { return op("copy", [rel(from), rel(to), options || {}]); });
-    hidden(folder, "remove", function (path) { return op("remove", [rel(path)]); });
+    hidden(folder, "remove", function (path, options) {
+      var how = { permanently: !!(options && options.permanently) };
+      return Array.isArray(path) ? op("removeMany", [path.map(rel), how]) : op("remove", [rel(path), how]);
+    });
     return folder;
   }
   function record(options) {

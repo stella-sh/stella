@@ -2122,14 +2122,19 @@
         "pickedNotFolder": "{path} nu este un folder",
         "wholeDisk": "Un disc întreg nu poate fi folderul unei vizualizări: alege un folder de pe el",
         "bytesLimit": "Datele trimise de o vizualizare pot avea cel mult {megabytes} MB",
-        "holdsDataRemove": "„{path}” conține date proprii ale Stellei, pe care vizualizările nu le pot șterge"
+        "holdsDataRemove": "„{path}” conține date proprii ale Stellei, pe care vizualizările nu le pot șterge",
+        "removeManyPaths": "remove() primește o cale sau o listă de căi",
+        "removeManyLimit": "remove() primește cel mult {max} căi odată"
       },
       "trash": {
         "otherDisk": "{name} este pe alt disc decât Coșul de gunoi, așa că nu a fost șters",
         "failed": "{name} nu a putut fi mutat în Coșul de gunoi ({error})",
         "recycleBinFailed": "{name} nu a putut fi mutat în Coșul de reciclare",
         "recycleBinFailedDetail": "{name} nu a putut fi mutat în Coșul de reciclare: {error}",
-        "none": "Acest sistem nu are un Coș de gunoi pe care Stella să-l poată folosi"
+        "none": "Acest sistem nu are un Coș de gunoi pe care Stella să-l poată folosi",
+        "noRecycleBin": "{name} este pe o unitate fără Coș de reciclare (stick USB, card de memorie sau unitate de rețea), așa că nu a fost eliminat",
+        "tooBigForRecycleBin": "{name} este prea mare pentru Coșul de reciclare, așa că nu a fost eliminat",
+        "deleteFailed": "{name} nu a putut fi șters ({error})"
       },
       "files": {
         "limit": "Fișierele dintr-o vizualizare pot avea cel mult {megabytes} MB",

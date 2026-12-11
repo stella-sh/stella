@@ -469,7 +469,11 @@ declare module "@stella/view" {
     created?: number;
     /** The MIME type its name implies ("image/jpeg"); "" for folders and unknown kinds. */
     type: string;
+    /** A link (symlink) to another entry inside the folder; `size`, `modified` and `kind` are what it leads to. */
+    link?: boolean;
   };
+  /** One path of `folder.remove([...])`. `noTrash`: there's no Trash or Recycle Bin that can take it (a USB stick, SD card, network drive or other disk, or too big for the Recycle Bin), so it was left where it is. */
+  export type FolderRemoveResult = { path: string; ok: true } | { path: string; ok: false; error: string; noTrash?: boolean };
   /**
    * A folder the user picked for the view (`stella.pickFolder()`). Its methods reach only inside it: every path is
    * relative to the folder ("notes/todo.md"; "" is the folder itself), and ".." or absolute paths are refused.
@@ -503,8 +507,14 @@ declare module "@stella/view" {
     /** The same as `move`. */
     rename(from: string, to: string, options?: { overwrite?: boolean }): Promise<FolderEntry>;
     copy(from: string, to: string, options?: { overwrite?: boolean }): Promise<FolderEntry>;
-    /** Moves a file or folder to the system's Trash (the user can put it back); not in a browser, which has no Trash. */
-    remove(path: string): Promise<void>;
+    /**
+     * Moves a file or folder to the system's Trash or Recycle Bin (the user can put it back); not in a browser, which has
+     * no Trash. What can't go there is left where it is (the call fails; in a list its result says `noTrash`): ask the
+     * person before passing `permanently`, which deletes for good. A list (up to 1,000 paths) is one call, and its
+     * results come back in the same order.
+     */
+    remove(path: string, options?: { permanently?: boolean }): Promise<void>;
+    remove(paths: string[], options?: { permanently?: boolean }): Promise<FolderRemoveResult[]>;
   };
   /** A finished recording: a WAV file (16 kHz mono) for <Audio src>, `keepFile`, `saveFile`, a folder's `writeBytes` or `transcribe`. */
   export type RecordedAudio = PickedFile & {

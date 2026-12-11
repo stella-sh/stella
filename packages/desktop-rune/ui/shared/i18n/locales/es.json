@@ -2115,14 +2115,19 @@
         "pickedNotFolder": "{path} no es una carpeta",
         "wholeDisk": "Un disco entero no puede ser la carpeta de una vista: elige una carpeta dentro de él",
         "bytesLimit": "Los datos que envía una vista pueden ocupar hasta {megabytes} MB",
-        "holdsDataRemove": "«{path}» contiene datos propios de Stella, que las vistas no pueden eliminar"
+        "holdsDataRemove": "«{path}» contiene datos propios de Stella, que las vistas no pueden eliminar",
+        "removeManyPaths": "remove() acepta una ruta o una lista de rutas",
+        "removeManyLimit": "remove() acepta hasta {max} rutas a la vez"
       },
       "trash": {
         "otherDisk": "{name} está en un disco distinto al de la Papelera, así que no se ha eliminado",
         "failed": "No se pudo enviar {name} a la Papelera ({error})",
         "recycleBinFailed": "No se pudo enviar {name} a la Papelera de reciclaje",
         "recycleBinFailedDetail": "No se pudo enviar {name} a la Papelera de reciclaje: {error}",
-        "none": "Este sistema no tiene una Papelera que Stella pueda usar"
+        "none": "Este sistema no tiene una Papelera que Stella pueda usar",
+        "noRecycleBin": "{name} está en una unidad sin Papelera de reciclaje (una memoria USB, una tarjeta de memoria o una unidad de red), así que no se ha quitado",
+        "tooBigForRecycleBin": "{name} es demasiado grande para la Papelera de reciclaje, así que no se ha quitado",
+        "deleteFailed": "No se pudo eliminar {name} ({error})"
       },
       "files": {
         "limit": "Los archivos de una vista pueden ocupar hasta {megabytes} MB",

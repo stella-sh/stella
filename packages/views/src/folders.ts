@@ -7,9 +7,11 @@ export const FOLDER_LIMITS = {
   readBytes: VIEW_FILE_LIMITS.readBytes,
   grantsPerView: 16,
   pathChars: 4_096,
+  /** Paths one `remove([...])` takes. */
+  removeBatch: 1_000,
 } as const;
 
-export const FOLDER_OPS = ["list", "stat", "readText", "readBytes", "file", "writeText", "writeBytes", "mkdir", "move", "copy", "remove"] as const;
+export const FOLDER_OPS = ["list", "stat", "readText", "readBytes", "file", "writeText", "writeBytes", "mkdir", "move", "copy", "remove", "removeMany"] as const;
 export type FolderOp = (typeof FOLDER_OPS)[number];
 export const isFolderOp = (op: unknown): op is FolderOp => typeof op === "string" && (FOLDER_OPS as readonly string[]).includes(op);
 
@@ -23,7 +25,12 @@ export type FolderEntry = {
   modified: number;
   created?: number;
   type: string;
+  /** A link (symlink) to another entry inside the folder: `size`, `modified` and `kind` are what it leads to. */
+  link?: boolean;
 };
+
+/** One path of `remove([...])`. `noTrash`: it can't go to the Trash or Recycle Bin (another drive, a USB stick or network drive, or too big), so it was left where it is. */
+export type FolderRemoveResult = { path: string; ok: true } | { path: string; ok: false; error: string; noTrash?: boolean };
 
 export type FolderListOptions = { recursive?: boolean; max?: number; hidden?: boolean };
 

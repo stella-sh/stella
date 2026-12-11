@@ -2122,14 +2122,19 @@
         "pickedNotFolder": "{path} אינו תיקייה",
         "wholeDisk": "דיסק שלם לא יכול לשמש תיקייה של תצוגה: בחרו תיקייה בתוכו",
         "bytesLimit": "בייטים מתצוגה יכולים להגיע עד {megabytes} MB",
-        "holdsDataRemove": "“{path}” מכיל נתונים של Stella עצמה, ותצוגות לא יכולות להסיר אותם"
+        "holdsDataRemove": "“{path}” מכיל נתונים של Stella עצמה, ותצוגות לא יכולות להסיר אותם",
+        "removeManyPaths": "remove() מקבלת נתיב או רשימת נתיבים",
+        "removeManyLimit": "remove() מקבלת עד {max} נתיבים בכל פעם"
       },
       "trash": {
         "otherDisk": "{name} נמצא בדיסק אחר מזה של הפח, ולכן לא הוסר",
         "failed": "לא ניתן היה להעביר את {name} לפח ({error})",
         "recycleBinFailed": "לא ניתן היה להעביר את {name} לסל המיחזור",
         "recycleBinFailedDetail": "לא ניתן היה להעביר את {name} לסל המיחזור: {error}",
-        "none": "במערכת הזו אין פח ש-Stella יכולה להשתמש בו"
+        "none": "במערכת הזו אין פח ש-Stella יכולה להשתמש בו",
+        "noRecycleBin": "{name} נמצא בכונן ללא סל מיחזור (דיסק USB, כרטיס זיכרון או כונן רשת), ולכן לא הוסר",
+        "tooBigForRecycleBin": "{name} גדול מדי עבור סל המיחזור, ולכן לא הוסר",
+        "deleteFailed": "לא ניתן היה למחוק את {name} ({error})"
       },
       "files": {
         "limit": "קבצים מתצוגה יכולים להיות בגודל של עד {megabytes} MB",

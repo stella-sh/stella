@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "{path} ist kein Ordner",
         "wholeDisk": "Ein ganzes Laufwerk kann nicht der Ordner einer Ansicht sein: Wähle einen Ordner darauf",
         "bytesLimit": "Bytes aus einer Ansicht dürfen bis zu {megabytes} MB groß sein",
-        "holdsDataRemove": "„{path}“ enthält Stellas eigene Daten, die Ansichten nicht entfernen können"
+        "holdsDataRemove": "„{path}“ enthält Stellas eigene Daten, die Ansichten nicht entfernen können",
+        "removeManyPaths": "remove() nimmt einen Pfad oder eine Liste von Pfaden",
+        "removeManyLimit": "remove() nimmt höchstens {max} Pfade auf einmal"
       },
       "trash": {
         "otherDisk": "{name} liegt auf einem anderen Laufwerk als der Papierkorb und wurde deshalb nicht entfernt",
         "failed": "{name} konnte nicht in den Papierkorb gelegt werden ({error})",
         "recycleBinFailed": "{name} konnte nicht in den Papierkorb verschoben werden",
         "recycleBinFailedDetail": "{name} konnte nicht in den Papierkorb verschoben werden: {error}",
-        "none": "Dieses System hat keinen Papierkorb, den Stella verwenden kann"
+        "none": "Dieses System hat keinen Papierkorb, den Stella verwenden kann",
+        "noRecycleBin": "{name} liegt auf einem Laufwerk ohne Papierkorb (USB-Stick, Speicherkarte oder Netzlaufwerk) und wurde deshalb nicht entfernt",
+        "tooBigForRecycleBin": "{name} ist zu groß für den Papierkorb und wurde deshalb nicht entfernt",
+        "deleteFailed": "{name} konnte nicht gelöscht werden ({error})"
       },
       "files": {
         "limit": "Dateien aus einer Ansicht dürfen bis zu {megabytes} MB groß sein",

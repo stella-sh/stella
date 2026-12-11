@@ -2164,14 +2164,19 @@
         "pickedNotFolder": "{path} ليس مجلدًا",
         "wholeDisk": "لا يمكن أن يكون قرص كامل مجلدًا لعرض: اختر مجلدًا عليه",
         "bytesLimit": "البايتات الواردة من عرض يمكن أن تصل إلى {megabytes} MB",
-        "holdsDataRemove": "«{path}» يحتوي على بيانات Stella الخاصة، ولا يمكن للعروض إزالتها"
+        "holdsDataRemove": "«{path}» يحتوي على بيانات Stella الخاصة، ولا يمكن للعروض إزالتها",
+        "removeManyPaths": "تأخذ remove() مسارًا أو قائمة مسارات",
+        "removeManyLimit": "تأخذ remove() حتى {max} مسار في المرة الواحدة"
       },
       "trash": {
         "otherDisk": "{name} موجود على قرص غير قرص سلة المهملات، لذا لم تتم إزالته",
         "failed": "تعذّر نقل {name} إلى سلة المهملات ({error})",
         "recycleBinFailed": "تعذّر نقل {name} إلى سلة المحذوفات",
         "recycleBinFailedDetail": "تعذّر نقل {name} إلى سلة المحذوفات: {error}",
-        "none": "لا توجد في هذا النظام سلة مهملات تستطيع Stella استخدامها"
+        "none": "لا توجد في هذا النظام سلة مهملات تستطيع Stella استخدامها",
+        "noRecycleBin": "{name} موجود على محرك بلا سلة محذوفات (ذاكرة USB أو بطاقة ذاكرة أو محرك شبكة)، لذلك لم تتم إزالته",
+        "tooBigForRecycleBin": "{name} أكبر من أن يتسع في سلة المحذوفات، لذلك لم تتم إزالته",
+        "deleteFailed": "تعذّر حذف {name} ({error})"
       },
       "files": {
         "limit": "الملفات الواردة من عرض يمكن أن يصل حجمها إلى {megabytes} MB",

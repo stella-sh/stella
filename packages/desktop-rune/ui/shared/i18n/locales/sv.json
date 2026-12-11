@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "{path} är inte en mapp",
         "wholeDisk": "En hel disk kan inte vara en vys mapp: välj en mapp på den",
         "bytesLimit": "Byte från en vy får vara högst {megabytes} MB",
-        "holdsDataRemove": "”{path}” innehåller Stellas egna data, som vyer inte kan ta bort"
+        "holdsDataRemove": "”{path}” innehåller Stellas egna data, som vyer inte kan ta bort",
+        "removeManyPaths": "remove() tar en sökväg eller en lista med sökvägar",
+        "removeManyLimit": "remove() tar högst {max} sökvägar åt gången"
       },
       "trash": {
         "otherDisk": "{name} ligger på en annan disk än papperskorgen, så den togs inte bort",
         "failed": "{name} kunde inte flyttas till papperskorgen ({error})",
         "recycleBinFailed": "{name} kunde inte flyttas till papperskorgen",
         "recycleBinFailedDetail": "{name} kunde inte flyttas till papperskorgen: {error}",
-        "none": "Det här systemet har ingen papperskorg som Stella kan använda"
+        "none": "Det här systemet har ingen papperskorg som Stella kan använda",
+        "noRecycleBin": "{name} ligger på en enhet utan Papperskorg (ett USB-minne, ett minneskort eller en nätverksenhet), så den togs inte bort",
+        "tooBigForRecycleBin": "{name} är för stor för Papperskorgen, så den togs inte bort",
+        "deleteFailed": "Det gick inte att radera {name} ({error})"
       },
       "files": {
         "limit": "Filer från en vy får vara högst {megabytes} MB",
