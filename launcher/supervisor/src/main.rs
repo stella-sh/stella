@@ -184,6 +184,10 @@ fn prepare_launch(ctx: &mut Ctx, s: &Slots) -> Result<Launch, String> {
 /// update-outcomes.ts reads it after the return).
 fn note_returned_from(ctx: &Ctx, commit: &str) {
     let Some(git) = &ctx.git else { return };
+    // A fresh slot install has no checkout until the source syncer makes one: nothing to note the return in.
+    if !ctx.paths.app().join(".git").exists() {
+        return;
+    }
     let dir = std::process::Command::new(git).args(["rev-parse", "--absolute-git-dir"]).current_dir(ctx.paths.app()).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
     let Some(dir) = dir.filter(|d| std::path::Path::new(d).is_absolute()) else {
         log!("recovery: could not find the git dir for {}", setup::RETURNED_FROM_NOTE);

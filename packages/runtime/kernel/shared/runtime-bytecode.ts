@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { isPrebuiltReleaseDir } from "@stella/node-shared/shared/prebuilt-release";
 import {
   computeRuntimeSourceStamp,
   computeRuntimeSourceStampAsync,
@@ -131,6 +132,9 @@ const adoptPortableBuild = (
       bunSize: stat.size,
       bunMtimeMs: Math.round(stat.mtimeMs),
     };
+    // A finished release's slot is never written to (it stays exactly as unpacked and verified): the adopted record is
+    // used for this start only.
+    if (isPrebuiltReleaseDir(stellaRoot)) return adopted;
     const file = path.join(runtimeBytecodeDir(stellaRoot), "current.json");
     const temp = `${file}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(adopted, null, 2)}\n`);
