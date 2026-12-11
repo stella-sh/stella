@@ -121,6 +121,13 @@ class LegRun {
     if (cond) this.pass(step, detail);
     else this.fail(step, failDetail ?? detail);
   }
+  /** Set when a Starter reply was BLOCKED (--trial-capped): a turn that never started leaves no chat to find later. */
+  trialBlocked = false;
+  /** A chat-kept check: BLOCKED rather than failed when the turn it looks for was refused by the trial cap. */
+  kept(cond: unknown, step: string, detail: string) {
+    if (cond || !this.trialBlocked) return this.check(cond, step, detail);
+    this.note(step, "BLOCKED (--trial-capped): the turn it looks for was refused by Starter's signed-out trial cap, so there is no chat to keep");
+  }
 }
 class LegFailed extends Error {}
 
@@ -233,6 +240,7 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
     // isn't proven, and the summary says so instead of failing the update steps behind it.
     const refused = appLogLines(inst, /sign_in_required/, 200).slice(-1);
     if (refused.length) {
+      run.trialBlocked = true;
       run.note(`${label}: answers`, `BLOCKED (--trial-capped): Starter's signed-out trial refused this install (sign_in_required); the window is up and the runtime reached the gateway: ${refused[0]!.replace(/^.*?(error:|›|\] )\s*/, "").trim().slice(0, 220)}`);
       return;
     }
@@ -358,7 +366,7 @@ async function legFresh(c: Candidate, launcher: string) {
     const from = inst.logSize();
     inst.start();
     await bootAndTurn(run, inst, "cold relaunch", "Reply with exactly the word ok and nothing else. (rv-a2)", { from });
-    run.check(await inst.shows("rv-a1"), "cold relaunch: chat kept", "the first boot's chat is open with its turn");
+    run.kept(await inst.shows("rv-a1"), "cold relaunch: chat kept", "the first boot's chat is open with its turn");
     return finish(run, inst);
   } catch (e) {
     return finish(run, inst, e);
@@ -389,7 +397,7 @@ async function legJump(c: Candidate, launcher: string, list: Release[]) {
     await inst.stop();
     const { readyFrom } = await takeCandidate(run, inst, s, c, "update");
     await bootAndTurn(run, inst, "candidate after the jump", "Reply with exactly the word ok and nothing else. (rv-b2)", { from: readyFrom });
-    run.check(await inst.shows("rv-b1"), "candidate after the jump: chat kept", `the chat from #${from!.n} is open with its turn`);
+    run.kept(await inst.shows("rv-b1"), "candidate after the jump: chat kept", `the chat from #${from!.n} is open with its turn`);
     const applied = appLogLines(inst, /app-source\.(applied|apply-build-failed|prepare-failed|runtime-taken-back)|update-outcome/, 6);
     if (applied.length) run.note("update path", applied.map((l) => l.slice(0, 140)).join(" | "));
     await waitKnownGood(run, inst, c.commit, "candidate after the jump");
@@ -426,7 +434,7 @@ async function legRollback(c: Candidate, launcher: string, list: Release[]) {
     // The candidate arrives; the stable window is widened only so this script's own pace never decides the outcome.
     const { readyFrom } = await takeCandidate(run, inst, s, c, "update", { STELLA_LAUNCHER_STABLE_SECONDS: "900" });
     await bootAndTurn(run, inst, "candidate on aged data", "Reply with exactly the word ok and nothing else. (rv-c2)", { from: readyFrom });
-    run.check(await inst.shows("rv-c1"), "candidate on aged data: chat kept", "the known-good release's chat is open in the candidate");
+    run.kept(await inst.shows("rv-c1"), "candidate on aged data: chat kept", "the known-good release's chat is open in the candidate");
     // G1's storage probation (scripts/storage-formats): what the candidate held back for the known-good release.
     const probation = appLogLines(inst, /\[storage-formats\]|memory_layout\.(held|migrated|rules_compat_folded)|app-source\.data-step|data-newer/, 8);
     if (probation.length) run.note("candidate: storage probation", probation.map((l) => l.slice(0, 160)).join(" | "));
@@ -451,7 +459,7 @@ async function legRollback(c: Candidate, launcher: string, list: Release[]) {
     run.pass("rollback", recovery.filter((l) => /going back|returned/.test(l)).map((l) => l.slice(25, 200)).join(" | ") || `HEAD back on #${kg!.n}`);
     from = offsetOfLast(inst, readyFrom, /recovery: .*(going back|returned)/) ?? readyFrom;
     await bootAndTurn(run, inst, `#${kg!.n} after the rollback`, "Reply with exactly the word ok and nothing else. (rv-c3)", { from });
-    run.check(await inst.shows("rv-c2"), `#${kg!.n} after the rollback: opens the candidate's chat`, "the chat the candidate answered in is open, its turns shown");
+    run.kept(await inst.shows("rv-c2"), `#${kg!.n} after the rollback: opens the candidate's chat`, "the chat the candidate answered in is open, its turns shown");
     const restored = appLogLines(inst, /\[storage-formats\].*(restored snapshot|took back)/, 4);
     if (restored.length) run.note(`#${kg!.n} after the rollback: storage`, restored.join(" | "));
     await inst.stop();
@@ -783,8 +791,10 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     copyAgedData(agedData, inst.data, log);
     const stores = storesIn(inst.data);
     run.pass("aged install: data", `${stores.length} agent store(s), no schedules or watches copied (${SCHEDULE_STATE.join(", ")})`);
-    const untidy = makeUntidy(inst.app);
-    run.pass("aged install: untidy", `0-byte ${untidy.lock}, a dirty edit to ${untidy.edited}, an untracked ${untidy.stray}`);
+    // What a killed git leaves; the C launcher starts over it. (An edit or a stray it would refuse until accepted,
+    // which makes the install customized: those come under the supervisor, below.)
+    const untidy = makeUntidy(inst.app, "lock");
+    run.pass("aged install: untidy", `0-byte ${untidy.lock}`);
     let from = inst.logSize();
     inst.start(hold);
     await bootAndTurn(run, inst, `#${kg!.n} on aged data`, "Reply with exactly the word ok and nothing else. (rv-t1)", { from });
@@ -793,7 +803,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     channelTo(c.commit);
     const t105 = await takeCandidate(run, inst, s, c, `#${c.release} arrives`, hold);
     await bootAndTurn(run, inst, `#${c.release} under C`, "Reply with exactly the word ok and nothing else. (rv-t2)", { from: t105.readyFrom });
-    run.check(await inst.shows("rv-t1"), `#${c.release} under C: chat kept`, "the aged conversation is open with its turn");
+    run.kept(await inst.shows("rv-t1"), `#${c.release} under C: chat kept`, "the aged conversation is open with its turn");
     await inst.stop();
     // The launcher publish: C → Rust supervisor, live, by --trial.
     const pub = await launcherPublish(run, inst, launcher, "handover", hold);
@@ -810,7 +820,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     run.check(inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() === c.commit, "back: returned-from", `refs/stella/returned-from = ${c.commit.slice(0, 12)}`, `refs/stella/returned-from = ${inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim().slice(0, 12) || "unset"}`);
     from = offsetOfLast(inst, pub.from, /recovery: rung 4/) ?? pub.from;
     await bootAndTurn(run, inst, `#${kg!.n} after going back`, "Reply with exactly the word ok and nothing else. (rv-t4)", { from });
-    run.check(await inst.shows("rv-t3"), `#${kg!.n} after going back: opens #${c.release}'s chat`, `the conversation #${c.release} answered in is open, its turns shown`);
+    run.kept(await inst.shows("rv-t3"), `#${kg!.n} after going back: opens #${c.release}'s chat`, `the conversation #${c.release} answered in is open, its turns shown`);
     const restored = appLogLines(inst, /\[storage-formats\]|step-back|format-snapshots/, 4).concat(ladder.filter((x) => /restored|store/.test(x)));
     if (restored.length) run.note("back: storage", restored.map((x) => x.slice(0, 180)).join(" | "));
     await inst.stop();
@@ -825,6 +835,10 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     const kg1 = await waitFor(() => inst!.slots()?.knownGood === r1.commit, 3 * 60_000);
     run.check(kg1 && inst.knownGood() === r1.commit, `${r1.name}: known-good`, `slots.json knownGood and refs/stella/known-good = ${r1.commit.slice(0, 12)}`, `slots.json knownGood ${inst.slots()?.knownGood?.slice(0, 12)}, refs/stella/known-good ${inst.knownGood().slice(0, 12)}`);
     await inst.stop();
+    // Under the supervisor the checkout picks up what nobody committed: an edit to a tracked file and a stray. The
+    // supervisor starts over them; the finished bundles don't care; the source syncer sets them aside.
+    makeUntidy(inst.app, "tree");
+    run.pass("untidy checkout", `a dirty edit to ${untidy.edited}, an untracked ${untidy.stray}, under ${r1.name}`);
     // A plain update that needs a restart: the finished bundle unpacks into its slot, exit 75, the supervisor starts
     // the slot (the install leaves the checkout it ran from for good).
     serveRune(s, r2.commit);
@@ -842,7 +856,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     run.check(exit75 && readyAfter && inst.slots()?.activePath === `releases/${r2.commit}`, `${r2.name}: restart into its slot`, `${p2.secs.toFixed(0)}s after the start${p2.tapped ? ` (tapped ${p2.tapped})` : ""}; exit 75 → ready in ${exit75 && readyAfter ? timeOf(readyAfter) - timeOf(exit75) : "?"} ms; slots.json releases/${r2.commit.slice(0, 12)}; ${applied2.map((x) => x.slice(25, 220)).join(" | ")}`, `exit 75: ${Boolean(exit75)}, ready after: ${Boolean(readyAfter)}, slots.json ${JSON.stringify(inst.slots())}; ${applied2.join(" | ")}`);
     const r2From = offsetOfLast(inst, from, /asked to be started again/) ?? from;
     await bootAndTurn(run, inst, `${r2.name} after the restart`, "Reply with exactly the word ok and nothing else. (rv-t6)", { from: r2From });
-    run.check(await inst.shows("rv-t5"), `${r2.name}: chat kept`, "the conversation is open with its earlier turns");
+    run.kept(await inst.shows("rv-t5"), `${r2.name}: chat kept`, "the conversation is open with its earlier turns");
     const local2 = appLogSince(inst, at2, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
     run.check(!local2.length, `${r2.name}: nothing built here`, "0 bun install, 0 scratch builds (the finished bundle only)", local2.join(" | "));
     const kg2 = await waitFor(() => inst!.slots()?.knownGood === r2.commit, 3 * 60_000);
@@ -864,7 +878,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     await sleep(3000);
     run.check(await inst.shows(`rv ${c.release}.3`), `${r3.name}: the window shows it`, `"Do anything (rv ${c.release}.3)" on screen without a restart`);
     await bootAndTurn(run, inst, `${r3.name} swapped in`, "Reply with exactly the word ok and nothing else. (rv-t7)", { from });
-    run.check(await inst.shows("rv-t6"), `${r3.name}: chat kept`, "the conversation is open with its earlier turns");
+    run.kept(await inst.shows("rv-t6"), `${r3.name}: chat kept`, "the conversation is open with its earlier turns");
     const local3 = appLogSince(inst, at3, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
     run.check(!local3.length, `${r3.name}: nothing built here`, "0 bun install, 0 scratch builds", local3.join(" | "));
     // The checkout follows the running release in the background (once known-good has left it).
@@ -927,7 +941,7 @@ console.log(JSON.stringify({ slots: st, customized: k.customized, reason: k.reas
     run.check(inst.git(["rev-parse", "--verify", "--quiet", "refs/heads/draft/rv-broken-start"]).stdout.trim() === draft && inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() === draft, "the draft is kept", `refs/heads/draft/rv-broken-start and refs/stella/returned-from = ${draft.slice(0, 12)}`);
     const readyFrom = offsetOfLast(inst, from, /recovery: rung 2/) ?? from;
     await bootAndTurn(run, inst, "clean release after the fallback", "Reply with exactly the word ok and nothing else. (rv-d2)", { from: readyFrom });
-    run.check(await inst.shows("rv-d1"), "after the fallback: chat kept", "the conversation from before the draft is open");
+    run.kept(await inst.shows("rv-d1"), "after the fallback: chat kept", "the conversation from before the draft is open");
     return finish(run, inst);
   } catch (e) {
     return finish(run, inst, e);
@@ -953,14 +967,14 @@ async function legSkipFive(c: Candidate, launcher: string, list: Release[]) {
     await inst.stop();
     const { readyFrom } = await takeCandidate(run, inst, s, c, `${back} releases at once`);
     await bootAndTurn(run, inst, "candidate after the skip", "Reply with exactly the word ok and nothing else. (rv-f2)", { from: readyFrom });
-    run.check(await inst.shows("rv-f1"), "candidate after the skip: chat kept", `the chat from #${from!.n} is open with its turn`);
+    run.kept(await inst.shows("rv-f1"), "candidate after the skip: chat kept", `the chat from #${from!.n} is open with its turn`);
     if (supervisor && is105(c)) {
       await inst.stop();
       const pub = await launcherPublish(run, inst, launcher, "launcher", {});
       const sl = inst.slots();
       run.check(sl?.mode === "slot" && sl.active === c.commit, "on the supervisor: slots.json", JSON.stringify(sl));
       await bootAndTurn(run, inst, "candidate on the supervisor", "Reply with exactly the word ok and nothing else. (rv-f3)", { from: pub.from });
-      run.check(await inst.shows("rv-f1"), "on the supervisor: chat kept", `the chat from #${from!.n} is still open`);
+      run.kept(await inst.shows("rv-f1"), "on the supervisor: chat kept", `the chat from #${from!.n} is still open`);
     }
     return finish(run, inst);
   } catch (e) {

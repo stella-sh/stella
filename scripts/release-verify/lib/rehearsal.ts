@@ -237,8 +237,12 @@ export function rehearsalEnv(keys: Keys, standinUrl: string): Record<string, str
 }
 
 /** Untidy state a long-lived checkout really carries: a 0-byte packed-refs.lock, an edited tracked file, a stray. */
-export function makeUntidy(app: string) {
-  writeFileSync(path.join(app, ".git", "packed-refs.lock"), "");
+/** `what`: "lock" (what a killed git leaves, which a pre-#105 launcher starts over), "tree" (an edit and a stray, which
+ *  a pre-#105 launcher refuses to start until the person accepts them, making the install customized; a #105
+ *  supervisor starts over them and the source syncer sets them aside), or both. */
+export function makeUntidy(app: string, what: "lock" | "tree" | "all" = "all") {
+  if (what !== "tree") writeFileSync(path.join(app, ".git", "packed-refs.lock"), "");
+  if (what === "lock") return { lock: ".git/packed-refs.lock", edited: "README.md", stray: "stray-notes-rv.txt" };
   const readme = path.join(app, "README.md");
   writeFileSync(readme, `${readFileSync(readme, "utf8")}\nlocal edit nobody committed (release-verify)\n`);
   writeFileSync(path.join(app, "stray-notes-rv.txt"), "a stray file someone left here (release-verify)\n");
