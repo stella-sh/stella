@@ -50,7 +50,7 @@ import os from "node:os";
 import path from "node:path";
 import { copyAgedData, SCHEDULE_STATE, storesIn, swapInAgedGit } from "./lib/aged.ts";
 import { buildCLauncher, buildSignedBundle, isSupervisor, channelManifestUrl, lastCSource, launcherVersion, localReleaseLine, makeUntidy, publishChannel, rehearsalEnv, rehearsalKeys, stageLauncherRelease, type Keys, type LocalRelease } from "./lib/rehearsal.ts";
-import { Install, must, sh, sleep, startDisplay, stopDisplay, type Display } from "./lib/rig.ts";
+import { hostFreeEnv, Install, must, sh, sleep, startDisplay, stopDisplay, type Display } from "./lib/rig.ts";
 import { startStandIn, type StandIn } from "./lib/standin.ts";
 import { authEnv, bootstrap, makeServed, NOTES, refOf, releaseBack, releases, resolveRelease, routeInstall, serveRune, syncMirror, type Release, type Served } from "./lib/upstream.ts";
 
@@ -186,7 +186,7 @@ async function candidateManifest(c: Candidate, run: LegRun): Promise<string> {
   const entryFile = path.join(out, c.commit, "app-linux-x64.json");
   if (!existsSync(entryFile)) {
     const t0 = Date.now();
-    const env = { ...process.env };
+    const env: Record<string, string | undefined> = hostFreeEnv();
     for (const k of ["CLOUDFLARE_API_TOKEN", "NODE_ENV", "STELLA_APP_RELEASE_SIGNING_KEY"]) delete env[k];
     const r = sh("node", ["scripts/publish-app-bundle.mjs", "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", c.commit, "--source", `file://${c.git}`, "--backend", "https://stella-v2-cloud-builder-prod.fromyou.workers.dev", "--out", out], { cwd: REPO, env, timeoutMs: 30 * 60_000 });
     writeFileSync(path.join(run.dir, "bundle-build.log"), r.stdout + r.stderr);

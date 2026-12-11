@@ -14,7 +14,7 @@
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { must, sh } from "./rig.ts";
+import { hostFreeEnv, must, sh } from "./rig.ts";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const REPO = path.resolve(HERE, "../../..");
@@ -94,7 +94,7 @@ export function buildCLauncher(ref: string, out: string, keys: Keys, version: nu
   must("bash", ["-c", `git -C "$1" archive "$2" launcher/linux launcher/common | tar -x -C "$3"`, "_", REPO, ref, src]);
   const r = sh("bash", [path.join(src, "launcher/linux/build.sh")], {
     cwd: path.join(src, "launcher/linux"),
-    env: { ...process.env, STELLA_LAUNCHER_VERSION: String(version), STELLA_LAUNCHER_PUBLISHED: "0", STELLA_LINUX_UPDATE_PUBLIC_KEY: keys.launcherEd25519, STELLA_LAUNCHER_RELEASE_PUBLIC_KEY: keys.launcherHybrid },
+    env: { ...hostFreeEnv(), STELLA_LAUNCHER_VERSION: String(version), STELLA_LAUNCHER_PUBLISHED: "0", STELLA_LINUX_UPDATE_PUBLIC_KEY: keys.launcherEd25519, STELLA_LAUNCHER_RELEASE_PUBLIC_KEY: keys.launcherHybrid },
     timeoutMs: 15 * 60_000,
   });
   if (r.code !== 0) throw new Error(`building the C launcher from ${ref.slice(0, 12)} failed: ${(r.stderr || r.stdout).slice(-800)}`);
@@ -115,7 +115,7 @@ export function stageLauncherRelease(dir: string, binary: string, version: numbe
   writeFileSync(path.join(dir, "SHA256SUMS"), `${sha256(path.join(dir, name))}  ${name}\n`);
   const r = sh("bun", [path.join(REPO, "scripts/sign-launcher-release.ts"), "--dir", dir, "--expect-public", keys.launcherHybrid], {
     cwd: REPO,
-    env: { ...process.env, LAUNCHER_RELEASE_ED25519_KEY: keys.launcherPem, LAUNCHER_RELEASE_MLDSA65_SEED: keys.launcherSeed },
+    env: { ...hostFreeEnv(), LAUNCHER_RELEASE_ED25519_KEY: keys.launcherPem, LAUNCHER_RELEASE_MLDSA65_SEED: keys.launcherSeed },
   });
   if (r.code !== 0) throw new Error(`sign-launcher-release.ts failed: ${(r.stderr || r.stdout).slice(-600)}`);
   return r.stdout.trim();
@@ -157,7 +157,7 @@ export function localReleaseLine(opts: {
   const out: LocalRelease[] = [];
   const publish = (name: string, n: string) => {
     const ref = must("git", ["-C", src, "rev-parse", "HEAD"]).trim();
-    const r = sh("node", [path.join(src, "scripts/publish-app-source.mjs"), "--namespace", "stella-app-rvtest", "--remote", `file://${git}`, "--branch", "rune", "--ref", ref, "--release", n, "--release-key", opts.keys.appKeyFile], { cwd: src, timeoutMs: 20 * 60_000, env: { ...process.env, STELLA_APP_RELEASE_SIGNING_KEY: "" } });
+    const r = sh("node", [path.join(src, "scripts/publish-app-source.mjs"), "--namespace", "stella-app-rvtest", "--remote", `file://${git}`, "--branch", "rune", "--ref", ref, "--release", n, "--release-key", opts.keys.appKeyFile], { cwd: src, env: hostFreeEnv(), timeoutMs: 20 * 60_000, env: { ...process.env, STELLA_APP_RELEASE_SIGNING_KEY: "" } });
     if (r.code !== 0) throw new Error(`publish-app-source.mjs for ${name} failed: ${(r.stderr || r.stdout).slice(-1200)}`);
     const commit = must("git", ["--git-dir", git, "rev-parse", "refs/heads/rune"]).trim();
     out.push({ name, n, commit, source: ref });
@@ -187,7 +187,7 @@ export function buildSignedBundle(opts: { commit: string; git: string; work: str
   const entryFile = path.join(out, opts.commit, "app-linux-x64.json");
   const t0 = Date.now();
   if (!existsSync(entryFile)) {
-    const env = { ...process.env };
+    const env: Record<string, string | undefined> = hostFreeEnv();
     for (const k of ["CLOUDFLARE_API_TOKEN", "NODE_ENV", "STELLA_APP_RELEASE_SIGNING_KEY"]) delete env[k];
     const r = sh("node", [path.join(REPO, "scripts/publish-app-bundle.mjs"), "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", opts.commit, "--source", `file://${opts.git}`, "--backend", "https://stella-v2-cloud-builder-prod.fromyou.workers.dev", "--out", out, ...(opts.unpinned ? ["--unpinned"] : [])], { cwd: REPO, env, timeoutMs: 40 * 60_000 });
     writeFileSync(opts.logFile, r.stdout + r.stderr);

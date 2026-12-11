@@ -405,7 +405,10 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
   try {
     if (!COMMIT.test(targetCommit)) throw new SyncStop("failed", `${targetCommit} is not a commit sha`);
     if (!/^[a-z][a-z0-9-]*$/.test(upstreamBranch)) throw new SyncStop("failed", `bad upstream branch ${upstreamBranch}`);
-    if (!(await fs.stat(sourceAppDir).then((stat) => stat.isDirectory(), () => false))) throw new SyncStop("skipped", "no checkout");
+    // A fresh install that starts from a release slot has no checkout yet: this makes it (from the release's history
+    // pack, below), so changing Stella has the running code to start from. Anything else without one isn't synced.
+    const hadCheckout = await fs.stat(sourceAppDir).then((stat) => stat.isDirectory(), () => false);
+    if (!hadCheckout && !options.releaseSlotDir) throw new SyncStop("skipped", "no checkout");
     if (options.releaseSlotDir && !(await fs.stat(path.join(options.releaseSlotDir, "packages", "desktop-rune", "host", "main.tsx")).then(() => true, () => false))) {
       throw new SyncStop("skipped", "the release slot isn't unpacked");
     }
@@ -417,13 +420,21 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
         throw new SyncStop("skipped", "this checkout is still the version a failed start goes back to");
       }
     }
-    const customization = await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch });
-    if (customization.customized) throw new SyncStop("skipped", `the install carries its own changes (${customization.reason})`);
+    if (hadCheckout) {
+      const customization = await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch });
+      if (customization.customized) throw new SyncStop("skipped", `the install carries its own changes (${customization.reason})`);
+    } else {
+      await fs.mkdir(sourceAppDir, { recursive: true });
+      log?.("app-source.sync-checkout-new", { to: targetCommit.slice(0, 12) });
+    }
     if (signal?.aborted) throw new SyncStop("skipped", "aborted");
 
-    result.locksCleared = (await sweepDeadGitLocks(sourceAppDir, log)).removed;
-    if (!(await readable(sourceAppDir, signal))) {
-      result.repairedHead = await repairHeadFile(sourceAppDir, upstreamBranch, log).catch(() => false);
+    // Without its own .git, git run in the checkout would find whatever repository is above it: nothing is read
+    // there; a clean .git is built instead.
+    const hasGit = await fs.stat(path.join(sourceAppDir, ".git")).then(() => true, () => false);
+    if (hasGit) result.locksCleared = (await sweepDeadGitLocks(sourceAppDir, log)).removed;
+    if (!hasGit || !(await readable(sourceAppDir, signal))) {
+      if (hasGit) result.repairedHead = await repairHeadFile(sourceAppDir, upstreamBranch, log).catch(() => false);
       if (!(result.repairedHead && (await readable(sourceAppDir, signal)))) {
         await rebuildGit(options);
         result.rebuiltGit = true;
