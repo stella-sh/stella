@@ -11,6 +11,9 @@
 //       the run that only the account (and the user) may use, and starts the command there as the account
 //       (CreateProcessWithLogonW, the account's profile loaded) inside a job object named Local\<job>, killed when the
 //       broker ends. It waits until every process in the job has exited. `stop` ends the job itself (endJob).
+//       A spec without an account (no test account made yet, or the home jail turned off) starts the command as the
+//       user on the current desktop, in the same kind of job: whatever the copy starts, an engine it relaunched itself
+//       included, stays in the job (no breakaway), so `stop` ends all of it and nothing else.
 //
 // The account record (`~/.cache/stella-verify/windows-test-account.json`) holds the account's name and pinned SID and
 // its password encrypted with DPAPI for the user who made it: only that Windows user can start copies as it.
@@ -22,7 +25,8 @@ import os from "node:os";
 import path from "node:path";
 
 export type TestAccount = { user: string; sid: string; password: string; denied?: string[] };
-export type LaunchSpec = { account: string; cwd: string; env: Record<string, string> };
+/** `account`: the test account's record, to run as it; none: the command runs as this user, still in the run's job. */
+export type LaunchSpec = { account?: string; cwd: string; env: Record<string, string> };
 
 export const TEST_ACCOUNT_RECORD = path.join(os.homedir(), ".cache", "stella-verify", "windows-test-account.json");
 
@@ -56,6 +60,8 @@ const kernel32 = () => dlopen("kernel32.dll", {
   RtlZeroMemory: { args: [FFIType.ptr, FFIType.u64], returns: FFIType.void },
   lstrlenW: { args: [FFIType.ptr], returns: FFIType.i32 },
   OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.ptr },
+  CreateProcessW: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.i32, FFIType.u32, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+  SetHandleInformation: { args: [FFIType.ptr, FFIType.u32, FFIType.u32], returns: FFIType.i32 },
 }).symbols;
 
 /** JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.ActiveProcesses, or -1 when the job can't be queried. */
@@ -273,11 +279,7 @@ export function runAsAccount(account: TestAccount, spec: LaunchSpec, job: string
   k.LocalFree(sd as never);
   if (!desktop) throw new Error(`could not make the run's desktop (error ${k.GetLastError()})`);
 
-  const jobHandle = k.CreateJobObjectW(null, ptr(wide(`Local\\${job}`)));
-  if (!jobHandle) throw new Error(`CreateJobObject failed (${k.GetLastError()})`);
-  const limits = Buffer.alloc(144); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: BasicLimitInformation.LimitFlags at 16
-  limits.writeUInt32LE(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, 16);
-  if (!k.SetInformationJobObject(jobHandle, 9, ptr(limits), limits.length)) throw new Error(`SetInformationJobObject failed (${k.GetLastError()})`);
+  const jobHandle = makeJob(k, job);
 
   const startup = Buffer.alloc(104); // STARTUPINFOW
   startup.writeUInt32LE(104, 0);
@@ -300,27 +302,77 @@ export function runAsAccount(account: TestAccount, spec: LaunchSpec, job: string
   const error = k.GetLastError();
   password.fill(0);
   if (!ok) throw new Error(`could not start ${command[0]} as ${account.user} (CreateProcessWithLogonW error ${error}${error === 1326 ? ": wrong password; run `bun scripts/session.ts windows-account` again" : ""})`);
+  try {
+    return runInJob(k, jobHandle, info, command[0]!);
+  } finally {
+    u.CloseDesktop(desktop);
+  }
+}
+
+/** The run's job, named Local\<job>: everything in it ends when its last handle (the broker's) closes. */
+const makeJob = (k: ReturnType<typeof kernel32>, job: string) => {
+  const jobHandle = k.CreateJobObjectW(null, ptr(wide(`Local\\${job}`)));
+  if (!jobHandle) throw new Error(`CreateJobObject failed (${k.GetLastError()})`);
+  const limits = Buffer.alloc(144); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: BasicLimitInformation.LimitFlags at 16
+  limits.writeUInt32LE(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, 16);
+  if (!k.SetInformationJobObject(jobHandle, 9, ptr(limits), limits.length)) { k.CloseHandle(jobHandle); throw new Error(`SetInformationJobObject failed (${k.GetLastError()})`); }
+  return jobHandle;
+};
+
+/** A child started suspended (PROCESS_INFORMATION in `info`) goes into the job before it runs; then the broker waits
+ * for it and for everything else in the job, and returns its exit code. */
+const runInJob = (k: ReturnType<typeof kernel32>, jobHandle: NonNullable<ReturnType<ReturnType<typeof kernel32>["CreateJobObjectW"]>>, info: Buffer, what: string): number => {
   const child = Number(info.readBigUInt64LE(0));
   const thread = Number(info.readBigUInt64LE(8));
   if (!k.AssignProcessToJobObject(jobHandle, child as never)) {
     const assignError = k.GetLastError();
     k.TerminateProcess(child as never, 1);
-    throw new Error(`could not put ${command[0]} in the run's job (error ${assignError}); it was ended before it ran`);
+    k.CloseHandle(jobHandle);
+    throw new Error(`could not put ${what} in the run's job (error ${assignError}); it was ended before it ran`);
   }
-  if (k.ResumeThread(thread as never) === 0xffffffff) { k.TerminateJobObject(jobHandle, 1); throw new Error(`could not resume ${command[0]} (error ${k.GetLastError()})`); }
+  if (k.ResumeThread(thread as never) === 0xffffffff) { k.TerminateJobObject(jobHandle, 1); k.CloseHandle(jobHandle); throw new Error(`could not resume ${what} (error ${k.GetLastError()})`); }
   k.CloseHandle(thread as never);
   while (k.WaitForSingleObject(child as never, 500) === 0x102 /* WAIT_TIMEOUT */) {}
   const code = Buffer.alloc(4);
   k.GetExitCodeProcess(child as never, ptr(code));
   k.CloseHandle(child as never);
+  // An engine the copy relaunched itself outlives the first one: the broker (the run's recorded process) stays while it runs.
   for (;;) {
     const active = activeProcesses(k, jobHandle);
     if (active <= 0) break;
     Bun.sleepSync(500);
   }
   k.CloseHandle(jobHandle);
-  u.CloseDesktop(desktop);
   return code.readUInt32LE(0);
+};
+
+/** No test account: the command runs as this user, on this desktop, inside the run's job (see the header). */
+export function runAsUser(spec: LaunchSpec, job: string, command: string[]): number {
+  const k = kernel32();
+  const jobHandle = makeJob(k, job);
+  const startup = Buffer.alloc(104); // STARTUPINFOW
+  startup.writeUInt32LE(104, 0);
+  startup.writeUInt32LE(0x100 /* USESTDHANDLES */, 60);
+  const HANDLE_FLAG_INHERIT = 0x1;
+  for (const [offset, which] of [[80, -10], [88, -11], [96, -12]] as const) {
+    const handle = k.GetStdHandle(which);
+    if (handle) k.SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    startup.writeBigUInt64LE(BigInt(handle ?? 0), offset);
+  }
+  const info = Buffer.alloc(24);
+  const commandLine = wide(command.map(quoteArg).join(" "));
+  const env = environmentBlock(spec.env);
+  const cwd = wide(spec.cwd);
+  const application = wide(command[0]!);
+  const CREATE_SUSPENDED = 0x4;
+  const CREATE_NEW_PROCESS_GROUP = 0x200;
+  const CREATE_UNICODE_ENVIRONMENT = 0x400;
+  if (!k.CreateProcessW(ptr(application), ptr(commandLine), null, null, 1, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NEW_PROCESS_GROUP, ptr(env), ptr(cwd), ptr(startup), ptr(info))) {
+    const error = k.GetLastError();
+    k.CloseHandle(jobHandle);
+    throw new Error(`could not start ${command[0]} (CreateProcess error ${error})`);
+  }
+  return runInJob(k, jobHandle, info, command[0]!);
 }
 
 const hasEntry = (target: string, account: TestAccount, kind: "rw" | "rx" | "deny") => {
@@ -372,6 +424,9 @@ if (import.meta.main) {
   if (!specFile || !job || !/^[\w.-]{1,80}$/.test(job) || !tail.length) die("usage: win-jail.ts run --spec <file> --job <name> [--hide] -- <command> [args…]");
   let spec: LaunchSpec;
   try { spec = JSON.parse(readFileSync(specFile!, "utf8")); } catch (error) { die(`no launch spec at ${specFile}: ${(error as Error).message}`); }
+  if (!spec!.account) {
+    try { process.exit(runAsUser(spec!, job!, tail)); } catch (error) { die((error as Error).message); }
+  }
   const account = readTestAccount(spec!.account);
   if (!account) die(`no test account record (${spec!.account}); run \`bun scripts/session.ts windows-account\` once.`);
   try {

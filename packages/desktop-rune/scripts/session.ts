@@ -6,7 +6,7 @@
 // Lifecycle
 //   bun scripts/session.ts start [--account signed-in|plus|pro|max|signed-out|lent|stand-in] [--ai stand-in|real] [--stand-in <script.json>]
 //       [--email <test account>] [--engine pinned|build|<path>]
-//       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
+//       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--launcher-pipe <name> | --launcher-channel] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
 //       [--open-url <stella://…>]   start it the way the system does for a link
 //       [--launcher-root <dir>]     hand it that launcher root's download-source, as a launcher does a new install
 //       [--downloads <dir>]         copy that folder's Stella downloads into its own Downloads, for a new install's look there
@@ -81,7 +81,16 @@
 // (RUNE_TEST_MIC, host/services/test-microphone.ts). Silence by default; a file (any format ffmpeg reads)
 // is converted to 16 kHz mono WAV and played once per dictation. `real` opens this computer's microphone (on Linux
 // only with --speakers or muted, since PIPEWIRE_NODE would point the microphone at the run's sink).
-// With STELLA_LAUNCHER=1 and a socket on fd 3, the app gets that launcher channel, as from a launcher.
+// Launcher: a copy never sees the launcher of the Stella whose agent starts it. Nothing of this shell's STELLA_LAUNCHER*
+// reaches it (on Windows, STELLA_LAUNCHER_PIPE names the installed Stella's own launcher), so a copy runs as one started
+// without a launcher. A proof of the launcher channel hands it a stand-in launcher of its own, explicitly:
+// --launcher-pipe <name> (the pipe or socket path that stand-in serves; never this shell's STELLA_LAUNCHER_PIPE or a running
+// installed launcher's) or --launcher-channel (macOS/Linux: the socket on this process's fd 3, as a launcher passes it).
+// Restarts: a copy restarts itself as an app with no launcher does (its host starts a new engine, which outlives the first).
+// `stop` ends that engine too, by what the run recorded only: on Windows every copy runs in a job object (win-jail.ts),
+// on Linux in the home jail's own process namespace (its first process is recorded as `jail`), and on Linux and macOS a
+// process carrying the run's STELLA_RUNE_RUN_MARK is the run's. It first asks the running copy to quit, whichever engine
+// it is on now, then ends what is left.
 // Home jail: a copy's agent never sees the user's own files. It gets the run's home (<run>/home, with its own empty
 // Desktop, Documents, Downloads, Music, Pictures…): on Linux the real home path itself shows the run's home (bwrap
 // mount namespace; /tmp is the run's, other disks, the Docker socket and the user's session sockets are hidden), on
@@ -148,7 +157,7 @@ const ENGINE_CACHE = path.join(os.homedir(), ".cache/stella-verify/rune-engine")
 type EngineChoice = { path: string; source: "pinned" | "build" | "path"; version?: string; note?: string };
 type Run = {
   runDir: string; dataDir: string; userDataDir: string; homeDir: string; evidenceDir: string; ctlPort: number;
-  display?: string; slot?: string; unseen?: boolean; homeJail?: string; homeShared?: string[]; winJail?: { job: string; spec: string; account: string; granted: string[] }; runMark?: string; muted?: boolean; engine?: EngineChoice;
+  display?: string; slot?: string; unseen?: boolean; homeJail?: string; homeShared?: string[]; winJail?: { job: string; spec: string; account?: string; granted: string[] }; runMark?: string; muted?: boolean; engine?: EngineChoice;
   sink?: { name: string; module: number };
   pids: Record<string, number>; born?: Record<string, number>;
   owner?: Owner; account?: { email?: string; plan?: string; mode?: "lent" | "stand-in" }; standIn?: string; headless: boolean; startedAt: string; startArgs?: string[];
@@ -678,6 +687,58 @@ const checkoutSecrets = (root: string): string[] => {
  */
 const WIN_NO_ACCOUNT = "unavailable (no test account yet: run `bun packages/desktop-rune/scripts/session.ts windows-account` once, which asks Windows for one administrator approval)";
 
+/**
+ * The launcher a copy talks to: none, unless a proof hands it a stand-in of its own (--launcher-pipe, --launcher-channel;
+ * see the header). This shell's STELLA_LAUNCHER* are the launcher of the Stella whose agent runs it (on Windows its pipe
+ * reaches the installed Stella's launcher): they never pass, and a stand-in that names that launcher is refused.
+ */
+const standInLauncher = (): { channel: boolean; env: Record<string, string> } => {
+  const pipe = flag("--launcher-pipe");
+  const channel = has("--launcher-channel");
+  if (pipe === undefined && !channel) return { channel: false, env: {} };
+  const env = { STELLA_LAUNCHER: "1", STELLA_LAUNCHER_STARTUP_INFO: "1", STELLA_LAUNCHER_INSTANCE: `verify-${runName}` };
+  if (pipe !== undefined && channel) return fail("--launcher-pipe and --launcher-channel each hand the copy a stand-in launcher: pass one.");
+  if (channel) {
+    if (WIN) return fail("--launcher-channel is the fd 3 socket macOS and Linux launchers pass; on Windows pass --launcher-pipe <name>.");
+    let socket = false;
+    try { socket = fstatSync(3).isSocket(); } catch {}
+    if (!socket) return fail("--launcher-channel: fd 3 of this process is not a socket; start session.ts with your stand-in launcher's socket on fd 3.");
+    return { channel: true, env };
+  }
+  if (!pipe?.trim()) return fail("--launcher-pipe takes the name of the pipe (Windows) or socket your stand-in launcher serves.");
+  const inherited = [process.env.STELLA_LAUNCHER_PIPE, process.env.STELLA_LAUNCHER_SOCKET].map((value) => value?.trim()).filter(Boolean);
+  const owner = Number(/stella-launcher-(\d+)-/i.exec(pipe)?.[1]);
+  const ownerProc = owner > 0 ? (() => { try { return processTable().get(owner); } catch { return undefined; } })() : undefined;
+  const installedOwner = !!ownerProc && installedStellaPaths().some((dir) => mentions(ownerProc, dir));
+  const inLauncherRoot = !WIN && isUnder(canonicalPath(launcherRoot()))(canonicalPath(pipe));
+  if (inherited.includes(pipe.trim()) || installedOwner || inLauncherRoot) return fail(`--launcher-pipe ${pipe} is the launcher of the Stella you run in, not a stand-in of the proof's own; a test copy never talks to it.`);
+  return { channel: false, env: { ...env, STELLA_LAUNCHER_PIPE: pipe } };
+};
+
+const winBroker = (bun: string, spec: string, job: string, hide = false) => [bun, "--no-env-file", path.join(import.meta.dir, "win-jail.ts"), "run", "--spec", spec, "--job", job, ...(hide ? ["--hide"] : []), "--"];
+
+/** Windows without the test account's jail (none made yet, or STELLA_VERIFY_HOME_JAIL=0): the copy still runs in a job
+ * of its own, held by the broker (win-jail.ts runAsUser), as the user. */
+const winUserJob = (bun: string) => {
+  const id = `${runName}-${randomUUID().slice(0, 8)}`;
+  const spec = path.join(winLaunchDir(), `${id}.json`);
+  return { job: `stella-rune-${id}`, spec, prefix: winBroker(bun, spec, `stella-rune-${id}`) };
+};
+
+/** Linux: the home jail's own first process (bwrap's init in the copy's process namespace, the recorded process's
+ * child). It lives as long as anything the copy runs, an engine it relaunched itself included, and ending it ends them all. */
+const jailInit = async (pid: number): Promise<number | undefined> => {
+  const command = cmdline(pid).join("\0");
+  for (let i = 0; i < 100 && alive(pid); i++) {
+    let children: number[] = [];
+    try { children = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(/\s+/).filter(Boolean).map(Number); } catch {}
+    const init = children.find((child) => cmdline(child).join("\0") === command);
+    if (init) return init;
+    await Bun.sleep(30);
+  }
+  return undefined;
+};
+
 const winLaunchDir = () => {
   const dir = path.join(runsRoot(), ".launch");
   mkdirSync(dir, { recursive: true });
@@ -712,7 +773,7 @@ const winHomeJail = (runDir: string, homeDir: string, bun: string, { writable, r
   const launchDir = winLaunchDir();
   const id = `${runName}-${randomUUID().slice(0, 8)}`;
   const winJail = path.join(import.meta.dir, "win-jail.ts");
-  const broker = (spec: string, job: string, hide = false) => [bun, "--no-env-file", winJail, "run", "--spec", spec, "--job", job, ...(hide ? ["--hide"] : []), "--"];
+  const broker = (spec: string, job: string, hide = false) => winBroker(bun, spec, job, hide);
   // Measured from inside, as the copy will run: the account's own token (none of this user's SIDs: no logon session
   // of his, which Windows lets read and end every process of his), his home closed, the run's home open, none of his
   // processes and not his desktop (his windows, his input). Any miss, or a probe that can't tell, refuses.
@@ -1178,11 +1239,9 @@ async function startRun() {
   if (fixtureUrl) env.ANTHROPIC_BASE_URL = fixtureUrl.href;
   for (const key of ["PATH", "LANG", "LC_ALL", "TZ", "XDG_RUNTIME_DIR", "TMPDIR", "XMODIFIERS", "DBUS_SESSION_BUS_ADDRESS"]) if (process.env[key]) env[key] = process.env[key]!;
   env.MIMALLOC_PURGE_DELAY = "0";
-  for (const [key, value] of Object.entries(process.env)) if (/^(BUN_OPTIONS$|WAYLAND_DEBUG$|GDK_DEBUG$|GDK_GL$|WEBKIT_|PULSE_SOURCE$|MIMALLOC_|STELLA_LOW_MEMORY_WINDOWS$|BUN_JSC_|GST_|RUNE_|STELLA_CHAT_FIXTURE_|STELLA_RUNE_(VOICE_HOST|CHROMIUM|UI_MODE|UI_MODULES|SWAP_FX|SWAP_FX_DEBUG|SWAP_HOLD_MS|TRACE|TRACE_WATCH|BOOT_TRACE|BOOT_TRACE_KEY|RELEASE_GPU_AFTER_S)$|STELLA_RUNTIME_(AOT|BYTECODE|FROM_SOURCE|SLEEP|SLEEP_AFTER_MS)$|STELLA_UI_(TRANSPILER|TRANSPILER_BIN|TRANSPILE_TARGET|EAGER)$|STELLA_AOT_HOST(_EXCLUDE)?$|STELLA_RUNE_HOST_EXE$|STELLA_NATIVE_HTML$|STELLA_JS_(HOST|HOST_ENTRY|JIT|HEAP_CENSUS|COMMIT_CENSUS|MAX_HEAP_MB|PROFILE|PROFILE_HZ|PROFILE_MS)$|STELLA_HOST_HIBERNATE(_AFTER_MS)?$|STELLA_LAUNCHER(_PIPE)?$|STELLA_VM_HEAP(_CENSUS)?$|STELLA_JSC_(OPTIONS|MEMDEBUG)$|STELLA_DICTATION_(MODEL_URL|DEBUG_WAV)$|STELLA_WAKE_MODEL_BASE_URL$|STELLA_HANDOFF_AT_TOKENS$|STELLA_MEETING_(MIC|SYSTEM)_TARGET$|STELLA_ANTIGRAVITY_CLI_(BIN|HOME)$|STELLA_APP_RELEASE_PUBLIC_KEY$|STELLA_APP_BUNDLES_URL$|STELLA_UPDATE_PREPARE_(RUN|TARGET|DAY_CAP|RETRY|DAILY)_MS$|STELLA_GIT_BIN$|(HTTPS?|ALL|NO)_PROXY$|(https?|all|no)_proxy$|NODE_EXTRA_CA_CERTS$|NODE_USE_SYSTEM_CA$)/.test(key) && value) env[key] = value;
-  const launcherChannel = (() => { try { return process.env.STELLA_LAUNCHER === "1" && fstatSync(3).isSocket(); } catch { return false; } })();
-  if (launcherChannel) env.STELLA_LAUNCHER = "1";
-  if (launcherChannel && process.env.STELLA_LAUNCHER_STARTUP_INFO === "1") env.STELLA_LAUNCHER_STARTUP_INFO = "1";
-  if (launcherChannel && process.env.STELLA_LAUNCHER_INSTANCE) env.STELLA_LAUNCHER_INSTANCE = process.env.STELLA_LAUNCHER_INSTANCE;
+  for (const [key, value] of Object.entries(process.env)) if (/^(BUN_OPTIONS$|WAYLAND_DEBUG$|GDK_DEBUG$|GDK_GL$|WEBKIT_|PULSE_SOURCE$|MIMALLOC_|STELLA_LOW_MEMORY_WINDOWS$|BUN_JSC_|GST_|RUNE_|STELLA_CHAT_FIXTURE_|STELLA_RUNE_(VOICE_HOST|CHROMIUM|UI_MODE|UI_MODULES|SWAP_FX|SWAP_FX_DEBUG|SWAP_HOLD_MS|TRACE|TRACE_WATCH|BOOT_TRACE|BOOT_TRACE_KEY|RELEASE_GPU_AFTER_S)$|STELLA_RUNTIME_(AOT|BYTECODE|FROM_SOURCE|SLEEP|SLEEP_AFTER_MS)$|STELLA_UI_(TRANSPILER|TRANSPILER_BIN|TRANSPILE_TARGET|EAGER)$|STELLA_AOT_HOST(_EXCLUDE)?$|STELLA_RUNE_HOST_EXE$|STELLA_NATIVE_HTML$|STELLA_JS_(HOST|HOST_ENTRY|JIT|HEAP_CENSUS|COMMIT_CENSUS|MAX_HEAP_MB|PROFILE|PROFILE_HZ|PROFILE_MS)$|STELLA_HOST_HIBERNATE(_AFTER_MS)?$|STELLA_VM_HEAP(_CENSUS)?$|STELLA_JSC_(OPTIONS|MEMDEBUG)$|STELLA_DICTATION_(MODEL_URL|DEBUG_WAV)$|STELLA_WAKE_MODEL_BASE_URL$|STELLA_HANDOFF_AT_TOKENS$|STELLA_MEETING_(MIC|SYSTEM)_TARGET$|STELLA_ANTIGRAVITY_CLI_(BIN|HOME)$|STELLA_APP_RELEASE_PUBLIC_KEY$|STELLA_APP_BUNDLES_URL$|STELLA_UPDATE_PREPARE_(RUN|TARGET|DAY_CAP|RETRY|DAILY)_MS$|STELLA_GIT_BIN$|(HTTPS?|ALL|NO)_PROXY$|(https?|all|no)_proxy$|NODE_EXTRA_CA_CERTS$|NODE_USE_SYSTEM_CA$)/.test(key) && value) env[key] = value;
+  const { channel: launcherChannel, env: launcherEnv } = standInLauncher();
+  Object.assign(env, launcherEnv);
   if (has("--installed")) env.STELLA_APP_SOURCE_INSTALLED = "1";
   env.RUNE_TEST_MIC = testMic();
   const pids: Record<string, number> = {};
@@ -1327,6 +1386,8 @@ async function startRun() {
     env.PATH = (env.PATH ?? "").split(path.delimiter).filter((dir) => dir && (!isUnder(realHome)(canonicalPath(dir)) || inShared(dir))).join(path.delimiter);
   }
   if (jailPrefix.length) writeFileSync(path.join(RUN_DIR, "home-jail.json"), JSON.stringify(jailPrefix));
+  // Windows: every copy runs in a job of its own (the test account's, or the user's without one), held by its broker.
+  const winRun = WIN ? (jail.job && jail.spec ? { job: jail.job, spec: jail.spec, prefix: jailPrefix } : winUserJob(BUN)) : undefined;
   if (MAC && jailPrefix.length && chromium.binary) env.STELLA_RUNE_CHROMIUM = macUnsandboxedChromium(RUN_DIR, chromium.binary);
   const chromiumNote = MAC && jailPrefix.length && !chromium.binary
     ? `The copy's browser won't start: Chrome's own sandbox can't run inside the home jail, and with ${env.STELLA_RUNE_CHROMIUM ? `STELLA_RUNE_CHROMIUM=${env.STELLA_RUNE_CHROMIUM}` : "no Chrome or Chromium in /Applications"} it would download one that starts sandboxed. Install Google Chrome or set STELLA_RUNE_CHROMIUM to a browser's path.`
@@ -1342,7 +1403,15 @@ async function startRun() {
   let display: string | undefined;
   let softwareVulkan: string | undefined;
   let slot: string | undefined;
-  const winJail = (): Run["winJail"] => jail.job && jail.spec && jail.account ? { job: jail.job, spec: jail.spec, account: jail.account.sid, granted: [RUN_DIR, evidenceDir, ...[...hidden.readable, ...hidden.writable].filter(existsSync).map(canonicalPath)] } : undefined;
+  const winJail = (): Run["winJail"] => !winRun ? undefined : jail.account
+    ? { job: winRun.job, spec: winRun.spec, account: jail.account.sid, granted: [RUN_DIR, evidenceDir, ...[...hidden.readable, ...hidden.writable].filter(existsSync).map(canonicalPath)] }
+    : { job: winRun.job, spec: winRun.spec, granted: [] };
+  // Only a stand-in launcher the proof named (standInLauncher) reaches the copy; whatever else names a launcher goes.
+  const sealLauncherEnv = () => {
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase().startsWith("STELLA_LAUNCHER") && !(key in launcherEnv) && !(key === "STELLA_LAUNCHER_DATA_DIR" && launcherRootFrom)) delete env[key];
+    }
+  };
   const track = () => updateGen(runMark, (gen) => ({
     pids: { ...pids },
     born: { ...gen.born, ...Object.fromEntries(Object.entries(pids).filter(([name, pid]) => pid > 0 && !gen.born[name]).map(([name, pid]) => [name, birthOf(pid) ?? 0])) },
@@ -1354,10 +1423,11 @@ async function startRun() {
   let spawnError: string | undefined;
   const unseen = MAC && !headless && !has("--show");
   const launch = (command: string[], stdio: ("ignore" | number)[]) => {
-    const [bin, ...rest] = [...jailPrefix, ...command];
-    if (WIN && jail.spec) writeFileSync(jail.spec, JSON.stringify({ account: TEST_ACCOUNT_RECORD, cwd: REPO, env } satisfies LaunchSpec));
-    const child = WIN && jail.spec
-      ? spawn(bin!, rest, { cwd: path.dirname(jail.spec), env: winBrokerEnv(), stdio, detached: true })
+    sealLauncherEnv();
+    const [bin, ...rest] = [...(winRun ? winRun.prefix : jailPrefix), ...command];
+    if (winRun) writeFileSync(winRun.spec, JSON.stringify({ ...(jail.account ? { account: TEST_ACCOUNT_RECORD } : {}), cwd: REPO, env } satisfies LaunchSpec), { mode: 0o600 });
+    const child = winRun
+      ? spawn(bin!, rest, { cwd: path.dirname(winRun.spec), env: winBrokerEnv(), stdio, detached: true })
       : spawn(bin!, rest, { cwd: REPO, env, stdio, detached: true });
     child.on("error", (error) => { spawnError = `${bin}: ${error.message}`; });
     child.unref();
@@ -1368,6 +1438,7 @@ async function startRun() {
     const stdoutLog = openSync(path.join(RUN_DIR, "host.stdout"), "a");
     pids.host = launch([BUN, path.join(ROOT, "host/services/headless.ts"), ...openUrlArgs], ["ignore", stdoutLog, log, ...(launcherChannel ? [3] : [])]);
     track();
+    if (!MAC && !WIN && jailPrefix.length && pids.host) { const init = await jailInit(pids.host); if (init) { pids.jail = init; track(); } }
     closeSync(stdoutLog);
   } else {
     const w = Number(process.env.W ?? 1400);
@@ -1454,9 +1525,10 @@ async function startRun() {
     // never showed a GPU frame is given up mid-proof ("window not open"). The window starts on the GPU instead, as on
     // a machine with a real one; RUNE_CPU_FIRST=auto in this shell tests the hand-over itself.
     if (display && softwareVulkan && !process.env.RUNE_CPU_FIRST) env.RUNE_CPU_FIRST = "0";
-    if (!MAC && !WIN && has("--show")) pids.engine = await showOnHyprland(env, [...jailPrefix, engineChoice!.path], w, h);
+    if (!MAC && !WIN && has("--show")) { sealLauncherEnv(); pids.engine = await showOnHyprland(env, [...jailPrefix, engineChoice!.path], w, h); }
     else pids.engine = launch([engineChoice!.path, ...openUrlArgs], ["ignore", log, log, ...(launcherChannel ? [3] : [])]);
     track();
+    if (!MAC && !WIN && jailPrefix.length && pids.engine) { const init = await jailInit(pids.engine); if (init) { pids.jail = init; track(); } }
   }
   closeSync(log);
   const born = (() => { try { const table = processTable(); return Object.fromEntries(Object.entries(pids).map(([name, pid]) => [name, table.get(pid)?.born ?? 0])); } catch { return {}; } })();
@@ -1709,6 +1781,8 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   if (gen) await endWarden(gen);
   const startedAt = gen ? Number.NEGATIVE_INFINITY : Date.parse(run.startedAt);  const app = run.pids.host ? "host" : run.pids.engine ? "engine" : undefined;
   const marker: Record<string, string | undefined> = { host: "host/services/headless.ts", engine: run.engine?.path ?? process.env.BIN ?? "stella-engine", compositor: path.join(RUN_DIR, "sway.conf"), bus: path.join(RUN_DIR, "dbus.conf"), desktop: "harness-desktop.ts" };
+  // The home jail's first process is a copy of the recorded app process (same command line).
+  marker.jail = app ? marker[app] : undefined;
   // A recorded pid is this run's only while it carries the run's marker and its birth: recorded at start, or
   // (runs from before that) no later than the run record was written. Ids are reused, on Windows quickly.
   const roots = (table: Map<number, Proc>): Record<string, Proc> => {
@@ -1724,14 +1798,19 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   };
   const first = processTable();
   const ours = roots(first);
-  const tree = app && ours[app] ? descendants(ours[app]!, first) : [];
+  const tree = [...new Map([app, "jail"].flatMap((name) => (name && ours[name] ? descendants(ours[name]!, first) : [])).map((p) => [p.pid, p])).values()];
   const appProc = app ? ours[app] : undefined;
+  const mark = run.runMark ? `STELLA_RUNE_RUN_MARK=${run.runMark}` : `STELLA_DATA_DIR=${run.dataDir}`;
+  // The app as it runs now: the recorded process, or, after the copy restarted itself, the engine it relaunched (held
+  // by the jail's first process on Linux, the job's broker on Windows, found by the run's mark on Linux and macOS).
+  const relaunched = carrying(mark, first).filter((p) => !tree.some((t) => t.pid === p.pid) && !Object.values(ours).some((o) => o.pid === p.pid) && !!app && mentions(p, marker[app]!));
+  const running = [appProc, ours.jail, ...relaunched].filter((p): p is Proc => !!p);
   const quitAt = Date.now();
-  if (appProc && alive(appProc.pid) && !how.fast) {
-    await fetch(`http://127.0.0.1:${run.ctlPort}/eval`, { method: "POST", body: "setTimeout(() => electron.app.quit(), 10); return true;" }).catch(() => {});
-    for (let i = 0; i < 80 && alive(appProc.pid); i++) await Bun.sleep(100);
+  if (running.some((p) => alive(p.pid)) && !how.fast) {
+    await fetch(`http://127.0.0.1:${run.ctlPort}/eval`, { method: "POST", body: "setTimeout(() => electron.app.quit(), 10); return true;", signal: AbortSignal.timeout(5000) }).catch(() => {});
+    for (let i = 0; i < 80 && running.some((p) => alive(p.pid)); i++) await Bun.sleep(100);
   }
-  const appExitMs = appProc && !alive(appProc.pid) ? Date.now() - quitAt : null;
+  const appExitMs = running.length && !running.some((p) => alive(p.pid)) ? Date.now() - quitAt : null;
   for (let i = 0; i < 30 && tree.some((p) => alive(p.pid)); i++) await Bun.sleep(100);
   const all = [...Object.values(ours), ...tree];
   const remaining = () => { const now = processTable(); return all.filter((p) => same(now, p)); };
@@ -1753,7 +1832,6 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   // them either). They all sit in the run's job: ended here, from this side, and waited for until it is empty (a job
   // already gone ended with its broker). Anything short of that throws, and the run's record stays for another stop.
   if (WIN && run.winJail) endJob(run.winJail.job);
-  const mark = run.runMark ? `STELLA_RUNE_RUN_MARK=${run.runMark}` : `STELLA_DATA_DIR=${run.dataDir}`;
   const strays = carrying(mark, processTable());
   for (const sig of ["SIGTERM", "SIGKILL"] as const) {
     const live = () => { const now = processTable(); return strays.filter((p) => same(now, p)); };
@@ -1765,7 +1843,7 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   if (left.length) throw new Error(`Run ${runName} did not stop: ${left.map((p) => `${p.pid} [${processState(p.pid)}] ${p.command.slice(0, 120)}`).join("; ")}`);
   if (!releaseRunSink(RUN_DIR, run.sink)) throw new Error(`Run ${runName} stopped, but its private audio sink ${run.sink?.name} (module ${run.sink?.module}) could not be unloaded; run stop again.`);
   if (WIN && run.winJail) {
-    const revokeFailed = winRevoke({ user: "", sid: run.winJail.account, password: "" }, run.winJail.granted);
+    const revokeFailed = run.winJail.account ? winRevoke({ user: "", sid: run.winJail.account, password: "" }, run.winJail.granted) : [];
     if (revokeFailed.length) throw new Error(`Run ${runName} stopped, but the test account's access could not be taken back: ${revokeFailed.join("; ")}; run stop again.`);
     rmSync(run.winJail.spec, { force: true });
   }
@@ -2048,7 +2126,8 @@ async function warden() {
     }
     if (process.platform !== "linux") continue;
     const app = gen!.pids.engine ? "engine" : gen!.pids.host ? "host" : undefined;
-    if (!app || stillRuns({ pid: gen!.pids[app]!, born: gen!.born[app] ?? 0 })) { appGoneAt = 0; continue; }
+    // The jail's first process outlives the recorded one while an engine the copy relaunched itself runs.
+    if (!app || [app, "jail"].some((name) => gen!.pids[name] && stillRuns({ pid: gen!.pids[name]!, born: gen!.born[name] ?? 0 }))) { appGoneAt = 0; continue; }
     appGoneAt ||= Date.now();
     if (Date.now() - appGoneAt < 4000) continue;
     let left: Proc[] = [];

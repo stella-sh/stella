@@ -8,9 +8,10 @@
 // goes below anything older than it, never enters the installed Stella or this script's own ancestry, and a
 // process is signalled only while its id still carries the birth time it was found with.
 //
-// No Job Object on Windows: Node and Bun cannot start a process suspended, so a child could escape before it is
-// assigned, and the job would need a resident holder once session.ts exits. Birth order is what Windows' own
-// process tools use to read its parent links.
+// On Windows every copy runs in a job object its broker (win-jail.ts) makes and holds: Bun can't start a process
+// suspended, the broker can (CreateProcess, assigned before it runs), and it stays as long as anything in the job does.
+// `stop` ends that job; this table only finds the run's recorded processes. Birth order is what Windows' own process
+// tools use to read its parent links.
 
 import { readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -95,15 +96,56 @@ export const protectedFrom = (table: Map<number, Proc>) => {
   return (p: Proc) => p.pid <= 4 || mine.has(p.pid) || installed.some((dir) => norm(p.command).includes(dir));
 };
 
+/** macOS: a process's environment as the kernel keeps it (KERN_PROCARGS2: argc, the executable's path, argv, then
+ * the environment), readable for the user's own processes. Undefined when it can't be read. */
+let macSysctl: ((mib: number, count: number, out: number, size: number, newp: null, newSize: number) => number) | undefined;
+const macEnviron = (pid: number): string[] | undefined => {
+  if (!macSysctl) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { dlopen, FFIType } = require("bun:ffi") as typeof import("bun:ffi");
+    const lib = dlopen("/usr/lib/libSystem.B.dylib", { sysctl: { args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.i32 } });
+    macSysctl = lib.symbols.sysctl as unknown as typeof macSysctl;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { ptr } = require("bun:ffi") as typeof import("bun:ffi");
+  const CTL_KERN = 1;
+  const KERN_PROCARGS2 = 49;
+  const mib = new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]);
+  const buffer = Buffer.alloc(1 << 20); // ARG_MAX on macOS
+  const size = new BigUint64Array([BigInt(buffer.length)]);
+  if (macSysctl!(ptr(mib), 3, ptr(buffer), ptr(size), null, 0) !== 0) return undefined;
+  const length = Number(size[0]);
+  if (length < 4) return undefined;
+  const argc = buffer.readInt32LE(0);
+  const strings = buffer.subarray(4, length).toString("utf8").split("\0");
+  // The executable's path, the NUL padding after it (empty strings), argv, then the environment up to an empty string.
+  let at = 1;
+  while (at < strings.length && strings[at] === "") at++;
+  at += argc;
+  const environ: string[] = [];
+  for (; at < strings.length && strings[at] !== ""; at++) environ.push(strings[at]!);
+  return environ;
+};
+
+/** A process's environment (NAME=value entries), on Linux and macOS; undefined on Windows or when it can't be read. */
+export function environOf(pid: number): string[] | undefined {
+  if (WIN) return undefined;
+  if (MAC) { try { return macEnviron(pid); } catch { return undefined; } }
+  try { return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0"); } catch { return undefined; }
+}
+
+/**
+ * The live processes whose environment holds exactly `entry` (a run's STELLA_RUNE_RUN_MARK=<mark>), past every
+ * protected one: what a test copy started that left its recorded tree (an engine the copy relaunched itself, whose
+ * parent was a host that has since exited). Linux and macOS; Windows copies are held in a job object instead.
+ */
 export function carrying(entry: string, table: Map<number, Proc>): Proc[] {
-  if (WIN || MAC) return [];
+  if (WIN) return [];
   const isProtected = protectedFrom(table);
   const out: Proc[] = [];
   for (const p of table.values()) {
     if (isProtected(p)) continue;
-    let environ: string;
-    try { environ = readFileSync(`/proc/${p.pid}/environ`, "utf8"); } catch { continue; }
-    if (`\0${environ}`.includes(`\0${entry}\0`)) out.push(p);
+    if (environOf(p.pid)?.includes(entry)) out.push(p);
   }
   return out;
 }
