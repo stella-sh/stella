@@ -72,7 +72,7 @@ function source(): string {
 function windowsCross(triple: string): string[] {
   const xwin = process.env.STELLA_XWIN ?? join(homedir(), ".cache", "xwin-sdk");
   const arch = triple.startsWith("aarch64") ? "aarch64" : "x86_64";
-  const inc = ["crt/include", "sdk/include/ucrt", "sdk/include/um", "sdk/include/shared", "sdk/include/winrt"].map((p) => `/imsvc ${xwin}/${p}`).join(" ");
+  const inc = ["crt/include", "sdk/include/ucrt", "sdk/include/um", "sdk/include/shared", "sdk/include/winrt"].map((p) => `/imsvc${xwin}/${p}`).join(" ");
   const flags = `--target=${triple} -Wno-unused-command-line-argument ${inc}`;
   const libs = ["crt/lib", "sdk/lib/um", "sdk/lib/ucrt"].map((p) => `/libpath:${xwin}/${p}/${arch}`).join(" ");
   return [
