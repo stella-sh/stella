@@ -434,8 +434,10 @@ pub fn close_fd(fd: RawFd) {
     unsafe { libc::close(fd) };
 }
 /// Blocks until the other end of a pipe or socket is closed (the launcher that started a trial exited).
+/// POLLIN, not just POLLHUP: macOS reports a UNIX socket whose peer closed only as readable (read returns 0),
+/// never as POLLHUP, so a Swift launcher's trial socket would otherwise never be seen to close.
 pub fn wait_peer_gone(fd: RawFd) {
-    let mut pfd = libc::pollfd { fd, events: 0, revents: 0 };
+    let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
     loop {
         let r = unsafe { libc::poll(&mut pfd, 1, -1) };
         if r < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {

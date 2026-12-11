@@ -184,7 +184,15 @@ pub fn read_head_plain(app: &Path) -> Option<String> {
 /// <root>/app at its HEAD, which is also its last known good version unless refs/stella/known-good says otherwise.
 pub fn migrate_existing(paths: &Paths, git: Option<&Path>) -> Result<Slots, String> {
     let app = paths.app();
-    let head = git.and_then(|g| git_head(g, &app)).or_else(|| read_head_plain(&app)).ok_or("the checkout in app has no HEAD")?;
+    // A first-stage app bundle a Swift or C launcher unpacked has no .git until its history is hydrated (which that
+    // launcher may still be doing in the background while this one starts on trial): launcher-state.json names
+    // its commit until then.
+    let bundle = || {
+        let c = util::read_json(&paths.state_file())?.get("bundleCommit")?.as_str().filter(|c| is_commit(c))?.to_string();
+        log!("slots: app has no git HEAD yet (its history is still being put in); it is the app bundle {}", short(&c));
+        Some(c)
+    };
+    let head = git.and_then(|g| git_head(g, &app)).or_else(|| read_head_plain(&app)).or_else(bundle).ok_or("the checkout in app has no HEAD")?;
     let state = util::read_json(&paths.root.join("customization-state.json"));
     let customized = state.as_ref().and_then(|s| s.get("customized")).and_then(|v| v.as_bool()).unwrap_or(false);
     let base = state
