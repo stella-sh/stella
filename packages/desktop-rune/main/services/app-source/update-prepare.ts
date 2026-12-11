@@ -50,8 +50,8 @@ export type PrepareJob = {
   identityEnv: () => Promise<NodeJS.ProcessEnv | undefined>;
   resolve?: ResolveLevel;
   /**
-   * The line of updates this job prepares from `head` ("version", `draft:<name>`, "fork"): failures, backoff and the
-   * time budget are kept per head and lane, so a newer tip on the same lane inherits them (prepare-ledger.ts).
+   * The line of updates this job prepares from `head` ("version", `draft:<name>`, "fork"). Backoff and give-up are kept
+   * per head, lane and tip (a newer tip on the lane starts fresh), failed time also per head per day (prepare-ledger.ts).
    */
   lane: string;
   /**
@@ -683,7 +683,7 @@ export class UpdatePreparer {
 
   async isReady(head: string, tip: string, resolve: ResolveLevel | undefined, lane: string) {
     await this.load();
-    return this.settles({ resolve }, this.records.get(prepareKey(head, tip))) || this.ledger.givenUp(head, lane);
+    return this.settles({ resolve }, this.records.get(prepareKey(head, tip))) || this.ledger.givenUp(head, lane, tip);
   }
 
   async peek(head: string, tip: string): Promise<PreparedUpdate | null> {
@@ -787,14 +787,14 @@ export class UpdatePreparer {
     if (this.heldLogged.get(key) === said) return;
     if (this.heldLogged.size >= 64) this.heldLogged.clear();
     this.heldLogged.set(key, said);
-    const entry = this.ledger.peek(job.head, job.lane);
+    const target = this.ledger.targetOf(job.head, job.lane, job.tip);
     this.log("app-source.prepare-held", {
       tip: job.tip.slice(0, 12),
       lane: job.lane,
       why,
       inMs: Math.max(0, at - Date.now()),
-      failures: entry?.failures ?? 0,
-      spentMs: entry?.spentMs ?? 0,
+      failures: target?.failures ?? 0,
+      failMs: target?.failMs ?? 0,
     });
   }
 
@@ -807,7 +807,7 @@ export class UpdatePreparer {
     let job: PrepareJob | undefined;
     let due = Infinity;
     for (const candidate of unsettled) {
-      const verdict = this.ledger.due(candidate.head, candidate.lane, now);
+      const verdict = this.ledger.due(candidate.head, candidate.lane, candidate.tip, now);
       if (verdict.ok) {
         job = candidate;
         break;
@@ -921,7 +921,7 @@ export class UpdatePreparer {
         const replaced = this.records.get(key);
         this.records.set(key, record);
         if (replaced && replaced.dir !== dir) await fs.rm(replaced.dir, { recursive: true, force: true }).catch(() => undefined);
-        this.ledger.succeeded(job.head, job.lane, Date.now() - startedAt);
+        this.ledger.succeeded(job.head, job.lane, job.tip, how, Date.now() - startedAt);
         this.onPrepared();
       } catch (error) {
         if (this.disposed) return;
@@ -961,10 +961,10 @@ export class UpdatePreparer {
   }
 
   private fail(job: PrepareJob, how: PrepareHow, step: PrepareStep, error: ReturnType<typeof classifyPrepareError>, message: string, startedAt: number) {
-    const before = this.ledger.givenUp(job.head, job.lane);
+    const before = this.ledger.givenUp(job.head, job.lane, job.tip);
     // A clean install whose local run failed goes on to its signed bundle at once (unless that tip has none).
     const retryNow = how === "local" && Boolean(job.clean) && this.ledger.peek(job.head, job.lane)?.bundleNo?.tip !== job.tip;
-    const entry = this.ledger.failed(
+    const { target, dayFailMs } = this.ledger.failed(
       job.head,
       job.lane,
       { tip: job.tip, how, step, error, message, at: Date.now(), ms: Date.now() - startedAt },
@@ -977,12 +977,13 @@ export class UpdatePreparer {
       step,
       error,
       message: message.slice(0, 2_000),
-      failures: entry.failures,
-      spentMs: entry.spentMs,
-      inMs: Math.max(0, entry.nextAt - Date.now()),
-      ...(entry.exhaustedAt ? { exhausted: true } : {}),
+      failures: target.failures,
+      failMs: target.failMs,
+      dayFailMs,
+      inMs: Math.max(0, target.nextAt - Date.now()),
+      ...(target.exhaustedAt ? { exhausted: true } : {}),
     });
-    if (!before && this.ledger.givenUp(job.head, job.lane)) this.onPrepared();
+    if (!before && this.ledger.givenUp(job.head, job.lane, job.tip)) this.onPrepared();
   }
   private async prepare(
     job: PrepareJob,
