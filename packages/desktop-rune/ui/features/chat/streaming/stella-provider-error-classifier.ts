@@ -730,6 +730,8 @@ const TURN_ERROR_SHAPES: readonly (readonly [string, string])[] = [
   ['unable to open database file', 'sqlite_cantopen'],
   ['disk i/o error', 'sqlite_ioerr'],
   ['attempt to write a readonly database', 'sqlite_readonly'],
+  // pi-durable on a document a newer Pi wrote ("Document … has newer version 4 than 3").
+  ['has newer version', 'pi_newer_version'],
 ]
 
 const SYSTEM_ERROR_CODE =
