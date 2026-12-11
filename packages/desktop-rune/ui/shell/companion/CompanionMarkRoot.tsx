@@ -2,7 +2,7 @@ import { useMemo, useRef } from "react";
 import { COMPANION_MARK_SIZE } from "@stella/contracts/desktop/companion";
 import { useUiState } from "@/context/ui-state";
 import { useT, useTPlural } from "@/shared/i18n";
-import type { StellaCharacterState } from "@/ui/stella-character/StellaCharacter";
+import type { StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { StellaCharacter, type StellaMarkHandle } from "../../kit/StellaCharacter";
 import { useTokens } from "../../theme";
 import { useAuxWindow } from "../aux-window";
@@ -11,7 +11,6 @@ import { CompanionBadge } from "./CompanionBadge";
 
 const MARK_SPRING = { dur: 0.18, bounce: 0.35 };
 
-/** desktop-ui's `CompanionMarkRoot`: the mark alone, standing on its anchor. */
 export function CompanionMarkRoot() {
   const t = useT();
   const tPlural = useTPlural();

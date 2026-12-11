@@ -1,5 +1,5 @@
+import { showToast, Button } from "../../kit";
 import { SettingsCard } from "../../settings/parts";
-import { Button, showToast } from "../../kit/compat";
 import { useState } from "react";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import {
@@ -85,13 +85,7 @@ export function ProviderAccountsCard() {
               chatEngine === "stella" ? (
                 <AiInUse label={t(`${K}.inUse`)} />
               ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="pill-btn"
-                  disabled={switching}
-                  onClick={() => void chooseEngine("stella")}
-                >
+                <Button size="sm" disabled={switching} onPress={() => void chooseEngine("stella")}>
                   {t(`${K}.use`)}
                 </Button>
               )

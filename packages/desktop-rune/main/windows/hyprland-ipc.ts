@@ -1,5 +1,6 @@
 import net from "node:net";
 import path from "node:path";
+import { enginePid } from "@stella/node-shared/shared/engine-native";
 
 // Native Wayland gives clients no way to place their own windows, read the
 // global cursor position or (in Electron) shape their input region. Hyprland,
@@ -33,16 +34,11 @@ const REQUEST_TIMEOUT_MS = 1_000;
 
 export const isNativeWayland = (): boolean => {
   if (process.platform !== "linux") return false;
-  // Stella's windows are native Wayland on Linux.
   if (process.env.STELLA_RUNE_BRIDGE_OUT_FD) return true;
   return Boolean(process.env.WAYLAND_DISPLAY);
 };
 
-/**
- * The process Hyprland reports for this app's windows: the engine that hosts this process (its
- * parent) and owns every window.
- */
-export const windowOwnerPid = (): number => process.ppid;
+export const windowOwnerPid = enginePid;
 
 const socketPath = (): string | null => {
   const signature = process.env.HYPRLAND_INSTANCE_SIGNATURE?.trim();

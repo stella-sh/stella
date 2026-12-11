@@ -8,6 +8,8 @@ import {
 import {
   getModeConfig,
   LIGHTER_MODEL_MODE,
+  MODELS_THAT_TRAIN,
+  STELLA_NON_TRAINING_MODEL_CONFIG,
   type ModelConfig,
 } from "@stella/model-catalog/model";
 import { resolveRequestedStellaModel } from "@stella/model-catalog/request-estimate";
@@ -58,7 +60,15 @@ export const assertAgentTypeAllowed = (
   }
 };
 
-/** A route that keeps the request's model selection but runs `config`'s model. */
+/**
+ * No route runs a model whose provider trains on what is sent (Rahul, 2026-12-05), whoever asks
+ * and however it was picked: the non-training model answers instead.
+ */
+const withoutTraining = (config: ModelConfig): ModelConfig =>
+  MODELS_THAT_TRAIN.has(config.model)
+    ? structuredClone(STELLA_NON_TRAINING_MODEL_CONFIG)
+    : config;
+
 export const managedRouteFor = (requestedModel: string, config: ModelConfig): ManagedRoute => {
   const provider = resolveManagedGatewayProvider({
     model: config.model,
@@ -79,16 +89,13 @@ export const managedRouteFor = (requestedModel: string, config: ModelConfig): Ma
   };
 };
 
-/**
- * The plan's lighter model for a stella/default route, or null when the route
- * isn't stella/default or already runs it.
- */
 export const lighterManagedRoute = (
   route: ManagedRoute,
-  audience: GatewayCapabilityClaims["audience"],
+  claims: GatewayCapabilityClaims,
 ): ManagedRoute | null => {
+  const audience = claims.audience;
   if (route.requestedModel !== STELLA_DEFAULT_MODEL) return null;
-  const config = getModeConfig(LIGHTER_MODEL_MODE, audience);
+  const config = withoutTraining(getModeConfig(LIGHTER_MODEL_MODE, audience));
   if (config.model === route.config.model) return null;
   return managedRouteFor(route.requestedModel, config);
 };
@@ -139,6 +146,8 @@ export const resolveManagedRoute = (args: {
       );
     }
   }
+  const config = withoutTraining(selection.config);
+  if (config !== selection.config) return managedRouteFor(selection.requestedModel, config);
   const provider = resolveManagedGatewayProvider({
     model: selection.resolvedModel,
     configuredProvider: selection.config.managedGatewayProvider,

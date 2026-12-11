@@ -9,36 +9,16 @@ import { uiState } from "@/platform/ui-state";
 import { userMessageEventId } from "@/features/cloud/sent-message-ids";
 import { recordAnonymousCount, recordAnonymousCountNow } from "./record-anonymous-count";
 
-/**
- * The sends and the first reply the anonymous counts see, taken from the request itself rather
- * than from what the chat shows.
- *
- * A send counts once the computer that runs the chat accepted it: this computer's runtime took it
- * (straight away or later from the outbox), or the paired computer it was written to did. A message
- * still waiting in the outbox isn't counted until it goes.
- *
- * The first reply is the answer to one of those sends, seen as it arrives: the runtime settled that
- * very request as answered and the answer finished with text (stopped normally, or cut off at the
- * output limit), or on a paired computer the request's turn completed with an assistant message.
- * A failed turn's "Stella couldn't answer" notice, a stopped turn, earlier or synced history and
- * messages sent from another device never count.
- */
-
 const FIRST_REPLY_KEY = "stella:anonymous-counts:first-reply";
-/** At most this many accepted sends wait for their answer; older ones are forgotten. */
 const MAX_WAITING = 50;
 
-/** Accepted sends from this window, by request id (this computer) or client message id (paired). */
 const waiting = new Set<string>();
-/** Answer entries of settled sends whose entry hasn't arrived yet, as `conversation \0 entry`. */
 const answers = new Set<string>();
-/** This window's recently ended assistant entries, so an answer that ended before its settle is found. */
 const ended = new Map<string, PiEntry>();
 let counting = false;
 
 const counted = (): boolean => uiState.getItem(FIRST_REPLY_KEY) === "1";
 
-/** Makes room for one more, forgetting the oldest. */
 const makeRoom = (into: Set<string> | Map<string, unknown>): void => {
   while (into.size >= MAX_WAITING) {
     const oldest = into.keys().next();
@@ -65,7 +45,6 @@ const countFirstReply = (): void => {
     });
 };
 
-/** A message this computer's runtime accepted, now or from the outbox. */
 export const noteSendAccepted = (requestId: string): void => {
   recordAnonymousCount({ type: "message_sent" });
   if (counted()) return;
@@ -73,7 +52,6 @@ export const noteSendAccepted = (requestId: string): void => {
   waiting.add(requestId);
 };
 
-/** A message the paired computer it was written to accepted. */
 export const notePairedSendAccepted = (clientMsgId: string): void => {
   recordAnonymousCount({ type: "message_sent" });
   if (counted()) return;
@@ -90,7 +68,6 @@ const finishedAnswer = (message: PiMessage | undefined): boolean =>
 const answered = (entry: PiEntry): boolean =>
   entry.kind === "pi.assistant" && finishedAnswer(entry.model?.find((message) => message.role === "assistant"));
 
-/** Live events of a chat on this computer, with the entries its state holds after them. */
 export const noteChatEvents = (
   conversationId: string,
   events: readonly PiChatEvent[],
@@ -130,7 +107,6 @@ const journalText = (payload: Record<string, unknown>): string =>
       ? piMessageText({ role: "assistant", ...(payload as object) } as PiMessage)
       : "";
 
-/** A paired computer's chat records: the first sent message of this window whose turn completed with an answer. */
 export const noteJournalRecords = (records: readonly JournalRecord[]): void => {
   if (counted() || waiting.size === 0) return;
   const sentTurns = new Map<string, string>();

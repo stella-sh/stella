@@ -8,7 +8,7 @@ export {
   type MenuContext,
   type MenuItem,
   type MenuSection,
-} from "./context-menu";
+} from "@/chat/context-menu";
 export {
   attachPathToChat,
   canAddToChat,
@@ -16,6 +16,8 @@ export {
   copyText,
   fileMenu,
   linkMenu,
+  otherLinkMenu,
+  webImageMenu,
   openInStellaBrowser,
   quoteInChat,
   registerSharedMenus,

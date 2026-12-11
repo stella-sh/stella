@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// Imports evaluate in order: the Windows hidden-spawn patch, then the fetch proxy, then everything
-// main-process.js imports, so nothing starts a process or a request before both are in place.
 const EXPECTED_STATIC_IMPORTS = [
   'import "./bootstrap/windows-hidden-spawns.js";',
   'import "@stella/node-shared/shared/http-proxy.js";',
+  'import "./bootstrap/stand-in-guard.js";',
   'import "./main-process.js";',
 ];
 
@@ -20,7 +19,7 @@ export async function check(root) {
   const staticImports = lines.filter((line) => /^import\b/.test(line));
   if (JSON.stringify(staticImports) !== JSON.stringify(EXPECTED_STATIC_IMPORTS)) {
     problems.push(
-      `${file} must import only the Windows hidden-spawn patch, then the fetch proxy, then main-process, in that order; found ${JSON.stringify(staticImports)}`,
+      `${file} must import only the Windows hidden-spawn patch, then the fetch proxy, then the stand-in guard, then main-process, in that order; found ${JSON.stringify(staticImports)}`,
     );
   }
   return problems;

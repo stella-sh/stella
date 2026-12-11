@@ -64,6 +64,8 @@ export const saveInstallation = async (
        bot_user_id = excluded.bot_user_id, bot_token_enc = excluded.bot_token_enc, scopes = excluded.scopes,
        owner_id = CASE WHEN slack_installations.installed_by = excluded.installed_by
          THEN slack_installations.owner_id ELSE NULL END,
+       setup_owner_id = CASE WHEN slack_installations.installed_by = excluded.installed_by
+         THEN slack_installations.setup_owner_id ELSE NULL END,
        installed_by = excluded.installed_by, installed_at = excluded.installed_at, revoked_at = NULL`,
     )
     .bind(
@@ -163,13 +165,18 @@ export const setInstallationOwner = async (
 ): Promise<void> => {
   const db = d1(env);
   const prior = await db
-    .prepare("SELECT owner_id FROM slack_installations WHERE team_id = ?")
+    .prepare("SELECT owner_id, setup_owner_id FROM slack_installations WHERE team_id = ?")
     .bind(teamId)
-    .first<{ owner_id: string | null }>();
-  const ownerChanges = Boolean(prior?.owner_id && prior.owner_id !== ownerId);
+    .first<{ owner_id: string | null; setup_owner_id: string | null }>();
+  const holder = prior?.owner_id ?? prior?.setup_owner_id ?? null;
+  const ownerChanges = Boolean(ownerId && holder !== ownerId);
   await db.batch([
     ...(ownerChanges ? workspaceRepoDeletes(db, teamId) : []),
-    db.prepare("UPDATE slack_installations SET owner_id = ? WHERE team_id = ?").bind(ownerId, teamId),
+    db
+      .prepare(
+        "UPDATE slack_installations SET setup_owner_id = COALESCE(?, owner_id, setup_owner_id), owner_id = ? WHERE team_id = ?",
+      )
+      .bind(ownerId, ownerId, teamId),
   ]);
 };
 
@@ -247,7 +254,7 @@ export const purgeSlackOwner = async (
     statements.push(
       d1(env)
         .prepare(
-          "UPDATE slack_installations SET owner_id = NULL WHERE owner_id = ?",
+          "UPDATE slack_installations SET setup_owner_id = owner_id, owner_id = NULL WHERE owner_id = ?",
         )
         .bind(ownerId),
     );
@@ -356,6 +363,28 @@ export const cacheMessage = async (
     );
   }
   await d1(env).batch(statements);
+};
+
+export const reviseCachedMessage = async (
+  env: Cloudflare.Env,
+  teamId: string,
+  channelId: string,
+  ts: string,
+  revised: { text: string; files: Array<{ name: string }> } | null,
+): Promise<void> => {
+  const db = d1(env);
+  await (revised
+    ? db
+        .prepare("UPDATE slack_messages SET text = ?, files_json = ? WHERE team_id = ? AND channel_id = ? AND ts = ?")
+        .bind(
+          revised.text.slice(0, 8_000),
+          revised.files.length ? JSON.stringify(revised.files.slice(0, 10)) : null,
+          teamId,
+          channelId,
+          ts,
+        )
+    : db.prepare("DELETE FROM slack_messages WHERE team_id = ? AND channel_id = ? AND ts = ?").bind(teamId, channelId, ts)
+  ).run();
 };
 
 const toCached = (row: {

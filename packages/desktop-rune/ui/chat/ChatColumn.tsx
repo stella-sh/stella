@@ -1,20 +1,20 @@
 import { Surface, useLook } from "../looks/seams";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { onPhone } from "../shell/phone";
 import { PhoneChatColumn } from "./PhoneChatColumn";
-import { ConnectorConnectCard } from "@/app/chat/ConnectorConnectCard";
-import { SafeguardChatCard } from "@/features/chat/SafeguardChatCard";
-import { ComposerNotice } from "@/app/chat/ComposerNotice";
+import { ConnectorConnectCard } from "@/chat/ConnectorConnectCard";
+import { SafeguardChatCard } from "@/chat/cards/LimitCards";
+import { ComposerNotice } from "@/chat/ComposerNotice";
 import { ComputerLinkNotice } from "./ComputerLinkNotice";
-import { CloudBrowserInterventionCard } from "@/features/cloud/CloudBrowserInterventionCard";
-import { CloudConnectorConnectCard } from "@/features/cloud/CloudConnectorConnectCard";
+import { CloudBrowserInterventionCard } from "@/chat/CloudBrowserInterventionCard";
+import { CloudConnectorConnectCard } from "@/chat/ConnectorConnectCard";
 import { UserAskList } from "@/features/user-ask/UserAskList";
 import { ConversationEvents } from "@/app/chat/ConversationEvents";
 import { MessageReplyContext } from "@/app/chat/message-reply-context";
-import { ConversationFocusOverlay } from "@/app/chat/ConversationFocusOverlay";
+import { ConversationFocusOverlay } from "@/chat/ConversationFocusOverlay";
 import { useConversationFocus } from "@/features/chat/services/conversation-focus-store";
 import { useChatMessages } from "@/context/use-chat-messages";
-import { Composer } from "@/app/chat/Composer";
+import { Composer } from "@/chat/Composer";
 import { buildInlineWorkingIndicatorProps } from "@/features/chat/working-indicator-state";
 import { useReadAloud } from "@/features/voice/services/read-aloud/use-read-aloud";
 import { canSubmitDraft, type ChatColumnProps, type ComposerSubmittable } from "@/features/chat/chat-column-types";
@@ -34,29 +34,24 @@ import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
+import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
 import { COMPOSER_GAP, COMPOSER_NARROW_W, COMPOSER_PAD_TOP, composerShellMaxW } from "./Composer";
 import { reportComposerArea } from "../shell/workspace-stage/viewer-geometry";
 import { reportChatColumnEdges } from "../shell/chat-column-edges";
 import type { Layout } from "../../host/rune-jsx/props";
-import type { HostElement } from "../../host/reconciler";
-import type { ChatScrollThumb, ChatScrollThumbHandle } from "./use-chat-scroll-management";
+import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
-import { LeftGlassRail } from "../shell/dock/BottomDock";
+import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 
 export type { ChatColumnProps };
 
 const CONTENT_PAD_BOTTOM = 28;
 const CHAT_COLUMN_MAX_W = 16 * 50;
 
-// Declared before the content style that reads it: read earlier, it is undefined and the column
-// loses its right padding (bubbles touch the window's right edge).
 const CHAT_PAD_X = 24;
-// The floating left glass rail (16 pt margin + 44 pt collapsed) plus a breathing gap: on narrow
-// windows the column's left padding grows so its content never slides under the rail.
-const LEFT_RAIL_CLEARANCE = 16 + 44 + 16;
 
 const FULL_CHAT_CONTENT_STYLE: LegendContentStyle = {
   maxWidth: "min(50rem, 100%)",
@@ -68,19 +63,15 @@ const FULL_CHAT_CONTENT_STYLE: LegendContentStyle = {
   paddingBottom: CONTENT_PAD_BOTTOM,
 };
 
+// A chat that opens with Stella's welcome starts it right under the top bar, with no empty band above.
+const WELCOME_TOP_PAD = SHELL_TOPBAR_HEIGHT + 12;
+
 const reportColumn = (r: Layout) => {
   const w = Math.min(CHAT_COLUMN_MAX_W, r.w);
   const left = r.x + (r.w - w) / 2;
   reportChatColumnEdges({ left, right: left + w });
 };
 
-/** Left padding that keeps the column's content clear of the left rail; the plain 24 pt once
- *  the centered column's own margin already clears it. */
-const railSafePadLeft = (r: Layout) => {
-  const w = Math.min(CHAT_COLUMN_MAX_W, r.w);
-  const left = r.x + (r.w - w) / 2;
-  return Math.max(CHAT_PAD_X, Math.ceil(LEFT_RAIL_CLEARANCE - left));
-};
 const COMPOSER_OVERLAP = 12;
 const COMPOSER_GROUND_RISE = 8;
 const COMPOSER_BOTTOM = 10;
@@ -97,10 +88,8 @@ const StoreBackedComposer = memo(function StoreBackedComposer({ messageStore, su
 
 const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters }: { conversationId: string | null; starters: boolean }) {
   const { tryOn, keptAt } = useLookState();
-  // Trying looks on takes the starters' place: the pill is what the "Change how Stella looks" chip became.
   const tryingOn = tryOn !== null || keptAt !== null;
   const [lookMenuOpen, setLookMenuOpen] = useState(false);
-  // A try-on that ends elsewhere (another window) unmounts the menu without closing it: the next one starts closed.
   useEffect(() => {
     if (!tryOn) setLookMenuOpen(false);
   }, [tryOn]);
@@ -111,8 +100,8 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, st
       <CloudConnectorConnectCard conversationId={conversationId} />
       <CloudBrowserInterventionCard conversationId={conversationId} />
       <UserAskList conversationId={conversationId} />
-      <ComposerNotice conversationId={conversationId} spacious={starters || tryingOn} quietHidden={tryingOn && lookMenuOpen} />
-      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} /> : null}
+      <ComposerNotice conversationId={conversationId} spacious={starters || tryingOn} quietHidden={(tryingOn || starters) && lookMenuOpen} />
+      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : null}
     </col>
   );
 });
@@ -143,17 +132,11 @@ function useComposerAreaReport() {
   }, [report]);
 }
 
-/** The jump button while the list is away from its end: only this renders as that flips during a scroll. */
 const ScrollToBottomSlot = memo(function ScrollToBottomSlot({ flags, hidden, bottom, measure, onPress }: { flags: ChatScrollFlagStore; hidden: boolean; bottom: number; measure?: number; onPress: () => void }) {
   const show = useChatScrollFlag(flags, "showScrollButton");
   return <ScrollToBottomButton shown={show && !hidden} bottom={bottom} measure={measure} onPress={onPress} />;
 });
 
-/**
- * The glass button that scrolls to the latest message. It rises out of the composer's glass, pinching
- * off it, and sinks back into it (one glass group, `composerGroupGlass`); under Reduce Transparency
- * it's a solid button that fades. Its holder stays mounted so the button can morph back as it goes.
- */
 function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: boolean; onPress: () => void; bottom: number; measure?: number }) {
   const t = useT();
   const tokens = useTokens();
@@ -173,6 +156,7 @@ function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: bool
           fx={glass}
           fill={glass ? undefined : solid.fill}
           border={glass ? undefined : solid.border}
+          shadows={tokens.dark ? undefined : solid.shadows}
           pressScale={0.95}
           hoverGroup
           focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }}
@@ -182,7 +166,7 @@ function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: bool
         >
           <GlassSheen radius={SCROLL_BUTTON_SIZE / 2} />
           <box hoverColor={tokens.c.textStrong}>
-            <Icon icon={withStroke(Icons.stella.ChevronDown, 2.5)} size={16} color={tokens.c.textWeak} />
+            <Icon icon={withStroke(Icons.stella.ChevronDown, 2.5)} size={16} color={tokens.c.textMuted} />
           </box>
         </Surface>
       ) : null}
@@ -194,101 +178,81 @@ const PAUSED_BANNER_ABS = { left: 0, top: SHELL_TOPBAR_HEIGHT, right: 0 } as con
 const COMPOSER_STACK_ABS_FULL = { left: 0, right: 0, bottom: COMPOSER_BOTTOM } as const;
 const COMPOSER_STACK_ABS_START = { left: 0, right: undefined, bottom: COMPOSER_BOTTOM } as const;
 const SCROLLBAR_TRACK_ABS = { top: 0, right: 0, bottom: 0 } as const;
+const SCROLLBAR_INDICATOR_ABS = { top: 0, right: 2, bottom: 0 } as const;
 const SCROLLBAR_MOTION = { dur: 0.2, bounce: 0 } as const;
 
-/** `.chat-scrollbar`: the overlay thumb the scroll hook drives, draggable, at the layer's right edge.
- *  The thumb follows the scroll through direct updates (`ref.set`), so scrolling costs no commits;
- *  React renders only when it first appears and when hover or drag changes its look. */
-const ChatScrollbar = memo(function ChatScrollbar({ bind, onDrag }: { bind: (handle: ChatScrollThumbHandle | null) => void; onDrag: (dy: number, phase: "start" | "move" | "end") => void }) {
+const ChatScrollbar = memo(function ChatScrollbar({ scrollId, onDrag }: { scrollId: string; onDrag: (dy: number, phase: "start" | "move" | "end") => void }) {
   const tokens = useTokens();
-  const [shown, setShown] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const thumbEl = useRef<HostElement | null>(null);
-  const thumb = useRef<ChatScrollThumb>({ top: 0, height: 0, visible: false });
-  const shownRef = useRef(false);
-  const wideRef = useRef(false);
-  const place = useCallback(() => {
-    const t = thumb.current;
-    const wide = wideRef.current;
-    thumbEl.current?.set({ absolute: { top: t.top, right: wide ? 1 : 2 }, h: t.height, opacity: t.visible || wide ? 1 : 0 });
-  }, []);
-  useEffect(() => {
-    bind((next) => {
-      const prev = thumb.current;
-      if (prev.top === next.top && prev.height === next.height && prev.visible === next.visible) return;
-      thumb.current = next;
-      if (next.height > 0 && !shownRef.current) {
-        shownRef.current = true;
-        setShown(true);
-        return;
-      }
-      place();
-    });
-    return () => bind(null);
-  }, [bind, place]);
   const look = derive(tokens, "chat-scrollbar", (k) => ({ rest: mix(k.c.foreground, 28, "transparent"), active: mix(k.c.foreground, 35, "transparent") }));
-  const wide = hovered || dragging;
-  wideRef.current = wide;
-  useLayoutEffect(place, [place, wide, shown]);
-  const t = thumb.current;
+  const indicator = useMemo(
+    () => ({
+      of: scrollId,
+      top: 0,
+      bottom: 0,
+      width: 6,
+      min: 24,
+      squeezed: 10,
+      hold: 1.2,
+      fade: SCROLLBAR_MOTION,
+      fill: dragging ? look.active : look.rest,
+    }),
+    [scrollId, dragging, look.active, look.rest],
+  );
   return (
-    <box absolute={SCROLLBAR_TRACK_ABS} w={SCROLLBAR_W} raise={15} onHover={setHovered}>
-      {shown ? (
-        <box
-          ref={thumbEl}
-          absolute={{ top: t.top, right: wide ? 1 : 2 }}
-          w={wide ? 8 : 6}
-          h={t.height}
-          radius={999}
-          fill={dragging ? look.active : look.rest}
-          opacity={t.visible || wide ? 1 : 0}
-          motion={SCROLLBAR_MOTION}
-          cursor={dragging ? "grabbing" : "grab"}
-          onDrag={(d) => {
-            if (d.phase === "start") setDragging(true);
-            if (d.phase === "end") setDragging(false);
-            onDrag(d.dy, d.phase);
-          }}
-        />
-      ) : null}
-    </box>
+    <>
+      <box absolute={SCROLLBAR_INDICATOR_ABS} w={6} raise={15} inert scrollIndicator={indicator} />
+      <box
+        absolute={SCROLLBAR_TRACK_ABS}
+        w={SCROLLBAR_W}
+        raise={16}
+        cursor={dragging ? "grabbing" : undefined}
+        onDrag={(d) => {
+          if (d.phase === "start") setDragging(true);
+          if (d.phase === "end") setDragging(false);
+          onDrag(d.dy, d.phase);
+        }}
+      />
+    </>
   );
 });
 
 const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, composer, scroll, composerEntering, conversationId }: ChatColumnProps) {
   useStaticHomeLook(useTokens());
   const focus = useConversationFocus(conversationId);
-  // The scroll flags (`scroll.flags`) are read only where they draw something, so scrolling doesn't render this column.
   const { noteManualScroll, scrollToBottom, list, flags } = scroll;
-  const bindThumb = scroll.thumbRef as unknown as (handle: ChatScrollThumbHandle | null) => void;
 
-  const dragStartRef = useRef<number | null>(null);
+  const dragStartRef = useRef<{ scroll: number; range: number; viewport: number } | null>(null);
   const handleThumbDrag = useCallback(
     (dy: number, phase: "start" | "move" | "end") => {
       const ref = list.ref.current;
       if (!ref) return;
-      const state = ref.getState();
-      if (phase === "start") dragStartRef.current = state.scroll;
+      if (phase === "start") {
+        const state = ref.getState();
+        dragStartRef.current = {
+          scroll: state.scroll,
+          range: Math.max(1, state.contentLength - state.scrollLength),
+          viewport: Math.max(1, state.scrollLength),
+        };
+        void engine().scroll.state(list.scrollId).then((live) => {
+          if (!live || !dragStartRef.current) return;
+          dragStartRef.current = { scroll: live.y, range: Math.max(1, live.maxY), viewport: Math.max(1, live.viewport) };
+        }).catch(() => {});
+        return;
+      }
       if (phase === "end") {
         dragStartRef.current = null;
         return;
       }
-      if (dragStartRef.current === null) return;
+      const start = dragStartRef.current;
+      if (!start) return;
       noteManualScroll();
-      const range = Math.max(1, state.contentLength - state.scrollLength);
-      const next = Math.max(0, Math.min(range, dragStartRef.current + (dy / Math.max(1, state.scrollLength)) * range));
+      const next = Math.max(0, Math.min(start.range, start.scroll + (dy / start.viewport) * start.range));
       void ref.scrollToOffset({ offset: next, animated: false });
     },
-    [list.ref, noteManualScroll],
+    [list.ref, list.scrollId, noteManualScroll],
   );
 
-  // Back at the latest message, the chat lets go of what it read back past its usual window (the
-  // store keeps what an open focus view still holds). Read imperatively, so scrolling doesn't render
-  // this column.
-  // A release the store refused while an older page was loading is asked again whenever that can
-  // have changed with the reader still at the end: when this column opens there, when the load ends
-  // (its page landing, or timing out), and when new messages arrive; not only on a scroll flag's edge.
   const releaseOlder = conversation.history.releaseOlder;
   useEffect(() => {
     if (!releaseOlder) return;
@@ -304,8 +268,6 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
     if (!releaseOlder || loadingOlder) return;
     if (flags.get().isAtBottom) releaseOlder();
   }, [flags, releaseOlder, loadingOlder, liveMessages]);
-  // The conversation names its views (their storage syncs as `<conversationId>/<slug>`), and where a
-  // view's file isn't on this device (the web, a view made in the cloud or elsewhere) it carries its source.
   useEffect(() => {
     globalThis.stella.views?.offerMessages?.(liveMessages, conversationId);
   }, [liveMessages, conversationId]);
@@ -343,39 +305,27 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
     ],
   );
   const composerArea = useComposerAreaReport();
-  const [padLeft, setPadLeft] = useState(CHAT_PAD_X);
   const lookLayout = useLook()?.layout;
   const lookChat = lookLayout?.chat;
   const lookChatMaxW = lookChat?.maxW;
   const atStart = lookChat?.align === "start";
   const composerGround = lookChat?.composerGround;
-  const railCleared = atStart || lookChat?.railClearance === false;
-  const onColumnLayout = useCallback(
-    (r: Layout) => {
-      reportColumn(r);
-      const next = railCleared ? CHAT_PAD_X : railSafePadLeft(r);
-      setPadLeft((p) => (p === next ? p : next));
-    },
-    [railCleared],
-  );
-  // The rail's clearance is for the floating rail: a look that hides it or draws the places itself has none to clear.
-  const startPad = lookLayout?.places || lookLayout?.rail === "hidden" ? CHAT_PAD_X : padLeft;
   const contentStyle = useMemo<LegendContentStyle>(
     () =>
-      startPad === CHAT_PAD_X && lookChatMaxW === undefined && !atStart
+      lookChatMaxW === undefined && !atStart
         ? FULL_CHAT_CONTENT_STYLE
-        : { ...FULL_CHAT_CONTENT_STYLE, paddingLeft: startPad, ...(lookChatMaxW === undefined ? null : { maxWidth: lookChatMaxW }), ...(atStart ? { marginLeft: 0 } : null) },
-    [atStart, lookChatMaxW, startPad],
+        : { ...FULL_CHAT_CONTENT_STYLE, ...(lookChatMaxW === undefined ? null : { maxWidth: lookChatMaxW }), ...(atStart ? { marginLeft: 0 } : null) },
+    [atStart, lookChatMaxW],
   );
   const startMeasure = atStart ? (lookChatMaxW ?? CHAT_COLUMN_MAX_W) : undefined;
   const [composerStackH, setComposerStackH] = useState(64);
   const onComposerStackLayout = useCallback((r: Layout) => {
     setComposerStackH((h) => (Math.abs(h - r.h) < 0.5 ? h : r.h));
   }, []);
-  // The composer stack's room at the list's end glides with it (see TimelineEndClearanceContext);
-  // only the fixed part stays as viewport padding.
   const endClearance = composerStackH + COMPOSER_BOTTOM + (composerGround ? COMPOSER_GROUND_RISE : -COMPOSER_OVERLAP);
-  const { isDragOver, dropHandlers } = useFileDrop({ setChatContext: composer.setChatContext });
+  const composerDropTextRef = useRef<((text: string) => void) | null>(null);
+  const onDropText = useCallback((text: string) => composerDropTextRef.current?.(text), []);
+  const { isDragOver, dropHandlers } = useFileDrop({ setChatContext: composer.setChatContext, onDropText });
 
   const replyComposerRef = useRef(composer);
   replyComposerRef.current = composer;
@@ -404,14 +354,15 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
         onSendVoice={composer.onSendVoice}
         onStop={composer.onStop}
         isDragOver={isDragOver}
+        dropTextRef={composerDropTextRef}
         replyPeek={replyPeek}
       />
     );
   };
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
-  // A look that docks the places beside the chat takes the floating rail away.
-  const railHidden = useLook()?.layout?.rail === "hidden";
+  const ownPlaces = Boolean(lookLayout?.places);
+  const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
@@ -420,7 +371,10 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
 
   const extraTail = conversation.extraTail;
   const replying = Boolean(conversation.streaming.isStreaming);
-  // The starters stay until the user has said something: history fully read, nothing of theirs in it, nothing on its way.
+  const opensWithWelcome =
+    !conversation.history.hasOlderMessages &&
+    Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));
+  const timelineStyle = useMemo<LegendContentStyle>(() => (opensWithWelcome ? { ...contentStyle, paddingTop: WELCOME_TOP_PAD } : contentStyle), [contentStyle, opensWithWelcome]);
   const userHasWritten = useMemo(() => liveMessages.some((message) => message.type === "user_message"), [liveMessages]);
   const showStarters =
     STARTER_CHIPS_AVAILABLE &&
@@ -441,13 +395,13 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
   );
 
   return (
-    <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch">
+    <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
       <row grow={1} minW={0} minH={0} align="stretch">
         <col grow={1} minW={0} minH={0} {...dropHandlers}>
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
-          <box grow={1} minH={0} w="full" clip={0} onLayout={onColumnLayout}>
+          <box grow={1} minH={0} w="full" clip={0} onLayout={reportColumn}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
@@ -465,7 +419,7 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
                       historyNotice={conversation.history.notice}
                       list={list}
                       className="session-content"
-                      contentContainerStyle={contentStyle}
+                      contentContainerStyle={timelineStyle}
                       estimatedItemSize={140}
                       extraTail={chatTail}
                     />
@@ -485,6 +439,11 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
               {renderComposer(null)}
             </col>
+            {composerDock ? (
+              <col w="full" enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
+                <ComposerDock />
+              </col>
+            ) : null}
           </col>
           <ScrollToBottomSlot
             flags={flags}
@@ -494,9 +453,9 @@ const DesktopChatColumn = memo(function DesktopChatColumn({ conversation, compos
             onPress={jumpToBottom}
           />
         </col>
-        <ChatScrollbar bind={bindThumb} onDrag={handleThumbDrag} />
+        <ChatScrollbar scrollId={list.scrollId} onDrag={handleThumbDrag} />
       </row>
-      {railHidden ? null : <LeftGlassRail />}
+      {ownPlaces ? <LookPlaces /> : null}
     </row>
   );
 });

@@ -1,4 +1,6 @@
-import { BrandIcon, Button, Check, KeyRound, LogIn, Press, T, TextField, tx } from "../kit/compat";
+import { BrandIcon, Icon, Icons, TextField, focusRingFor } from "../kit";
+import { useTokens } from "../theme";
+import { Button } from "../kit";
 import { useProviderOnlyPicker } from "./ProviderOnlyPicker.styles";
 import { useCallback, useState } from "react";
 import { findApiKey, findOauthCredential, findOauthProvider, useLlmCredentials, } from "@/global/settings/hooks/use-llm-credentials";
@@ -7,6 +9,7 @@ import { useT } from "@/shared/i18n";
 const STELLA_PROVIDER_KEY = "stella";
 export function ProviderOnlyPicker({ providers, value, onSelect, disabled = false, ariaLabel, }) {
   const s = useProviderOnlyPicker();
+  const focusRing = focusRingFor(useTokens());
     const t = useT();
     const credentials = useLlmCredentials();
     const [expandedProvider, setExpandedProvider] = useState(null);
@@ -85,52 +88,44 @@ export function ProviderOnlyPicker({ providers, value, onSelect, disabled = fals
             const supportsApiKey = Boolean(llmEntry) &&
                 !isApiKeyOnlyPlaceholder(llmEntry?.placeholder ?? "");
             return (<col {...s.providerOnlyRow} key={provider.key} {...((selected || undefined) ? s.providerOnlyRowSelected : null)} {...((expanded || undefined) ? s.providerOnlyRowExpanded : null)}>
-            <Press {...s.providerOnlyRowMain} role="radio" checked={selected} onPress={() => handleRowClick(provider.key)} disabled={disabled} {...((disabled) ? s.providerOnlyRowMainDisabled : null)}>
+            <row {...s.providerOnlyRowMain} role="radio" focusable={!disabled} focusRing={focusRing} checked={selected} onPress={disabled ? undefined : () => handleRowClick(provider.key)} disabled={disabled} {...((disabled) ? s.providerOnlyRowMainDisabled : null)}>
               <row {...s.providerOnlyRowIcon}>
                 <BrandIcon brand={provider.key} size={16} />
               </row>
               <col {...s.providerOnlyRowText}>
-                <T {...tx(s.providerOnlyRowMain)} {...s.providerOnlyRowName}>{provider.label}</T>
-                {provider.description ? (<T {...tx(s.providerOnlyRowMain)} {...s.providerOnlyRowDesc}>
+                <text {...s.providerOnlyRowName}>{provider.label}</text>
+                {provider.description ? (<text {...s.providerOnlyRowDesc}>
                     {provider.description}
-                  </T>) : null}
+                  </text>) : null}
               </col>
               <row {...s.providerOnlyRowMeta}>
-                {provider.key !== STELLA_PROVIDER_KEY ? (<T {...tx(s.providerOnlyRowMain)} {...s.providerOnlyRowStatus} {...((connected || undefined) ? s.providerOnlyRowStatusOn : null)}>
+                {provider.key !== STELLA_PROVIDER_KEY ? (<text {...s.providerOnlyRowStatus} {...((connected || undefined) ? s.providerOnlyRowStatusOn : null)}>
                     {connected
                         ? t("settings.providerPicker.connected")
                         : t("settings.providerPicker.connect")}
-                  </T>) : null}
-                {selected ? (<Check size={13} {...s.providerOnlyRowCheck} color={s.providerOnlyRowCheck.color} />) : null}
+                  </text>) : null}
+                {selected ? (<Icon icon={Icons.stella.Check} size={13} color={s.providerOnlyRowCheck.color} />) : null}
               </row>
-            </Press>
+            </row>
             {expanded ? (<col {...s.providerOnlyRowAuth}>
                 {supportsOAuth ? (<row {...s.providerOnlyRowAuthLine}>
-                    <LogIn size={13} />
-                    <Button variant="ghost" onClick={() => void handleLoginOAuth(provider.key)} disabled={oauthInFlight !== null || disabled}>
-                      {oauthInFlight === provider.key
+                    <Button variant="ghost" icon={Icons.stella.LogIn} onPress={() => void handleLoginOAuth(provider.key)} disabled={oauthInFlight !== null || disabled}>{oauthInFlight === provider.key
                             ? t("settings.providerPicker.opening")
-                            : t("settings.modelPicker.signInWith", { provider: provider.label })}
-                    </Button>
+                            : t("settings.modelPicker.signInWith", { provider: provider.label })}</Button>
                   </row>) : null}
                 {supportsApiKey ? (<row {...s.providerOnlyRowAuthLine}>
-                    <KeyRound size={13} />
-                    <TextField type="password" label={t("settings.modelPicker.apiKeyAriaLabel", { provider: provider.label })} hideLabel placeholder={llmEntry?.placeholder ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onChange={(event) => setDraftKey(event.target.value)} onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                                void handleSaveKey(provider.key, provider.label);
-                            }
-                        }} autoFocus={!supportsOAuth} disabled={disabled} />
-                    <Button variant="primary" onClick={() => void handleSaveKey(provider.key, provider.label)} disabled={!draftKey.trim() ||
+                    <row {...s.providerOnlyRowAuthLine_textField}>
+                      <TextField id={`provider-only-key-${provider.key}`} secure icon={Icons.stella.KeyRound} label={t("settings.modelPicker.apiKeyAriaLabel", { provider: provider.label })} hideLabel placeholder={llmEntry?.placeholder ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onValueChange={setDraftKey} onSubmit={() => void handleSaveKey(provider.key, provider.label)} autoFocus={!supportsOAuth} disabled={disabled} />
+                    </row>
+                    <Button variant="primary" onPress={() => void handleSaveKey(provider.key, provider.label)} disabled={!draftKey.trim() ||
                             savingProvider === provider.key ||
-                            disabled}>
-                      {savingProvider === provider.key
+                            disabled}>{savingProvider === provider.key
                         ? t("settings.modelPicker.saving")
-                        : t("common.save")}
-                    </Button>
+                        : t("common.save")}</Button>
                   </row>) : null}
-                {authError ? (<T w="full" {...s.providerOnlyRowAuthError} role="alert">
+                {authError ? (<text w="full" {...s.providerOnlyRowAuthError} role="alert">
                     {authError}
-                  </T>) : null}
+                  </text>) : null}
               </col>) : null}
           </col>);
         })}

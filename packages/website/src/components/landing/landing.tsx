@@ -1,3 +1,4 @@
+import type { Locale } from "@/i18n/config";
 import { Backdrop } from "./backdrop";
 import { Finale, OpenSourceAct } from "./closing";
 import { LandingFooter } from "./landing-footer";
@@ -14,7 +15,7 @@ import { ParallelAct } from "./parallel-act";
 import { Showcase } from "./showcase";
 import l from "./landing.module.css";
 
-export function Landing() {
+export function Landing({ locale }: { locale: Locale }) {
   return (
     <div className={`${l.root} ${landingFontVars}`} data-landing-root="" data-native-scroll="">
       <Backdrop />
@@ -28,7 +29,7 @@ export function Landing() {
         <MakesAct />
         <ModelsAct />
         <OpenSourceAct />
-        <FaqSection />
+        <FaqSection locale={locale} />
         <Finale />
       </main>
       <LandingFooter />

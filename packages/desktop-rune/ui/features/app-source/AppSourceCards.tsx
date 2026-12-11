@@ -5,7 +5,7 @@ import type {
   AppSourceFailure,
   AppSourceWaiting,
 } from "@stella/contracts/desktop/app-source";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import {
   agentChange,
@@ -14,7 +14,7 @@ import {
   useAppSourceState,
   usePendingAppSourceAction,
 } from "./app-source-store";
-import { UpdateCard } from "./UpdateCard";
+import { UpdateCard } from "@/chat/app-source/UpdateCard";
 
 // One clock for every reader: a list with a hundred rows keeps one timer, not a hundred, and
 // none at all while nothing reads it.
@@ -82,6 +82,7 @@ const FAILURE_KEYS = {
   "not-ready": "shell.appSource.failure.notReady",
   "in-progress": "shell.appSource.failure.inProgress",
   gone: "shell.appSource.failure.gone",
+  unsigned: "shell.appSource.failure.unsigned",
   "would-not-start": "shell.appSource.failure.wouldNotStart",
   "taken-back": "shell.appSource.failure.takenBack",
   "take-back-incomplete": "shell.appSource.failure.takeBackIncomplete",
@@ -247,7 +248,6 @@ export const AgentUpdateCard = memo(function AgentUpdateCard({
 export const deviceLabel = (device: string) =>
   device.replace(/\.(local|localdomain|lan|home)$/i, "").replace(/[-_]+/g, " ").trim();
 
-/** Adds what's waiting. A version goes onto every computer on the account; there is no per-computer choice. */
 export const addOffer = (offer: AppSourceWaiting) => {
   const api = appSourceApi();
   if (!api) return Promise.resolve<AppSourceActionResult>({ ok: false, error: "" });

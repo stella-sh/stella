@@ -1,6 +1,5 @@
 const DOWNLOAD_PREFIX = "/web-download/";
 
-/** `dialog.saveFile` in a browser: a path whose write becomes a download of that name. */
 export const downloadPath = (defaultPath?: string) => `${DOWNLOAD_PREFIX}${(defaultPath ?? "download").split(/[\\/]/).pop() || "download"}`;
 
 export function writeDownload(path: string, data: BlobPart): boolean {

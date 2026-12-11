@@ -102,10 +102,6 @@ function replaceUnpairedSurrogates(content: string): string {
   return output;
 }
 
-/**
- * Extracts a head slice fitting within maxLines and maxBytes without scanning
- * or splitting lines beyond the window.
- */
 export function extractHeadSlice(
   content: string,
   maxBytes: number,
@@ -175,10 +171,6 @@ export function extractHeadSlice(
   };
 }
 
-/**
- * Extracts a tail slice fitting within maxLines and maxBytes by scanning
- * backward from the end of the string without splitting earlier lines.
- */
 export function extractTailSlice(
   content: string,
   maxBytes: number,

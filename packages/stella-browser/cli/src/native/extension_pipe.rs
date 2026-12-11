@@ -63,6 +63,7 @@ const PIPED_ACTIONS: &[&str] = &[
     "keydown",
     "keyup",
     "inserttext",
+    "upload",
     "chain",
 ];
 

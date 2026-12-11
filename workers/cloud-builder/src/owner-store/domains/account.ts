@@ -124,7 +124,6 @@ export const readOwnerState = (db: OwnerDb): OwnerState => {
   return state;
 };
 
-/** The answer for work asked of an account while `account.reset` is still deleting its data: try again shortly. */
 export const ACCOUNT_RESETTING_REASON = "account_resetting";
 export const accountResettingError = (): RpcError =>
   new RpcError("UNAVAILABLE", "Stella is still deleting this account's data. Try again in a moment.", {
@@ -308,7 +307,6 @@ export const accountDomain: OwnerDomain = {
     },
   },
   views: {
-    // Read from the table, not readOwnerState's cache, so the view follows the purge as it ends.
     "account.resetStatus": {
       parse: empty(),
       read: (ctx) => ({

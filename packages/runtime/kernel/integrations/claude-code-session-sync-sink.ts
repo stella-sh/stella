@@ -7,6 +7,7 @@ export type ClaudeSessionCheckpoint = {
   engine: ClaudeSessionEngine;
   configDir: string | null;
   cwd: string;
+  ownerScope: string;
   final?: boolean;
   journalCursor?: string;
   journalSeq?: number;
@@ -23,6 +24,7 @@ export type RestoredClaudeSession = {
 };
 
 export type ClaudeSessionSyncSink = {
+  accountScope(): string | null;
   noteCheckpoint(checkpoint: ClaudeSessionCheckpoint): void;
   takeRestored(args: {
     threadId: string;

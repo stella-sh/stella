@@ -5,7 +5,7 @@ import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/b
 const openBilling = () => planUsageDialog.openPlans();
 
 export const notifyCloudSubscriptionRequired = (message?: string): void => {
-  void import("@/ui/toast").then(({ showToast }) => {
+  void import("@/kit").then(({ showToast }) => {
     showToast({
       title: message?.trim() || CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
       description: "Running on your own computer stays free.",

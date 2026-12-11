@@ -9,6 +9,8 @@ const TICKET_PREFIX = "st1";
 const TICKET_DOMAIN = "stella.socket-ticket.v1";
 const RESOURCE = /^[A-Za-z0-9._~:-]{0,256}$/u;
 const CLAIM_KEYS = "a,e,i,l,n,o,p,r,s,t,v,x";
+const HMAC_KEY_CACHE_MAX = 16;
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
 
 type SocketTicketClaims = {
   v: 1;
@@ -53,16 +55,21 @@ const hmacKey = async (
   secret: string,
   usage: "sign" | "verify",
 ): Promise<CryptoKey> => {
+  const cacheKey = `${usage}:${secret}`;
+  const cached = hmacKeyCache.get(cacheKey);
+  if (cached) return cached;
   const bytes = new TextEncoder().encode(secret);
   if (bytes.byteLength < 32 || bytes.byteLength > 4_096)
     throw new Error("Socket ticket secret is invalid.");
-  return crypto.subtle.importKey(
-    "raw",
-    bytes,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    [usage],
-  );
+  const imported = crypto.subtle
+    .importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, [usage])
+    .catch((error) => {
+      hmacKeyCache.delete(cacheKey);
+      throw error;
+    });
+  if (hmacKeyCache.size >= HMAC_KEY_CACHE_MAX) hmacKeyCache.clear();
+  hmacKeyCache.set(cacheKey, imported);
+  return imported;
 };
 
 const signingInput = (payload: string): Uint8Array =>
@@ -74,8 +81,12 @@ export const isSocketTicketPurpose = (
   typeof value === "string" &&
   (SOCKET_TICKET_PURPOSES as readonly string[]).includes(value);
 
-export const isSocketTicketResource = (value: unknown): value is string =>
-  typeof value === "string" && RESOURCE.test(value);
+export const isSocketTicketResource = (
+  value: unknown,
+  purpose?: SocketTicketPurpose,
+): value is string =>
+  typeof value === "string" &&
+  (RESOURCE.test(value) || (purpose === "conversation" && value === "*"));
 
 export const issueSocketTicket = async (args: {
   secret: string;
@@ -84,7 +95,7 @@ export const issueSocketTicket = async (args: {
   resource: string;
   now: number;
 }): Promise<{ ticket: string; expiresAtMs: number }> => {
-  if (!isSocketTicketResource(args.resource)) {
+  if (!isSocketTicketResource(args.resource, args.purpose)) {
     throw new Error("Socket ticket resource is invalid.");
   }
   const expiresAtMs = Math.min(
@@ -155,11 +166,14 @@ export const verifySocketTicket = async (args: {
   } catch {
     return null;
   }
+  const resourceOk =
+    value.r === args.resource ||
+    (args.purpose === "conversation" && value.r === "*" && args.resource.length > 0);
   if (
     Object.keys(value).sort().join(",") !== CLAIM_KEYS ||
     value.v !== 1 ||
     value.p !== args.purpose ||
-    value.r !== args.resource ||
+    !resourceOk ||
     typeof value.o !== "string" ||
     !value.o ||
     typeof value.s !== "string" ||

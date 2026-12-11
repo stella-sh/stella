@@ -15,7 +15,6 @@ const timeOfDay = () => {
   return `${pad(day.getHours(), 2)}:${pad(day.getMinutes(), 2)}:${pad(day.getSeconds(), 2)}`;
 };
 
-/** The time of day, in gold figures. */
 function DayClock({ size, tone }: { size: number; tone: string }) {
   const cells = useRef<El[]>([]);
   const [start] = useState(timeOfDay);
@@ -35,7 +34,6 @@ const STATE = {
   alert: [C.red, "緊急", "EMERGENCY"],
 } as const;
 
-/** The console's condition on a solid plate, said twice; hazard caps stand at its ends while a reply is in hand or an alert is up. */
 function Condition({ compact }: { compact: boolean }) {
   const t = useLookText(WORDS);
   const phase = usePhase();
@@ -63,10 +61,6 @@ function Condition({ compact }: { compact: boolean }) {
   );
 }
 
-/**
- * The top bar as the console's command header: the brand plate with Stella's own key in it, the
- * condition, then the app's controls as keys and the clock, over a double rule.
- */
 export function StatusStrip({ controls }: TopBarParts) {
   const { w } = useColumns();
   const mac = getPlatform() === "darwin";

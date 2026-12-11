@@ -46,20 +46,16 @@ export const invalidateOnDeviceDictation = (): void => {
   cached = null;
 };
 
-/** Transcribes right now: on Linux and Windows, once Phonon's model has downloaded. */
 export const onDeviceDictationAvailable = async (): Promise<boolean> => {
   const status = await onDeviceDictationStatus();
   return status?.available === true && !status.setup;
 };
 
-/** Stella's own model on this computer (Linux, Windows), here or on its way: a dictation can start now
- * and is transcribed once the model is here. */
 export const localModelDictation = async (): Promise<boolean> => {
   const status = await onDeviceDictationStatus();
   return status?.available === true && status.engine === "phonon";
 };
 
-/** Linux and Windows: loads the model while the pointer is on the microphone, so the press doesn't wait for it. */
 export const warmOnDeviceDictation = (): void => {
   api()?.onDeviceWarm?.();
 };
@@ -111,6 +107,14 @@ export class OnDeviceDictationStream {
 
   private forward(pcm: Int16Array): void {
     api()?.onDeviceAudio?.({ sessionId: this.sessionId, pcm: exactBuffer(pcm) });
+  }
+
+  async peek(tail: Int16Array): Promise<string | null> {
+    if (!this.ready || this.cancelled) return null;
+    const peek = api()?.onDevicePeek;
+    if (!peek) return null;
+    const result = await peek({ sessionId: this.sessionId, pcm: exactBuffer(tail) }).catch(() => null);
+    return result?.text ?? null;
   }
 
   async finish(): Promise<OnDeviceTranscript> {

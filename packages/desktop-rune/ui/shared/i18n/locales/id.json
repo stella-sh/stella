@@ -12,12 +12,13 @@
       "signedOutBody": "Masuk, lalu minta Stella membuat aplikasi. Aplikasinya terbuka di sini dan di semua perangkatmu.",
       "loadErrorTitle": "Tidak dapat memuat aplikasimu",
       "loadErrorBody": "Stella tidak dapat menjangkau servernya saat ini. Periksa koneksimu dan coba lagi.",
-      "refreshError": "Tidak dapat memperbarui aplikasimu.",
       "retry": "Coba lagi",
       "viewsHeading": "Tampilan",
-      "cloudAppsHeading": "Aplikasi cloud",
       "removeView": "Hapus dari Aplikasi",
       "viewOpenFailed": "Tidak dapat membuka tampilan ini.",
+      "viewStopped": "Tampilan ini berhenti berfungsi.",
+      "viewFailedTitle": "Tampilan ini tidak dapat dimuat",
+      "viewFailedBody": "Coba lagi. Jika terus terjadi, minta Stella untuk memperbaikinya.",
       "viewRemoveFailed": "Tidak dapat menghapus tampilan ini.",
       "helperNeedsComputer": "Memerlukan {computer}. Nyalakan untuk menggunakan aplikasi ini.",
       "helperNeedsItsComputer": "Memerlukan komputer tempat aplikasi ini dibuat. Nyalakan untuk menggunakannya.",
@@ -28,6 +29,7 @@
       "tabApps": "Aplikasi",
       "addToApps": "Tambahkan ke Aplikasi",
       "hideView": "Sembunyikan",
+      "allAppsAndViews": "Semua aplikasi dan tampilan",
       "addedToApps": "Ditambahkan ke Aplikasi",
       "movedToViews": "Dipindahkan ke Tampilan",
       "moveFailed": "Tidak dapat memindahkan tampilan ini.",
@@ -165,7 +167,6 @@
         "label": "Letakkan berkas di sini"
       },
       "inlineView": {
-        "failed": "Tidak dapat menampilkan widget ini.",
         "unfinished": "Widget ini tidak selesai.",
         "unavailable": "Widget tidak tersedia di sini.",
         "untitled": "Widget"
@@ -326,7 +327,8 @@
       },
       "attach": {
         "failedTitle": "Tidak dapat melampirkan file",
-        "failedDescription": "{names} tidak dapat dilampirkan. Simpan ke folder di komputer ini lalu coba lagi."
+        "failedDescription": "{names} tidak dapat dilampirkan. Simpan ke folder di komputer ini lalu coba lagi.",
+        "folderDescription": "{names} adalah folder. Lampirkan file di dalamnya sebagai gantinya."
       },
       "attachmentStrip": {
         "showMore": "Tampilkan {count} lagi",
@@ -351,6 +353,10 @@
         "look": {
           "label": "Ubah tampilan Stella"
         }
+      },
+      "welcome": {
+        "intro": "Hai, aku Stella. Tidak seperti chatbot biasa, aku benar-benar bisa mengerjakan hal-hal untukmu di komputer dan di web sambil kita mengobrol.",
+        "ask": "Katakan apa yang ingin kamu lepaskan dari pikiranmu. Ini sedikit gambaran yang bisa aku lakukan:"
       }
     },
     "media": {
@@ -558,6 +564,159 @@
       "keep": "Simpan",
       "default": "Default",
       "kept": "Disimpan. Minta Stella mengubah apa pun lainnya."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Lewati ke akhir",
+      "replay": "Putar ulang",
+      "play": "Putar",
+      "bookATableFor4": "Pesankan meja untuk 4 orang di Osteria Mozza Jumat ini sekitar pukul 19.30 dan masukkan ke kalenderku.",
+      "openingResyCom": "Membuka resy.com",
+      "friday730PmParty": "Jumat · 19.30 · 4 orang",
+      "mainDiningAlexRivera": "Ruang makan utama · Alex Rivera",
+      "reserved": "Sudah dipesan",
+      "confirming": "Mengonfirmasi…",
+      "bookedForFridayAt7": "Sudah dipesan untuk Jumat pukul 19.30. Konfirmasi #4819, dan sudah masuk ke kalendermu.",
+      "dinnerAtOsteriaMozza": "Makan malam di Osteria Mozza",
+      "friday730PmOn": "Jumat · 19.30 · Ada di kalendermu",
+      "findTheNikePegasus41": "Carikan Nike Pegasus 41 ukuran 10 dan lanjutkan sampai checkout.",
+      "checkingPrices": "Mengecek harga",
+      "theyRe13999With": "Harganya $139,99 dengan gratis ongkir, tiba Kamis. Aku sudah di halaman checkout.",
+      "placeThisOrderFor139": "Buat pesanan ini seharga $139,99?",
+      "pegasus41Size10Ships": "Pegasus 41 · Ukuran 10 · Dikirim ke Rumah",
+      "yesPlaceTheOrder": "Ya, buat pesanan",
+      "holdOffForNow": "Tunda dulu",
+      "orderedConfirmationNk88421Is": "Sudah dipesan. Konfirmasi #NK-88421 ada di kotak masukmu.",
+      "okTheyReInYour": "Oke. Sepatunya ada di keranjangmu kapan pun kamu mau.",
+      "stellaAlwaysAsksBeforeSpending": "Stella selalu bertanya sebelum mengeluarkan uang.",
+      "s142RowsSortedByCategory": "142 baris, dikelompokkan per kategori",
+      "travelAndFlights": "Perjalanan dan penerbangan",
+      "softwareAndTools": "Perangkat lunak dan alat",
+      "duplicateCharges": "Tagihan ganda",
+      "s2Removed": "2 dihapus",
+      "onePageSummary": "Ringkasan satu halaman",
+      "totalQ3Spend": "Total pengeluaran Q3",
+      "underBudgetBy": "Di bawah anggaran sebesar",
+      "pages": "Halaman",
+      "fromYourDownloads": "Dari folder Unduhan",
+      "counterparty": "Pihak lain",
+      "signatures": "Tanda tangan",
+      "bothVerified": "Keduanya terverifikasi",
+      "onYourComputer": "Di komputermu",
+      "sortMyQ3ExpensesWrite": "Kelompokkan pengeluaran Q3-ku, tulis ringkasan untuk klien, dan ambilkan NDA yang sudah ditandatangani.",
+      "readingYourDownloads": "Membaca folder Unduhan",
+      "doneISortedAll142": "Selesai. Aku sudah mengelompokkan semua 142 baris dan menemukan 2 tagihan ganda.",
+      "mon": "Sen",
+      "upperBody": "Tubuh bagian atas",
+      "s40Min": "40 mnt",
+      "tue": "Sel",
+      "easy5kRun": "Lari santai 5K",
+      "s28Min": "28 mnt",
+      "sat": "Sab",
+      "longWalk": "Jalan kaki jauh",
+      "s60Min": "60 mnt",
+      "yourApps": "Aplikasimu",
+      "buildMeAWorkoutTracker": "Buatkan aku pelacak latihan yang bisa kupakai di komputer dan ponsel.",
+      "buildingYourApp": "Membuat aplikasimu",
+      "hereItIsItS": "Ini dia. Sudah ada di Aplikasi dan tersinkron ke ponselmu.",
+      "thisWeek": "Minggu ini",
+      "errands": "Urusan",
+      "shopping": "Belanja",
+      "work": "Kerja",
+      "build": "Buat",
+      "sendMeTheLeasePdf": "Kirimkan PDF kontrak sewa dari Desktop di Mac-ku.",
+      "lookingOnYourMacbook": "Mencari di MacBook-mu",
+      "hereItIsStraightFrom": "Ini dia, langsung dari MacBook-mu.",
+      "apartmentLeasePdf": "Kontrak Sewa Apartemen.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 halaman",
+      "exportTheBirthdayMontageOn": "Ekspor video montase ulang tahun di komputerku dan kirim ke sini.",
+      "renderingOnYourMacbook": "Merender di MacBook-mu",
+      "doneItSReadyTo": "Selesai. Siap diputar atau disimpan.",
+      "birthdayMontageMp4": "Montase Ulang Tahun.mp4",
+      "onYourPhone": "Di ponselmu",
+      "textStellaFromAnywhere": "Kirim pesan ke Stella dari mana saja",
+      "yourComputerDoesTheWork": "Komputermu yang bekerja selagi kamu di luar.",
+      "grabAFile": "Ambil file",
+      "runATask": "Jalankan tugas",
+      "tellMeIfNonstopFlights": "Kabari aku kalau penerbangan langsung dari Denver ke Tokyo turun di bawah $750.",
+      "denverToTokyoUnder750": "Denver ke Tokyo di bawah $750",
+      "checksEveryHour": "Mengecek tiap jam",
+      "thursday614Am": "Kamis, 06.14",
+      "itJustDroppedTo689": "Harganya baru turun jadi $689, penerbangan langsung dengan United. Mau kupesankan?",
+      "tellMeTheSecondThe": "Kabari aku begitu penggiling espresso warna hitam tersedia lagi.",
+      "espressoGrinderRestock": "Stok penggiling espresso",
+      "checksEvery30Minutes": "Mengecek tiap 30 menit",
+      "tuesday208Pm": "Selasa, 14.08",
+      "itSBackAt199": "Sudah tersedia lagi seharga $199 dan tinggal 6. Mau kubelikan satu?",
+      "pingMyPhoneWhenSarah": "Kirim notifikasi ke ponselku kalau Sarah membalas soal kontrak.",
+      "sarahSReplyOnThe": "Balasan Sarah soal kontrak",
+      "watchesYourInbox": "Memantau kotak masukmu",
+      "today442Pm": "Hari ini, 16.42",
+      "sarahRepliedSheSFine": "Sarah sudah membalas. Dia setuju dengan jadwalnya dan mengirim PDF final.",
+      "runsInTheCloud": "Berjalan di cloud",
+      "settingUpTheWatch": "Menyiapkan pemantauan",
+      "stellaKeepsWatch": "Stella terus memantau",
+      "evenWithYourComputerOff": "Bahkan saat komputermu mati. Diam sampai ada yang berubah.",
+      "flightPrice": "Harga tiket",
+      "restock": "Restok",
+      "email": "Email",
+      "monthsAgo": "Berbulan-bulan lalu",
+      "lovedUncleNearUnionStation": "Suka banget Uncle dekat Union Station. Miso pedas, tambah mi.",
+      "notedILlRememberUncle": "Dicatat. Aku akan ingat Uncle.",
+      "whatWasThatRamenPlace": "Apa nama tempat ramen yang aku suka banget itu?",
+      "searchingYourChat": "Mencari di chat-mu",
+      "uncleYouHadTheSpicy": "Uncle. Kamu pesan miso pedas dengan tambahan mi. Mau kucek antreannya malam ini?",
+      "s2MonthsAgo": "2 bulan lalu",
+      "whenIFlyIWant": "Kalau naik pesawat, aku mau kursi dekat jendela dan tidak ada yang sebelum jam 8 pagi.",
+      "gotItWindowSeatsNothing": "Siap. Kursi dekat jendela, tidak sebelum jam 8.",
+      "findMeAFlightTo": "Carikan penerbangan ke Austin Kamis depan.",
+      "checkingFlights": "Mengecek penerbangan",
+      "threeNonstopsAfter8Am": "Ada tiga penerbangan langsung setelah jam 8 pagi yang masih punya kursi dekat jendela. Yang terbaik Delta pukul 09.40 seharga $218.",
+      "today": "Hari ini",
+      "oneChatThatRemembers": "Satu chat yang selalu ingat",
+      "noThreadsNoStartingOver": "Tanpa thread. Tanpa mulai dari awal.",
+      "fromMonthsAgo": "Dari berbulan-bulan lalu",
+      "yourPreferences": "Preferensimu",
+      "proOrMax": "Pro atau Max",
+      "useClaudeToRewriteThis": "Pakai Claude untuk menulis ulang email ini supaya terdengar hangat tapi tegas.",
+      "hereSAWarmerDraft": "Ini draf yang lebih hangat tapi tetap tegas.",
+      "plusOrPro": "Plus atau Pro",
+      "useChatgptToBrainstorm10": "Pakai ChatGPT untuk mencari 10 ide nama toko roti di lingkungan rumah.",
+      "hereAre10GroupedBy": "Ini 10 nama, dikelompokkan menurut nuansanya.",
+      "googleAiProOrUltra": "Google AI Pro atau Ultra",
+      "useGeminiToTurn40": "Pakai Gemini untuk mengubah 40 halaman catatan kuliah jadi panduan belajar.",
+      "doneSixMainThemesAnd": "Selesai. Enam tema utama dan kuis latihan 10 soal.",
+      "inUse": "Dipakai",
+      "connected": "Terhubung",
+      "useTheAiYouAlready": "Pakai AI yang sudah kamu bayar",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT, atau Gemini, dengan biaya tambahan $0.",
+      "chat": "Chat",
+      "apps": "Aplikasi",
+      "quickNotes": "Catatan Cepat",
+      "switchToAWarmPaper": "Ganti ke tema kertas yang hangat dan perbesar teksnya sedikit.",
+      "addAQuickNotesButton": "Tambahkan tombol Catatan Cepat ke bilah atas, di sebelah Aplikasi.",
+      "changingStella": "Mengubah Stella",
+      "donePaperThemeOnText": "Selesai. Tema kertas aktif, teks naik satu ukuran.",
+      "addedItSInYour": "Sudah ditambahkan. Sekarang ada di bilah atasmu.",
+      "paperThemeLargerText": "Tema kertas, teks lebih besar",
+      "quickNotesInTheTop": "Catatan Cepat di bilah atas",
+      "undone": "Diurungkan",
+      "changedJustNow": "Baru saja diubah",
+      "undo": "Urungkan",
+      "reApply": "Terapkan lagi",
+      "changeStellaItself": "Ubah Stella itu sendiri",
+      "askInPlainWordsUndo": "Minta dengan bahasa sehari-hari. Urungkan kapan saja.",
+      "changeTheLook": "Ubah tampilan",
+      "addAButton": "Tambah tombol",
+      "buildMeAHabitTracker": "Buatkan aku pelacak kebiasaan",
+      "findTheBestStandingDesk": "Carikan meja berdiri terbaik di bawah $400",
+      "remindMeEveryWeekdayAt": "Ingatkan aku tiap hari kerja jam 9 untuk merencanakan hariku",
+      "yourTurn": "Giliranmu.",
+      "meetStella": "Kenalan dengan Stella",
+      "youAskStellaDoesIt": "Kamu minta. Stella kerjakan.",
+      "checkedTimes": "Sudah dicek {n} kali. Belum ada kabar.",
+      "countDone": "{count} dari {total} selesai",
+      "useName": "Pakai {name}",
+      "workingIn": "Bekerja di {name}"
     }
   },
   "billing": {
@@ -740,6 +899,10 @@
       "description": "Tidak perlu langganan AI. Pesanmu terkirim begitu kamu masuk.",
       "signIn": "Masuk"
     },
+    "signedOutWeb": {
+      "lead": "Mulai mengobrol dengan akun gratis",
+      "desktopApp": "Atau gunakan aplikasi desktop tanpa masuk"
+    },
     "turnHold": {
       "signIn": "Menunggu Anda masuk ke {provider} di {computer}",
       "signInNoComputer": "Menunggu Anda masuk ke {provider}",
@@ -752,6 +915,9 @@
       "outTitle": "Penggunaan gratismu sudah habis",
       "outBody": "Lanjutkan gratis dengan paket AI yang sudah kamu punya.",
       "outBodyChatGpt": "Lanjutkan gratis dengan paket ChatGPT yang sudah kamu punya.",
+      "outComputerTitle": "Komputermu sudah memakai kuota gratisnya",
+      "outComputerBody": "Kuota gratis Stella berlaku satu per komputer, dan akun lain sudah memakainya di komputermu.",
+      "bubbleComputer": "Akun lain sudah memakai kuota gratis Stella di komputermu. Pilih paket Stella untuk melanjutkan, atau hubungkan paket ChatGPT, Claude, atau Gemini milikmu.",
       "nearTitle": "Penggunaan gratismu hampir habis",
       "nearBody": "Setelah itu, lanjutkan gratis dengan paket AI yang sudah kamu punya.",
       "nearBodyChatGpt": "Setelah itu, lanjutkan gratis dengan paket ChatGPT yang sudah kamu punya.",
@@ -1047,6 +1213,7 @@
       "browserOpenFailed": "Stella tidak dapat membuka browser Anda.",
       "browserStale": "Proses masuk ini sudah kedaluwarsa atau dimulai di tempat lain. Masuk lagi dari sini.",
       "browserBadCode": "Kode itu tidak berhasil. Periksa dan coba lagi.",
+      "draftCopy": "Salinan draf Stella ini tidak bisa masuk.",
       "magicLinkFailed": "Gagal mengirim magic link.",
       "magicLinkSentDesktop": "Kami mengirim tautan masuk. Buka di perangkat ini untuk menyelesaikannya.",
       "nicknameDescription": "Pilih nama yang akan dipakai Stella di seluruh aplikasi.",
@@ -1070,6 +1237,7 @@
       },
       "welcomeDescription": "Masuk dengan email Anda untuk mulai memakai Stella.",
       "welcomeSub": "Gunakan Stella di ponselmu dan jaga semuanya tetap sinkron di semua perangkatmu.",
+      "welcomeSubWeb": "Gratis, tanpa kartu kredit.",
       "welcomeTitle": "Selamat datang di Stella"
     },
     "integrations": {
@@ -1153,6 +1321,7 @@
         "one": "Sudah masuk. 1 pesan yang menunggu terkirim.",
         "other": "Sudah masuk. {count} pesan yang menunggu terkirim."
       },
+      "signInToSend": "Masuk untuk mengirim ini. Hanya teks hingga 8.000 karakter yang bisa menunggu masuk.",
       "title": "Sudah keluar.",
       "waiting": "Terkirim saat kamu masuk"
     },
@@ -1208,6 +1377,65 @@
       "unlockBody": "Ini memberi komputer ini semua login tersimpan Anda. Izinkan di {names}.",
       "unlockBodyFor": "Stella memerlukan login tersimpan Anda untuk {service}. Ini memberi komputer ini semua login tersimpan Anda. Izinkan di {names}.",
       "cloudUsed": "Tugas cloud memakai {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Bagikan",
+      "body": "Kirim hitungan penggunaan dan diagnostik anonim untuk membantu meningkatkan Stella. Tidak pernah pesan atau file Anda. Anda dapat mengubahnya di Pengaturan.",
+      "decline": "Jangan bagikan",
+      "title": "Bagikan data penggunaan?"
+    },
+    "upkeepOptIn": {
+      "body": "Ia akan menghapus file sementara dari tugas yang sudah selesai dan menjaga catatan memorinya tetap rapi. Kamu bisa mengubahnya di Setelan › Privasi.",
+      "notNow": "Nanti saja",
+      "title": "Biarkan Stella beres-beres otomatis?",
+      "turnOn": "Aktifkan"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella akan menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda, lebih sering saat banyak hal sedang berjalan. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda. Anda dapat mengubahnya di Pengaturan › Privasi.",
+      "notNow": "Nanti saja",
+      "title": "Aktifkan Always-on Stella?",
+      "turnOn": "Aktifkan"
+    },
+    "multiPlanTip": {
+      "title": "Pakai AI-mu bersama-sama",
+      "body": "Minta masing-masing dengan namanya, atau ketik @ di kotak chat untuk memilih satu.",
+      "ways": {
+        "ask": "Tinggal minta",
+        "mention": "Ketik @"
+      },
+      "demo": {
+        "ask": "Minta {list}",
+        "claude": "Claude Opus merencanakan perjalanan",
+        "gemini": "Gemini Neon mencari hotel",
+        "chatgpt": "Sol menyusun anggaran",
+        "mentionTask": "ubah catatanku jadi slide"
+      }
+    },
+    "selfModTip": {
+      "title": "Ubah Stella sesukamu",
+      "body": "Tampilan baru permulaan. Minta Stella mengubah apa saja tentang dirinya, tanpa batas.",
+      "note": "Untuk kualitas terbaik, kami sarankan paket Claude, ChatGPT, atau Gemini.",
+      "sizes": {
+        "small": "Kecil",
+        "moderate": "Sedang",
+        "large": "Besar"
+      },
+      "demo": {
+        "small": "bikin emojinya benar-benar bergerak",
+        "moderate": "ubah jadi kartu yang bisa kugeser",
+        "large": "tampilkan tugasku di atas sini seperti papan keberangkatan",
+        "booked": "Casa Alfama sudah dipesan untuk Sabtu",
+        "places": "Tiga tempat untuk Sabtu:",
+        "perNight": "{price}/malam",
+        "board": {
+          "stay": "Lisbon",
+          "dinner": "Makan mlm 6",
+          "flights": "Penerbangan",
+          "shortlisted": "Terpilih",
+          "booked": "Dipesan",
+          "watching": "Dipantau"
+        }
+      }
     }
   },
   "mobile": {
@@ -2173,13 +2401,15 @@
       },
       "microphoneDeviceFallback": "Mikrofon {index}",
       "recovery": {
-        "closing": "Menutup…",
+        "closing": "Memulai ulang…",
         "manageDescription": "Atur ulang izin mikrofon jika macet.",
         "manageLabel": "Kelola akses mikrofon",
         "openSettings": "Buka Pengaturan",
-        "recoverDescription": "macOS tidak akan bertanya lagi. Atur ulang, lalu buka kembali Stella.",
+        "recoverDescription": "macOS tidak akan bertanya lagi sampai Anda mengatur ulangnya.",
         "recoverLabel": "Pulihkan akses mikrofon",
-        "reset": "Atur ulang & mulai ulang"
+        "reset": "Atur ulang & mulai ulang",
+        "confirmTitle": "Reset akses mikrofon?",
+        "confirmBody": "macOS melupakan izin mikrofon Stella dan Stella dimulai ulang, lalu meminta akses mikrofon lagi."
       },
       "speaker": {
         "empty": "Speaker tidak ditemukan.",
@@ -2195,7 +2425,14 @@
       },
       "systemDefault": "Default sistem",
       "wakeWord": {
+        "action": {
+          "dictate": "Dikte",
+          "dictateDescription": "Ucapkan “{phrase}” untuk mengirimnya. Jika tidak, tetap jadi draf.",
+          "label": "“Hey Stella” memulai",
+          "voice": "Percakapan"
+        },
         "description": "Ucapkan “Hey Stella” untuk memulai percakapan suara.",
+        "descriptionDictate": "Ucapkan “Hey Stella” untuk mendikte pesan tanpa tangan.",
         "label": "Kata pemicu “Hey Stella”"
       }
     },
@@ -2221,7 +2458,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Hapus passkey ini?",
+      "confirmBody": "Anda tidak akan bisa masuk dengannya lagi."
     },
     "sessions": {
       "current": "This device",
@@ -2229,7 +2468,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Keluarkan {device}?",
+      "confirmBody": "Perangkat itu perlu masuk lagi untuk menggunakan akun Anda."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2251,7 +2492,7 @@
     },
     "telemetry": {
       "accountError": "Telemetri nonaktif di perangkat ini. Akun Anda belum dapat diperbarui; Stella akan terus mencoba.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Data penggunaan dan keandalan. Tidak pernah pesan atau file Anda.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2271,6 +2512,7 @@
       "restrictedPlan": "Paket {plan} menggunakan pilihan Stella.",
       "retry": "Coba lagi",
       "unavailable": "Tidak tersedia",
+      "fableOnCredits": "Berjalan di Opus: Fable memakai kredit penggunaan berbayar di paket Claude Anda.",
       "unavailableTitle": "Model ini tidak tersedia lagi — pilih yang lain.",
       "upgrade": "Tingkatkan"
     },
@@ -2418,7 +2660,20 @@
       "antigravityHint": "Menggunakan paket Google Anda",
       "antigravityOpened": "Halaman masuk Google terbuka di browser Anda. Masuk di sana, lalu tempelkan kode yang ditampilkan.",
       "antigravityCode": "Tempelkan kode yang ditampilkan Google",
-      "antigravityPreparing": "Menyiapkan Gemini…"
+      "antigravityPreparing": "Menyiapkan Gemini…",
+      "confirm": {
+        "signOutComputerTitle": "Keluar dari {name} di komputer ini?",
+        "signOutComputerBody": "Stella di komputer ini berhenti menggunakannya sampai kamu masuk lagi.",
+        "signOutCloudTitle": "Keluar dari {name} di cloud?",
+        "signOutCloudBody": "Cloud kamu berhenti menggunakannya sampai kamu masuk lagi.",
+        "removeTitle": "Hapus {name}?",
+        "removeBodyBoth": "Akun dikeluarkan dan dihapus dari komputer ini dan cloud.",
+        "removeBodyComputer": "Akun dikeluarkan dan dihapus dari komputer ini.",
+        "removeBodyCloud": "Akun dikeluarkan dan dihapus dari cloud.",
+        "removeClaudeBody": "Stella melupakannya di semua komputermu. Claude Code tetap masuk di setiap komputer.",
+        "removeClaudeBodyCloud": "Akun dikeluarkan dari cloud, dan Stella melupakannya di semua komputermu. Claude Code tetap masuk di setiap komputer.",
+        "removeSignedOutTitle": "Hapus login Claude Code yang sudah keluar ini?"
+      }
     },
     "engineModels": {
       "ariaLabel": "Model {engine}",
@@ -2474,6 +2729,11 @@
     "memory": {
       "description": "Gunakan memori tersimpan dalam balasan. Menonaktifkan tidak menghapusnya.",
       "title": "Memori"
+    },
+    "upkeep": {
+      "description": "Menghapus file sementara dari tugas yang sudah selesai dan menjaga catatan memori Stella tetap rapi.",
+      "error": "Setelan ini tidak bisa disimpan.",
+      "title": "Beres-beres di latar belakang"
     },
     "modelPicker": {
       "accountKey": "Akun",
@@ -2544,8 +2804,9 @@
       "signInWith": "Masuk dengan {provider}",
       "signOut": {
         "ariaLabel": "Keluar dari {provider}",
-        "confirmAriaLabel": "Klik lagi untuk keluar dari {provider}",
-        "confirmTitle": "Klik lagi untuk mengonfirmasi"
+        "dialogTitle": "Keluar dari {provider}?",
+        "dialogBody": "Modelnya berhenti berfungsi di sini sampai Anda menghubungkannya lagi.",
+        "confirm": "Keluar"
       },
       "use": "Gunakan",
       "starterNote": "Pemula",
@@ -2603,15 +2864,24 @@
       "resetting": "Mengatur ulang…",
       "restart": {
         "action": "Mulai ulang",
-        "closing": "Menutup…",
-        "description": "Buka kembali Stella untuk menyelesaikan pengaktifan perekaman layar.",
+        "closing": "Memulai ulang…",
+        "description": "Mulai ulang Stella untuk menyelesaikan pengaktifan perekaman layar.",
         "label": "Mulai ulang Stella"
       },
       "screen": {
         "description": "Izinkan Stella melihat apa yang ada di layar Anda.",
         "label": "Rekam layar"
       },
-      "title": "Izin"
+      "title": "Izin",
+      "resetConfirm": {
+        "accessibilityTitle": "Reset Aksesibilitas untuk Stella?",
+        "accessibilityBody": "macOS melupakan izin dan Stella dimulai ulang. Setelah itu, aktifkan kembali Aksesibilitas.",
+        "screenTitle": "Reset Rekam layar untuk Stella?",
+        "screenBody": "macOS melupakan izin dan akan menanyakannya lagi saat Stella berikutnya perlu melihat layarmu.",
+        "microphoneTitle": "Reset Mikrofon untuk Stella?",
+        "microphoneBody": "macOS melupakan izin dan akan menanyakannya lagi saat Stella berikutnya menggunakan mikrofon.",
+        "resetAndRestart": "Atur ulang dan mulai ulang"
+      }
     },
     "power": {
       "description": "Mencegah komputer Anda tidur selama Stella terbuka.",
@@ -2657,7 +2927,8 @@
       "done": "Default dipulihkan. Kustomisasi Anda sebelumnya dipindahkan ke ~/.stella/.trash.",
       "error": "Tidak dapat memulihkan default.",
       "none": "Anda sudah menggunakan default Stella.",
-      "title": "Gunakan default Stella"
+      "title": "Gunakan default Stella",
+      "confirmTitle": "Pulihkan setelan bawaan Stella?"
     },
     "search": {
       "clear": "Hapus pencarian",
@@ -2668,7 +2939,7 @@
         "permissions": "Berikan akses ke aksesibilitas, rekam layar, dan mikrofon di macOS.",
         "shortcuts": "Ubah pintasan dikte dan suara.",
         "speaker": "Pilih speaker atau headphone tempat suara Stella diputar.",
-        "wakeWord": "Mendengarkan “Hey Stella” dan memulai percakapan suara."
+        "wakeWord": "Mendengarkan “Hey Stella” dan memulai percakapan suara atau dikte."
       },
       "noResultsBody": "Coba kata yang lebih pendek atau berbeda.",
       "noResultsTitle": "Tidak ada pengaturan yang cocok dengan “{query}”",
@@ -2736,7 +3007,8 @@
       "saved": "Prompt disimpan.",
       "title": "Prompt sistem",
       "usingCustom": "Menggunakan prompt tersimpan Anda.",
-      "usingDefault": "Menggunakan prompt bawaan Stella."
+      "usingDefault": "Menggunakan prompt bawaan Stella.",
+      "confirmDeleteTitle": "Hapus prompt ini?"
     },
     "tabs": {
       "account": "Akun",
@@ -2819,7 +3091,12 @@
       "waitingFor": "Menunggu {name}…",
       "cloudUses": "Dipakai tugas cloud",
       "refused": "Tidak diberikan",
-      "added": "Ditambahkan {added}"
+      "added": "Ditambahkan {added}",
+      "confirmDeleteTitle": "Hapus {label}?",
+      "confirmDeleteAllTitle": "Hapus semua nilai tersimpan?",
+      "confirmDeleteBody": "Stella tidak dapat menggunakannya lagi sampai Anda menambahkannya kembali.",
+      "confirmRemoveDeviceTitle": "Hapus {name}?",
+      "confirmRemoveDeviceBody": "Perangkat itu berhenti menerima nilai tersimpan Anda."
     },
     "googleComposio": {
       "title": "Gunakan Composio untuk Google",
@@ -2830,7 +3107,7 @@
     },
     "anonymousCounts": {
       "title": "Kirim hitungan penggunaan anonim",
-      "description": "Memungkinkan kami menghitung instalasi dan penggunaan harian: bahwa Stella dipasang, jenis AI yang kamu pilih, bahwa ia membalas, dan bahwa ia dibuka hari ini. Menggunakan ID acak yang dibuat di komputer ini, tidak pernah pesan, file, atau akunmu. Berlaku baik saat masuk maupun tidak.",
+      "description": "Menghitung instalasi dan penggunaan harian dengan ID acak. Tidak pernah pesan atau file Anda.",
       "error": "Pengaturan ini tidak dapat diubah. Coba lagi."
     },
     "thisComputerWork": {
@@ -2849,6 +3126,16 @@
       "description": "Stella memakai emote animasi sebagai pengganti emoji, di pesan dan reaksinya. Emote dari 7TV dan BetterTTV.",
       "error": "Tidak dapat memperbarui pengaturan emote.",
       "title": "Emote"
+    },
+    "alwaysOn": {
+      "aComputer": "sebuah komputer",
+      "description": "Stella menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda, lebih sering saat banyak hal sedang berjalan. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda.",
+      "error": "Pengaturan ini tidak dapat disimpan.",
+      "gated": "Memerlukan Claude Max, paket ChatGPT berbayar, atau Google AI Ultra yang terhubung ke Stella.",
+      "planInCloud": "{plan} di cloud",
+      "planOnComputer": "{plan} di {computer}",
+      "title": "Always-on Stella",
+      "uses": "Menggunakan {plans}."
     }
   },
   "shell": {
@@ -2868,7 +3155,8 @@
         "wouldNotStart": "Stella tidak akan bisa dimulai dengan perubahan ini, jadi perubahan ini tidak diterapkan.",
         "takenBack": "Perubahan ini membuat Stella tidak tampil, jadi perubahan ini dibatalkan.",
         "takeBackIncomplete": "Perubahan ini membuat Stella berhenti tampil, dan pembatalannya belum selesai. Tutup lalu buka kembali Stella untuk memulihkannya.",
-        "unexpected": "Terjadi masalah saat menerapkannya di komputer ini. Coba lagi, atau minta Stella untuk memeriksanya."
+        "unexpected": "Terjadi masalah saat menerapkannya di komputer ini. Coba lagi, atau minta Stella untuk memeriksanya.",
+        "unsigned": "Versi Stella ini tidak ditandatangani oleh Stella, jadi tidak dipasang."
       },
       "files": {
         "other": "{count} file"
@@ -2905,7 +3193,9 @@
         "upToDateBody": "Versi baru Stella muncul di sini.",
         "notSharedConflict": "Perubahan yang dibuat di sini belum sampai ke komputer lainmu: perubahan itu bentrok dengan perubahan dari komputer lain. Perubahan dikirim setelah Stella menggabungkan keduanya.",
         "notSharedBuild": "Perubahan yang dibuat di sini belum sampai ke komputer lainmu: bersama perubahan dari komputer lain, Stella tidak bisa di-build. Perubahan dikirim setelah Stella menggabungkan keduanya.",
-        "developerCheckout": "Stella berjalan dari checkout developer di sini: pembaruan tidak mengubahnya, dan tidak ada yang dibagikan ke komputer Anda yang lain."
+        "developerCheckout": "Stella berjalan dari checkout developer di sini: pembaruan tidak mengubahnya, dan tidak ada yang dibagikan ke komputer Anda yang lain.",
+        "releaseRefused": "Versi baru Stella datang tanpa tanda tangan yang sah dari Stella, jadi tidak dipasang.",
+        "releaseRefusedTitle": "Pembaruan tidak dipasang"
       },
       "updating": "Memperbarui…",
       "afterRecording": "Setelah rekaman Anda",
@@ -2964,6 +3254,8 @@
       "addAccount": "Tambahkan akun lain",
       "setPrimary": "Jadikan utama",
       "primary": "Utama",
+      "removeAccountBody": "Stella berhenti memakai akun ini untuk {connector}.",
+      "removeAccountTitle": "Hapus {account}?",
       "removeAccount": "Hapus"
     },
     "display": {
@@ -3014,38 +3306,26 @@
       },
       "canvasShare": {
         "copyLink": "Salin tautan",
-        "empty": "Belum ada kanvas publik. Jadikan kanvas publik untuk membagikan tautannya.",
-        "expires": "Kedaluwarsa {date}",
-        "links": "Tautan",
-        "live": "Kanvas sudah tayang",
+        "empty": "Belum ada yang dibagikan.",
         "loadFailed": "Tidak dapat memuat item yang Anda bagikan.",
-        "makePrivate": "Jadikan privat",
-        "makePublic": "Jadikan publik",
-        "noLink": "Kanvas ini belum punya tautan. Jadikan publik untuk mendapatkan tautan yang bisa dibuka siapa saja.",
         "openInBrowser": "Buka di browser",
-        "privateHint": "Hanya kamu yang bisa membuka tautan ini.",
-        "privateLink": "Tautan privat",
-        "public": "Publik",
-        "publicHint": "Siapa pun yang punya tautan dapat melihatnya.",
-        "publicLink": "Tautan kanvas publik",
         "publishFailed": "Tidak dapat menerbitkan kanvas ini. Silakan coba lagi.",
-        "publishing": "Menerbitkan kanvas…",
-        "revoke": "Cabut berbagi",
+        "revokeConfirmBody": "Tautan berhenti berfungsi untuk semua orang yang memilikinya.",
+        "revokeConfirmTitle": "Berhenti membagikan tautan ini?",
         "share": "Bagikan",
         "shared": "Dibagikan {date}",
-        "sharedLinks": "Tautan yang dibagikan",
         "sharedWithExpiry": "Dibagikan {shared} · kedaluwarsa {expires}",
         "toasts": {
           "copyFailed": "Tidak dapat menyalin tautan",
-          "linkCopied": "Tautan berbagi disalin",
-          "madePrivate": "Tautan sekarang privat",
-          "madePublic": "Tautan sekarang publik",
-          "openFailed": "Tidak dapat membuka tautan",
-          "revokeFailed": "Tidak dapat mencabut berbagi ini",
-          "revoked": "Berbagi dicabut",
-          "visibilityFailed": "Tidak dapat mengubah siapa yang bisa membuka tautan ini"
+          "linkCopied": "Tautan disalin",
+          "stoppedSharing": "Berhenti berbagi",
+          "stopFailed": "Tidak dapat berhenti berbagi",
+          "shareFailed": "Tidak dapat membagikan",
+          "sharedCopyFailed": "Tautan sudah publik, tetapi tidak dapat disalin"
         },
-        "untitled": "Kanvas tanpa judul"
+        "untitled": "Kanvas tanpa judul",
+        "stopSharing": "Berhenti berbagi",
+        "allSharedLinks": "Semua tautan yang dibagikan"
       },
       "diff": {
         "changes": "Perubahan",
@@ -3139,6 +3419,9 @@
         "deleteNow": "Hapus sekarang",
         "deleting": "Menghapus…",
         "empty": "Belum ada apa pun di sini saat ini.",
+        "confirmBody": "Ini dihapus permanen dan tidak bisa dikembalikan.",
+        "deleteConfirmTitle": "Hapus “{name}” sekarang?",
+        "emptyConfirmTitle": "Kosongkan sampah?",
         "emptyTrash": "Kosongkan sampah",
         "emptying": "Mengosongkan…",
         "itemsAutoDeleted": {
@@ -3189,13 +3472,25 @@
       },
       "viewShare": {
         "notSynced": "Tampilan ini belum sampai ke akunmu. Coba lagi sebentar lagi.",
-        "noLink": "Bagikan tautan yang menjalankan tampilan ini di browser mana pun. Apa yang disimpan pengunjung tetap ada di browser mereka sendiri.",
-        "makePrivateLink": "Tautan pribadi",
         "madeWithStella": "Dibuat dengan Stella",
         "makeYourOwn": "Buat milikmu",
-        "makeYourOwnAsk": "Buatkan salinan saya sendiri dari “{title}”: {url}",
-        "live": "Tampilan sudah aktif",
-        "publicLink": "Tautan publik tampilan"
+        "makeYourOwnAsk": "Buatkan salinan saya sendiri dari “{title}”: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Hapus selamanya",
+        "deleteForeverFor": "Hapus {name} selamanya",
+        "deleteConfirmTitle": "Hapus “{name}” selamanya?",
+        "deleteConfirmBody": "Item ini dihapus dari Stella Drive untuk selamanya dan tidak bisa dipulihkan.",
+        "empty": "Kosongkan",
+        "emptying": "Mengosongkan…",
+        "emptyConfirmTitle": "Kosongkan Baru dihapus?",
+        "emptyConfirmBody": "Semua yang ada di sini dihapus dari Stella Drive untuk selamanya dan tidak bisa dipulihkan.",
+        "emptyConfirm": "Kosongkan permanen"
+      },
+      "viewer": {
+        "delete": "Hapus",
+        "deleteConfirmTitle": "Hapus “{name}”?",
+        "deleteConfirmBodyDrive": "Item masuk ke Baru dihapus di Stella Drive, tempat kamu bisa memulihkannya selama {days} hari."
       }
     },
     "models": {
@@ -3302,6 +3597,19 @@
         "launcher": "Penginstal",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Tempat dan aplikasi",
+      "files": "Berkas",
+      "views": "Tampilan",
+      "stella": "Stella",
+      "search": "Cari",
+      "browser": "Browser",
+      "more": "Aplikasi lainnya",
+      "allApps": "Semua aplikasi",
+      "searchApps": "Cari aplikasi dan tampilan",
+      "noMatches": "Tidak ada yang cocok",
+      "browseAll": "Lihat semua"
     }
   },
   "sidebar": {
@@ -3383,6 +3691,7 @@
   "schedule": {
     "upcoming": "Mendatang",
     "pausedHeading": "Dijeda",
+    "agentFollowUps": "Tindak lanjut agen",
     "kind": {
       "reminder": "Pengingat",
       "task": "Tugas",
@@ -3393,6 +3702,7 @@
     "runsInCloud": "Berjalan di cloud",
     "runsOnComputer": "Berjalan di komputer ini",
     "runsOnYourComputer": "Berjalan di komputer Anda",
+    "runsOnComputerOrCloud": "Berjalan di komputer Anda, atau di cloud saat komputer mati",
     "waiting": "Menunggu komputer Anda",
     "toAgent": "Memulai tugas",
     "toStella": "Dikirim ke Stella",
@@ -3401,7 +3711,8 @@
     "pause": "Jeda",
     "resume": "Lanjutkan",
     "delete": "Hapus",
-    "deleteConfirm": "Hapus?",
+    "deleteBody": "Jadwal ini berhenti berjalan dan tidak bisa dibatalkan.",
+    "deleteTitle": "Hapus “{name}”?",
     "emptyTitle": "Tidak ada jadwal",
     "emptyBody": "Minta Stella untuk mengingatkan Anda, memantau sesuatu, atau melakukan sesuatu secara rutin.",
     "signedOutTitle": "Masuk untuk melihat jadwal Anda",
@@ -3606,6 +3917,7 @@
   },
   "contextMenu": {
     "open": "Buka",
+    "openInStellaBrowser": "Buka di browser Stella",
     "openInYourBrowser": "Buka di browser Anda",
     "openLinkInNewTab": "Buka tautan di tab baru",
     "copyLink": "Salin tautan",
@@ -3974,10 +4286,9 @@
         "settingsTitle": "Aturan & pengaturan",
         "yours": "Aturan Anda",
         "hint": "Beri tahu Stella apa yang penting dan apa yang tidak, lalu ia menyimpannya di sini sebagai aturan.",
-        "wake": "Langsung mengabari",
-        "act": "Stella langsung bertindak",
-        "ignore": "Tidak masuk halaman ini",
-        "remove": "Hapus aturan: {rule}"
+        "remove": "Hapus aturan: {rule}",
+        "removeConfirmTitle": "Hapus aturan ini?",
+        "removeConfirmBody": "Stella berhenti mengikuti “{rule}”."
       },
       "tell": {
         "action": "Beri tahu Stella",
@@ -3996,14 +4307,6 @@
       "hideDetails": "Sembunyikan detail",
       "onIt": "Dikerjakan…",
       "working": "Stella sedang mengerjakannya.",
-      "ignored": {
-        "eyebrow": "Disaring",
-        "count": {
-          "other": "{count} email diabaikan"
-        },
-        "short": "Diabaikan · {count}",
-        "hint": "Beri tahu Stella di chat jika sesuatu dari pengirim ini perlu masuk halaman ini lain kali."
-      },
       "inboxes": {
         "title": "Kotak masuk",
         "reading": "Dibaca",
@@ -4237,6 +4540,8 @@
     "sourcesBoth": "Mikrofon dan suara komputer",
     "sourcesMic": "Hanya mikrofon",
     "sourcesSystem": "Hanya suara komputer",
+    "micLost": "Mikrofon terputus",
+    "systemLost": "Suara komputer berhenti",
     "pause": "Jeda",
     "resume": "Lanjutkan",
     "paused": "Dijeda",

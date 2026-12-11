@@ -31,9 +31,18 @@ const isSameUiState = (a: UiState, b: UiState): boolean =>
   a.conversationId === b.conversationId &&
   a.isVoiceRtcActive === b.isVoiceRtcActive;
 
+const peekMainUiState = (): UiState | null => {
+  try {
+    return getDesktopApi()?.ui.peekState?.() ?? null;
+  } catch {
+    return null;
+  }
+};
+
 export const UiStateProvider = ({ children }: { children: ReactNode }) => {
-  const [state, setState] = useState<UiState>(defaultState);
-  const hasHydratedFromMainRef = useRef(false);
+  const [initial] = useState(peekMainUiState);
+  const [state, setState] = useState<UiState>(initial ?? defaultState);
+  const hasHydratedFromMainRef = useRef(initial !== null);
   const pendingLocalStateRef = useRef<Partial<UiState>>({});
 
   const applyHydratedState = useCallback((nextState: UiState) => {
@@ -44,7 +53,8 @@ export const UiStateProvider = ({ children }: { children: ReactNode }) => {
     hasHydratedFromMainRef.current = true;
     const pendingLocalState = pendingLocalStateRef.current;
     pendingLocalStateRef.current = {};
-    setState({ ...nextState, ...pendingLocalState });
+    const hydrated = { ...nextState, ...pendingLocalState };
+    setState((prev) => (isSameUiState(prev, hydrated) ? prev : hydrated));
   }, []);
 
   useEffect(() => {
@@ -53,20 +63,25 @@ export const UiStateProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
-    void api.ui
-      .getState()
-      .then(applyHydratedState)
-      .catch(() => {
-        applyHydratedState(defaultState);
-      });
-
-    const unsubscribe = api.ui.onState((nextState) => {
+    const adoptMainState = (nextState: UiState) => {
       hasHydratedFromMainRef.current = true;
       pendingLocalStateRef.current = {};
       setState((prev) =>
         isSameUiState(prev, nextState) ? prev : { ...nextState },
       );
-    });
+    };
+    const unsubscribe = api.ui.onState(adoptMainState);
+    const current = peekMainUiState();
+    if (current) {
+      adoptMainState(current);
+    } else {
+      void api.ui
+        .getState()
+        .then(applyHydratedState)
+        .catch(() => {
+          applyHydratedState(defaultState);
+        });
+    }
 
     return () => {
       unsubscribe();
@@ -74,7 +89,10 @@ export const UiStateProvider = ({ children }: { children: ReactNode }) => {
   }, [applyHydratedState]);
 
   const updateState = useCallback((partial: Partial<UiState>) => {
-    setState((prev) => ({ ...prev, ...partial }));
+    setState((prev) => {
+      const next = { ...prev, ...partial };
+      return isSameUiState(prev, next) ? prev : next;
+    });
     if (!hasHydratedFromMainRef.current) {
       pendingLocalStateRef.current = {
         ...pendingLocalStateRef.current,

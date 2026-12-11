@@ -348,7 +348,6 @@ export const worldToolReach = (call: WorldToolCall): WorldToolReach => {
 
 export type WorldStoreTools = WorldToolFileApi & {
   tool(call: WorldToolCall): Promise<WorldToolResult>;
-  listWorkspaceApps?(): Promise<unknown>;
 };
 
 export const runWorldToolWithDrive = async (
@@ -366,23 +365,11 @@ export const runWorldToolWithDrive = async (
     ]);
     return mergeSearchResults(call.name, fromWorld, fromDrive);
   }
-  const result = await executeWorldTool(
+  return await executeWorldTool(
     createWorldFilesWithDrive(world, drive),
     call,
     WORLD_ROOT,
   );
-  if (
-    result.ok &&
-    world.listWorkspaceApps &&
-    JSON.stringify(call.arguments).includes("stella.app.json")
-  ) {
-    const apps = await world.listWorkspaceApps();
-    return {
-      ...result,
-      output: `${result.output}\nApp build status: ${JSON.stringify(apps)}`,
-    };
-  }
-  return result;
 };
 
 const FOUND = "Found matches:\n\n";

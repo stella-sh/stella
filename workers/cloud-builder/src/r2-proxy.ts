@@ -120,7 +120,6 @@ const parseEntityTag = (raw: string): ParsedEntityTag | null => {
   return { weak, opaque: rest.slice(1, -1) };
 };
 
-/** Parse an HTTP entity-tag list (`*` or comma-separated quoted tags, tolerating commas inside quotes). */
 const parseEntityTagList = (header: string): { wildcard: boolean; tags: ParsedEntityTag[] } => {
   const trimmed = header.trim();
   if (trimmed === "*") return { wildcard: true, tags: [] };
@@ -378,14 +377,12 @@ export const handleR2ProxyRoute = async (request: Request, env: unknown): Promis
   const hasIfModifiedSince = request.headers.has("if-modified-since");
   const hasAnyPrecondition = hasIfMatch || hasIfUnmodifiedSince || hasIfNoneMatch || hasIfModifiedSince;
 
-  // Fast 1-op path when no conditional headers or If-Range are present.
   if (!hasAnyPrecondition && !(hasRange && ifRange !== null)) {
     const object = await signer.binding.get(key, hasRange ? { range: request.headers } : undefined);
     if (!object) return problem(404, "Not found.");
     return await respondBody(object, hasRange);
   }
 
-  // Fast 1-op path for pure If-None-Match cache revalidation without If-Range or competing preconditions.
   if (hasIfNoneMatch && !hasIfMatch && !hasIfUnmodifiedSince && !hasIfModifiedSince && !(hasRange && ifRange !== null)) {
     const object = await signer.binding.get(key, {
       ...(hasRange ? { range: request.headers } : {}),
@@ -398,9 +395,6 @@ export const handleR2ProxyRoute = async (request: Request, env: unknown): Promis
     return await respondBody(object as R2ObjectBody, hasRange);
   }
 
-  // Full RFC 9110 evaluation (mixed preconditions, If-Match / If-Unmodified-Since, or Range + If-Range):
-  // inspect metadata first, evaluate exact precedence, then pin GET to the verified ETag so two
-  // revisions can never be spliced across a Range + If-Range download resume.
   let meta = await signer.binding.head(key);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (!meta) return problem(404, "Not found.");
@@ -418,12 +412,8 @@ export const handleR2ProxyRoute = async (request: Request, env: unknown): Promis
     if ("body" in object && object.body) {
       return await respondBody(object as R2ObjectBody, useRange);
     }
-    // Object rotated between HEAD and pinned GET: re-evaluate all preconditions and If-Range against
-    // the new revision returned by R2 so we never return a 206 spliced from a different revision.
     meta = object;
   }
-  // If the object rotated twice concurrently, re-evaluate preconditions once more and serve un-ranged 200
-  // (never splicing ranges across a rotating object).
   if (!meta) return problem(404, "Not found.");
   const finalPrecondition = evaluatePreconditions(request.headers, meta);
   if (finalPrecondition !== null) {

@@ -1,7 +1,7 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
 import { StellaCharacter } from "../stella-character";
 import { windowThemeStyle } from "../window-theme";
-import { CHAT, type SkinProps } from "./content";
+import { useChat, useSkinText, type SkinProps } from "./content";
 import { F } from "./kit";
 
 export type Tweaks = { accent?: boolean; paper?: boolean; serif?: boolean; letter?: boolean };
@@ -77,6 +77,8 @@ export function ChatWindow({
   children?: ReactNode;
   style?: CSSProperties;
 }) {
+  const CHAT = useChat();
+  const T = useSkinText();
   const tall = h > w * 1.2;
   const u = scale;
   const fs = 20 * u;
@@ -145,7 +147,7 @@ export function ChatWindow({
         </span>
         <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 14 * u, fontSize: 15 * u, color: "var(--w-fg)" }}>
           {barRight}
-          {account ? <span>Account</span> : null}
+          {account ? <span>{T.account}</span> : null}
         </span>
       </div>
       {chat ? (

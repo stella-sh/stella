@@ -1,16 +1,8 @@
 import { X_FINISH_CONNECT_PATH } from "@stella/contracts/backend/integrations";
 import { fetchWithDeadline, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
-export type XApiOperation =
-  | { op: "connectUrl" }
-  | { op: "finishConnect"; connectCode: string }
-  | { op: "connections" }
-  | {
-      op: "request";
-      path: string;
-      method?: string;
-      query?: Record<string, unknown>;
-      body?: unknown;
-    };
+import type { XApiOperation } from "@stella/contracts/native-api-tools";
+
+export type { XApiOperation };
 
 export type XApiAuth = { baseUrl: string; authToken: string };
 

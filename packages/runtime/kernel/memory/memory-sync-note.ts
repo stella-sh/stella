@@ -14,7 +14,6 @@ import {
 } from "@stella/node-shared/memory/memory-layout.js";
 import { residentMemoryChars } from "@stella/node-shared/memory/resident-doc-shape.js";
 
-/** The synced memory path (relative to ~/.stella) an absolute file path names, or null for any other file. */
 export const memoryPathForFile = (
   absolutePath: string,
   stellaDataDir?: string,
@@ -31,12 +30,14 @@ export const memoryPathForFile = (
 export const memorySyncNoteForFile = async (
   absolutePath: string,
   stellaDataDir?: string,
+  readFile?: (absolutePath: string) => Promise<Buffer>,
 ): Promise<string | undefined> => {
   try {
     const memoryPath = memoryPathForFile(absolutePath, stellaDataDir);
     if (!memoryPath) return undefined;
     const notes: string[] = [];
-    const { size } = await fs.stat(absolutePath);
+    const bytes = readFile ? await readFile(absolutePath) : null;
+    const size = bytes ? bytes.length : (await fs.stat(absolutePath)).size;
     if (size > MEMORY_SYNC_MAX_BYTES) {
       notes.push(
         `${memorySyncTooLargeMessage(memoryPath, size)} Make it smaller (tighten it, or split it into more area files) so it syncs.`,
@@ -48,7 +49,7 @@ export const memorySyncNoteForFile = async (
     ) {
       const capNote = memoryCapNote(
         memoryPath,
-        residentMemoryChars(await fs.readFile(absolutePath, "utf8")),
+        residentMemoryChars(bytes ? bytes.toString("utf8") : await fs.readFile(absolutePath, "utf8")),
       );
       if (capNote) notes.push(capNote);
     }

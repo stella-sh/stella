@@ -7,7 +7,6 @@ import type { IconName } from "./icons";
 
 export interface SceneProps { frame: Frame; height: number; top: number; bottom: number }
 
-/** The device, centred in the space between the headline and the bottom margin. */
 function fit({ frame, height, top, bottom }: SceneProps) {
   const size = frameSize(frame);
   const scale = Math.min((height - top - bottom) / size.h, 1040 / size.w);
@@ -15,7 +14,6 @@ function fit({ frame, height, top, bottom }: SceneProps) {
   return { scale, style: { left: (CANVAS - size.w * scale) / 2, top: top + slack / 2 } as CSSProperties };
 }
 
-// 1 — what it is: your day, already handled.
 function Assistant(props: SceneProps) {
   const { frame } = props;
   const { tablet } = FRAMES[frame];
@@ -54,7 +52,6 @@ function Slide({ kind }: { kind: "cover" | "bun" | "brew" | "cake" | "chart" }) 
   return <div className="slide" style={{ background: bg }}><Photo name={photo} style={{ position: "absolute", right: 0, top: 0, height: "100%", width: "56.25%", maskImage: "linear-gradient(90deg,transparent,#000 22%)" }} /><div className="slide-title small" style={{ color }}>{a}<br />{b}</div></div>;
 }
 
-// 2 — the same deck on the computer and in your hand.
 function Computer({ frame, height, top, bottom }: SceneProps) {
   const { tablet } = FRAMES[frame];
   const size = frameSize(frame);
@@ -91,7 +88,6 @@ function Computer({ frame, height, top, bottom }: SceneProps) {
   );
 }
 
-// 3 — one tap.
 function Approve(props: SceneProps) {
   const { tablet } = FRAMES[props.frame];
   return (
@@ -113,7 +109,6 @@ function Approve(props: SceneProps) {
   );
 }
 
-// 4 — real work, finished: mail answered, the budget, the form, the shopping.
 function Work(props: SceneProps) {
   const { tablet } = FRAMES[props.frame];
   const budget = [["Home", 92, "#4b8bff"], ["Food", 64, "#ff9f0a"], ["Fun", 38, "#ff5c93"]] as const;
@@ -151,7 +146,6 @@ function Work(props: SceneProps) {
   );
 }
 
-// 5 — pictures, film, music.
 function Create(props: SceneProps) {
   const { tablet } = FRAMES[props.frame];
   const bars = [10, 22, 14, 34, 48, 30, 56, 40, 64, 46, 28, 52, 38, 60, 44, 24, 50, 32, 18, 40, 26, 12];
@@ -180,7 +174,6 @@ function Plants({ tablet }: { tablet: boolean }) {
   );
 }
 
-/** Apps peeking out on the left show their leading edge only, so nothing readable is ever cut. */
 function Chores() {
   const rows: [IconName, string, string][] = [["bed", "#ff7a59", "#ffe1d8"], ["paw-print", "#ffab1a", "#ffedc9"], ["book-open", "#2fb673", "#d5f3e2"], ["shirt", "#4b8bff", "#dbe8ff"], ["music", "#a66bff", "#eadfff"], ["heart", "#ff5c93", "#ffdde9"]];
   return <div className="chores">{rows.map(([icon, ink, bg]) => <div key={icon} style={{ background: bg }}><i style={{ background: ink }}><Icon name={icon} size={40} color="#fff" stroke={2.3} /></i></div>)}</div>;
@@ -191,7 +184,6 @@ function Habits() {
   return <div className="habits">{rows.map(([ink, done], i) => <div key={i} style={{ background: done ? ink : "#1c1e26" }}><i style={done ? { background: "#0d0e13" } : { border: `5px solid ${ink}` }}>{done && <Icon name="check" size={34} color={ink} stroke={3.4} />}</i></div>)}</div>;
 }
 
-// 6 — software for one.
 function Apps(props: SceneProps) {
   const { frame, height, top, bottom } = props;
   const { tablet, ios } = FRAMES[frame];
@@ -215,7 +207,6 @@ function Apps(props: SceneProps) {
 
 type Scheduled = [icon: IconName, title: string, when: string];
 
-// 7 — the app's Schedule page, and what one of its watches found.
 function Schedule(props: SceneProps) {
   const { tablet } = FRAMES[props.frame];
   const sections: [string, Scheduled[]][] = [
@@ -240,7 +231,6 @@ function Schedule(props: SceneProps) {
   );
 }
 
-// 8 — the plans you have.
 function Models(props: SceneProps) {
   const { tablet } = FRAMES[props.frame];
   return (

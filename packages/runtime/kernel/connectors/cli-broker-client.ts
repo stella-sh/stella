@@ -416,7 +416,7 @@ export type AutomationDaemonSpawnResult =
   | { ok: false; reason: string };
 
 /**
- * Ask the Electron host (via the worker's CLI bridge) to spawn the
+ * Ask the desktop host (via the worker's CLI bridge) to spawn the
  * desktop_automation daemon so macOS attributes its Accessibility (TCC)
  * checks to the live Stella.app process instead of the detached worker's
  * (possibly dead) responsibility chain.

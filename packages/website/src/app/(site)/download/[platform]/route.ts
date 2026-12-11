@@ -1,0 +1,60 @@
+import { NextResponse } from "next/server";
+
+import { catalogApp } from "@stella/contracts/catalog-apps";
+import { cleanAskText, INSTALL_GUIDE_PATTERN } from "@stella/contracts/install-source";
+import { LATER_ASSETS, RELEASE_ASSETS } from "@/lib/downloads";
+
+const ASSETS: Record<string, string> = {
+  ...RELEASE_ASSETS,
+  mac: RELEASE_ASSETS["mac-arm64"],
+  macos: RELEASE_ASSETS["mac-arm64"],
+  win: RELEASE_ASSETS.windows,
+};
+
+const LATER_ASSET_CACHE_TTL_MS = 5 * 60 * 1000;
+const publishedLaterAssets = new Map<string, number>();
+
+const isLaterAssetPublished = async (target: string): Promise<boolean> => {
+  const now = Date.now();
+  const cachedUntil = publishedLaterAssets.get(target);
+  if (cachedUntil !== undefined && now < cachedUntil) return true;
+  const published = await fetch(target, { method: "HEAD" }).then(
+    (response) => response.ok,
+    () => false,
+  );
+  if (published) publishedLaterAssets.set(target, now + LATER_ASSET_CACHE_TTL_MS);
+  return published;
+};
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ platform: string }> },
+): Promise<Response> {
+  const { platform } = await params;
+  const target = ASSETS[platform.toLowerCase()];
+
+  if (!target) {
+    return NextResponse.redirect(new URL("/download", request.url), 302);
+  }
+  if (LATER_ASSETS.has(target)) {
+    const published = await isLaterAssetPublished(target);
+    if (!published) return NextResponse.redirect(new URL("/download#linux", request.url), 302);
+  }
+
+  // The guide the visitor was reading, the catalog App the download is for, and what they asked for in
+  // the Ask Stella chat ride on the launcher's URL; the browser records that URL on the downloaded file,
+  // and the app reads it at first run. Only a listed App id (contracts/catalog-apps.ts) is passed on.
+  const query = new URL(request.url).searchParams;
+  const rawFrom = query.get("from")?.trim().toLowerCase();
+  const from = rawFrom && INSTALL_GUIDE_PATTERN.test(rawFrom) ? rawFrom : null;
+  const app = catalogApp(query.get("app")?.trim().toLowerCase())?.id ?? null;
+  const ask = cleanAskText(query.get("ask"));
+  if (from || app || ask) {
+    const url = new URL(target);
+    if (from) url.searchParams.set("from", from);
+    if (app) url.searchParams.set("app", app);
+    if (ask) url.searchParams.set("ask", ask);
+    return NextResponse.redirect(url, 302);
+  }
+  return NextResponse.redirect(target, 302);
+}

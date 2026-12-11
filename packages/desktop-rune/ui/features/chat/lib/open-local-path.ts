@@ -3,7 +3,7 @@ import {
   deviceFileUnavailableMessage,
 } from "@stella/contracts/device-files";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { displayPayloadForStellaFile } from "./stella-file-links";
 
 const ipcErrorMessage = (caught: unknown): string =>

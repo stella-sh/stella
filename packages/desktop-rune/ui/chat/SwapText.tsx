@@ -16,7 +16,6 @@ interface SwapTextProps {
 
 const SWAP_S = 0.24;
 
-/** desktop-ui's `SwapText`: the old label rises out while the new one rises in, both stacked in one cell. */
 export function SwapText({ text, look, active = true, animateInitial = true, minimumVisibleMs = 0, shimmerGroup, shimmerPriority }: SwapTextProps) {
   const visibleText = useMinimumVisibleValue(text, minimumVisibleMs);
   const firstRef = useRef(visibleText);

@@ -13,9 +13,12 @@ import { createLocalChatApi } from "../api/local-chat.js";
 import { createNativeIntegrationApi } from "../api/native-integration.js";
 import { app, BrowserWindow, powerMonitor, shell } from "../../host/platform/index.ts";
 import { hostDialogs, hostSwapHooks, viewsHostVault } from "../../host/kernel/platform-vault.ts";
+import { createSystemIdle } from "../../host/platform/system-idle.ts";
 import { mediaPage, voicePage } from "../../host/media/media-page.ts";
 import { toggleRealtimeVoice, } from "../services/realtime-voice-control.js";
 import { WakewordService } from "../services/wakeword-service.js";
+import { EngineWakeWord, engineHasWakeWord } from "../services/engine-wake-word.js";
+import { disposeWakeModelPrefetch } from "../services/wake-word-model.js";
 import { loadLocalPreferences, } from "@stella/node-shared/preferences/local-preferences";
 import { appSourceState, browserViewState } from "../api/events.js";
 import { createAuxWindowsApi } from "../api/aux-windows.js";
@@ -32,11 +35,14 @@ import { createScheduleApi } from "../api/schedule.js";
 import { createMusicApi } from "../api/music.js";
 import { createThemeApi } from "../api/theme.js";
 import { createWebsiteApi } from "../api/website.js";
+import { createCatalogApi } from "../api/catalog.js";
 import { createSystemApi, setPreventComputerSleep, } from "../api/system.js";
 import { createExternalOpenerApi } from "../api/external-opener.js";
 import { createUiApi } from "../api/ui.js";
 import { createChatAlertApi } from "../api/chat-alert.js";
 import { createAnonymousCountsApi } from "../api/anonymous-counts.js";
+import { createUpkeepApi } from "../api/upkeep.js";
+import { upkeepChoiceChanged } from "../api/events.js";
 import { createUiStateKvApi } from "../api/ui-state.js";
 import { createVoiceApi } from "../api/voice.js";
 import { createDictationApi } from "../api/dictation.js";
@@ -55,6 +61,7 @@ import { scheduleGlobalInputHooksAfterAppReady } from "./global-input-hooks.js";
 import { randomUUID } from "crypto";
 import { startOfficePreviewBridge } from "./office-preview-bridge.js";
 import { loadStellaDeviceId, loadStellaDeviceSigner } from "./host-runner.js";
+import { signDeviceInputWith } from "@stella/node-shared/home/device";
 import path from "path";
 import { BROWSER_BRIDGE_MISSING_ERROR } from "../utils/register-stella-native-messaging-host.js";
 import { createAppSourceApi } from "../api/app-source.js";
@@ -243,16 +250,15 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         }, POST_READY_NATIVE_DELAY_MS);
     };
     let wakewordEnabledForRuntime = false;
+    let wakeWordDictates = loadLocalPreferences(state.stellaDataDirPath ?? config.stellaDataDirPath).wakeWordAction === "dictate";
     let voiceRuntimeOverlayClaimed = false;
     const syncVoiceRuntimeOverlay = () => {
         if (state.isQuitting || state.processRuntime.isShuttingDown()) {
             return;
         }
-        const needed = wakewordEnabledForRuntime || services.uiStateService.state.isVoiceRtcActive;
+        const needed = (wakewordEnabledForRuntime && !wakeWordDictates) || services.uiStateService.state.isVoiceRtcActive;
         if (needed) {
             voiceRuntimeOverlayClaimed = true;
-            // warmForStartup() mounts VoiceRuntimeRoot and immediately conceals the overlay on
-            // Windows/Linux so no transparent screen-spanning window stays shown.
             void state.overlayController?.warmForStartup();
         }
         else if (voiceRuntimeOverlayClaimed) {
@@ -321,6 +327,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     });
     const externalOpenerApi = createExternalOpenerApi();
     const systemApi = createSystemApi({
+        onModelPreferencesChanged: () => void services.anonymousCounts?.modelChanged(),
+        discardTelemetry: () => services.telemetry?.discardQueued(),
         getDeviceId: () => state.deviceId,
         loadDeviceId: () => loadStellaDeviceId(context),
         authService: services.authService,
@@ -397,7 +405,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         getBackendUrl: () => services.authService.getBackendUrl(),
         getAuthToken: () => services.authService.getAuthToken(),
         getDeviceId: () => state.deviceId,
-        sign: async (message) => await (await loadStellaDeviceSigner(context)).sign(message),
+        sign: async (message, hybrid) => await signDeviceInputWith(await loadStellaDeviceSigner(context), message, { hybrid }),
     });
     setPeerMediaSource(peerDeviceFiles, () => services.uiStateService.state.conversationId?.trim() || null);
     setDeviceMediaSource(deviceFiles);
@@ -464,6 +472,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         getBackendUrl: () => services.authService.getBackendUrl(),
     });
     let isDictationActive = () => false;
+    let startHandsFreeDictation = () => undefined;
     state.isDictationActive = () => isDictationActive();
     const isMeetingCaptureActive = async () => Boolean(state.meetingsService?.isRecording());
     state.isMeetingCaptureActive = isMeetingCaptureActive;
@@ -471,6 +480,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         const stellaWindowFocused = () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && window.isFocused());
         const updateTransition = state.updateTransition ?? new UpdateTransition({
             getWindow: () => state.windowManager?.getFullWindow() ?? null,
+            relaunchHold: state.pendingUpdateHold,
             partition: config.sessionPartition,
             holdDir: app.getPath("userData"),
             holdLabel: () => t("desktop.update.holding"),
@@ -479,10 +489,12 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         });
         state.updateTransition = updateTransition;
         state.processRuntime.registerCleanup("before-quit", "update-hold", () => updateTransition.finishHold());
+        const systemIdle = createSystemIdle((event, data) => getMainLogger()?.process(event, data));
         const appSourceService = new AppSourceService({
             stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
-            installed: isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1",
+            installed: process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1"),
             handoverPending: Boolean(state.handover?.appSource?.pendingCommit),
+            swappedIn: Boolean(state.handover),
             initialState: state.handover?.appSource?.lastPublishedState,
             broadcast: (next) => {
                 if (next.waiting.some((offer) => offer.kind === "draft" && !offer.stale) ||
@@ -494,23 +506,26 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 state.updateOutcomes?.observe();
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
-            requestRuntimeRestart: () => state.stellaHostRunner?.requestRuntimeRestart(),
-            applyRuntimeChanges: (paths) => state.stellaHostRunner?.applyRuntimeChanges(paths),
+            requestRuntimeRestart: (options) => state.stellaHostRunner?.requestRuntimeRestart(options),
+            applyRuntimeChanges: (paths, options) => state.stellaHostRunner?.applyRuntimeChanges(paths, options),
+            restartRuntimeWorker: async () => (await state.stellaHostRunner?.restartRuntimeWorker()) ?? false,
+            runtimeRestarted: (timeoutMs) => state.stellaHostRunner?.runtimeRestarted(timeoutMs) ?? Promise.resolve(false),
             applyRendererChanges: (paths, options) => state.rendererSource?.applyChanges(paths, options),
             freshUiBuilder: () => state.rendererSource?.freshBuilder?.(),
             swapHostMain: (req) => hostSwapHooks.swapHostMain(req),
             userQuietFor: async () => {
                 if (state.showStella?.isActive()) return 0;
-                const window = state.windowManager?.getFullWindow() ?? null;
-                if (!window || window.isDestroyed() || !window.isVisible() || !window.isFocused()) return null;
+                if (!stellaWindowFocused()) return null;
                 return (await state.rendererSource?.quietFor()) ?? null;
             },
+            systemIdle,
             recordingOpen: () => Boolean(state.showStella?.isActive()),
             voiceActive: () => Boolean(services.uiStateService.state.isVoiceRtcActive || mediaPage.isBusy || voicePage.isBusy),
             dictationActive: () => isDictationActive(),
             meetingCaptureActive: isMeetingCaptureActive,
             pendingDialogs: () => hostDialogs.pending.size > 0,
             replying: async () => (await state.stellaHostRunner?.replying?.()) === true,
+            answering: async () => (await state.stellaHostRunner?.answering?.()) === true,
             stellaFocused: () => Boolean(state.showStella?.isActive()) || stellaWindowFocused(),
             isUserAway: () => {
                 if (state.showStella?.isActive()) return false;
@@ -552,30 +567,46 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 return outcome !== "not_found" && outcome !== "refused";
             },
             getDeviceId: () => state.deviceId ?? null,
-            modelResolve: async ({ system, user }) => {
+            modelResolve: async ({ system, user, signal }) => {
                 const runner = lifecycle.getRunner();
                 if (!runner) {
                     throw new Error("Stella isn't ready to merge this update yet.");
                 }
-                const { text } = await runner.runOneShotCompletion({
-                    agentType: "general",
-                    systemPrompt: system,
-                    userText: user,
-                    maxOutputTokens: 32_000,
-                    reasoningEffort: "medium",
-                });
-                return text;
+                signal?.throwIfAborted();
+                const requestId = crypto.randomUUID();
+                const log = (event, data) => getMainLogger()?.process(event, { request: requestId.slice(0, 8), ...data });
+                const startedAt = Date.now();
+                let cancelledAt = 0;
+                const cancel = () => {
+                    cancelledAt = Date.now();
+                    Promise.resolve()
+                        .then(() => runner.cancelOneShotCompletion({ requestId }))
+                        .then((result) => log("app-source.merge-model-cancel", { cancelled: Boolean(result?.cancelled), afterMs: cancelledAt - startedAt }), (error) => log("app-source.merge-model-cancel", { cancelled: false, afterMs: cancelledAt - startedAt, message: error instanceof Error ? error.message : String(error) }));
+                };
+                signal?.addEventListener("abort", cancel, { once: true });
+                try {
+                    const { text } = await runner.runOneShotCompletion({
+                        agentType: "general",
+                        systemPrompt: system,
+                        userText: user,
+                        maxOutputTokens: 32_000,
+                        reasoningEffort: "medium",
+                        requestId,
+                    });
+                    return text;
+                }
+                finally {
+                    signal?.removeEventListener("abort", cancel);
+                    if (cancelledAt)
+                        log("app-source.merge-model-ended", { msAfterCancel: Date.now() - cancelledAt });
+                }
             },
             agentRunning: async ({ conversationId, threadId }) => {
                 const runner = lifecycle.getRunner();
-                // A draft's task known only by its thread (no merge record names it) is looked for where Stella starts them.
                 const inConversation = conversationId || services.uiStateService.state.conversationId;
                 if (!runner || !inConversation) return null;
                 const { agents } = await runner.piChat({ op: "agents", conversationId: inConversation });
                 const agent = agents.find((entry) => entry.threadId === threadId);
-                // A task waiting (on a background command, a reply, a usage limit) is still at work on its draft:
-                // only one that completed or failed has let go of it. One missing from the conversation it was started
-                // in is gone (that conversation was deleted); missing from the open one says nothing.
                 if (!agent) return conversationId ? false : null;
                 return agent.status === "running" || agent.status === "waiting";
             },
@@ -593,18 +624,19 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 log: (event, data) => getMainLogger()?.process(event, data),
             }),
             onUpdateFailed: (version, cause) => state.updateOutcomes?.failed(version, cause),
+            stellaDataDir: state.stellaDataDirPath ?? config.stellaDataDirPath,
         });
         state.appSourceService = appSourceService;
         state.processRuntime.registerCleanup("will-quit", "app-source", () => {
             appSourceService.dispose();
         });
-        // The anonymous update counts: only an installed Stella takes published versions (a developer checkout doesn't).
-        if (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1") {
+        if (process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1")) {
             const updateOutcomes = new UpdateOutcomes({
                 stellaDataDirPath: state.stellaDataDirPath ?? config.stellaDataDirPath,
                 stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
                 updateWait: () => appSourceService.updateWait(),
                 settled: () => appSourceService.updateSettled(),
+                allowed: () => services.anonymousCounts?.allowed() ?? false,
                 record: (event) => services.anonymousCounts?.recordUpdateOutcome(event) ?? Promise.resolve(),
                 log: (event, data) => getMainLogger()?.process(event, data),
             });
@@ -622,8 +654,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         appPartition: config.sessionPartition,
     });
     const toggleRealtimeVoiceImpl = () => {
-        // toggleRealtimeVoice validates selectedCloudConversationId before activating;
-        // onVoiceActiveChanged runs syncVoiceRuntimeOverlay() only after validation succeeds.
         toggleRealtimeVoice({
             uiStateService: services.uiStateService,
         });
@@ -643,15 +673,30 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             const effectiveThreshold = typeof threshold === "number"
                 ? threshold
                 : (lifecycle.getStellaDataDir() ? loadLocalPreferences(lifecycle.getStellaDataDir()).wakeWordThreshold : 0.6);
-            wakeword = new WakewordService({
-                threshold: effectiveThreshold,
-                onWake: (event) => {
-                    if (services.uiStateService.state.isVoiceRtcActive)
-                        return;
-                    console.log(`[wakeword] detected "${event.model}" (score=${event.score.toFixed(3)})`);
-                    toggleRealtimeVoiceImpl();
-                },
-            });
+            const onWake = () => {
+                if (services.uiStateService.state.isVoiceRtcActive)
+                    return;
+                if (wakeWordDictates) {
+                    if (!isDictationActive())
+                        startHandsFreeDictation();
+                    return;
+                }
+                toggleRealtimeVoiceImpl();
+            };
+            const testMic = process.env.RUNE_TEST_MIC?.trim();
+            if (!engineHasWakeWord() && testMic && testMic !== "real") {
+                console.warn("[wakeword] this engine has no wake-word feature, and the helper never runs with a stand-in microphone");
+                return null;
+            }
+            wakeword = engineHasWakeWord()
+                ? new EngineWakeWord({ onWake })
+                : new WakewordService({
+                    threshold: effectiveThreshold,
+                    onWake: (event) => {
+                        console.log(`[wakeword] detected "${event.model}" (score=${event.score.toFixed(3)})`);
+                        onWake();
+                    },
+                });
             syncWakewordPause();
         }
         return wakeword;
@@ -681,7 +726,9 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         },
     });
     isDictationActive = () => Boolean(dictationTap.isActive?.());
+    startHandsFreeDictation = () => dictationTap.toggle({ handsFree: true });
     state.dictationDispose = dictationTap.dispose;
+    state.prefetchLocalDictationModel = dictationTap.prefetchModel;
     services.globalInputHook.setDictationTapHandlers({ isEnabled: dictationTap.isEnabled, toggle: dictationTap.toggle });
     const showStella = createShowStellaApi({
         getStellaDataDir: lifecycle.getStellaDataDir,
@@ -717,6 +764,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             return;
         }
         const wakePrefs = loadLocalPreferences(stellaDataDir);
+        wakeWordDictates = wakePrefs.wakeWordAction === "dictate";
         if (wakePrefs.wakeWordEnabled) {
             wakewordEnabledForRuntime = true;
             ensureWakeword(wakePrefs.wakeWordThreshold)?.setEnabled(true);
@@ -725,12 +773,13 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     });
     const restartWakewordAfterResume = () => wakeword?.restart();
     powerMonitor.on("resume", restartWakewordAfterResume);
-    const disposeWakeword = () => {
+    const disposeWakeword = async () => {
         wakewordDisposed = true;
         wakewordEnabledForRuntime = false;
         voiceRuntimeOverlayClaimed = false;
         powerMonitor.removeListener("resume", restartWakewordAfterResume);
         wakeword?.dispose();
+        await disposeWakeModelPrefetch();
         wakeword = null;
     };
     state.wakewordDispose = disposeWakeword;
@@ -764,6 +813,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         backendLive: backendLive.api,
         browser: browserApi,
         capture: captureApi,
+        catalog: createCatalogApi({ catalogLaunch: services.catalogLaunch }),
         chatAlert: chatAlertApi,
         chatEvidence: chatEvidenceApi,
         cloudHomeSync: cloudHomeSyncApi,
@@ -786,9 +836,18 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         theme: themeApi,
         ui: uiApi,
         uiState: uiStateKv.api,
+        upkeep: createUpkeepApi({
+            getStellaDataDir: lifecycle.getStellaDataDir,
+            getRunner: lifecycle.getRunner,
+            changed: () => upkeepChoiceChanged.broadcast(getAllWindows(context)),
+        }),
         voice: voice.api,
         wakeWord: createWakeWordApi({
             getStellaDataDir: lifecycle.getStellaDataDir,
+            onActionChanged: (action) => {
+                wakeWordDictates = action === "dictate";
+                syncVoiceRuntimeOverlay();
+            },
             setListening: (enabled) => {
                 wakewordEnabledForRuntime = Boolean(enabled);
                 if (enabled) {

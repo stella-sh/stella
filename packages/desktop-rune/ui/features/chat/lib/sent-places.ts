@@ -1,23 +1,9 @@
 import type { MessageRecord } from "@stella/contracts/local-chat";
 import { uiState } from "@/platform/ui-state";
 
-/**
- * Where a message was sent when it goes out some time after Send: a dictation sent before its
- * transcript is in. Its bubble shows at Send, below what was there; the message itself is sent,
- * and recorded, only once the transcript is in, so a reply that landed in between is recorded
- * before it. That reply showed below the bubble, though, and stays there: the newest chat record
- * at Send is kept for the message, as a message sent while Stella was busy keeps its own
- * (`keepRepliesBelowQueuedRows`), through the bubble, the send and the recorded message alike.
- */
-
 const KEY_PREFIX = "stella.sentPlaces:";
-/** Only the latest few are kept per chat: older ones sit above every reply that could pass them. */
 const KEPT_PER_CHAT = 40;
 
-/**
- * The newest record of the chat on screen at Send, and the newest entry of its computer's runtime
- * when a computer runs it (a reply shows from the runtime a moment before it is recorded).
- */
 export type SentPlace = { sequence?: number; entry?: number };
 
 const placeNumber = (value: unknown): number | undefined =>
@@ -31,8 +17,6 @@ const sentPlaceOf = (value: unknown): SentPlace | undefined => {
   return { ...(sequence !== undefined ? { sequence } : {}), ...(entry !== undefined ? { entry } : {}) };
 };
 
-// Read from the shared ui state each time, never cached: another window of this app may have kept
-// a place for the same chat since.
 const read = (conversationId: string): Map<string, SentPlace> => {
   const places = new Map<string, SentPlace>();
   try {
@@ -51,7 +35,6 @@ const write = (conversationId: string, places: Map<string, SentPlace>): void => 
 };
 
 export const sentPlaces = {
-  /** `messageId` was sent at `sent`. */
   keep(conversationId: string, messageId: string, sent: SentPlace): void {
     const place = sentPlaceOf(sent);
     if (!place) return;
@@ -61,10 +44,6 @@ export const sentPlaces = {
     write(conversationId, places);
   },
 
-  /**
-   * The message sent as `clientId` is recorded as `recordedId` (the cloud's dispatch id): its place
-   * goes with it, for when the chat is opened again and shows it under that id.
-   */
   recordedAs(conversationId: string | null, clientId: string, recordedId: string): void {
     if (!conversationId || clientId === recordedId) return;
     const places = read(conversationId);
@@ -81,10 +60,6 @@ export const sentPlaces = {
   },
 };
 
-/**
- * The message with the place it was sent at, when one was kept for it: that place wins over the
- * one it was given when it went out, which is later.
- */
 export const withSentPlace = (
   message: MessageRecord,
   places: ReadonlyMap<string, SentPlace> | undefined,

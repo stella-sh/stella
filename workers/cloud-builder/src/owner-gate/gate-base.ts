@@ -140,9 +140,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       return await write(store.context(null));
     } finally {
       store.flush();
-      if (store.consumeDeadlinesDirty()) {
-        await this.scheduleAlarm(Date.now());
-      }
+      await this.flushScheduledJobs("billing_write", Date.now());
     }
   }
 
@@ -473,8 +471,6 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       );
     }
     if (currentVersion < 2) {
-      // Which attempt holds each agent container (its sandbox session), so a stale attempt's release can't drop a
-      // later attempt's live container from the inventory.
       const containerColumns = sql
         .exec<{ name: string }>("PRAGMA table_info(agent_containers)")
         .toArray();
@@ -493,6 +489,28 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       );
       sql.exec(
         "INSERT INTO gate_schema_state (id, version) VALUES (1, 3) ON CONFLICT (id) DO UPDATE SET version = excluded.version",
+      );
+    }
+    if (currentVersion < 4) {
+      const presenceColumns = sql
+        .exec<{ name: string }>("PRAGMA table_info(device_presence)")
+        .toArray();
+      if (!presenceColumns.some((column) => column.name === "restarting_until")) {
+        sql.exec("ALTER TABLE device_presence ADD COLUMN restarting_until INTEGER");
+      }
+      sql.exec(
+        "INSERT INTO gate_schema_state (id, version) VALUES (1, 4) ON CONFLICT (id) DO UPDATE SET version = excluded.version",
+      );
+    }
+    if (currentVersion < 5) {
+      const presenceColumns = sql
+        .exec<{ name: string }>("PRAGMA table_info(device_presence)")
+        .toArray();
+      if (!presenceColumns.some((column) => column.name === "top_tier_plans")) {
+        sql.exec("ALTER TABLE device_presence ADD COLUMN top_tier_plans TEXT");
+      }
+      sql.exec(
+        "INSERT INTO gate_schema_state (id, version) VALUES (1, 5) ON CONFLICT (id) DO UPDATE SET version = excluded.version",
       );
     }
     this.schemaReady = true;
@@ -618,11 +636,6 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   private pendingSoonDrain: Promise<void> | null = null;
   private pendingSoonRerun = false;
 
-  /**
-   * Serializes every `OwnerStore` due-job drain (`alarm()`, `runDueJobsNow()`, `closeOwner()`)
-   * on this Durable Object so two `runDueJobs()` batch loops never overlap and execute a
-   * snapshotted job twice.
-   */
   protected async drainDueJobsSerialized<T>(run: () => Promise<T>): Promise<T> {
     const prior = this.dueJobsDrain;
     let release!: () => void;
@@ -671,14 +684,19 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected async flushScheduledJobs(
     name: string,
     now = Date.now(),
+    options?: { alwaysScheduleAlarm?: boolean },
   ): Promise<void> {
     const store = this.ownerStore();
-    const wantedSoon = store.consumeJobsWantedSoon();
-    if (store.consumeDeadlinesDirty() || wantedSoon) {
-      await this.scheduleAlarm(now);
-    }
+    const wantedSoon = store.consumeJobsWantedSoon(now);
+    const deadlinesDirty = store.consumeDeadlinesDirty();
     if (wantedSoon) {
+      // Drain immediately in-turn; runDueJobsNow's finally block calls scheduleAlarm(Date.now())
+      // after due rows are deleted, avoiding spurious 1s alarms and hot-streak backoff.
       this.ctx.waitUntil(this.runDueJobsNow(name));
+      return;
+    }
+    if (deadlinesDirty || options?.alwaysScheduleAlarm) {
+      await this.scheduleAlarm(now);
     }
   }
 

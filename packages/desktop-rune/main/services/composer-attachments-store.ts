@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { ChatContext, ShowCaptureAttachment } from "@stella/contracts";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 
 export type ComposerAttachments = Pick<
   ChatContext,
@@ -61,7 +62,6 @@ const sameAttachments = (a: ComposerAttachments | null, b: ComposerAttachments |
     a.pastedTexts === b.pastedTexts &&
     sameShowCaptures(a.showCaptures, b.showCaptures));
 
-/** Drops redundant `previewUrl` when identical to `dataUrl` so draft serialization never stores the same base64 payload twice. */
 const compactForDisk = (attachments: ComposerAttachments): ComposerAttachments => {
   const shots = attachments.regionScreenshots;
   if (!shots || shots.length === 0) return attachments;
@@ -83,6 +83,11 @@ export const createComposerAttachmentsStore = (dataDir: string, log: (message: s
   let wanted: ComposerAttachments | null = null;
   let timer: NodeJS.Timeout | null = null;
   let writing: Promise<void> = Promise.resolve();
+  let inFlight = 0;
+  registerHibernateHold({
+    key: "composer-attachments",
+    blocker: () => (timer !== null || inFlight > 0 ? "attachments not saved yet" : null),
+  });
 
   const write = async (attachments: ComposerAttachments | null) => {
     const body = attachments ? JSON.stringify(compactForDisk(attachments)) : null;
@@ -101,9 +106,13 @@ export const createComposerAttachmentsStore = (dataDir: string, log: (message: s
     if (sameAttachments(wanted, written)) return writing;
     const next = wanted;
     written = next;
+    inFlight += 1;
     writing = writing
       .then(() => write(next))
-      .catch((error: unknown) => log(`composer attachments not saved: ${error instanceof Error ? error.message : String(error)}`));
+      .catch((error: unknown) => log(`composer attachments not saved: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => {
+        inFlight -= 1;
+      });
     return writing;
   };
 

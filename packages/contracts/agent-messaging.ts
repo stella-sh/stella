@@ -1,5 +1,5 @@
 import { STELLA_MESSAGE_TARGET } from "./agent-directory.js";
-import { starterMessageSender, transcriptMessageText, waitingResultJson } from "./agent-waiting.js";
+import { TEAMMATE_GONE_MARK, isTeammateWaker, starterMessageSender, transcriptMessageText, waitingResultJson } from "./agent-waiting.js";
 
 export const SEND_MESSAGE_DONE_PARAMETER = "done";
 
@@ -30,18 +30,12 @@ export const silentEndReport = (lastMessage: string | undefined): string => {
   return [
     `${SILENT_END_MARK} It stopped with nothing running and sent no message, even after being reminded once.`,
     last ? `Its last words in its own thread were:\n\n${last}` : "It wrote nothing at all.",
-    "Check its work (agent_status, or message it) before relying on this.",
+    "Check its work before relying on this: read its thread (history with its thread_id) or message it.",
   ].join("\n\n");
 };
 
 export const doneResultJson = (finalText: string): string => JSON.stringify({ finalText, done: true });
 
-/**
- * A later turn of a task that had already sent its finished report (woken by its own command or
- * monitor, or by a teammate's note) that ended with nothing new to send: the task stays finished,
- * never waiting, and no report is filed for that turn. A computer says so with `finished: true` on
- * `computerThreads.complete`.
- */
 export const finishedAgainResultJson = (): string => JSON.stringify({ finalText: "", done: true, finishedAgain: true });
 
 export const resultFinishedAgain = (resultJson: string | null | undefined): boolean => {
@@ -54,18 +48,10 @@ export const resultFinishedAgain = (resultJson: string | null | undefined): bool
   }
 };
 
-// Inputs that come from neither the task's starter nor the user: a teammate's note, a schedule's message, a wake,
-// a helper's report or wait, a reminder. They leave a finished task finished, as on its computer.
 const OTHER_INPUT_RE =
   /^\s*(?:<agent-message from="[^"\n]*" thread_id="[^"\n]*"(?: relation="(?!started you")[^"\n]*")?>|\[wake:|\[Agent |\[Task |\[Subagent |\[Your helper is waiting on you\]|\[Not delivered\]|Your helper "[^"\n]*" \(thread_id: [^)\n]*\) was stopped)/u;
 
-/**
- * Whether a task had already finished before what it is doing now, read from its transcript (newest message first,
- * this run's included): its finished report was accepted, or it was reminded and still sent nothing (so it was
- * reported as having ended without reporting), and nothing has come from its starter or the user since. The
- * computer keeps this as the task's `finished` flag; the cloud reads it from the history it is given.
- */
-export const finishedBefore = (newestFirst: Iterable<unknown>): boolean => {
+export const finishedBefore = (newestFirst: Iterable<unknown>): "report" | "reminded" | undefined => {
   const accepted = new Set<string>();
   let sentSince = false;
   for (const raw of newestFirst) {
@@ -76,21 +62,21 @@ export const finishedBefore = (newestFirst: Iterable<unknown>): boolean => {
     }
     if (message?.role === "user") {
       const text = transcriptMessageText(message);
-      if (isIdleStopNudge(text)) return !sentSince;
-      if (starterMessageSender([text]) !== undefined || !OTHER_INPUT_RE.test(text)) return false;
+      if (text.trimStart().startsWith(TEAMMATE_GONE_MARK)) return undefined;
+      if (isIdleStopNudge(text)) return sentSince ? undefined : "reminded";
+      if (starterMessageSender([text]) !== undefined || !OTHER_INPUT_RE.test(text)) return undefined;
       continue;
     }
     if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
     for (const part of message.content as Array<{ type?: string; id?: unknown; name?: string; arguments?: unknown }>) {
       if (part.type !== "toolCall" || part.name !== "send_message") continue;
-      if ((part.arguments as { done?: unknown } | undefined)?.done === true && typeof part.id === "string" && accepted.has(part.id)) return true;
+      if ((part.arguments as { done?: unknown } | undefined)?.done === true && typeof part.id === "string" && accepted.has(part.id)) return "report";
       sentSince = true;
     }
   }
-  return false;
+  return undefined;
 };
 
-/** The result of a completed attempt's end: its wait, its finished report, a finished task's quiet turn, or plain text. */
 export const completedResultJson = (ended: {
   result?: string | undefined;
   waitingFor?: string | undefined;
@@ -145,20 +131,12 @@ export const agentIdentityText = (agent: {
   ].join(" ");
 };
 
-/** A task that messaged whoever started it (without done) and ended its turn waits on their reply. */
 export const STARTER_REPLY_WAKER = "a reply to the message you sent whoever started you";
 
-/** Something is already queued for the task (a message, report or reminder), so a run of its own follows. */
 export const INPUT_ON_ITS_WAY_WAKER = "a message on its way to you";
 
-/** A task that asked with ask_user or request_secure_input waits on that answer, which comes from Stella or the user. */
 export const QUESTION_ASKED_WAKER = "an answer to the question you put to whoever started you";
 
-/**
- * What a waiting helper's own wait means to the agent that started it: `onStarter` when it waits on
- * that agent's reply (a debt the starter owes, never something that wakes it), `live` when something
- * else of the helper's own can still wake it (and so, through its report, the starter).
- */
 export const helperWait = (wait: { waitingFor?: string; wakers?: readonly string[] }): { onStarter: boolean; live: boolean } => {
   if (wait.wakers !== undefined) {
     const others = wait.wakers.map((waker) => waker.trim()).filter((waker) => waker && waker !== STARTER_REPLY_WAKER);
@@ -167,6 +145,16 @@ export const helperWait = (wait: { waitingFor?: string; wakers?: readonly string
   const text = wait.waitingFor?.trim() ?? "";
   const onStarter = text.includes(STARTER_REPLY_WAKER);
   return { onStarter, live: text !== "" && text !== IDLE_WAITING_FOR && text !== STARTER_REPLY_WAKER };
+};
+
+export const peerCanWake = (peer: { live: boolean; waiting?: { waitingFor?: string | undefined; wakers?: readonly string[] | undefined } | undefined }): boolean => {
+  if (!peer.live) return false;
+  if (!peer.waiting) return true;
+  const wakers = peer.waiting.wakers ?? (peer.waiting.waitingFor ? [peer.waiting.waitingFor] : []);
+  return wakers.some((waker) => {
+    const text = waker.trim();
+    return text !== "" && text !== IDLE_WAITING_FOR && !isTeammateWaker(text);
+  });
 };
 
 export type HelperWaitingOnYou = { threadId: string; description: string };

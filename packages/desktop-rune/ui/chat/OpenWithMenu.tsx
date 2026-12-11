@@ -2,7 +2,7 @@ import { memo, useEffect, useId, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { showOpenPathError } from "@/features/chat/lib/open-local-path";
 import { DropdownMenu, Icon, Icons, MenuItem, MenuSeparator, withStroke } from "../kit";
-import { fontSize, useTokens } from "../theme";
+import { fontSize, useTokens, radius } from "../theme";
 
 type Opener = { id: string; label: string; kind: "app" | "default" | "reveal" };
 
@@ -106,7 +106,7 @@ export const OpenWithMenu = memo(function OpenWithMenu({ filePath }: { filePath:
           title={t("app.chat.openWith.otherWaysTitle")}
           label={t("app.chat.openWith.otherWaysLabel")}
           pad={2}
-          radius={4}
+          radius={radius.xs}
           center
           hoverGroup
           focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }}

@@ -1,9 +1,12 @@
 // Bun's `new net.Socket({ fd })` closes at once instead of adopting the descriptor, and the native
-// launchers hand Stella their channel as an inherited socket on fd 3 (launcher-client.ts). When
-// that channel is present, sockets built on a descriptor read and write it directly.
+// launchers hand Stella their channel as an inherited socket on fd 3 (launcher-client.ts), so that
+// channel is a stream that reads and writes the descriptor directly.
+//
+// It is opened explicitly, never by replacing `net.Socket`: node:tls builds every TLSSocket with
+// `NetSocket.call(this, …)` on whatever `net.Socket` is when it first loads, and a replacement
+// called that way leaves the TLS socket uninitialized, so every node:https request crashed main.
 
-import { fstatSync, writeSync } from "node:fs";
-import net from "node:net";
+import { writeSync } from "node:fs";
 import { Duplex } from "node:stream";
 
 class FdSocket extends Duplex {
@@ -65,27 +68,9 @@ class FdSocket extends Duplex {
   setTimeout() { return this; }
 }
 
-const launcherChannelPresent = () => {
-  if (process.platform === "win32" || process.env.STELLA_LAUNCHER !== "1") return false;
-  try {
-    return fstatSync(3).isSocket();
-  } catch {
-    return false;
-  }
-};
-
-let installed = false;
-
-export function installFdSockets() {
-  if (installed || !launcherChannelPresent()) return;
-  installed = true;
-  const NativeSocket = net.Socket;
-  function Socket(this: unknown, ...args: ConstructorParameters<typeof net.Socket>) {
-    const options = args[0];
-    if (options && typeof options.fd === "number") return new FdSocket(options.fd);
-    return Reflect.construct(NativeSocket, args, new.target ?? NativeSocket);
-  }
-  Socket.prototype = NativeSocket.prototype;
-  Object.setPrototypeOf(Socket, NativeSocket);
-  (net as { Socket: unknown }).Socket = Socket;
+/** A stream on an inherited descriptor (the launcher's fd-3 channel). */
+export function openFdSocket(fd: number): FdSocket {
+  return new FdSocket(fd);
 }
+
+export type { FdSocket };

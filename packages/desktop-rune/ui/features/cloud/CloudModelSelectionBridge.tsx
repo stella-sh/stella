@@ -9,8 +9,8 @@ import {
   useCloudEngines,
 } from "./cloud-engines-api";
 import { runAfterSignIn } from "@/global/auth/sign-in-then";
-import { uiState } from "@/platform/ui-state";
 import { BackendRequestError } from "@stella/contracts/backend/client";
+import { toDeviceTime, toServerTime } from "@stella/contracts/server-clock";
 import { publishCloudExecutionSelection } from "./cloud-execution-store";
 import {
   cloudExecutionFromLocal,
@@ -32,17 +32,10 @@ type ServerSelection = {
 };
 
 const PENDING_PICK_RETRY_MS = 30_000;
+const PENDING_PICK_RETRY_MAX_MS = 10 * 60_000;
 
 const isStellaDefault = (execution: CloudExecutionSelection): boolean =>
   execution.engine === "stella" && execution.model === "stella/default";
-
-const sameModel = (left: CloudExecutionSelection, right: CloudExecutionSelection): boolean =>
-  left.engine === right.engine && left.provider === right.provider && left.model === right.model;
-
-type PendingPick = { execution: CloudExecutionSelection; pickedAt: number };
-
-/** The account's choice as this computer last agreed with it, and the preferences revision that holds it. */
-type Reconciled = { execution: CloudExecutionSelection | null; revision: number };
 
 export type AccountModelInitialization = "seeded" | "kept" | "unsupported" | "unavailable";
 
@@ -50,34 +43,15 @@ type SelectionController = ReturnType<typeof createSelectionController>;
 
 let activeController: SelectionController | null = null;
 
-const createSelectionController = (accountId: string) => {
-  const pendingKey = `stella:model-pick-pending:${accountId}`;
-  const localOnlyKey = `stella:model-pick-local-only:${accountId}`;
-  const reconciledKey = `stella:model-pick-reconciled:${accountId}`;
-  let reconciled: Reconciled | null = (() => {
-    try {
-      const raw = uiState.getItem(reconciledKey);
-      return raw ? (JSON.parse(raw) as Reconciled) : null;
-    } catch {
-      return null;
-    }
-  })();
+const createSelectionController = () => {
   let accountProviders: ReadonlySet<string> = new Set();
-  let lastServer: ServerSelection | null = null;
-  /** The account holds a pick this version can't read: only a pick of a model made here replaces it. */
-  let accountUnreadable = false;
+  let server: ServerSelection | null = null;
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
-
-  const readPending = (): PendingPick | null => {
-    try {
-      const raw = uiState.getItem(pendingKey);
-      return raw ? (JSON.parse(raw) as PendingPick) : null;
-    } catch {
-      return null;
-    }
-  };
+  let retryAttempts = 0;
+  let refusedRevision: number | null = null;
+  let seenChangedAt: number | null = null;
 
   const enqueue = <T,>(step: () => Promise<T>): Promise<T | undefined> => {
     const run = queue.then(() => (disposed ? undefined : step()));
@@ -88,216 +62,75 @@ const createSelectionController = (accountId: string) => {
     return run;
   };
 
-  const schedule = (step: () => Promise<void>) => {
-    void enqueue(step).catch(() => undefined);
-  };
-
-  const derive = (local: LocalModelPreferences) =>
-    cloudExecutionFromLocal(local, accountProviders);
-
-  const settle = (execution: CloudExecutionSelection | null, revision: number) => {
-    reconciled = { execution, revision };
-    uiState.setItem(reconciledKey, JSON.stringify(reconciled));
-  };
-
-  /** A choice was saved on this computer since it last agreed with the account (even while this bridge wasn't running). */
-  const changedHere = (local: LocalModelPreferences): boolean => {
-    if (!reconciled || local.modelRevision === reconciled.revision) return false;
-    const current = derive(local);
-    return !(current && reconciled.execution && sameCloudExecution(current, reconciled.execution));
-  };
+  const derive = (local: LocalModelPreferences) => cloudExecutionFromLocal(local, accountProviders);
 
   const scheduleRetry = () => {
     if (retryTimer !== null || disposed) return;
+    const ceiling = Math.min(PENDING_PICK_RETRY_MAX_MS, PENDING_PICK_RETRY_MS * 2 ** retryAttempts);
+    retryAttempts += 1;
     retryTimer = globalThis.setTimeout(() => {
       retryTimer = null;
-      schedule(async () => {
-        const local = await readLocal();
-        if (local && readPending()) await pushLocal(local);
-      });
-    }, PENDING_PICK_RETRY_MS);
+      void enqueue(reconcile).catch(() => undefined);
+    }, ceiling / 2 + Math.random() * (ceiling / 2));
   };
 
-  /**
-   * Saves `patch` on this computer only while it still holds `local`. When anything was saved since,
-   * a newer model choice made here wins (it goes to the account, from `local`'s choice as its base);
-   * any other change (voice, memory) only means trying again on the fresh preferences.
-   */
-  const writeAt = async (
-    local: LocalModelPreferences,
-    patchFor: (local: LocalModelPreferences) => Partial<LocalModelPreferences>,
-    accountHolds: CloudExecutionSelection,
-  ): Promise<void> => {
-    for (let base = local; !disposed; ) {
-      const written = await system()?.setLocalModelPreferencesAt?.(patchFor(base), base.modelRevision);
-      if (!written) return;
-      if (written.applied) {
-        settle(derive(written.preferences) ?? accountHolds, written.preferences.modelRevision);
-        window.dispatchEvent(new CustomEvent(LOCAL_PREFERENCES_CHANGED_EVENT));
-        return;
-      }
-      const fresh = await readLocal();
-      if (!fresh) return;
-      const before = derive(base);
-      const now = derive(fresh);
-      if (!(before && now && sameCloudExecution(before, now))) {
-        settle(before, base.modelRevision);
-        await pushLocal(fresh);
-        return;
-      }
-      base = fresh;
-    }
-  };
-
-  /** This computer follows the account's `execution`, unless a choice made here since `local` was read is newer. */
-  const adopt = async (local: LocalModelPreferences, execution: CloudExecutionSelection) => {
-    const current = derive(local);
-    const target = derive({ ...local, ...localPatchForCloudExecution(local, execution) });
-    if (current && target && sameCloudExecution(current, target)) {
-      settle(current, local.modelRevision);
-      return;
-    }
-    await writeAt(local, (base) => localPatchForCloudExecution(base, execution), target ?? execution);
-  };
-
-  const pushLocal = async (local: LocalModelPreferences) => {
-    const derived = derive(local);
-    if (disposed) return;
-    if (!derived) {
-      uiState.setItem(localOnlyKey, String(Date.now()));
-      return;
-    }
-    uiState.removeItem(localOnlyKey);
-    const pending = readPending();
-    const known = reconciled?.execution ?? null;
-    if (!pending && known && sameCloudExecution(derived, known)) {
-      settle(known, local.modelRevision);
-      return;
-    }
-    const keepAccountPick = () => {
-      settle(derived, local.modelRevision);
-      const latest = readPending();
-      if (latest && sameCloudExecution(latest.execution, derived)) uiState.removeItem(pendingKey);
-    };
-    const effortOnly = known !== null && sameModel(known, derived);
-    if (accountUnreadable && (known === null || effortOnly)) {
-      keepAccountPick();
-      return;
-    }
-    if (!pending || !sameCloudExecution(pending.execution, derived)) {
-      uiState.setItem(
-        pendingKey,
-        JSON.stringify({ execution: derived, pickedAt: Date.now() }),
-      );
-    }
-    publishCloudExecutionSelection(derived);
-    let accountHolds = derived;
+  const push = async (own: CloudExecutionSelection, revision: number) => {
+    publishCloudExecutionSelection(own);
     try {
-      if (effortOnly) {
-        const held = await setEffort(derived);
-        if (!held) {
-          accountUnreadable = true;
-          keepAccountPick();
-          return;
-        }
-        accountHolds = held;
-      } else {
-        await cloudEnginesApi.setExecution(derived);
-        accountUnreadable = false;
-      }
+      await cloudEnginesApi.setExecution(own);
+      retryAttempts = 0;
     } catch (error) {
       if (error instanceof BackendRequestError && error.code === "BAD_REQUEST") {
-        uiState.removeItem(pendingKey);
-        uiState.setItem(localOnlyKey, String(Date.now()));
+        refusedRevision = revision;
         return;
       }
       scheduleRetry();
       throw error;
     }
-    settle(accountHolds, local.modelRevision);
-    const latest = readPending();
-    if (latest && sameCloudExecution(latest.execution, derived)) {
-      uiState.removeItem(pendingKey);
-    }
-    if (!sameCloudExecution(accountHolds, derived)) {
-      const fresh = await readLocal();
-      if (fresh && changedHere(fresh)) await pushLocal(fresh);
-      else if (fresh) await adopt(fresh, accountHolds);
-    }
   };
 
-  /**
-   * An effort change goes onto the model the account holds when it arrives, which may be newer than this one.
-   * Null when the account refuses it because its pick can't be read here.
-   */
-  const setEffort = async (derived: CloudExecutionSelection): Promise<CloudExecutionSelection | null> => {
+  const seed = async (target: CloudExecutionSelection): Promise<AccountModelInitialization> => {
     try {
-      return (await cloudEnginesApi.setReasoningEffort(derived.reasoningEffort)).selection;
-    } catch (error) {
-      if (error instanceof BackendRequestError && error.code === "CONFLICT") return null;
-      if (!isUnsupportedEngineCall(error)) throw error;
-      await cloudEnginesApi.setExecution(derived);
-      return derived;
-    }
-  };
-
-  /**
-   * Saves `target` as the account's choice only if it has none; whichever choice the account holds
-   * after that is this computer's too. `patchFor` (when given) is the change to this computer that makes it `target`.
-   */
-  const seed = async (
-    local: LocalModelPreferences,
-    target: CloudExecutionSelection,
-    patchFor: ((local: LocalModelPreferences) => Partial<LocalModelPreferences>) | null,
-  ): Promise<AccountModelInitialization> => {
-    let written;
-    try {
-      written = await cloudEnginesApi.setExecutionIfUnpicked(target);
+      const written = await cloudEnginesApi.setExecutionIfUnpicked(target);
+      if (!written.applied) return "kept";
     } catch (error) {
       if (!isUnsupportedEngineCall(error)) throw error;
-      settle(derive(local), local.modelRevision);
       return "unsupported";
     }
-    if (!written.applied) {
-      if (written.selection) await adopt(local, written.selection);
-      else settle(derive(local), local.modelRevision);
-      return "kept";
-    }
     publishCloudExecutionSelection(target);
-    if (patchFor) await writeAt(local, patchFor, target);
-    else settle(target, local.modelRevision);
     return "seeded";
   };
 
-  const applyServer = async ({ execution, selectedAt, unreadable }: ServerSelection) => {
-    accountUnreadable = unreadable;
-    const local = await readLocal();
-    if (!local || disposed) return;
-    const localOnlyAt = Number(uiState.getItem(localOnlyKey));
-    if (localOnlyAt > 0 && (typeof selectedAt !== "number" || selectedAt <= localOnlyAt)) {
+  const reconcile = async () => {
+    const account = server;
+    const local = account && !account.unreadable ? await readLocal() : null;
+    if (!account || !local || disposed) return;
+    const changedSinceSeen = seenChangedAt !== null && local.modelChangedAt !== seenChangedAt;
+    seenChangedAt = local.modelChangedAt;
+    const own = derive(local);
+    if (account.selectedAt === null) {
+      if (own && !isStellaDefault(own) && (await seed(own)) === "unsupported") await push(own, local.modelRevision);
       return;
     }
-    const pending = readPending();
-    if (pending) {
-      if (!(typeof selectedAt === "number" && selectedAt > pending.pickedAt)) {
-        await pushLocal(local);
-        return;
-      }
-      uiState.removeItem(pendingKey);
-    } else if (selectedAt === null) {
-      const own = derive(local);
-      if (own && !isStellaDefault(own)) await seed(local, own, null);
-      else settle(own, local.modelRevision);
-      return;
-    } else if (changedHere(local) && !(typeof selectedAt === "number" && selectedAt > local.modelChangedAt)) {
-      await pushLocal(local);
+    const patch = localPatchForCloudExecution(local, account.execution);
+    const target = derive({ ...local, ...patch });
+    if (own && target && sameCloudExecution(own, target)) return;
+    if (changedSinceSeen || (local.modelChangedAt > 0 && toServerTime(local.modelChangedAt) > (account.selectedAt ?? 0))) {
+      if (own && refusedRevision !== local.modelRevision) await push(own, local.modelRevision);
       return;
     }
-    if (unreadable) {
-      settle(derive(local), local.modelRevision);
-      return;
-    }
-    await adopt(local, execution);
+    const written = await system()?.setLocalModelPreferencesAt?.(
+      patch,
+      local.modelRevision,
+      account.selectedAt ? toDeviceTime(account.selectedAt) : undefined,
+    );
+    if (!written?.applied) return;
+    seenChangedAt = written.preferences.modelChangedAt;
+    window.dispatchEvent(new CustomEvent(LOCAL_PREFERENCES_CHANGED_EVENT));
+  };
+
+  const schedule = () => {
+    void enqueue(reconcile).catch(() => undefined);
   };
 
   return {
@@ -306,25 +139,20 @@ const createSelectionController = (accountId: string) => {
     },
     serverSelection(next: ServerSelection) {
       if (
-        lastServer &&
-        lastServer.selectedAt === next.selectedAt &&
-        lastServer.unreadable === next.unreadable &&
-        sameCloudExecution(lastServer.execution, next.execution)
+        server &&
+        server.selectedAt === next.selectedAt &&
+        server.unreadable === next.unreadable &&
+        sameCloudExecution(server.execution, next.execution)
       ) {
         return;
       }
-      lastServer = next;
-      schedule(() => applyServer(next));
+      server = next;
+      schedule();
     },
     whenSettled(action: () => void) {
-      schedule(async () => action());
+      void enqueue(async () => action()).catch(() => undefined);
     },
-    localChanged() {
-      schedule(async () => {
-        const local = await readLocal();
-        if (local) await pushLocal(local);
-      });
-    },
+    localChanged: schedule,
     async initialize(
       choose: (local: LocalModelPreferences) => Partial<LocalModelPreferences> | null,
     ): Promise<AccountModelInitialization> {
@@ -333,7 +161,16 @@ const createSelectionController = (accountId: string) => {
         const patch = local ? choose(local) : null;
         const target = local && patch ? derive({ ...local, ...patch }) : null;
         if (!local || !patch || !target) return "kept";
-        return await seed(local, target, (base) => choose(base) ?? localPatchForCloudExecution(base, target));
+        const seeded = await seed(target);
+        if (seeded !== "seeded") return seeded;
+        const written = await system()?.setLocalModelPreferencesAt?.(patch, local.modelRevision);
+        if (written?.applied) {
+          window.dispatchEvent(new CustomEvent(LOCAL_PREFERENCES_CHANGED_EVENT));
+        } else if (written) {
+          const own = derive(written.preferences);
+          if (own) await push(own, written.preferences.modelRevision);
+        }
+        return seeded;
       });
       return outcome ?? "unavailable";
     },
@@ -344,16 +181,10 @@ const createSelectionController = (accountId: string) => {
   };
 };
 
-/**
- * Gives an account with no model choice this computer's `choose` change, atomically: a choice
- * any device saves first stays, and this computer follows it instead. Signed out (or without the
- * bridge) it is "unavailable" and the caller changes only this computer.
- */
 export const initializeAccountModel = async (
   choose: (local: LocalModelPreferences) => Partial<LocalModelPreferences> | null,
 ): Promise<AccountModelInitialization> =>
   activeController ? await activeController.initialize(choose) : "unavailable";
-
 export function CloudModelSelectionBridge() {
   const session = useDesktopAuthSession();
   const accountId =
@@ -367,7 +198,7 @@ export function CloudModelSelectionBridge() {
   const providers = useAccountProviders(enabled);
 
   const controller = useMemo(
-    () => (accountId && hasLocalRuntime ? createSelectionController(accountId) : null),
+    () => (accountId && hasLocalRuntime ? createSelectionController() : null),
     [accountId, hasLocalRuntime],
   );
   useEffect(() => {

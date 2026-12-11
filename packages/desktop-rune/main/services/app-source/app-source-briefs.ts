@@ -48,10 +48,23 @@ ${
 
 const KEEP_MERGE = `Keep the merge commit — do not squash or rebase it.`;
 
+export type OwnChange = { sha: string; subject: string; threadId?: string };
+
+const ownChangesList = (changes: OwnChange[]) =>
+  changes.length === 0
+    ? ""
+    : `
+
+The user's own commits in this merge, newest first:
+${changes
+  .map((change) => `- \`${change.sha.slice(0, 12)}\` "${change.subject}"${change.threadId ? ` — made by task \`${change.threadId}\`` : ""}`)
+  .join("\n")}`;
+
 export const upstreamMergeBrief = (
   plan: Extract<UpdatePlan, { kind: "clean" | "conflict" }>,
   head: string,
   gateOutput?: string,
+  changes: OwnChange[] = [],
 ): AgentBrief => ({
   description: `Merge Stella update ${plan.tip.slice(0, 7)}`,
   prompt: `An official Stella update has to be merged with this computer's own changes. The user already pressed Update, so nobody is waiting on a question — finish the draft. Stella applies it by itself as soon as you finish, at a moment that doesn't interrupt them; they are not asked again.
@@ -67,6 +80,8 @@ ${state(plan, head, {
 })}
 
 Resolve every conflict by keeping the user's changes: take the new version's code, then carry the user's changes onto it so both work. ${KEEP_MERGE}
+
+Keep what the user's changes were for, not just their lines. When the diff doesn't make that plain, find out why they wanted them before you resolve: \`history\` in \`code\` reads Stella's conversation with them (\`history.search("…", { thread: "stella" })\`, \`history.read(fromSeq, toSeq, { thread: "stella" })\`) and the thread of a task that made a change (\`{ thread: "<its thread id>" }\`); ~/.stella/memories/areas/stella-self-built.md and the memory files it points to may say too. Nobody is asked.${ownChangesList(changes)}
 
 This merge is for this computer's checkout. The app already made sure no other task merges this same checkout and version; a merge task on another of the user's computers is for that computer's own checkout, so it never stands in for this one. Your finished merge goes by itself to their other computers that are at this same version.
 

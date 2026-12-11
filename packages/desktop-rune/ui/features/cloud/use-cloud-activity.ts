@@ -16,6 +16,7 @@ import { isUnknownBackendView, useBackendView } from "@/platform/backend/use-bac
 import { cloudConversationBelongsToOwnerSubject } from "./cloud-conversation-selection";
 import type { CloudAgentThread } from "./cloud-api";
 import type { ViewResult } from "@stella/contracts/backend/api";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 export const cloudPlacementLabel = (placement: string): string =>
   placement === "computer" ? "Computer" : "Cloud";
@@ -135,7 +136,7 @@ export const mergeCloudThreadSnapshots = (
     }
   }
   return [...byId.values()].sort(
-    (a, b) => b.updatedAt - a.updatedAt || a.threadId.localeCompare(b.threadId),
+    (a, b) => b.updatedAt - a.updatedAt || compareIds(a.threadId, b.threadId),
   );
 };
 

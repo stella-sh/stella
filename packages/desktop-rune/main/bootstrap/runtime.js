@@ -8,6 +8,7 @@ import { getMainLogger } from "../observability/main-logger.js";
 const BACKGROUND_RUNTIME_RETRY_DELAY_MS = 2_000;
 export const initializeBootstrapApplication = async (context) => {
     const { services } = context;
+    services.localChatHistoryService.warmCloudConversationCache();
     if (!context.state.handover) {
         services.authService.captureInitialAuthUrl(process.argv);
     }

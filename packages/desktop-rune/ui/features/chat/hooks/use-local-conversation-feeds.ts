@@ -8,7 +8,6 @@ export type LocalConversationFeeds = {
   localFileFeed: ConversationFilesFeed;
 };
 
-/** The native conversation cache supplements the shell's cloud (or private local) conversation. */
 export function useLocalConversationFeeds(conversationId?: string): LocalConversationFeeds {
   const localMessageFeed = useConversationMessages(conversationId);
   const localActivityFeed = useConversationActivity(conversationId);

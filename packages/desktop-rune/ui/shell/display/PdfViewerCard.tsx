@@ -24,7 +24,6 @@ type PdfViewerCardProps = {
 type LoadStatus = "loading" | "ready" | "error";
 
 const PROTOCOLS = [PDF_SCHEME];
-/** Local PDFs above this size stream on-demand via PDFDataRangeTransport instead of loading the entire file into RAM. */
 const PDF_STREAM_THRESHOLD_BYTES = 2 * 1024 * 1024;
 const PDF_STREAM_MAX_BYTES = 200 * 1024 * 1024;
 const PDF_STREAM_RECHECK_MS = 1500;
@@ -115,8 +114,6 @@ function PdfViewerCardSwitch(props: PdfViewerCardProps & { onRetry: () => void }
     };
   }, [canProbeStream, runStreamCheck]);
 
-  // Mtime/size invalidation for streamed local PDFs when returning to a retained surface.
-  // If reactivated within the throttle window, schedule a deferred check instead of dropping it.
   useEffect(() => {
     if (!active || probe.mode !== "stream" || !canProbeStream) return;
     let cancelled = false;
@@ -135,7 +132,6 @@ function PdfViewerCardSwitch(props: PdfViewerCardProps & { onRetry: () => void }
     };
   }, [active, canProbeStream, probe.mode, runStreamCheck]);
 
-  // Immediate coherent reload when a range read detects mid-read replacement, truncation, or mtime change.
   const handleStreamStale = useCallback(() => {
     if (!canProbeStream || staleProbeInFlightRef.current) return;
     staleProbeInFlightRef.current = true;

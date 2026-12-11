@@ -90,10 +90,8 @@ const toBase64 = (bytes: Uint8Array): string => {
 };
 
 class BilledSegmentError extends Error {}
-/** The app stopped waiting (its live transcript won, or the person cancelled): the segment gave them nothing. */
 class AbandonedSegmentError extends BilledSegmentError {}
 
-/** The app's id for the recording, which its live stream of the same audio (if any) sent when it started. */
 const RECORDING_HEADER = "x-stella-dictation-recording";
 const RECORDING_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
@@ -141,8 +139,6 @@ export const handleDictationTranscribeRoute = async (
   ctx?: Pick<ExecutionContext, "waitUntil">,
 ): Promise<Response | null> => {
   if (new URL(request.url).pathname !== DICTATION_TRANSCRIBE_PATH) return null;
-  // The app may stop waiting (it aborts when its live transcript wins): the provider request is cancelled through
-  // request.signal, and the settle that records it must outlive the departed client.
   const work = transcribeRoute(request, env);
   ctx?.waitUntil(work.catch(() => undefined));
   return await work;
@@ -179,7 +175,6 @@ const transcribeRoute = async (request: Request, env: DictationEnv): Promise<Res
     if (error instanceof RpcError && (error.code === "FORBIDDEN" || error.code === "RATE_LIMITED")) {
       return fail(error.code === "RATE_LIMITED" ? 429 : 403, error.message, { code: "usage_limit_reached" });
     }
-    // The account's store was busy or unreachable: a retryable 503 the app can read, not a crashed request.
     console.error(JSON.stringify({ event: "dictation_reserve_failed", message: String((error as Error)?.message ?? error).slice(0, 300) }));
     return failRpcError(
       error instanceof RpcError && error.code !== "INTERNAL"
@@ -198,13 +193,10 @@ const transcribeRoute = async (request: Request, env: DictationEnv): Promise<Res
       unsettled.push(charge);
     }
   };
-  // Each chunk's provider cost is kept as it finishes, but the person pays only once the whole clip is transcribed:
-  // a clip that fails or is abandoned part-way delivers no text, so its finished chunks cost them nothing.
   const finished: Array<Record<string, unknown>> = [];
   let ending: "succeeded" | "failed" | "aborted" = "succeeded";
   try {
     for (let offset = 0, segment = 0; offset < pcm.byteLength; offset += SEGMENT_BYTES, segment += 1) {
-      // Nobody is waiting for the rest: stop before sending it to the provider.
       if (request.signal.aborted) throw new AbandonedSegmentError("The app stopped waiting for this transcription.");
       const slice = pcm.subarray(offset, offset + SEGMENT_BYTES);
       let result: { text: string; costUsd: number | undefined };

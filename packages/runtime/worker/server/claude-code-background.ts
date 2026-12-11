@@ -33,7 +33,6 @@ const write = (file: string, entries: Record<string, Entry>) => {
 };
 
 const live = new Map<string, Entry>();
-/** When each live background task was first seen (epoch ms), by session and task id. */
 const firstSeen = new Map<string, Map<string, number>>();
 
 export const noteClaudeCodeBackground = (
@@ -70,7 +69,6 @@ export const noteClaudeCodeBackground = (
 export const claudeCodeBackgroundOf = (threadId: string): ClaudeCodeBackgroundTaskInfo[] =>
   [...live.values()].filter((entry) => entry.threadId === threadId).flatMap((entry) => entry.tasks);
 
-/** Whether the task has a live background command or monitor that started at or after `since` (epoch ms). */
 export const claudeCodeBackgroundStartedSince = (threadId: string, since: number): boolean =>
   [...live.entries()].some(
     ([sessionKey, entry]) =>

@@ -245,7 +245,6 @@ export const reconcileBundledEntriesEffect = (
       ...manifest.entries,
     };
 
-    // Pre-hash immutable bundled sources in parallel; defer each home hash until just before its own reconciliation.
     const bundledHashes = yield* tryIO(() =>
       Promise.all(
         bundledIds.map(async (id) => ({
@@ -631,7 +630,6 @@ const copyDirectoryUnit = async (
       await fs.rename(target, backup);
       movedExisting = true;
       if (checkExpected) {
-        // Revalidate the isolated backup directory after rename so any edit racing the rename is preserved.
         const backupHash = await hashDirectoryPathUncached(backup);
         if (backupHash !== expectedHomeHash) {
           await fs.rename(backup, target);

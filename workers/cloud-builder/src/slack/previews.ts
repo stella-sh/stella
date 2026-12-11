@@ -253,13 +253,22 @@ const shellQuote = (value: string): string => `'${value.replace(/'/gu, `'\\''`)}
 const writeFile = (path: string, content: string, mode: string, owner: string): string =>
   `printf '%s' ${shellQuote(btoa(content))} | base64 -d > ${shellQuote(path)} && chown ${owner} ${shellQuote(path)} && chmod ${mode} ${shellQuote(path)}`;
 
-const teamForConversation = async (env: Cloudflare.Env, conversationId: string): Promise<string | null> =>
-  (
-    await d1(env)
-      .prepare("SELECT team_id FROM slack_threads WHERE conversation_id = ? LIMIT 1")
-      .bind(conversationId)
-      .first<{ team_id: string }>()
-  )?.team_id ?? null;
+const conversationBinding = async (
+  env: Cloudflare.Env,
+  conversationId: string,
+): Promise<{ team_id: string; owner_id: string } | null> =>
+  await d1(env)
+    .prepare("SELECT team_id, owner_id FROM slack_threads WHERE conversation_id = ? LIMIT 1")
+    .bind(conversationId)
+    .first<{ team_id: string; owner_id: string }>();
+
+const payingOwner = async (env: Cloudflare.Env, claims: PublishClaims): Promise<string | null> => {
+  const [install, bound] = await Promise.all([loadInstallation(env, claims.team), conversationBinding(env, claims.conv)]);
+  if (!install?.ownerId || bound?.team_id !== claims.team || bound.owner_id !== install.ownerId) return null;
+  return install.ownerId;
+};
+
+const NOT_CONNECTED = "This workspace isn't connected to the Stella account this conversation runs on anymore.";
 
 export const prepareSlackPreviews = async (
   env: Partial<Cloudflare.Env>,
@@ -270,7 +279,7 @@ export const prepareSlackPreviews = async (
 ): Promise<void> => {
   if (!isSlackConversationId(conversationId)) return;
   try {
-    const teamId = await teamForConversation(env as Cloudflare.Env, conversationId);
+    const teamId = (await conversationBinding(env as Cloudflare.Env, conversationId))?.team_id;
     if (!teamId) return;
     const capability = await signToken<PublishClaims>(
       env as Cloudflare.Env,
@@ -508,10 +517,8 @@ const publish = async (request: Request, env: Cloudflare.Env): Promise<Response>
     ? await verifyToken<PublishClaims>(env, PUBLISH, header.slice(7).trim())
     : null;
   if (!claims) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const install = await loadInstallation(env, claims.team);
-  if (!install?.ownerId || (await teamForConversation(env, claims.conv)) !== claims.team) {
-    return Response.json({ error: "This workspace no longer has Stella installed." }, { status: 403 });
-  }
+  const ownerId = await payingOwner(env, claims);
+  if (!ownerId) return Response.json({ error: NOT_CONNECTED }, { status: 403 });
   if (!sitesHost(env) && !sharedOrigin(env)) return Response.json({ error: "Previews aren't set up on this deployment." }, { status: 503 });
   const length = Number(request.headers.get("content-length") ?? "0");
   if (length > MAX_UPLOAD_BYTES) {
@@ -542,7 +549,7 @@ const publish = async (request: Request, env: Cloudflare.Env): Promise<Response>
     (url.searchParams.get("repo") ?? "").slice(0, 200) ||
     ((await resolveConversationRepo(env, claims.conv).catch(() => null))?.repo?.fullName ?? "");
   const settings = await loadPreviewSettings(env, claims.team, repo || null);
-  const [used, quota] = await Promise.all([usage(env, claims.team), quotaFor(env, install.ownerId)]);
+  const [used, quota] = await Promise.all([usage(env, claims.team), quotaFor(env, ownerId)]);
   if (!upload && used.live >= MAX_LIVE_PREVIEWS) {
     return Response.json(
       { error: `This workspace has ${used.live} live previews, the most it can hold. Older ones free up as they expire.` },
@@ -732,12 +739,12 @@ const capture = async (request: Request, env: Cloudflare.Env): Promise<Response>
   const views = Array.isArray(body?.views) && body.views.length ? body.views : DEFAULT_VIEWS;
   const fullPage = body?.fullPage === true;
   const recording = body?.recording && typeof body.recording === "object" ? body.recording : null;
-  const install = await loadInstallation(env, claims.team);
-  if (!install?.ownerId) return Response.json({ error: "This workspace no longer has Stella installed." }, { status: 403 });
+  const ownerId = await payingOwner(env, claims);
+  if (!ownerId) return Response.json({ error: NOT_CONNECTED }, { status: 403 });
   const gateway = env.BROWSER_GATEWAY;
   let upstream: Response;
   try {
-    const metered = await meteredCapture(env, install.ownerId, "browser-site-capture", () =>
+    const metered = await meteredCapture(env, ownerId, "browser-site-capture", () =>
       gateway.fetch("https://browser-gateway/internal/sites/capture", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1067,11 +1074,14 @@ const hasView = async (request: Request, env: Cloudflare.Env, teamId: string): P
   return false;
 };
 
+const DISCONNECTED_MESSAGE =
+  "This preview is paused because this Slack workspace isn't connected to a Stella account. It comes back when the workspace connects one again.";
+
 export const servePreview = async (
   request: Request,
   env: Cloudflare.Env,
-  exports?: unknown,
-  waiter?: { waitUntil(promise: Promise<unknown>): void },
+  exports: unknown,
+  waiter: { waitUntil(promise: Promise<unknown>): void },
 ): Promise<Response> => {
   const url = new URL(request.url);
   const readOnly = request.method === "GET" || request.method === "HEAD";
@@ -1136,11 +1146,13 @@ export const servePreview = async (
       `<p>This preview is for members of the ${escapeHtml(install.teamName)} Slack workspace.</p><a class="button" href="${escapeHtml(target.toString())}">Sign in</a>`,
     );
   }
-  const paused = install.ownerId ? await hostingPause(env, install.ownerId) : null;
+  const ownerId = install.ownerId;
+  if (!ownerId) return pausedHostingPage(DISCONNECTED_MESSAGE);
+  const paused = await hostingPause(env, ownerId);
   if (paused) return pausedHostingPage(`This preview is paused. ${paused}`);
   const startedAt = Date.now();
   const meter = (sku: HostingSku) => {
-    if (install.ownerId && waiter) recordHosting(env, waiter, install.ownerId, sku, sku === "static-site" ? 0 : Date.now() - startedAt);
+    recordHosting(env, waiter, ownerId, sku, sku === "static-site" ? 0 : Date.now() - startedAt);
   };
   if (isWorker) {
     if (shared) return page(503, "This preview can't run here", "<p>Live previews of apps need their own sites domain on this Stella server.</p>");

@@ -13,10 +13,8 @@ const LIFT = 0.025;
 
 type Point = { x: number; y: number };
 
-/** Where the floating frame draws while it is held: its rect, how far it is pulled past the edge, and its lift. */
 export type HeldViewer = { rect: FileViewerRect; dx: number; dy: number; scale: number; grab: Point; torn: boolean };
 
-/** Follows the pull closely at first, then ever less, up to a hard limit. */
 const stretch = (pull: number): number => Math.sign(pull) * STRETCH_LIMIT * (1 - Math.exp(-Math.abs(pull) / (STRETCH_LIMIT * 1.7)));
 
 const pastWindowEdge = (rect: FileViewerRect, pointer: Point): number => {
@@ -32,7 +30,6 @@ const wellInside = (pointer: Point): boolean =>
 let tearing: string | null = null;
 const tearListeners = new Set<() => void>();
 
-/** The item a drag is carrying outside the window, whose frame must stay mounted to keep the gesture. */
 export const viewerTear = {
   get: () => tearing,
   subscribe(listener: () => void) {
@@ -49,10 +46,6 @@ const setTearing = (fileId: string | null) => {
   for (const listener of tearListeners) listener();
 };
 
-/**
- * One header drag of the floating viewer: it moves inside the window, stretches against the edge,
- * tears off into its own window past it (following the pointer), and rejoins when brought back.
- */
 export function startViewerDrag(fileId: string, start: FileViewerRect, at: Point, detachable: boolean, redraw: (held: HeldViewer) => void) {
   const grab: Point = { x: at.x - start.x, y: at.y - start.y };
   let pointer = at;

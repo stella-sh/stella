@@ -1,10 +1,16 @@
-export const CHAT = {
-  stamp: "Today 4:10 PM",
-  me1: "Find the receipt for my bike repair and add it to my taxes sheet.",
-  her1: "Found it: $186 from Spoke & Wheel on May 3. It's in row 41.",
-  me2: "Remind me to pick the bike up Friday.",
-  her2: "Done. I'll remind you Friday at 9.",
-  placeholder: "Do anything",
-};
+import { useMemo } from "react";
+import { useMessages } from "@/i18n/client";
+
+/** The conversation every look redraws, in the page's language. */
+export function useChat() {
+  const chat = useMessages("landing").design.chat;
+  const placeholder = useMessages("common").mock.doAnything;
+  return useMemo(() => ({ ...chat, placeholder }), [chat, placeholder]);
+}
+
+/** Plain UI labels the looks draw, in the page's language. */
+export function useSkinText() {
+  return useMessages("landing").design.skin;
+}
 
 export type SkinProps = { t: number; w: number; h: number };

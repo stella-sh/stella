@@ -10,7 +10,7 @@
 import { useSyncExternalStore } from "react";
 import { isRemoteConversationId, type P2pComputer } from "@stella/contracts/p2p";
 import { setChatStorageMode } from "@/features/chat/services/chat-storage-preference";
-import { router } from "@/router";
+import { router } from "@/app/route-store";
 import { phoneP2p } from "../../js/p2p";
 
 const KEY = "stella-phone-computer";

@@ -1,7 +1,3 @@
-// A picture of a Stella View for the `view` tool in the cloud, where no window draws it: the
-// shared-view page (canvas-share's /_view/page.html, with the view written in by cloud-builder) runs
-// it as a link visitor's browser does, at Stella's side-panel size, and this returns its first
-// screen cut below the last thing drawn, any error it shows, and its text for models without sight.
 import type { BrowserGatewayEnv } from "./profile-session-core.js";
 import { GatewayError } from "./errors.js";
 import { withTimedBrowser } from "./timed-browser.js";
@@ -40,8 +36,6 @@ const parse = (body: unknown): ViewCaptureRequest => {
   return { html, origin: url.origin, dark: dark === true };
 };
 
-// In the page: what the view drew (the share page's footer and full-height frames left out), the
-// error bar's message if it shows one, and the view's text top to bottom.
 const MEASURE_SCRIPT = `() => {
   const win = document.querySelector("[data-window]") || document.body;
   // The share page's own footer ("Made with Stella"): its last row, marked contentinfo on newer pages.
@@ -72,11 +66,9 @@ const MEASURE_SCRIPT = `() => {
 
 export async function captureView(env: BrowserGatewayEnv, body: unknown): Promise<Response> {
   const request = parse(body);
-  // A page of its own on the share origin, so the page's scripts, styles and fonts load from there.
   const pageUrl = `${request.origin}/_view/__shot`;
   return await withTimedBrowser(env, 10_000, (browser) =>
     draw(browser, request, pageUrl).catch((error: unknown) => {
-      // The page's own failure (it never drew, a script broke) is the tool's to report, not a gateway fault.
       const detail = error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300);
       console.error(JSON.stringify({ service: "browser-gateway", event: "view_capture_failed", detail }));
       throw new GatewayError("internal_error", 500, detail);
@@ -109,7 +101,6 @@ async function draw(browser: Browser, request: ViewCaptureRequest, pageUrl: stri
     }
     await page.waitForTimeout(SETTLE_MS);
     const measured = (await page.evaluate(`(${MEASURE_SCRIPT})()`)) as { bottom: number; problem: string | null; text: string };
-    // A short view gives a short picture; one showing an error keeps the whole first screen, as the user sees it.
     const height = measured.problem ? HEIGHT : Math.min(HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(measured.bottom + PAD)));
     const image = await page.screenshot({ type: "jpeg", quality: 84, clip: { x: 0, y: 0, width: WIDTH, height } });
     return Response.json(

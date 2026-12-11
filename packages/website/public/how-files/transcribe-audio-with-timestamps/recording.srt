@@ -1,0 +1,12 @@
+1
+00:00:00,000 --> 00:00:07,400
+ The reading room is open every Saturday. Bring your library card to the desk.
+
+2
+00:00:07,400 --> 00:00:16,000
+ A box of maps sits beside the window. The blue map shows the river trail.
+
+3
+00:00:16,000 --> 00:00:23,000
+ The trail ends at the old wooden bridge. Meet back at the library before sunset.
+

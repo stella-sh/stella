@@ -1,4 +1,4 @@
-import { mixOklch, sheet } from "../../theme";
+import { fixed, mixOklch, sheet, radius, look, fontSize, font } from "../../theme";
 
 export const useFullShellLayout = sheet((c, t) => ({
   windowShell: { clip: 0, w: "full", h: "full" },
@@ -8,17 +8,17 @@ export const useFullShellLayout = sheet((c, t) => ({
   shellTopbarLeft: { px: 12, shrink: true, minW: 0, h: "full", align: "center", gap: 8 },
   shellTopbarPlatformMac_shellTopbarLeft: { pl: 84 },
   shellTopbarSpacer: { grow: 1, shrink: true, minW: 8, h: "full" },
-  shellTopbarIconBtn: { pad: 0, align: "center", justify: "center", w: 24, h: 24, radius: 6, color: c.textBase, motion: { dur: 0.12 }, hover: mixOklch(c.foreground, 8, "transparent"), hoverColor: c.textStrong },
-  shellTopbarWcBtn: { pad: 0, align: "center", justify: "center", w: 24, h: 24, radius: 6, color: c.textBase, motion: { dur: 0.12 }, hover: mixOklch(c.foreground, 8, "transparent"), hoverColor: c.textStrong },
+  shellTopbarIconBtn: { pad: 0, align: "center", justify: "center", w: 24, h: 24, radius: radius.sm, color: c.textBase, motion: { dur: 0.12 }, hover: mixOklch(c.foreground, 8, "transparent"), hoverColor: c.textStrong },
+  shellTopbarWcBtn: { pad: 0, align: "center", justify: "center", w: 24, h: 24, radius: radius.sm, color: c.textBase, motion: { dur: 0.12 }, hover: mixOklch(c.foreground, 8, "transparent"), hoverColor: c.textStrong },
   shellTopbarIconBtnPressed: { fill: mixOklch(c.foreground, 10, "transparent"), color: c.textStrong },
   shellTopbarIconBtnDisabled: { opacity: 0.32, inert: true },
   shellTopbarWindowControls: { px: 8, h: "full", align: "center", gap: 2 },
   shellTopbarTabs: { w: 0, shrink: true, minW: 0, maxW: 0, h: "full", align: "center", justify: "end", motion: { dur: 0.25 } },
   shellTopbarTablist: { px: 6, shrink: true, minW: 0, h: "full", align: "center", gap: 6, scrollX: true, motion: { dur: 0.25 } },
   shellTopbarDisplayOpen_shellTopbarTablist: { maxW: 0, opacity: 0, inert: true },
-  shellTopbarTab: { py: 4, pr: 6, pl: 9, align: "center", gap: 4, minH: 28, maxW: 220, border: "#00000000", radius: 8, size: 12, color: c.textBase, motion: { dur: 0.12 }, hover: mixOklch(c.foreground, 6, "transparent"), hoverColor: c.textStrong },
+  shellTopbarTab: { ...look(fontSize.sm, font.sansWeight), py: 4, pr: 6, pl: 9, align: "center", gap: 4, minH: 28, maxW: 220, border: fixed.clear, radius: radius.md, color: c.textBase, motion: { dur: 0.12 }, hover: mixOklch(c.foreground, 6, "transparent"), hoverColor: c.textStrong },
   displayTabAddMenu: { pad: 9, minW: 200, fill: c.glassTop, gradient: t.gradient.glass, border: c.borderBase, shadows: t.shadow.overlay },
-  displayTabAddMenuItem: { py: 9, px: 10, align: "center", gap: 12, radius: 6, color: c.textBase, size: 13, weight: 500, em: -0.01 },
+  displayTabAddMenuItem: { ...look(fontSize.base, 500, { em: -0.01 }), py: 9, px: 10, align: "center", gap: 12, radius: radius.sm, color: c.textBase },
   displayTabAddMenuItem_svg: { color: c.textWeak, motion: { dur: 0.12 } },
   displayTabAddMenuItemHighlighted: { fill: mixOklch(c.foreground, 7, "transparent"), color: c.textStrong },
   displayTabAddMenuItemHighlighted_svg: { color: c.textStrong },

@@ -1,16 +1,17 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
 import { seedPiChatWelcome } from "@/features/chat/pi/pi-chat-store";
 import { runtimeUnavailable } from "@/features/chat/pi/desktop-send-outbox";
 
-// A new install goes through setup, then opens on its chat, whose first
-// message is Stella's short welcome with the Meet Stella guide under it.
-
 const WELCOME_PENDING_KEY = "stella-welcome-pending";
+// Set on a fresh install until Stella first answers, so the first screen stays on the welcome alone.
+const FIRST_ANSWER_PENDING_KEY = "stella-first-answer-pending";
+const FIRST_ANSWER_EVENT = "stella:first-answer";
 
 const RETRY_MS = [80, 160, 350, 750, 1_500, 3_000];
 
 let setupGeneration = 0;
+let firstRunThisLaunch = false;
 let initialBootPreseedAllowed = true;
 let bootLocalConversationId: string | null = null;
 let preseededTarget: { conversationId: string; generation: number } | null = null;
@@ -62,8 +63,6 @@ const startSpeculativeSeed = (conversationId: string, generation: number): void 
       (reached) => {
         if (!live || generation !== setupGeneration) return;
         if (reached === null) return retry();
-        // Speculative pre-seeding never consumes the global pending marker: only the
-        // confirmed chat opened after setup consumes it.
         if (reached === true) {
           preseededTarget = { conversationId, generation };
         }
@@ -81,7 +80,6 @@ const startSpeculativeSeed = (conversationId: string, generation: number): void 
   seed();
 };
 
-// Called when setup resets or completes so stale boot-time targets can never be reused on replay.
 export const invalidateFirstRunPreseed = (): void => {
   initialBootPreseedAllowed = false;
   bootLocalConversationId = null;
@@ -90,18 +88,40 @@ export const invalidateFirstRunPreseed = (): void => {
   cancelSpeculativeSeed();
 };
 
-// Called when a new install starts setup: its first chat gets the welcome.
+export const startedFirstRun = (): boolean => firstRunThisLaunch;
+
+export const noteFirstAnswer = (): void => {
+  if (uiState.getItem(FIRST_ANSWER_PENDING_KEY) !== "1") return;
+  uiState.removeItem(FIRST_ANSWER_PENDING_KEY);
+  window.dispatchEvent(new Event(FIRST_ANSWER_EVENT));
+};
+
+const subscribeFirstAnswer = (listener: () => void) => {
+  window.addEventListener(FIRST_ANSWER_EVENT, listener);
+  const stop = uiState.onExternalChange((key) => {
+    if (key === FIRST_ANSWER_PENDING_KEY) listener();
+  });
+  return () => {
+    window.removeEventListener(FIRST_ANSWER_EVENT, listener);
+    stop();
+  };
+};
+const firstAnswerPending = () => uiState.getItem(FIRST_ANSWER_PENDING_KEY) === "1";
+
+export const useAwaitingFirstAnswer = (): boolean => useSyncExternalStore(subscribeFirstAnswer, firstAnswerPending, () => false);
+
 export const beginFirstRun = (): void => {
+  firstRunThisLaunch = true;
   setupGeneration += 1;
   preseededTarget = null;
   cancelSpeculativeSeed();
   uiState.setItem(WELCOME_PENDING_KEY, "1");
+  uiState.setItem(FIRST_ANSWER_PENDING_KEY, "1");
   if (initialBootPreseedAllowed && bootLocalConversationId) {
     startSpeculativeSeed(bootLocalConversationId, setupGeneration);
   }
 };
 
-// Pre-seed the fresh install's default local conversation during initial onboarding boot only.
 export const preseedFirstRunWelcome = (conversationId: string): void => {
   if (!initialBootPreseedAllowed || !conversationId.startsWith("local_")) return;
   bootLocalConversationId = conversationId;
@@ -110,14 +130,9 @@ export const preseedFirstRunWelcome = (conversationId: string): void => {
   }
 };
 
-// The welcome goes into the first chat this install opens. A chat kept on this
-// computer gets it here; an account's chat already has the cloud's. A first
-// launch often opens the chat before Stella's runtime has connected, so the
-// welcome waits for it.
 export function useFirstRunWelcome(conversationId: string | null): void {
   useEffect(() => {
     if (!conversationId || uiState.getItem(WELCOME_PENDING_KEY) !== "1") return;
-    // The confirmed target owns the welcome marker now: stop any unconfirmed speculative retries.
     cancelSpeculativeSeed();
     initialBootPreseedAllowed = false;
     const generation = setupGeneration;

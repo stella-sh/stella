@@ -209,7 +209,6 @@ export function renderGradientPixels(
     bB[i] = blob.color.b;
   }
 
-  // Active blobs for the current scanline (skip blobs vertically outside radius).
   const activeIdx = new Int32Array(nBlobs);
   const activeDy2 = new Float64Array(nBlobs);
 

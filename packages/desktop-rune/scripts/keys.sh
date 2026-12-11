@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Real compositor key events to the PoC window only (never the focused window): typing, Ctrl+B, Enter.
 P="$1"; shift
 send() { hyprctl dispatch "hl.dsp.send_shortcut({ mods = \"$1\", key = \"$2\", window = \"pid:$P\" })" >/dev/null; }
 case "$1" in

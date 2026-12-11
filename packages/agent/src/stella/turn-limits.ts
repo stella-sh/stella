@@ -49,9 +49,12 @@ const CALL_LIMITS_MS: Readonly<Record<string, number>> = {
   request_secure_input: Number.POSITIVE_INFINITY,
   code: Number.POSITIVE_INFINITY,
   image_gen: 15 * 60_000,
+  media_image: 15 * 60_000,
+  media_generate: 16 * 60_000,
+  media_job: 16 * 60_000,
 };
 
-const AGENT_CALLS = ["spawn_agent", "send_message", "stop_agent", "agent_status", "switch_to", "switch_destination"] as const;
+const AGENT_CALLS = ["spawn_agent", "send_message", "stop_agent", "switch_to", "switch_destination"] as const;
 
 const lateCallText = (name: string, ms: number): string =>
   `${name} had not finished after ${Math.round(ms / 60_000)} minutes, so Stella stopped waiting for it. It may still go through by itself: check before trying again, and say so plainly if it matters to the user.`;
@@ -114,7 +117,6 @@ export function createTurnLimits(options: TurnLimitsOptions, report: (error: unk
   const stream = (models: Models, args: StreamArgs) => {
     const [model, transcript, streamOptions] = args;
     const sessionId = streamOptions?.sessionId;
-    // A background handoff's notes request runs beside the turn, which the watchdog guards; it has a deadline of its own.
     if (!sessionId || sessionId !== rootSession || isBackgroundHandoffRequest(transcript.messages)) return models.streamSimple(...args);
     const out = createAssistantMessageEventStream();
     const controller = new AbortController();

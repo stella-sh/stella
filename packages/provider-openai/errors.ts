@@ -45,6 +45,11 @@ export class APIError<
         : message;
     if (status && msg) return `${status} ${msg}`;
     if (status) return `${status} status code (no body)`;
+    // A stream's error event has no status: its code is all that says which failure it was.
+    const code = (error as { code?: unknown } | undefined)?.code;
+    if (msg && typeof code === "string" && /^[a-z][a-z0-9_]{2,60}$/.test(code) && !msg.includes(code)) {
+      return `${msg} (${code})`;
+    }
     if (msg) return msg;
     return "(no status code or body)";
   }

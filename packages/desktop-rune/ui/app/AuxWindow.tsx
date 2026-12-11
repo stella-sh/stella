@@ -11,7 +11,6 @@ import { VoiceRuntimeRoot } from "@/features/voice/runtime/VoiceRuntimeRoot";
 
 const CompanionMarkRoot = lazyScreen(() => import("../shell/companion/CompanionMarkRoot"), (module) => module.CompanionMarkRoot);
 const CompanionPanelRoot = lazyScreen(() => import("../shell/companion/CompanionPanelRoot"), (module) => module.CompanionPanelRoot);
-/** Companion windows load their surface when one opens. */
 const LAZY_BODY: Record<string, LazyScreen<object>> = { companion: CompanionMarkRoot, "companion-panel": CompanionPanelRoot };
 
 function AuxProviders({ children }: { children: ReactNode }) {
@@ -33,7 +32,6 @@ const bodyFor = (mode: string | null) => {
   return null;
 };
 
-/** An app window other than the full shell, by its mode: desktop-ui's overlay and companion entries. */
 export const AuxWindow = memo(function AuxWindow({ snapshot }: { snapshot: WindowSnapshot }) {
   const api = useMemo(() => stella.host?.apiFor(snapshot.id) ?? null, [snapshot.id]);
   const aux = useMemo(() => ({ snapshot, api }), [snapshot, api]);

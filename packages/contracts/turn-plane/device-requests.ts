@@ -13,6 +13,7 @@ export const DEVICE_REQUEST_METHODS = [
   "claude.login.finish",
   "claude.login.cancel",
   "savedValues.release",
+  "schedules.check",
   "helper.fetch",
 ] as const;
 
@@ -63,7 +64,9 @@ export type HelperFetchResult = { status: number; statusText: string; headers: R
 export const DEVICE_REQUEST_MAX_BODY_BYTES = HELPER_FETCH_LIMITS.bodyBytes + 64 * 1024;
 
 export const deviceRequestParamsMaxBytes = (method: DeviceRequestMethod): number =>
-  method === "helper.fetch" ? HELPER_FETCH_LIMITS.bodyBytes + 32 * 1024 : DEVICE_REQUEST_LIMITS.paramsBytes;
+  method === "schedules.check" ? 512 * 1024 : method === "helper.fetch" ? HELPER_FETCH_LIMITS.bodyBytes + 32 * 1024 : DEVICE_REQUEST_LIMITS.paramsBytes;
+
+export const DEVICE_REQUEST_NOT_SENT_HEADER = "x-stella-request-not-sent";
 
 export const deviceRequestStartTimeoutMs = (
   method: DeviceRequestMethod,
@@ -75,6 +78,8 @@ export const deviceRequestStartTimeoutMs = (
   method === "mcp.listTools" ||
   method === "claude.login.finish"
     ? 120_000
+    : method === "schedules.check"
+      ? 60_000
     : method === "claude.login.start"
       ? 60_000
     : method === "officePreview.render"
@@ -150,6 +155,8 @@ export const DEVICE_REQUEST_DEVICE_HEADERS = {
   deviceId: "x-stella-requester-device-id",
   signature: "x-stella-requester-proof",
   issuedAt: "x-stella-requester-proof-issued-at",
+  alg: "x-stella-requester-proof-alg",
+  publicKey: "x-stella-requester-proof-key",
 } as const;
 
 export const DEVICE_REQUEST_DEVICE_PROOF_MAX_SKEW_MS = 5 * 60_000;

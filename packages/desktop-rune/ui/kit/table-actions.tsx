@@ -4,17 +4,17 @@ import { derive, fontSize, layer, mix, type Tokens, useTokens } from "../theme";
 import { systemFontFamily } from "../theme/system-font";
 import { onPhone } from "../shell/phone";
 import { engine } from "./engine";
+import { useOverlayRaise } from "./overlay-floor";
+import { Lightbox } from "./Dialog";
 import { markdownStyle } from "./Markdown";
 import { tableWidthStyle } from "./markdown-table-width";
 import { STREAMDOWN_ICON as ICON } from "./streamdown-icons";
 
-/** Streamdown's `shadow-lg`, the same in every theme. */
 const MENU_SHADOWS = [
   { x: 0, y: 10, blur: 15, spread: -3, color: "#0000001a" },
   { x: 0, y: 4, blur: 6, spread: -4, color: "#0000001a" },
 ];
 
-/** Streamdown's table controls: Copy (14 pt icon), Download and full screen (16 pt). */
 export const TABLE_ACTIONS = [
   { id: "copy", label: "Copy table", svg: ICON.copy, view: 16, size: 14 },
   { id: "download", label: "Download table", svg: ICON.download, view: 16, size: 16 },
@@ -24,7 +24,6 @@ export const TABLE_ACTIONS = [
 const COPIED_ACTIONS = TABLE_ACTIONS.map((a) => (a.id === "copy" ? { ...a, svg: ICON.check } : a));
 const COPIED_MS = 2000;
 
-/** Streamdown's copied state: the copy icon shows a check for two seconds after a copy. */
 function useCopied(): [boolean, () => void] {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,6 +89,7 @@ const downloadTable = (t: Table, f: Format) => engine.saveText(f === "csv" ? `ï»
 type Menu = { kind: "copy" | "download"; anchor: string; rect?: TableAction["rect"] };
 
 function FormatMenu({ id, menu, table, onClose, onCopied }: { id: string; menu: Menu; table: Table; onClose: () => void; onCopied: () => void }) {
+  const raise = useOverlayRaise(layer.menu);
   const t = useTokens();
   const c = t.c;
   const formats = menu.kind === "copy" ? COPY_FORMATS : DOWNLOAD_FORMATS;
@@ -104,7 +104,7 @@ function FormatMenu({ id, menu, table, onClose, onCopied }: { id: string; menu: 
         id={`${id}-menu`}
         role="menu"
         anchor={{ to: menu.anchor, side: "bottom", align: "end", gap: 4 }}
-        raise={layer.menu}
+        raise={raise}
         modal={{ clickOutside: true }}
         onDismiss={onClose}
         focusGroup
@@ -157,7 +157,6 @@ function fullscreenStyle(t: Tokens) {
   };
 }
 
-/** Streamdown wraps the copy and download buttons in a `relative` div whose line box runs 3 below the inline button. */
 const MENU_BUTTON_LINE_BOX = 3;
 
 function ControlButton({ id, label, icon, size, onPress, round = false }: { id: string; label: string; icon: string; size: number; onPress: () => void; round?: boolean }) {
@@ -176,12 +175,11 @@ function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose:
   const [menu, setMenu] = useState<Menu | null>(null);
   const [copied, markCopied] = useCopied();
   const style = derive(t, "table-fullscreen", fullscreenStyle);
-  // The viewport's width, padding off: prose cells wrap to the window, as a page's table does.
   const [viewW, setViewW] = useState(0);
   const sized = useMemo(() => (viewW > 0 ? { ...style, ...tableWidthStyle(t, viewW), tableFullWidth: true } : style), [t, style, viewW]);
   const align = (i: number) => ({ center: ":---:", end: "---:" })[table.align[i] as "center" | "end"] ?? "---";
   return (
-    <col id={id} role="dialog" label="View fullscreen" fixed inset={0} raise={layer.lightbox} fill={t.c.background} modal={{ clickOutside: false }} onDismiss={onClose}>
+    <Lightbox id={id} label="View fullscreen" onClose={onClose}>
       <row pad={16} justify="end" align="center" gap={4}>
         <ControlButton id={`${id}-copy`} label="Copy table" icon={copied ? ICON.check : ICON.copy} size={14} onPress={() => setMenu({ kind: "copy", anchor: `${id}-copy` })} />
         <ControlButton id={`${id}-download`} label="Download table" icon={ICON.download} size={16} onPress={() => setMenu({ kind: "download", anchor: `${id}-download` })} />
@@ -191,13 +189,12 @@ function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose:
         <markdown id={`${id}-table`} src={markdownTable(table, align)} mdStyle={sized} w="full" />
       </col>
       {menu ? <FormatMenu id={`${id}-fs`} menu={menu} table={table} onClose={() => setMenu(null)} onCopied={markCopied} /> : null}
-    </col>
+    </Lightbox>
   );
 }
 
 type TableFrameStyle = { actions: typeof TABLE_ACTIONS; actionsOnHover?: boolean };
 
-/** Streamdown's table controls for a `<markdown>`: pass `onTableAction` to it, its `mdStyle` through `withFrame`, and render `overlay` beside it. */
 export function useTableActions(id: string): { onTableAction: (a: TableAction) => void; withFrame: <S extends { tableFrame: TableFrameStyle }>(style: S) => S; overlay: ReactNode } {
   const [state, setState] = useState<{ table: Table; menu: Menu | null; fullscreen: boolean } | null>(null);
   const [copied, markCopied] = useCopied();

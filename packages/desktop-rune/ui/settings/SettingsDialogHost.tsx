@@ -1,7 +1,7 @@
 import { memo, useCallback } from "react";
 import { openSignOutDialog } from "@/global/auth/SignOutDialog";
 import { settingsDialog, useSettingsDialogOpen } from "@/shell/settings-dialog-store";
-import { Dialog, DialogBody, DialogCloseButton, DialogContent } from "../kit/compat";
+import { Dialog, DialogCloseButton } from "../kit";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { useT } from "../i18n";
 
@@ -19,13 +19,13 @@ export const SettingsDialogHost = memo(function SettingsDialogHost() {
   if (!open || !ready) return null;
 
   return (
-    <Dialog open onOpenChange={(next) => settingsDialog.setOpen(next)}>
-      <DialogContent size="page" focusSelf aria-label={t("settings.title")} enter={undefined} exit={undefined}>
-        <DialogCloseButton absolute={{ top: 14, right: 14 }} raise />
-        <DialogBody scrollY={false}>
-          <SettingsScreen onSignOut={handleSignOut} />
-        </DialogBody>
-      </DialogContent>
+    <Dialog id="settings-dialog" open onOpenChange={(next) => settingsDialog.setOpen(next)} size="page" focusSelf instant label={t("settings.title")}>
+      <box absolute={{ top: 14, right: 14 }} raise>
+        <DialogCloseButton id="settings-dialog-close" onPress={() => settingsDialog.setOpen(false)} />
+      </box>
+      <col w="full" grow={1} shrink minH={0}>
+        <SettingsScreen onSignOut={handleSignOut} />
+      </col>
     </Dialog>
   );
 });

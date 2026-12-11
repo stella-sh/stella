@@ -84,6 +84,8 @@ export type HtmlViewFrameProps = {
   onLoaded?: () => void;
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
   onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
+  /** The page is on screen: painted natively, or its WebView finished loading. */
+  onShown?: () => void;
   /**
    * A page inside a chat message: laid on the bubble (`transparent`, the bubble's text colour and font, no body margin),
    * `h` tall, reporting its document height to `onContent` and each frame painted at a new size to `onFramed`.
@@ -110,7 +112,9 @@ const withInlineBase = (html: string, textColor: string): string => {
  * (`stella.views.call`), presses the renderer saw grant the session its gesture, and saved values, data and the theme
  * reach the page as messages (`htmlpage.post` / `webview.post` → `window.__stellaBridge.receive`).
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded, onPainted, inline }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded, onPainted, onShown, inline }: HtmlViewFrameProps) {
+  const onShownRef = useRef(onShown);
+  onShownRef.current = onShown;
   // A page on the phone hears its own platform, so it can lay out for touch.
   const platform = phonePlatform();
   const theme = useMemo<Theme>(() => (platform && given.platform !== platform ? { ...given, platform } : given), [given, platform]);
@@ -261,6 +265,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
           } else if (e.state === "painted") {
             console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
             onPaintedRef.current?.({ native: true, ms: e.ms });
+            onShownRef.current?.();
             inlineRef.current?.onFramed();
           } else if (e.state === "resized") {
             inlineRef.current?.onFramed();
@@ -288,7 +293,15 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
       w="full"
       {...(radius ? { radius } : {})}
       label={title ?? "View"}
-      {...(onLoaded ? { onLoad: (e: { phase: string }) => (e.phase === "finished" ? onLoaded() : undefined) } : {})}
+      {...(onLoaded || onShown
+        ? {
+            onLoad: (e: { phase: string }) => {
+              if (e.phase !== "finished") return;
+              onLoaded?.();
+              onShownRef.current?.();
+            },
+          }
+        : {})}
       transparent
       html={html}
       onMessage={(m: WebviewMessage) => {

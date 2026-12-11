@@ -2,6 +2,7 @@ import {
   AGENT_LOG_APPEND_MAX_BODY_BYTES,
   AGENT_LOG_APPEND_MAX_RECORDS,
   AGENT_LOG_CLOUD_HOLDER,
+  AGENT_LOG_HISTORY_MISSING_REASON,
   AGENT_LOG_LARGE_LIMIT,
   AGENT_LOG_MOVED_REASON,
   AGENT_LOG_READ_MAX_RECORDS,
@@ -13,7 +14,15 @@ import {
   type AgentLogCheckpointPayload,
   type AgentLogRecord,
 } from "@stella/contracts/backend/agent-logs";
-import { array, literal, number, object, optional, string } from "../args.js";
+import {
+  answerOwnHistory,
+  historyReadFromEnd,
+  historyReadRange,
+  OWN_READ_RECORDS_MAX,
+  withoutThinking,
+  type OwnHistoryRow,
+} from "@stella/contracts/history-search";
+import { array, json, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs } from "../registry.js";
@@ -76,9 +85,6 @@ export const AGENT_LOGS_ORPHAN_SWEEP_MIGRATION = {
   ],
 };
 
-// Move cold-archival lookup from a per-record index on agent_log_records (which
-// cost +1 DO SQLite row write on every inserted record and +1 on every archive
-// update) onto a per-thread column on agent_log_holders.
 export const AGENT_LOGS_HOLDER_ARCHIVE_MIGRATION = {
   id: "agent-logs.5-holder-archive-index",
   statements: [
@@ -114,7 +120,6 @@ const gzip = async (text: string): Promise<ArrayBuffer> =>
 const gunzip = async (body: ReadableStream): Promise<string> =>
   await new Response(body.pipeThrough(new DecompressionStream("gzip"))).text();
 
-/** Named so the orphan sweep can find its rows: `<thread hash>/<first seq>-<last seq>-<nonce>.json.gz`. */
 const segmentKey = async (prefix: string, threadId: string, first: number, last: number): Promise<string> =>
   `${prefix}${await sha256Hex(threadId)}/${first}-${last}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
 
@@ -138,7 +143,7 @@ const scheduleArchive = (ctx: OwnerContext, at: number): void => {
 const nextInlineCreatedAt = (db: OwnerDbReader, threadId: string): number | null =>
   db.one<{ next_at: number | null }>(
     `SELECT MIN(created_at) AS next_at FROM agent_log_records
-      WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint'`,
+      WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL`,
     threadId,
   )?.next_at ?? null;
 
@@ -160,7 +165,7 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
     }
     const rows = ctx.db.all<{ seq: number; payload_json: string }>(
       `SELECT seq, payload_json FROM agent_log_records
-        WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND created_at < ?
+        WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
         ORDER BY seq LIMIT ?`,
       oldest.thread_id,
       cutoff,
@@ -191,9 +196,23 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
     // Durable Object SQLite caps bound parameters at 100.
     let archived: number;
     try {
+      const unchanged =
+        ctx.db.one<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM agent_log_records
+            WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
+              AND seq >= ? AND seq <= ?`,
+          oldest.thread_id,
+          cutoff,
+          first,
+          last,
+        )?.count === records.length;
+      if (!unchanged) {
+        await bucket.delete(key);
+        continue;
+      }
       ctx.db.run(
         `UPDATE agent_log_records SET payload_json = '', segment = ?
-          WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND created_at < ?
+          WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
             AND seq >= ? AND seq <= ?`,
         key,
         oldest.thread_id,
@@ -274,13 +293,16 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
   }
 };
 
+const historyMissing = (): RpcError =>
+  new RpcError("INTERNAL", "Part of this agent's history is missing.", { reason: AGENT_LOG_HISTORY_MISSING_REASON });
+
 const segmentPayloads = async (ctx: OwnerContext, threadId: string, key: string): Promise<Map<number, string>> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "This agent's older history isn't available right now.");
   const object = await bucket.get(key);
-  if (!object) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+  if (!object) throw historyMissing();
   const body = JSON.parse(await gunzip(object.body)) as SegmentBody;
-  if (body.threadId !== threadId) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+  if (body.threadId !== threadId) throw historyMissing();
   return new Map(body.records);
 };
 
@@ -293,6 +315,7 @@ type RecordRow = {
   payload_json: string;
   created_at: number;
   segment: string | null;
+  revision?: number | null;
 };
 
 type HolderRow = { holder: string; cwd: string | null; archive_after: number | null };
@@ -304,10 +327,20 @@ export const setAgentLogHolder = (
   db: OwnerDb,
   args: { threadId: string; conversationId: string; holder: string; cwd?: string | null; archiveAfter?: number | null; now: number },
 ): void => {
+  const previous = db.one<{ holder: string }>("SELECT holder FROM agent_log_holders WHERE thread_id = ?", args.threadId)?.holder;
+  const moved = previous !== undefined && previous !== args.holder;
+  const sealedFrom = moved
+    ? (db.one<{ created: number | null }>(
+        "SELECT MIN(created_at) AS created FROM agent_log_records WHERE thread_id = ? AND revision IS NOT NULL AND segment IS NULL",
+        args.threadId,
+      )?.created ?? null)
+    : null;
+  if (moved) db.run("UPDATE agent_log_records SET revision = NULL WHERE thread_id = ? AND revision IS NOT NULL", args.threadId);
   db.run(
     `INSERT INTO agent_log_holders (thread_id, conversation_id, holder, cwd, updated_at, archive_after) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (thread_id) DO UPDATE SET holder = excluded.holder,
        cwd = COALESCE(excluded.cwd, agent_log_holders.cwd),
+       cwd_holder = CASE WHEN excluded.holder = agent_log_holders.holder THEN agent_log_holders.cwd_holder END,
        updated_at = excluded.updated_at,
        archive_after = COALESCE(agent_log_holders.archive_after, excluded.archive_after)`,
     args.threadId,
@@ -317,6 +350,14 @@ export const setAgentLogHolder = (
     args.now,
     args.archiveAfter ?? null,
   );
+  if (sealedFrom !== null) {
+    db.run(
+      "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ? AND (archive_after IS NULL OR archive_after > ?)",
+      sealedFrom,
+      args.threadId,
+      sealedFrom,
+    );
+  }
 };
 
 const lastSeq = (db: OwnerDbReader, threadId: string): number =>
@@ -324,6 +365,21 @@ const lastSeq = (db: OwnerDbReader, threadId: string): number =>
 
 const seqOfKey = (db: OwnerDbReader, threadId: string, key: string): number | undefined =>
   db.one<{ seq: number }>("SELECT seq FROM agent_log_records WHERE thread_id = ? AND record_key = ?", threadId, key)?.seq;
+
+type KeyedRow = { seq: number; role: string; revision: number | null; created_at: number };
+
+const rowOfKey = (db: OwnerDbReader, threadId: string, key: string): KeyedRow | null =>
+  db.one<KeyedRow>(
+    "SELECT seq, role, revision, created_at FROM agent_log_records WHERE thread_id = ? AND record_key = ?",
+    threadId,
+    key,
+  );
+
+const supersedes = (row: KeyedRow, record: AppendArgs["records"][number]): boolean =>
+  row.revision !== null &&
+  row.role === record.role &&
+  record.role !== "checkpoint" &&
+  (record.revision === undefined || record.revision > row.revision);
 
 const normalizedCheckpoint = (
   db: OwnerDbReader,
@@ -348,14 +404,12 @@ const normalizedCheckpoint = (
         : payload.firstKeptKey
           ? seqOfKey(db, threadId, payload.firstKeptKey)
           : undefined;
-  // Checkpoints are read from their row, so one from an older computer over the inline cap is cut to fit.
   return agentLogCheckpointJson({ summary: payload.summary, ...(firstKeptSeq !== undefined ? { firstKeptSeq } : {}) });
 };
 
 type AppendArgs = AgentLogCalls["agentLogs.append"]["args"];
 type AppendResult = AgentLogCalls["agentLogs.append"]["result"];
 
-/** Kept as a private object beside the log rather than in its row. */
 const isLarge = (record: AppendArgs["records"][number]): boolean =>
   record.role !== "checkpoint" && record.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES;
 
@@ -367,23 +421,44 @@ const refuseMoved = (): never => {
   });
 };
 
-/** The seq each record would get if appended now, or undefined for one already in the log (same key). */
 const plannedSeqs = (db: OwnerDbReader, threadId: string, records: AppendArgs["records"]): Array<number | undefined> => {
   let seq = lastSeq(db, threadId);
   const fresh = new Set<string>();
   return records.map((record) => {
-    if (fresh.has(record.key) || seqOfKey(db, threadId, record.key) !== undefined) return undefined;
+    if (fresh.has(record.key)) return undefined;
     fresh.add(record.key);
+    const existing = rowOfKey(db, threadId, record.key);
+    if (existing) return supersedes(existing, record) ? existing.seq : undefined;
     seq += 1;
     return seq;
   });
 };
 
-/**
- * Appends in one transaction. `staged` maps a large record's index to the one-record
- * segment already written for it at its planned seq; if the log moved on since it was
- * planned, nothing is written and the result is undefined, so the caller stages again.
- */
+const replaceProvisional = (
+  ctx: OwnerContext,
+  threadId: string,
+  row: KeyedRow,
+  record: AppendArgs["records"][number],
+  segment: string | undefined,
+): void => {
+  ctx.db.run(
+    "UPDATE agent_log_records SET payload_json = ?, segment = ?, revision = ? WHERE thread_id = ? AND seq = ?",
+    segment !== undefined ? "" : record.payloadJson,
+    segment ?? null,
+    record.revision ?? null,
+    threadId,
+    row.seq,
+  );
+  if (record.revision === undefined && segment === undefined) {
+    ctx.db.run(
+      "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ? AND (archive_after IS NULL OR archive_after > ?)",
+      row.created_at,
+      threadId,
+      row.created_at,
+    );
+  }
+};
+
 const commitAppend = (
   ctx: OwnerContext,
   args: AppendArgs,
@@ -403,16 +478,26 @@ const commitAppend = (
     let holderInserted = held !== null;
     let holderArchiveSet = held !== null && held.archive_after !== null;
     for (const [index, record] of args.records.entries()) {
-      const known = seenKeys.get(record.key) ?? seqOfKey(ctx.db, args.threadId, record.key);
-      if (known !== undefined) {
-        seenKeys.set(record.key, known);
-        seqs.push(known);
+      const seen = seenKeys.get(record.key);
+      if (seen !== undefined) {
+        seqs.push(seen);
+        continue;
+      }
+      const existing = rowOfKey(ctx.db, args.threadId, record.key);
+      if (existing) {
+        if (supersedes(existing, record)) {
+          const segment = staged?.keys.get(index);
+          if (isLarge(record) && segment === undefined) throw new RpcError("INTERNAL", "A large record wasn't stored first.");
+          replaceProvisional(ctx, args.threadId, existing, record, segment);
+        }
+        seenKeys.set(record.key, existing.seq);
+        seqs.push(existing.seq);
         continue;
       }
       seq += 1;
       const segment = staged?.keys.get(index);
       if (isLarge(record) && segment === undefined) throw new RpcError("INTERNAL", "A large record wasn't stored first.");
-      const isInline = record.role !== "checkpoint" && segment === undefined;
+      const isInline = record.role !== "checkpoint" && segment === undefined && record.revision === undefined;
       if (!holderInserted) {
         setAgentLogHolder(ctx.db, {
           threadId: args.threadId,
@@ -425,8 +510,8 @@ const commitAppend = (
         if (isInline) holderArchiveSet = true;
       }
       ctx.db.run(
-        `INSERT INTO agent_log_records (thread_id, seq, record_key, conversation_id, role, payload_json, holder, created_at, segment)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO agent_log_records (thread_id, seq, record_key, conversation_id, role, payload_json, holder, created_at, segment, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args.threadId,
         seq,
         record.key,
@@ -440,6 +525,7 @@ const commitAppend = (
         args.holder,
         ctx.now,
         segment ?? null,
+        record.role === "checkpoint" ? null : (record.revision ?? null),
       );
       seenKeys.set(record.key, seq);
       if (isInline) insertedInline = true;
@@ -459,18 +545,21 @@ const commitAppend = (
         args.threadId,
       );
     }
+    if (args.cwd) {
+      ctx.db.run(
+        `UPDATE agent_log_holders SET cwd = ?, cwd_holder = holder
+           WHERE thread_id = ? AND holder = ? AND (cwd IS NOT ? OR cwd_holder IS NOT holder)`,
+        args.cwd,
+        args.threadId,
+        args.holder,
+        args.cwd,
+      );
+    }
     return { seqs, throughSeq: seq };
   };
   return ctx.db.transaction ? ctx.db.transaction(write) : write();
 };
 
-/**
- * A record over the inline cap is written first, durably, as a one-record cold segment at
- * the seq it will get (the same shape and name the archive job writes, so every reader,
- * the orphan sweep, deletion and purge already handle it), and only then is its row
- * committed, pointing at it. A segment left behind by a failed or raced append is swept
- * as an orphan.
- */
 const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendResult> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "Agent sync can't store a large record right now. It will retry shortly.");
@@ -511,7 +600,6 @@ const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendR
   throw new RpcError("UNAVAILABLE", "Agent sync is busy. It will retry shortly.");
 };
 
-/** A record over the large cap (only older computers send one) re-encoded within it; checkpoints are cut to fit when written. */
 const storable = (record: AppendArgs["records"][number]): AppendArgs["records"][number] =>
   record.role === "checkpoint" || agentLogRecordFits(record.payloadJson, AGENT_LOG_LARGE_LIMIT)
     ? record
@@ -537,15 +625,20 @@ const asRecord = (row: RecordRow): AgentLogRecord => ({
   role: row.role as AgentLogRecord["role"],
   payloadJson: row.payload_json,
   createdAt: row.created_at,
+  ...(typeof row.revision === "number" ? { revision: row.revision } : {}),
 });
 
 type ReadArgs = AgentLogCalls["agentLogs.read"]["args"];
 
-const read = async (ctx: OwnerContext, args: ReadArgs): Promise<AgentLogCalls["agentLogs.read"]["result"]> => {
+const read = async (
+  ctx: OwnerContext,
+  args: ReadArgs,
+  exact = false,
+): Promise<AgentLogCalls["agentLogs.read"]["result"]> => {
   const held = readHolder(ctx.db, args.threadId);
   let after = args.afterSeq;
   let checkpoint: AgentLogCalls["agentLogs.read"]["result"]["checkpoint"];
-  if (after < 0) {
+  if (after < 0 && !exact) {
     const newest = ctx.db.one<{ payload_json: string }>(
       "SELECT payload_json FROM agent_log_records WHERE thread_id = ? AND role = 'checkpoint' ORDER BY seq DESC LIMIT 1",
       args.threadId,
@@ -558,15 +651,13 @@ const read = async (ctx: OwnerContext, args: ReadArgs): Promise<AgentLogCalls["a
   }
   const limit = Math.min(args.limit ?? AGENT_LOG_READ_MAX_RECORDS, AGENT_LOG_READ_MAX_RECORDS);
   const rows = ctx.db.all<RecordRow>(
-    `SELECT seq, record_key, role, payload_json, created_at, segment FROM agent_log_records
+    `SELECT seq, record_key, role, payload_json, created_at, segment, revision FROM agent_log_records
       WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
     args.threadId,
     after,
     limit + 1,
   );
   const page = rows.slice(0, limit);
-  // Fetch cold segments in order and only as far as the page budget, so a page of large
-  // records doesn't hold all of them in memory at once.
   const segments = new Map<string, Map<number, string>>();
   const records: AgentLogRecord[] = [];
   let bytes = 0;
@@ -578,7 +669,7 @@ const read = async (ctx: OwnerContext, args: ReadArgs): Promise<AgentLogCalls["a
         segments.set(row.segment, payloads);
       }
       const payload = payloads.get(row.seq);
-      if (payload === undefined) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+      if (payload === undefined) throw historyMissing();
       row.payload_json = payload;
     }
     bytes += row.payload_json.length;
@@ -591,6 +682,85 @@ const read = async (ctx: OwnerContext, args: ReadArgs): Promise<AgentLogCalls["a
     ...(checkpoint ? { checkpoint } : {}),
     ...(held ? { holder: held.holder } : {}),
     ...(held?.cwd ? { cwd: held.cwd } : {}),
+  };
+};
+
+const HISTORY_RECORDS_MAX = 5_000;
+
+const historyRow = (record: AgentLogRecord): OwnHistoryRow | undefined => {
+  if (record.role === "checkpoint") return undefined;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(record.payloadJson);
+  } catch {
+    return undefined;
+  }
+  if (!payload || typeof payload !== "object") return undefined;
+  const at = (payload as { timestamp?: unknown }).timestamp;
+  return {
+    seq: record.seq,
+    kind: "message",
+    turnId: `log:${record.seq}`,
+    createdAtMs: typeof at === "number" && Number.isFinite(at) ? at : record.createdAt,
+    role: record.role,
+    payload: withoutThinking(payload),
+  };
+};
+
+const threadHistory = async (
+  ctx: OwnerContext,
+  args: AgentLogCalls["agentLogs.history"]["args"],
+): Promise<AgentLogCalls["agentLogs.history"]["result"]> => {
+  if (args.query.op !== "read" && args.query.op !== "search") {
+    throw new RpcError("BAD_REQUEST", 'A thread elsewhere answers history.search and history.read.');
+  }
+  if (args.query.op === "search" && (typeof args.query.text !== "string" || !args.query.text.trim())) {
+    throw new RpcError("BAD_REQUEST", "history.search requires the text to look for.");
+  }
+  const held = readHolder(ctx.db, args.threadId);
+  const back = historyReadFromEnd(args.query);
+  const newest = back
+    ? ctx.db
+        .all<{ seq: number }>(
+          "SELECT seq FROM agent_log_records WHERE thread_id = ? AND role <> 'checkpoint' ORDER BY seq DESC LIMIT ?",
+          args.threadId,
+          back,
+        )
+        .map((row) => row.seq)
+    : [];
+  const query = historyReadRange(args.query, newest);
+  const reading = query.op === "read" && typeof query.fromSeq === "number" && typeof query.toSeq === "number";
+  const total = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM agent_log_records WHERE thread_id = ?", args.threadId)?.n ?? 0;
+  let after = reading
+    ? Math.max(-1, (query.fromSeq as number) - 1)
+    : total > HISTORY_RECORDS_MAX
+      ? (ctx.db.one<{ seq: number }>(
+          "SELECT seq FROM agent_log_records WHERE thread_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?",
+          args.threadId,
+          HISTORY_RECORDS_MAX,
+        )?.seq ?? -1)
+      : -1;
+  const rows: OwnHistoryRow[] = [];
+  for (;;) {
+    const page = await read(ctx, { threadId: args.threadId, afterSeq: after }, true);
+    for (const record of page.records) {
+      if (reading && record.seq > (query.toSeq as number)) break;
+      if (!reading && record.role === "toolResult") continue;
+      const row = historyRow(record);
+      if (row) rows.push(row);
+    }
+    const last = page.records.at(-1)?.seq;
+    if (page.complete || last === undefined || (reading && (last >= (query.toSeq as number) || rows.length > OWN_READ_RECORDS_MAX))) break;
+    after = last;
+  }
+  const syncedAt = ctx.db.one<{ at: number | null }>(
+    "SELECT MAX(created_at) AS at FROM agent_log_records WHERE thread_id = ?",
+    args.threadId,
+  )?.at;
+  return {
+    result: answerOwnHistory(rows, query),
+    ...(held ? { holder: held.holder } : {}),
+    ...(typeof syncedAt === "number" ? { syncedAt } : {}),
   };
 };
 
@@ -622,9 +792,6 @@ const recordsArg = array(
   object({
     key: string({ min: 1, max: 512 }),
     role: literal("user", "assistant", "toolResult", "checkpoint"),
-    // Anything that got through the body cap: a record over the large cap from an older
-    // computer is re-encoded to fit (see `storable`) rather than refused, which would stop
-    // that task's log for good.
     payloadJson: string({ min: 2, max: AGENT_LOG_APPEND_MAX_BODY_BYTES }),
   }),
   { max: AGENT_LOG_APPEND_MAX_RECORDS },
@@ -633,7 +800,15 @@ const recordsArg = array(
 const cloudAppendParser = object({
   threadId: threadIdArg,
   conversationId: string({ min: 1, max: 512 }),
-  records: recordsArg,
+  records: array(
+    object({
+      key: string({ min: 1, max: 512 }),
+      role: literal("user", "assistant", "toolResult", "checkpoint"),
+      payloadJson: string({ min: 2, max: AGENT_LOG_APPEND_MAX_BODY_BYTES }),
+      revision: optional(number({ int: true, min: 1 })),
+    }),
+    { max: AGENT_LOG_APPEND_MAX_RECORDS },
+  ),
 });
 
 const readParser = object({
@@ -647,6 +822,28 @@ const cloudAppend = (ctx: OwnerContext, raw: unknown) => {
   return append(ctx, { ...args, holder: AGENT_LOG_CLOUD_HOLDER });
 };
 
+export const AGENT_LOGS_CWD_HOLDER_MIGRATION = {
+  id: "agent-logs.6-cwd-holder",
+  statements: ["ALTER TABLE agent_log_holders ADD COLUMN cwd_holder TEXT"],
+};
+
+export const AGENT_LOGS_PROVISIONAL_MIGRATION = {
+  id: "agent-logs.7-provisional-records",
+  statements: ["ALTER TABLE agent_log_records ADD COLUMN revision INTEGER"],
+};
+
+const historyParser = object({
+  threadId: threadIdArg,
+  query: json({ maxBytes: 16 * 1024 }),
+});
+
+const parseHistory = (raw: unknown): AgentLogCalls["agentLogs.history"]["args"] => {
+  const args = historyParser(raw);
+  const query = args.query;
+  if (!query || typeof query !== "object" || Array.isArray(query)) throw new RpcError("BAD_REQUEST", "query must be an object.");
+  return { threadId: args.threadId, query: query as Record<string, unknown> };
+};
+
 export const agentLogsDomain = {
   name: "agent-logs",
   migrations: [
@@ -655,6 +852,8 @@ export const agentLogsDomain = {
     AGENT_LOGS_LEAN_INDEX_MIGRATION,
     AGENT_LOGS_ORPHAN_SWEEP_MIGRATION,
     AGENT_LOGS_HOLDER_ARCHIVE_MIGRATION,
+    AGENT_LOGS_CWD_HOLDER_MIGRATION,
+    AGENT_LOGS_PROVISIONAL_MIGRATION,
   ],
   jobs: {
     [AGENT_LOG_ARCHIVE_JOB]: { run: (ctx) => archiveColdRecords(ctx), maxAttempts: 10 },
@@ -679,6 +878,7 @@ export const agentLogsDomain = {
         conversationId: string({ min: 1, max: 512 }),
         holder: string({ min: 1, max: 600 }),
         records: recordsArg,
+        cwd: optional(string({ min: 1, max: 4096 })),
       }),
       handler: (ctx, args) => {
         if (!args.holder.startsWith("device:")) throw new RpcError("BAD_REQUEST", "Only a computer writes an agent's log here.");
@@ -690,10 +890,16 @@ export const agentLogsDomain = {
       parse: readParser,
       handler: read,
     },
+    "agentLogs.history": {
+      scope: "owner",
+      parse: parseHistory,
+      handler: threadHistory,
+    },
   },
   internal: {
     "agentLogs.cloudAppend": cloudAppend,
     "agentLogs.cloudRead": (ctx, raw) => read(ctx, readParser(raw)),
+    "agentLogs.cloudHistory": (ctx, raw) => threadHistory(ctx, parseHistory(raw)),
   },
   purge: async (ctx) => {
     ctx.db.run("DELETE FROM agent_log_records");

@@ -1,5 +1,5 @@
 import { SettingsCard, SettingsRow, SettingsTabContent, SettingsTabItem } from "../parts";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Press, T, showToast, tx } from "../../kit/compat";
+import { Button, ConfirmDialog, showToast } from "../../kit";
 import { useSettings } from "../settings.styles";
 import { useAiAccounts } from "../../global/cloud/ai-accounts.styles";
 import { SettingsTabHeader } from "../AiryControls";
@@ -11,7 +11,7 @@ import { clearCachedToken } from "@/global/auth/services/auth-token";
 import { waitForAccountReset } from "@/platform/backend/account-reset";
 import { forgetHandoffs } from "@/platform/backend/window-handoff";
 import { uiState } from "@/platform/ui-state";
-import type { LegalDocument } from "@/global/legal/legal-text";
+import type { LegalDocument } from "@stella/contracts/legal-text";
 import { useT } from "@/shared/i18n";
 import { getSettingsErrorMessage } from "@/global/settings/tabs/shared";
 import { CloudBoundary } from "@/features/cloud/CloudBoundary";
@@ -170,16 +170,15 @@ export function AccountTab({ onSignOut, onOpenLegal }: AccountTabProps) {
       <SettingsCard>
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {t("settings.tabs.ai")}
-            </T>
-            <T w="full" {...s.settingsRowSublabel}>
+            </text>
+            <text w="full" {...s.settingsRowSublabel}>
               Claude, ChatGPT, and Gemini
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Button variant="ghost" className="pill-btn" onClick={() => settingsDialog.openAt("ai")}>
-              Manage
+            <Button size="sm" onPress={() => settingsDialog.openAt("ai")}>Manage
             </Button>
           </row>
         </SettingsRow>
@@ -187,46 +186,40 @@ export function AccountTab({ onSignOut, onOpenLegal }: AccountTabProps) {
       <SettingsCard>
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {email
                 ? t("settings.account.signedInToStellaAs", { email })
                 : t("settings.account.signOut.label")}
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Button variant="ghost" className="pill-btn" onClick={onSignOut}>
-              {t(onPhone() ? "common.signOut" : "settings.account.signOut.thisComputer")}
-            </Button>
+            <Button size="sm" onPress={onSignOut}>{t(onPhone() ? "common.signOut" : "settings.account.signOut.thisComputer")}</Button>
           </row>
         </SettingsRow>
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {t("settings.account.deleteData.label")}
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Button variant="ghost" className="pill-btn pill-btn--danger" onClick={() => setPendingDeleteAction("data")} disabled={isDeleting}>
-              {isDeleting && pendingDeleteAction === "data"
+            <Button variant="danger" size="sm" onPress={() => setPendingDeleteAction("data")} disabled={isDeleting}>{isDeleting && pendingDeleteAction === "data"
                 ? t("settings.account.deleteData.working")
-                : t("settings.account.deleteData.action")}
-            </Button>
+                : t("settings.account.deleteData.action")}</Button>
           </row>
         </SettingsRow>
         {/* The owner of a self-hosted server can't delete it from here. */}
         {selfHosted ? null : (
           <SettingsRow>
             <col {...s.settingsRowInfo}>
-              <T w="full" {...s.settingsRowLabel}>
+              <text w="full" {...s.settingsRowLabel}>
                 {t("settings.account.deleteAccount.label")}
-              </T>
+              </text>
             </col>
             <row {...s.settingsRowControl}>
-              <Button variant="ghost" className="pill-btn pill-btn--danger" onClick={() => setPendingDeleteAction("account")} disabled={isDeleting || !hasConnectedAccount}>
-                {isDeleting && pendingDeleteAction === "account"
+              <Button variant="danger" size="sm" onPress={() => setPendingDeleteAction("account")} disabled={isDeleting || !hasConnectedAccount}>{isDeleting && pendingDeleteAction === "account"
                   ? t("settings.account.deleteAccount.working")
-                  : t("settings.account.deleteAccount.action")}
-              </Button>
+                  : t("settings.account.deleteAccount.action")}</Button>
             </row>
           </SettingsRow>
         )}
@@ -241,34 +234,23 @@ export function AccountTab({ onSignOut, onOpenLegal }: AccountTabProps) {
       <ServerSettingsCard />
       <SettingsTabItem>
         <row {...sAiAccounts.aiLegal}>
-          <Press text={tx(sAiAccounts.aiLegal)} {...sAiAccounts.aiLink} onPress={() => onOpenLegal?.("terms")}>
+          <text role="link" focusable {...sAiAccounts.aiLink} onPress={() => onOpenLegal?.("terms")}>
             {t("settings.account.legal.terms")}
-          </Press>
-          <Press text={tx(sAiAccounts.aiLegal)} {...sAiAccounts.aiLink} onPress={() => onOpenLegal?.("privacy")}>
+          </text>
+          <text role="link" focusable {...sAiAccounts.aiLink} onPress={() => onOpenLegal?.("privacy")}>
             {t("settings.account.legal.privacy")}
-          </Press>
+          </text>
         </row>
       </SettingsTabItem>
-      <Dialog open={pendingDeleteAction !== null} onOpenChange={closeDeleteDialog}>
-        <DialogContent fit {...s.settingsConfirmDialog}>
-          <DialogHeader {...s.settingsConfirmDialog_dialogHeader}>
-            <DialogTitle>{deleteDialogTitle}</DialogTitle>
-          </DialogHeader>
-          <DialogDescription>
-            {deleteDialogDescription}
-          </DialogDescription>
-          <row {...s.settingsConfirmActions}>
-            <Button variant="ghost" size="large" className="pill-btn pill-btn--lg" onClick={() => setPendingDeleteAction(null)} disabled={isDeleting}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" size="large" data-tone="destructive" className="pill-btn pill-btn--danger pill-btn--lg" onClick={() => void handleConfirmDelete()} disabled={isDeleting}>
-              {isDeleting
-                ? t("settings.account.dialog.working")
-                : deleteDialogButton}
-            </Button>
-          </row>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        id="settings-account-delete"
+        open={pendingDeleteAction !== null}
+        onOpenChange={closeDeleteDialog}
+        title={deleteDialogTitle}
+        body={deleteDialogDescription}
+        confirmLabel={deleteDialogButton}
+        onConfirm={handleConfirmDelete}
+      />
     </SettingsTabContent>
   );
 }

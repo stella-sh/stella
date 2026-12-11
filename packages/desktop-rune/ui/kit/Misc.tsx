@@ -1,28 +1,21 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { Activity, createContext, useContext, useMemo, type ReactNode } from "react";
 import { sampleWorkingDots, WORKING_DOTS_CYCLE_MS, WORKING_DOTS_STAGGER, workingDotsReducedOpacity } from "@stella/contracts/working-dots-bounce";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { useReducedMotion } from "@/shared/lib/interface-preferences";
 import { derive, font, fontSize, look, mix, mixOklch, radius, useTokens } from "../theme";
-import { Pill } from "./Button";
+import { Button } from "./Button";
+import { Segmented } from "./Segmented";
 import { Icon, Icons, type IconData } from "./icons";
 import type { Frame, Loop } from "../rune";
 import { MotifArt, type EmptyStateMotif } from "./empty-state/MotifArt";
 import { StellaCharacter } from "./StellaCharacter";
 import { onPhone } from "../shell/phone";
+import { useMarkInk } from "./mark-ink";
 
 export type TabItem<T extends string = string> = { value: T; label: string; icon?: IconData; disabled?: boolean };
 
-/** A tab row of desktop-ui pills (`.pill-btn` / `--active`), arrow keys moving between tabs. */
 export function Tabs<T extends string = string>({ id, value, onValueChange, items, large = false, label }: { id: string; value: T; onValueChange: (v: T) => void; items: ReadonlyArray<TabItem<T>>; large?: boolean; label?: string }) {
-  return (
-    <row id={id} role="tablist" label={label} focusGroup gap={4} align="center" wrap>
-      {items.map((it) => (
-        <Pill key={it.value} id={`${id}-${it.value}`} large={large} active={it.value === value} disabled={it.disabled} icon={it.icon} onPress={() => onValueChange(it.value)}>
-          {it.label}
-        </Pill>
-      ))}
-    </row>
-  );
+  return <Segmented id={id} role="tablist" value={value} onValueChange={onValueChange} items={items} size={large ? "md" : "sm"} label={label} />;
 }
 
 const AVATAR = {
@@ -31,7 +24,6 @@ const AVATAR = {
   large: { box: 32, size: 20, lh: 32 },
 } as const;
 
-/** desktop-ui's `Avatar`: an image, or the fallback's first letter in mono caps on the primary colour. */
 export function Avatar({ id, fallback, src, background, foreground, size = "normal" }: { id?: string; fallback: string; src?: string; background?: string; foreground?: string; size?: keyof typeof AVATAR }) {
   const t = useTokens();
   const s = AVATAR[size];
@@ -47,7 +39,6 @@ export function Avatar({ id, fallback, src, background, foreground, size = "norm
 
 const KEYBIND_TEXT = look(fontSize.xs, font.emphasisWeight);
 
-/** desktop-ui's `Keybind`: each key in a small muted cap, joined by "+". */
 export function Keybind({ keys }: { keys: string | string[] }) {
   const t = useTokens();
   const list = Array.isArray(keys) ? keys : [keys];
@@ -104,7 +95,6 @@ function dotLoops(size: number, reduced: boolean): readonly Loop[] {
   return hit;
 }
 
-/** desktop-ui's `WorkingDots`: three dots hopping in turn (squash and stretch from @stella/contracts), or fading under reduced motion. */
 export function WorkingDots({ id, size = 6, gap = 4, color, label, reducedMotion = false }: { id?: string; size?: number; gap?: number; color?: string; label?: string; reducedMotion?: boolean }) {
   const t = useTokens();
   const loops = dotLoops(size, reducedMotion);
@@ -124,7 +114,6 @@ export function WorkingDots({ id, size = 6, gap = 4, color, label, reducedMotion
   );
 }
 
-/** desktop-ui's `ManualCopyField`: a small read-only field, focused and selected, for when the clipboard is unavailable. */
 export function ManualCopyField({ id, value, label }: { id: string; value: string; label: string }) {
   const t = useTokens();
   const f = derive(t, "manual-copy", (t) => ({ fill: mix(t.c.foreground, 7, "transparent"), focus: mix(t.c.foreground, 10, "transparent"), sel: mix(t.c.primary, 35, "transparent") }));
@@ -161,35 +150,47 @@ const RETAINED_PHONE = { motion: RETAINED_INSTANT, enter: "none", exit: "none" }
  * desktop-ui's `RetainedSurface`: stays mounted while hidden (not drawn, not hit, not announced), so returning to it is instant. `layered` stacks it over its siblings instead of beside them.
  * `drawn`: drawn though not active (the phone viewer's page beside the current one, sliding in or out); what's inside still counts as hidden (media pauses).
  */
-export function RetainedSurface({ id, active, children, grow, layered, instant, drawn }: { id?: string; active: boolean; children: ReactNode; grow?: number; layered?: boolean; instant?: boolean; drawn?: boolean }) {
+export function RetainedSurface({ id, active, children, grow, layered, instant, drawn, freeze = false }: { id?: string; active: boolean; children: ReactNode; grow?: number; layered?: boolean; instant?: boolean; drawn?: boolean; freeze?: boolean }) {
   const shown = useRetainedSurfaceActive() && active;
   const phone = onPhone();
+  const content = <RetainedActive.Provider value={shown}>{children}</RetainedActive.Provider>;
   return (
     <col id={id} hidden={!active && !drawn} instant={instant} {...(phone ? RETAINED_PHONE : { enter: instant ? "none" : undefined })} grow={grow} w="full" minH={0} absolute={layered ? LAYERED_ABS : undefined}>
-      <RetainedActive.Provider value={shown}>{children}</RetainedActive.Provider>
+      {freeze ? <Activity mode={shown ? "visible" : "hidden"}>{content}</Activity> : content}
     </col>
   );
 }
 
 const Covered = createContext(false);
 
-/** Whether something opaque (the expanded viewer, the tab stage) sits over this surface: it is laid out and
- *  drawn underneath, but nobody sees it, so live content (a View's animation frames) can wait. */
 export const useSurfaceCovered = () => useContext(Covered);
 
-/** Marks its content as covered while `covered`, on top of any cover around it. Unlike `RetainedSurface`
- *  it changes nothing on screen: the content stays drawn, so the cover can animate away over it. */
 export function CoveredSurface({ covered, children }: { covered: boolean; children: ReactNode }) {
   const outer = useSurfaceCovered();
   return <Covered.Provider value={outer || covered}>{children}</Covered.Provider>;
 }
 
-/** Stella's star mark: the small cut at 20pt and under, the full one with its core light above. */
-export function StellaMark({ id, size = 16, label }: { id?: string; size?: number; label?: string }) {
-  return <Icon id={id} icon={size <= 20 ? Icons.mark.stellaSmall : Icons.mark.stella} size={size} title={label} />;
+const monoMarks = new Map<string, IconData>();
+
+function monoMark(icon: IconData): IconData {
+  let hit = monoMarks.get(icon.name);
+  if (!hit) {
+    const g = /^<g[^>]*>/.exec(icon.body)?.[0] ?? "<g>";
+    const paths = [...icon.body.matchAll(/<path d="([^"]*)" fill="([^"]*)"/g)].map((m) => ({ d: m[1]!, fill: m[2]! }));
+    const body = paths.find((p) => p.fill === "url(#R0-ink)");
+    const eyes = paths.filter((p) => p.fill === "#fff");
+    hit = body ? { name: `${icon.name}@mono`, view: icon.view, body: `${g}<path d="${[body.d, ...eyes.map((e) => e.d)].join(" ")}" fill="currentColor" fill-rule="evenodd"></path></g>` } : icon;
+    monoMarks.set(icon.name, hit);
+  }
+  return hit;
 }
 
-/** Manrope's `ch` (the width of "0") per pixel of font size, for desktop-ui's `ch` max-widths. */
+export function StellaMark({ id, size = 16, label }: { id?: string; size?: number; label?: string }) {
+  const ink = useMarkInk();
+  const icon = size <= 20 ? Icons.mark.stellaSmall : Icons.mark.stella;
+  return ink ? <Icon id={id} icon={monoMark(icon)} size={size} color={ink} title={label} /> : <Icon id={id} icon={icon} size={size} title={label} />;
+}
+
 export const MANROPE_CH = 0.61;
 
 const MARK_SPOT: Partial<Record<EmptyStateMotif, [number, number]>> = {
@@ -203,6 +204,7 @@ const MARK_SPOT: Partial<Record<EmptyStateMotif, [number, number]>> = {
   blank: [17, 16],
   changes: [17, 16],
   trash: [0, 6],
+  tidy: [0, 17],
 };
 
 function makeMarkSweep(art: number): Loop {
@@ -238,7 +240,52 @@ const EMPTY_DETAIL_TEXT = look(fontSize.xs, 500, { lh: 1.6 });
 const EMPTY_BODY_COMPACT = look(fontSize.sm, font.sansWeight, { lh: 1.45 });
 const EMPTY_BODY_REGULAR = look(fontSize.base, font.sansWeight, { lh: 1.45 });
 
-/** Rune's `EmptyState`: native GPU motif art around the live Stella mark, then concise copy and optional actions. */
+export function MotifIllustration({
+  id,
+  motif,
+  size = "regular",
+  live = true,
+  searching = false,
+}: {
+  id: string;
+  motif: EmptyStateMotif;
+  size?: "regular" | "compact";
+  live?: boolean;
+  searching?: boolean;
+}) {
+  const t = useTokens();
+  const shown = useRetainedSurfaceActive();
+  const covered = useSurfaceCovered();
+  const windowVisible = useDocumentVisible();
+  const reducedMotion = useReducedMotion();
+  const animate = live && shown && !covered && windowVisible && !reducedMotion;
+  const compact = size === "compact";
+  const art = compact ? 96 : 140;
+  const mark = Math.round((compact ? 38 : 54) * (motif === "search" ? 0.78 : 1));
+  const spot = MARK_SPOT[motif] ?? [0, 0];
+  const markLoop = useMemo(() => {
+    if (!animate) return undefined;
+    if (motif === "search") return makeMarkSweep(art);
+    if (motif === "trash") return makeMarkPeek(art);
+    return undefined;
+  }, [animate, art, motif]);
+  return (
+    <box w={art} h={art} shrink={false} inert>
+      <MotifArt id={`${id}-back`} motif={motif} layer="back" art={art} live={animate} />
+      <box
+        absolute={{ left: (art * spot[0]) / 100, top: (art * spot[1]) / 100 }}
+        w={art}
+        h={art}
+        center
+        loop={markLoop}
+      >
+        <StellaCharacter size={mark} state={searching ? "searching" : "idle"} eyeColor={t.c.surfaceBase} paused={!animate} />
+      </box>
+      <MotifArt id={`${id}-front`} motif={motif} layer="front" art={art} live={animate} />
+    </box>
+  );
+}
+
 export function EmptyState({
   id = "empty-state",
   motif,
@@ -263,24 +310,9 @@ export function EmptyState({
   searching?: boolean;
 }) {
   const t = useTokens();
-  // Motion runs only when the surface is actually on screen and Reduce motion allows it:
-  // hidden retained tabs, covered surfaces, minimized windows, and reduced-motion users pay zero frames.
-  const shown = useRetainedSurfaceActive();
-  const covered = useSurfaceCovered();
-  const windowVisible = useDocumentVisible();
   const reducedMotion = useReducedMotion();
-  const animate = live && shown && !covered && windowVisible && !reducedMotion;
   const compact = size === "compact";
-  const art = compact ? 96 : 140;
-  const mark = Math.round((compact ? 38 : 54) * (motif === "search" ? 0.78 : 1));
-  const spot = MARK_SPOT[motif] ?? [0, 0];
   const detailFill = derive(t, "empty-detail", (t) => mixOklch(t.c.foreground, 5, "transparent"));
-  const markLoop = useMemo(() => {
-    if (!animate) return undefined;
-    if (motif === "search") return makeMarkSweep(art);
-    if (motif === "trash") return makeMarkPeek(art);
-    return undefined;
-  }, [animate, art, motif]);
   return (
     <col
       id={id}
@@ -294,19 +326,7 @@ export function EmptyState({
       pb={compact ? 22 : 36}
       enter={reducedMotion ? "none" : EMPTY_ENTER}
     >
-      <box w={art} h={art} shrink={false} inert>
-        <MotifArt id={`${id}-back`} motif={motif} layer="back" art={art} live={animate} />
-        <box
-          absolute={{ left: (art * spot[0]) / 100, top: (art * spot[1]) / 100 }}
-          w={art}
-          h={art}
-          center
-          loop={markLoop}
-        >
-          <StellaCharacter size={mark} state={searching ? "searching" : "idle"} eyeColor={t.c.surfaceBase} paused={!animate} />
-        </box>
-        <MotifArt id={`${id}-front`} motif={motif} layer="front" art={art} live={animate} />
-      </box>
+      <MotifIllustration id={id} motif={motif} size={size} live={live} searching={searching} />
       <col align="center" gap={compact ? 4 : 6} maxW="100%" mt={compact ? 10 : 16}>
         <text {...(compact ? EMPTY_TITLE_COMPACT : EMPTY_TITLE_REGULAR)} color={t.c.textStrong} textAlign="center" balance>
           {title}
@@ -327,9 +347,9 @@ export function EmptyState({
       {action || secondaryAction ? (
         <row gap={8} mt={compact ? 14 : 18} wrap justify="center">
           {[action, secondaryAction].filter(Boolean).map((a, i) => (
-            <Pill key={i} large={!compact} gap={6} textColor={t.c.textBase} iconColor={t.c.textWeak} icon={a!.icon} onPress={a!.onClick}>
+            <Button key={i} id={`${id}-action-${i}`} variant={i === 0 && action ? "primary" : "secondary"} size="md" icon={a!.icon} onPress={a!.onClick}>
               {a!.label}
-            </Pill>
+            </Button>
           ))}
         </row>
       ) : null}

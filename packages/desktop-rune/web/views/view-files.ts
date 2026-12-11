@@ -1,6 +1,3 @@
-// Files and sounds for Stella Views in the browser: the file input for `stella.pickFile` /
-// `pickFiles` (image previews drawn on a canvas, upright by EXIF), `file.read`, downloads for
-// `saveFile`, `keepFile` / `removeFile` in the user's Drive, and `stella.sound` through WebAudio.
 import type { ViewCapabilities } from "@stella/views/session";
 import {
   HeldFiles,
@@ -89,7 +86,6 @@ async function shrink(blob: Blob, type: string, longEdge: number, quality: numbe
         ? new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), as, quality))
         : canvas.convertToBlob({ type: as, quality });
     let out = await encode(alpha ? "image/png" : "image/jpeg");
-    // A big see-through image is better small than see-through.
     if (alpha && out.size > 480 * 1024) {
       ctx.globalCompositeOperation = "destination-over";
       ctx.fillStyle = "#fff";
@@ -111,7 +107,6 @@ const withExtension = (name: string, type: string): string => {
   return `${dot > 0 ? name.slice(0, dot) : name}.${ext}`;
 };
 
-/** The files views hold in this page (picked, opened from a folder, recorded), by view: what `$file` handles name. */
 export type BrowserFileStore = ReturnType<typeof browserFileStore>;
 
 export function browserFileStore() {
@@ -136,7 +131,6 @@ export function browserFileStore() {
     return reply;
   };
 
-  /** What `saveFile` / `keepFile` were given, as a Blob. */
   const blobOf = (raw: unknown, name: string, typeHint: unknown, viewId: string): { blob: Blob; type: string; name?: string } => {
     const content = fileContentOf(raw, name, typeHint);
     if (content.kind === "text") return { blob: new Blob([content.text], { type: content.type }), type: content.type };
@@ -177,7 +171,6 @@ export function browserFileCapabilities(drive: () => ViewDriveClient | null, sto
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      // A download has no path the view could use; its name is what the user sees.
       return fileName;
     },
     keepFile: async ([content, options], context) => {
@@ -209,7 +202,6 @@ export function browserFileCapabilities(drive: () => ViewDriveClient | null, sto
   };
 }
 
-/** `stella.sound.play` through one shared AudioContext (made on first use, so pages without sound make none). */
 function browserSound(): NonNullable<ViewCapabilities["sound.play"]> {
   const gate = soundGate();
   let context: AudioContext | null = null;

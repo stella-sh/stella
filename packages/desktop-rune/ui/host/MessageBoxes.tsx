@@ -1,7 +1,3 @@
-// dialog.showMessageBox / showErrorBox from Electron main, drawn in the window they belong to
-// (boxes without a window go to the main one). The first pending box shows; answering it resolves
-// main's promise with the button index.
-
 import { useState, useSyncExternalStore } from "react";
 import { Button, Dialog, DialogDescription, DialogHeader, DialogTitle, Switch } from "../kit";
 import type { HostMessageBox } from "../../host/services/ui-host";

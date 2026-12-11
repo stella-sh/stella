@@ -1,18 +1,9 @@
-// Files of a paired computer's own Drive, read on this device: the computer's `drive.fileUrl` names
-// its own loopback, so the device link hands this device a URL on its own loopback instead, and
-// answers it (ranges included) with the computer's file read chunk by chunk over the link. A web
-// page's preview (`drive.pagePreview`) comes the same way, whole. Every chunk of one URL is read at
-// the version `drive.fileUrl` (or `drive.pagePreview`) named and must come back naming it, so a file
-// replaced mid-read fails the response instead of joining two versions; a URL without a version
-// (a computer that doesn't name one) is never served.
-
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { DriveFileUrl, DrivePagePreview } from "@stella/contracts/backend/drive";
 import { P2P_FILE_CHUNK, type P2pFileChunk } from "@stella/contracts/p2p";
 import { PAGE_PREVIEW_CONTENT_TYPE, PAGE_PREVIEW_MAX_BYTES, PAGE_PREVIEW_SHAPES, type PagePreviewShape } from "@stella/contracts/page-preview";
 
 const PATH = "/link/drive";
-/** Bounded concurrent read-ahead chunks per Drive stream (4 × 512 KiB = 2 MiB max buffered). */
 const DRIVE_PIPELINE_DEPTH = 4;
 
 type ReadDrive = (
@@ -24,7 +15,16 @@ type ReadDrive = (
   version: string,
 ) => Promise<P2pFileChunk>;
 
-/** A preview can be a PNG where the computer couldn't make a JPEG: four times a JPEG's room. */
+type OpenBulk = (
+  computerId: string,
+  path: string,
+  version: string,
+  size: number,
+  start: number,
+  end: number,
+  warmOnly: boolean,
+) => Promise<{ chunks: AsyncIterable<Uint8Array>; close: () => void } | null>;
+
 const PREVIEW_MAX_BYTES = PAGE_PREVIEW_MAX_BYTES * 4;
 
 const CORS = {
@@ -35,7 +35,7 @@ const CORS = {
 
 const safeHeaderName = (name: string) => name.replace(/[^\w .()-]/g, "_").slice(0, 200) || "file";
 
-export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
+export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?: OpenBulk) {
   const key = randomBytes(32);
   const sign = (parts: string[]) => createHmac("sha256", key).update(parts.join("\n")).digest("base64url");
   const fields = ["c", "p", "n", "t", "z", "e", "v", "b"] as const;
@@ -61,7 +61,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
       preview.version ?? "",
     ]);
 
-  /** A page's preview, read whole (its size is known only once the computer has drawn it). */
   const previewBytes = async (
     computerId: string,
     path: string,
@@ -105,7 +104,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
           activeRequests = Math.max(0, activeRequests - 1);
           if (!cancelled && !eofDispatched) fillWindow();
         });
-        // Prevent unhandled rejections if the consumer cancels or an earlier chunk fails.
         promise.catch(() => undefined);
         inflight.push({ offset: reqOffset, length: reqLen, promise });
       }
@@ -120,8 +118,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
         try {
           fillWindow();
           let head = inflight.shift();
-          // If a prior short read drained speculative entries while activeRequests were still settling,
-          // dispatch the exact next chunk synchronously rather than closing prematurely.
           if (!head && offset <= end) {
             const reqOffset = offset;
             const reqLen = Math.min(P2P_FILE_CHUNK, end + 1 - reqOffset);
@@ -142,12 +138,9 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
           if (bytes.length === 0) throw new Error("That file stopped coming before its end.");
           const wanted = bytes.subarray(0, end + 1 - offset);
           offset += wanted.length;
-          // Early EOF before the advertised range is complete is a truncated/corrupt transfer, not success.
           if (chunk.done && offset <= end) {
             throw new Error("That file stopped coming before its end.");
           }
-          // If the peer returned a short chunk before EOF, discard speculative reads after it and
-          // resume dispatching from the exact new offset (activeRequests still bounds wire concurrency).
           if (wanted.length < head.length && !chunk.done && offset <= end) {
             inflight.length = 0;
             nextDispatch = offset;
@@ -169,6 +162,59 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
       cancel() {
         cancelled = true;
         inflight.length = 0;
+      },
+    });
+  };
+
+  const body = (computerId: string, path: string, version: string, size: number, start: number, end: number) => {
+    if (!openBulk) return stream(computerId, path, version, size, start, end);
+    const warmOnly = end + 1 - start <= P2P_FILE_CHUNK;
+    let offset = start;
+    let opened = false;
+    let cancelled = false;
+    let bulk: Awaited<ReturnType<OpenBulk>> = null;
+    let iterator: AsyncIterator<Uint8Array> | null = null;
+    let chunked: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          if (!opened) {
+            opened = true;
+            bulk = await openBulk(computerId, path, version, size, start, end, warmOnly).catch(() => null);
+            if (cancelled) {
+              bulk?.close();
+              return;
+            }
+            iterator = bulk ? bulk.chunks[Symbol.asyncIterator]() : null;
+          }
+          if (iterator) {
+            try {
+              const next = await iterator.next();
+              if (!next.done) {
+                offset += next.value.byteLength;
+                controller.enqueue(next.value);
+                return;
+              }
+            } catch {
+              // Broke off part way: the chunked reads go on from here.
+            }
+            iterator = null;
+            bulk?.close();
+            if (offset > end) return controller.close();
+          }
+          chunked ??= stream(computerId, path, version, size, offset, end).getReader();
+          const next = await chunked.read();
+          if (next.done) return controller.close();
+          offset += next.value.byteLength;
+          controller.enqueue(next.value);
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+      cancel() {
+        cancelled = true;
+        bulk?.close();
+        void chunked?.cancel().catch(() => undefined);
       },
     });
   };
@@ -232,8 +278,8 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
     }
     const extra: Record<string, string> = { "content-length": String(Math.max(0, end - start + 1)) };
     if (status === 206) extra["content-range"] = `bytes ${start}-${end}/${size}`;
-    const body = request.method === "HEAD" || size === 0 ? null : stream(computerId, path, version, size, start, end);
-    return Promise.resolve(new Response(body, { status, headers: { ...headers, ...extra } }));
+    const bytes = request.method === "HEAD" || size === 0 ? null : body(computerId, path, version, size, start, end);
+    return Promise.resolve(new Response(bytes, { status, headers: { ...headers, ...extra } }));
   };
 
   return { url, previewUrl, handle };

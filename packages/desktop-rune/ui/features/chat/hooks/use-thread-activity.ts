@@ -110,8 +110,6 @@ export const useThreadActivity = (
             : { visitToken, snapshot },
         );
         if (!snapshot.error) {
-          // Loaded: a failure from before (Stella still starting, a dropped connection) is over,
-          // so its notice leaves the bell's history as well as the live notices.
           if (snapshot.hasLoaded) {
             failing = false;
             retractNotification(noticeId);
@@ -134,7 +132,6 @@ export const useThreadActivity = (
     return () => {
       cancelled = true;
       unsubscribe();
-      // Leaving the chat stops its retries, so "Stella will try again" would no longer be true.
       if (failing) retractNotification(noticeId);
     };
   }, [conversationId, visitToken]);

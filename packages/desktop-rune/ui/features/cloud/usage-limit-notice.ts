@@ -3,12 +3,7 @@ import { stellaLimitNoticeOfTurn, stellaUsageLimitOf } from "@stella/contracts/s
 import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import { presentStellaProviderError } from "@/features/chat/streaming/stella-provider-error-toast";
 import { presentAllowanceConnectPlan } from "@/features/chat/connect-plan/connect-plan";
-import {
-  foldUsageLimitPauses,
-  summarizeUsageLimitPauses,
-  USAGE_LIMIT_PAUSE_STALE_MS,
-  type ClaudeUsageLimitCard,
-} from "@stella/contracts/claude-usage-limit";
+import { USAGE_LIMIT_PAUSE_STALE_MS, usageLimitPauseStateOf } from "@stella/contracts/claude-usage-limit";
 import { backendClient } from "@/platform/backend/backend-client";
 import {
   applySafeguardEvent,
@@ -61,26 +56,22 @@ export const presentUsageLimitPauses = (
   conversationId: string,
   records: readonly JournalRecord[],
 ): void => {
-  const cards: Array<{ card: ClaudeUsageLimitCard; createdAtMs: number }> = [];
-  for (const record of records) {
-    if (record.kind === "card" && record.card.type === "usage-limit") {
-      cards.push({ card: record.card, createdAtMs: record.createdAtMs });
-    }
-  }
-  if (cards.length === 0) return;
-  const pauses = foldUsageLimitPauses(cards);
-  const summary = summarizeUsageLimitPauses(pauses);
-  const latest = cards.at(-1)!;
-  const key = summary ? JSON.stringify(summary) : pauses.resumed ? `resumed:${latest.createdAtMs}` : "none";
+  const state = usageLimitPauseStateOf(records);
+  if (!state) return;
+  const { key, summary } = state;
   if (shownPauses.get(conversationId) === key) return;
   shownPauses.set(conversationId, key);
   if (summary) {
-    presentUsageLimitPaused(conversationId, summary, () =>
-      backendClient.call("usageLimits.resume", { conversationId, requestId: crypto.randomUUID() }),
+    presentUsageLimitPaused(conversationId, summary, (choice) =>
+      backendClient.call("usageLimits.resume", {
+        conversationId,
+        requestId: crypto.randomUUID(),
+        ...(choice === "switch" ? { switch: true as const } : {}),
+      }),
     );
     return;
   }
-  if (pauses.resumed && serverNow() - latest.createdAtMs < USAGE_LIMIT_PAUSE_STALE_MS) {
+  if (state.resumed && serverNow() - state.latestAt < USAGE_LIMIT_PAUSE_STALE_MS) {
     presentUsageLimitResumed(conversationId);
     return;
   }

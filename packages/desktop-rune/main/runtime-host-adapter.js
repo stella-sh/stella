@@ -122,6 +122,7 @@ export class RuntimeHostAdapter {
             shutdownRuntime: options.shutdownRuntime === true,
             quit: options.quit === true,
             relaunching: options.relaunching === true,
+            ...(options.comingBack === true ? { comingBack: true } : {}),
             ...(options.exitTimeoutMs !== undefined ? { exitTimeoutMs: options.exitTimeoutMs } : {}),
         });
     }
@@ -134,12 +135,33 @@ export class RuntimeHostAdapter {
         this.lastHealth = await this.host.healthCheck();
         this.emitAvailabilityChange();
     }
-    requestRuntimeRestart() {
-        return this.host.requestRuntimeRestart();
+    requestRuntimeRestart(options) {
+        return options ? this.host.requestRuntimeRestart(options) : this.host.requestRuntimeRestart();
     }
-    /** Edited runtime files: built-in tools swap in place, anything else restarts the runtime. */
-    applyRuntimeChanges(paths) {
-        return this.host.applyRuntimeChanges(paths);
+    applyRuntimeChanges(paths, options) {
+        return options ? this.host.applyRuntimeChanges(paths, options) : this.host.applyRuntimeChanges(paths);
+    }
+    restartRuntimeWorker() {
+        return this.host.restartRuntimeWorker();
+    }
+    runtimeRestarted(timeoutMs) {
+        return new Promise((resolve) => {
+            let dropped = false;
+            const offs = [];
+            const done = (value) => {
+                clearTimeout(timer);
+                for (const off of offs) off();
+                resolve(value);
+            };
+            const timer = setTimeout(() => done(false), timeoutMs);
+            timer.unref?.();
+            offs.push(this.host.on("runtime-disconnected", () => {
+                dropped = true;
+            }));
+            offs.push(this.onAvailabilityChange((snapshot) => {
+                if (dropped && snapshot.connected && snapshot.ready) done(true);
+            }));
+        });
     }
     async replying() {
         if (!this.started) {
@@ -147,6 +169,13 @@ export class RuntimeHostAdapter {
         }
         const health = await this.host.health().catch(() => null);
         return health?.replying === true;
+    }
+    async answering() {
+        if (!this.started) {
+            return false;
+        }
+        const health = await this.host.health().catch(() => null);
+        return health?.answering === true;
     }
     queueRuntimeConfigPatch(patch) {
         this.pendingConfig = {
@@ -375,6 +404,9 @@ export class RuntimeHostAdapter {
     runOneShotCompletion(payload) {
         return this.host.runOneShotCompletion(payload);
     }
+    cancelOneShotCompletion(payload) {
+        return this.host.cancelOneShotCompletion(payload);
+    }
     onOneShotDelta(listener) {
         return this.host.on("one-shot-delta", listener);
     }
@@ -414,11 +446,20 @@ export class RuntimeHostAdapter {
     piChat(request) {
         return this.host.piChat(request);
     }
+    prewarmRuntime() {
+        this.host.prewarm();
+    }
     onPiChatEvents(listener) {
         return this.host.on("pi-chat-events", listener);
     }
     async killAllShells() {
         await this.host.killAllShells();
+    }
+    async resumeUpkeep() {
+        await this.host.resumeUpkeep();
+    }
+    onUpkeepChoiceChanged(listener) {
+        return this.host.on("upkeep-choice-changed", listener);
     }
     googleWorkspaceGetAuthStatus() {
         return this.host.googleWorkspaceGetAuthStatus();

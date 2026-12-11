@@ -12,10 +12,6 @@ import type { ToolContext } from "./types.js";
 
 const MAX_ENTRIES = 2_000;
 
-/**
- * What each agent last saw of each memory file: the version (null: it saw the file missing) and whether it saw
- * all of it. Only a whole view of the current version lets the agent replace the whole file.
- */
 type Seen = { version: string | null; whole: boolean };
 
 const seen = new Map<string, Seen>();
@@ -54,10 +50,6 @@ const remember = (key: string, entry: Seen): void => {
   }
 };
 
-/**
- * A Read of a memory file. It records the version as seen in part; `shownBody` (the rows the Read rendered for every
- * line, unaltered) makes it whole only once the text the model was given is known to hold all of it.
- */
 export const recordMemoryRead = (
   context: ToolContext | undefined,
   filePath: string,
@@ -76,7 +68,6 @@ export const recordMemoryRead = (
   };
 };
 
-/** A Read that found the memory file missing: the agent may create it from here on. */
 export const recordMemoryAbsent = (
   context: ToolContext | undefined,
   filePath: string,
@@ -126,11 +117,6 @@ export class MemoryDeletedError extends Error {
   }
 }
 
-/**
- * Checks a whole-file replacement of a memory file against the version this agent last read, so a rewrite
- * composed from an old or partial read can't erase a change another writer made since, and a file deleted after
- * the agent read it isn't recreated from that read. Called inside the path's write lock.
- */
 export const assertMemoryRewriteFresh = (
   context: ToolContext | undefined,
   filePath: string,
@@ -140,8 +126,6 @@ export const assertMemoryRewriteFresh = (
   if (!entry) return;
   const read = seen.get(entry.key);
   if (current === null) {
-    // Creating a memory file needs this agent to have seen it missing: a version it read means the file was deleted
-    // since, and no record at all (never read, or read before a restart) proves nothing about why it is missing.
     if (read === undefined) throw new MemoryAbsenceNotSeenError(filePath);
     if (read.version !== null) throw new MemoryDeletedError(filePath);
     return;
@@ -151,10 +135,6 @@ export const assertMemoryRewriteFresh = (
   if (!read.whole) throw new MemoryPartlyReadError(filePath);
 };
 
-/**
- * A memory merge agent writes its merged file beside the saved copies, and the app puts it in place under its own
- * account and erase fence; it never changes a memory file itself, so one that outlives its job changes nothing.
- */
 export const assertMemoryWriter = (context: ToolContext | undefined, filePath: string): void => {
   if (!context?.agentId?.startsWith(MEMORY_MERGE_AGENT_PREFIX)) return;
   if (!memoryPathForFile(filePath, context.stellaDataDir)) return;
@@ -163,7 +143,6 @@ export const assertMemoryWriter = (context: ToolContext | undefined, filePath: s
   );
 };
 
-/** Refuses a tool write that grows a capped memory file past the memory API's limit. */
 export const assertMemoryWithinLimit = (
   context: ToolContext | undefined,
   filePath: string,
@@ -176,10 +155,6 @@ export const assertMemoryWithinLimit = (
   if (error) throw new Error(error);
 };
 
-/**
- * After a tool wrote a memory file: the agent knows the result only when it had seen the version it changed,
- * so an edit made on top of someone else's newer change leaves its next whole-file rewrite needing a fresh Read.
- */
 export const recordMemoryWrite = (
   context: ToolContext | undefined,
   filePath: string,
@@ -198,7 +173,6 @@ export const recordMemoryWrite = (
   }
 };
 
-/** After a tool deleted a memory file: the agent knows it is gone. */
 export const recordMemoryDelete = (
   context: ToolContext | undefined,
   filePath: string,

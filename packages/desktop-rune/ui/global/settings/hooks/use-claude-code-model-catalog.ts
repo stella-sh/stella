@@ -26,7 +26,6 @@ const claudeCodeCatalogStore = createResourceStore<
   },
 });
 
-/** Claude Code's models: this computer's, or in another computer's chat, that computer's. */
 export function useClaudeCodeModelCatalog(enabled = true) {
   const onComputer = useChatComputerLabel() !== null;
   const computer = useChatComputerModels();

@@ -3,16 +3,16 @@ import { MEDIA_MODELS } from "@stella/contracts/media-models";
 export const renderMediaDocsOverview = (): string => `# Stella media API
 
 Run Stella's media models (images, video, music, speech, transcription, 3D)
-on the user's Stella account. Inside Stella, use the \`stella-media\` CLI
-(\`stella-media models\`, \`stella-media generate --wait --request '<json>'\`);
-the HTTP API below is what it calls.
+on the user's Stella account. Inside Stella, agents call them as tools in
+\`code\` (\`tools.media_models()\`, \`tools.media_generate({ model, input })\`,
+\`tools.media_job({ jobId })\`); the HTTP API below is what they call.
 
 ## One catalog, not separate operation pages
 
 This is the canonical overview at https://stella.sh/docs/media. The old
 category pages under /docs/media/ (images, video, audio, music, 3d) are retired.
 The model list below is generated from packages/contracts/media-models.ts,
-the same catalog used by Stella's media API and CLI; do not maintain a separate
+the same catalog used by Stella's media API and tools; do not maintain a separate
 list of operation aliases. Follow each model's linked schema for current fields.
 
 ## Models
@@ -32,10 +32,8 @@ video. There is no general prompt-driven video editing model in the catalog.
 Read each model's linked schema for limits. These are models, not separate
 Stella operations named image_to_video, video_extend or video_to_video.
 
-On a computer, the stella-media CLI can call any listed model with its native
-input. In Stella's cloud, the video_gen convenience tool only exposes text and
-image-to-video, not references or extension. Use a computer with the CLI when
-those inputs are needed.
+\`media_generate\` calls any listed model with its native input, on a computer
+and in Stella's cloud alike.
 
 Video requires the video_generation plan capability and available usage budget.
 Every clip has generated sound at no extra cost. Video is priced per second of

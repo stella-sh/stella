@@ -23,4 +23,4 @@ The request type is `RuntimeOneShotCompletionRequest` in `packages/contracts/pro
 - Send only what the task needs: no secrets, private files or unrelated context.
 - Never ask the user for a provider key for this; a failure from the route (signed out, quota, provider unavailable) is surfaced to them as it comes.
 
-Outside Stella's code there is no LLM route: agent shells deliberately don't carry Stella's tokens, and cloud apps get no Stella credentials. An agent needing model output for its own work writes it itself or hands it to a helper agent.
+Outside Stella's code there is no LLM route: agent shells deliberately don't carry Stella's tokens. An agent needing model output for its own work writes it itself or hands it to a helper agent.

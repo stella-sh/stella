@@ -1,6 +1,3 @@
-// The `view` tool's `helper`: a desktop App's local companion script, saved beside the App's file as
-// `<slug>.helper.py` (Python 3) or `<slug>.helper.ts` (Bun). The Rune desktop's views host runs it on
-// 127.0.0.1 while the App is open (packages/desktop-rune/host/views/view-helpers.ts).
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -41,8 +38,6 @@ const run = (command: string, args: string[], input: string): Promise<{ ok: bool
     child.stdin?.end(input);
   });
 
-/** What stops the helper being saved, or null: a syntax problem in the script, or (setup) this computer can't run its language.
- * Python is parsed by the computer's Python 3; TypeScript by Bun's transpiler. */
 export async function checkViewHelper(helper: ViewHelperArgs): Promise<{ setup: boolean; message: string } | null> {
   if (helper.language === "python") {
     const [command, ...pre] = process.platform === "win32" ? ["py", "-3"] : ["python3"];
@@ -59,7 +54,6 @@ export async function checkViewHelper(helper: ViewHelperArgs): Promise<{ setup: 
     if (parsed.missing) return { setup: true, message: "Python 3 isn't installed on this computer: write the helper for bun instead." };
     const at = parsed.output.indexOf(SYNTAX_MARK);
     if (at < 0) {
-      // Python itself didn't run (a broken shim or install): the script was never read.
       const tail = parsed.output.split("\n").slice(-4).join("\n");
       return { setup: true, message: `python3 couldn't run on this computer${tail ? `:\n${tail}` : "."}` };
     }
@@ -76,7 +70,6 @@ export async function checkViewHelper(helper: ViewHelperArgs): Promise<{ setup: 
   }
 }
 
-/** The helper saved beside a view's file, as the `view` tool's `helper` takes it, or null. */
 export async function readViewHelper(viewFile: string): Promise<ViewHelperArgs | null> {
   for (const ext of EXTENSIONS) {
     const source = await fs.readFile(helperPath(viewFile, ext), "utf8").catch(() => null);
@@ -85,12 +78,6 @@ export async function readViewHelper(viewFile: string): Promise<ViewHelperArgs |
   return null;
 }
 
-/**
- * Writes the helper beside the App's file (replacing one in another language) and authorizes it: the
- * desktop runs a helper only while it matches what this recorded (@stella/views/helper-trust), so a
- * helper file that arrived any other way never runs. The record goes first, so the open App's reload of
- * the new file finds it trusted. `putBack` undoes both, unless a newer helper has been written since.
- */
 export async function writeViewHelper(viewFile: string, helper: ViewHelperArgs, stellaDataDir: string): Promise<{ name: string; putBack: () => Promise<void> }> {
   const target = helperPath(viewFile, extensionOf(helper.language));
   const untrust = await trustViewHelper(stellaDataDir, viewFile, target, helper.source);
@@ -105,7 +92,6 @@ export async function writeViewHelper(viewFile: string, helper: ViewHelperArgs, 
   await fs.rename(`${target}.tmp`, target);
   return {
     name: path.basename(target),
-    // Only while the helper there is still this one: a newer save's stays.
     putBack: async () => {
       if ((await fs.readFile(target, "utf8").catch(() => null)) !== helper.source) return;
       await fs.rm(target, { force: true });
@@ -115,13 +101,9 @@ export async function writeViewHelper(viewFile: string, helper: ViewHelperArgs, 
   };
 }
 
-/** How long a helper may take to listen on its port when it is tried at save, as when the App opens. */
 const TRY_START_MS = 20_000;
-/** How long it may take to answer its first HTTP request. */
 const TRY_ANSWER_MS = 5_000;
-/** How long it must stay up after answering. */
 const TRY_SETTLE_MS = 300;
-/** How long its process group has after SIGTERM before SIGKILL. */
 const TRY_TERM_MS = 2_000;
 
 const freePort = (): Promise<number> =>
@@ -147,7 +129,6 @@ const accepts = (port: number): Promise<boolean> =>
     socket.once("error", () => done(false));
   });
 
-/** One HTTP GET to the helper's root; any status is an answer. */
 const answers = (port: number, token: string): Promise<{ status: number } | { error: string }> =>
   new Promise((resolve) => {
     const request = http.get({ host: "127.0.0.1", port, path: "/", headers: { "X-Stella-Helper-Token": token }, timeout: TRY_ANSWER_MS }, (response) => {
@@ -193,7 +174,6 @@ const startTimeOf = (pid: number): string | null => {
   return (out.status === 0 && out.stdout.trim()) || null;
 };
 
-/** Whether the App's own helper is running now (the App is open), by the desktop host's records. */
 const appHelperRunning = async (pidDir: string, viewFile: string): Promise<boolean> => {
   const base = `${viewFile.replace(VIEW_FILE_RE, "")}.helper.`;
   for (const name of await fs.readdir(pidDir).catch(() => [] as string[])) {
@@ -203,14 +183,6 @@ const appHelperRunning = async (pidDir: string, viewFile: string): Promise<boole
   return false;
 };
 
-/**
- * Starts the helper once, as the App will when it opens (same command and env), checks it listens on its
- * PORT and answers an HTTP request there, then stops it with everything it started. It runs from a copy
- * beside the App's file, so an open App's helper isn't restarted by it, and with a fresh, empty data
- * folder of its own (deleted after), never the App's: a version that is refused can't have migrated or
- * written the App's data, and it can't race the running helper over it.
- * Returns why it didn't work, with the helper's own output, or how long it took to answer.
- */
 export async function tryViewHelper(viewFile: string, helper: ViewHelperArgs, stellaDataDir: string): Promise<{ ok: true; ms: number } | { ok: false; message: string }> {
   const ext = extensionOf(helper.language);
   const tryFile = `${viewFile.replace(VIEW_FILE_RE, "")}.helper-check.${ext}`;
@@ -219,7 +191,6 @@ export async function tryViewHelper(viewFile: string, helper: ViewHelperArgs, st
   await fs.mkdir(path.dirname(viewFile), { recursive: true });
   const checks = path.join(stellaDataDir, "views", "helper-check");
   await fs.mkdir(checks, { recursive: true });
-  // A check whose process died mid-run left its folder: clear those an hour old.
   for (const name of await fs.readdir(checks).catch(() => [] as string[])) {
     const dir = path.join(checks, name);
     const stat = await fs.stat(dir).catch(() => null);
@@ -273,7 +244,6 @@ export async function tryViewHelper(viewFile: string, helper: ViewHelperArgs, st
   });
   const pid = child.pid;
   const record = pid ? path.join(pidDir, `${pid}.json`) : null;
-  // Stella's desktop host stops it at its next start if this process dies before it does.
   if (record && pid) {
     await fs.mkdir(pidDir, { recursive: true });
     await fs.writeFile(record, JSON.stringify({ pid, started: startTimeOf(pid), host: process.pid, file: tryFile })).catch(() => undefined);

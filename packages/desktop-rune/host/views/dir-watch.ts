@@ -10,10 +10,6 @@
 import { statSync, watch, type FSWatcher } from "node:fs";
 import { basename } from "node:path";
 
-/**
- * A change in the folder: the name of what changed (relative to the folder, and for a recursive watch
- * possibly in a subfolder), or null when the folder itself went or was made again: anything in it may be gone or new.
- */
 export type DirListener = (event: string, name: string | null) => void;
 
 type Shared = {
@@ -21,11 +17,9 @@ type Shared = {
   recursive: boolean;
   listeners: Set<DirListener>;
   watcher: FSWatcher | null;
-  /** The folder the watch is on (its inode), so a new folder at the same path is told from it. */
   ino: number | null;
 };
 
-/** How often a folder that is gone is looked for again, and every watched folder checked for being replaced. */
 const CHECK_MS = 1_000;
 
 const shared = new Map<string, Shared>();
@@ -59,7 +53,6 @@ const unarm = (entry: Shared) => {
   } catch {}
 };
 
-/** Opens the folder's watch, when the folder is there. */
 const arm = (entry: Shared): boolean => {
   const ino = inodeOf(entry.dir);
   if (ino === null) return false;
@@ -67,12 +60,9 @@ const arm = (entry: Shared): boolean => {
     const watcher = watch(entry.dir, { recursive: entry.recursive }, (event, name) => {
       if (entry.watcher !== watcher) return;
       const changed = name === null || name === undefined ? null : String(name);
-      // The folder itself went (deleted or moved away): its watch is dead from now on.
       if (changed === null || changed === basename(entry.dir)) check(entry);
       if (entry.watcher === watcher) emit(entry, event, changed);
     });
-    // An errored or closed watch is dead even on the same folder: that exact one is let go, and the next
-    // check (within CHECK_MS, so one that keeps failing can't spin) watches it afresh and has its listeners re-read.
     const lost = () => {
       if (shared.get(key(entry.dir, entry.recursive)) !== entry || entry.watcher !== watcher) return;
       unarm(entry);
@@ -88,7 +78,6 @@ const arm = (entry: Shared): boolean => {
   }
 };
 
-/** Makes the watch follow the folder at the path now: a new one is watched afresh and its listeners told to read everything again. */
 function check(entry: Shared) {
   if (shared.get(key(entry.dir, entry.recursive)) !== entry) return;
   const ino = inodeOf(entry.dir);
@@ -96,7 +85,6 @@ function check(entry: Shared) {
   const was = entry.watcher !== null;
   unarm(entry);
   if (ino === null) {
-    // Just gone: its listeners find their files missing (an open view says so, a helper stops), once.
     if (was) emit(entry, "rename", null);
     return;
   }
@@ -109,11 +97,6 @@ const tick = () => {
   for (const entry of shared.values()) check(entry);
 };
 
-/**
- * Calls `listener` with each change in `dir` (and its subfolders with `recursive`), across the folder
- * being deleted and made again (then with name null). Works for a folder that isn't there yet too.
- * Returns the release.
- */
 export function watchDir(dir: string, listener: DirListener, options: { recursive?: boolean } = {}): () => void {
   const recursive = options.recursive === true;
   const id = key(dir, recursive);

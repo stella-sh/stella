@@ -1,7 +1,8 @@
-import { T } from "../kit/compat";
 import { UsagePanel } from "./UsageTable";
 import { useUsage } from "./usage.styles";
-import { useTokens } from "../theme";
+import { fontSize, look, useTokens } from "../theme";
+
+const LEGEND_TEXT = look(fontSize.lg, 400, { lh: 1.5 });
 import { memo, useMemo, useState } from "react";
 import type { UsageTimelinePoint } from "@/app/usage/usage-data";
 import { useT } from "@/shared/i18n";
@@ -18,7 +19,6 @@ const MIN_TICK_GAP = 24;
 const TICK_COUNT = 5;
 const TICK_CHAR_W = 5.6;
 
-/** Recharts' `getNiceTickValues([0, max], 5)`: five evenly stepped ticks from zero. */
 function niceTicks(max: number): number[] {
   if (!(max > 0)) return [0, 1, 2, 3, 4];
   const stepFor = (rough: number, correction: number) => {
@@ -33,7 +33,6 @@ function niceTicks(max: number): number[] {
   return Array.from({ length: TICK_COUNT }, (_, i) => +(i * step).toPrecision(12));
 }
 
-/** Recharts' `interval="preserveEnd"` with `minTickGap`: walk back from the last label, keeping each that clears the one after it. */
 function visibleXTicks(labels: string[], xs: number[]): number[] {
   const kept: number[] = [];
   let edge = Infinity;
@@ -51,7 +50,6 @@ type Point = [number, number];
 
 const sign = (v: number) => (v < 0 ? -1 : 1);
 
-/** d3's `curveMonotoneX`, which Recharts' `type="monotone"` draws: cubic segments whose tangents never overshoot the points. */
 function monotonePath(points: Point[]): string {
   const n = points.length;
   if (n === 0) return "";
@@ -93,7 +91,6 @@ const svgColor = (color: string, attr: "fill" | "stroke" | "stop-color") => {
   return `${attr}="#${m[1]}"${m[2] ? ` ${opacity}="${(parseInt(m[2], 16) / 255).toFixed(3)}"` : ""}`;
 };
 
-/** Recharts' `legendType="line"` icon: a line through a hollow circle. */
 const legendIcon = (color: string) =>
   `<path ${svgColor(color, "stroke")} stroke-width="4" fill="none" d="M0,16h10.667A5.333,5.333,0,1,1,21.333,16H32M21.333,16A5.333,5.333,0,1,1,10.667,16"/>`;
 
@@ -155,10 +152,10 @@ export const UsageTimelineChart = memo(function UsageTimelineChart({ timeline, h
       return staticSvg.baseSrc;
     }
     const x = plot.xs[active];
-    const cursor = `<line x1="${x}" x2="${x}" y1="${plot.top}" y2="${plot.bottom}" stroke="#cccccc"/>`;
-    const dots = `<circle cx="${x}" cy="${plot.yCost(timeline[active].totalCostUsd)}" r="4" ${svgColor(c.primary, "fill")} stroke="#fff" stroke-width="2"/><circle cx="${x}" cy="${plot.yTokens(timeline[active].totalTokens)}" r="4" ${svgColor(c.foreground, "fill")} stroke="#fff" stroke-width="2"/>`;
+    const cursor = `<line x1="${x}" x2="${x}" y1="${plot.top}" y2="${plot.bottom}" ${svgColor(c.borderStrong, "stroke")}/>`;
+    const dots = `<circle cx="${x}" cy="${plot.yCost(timeline[active].totalCostUsd)}" r="4" ${svgColor(c.primary, "fill")} ${svgColor(c.background, "stroke")} stroke-width="2"/><circle cx="${x}" cy="${plot.yTokens(timeline[active].totalTokens)}" r="4" ${svgColor(c.foreground, "fill")} ${svgColor(c.background, "stroke")} stroke-width="2"/>`;
     return `data:image/svg+xml;utf8,${encodeURIComponent(`${staticSvg.beforeCursor}${cursor}${staticSvg.middle}${dots}</svg>`)}`;
-  }, [staticSvg, active, plot, timeline, c.primary, c.foreground]);
+  }, [staticSvg, active, plot, timeline, c.primary, c.foreground, c.borderStrong, c.background]);
 
   const xTicks = useMemo(() => visibleXTicks(timeline.map((p) => p.label), plot.xs), [timeline, plot.xs]);
   const point = active !== null ? timeline[active] : undefined;
@@ -171,19 +168,19 @@ export const UsageTimelineChart = memo(function UsageTimelineChart({ timeline, h
           <col w={plot.innerW} h={plot.innerH}>
             <image absolute={{ left: 0, top: 0 }} src={svgSrc} w={plot.innerW} h={plot.innerH} inert />
             {plot.costTicks.map((v) => (
-              <T key={`c${v}`} {...tick} absolute={{ left: 0, top: plot.yCost(v) - 6 }} w={plot.left - TICK_GAP} textAlign="end">
+              <text key={`c${v}`} {...tick} absolute={{ left: 0, top: plot.yCost(v) - 6 }} w={plot.left - TICK_GAP} textAlign="end">
                 {formatCost(v)}
-              </T>
+              </text>
             ))}
             {plot.tokenTicks.map((v) => (
-              <T key={`t${v}`} {...tick} absolute={{ left: plot.right + TICK_GAP, top: plot.yTokens(v) - 6 }} w={RIGHT_AXIS_W - TICK_GAP}>
+              <text key={`t${v}`} {...tick} absolute={{ left: plot.right + TICK_GAP, top: plot.yTokens(v) - 6 }} w={RIGHT_AXIS_W - TICK_GAP}>
                 {formatTokens(v)}
-              </T>
+              </text>
             ))}
             {xTicks.map((i) => (
-              <T key={`x${i}`} {...tick} absolute={{ left: plot.xs[i] - 60, top: plot.bottom + TICK_GAP }} w={120} textAlign="center">
+              <text key={`x${i}`} {...tick} absolute={{ left: plot.xs[i] - 60, top: plot.bottom + TICK_GAP }} w={120} textAlign="center">
                 {timeline[i].label}
-              </T>
+              </text>
             ))}
             <row absolute={{ left: plot.left, top: plot.top }} w={plot.plotW} h={plot.plotH} onHover={(inside) => !inside && setActive(null)}>
               {timeline.map((p, i) => (
@@ -197,22 +194,22 @@ export const UsageTimelineChart = memo(function UsageTimelineChart({ timeline, h
               ].map((item) => (
                 <row key={item.label} align="center" gap={4}>
                   <icon svg={legendIcon(item.color)} name={`usage/legend-${item.color}`} view={32} size={14} inert />
-                  <T size={16} lh={1.5} em={-0.01} color={item.color}>{item.label}</T>
+                  <text {...LEGEND_TEXT} color={item.color}>{item.label}</text>
                 </row>
               ))}
             </row>
             {point && active !== null ? (
               <col {...s.usageChartTooltip} absolute={{ left: Math.min(plot.xs[active] + 10, plot.innerW - 170), top: plot.top + 10 }} raise inert>
-                <T {...s.usageChartTooltipTitle}>{point.label}</T>
-                <T {...s.usageChartTooltipText}>
+                <text {...s.usageChartTooltipTitle}>{point.label}</text>
+                <text {...s.usageChartTooltipText}>
                   {t("app.usage.timeline.tooltip.estimated", { value: formatCost(point.totalCostUsd) })}
-                </T>
-                <T {...s.usageChartTooltipText}>
+                </text>
+                <text {...s.usageChartTooltipText}>
                   {t("app.usage.timeline.tooltip.tokens", { value: formatTokens(point.totalTokens) })}
-                </T>
-                <T {...s.usageChartTooltipText}>
+                </text>
+                <text {...s.usageChartTooltipText}>
                   {t("app.usage.timeline.tooltip.calls", { count: point.calls })}
-                </T>
+                </text>
               </col>
             ) : null}
           </col>

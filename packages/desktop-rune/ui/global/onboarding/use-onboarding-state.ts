@@ -71,7 +71,6 @@ const handleCustomEvent = () => {
 const attachWindowListeners = () => {
   if (listenersAttached || typeof window === "undefined") return;
   listenersAttached = true;
-  // Reconcile any external change that happened while no subscribers were attached.
   applyExternalCompleted(false);
   stopExternalChanges = uiState.onExternalChange(handleExternalChange);
   window.addEventListener(ONBOARDING_COMPLETE_EVENT, handleCustomEvent);
@@ -167,8 +166,6 @@ const hydrateOnboardingCompleted = async () => {
   return hydrationPromise;
 };
 
-// Overlap the persisted onboarding check with initial React mount so FullShell
-// can load OnboardingChat or enter chat without waiting for a post-commit effect.
 if (typeof window !== "undefined" && window.desktop?.system?.getOnboardingCompleted) {
   void hydrateOnboardingCompleted();
 }

@@ -61,6 +61,8 @@ export type NodeReplResetReceipt = Readonly<{
   requestedAt: number;
 }>;
 
+export type CodeShellQuoting = "posix" | "powershell" | "cmd";
+
 export type NodeReplWorkerData = {
   cwd: string;
   generation: number;
@@ -78,13 +80,21 @@ export type NodeReplWorkerData = {
   memory: boolean;
   deviceControl: boolean;
   cloudBrowserMethods?: string[];
+  codeShell?: { quoting: CodeShellQuoting };
+  codeEnv?: Record<string, string>;
 };
 
 export type ParentToNodeReplWorkerMessage =
   | {
+      type: "bind";
+      workerData: NodeReplWorkerData;
+      processTitle?: string;
+    }
+  | {
       type: "evaluate";
       evaluationId: number;
       code: string;
+      inputs?: Record<string, string>;
       toolNames?: string[];
     }
   | {
@@ -149,6 +159,7 @@ export type ParentToNodeReplWorkerMessage =
     };
 
 export type WorkerToNodeReplParentMessage =
+  | { type: "standby_ready" }
   | { type: "ready" }
   | {
       type: "evaluation-content";

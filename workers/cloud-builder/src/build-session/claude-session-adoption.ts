@@ -51,26 +51,42 @@ export const writeAdoptedClaudeSession = async (args: {
   const files = manifest.files.filter((file) => isClaudeSessionFilePath(sessionId, file.path));
   if (!files.some((file) => file.path === `${sessionId}.jsonl`)) return refuse("no_transcript");
   if (files.reduce((sum, file) => sum + file.length, 0) > MAX_ADOPTED_BYTES) return refuse("too_large");
+  const ADOPT_CHUNK_PREFETCH = 8;
   for (const file of files) {
     let next = 0;
     let chain = CLAUDE_SESSION_CHAIN_GENESIS;
+    const prefetched = new Map<number, Promise<ClaudeSessionCalls["claudeSessions.readChunk"]["result"]>>();
+    const kickPrefetch = (fromIdx: number) => {
+      const end = Math.min(file.chunks.length, fromIdx + ADOPT_CHUNK_PREFETCH);
+      for (let i = fromIdx; i < end; i += 1) {
+        if (prefetched.has(i)) continue;
+        const c = file.chunks[i]!;
+        const p = call("claudeSessions.readChunkForRestore", {
+          threadId: manifest.threadId,
+          sessionId,
+          path: file.path,
+          generation: file.generation,
+          index: c.index,
+        }) as Promise<ClaudeSessionCalls["claudeSessions.readChunk"]["result"]>;
+        void p.catch(() => undefined);
+        prefetched.set(i, p);
+      }
+    };
+    kickPrefetch(0);
     const body = new ReadableStream<Uint8Array>({
       pull: async (controller) => {
-        const chunk = file.chunks[next];
+        const idx = next;
+        const chunk = file.chunks[idx];
         if (!chunk) {
           if (chain !== file.chain) controller.error(new Error(`${file.path} is incomplete in the cloud.`));
           else controller.close();
           return;
         }
         next += 1;
+        kickPrefetch(next);
         try {
-          const read = (await call("claudeSessions.readChunkForRestore", {
-            threadId: manifest.threadId,
-            sessionId,
-            path: file.path,
-            generation: file.generation,
-            index: chunk.index,
-          })) as ClaudeSessionCalls["claudeSessions.readChunk"]["result"];
+          const read = await prefetched.get(idx)!;
+          prefetched.delete(idx);
           chain = await sha256Hex(claudeSessionChainInput(chain, read.sha256));
           if (read.sha256 !== chunk.sha256 || chain !== chunk.chain) {
             throw new Error(`${file.path} broke its hash chain.`);

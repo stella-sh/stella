@@ -31,6 +31,8 @@ const gone = (computer: P2pComputer) => computer.link.state === "revoked" || com
 const STATUS_KEYS: Record<AccountComputerStatus, string> = {
   online: "mobile.settings.computer.statusOnline",
   offline: "mobile.settings.computer.statusOffline",
+  updating: "shell.appSource.updating",
+  reconnecting: "mobile.desktop.reconnecting",
   notEnabled: "mobile.settings.computer.statusNotEnabled",
   asking: "mobile.settings.computer.statusAwaitingConsent",
   declined: "mobile.settings.computer.statusDeclined",

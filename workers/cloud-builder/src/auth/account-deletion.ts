@@ -5,7 +5,6 @@ import { buildAccountDeletionEmail, type AccountDeletionEmailKind } from "./emai
 import { ownerGateStub } from "../rpc-release.js";
 import { signOutEverywhere } from "./sign-out-everywhere.js";
 import { ownerModeEnabled } from "../selfhost/owner-mode.js";
-import { collectAppleGrants, revokeAppleGrants } from "./apple-grants.js";
 
 export const ACCOUNT_DELETION_GRACE_MS = 7 * 24 * 60 * 60_000;
 const TEST_ACCOUNT_SUFFIX = "@test.stella.local";
@@ -15,7 +14,6 @@ const COMPLETION_EMAIL_ATTEMPTS = 48;
 const NOTICE_RETRY_MS = 30 * 60_000;
 /** Resend keeps an idempotency key for 24 h; a retry after an unknown outcome stays well inside it. */
 const NOTICE_IDEMPOTENT_RETRY_MS = 22 * 60 * 60_000;
-/** Longer than a scheduled run can last, so an expired lease means its sweep is gone. */
 const SWEEP_LEASE_MS = 20 * 60_000;
 const STUCK_AFTER_MS = 3 * 24 * 60 * 60_000;
 
@@ -35,7 +33,6 @@ type DeletionRow = {
   notice_claimed_at?: number | null;
   notice_unknown_at?: number | null;
   notice_attempts?: number;
-  apple_manual?: number;
 };
 
 const log = (level: "info" | "error", event: string, fields: Record<string, unknown> = {}) =>
@@ -57,12 +54,11 @@ const sendDeletionEmail = (
   email: string,
   kind: AccountDeletionEmailKind,
   dueAt: number,
-  appleManual = false,
 ): Promise<void> =>
   sendAccountEmail(
     env,
     email,
-    (logo) => buildAccountDeletionEmail(kind, logo, dueLabel(dueAt), { appleManual }),
+    (logo) => buildAccountDeletionEmail(kind, logo, dueLabel(dueAt)),
     `account_deletion_email_${kind}`,
   );
 
@@ -76,21 +72,6 @@ const isSelfHostOwner = async (env: Cloudflare.Env, userId: string): Promise<boo
 };
 
 const reply = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
-
-/** Keeps every Apple token this user has for revocation; true when one of their Apple sign-ins has none. */
-const noteAppleGrants = async (env: Cloudflare.Env, userId: string, request?: DeletionRow): Promise<boolean> => {
-  const { manual } = await collectAppleGrants(env, userId);
-  if (manual) await markAppleManual(env, userId, request);
-  return manual;
-};
-
-/** Notes that the person must remove Stella from their Apple Account, on this request only when one is given. */
-const markAppleManual = async (env: Cloudflare.Env, userId: string, request?: DeletionRow): Promise<void> => {
-  const statement = request
-    ? d1(env).prepare(`UPDATE account_deletions SET apple_manual = 1 WHERE ${SAME_REQUEST}`).bind(...sameRequest(request))
-    : d1(env).prepare("UPDATE account_deletions SET apple_manual = 1 WHERE user_id = ?").bind(userId);
-  await statement.run();
-};
 
 export const requestAccountDeletion = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
   const session = await createAuth(env)
@@ -153,16 +134,12 @@ export const requestAccountDeletion = async (request: Request, env: Cloudflare.E
   }
 
   log("info", "account_deletion_requested", { dueAt: row.due_at, repeat: !inserted });
-  const appleManual = await noteAppleGrants(env, user.id).catch((error: unknown) => {
-    log("error", "account_deletion_apple_grants_failed", { message: messageOf(error) });
-    return row.apple_manual === 1;
-  });
   await gate.stopRenewal().catch((error: unknown) =>
     log("error", "account_deletion_stop_renewal_failed", { message: messageOf(error) }),
   );
   if (email && row.confirmation_sent_at === null) {
     try {
-      await sendDeletionEmail(env, email, "requested", row.due_at, appleManual);
+      await sendDeletionEmail(env, email, "requested", row.due_at);
       await markConfirmationSent(env, row, Date.now());
     } catch (error) {
       log("error", "account_deletion_confirmation_failed", { message: messageOf(error) });
@@ -172,11 +149,9 @@ export const requestAccountDeletion = async (request: Request, env: Cloudflare.E
     success: true,
     message: "Deletion scheduled",
     deleteAfter: new Date(row.due_at).toISOString(),
-    ...(appleManual ? { appleRevoke: "manual" } : {}),
   });
 };
 
-/** Cancels the user's pending request, or only `request` when given and still pending. */
 export const cancelAccountDeletion = async (
   env: Cloudflare.Env,
   userId: string,
@@ -202,10 +177,10 @@ export const cancelAccountDeletion = async (
     await d1(env)
       .prepare(
         `INSERT INTO account_deletions
-           (user_id, request_id, email, status, requested_at, due_at, confirmation_sent_at, attempts, apple_manual)
-         VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO NOTHING`,
+           (user_id, request_id, email, status, requested_at, due_at, confirmation_sent_at, attempts)
+         VALUES (?, ?, ?, 'pending', ?, ?, ?, ?) ON CONFLICT (user_id) DO NOTHING`,
       )
-      .bind(row.user_id, row.request_id, row.email, row.requested_at, row.due_at, row.confirmation_sent_at, row.attempts, row.apple_manual ?? 0)
+      .bind(row.user_id, row.request_id, row.email, row.requested_at, row.due_at, row.confirmation_sent_at, row.attempts)
       .run()
       .catch(() => undefined);
     throw error;
@@ -227,7 +202,6 @@ const signedInSince = async (env: Cloudflare.Env, row: DeletionRow): Promise<boo
   return found !== null;
 };
 
-/** Matches only the request `row` was read as; a later request for the same user is another generation. */
 const SAME_REQUEST = "user_id = ? AND request_id IS ? AND requested_at = ?";
 const sameRequest = (row: DeletionRow) => [row.user_id, row.request_id, row.requested_at] as const;
 
@@ -250,7 +224,7 @@ const advancePending = async (env: Cloudflare.Env, row: DeletionRow, now: number
   }
   if (row.email && row.confirmation_sent_at === null && row.due_at > now) {
     try {
-      await sendDeletionEmail(env, row.email, "requested", row.due_at, row.apple_manual === 1);
+      await sendDeletionEmail(env, row.email, "requested", row.due_at);
       await markConfirmationSent(env, row, now);
     } catch (error) {
       log("error", "account_deletion_confirmation_failed", { message: messageOf(error) });
@@ -275,12 +249,6 @@ const advancePending = async (env: Cloudflare.Env, row: DeletionRow, now: number
 const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: number): Promise<void> => {
   const gate = ownerGateStub(env.OWNER_GATES, row.user_id);
   if (row.owner_closed_at === null) {
-    // Apple's tokens live on the account rows deleted below: keep them first, and revoke
-    // while the record still exists. A revoke Apple refuses is retried from apple_grants.
-    await noteAppleGrants(env, row.user_id, row);
-    await revokeAppleGrants(env, row.user_id, now);
-    // Each batch opens with the request it purges for, still deleting and not yet closed; every
-    // other statement runs only while that holds, so nothing is removed for another request.
     const db = d1(env);
     const ours = `EXISTS (SELECT 1 FROM account_deletions WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL)`;
     const anchor = db
@@ -289,7 +257,6 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
     const [held] = await db.batch([
       anchor,
       db.prepare(`DELETE FROM "session" WHERE "userId" = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
-      db.prepare(`DELETE FROM "account" WHERE "userId" = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
       db.prepare(`DELETE FROM "user" WHERE "id" = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
     ]);
     if ((held?.meta.changes ?? 0) === 0) return;
@@ -313,11 +280,6 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
     }
     return;
   }
-  const apple = await revokeAppleGrants(env, row.user_id, now);
-  if (apple.abandoned) await markAppleManual(env, row.user_id, row);
-  if (apple.pending) return;
-  // Done and the completion notice owed, in one write: a sweep that stops after this can't
-  // purge again, and the notice is delivered from the record (deliverCompletionNotice).
   const finished = await d1(env)
     .prepare(
       `UPDATE account_deletions SET status = 'done', completed_at = ?, last_error = NULL,
@@ -335,7 +297,6 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
   if (owed) await deliverCompletionNotice(env, owed, now);
 };
 
-/** One key per deletion request and notice kind, the same on every retry. */
 const noticeKey = async (row: DeletionRow, kind: AccountDeletionEmailKind): Promise<string> => {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -368,7 +329,6 @@ const deliverCompletionNotice = async (env: Cloudflare.Env, row: DeletionRow, no
   let unknownAt = row.notice_unknown_at ?? null;
   let transport = row.notice_transport as EmailTransport | null;
   if (row.notice_state === "sending") {
-    // An earlier attempt never recorded its outcome.
     unknownAt ??= row.notice_claimed_at ?? now;
   }
   if (unknownAt !== null) {
@@ -398,7 +358,7 @@ const deliverCompletionNotice = async (env: Cloudflare.Env, row: DeletionRow, no
     await sendAccountEmailVia(
       env,
       row.email,
-      (logo) => buildAccountDeletionEmail("completed", logo, dueLabel(row.due_at), { appleManual: row.apple_manual === 1 }),
+      (logo) => buildAccountDeletionEmail("completed", logo, dueLabel(row.due_at)),
       "account_deletion_email_completed",
       transport,
       await noticeKey(row, "completed"),
@@ -437,7 +397,6 @@ const recordNoticeFailure = async (
 
 type SweepCursor = { dueAt: number; userId: string } | null;
 
-/** Takes the single sweep lease; null when another sweep holds it. */
 const claimSweep = async (env: Cloudflare.Env, owner: string): Promise<{ cursor: SweepCursor } | null> => {
   const db = d1(env);
   const clock = Date.now();
@@ -459,7 +418,6 @@ const claimSweep = async (env: Cloudflare.Env, owner: string): Promise<{ cursor:
   };
 };
 
-/** Moves the cursor past `row`, only while this sweep still holds the lease. */
 const advanceCursor = async (env: Cloudflare.Env, owner: string, row: DeletionRow): Promise<boolean> => {
   const moved = await d1(env)
     .prepare(
@@ -479,11 +437,6 @@ const releaseSweep = (env: Cloudflare.Env, owner: string) =>
 
 const OPEN_ROWS = "SELECT * FROM account_deletions WHERE status IN ('pending', 'deleting')";
 
-/**
- * The next page of open deletions in round-robin order on (due_at, user_id): the rows after
- * the cursor, then wrapping to the start. Every visited row moves the cursor, so a page of
- * purges still waiting on their owners can't keep the rows behind them from their turn.
- */
 const nextPage = async (env: Cloudflare.Env, cursor: SweepCursor): Promise<DeletionRow[]> => {
   if (!cursor) {
     const { results } = await d1(env)
@@ -513,7 +466,6 @@ export const runAccountDeletions = async (env: Cloudflare.Env, now = Date.now())
   }
   try {
     for (const row of await nextPage(env, claimed.cursor)) {
-      // The cursor moves before the step, so even a row that stops the worker yields its turn.
       if (!(await advanceCursor(env, owner, row))) return false;
       try {
         if (row.status === "pending") await advancePending(env, row, now);

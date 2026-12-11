@@ -12,7 +12,6 @@ export type RealtimeTransportKind =
 export type VoiceSessionAuthority = {
   leaseId: string;
   leaseExpiresAt: number;
-  /** The call attempt this app reports connected; the call bills from that report. */
   callAttempt?: string;
 };
 

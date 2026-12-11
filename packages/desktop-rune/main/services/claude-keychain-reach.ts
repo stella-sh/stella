@@ -61,7 +61,6 @@ const lookUp = (service: string, keychain?: string): Promise<number | null> =>
     });
   });
 
-/** Read-only: never changes Keychain settings or items. */
 export const claudeKeychainReach = async (configDir: string | null): Promise<ClaudeKeychainReach> => {
   if (process.platform !== "darwin") return "unknown";
   const loginKeychain = loginKeychainPath();

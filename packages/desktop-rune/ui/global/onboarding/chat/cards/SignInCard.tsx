@@ -1,4 +1,5 @@
-import { BrandIcon, Button, Check, Form, Input, Press, Select, T, tx } from "../../../../kit/compat";
+import { Button, Icon, Icons, TextField, focusRingFor, BrandIcon } from "../../../../kit";
+import { SettingsSelect } from "../../../../settings/parts";
 import { lazyScreen, useLazyReady } from "../../../../kit/lazy";
 import { useOnboardingChat } from "../onboarding-chat.styles";
 import { mixOklch, useTokens } from "../../../../theme";
@@ -15,8 +16,6 @@ import { selfHostDialogs } from "@/global/self-host/self-host-store";
 
 const AuthDialogView = lazyScreen(() => import("../../../auth/AuthDialog"), (module) => module.AuthDialog);
 
-// Mounted only while the user opens "Use an API key" so fresh Starter boot makes zero
-// vault IPCs, while saving still goes through the shared credential store for Settings.
 function SignInApiKeyForm({
   active,
   keyForm,
@@ -29,37 +28,17 @@ function SignInApiKeyForm({
   const s = useOnboardingChat();
   const credentials = useLlmCredentials();
   return (
-    <Form
-      onSubmit={(event) => {
-        event.preventDefault();
-        keyForm.saveWith(credentials.saveApiKey);
-      }}
-    >
+    <>
       <row w="full" {...s.obcSigninKeyForm}>
         <box {...s.obcSigninKeyForm_select}>
-          <Select
-            value={keyForm.provider}
-            onValueChange={(value) => keyForm.setProvider(value)}
-            aria-label={t("onboarding.chat.signin.options.apikey.title")}
-            options={keyForm.providers}
-          />
+          <SettingsSelect id="onboarding-key-provider" value={keyForm.provider} onValueChange={(value) => keyForm.setProvider(value)} aria-label={t("onboarding.chat.signin.options.apikey.title")} options={keyForm.providers} />
         </box>
-        <Input
-          {...s.obcSigninKeyInput}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={keyForm.draft}
-          placeholder={keyForm.placeholder}
-          label={t("onboarding.chat.signin.options.apikey.title")}
-          onChange={(event) => keyForm.setDraft(event.target.value)}
-          disabled={!active || keyForm.saving}
-        />
-        <Button type="submit" variant="primary" disabled={!active || keyForm.saving || !keyForm.draft.trim()}>
+        <TextField id="onboarding-api-key" secure value={keyForm.draft} placeholder={keyForm.placeholder} label={t("onboarding.chat.signin.options.apikey.title")} hideLabel onValueChange={keyForm.setDraft} onSubmit={() => { if (active && !keyForm.saving && keyForm.draft.trim()) keyForm.saveWith(credentials.saveApiKey); }} disabled={!active || keyForm.saving} />
+        <Button variant="primary" onPress={() => keyForm.saveWith(credentials.saveApiKey)} disabled={!active || keyForm.saving || !keyForm.draft.trim()}>
           {t("common.save")}
         </Button>
       </row>
-    </Form>
+    </>
   );
 }
 
@@ -76,6 +55,7 @@ const SPINNER_SVG = (head: string, track: string) =>
 
 export function SignInCard({ active, answered, onAnswer, onStartChat }: SignInCardProps) {
   const s = useOnboardingChat();
+  const focusRing = focusRingFor(useTokens());
   const tokens = useTokens();
   const sSelfHost = useSelfHost();
   const card = useSignInCard({ active, answered, onAnswer });
@@ -101,11 +81,11 @@ export function SignInCard({ active, answered, onAnswer, onStartChat }: SignInCa
     return (
       <row {...s.obcCard} {...s.obcCardSettled}>
         <row {...s.obcCardSettledIcon}>
-          <Check size={15} color={s.obcCardSettledIcon.color} />
+          <Icon icon={Icons.stella.Check} size={15} color={s.obcCardSettledIcon.color} />
         </row>
         <col {...s.obcCardSettledText}>
-          <T {...s.obcCardSettledTitle}>{card.settled.title}</T>
-          <T {...s.obcCardSettledDesc}>{card.settled.description}</T>
+          <text {...s.obcCardSettledTitle}>{card.settled.title}</text>
+          <text {...s.obcCardSettledDesc}>{card.settled.description}</text>
         </col>
       </row>
     );
@@ -117,18 +97,18 @@ export function SignInCard({ active, answered, onAnswer, onStartChat }: SignInCa
     const isInUse = lensOn === option.id;
     const disabled = !active || (busyOption !== null && !isPending);
     return (
-      <Press {...s.obcSigninRow} key={option.id} onLayout={(r) => {
+      <row role="button" focusable={!disabled} focusRing={focusRing} {...s.obcSigninRow} key={option.id} onLayout={(r) => {
           rowRects.current.set(option.id, { y: r.y, h: r.h });
           if (option.id === lensOn) placeLens();
-        }} disabled={disabled} selected={isInUse} label={`${card.optionTitle(option.id)}, ${isPending ? t("common.loading") : card.rowAction(option.id)}`} onPress={() => (isPending ? undefined : card.handleRow(option.id))} {...(isInUse ? s.obcSigninRowInUse : null)} {...(isPending ? s.obcSigninRowPending : null)} {...(disabled ? s.obcSigninRowDisabled : null)}>
+        }} disabled={disabled} selected={isInUse} label={`${card.optionTitle(option.id)}, ${isPending ? t("common.loading") : card.rowAction(option.id)}`} onPress={disabled || isPending ? undefined : () => card.handleRow(option.id)} {...(isInUse ? s.obcSigninRowInUse : null)} {...(isPending ? s.obcSigninRowPending : null)} {...(disabled ? s.obcSigninRowDisabled : null)}>
         <box {...s.obcSigninIcon}>
           <BrandIcon brand={option.brand} size={20} />
         </box>
         <col {...s.obcSigninText}>
-          <T {...tx(s.obcSigninRow)} {...s.obcSigninTitle}>
+          <text {...s.obcSigninTitle}>
             {card.optionTitle(option.id)}
-          </T>
-          <T {...tx(s.obcSigninRow)} {...s.obcSigninDesc}>{card.optionDetail(option.id)}</T>
+          </text>
+          <text {...s.obcSigninDesc}>{card.optionDetail(option.id)}</text>
         </col>
         <row {...s.obcSigninState}>
           {isPending ? (
@@ -136,13 +116,13 @@ export function SignInCard({ active, answered, onAnswer, onStartChat }: SignInCa
           ) : isConnected ? (
             <row {...s.obcSigninBadge} {...(isInUse ? s.obcSigninRowInUse_obcSigninBadge : null)} enter={{ opacity: 0, scale: 0.6, dur: 0.52, bounce: 0.35 }}>
               <icon svg={CHECK_SVG} name="obc/check" view={24} size={13} color={(isInUse ? s.obcSigninRowInUse_obcSigninBadge : s.obcSigninBadge).color} />
-              {card.rowAction(option.id)}
+              <text {...s.obcSigninBadgeText} color={(isInUse ? s.obcSigninRowInUse_obcSigninBadge : s.obcSigninBadge).color}>{card.rowAction(option.id)}</text>
             </row>
           ) : (
-            <row {...s.obcSigninAction}>{card.rowAction(option.id)}</row>
+            <row {...s.obcSigninAction}><text {...s.obcSigninActionText}>{card.rowAction(option.id)}</text></row>
           )}
         </row>
-      </Press>
+      </row>
     );
   };
 
@@ -153,17 +133,17 @@ export function SignInCard({ active, answered, onAnswer, onStartChat }: SignInCa
         {card.selfHosted ? (
           <>
             <row role="heading" {...s.obcCardTitle} {...sSelfHost.selfHostOnboardingTitle}>
-              <Check size={15} color={s.obcCardTitle.color} />
-              {t("selfHost.onboarding.title", { name: card.serverName })}
+              <Icon icon={Icons.stella.Check} size={15} color={s.obcCardTitle.color} />
+              <text {...s.obcCardTitle}>{t("selfHost.onboarding.title", { name: card.serverName })}</text>
             </row>
-            <T w="full" {...s.obcCardBody}>
+            <text w="full" {...s.obcCardBody}>
               {t(card.serverModels ? "selfHost.onboarding.bodyOptional" : "selfHost.onboarding.body")}
-            </T>
+            </text>
           </>
         ) : (
           <>
-            <T role="heading" {...s.obcCardTitle}>{t("onboarding.chat.signin.title")}</T>
-            <T w="full" {...s.obcCardBody}>{t("onboarding.chat.signin.body")}</T>
+            <text role="heading" {...s.obcCardTitle}>{t("onboarding.chat.signin.title")}</text>
+            <text w="full" {...s.obcCardBody}>{t("onboarding.chat.signin.body")}</text>
           </>
         )}
       </col>
@@ -174,9 +154,9 @@ export function SignInCard({ active, answered, onAnswer, onStartChat }: SignInCa
         }}>
         <row {...s.obcSigninLens} {...(lens ? { y: lens.top, h: lens.height } : null)} {...(lens ? s.obcSigninLensVisible : null)} />
         {card.stellaOption ? renderRow(card.stellaOption) : null}
-        <T w="full" {...s.obcSigninLead}>
+        <text w="full" {...s.obcSigninLead}>
           {t(card.options.some((option) => option.id === "gemini") ? "onboarding.chat.signin.planLead" : "onboarding.chat.signin.planLeadClaudeChatGpt")}
-        </T>
+        </text>
         {card.options.map(renderRow)}
       </col>
 
@@ -194,46 +174,40 @@ export function SignInCard({ active, answered, onAnswer, onStartChat }: SignInCa
         <AntigravitySignInPrompt antigravity={card.antigravity} onStart={card.retryGemini} />
       ) : card.pending === "chatgpt" ? (
         <row w="full" {...s.obcActions}>
-          <T grow={1} shrink minW={0} {...s.obcCardFine}>
+          <text grow={1} shrink minW={0} {...s.obcCardFine}>
             {t("onboarding.chat.signin.chatgptWaiting")}
-          </T>
-          <Button size="small" variant="ghost" onClick={card.handleCancel}>
-            {t("common.cancel")}
-          </Button>
+          </text>
+          <Button variant="ghost" size="sm" onPress={card.handleCancel}>{t("common.cancel")}</Button>
         </row>
       ) : card.error ? (
-        <T w="full" {...s.obcCardFine} {...s.obcCardFineError} role="alert">
+        <text w="full" {...s.obcCardFine} {...s.obcCardFineError} role="alert">
           {card.error}
-        </T>
+        </text>
       ) : null}
 
       <row {...s.obcActions}>
-        <Button variant="primary" size="large" disabled={!active || busyOption !== null} onClick={card.selfHosted ? card.openExtras : () => card.startChatting(onStartChat)}>
-          {t(card.selfHosted ? "common.continue" : "onboarding.chat.extras.start")}
-        </Button>
+        <Button variant="primary" size="lg" disabled={!active || busyOption !== null} onPress={card.selfHosted ? card.openExtras : () => card.startChatting(onStartChat)}>{t(card.selfHosted ? "common.continue" : "onboarding.chat.extras.start")}</Button>
         {!card.selfHosted ? (
-          <Button variant="ghost" size="small" disabled={!active || busyOption !== null} onClick={card.openExtras}>
-            {t("onboarding.chat.signin.setupExtras")}
-          </Button>
+          <Button variant="ghost" size="sm" disabled={!active || busyOption !== null} onPress={card.openExtras}>{t("onboarding.chat.signin.setupExtras")}</Button>
         ) : null}
         <row {...s.obcActionsSpacer} />
         {card.apiKeysAvailable ? (
-          <Press {...s.obcActionsLink} {...(keyForm.open ? { color: tokens.c.textStrong } : null)} disabled={!active || (busyOption !== null && busyOption !== "apikey")} onPress={keyForm.toggle}>
+          <Button variant="ghost" size="sm" expanded={keyForm.open} disabled={!active || (busyOption !== null && busyOption !== "apikey")} onPress={keyForm.toggle}>
             {t("onboarding.chat.signin.useApiKey")}
-          </Press>
+          </Button>
         ) : null}
         {card.signIn ? (
-          <Press {...s.obcActionsLink} disabled={!active} onPress={card.signIn}>
+          <Button variant="ghost" size="sm" disabled={!active} onPress={card.signIn}>
             {t("onboarding.chat.signin.signInToStella")}
-          </Press>
+          </Button>
         ) : null}
       </row>
       {card.serverState?.canSwitch && !card.serverState.selfHosted ? (
-        <T w="full" {...s.obcCardFine}>
-          <Press text={tx(s.obcCardFine)} {...sSelfHost.selfHostSigninLink} disabled={!active} onPress={() => selfHostDialogs.openConnect()}>
+        <row w="full">
+          <Button variant="ghost" size="sm" disabled={!active} onPress={() => selfHostDialogs.openConnect()}>
             {t("selfHost.onboarding.link")}
-          </Press>
-        </T>
+          </Button>
+        </row>
       ) : null}
     </col>
   );

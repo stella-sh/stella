@@ -6,6 +6,7 @@ import {
 import { PASTED_TEXT_ONLY_PROMPT } from "@stella/contracts/pasted-text";
 import { putSignedUpload } from "@stella/contracts/request-deadline";
 import { noteServerDate } from "@stella/contracts/server-clock";
+import { ConversationGoneError, conversationGoneStatus } from "@stella/contracts/conversation-gone";
 import { promises as fs } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { DesktopJournal, JournalReadRecord, RelayedMessage } from "@stella/agent/host/desktop-journal";
@@ -32,6 +33,11 @@ type SiteAuth = { baseUrl: string; authToken: string };
 
 const relayUploads = new Map<string, Promise<RelayUpload[]>>();
 
+const throwIfGone = (response: Response, what: string): void => {
+  const gone = conversationGoneStatus(response.status);
+  if (gone) throw new ConversationGoneError(`${what} (${gone === 404 ? "not in this account" : "deleted"}).`, gone);
+};
+
 const IMAGE_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -44,7 +50,7 @@ const safeName = (name: string): string =>
 
 const relayFileBytes = async (
   file: NonNullable<RelayedMessage["files"]>[number],
-): Promise<{ bytes: Buffer; contentType: string; name: string }> => {
+): Promise<{ bytes: Buffer; contentType: string; name: string } | null> => {
   const source = file.url?.trim() ?? "";
   const dataMatch = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(source);
   if (dataMatch) {
@@ -56,13 +62,39 @@ const relayFileBytes = async (
   }
   const localPath = file.path?.trim() || (source.startsWith("file:") ? fileURLToPath(source) : "");
   if (!localPath) throw new Error("An attached file has no source on this computer.");
-  const bytes = await fs.readFile(localPath);
+  const bytes = await fs.readFile(localPath).catch((error: unknown) => {
+    if (typeof (error as { code?: unknown } | null)?.code === "string") return null;
+    throw error;
+  });
+  if (!bytes) return null;
   const name = file.name || localPath.split(/[\\/]/).pop() || "attachment";
   return {
     bytes,
     contentType: attachmentContentType({ declared: file.mimeType, name, bytes }),
     name,
   };
+};
+
+const RELAY_UPLOAD_CONCURRENCY = 4;
+let cachedRelayClient: { baseUrl: string; client: BackendClient; getAuth: () => SiteAuth | null } | null = null;
+
+const sharedRelayClient = (auth: () => SiteAuth | null, first: SiteAuth): BackendClient => {
+  if (cachedRelayClient && cachedRelayClient.baseUrl === first.baseUrl) {
+    cachedRelayClient.getAuth = auth;
+    return cachedRelayClient.client;
+  }
+  cachedRelayClient?.client.dispose();
+  const entry = {
+    baseUrl: first.baseUrl,
+    getAuth: auth,
+    client: null as unknown as BackendClient,
+  };
+  entry.client = new BackendClient({
+    baseUrl: first.baseUrl,
+    getToken: async () => entry.getAuth()?.authToken ?? first.authToken,
+  });
+  cachedRelayClient = entry;
+  return entry.client;
 };
 
 const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessage): Promise<RelayUpload[]> => {
@@ -74,22 +106,22 @@ const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessag
       contentType: image.mimeType,
       name: `image-${index + 1}.${IMAGE_EXTENSIONS[image.mimeType.toLowerCase()] ?? "img"}`,
     })),
-    ...(await Promise.all((message.files ?? []).map(relayFileBytes))),
+    ...(await Promise.all((message.files ?? []).map(relayFileBytes))).filter((item) => item !== null),
   ];
   if (items.length === 0) return [];
-  const client = new BackendClient({
-    baseUrl: first.baseUrl,
-    getToken: async () => auth()?.authToken ?? first.authToken,
-  });
-  try {
-    const uploaded: RelayUpload[] = [];
-    for (const [index, item] of items.entries()) {
-      if (item.bytes.byteLength <= 0 || item.bytes.byteLength > RELAY_ATTACHMENT_MAX_BYTES) {
-        throw new Error(`${item.name} is too large to send on to where Stella runs.`);
-      }
-      // The path is this message's attachment slot: a retry of the message publishes it again there.
-      // Loaded on the first relayed attachment, not at runtime boot.
-      const { uploadDriveFile } = await import("@stella/contracts/backend/drive-upload");
+  for (const item of items) {
+    if (item.bytes.byteLength <= 0 || item.bytes.byteLength > RELAY_ATTACHMENT_MAX_BYTES) {
+      throw new Error(`${item.name} is too large to send on to where Stella runs.`);
+    }
+  }
+  const client = sharedRelayClient(auth, first);
+  const { uploadDriveFile } = await import("@stella/contracts/backend/drive-upload");
+  const uploaded = new Array<RelayUpload>(items.length);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      const item = items[index]!;
       const record = await uploadDriveFile(
         client,
         {
@@ -110,12 +142,11 @@ const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessag
         },
         "replace",
       );
-      uploaded.push({ path: record.path, contentType: record.contentType });
+      uploaded[index] = { path: record.path, contentType: record.contentType };
     }
-    return uploaded;
-  } finally {
-    client.dispose();
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(RELAY_UPLOAD_CONCURRENCY, items.length) }, worker));
+  return uploaded;
 };
 
 const relayContext = (context: RelayedMessage["context"]): CloudTurnContext | undefined => {
@@ -217,6 +248,7 @@ export const cloudJournalFor = (
         },
       );
       noteServerDate(response);
+      throwIfGone(response, "The conversation's history did not load");
       const body = (await response.json().catch(() => null)) as {
         records?: JournalReadRecord[];
         complete?: boolean;
@@ -242,8 +274,9 @@ export const cloudJournalFor = (
           signal: AbortSignal.timeout(READ_TIMEOUT_MS),
         },
       );
+      throwIfGone(response, "The conversation's held work did not load");
       const body = (await response.json().catch(() => null)) as {
-        holds?: Array<{ threadId?: string; until?: number; deviceId?: string; monthly?: true; createdAtMs: number }>;
+        holds?: import("@stella/contracts/claude-usage-limit").UsageLimitHold[];
         error?: string;
       } | null;
       if (!response.ok || !body) {
@@ -323,6 +356,7 @@ export const cloudJournalFor = (
         signal: AbortSignal.timeout(READ_TIMEOUT_MS),
       });
       if (!response.ok) {
+        throwIfGone(response, "Where Stella runs did not take this message");
         const detail = await response.text().catch(() => "");
         throw new Error(`Where Stella runs did not take this message (${response.status}): ${detail.slice(0, 300)}`);
       }

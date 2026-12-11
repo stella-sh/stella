@@ -79,6 +79,11 @@ export const chatGptAuthorizeUrl = (args: {
   return `${args.authorizationEndpoint ?? CHATGPT_SIWC.authorizeUrl}?${formEncode(params)}`;
 };
 
+export const chatGptAccessFingerprint = async (access: string): Promise<string> => {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(access));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
 export class ChatGptError extends Error {
   constructor(
     readonly code: string,
@@ -93,16 +98,47 @@ export class ChatGptError extends Error {
 
 export const CHATGPT_USAGE_LIMIT_CODE = "subscription_sharing_usage_limit_exceeded";
 
-/**
- * Appended to the error of a turn that ran on a ChatGPT plan (at the end, so
- * patterns anchored at the start of the provider's text still match), so the
- * app can name ChatGPT and record where the error came from.
- */
 export const CHATGPT_PLAN_ERROR_MARK = "[chatgpt/plan]";
+
+/** Only a refused credential justifies replay. Rate limits and permissions can also mention an "API key". */
+export const chatGptRefusedSignIn = (message: string): boolean => {
+  const text = message.toLowerCase();
+  const status = /(?:\bapi error \(([45]\d\d)\)|^([45]\d\d)\b)/.exec(text);
+  if (status) return (status[1] ?? status[2]) === "401";
+  // Some statusless OpenAI refusals only name an API key. Do not turn a quota, policy or transport failure into a login prompt.
+  if (text.includes("api key") && !/(?:quota|rate[ _-]?limit|usage[ _-]?limit|billing|credit|permission|scope|forbidden|unsupported|not supported|model_not_found|network|timed? ?out|connection|too many requests|overload)/.test(text)) return true;
+  return /\b(?:invalid_api_key|token_expired|token_revoked|unauthorized|unauthenticated|subscription_sharing_invalid_user)\b/.test(text) ||
+    /\b(?:incorrect|invalid|expired|revoked|missing|no) api key\b|\bapi key (?:provided )?(?:(?:is|was|has been) )?(?:invalid|incorrect|expired|revoked|not valid)\b/.test(text) ||
+    /\b(?:invalid token|token (?:has |is )?expired|expired token|did not provide an api key|didn't provide an api key)\b/.test(text) ||
+    /\b(?:hardened_oauth|chatpass)_[a-z0-9_]*(?:invalid_token|token_expired|token_revoked|invalid_api_key)\b/.test(text);
+};
+
+/**
+ * ChatGPT's answer to an access token that has run out: a bare 400 with no type or code (seen live), not a 401. Only
+ * this exact empty shape counts, so a real malformed request (which names its problem) isn't mistaken for it.
+ */
+export const chatGptBareBadRequest = (message: string): boolean =>
+  /\bapi error \(400\): \{"message":"bad request","type":null,"code":null(?:,"param":null)?\}/.test(message.toLowerCase());
+
+export const chatGptAccessExpiry = (access: string): number | undefined => {
+  try {
+    const payload = access.split(".")[1] ?? "";
+    const padded = payload.replaceAll("-", "+").replaceAll("_", "/");
+    const claims = JSON.parse(atob(padded + "=".repeat((4 - (padded.length % 4)) % 4))) as { exp?: unknown };
+    return typeof claims.exp === "number" && Number.isFinite(claims.exp) ? claims.exp * 1000 : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const CHATGPT_SIGN_IN_ENDED_ERROR = `Your ChatGPT sign-in on this computer has ended. Sign in to ChatGPT again in Settings › AI plans, or choose another model. ${CHATGPT_PLAN_ERROR_MARK}`;
+
+export const CHATGPT_RENEWAL_FAILED_ERROR = `Couldn't renew this computer's ChatGPT sign-in just now. Check the connection and try again. ${CHATGPT_PLAN_ERROR_MARK}`;
 export const CHATGPT_USAGE_UNAVAILABLE_CODE = "subscription_sharing_usage_unavailable";
 
 export const CHATGPT_UNUSABLE_REFRESH_CODES: ReadonlySet<string> = new Set([
   "invalid_grant",
+  "invalid_id_token",
   "invalid_refresh_token",
   "token_expired",
   "refresh_token_expired",
@@ -292,6 +328,7 @@ export const chatGptTokenSet = (
   const expiresIn = Number(json.expires_in);
   if (
     typeof scope !== "string" ||
+    (json.id_token !== undefined && (typeof json.id_token !== "string" || !json.id_token)) ||
     typeof json.access_token !== "string" ||
     !json.access_token ||
     typeof json.refresh_token !== "string" ||

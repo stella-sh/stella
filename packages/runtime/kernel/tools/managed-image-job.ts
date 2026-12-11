@@ -25,9 +25,6 @@ export const MANAGED_IMAGE_ARTIFACT_GRACE_MS = 60_000;
 const INITIAL_POLL_MS = 750;
 const MAX_POLL_MS = 5_000;
 const SUBMIT_ATTEMPTS = 3;
-// How long a submit whose outcome Stella never heard can still be admitted by
-// the server (its job row is written early in the request), plus a margin.
-// Only after this does a missing job row mean the request was never admitted.
 const ADMISSION_WINDOW_MS = REQUEST_BUDGET_MS.slow + 60_000;
 const MAX_MEDIA_JOB_JSON_BYTES = 4 * 1024 * 1024;
 
@@ -448,9 +445,7 @@ export const submitAndWaitForManagedImageJob = async (
     ? { jobId: operation.jobId, reattached: true }
     : null;
   let lastSubmitError = "";
-  // Until this time a submit whose answer was lost may still create the job.
   let admissionOpenUntil = operation.reattached ? now() + ADMISSION_WINDOW_MS : 0;
-  // The last lookup by key answered "no such job" (not an error).
   let lookupFoundNoJob = false;
 
   const reconcileAcceptance = async (): Promise<AcceptedJob | null> => {
@@ -534,7 +529,6 @@ export const submitAndWaitForManagedImageJob = async (
       } catch (error) {
         throwIfAborted(signal);
         lastSubmitError = (error as Error).message;
-        // The request may have reached the server and still be running.
         admissionOpenUntil = Math.max(
           admissionOpenUntil,
           submittedAt + ADMISSION_WINDOW_MS,
@@ -545,10 +539,6 @@ export const submitAndWaitForManagedImageJob = async (
       await sleep(Math.min(250 * 2 ** attempt, 1_000), signal);
     }
 
-    // Reconcile only while a submit whose answer was lost could still be
-    // admitted, then once more; never for the whole job deadline. When every
-    // submit got a definite answer and the lookup finds no job, it was never
-    // admitted: fail now (safe to retry) instead of waiting hours.
     const reconcileUntil = Math.min(deadline, Math.max(admissionOpenUntil, now()));
     let reconciliationPollMs = initialPollMs;
     while (!accepted && now() < reconcileUntil) {

@@ -10,7 +10,6 @@ import { WORDS } from "./words";
 
 const ARROW = "M88 14C70 4 34 12 20 78M20 78L10 54M20 78L42 64";
 
-/** The empty chat: the greeting lettered by hand over a swipe of marker, underlined as you watch. */
 export function Greeting() {
   const t = useT();
   const tokens = useTokens();

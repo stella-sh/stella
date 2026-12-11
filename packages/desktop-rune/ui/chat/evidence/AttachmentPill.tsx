@@ -5,9 +5,8 @@ import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
 import { fileMenu } from "@/platform/context-menu";
 import { contextMenu } from "../context-menu";
 import { Icon, Icons, type IconData } from "../../kit";
-import { APP_TRACKING } from "../../kit/compat";
 import { Surface } from "../../looks/seams";
-import { derive, fontSize, mix, radius, useTokens } from "../../theme";
+import { APP_TRACKING, derive, fontSize, mix, radius, useTokens } from "../../theme";
 import { useChatTextColor } from "../chat-text";
 
 const glyphFor = (card: EvidenceCard): IconData => {

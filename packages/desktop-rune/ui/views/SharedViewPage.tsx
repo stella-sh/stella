@@ -1,32 +1,22 @@
-// A Stella View opened from a share link (stella.sh/c/<slug>), for anyone, with no Stella account:
-// the page the share Worker serves runs the view's program in PsychoScript's WebAssembly
-// (web/share/entry.ts) and this draws it, full page, in Stella's look, light or dark as the
-// visitor's system is. Its storage stays in the visitor's browser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewDispatchOptions, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
-import { Button, IconButton, Icons, StellaMark } from "../kit";
-import { font, fontSize, look, mix, ThemeScope, useTokens } from "../theme";
+import { Button, StellaMark } from "../kit";
+import { fontSize, look, ThemeScope, useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame } from "./HtmlViewFrame";
+import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 
 const FOOTER = look(fontSize.xs, 400);
-const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
 const STELLA_URL = "https://stella.sh";
-/** The longest title a "Make your own" request quotes; the whole request must fit stella.sh's 300 characters. */
 const ASK_TITLE_MAX = 90;
 
-/**
- * Where "Make your own" goes: stella.sh's download page carrying a request to copy this view, which
- * the download hands to Stella's first run (or the visitor's Stella, from the page's own link).
- */
 function makeYourOwnUrl(request: string): string {
   const url = new URL("/download", STELLA_URL);
   url.searchParams.set("ask", request);
   return url.toString();
 }
 
-/** The loading screen the page's HTML shows until the view first draws (web/share/build.ts). */
 function dismissBoot() {
   document.getElementById("boot")?.remove();
 }
@@ -45,7 +35,6 @@ function useSystemMode(): "light" | "dark" {
   return dark ? "dark" : "light";
 }
 
-/** `isPrivate`: the owner opening their own private link; it has nothing a visitor could copy. */
 export function SharedViewPage({ filePath, title, isPrivate = false }: { filePath: string; title: string; isPrivate?: boolean }) {
   const mode = useSystemMode();
   return (
@@ -77,13 +66,15 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   useEffect(() => {
     if (snapshot?.problem || snapshot?.status === "failed") dismissBoot();
   }, [snapshot?.problem, snapshot?.status]);
-  // Drawn once: a tree, or a first render that drew nothing (`return null` is a finished render too).
-  const drawn = !!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null;
+  // An HTML view is drawn once its page is on screen, not when its source arrives (the boot screen and the cloud's picture wait for it).
+  const [pageShown, setPageShown] = useState(false);
+  const onPageShown = useCallback(() => setPageShown(true), []);
+  const page = snapshot?.html && !snapshot.tree ? (snapshot as ViewSnapshot & { html: string }) : null;
+  const drawn = page ? pageShown : !!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null;
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();
     document.documentElement.dataset.viewReady = "true";
-    // How long the link took to show the view, for anyone measuring it.
     performance.mark("stella-view-first-render");
   }, [drawn]);
 
@@ -91,6 +82,11 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   const onSize = useCallback((w: number, h: number) => views?.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const subscribeCanvas = useCallback(
     (canvasId: number, listener: (commands: unknown) => boolean) => views?.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined),
+    [views, filePath],
+  );
+  const bindCanvas = useCallback(
+    (canvasId: number, binding: { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean } | null) =>
+      views?.bindCanvas?.(filePath, canvasId, binding) ?? (() => undefined),
     [views, filePath],
   );
   const problem = snapshot?.problem ?? null;
@@ -103,20 +99,26 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
 
   return (
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
-      <col grow={1} minH={0} w="full" maxW={960} {...keys}>
-        <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
-          {snapshot?.html && !snapshot.tree ? (
-            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={snapshot as ViewSnapshot & { html: string }} theme={theme} title={title || undefined} />
-          ) : snapshot?.tree ? <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} /> : null}
-        </col>
-        {problem ? (
-          <row role="alert" shrink={false} mx={20} px={12} py={8} gap={8} align="start" radius={10} fill={mix(tk.c.destructive, 8, tk.c.background)} border={mix(tk.c.destructive, 30, tk.c.background)}>
-            <text {...PROBLEM} color={tk.c.foreground} grow={1} selectable maxLines={6} truncate>
-              {problem.message}
-            </text>
-            <IconButton id="shared-view-restart" icon={Icons.stella.RotateCcw} label={t("common.tryAgain")} size={22} onPress={() => views?.restart(filePath)} />
-          </row>
-        ) : null}
+      {/* An HTML view is a whole page with its own margins and background, drawn edge to edge as in Stella's tab; a kit view sits in the page's column. */}
+      <col grow={1} minH={0} w="full" {...(page ? {} : { maxW: 960 })} {...keys}>
+        {page ? (
+          <col grow={1} minH={0} w="full">
+            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={page} theme={theme} title={title || undefined} onShown={onPageShown} />
+          </col>
+        ) : (
+          <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
+            {snapshot?.html && !snapshot.tree ? (
+              <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={snapshot as ViewSnapshot & { html: string }} theme={theme} title={title || undefined} />
+            ) : snapshot?.tree ? (
+              <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} />
+            ) : problem ? (
+              <col grow={1} center>
+                <ViewFailed onRetry={() => views?.restart(filePath)} />
+              </col>
+            ) : null}
+          </col>
+        )}
+        {snapshot?.tree && viewStopped(snapshot) ? <ViewStoppedNote id="shared-view-stopped" px={20} onRetry={() => views?.restart(filePath)} /> : null}
         {/* The page's own footer (the cloud's picture of a view leaves it out: workers/browser-gateway/src/view-capture.ts). */}
         {/* For a visitor without Stella: where it came from, and a way to have one of their own. */}
         <row role="contentinfo" shrink={false} w="full" align="center" gap={12} px={20} py={12}>
@@ -132,7 +134,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
             />
           </row>
           {isPrivate ? null : (
-          <Button id="shared-view-make-your-own" variant="primary" size="large" onPress={makeYourOwn}>
+          <Button id="shared-view-make-your-own" variant="primary" size="lg" onPress={makeYourOwn}>
             {t("shell.display.viewShare.makeYourOwn")}
           </Button>
           )}

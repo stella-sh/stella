@@ -881,8 +881,6 @@ impl BrowserManager {
                     Err(broadcast::error::RecvError::Closed) => {
                         return Err("Event stream closed".to_string())
                     }
-                    // Dropped events may include our commit: accept the next
-                    // load event as before rather than wait out the timeout.
                     Err(broadcast::error::RecvError::Lagged(_)) => ours_committed = true,
                     _ => continue,
                 }
@@ -1045,7 +1043,6 @@ impl BrowserManager {
             self.ensure_network_domain(session_id).await?;
         }
         let mut events = self.client.subscribe();
-        // A page that already reached the state has nothing left to fire.
         if !matches!(wait_until, WaitUntil::NetworkIdle) {
             let ready = self
                 .client
@@ -1678,29 +1675,16 @@ impl BrowserManager {
         Ok(())
     }
 
-    pub async fn upload_files(&self, selector: &str, files: &[String]) -> Result<(), String> {
+    pub async fn upload_files(
+        &self,
+        selector: &str,
+        files: &[String],
+        ref_map: &super::element::RefMap,
+    ) -> Result<(), String> {
         let session_id = self.active_session_id()?;
-
-        let result: EvaluateResult = self
-            .client
-            .send_command_typed(
-                "Runtime.evaluate",
-                &EvaluateParams {
-                    expression: format!(
-                        "document.querySelector({})",
-                        serde_json::to_string(selector).unwrap_or_default()
-                    ),
-                    return_by_value: Some(false),
-                    await_promise: Some(false),
-                },
-                Some(session_id),
-            )
-            .await?;
-
-        let object_id = result
-            .result
-            .object_id
-            .ok_or("File input element not found")?;
+        let (object_id, session_id) =
+            super::element::resolve_element_object_id(&self.client, session_id, ref_map, selector)
+                .await?;
 
         let describe: Value = self
             .client
@@ -1726,7 +1710,14 @@ impl BrowserManager {
                 })),
                 Some(session_id),
             )
-            .await?;
+            .await
+            .map_err(|error| {
+                if error.contains("Not allowed") {
+                    "Chrome refused to hand these files to the page: the Stella Browser extension needs \"Allow access to file URLs\" turned on (chrome://extensions → Stella Browser → Details). Nothing was uploaded. Ask the user to turn it on, then retry.".to_string()
+                } else {
+                    error
+                }
+            })?;
 
         Ok(())
     }

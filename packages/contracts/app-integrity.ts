@@ -8,9 +8,6 @@ export type AppIntegrityPurpose = "magic-link";
 export const isAppIntegrityPurpose = (value: unknown): value is AppIntegrityPurpose =>
   value === "magic-link";
 
-export type AppIntegrityChallengeRequest = { purpose: AppIntegrityPurpose };
-export type AppIntegrityChallengeResponse = { nonce: string; expiresAt: number };
-
 export const appIntegrityChallengeString = (
   purpose: AppIntegrityPurpose,
   nonce: string,

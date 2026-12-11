@@ -1,8 +1,10 @@
-import { codeWrongCallLogPath, directCodeToolMessage } from "./code-call-guide.js";
+import { directCodeToolMessage } from "./code-call-guide.js";
 import { createHash } from "node:crypto";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { AGENT_IDS, getAgentDefinition } from "@stella/contracts/agent-runtime";
 import { CHAT_SHOWN_TOOLS } from "@stella/contracts/code-nested-tools";
+import { CODE_AGENT_TOOLS } from "@stella/contracts/worker-code-mode";
 
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
@@ -15,6 +17,7 @@ import {
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
   TOOL_RESULT_MEMORY_READ,
+  TOOL_RESULT_SHELL_CHANNELS,
   type ToolContext,
   type ToolHandler,
   type ToolHandlerExtras,
@@ -24,6 +27,9 @@ import {
 } from "./types.js";
 
 import { log, logError, recoverStaleSecretFiles } from "./utils.js";
+import type { TraceUpdate } from "@stella/contracts/backend/activity";
+import { cloudSessionActivityWriter, type ActivityWriter } from "./defs/activity.js";
+import { readLocalOwnerEndpoint } from "../local-owner-endpoint.js";
 import {
   buildAgentShellEnvironment,
   createShellState,
@@ -31,7 +37,10 @@ import {
   listRunningTaskShells,
   listUntoldTaskShells,
   readRunningShell,
+  listUntoldTaskExits,
+  noteTaskShellsChanged,
   releaseShellExit,
+  ackShellExit,
   shutdownManagedShells,
   waitForShellExit,
   watchShellExit,
@@ -73,6 +82,7 @@ const NODE_REPL_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
 import type { ToolDefinition } from "../extensions/types.js";
 import type { HookEmitter } from "../extensions/hook-emitter.js";
 import { runToolCallPipeline } from "./tool-call-pipeline.js";
+import { registerSleepHold } from "../shared/sleep-holds.js";
 import { getToolArgumentPreparer } from "./argument-preparers.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
 
@@ -229,6 +239,11 @@ export const createToolHost = ({
     getCloudBackendAuth,
     cliBridgeSocketPath,
   });
+  const releaseShellSleepHold = registerSleepHold({
+    key: "shells",
+    blocker: () =>
+      [...shellState.shells.values()].some((shell) => shell.running) ? "shells" : null,
+  });
   let executeTool: (
     toolName: string,
     toolArgs: Record<string, unknown>,
@@ -282,7 +297,11 @@ export const createToolHost = ({
       args: Record<string, unknown>,
       context: ToolContext,
     ): Promise<unknown> => {
-      if (context.agentType && context.agentType !== AGENT_IDS.ORCHESTRATOR) {
+      if (
+        (context.agentType && context.agentType !== AGENT_IDS.ORCHESTRATOR) ||
+        args.op === "threads" ||
+        (typeof args.thread === "string" && args.thread.trim())
+      ) {
         if (!agentHistoryQuery)
           throw new Error("Your history is unavailable in this session.");
         return await agentHistoryQuery(args, context);
@@ -316,6 +335,7 @@ export const createToolHost = ({
       return body;
     });
   let nodeReplRegistryPromise: Promise<NodeReplKernelRegistry> | null = null;
+  let nodeReplRegistryReady: NodeReplKernelRegistry | null = null;
   const getNodeReplRegistry = (): Promise<NodeReplKernelRegistry> => {
     if (nodeReplRegistryPromise) return nodeReplRegistryPromise;
     nodeReplRegistryPromise = (async () => {
@@ -325,7 +345,6 @@ export const createToolHost = ({
           import("../browser-use/task-tabs.js"),
         ]);
 
-      // Lazy connector client: avoids importing connect-service (and its 25+ modules) on cells that never touch connectors.
       let loadedConnectClientPromise: Promise<
         import("../connectors/connect-service.js").ReplConnectClient
       > | null = null;
@@ -363,7 +382,6 @@ export const createToolHost = ({
       const connectClient =
         codeConnectClient ?? createLazyConnectClient(loadConnectClient);
 
-      // Lazy platform computer-use session modules: only loaded when a cell actually invokes sky.*.
       type LoadedPlatformModules =
         | {
             kind: "win32";
@@ -481,12 +499,15 @@ export const createToolHost = ({
           }
         },
         executeTool: executeNestedToolCall,
+        // Bash here is this host's own handler, which keeps stdout and stderr apart on request.
+        nativeShellChannels: true,
         toolHoldsCell: (toolName) =>
           toolCatalog.get(toolName)?.awaitsUser === true ||
           CHAT_SHOWN_TOOLS.has(toolName),
         searchTools: async (query, context, limit) =>
           searchToolCatalog(
             [
+              ...(context.codeAgentTools ?? []),
               ...collectReplSearchableTools(toolCatalog.values(), context),
               ...(await listConnectorTools()),
             ],
@@ -521,15 +542,13 @@ export const createToolHost = ({
           return view ? historyReadView(result, view) : result;
         },
         toolParameters: (name) => toolCatalog.get(name)?.parameters,
-        ...(stellaDataDir
-          ? { wrongCallLogPath: codeWrongCallLogPath(stellaDataDir) }
-          : {}),
         describeTool: async (name, context, cursor) => {
           const allowedNames = new Set(context.allowedToolNames ?? []);
           const connectorProvider = context.connectorDeliveryTarget?.provider;
           const parentOwned = Boolean(context.parentAgentId);
           const catalogCandidate = toolCatalog.get(name);
           const tool =
+            context.codeAgentTools?.find((entry) => entry.name === name) ??
             (catalogCandidate &&
             isReplToolReachable(
               catalogCandidate,
@@ -549,6 +568,9 @@ export const createToolHost = ({
             );
             throw new Error(
               directCodeToolMessage(name, reachable) ??
+                (context.codeAgentTools && CODE_AGENT_TOOLS.includes(name)
+                  ? `tools.${name} isn't available to you here; your agent tools are ${context.codeAgentTools.map((entry) => `tools.${entry.name}`).join(", ") || "none"}.`
+                  : undefined) ??
                 `Tool "${name}" is unknown or not available to describe in this context.`,
             );
           }
@@ -599,10 +621,18 @@ export const createToolHost = ({
         ...(cloudBrowser ? { cloudBrowser } : {}),
       });
     })();
+    void nodeReplRegistryPromise.then(
+      (registry) => {
+        nodeReplRegistryReady = registry;
+        registry.onJobsChanged = () => noteTaskShellsChanged(shellState);
+      },
+      () => undefined,
+    );
     return nodeReplRegistryPromise;
   };
 
   if (recoverStaleSecrets) {
+    if (stellaDataDir) void rm(path.join(stellaDataDir, "state", "code-wrong-calls.jsonl"), { force: true }).catch(() => undefined);
     void recoverStaleSecretFiles(stateRoot)
       .then((result) => {
         if (result.recovered > 0 || result.skipped > 0) {
@@ -767,7 +797,21 @@ export const createToolHost = ({
       const rawResult = await handler(toolArgs, context, extras);
       const authorizedImages = rawResult[TOOL_RESULT_AUTHORIZED_IMAGES];
       const memoryRead = rawResult[TOOL_RESULT_MEMORY_READ];
+      const rawChannels = rawResult[TOOL_RESULT_SHELL_CHANNELS];
       const result = await redactSecureValues(sanitizeToolResult(rawResult));
+      if (rawChannels && Object.isExtensible(result)) {
+        // stdout and stderr kept apart get every redaction the result text gets.
+        const [stdout, stderr] = await Promise.all([
+          redactSecureValuesInText(sanitizeToolVisibleText(rawChannels.stdout)),
+          redactSecureValuesInText(sanitizeToolVisibleText(rawChannels.stderr)),
+        ]);
+        Object.defineProperty(result, TOOL_RESULT_SHELL_CHANNELS, {
+          configurable: true,
+          enumerable: false,
+          value: { stdout, stderr },
+          writable: false,
+        });
+      }
       if (Object.isExtensible(result)) {
         Object.defineProperty(result, TOOL_RESULT_SANITIZED, {
           configurable: true,
@@ -837,7 +881,10 @@ export const createToolHost = ({
 
   const stopTaskShell = async (sessionId: string) => {
     const shell = shellState.shells.get(sessionId);
-    if (!shell) return;
+    if (!shell) {
+      await nodeReplRegistryReady?.stopJob(sessionId);
+      return;
+    }
     if (shell.running) {
       shell.stoppedWithTask = true;
       shell.kill();
@@ -849,6 +896,7 @@ export const createToolHost = ({
   const shutdown = () => {
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
+      releaseShellSleepHold();
       commandIdle.dispose();
       await shutdownManagedShells(shellState);
       if (nodeReplRegistryPromise) {
@@ -905,6 +953,8 @@ export const createToolHost = ({
   };
 
   const extensionToolNames = new Set<string>();
+  let traceWriter: ActivityWriter | undefined;
+  let privateTraceWriter: ActivityWriter | undefined;
 
   return {
     executeTool,
@@ -927,17 +977,73 @@ export const createToolHost = ({
       }
       return running;
     },
-    listRunningTaskShells: () => listRunningTaskShells(shellState),
+    listRunningTaskShells: () => [
+      ...listRunningTaskShells(shellState),
+      ...(nodeReplRegistryReady?.listRunningJobs() ?? []),
+    ],
     onTaskShellsChanged: (listener: (() => void) | undefined) => {
       shellState.onTaskShellsChanged = listener;
     },
     watchShellExit: (sessionId: string, listener: () => void) =>
-      watchShellExit(shellState, sessionId, listener),
-    listUntoldTaskShells: (agentId: string) => listUntoldTaskShells(shellState, agentId),
-    claimShellExit: (sessionId: string) => claimShellExit(shellState, sessionId),
+      !shellState.shells.has(sessionId) && nodeReplRegistryReady?.hasJob(sessionId)
+        ? nodeReplRegistryReady.watchJobExit(sessionId, listener)
+        : watchShellExit(shellState, sessionId, listener),
+    listUntoldTaskShells: (agentId: string) => [
+      ...listUntoldTaskShells(shellState, agentId),
+      ...(nodeReplRegistryReady?.listUntoldJobs(agentId) ?? []),
+    ],
+    claimShellExit: (sessionId: string) => {
+      if (!shellState.shells.has(sessionId) && nodeReplRegistryReady?.hasJob(sessionId)) {
+        return nodeReplRegistryReady.claimJobExit(sessionId);
+      }
+      return claimShellExit(shellState, sessionId);
+    },
+    ackShellExit: (sessionId: string) => {
+      if (!shellState.shells.has(sessionId) && nodeReplRegistryReady?.hasJob(sessionId)) {
+        nodeReplRegistryReady.ackJobExit(sessionId);
+        return;
+      }
+      ackShellExit(shellState, sessionId);
+      noteTaskShellsChanged(shellState);
+    },
     watchShellIdle,
     readRunningShell: (sessionId: string) => readRunningShell(shellState, sessionId),
-    releaseShellExit: (sessionId: string) => releaseShellExit(shellState, sessionId),
+    listUntoldTaskExits: () => [
+      ...listUntoldTaskExits(shellState),
+      ...(nodeReplRegistryReady?.listUntoldJobExits() ?? []),
+    ],
+    releaseShellExit: (sessionId: string) => {
+      if (!shellState.shells.has(sessionId) && nodeReplRegistryReady?.hasJob(sessionId)) {
+        nodeReplRegistryReady.releaseJobExit(sessionId);
+        return;
+      }
+      releaseShellExit(shellState, sessionId);
+    },
+    traceTask: (args: { conversationId: string; agentId: string } & TraceUpdate): void => {
+      if (args.conversationId.startsWith("local_")) {
+        privateTraceWriter ??= cloudSessionActivityWriter(() => {
+          const local = readLocalOwnerEndpoint(stellaDataDir);
+          return local ? { baseUrl: local.baseUrl, authToken: local.token } : null;
+        });
+        void privateTraceWriter.trace(args).catch(() => undefined);
+        return;
+      }
+      const auth = getOwnerBackendAuth ?? getCloudBackendAuth;
+      const writer = activityWriter ?? (auth ? (traceWriter ??= cloudSessionActivityWriter(auth)) : undefined);
+      void writer?.trace(args).catch(() => undefined);
+    },
+    prepareCodeRuntime: (context: ToolContext): void => {
+      void getNodeReplRegistry()
+        .then((registry) => registry.prepareKernel(context))
+        .catch(() => undefined);
+    },
+    endAgentCodeRuntime: (agentId: string): Promise<number> =>
+      nodeReplRegistryPromise
+        ? nodeReplRegistryPromise.then(
+            (registry) => registry.endAgent(agentId),
+            () => 0,
+          )
+        : Promise.resolve(0),
     releaseAgentComputerSessions: (agentId: string) =>
       nodeReplRegistryPromise
         ? nodeReplRegistryPromise.then(
@@ -987,11 +1093,6 @@ export const createToolHost = ({
       }
       if (accepted.length > 0) invalidateCatalogCache();
     },
-    /**
-     * Rebuilds the built-in tools from a newly loaded tool catalog (a live
-     * edit). Calls already running keep the tool they started with; the next
-     * call and the next turn's tool list use the new one. Extension tools stay.
-     */
     replaceBuiltinTools: (build: typeof buildBuiltinTools) => {
       const next = build(builtinToolOptions);
       checkBuiltinNames(next);

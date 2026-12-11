@@ -1,7 +1,3 @@
-// The web build of ui/ (stella.sh/chat's /chat-app): the Rune UI on the DOM host (web/dom), in its
-// web page (web/index.html, public/, fonts, canvas host), with the web env.
-// bun packages/desktop-rune/web/build.ts [--out <dir>] [--script-src <source>]... [--no-minify] [--no-static-home] [--metafile <file>]
-
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -35,8 +31,6 @@ const startedAt = Date.now();
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(outDir, ASSETS), { recursive: true });
 
-// A Stella View's worker (web/views/view-worker.ts) is its own bundle beside the app's chunks; the app
-// finds it by the name defined below.
 const viewWorkerFile = await buildViewWorker(path.join(outDir, ASSETS), !process.argv.includes("--no-minify"));
 
 const app = await Bun.build({
@@ -53,7 +47,6 @@ const app = await Bun.build({
     "import.meta.hot": "undefined",
     "import.meta.env.VITE_STELLA_WEB_BUILD": JSON.stringify("1"),
     __STELLA_VIEW_WORKER__: JSON.stringify(viewWorkerFile),
-    // The component gallery is a desktop development page (ui/App.tsx); the web never shows it.
     "process.env.STELLA_RUNE_GALLERY": "undefined",
   },
   plugins: [webPlugin, viteCompat],
@@ -73,12 +66,6 @@ const rel = (file: string) => path.relative(outDir, file).split(path.sep).join("
 const entry = app.outputs.find((o) => o.kind === "entry-point");
 if (!entry) throw new Error("The build produced no entry.");
 
-/**
- * Every chunk the first screen waits for: the entry, the modules entry.ts always imports while it
- * boots (ui/App, the per-user renderer switch) and everything those import statically. index.html
- * preloads them all at once; left to the module loader they arrive in three round trips, each
- * level found only once the one above it has downloaded.
- */
 function bootChunks(): string[] {
   const outputs = app.metafile?.outputs ?? {};
   const fileOf = (key: string) => path.resolve(outDir, key);
@@ -132,7 +119,6 @@ const entryTag = /<script\s+type="module"\s+src="([^"]+)"><\/script>/.exec(html)
 if (!entryTag) throw new Error("index.html has no module script entry.");
 const entryScript = `<script type="module" crossorigin src="./${rel(entry.path)}"></script>`;
 const preloads = (staticHome ? bootChunks() : bootChunks().slice(1)).map((file) => `<link rel="modulepreload" crossorigin href="./${file}">`);
-/** Runs the app once the static home has painted: a cached bundle would otherwise run before the first frame. */
 const entryAfterPaint = `<script>(()=>{let started=false;const start=()=>{if(started)return;started=true;const s=document.createElement("script");s.type="module";s.crossOrigin="anonymous";s.src=${JSON.stringify(`./${rel(entry.path)}`)};document.head.appendChild(s)};requestAnimationFrame(()=>setTimeout(start,0));setTimeout(start,100)})()</script>`;
 if (staticHome) {
   const markup = staticHomeMarkup();
@@ -141,8 +127,6 @@ if (staticHome) {
     .replace(MINI_BOOT_MARKUP, "")
     .replace(/(\s*)<div id="root">/, (match, indent: string) => `${indent}${markup.trim().split("\n").join(indent)}${match}`);
 }
-// The theme bootstrap blocks the parser, so as a file it costs a round trip before the page's
-// stylesheet, fonts and modules are requested.
 const BOOT_SCRIPT = /<script src="\/(stella-boot\.js)"><\/script>/;
 html = html
   .replace(LAUNCH_RESCUE, "")

@@ -14,7 +14,6 @@ export const ViewerItemContext = createContext<string | null>(null);
 
 export const ViewerSurfaceContext = createContext<ViewerSurface>(DOCKED);
 
-/** The window the viewer's item is drawn in: Stella's own, or a detached one. */
 export const useViewerWindow = (): Window =>
   detachedWindows.get(useContext(ViewerSurfaceContext))?.window ?? window;
 

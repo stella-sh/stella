@@ -23,11 +23,7 @@
   }
 
   var themeId = readStorage("stella-theme-id");
-  var colorMode =
-    readStorage("stella-color-mode") ||
-    (window.desktop && readStorage("stella-onboarding-complete") !== "true"
-      ? "system"
-      : "dark");
+  var colorMode = readStorage("stella-color-mode") || "system";
   var resolvedColorMode = "dark";
   if (themeId === "noir" || themeId === "dark") {
     resolvedColorMode = "dark";

@@ -1,6 +1,3 @@
--- Per-owner daily cost rollups copied from each owner DO's billing_cost_daily
--- (src/owner-store/domains/billing-costs.ts). Rows hold running totals, so the
--- export upserts them whole and replays are harmless. Money is micro-cents.
 CREATE TABLE owner_cost_daily (
   owner_id TEXT NOT NULL,
   day TEXT NOT NULL,

@@ -12,12 +12,13 @@
       "signedOutBody": "Đăng nhập, rồi nhờ Stella tạo một ứng dụng. Ứng dụng mở ở đây và trên mọi thiết bị của bạn.",
       "loadErrorTitle": "Không tải được ứng dụng của bạn",
       "loadErrorBody": "Stella hiện không kết nối được với máy chủ. Hãy kiểm tra kết nối rồi thử lại.",
-      "refreshError": "Không làm mới được ứng dụng của bạn.",
       "retry": "Thử lại",
       "viewsHeading": "Chế độ xem",
-      "cloudAppsHeading": "Ứng dụng đám mây",
       "removeView": "Xóa khỏi Ứng dụng",
       "viewOpenFailed": "Không thể mở chế độ xem này.",
+      "viewStopped": "Chế độ xem này đã ngừng hoạt động.",
+      "viewFailedTitle": "Không thể tải chế độ xem này",
+      "viewFailedBody": "Hãy thử lại. Nếu vẫn xảy ra, hãy nhờ Stella sửa.",
       "viewRemoveFailed": "Không thể xóa chế độ xem này.",
       "helperNeedsComputer": "Cần {computer}. Hãy bật máy để dùng ứng dụng này.",
       "helperNeedsItsComputer": "Cần máy tính đã tạo ứng dụng này. Hãy bật máy để dùng.",
@@ -28,6 +29,7 @@
       "tabApps": "Ứng dụng",
       "addToApps": "Thêm vào Ứng dụng",
       "hideView": "Ẩn",
+      "allAppsAndViews": "Tất cả ứng dụng và chế độ xem",
       "addedToApps": "Đã thêm vào Ứng dụng",
       "movedToViews": "Đã chuyển sang Chế độ xem",
       "moveFailed": "Không thể chuyển chế độ xem này.",
@@ -165,7 +167,6 @@
         "label": "Thả tệp vào đây"
       },
       "inlineView": {
-        "failed": "Không thể hiển thị tiện ích này.",
         "unfinished": "Tiện ích này chưa hoàn tất.",
         "unavailable": "Tiện ích không khả dụng ở đây.",
         "untitled": "Tiện ích"
@@ -326,7 +327,8 @@
       },
       "attach": {
         "failedTitle": "Không thể đính kèm tệp",
-        "failedDescription": "Không thể đính kèm {names}. Hãy lưu vào một thư mục trên máy tính này rồi thử lại."
+        "failedDescription": "Không thể đính kèm {names}. Hãy lưu vào một thư mục trên máy tính này rồi thử lại.",
+        "folderDescription": "{names} là một thư mục. Hãy đính kèm các tệp bên trong thay vào đó."
       },
       "attachmentStrip": {
         "showMore": "Hiện thêm {count}",
@@ -351,6 +353,10 @@
         "look": {
           "label": "Đổi giao diện của Stella"
         }
+      },
+      "welcome": {
+        "intro": "Chào bạn, mình là Stella. Khác với chatbot thông thường, mình thật sự làm được việc cho bạn trên máy tính và trên web trong lúc chúng ta trò chuyện.",
+        "ask": "Hãy cho tôi biết bạn muốn tôi lo giúp việc gì. Đây là một chút về những gì tôi làm được:"
       }
     },
     "media": {
@@ -558,6 +564,159 @@
       "keep": "Giữ",
       "default": "Mặc định",
       "kept": "Đã giữ. Hãy nhờ Stella thay đổi bất cứ điều gì khác."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Bỏ qua đến cuối",
+      "replay": "Phát lại",
+      "play": "Phát",
+      "bookATableFor4": "Đặt giúp mình bàn 4 người ở Osteria Mozza thứ Sáu này, khoảng 19:30, rồi thêm vào lịch của mình nhé.",
+      "openingResyCom": "Đang mở resy.com",
+      "friday730PmParty": "Thứ Sáu · 19:30 · 4 người",
+      "mainDiningAlexRivera": "Phòng ăn chính · Alex Rivera",
+      "reserved": "Đã đặt chỗ",
+      "confirming": "Đang xác nhận…",
+      "bookedForFridayAt7": "Đã đặt bàn lúc 19:30 thứ Sáu. Mã xác nhận #4819, và mình đã thêm vào lịch của bạn.",
+      "dinnerAtOsteriaMozza": "Ăn tối tại Osteria Mozza",
+      "friday730PmOn": "Thứ Sáu · 19:30 · Đã có trong lịch",
+      "findTheNikePegasus41": "Tìm đôi Nike Pegasus 41 size 10 và đưa đến bước thanh toán.",
+      "checkingPrices": "Đang kiểm tra giá",
+      "theyRe13999With": "Giá $139,99, giao miễn phí vào thứ Năm. Mình đang ở bước thanh toán.",
+      "placeThisOrderFor139": "Đặt đơn hàng này với giá $139,99?",
+      "pegasus41Size10Ships": "Pegasus 41 · Size 10 · Giao về Nhà",
+      "yesPlaceTheOrder": "Có, đặt hàng",
+      "holdOffForNow": "Để sau",
+      "orderedConfirmationNk88421Is": "Đã đặt hàng. Xác nhận #NK-88421 đã có trong hộp thư của bạn.",
+      "okTheyReInYour": "OK. Mình để sẵn trong giỏ hàng, khi nào bạn muốn thì mua.",
+      "stellaAlwaysAsksBeforeSpending": "Stella luôn hỏi trước khi tiêu tiền.",
+      "s142RowsSortedByCategory": "142 dòng, đã phân loại theo danh mục",
+      "travelAndFlights": "Du lịch và vé máy bay",
+      "softwareAndTools": "Phần mềm và công cụ",
+      "duplicateCharges": "Khoản phí bị trùng",
+      "s2Removed": "Đã xóa 2",
+      "onePageSummary": "Tóm tắt một trang",
+      "totalQ3Spend": "Tổng chi quý 3",
+      "underBudgetBy": "Thấp hơn ngân sách",
+      "pages": "Số trang",
+      "fromYourDownloads": "Từ thư mục Tải xuống của bạn",
+      "counterparty": "Bên đối tác",
+      "signatures": "Chữ ký",
+      "bothVerified": "Đã xác minh cả hai",
+      "onYourComputer": "Trên máy tính của bạn",
+      "sortMyQ3ExpensesWrite": "Phân loại chi phí quý 3 của mình, viết bản tóm tắt cho khách hàng và lấy bản NDA đã ký.",
+      "readingYourDownloads": "Đang đọc thư mục Tải xuống",
+      "doneISortedAll142": "Xong. Mình đã phân loại cả 142 dòng và phát hiện 2 khoản phí bị trùng.",
+      "mon": "T2",
+      "upperBody": "Thân trên",
+      "s40Min": "40 phút",
+      "tue": "T3",
+      "easy5kRun": "Chạy nhẹ 5 km",
+      "s28Min": "28 phút",
+      "sat": "T7",
+      "longWalk": "Đi bộ đường dài",
+      "s60Min": "60 phút",
+      "yourApps": "Ứng dụng của bạn",
+      "buildMeAWorkoutTracker": "Tạo cho mình một ứng dụng theo dõi tập luyện dùng được trên cả máy tính và điện thoại.",
+      "buildingYourApp": "Đang tạo ứng dụng",
+      "hereItIsItS": "Xong rồi đây. Ứng dụng nằm trong mục Ứng dụng và đồng bộ với điện thoại của bạn.",
+      "thisWeek": "Tuần này",
+      "errands": "Việc vặt",
+      "shopping": "Mua sắm",
+      "work": "Công việc",
+      "build": "Tạo",
+      "sendMeTheLeasePdf": "Gửi cho mình file PDF hợp đồng thuê nhà ở Desktop trên máy Mac của mình.",
+      "lookingOnYourMacbook": "Đang tìm trên MacBook của bạn",
+      "hereItIsStraightFrom": "Đây nhé, lấy thẳng từ MacBook của bạn.",
+      "apartmentLeasePdf": "Hợp đồng thuê nhà.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 trang",
+      "exportTheBirthdayMontageOn": "Xuất video sinh nhật trên máy tính của mình rồi gửi vào đây.",
+      "renderingOnYourMacbook": "Đang xuất video trên MacBook của bạn",
+      "doneItSReadyTo": "Xong. Bạn có thể phát hoặc lưu ngay.",
+      "birthdayMontageMp4": "Video sinh nhật.mp4",
+      "onYourPhone": "Trên điện thoại của bạn",
+      "textStellaFromAnywhere": "Nhắn Stella từ bất cứ đâu",
+      "yourComputerDoesTheWork": "Máy tính của bạn lo phần việc khi bạn ra ngoài.",
+      "grabAFile": "Lấy file",
+      "runATask": "Chạy một tác vụ",
+      "tellMeIfNonstopFlights": "Báo mình khi vé bay thẳng từ Denver đến Tokyo xuống dưới $750.",
+      "denverToTokyoUnder750": "Denver đi Tokyo dưới $750",
+      "checksEveryHour": "Kiểm tra mỗi giờ",
+      "thursday614Am": "Thứ Năm, 06:14",
+      "itJustDroppedTo689": "Giá vừa xuống $689, bay thẳng với United. Bạn muốn mình đặt không?",
+      "tellMeTheSecondThe": "Báo mình ngay khi máy xay espresso màu đen có hàng trở lại.",
+      "espressoGrinderRestock": "Máy xay espresso có hàng lại",
+      "checksEvery30Minutes": "Kiểm tra mỗi 30 phút",
+      "tuesday208Pm": "Thứ Ba, 14:08",
+      "itSBackAt199": "Đã có hàng lại, giá $199 và chỉ còn 6 chiếc. Bạn muốn mình mua một chiếc không?",
+      "pingMyPhoneWhenSarah": "Báo vào điện thoại của mình khi Sarah trả lời về hợp đồng.",
+      "sarahSReplyOnThe": "Sarah trả lời về hợp đồng",
+      "watchesYourInbox": "Theo dõi hộp thư của bạn",
+      "today442Pm": "Hôm nay, 16:42",
+      "sarahRepliedSheSFine": "Sarah đã trả lời. Cô ấy đồng ý với tiến độ và đã gửi bản PDF cuối cùng.",
+      "runsInTheCloud": "Chạy trên đám mây",
+      "settingUpTheWatch": "Đang thiết lập theo dõi",
+      "stellaKeepsWatch": "Stella canh giúp bạn",
+      "evenWithYourComputerOff": "Kể cả khi máy tính đã tắt. Im lặng cho đến khi có thay đổi.",
+      "flightPrice": "Giá vé máy bay",
+      "restock": "Có hàng lại",
+      "email": "Email",
+      "monthsAgo": "Nhiều tháng trước",
+      "lovedUncleNearUnionStation": "Rất thích quán Uncle gần Union Station. Miso cay, thêm mì.",
+      "notedILlRememberUncle": "Đã ghi lại. Mình sẽ nhớ quán Uncle.",
+      "whatWasThatRamenPlace": "Quán ramen mà mình rất thích tên là gì nhỉ?",
+      "searchingYourChat": "Đang tìm trong cuộc trò chuyện",
+      "uncleYouHadTheSpicy": "Uncle. Bạn đã gọi miso cay thêm mì. Bạn muốn mình xem tối nay phải chờ bao lâu không?",
+      "s2MonthsAgo": "2 tháng trước",
+      "whenIFlyIWant": "Khi đi máy bay, mình muốn ghế cạnh cửa sổ và không bay trước 8 giờ sáng.",
+      "gotItWindowSeatsNothing": "Đã rõ. Ghế cạnh cửa sổ, không bay trước 8 giờ.",
+      "findMeAFlightTo": "Tìm cho mình chuyến bay đi Austin vào thứ Năm tuần sau.",
+      "checkingFlights": "Đang kiểm tra chuyến bay",
+      "threeNonstopsAfter8Am": "Có ba chuyến bay thẳng sau 8 giờ sáng còn ghế cạnh cửa sổ. Tốt nhất là Delta lúc 09:40, giá $218.",
+      "today": "Hôm nay",
+      "oneChatThatRemembers": "Một cuộc trò chuyện luôn ghi nhớ",
+      "noThreadsNoStartingOver": "Không chia luồng. Không phải bắt đầu lại.",
+      "fromMonthsAgo": "Từ nhiều tháng trước",
+      "yourPreferences": "Sở thích của bạn",
+      "proOrMax": "Pro hoặc Max",
+      "useClaudeToRewriteThis": "Dùng Claude viết lại email này sao cho ấm áp nhưng vẫn cứng rắn.",
+      "hereSAWarmerDraft": "Đây là bản nháp ấm áp hơn mà vẫn giữ vững lập trường.",
+      "plusOrPro": "Plus hoặc Pro",
+      "useChatgptToBrainstorm10": "Dùng ChatGPT nghĩ 10 cái tên cho một tiệm bánh trong khu phố.",
+      "hereAre10GroupedBy": "Đây là 10 cái tên, chia nhóm theo phong cách.",
+      "googleAiProOrUltra": "Google AI Pro hoặc Ultra",
+      "useGeminiToTurn40": "Dùng Gemini biến 40 trang ghi chép bài giảng thành một tài liệu ôn tập.",
+      "doneSixMainThemesAnd": "Xong. Sáu chủ đề chính và một bài kiểm tra thử 10 câu.",
+      "inUse": "Đang dùng",
+      "connected": "Đã kết nối",
+      "useTheAiYouAlready": "Dùng AI mà bạn đã trả tiền",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT hoặc Gemini, với chi phí thêm $0.",
+      "chat": "Trò chuyện",
+      "apps": "Ứng dụng",
+      "quickNotes": "Ghi chú nhanh",
+      "switchToAWarmPaper": "Chuyển sang giao diện giấy tông ấm và cho chữ to hơn một chút.",
+      "addAQuickNotesButton": "Thêm nút Ghi chú nhanh vào thanh trên cùng, cạnh Ứng dụng.",
+      "changingStella": "Đang thay đổi Stella",
+      "donePaperThemeOnText": "Xong. Đã bật giao diện giấy, chữ to hơn một cỡ.",
+      "addedItSInYour": "Đã thêm. Nút đã nằm trên thanh trên cùng.",
+      "paperThemeLargerText": "Giao diện giấy, chữ to hơn",
+      "quickNotesInTheTop": "Ghi chú nhanh trên thanh trên cùng",
+      "undone": "Đã hoàn tác",
+      "changedJustNow": "Vừa thay đổi",
+      "undo": "Hoàn tác",
+      "reApply": "Áp dụng lại",
+      "changeStellaItself": "Thay đổi chính Stella",
+      "askInPlainWordsUndo": "Cứ nói bằng lời bình thường. Hoàn tác bất cứ lúc nào.",
+      "changeTheLook": "Đổi giao diện",
+      "addAButton": "Thêm một nút",
+      "buildMeAHabitTracker": "Tạo cho mình một ứng dụng theo dõi thói quen",
+      "findTheBestStandingDesk": "Tìm bàn đứng tốt nhất dưới $400",
+      "remindMeEveryWeekdayAt": "Nhắc mình lên kế hoạch cho ngày mới lúc 9 giờ, từ thứ Hai đến thứ Sáu",
+      "yourTurn": "Đến lượt bạn.",
+      "meetStella": "Làm quen với Stella",
+      "youAskStellaDoesIt": "Bạn nói. Stella làm.",
+      "checkedTimes": "Đã kiểm tra {n} lần. Chưa có gì mới.",
+      "countDone": "Đã xong {count}/{total}",
+      "useName": "Dùng {name}",
+      "workingIn": "Đang làm việc trong {name}"
     }
   },
   "billing": {
@@ -740,6 +899,10 @@
       "description": "Không cần gói AI nào. Tin nhắn của bạn sẽ được gửi ngay khi bạn đăng nhập.",
       "signIn": "Đăng nhập"
     },
+    "signedOutWeb": {
+      "lead": "Bắt đầu trò chuyện với tài khoản miễn phí",
+      "desktopApp": "Hoặc dùng ứng dụng máy tính mà không cần đăng nhập"
+    },
     "turnHold": {
       "signIn": "Đang chờ bạn đăng nhập {provider} trên {computer}",
       "signInNoComputer": "Đang chờ bạn đăng nhập {provider}",
@@ -752,6 +915,9 @@
       "outTitle": "Bạn đã dùng hết lượt miễn phí",
       "outBody": "Tiếp tục miễn phí với gói AI bạn đang có.",
       "outBodyChatGpt": "Tiếp tục miễn phí với gói ChatGPT bạn đang có.",
+      "outComputerTitle": "Máy tính của bạn đã dùng hết lượt dùng miễn phí",
+      "outComputerBody": "Lượt dùng miễn phí của Stella là một lần cho mỗi máy tính, và một tài khoản khác đã dùng nó trên máy của bạn.",
+      "bubbleComputer": "Một tài khoản khác đã dùng lượt dùng miễn phí của Stella trên máy tính của bạn. Hãy chọn một gói Stella để tiếp tục, hoặc kết nối gói ChatGPT, Claude hay Gemini của bạn.",
       "nearTitle": "Lượt miễn phí của bạn sắp hết",
       "nearBody": "Sau đó, tiếp tục miễn phí với gói AI bạn đang có.",
       "nearBodyChatGpt": "Sau đó, tiếp tục miễn phí với gói ChatGPT bạn đang có.",
@@ -1047,6 +1213,7 @@
       "browserOpenFailed": "Stella không thể mở trình duyệt của bạn.",
       "browserStale": "Lần đăng nhập này đã hết hạn hoặc được bắt đầu ở nơi khác. Hãy đăng nhập lại từ đây.",
       "browserBadCode": "Mã đó không hoạt động. Hãy kiểm tra và thử lại.",
+      "draftCopy": "Bản sao nháp này của Stella không thể đăng nhập.",
       "magicLinkFailed": "Không gửi được liên kết đăng nhập nhanh.",
       "magicLinkSentDesktop": "Chúng tôi đã gửi một liên kết đăng nhập. Hãy mở nó trên thiết bị này để hoàn tất.",
       "nicknameDescription": "Hãy chọn một cái tên để Stella dùng trong toàn ứng dụng.",
@@ -1070,6 +1237,7 @@
       },
       "welcomeDescription": "Đăng nhập bằng email của bạn để bắt đầu dùng Stella.",
       "welcomeSub": "Dùng Stella trên điện thoại và giữ mọi thứ đồng bộ trên các thiết bị của bạn.",
+      "welcomeSubWeb": "Miễn phí, không cần thẻ.",
       "welcomeTitle": "Chào mừng đến với Stella"
     },
     "integrations": {
@@ -1153,6 +1321,7 @@
         "one": "Đã đăng nhập. Đã gửi 1 tin nhắn đang chờ.",
         "other": "Đã đăng nhập. Đã gửi {count} tin nhắn đang chờ."
       },
+      "signInToSend": "Đăng nhập để gửi tin này. Chỉ văn bản tối đa 8.000 ký tự mới có thể chờ đăng nhập.",
       "title": "Đã đăng xuất.",
       "waiting": "Sẽ gửi khi bạn đăng nhập"
     },
@@ -1208,6 +1377,65 @@
       "unlockBody": "Máy tính này sẽ nhận tất cả thông tin đăng nhập đã lưu của bạn. Hãy cho phép trên {names}.",
       "unlockBodyFor": "Stella cần thông tin đăng nhập đã lưu của bạn cho {service}. Máy tính này sẽ nhận tất cả thông tin đăng nhập đã lưu của bạn. Hãy cho phép trên {names}.",
       "cloudUsed": "Tác vụ đám mây đã dùng {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Chia sẻ",
+      "body": "Gửi số liệu sử dụng và chẩn đoán ẩn danh để giúp cải thiện Stella. Không bao giờ gồm tin nhắn hay tệp của bạn. Bạn có thể thay đổi trong Cài đặt.",
+      "decline": "Không chia sẻ",
+      "title": "Chia sẻ dữ liệu sử dụng?"
+    },
+    "upkeepOptIn": {
+      "body": "Cô ấy sẽ xóa các tệp tạm của những việc đã xong và giữ ghi chú bộ nhớ gọn gàng. Bạn có thể đổi lại trong Cài đặt › Quyền riêng tư.",
+      "notNow": "Để sau",
+      "title": "Để Stella tự động dọn dẹp nhé?",
+      "turnOn": "Bật"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella sẽ tự theo dõi những việc còn dang dở và xem qua tuần của bạn, thường xuyên hơn khi có nhiều việc. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn. Bạn có thể đổi trong Cài đặt › Quyền riêng tư.",
+      "notNow": "Để sau",
+      "title": "Bật Always-on Stella?",
+      "turnOn": "Bật"
+    },
+    "multiPlanTip": {
+      "title": "Dùng các AI của bạn cùng nhau",
+      "body": "Gọi từng AI theo tên, hoặc gõ @ trong khung chat để chọn một.",
+      "ways": {
+        "ask": "Cứ hỏi thôi",
+        "mention": "Gõ @"
+      },
+      "demo": {
+        "ask": "Nhờ {list}",
+        "claude": "Claude Opus lên kế hoạch chuyến đi",
+        "gemini": "Gemini Neon tìm khách sạn",
+        "chatgpt": "Sol lập ngân sách",
+        "mentionTask": "biến ghi chú của tôi thành slide"
+      }
+    },
+    "selfModTip": {
+      "title": "Thay đổi Stella theo ý bạn",
+      "body": "Giao diện chỉ là khởi đầu. Hãy bảo Stella thay đổi bất cứ điều gì về chính cô ấy, không giới hạn.",
+      "note": "Để có chất lượng tốt nhất, chúng tôi khuyên dùng gói Claude, ChatGPT hoặc Gemini.",
+      "sizes": {
+        "small": "Nhỏ",
+        "moderate": "Vừa",
+        "large": "Lớn"
+      },
+      "demo": {
+        "small": "làm emoji chuyển động thật đi",
+        "moderate": "biến chúng thành thẻ để tôi vuốt",
+        "large": "hiện việc của tôi ở trên này như bảng giờ khởi hành",
+        "booked": "Đã đặt Casa Alfama cho thứ Bảy",
+        "places": "Ba chỗ ở cho thứ Bảy:",
+        "perNight": "{price}/đêm",
+        "board": {
+          "stay": "Lisbon",
+          "dinner": "Ăn tối 6 ng",
+          "flights": "Chuyến bay",
+          "shortlisted": "Đã chọn",
+          "booked": "Đã đặt",
+          "watching": "Đang theo"
+        }
+      }
     }
   },
   "mobile": {
@@ -2173,13 +2401,15 @@
       },
       "microphoneDeviceFallback": "Micrô {index}",
       "recovery": {
-        "closing": "Đang đóng…",
+        "closing": "Đang khởi động lại…",
         "manageDescription": "Đặt lại quyền micrô nếu bị kẹt.",
         "manageLabel": "Quản lý quyền truy cập micrô",
         "openSettings": "Mở Cài đặt",
-        "recoverDescription": "macOS sẽ không hỏi lại. Hãy đặt lại rồi mở lại Stella.",
+        "recoverDescription": "macOS sẽ không hỏi lại cho đến khi bạn đặt lại.",
         "recoverLabel": "Khôi phục quyền truy cập micrô",
-        "reset": "Đặt lại & khởi động lại"
+        "reset": "Đặt lại & khởi động lại",
+        "confirmTitle": "Đặt lại quyền truy cập micrô?",
+        "confirmBody": "macOS quên quyền micrô của Stella và Stella sẽ khởi động lại, rồi xin quyền dùng micrô lần nữa."
       },
       "speaker": {
         "empty": "Không tìm thấy loa.",
@@ -2195,7 +2425,14 @@
       },
       "systemDefault": "Mặc định hệ thống",
       "wakeWord": {
+        "action": {
+          "dictate": "Đọc chính tả",
+          "dictateDescription": "Nói “{phrase}” để gửi. Nếu không, tin nhắn sẽ được giữ làm bản nháp.",
+          "label": "“Hey Stella” sẽ bắt đầu",
+          "voice": "Trò chuyện"
+        },
         "description": "Nói “Hey Stella” để bắt đầu trò chuyện bằng giọng nói.",
+        "descriptionDictate": "Nói “Hey Stella” để đọc chính tả tin nhắn mà không cần dùng tay.",
         "label": "Từ đánh thức “Hey Stella”"
       }
     },
@@ -2221,7 +2458,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Xóa khóa truy cập này?",
+      "confirmBody": "Bạn sẽ không thể đăng nhập bằng khóa này nữa."
     },
     "sessions": {
       "current": "This device",
@@ -2229,7 +2468,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Đăng xuất {device}?",
+      "confirmBody": "Thiết bị đó sẽ cần đăng nhập lại để dùng tài khoản của bạn."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2251,7 +2492,7 @@
     },
     "telemetry": {
       "accountError": "Đã tắt đo từ xa trên thiết bị này. Chưa thể cập nhật tài khoản của bạn; Stella sẽ tiếp tục thử.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Dữ liệu sử dụng và độ ổn định. Không bao giờ gồm tin nhắn hay tệp của bạn.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2271,6 +2512,7 @@
       "restrictedPlan": "Gói {plan} dùng lựa chọn của Stella.",
       "retry": "Thử lại",
       "unavailable": "Không khả dụng",
+      "fableOnCredits": "Chạy trên Opus: Fable dùng tín dụng sử dụng trả phí trong gói Claude của bạn.",
       "unavailableTitle": "Mô hình này không còn khả dụng — hãy chọn mô hình khác.",
       "upgrade": "Nâng cấp"
     },
@@ -2418,7 +2660,20 @@
       "antigravityHint": "Dùng gói Google của bạn",
       "antigravityOpened": "Trang đăng nhập của Google đã mở trong trình duyệt. Hãy đăng nhập ở đó rồi dán mã hiển thị.",
       "antigravityCode": "Dán mã Google hiển thị",
-      "antigravityPreparing": "Đang chuẩn bị Gemini…"
+      "antigravityPreparing": "Đang chuẩn bị Gemini…",
+      "confirm": {
+        "signOutComputerTitle": "Đăng xuất {name} trên máy tính này?",
+        "signOutComputerBody": "Stella trên máy tính này ngừng dùng tài khoản cho đến khi bạn đăng nhập lại.",
+        "signOutCloudTitle": "Đăng xuất {name} trên đám mây?",
+        "signOutCloudBody": "Đám mây của bạn ngừng dùng tài khoản cho đến khi bạn đăng nhập lại.",
+        "removeTitle": "Gỡ {name}?",
+        "removeBodyBoth": "Tài khoản bị đăng xuất và gỡ khỏi máy tính này và đám mây.",
+        "removeBodyComputer": "Tài khoản bị đăng xuất và gỡ khỏi máy tính này.",
+        "removeBodyCloud": "Tài khoản bị đăng xuất và gỡ khỏi đám mây.",
+        "removeClaudeBody": "Stella quên tài khoản này trên mọi máy tính của bạn. Claude Code vẫn đăng nhập trên từng máy tính.",
+        "removeClaudeBodyCloud": "Tài khoản bị đăng xuất khỏi đám mây và Stella quên nó trên mọi máy tính của bạn. Claude Code vẫn đăng nhập trên từng máy tính.",
+        "removeSignedOutTitle": "Gỡ lần đăng nhập Claude Code đã đăng xuất này?"
+      }
     },
     "engineModels": {
       "ariaLabel": "Mô hình {engine}",
@@ -2474,6 +2729,11 @@
     "memory": {
       "description": "Dùng ký ức đã lưu trong câu trả lời. Tắt sẽ không xóa chúng.",
       "title": "Bộ nhớ"
+    },
+    "upkeep": {
+      "description": "Xóa các tệp tạm của những việc đã xong và giữ ghi chú bộ nhớ của Stella gọn gàng.",
+      "error": "Không thể lưu cài đặt này.",
+      "title": "Dọn dẹp trong nền"
     },
     "modelPicker": {
       "accountKey": "Tài khoản",
@@ -2544,8 +2804,9 @@
       "signInWith": "Đăng nhập bằng {provider}",
       "signOut": {
         "ariaLabel": "Đăng xuất khỏi {provider}",
-        "confirmAriaLabel": "Nhấp lần nữa để đăng xuất khỏi {provider}",
-        "confirmTitle": "Nhấp lần nữa để xác nhận"
+        "dialogTitle": "Đăng xuất khỏi {provider}?",
+        "dialogBody": "Các mô hình của nó sẽ ngừng hoạt động ở đây cho đến khi bạn kết nối lại.",
+        "confirm": "Đăng xuất"
       },
       "use": "Dùng",
       "starterNote": "Khởi đầu",
@@ -2603,15 +2864,24 @@
       "resetting": "Đang đặt lại…",
       "restart": {
         "action": "Khởi động lại",
-        "closing": "Đang đóng…",
-        "description": "Mở lại Stella để hoàn tất bật ghi màn hình.",
+        "closing": "Đang khởi động lại…",
+        "description": "Khởi động lại Stella để hoàn tất bật ghi màn hình.",
         "label": "Khởi động lại Stella"
       },
       "screen": {
         "description": "Cho phép Stella xem nội dung trên màn hình của bạn.",
         "label": "Quay màn hình"
       },
-      "title": "Quyền"
+      "title": "Quyền",
+      "resetConfirm": {
+        "accessibilityTitle": "Đặt lại Trợ năng cho Stella?",
+        "accessibilityBody": "macOS quên quyền và Stella sẽ khởi động lại. Sau đó bật lại Trợ năng.",
+        "screenTitle": "Đặt lại Quay màn hình cho Stella?",
+        "screenBody": "macOS quên quyền và sẽ hỏi lại vào lần tới Stella cần xem màn hình của bạn.",
+        "microphoneTitle": "Đặt lại Micrô cho Stella?",
+        "microphoneBody": "macOS quên quyền và sẽ hỏi lại vào lần tới Stella dùng micrô.",
+        "resetAndRestart": "Đặt lại và khởi động lại"
+      }
     },
     "power": {
       "description": "Ngăn máy tính của bạn vào chế độ ngủ khi Stella đang mở.",
@@ -2657,7 +2927,8 @@
       "done": "Đã khôi phục mặc định. Các tùy chỉnh trước đây của bạn đã được chuyển vào ~/.stella/.trash.",
       "error": "Không thể khôi phục mặc định.",
       "none": "Bạn đang dùng mặc định của Stella rồi.",
-      "title": "Dùng mặc định của Stella"
+      "title": "Dùng mặc định của Stella",
+      "confirmTitle": "Khôi phục mặc định của Stella?"
     },
     "search": {
       "clear": "Xóa tìm kiếm",
@@ -2668,7 +2939,7 @@
         "permissions": "Cấp quyền trợ năng, quay màn hình và micrô trên macOS.",
         "shortcuts": "Thay đổi phím tắt đọc chính tả và giọng nói.",
         "speaker": "Chọn loa hoặc tai nghe phát giọng nói của Stella.",
-        "wakeWord": "Lắng nghe “Hey Stella” và bắt đầu cuộc trò chuyện bằng giọng nói."
+        "wakeWord": "Lắng nghe “Hey Stella” và bắt đầu trò chuyện bằng giọng nói hoặc đọc chính tả."
       },
       "noResultsBody": "Hãy thử một từ ngắn hơn hoặc khác.",
       "noResultsTitle": "Không có cài đặt nào khớp với “{query}”",
@@ -2736,7 +3007,8 @@
       "saved": "Đã lưu lời nhắc.",
       "title": "Lời nhắc hệ thống",
       "usingCustom": "Đang dùng lời nhắc bạn đã lưu.",
-      "usingDefault": "Đang dùng lời nhắc mặc định của Stella."
+      "usingDefault": "Đang dùng lời nhắc mặc định của Stella.",
+      "confirmDeleteTitle": "Xóa lời nhắc này?"
     },
     "tabs": {
       "account": "Tài khoản",
@@ -2819,7 +3091,12 @@
       "waitingFor": "Đang chờ {name}…",
       "cloudUses": "Tác vụ đám mây đã dùng",
       "refused": "Không cấp",
-      "added": "Đã thêm {added}"
+      "added": "Đã thêm {added}",
+      "confirmDeleteTitle": "Xóa {label}?",
+      "confirmDeleteAllTitle": "Xóa tất cả giá trị đã lưu?",
+      "confirmDeleteBody": "Stella không thể dùng lại cho đến khi bạn thêm lại.",
+      "confirmRemoveDeviceTitle": "Xóa {name}?",
+      "confirmRemoveDeviceBody": "Thiết bị sẽ không nhận giá trị đã lưu của bạn nữa."
     },
     "googleComposio": {
       "title": "Dùng Composio cho Google",
@@ -2830,7 +3107,7 @@
     },
     "anonymousCounts": {
       "title": "Gửi số liệu sử dụng ẩn danh",
-      "description": "Giúp chúng tôi đếm lượt cài đặt và mức dùng hằng ngày: rằng Stella đã được cài, bạn chọn loại AI nào, rằng nó đã trả lời và được mở hôm nay. Dùng một ID ngẫu nhiên tạo trên máy tính này, không bao giờ dùng tin nhắn, tệp hay tài khoản của bạn. Áp dụng dù bạn có đăng nhập hay không.",
+      "description": "Đếm lượt cài đặt và sử dụng hằng ngày bằng một ID ngẫu nhiên. Không bao giờ gồm tin nhắn hay tệp của bạn.",
       "error": "Không thể thay đổi cài đặt này. Hãy thử lại."
     },
     "thisComputerWork": {
@@ -2849,6 +3126,16 @@
       "description": "Stella dùng emote động thay cho emoji trong tin nhắn và phản ứng. Emote từ 7TV và BetterTTV.",
       "error": "Không thể cập nhật cài đặt emote.",
       "title": "Emote"
+    },
+    "alwaysOn": {
+      "aComputer": "một máy tính",
+      "description": "Stella tự theo dõi những việc còn dang dở và xem qua tuần của bạn, thường xuyên hơn khi có nhiều việc. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn.",
+      "error": "Không thể lưu cài đặt này.",
+      "gated": "Cần Claude Max, gói ChatGPT trả phí hoặc Google AI Ultra được kết nối với Stella.",
+      "planInCloud": "{plan} trên đám mây",
+      "planOnComputer": "{plan} trên {computer}",
+      "title": "Always-on Stella",
+      "uses": "Dùng {plans}."
     }
   },
   "shell": {
@@ -2868,7 +3155,8 @@
         "wouldNotStart": "Stella sẽ không khởi động được với thay đổi này, nên nó không được áp dụng.",
         "takenBack": "Thay đổi này khiến Stella không hiển thị, nên đã được hoàn tác.",
         "takeBackIncomplete": "Thay đổi này khiến Stella không hiển thị được, và việc hoàn tác chưa xong. Hãy thoát rồi mở lại Stella để khôi phục.",
-        "unexpected": "Đã xảy ra lỗi khi áp dụng trên máy tính này. Hãy thử lại hoặc nhờ Stella kiểm tra."
+        "unexpected": "Đã xảy ra lỗi khi áp dụng trên máy tính này. Hãy thử lại hoặc nhờ Stella kiểm tra.",
+        "unsigned": "Phiên bản Stella này không được Stella ký, nên đã không được cài đặt."
       },
       "files": {
         "other": "{count} tệp"
@@ -2905,7 +3193,9 @@
         "upToDateBody": "Các phiên bản mới của Stella sẽ hiện ở đây.",
         "notSharedConflict": "Các thay đổi thực hiện ở đây chưa đến được các máy tính khác của bạn: chúng xung đột với một thay đổi thực hiện trên máy khác. Chúng sẽ được gửi đi khi Stella đã hợp nhất cả hai.",
         "notSharedBuild": "Các thay đổi thực hiện ở đây chưa đến được các máy tính khác của bạn: cùng với một thay đổi trên máy khác, Stella sẽ không build được. Chúng sẽ được gửi đi khi Stella đã hợp nhất cả hai.",
-        "developerCheckout": "Stella đang chạy từ bản checkout của nhà phát triển tại đây: các bản cập nhật không thay đổi nó và không có gì được chia sẻ với các máy tính khác của bạn."
+        "developerCheckout": "Stella đang chạy từ bản checkout của nhà phát triển tại đây: các bản cập nhật không thay đổi nó và không có gì được chia sẻ với các máy tính khác của bạn.",
+        "releaseRefused": "Một phiên bản Stella mới đến mà không có chữ ký hợp lệ từ Stella, nên đã không được cài đặt.",
+        "releaseRefusedTitle": "Bản cập nhật chưa được cài đặt"
       },
       "updating": "Đang cập nhật…",
       "afterRecording": "Sau khi ghi xong",
@@ -2964,6 +3254,8 @@
       "addAccount": "Thêm tài khoản khác",
       "setPrimary": "Đặt làm chính",
       "primary": "Chính",
+      "removeAccountBody": "Stella sẽ ngừng dùng tài khoản này cho {connector}.",
+      "removeAccountTitle": "Xóa {account}?",
       "removeAccount": "Xóa"
     },
     "display": {
@@ -3014,38 +3306,26 @@
       },
       "canvasShare": {
         "copyLink": "Sao chép liên kết",
-        "empty": "Chưa có canvas công khai nào. Đặt một canvas công khai để chia sẻ liên kết của nó.",
-        "expires": "Hết hạn {date}",
-        "links": "Liên kết",
-        "live": "Canvas đã hoạt động",
+        "empty": "Chưa có gì được chia sẻ.",
         "loadFailed": "Không tải được danh sách chia sẻ của bạn.",
-        "makePrivate": "Đặt riêng tư",
-        "makePublic": "Đặt công khai",
-        "noLink": "Canvas này chưa có liên kết. Đặt công khai để có liên kết mà ai cũng mở được.",
         "openInBrowser": "Mở trong trình duyệt",
-        "privateHint": "Chỉ bạn mới mở được liên kết này.",
-        "privateLink": "Liên kết riêng tư",
-        "public": "Công khai",
-        "publicHint": "Bất kỳ ai có liên kết đều có thể xem.",
-        "publicLink": "Liên kết canvas công khai",
         "publishFailed": "Không đăng được canvas này. Vui lòng thử lại.",
-        "publishing": "Đang đăng canvas…",
-        "revoke": "Thu hồi chia sẻ",
+        "revokeConfirmBody": "Liên kết sẽ ngừng hoạt động với mọi người có nó.",
+        "revokeConfirmTitle": "Dừng chia sẻ liên kết này?",
         "share": "Chia sẻ",
         "shared": "Chia sẻ {date}",
-        "sharedLinks": "Liên kết đã chia sẻ",
         "sharedWithExpiry": "Chia sẻ {shared} · hết hạn {expires}",
         "toasts": {
           "copyFailed": "Không sao chép được liên kết",
-          "linkCopied": "Đã sao chép liên kết chia sẻ",
-          "madePrivate": "Liên kết hiện là riêng tư",
-          "madePublic": "Liên kết hiện là công khai",
-          "openFailed": "Không thể mở liên kết",
-          "revokeFailed": "Không thu hồi được lượt chia sẻ này",
-          "revoked": "Đã thu hồi chia sẻ",
-          "visibilityFailed": "Không thể thay đổi ai có thể mở liên kết này"
+          "linkCopied": "Đã sao chép liên kết",
+          "stoppedSharing": "Đã dừng chia sẻ",
+          "stopFailed": "Không thể dừng chia sẻ",
+          "shareFailed": "Không thể chia sẻ",
+          "sharedCopyFailed": "Liên kết đã công khai nhưng không thể sao chép"
         },
-        "untitled": "Canvas chưa đặt tên"
+        "untitled": "Canvas chưa đặt tên",
+        "stopSharing": "Dừng chia sẻ",
+        "allSharedLinks": "Tất cả liên kết đã chia sẻ"
       },
       "diff": {
         "changes": "Thay đổi",
@@ -3139,6 +3419,9 @@
         "deleteNow": "Xóa ngay",
         "deleting": "Đang xóa…",
         "empty": "Hiện chưa có gì ở đây.",
+        "confirmBody": "Mục này sẽ bị xóa vĩnh viễn và không thể khôi phục.",
+        "deleteConfirmTitle": "Xóa “{name}” ngay?",
+        "emptyConfirmTitle": "Dọn sạch thùng rác?",
         "emptyTrash": "Dọn thùng rác",
         "emptying": "Đang dọn…",
         "itemsAutoDeleted": {
@@ -3189,13 +3472,25 @@
       },
       "viewShare": {
         "notSynced": "Chế độ xem này chưa đến tài khoản của bạn. Hãy thử lại sau giây lát.",
-        "noLink": "Chia sẻ liên kết chạy chế độ xem này trong mọi trình duyệt. Những gì khách truy cập lưu sẽ ở lại trong trình duyệt của họ.",
-        "makePrivateLink": "Liên kết riêng tư",
         "madeWithStella": "Tạo bằng Stella",
         "makeYourOwn": "Tạo bản của bạn",
-        "makeYourOwnAsk": "Tạo cho tôi bản sao riêng của “{title}”: {url}",
-        "live": "Chế độ xem đang hoạt động",
-        "publicLink": "Liên kết công khai của chế độ xem"
+        "makeYourOwnAsk": "Tạo cho tôi bản sao riêng của “{title}”: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Xóa vĩnh viễn",
+        "deleteForeverFor": "Xóa vĩnh viễn {name}",
+        "deleteConfirmTitle": "Xóa vĩnh viễn “{name}”?",
+        "deleteConfirmBody": "Mục này bị xóa khỏi Stella Drive vĩnh viễn và không thể khôi phục.",
+        "empty": "Dọn sạch",
+        "emptying": "Đang dọn…",
+        "emptyConfirmTitle": "Dọn sạch Đã xóa gần đây?",
+        "emptyConfirmBody": "Mọi thứ ở đây sẽ bị xóa khỏi Stella Drive vĩnh viễn và không thể khôi phục.",
+        "emptyConfirm": "Dọn sạch vĩnh viễn"
+      },
+      "viewer": {
+        "delete": "Xóa",
+        "deleteConfirmTitle": "Xóa “{name}”?",
+        "deleteConfirmBodyDrive": "Mục này chuyển vào Đã xóa gần đây trong Stella Drive, nơi bạn có thể khôi phục trong {days} ngày."
       }
     },
     "models": {
@@ -3302,6 +3597,19 @@
         "launcher": "Trình cài đặt",
         "backend": "Đám mây"
       }
+    },
+    "dock": {
+      "label": "Vị trí và ứng dụng",
+      "files": "Tệp",
+      "views": "Chế độ xem",
+      "stella": "Stella",
+      "search": "Tìm kiếm",
+      "browser": "Trình duyệt",
+      "more": "Thêm ứng dụng",
+      "allApps": "Tất cả ứng dụng",
+      "searchApps": "Tìm ứng dụng và chế độ xem",
+      "noMatches": "Không có kết quả",
+      "browseAll": "Xem tất cả"
     }
   },
   "sidebar": {
@@ -3383,6 +3691,7 @@
   "schedule": {
     "upcoming": "Sắp tới",
     "pausedHeading": "Đã tạm dừng",
+    "agentFollowUps": "Việc theo dõi của tác tử",
     "kind": {
       "reminder": "Lời nhắc",
       "task": "Tác vụ",
@@ -3393,6 +3702,7 @@
     "runsInCloud": "Chạy trên đám mây",
     "runsOnComputer": "Chạy trên máy tính này",
     "runsOnYourComputer": "Chạy trên máy tính của bạn",
+    "runsOnComputerOrCloud": "Chạy trên máy tính của bạn, hoặc trên đám mây khi máy tắt",
     "waiting": "Đang chờ máy tính của bạn",
     "toAgent": "Bắt đầu một tác vụ",
     "toStella": "Gửi đến Stella",
@@ -3401,7 +3711,8 @@
     "pause": "Tạm dừng",
     "resume": "Tiếp tục",
     "delete": "Xóa",
-    "deleteConfirm": "Xóa?",
+    "deleteBody": "Lịch này sẽ ngừng chạy và không thể hoàn tác.",
+    "deleteTitle": "Xóa “{name}”?",
     "emptyTitle": "Chưa có lịch nào",
     "emptyBody": "Hãy nhờ Stella nhắc bạn, theo dõi điều gì đó hoặc làm việc gì đó định kỳ.",
     "signedOutTitle": "Đăng nhập để xem lịch của bạn",
@@ -3606,6 +3917,7 @@
   },
   "contextMenu": {
     "open": "Mở",
+    "openInStellaBrowser": "Mở trong trình duyệt của Stella",
     "openInYourBrowser": "Mở trong trình duyệt của bạn",
     "openLinkInNewTab": "Mở liên kết trong thẻ mới",
     "copyLink": "Sao chép liên kết",
@@ -3974,10 +4286,9 @@
         "settingsTitle": "Quy tắc và cài đặt",
         "yours": "Quy tắc của bạn",
         "hint": "Cho Stella biết điều gì quan trọng và điều gì không, Stella sẽ lưu lại ở đây thành quy tắc.",
-        "wake": "Báo bạn ngay",
-        "act": "Stella xử lý ngay",
-        "ignore": "Không đưa vào trang này",
-        "remove": "Xóa quy tắc: {rule}"
+        "remove": "Xóa quy tắc: {rule}",
+        "removeConfirmTitle": "Gỡ quy tắc này?",
+        "removeConfirmBody": "Stella sẽ ngừng làm theo “{rule}”."
       },
       "tell": {
         "action": "Nói với Stella",
@@ -3996,14 +4307,6 @@
       "hideDetails": "Ẩn chi tiết",
       "onIt": "Đang làm…",
       "working": "Stella đang xử lý.",
-      "ignored": {
-        "eyebrow": "Đã lọc bỏ",
-        "count": {
-          "other": "Đã bỏ qua {count} email"
-        },
-        "short": "Đã bỏ qua · {count}",
-        "hint": "Hãy nói với Stella trong cuộc trò chuyện nếu lần sau email từ những người gửi này cần có mặt ở đây."
-      },
       "inboxes": {
         "title": "Hộp thư",
         "reading": "Đang đọc",
@@ -4237,6 +4540,8 @@
     "sourcesBoth": "Micrô và âm thanh máy tính",
     "sourcesMic": "Chỉ micrô",
     "sourcesSystem": "Chỉ âm thanh máy tính",
+    "micLost": "Micrô đã ngắt kết nối",
+    "systemLost": "Âm thanh máy tính đã dừng",
     "pause": "Tạm dừng",
     "resume": "Tiếp tục",
     "paused": "Đã tạm dừng",

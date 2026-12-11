@@ -1,0 +1,17 @@
+Storage check — isolated 64 MiB Linux volume
+
+$ du -sk "Course Files"
+12288	Course Files
+
+$ df -Pk "Demo Drive"   # before copy; mount path shortened
+Filesystem     1024-blocks  Used Available Capacity Mounted on
+tmpfs                65536     0     65536       0% Demo Drive
+
+$ cp -R "Course Files" "Demo Drive/"
+
+$ df -Pk "Demo Drive"   # after copy; mount path shortened
+Filesystem     1024-blocks  Used Available Capacity Mounted on
+tmpfs                65536 12288     53248      19% Demo Drive
+
+$ diff -qr "Course Files" "Demo Drive/Course Files"
+Both copied files match their source.

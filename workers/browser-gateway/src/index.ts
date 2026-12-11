@@ -1,4 +1,3 @@
-import { captureAppPreview } from "./app-preview.js";
 import { captureSite } from "./site-capture.js";
 import { captureView } from "./view-capture.js";
 import { BrowserProfileSession } from "./browser-profile-session.js";
@@ -25,7 +24,6 @@ const ROUTES = new Set([
   "/internal/interactions/decision",
   "/internal/owners/profile/reset",
   "/internal/owners/purge",
-  "/internal/apps/preview",
   "/internal/sites/capture",
   "/internal/views/capture",
 ]);
@@ -63,8 +61,6 @@ export default {
         return publicErrorResponse(new GatewayError("not_found", 404));
       }
       const body = await readJsonBody(request);
-      if (path === "/internal/apps/preview")
-        return await captureAppPreview(env, body);
       if (path === "/internal/sites/capture")
         return await captureSite(env, body);
       if (path === "/internal/views/capture")

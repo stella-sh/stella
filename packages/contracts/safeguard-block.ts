@@ -245,18 +245,6 @@ export const withoutSafeguardRemoved = <Record extends { seq: number; kind: stri
   );
 };
 
-export const safeguardRemovedClientMsgIds = (
-  records: readonly { seq: number; kind: string; card?: unknown; role?: string; clientMsgId?: string }[],
-): ReadonlySet<string> => {
-  const spans = removedSpans(records);
-  const ids = new Set<string>();
-  if (spans.length === 0) return ids;
-  for (const record of records) {
-    if (record.role === "user" && record.clientMsgId && inRemovedSpan(spans, record)) ids.add(record.clientMsgId);
-  }
-  return ids;
-};
-
 export const SAFEGUARD_TERMINAL_NOTICE = "The model's safety system stopped this reply.";
 
 export const safeguardTaskFailure = (model: string | undefined): string =>

@@ -1,18 +1,4 @@
 #!/usr/bin/env bun
-// Installs Claude Code and Google Antigravity's `agy` during a first install,
-// when this computer has neither, with each vendor's own installer, so they
-// are there when Stella opens instead of being one more install in the app.
-//
-//   bun packages/desktop/scripts/install-agent-clis.mjs [--log <file>]
-//       [--after-ready <launcher.log>]
-//
-// install-deps.mjs starts it in the background once its own downloads are in.
-// With --after-ready it waits for the launcher to log that Stella is up (or
-// two minutes): ~500 MB of downloads and the first runs of two new binaries
-// slow Stella's own first start. From the start until it's done it holds
-// that CLI's lock (packages/node-shared/integrations/cli-install-lock.ts),
-// which Stella's own installers wait on. A failure is only logged: Stella
-// still offers its usual install. STELLA_SKIP_AGENT_CLIS=1 turns it off.
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -117,8 +103,6 @@ const versionOf = async (binary) => {
     : null;
 };
 
-// The same installer Stella's Claude Code install runs
-// (packages/runtime/kernel/integrations/claude-cli-install.ts).
 const installClaude = async (work) => {
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY;
@@ -140,9 +124,6 @@ const installClaude = async (work) => {
   return installed;
 };
 
-// As Stella's Antigravity install does
-// (packages/runtime/kernel/integrations/antigravity-cli-install.ts): into a
-// staging folder beside the target, without touching shell profiles or PATH.
 const installAgy = async (work) => {
   const directory = windows
     ? path.join(
@@ -205,7 +186,6 @@ const sizeOf = (file) => {
   }
 };
 
-// Resolves once the launcher logs "supervisor: ready" after `from` bytes.
 const stellaReady = (file, from) =>
   new Promise((resolve) => {
     const deadline = Date.now() + READY_WAIT_MS;

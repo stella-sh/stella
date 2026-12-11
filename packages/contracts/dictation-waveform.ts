@@ -65,7 +65,7 @@ export function createDictationLevelMeter(): DictationLevelMeter {
   };
 }
 
-export type DictationWaveformState = {
+type DictationWaveformState = {
   bars: number[];
   head: number;
   count: number;

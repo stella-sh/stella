@@ -6,7 +6,12 @@ import {
 import type { WebSearchResult } from "@stella/contracts/backend/search";
 import { normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
-import { deviceKeyProofForSigner } from "./gateway-session.js";
+import {
+  deviceKeyProofForSigner,
+  hybridDeviceProofsFor,
+  noteClassicalProofRefused,
+  noteHybridProofRefused,
+} from "./gateway-session.js";
 import { trialMachineId } from "./trial-machine.js";
 
 const SEARCH_TIMEOUT_MS = 100_000;
@@ -28,11 +33,6 @@ const isSearchResult = (value: unknown): value is WebSearchResult =>
   typeof (value as WebSearchResult).text === "string" &&
   Array.isArray((value as WebSearchResult).results);
 
-/**
- * Web search on a signed-out computer: the Stella backend runs it on this
- * device's trial allowance, which the device proves with its key. A proof
- * refused for the clock is sent once more on the server's time.
- */
 export const trialWebSearch = async (args: {
   backendUrl: string;
   signer: DeviceSigner;
@@ -43,13 +43,14 @@ export const trialWebSearch = async (args: {
   const fetchImpl = args.fetchImpl ?? fetch;
   const url = `${normalizeStellaSiteUrl(args.backendUrl)}${ANON_TRIAL_SEARCH_PATH}`;
   const machine = await trialMachineId();
-  const send = async (now: number) => {
+  const send = async (now: number, hybrid: boolean) => {
     const body: AnonTrialSearchRequest = {
       deviceKey: await deviceKeyProofForSigner({
         signer: args.signer,
         ownerId: ANON_TRIAL_SEARCH_OWNER,
         gatewayOrigin: new URL(url).origin,
         now,
+        hybrid,
       }),
       ...(machine ? { machine } : {}),
       query: args.query,
@@ -62,14 +63,17 @@ export const trialWebSearch = async (args: {
       signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
     });
   };
-  let response = await send(Date.now());
+  let hybrid = hybridDeviceProofsFor(args.signer, url);
+  let response = await send(Date.now(), hybrid);
   if (response.status === 400) {
     const serverNow = Date.parse(response.headers.get("date") ?? "");
     const { code } = await errorOf(response);
     if (code !== "dpop_invalid" || !Number.isFinite(serverNow)) {
       return { text: "WebSearch failed: the request was refused.", results: [] };
     }
-    response = await send(serverNow);
+    if (hybrid && noteHybridProofRefused(url, response)) hybrid = false;
+    else if (!hybrid && noteClassicalProofRefused(args.signer, url, response)) hybrid = true;
+    response = await send(serverNow, hybrid);
   }
   if (response.ok) {
     const payload = (await response.json()) as unknown;

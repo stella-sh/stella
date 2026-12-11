@@ -1,15 +1,25 @@
 import { BackendRequestError, noteFreshTokenTime } from "@stella/contracts/backend/client";
 import { serverNow } from "@stella/contracts/server-clock";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
+import {
+  DESKTOP_AUTH_STORAGE_SCOPE as AUTH_STORAGE_SCOPE,
+  DESKTOP_AUTH_STORAGE_FILE as AUTH_STORAGE_FILE,
+  DESKTOP_AUTH_TOKEN_KEY as BETTER_AUTH_TOKEN_STORAGE_KEY,
+  DESKTOP_AUTH_BACKEND_URL_KEY as BACKEND_URL_STORAGE_KEY,
+  DESKTOP_AUTH_ORIGIN,
+  DESKTOP_SERVER_ID_PATTERN as SERVER_ID_PATTERN,
+} from "@stella/contracts/desktop/auth-storage";
 import { app, powerMonitor, shell } from "../../host/platform/index.ts";
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
-import { isDevHarness } from "../app-identity.js";
+import { DRAFT_COPY_SIGN_IN_REFUSED, isDevHarness, isDraftCopy } from "../app-identity.js";
 import type { PiRunnerTarget } from "@stella/node-shared/lifecycle-targets";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { parsePairingLink } from "@stella/contracts/self-host";
 import { parseConnectClaimLink } from "@stella/contracts/backend/integrations";
 import { askLinkText } from "@stella/contracts/install-source";
+import { catalogAppFromLink, type CatalogApp } from "@stella/contracts/catalog-apps";
 import type { BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 import { BrowserSignIn } from "./browser-sign-in.js";
 import {
@@ -39,10 +49,6 @@ import {
   REQUEST_BUDGET_MS,
   withDeadline,
 } from "@stella/contracts/request-deadline";
-/**
- * What a second instance or the launcher's "focus" carries besides its arguments: a forwarded
- * activation token, and (in-process, from the launcher client) who hears how the restore went.
- */
 export type RestoreOutcome = "focused" | "declined" | "pending" | "none";
 
 export type SecondInstanceActivation = {
@@ -70,15 +76,22 @@ const SESSION_REFRESH_RETRY_BASE_MS = 2_000;
 const SESSION_REFRESH_RETRY_MAX_MS = 60_000;
 const SESSION_REFRESH_RETRY_JITTER = 0.2;
 const RUNTIME_AUTH_REFRESH_BUDGET_MS = REQUEST_BUDGET_MS.call - 5_000;
-const AUTH_STORAGE_SCOPE = "desktop-better-auth-storage";
-const AUTH_STORAGE_FILE = "better-auth-storage.json";
 const ACCOUNT_HINT_FILE = "account-hint.json";
 const BETTER_AUTH_SESSION_DATA_STORAGE_KEY = "better-auth_session_data";
-const BETTER_AUTH_TOKEN_STORAGE_KEY = "better-auth_session_token";
 const AUTH_IDENTITY_INTENT_STORAGE_KEY = "auth_identity_intent";
-const BACKEND_URL_STORAGE_KEY = "backend_url";
 const AUTH_BASE_PATH = "/api/auth";
-const SERVER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const SESSION_BINDING_STORAGE_KEY = "session_binding";
+const SESSION_STORAGE_KEYS = new Set([BETTER_AUTH_TOKEN_STORAGE_KEY, BETTER_AUTH_SESSION_DATA_STORAGE_KEY, SESSION_BINDING_STORAGE_KEY]);
+const EXPIRED_CREDENTIAL = "expired";
+
+type SessionBinding = { userId: string; credential: string };
+
+const credentialKey = (token: string) => createHash("sha256").update(token).digest("hex").slice(0, 32);
+
+const sessionUserId = (session: unknown): string | null => {
+  const id = (session as { user?: { id?: unknown } } | null)?.user?.id;
+  return typeof id === "string" && id.trim() ? id.trim() : null;
+};
 
 export const launcherServerId = (): string | null => {
   const id = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() ?? "";
@@ -208,9 +221,7 @@ class ProtectedStorageUnavailableError extends Error {
   }
 }
 
-const DESKTOP_AUTH_ORIGIN = "http://127.0.0.1:57314";
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
-/** How long a check opened in the person's browser may take before the request it guards gives up. */
 const CHALLENGE_TIMEOUT_MS = 3 * 60_000;
 const TURNSTILE_TOKEN_MAX_LENGTH = 4096;
 
@@ -260,7 +271,6 @@ const readAuthFailure = async (
   };
 };
 
-/** What every auth request from this app carries: its trusted origin and a readable device name. */
 const withAppHeaders = (init?: HeadersInit): Headers => {
   const headers = new Headers(init);
   if (!headers.has("origin")) {
@@ -294,12 +304,11 @@ type AuthServiceOptions = {
   onAuthCallback: (url: string) => void;
   onPairingLink?: (url: string) => void;
   onConnectClaim?: (code: string) => void;
-  /** A `stella://ask?text=` link from stella.sh's Ask Stella chat: the request to put in the composer. */
   onAskLink?: (text: string) => void;
-  /** Restores the primary window (one path for every reopen); calls `onRestored` with how it went. */
+  /** A `stella://app?id=<id>` link to one of Stella's own catalog Apps (contracts/catalog-apps.ts). */
+  onAppLink?: (app: CatalogApp) => void;
   onSecondInstanceFocus: (activation: SecondInstanceActivation) => void;
   onSessionInvalidated?: () => void;
-  /** A sign-in finished in the person's browser (its `stella://sign-in` link, or the code typed in). */
   onBrowserSignInResult?: (result: BrowserSignInResult) => void;
 };
 
@@ -322,6 +331,7 @@ export class AuthService {
   private credentialResyncPromise: Promise<void> | null = null;
   private trailingResyncPromise: Promise<void> | null = null;
   private credentialEpoch = 0;
+  private exited = false;
   private refreshRetryAttempt = 0;
   private sessionStateDerived = false;
   private powerResumeBound = false;
@@ -331,6 +341,7 @@ export class AuthService {
   constructor(private readonly options: AuthServiceOptions) {
     this.browserSignIn = new BrowserSignIn({
       protocol: options.authProtocol.toLowerCase(),
+      refused: isDraftCopy(),
       request: (url, init) => this.appFetch(url, init),
       backendUrl: () => this.getBackendUrl(),
       openExternal: (url) => shell.openExternal(url),
@@ -342,6 +353,10 @@ export class AuthService {
     // getBearerToken() for normal runs: reading an encrypted session here
     // poisons the OS storage cache and caches the saved bearer as missing.
     if (!isDevHarness({ isPackaged: app.isPackaged })) {
+      return;
+    }
+    if (isDraftCopy()) {
+      delete process.env.STELLA_DEV_HARNESS_SESSION_TOKEN;
       return;
     }
     const harnessSessionToken = resolveDevHarnessSessionToken({
@@ -375,6 +390,10 @@ export class AuthService {
     if (this.authStorageCache) {
       return this.authStorageCache;
     }
+    if (isDraftCopy()) {
+      this.authStorageCache = {};
+      return this.authStorageCache;
+    }
     try {
       const raw = fs.readFileSync(this.getAuthStoragePath(), "utf8");
       const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -401,6 +420,7 @@ export class AuthService {
   }
 
   private readEncodedAuthStorage(): Record<string, string> {
+    if (isDraftCopy()) return {};
     try {
       const raw = fs.readFileSync(this.getAuthStoragePath(), "utf8");
       const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -417,6 +437,12 @@ export class AuthService {
   }
 
   private writeAuthStorage(values: Record<string, string | null>) {
+    if (isDraftCopy()) {
+      this.authStorageCache = Object.fromEntries(
+        Object.entries(values).filter(([key]) => !SESSION_STORAGE_KEYS.has(key)),
+      );
+      return;
+    }
     const previousEncoded = this.readEncodedAuthStorage();
     const encoded: Record<string, string> = {};
     for (const [key, value] of Object.entries(values)) {
@@ -474,13 +500,45 @@ export class AuthService {
     this.invalidateCredentialEpoch();
     this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, null);
     this.setAuthStorageItem(BETTER_AUTH_SESSION_DATA_STORAGE_KEY, null);
+    this.setAuthStorageItem(SESSION_BINDING_STORAGE_KEY, null);
     this.hostAuthToken = null;
   }
 
   private clearBearerPreservingCachedIdentity() {
     this.invalidateCredentialEpoch();
+    const bound = this.readSessionBinding();
+    const boundToBearer = bound?.credential === this.currentCredential();
     this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, null);
+    this.writeSessionBinding(boundToBearer && bound ? { userId: bound.userId, credential: EXPIRED_CREDENTIAL } : null);
     this.hostAuthToken = null;
+  }
+
+  private currentCredential(): string {
+    const bearer = this.getBearerToken();
+    return bearer ? credentialKey(bearer) : EXPIRED_CREDENTIAL;
+  }
+
+  private readSessionBinding(): SessionBinding | null {
+    try {
+      const parsed = JSON.parse(this.getAuthStorageItem(SESSION_BINDING_STORAGE_KEY) ?? "null") as Partial<SessionBinding> | null;
+      return typeof parsed?.userId === "string" && typeof parsed.credential === "string"
+        ? { userId: parsed.userId, credential: parsed.credential }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeSessionBinding(binding: SessionBinding | null) {
+    this.setAuthStorageItem(SESSION_BINDING_STORAGE_KEY, binding ? JSON.stringify(binding) : null);
+  }
+
+  /** The stored identity, only while it is bound to the credential the host holds now (verified under this bearer, or expired from it). */
+  private getBoundStoredSession(): unknown | null {
+    const session = this.getStoredSession();
+    const userId = sessionUserId(session);
+    const binding = this.readSessionBinding();
+    return userId && binding?.userId === userId && binding.credential === this.currentCredential() ? session : null;
   }
 
   private invalidateCredentialEpoch() {
@@ -491,7 +549,6 @@ export class AuthService {
   private readonly accountListeners = new Set<() => void>();
   private accountNotify: ReturnType<typeof setTimeout> | null = null;
 
-  /** `listener` runs (once per burst, after it) when the account, its credentials or the backend may have changed. */
   onAccountChange(listener: () => void): () => void {
     this.accountListeners.add(listener);
     return () => this.accountListeners.delete(listener);
@@ -542,7 +599,7 @@ export class AuthService {
   private getIdentityIntent(): AuthIdentityIntent | null {
     const stored = this.storedIntent();
     if (stored) return stored;
-    const fromSession = getAuthSessionIdentityIntent(this.getStoredSession());
+    const fromSession = getAuthSessionIdentityIntent(this.getBoundStoredSession());
     if (fromSession) return fromSession;
     const encoded = this.readEncodedAuthStorage();
     if (
@@ -554,11 +611,28 @@ export class AuthService {
     return null;
   }
 
+  keepLastFrame() {
+    try {
+      app.keepLastFrame({ hash: [this.getAccountHintPath(), this.getAuthStoragePath()], exists: [this.getAuthStoragePath()] });
+    } catch (error) {
+      console.warn("[auth] Couldn't name the account record for the last frame.", (error as Error).message);
+    }
+  }
+
+  private forgetLastFrame() {
+    try {
+      app.forgetLastFrame();
+    } catch (error) {
+      console.warn("[auth] Couldn't drop the last frame.", (error as Error).message);
+    }
+  }
+
   private getAccountHintPath() {
     return path.join(path.dirname(this.getAuthStoragePath()), ACCOUNT_HINT_FILE);
   }
 
   readAccountHint(): AccountHint | null {
+    if (isDraftCopy()) return null;
     try {
       const parsed = JSON.parse(
         fs.readFileSync(this.getAccountHintPath(), "utf8"),
@@ -579,6 +653,8 @@ export class AuthService {
   }
 
   private writeAccountHint(hint: AccountHint | null) {
+    if (isDraftCopy()) return;
+    this.forgetLastFrame();
     const target = this.getAccountHintPath();
     if (!hint) {
       fs.rmSync(target, { force: true });
@@ -612,6 +688,7 @@ export class AuthService {
     }
     try {
       this.writeAccountHint(next);
+      this.keepLastFrame();
     } catch (error) {
       console.warn("[auth] Couldn't record the signed-in account.", (error as Error).message);
     }
@@ -631,14 +708,16 @@ export class AuthService {
    * whenever it refreshes the session, so persisting it keeps this device
    * signed in across the session's sliding renewal.
    */
-  private applyAuthResponseToken(response: Response) {
+  private applyAuthResponseToken(response: Response, sentToken: string | null) {
     const token = response.headers.get("set-auth-token");
-    if (!token) {
+    if (!token || this.exited) {
       return;
     }
     const trimmed = token.trim();
-    if (trimmed && trimmed !== this.getBearerToken()) {
+    if (trimmed && sentToken && trimmed !== this.getBearerToken() && this.getBearerToken() === sentToken) {
+      const bound = this.readSessionBinding();
       this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, trimmed);
+      if (bound?.credential === credentialKey(sentToken)) this.writeSessionBinding({ userId: bound.userId, credential: credentialKey(trimmed) });
     }
   }
 
@@ -662,11 +741,10 @@ export class AuthService {
         signal: init.signal,
       },
     );
-    this.applyAuthResponseToken(response);
+    this.applyAuthResponseToken(response, token ?? null);
     return response;
   }
 
-  /** An auth request as this app with no stored session: sign-in requests that prove themselves another way. */
   private async appFetch(
     url: string,
     init: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string },
@@ -718,10 +796,6 @@ export class AuthService {
     return true;
   }
 
-  /**
-   * A human check the model gateway asked for: the check page opens in the person's own browser,
-   * which passes it (usually invisibly) and hands the token back on `stella://turnstile`.
-   */
   async getChallengeToken(): Promise<string | undefined> {
     if (!process.env.VITE_TURNSTILE_SITE_KEY?.trim()) return undefined;
 
@@ -857,7 +931,7 @@ export class AuthService {
   }
 
   private scheduleSessionRetry() {
-    if (this.sessionRefreshRetryTimer || !this.getBearerToken()) return;
+    if (this.exited || this.sessionRefreshRetryTimer || !this.getBearerToken()) return;
     const ceiling = Math.min(
       SESSION_REFRESH_RETRY_MAX_MS,
       SESSION_REFRESH_RETRY_BASE_MS *
@@ -886,6 +960,8 @@ export class AuthService {
         BETTER_AUTH_SESSION_DATA_STORAGE_KEY,
         JSON.stringify(snapshot.session),
       );
+      const userId = sessionUserId(snapshot.session);
+      this.writeSessionBinding(userId ? { userId, credential: this.currentCredential() } : null);
       this.applySessionDerivedState(snapshot.session);
       this.rememberAccount(snapshot.session);
       this.sessionRefreshRetryAttempt = 0;
@@ -912,7 +988,7 @@ export class AuthService {
     if (this.sessionRefreshPromise) return await this.sessionRefreshPromise;
     const epoch = this.credentialEpoch;
     const identityIntent = this.getIdentityIntent();
-    const staleSession = this.getStoredSession();
+    const staleSession = this.getBoundStoredSession();
     const pending = (async () => {
       if (!this.getBearerToken()) {
         return this.commitSessionSnapshot(
@@ -925,7 +1001,7 @@ export class AuthService {
           this.lastSessionSnapshot ??
           resolveMissingCredentialSnapshot({
             identityIntent: this.getIdentityIntent(),
-            staleSession: this.getStoredSession(),
+            staleSession: this.getBoundStoredSession(),
           })
         );
       }
@@ -945,9 +1021,23 @@ export class AuthService {
     return await pending;
   }
 
+  peekAuthSessionSnapshot(): AuthSessionSnapshot | null {
+    if (this.lastSessionSnapshot) return this.lastSessionSnapshot;
+    const identityIntent = this.getIdentityIntent();
+    const staleSession = this.getBoundStoredSession();
+    if (!this.getBearerToken()) return resolveMissingCredentialSnapshot({ identityIntent, staleSession });
+    if (!staleSession) return null;
+    return {
+      status: "unknown",
+      identityIntent,
+      staleSession,
+      error: { kind: "network", message: "Session verification is pending." },
+    };
+  }
+
   async getAuthSessionSnapshot(options: { allowCached?: boolean } = {}) {
     const identityIntent = this.getIdentityIntent();
-    const staleSession = this.getStoredSession();
+    const staleSession = this.getBoundStoredSession();
     if (!this.getBearerToken()) {
       return this.commitSessionSnapshot(
         resolveMissingCredentialSnapshot({ identityIntent, staleSession }),
@@ -975,6 +1065,7 @@ export class AuthService {
   }
 
   async signOut(options: SignOutOptions = {}) {
+    this.forgetLastFrame();
     const response = await this.authFetch("/sign-out", {
       method: "POST",
       headers: {
@@ -1185,12 +1276,16 @@ export class AuthService {
     if (!normalized) {
       throw new Error("Missing session token.");
     }
+    if (isDraftCopy()) {
+      throw new Error(DRAFT_COPY_SIGN_IN_REFUSED);
+    }
+    this.forgetLastFrame();
     this.setIdentityIntent("connected");
     this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, normalized);
     this.lastSessionSnapshot = {
       status: "unknown",
       identityIntent: "connected",
-      staleSession: this.getStoredSession(),
+      staleSession: this.getBoundStoredSession(),
       error: { kind: "network", message: "Session verification is pending." },
     };
     await this.resyncAfterCredentialChange();
@@ -1292,6 +1387,25 @@ export class AuthService {
     runner?.setAuthToken(null);
   }
 
+  stopForExit() {
+    this.exited = true;
+    this.credentialEpoch += 1;
+    this.clearHostAuthTokenRefreshTimer();
+    this.clearSessionRetryTimer();
+    this.pendingCredentialResync = false;
+    this.refreshRetryAttempt = 0;
+    if (this.accountNotify) {
+      clearTimeout(this.accountNotify);
+      this.accountNotify = null;
+    }
+  }
+
+  adoptStoredSession() {
+    this.hydrateSessionStateFromDisk();
+    this.bindPowerResumeRefresh();
+    this.ensureHostAuthTokenRefreshArmed();
+  }
+
   bindSingleInstanceHandler() {
     app.on("second-instance", (_event, argv, _cwd, data) => {
       const activation = readSecondInstanceActivation(data);
@@ -1330,6 +1444,10 @@ export class AuthService {
     if (this.browserSignIn.handleLink(url)) {
       return "auth";
     }
+    if (isDraftCopy() && (parsePairingLink(url) || parseConnectClaimLink(url))) {
+      console.warn(`[auth] ${DRAFT_COPY_SIGN_IN_REFUSED}`);
+      return "rejected";
+    }
     if (this.options.onPairingLink && parsePairingLink(url)) {
       this.options.onPairingLink(url);
       return "auth";
@@ -1337,6 +1455,12 @@ export class AuthService {
     const askText = this.options.onAskLink ? askLinkText(url, this.options.authProtocol) : null;
     if (askText) {
       this.options.onAskLink?.(askText);
+      return "auth";
+    }
+    // Opens an App that comes with Stella, on this computer only: no account, so a draft copy takes it too.
+    const catalogApp = this.options.onAppLink ? catalogAppFromLink(url, this.options.authProtocol) : null;
+    if (catalogApp) {
+      this.options.onAppLink?.(catalogApp);
       return "auth";
     }
     const connectCode = this.options.onConnectClaim ? parseConnectClaimLink(url) : null;
@@ -1360,10 +1484,6 @@ export class AuthService {
     return this.hostHasConnectedAccount;
   }
 
-  /**
-   * Whether an account is signed in on this computer, from what it has stored (no network): still
-   * true while its session can't be renewed, false once someone signs out.
-   */
   hasStoredAccount(): boolean {
     return this.getIdentityIntent() === "connected";
   }
@@ -1451,7 +1571,7 @@ export class AuthService {
           const snapshot = resolveAuthSessionObservation({
             observation: { kind: "rejected" },
             identityIntent: this.getIdentityIntent(),
-            staleSession: this.getStoredSession(),
+            staleSession: this.getBoundStoredSession(),
           });
           console.info("[auth] Stored session was affirmatively rejected.", {
             nextStatus: snapshot.status,
@@ -1517,12 +1637,12 @@ export class AuthService {
     if (!forceRefresh && cached) {
       return cached;
     }
-    if (!this.getBearerToken()) {
+    if (this.exited || !this.getBearerToken()) {
       return null;
     }
     const startEpoch = this.credentialEpoch;
     let fresh = (await this.mintHostAuthToken())?.trim() || null;
-    if (!fresh && this.credentialEpoch !== startEpoch && this.getBearerToken()) {
+    if (!fresh && !this.exited && this.credentialEpoch !== startEpoch && this.getBearerToken()) {
       fresh = (await this.mintHostAuthToken())?.trim() || null;
     }
     if (fresh) {
@@ -1543,11 +1663,6 @@ export class AuthService {
     return (await this.refreshRuntimeAuth()).token;
   }
 
-  /**
-   * For a BackendClient: null only when no session is held (signed out, or the backend rejected it).
-   * A held session whose token couldn't be minted (a 503 or a network blip) throws a retryable
-   * error, so live views and calls retry instead of being told to sign in.
-   */
   async getBackendClientToken(request?: { force?: boolean }): Promise<string | null> {
     const token = await this.getBackendToken(request);
     if (token || !this.getBearerToken()) return token;
@@ -1623,6 +1738,9 @@ export class AuthService {
     }
   }
 
+  private hostAuthRefreshDueAt = 0;
+  private dropHibernateHold: (() => void) | null = null;
+
   private clearHostAuthTokenRefreshTimer() {
     if (!this.hostAuthTokenRefreshTimer) {
       return;
@@ -1633,6 +1751,13 @@ export class AuthService {
 
   private armHostAuthTokenRefresh(delayMs: number) {
     this.clearHostAuthTokenRefreshTimer();
+    if (this.exited) return;
+    this.hostAuthRefreshDueAt = Date.now() + Math.max(0, delayMs);
+    this.dropHibernateHold ??= registerHibernateHold({
+      key: "auth-refresh",
+      blocker: () => null,
+      wakeAt: () => (this.hostAuthTokenRefreshTimer ? this.hostAuthRefreshDueAt : null),
+    });
     const timer = setTimeout(
       () => {
         this.hostAuthTokenRefreshTimer = null;
@@ -1691,7 +1816,7 @@ export class AuthService {
   }
 
   private async runScheduledHostAuthRefresh(): Promise<void> {
-    if (!this.getBackendUrl() || !this.getBearerToken()) {
+    if (this.exited || !this.getBackendUrl() || !this.getBearerToken()) {
       return;
     }
     if (this.pendingCredentialResync) {

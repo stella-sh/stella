@@ -4,18 +4,18 @@ import { postAlert } from "../owner-enforcement.js";
 
 const MINUTE_MS = 60_000;
 
-/** Failures looked at together when deciding that a model is down rather than briefly busy. */
 const WINDOW_MS = 10 * MINUTE_MS;
-/** At least this many requests that found no provider within the window… */
 const ALERT_MIN_FAILURES = 6;
-/** …spread over at least this long (one turn's own retries span under a minute). */
+/**
+ * A model is unavailable only when requests from more than one account find no provider. One account's
+ * requests being refused (something in what that client sends) while everyone else is served is not an
+ * outage, and the fallback already answers them.
+ */
+const ALERT_MIN_ACCOUNTS = 2;
 const ALERT_MIN_SPAN_MS = 3 * MINUTE_MS;
-/** While it stays down, another alert at most this often. */
 const REALERT_INTERVAL_MS = 60 * MINUTE_MS;
-/** No failure for this long after an alert closes the incident with a "no failures since" notice. */
 const RECOVERY_QUIET_MS = 15 * MINUTE_MS;
 const KEEP_MS = 2 * 60 * MINUTE_MS;
-/** A notice whose mail failed is sent again after these waits, then given up (and logged). */
 const DELIVERY_RETRY_MS = [1, 2, 5, 10, 20, 30, 60].map((minutes) => minutes * MINUTE_MS);
 
 const SCHEMA = [
@@ -27,9 +27,10 @@ const SCHEMA = [
     injected INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS failures_at ON failures(at)`,
-  // Added later: why the model failed, and the fallback model that answered instead (null: the user saw an error).
   `ALTER TABLE failures ADD COLUMN reason TEXT`,
   `ALTER TABLE failures ADD COLUMN served_by TEXT`,
+  `ALTER TABLE failures ADD COLUMN owner TEXT`,
+  `ALTER TABLE failures ADD COLUMN detail TEXT`,
   `CREATE TABLE IF NOT EXISTS alert_state (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     model TEXT NOT NULL,
@@ -46,36 +47,33 @@ const SCHEMA = [
   )`,
 ];
 
-/** Refused (429/5xx), failed (connection or reply broke), or slow (outwaited, or outrun by a fallback model). */
 export type RouteFailureReason = "refused" | "failed" | "slow";
 
 export type RouteUnavailable = {
-  /** The upstream model id, e.g. `deepseek/deepseek-v4.1-flash`. */
   model: string;
   displayName: string;
-  /** The last provider tried, e.g. `openrouter`. */
   provider: string;
   upstreamStatus: number | null;
   reason?: RouteFailureReason;
-  /** The fallback model that answered the user instead; absent when the user got the error notice. */
+  /** The provider's error text for a refusal, trimmed (code: message). */
+  detail?: string | null;
+  /** Owner id of the request; stored only as a short hash, to count distinct accounts. */
+  owner?: string | null;
   servedBy?: string | null;
-  /** Caused by a test account's dev fault switches, not by the provider. */
   injected: boolean;
   at: number;
+};
+
+const ownerKey = async (owner: string | null | undefined): Promise<string | null> => {
+  if (!owner) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`route-health:${owner}`));
+  return [...new Uint8Array(digest).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
 type AlertRow = { model: string; first_alerted_at: number; last_alerted_at: number };
 
 const iso = (at: number): string => new Date(at).toISOString();
 
-/**
- * One per managed model (named by its upstream id): counts the requests that no provider
- * could serve after the gateway's retries and fallbacks, and raises an operator alert when
- * that keeps happening for minutes, then a closing notice once failures stop. Served requests
- * never reach it, so it costs nothing while a model is healthy, and it can't tell a model that
- * serves again from one nobody is using: the closing notice says only that failures stopped.
- * Each notice waits in an outbox until its mail is sent, retried with backoff.
- */
 export class ManagedRouteHealth extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -84,7 +82,6 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         try {
           this.ctx.storage.sql.exec(statement);
         } catch (error) {
-          // An added column that is already there.
           if (!/duplicate column/iu.test(error instanceof Error ? error.message : "")) throw error;
         }
       }
@@ -94,31 +91,44 @@ export class ManagedRouteHealth extends DurableObject<Env> {
   async recordUnavailable(event: RouteUnavailable): Promise<{ alerted: boolean }> {
     const sql = this.ctx.storage.sql;
     const at = Number.isFinite(event.at) ? event.at : Date.now();
+    const owner = await ownerKey(event.owner);
     sql.exec("DELETE FROM failures WHERE at < ?", at - KEEP_MS);
     sql.exec(
-      "INSERT INTO failures (at, provider, upstream_status, injected, reason, served_by) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO failures (at, provider, upstream_status, injected, reason, served_by, owner, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       at,
       event.provider.slice(0, 64),
       event.upstreamStatus,
       event.injected ? 1 : 0,
       event.reason ?? null,
       event.servedBy?.slice(0, 96) ?? null,
+      owner,
+      event.detail?.slice(0, 240) ?? null,
     );
     const window = sql
-      .exec<{ count: number; first_at: number | null; injected: number | null; covered: number | null }>(
-        "SELECT COUNT(*) AS count, MIN(at) AS first_at, SUM(injected) AS injected, SUM(served_by IS NOT NULL) AS covered FROM failures WHERE at >= ?",
+      .exec<{
+        count: number;
+        first_at: number | null;
+        injected: number | null;
+        covered: number | null;
+        accounts: number;
+        unknown_accounts: number | null;
+      }>(
+        "SELECT COUNT(*) AS count, MIN(at) AS first_at, SUM(injected) AS injected, SUM(served_by IS NOT NULL) AS covered, COUNT(DISTINCT owner) AS accounts, SUM(owner IS NULL) AS unknown_accounts FROM failures WHERE at >= ?",
         at - WINDOW_MS,
       )
       .one();
     const span = window.first_at === null ? 0 : at - window.first_at;
-    const sustained = window.count >= ALERT_MIN_FAILURES && span >= ALERT_MIN_SPAN_MS;
+    // Rows from before owners were recorded can't be told apart; count them as other accounts.
+    const accounts = window.accounts + ((window.unknown_accounts ?? 0) > 0 ? 1 : 0);
+    const sustained =
+      window.count >= ALERT_MIN_FAILURES && span >= ALERT_MIN_SPAN_MS && accounts >= ALERT_MIN_ACCOUNTS;
     const state = sql.exec<AlertRow>("SELECT model, first_alerted_at, last_alerted_at FROM alert_state").toArray()[0];
     await this.armAlarm(at + RECOVERY_QUIET_MS);
     if (!sustained) return { alerted: false };
     if (state && at - state.last_alerted_at < REALERT_INTERVAL_MS) return { alerted: false };
     const statuses = sql
-      .exec<{ upstream_status: number | null; provider: string; reason: string | null; count: number }>(
-        "SELECT upstream_status, provider, reason, COUNT(*) AS count FROM failures WHERE at >= ? GROUP BY upstream_status, provider, reason ORDER BY count DESC",
+      .exec<{ upstream_status: number | null; provider: string; reason: string | null; detail: string | null; count: number }>(
+        "SELECT upstream_status, provider, reason, detail, COUNT(*) AS count FROM failures WHERE at >= ? GROUP BY upstream_status, provider, reason, detail ORDER BY count DESC LIMIT 8",
         at - WINDOW_MS,
       )
       .toArray()
@@ -126,7 +136,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         (row) =>
           `${row.count}× ${row.provider} ${
             row.upstream_status ?? (row.reason === "slow" ? "too slow (no reply data in time)" : "no connection or broken reply")
-          }`,
+          }${row.detail ? ` (${row.detail})` : ""}`,
       )
       .join(", ");
     const fallbacks = sql
@@ -154,6 +164,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         state: still ? "still_unavailable" : "unavailable",
         model: event.model,
         failures: window.count,
+        accounts,
         spanMs: span,
         injected,
         servedByFallback: covered,
@@ -165,7 +176,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         ? `${event.displayName} is still unavailable on Stella`
         : `${event.displayName} is unavailable on Stella`,
       text: [
-        `${window.count} requests for ${event.displayName} (${event.model}) found no provider of it that would serve them in the last ${Math.round(WINDOW_MS / MINUTE_MS)} minutes, over ${Math.round(span / MINUTE_MS)} minutes${still ? `; the first alert was at ${iso(state.first_alerted_at)}` : ""}.`,
+        `${window.count} requests from ${accounts} accounts for ${event.displayName} (${event.model}) found no provider of it that would serve them in the last ${Math.round(WINDOW_MS / MINUTE_MS)} minutes, over ${Math.round(span / MINUTE_MS)} minutes${still ? `; the first alert was at ${iso(state.first_alerted_at)}` : ""}.`,
         [
           ...(covered > 0
             ? [`${covered} were answered by a fallback model instead (${fallbacks}), charged at ${event.displayName}'s price; the user saw no error.`]
@@ -188,7 +199,6 @@ export class ManagedRouteHealth extends DurableObject<Env> {
     await this.flushOutbox(now);
   }
 
-  /** After an alert, no failure for RECOVERY_QUIET_MS closes the incident (or re-arms the check). */
   private async closeIfQuiet(now: number): Promise<void> {
     const sql = this.ctx.storage.sql;
     const state = sql.exec<AlertRow>("SELECT model, first_alerted_at, last_alerted_at FROM alert_state").toArray()[0];
@@ -212,11 +222,9 @@ export class ManagedRouteHealth extends DurableObject<Env> {
 
   private async armAlarm(due: number): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
-    // Keep the earlier alarm; whichever fires re-arms for what is still pending.
     if (current === null || current > due || current < Date.now()) await this.ctx.storage.setAlarm(due);
   }
 
-  /** Queues a notice and tries to send it now; a failed send stays queued for the alarm to retry. */
   private async notify(alert: { kind: string; subject: string; text: string }): Promise<void> {
     const now = Date.now();
     this.ctx.storage.sql.exec(
@@ -274,7 +282,6 @@ export class ManagedRouteHealth extends DurableObject<Env> {
   }
 }
 
-/** Reports a request no provider could serve; never fails or delays the request it came from. */
 export const reportRouteUnavailable = (
   env: Pick<Env, "MANAGED_ROUTE_HEALTH">,
   waitUntil: (work: Promise<unknown>) => void,

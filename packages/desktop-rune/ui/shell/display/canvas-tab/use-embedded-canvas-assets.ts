@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { embedRelativeHtmlAssets } from "@stella/contracts/html-relative-assets";
+import { embedRelativeHtmlAssets, relativeHtmlAssetPaths } from "@stella/contracts/html-relative-assets";
 import { readDeviceFileCopy } from "@/features/cloud/device-file-copy";
 import { backendClient } from "@/platform/backend/backend-client";
+import { bytesToBase64 } from "@/host/base64";
 import type { DisplayFileSource } from "@/shared/hooks/display-file-source";
 import {
   fetchWithInactivity,
@@ -44,13 +45,7 @@ const assetTypeFor = (
   return (kind === "image" ? IMAGE_TYPES : MEDIA_TYPES)[extension] ?? null;
 };
 
-const dataUrlOf = (bytes: Uint8Array, type: string) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("Couldn't read file."));
-    reader.readAsDataURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
-  });
+const dataUrlOf = async (bytes: Uint8Array, type: string) => `data:${type};base64,${bytesToBase64(bytes)}`;
 
 const embedFromDeviceCopies = (
   html: string,
@@ -113,7 +108,26 @@ const embedFromReader = (
     signal,
   );
 
-/** Where a page's relative files come from: this device's files, the account's Drive, or the page's own source. */
+export const embedCanvasAssetsForShare = async (
+  html: string,
+  documentPath: string,
+  read: (path: string, maxBytes: number) => Promise<{ bytes: Uint8Array; mimeType: string; truncated?: boolean } | null>,
+): Promise<{ html: string; unread: string[] }> => {
+  const wanted = relativeHtmlAssetPaths(html, documentPath);
+  if (wanted.length === 0) return { html, unread: [] };
+  const included = new Set<string>();
+  const embedded = await embedRelativeHtmlAssets(html, documentPath, async ({ path, kind }) => {
+    const copy = await read(path, MAX_ASSET_BYTES).catch(() => null);
+    if (!copy || copy.truncated) return null;
+    const type = kind === "text" ? null : assetTypeFor(path, copy.mimeType, kind);
+    if (kind !== "text" && !type) return null;
+    const content = type ? await dataUrlOf(copy.bytes, type) : decoder.decode(copy.bytes);
+    included.add(path);
+    return content;
+  });
+  return { html: embedded, unread: wanted.filter((path) => !included.has(path)) };
+};
+
 export type EmbeddedCanvasAssetSource = "device" | "drive" | Pick<DisplayFileSource, "read">;
 
 export const useEmbeddedCanvasAssets = (

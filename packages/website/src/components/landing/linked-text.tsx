@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Fragment } from "react";
+import { localizeHref, type Locale } from "@/i18n/config";
 import { linkParts } from "@/lib/answers";
 
 function CodeText({ text }: { text: string }) {
@@ -12,13 +13,14 @@ function CodeText({ text }: { text: string }) {
   );
 }
 
-export function LinkedText({ text }: { text: string }) {
+/** Renders `[label](href)` links and `code` spans; site links point at `locale`'s copy when one exists. */
+export function LinkedText({ text, locale = "en" }: { text: string; locale?: Locale }) {
   return (
     <>
       {linkParts(text).map((part, i) =>
         "href" in part ? (
           part.href.startsWith("/") ? (
-            <Link key={i} href={part.href}>
+            <Link key={i} href={localizeHref(locale, part.href)}>
               {part.label}
             </Link>
           ) : (

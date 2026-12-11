@@ -129,9 +129,14 @@ export const createDictationApi = (options) => {
         const stellaDataDir = options.getStellaDataDir();
         return stellaDataDir ? getDictationSoundEffectsEnabled(stellaDataDir) : true;
     };
+    let lastDictationSound = { sound: "", at: 0 };
     const playEnabledDictationSound = (sound) => {
         if (!areDictationSoundsEnabled())
             return;
+        const now = Date.now();
+        if (lastDictationSound.sound === sound && now - lastDictationSound.at < 400)
+            return;
+        lastDictationSound = { sound, at: now };
         playDictationSound(options.stellaAppDir, sound);
     };
     const muteOutputForDictation = () => {
@@ -246,18 +251,25 @@ export const createDictationApi = (options) => {
             return focused;
         return null;
     };
-    const toggleDictation = () => {
+    const toggleDictation = (/** @type {{ handsFree?: boolean }} */ request = {}) => {
+        const handsFree = request.handsFree === true;
         const target = pickFocusedStellaWindow();
         const startId = randomUUID();
+        /** @type {import("@stella/contracts/desktop/desktop-types").DictationToggle} */
+        const payload = handsFree ? { startId, action: "start", handsFree: true } : { startId };
         const openOrPlayStop = (window) => {
-            if (isRendererRecording(window))
-                playEnabledDictationSound("stopRecording");
+            if (isRendererRecording(window)) {
+                if (!handsFree)
+                    playEnabledDictationSound("stopRecording");
+            }
             else if (captureReady)
                 capture.open(startId, SHORTCUT_CAPTURE_UNCLAIMED_MS);
         };
         if (target) {
+            if (handsFree && isRendererRecording(target))
+                return;
             openOrPlayStop(target);
-            dictationToggle.send(target.webContents, { startId });
+            dictationToggle.send(target.webContents, payload);
             return;
         }
         const companion = options.getCompanionController();
@@ -272,7 +284,7 @@ export const createDictationApi = (options) => {
                 return;
             }
             companion.sendToPanel(dictationToggle, {
-                startId,
+                ...payload,
                 source: "companion",
             });
         })
@@ -342,8 +354,6 @@ export const createDictationApi = (options) => {
     let openRouterTranscription = null;
 
 
-    // macOS: Apple's speech. Linux and Windows: Stella's own Phonon-2.5 model in the engine, which
-    // downloads in the background a while after launch (local-dictation.ts).
     const onDevice = process.platform === "darwin" ? new OnDeviceDictation() : new LocalDictation();
     const watchedSenders = new Set();
     const watchSender = (sender) => {
@@ -355,7 +365,6 @@ export const createDictationApi = (options) => {
             watchedSenders.delete(id);
             onDevice.cancelOwnedBy(id);
         });
-        // A crashed or reloaded page keeps its sender but forgets its sessions: end them, as capture does.
         sender.on("render-process-gone", () => onDevice.cancelOwnedBy(id));
         sender.on("did-start-navigation", (details) => {
             if (details.isMainFrame && !details.isSameDocument)
@@ -399,10 +408,13 @@ export const createDictationApi = (options) => {
             currentShortcut === TAP_DICTATION_SHORTCUT,
         toggle: toggleDictation,
         isActive: () => dictationActive || Boolean(openRouterTranscription),
-        /** Linux and Windows: ends this generation's local dictations and stops the model download, waiting for it to let go of its files (host swap). */
         dispose: async () => {
             if (onDevice instanceof LocalDictation)
                 await onDevice.dispose();
+        },
+        prefetchModel: () => {
+            if (onDevice instanceof LocalDictation)
+                onDevice.prefetchModel();
         },
         api: {
             dictation: {
@@ -491,6 +503,14 @@ export const createDictationApi = (options) => {
                             onDevice.cancel(payload.sessionId);
                     }),
                 ),
+                onDevicePeek: fromWindow(
+                    /** @type {(caller: Caller, payload: { sessionId: string; pcm: ArrayBuffer }) => { text: string } | null | Promise<{ text: string } | null>} */ ((caller, payload) => {
+                        const pcm = /** @type {unknown} */ (payload?.pcm);
+                        if (typeof payload?.sessionId !== "string" || !(pcm instanceof ArrayBuffer || pcm instanceof Uint8Array))
+                            return null;
+                        return onDevice.peek(caller.sender.id, payload.sessionId, pcm);
+                    }),
+                ),
                 /** @type {(payload: { wav: ArrayBuffer; locales: string[] }) => OnDeviceTranscript | Promise<OnDeviceTranscript>} */
                 onDeviceTranscribeFile: (payload) => {
                     const wav = /** @type {unknown} */ (payload?.wav);
@@ -509,7 +529,6 @@ export const createDictationApi = (options) => {
                             capture.warm();
                     }),
                 ),
-                /** A dictation on this computer is likely soon (the pointer is on the microphone): Linux and Windows load the model now. */
                 onDeviceWarm: notify(
                     /** @type {() => unknown} */ (() => {
                         if (onDevice instanceof LocalDictation)

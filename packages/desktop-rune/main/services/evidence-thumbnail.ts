@@ -28,7 +28,6 @@ const flattenOntoWhite = (image: NativeImage): NativeImage => {
     : image;
 };
 
-/** Returns true when a PNG buffer is guaranteed opaque (colorType 0 or 2 with no tRNS chunk before IDAT). */
 const isOpaquePngHeader = (bytes: Uint8Array): boolean => {
   if (
     bytes.length < 33 ||
@@ -103,7 +102,6 @@ export const renderDesktopEvidenceThumbnail = async (
             : null;
         }
 
-        // Alpha-capable image: resize off-thread first to tiny target dimensions, then composite transparent pixels onto white.
         const shrunkPng = await (needsResize
           ? new Bun.Image(filePath).resize(target.width, target.height, { fit: "fill" })
           : new Bun.Image(filePath)

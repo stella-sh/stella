@@ -10,7 +10,6 @@ import { CLOUD_TOOL_HOME, toolStateEnvironment } from "@stella/contracts/cloud-t
 import { buildClaudeCodeNativeToolRuntimePrompt } from "@stella/runtime/kernel/integrations/claude-code-session-runtime.js";
 import { createClaudeCodeToolMcpHost } from "@stella/runtime/kernel/integrations/claude-code-tool-mcp-host.js";
 import { resolveExternalCliPath } from "@stella/node-shared/integrations/external-cli-resolution.js";
-import { createToolHost } from "@stella/runtime/kernel/tools/host.js";
 import { prepareCloudClaudeCli } from "./claude-cli.js";
 import {
   claudeKeeperPrewarmMarkerPath,
@@ -22,15 +21,12 @@ import {
   restoreNativeStateOwner,
   sandboxedClaudeLaunch,
 } from "./claude-sandbox.js";
-import { resolveCloudAgentToolCatalog } from "./cloud-agent-tools-catalog.js";
+import { cloudCatalogToolHost, resolveCloudAgentToolCatalog, withCodePrompt } from "./cloud-agent-tools-catalog.js";
 import {
   CLOUD_HOST_STATE,
   CLOUD_TOOL_PROCESS_IDENTITY,
 } from "./cloud-process-isolation.js";
-import {
-  prepareCloudToolFilesystem,
-  resolveOfficeBinPath,
-} from "./cloud-tool-workspace.js";
+import { prepareCloudToolFilesystem } from "./cloud-tool-workspace.js";
 import {
   buildGeneralAgentPrompt,
   type GeneralAgentPromptSkills,
@@ -54,7 +50,6 @@ import {
 } from "./secure-value-fingerprints.js";
 import {
   toolStateDir,
-  worldDriveWorkspace,
   WORLD_ROOT,
 } from "./workspace-paths.js";
 import { ensureWorldBaseIndex } from "./world-sync.js";
@@ -86,10 +81,6 @@ export type WarmSpareResult = {
 
 const PREWARM_MCP_READY_TIMEOUT_MS = 15_000;
 
-const unsupportedDuringPrewarm = (): never => {
-  throw new Error("Tools cannot execute during spare prewarm.");
-};
-
 const warmClaudeKeeper = async (
   config: WarmSpareClaudeConfig,
 ): Promise<{ warmed: boolean; reason?: string }> => {
@@ -101,33 +92,7 @@ const warmClaudeKeeper = async (
   }
   await prepareCloudClaudeCli();
 
-  const officeBinPath = resolveOfficeBinPath();
-  const toolHost = createToolHost({
-    stellaAppDir: WORLD_ROOT,
-    stellaDataDir: CLOUD_HOST_STATE,
-    recoverStaleSecrets: false,
-    enableShellShims: false,
-    allowCloudCode: true,
-    cloudBrowser: {
-      request: async () => unsupportedDuringPrewarm(),
-    } as never,
-    codeConnectClient: {
-      request: async () => unsupportedDuringPrewarm(),
-    } as never,
-    ...(officeBinPath ? { stellaOfficeBinPath: officeBinPath } : {}),
-    askUser: async () => unsupportedDuringPrewarm(),
-    requestSecureInput: async () => unsupportedDuringPrewarm(),
-    useSecureValue: async () => unsupportedDuringPrewarm(),
-    viewConversationId: config.conversationId ?? "prewarm",
-    publishView: async () => unsupportedDuringPrewarm(),
-    setViewData: async () => unsupportedDuringPrewarm(),
-    lookupView: async () => unsupportedDuringPrewarm(),
-    activityWriter: {
-      steps: async () => unsupportedDuringPrewarm(),
-    },
-    agentHistoryQuery: async () => unsupportedDuringPrewarm(),
-    webSearch: async () => unsupportedDuringPrewarm(),
-  });
+  const toolHost = cloudCatalogToolHost(config.conversationId ?? "prewarm");
   let claudeToolMcpHost:
     | Awaited<ReturnType<typeof createClaudeCodeToolMcpHost>>
     | undefined;
@@ -135,7 +100,7 @@ const warmClaudeKeeper = async (
   let released = false;
   const stateRoot = cloudNativeStateRootForThread(config.threadId);
   try {
-    const { claudeToolSet, cloudToolMetadata } = resolveCloudAgentToolCatalog(toolHost);
+    const { claudeToolSet, cloudToolMetadata, codePrompt } = resolveCloudAgentToolCatalog(toolHost);
     claudeToolMcpHost = await createClaudeCodeToolMcpHost({
       tools: cloudToolMetadata,
       identityScope: `prewarm:${config.threadId}`,
@@ -154,7 +119,7 @@ const warmClaudeKeeper = async (
       ...(config.skills ? { skills: config.skills } : {}),
     });
     const fullSystemPrompt = buildClaudeCodeNativeToolRuntimePrompt(
-      cloudSystemPrompt,
+      withCodePrompt(cloudSystemPrompt, codePrompt),
       claudeToolSet.nativeTools,
     );
     const sessionId = deterministicUuid(profile.sessionKey);
@@ -384,7 +349,6 @@ export const runWarmSpareCli = async (argv: readonly string[]): Promise<void> =>
 
   const workspaceRoot = WORLD_ROOT;
   const workspaceStateDir = toolStateDir(workspaceRoot);
-  const driveWorkspace = worldDriveWorkspace(workspaceRoot);
 
   let toolFsReady = false;
   let worldIndexReady = false;
@@ -392,7 +356,6 @@ export const runWarmSpareCli = async (argv: readonly string[]): Promise<void> =>
     prepareCloudToolFilesystem({
       workspaceRoot,
       workspaceStateDir,
-      driveStateDir: driveWorkspace.stateDir,
       toolHome: CLOUD_TOOL_HOME,
     })
       .then(() => {

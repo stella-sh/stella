@@ -153,8 +153,6 @@ const runCheck = async (syncRtkit: RtkitState | null): Promise<RealtimeLimitChec
 
 export const startLinuxRealtimeLimitCheck = (): void => {
   if (process.platform !== "linux" || check) return;
-  // Determine rtkit absence synchronously before any child process (worker, wakeword, capture) spawns,
-  // avoiding two gdbus subprocesses when RealtimeKit is not installed on the system.
   const fromLauncher = process.env.STELLA_LAUNCHER_RTKIT?.trim();
   const syncRtkit: RtkitState | null =
     fromLauncher === "present" || fromLauncher === "absent"

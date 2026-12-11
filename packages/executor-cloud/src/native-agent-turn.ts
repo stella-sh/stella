@@ -22,6 +22,22 @@ import type {
 } from "@stella/contracts/agent-engine";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import {
+  claudeModelFamilyOf,
+  claudeModelLimitFamilyOf,
+  claudeModelLimitStandInText,
+  CLAUDE_MODEL_LIMIT_CONTINUE,
+  claudeRejectedRateLimitOf,
+  claudeUsageLimitOf,
+} from "@stella/contracts/claude-usage-limit";
+import {
+  CLAUDE_FABLE_CREDITS_NOTICE,
+  CLAUDE_PROFILE_FRESH_MS,
+  CLAUDE_FABLE_CREDITS_STAND_IN,
+  claudeFableUsesCredits,
+  isClaudeBestModel,
+  isClaudeFableModel,
+} from "@stella/contracts/claude-plan";
+import {
   CLAUDE_CODE_PLAIN_TOOL_NAMES_ENV,
   CLAUDE_CODE_STELLA_SERVER_NAME,
 } from "@stella/contracts/claude-code-tool-names";
@@ -30,6 +46,9 @@ import {
   CLOUD_CLAUDE_ACCOUNTS_ROOT,
   cloudNativeStateRoot,
   isCloudClaudeAccountKey,
+  parseCloudModelSwitch,
+  type CloudModelSwitch,
+  type CloudClaudeAccountRef,
 } from "@stella/contracts/cloud-native-state";
 import { isClaudeSessionId } from "@stella/contracts/backend/claude-sessions";
 import { CLAUDE_CODE_ORCHESTRATOR_AUTO_COMPACT_WINDOW } from "@stella/contracts/context-handoff";
@@ -60,7 +79,6 @@ import {
   CLAUDE_CODE_LONG_RUN_ENV,
   claudeCodeNativeToolMatcher,
   ClaudeCodeCompactionLoopError,
-  claudeCodeSubscriptionLimitOf,
   getClaudeCodeStatusChangeFromStreamEvent,
   isClaudeCodeApiErrorMessage,
   isClaudeCodeVisibleOutputNudge,
@@ -68,6 +86,7 @@ import {
   MAX_STALLED_COMPACTIONS,
 } from "@stella/runtime/kernel/integrations/claude-code-session-runtime.js";
 import { resolveExternalCliPath } from "@stella/node-shared/integrations/external-cli-resolution.js";
+import { firstFableCreditsNotice, readCloudClaudePlan, readCloudModelLimits } from "./claude-model-limits.js";
 import { prepareCloudClaudeCli } from "./claude-cli.js";
 import { openCloudClaudeLoginSync, type CloudClaudeLoginPost } from "./claude-login-sync.js";
 import {
@@ -122,6 +141,7 @@ export type NativeAgentTurnResult = {
   finalText: string;
   error?: string;
   usage: { inputTokens: number; outputTokens: number; llmCalls: number };
+  modelLimitOffer?: { choice: CloudModelSwitch; promptAccepted: boolean };
   messages: AgentMessage[];
   nativeStateCheckpoint?: Pick<
     NativeStateAttestation,
@@ -137,7 +157,18 @@ type NativeCliTurnResult = Omit<
   steered: string[];
   kept?: KeptClaude;
   handedOff?: true;
+  promptReplayed?: true;
 };
+
+const mergeClaudeAttempts = (before: NativeCliTurnResult, after: NativeCliTurnResult): NativeCliTurnResult => ({
+  ...after,
+  usage: {
+    inputTokens: before.usage.inputTokens + after.usage.inputTokens,
+    outputTokens: before.usage.outputTokens + after.usage.outputTokens,
+    llmCalls: before.usage.llmCalls + after.usage.llmCalls,
+  },
+  steered: [...before.steered, ...after.steered],
+});
 
 type KeptClaude = {
   release: (mac: string) => Promise<void>;
@@ -544,8 +575,6 @@ export const resolveClaudeReasoningArgs = (
   }
 };
 
-export const resolveClaudeModelArgs = (model: string): string[] =>
-  model === "default" ? [] : ["--model", model];
 
 export type CloudClaudeRoleProfile = {
   role: CloudCliTurnRole;
@@ -607,8 +636,10 @@ export const cloudClaudeRoleProfile = (args: {
         autoCompactWindowTokens: CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW,
       };
 
-/** `seeded`: a dev test login the Worker writes into the container itself; the owner's store doesn't keep it. */
-export type CloudClaudeAccountInput = { key: string; email: string; seeded?: true };
+export type CloudClaudeAccountInput = CloudClaudeAccountRef & { seeded?: true };
+
+const planField = (value: unknown): string | undefined =>
+  typeof value === "string" && /^[a-z0-9_]{1,64}$/u.test(value) ? value : undefined;
 
 export const parseCloudClaudeAccountInput = (
   value: unknown,
@@ -619,7 +650,15 @@ export const parseCloudClaudeAccountInput = (
     typeof row.email === "string" &&
     row.email.length > 0 &&
     row.email.length <= 320
-    ? { key: row.key, email: row.email, ...(row.seeded === true ? { seeded: true as const } : {}) }
+    ? {
+        key: row.key,
+        email: row.email,
+        ...(Array.isArray(row.switches) ? { switches: row.switches.flatMap((item) => parseCloudModelSwitch(item) ?? []) } : {}),
+        ...(typeof row.profileAt === "number" && Number.isSafeInteger(row.profileAt) && row.profileAt > 0 ? { profileAt: row.profileAt } : {}),
+        ...(planField(row.plan) ? { plan: planField(row.plan)! } : {}),
+        ...(planField(row.seatTier) ? { seatTier: planField(row.seatTier)! } : {}),
+        ...(row.seeded === true ? { seeded: true as const } : {}),
+      }
     : null;
 };
 
@@ -664,7 +703,6 @@ export const buildClaudeChildEnv = (options: {
   delete childEnv.CLAUDE_CODE_OAUTH_TOKEN;
   delete childEnv.STELLA_TURN_TOKEN;
   delete childEnv.STELLA_CODEX_TURN_TOKEN;
-  // Strip transient shell-added variables so keeper keys match across exec/startProcess launches.
   delete childEnv.SHLVL;
   delete childEnv._;
   delete childEnv.OLDPWD;
@@ -717,7 +755,8 @@ export const buildCloudClaudeTakeoverArgs = (options: {
   "stream-json",
   "--replay-user-messages",
   ...(options.includePartialMessages ? ["--include-partial-messages"] : []),
-  ...resolveClaudeModelArgs(options.model),
+  // A resumed session otherwise keeps the model it last ran on: a usage-limit stand-in's, or an earlier pick's.
+  "--model", options.model,
   ...resolveClaudeReasoningArgs(options.reasoningEffort),
   "--dangerously-skip-permissions",
   "--strict-mcp-config",
@@ -1353,7 +1392,6 @@ export const runCloudClaude = async (options: {
     const holdForBackground = (): boolean => {
       if (!backgroundHoldable()) return false;
       if (heldForBackground) return true;
-      // A hold is silent toward the broker, so it must end well inside the session's liveness window.
       const until = Date.now() + CLOUD_CLAUDE_BACKGROUND_HOLD_LIMIT_MS;
       heldForBackground = true;
       markTurnStep("claudeHeldForBackground");
@@ -1481,7 +1519,6 @@ export const runCloudClaude = async (options: {
               : undefined;
           if (message !== undefined) {
             injected.delete(event.uuid as string);
-            // Replayed: the CLI took it into this session, so the owner can stop holding it for this attempt.
             if (message.messageId) inbox?.admit?.(message);
             if (!options.handoff?.isNudge(message.text)) steered.push(message.text);
           }
@@ -1712,14 +1749,6 @@ export const runCloudClaude = async (options: {
         result.stderr.trim().slice(-4_000) ||
         `Claude Code exited with status ${result.exitCode ?? "unknown"}.`;
     }
-    const limit = error ? claudeCodeSubscriptionLimitOf(error) : null;
-    if (limit) {
-      error = limit.monthly
-        ? `Claude monthly spend limit reached for ${options.claudeAccount.email}.`
-        : limit.resetsAt !== undefined
-          ? `Claude usage limit reached for ${options.claudeAccount.email}. It resets at ${new Date(limit.resetsAt).toISOString()}.`
-          : `Claude usage limit reached for ${options.claudeAccount.email}.`;
-    }
     if (kept && (error || !toolChannel.listed())) {
       await kept.discard().catch(() => undefined);
       kept = undefined;
@@ -1730,6 +1759,7 @@ export const runCloudClaude = async (options: {
       ...(error ? { error } : {}),
       usage: { inputTokens, outputTokens, llmCalls },
       sessionId: initialized ? sessionId : "",
+      ...(promptReplayed ? { promptReplayed: true as const } : {}),
       steered,
       ...(kept ? { kept } : {}),
       ...(options.handoff?.pending() && !error ? { handedOff: true as const } : {}),
@@ -1747,7 +1777,7 @@ export const runCloudClaude = async (options: {
 export const cloudAgentProgressFromStream =
   (emitEvent: NativeEvent) =>
   (event: ClaudeStreamJsonEvent): void => {
-    if (event.type !== "assistant") return;
+    if (event.type !== "assistant" || isClaudeCodeApiErrorMessage(event)) return;
     const message = event.message as { content?: unknown } | undefined;
     for (const text of textBlocks(message?.content)) {
       emitEvent("assistant_message", { text: text.slice(0, 8_000) });
@@ -1870,7 +1900,6 @@ const writeHistorySession = async (args: {
 };
 
 type NativeAgentTurnOptions = Parameters<typeof runNativeAgentTurnSignedIn>[0] & {
-  /** The turn broker, through which this container keeps its copy of the Claude login current. */
   claudeLogin?: CloudClaudeLoginPost;
 };
 
@@ -1883,10 +1912,12 @@ export const runNativeAgentTurn = async (
           key: options.claudeAccount.key,
           turnId: options.turnId,
           post: options.claudeLogin,
+          ...((options.claudeAccount.profileAt ?? 0) + CLAUDE_PROFILE_FRESH_MS <= Date.now() && (isClaudeFableModel(options.execution.model) || isClaudeBestModel(options.execution.model) || options.execution.model === "default")
+            ? { includeProfile: true } : {}),
         })
       : undefined;
   try {
-    return await runNativeAgentTurnSignedIn(options);
+    return await runNativeAgentTurnSignedIn(login?.profile ? { ...options, claudeAccount: { ...options.claudeAccount, ...login.profile } } : options);
   } finally {
     await login?.close();
   }
@@ -1895,7 +1926,6 @@ export const runNativeAgentTurn = async (
 const runNativeAgentTurnSignedIn = async (options: {
   profile: CloudClaudeRoleProfile;
   prompt: string;
-  /** This turn's observations (drive files, online computers): sent with the prompt, never in the system prompt. */
   turnContext?: string;
   systemPrompt: string;
   execution: Extract<CloudExecutionSelection, { engine: "anthropic" }>;
@@ -1911,7 +1941,10 @@ const runNativeAgentTurnSignedIn = async (options: {
   history?: AgentHistoryRow[];
   nativeStateRoot?: string;
   claudeToolHost?: CloudClaudeToolHost;
-  onStreamEvent?: (event: ClaudeStreamJsonEvent) => void;
+  onStreamEvent?: (event: ClaudeStreamJsonEvent, model: string) => void;
+  onModelFallback?: (text: string) => void;
+  offerModelSwitch?: true;
+  onSteps?: (read: (options: { openCall?: boolean }) => AgentMessage[]) => void;
   cancellation?: NativeTurnCancellation;
   inbox?: AgentInbox;
   quietEnd?: CloudClaudeQuietEnd;
@@ -2026,23 +2059,67 @@ const runNativeAgentTurnSignedIn = async (options: {
   let keeper = options.keeper;
   const hidden = options.handoff ? (text: string) => options.handoff!.controller.isNudge(text) : undefined;
   let sentInputPrompt = inputPrompt;
-  let record = createNativeTranscript({
+  const limits = await readCloudModelLimits(options.claudeAccount.key);
+  let defaultFamily = limits.defaultFamily;
+  const pickedFamily = () => claudeModelFamilyOf(options.execution.model) ??
+    (options.execution.model === "default" ? defaultFamily : undefined);
+  const best = isClaudeBestModel(options.execution.model);
+  const account = options.claudeAccount;
+  const couldBillFable = pickedFamily() === "fable" || best;
+  const filePlan = couldBillFable ? await readCloudClaudePlan(cloudClaudeAccountDirectory(account)) : {};
+  const profileIsNewer = account.profileAt !== undefined && account.profileAt >= (filePlan.verifiedAt ?? 0);
+  const creditPlan = couldBillFable && claudeFableUsesCredits({
+    plan: profileIsNewer ? account.plan ?? filePlan.plan : filePlan.plan ?? account.plan,
+    seatTier: account.seatTier,
+  });
+  const fableOnCredits = creditPlan && pickedFamily() === "fable";
+  const planExecution = creditPlan ? { ...options.execution, model: best && options.execution.model.toLowerCase().endsWith("[1m]") ? "opus[1m]" : CLAUDE_FABLE_CREDITS_STAND_IN } : options.execution;
+  if (fableOnCredits) {
+    console.info("[cloud-claude] Fable bills usage credits on this login's plan; the turn runs on Opus.");
+    if (await firstFableCreditsNotice(options.threadId)) options.onModelFallback?.(CLAUDE_FABLE_CREDITS_NOTICE);
+  }
+  const picked = fableOnCredits ? claudeModelFamilyOf(CLAUDE_FABLE_CREDITS_STAND_IN) : pickedFamily();
+  const offering = options.offerModelSwitch === true;
+  const choices = options.claudeAccount.switches?.filter((choice) => choice.until > Date.now()) ?? [];
+  const chosenFor = (family: typeof picked) => choices.find((choice) => choice.limited === family) ??
+    (!family && options.execution.model === "default" ? choices.find((choice) => choice.forDefault) : undefined);
+  const chosen = chosenFor(picked);
+  const target = chosen && (choices.find((choice) => choice.limited === chosen.switchTo)?.switchTo ?? chosen.switchTo);
+  const standIn = offering ? target : picked && limits.standIn(picked)?.standIn;
+  let offer: CloudModelSwitch | undefined;
+  let execution = standIn ? { ...options.execution, model: standIn } : planExecution;
+  let rejectedLimit: { type?: string; resetsAt?: number } | undefined;
+  const record = createNativeTranscript({
     prompt: options.prompt,
     inputPrompt: () => sentInputPrompt,
-    execution: options.execution,
+    execution,
     ...(hidden ? { hidden } : {}),
   });
   let freshSessionId: string | undefined;
   const onStreamEvent = (event: ClaudeStreamJsonEvent) => {
+    const rejected = claudeRejectedRateLimitOf(event);
+    if (rejected) rejectedLimit = rejected;
+    if (
+      execution === options.execution &&
+      options.execution.model === "default" &&
+      event.type === "system" &&
+      event.subtype === "init" &&
+      typeof event.model === "string"
+    ) {
+      const family = claudeModelFamilyOf(event.model);
+      if (family) defaultFamily = family;
+    }
     record.observe(event);
-    options.onStreamEvent?.(event);
+    options.onStreamEvent?.(event, execution.model);
+    if (event.type === "assistant" || event.type === "user") options.onSteps?.((stepOptions) => record.steps(stepOptions));
   };
-  const run = () =>
-    runCloudClaude({
+  const run = () => {
+    rejectedLimit = undefined;
+    return runCloudClaude({
       profile: options.profile,
       inputPrompt,
       systemPrompt: options.systemPrompt,
-      execution: options.execution,
+      execution,
       claudeAccount: options.claudeAccount,
       stateRoot,
       toolHost,
@@ -2069,6 +2146,7 @@ const runNativeAgentTurnSignedIn = async (options: {
           }
         : {}),
     });
+  };
   let result = await run();
   if (
     options.profile.role === "orchestrator" &&
@@ -2080,36 +2158,47 @@ const runNativeAgentTurnSignedIn = async (options: {
     throw new Error(`${CLOUD_CLI_SESSION_LOST_MARK} ${result.error}`);
   }
   keeper = undefined;
-  // Thinking signed under the other host's login, or by another model, may
-  // not verify here: the session goes on without its thinking blocks, as the
-  // desktop does.
   const carriedSession = adopted ? options.adoptedSession!.sessionId : writtenSession;
-  if (
-    carriedSession &&
-    result.error &&
-    isRejectedThinkingSignatureError(result.error) &&
-    !options.cancellation?.aborted &&
-    !result.kept &&
-    (await stripClaudeThinkingFromSessionFile(
-      path.join(
-        claudeSessionProjectDir(
-          stateRoot,
-          await resolveClaudeWorkingFolder(options.profile.cwd),
-        ),
-        `${carriedSession}.jsonl`,
-      ),
-    )) > 0
-  ) {
+  const strippedThinking = new Set<string>();
+  const resumeAttempt = () => {
+    if (result.promptReplayed && result.sessionId) inputPrompt = CLAUDE_MODEL_LIMIT_CONTINUE;
+    freshSessionId = undefined;
     sentInputPrompt = inputPrompt;
-    record = createNativeTranscript({
-      prompt: options.prompt,
-      inputPrompt: () => sentInputPrompt,
-      execution: options.execution,
-      ...(hidden ? { hidden } : {}),
-    });
-    result = await run();
-  }
-  while (options.handoff && result.handedOff && !result.error && !options.cancellation?.aborted) {
+    record.beginAttempt(execution);
+  };
+  for (;;) {
+    if (options.cancellation?.aborted) break;
+    // Thinking signed under the other host's login or the previous model may not verify after a switch.
+    const session = result.sessionId || carriedSession;
+    if (result.error && !result.kept && session && (session === carriedSession || execution !== options.execution) &&
+      !strippedThinking.has(session) && isRejectedThinkingSignatureError(result.error)) {
+      strippedThinking.add(session);
+      const dir = claudeSessionProjectDir(stateRoot, await resolveClaudeWorkingFolder(options.profile.cwd));
+      if (await stripClaudeThinkingFromSessionFile(path.join(dir, `${session}.jsonl`)) > 0) {
+        resumeAttempt();
+        result = mergeClaudeAttempts(result, await run());
+        continue;
+      }
+    }
+    if (result.error && !result.kept) {
+      const limit = claudeUsageLimitOf(result.error);
+      const family = limit && !limit.monthly ? claudeModelLimitFamilyOf(rejectedLimit?.type, result.error) : undefined;
+      const ran = claudeModelFamilyOf(execution.model) ?? pickedFamily();
+      if (!limit || !family || (ran !== undefined && ran !== family)) break;
+      if (execution.model === "default") defaultFamily = family;
+      const found = await limits.note(family, rejectedLimit?.resetsAt ?? limit.resetsAt ?? Date.now() + 30 * 60_000);
+      if (!found) break;
+      if (offering) {
+        offer = parseCloudModelSwitch({ limited: family, switchTo: found.standIn, until: found.resetsAt, forDefault: execution.model === "default" });
+        break;
+      }
+      console.info(`[cloud-claude] ${claudeModelLimitStandInText({ limited: family, standIn: found.standIn, resetsAt: found.resetsAt })}`);
+      execution = { ...options.execution, model: found.standIn };
+      resumeAttempt();
+      result = mergeClaudeAttempts(result, await run());
+      continue;
+    }
+    if (!options.handoff || !result.handedOff || result.error) break;
     const handoffText = options.handoff.controller.take({
       ...(options.handoff.task ? { task: options.handoff.task } : {}),
       turn: options.handoff.turn(),
@@ -2119,17 +2208,19 @@ const runNativeAgentTurnSignedIn = async (options: {
     const before = result;
     freshSessionId = crypto.randomUUID();
     inputPrompt = handoffText;
+    record.beginAttempt(execution);
     markTurnStep("claudeHandoffSession");
     const after = await run();
-    result = {
-      ...after,
-      usage: {
-        inputTokens: before.usage.inputTokens + after.usage.inputTokens,
-        outputTokens: before.usage.outputTokens + after.usage.outputTokens,
-        llmCalls: before.usage.llmCalls + after.usage.llmCalls,
-      },
-      steered: [...before.steered, ...after.steered],
-    };
+    result = mergeClaudeAttempts(before, after);
+  }
+  if (defaultFamily && defaultFamily !== limits.defaultFamily) await limits.rememberDefault(defaultFamily);
+  const limit = result.error && claudeUsageLimitOf(result.error);
+  if (limit) {
+    const account = options.claudeAccount.email;
+    const resetsAt = offer?.until ?? limit.resetsAt;
+    result.error = limit.monthly
+      ? `Claude monthly spend limit reached for ${account}.`
+      : `Claude usage limit reached for ${account}.${resetsAt !== undefined ? ` It resets at ${new Date(resetsAt).toISOString()}.` : ""}`;
   }
   if (result.error && isClaudeLoginFailureText(result.error)) {
     console.warn(`[cloud-claude] Anthropic refused the Claude login: ${result.error.slice(0, 400)}`);
@@ -2149,7 +2240,7 @@ const runNativeAgentTurnSignedIn = async (options: {
       prompt: options.prompt,
       steered: result.steered,
       finalText: result.finalText || result.error || "",
-      execution: options.execution,
+      execution,
       usage: result.usage,
       ...(result.error ? { error: result.error } : {}),
     });
@@ -2186,11 +2277,13 @@ const runNativeAgentTurnSignedIn = async (options: {
   const {
     sessionId: _sessionId,
     steered: _steered,
+    promptReplayed: _promptReplayed,
     kept: _kept,
     ...publicResult
   } = result;
   return {
     ...publicResult,
+    ...(offer ? { modelLimitOffer: { choice: offer, promptAccepted: result.promptReplayed === true } } : {}),
     messages,
     nativeStateCheckpoint: {
       engine: checkpoint.engine,
@@ -2202,10 +2295,6 @@ const runNativeAgentTurnSignedIn = async (options: {
   };
 };
 
-// Which part of a kept Claude's key changed since the thread's last turn
-// (claudeKeyChanged<Part> in the turn's timings), so a fresh process that
-// could have been a reuse can be traced. Only digests are kept, in the
-// keeper's root-only folder.
 export const markChangedKeeperKeyParts = async (
   threadId: string,
   parts: Record<string, unknown>,

@@ -1,5 +1,5 @@
-import { Surface, useLook } from "../../looks/seams";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLook } from "../../looks/seams";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserViewState } from "@stella/contracts/desktop/browser-view";
 import type { DisplayTabPayload } from "@stella/contracts/desktop/display-payload";
 import { isViewPath } from "@stella/views/paths";
@@ -8,27 +8,30 @@ import { useDisplayPanelOpen, useDisplayTabList } from "@/features/workspace-dis
 import { useActiveSidebarSection } from "@/features/workspace-display/sidebar-sections";
 import { displaySearchStore } from "@/features/workspace-display/display-search-store";
 import { useWorkFileEntries } from "@/features/workspace-display/work-files";
+import { splitWorkFiles } from "@/features/workspace-display/file-kinds";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { useCloudApps } from "@/features/cloud/use-cloud-apps";
-import { openCloudAppPanel } from "@/features/cloud/open-cloud-app-panel";
 import type { DisplayTabKind } from "@/features/workspace-display/types";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { LibraryRows } from "../../apps/LibraryRows";
 import { BUILT_IN_APPS } from "../../apps/built-in-apps";
-import { useEmailFeature } from "@/features/email/email-feature";
-import { useT } from "@/shared/i18n";
-import { openIndexedView } from "../../apps/open-indexed-view";
-import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { useCatalogLaunch } from "../catalog/catalog-launch";
+import { translateNow, useT } from "@/shared/i18n";
+import { contextMenu } from "@/platform/context-menu";
+import type { IndexedView } from "@stella/contracts/backend/view-index";
+import { openIndexedView, prefetchIndexedView } from "../../apps/open-indexed-view";
+import { preloadEmailSection } from "../topbar/nav-surface-preloads";
+import { hideIndexedView, setViewKind, useIndexedViews, viewKindOf } from "../../apps/view-kind";
 import { useViewIcon } from "../../views/ViewRenderer";
-import { EmptyState, Icons, type IconData } from "../../kit";
+import { Button, EmptyState, Icons, PopoverHeader, TextField, showToast, type IconData } from "../../kit";
 import { useViewport } from "../../kit/viewport";
 import { addMenuAnchor, addMenuTriggerPress } from "../../kit/menu-switch-registry";
-import { derive, look, mixOklch, useTokens, type Tokens } from "../../theme";
+import { derive, look, mixOklch, useTokens, type Tokens, fontSize, radius } from "../../theme";
 import { GroupIcon, Panel } from "../topbar/chrome";
-import { chromeGlass, GlassSheen } from "../glass";
 import { WorkList } from "../sidebar-sections/FilesSection";
 import { useWindowKeys } from "../window-keys";
+import { SHELL_TOPBAR_HEIGHT } from "../metrics";
 import { STELLA_MARK_ICON, STELLA_OPTIONS_MENU_W, StellaOptionsMenuBody } from "./StellaOptionsMenu";
+import { COMPOSER_NARROW_W, composerShellMaxW } from "../../chat/Composer";
 import { categoryOfSection, minimizedTray, sectionItemId, useMinimizedTray, type DockCategory } from "./minimized-tray-store";
 
 const APPS_GRID_ICON: IconData = {
@@ -37,26 +40,25 @@ const APPS_GRID_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.75"/></g>`,
 };
 
-/** Rail place slots: dock categories plus the Stella options menu (pet, live voice, read aloud). */
 type DockSlot = DockCategory | "stella";
-type DockMenu = Exclude<DockSlot, "email">;
+type DockMenu = Exclude<DockSlot, "email"> | "views" | "more";
 
-const DOCK_ITEMS: readonly { id: DockSlot; label: string; icon: IconData }[] = [
-  { id: "files", label: "Files", icon: Icons.stella.Folder },
-  { id: "apps", label: "Apps", icon: APPS_GRID_ICON },
-  { id: "stella", label: "Stella", icon: STELLA_MARK_ICON },
-  { id: "search", label: "Search", icon: Icons.stella.Search },
+/** The places looks that draw their own (`layout.places`) get, Apps button included. */
+const DOCK_ITEMS: readonly { id: DockSlot; labelKey: string; icon: IconData }[] = [
+  { id: "files", labelKey: "shell.dock.files", icon: Icons.stella.Folder },
+  { id: "apps", labelKey: "app.apps.tabApps", icon: APPS_GRID_ICON },
+  { id: "stella", labelKey: "shell.dock.stella", icon: STELLA_MARK_ICON },
+  { id: "search", labelKey: "shell.dock.search", icon: Icons.stella.Search },
 ];
 
 const SEARCH_SHORTCUTS = ["mod+k", "mod+t"];
-const POP_HEAD_TEXT = look(11, 600, { em: 0.01 });
-const POP_ACTION_TEXT = look(11, 500);
-const POP_ITEM_TEXT = look(12.5, 450, { lh: 1.3 });
-const POP_META_TEXT = look(11, 400);
+const POP_ITEM_TEXT = look(fontSize.sm, 450, { lh: 1.3 });
+const POP_META_TEXT = look(fontSize.xs, 400);
 
 function dockLook(t: Tokens) {
   return derive(t, "bottom-dock", (t) => ({
     iconStrong: t.c.textStrong,
+    rest: t.c.textWeak,
     hover: mixOklch(t.c.foreground, t.dark ? 7 : 5.5, "transparent"),
     open: mixOklch(t.c.foreground, t.dark ? 11 : 9, "transparent"),
     pillActive: mixOklch(t.c.foreground, t.dark ? 11.5 : 9, "transparent"),
@@ -76,22 +78,20 @@ function formatAge(ts: number): string {
   return `${days}d ago`;
 }
 
-function PopoverHeader({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
-  const t = useTokens();
-  const l = dockLook(t);
+function DockPopoverHeader({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
   return (
-    <row w="full" px={10} pt={8} pb={6} align="center" justify="between" gap={8}>
-      <text {...POP_HEAD_TEXT} color={t.c.textWeak} nowrap>
-        {title}
-      </text>
-      {actionLabel && onAction ? (
-        <box role="button" focusable px={6} py={2} radius={5} hover={l.hover} hoverGroup onPress={onAction}>
-          <text {...POP_ACTION_TEXT} color={t.c.textWeak} hoverColor={t.c.textStrong} nowrap>
-            {actionLabel}
-          </text>
-        </box>
-      ) : null}
-    </row>
+    <box w="full" pl={10} pr={4} pt={4} pb={4}>
+      <PopoverHeader
+        title={title}
+        trailing={
+          actionLabel && onAction ? (
+            <Button variant="ghost" size="sm" onPress={onAction}>
+              {actionLabel}
+            </Button>
+          ) : null
+        }
+      />
+    </box>
   );
 }
 
@@ -102,6 +102,7 @@ function PopoverItem({
   title,
   meta,
   active,
+  onHover,
   onPress,
 }: {
   id: string;
@@ -110,6 +111,7 @@ function PopoverItem({
   title: string;
   meta?: string;
   active?: boolean;
+  onHover?: (inside: boolean) => void;
   onPress: () => void;
 }) {
   const t = useTokens();
@@ -124,10 +126,11 @@ function PopoverItem({
       px={8}
       gap={8}
       align="center"
-      radius={8}
+      radius={radius.md}
       hover={l.hover}
       hoverGroup
-      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: 8 }}
+      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.md }}
+      onHover={onHover}
       onPress={onPress}
     >
       <box w={16} h={16} center shrink={false}>
@@ -150,7 +153,7 @@ function PopoverItem({
 }
 
 function FilesPopoverBody({ onClose }: { onClose: () => void }) {
-  const entries = useWorkFileEntries();
+  const entries = splitWorkFiles(useWorkFileEntries()).everyday;
   const viewer = useFileViewer();
   const { tabs: displayItems } = useDisplayTabList();
   const tray = useMinimizedTray();
@@ -162,13 +165,12 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
 
   const rows = useMemo(() => {
     const out: { id: string; title: string; kind: DisplayTabKind; payload?: DisplayTabPayload; tabId?: string; meta: string; ts: number }[] = [];
-    // A file is listed once: by its path on this computer and by its Drive path, whichever it is known by.
     const seenPaths = new Set<string>();
     const pathsOf = (payload: DisplayTabPayload | undefined, filePath?: string): string[] =>
       [payload?.cloudDrivePath, filePath, payload && "filePath" in payload ? String(payload.filePath) : undefined].filter((p): p is string => !!p);
 
     for (const tab of displayItems) {
-      if (tab.kind === "trash" || tab.kind === "app") continue;
+      if (tab.kind === "trash") continue;
       if (tab.payload?.kind === "canvas-html" && isViewPath(tab.payload.filePath)) continue;
       const isOpen = viewer.fileId === tab.id;
       const isMin = minimizedIds.has(tab.id);
@@ -205,7 +207,7 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
 
   return (
     <col w="full" pad={8} gap={1}>
-      <PopoverHeader
+      <DockPopoverHeader
         title="Files"
         actionLabel="Browse all"
         onAction={() => {
@@ -258,6 +260,7 @@ function IndexedViewPopoverRow({
       title={view.title}
       meta={status}
       active={status === "Open"}
+      onHover={(inside) => { if (inside) prefetchIndexedView(view); }}
       onPress={onPick}
     />
   );
@@ -267,14 +270,12 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
   const t = useTokens();
   const l = dockLook(t);
   const views = useIndexedViews().value ?? [];
-  const cloudApps = useCloudApps();
   const viewer = useFileViewer();
   const { tabs: displayItems } = useDisplayTabList();
   const tray = useMinimizedTray();
   const tr = useT();
-  const emailOn = useEmailFeature();
   const activeSection = useActiveSidebarSection();
-  const builtIns = BUILT_IN_APPS.filter((app) => app.section !== "email" || emailOn);
+  const catalog = useCatalogLaunch();
 
   const openPath = useMemo(() => {
     const active = displayItems.find((d) => d.id === viewer.fileId);
@@ -294,7 +295,6 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
   const appsList = useMemo(() => views.filter((v) => viewKindOf(v) === "app"), [views]);
   const viewsList = useMemo(() => views.filter((v) => viewKindOf(v) !== "app"), [views]);
 
-  // Only show live window state ("Open" / "Minimized"); omit redundant "View" / "App" tags.
   const statusOf = (filePath: string): string | undefined =>
     openPath === filePath ? "Open" : minimizedPaths.has(filePath) ? "Minimized" : undefined;
 
@@ -314,11 +314,11 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
     </LibraryRows>
   );
 
-  const hasAny = appsList.length > 0 || viewsList.length > 0 || cloudApps.apps.length > 0;
+  const hasAny = appsList.length > 0 || viewsList.length > 0;
 
   return (
     <col w="full" pad={8} gap={1}>
-      <PopoverHeader
+      <DockPopoverHeader
         title="Apps & Views"
         actionLabel="Browse all"
         onAction={() => {
@@ -327,7 +327,7 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
         }}
       />
       <col w="full" maxH={320} scrollY gap={1}>
-        {builtIns.map((app) => (
+        {BUILT_IN_APPS.map((app) => (
           <PopoverItem
             key={app.section}
             id={`dock-built-in-${app.section}`}
@@ -341,21 +341,22 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
             }}
           />
         ))}
-        {hasAny ? <box w="full" h={1} my={4} fill={l.sep} /> : null}
-        {viewRows(appsList)}
-        {cloudApps.apps.map((app) => (
+        {catalog ? (
           <PopoverItem
-            key={app.appId}
-            id={`dock-cloud-app-${app.appId}`}
+            id={`dock-catalog-${catalog.id}`}
             icon={Icons.stella.AppWindowMac}
-            title={app.title}
+            title={catalog.title}
+            meta={statusOf(catalog.filePath)}
+            active={openPath === catalog.filePath}
             onPress={() => {
               onClose();
-              openCloudAppPanel(app);
+              openDisplayPayloadTab({ kind: "canvas-html", filePath: catalog.filePath, title: catalog.title, slug: catalog.id, createdAt: Date.now() });
             }}
           />
-        ))}
-        {(appsList.length > 0 || cloudApps.apps.length > 0) && viewsList.length > 0 ? (
+        ) : null}
+        {hasAny ? <box w="full" h={1} my={4} fill={l.sep} /> : null}
+        {viewRows(appsList)}
+        {appsList.length > 0 && viewsList.length > 0 ? (
           <box w="full" h={1} my={4} fill={l.sep} />
         ) : null}
         {viewRows(viewsList)}
@@ -372,7 +373,7 @@ function BrowserPopoverBody({ browserState, onClose }: { browserState: BrowserVi
 
   return (
     <col w="full" pad={8} gap={1}>
-      <PopoverHeader
+      <DockPopoverHeader
         title="Browser"
         actionLabel={isBrowserOpen ? "Active" : "Open"}
         onAction={() => {
@@ -404,132 +405,39 @@ function BrowserPopoverBody({ browserState, onClose }: { browserState: BrowserVi
   );
 }
 
-const RAIL_LEFT = 16;
-/** Invisible proximity hitbox around the pill: entering it expands the rail. */
-const RAIL_PROXIMITY = 22;
-const RAIL_PAD = 6;
-const RAIL_ITEM = 32;
-const RAIL_GAP = 4;
-const RAIL_W = RAIL_ITEM + RAIL_PAD * 2;
-const RAIL_EXPANDED_W = 124;
-const RAIL_RADIUS = RAIL_W / 2;
-const RAIL_LABEL_TEXT = look(13, 500, { lh: 1.3, em: -0.008 });
+const VIEWS_ICON: IconData = {
+  name: "dock/views",
+  view: 24,
+  body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9.5h17"/><path d="M9.5 20.5v-11"/></g>`,
+};
 
-/** Left rail slots: the dock categories plus the Stella options menu (the Inbox lives beside the composer). */
-type RailSlot = DockSlot;
-type RailMenu = DockMenu;
+const popoverLabelKey: Record<DockMenu, string> = {
+  files: "shell.dock.files",
+  apps: "app.apps.tabApps",
+  views: "shell.dock.views",
+  browser: "shell.dock.browser",
+  stella: "shell.dock.stella",
+  search: "shell.dock.search",
+  more: "shell.dock.allApps",
+};
 
-const RAIL_ITEMS = DOCK_ITEMS;
-const RAIL_H = RAIL_ITEMS.length * RAIL_ITEM + (RAIL_ITEMS.length - 1) * RAIL_GAP + RAIL_PAD * 2;
-const RAIL_MENU_LABELS: Record<RailMenu, string> = { files: "Files", apps: "Apps", browser: "Browser", stella: "Stella", search: "Search" };
+/** Room above a bottom anchor for a popover that opens upward, clear of the top bar. */
+const popoverRoom = (h: number) => Math.max(160, h - SHELL_TOPBAR_HEIGHT - 76);
+const listMaxFor = (room: number, cap: number) => Math.max(120, Math.min(cap, room - 64));
 
-/**
- * The rail's proximity zone, laid under its open menu. The menu's modal makes the rail inert, so the rail hears
- * no hover while a menu is open; this stand-in tells it where the pointer is, and a press on it (the open
- * menu's own button again, or the rail around the buttons) closes the menu from the rail.
- */
-const RailZoneUnderMenu = memo(function RailZoneUnderMenu({ onHover, onPress }: { onHover: (inside: boolean) => void; onPress: () => void }) {
-  const top = useViewport((_, h) => Math.max(8, Math.round((h - RAIL_H) / 2)));
-  const zone = {
-    x: RAIL_LEFT - RAIL_PROXIMITY,
-    y: top - RAIL_PROXIMITY,
-    w: RAIL_EXPANDED_W + RAIL_PROXIMITY * 2,
-    h: RAIL_H + RAIL_PROXIMITY * 2,
-  };
-  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
-  const hover = useRef(onHover);
-  hover.current = onHover;
-  // An element going away says nothing about the pointer: the zone is no longer under it.
-  useEffect(() => () => hover.current(false), []);
-  return (
-    <>
-      <box
-        absolute={{ left: 0, top: 0 }}
-        w={0}
-        h={0}
-        inert
-        onLayout={(r) => setOrigin((o) => (o && Math.abs(o.x - r.x) < 0.5 && Math.abs(o.y - r.y) < 0.5 ? o : { x: r.x, y: r.y }))}
-      />
-      {origin ? (
-        <box
-          id="left-rail-zone-under-menu"
-          absolute={{ left: zone.x - origin.x, top: zone.y - origin.y }}
-          w={zone.w}
-          h={zone.h}
-          noWindowDrag
-          pressOnDown
-          onHover={onHover}
-          onPress={onPress}
-        />
-      ) : null}
-    </>
-  );
-});
-
-/** Isolates vertical viewport resize updates to the rail's outer position wrapper so resizing the window never re-renders the rail buttons, icons, or closed popovers. */
-const LeftRailPosition = memo(function LeftRailPosition({
-  hoverHeld,
-  onHover,
-  children,
-}: {
-  hoverHeld: boolean;
-  onHover: (inside: boolean) => void;
-  children: ReactNode;
-}) {
-  const top = useViewport((_, h) => Math.max(8, Math.round((h - RAIL_H) / 2)));
-  return (
-    <box
-      id="left-rail-proximity"
-      absolute={{ left: RAIL_LEFT - RAIL_PROXIMITY, top: top - RAIL_PROXIMITY }}
-      pad={RAIL_PROXIMITY}
-      // Held slim, the zone keeps its wide reach, so the pointer leaving it is a real leave wherever it was.
-      w={hoverHeld ? RAIL_EXPANDED_W + RAIL_PROXIMITY * 2 : undefined}
-      raise={3}
-      noWindowDrag
-      onHover={onHover}
-    >
-      {children}
-    </box>
-  );
-});
-
-/**
- * One floating vertical Liquid Glass rail on the window's left edge, vertically centred: `Files`, `Apps`, Stella
- * options and `Search`. The pointer entering a slim proximity zone around it widens the pill
- * in place (same height and position) to show each label; each item opens its popover to the rail's right.
- */
-export const LeftGlassRail = memo(function LeftGlassRail() {
-  const t = useTokens();
-  const l = dockLook(t);
-  const m = chromeGlass(t).controls;
+/** The menus a row of places opens, the browser state behind Browser, and ⌘K for Search. */
+function useDockMenus(prefix: string, triggers: readonly DockMenu[]) {
   const viewer = useFileViewer();
   const panelOpen = useDisplayPanelOpen();
   const activeSection = useActiveSidebarSection();
   const tray = useMinimizedTray();
-  const [openMenu, setOpenMenu] = useState<RailMenu | null>(null);
-  /** The menu last open: the shared panel keeps its anchor while it closes. */
-  const lastMenu = useRef<RailMenu>("files");
+  const [openMenu, setOpenMenu] = useState<DockMenu | null>(null);
+  const lastMenu = useRef<DockMenu>("files");
   if (openMenu) lastMenu.current = openMenu;
-  const [near, setNear] = useState(false);
-  /** Whether the pointer is over the zone while a menu is open (from `RailZoneUnderMenu`: the rail itself is inert then). */
-  const nearUnderMenu = useRef(false);
-  /** A press on the rail closed its menu: hover doesn't widen the rail again until the pointer leaves the zone. */
-  const [hoverHeld, setHoverHeld] = useState(false);
   const [browserState, setBrowserState] = useState<BrowserViewState | null>(null);
   const latestBrowserStateRef = useRef<BrowserViewState | null>(null);
-  const openMenuRef = useRef<RailMenu | null>(openMenu);
+  const openMenuRef = useRef<DockMenu | null>(openMenu);
   openMenuRef.current = openMenu;
-  const searchW = useViewport((w) => Math.min(360, w - 24), openMenu === "search");
-  const searchMaxH = useViewport((_, h) => Math.min(440, h - 140), openMenu === "search");
-  const expanded = openMenu !== null || (near && !hoverHeld);
-
-  /** Whether the zone has said the pointer is on it since the rail closed its menu (see `closeMenuFromRail`). */
-  const heldSeen = useRef(false);
-  const onZoneHover = useCallback((inside: boolean) => {
-    setNear(inside);
-    if (inside) heldSeen.current = true;
-    else setHoverHeld(false);
-  }, []);
 
   useEffect(() => {
     const api = window.desktop?.browserView;
@@ -540,7 +448,6 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
       const prevHadTabs = (latestBrowserStateRef.current?.tabs?.length ?? 0) > 0;
       const nextHasTabs = (next.tabs?.length ?? 0) > 0;
       latestBrowserStateRef.current = next;
-      // Only trigger React state updates when the browser popover is open or tab presence flips.
       if (openMenuRef.current === "browser" || prevHadTabs !== nextHasTabs) {
         setBrowserState(next);
       }
@@ -565,43 +472,15 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const closeMenu = useCallback(() => {
     setOpenMenu(null);
     displaySearchStore.close();
-    // Under the menu the rail heard no hover: it is wherever the stand-in last saw the pointer, so it
-    // neither collapses under a pointer that is still on it nor waits for the engine to say so a frame later.
-    setNear(nearUnderMenu.current);
   }, []);
 
-  const closeMenuFromRail = useCallback(() => {
-    closeMenu();
-    setHoverHeld(true);
-    heldSeen.current = false;
-  }, [closeMenu]);
-
-  // The zone was inert under the menu, so it only says the pointer is on it once the menu is gone. If it never
-  // does, the pointer had already left: no leave will come to end the hold, so end it here.
-  useEffect(() => {
-    if (!hoverHeld) return;
-    const check = setTimeout(() => {
-      if (!heldSeen.current) {
-        setHoverHeld(false);
-        setNear(false);
-      }
-    }, 250);
-    return () => clearTimeout(check);
-  }, [hoverHeld]);
-
-  const toggleMenu = useCallback((id: RailMenu) => {
+  const toggleMenu = useCallback((id: DockMenu) => {
     setOpenMenu((current) => {
       const next = current === id ? null : id;
       if (next === "search") displaySearchStore.open();
       else displaySearchStore.close();
       return next;
     });
-  }, []);
-
-  // Every rail button drops the one shared panel, so each is a menu anchor the open panel can switch to.
-  useEffect(() => {
-    const offs = RAIL_ITEMS.map((item) => addMenuAnchor(`left-rail-btn-${item.id}`));
-    return () => offs.forEach((off) => off());
   }, []);
 
   useWindowKeys(SEARCH_SHORTCUTS, () => {
@@ -616,7 +495,7 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const hasBrowserTabs = (browserState?.tabs?.length ?? 0) > 0;
 
   const handlePress = useCallback(
-    (id: RailSlot) => {
+    (id: DockSlot | DockMenu) => {
       if (id === "email") {
         closeMenu();
         if (tray.activeId === sectionItemId("email")) minimizedTray.minimizeSection("email");
@@ -634,127 +513,67 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
     [closeMenu, hasBrowserTabs, toggleMenu, tray.activeId],
   );
 
-  // Rail buttons as menu triggers: pressing one while another menu is open switches in one press.
-  const railPress = useRef(handlePress);
-  railPress.current = handlePress;
+  const pressRef = useRef(handlePress);
+  pressRef.current = handlePress;
   useEffect(() => {
-    const offs = RAIL_ITEMS.map((item) => addMenuTriggerPress(`left-rail-btn-${item.id}`, { current: () => railPress.current(item.id) }));
-    // Their menus open as the mouse goes down, as native menus do, not a click's hold later.
-    for (const item of RAIL_ITEMS) globalThis.stella?.setPressOnDown?.(`left-rail-btn-${item.id}`, true);
+    const anchors = triggers.map((id) => addMenuAnchor(`${prefix}${id}`));
+    const presses = triggers.map((id) => addMenuTriggerPress(`${prefix}${id}`, { current: () => pressRef.current(id) }));
+    for (const id of triggers) globalThis.stella?.setPressOnDown?.(`${prefix}${id}`, true);
     return () => {
-      offs.forEach((off) => off());
-      for (const item of RAIL_ITEMS) globalThis.stella?.setPressOnDown?.(`left-rail-btn-${item.id}`, false);
+      anchors.forEach((off) => off());
+      presses.forEach((off) => off());
+      for (const id of triggers) globalThis.stella?.setPressOnDown?.(`${prefix}${id}`, false);
     };
-  }, []);
+  }, [prefix, triggers]);
 
-  const shownMenu = openMenu ?? lastMenu.current;
+  return { openMenu, shownMenu: openMenu ?? lastMenu.current, closeMenu, handlePress, openPermanentCategory, browserState, hasBrowserTabs };
+}
+
+const MenusLive = memo(function MenusLive() {
+  useWorkFileEntries();
+  useIndexedViews();
+  return null;
+});
+
+const LOOK_PLACE_MENUS: readonly DockMenu[] = ["files", "apps", "stella", "search"];
+
+/** Looks that draw their own places (a hotbar, a header, a phone) get them here, with the same menus. */
+export const LookPlaces = memo(function LookPlaces() {
+  const tr = useT();
   const lookLayout = useLook()?.layout;
   const drawPlaces = lookLayout?.places;
   const panelWay = lookLayout?.placePanels;
-
-  const onZoneUnderMenuHover = useCallback((inside: boolean) => {
-    nearUnderMenu.current = inside;
-  }, []);
-
-  // A look that draws the places itself gets each one with its button's props; the panels stay the app's.
-  const ownPlaces = drawPlaces
-    ? drawPlaces(
-        RAIL_ITEMS.map((item) => ({
-          id: item.id,
-          label: item.label,
-          icon: item.icon,
-          open: openMenu === item.id,
-          active: openPermanentCategory === item.id,
-          button: {
-            id: `left-rail-btn-${item.id}`,
-            role: "button",
-            selected: openPermanentCategory === item.id,
-            label: item.label,
-            focusable: true,
-            noWindowDrag: true,
-            cursor: "pointer",
-            onPress: () => handlePress(item.id),
-          },
-        })),
-      )
-    : null;
-
+  const menus = useDockMenus("left-rail-btn-", LOOK_PLACE_MENUS);
+  const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, browserState, hasBrowserTabs } = menus;
+  const searchW = useViewport((w) => Math.min(360, w - 24), openMenu === "search");
+  const searchMaxH = useViewport((_, h) => Math.min(440, h - 140), openMenu === "search");
+  if (!drawPlaces) return null;
   return (
     <>
-      {drawPlaces ? ownPlaces : (
-      <LeftRailPosition hoverHeld={hoverHeld} onHover={onZoneHover}>
-        <Surface slot="rail" as="col"
-          id="left-glass-rail"
-          role="toolbar"
-          label="Places"
-          w={expanded ? RAIL_EXPANDED_W : RAIL_W}
-          h={RAIL_H}
-          minH={RAIL_H}
-          maxH={RAIL_H}
-          pad={RAIL_PAD}
-          gap={RAIL_GAP}
-          radius={RAIL_RADIUS}
-          clip={RAIL_RADIUS}
-          fx={m.fx}
-          fill={m.fill}
-          border={m.border}
-          shadows={m.shadows}
-          motion={{ dur: 0.32, bounce: 0.08 }}
-        >
-          <GlassSheen radius={RAIL_RADIUS} />
-          {RAIL_ITEMS.map((item) => {
-            const sectionActive = openPermanentCategory === item.id;
-            const menuActive = openMenu === item.id;
-            const highlighted = sectionActive || menuActive;
-            return (
-              <row
-                key={item.id}
-                id={`left-rail-btn-${item.id}`}
-                role="button"
-                selected={sectionActive}
-                label={item.label}
-                title={expanded ? undefined : item.id === "search" ? "Search (⌘K)" : item.label}
-                titleSide="right"
-                focusable
-                noWindowDrag
-                w="full"
-                h={RAIL_ITEM}
-                minH={RAIL_ITEM}
-                pl={8}
-                gap={10}
-                align="center"
-                shrink={false}
-                radius={RAIL_ITEM / 2}
-                fill={sectionActive ? l.pillActive : menuActive ? l.open : undefined}
-                hover={sectionActive ? l.pillActiveHover : menuActive ? l.open : l.hover}
-                hoverGroup
-                focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: RAIL_ITEM / 2 }}
-                motion={{ dur: 0.14 }}
-                onPress={() => handlePress(item.id)}
-              >
-                <box w={16} h={16} center shrink={false}>
-                  <GroupIcon icon={item.icon} size={16} strokeWidth={1.65} color={highlighted ? l.iconStrong : t.c.textBase} hoverColor={l.iconStrong} />
-                </box>
-                <text
-                  {...RAIL_LABEL_TEXT}
-                  color={highlighted ? l.iconStrong : t.c.textBase}
-                  hoverColor={l.iconStrong}
-                  opacity={expanded ? 1 : 0}
-                  motion={{ dur: 0.22 }}
-                  shrink={false}
-                  nowrap
-                >
-                  {item.label}
-                </text>
-              </row>
-            );
-          })}
-        </Surface>
-      </LeftRailPosition>
+      <MenusLive />
+      {drawPlaces(
+        DOCK_ITEMS.map((item) => {
+          const label = tr(item.labelKey);
+          return {
+            id: item.id,
+            label,
+            icon: item.icon,
+            open: openMenu === item.id,
+            active: openPermanentCategory === item.id,
+            button: {
+              id: `left-rail-btn-${item.id}`,
+              role: "button",
+              selected: openPermanentCategory === item.id,
+              label,
+              focusable: true,
+              noWindowDrag: true,
+              cursor: "pointer",
+              ...(item.id === "email" ? { onHover: (inside: boolean) => { if (inside) preloadEmailSection(); } } : {}),
+              onPress: () => handlePress(item.id),
+            },
+          };
+        }),
       )}
-
-      {/* One glass for every rail menu: pressing another rail button while one is open swaps what it shows and
-          moves it to that button, instead of shrinking one glass back while another grows out. */}
       <Panel
         id="left-rail-popover"
         anchor={`left-rail-btn-${shownMenu}`}
@@ -762,25 +581,509 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
         onClose={closeMenu}
         side={panelWay?.side ?? "right"}
         align={panelWay?.align ?? "start"}
-        gap={panelWay?.gap ?? RAIL_PAD + 10}
+        gap={panelWay?.gap ?? 16}
         w={shownMenu === "search" ? searchW : shownMenu === "browser" ? 290 : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : 300}
-        label={RAIL_MENU_LABELS[shownMenu]}
-        behind={drawPlaces ? null : <RailZoneUnderMenu onHover={onZoneUnderMenuHover} onPress={closeMenuFromRail} />}
+        label={tr(popoverLabelKey[shownMenu])}
       >
-        {shownMenu === "files" ? (
-          <FilesPopoverBody onClose={closeMenu} />
-        ) : shownMenu === "apps" ? (
-          <AppsPopoverBody onClose={closeMenu} />
-        ) : shownMenu === "browser" ? (
-          <BrowserPopoverBody browserState={browserState} onClose={closeMenu} />
-        ) : shownMenu === "stella" ? (
-          <StellaOptionsMenuBody />
-        ) : (
-          <col id="left-rail-search-body" w="full" maxH={searchMaxH}>
-            <WorkList section="home" embedded onPick={closeMenu} />
-          </col>
-        )}
+        <col key={shownMenu} w="full" grow={1} minH={0} shrink enter="none" exit="none">
+          {shownMenu === "files" ? (
+            <FilesPopoverBody onClose={closeMenu} />
+          ) : shownMenu === "apps" ? (
+            <AppsPopoverBody onClose={closeMenu} />
+          ) : shownMenu === "browser" ? (
+            <BrowserPopoverBody browserState={browserState} onClose={closeMenu} />
+          ) : shownMenu === "stella" ? (
+            <StellaOptionsMenuBody />
+          ) : (
+            <col id="left-rail-search-body" w="full" maxH={searchMaxH}>
+              <WorkList section="home" embedded onPick={closeMenu} />
+            </col>
+          )}
+        </col>
       </Panel>
     </>
+  );
+});
+
+/* ── The row under the composer ─────────────────────────────────────────── */
+
+type CoreId = "files" | "views" | "stella" | "search";
+const DOCK_CORE: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [
+  { id: "files", labelKey: "shell.dock.files", icon: Icons.stella.Folder },
+  { id: "views", labelKey: "shell.dock.views", icon: VIEWS_ICON },
+  { id: "stella", labelKey: "shell.dock.stella", icon: STELLA_MARK_ICON },
+  { id: "search", labelKey: "shell.dock.search", icon: Icons.stella.Search },
+];
+const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "views", "stella", "search", "more"];
+
+/** Room between the composer's glass and the row (the composer's own 4 below its glass comes first). */
+const DOCK_PT = 6;
+const DOCK_ITEM_H = 32;
+/** The row's edges sit this far inside the composer's glass, so its ends line up under + and Send. */
+const DOCK_INSET = 8;
+const DOCK_ICON = 14;
+const DOCK_BARE_ICON = 15;
+const LABEL_PAD_X = 10;
+const LABEL_ICON_GAP = 6;
+const LABEL_GAP = 4;
+const LABEL_ITEM_EXTRA = LABEL_PAD_X * 2 + DOCK_ICON + LABEL_ICON_GAP;
+const BARE_MIN_GAP = 20;
+const BARE_MAX_GAP = 26;
+const DOCK_LABEL_TEXT = look(fontSize.base, 450, { lh: 1.2, em: -0.004 });
+
+/** Built-in Apps on the row (Meetings stays in All Apps). */
+const DOCK_BUILT_IN_APPS = BUILT_IN_APPS.filter((app) => app.section === "email" || app.section === "music");
+
+const dockKey = (raw: string) => raw.replace(/[^\w-]/gu, "_").slice(-60);
+
+const openDockView = (view: IndexedView) => {
+  openIndexedView(view).catch(() => showToast(translateNow("app.apps.viewOpenFailed")));
+};
+
+/** The whole Apps and Views library (your Views, Meetings, what's hidden): on a right-click anywhere on the row, and under each App's own moves. */
+const allAppsAndViews = () => [{ label: translateNow("app.apps.allAppsAndViews"), run: () => minimizedTray.openSection("apps") }];
+const dockMenu = contextMenu(() => [allAppsAndViews()]);
+
+/** Right-click on one of your Apps: the moves Apps offers for it. */
+const dockViewMenu = (view: IndexedView) =>
+  contextMenu(() => [
+    [
+      { label: translateNow("app.apps.removeView"), run: () => void setViewKind(view, "view") },
+      { label: translateNow("app.apps.hideView"), run: () => hideIndexedView(view) },
+    ],
+    allAppsAndViews(),
+  ]);
+
+type DockApp = {
+  key: string;
+  id: string;
+  label: string;
+  icon?: IconData;
+  view?: IndexedView;
+  active: boolean;
+  onPress: () => void;
+  onContextMenu: (at: { x: number; y: number }) => void;
+};
+
+const DockItem = memo(function DockItem({
+  id,
+  label,
+  title,
+  icon,
+  iconName,
+  showLabel,
+  active,
+  open,
+  onPress,
+  onContextMenu,
+}: {
+  id: string;
+  label: string;
+  title?: string;
+  icon?: IconData;
+  iconName?: string | null;
+  showLabel: boolean;
+  active: boolean;
+  open?: boolean;
+  onPress: () => void;
+  onContextMenu?: (at: { x: number; y: number }) => void;
+}) {
+  const t = useTokens();
+  const l = dockLook(t);
+  const named = useViewIcon(iconName);
+  const glyph = icon ?? named ?? Icons.stella.AppWindowMac;
+  const lit = active || open;
+  const radiusPx = showLabel ? DOCK_ITEM_H / 2 : 10;
+  return (
+    <row
+      id={id}
+      role="button"
+      selected={active}
+      label={label}
+      title={showLabel ? undefined : (title ?? label)}
+      titleSide="top"
+      focusable
+      noWindowDrag
+      w={showLabel ? undefined : DOCK_ITEM_H}
+      h={DOCK_ITEM_H}
+      minH={DOCK_ITEM_H}
+      px={showLabel ? LABEL_PAD_X : 0}
+      gap={LABEL_ICON_GAP}
+      align="center"
+      justify="center"
+      shrink={false}
+      radius={radiusPx}
+      fill={active ? l.pillActive : open ? l.open : undefined}
+      hover={active ? l.pillActiveHover : open ? l.open : l.hover}
+      hoverGroup
+      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radiusPx }}
+      motion={{ dur: 0.14 }}
+      onPress={onPress}
+      onContextMenu={onContextMenu}
+    >
+      <box w={showLabel ? DOCK_ICON : DOCK_BARE_ICON} h={showLabel ? DOCK_ICON : DOCK_BARE_ICON} center shrink={false}>
+        <GroupIcon icon={glyph} size={showLabel ? DOCK_ICON : DOCK_BARE_ICON} strokeWidth={1.7} color={lit ? l.iconStrong : l.rest} hoverColor={l.iconStrong} />
+      </box>
+      {showLabel ? (
+        <text {...DOCK_LABEL_TEXT} color={lit ? l.iconStrong : l.rest} hoverColor={l.iconStrong} shrink={false} nowrap>
+          {label}
+        </text>
+      ) : null}
+    </row>
+  );
+});
+
+type DockLayout = { mode: "labels" | "icons" | "overflow"; gap: number; shownApps: number };
+
+/**
+ * Icon + name while every item fits the composer's width; bare icons once names don't fit; bare icons
+ * and ⋯ (opening the rest) once even bare icons don't fit with airy room between them.
+ */
+function dockLayout(innerW: number, labelWs: (number | undefined)[], appCount: number): DockLayout {
+  const n = DOCK_CORE.length + appCount;
+  const measured = labelWs.every((w) => w !== undefined);
+  const labelsW = labelWs.reduce<number>((sum, w) => sum + LABEL_ITEM_EXTRA + (w ?? 0), 0) + (n - 1) * LABEL_GAP;
+  if (measured && labelsW <= innerW) return { mode: "labels", gap: LABEL_GAP, shownApps: appCount };
+  if (n * DOCK_ITEM_H + (n - 1) * BARE_MIN_GAP <= innerW) {
+    return { mode: "icons", gap: Math.min(BARE_MAX_GAP, Math.floor((innerW - n * DOCK_ITEM_H) / Math.max(1, n - 1))), shownApps: appCount };
+  }
+  const slots = Math.max(DOCK_CORE.length + 1, Math.floor((innerW + BARE_MIN_GAP) / (DOCK_ITEM_H + BARE_MIN_GAP)));
+  const shownApps = Math.max(0, Math.min(appCount, slots - DOCK_CORE.length - 1));
+  const shown = DOCK_CORE.length + shownApps + 1;
+  return { mode: "overflow", gap: Math.max(2, Math.floor((innerW - shown * DOCK_ITEM_H) / Math.max(1, shown - 1))), shownApps };
+}
+
+function ViewsPopoverBody({ views, statusOf, listMaxH, onClose }: { views: IndexedView[]; statusOf: (filePath: string) => string | undefined; listMaxH: number; onClose: () => void }) {
+  const tr = useT();
+  return (
+    <col w="full" pad={8} gap={1}>
+      <DockPopoverHeader
+        title={tr("shell.dock.views")}
+        actionLabel={tr("shell.dock.browseAll")}
+        onAction={() => {
+          onClose();
+          minimizedTray.openSection("apps");
+        }}
+      />
+      {views.length === 0 ? (
+        <EmptyState id="dock-views-empty" motif="files" size="compact" title={tr("app.apps.viewsEmptyTitle")} body={tr("app.apps.viewsEmptyBody")} />
+      ) : (
+        <col w="full" maxH={listMaxH} scrollY gap={1}>
+          <LibraryRows height={32} gap={1}>
+            {views.map((view) => (
+              <IndexedViewPopoverRow
+                key={view.id}
+                view={view}
+                status={statusOf(view.filePath)}
+                onPick={() => {
+                  onClose();
+                  openDockView(view);
+                }}
+              />
+            ))}
+          </LibraryRows>
+        </col>
+      )}
+    </col>
+  );
+}
+
+function AllAppsPopoverBody({
+  apps,
+  views,
+  statusOf,
+  listMaxH,
+  onClose,
+}: {
+  apps: DockApp[];
+  views: IndexedView[];
+  statusOf: (filePath: string) => string | undefined;
+  listMaxH: number;
+  onClose: () => void;
+}) {
+  const t = useTokens();
+  const l = dockLook(t);
+  const tr = useT();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLocaleLowerCase();
+  const matchApps = q ? apps.filter((app) => app.label.toLocaleLowerCase().includes(q)) : apps;
+  const matchViews = q ? views.filter((view) => view.title.toLocaleLowerCase().includes(q)) : views;
+  const pickApp = (app: DockApp) => {
+    onClose();
+    app.onPress();
+  };
+  const pickView = (view: IndexedView) => {
+    onClose();
+    openDockView(view);
+  };
+  return (
+    <col w="full" pad={8} gap={1}>
+      <DockPopoverHeader
+        title={tr("shell.dock.allApps")}
+        actionLabel={tr("shell.dock.browseAll")}
+        onAction={() => {
+          onClose();
+          minimizedTray.openSection("apps");
+        }}
+      />
+      <box w="full" px={2} pb={6}>
+        <TextField
+          id="dock-all-apps-search"
+          icon={Icons.stella.Search}
+          value={query}
+          placeholder={tr("shell.dock.searchApps")}
+          label={tr("shell.dock.searchApps")}
+          hideLabel
+          autoFocus
+          onValueChange={setQuery}
+          onEscape={onClose}
+          onSubmit={() => {
+            if (matchApps[0]) pickApp(matchApps[0]);
+            else if (matchViews[0]) pickView(matchViews[0]);
+          }}
+        />
+      </box>
+      <col id="dock-all-apps-list" w="full" maxH={listMaxH} scrollY gap={1}>
+        {matchApps.map((app) =>
+          app.view ? (
+            <IndexedViewPopoverRow key={app.key} view={app.view} status={statusOf(app.view.filePath)} onPick={() => pickApp(app)} />
+          ) : (
+            <PopoverItem key={app.key} id={`dock-more-${app.key}`} icon={app.icon} title={app.label} meta={app.active ? "Open" : undefined} active={app.active} onPress={() => pickApp(app)} />
+          ),
+        )}
+        {matchApps.length > 0 && matchViews.length > 0 ? <box w="full" h={1} my={4} fill={l.sep} /> : null}
+        {matchViews.length > 0 ? (
+          <LibraryRows height={32} gap={1}>
+            {matchViews.map((view) => (
+              <IndexedViewPopoverRow key={view.id} view={view} status={statusOf(view.filePath)} onPick={() => pickView(view)} />
+            ))}
+          </LibraryRows>
+        ) : null}
+        {matchApps.length === 0 && matchViews.length === 0 ? (
+          <box w="full" h={64} center>
+            <text {...POP_ITEM_TEXT} color={t.c.textWeak}>
+              {tr("shell.dock.noMatches")}
+            </text>
+          </box>
+        ) : null}
+      </col>
+    </col>
+  );
+}
+
+/**
+ * The places and your Apps in one bare row under the composer, as wide as the composer's glass:
+ * Files, Views, Stella, Search, then Email, Music, the App this install came with and every App you made
+ * (in the order you got them). One click opens a place's menu above it, or opens an App (again minimizes it).
+ */
+export const ComposerDock = memo(function ComposerDock() {
+  const tr = useT();
+  const viewer = useFileViewer();
+  const tray = useMinimizedTray();
+  const views = useIndexedViews().value;
+  const catalog = useCatalogLaunch();
+  const { tabs: displayItems } = useDisplayTabList();
+  const lookChat = useLook()?.layout?.chat;
+  const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, browserState, hasBrowserTabs } = useDockMenus("dock-btn-", COMPOSER_DOCK_MENUS);
+  const [outerW, setOuterW] = useState(0);
+  const [labelWs, setLabelWs] = useState<Record<string, number>>({});
+  const searchW = useViewport((w) => Math.min(360, w - 24), openMenu === "search");
+  const room = useViewport((_, h) => popoverRoom(h), openMenu !== null);
+
+  const openPath = useMemo(() => {
+    const active = displayItems.find((d) => d.id === viewer.fileId);
+    return active?.payload?.kind === "canvas-html" ? active.payload.filePath : null;
+  }, [displayItems, viewer.fileId]);
+
+  const minimizedPaths = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of tray.items) {
+      if (item.kind !== "viewer" || item.id === tray.activeId) continue;
+      const tab = displayItems.find((d) => d.id === item.id);
+      if (tab?.payload?.kind === "canvas-html") set.add(tab.payload.filePath);
+    }
+    return set;
+  }, [displayItems, tray.activeId, tray.items]);
+
+  const statusOf = useCallback(
+    (filePath: string): string | undefined => (openPath === filePath ? "Open" : minimizedPaths.has(filePath) ? "Minimized" : undefined),
+    [minimizedPaths, openPath],
+  );
+
+  // Your Apps in the order you got them, so editing one never reshuffles the row.
+  const userApps = useMemo(
+    () => (views ?? []).filter((v) => viewKindOf(v) === "app").sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
+    [views],
+  );
+  const savedViews = useMemo(() => (views ?? []).filter((v) => viewKindOf(v) !== "app"), [views]);
+
+  const builtIn = useCallback(
+    (app: (typeof BUILT_IN_APPS)[number]): DockApp => ({
+      key: app.section,
+      id: `dock-app-${app.section}`,
+      label: tr(app.labelKey),
+      icon: app.icon,
+      active: tray.activeId === sectionItemId(app.section),
+      onPress: () => {
+        closeMenu();
+        if (tray.activeId === sectionItemId(app.section)) minimizedTray.minimizeSection(app.section);
+        else minimizedTray.openSection(app.section);
+      },
+      onContextMenu: dockMenu,
+    }),
+    [closeMenu, tr, tray.activeId],
+  );
+
+  const rowApps = useMemo<DockApp[]>(() => {
+    const out: DockApp[] = DOCK_BUILT_IN_APPS.map(builtIn);
+    if (catalog) {
+      out.push({
+        key: `catalog-${catalog.id}`,
+        id: `dock-app-catalog-${dockKey(catalog.id)}`,
+        label: catalog.title,
+        icon: Icons.stella.AppWindowMac,
+        active: openPath === catalog.filePath,
+        onPress: () => {
+          closeMenu();
+          if (openPath === catalog.filePath) minimizedTray.minimizeViewer();
+          else openDisplayPayloadTab({ kind: "canvas-html", filePath: catalog.filePath, title: catalog.title, slug: catalog.id, createdAt: Date.now() });
+        },
+        onContextMenu: dockMenu,
+      });
+    }
+    for (const view of userApps) {
+      out.push({
+        key: view.id,
+        id: `dock-app-${dockKey(view.id)}`,
+        label: view.title,
+        view,
+        active: openPath === view.filePath,
+        onPress: () => {
+          closeMenu();
+          if (openPath === view.filePath) minimizedTray.minimizeViewer();
+          else openDockView(view);
+        },
+        onContextMenu: dockViewMenu(view),
+      });
+    }
+    return out;
+  }, [builtIn, catalog, closeMenu, openPath, userApps]);
+
+  const allApps = useMemo(() => [...rowApps, ...BUILT_IN_APPS.filter((app) => !DOCK_BUILT_IN_APPS.includes(app)).map(builtIn)], [builtIn, rowApps]);
+
+  const coreLabels = DOCK_CORE.map((item) => tr(item.labelKey));
+  const labels = [...coreLabels, ...rowApps.map((app) => app.label)];
+  const narrow = outerW > 0 && outerW < COMPOSER_NARROW_W;
+  const shellW = narrow ? outerW - 16 : composerShellMaxW(outerW, lookChat?.composerMaxW, lookChat?.composerPadX);
+  const innerW = Math.max(0, shellW - DOCK_INSET * 2);
+  const layout = dockLayout(innerW, labels.map((label) => labelWs[label]), rowApps.length);
+  const showLabels = layout.mode === "labels";
+  const shownApps = rowApps.slice(0, layout.shownApps);
+  const hiddenActive = rowApps.slice(layout.shownApps).some((app) => app.active);
+  const listMaxH = listMaxFor(room, 320);
+
+  const onOuterSize = useCallback((r: { w: number }) => {
+    const w = Math.round(r.w);
+    setOuterW((prev) => (prev === w ? prev : w));
+  }, []);
+
+  const moreLabel = tr("shell.dock.more");
+
+  return (
+    <col id="composer-dock-area" w="full" align="center" pt={DOCK_PT} onSize={onOuterSize}>
+      <MenusLive />
+      {/* Each name measured once, off-screen, so the row knows whether names fit before it draws them. */}
+      <row absolute={{ left: 0, top: 0 }} hidden inert>
+        {labels.map((label, i) => (
+          <text
+            key={`${i}-${label}`}
+            {...DOCK_LABEL_TEXT}
+            nowrap
+            shrink={false}
+            onSize={(r) => {
+              const w = Math.ceil(r.w);
+              setLabelWs((prev) => (prev[label] === w ? prev : { ...prev, [label]: w }));
+            }}
+          >
+            {label}
+          </text>
+        ))}
+      </row>
+      <row
+        id="composer-dock"
+        role="toolbar"
+        label={tr("shell.dock.label")}
+        w={innerW > 0 ? innerW : "full"}
+        h={DOCK_ITEM_H}
+        align="center"
+        justify="center"
+        gap={layout.gap}
+        onContextMenu={dockMenu}
+        opacity={outerW > 0 ? 1 : 0}
+      >
+        {DOCK_CORE.map((item, i) => (
+          <DockItem
+            key={item.id}
+            id={`dock-btn-${item.id}`}
+            label={coreLabels[i]}
+            title={item.id === "search" ? `${coreLabels[i]} (⌘K)` : coreLabels[i]}
+            icon={item.icon}
+            showLabel={showLabels}
+            active={openPermanentCategory === item.id}
+            open={openMenu === item.id}
+            onPress={() => handlePress(item.id)}
+          />
+        ))}
+        {shownApps.map((app) => (
+          <DockItem
+            key={app.key}
+            id={app.id}
+            label={app.label}
+            icon={app.icon}
+            iconName={app.view?.icon}
+            showLabel={showLabels}
+            active={app.active}
+            onPress={app.onPress}
+            onContextMenu={app.onContextMenu}
+          />
+        ))}
+        {layout.mode === "overflow" ? (
+          <DockItem id="dock-btn-more" label={moreLabel} icon={Icons.stella.MoreHorizontal} showLabel={false} active={hiddenActive} open={openMenu === "more"} onPress={() => handlePress("more")} />
+        ) : null}
+      </row>
+      <Panel
+        id="composer-dock-popover"
+        anchor={`dock-btn-${shownMenu}`}
+        open={openMenu !== null && (openMenu !== "browser" || hasBrowserTabs)}
+        onClose={closeMenu}
+        side="top"
+        align={shownMenu === "more" ? "end" : "center"}
+        gap={10}
+        maxH={room}
+        w={shownMenu === "search" ? searchW : shownMenu === "browser" ? 290 : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : shownMenu === "more" ? 320 : 300}
+        label={tr(popoverLabelKey[shownMenu])}
+      >
+        {/* Keyed per menu and shown whole: a switch draws the new menu in the frame it lands, with nothing of the old one fading out over it. */}
+        <col key={shownMenu} w="full" grow={1} minH={0} shrink enter="none" exit="none">
+          {shownMenu === "files" ? (
+            <FilesPopoverBody onClose={closeMenu} />
+          ) : shownMenu === "views" ? (
+            <ViewsPopoverBody views={savedViews} statusOf={statusOf} listMaxH={listMaxH} onClose={closeMenu} />
+          ) : shownMenu === "more" ? (
+            <AllAppsPopoverBody apps={allApps} views={savedViews} statusOf={statusOf} listMaxH={listMaxFor(room - 44, 340)} onClose={closeMenu} />
+          ) : shownMenu === "browser" ? (
+            <BrowserPopoverBody browserState={browserState} onClose={closeMenu} />
+          ) : shownMenu === "stella" ? (
+            <StellaOptionsMenuBody />
+          ) : shownMenu === "apps" ? (
+            <AppsPopoverBody onClose={closeMenu} />
+          ) : (
+            <col id="dock-search-body" w="full" maxH={Math.min(440, room)}>
+              <WorkList section="home" embedded onPick={closeMenu} />
+            </col>
+          )}
+        </col>
+      </Panel>
+    </col>
   );
 });

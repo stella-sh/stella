@@ -1,3 +1,4 @@
+import "./features/cloud/launch-transcript-prefetch";
 import { Root as StellaRoot } from "./app/Root";
 import { lazyScreen } from "./kit/lazy";
 

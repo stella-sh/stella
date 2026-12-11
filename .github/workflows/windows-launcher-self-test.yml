@@ -1,13 +1,5 @@
 name: Windows launcher self-test
 
-# Fresh-install self-tests of this ref's Windows launcher on a clean Windows
-# runner, for when no Windows computer is at hand: a normal install, Stella
-# quitting during its background setup, a launcher killed mid-setup and started
-# again, and an install that can't reach Stella's servers. Each runs against prod
-# in its own test root; the launcher's anonymous counts (setup_outcome) go to the
-# development telemetry worker, as for any unpublished launcher. Runs on demand,
-# or for a branch pushed as launcher-self-test/<anything>.
-
 on:
   workflow_dispatch:
   push:
@@ -68,7 +60,6 @@ jobs:
             if ($ok) { Write-Host "PASS ${name}: $what" } else { Write-Host "FAIL ${name}: $what"; $script:failed += "${name}: $what" }
           }
 
-          # A: a normal fresh install.
           $p = Start-Run A; $rc = Finish A $p
           Write-Host "== A rc=$rc"; Lines "$runs\A" "counts:|hydrate: done|supervisor: ready|launcher: exit"
           Expect A ($rc -eq 0) "exit 0"
@@ -76,7 +67,6 @@ jobs:
           Expect A ([bool](Lines "$runs\A" "counts: setup hydrate done")) "hydrate done counted"
           Expect A ([bool](Lines "$runs\A" "HTTP 202")) "the telemetry worker took them"
 
-          # C: Stella quits as soon as it is ready; the launcher finishes the setup first.
           $p = Start-Run C @() @{ STELLA_LAUNCHER_TEST_QUIT_DURING_SETUP = "1" }; $rc = Finish C $p
           Write-Host "== C rc=$rc"; Lines "$runs\C" "counts:|hydrate: |supervisor: ready|launcher: "
           Expect C ($rc -eq 0) "exit 0"
@@ -84,7 +74,6 @@ jobs:
           Expect C ((Get-Content "$runs\C\hydration.json" -Raw) -match '"done"') "hydration.json done"
           Expect C (Test-Path "$runs\C\app\.git") "checkout in place"
 
-          # D: the launcher is killed during hydration's sign step, then started again.
           $p = Start-Run D
           for ($i = 0; $i -lt 3000; $i++) { if (Lines "$runs\D" "hydrate: sign") { break }; Start-Sleep -Milliseconds 100 }
           Stop-Process -Id $p.Id -Force
@@ -97,7 +86,6 @@ jobs:
           Expect D ($rc -eq 0) "second run exit 0"
           Expect D ([bool](Lines "$runs\D" "counts: setup hydrate abandoned")) "abandoned hydration counted"
 
-          # E: no server: the install fails, and says why.
           $p = Start-Run E @("--backend", "http://127.0.0.1:9"); $rc = Finish E $p 5
           Write-Host "== E rc=$rc"; Lines "$runs\E" "counts:|failure"
           Expect E ($rc -ne 0) "self-test fails"

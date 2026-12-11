@@ -25,10 +25,8 @@ type ColorTokens = { [K in keyof ThemeTokens]: string } & {
   chart3: string;
   chart4: string;
   chart5: string;
-  /** Opaque stops of `--overlay-surface-bg` (panel gradient over card over background). */
   overlayTop: string;
   overlayBottom: string;
-  /** Opaque stops of `--glass-bg` (panel gradient over card). */
   glassTop: string;
   glassBottom: string;
   ghostHover: string;
@@ -39,11 +37,8 @@ type ColorTokens = { [K in keyof ThemeTokens]: string } & {
   scrim: string;
 };
 
-/** The system's accessibility display settings that change materials, and low-power hardware (`theme/accessibility.ts`). */
 export type MaterialPrefs = {
-  /** Reduce Transparency (or a contrast setting, which implies it) or low-power hardware: glass and translucent chrome draw as opaque surfaces. */
   solid: boolean;
-  /** Increase Contrast or a high-contrast theme: those surfaces also get a stronger edge. */
   contrast: boolean;
 };
 
@@ -54,7 +49,6 @@ export type Tokens = {
   dark: boolean;
   flat: boolean;
   material: MaterialPrefs;
-  /** The theme's input colours, for what derives its own (gradient backdrop, previews). */
   colors: ThemeColors;
   c: ColorTokens;
   shadow: {
@@ -68,11 +62,10 @@ export type Tokens = {
     overlay: Shadow[];
     overlayDrop: Shadow[];
     focusRing: Shadow[];
+    fieldFocus: Shadow[];
   };
   gradient: { overlay: Gradient; glass: Gradient; panel: Gradient; assistantBubble: Gradient };
-  /** Every desktop-ui CSS custom property that is a colour, by its CSS name (`--text-strong`). */
   vars: Record<string, string>;
-  /** The look these tokens are drawn in (`ui/looks`); absent for Stella's own. */
   look?: LookDefinition | null;
 };
 
@@ -82,8 +75,9 @@ const ring = (width: number, color: string): Shadow => s(0, 0, 0, color, width);
 const vertical = (top: string, bottom: string): Gradient => ({ angle: 180, stops: [[0, top], [1, bottom]] });
 
 const STATIC = {
-  light: { chart: ["#0a84ff", "#34c759", "#ff9f0a", "#ff375f", "#bf5af2"] },
-  dark: { chart: ["#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2"] },
+  // Series colours from the Stella icon gradient (#00aad8 → #3493d9 → #4878db → #7449c5 → #be57a4), ordered so neighbours contrast.
+  light: { chart: ["#4878db", "#be57a4", "#00aad8", "#7449c5", "#3493d9"] },
+  dark: { chart: ["#6f9cf3", "#d873bd", "#22bfe6", "#9a78e6", "#5aaef0"] },
 };
 
 const DARK_SHADOWS_BASE = {
@@ -111,6 +105,7 @@ const LIGHT_SHADOWS_BASE = {
 function shadows(dark: boolean, background: string, ringColor: string): Tokens["shadow"] {
   const base = dark ? DARK_SHADOWS_BASE : LIGHT_SHADOWS_BASE;
   const focus = [ring(2, background), ring(4, ringColor)];
+  const fieldFocus = [ring(3, mix(ringColor, dark ? 30 : 20, "transparent"))];
   return {
     subtle: base.subtle,
     sm: base.sm,
@@ -122,6 +117,7 @@ function shadows(dark: boolean, background: string, ringColor: string): Tokens["
     overlay: base.overlay,
     overlayDrop: base.overlayDrop,
     focusRing: focus,
+    fieldFocus,
   };
 }
 
@@ -135,7 +131,7 @@ const camelToVar = (k: string) => {
   return hit;
 };
 
-const SCRIM_HEX = hex("rgba(0,0,0,0.35)");
+const SCRIM_HEX = { dark: hex("rgba(0,0,0,0.35)"), light: hex("rgba(0,0,0,0.18)") };
 const TOKENS_CACHE_MAX = 48;
 const tokensCache = new Map<string, Tokens>();
 
@@ -173,6 +169,7 @@ function cloneTokens(src: Tokens): Tokens {
       overlay: cloneShadowList(src.shadow.overlay),
       overlayDrop: cloneShadowList(src.shadow.overlayDrop),
       focusRing: cloneShadowList(src.shadow.focusRing),
+      fieldFocus: cloneShadowList(src.shadow.fieldFocus),
     },
     gradient: {
       overlay: cloneGradient(src.gradient.overlay),
@@ -188,7 +185,6 @@ function tokensCacheKey(themeId: string, colors: ThemeColors, dark: boolean, fla
   return `${themeId}\0${dark ? 1 : 0}\0${flat ? 1 : 0}\0${material.solid ? 1 : 0}\0${material.contrast ? 1 : 0}\0${colors.background}\0${colors.backgroundWeak}\0${colors.backgroundStrong}\0${colors.foreground}\0${colors.foregroundWeak}\0${colors.foregroundStrong}\0${colors.primary}\0${colors.primaryForeground}\0${colors.success}\0${colors.warning}\0${colors.error}\0${colors.info}\0${colors.interactive}\0${colors.border}\0${colors.borderWeak}\0${colors.borderStrong}\0${colors.card}\0${colors.cardForeground}\0${colors.muted}\0${colors.mutedForeground}\0${colors.accent}\0${colors.accentForeground}\0${colors.gradientAnchor ?? ""}`;
 }
 
-/** desktop-ui's whole token set for one theme, as `applyThemeToDocument` + index.css resolve it. */
 export function buildTokens(input: { themeId: string; colors: ThemeColors; dark: boolean; flat: boolean; material?: MaterialPrefs }): Tokens {
   const { colors, dark, flat, themeId, material = GLASS_MATERIAL } = input;
   const cacheKey = tokensCacheKey(themeId, colors, dark, flat, material);
@@ -204,6 +200,10 @@ export function buildTokens(input: { themeId: string; colors: ThemeColors; dark:
     const key = k as keyof ThemeTokens;
     t[key] = hex(raw[key]);
   }
+  if (!dark) {
+    t.buttonSecondaryBase = mix(t.textStrong, 7.5, t.card);
+    t.buttonSecondaryHover = mix(t.textStrong, 11, t.card);
+  }
   const chart = (dark ? STATIC.dark : STATIC.light).chart;
   const behindCard = over(t.card, t.background);
   const c: ColorTokens = {
@@ -217,7 +217,7 @@ export function buildTokens(input: { themeId: string; colors: ThemeColors; dark:
     interactiveForeground: t.primaryForeground,
     destructiveForeground: t.primaryForeground,
     danger: t.destructive,
-    textMuted: t.textWeak,
+    textMuted: mix(t.textStrong, 76, t.background),
     surfaceBase: t.background,
     selectFillRaised: t.selectFill,
     selectText: t.textStrong,
@@ -235,7 +235,7 @@ export function buildTokens(input: { themeId: string; colors: ThemeColors; dark:
     primaryHover: mix(t.foreground, 10, t.primary),
     primaryPress: mix(t.foreground, 16, t.primary),
     menuHighlight: mix(t.foreground, 7, "transparent"),
-    scrim: SCRIM_HEX,
+    scrim: dark ? SCRIM_HEX.dark : SCRIM_HEX.light,
   };
   // The phone app's dark page is true black, as the React Native app draws it (OLED); its surfaces keep the theme's.
   if (dark && onPhone()) {
@@ -286,7 +286,6 @@ export function buildTokens(input: { themeId: string; colors: ThemeColors; dark:
 
 const derived = new WeakMap<Tokens, Map<string, unknown>>();
 
-/** A value computed once per token set (a component's own colour mixes), not on every render. */
 export function derive<T>(t: Tokens, key: string, make: (t: Tokens) => T): T {
   let m = derived.get(t);
   if (!m) derived.set(t, (m = new Map()));

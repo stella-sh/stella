@@ -53,7 +53,6 @@ export class ShowStellaRecorder {
   private activeFrameReads = 0;
   private frameDrainWaiters: Array<() => void> = [];
 
-  /** `api` is the overlay window's own `showStella` API: the main process takes recorder calls only from the overlay. */
   constructor(
     private readonly start: ShowStellaRecorderStart,
     private readonly api: ShowStellaApi | undefined = window.desktop?.showStella,
@@ -102,8 +101,6 @@ export class ShowStellaRecorder {
       throw error;
     });
     this.started = true;
-    // If stop() was called while native capture.start was in flight, let stop() perform native
-    // capture.stop() and cleanup after awaiting startPromise; do not fire recorderStarted.
     if (this.stopping || this.discarded) {
       if (!this.stopPromise) {
         await stella.engine.capture.stop(captureId).catch(() => undefined);
@@ -123,8 +120,6 @@ export class ShowStellaRecorder {
       void fsp.unlink(event.path).catch(() => undefined);
       return;
     }
-    // Keep queued frame paths on disk and cap concurrent in-memory reads at MAX_IN_FLIGHT_FRAMES
-    // so saturation bounds RAM without ever dropping an admitted frame on normal recording.
     this.frameQueue.push(event);
     this.pumpFrames();
   }
@@ -248,7 +243,6 @@ export class ShowStellaRecorder {
       try {
         const out = await stella.engine.capture.stop(this.start.captureId);
         this.started = false;
-        // Unsubscribe only after native capture.stop finishes so final frames are still admitted.
         this.off?.();
         this.off = null;
         if (!this.discarded) {

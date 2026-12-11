@@ -4,7 +4,7 @@ import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { wakeTelemetryAccountSync } from "@/features/cloud/TelemetryPreferenceBridge";
 import { useT } from "@/shared/i18n";
-import { SettingsToggleCard } from "./settings-toggle-card";
+import { SettingsToggleCard } from "@/settings/tabs/settings-toggle-card";
 
 export function TelemetrySettingsCard() {
   const t = useT();

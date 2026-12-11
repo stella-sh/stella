@@ -1,12 +1,16 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Press, T, tx } from "../kit/compat";
+import { DropdownMenu, Icon, Icons, MenuItem, Segmented, focusRingFor } from "../kit";
+import { useTokens } from "../theme";
 import { useVoiceCatalogPicker } from "./VoiceCatalogPicker.styles";
-import { useCallback, useMemo } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { DEFAULT_STELLA_TTS_VOICE, STELLA_TTS_VOICES, getDefaultRealtimeVoice, getRealtimeVoiceCatalog, } from "@stella/contracts/realtime-voice-catalog";
 import { resolveReadAloudProvider, resolveRealtimeUnderlyingProvider, } from "@stella/contracts/local-preferences";
 import { useT } from "@/shared/i18n";
 function VoiceStepper({ catalog, activeVoiceId, sourceLabel, onPick, disabled }) {
   const s = useVoiceCatalogPicker();
     const t = useT();
+    const focusRing = focusRingFor(useTokens());
+    const menuId = `voice-menu-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+    const [menuOpen, setMenuOpen] = useState(false);
     const activeIndex = useMemo(() => {
         const idx = catalog.findIndex((entry) => entry.id === activeVoiceId);
         return idx === -1 ? 0 : idx;
@@ -25,40 +29,36 @@ function VoiceStepper({ catalog, activeVoiceId, sourceLabel, onPick, disabled })
     }, [disabled, onPick]);
     return (<col {...s.voiceCatalogStepperWrap}>
         <box {...s.voiceCatalogStepper} role="group" label={t("settings.voiceCatalog.label")}>
-          <Press {...s.voiceCatalogStepperArrow} onPress={() => cycleBy(-1)} disabled={disabled || catalog.length < 2} label={t("settings.voiceCatalog.previousVoice")} {...((disabled || catalog.length < 2) ? s.voiceCatalogStepperArrowDisabled : null)}>
-            <ChevronLeft size={14} strokeWidth={2} color={s.voiceCatalogStepperArrow.color} />
-          </Press>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Press {...s.voiceCatalogStepperCurrent} disabled={disabled} {...((disabled) ? s.voiceCatalogStepperCurrentDisabled : null)}>
-                <T {...tx(s.voiceCatalogStepperCurrent)} {...s.voiceCatalogStepperName}>
+          <row role="button" focusable={!(disabled || catalog.length < 2)} focusRing={focusRing} {...s.voiceCatalogStepperArrow} onPress={disabled || catalog.length < 2 ? undefined : () => cycleBy(-1)} disabled={disabled || catalog.length < 2} label={t("settings.voiceCatalog.previousVoice")} {...((disabled || catalog.length < 2) ? s.voiceCatalogStepperArrowDisabled : null)}>
+            <Icon icon={Icons.stella.ChevronLeft} size={14} strokeWidth={2} color={s.voiceCatalogStepperArrow.color} />
+          </row>
+          <DropdownMenu id={menuId} open={menuOpen} onOpenChange={setMenuOpen} side="top" align="center" sideOffset={6} maxW={280} maxH={260} trigger={({ id, open, toggle }) => (
+              <row id={id} role="button" focusable={!disabled} focusRing={focusRing} expanded={open} label={t("settings.voiceCatalog.menuAriaLabel", { source: sourceLabel })} {...s.voiceCatalogStepperCurrent} onPress={disabled ? undefined : toggle} {...((disabled) ? s.voiceCatalogStepperCurrentDisabled : null)}>
+                <text {...s.voiceCatalogStepperCurrent} {...s.voiceCatalogStepperName} px={0} border={undefined} borderSides={undefined} hover={undefined} focusFill={undefined}>
                   {activeEntry?.label ?? "—"}
-                </T>
-                <ChevronDown size={12} strokeWidth={2} color={s.voiceCatalogStepperCurrent.color} />
-              </Press>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="center" sideOffset={6} {...s.voiceCatalogMenu} aria-label={t("settings.voiceCatalog.menuAriaLabel", { source: sourceLabel })}>
+                </text>
+                <Icon icon={Icons.stella.ChevronDown} size={12} strokeWidth={2} color={s.voiceCatalogStepperCurrent.color} />
+              </row>
+            )}>
               {catalog.map((voice) => {
             const selected = voice.id === activeVoiceId;
-            return (<DropdownMenuItem key={voice.id} onSelect={() => handleDropdownPick(voice.id)} disabled={disabled} data-selected={selected || undefined} {...s.voiceCatalogMenuItem}>
+            return (<MenuItem key={voice.id} onSelect={() => handleDropdownPick(voice.id)} disabled={disabled} label={voice.label} trailing={selected ? (<Icon icon={Icons.stella.Check} size={13} color={s.voiceCatalogMenuItemCheck.color} />) : undefined}>
                     <col {...s.voiceCatalogMenuItemText}>
-                      <T {...s.voiceCatalogMenuItemName}>
+                      <text {...s.voiceCatalogMenuItemName}>
                         {voice.label}
-                      </T>
-                      <T {...s.voiceCatalogMenuItemDesc}>
+                      </text>
+                      <text {...s.voiceCatalogMenuItemDesc}>
                         {voice.description}
-                      </T>
+                      </text>
                     </col>
-                    {selected ? (<Check size={13} {...s.voiceCatalogMenuItemCheck} color={s.voiceCatalogMenuItemCheck.color} />) : null}
-                  </DropdownMenuItem>);
+                  </MenuItem>);
         })}
-            </DropdownMenuContent>
           </DropdownMenu>
-          <Press {...s.voiceCatalogStepperArrow} onPress={() => cycleBy(1)} disabled={disabled || catalog.length < 2} label={t("settings.voiceCatalog.nextVoice")} {...((disabled || catalog.length < 2) ? s.voiceCatalogStepperArrowDisabled : null)}>
-            <ChevronRight size={14} strokeWidth={2} color={s.voiceCatalogStepperArrow.color} />
-          </Press>
+          <row role="button" focusable={!(disabled || catalog.length < 2)} focusRing={focusRing} {...s.voiceCatalogStepperArrow} onPress={disabled || catalog.length < 2 ? undefined : () => cycleBy(1)} disabled={disabled || catalog.length < 2} label={t("settings.voiceCatalog.nextVoice")} {...((disabled || catalog.length < 2) ? s.voiceCatalogStepperArrowDisabled : null)}>
+            <Icon icon={Icons.stella.ChevronRight} size={14} strokeWidth={2} color={s.voiceCatalogStepperArrow.color} />
+          </row>
         </box>
-        {activeEntry?.description ? (<T w="full" {...s.voiceCatalogStepperDesc}>{activeEntry.description}</T>) : null}
+        {activeEntry?.description ? (<text w="full" {...s.voiceCatalogStepperDesc}>{activeEntry.description}</text>) : null}
       </col>);
 }
 export function VoiceCatalogPicker({ voiceProvider, selectedVoices, onSelectVoice, readAloudProvider, onSelectReadAloudProvider, onSelectReadAloudVoice, disabled = false, }) {
@@ -93,29 +93,22 @@ export function VoiceCatalogPicker({ voiceProvider, selectedVoices, onSelectVoic
             : t("settings.voiceCatalog.source.gptlive");
     return (<col {...s.voiceCatalogPicker} {...((disabled || undefined) ? s.voiceCatalogPickerDisabled : null)}>
       <row {...s.voiceCatalogPickerLabel}>
-        <T {...tx(s.voiceCatalogPickerLabel)}>{t("settings.voiceCatalog.label")}</T>
-        <T {...tx(s.voiceCatalogPickerLabel)} {...s.voiceCatalogPickerLabelSource}>
+        <text {...s.voiceCatalogPickerLabel}>{t("settings.voiceCatalog.label")}</text>
+        <text {...s.voiceCatalogPickerLabel} {...s.voiceCatalogPickerLabelSource}>
           {labelSourceText}
-        </T>
+        </text>
       </row>
 
       <VoiceStepper catalog={catalog} activeVoiceId={activeVoiceId} sourceLabel={labelSourceText} onPick={handleVoicePick} disabled={disabled} />
       {showReadAloud ? (<col {...s.voiceCatalogReadaloud}>
           <row {...s.voiceCatalogPickerLabel}>
-            <T {...tx(s.voiceCatalogPickerLabel)}>{t("settings.voiceCatalog.readAloud.label")}</T>
-            <row {...s.voiceCatalogSubtoggle} role="tablist" label={t("settings.voiceCatalog.readAloud.ariaLabel")}>
-              <Press text={tx(s.voiceCatalogPickerLabel)} {...s.voiceCatalogSubtoggleBtn} role="tab" selected={activeReadAloud === "stella"} onPress={() => handleReadAloudPick("stella")} disabled={disabled} title={t("settings.voiceCatalog.readAloud.stellaTitle")} {...((activeReadAloud === "stella" || undefined) ? s.voiceCatalogSubtoggleBtnActive : null)} {...((disabled) ? s.voiceCatalogSubtoggleBtnDisabled : null)}>
-                Speechify
-              </Press>
-              <Press text={tx(s.voiceCatalogPickerLabel)} {...s.voiceCatalogSubtoggleBtn} role="tab" selected={activeReadAloud === "openai"} onPress={() => handleReadAloudPick("openai")} disabled={disabled} title={t("settings.voiceCatalog.readAloud.openaiTitle")} {...((activeReadAloud === "openai" || undefined) ? s.voiceCatalogSubtoggleBtnActive : null)} {...((disabled) ? s.voiceCatalogSubtoggleBtnDisabled : null)}>
-                OpenAI
-              </Press>
-            </row>
+            <text {...s.voiceCatalogPickerLabel}>{t("settings.voiceCatalog.readAloud.label")}</text>
+            <Segmented id="voice-read-aloud-provider" size="sm" label={t("settings.voiceCatalog.readAloud.ariaLabel")} value={activeReadAloud} disabled={disabled} onValueChange={(next) => handleReadAloudPick(next)} items={[{ value: "stella", label: "Speechify", title: t("settings.voiceCatalog.readAloud.stellaTitle") }, { value: "openai", label: "OpenAI", title: t("settings.voiceCatalog.readAloud.openaiTitle") }]} />
           </row>
           {activeReadAloud === "stella" ? (<VoiceStepper catalog={STELLA_TTS_VOICES} activeVoiceId={activeReadAloudVoiceId} sourceLabel={t("settings.voiceCatalog.source.stella")} onPick={handleReadAloudVoicePick} disabled={disabled || !onSelectReadAloudVoice} />) : null}
-          <T w="full" {...s.voiceCatalogReadaloudDesc}>
+          <text w="full" {...s.voiceCatalogReadaloudDesc}>
             {t("settings.voiceCatalog.readAloud.description")}
-          </T>
+          </text>
         </col>) : null}
     </col>);
 }

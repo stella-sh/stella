@@ -1,6 +1,3 @@
-// desktop-ui's `@/platform/ui-state` inside the media page: the values the host's UI holds, pushed
-// before each operation that reads them (speaker, microphone, mic enabled).
-
 const memory = new Map<string, string>();
 
 export function applyUiState(values: Record<string, string | null>) {

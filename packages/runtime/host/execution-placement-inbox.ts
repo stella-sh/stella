@@ -5,7 +5,7 @@ import type {
 } from "@stella/contracts/turn-plane/placement";
 import type { SqliteConnection } from "@stella/node-shared/storage/shared.js";
 
-type PlacementOutcome = "completed" | "failed" | "canceled";
+type PlacementOutcome = "completed" | "failed" | "canceled" | "returned";
 
 type LocalInboxState =
   | "claimed"

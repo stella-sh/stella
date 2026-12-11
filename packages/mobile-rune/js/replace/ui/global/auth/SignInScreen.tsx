@@ -5,7 +5,7 @@
 // "Self-host" link at the foot leads to pairing with a computer or a server of one's own.
 import { lazy, Suspense, useCallback, useState } from "react";
 import { useT } from "@/shared/i18n";
-import type { LegalDocument } from "@/global/legal/legal-text";
+import type { LegalDocument } from "@stella/contracts/legal-text";
 import { useViewport } from "../../../../../../desktop-rune/ui/kit/viewport";
 import { T } from "../../../../../../desktop-rune/ui/kit/compat";
 import { useMagicLinkAuth } from "@/global/auth/useMagicLinkAuth";
@@ -179,7 +179,7 @@ function EmailSignIn() {
   const submit = () => {
     if (submitDisabled) return;
     if (matchesSent) void resend();
-    else void handleMagicLinkSubmit({ preventDefault() {} } as unknown as Parameters<typeof handleMagicLinkSubmit>[0]);
+    else void handleMagicLinkSubmit();
   };
   return (
     <col w="full" gap={12}>

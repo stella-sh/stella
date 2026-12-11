@@ -1,16 +1,5 @@
-/**
- * The field a sent dictation's bubble shows while its transcript isn't in: a waveform drawn in
- * one-colour ordered dither (4×4 Bayer), blocks of `cell` points, dense along the middle and
- * thinning out toward its edges, drifting left as it breathes. It fills whatever size the bubble
- * was laid out at, from one line to the four-line cap, and leaves a quiet gap behind a label in
- * its middle.
- *
- * One compound SVG path per step: lit cells that touch along a row are one rectangle.
- */
-
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-/** Steps per second: blocky motion reads as intended at this rate, and costs a third of every frame. */
 export const VOICE_DITHER_FPS = 20;
 
 export type DitherClear = { x: number; y: number; w: number; h: number };
@@ -22,7 +11,6 @@ const ramp = (edge0: number, edge1: number, value: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Half the field's height the waveform reaches at `x` points from the left, at `t` seconds (0.2–0.95). */
 const amplitude = (x: number, t: number) => {
   const swell = Math.sin(x / 19 - t * 3.1);
   const ripple = Math.sin(x / 7.7 + t * 1.9 + 1.3);
@@ -30,10 +18,6 @@ const amplitude = (x: number, t: number) => {
   return 0.2 + 0.75 * clamp01(0.46 + 0.28 * swell + 0.14 * ripple + 0.26 * breath);
 };
 
-/**
- * The path for one step of the field: `w`×`h` points, blocks of `cell` points, at `t` seconds.
- * `clear` is the label's box, which the field thins out behind.
- */
 export function voiceDitherPath(w: number, h: number, t: number, cell: number, clear?: DitherClear | null): string {
   const cols = Math.floor(w / cell);
   const rows = Math.floor(h / cell);

@@ -5,9 +5,8 @@ import { piUserHidden, type PiPartMarks, type PiUserMessage } from "@stella/cont
 import { appendMessageRefTag, formatMessageRefTag } from "@stella/contracts/reply-refs";
 import { boundedReplay } from "./doc-checkpoint.ts";
 
+const DEFERRED_COMMIT = { persistence: { kind: "deferred", withinMs: 30_000 } } as const;
 const MAX_IDS = 2_000;
-// A shared chat's number arrives with the cloud's answer to the turn's start, usually well inside this; offline
-// or slow, the message goes out untagged rather than hold the reply (the number is for links, not the answer).
 const RECORD_WAIT_MS = 1_000;
 const TAGGED_RE = /<system-reminder>message #\d+<\/system-reminder>/;
 
@@ -103,7 +102,11 @@ export async function recordMessageIds(
   context: Context,
 ): Promise<void> {
   if (entries.length === 0) return;
-  const recorded = await harness.commit((tx) => recordMessageIdsInTx(tx, conversationId, entries), context);
+  const recorded = await harness.commit(
+    (tx) => recordMessageIdsInTx(tx, conversationId, entries),
+    context,
+    DEFERRED_COMMIT,
+  );
   notifyMessageIds(recorded);
 }
 
@@ -174,7 +177,9 @@ export const messageIdsHook = hook(GenerationTask, {
         await waitForAnyMessageId(missing, remaining, context.abortSignal);
         ids = await read();
       }
-      await api.memo(`message-ids:${waitFor.join(",")}`, true, context);
+      if (waitFor.some((id) => ids[id] === undefined)) {
+        await api.memo(`message-ids:${waitFor.join(",")}`, true, context);
+      }
     }
     let changed = false;
     const messages = request.messages.map((message, index) => {

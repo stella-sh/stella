@@ -68,11 +68,6 @@ export class FileChangedError extends Error {
 const sha256 = (bytes: Uint8Array): string =>
   createHash("sha256").update(bytes).digest("hex");
 
-/**
- * Replaces a file's contents only while it still holds what the caller expects: `expected` text, or the
- * `expectedSha` of its bytes (null for either: only while absent). Callers hold `withFileWriteLock` for the
- * path, so every writer in this process compares and commits as one step.
- */
 export const replaceFileText = async (
   filePath: string,
   content: string | Uint8Array,

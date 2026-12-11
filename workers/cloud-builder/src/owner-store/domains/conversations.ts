@@ -103,7 +103,6 @@ export const CONVERSATIONS_MAIN_MIGRATION = {
   ],
 };
 
-// Catch-up summaries, retired: their domain created catch_ups as catchUps.1-init.
 export const CONVERSATIONS_DROP_CATCH_UPS_MIGRATION = {
   id: "conversations.4-drop-catch-ups",
   statements: [`DROP TABLE IF EXISTS catch_ups`],
@@ -268,7 +267,6 @@ const CONVERSATION_WELCOME_JOB = "conversations.welcome";
 const WELCOME_SOURCE_TURN_ID = "welcome";
 const WELCOME_RETRY_AFTER_MS = 5_000;
 const WELCOME_INLINE_WAIT_MS = 8_000;
-/** Only an account made in the last two weeks counts as new; older ones never get the welcome. */
 const WELCOME_NEW_OWNER_MS = 14 * 24 * 60 * 60_000;
 
 const welcomeJobId = (conversationId: string): string => `welcome:${conversationId}`;
@@ -502,13 +500,11 @@ const publishViewArgs = object({
   kind: optional(literal("view", "app")),
 });
 
-/** Puts a task's view (or the user's restore of one) into the user's chat as a view card, so every device shows it. */
 const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ posted: boolean }> => {
   if (!isLiveConversation(ctx.db, args.conversationId)) {
     throw new RpcError("NOT_FOUND", "That conversation doesn't exist.");
   }
   assertOwnViewPath(ctx.db, args.conversationId, args.slug, args.filePath);
-  // The card's times order the view's versions on every device: bounded by the server's clock.
   const createdAt = boundedViewTime(args.createdAt, ctx.now);
   const { kind, ...cardArgs } = args;
   const card = parseViewCard({
@@ -520,7 +516,6 @@ const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ 
   if (!card) throw new RpcError("BAD_REQUEST", "That isn't a view.");
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable) return { posted: false };
-  // The Apps list on every device has it as soon as the card is posted (or staged for a running turn).
   try {
     await recordViewVersion(ctx, {
       conversationId: args.conversationId,
@@ -538,7 +533,6 @@ const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ 
       message: error instanceof Error ? error.message : String(error),
     }));
   }
-  // The task's ledger keeps it, so its next message to Stella says it comes with this View.
   if (args.restoredFrom === undefined) {
     appendAgentEvent(ctx.db, {
       key: `${AGENT_VIEW_EVENT}:${args.agentId}:${card.slug}:${card.createdAt}`,
@@ -569,7 +563,6 @@ export const conversationsDomain = {
   ],
   purge: purgeConversationData,
   internal: {
-    // A cloud task's `view` tool, through its turn broker.
     "conversations.publishView": (ctx: OwnerContext, args: unknown) => publishView(ctx, publishViewArgs(args)),
   },
   jobs: {
@@ -603,8 +596,6 @@ export const conversationsDomain = {
       ctx: OwnerContext,
       args: ConversationCalls["conversations.bootstrap"]["args"],
     ) => {
-      // A conversation made while a reset runs would be deleted by the reset's next pass, leaving the
-      // client holding an id that no longer exists; the client retries until the reset is done.
       if (readOwnerState(ctx.db).purge?.mode === "reset") throw accountResettingError();
       const identity = await ownerIdentity(ctx);
       const conversationId = resolveMainConversation(ctx, args.preferConversationId);

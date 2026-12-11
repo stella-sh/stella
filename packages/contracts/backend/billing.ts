@@ -2,6 +2,7 @@ import type { IdentityLevel } from "../gateway/api.js";
 
 import type { BillingPlan, PaidBillingPlan } from "../billing-plans.js";
 import type { StellaUsageLimit } from "../stella-usage-limit.js";
+import type { AccountStanding } from "../account-standing.js";
 
 export type { BillingPlan, PaidBillingPlan } from "../billing-plans.js";
 
@@ -39,7 +40,6 @@ export type BillingUsage = {
   monthlyResetsAt: number;
   reservedUsd: number;
   availableUsd: number | null;
-  /** Paid plans near a limit: new conversations use the lighter model until then. */
   lighterModelUntil?: number | null;
 };
 
@@ -48,6 +48,7 @@ export type BillingStatus = {
   isAnonymous: boolean;
   identityLevel: IdentityLevel;
   plan: BillingPlan;
+  standing?: AccountStanding;
   cloudSandbox?: CloudSandboxAccess;
   usageLimit?: StellaUsageLimit;
   subscriptionStatus: string;
@@ -75,7 +76,6 @@ export type BillingStatus = {
     maxAmountCents: number;
     presetAmountCents: number[];
   };
-  /** Checkouts opened recently that Stripe hasn't confirmed to this account yet. */
   checkouts?: { confirming: number };
 };
 

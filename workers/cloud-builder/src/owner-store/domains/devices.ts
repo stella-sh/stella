@@ -4,6 +4,7 @@ import type {
   DeviceCalls,
 } from "@stella/contracts/backend/devices";
 import { sha256Hex, type PairingHmacKey } from "@stella/contracts/turn-plane/pairing-proof";
+import { DEVICE_REQUEST_CLOUD_ASKER, deviceRequesterLabel } from "@stella/contracts/turn-plane/device-requests";
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import {
   CLOUD_CAPABILITIES,
@@ -15,6 +16,9 @@ import {
 import { deviceDestination, presenceState, type PresenceRow } from "../../owner-gate/presence.js";
 import { array, boolean, empty, literal, nullable, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
+import { freeComputerStanding } from "./billing.js";
+import { deviceKeyHashOfRegisteredKey, settleFreeComputer } from "./free-computer.js";
+import { log } from "../../build-session/shared/keys.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerCaller, OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 
@@ -172,7 +176,6 @@ export const DEVICES_BRAIN_HOME_MIGRATION = {
   statements: [`ALTER TABLE devices ADD COLUMN brain_home INTEGER NOT NULL DEFAULT 0`],
 };
 
-/** When the user last picked each computer for Stella: the most recent first is where a chat goes while its own computer is away. */
 export const DEVICES_SELECTED_AT_MIGRATION = {
   id: "devices.10-selected-at",
   statements: [`ALTER TABLE devices ADD COLUMN selected_at INTEGER`],
@@ -263,6 +266,25 @@ const identity = async (
   };
 };
 
+const settleRegisteredComputer = async (ctx: OwnerContext, devicePublicKey: string): Promise<void> => {
+  try {
+    const hash = await deviceKeyHashOfRegisteredKey(devicePublicKey);
+    if (!hash) return;
+    await settleFreeComputer(ctx, {
+      deviceKeyHash: hash,
+      standing: freeComputerStanding(ctx),
+      final: false,
+      source: "register",
+    });
+  } catch (error) {
+    log("error", "free_computer_settle_failed", {
+      ownerId: ctx.ownerId,
+      source: "register",
+      message: error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200),
+    });
+  }
+};
+
 const register = async (
   ctx: OwnerContext,
   args: DeviceCalls["devices.register"]["args"],
@@ -287,6 +309,7 @@ const register = async (
       ctx.now,
       ctx.now,
     );
+    await settleRegisteredComputer(ctx, args.devicePublicKey);
     return {
       deviceId: args.deviceId,
       ownerGeneration: snapshot.ownerGeneration,
@@ -308,6 +331,7 @@ const register = async (
     ctx.now,
     args.deviceId,
   );
+  await settleRegisteredComputer(ctx, args.devicePublicKey);
   return {
     deviceId: args.deviceId,
     ownerGeneration: snapshot.ownerGeneration,
@@ -384,8 +408,6 @@ const setBrainHome = (
 ): DeviceCalls["devices.setBrainHome"]["result"] => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "devices.setBrainHome", { count: 60, windowMs: 60_000 }, "Too many changes to where Stella runs. Please wait a minute and try again.");
   const deviceId = args.deviceId === null ? null : requireDevice(ctx, args.deviceId).device_id;
-  // The picked computer is stamped now; the home it replaces keeps its stamp, or, picked before stamps existed,
-  // gets 1, so it still ranks above computers never picked.
   ctx.db.run(
     "UPDATE devices SET brain_home = CASE WHEN device_id = ? THEN 1 ELSE 0 END, selected_at = CASE WHEN device_id = ? THEN ? ELSE COALESCE(selected_at, 1) END, updated_at = ? WHERE brain_home = 1 OR device_id = ?",
     deviceId,
@@ -410,15 +432,6 @@ const requestRemoteExecution = (
   return { deviceId: row.device_id, remoteExecution: "asking" };
 };
 
-/**
- * Moves what a regenerated identity's predecessor had (paired phones, remote
- * work consent, being where Stella works) to its successor, and records the
- * succession only with that done: the successor must be registered first, so
- * a claim that arrives before it is answered as retryable rather than taken
- * with nothing moved. Every step is idempotent, so a repeated claim also
- * completes a succession an older store recorded before its successor
- * registered.
- */
 const adoptSuccession = (
   ctx: OwnerContext,
   args: DeviceCalls["devices.adoptSuccession"]["args"],
@@ -504,28 +517,41 @@ const adoptSuccession = (
   };
 };
 
+const deviceRegistrationFromRow = (row: DeviceRow): NonNullable<OwnerSnapshot["devices"]>[number] => {
+  const capabilities = knownExecutionCapabilities(JSON.parse(row.capabilities) as string[]);
+  const remoteExecution = remoteExecutionOf(row);
+  return {
+    deviceId: row.device_id,
+    publicKey: row.public_key!,
+    remoteExecutionEnabled: remoteExecution === "enabled",
+    remoteExecution,
+    ...(row.remote_execution_asked_at
+      ? { remoteExecutionAskedAt: row.remote_execution_asked_at }
+      : {}),
+    ...(row.brain_home === 1 ? { brainHome: true as const } : {}),
+    ...(row.selected_at ? { selectedAt: row.selected_at } : {}),
+    ...(row.name?.trim() ? { label: row.name.trim() } : {}),
+    ...(capabilities.length > 0 ? { capabilities } : {}),
+  };
+};
+
+export const readDeviceRegistration = (
+  db: OwnerDbReader,
+  deviceId: string,
+): NonNullable<OwnerSnapshot["devices"]>[number] | null => {
+  const row = db.one<DeviceRow>(
+    "SELECT * FROM devices WHERE device_id = ? AND public_key IS NOT NULL",
+    deviceId,
+  );
+  return row ? deviceRegistrationFromRow(row) : null;
+};
+
 export const snapshotDevices = (
   db: OwnerDbReader,
 ): Pick<OwnerSnapshot, "devices" | "pairedDevices"> => ({
   devices: db
     .all<DeviceRow>("SELECT * FROM devices WHERE public_key IS NOT NULL ORDER BY device_id")
-    .map((row) => {
-      const capabilities = knownExecutionCapabilities(JSON.parse(row.capabilities) as string[]);
-      const remoteExecution = remoteExecutionOf(row);
-      return {
-        deviceId: row.device_id,
-        publicKey: row.public_key!,
-        remoteExecutionEnabled: remoteExecution === "enabled",
-        remoteExecution,
-        ...(row.remote_execution_asked_at
-          ? { remoteExecutionAskedAt: row.remote_execution_asked_at }
-          : {}),
-        ...(row.brain_home === 1 ? { brainHome: true as const } : {}),
-        ...(row.selected_at ? { selectedAt: row.selected_at } : {}),
-        ...(row.name?.trim() ? { label: row.name.trim() } : {}),
-        ...(capabilities.length > 0 ? { capabilities } : {}),
-      };
-    }),
+    .map(deviceRegistrationFromRow),
   pairedDevices: db
     .all<PairedPhoneRow>("SELECT * FROM paired_phones WHERE revoked_at IS NULL")
     .map((row) => ({
@@ -1041,6 +1067,9 @@ export const handleMobileRoute = async (ctx: OwnerContext, input: MobileRouteInp
       const mobileDeviceId = text(body.mobileDeviceId, 256) || text(input.headers["x-stella-mobile-device-id"], 256);
       if (!desktopDeviceId || !mobileDeviceId) {
         return error(400, "desktopDeviceId and mobileDeviceId are required");
+      }
+      if (mobileDeviceId === DEVICE_REQUEST_CLOUD_ASKER || mobileDeviceId.startsWith(deviceRequesterLabel(""))) {
+        return error(400, "That phone id is reserved.");
       }
       const displayName = optionalText(body.displayName, 64);
       const platform = optionalText(body.platform, 64);

@@ -1,3 +1,4 @@
+import { abortError, raceAbort } from "./credential-abort.ts";
 import {
   createAssistantMessageEventStream,
   type Api,
@@ -88,45 +89,7 @@ export const parseModelPick = (pick: string | undefined): ModelPick | undefined 
 
 export type StellaCredentialAccess = {
   apiKey(provider: string): Promise<string | null | undefined>;
-  oauthToken(provider: string): Promise<string | null | undefined>;
-};
-
-const abortError = (signal: AbortSignal): Error => {
-  if (signal.reason instanceof Error) return signal.reason;
-  return new DOMException(
-    typeof signal.reason === "string" && signal.reason ? signal.reason : "Aborted",
-    "AbortError",
-  );
-};
-
-/**
- * Races an async credential lookup against a turn's AbortSignal so a runtime shutdown/close
- * unwinds parked host-handler RPCs immediately (letting pi-durable pause and resume the task)
- * instead of hanging until the quit timeout or turning into a failed model turn.
- */
-const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
-  if (!signal) return promise;
-  if (signal.aborted) {
-    promise.catch(() => undefined);
-    return Promise.reject(abortError(signal));
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => {
-      promise.catch(() => undefined);
-      reject(abortError(signal));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
+  oauthToken(provider: string, options?: { forceRefresh?: boolean; refusedFingerprint?: string }): Promise<string | null | undefined>;
 };
 
 export const stellaCredentialStore = (access: StellaCredentialAccess): CredentialStore => {
@@ -162,7 +125,14 @@ export const storeOnlyAuthContext: AuthContext = {
 
 const RESERVED_UPSTREAM_IDS = new Set([STELLA_PROVIDER_ID, LOCAL_PROVIDER_ID, CHATGPT_PROVIDER_ID]);
 
-export function byokModels(models: MutableModels, resolveDirect?: DirectModelResolver) {
+export function byokModels(
+  models: MutableModels,
+  resolveDirect?: DirectModelResolver,
+  chatGptSignIn?: {
+    renewKey?: (refused: string) => Promise<string | null | undefined>;
+    signInProblem?: () => string | undefined;
+  },
+) {
   const registeredUpstream = new Set<string>();
   const ensureUpstream = async (id: string): Promise<Provider | undefined> => {
     if (RESERVED_UPSTREAM_IDS.has(id)) return undefined;
@@ -185,7 +155,11 @@ export function byokModels(models: MutableModels, resolveDirect?: DirectModelRes
       const model = chatGptModel(modelId);
       if (!model) return { error: `chatgpt/${modelId} isn't a model Stella can run on your ChatGPT plan.` };
       chatgpt.set(modelId, model);
-      models.setProvider(chatGptProvider({ models: [...chatgpt.values()] }));
+      models.setProvider(chatGptProvider({
+        models: [...chatgpt.values()],
+        renewKey: chatGptSignIn?.renewKey,
+        signInProblem: chatGptSignIn?.signInProblem,
+      }));
     }
     return { provider: CHATGPT_PROVIDER_ID, modelId };
   };
@@ -194,8 +168,6 @@ export function byokModels(models: MutableModels, resolveDirect?: DirectModelRes
   const localNames = new Map<string, string>();
   const completions = openAICompletionsApi();
   const asNamed = <M extends Model<Api>>(model: M): M => ({ ...model, id: localNames.get(model.id) ?? model.id });
-  // A local server that isn't running, or doesn't have the model, fails with a raw transport error;
-  // say which server it was and what to do instead.
   const explained = (model: Model<Api>, inner: AssistantMessageEventStream): AssistantMessageEventStream => {
     const target = { baseUrl: model.baseUrl, model: localNames.get(model.id) ?? model.id };
     const explain = (message: AssistantMessage): AssistantMessage => {

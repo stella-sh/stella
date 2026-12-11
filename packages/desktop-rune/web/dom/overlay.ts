@@ -3,7 +3,6 @@ import { elementOf, whenElement } from "./registry";
 
 let topLayer: HTMLElement | null = null;
 
-/** The window's top layer: fixed and anchored elements paint here, above the app, as in Rune. */
 export function topLayerRoot(): HTMLElement {
   if (topLayer?.isConnected) return topLayer;
   topLayer = document.createElement("div");
@@ -17,7 +16,6 @@ type Anchor = NonNullable<BoxProps["anchor"]>;
 
 const VIEWPORT_MARGIN = 8;
 
-/** Places `el` (position:fixed) against the anchor's rect: Rune's anchored layer, flipped and clamped to stay on screen. */
 export function placeAnchored(el: HTMLElement, anchor: Anchor) {
   const target = elementOf(anchor.to);
   if (!target) {
@@ -64,7 +62,6 @@ export function placeAnchored(el: HTMLElement, anchor: Anchor) {
   if (el.dataset.side !== side) el.dataset.side = side;
 }
 
-/** Keeps an anchored element placed while its anchor, itself or the viewport move. */
 export function trackAnchor(el: HTMLElement, get: () => Anchor): () => void {
   let frame = 0;
   let lastKey = "";
@@ -107,7 +104,6 @@ type ModalEntry = { el: HTMLElement; get: () => { modal: NonNullable<BoxProps["m
 const modals: ModalEntry[] = [];
 
 const topModal = () => modals[modals.length - 1];
-/** Whether a modal layer is open, as the native host's `stella.modalOpen`. */
 export const modalOpen = () => modals.length > 0;
 
 function onKeyDown(e: KeyboardEvent) {
@@ -178,7 +174,6 @@ function listen() {
   document.addEventListener("wheel", onWheel, { capture: true, passive: true });
 }
 
-/** `modal`: Escape and an outside press dismiss the topmost; focus stays inside it and returns where it was. */
 export function pushModal(el: HTMLElement, get: ModalEntry["get"]): () => void {
   listen();
   const entry: ModalEntry = { el, get, restore: document.activeElement };

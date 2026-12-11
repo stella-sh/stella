@@ -1,6 +1,7 @@
 import { connect, type Socket } from "node:net";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import {
   ATTACHED_TOOL_PROTOCOL_VERSION,
   ATTACHED_TOOL_REQUEST_MAX_BYTES,
@@ -93,6 +94,7 @@ export const attachedToolClientPaths = (
 const roundTrip = (socketPath: string, frame: unknown): Promise<unknown> =>
   new Promise((resolve, reject) => {
     let buffered = "";
+    const decoder = new StringDecoder("utf8");
     let settled = false;
     const finish = (outcome: () => void): void => {
       if (settled) return;
@@ -106,7 +108,7 @@ const roundTrip = (socketPath: string, frame: unknown): Promise<unknown> =>
       });
     });
     socket.on("data", (chunk: Buffer) => {
-      buffered += chunk.toString("utf8");
+      buffered += decoder.write(chunk);
       if (
         Buffer.byteLength(buffered, "utf8") > ATTACHED_TOOL_RESPONSE_MAX_BYTES
       ) {

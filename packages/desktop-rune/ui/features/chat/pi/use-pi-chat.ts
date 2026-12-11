@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { piMessageText } from "@stella/contracts/pi-chat";
+import { onServerClockMove, serverClockOffset } from "@stella/contracts/server-clock";
 import {
   abortPiChat,
   piChatSnapshot,
   subscribePiChat,
   watchPiChat,
 } from "./pi-chat-store";
-import { projectPiChat } from "./pi-chat-records";
+import { createPiChatProjection } from "./pi-chat-records";
 
 const NO_SUBSCRIPTION = () => () => {};
 
@@ -24,9 +25,11 @@ export const usePiChat = (conversationId: string | null) => {
   );
   const state = useSyncExternalStore(enabled ? subscribe : NO_SUBSCRIPTION, () => piChatSnapshot(conversationId));
 
+  const clockOffset = useSyncExternalStore(onServerClockMove, serverClockOffset);
+  const projectPiChat = useMemo(() => createPiChatProjection(), [conversationId, clockOffset]);
   const projection = useMemo(
     () => projectPiChat({ entries: state.entries, requestIds: state.requestIds, running: state.running }),
-    [state.entries, state.requestIds, state.running],
+    [projectPiChat, state.entries, state.requestIds, state.running],
   );
   const runningTool = useMemo(() => {
     const running = Object.entries(state.tools).filter(
@@ -50,8 +53,6 @@ export const usePiChat = (conversationId: string | null) => {
     lastMessage.stopReason === "stop" &&
     piMessageText(lastMessage).trim().length > 0;
 
-  // The run going now has no final reply of its own yet: the newest reply ended an earlier run (a message sent
-  // while it was being written starts the next run in the same commit), so it doesn't stand in for this one.
   const turnAfterReply = useMemo(() => {
     if (!state.running || state.runFirst === undefined) return false;
     for (let index = state.entries.length - 1; index >= 0; index -= 1) {

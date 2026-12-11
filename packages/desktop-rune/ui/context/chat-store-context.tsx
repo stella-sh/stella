@@ -37,6 +37,8 @@ export const LocalChatStoreProvider = ({ children }: { children: ReactNode }) =>
   </ChatStoreContextProvider>
 );
 
+export const useChatStoreIfAny = (): ChatStoreContextValue | null => useContext(ChatStoreContext);
+
 export const useChatStore = () => {
   const context = useContext(ChatStoreContext);
   if (!context) {

@@ -186,7 +186,6 @@ const updateMayAffectFilesEntry = (
 ): boolean => {
   const event = payload?.event;
   if (!event) return true;
-  // In-place upsert of an event already in this window (e.g. removing a link or changing type).
   if (entry.knownIds.has(event._id)) return true;
   if (!FILE_BEARING_EVENT_TYPES.has(event.type)) return false;
   const record = event.payload as
@@ -199,7 +198,6 @@ const updateMayAffectFilesEntry = (
     | null
     | undefined;
   if (!record || typeof record !== "object") return true;
-  // Eager projection may have truncated a link that exists in SQLite.
   if (
     record.detailOmitted === true ||
     record.__stellaEagerProjection?.truncated === true
@@ -212,7 +210,6 @@ const updateMayAffectFilesEntry = (
   ) {
     return true;
   }
-  // If agent-completed carries non-string/ambiguous payload fields, refresh conservatively.
   if (
     event.type === "agent-completed" &&
     record.result !== undefined &&

@@ -31,6 +31,8 @@ import {
 } from "@stella/contracts/gateway/api";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import {
+  CAPABILITY_RETRY_DELAYS_MS,
+  capabilityRefusalRetryable,
   createGatewaySessionClient,
   dpopHeadersForSessionCapability,
   gatewayDeviceVerificationError,
@@ -60,6 +62,7 @@ export type StellaSiteConfig = {
   getChallengeToken?: () => Promise<string | undefined>;
   getDeviceSigner?: () => Promise<DeviceSigner> | DeviceSigner;
   hasConnectedAccount?: () => boolean;
+  trialBackendUrl?: () => string | null | undefined;
 };
 
 type ManagedGatewayProvider = StellaRelayProvider;
@@ -356,28 +359,6 @@ const capabilityExhausted = async (response: Response): Promise<boolean> => {
   }
 };
 
-const errorCodeOf = async (response: Response): Promise<unknown> => {
-  try {
-    const payload = (await response.clone().json()) as unknown;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
-    const error = (payload as Record<string, unknown>).error;
-    if (!error || typeof error !== "object" || Array.isArray(error)) return undefined;
-    return (error as Record<string, unknown>).code;
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * A fresh capability can still be short of one request's reservation while
- * sibling requests (helpers, parallel tools) hold the rest of its budget, or
- * while the backend has not yet heard what the last one spent. Those holds
- * settle within seconds, so a short wait and a newer capability usually go
- * through. An owner who really is out gets `usage_limit` instead.
- */
-const BUDGET_RETRY_DELAYS_MS = [750, 2_000, 4_000] as const;
-
-/** What a budget_exhausted request said it needs held, so the re-mint can fit it. */
 const requiredMicroCentsOf = async (response: Response): Promise<number | undefined> => {
   if (response.status !== 402) return undefined;
   try {
@@ -390,8 +371,6 @@ const requiredMicroCentsOf = async (response: Response): Promise<number | undefi
 const mintFor = (required: number | undefined): { minimumMicroCents?: number } =>
   required === undefined ? {} : { minimumMicroCents: required };
 
-const capabilityBudgetShort = async (response: Response): Promise<boolean> =>
-  response.status === 402 && (await errorCodeOf(response)) === "budget_exhausted";
 
 const waitFor = async (ms: number, signal: AbortSignal | null): Promise<void> => {
   await Effect.runPromise(
@@ -518,10 +497,8 @@ const sessionCapabilityFetch = (
     };
     let current: string = capability;
     let retried = await resend(current);
-    // A small capability can run short mid-turn; the owner's next one may
-    // still have room, so wait briefly and re-mint before giving up.
-    for (const delayMs of BUDGET_RETRY_DELAYS_MS) {
-      if (!(await capabilityBudgetShort(retried))) break;
+    for (const delayMs of CAPABILITY_RETRY_DELAYS_MS) {
+      if (!(await capabilityRefusalRetryable(retried))) break;
       await waitFor(delayMs, callerSignal);
       const next: string | undefined = (
         await session.refreshCapability(current, mintFor(await requiredMicroCentsOf(retried)))
@@ -532,7 +509,6 @@ const sessionCapabilityFetch = (
     }
     return retried;
   };
-  // Stella's own plan refusals carry its mark from here on (see markStellaGatewayRefusal).
   return async (input, init) =>
     markStellaGatewayRefusal(
       await relayFetch(input, init),
@@ -561,7 +537,9 @@ export const createStellaRoute = (args: {
   const canRefreshMissingToken =
     Boolean(args.site.refreshAuthToken) &&
     args.site.hasConnectedAccount?.() === true;
-  if (!siteBaseUrl || (!authToken && !canRefreshMissingToken)) {
+  const trialBackendUrl = (): string | null =>
+    args.site.getAuthToken()?.trim() ? null : args.site.trialBackendUrl?.()?.trim() || null;
+  if (!siteBaseUrl || (!authToken && !canRefreshMissingToken && !trialBackendUrl())) {
     return null;
   }
 
@@ -597,6 +575,7 @@ export const createStellaRoute = (args: {
     getDeviceSigner: args.site.getDeviceSigner ?? (() => {
       throw new Error("Stella device signing is not configured.");
     }),
+    ...(args.site.trialBackendUrl ? { trialBackendUrl } : {}),
   });
 
   const model = createRelayModel({

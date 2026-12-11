@@ -1,30 +1,3 @@
-// The desktop a Linux test copy talks to (scripts/session.ts): a private D-Bus session bus with
-// stand-ins for the services the app would otherwise reach on the user's own desktop. Without
-// it a test copy registered global shortcuts with the user's compositor (Hyprland keeps them until
-// its portal restarts), put tray icons in the user's bar, popped notifications on the user's
-// screen and kept its safe-storage key in the user's keyring.
-//
-//   bun scripts/harness-desktop.ts <bus address> <state dir> [--theme dark|light]
-//
-// Serves, on that bus:
-// - org.freedesktop.portal.Desktop: GlobalShortcuts (v1) and the host Registry. Bound shortcuts are
-//   listed in state.json; `session.ts desktop shortcut <trigger|id>` presses one.
-// - org.freedesktop.portal.Settings: the `org.freedesktop.appearance` keys (light/dark, accent, contrast,
-//   reduced motion) as the user's real desktop portal reports them, read through this process's own
-//   session bus and followed as they change, so a test copy looks like the computer it runs on.
-//   `--theme` pins `color-scheme` instead; with no real portal answering, it is dark.
-// - org.freedesktop.portal.FileChooser: open and save dialogs. Each is answered with the next path(s)
-//   queued by `session.ts desktop file-dialog <path>...`, or cancelled when none is queued; every
-//   dialog asked for is listed in state.json (`fileDialogs`).
-// - org.freedesktop.Notifications: each notification is kept in state.json; `session.ts desktop
-//   notification <id> [action]` clicks it.
-// - org.kde.StatusNotifierWatcher (with a host registered): tray items are read live by
-//   `session.ts desktop`; `session.ts desktop tray [--click <label>]` activates one or picks a menu item.
-// - org.freedesktop.secrets: a Secret Service (plain transfer, one unlocked "login" collection)
-//   kept in secrets.json beside state.json, so `secret-tool` and safeStorage work as on a desktop.
-// Every other name is absent (no activation), as on a desktop without that service.
-// Control: HTTP on <state dir>/control.sock (`session.ts desktop` uses it).
-
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -57,8 +30,6 @@ const writeJson = (file: string, value: unknown, mode?: number) => {
   renameSync(tmp, file);
 };
 
-// ---------------------------------------------------------------- properties
-
 type Props = Record<string, () => Variant>;
 const objects = new Map<string, Map<string, Props>>();
 const expose = (objectPath: string, iface: string, props: Props) => {
@@ -82,8 +53,6 @@ bus.onCall((m) => {
   return undefined;
 });
 
-// ---------------------------------------------------------------- state
-
 type Shortcut = { session: string; owner: string; id: string; description: string; trigger: string };
 type Note = { id: number; app: string; summary: string; body: string; actions: string[]; hints: Record<string, unknown>; owner: string; at: number; closed?: string };
 const shortcuts: Shortcut[] = [];
@@ -96,8 +65,6 @@ const appearance: Record<string, Variant> = {};
 let appearanceSource = "";
 const appearanceState = () => ({ source: appearanceSource, ...(plain(appearance) as Record<string, unknown>) });
 const saveState = () => writeJson(path.join(stateDir, "state.json"), { shortcuts, notifications: notes, tray, fileDialogs, appearance: appearanceState() });
-
-// ---------------------------------------------------------------- portal: FileChooser
 
 const FC = "org.freedesktop.portal.FileChooser";
 const FILE_DIALOGS = new Set(["OpenFile", "SaveFile", "SaveFiles"]);
@@ -114,11 +81,9 @@ bus.onCall((m) => {
   return ok("o", [request]);
 });
 
-// ---------------------------------------------------------------- portal: GlobalShortcuts
-
 const PORTAL = "/org/freedesktop/portal/desktop";
 const GS = "org.freedesktop.portal.GlobalShortcuts";
-const sessions = new Map<string, string>(); // session path → owner
+const sessions = new Map<string, string>();
 const senderPart = (sender: string) => sender.replace(/^:/, "").replaceAll(".", "_");
 const respond = (m: Message, requestPath: string, results: Record<string, Variant>) => {
   // After the method's reply: clients subscribe to the Request's Response before calling.
@@ -130,7 +95,6 @@ const requestPath = (m: Message, options: Record<string, unknown>) => {
 };
 expose(PORTAL, GS, { version: () => v("u", 1) });
 expose(PORTAL, FC, { version: () => v("u", 4) });
-/** The XDG shortcuts form (`CTRL+SHIFT+y`) and accelerators (`Control+Shift+Y`) alike, normalized. */
 const normalizeTrigger = (t: string) => {
   const parts = t.toLowerCase().replaceAll(" ", "").split("+").filter(Boolean);
   const key = parts.pop() ?? "";
@@ -197,8 +161,6 @@ const pressShortcut = async (which: string) => {
   return hits;
 };
 
-// ---------------------------------------------------------------- notifications
-
 const NOTE_PATH = "/org/freedesktop/Notifications";
 const NOTE = "org.freedesktop.Notifications";
 let noteId = 0;
@@ -234,8 +196,6 @@ const clickNotification = (id: number, action: string) => {
   saveState();
   return note;
 };
-
-// ---------------------------------------------------------------- tray: StatusNotifierWatcher
 
 const WATCHER_PATH = "/StatusNotifierWatcher";
 const WATCHER = "org.kde.StatusNotifierWatcher";
@@ -306,8 +266,6 @@ const clickTray = async (label?: string) => {
   await bus.call(dest, menuPath, "com.canonical.dbusmenu", "Event", "isvu", [item.id, "clicked", v("i", 0), Math.floor(now() / 1000)]);
   return { clicked: item.label, id: item.id };
 };
-
-// ---------------------------------------------------------------- Secret Service
 
 const SECRETS = "/org/freedesktop/secrets";
 const COLLECTION = `${SECRETS}/collection/login`;
@@ -392,8 +350,6 @@ bus.onCall((m) => {
   return undefined;
 });
 
-// ---------------------------------------------------------------- portal: Settings (appearance)
-
 const SETTINGS = "org.freedesktop.portal.Settings";
 const APPEARANCE = "org.freedesktop.appearance";
 /** Portal `color-scheme`: 1 prefers dark, 2 prefers light (0, no preference, draws light). */
@@ -404,7 +360,6 @@ const setAppearance = (key: string, value: Variant) => {
   saveState();
   bus.signal(PORTAL, SETTINGS, "SettingChanged", "ssv", [APPEARANCE, key, value]);
 };
-/** The real desktop's appearance keys, followed as they change; false when no real portal answers. */
 const followRealDesktop = async (): Promise<boolean> => {
   const realAddress = sessionBusAddress();
   if (!realAddress || realAddress === address) return false;
@@ -449,14 +404,11 @@ bus.onCall((m) => {
   return undefined;
 });
 
-// ---------------------------------------------------------------- owners leaving
-
 await bus.addMatch("type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged'");
 bus.onSignal((m) => {
   if (m.member !== "NameOwnerChanged") return;
   const [name, , owner] = m.body as [string, string, string];
   if (owner || !name.startsWith(":")) return;
-  // A client gone: its portal sessions close, its tray items leave (notifications stay, as shown).
   let changed = false;
   for (const [session, who] of sessions) if (who === name) { sessions.delete(session); objects.delete(session); changed = true; }
   for (let i = shortcuts.length - 1; i >= 0; i--) if (shortcuts[i]!.owner === name) { shortcuts.splice(i, 1); changed = true; }
@@ -470,8 +422,6 @@ bus.onSignal((m) => {
 
 for (const name of ["org.freedesktop.portal.Desktop", NOTE, WATCHER, "org.freedesktop.secrets"]) await bus.own(name);
 saveState();
-
-// ---------------------------------------------------------------- control
 
 const controlSock = path.join(stateDir, "control.sock");
 rmSync(controlSock, { force: true });

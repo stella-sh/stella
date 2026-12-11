@@ -55,10 +55,6 @@ const buildFilteredPngBuffer = (
   const filtered = new Uint8Array(rowStride * height);
   const srcRowStride = width * 4;
 
-  // Use Sub by default and switch to Up only when Up beats Sub by >25%.
-  // Keeping filter choice consistent across rows preserves LZ77 back-references
-  // (smaller output on UI screenshots) while avoiding 5x per-row filter scans
-  // and skipping any intermediate RGB copy buffer.
   const upBuf = new Uint8Array(stride);
 
   for (let row = 0; row < height; row += 1) {
@@ -206,10 +202,6 @@ export const encodePng = (rgba: Uint8Array, width: number, height: number): Uint
   return assemblePng(width, height, opaque, compressed);
 };
 
-/**
- * Encodes a lossless PNG, aborting zlib compression early and returning null
- * if the resulting PNG would exceed `maxBytes`.
- */
 export const encodePngBounded = (
   rgba: Uint8Array,
   width: number,

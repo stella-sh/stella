@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type Dispatch,
-  type FormEvent,
   type ReactNode,
   type SetStateAction,
 } from "react";
@@ -68,7 +67,7 @@ interface UseMagicLinkAuthResult {
   status: Status;
   sentToEmail: string | null;
   error: string | null;
-  handleMagicLinkSubmit: (event: FormEvent) => Promise<void>;
+  handleMagicLinkSubmit: () => Promise<void>;
   resend: () => Promise<void>;
   resendCooldownSeconds: number;
   isResending: boolean;
@@ -89,8 +88,6 @@ function useMagicLinkAuthState(): MagicLinkAuthState {
   const [cooldownUntil, setCooldownUntil] = useState<number>(0);
   const [now, setNow] = useState(() => steadyNow());
   const [isResending, setIsResending] = useState(false);
-  // Every attempt this dialog still waits on. A resend adds one and keeps the earlier ones, so
-  // whichever emailed link the person opens signs the app in.
   const attemptsRef = useRef<SignInAttempt[]>([]);
   const [watchGeneration, setWatchGeneration] = useState(0);
   const watchingRef = useRef(false);
@@ -125,8 +122,6 @@ function useMagicLinkAuthState(): MagicLinkAuthState {
       const claimSecret = generateClaimSecret();
       const attemptId = createSignInAttemptId();
       const claimHash = await hashClaimSecret(claimSecret);
-      // Watched from before the request goes out: if the reply is lost, the email may still
-      // arrive and its link still finishes here.
       attempt = {
         requestId: attemptId,
         claimSecret,
@@ -198,8 +193,7 @@ function useMagicLinkAuthState(): MagicLinkAuthState {
     }
   };
 
-  const handleMagicLinkSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  const handleMagicLinkSubmit = async () => {
     const trimmed = email.trim();
 
     if (!trimmed) {
@@ -260,8 +254,6 @@ function useMagicLinkAuthState(): MagicLinkAuthState {
         }
         return;
       }
-      // Attempts can outlive what the dialog shows (a send that failed, an address edited
-      // since); only a dialog still waiting on them hears that they ended.
       if (statusRef.current !== "sent") return;
       setStatus("error");
       setError({
@@ -281,8 +273,6 @@ function useMagicLinkAuthState(): MagicLinkAuthState {
     };
   }, [watchGeneration]);
 
-  // An error belongs to the address it was about: editing the address clears it, so a new
-  // attempt (or the dialog opened again later) never shows the last one's failure.
   const updateEmail: Dispatch<SetStateAction<string>> = (next) => {
     setEmail(next);
     setError(null);

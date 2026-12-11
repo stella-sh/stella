@@ -1,23 +1,17 @@
 import { between, blob, brushes, dab, dragged, edged, frayed, n, path, pick, ridge, rng, svg, under, type Point, type Rand } from "./paint";
 
-/** The distance: sky, the summer clouds, the blue hills and the meadow. Painted wide (2:1) and laid over the window from its bottom centre. */
 export const FAR_W = 720;
 export const FAR_H = 360;
 
 export type FarPaint = {
   night: boolean;
-  /** Sky from the top down to the haze at the horizon. */
   sky: [string, string, string, string];
-  /** A cloud's lit side, its body, its shade, its deepest shade, and the warmth its base picks up from the land. */
   cloud: [string, string, string, string, string];
-  /** Hills from the farthest forward. */
   hills: [string, string, string, string];
-  /** What a brush leaves on a hill: a lighter and a darker touch. */
   hillLight: string;
   hillShade: string;
   meadow: [string, string, string];
   meadowLight: string;
-  /** A copse out in the meadow: shade, body, lit side. */
   copse: [string, string, string];
   specks: string[];
   bloom: string;
@@ -25,7 +19,6 @@ export type FarPaint = {
 
 let clips = 0;
 
-/** One billow of a cloud: a bumpy mass, lit from the upper left, shaded in its lower right. */
 function billow(r: Rand, p: FarPaint, cx: number, cy: number, size: number, defs: string[]): string {
   const puffs: string[] = [];
   const count = Math.round(between(r, 5, 8));
@@ -47,7 +40,6 @@ function billow(r: Rand, p: FarPaint, cx: number, cy: number, size: number, defs
   return `${whole}<g clip-path="url(#${id})">${shade}${lit}</g>`;
 }
 
-/** A summer cloud standing on the haze: billows stacked from the back top to the front base. */
 function cloud(r: Rand, p: FarPaint, cx: number, base: number, wide: number, tall: number, defs: string[]): string {
   const size = Math.min(wide * 0.2, 44);
   const levels = Math.max(2, Math.ceil(tall / (size * 0.95)));
@@ -94,7 +86,6 @@ function touches(r: Rand, p: FarPaint, line: Point[], count: number): string {
   return out;
 }
 
-/** A round tree out in the meadow with the shadow it throws to the right. */
 function copse(r: Rand, p: FarPaint, x: number, y: number, size: number): string {
   let out = `<ellipse cx="${n(x + size * 0.7)}" cy="${n(y + size * 0.1)}" rx="${n(size * 1.5)}" ry="${n(size * 0.22)}" fill="${p.copse[0]}" opacity=".32"/>`;
   out += `<rect x="${n(x - size * 0.07)}" y="${n(y - size * 0.5)}" width="${n(size * 0.14)}" height="${n(size * 0.6)}" fill="${p.copse[0]}"/>`;
@@ -105,14 +96,11 @@ function copse(r: Rand, p: FarPaint, x: number, y: number, size: number): string
   return out;
 }
 
-/** Where the moon hangs in the painting, and by day where the tallest cloud stands. */
 export const MOON: Point = [529, 98];
 export const MOON_RADIUS = 17;
 const MOONLIGHT = "#dfe9dc";
-/** How much of the moon's light reaches a point of the sky: all of it beside the moon, none a third of the sky away. */
 const moonlit = (x: number, y: number) => Math.max(0, 1 - Math.hypot(x - MOON[0], (y - MOON[1]) * 1.5) / 250);
 
-/** The night's stars, thickest overhead, with a river of faint ones rising from the left. */
 function stars(r: Rand): string {
   let out = "";
   const star = (x: number, y: number, size: number, opacity: number) => {
@@ -132,7 +120,6 @@ function stars(r: Rand): string {
 
 type Veil = { body: string; edge: string };
 
-/** A veil of high cloud: long soft strokes laid side by side, each one's upper edge catching the moon. */
 function veil(r: Rand, p: FarPaint, cx: number, cy: number, len: number, deep: number, weight = 1): Veil {
   const out: Veil = { body: "", edge: "" };
   const strokes = Math.round(len / 26) + 3;
@@ -152,7 +139,6 @@ function veil(r: Rand, p: FarPaint, cx: number, cy: number, len: number, deep: n
 }
 const veils = (all: Veil[]) => `<g filter="url(#soft)">${all.map((v) => v.body).join("")}</g><g filter="url(#lit)">${all.map((v) => v.edge).join("")}</g>`;
 
-/** A bank of cloud lying low along the horizon: dark against the haze, its crest rimmed by the moon. */
 function bank(r: Rand, p: FarPaint, from: number, to: number, base: number, tall: number): string {
   let body = "";
   let crest = "";

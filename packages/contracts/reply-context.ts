@@ -10,13 +10,13 @@ export type ReplyContextRow = {
   ownsAgentIds?: readonly string[];
 };
 
-export type ReplyContextProjection = {
+type ReplyContextProjection = {
   contexts: ReadonlyMap<string, ReplyRef>;
   counts: ReplyCounts;
   agentOrigins: ReadonlyMap<string, string>;
 };
 
-export const replyRefKey = (ref: ReplyRef): string =>
+const replyRefKey = (ref: ReplyRef): string =>
   ref.kind === "agent" ? `a:${ref.threadId}` : `m:${ref.id}`;
 
 const messageKey = (id: string) => `m:${id}`;
@@ -138,51 +138,6 @@ export function projectReplyContexts(
   const fold = emptyReplyContextFold();
   for (const row of rows) foldReplyContextRow(fold, row);
   return { contexts: fold.contexts, counts: fold.counts, agentOrigins: fold.agentOrigins };
-}
-
-const REWINDABLE_ROWS = 64;
-
-export function createReplyContextProjector(): (
-  rows: readonly ReplyContextRow[],
-) => ReplyContextProjection {
-  let foldedRows: readonly ReplyContextRow[] = [];
-  let fold = emptyReplyContextFold();
-  let undo: Undo[][] = [];
-  let projection: ReplyContextProjection | null = null;
-  return (rows) => {
-    let kept = 0;
-    const shared = Math.min(rows.length, foldedRows.length);
-    while (kept < shared && rows[kept] === foldedRows[kept]) kept += 1;
-    if (projection && kept === rows.length && kept === foldedRows.length) {
-      return projection;
-    }
-    if (kept < foldedRows.length - undo.length) {
-      fold = emptyReplyContextFold();
-      undo = [];
-      kept = 0;
-    } else {
-      for (let row = foldedRows.length; row > kept; row -= 1) {
-        const steps = undo.pop()!;
-        for (let step = steps.length - 1; step >= 0; step -= 1) steps[step]!();
-      }
-    }
-    for (let index = kept; index < rows.length; index += 1) {
-      const log: Undo[] = [];
-      foldReplyContextRow(fold, rows[index]!, log);
-      undo.push(log);
-    }
-    if (undo.length > REWINDABLE_ROWS) undo = undo.slice(undo.length - REWINDABLE_ROWS);
-    foldedRows = rows;
-    projection = {
-      contexts: new Map(fold.contexts),
-      counts: {
-        messages: { ...fold.counts.messages },
-        agents: { ...fold.counts.agents },
-      },
-      agentOrigins: new Map(fold.agentOrigins),
-    };
-    return projection;
-  };
 }
 
 const slugs = new Map<string, string>();

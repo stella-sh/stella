@@ -1,6 +1,7 @@
 export { hex, mix, mixOklch, alpha, over } from "./color";
 export { contrastOf, readableFill, readableInk, readableMuted, readablePlaceholder } from "./readable";
-export { font, fontSize, layer, lineHeight, look, radius, radiusUnset, space, weight, type TextLook } from "./scale";
+export { fixed } from "./fixed";
+export { APP_TRACKING, font, fontSize, layer, lineHeight, look, radius, radiusUnset, space, weight, type TextLook } from "./scale";
 export { sheet, type BoxHandlers, type Style } from "./sheet";
 export { assistantBubbleSurface, buildTokens, derive, GLASS_MATERIAL, tokensOnSurface, type Gradient, type MaterialPrefs, type Shadow, type Tokens } from "./tokens";
 export { useMaterialPrefs } from "./accessibility";

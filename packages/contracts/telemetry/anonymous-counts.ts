@@ -1,4 +1,4 @@
-import { isPaidBillingPlan, normalizeBillingPlan, type PaidBillingPlan } from "../billing-plans.js";
+import { isPaidBillingPlan, normalizeBillingPlan, PAYING_SUBSCRIPTION_STATUSES, type PaidBillingPlan } from "../billing-plans.js";
 import {
   INSTALL_SOURCE_PLANS,
   isInstallGuideId,
@@ -9,16 +9,14 @@ export const ANONYMOUS_COUNTS_ENABLED: boolean = true;
 
 export const ANONYMOUS_COUNTS_SCHEMA_VERSION = 1 as const;
 
+export const ANONYMOUS_COUNTS_ALLOWED_FILE = "counts-allowed";
+export const ANONYMOUS_COUNTS_OFF_FILE = "counts-off";
+
 export const ANONYMOUS_COUNTS_ENDPOINTS = {
   development: "https://stella-v2-telemetry-dev.fromyou.workers.dev/v1/counts",
   production: "https://stella-v2-telemetry.fromyou.workers.dev/v1/counts",
 } as const;
 
-/**
- * The model engine a count was sent from: Stella's own AI, a Claude, ChatGPT
- * or Gemini plan (Gemini runs through Google Antigravity), the user's own API
- * key for any other provider, a local model, or none chosen yet.
- */
 export const ANONYMOUS_COUNT_ENGINES = [
   "stella",
   "claude_code",
@@ -44,29 +42,22 @@ export type FoundViaAnswer = (typeof FOUND_VIA_ANSWERS)[number];
 export type FoundViaChoice = FoundViaAnswer | "skipped";
 
 export const SETUP_STEPS = ["signin", "extras", "chat"] as const;
+
+export const STARTER_TAPS = ["computer", "downloads", "look", "guide", "app", "meet"] as const;
+export type StarterTap = (typeof STARTER_TAPS)[number];
+
+export const NEXT_STEP_ACTIONS = ["shown", "tapped"] as const;
+export type NextStepAction = (typeof NEXT_STEP_ACTIONS)[number];
+
+export const NEXT_STEP_CAP = 10;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
-/**
- * How a launcher's setup of a new install ended, sent by the launcher itself:
- * `install` is everything before Stella's first window (downloading the app
- * bundle, Bun and the engine, or cloning), `hydrate` the background setup
- * after it (git, the checkout's signature, the packages).
- */
-export const SETUP_OUTCOME_STAGES = ["install", "hydrate"] as const;
+export const SETUP_OUTCOME_STAGES = ["install", "hydrate", "start"] as const;
 export type SetupOutcomeStage = (typeof SETUP_OUTCOME_STAGES)[number];
 
-/**
- * `abandoned`: the launcher stopped mid-stage (quit, killed, the computer shut
- * down), counted by the next launch. `started`: an `install` stage began (a
- * first install, or trying one again after it failed), sent as it starts, so
- * an install that never reports how it ended still shows as started. Launchers
- * send `started` in a batch of its own, so an older worker that refuses it
- * never takes an outcome down with it.
- */
 export const SETUP_OUTCOMES = ["done", "failed", "abandoned", "started"] as const;
 export type SetupOutcome = (typeof SETUP_OUTCOMES)[number];
 
-/** The step a setup stage was on when it failed or was abandoned. */
 export const SETUP_OUTCOME_STEPS = [
   "bootstrap",
   "bundle",
@@ -81,7 +72,9 @@ export const SETUP_OUTCOME_STEPS = [
 ] as const;
 export type SetupOutcomeStep = (typeof SETUP_OUTCOME_STEPS)[number];
 
-/** Why a setup stage failed, from its error: a class, never its text. */
+export const SETUP_START_KINDS = ["after_update", "ordinary"] as const;
+export type SetupStartKind = (typeof SETUP_START_KINDS)[number];
+
 export const SETUP_FAILURE_CAUSES = [
   "network",
   "checksum",
@@ -94,10 +87,8 @@ export const SETUP_FAILURE_CAUSES = [
 ] as const;
 export type SetupFailureCause = (typeof SETUP_FAILURE_CAUSES)[number];
 
-/** An install's `started` counts its try up to here ("99 or more"). */
 export const SETUP_ATTEMPT_MAX = 99;
 
-/** A stage's seconds are capped at a week. */
 export const SETUP_OUTCOME_MAX_SECONDS = 7 * 24 * 60 * 60;
 
 export const SETUP_STARTUP_PHASES = ["not-started", "launching", "spawned", "host-connected", "window-painted"] as const;
@@ -109,10 +100,9 @@ export const SETUP_STARTUP_TERMINATIONS = [
   "windows-stack-overflow", "windows-fast-fail", "windows-control-c", "windows-other-exception", "other",
 ] as const;
 
-/** First install only. No free-form errors, native codes, local Git IDs, or machine data. */
 export interface SetupStartup {
-  appRelease: string; // A 12-hex published source revision, none, or other.
-  engineVersion: string; // A 12-hex Rune pin, electron, none, or other.
+  appRelease: string;
+  engineVersion: string;
   termination: (typeof SETUP_STARTUP_TERMINATIONS)[number];
   phase: (typeof SETUP_STARTUP_PHASES)[number];
 }
@@ -126,7 +116,6 @@ export const TURN_ERROR_KINDS = [
   "billing",
   "capability-required",
   "chatgpt-auth",
-  /** ChatGPT refused plan use for this account or workspace (not eligible, admission or scope refused). */
   "chatgpt-plan-unavailable",
   "chatgpt-usage-limit",
   "claude-code-login",
@@ -136,37 +125,27 @@ export const TURN_ERROR_KINDS = [
   "content-blocked",
   "context-limit",
   "free-allowance-exhausted",
-  /** The Gemini plan (Antigravity) is signed out on this computer. */
   "gemini-login",
-  /** The Google account's own Gemini quota or AI credits ran out. */
   "gemini-usage-limit",
   "local-model-missing",
   "local-model-unreachable",
   "malformed-request",
   "model-restriction",
-  /** Stella's gateway found no provider that would serve the Stella model right now. */
   "model-unavailable",
   "network",
   "provider-access",
-  /** Another provider's own plan, quota or credits ran out (an own key, a Claude or ChatGPT plan whose mark was lost). */
   "provider-usage-limit",
   "rate-limit",
   "service-unavailable",
   "sign-in-required",
   "timeout",
   "unknown",
-  /** A Claude plan's usage limit paused the turn until it resets (Claude Code only). */
   "usage-limit-paused",
   "login-required",
   "no-engine",
 ] as const;
 export type TurnErrorKind = (typeof TURN_ERROR_KINDS)[number];
 
-/**
- * What a turn error's message says about where it came from, without any of
- * its text: up to three lowercase tokens joined by ":", e.g.
- * "mint:429:rate_limited" or "relay:402:budget_exhausted" or "none:none:none".
- */
 const TURN_ERROR_CAUSE = /^[a-z0-9_]{1,24}(?::[a-z0-9_]{1,40}){0,2}$/;
 
 export const isTurnErrorCause = (value: unknown): value is string =>
@@ -175,11 +154,9 @@ export const isTurnErrorCause = (value: unknown): value is string =>
 export const ANONYMOUS_COUNT_PLATFORMS = ["darwin", "win32", "linux"] as const;
 export type AnonymousCountPlatform = (typeof ANONYMOUS_COUNT_PLATFORMS)[number];
 
-/** A Linux install's display session (`XDG_SESSION_TYPE`), on its `active_day`. */
 export const LINUX_SESSION_TYPES = ["wayland", "x11", "tty", "unknown"] as const;
 export type LinuxSessionType = (typeof LINUX_SESSION_TYPES)[number];
 
-/** A Linux install's desktop or compositor (`XDG_CURRENT_DESKTOP`), from this list only. */
 export const LINUX_DESKTOPS = [
   "hyprland",
   "gnome",
@@ -204,19 +181,9 @@ export const LINUX_DESKTOPS = [
 ] as const;
 export type LinuxDesktop = (typeof LINUX_DESKTOPS)[number];
 
-/** The desktop app engine that ran on an `active_day`: Rune or Electron. */
 export const APP_ENGINES = ["rune", "electron"] as const;
 export type AppEngine = (typeof APP_ENGINES)[number];
 
-/**
- * Why that engine ran, when it isn't simply the default: `fallback` (the
- * launcher healed a start that failed: it went back to the last working
- * version, or runs a version stella-engine couldn't start on Electron), and
- * for Electron `old_launcher` (a launcher from before
- * Rune), `x11` (Linux without Wayland, which Rune needs), `chosen` (picked by
- * hand), `no_launcher` (started without one) or `other` (the engine or its
- * libraries are missing).
- */
 export const APP_ENGINE_REASONS = [
   "fallback",
   "old_launcher",
@@ -227,71 +194,108 @@ export const APP_ENGINE_REASONS = [
 ] as const;
 export type AppEngineReason = (typeof APP_ENGINE_REASONS)[number];
 
-/**
- * How an install's try at a newer published version of Stella stands:
- * `applied` (the published source it runs moved forward onto it, however it
- * got there: an automatic update, Update pressed, the launcher), `waiting`
- * (still not in a day after the install first saw a newer version), `failed`
- * (a try ended without taking it).
- */
+export const HARDWARE_GPU_VENDORS = ["nvidia", "amd", "intel", "apple", "qualcomm", "virtual", "other", "none", "unknown"] as const;
+export type HardwareGpuVendor = (typeof HARDWARE_GPU_VENDORS)[number];
+
+export const HARDWARE_GPU_KINDS = ["discrete", "integrated", "unified", "none", "unknown"] as const;
+export type HardwareGpuKind = (typeof HARDWARE_GPU_KINDS)[number];
+
+export const HARDWARE_VRAM_GB = ["lt2", "2", "3", "4", "6", "8", "10", "12", "16", "20", "24", "32", "48+", "shared", "none", "unknown"] as const;
+export type HardwareVram = (typeof HARDWARE_VRAM_GB)[number];
+
+export const HARDWARE_RAM_GB = ["lt8", "8", "12", "16", "24", "32", "48", "64", "96", "128+"] as const;
+export type HardwareRam = (typeof HARDWARE_RAM_GB)[number];
+
+export const HARDWARE_ARCHES = ["x64", "arm64", "other"] as const;
+export type HardwareArch = (typeof HARDWARE_ARCHES)[number];
+
+export const HARDWARE_NVIDIA_GENERATIONS = [
+  "maxwell-or-older",
+  "pascal",
+  "volta",
+  "turing",
+  "ampere",
+  "ada",
+  "hopper",
+  "blackwell",
+  "unknown",
+] as const;
+
+const HARDWARE_OS = /^(win10|win11|windows|linux|macos(1[0-9]|[2-9][0-9]))$/;
+const HARDWARE_APPLE_CHIP = /^(m[1-9](-pro|-max|-ultra)?|apple-other)$/;
+
+export const isHardwareOs = (value: unknown): value is string => typeof value === "string" && HARDWARE_OS.test(value);
+
+export const isHardwareGeneration = (value: unknown): value is string =>
+  typeof value === "string" &&
+  ((HARDWARE_NVIDIA_GENERATIONS as readonly string[]).includes(value) || HARDWARE_APPLE_CHIP.test(value));
+
+export type HardwareEvent = {
+  type: "hardware";
+  gpu: HardwareGpuVendor;
+  gpuKind: HardwareGpuKind;
+  vram: HardwareVram;
+  ram: HardwareRam;
+  arch: HardwareArch;
+  os: string;
+  gen?: string;
+};
+
 export const UPDATE_OUTCOMES = ["applied", "waiting", "failed"] as const;
 export type UpdateOutcome = (typeof UPDATE_OUTCOMES)[number];
 
-/**
- * Why a newer version is still waiting: automatic updates are off (it waits
- * for Update), it is ready and waits for a quiet moment or a restart, it needs
- * a merge with this computer's own changes, it is still being prepared, its
- * tries keep failing for a while and are retried, or anything else.
- */
 export const UPDATE_WAIT_CAUSES = ["auto_off", "quiet_moment", "merge", "preparing", "retrying", "other"] as const;
 export type UpdateWaitCause = (typeof UPDATE_WAIT_CAUSES)[number];
 
-/**
- * Why a try ended without taking the version: refused for good (nothing to
- * bring in, not available here, gone), it would not start (its packages or
- * Stella itself failed to start, or the launcher went back from it), it was
- * taken back after it went in, or it kept failing until Stella gave up taking
- * it by itself.
- */
 export const UPDATE_FAILURE_CAUSES = ["refused", "would_not_start", "taken_back", "gave_up", "other"] as const;
 export type UpdateFailureCause = (typeof UPDATE_FAILURE_CAUSES)[number];
 
-/** An update outcome's minutes are capped at 30 days (the counts worker takes nothing older). */
 export const UPDATE_OUTCOME_MAX_MINUTES = 30 * 24 * 60;
+
+export const UPDATE_START_PHASES = [...SETUP_STARTUP_PHASES, "ready"] as const;
+
+export interface UpdateStart {
+  termination: (typeof SETUP_STARTUP_TERMINATIONS)[number];
+  phase: (typeof UPDATE_START_PHASES)[number];
+  engine: string;
+}
 
 export type UpdateOutcomeEvent =
   | { type: "update_outcome"; from: string; to: string; outcome: "applied"; minutes: number }
   | { type: "update_outcome"; from: string; to: string; outcome: "waiting"; cause: UpdateWaitCause; minutes: number }
-  | { type: "update_outcome"; from: string; to: string; outcome: "failed"; cause: UpdateFailureCause; minutes: number };
+  | {
+      type: "update_outcome";
+      from: string;
+      to: string;
+      outcome: "failed";
+      cause: UpdateFailureCause;
+      minutes: number;
+      start?: UpdateStart;
+    };
 
-/**
- * What the signed-in account started paying for: a Stella plan, or `credit`
- * (credit bought while on Free).
- */
 export const PLAN_STARTED_PLANS = ["plus", "pro", "max", "credit"] as const;
 export type PlanStartedPlan = (typeof PLAN_STARTED_PLANS)[number];
 
-/**
- * `started`: this install saw the account it is signed in to go from not
- * paying to paying. `at_sign_in`: the account was already paying the first
- * time this install saw it (its sign-in here, or for an install from before
- * this count, its first look after updating), so an existing customer's new
- * computer isn't read as a conversion.
- */
 export const PLAN_STARTED_SEEN = ["started", "at_sign_in"] as const;
 export type PlanStartedSeen = (typeof PLAN_STARTED_SEEN)[number];
 
-/**
- * Subscription states that pay, as the backend's billing `isPaying` reads them
- * (workers/cloud-builder/src/owner-store/domains/billing.ts).
- */
-const PAYING_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(["active", "trialing", "past_due", "complimentary"]);
+export const SIGN_IN_FROM = [
+  "onboarding",
+  "top_bar",
+  "sign_in_screen",
+  "trial_used",
+  "error_toast",
+  "capability",
+  "billing",
+  "connect_plan",
+  "connect",
+  "other",
+] as const;
+export type SignInFrom = (typeof SIGN_IN_FROM)[number];
 
-/**
- * What an account's billing status says it pays for, as the backend's
- * `isPaying` decides it (a paid plan with a paying subscription, or a credit
- * balance from a purchase), or null when it doesn't pay.
- */
+export const isSignInFrom = (value: unknown): value is SignInFrom =>
+  typeof value === "string" && (SIGN_IN_FROM as readonly string[]).includes(value);
+
 export const payingPlanOf = (status: {
   plan: unknown;
   subscriptionStatus: unknown;
@@ -324,43 +328,27 @@ export type AnonymousCountEvent =
   | { type: "setup_step"; step: SetupStep }
   | { type: "day1_message"; n: number; engine: AnonymousCountEngine }
   | { type: "turn_error"; kind: TurnErrorKind; engine: AnonymousCountEngine }
-  /** Sent with each counted `turn_error`: its kind and coarse cause. */
   | { type: "turn_error_cause"; kind: TurnErrorKind; cause: string; engine: AnonymousCountEngine }
-  /** The stella.sh guide the download came from (`niche/slug`), once per install. */
   | { type: "install_source"; guide: string }
-  /** A Claude, ChatGPT or Gemini plan connected inside Stella, once per plan. */
   | { type: "plan_connected"; plan: InstallSourcePlan }
-  /**
-   * A new install's first sign-in to a Stella account (not a signed-out
-   * trial), once: no account, email or user ID goes with it.
-   */
   | { type: "signed_in" }
-  /** How a launcher's setup stage ended and how long it ran (launchers send it, not the app). */
+  | { type: "signin_started"; from: SignInFrom }
   | {
       type: "setup_outcome";
       stage: SetupOutcomeStage;
       outcome: SetupOutcome;
-      step?: SetupOutcomeStep;
+      step?: SetupOutcomeStep | SetupStartKind;
       cause?: SetupFailureCause;
       startup?: SetupStartup;
       seconds: number;
-      /**
-       * Which try at installing this computer this is (1 the first, 99 = "99
-       * or more"): only on an install's `started`, from launchers that know it.
-       */
       attempt?: number;
     }
-  /**
-   * An install's try at a newer published version, once per version and
-   * outcome: `from` the published source it ran and `to` the version (both
-   * published commits, 12 hex), with how many minutes since it first saw a
-   * newer version than it runs.
-   */
   | UpdateOutcomeEvent
-  /** The account this install is signed in to pays (a plan, or credit bought on Free), once per install. */
-  | { type: "plan_started"; plan: PlanStartedPlan; seen: PlanStartedSeen };
+  | { type: "plan_started"; plan: PlanStartedPlan; seen: PlanStartedSeen }
+  | { type: "starter_tap"; starter: StarterTap }
+  | { type: "next_step"; action: NextStepAction; n: number }
+  | HardwareEvent;
 
-/** Events an older telemetry worker refuses; a refused batch is resent without them. */
 export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type"]> = new Set([
   "install_source",
   "plan_connected",
@@ -369,12 +357,12 @@ export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type
   "signed_in",
   "update_outcome",
   "plan_started",
+  "signin_started",
+  "starter_tap",
+  "next_step",
+  "hardware",
 ]);
 
-/**
- * Values an older telemetry worker refuses, each with the value it took for
- * them before: a refused batch is resent with these swapped in.
- */
 export const ANONYMOUS_COUNT_LATER_ENGINES: Readonly<
   Partial<Record<AnonymousCountEngine, AnonymousCountEngine>>
 > = { gemini: "api_key" };
@@ -394,14 +382,11 @@ export type AnonymousCountRequest =
   | { type: "message_sent" }
   | { type: "turn_error"; kind: TurnErrorKind; cause?: string }
   | { type: "plan_connected"; plan: InstallSourcePlan }
-  /**
-   * The signed-in account's billing as the app last read it: `account` is a
-   * one-way hash of its ID made on this computer, kept here only to tell
-   * accounts apart (never sent), `plan` what it pays for (null: nothing).
-   */
-  | { type: "billing_seen"; account: string; plan: PlanStartedPlan | null };
+  | { type: "signin_started"; from: SignInFrom }
+  | { type: "billing_seen"; account: string; plan: PlanStartedPlan | null }
+  | { type: "starter_tap"; starter: StarterTap }
+  | { type: "next_step"; action: NextStepAction };
 
-/** A `billing_seen` account: a SHA-256 in hex. */
 export const isBillingAccountHash = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
@@ -465,6 +450,10 @@ export const isFoundViaChoice = (value: unknown): value is FoundViaChoice =>
 export const isSetupStep = (value: unknown): value is SetupStep =>
   isOneOf(value, SETUP_STEPS);
 
+export const isStarterTap = (value: unknown): value is StarterTap => isOneOf(value, STARTER_TAPS);
+
+export const isNextStepAction = (value: unknown): value is NextStepAction => isOneOf(value, NEXT_STEP_ACTIONS);
+
 export const isTurnErrorKind = (value: unknown): value is TurnErrorKind =>
   isOneOf(value, TURN_ERROR_KINDS);
 
@@ -473,14 +462,24 @@ export const isInstallSourcePlan = (value: unknown): value is InstallSourcePlan 
 
 const PUBLISHED_SOURCE = /^[0-9a-f]{12}$/;
 
-/** A published Stella source as counts carry it: its commit's first 12 hex digits. */
 export const isPublishedSource = (value: unknown): value is string =>
   typeof value === "string" && PUBLISHED_SOURCE.test(value);
+
+export const isUpdateStart = (value: unknown): value is UpdateStart =>
+  isRecord(value) &&
+  hasOnlyKeys(value, ["termination", "phase", "engine"]) &&
+  isOneOf(value.termination, SETUP_STARTUP_TERMINATIONS) &&
+  isOneOf(value.phase, UPDATE_START_PHASES) &&
+  (value.engine === "electron" || isSetupRevision(value.engine)) &&
+  (value.phase === "not-started") === (value.termination === "none") &&
+  (value.phase === "not-started") === (value.engine === "none");
 
 export const isUpdateOutcomeEvent = (value: unknown): value is UpdateOutcomeEvent =>
   isRecord(value) &&
   value.type === "update_outcome" &&
-  hasOnlyKeys(value, ["type", "from", "to", "outcome", "cause", "minutes"]) &&
+  hasOnlyKeys(value, ["type", "from", "to", "outcome", "cause", "minutes", "start"]) &&
+  (value.start === undefined ||
+    (value.outcome === "failed" && value.cause === "would_not_start" && isUpdateStart(value.start))) &&
   isPublishedSource(value.from) &&
   isPublishedSource(value.to) &&
   value.from !== value.to &&
@@ -548,16 +547,26 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
       return hasOnlyKeys(value, ["type", "plan"]) && isInstallSourcePlan(value.plan);
     case "signed_in":
       return hasOnlyKeys(value, ["type"]);
+    case "signin_started":
+      return hasOnlyKeys(value, ["type", "from"]) && isSignInFrom(value.from);
     case "setup_outcome":
       return (
         hasOnlyKeys(value, ["type", "stage", "outcome", "step", "cause", "seconds", "startup", "attempt"]) &&
         isOneOf(value.stage, SETUP_OUTCOME_STAGES) &&
         isOneOf(value.outcome, SETUP_OUTCOMES) &&
-        (value.step === undefined || (value.outcome !== "started" && isOneOf(value.step, SETUP_OUTCOME_STEPS))) &&
+        (value.step === undefined ||
+          (value.outcome !== "started" &&
+            isOneOf(value.step, value.stage === "start" ? SETUP_START_KINDS : SETUP_OUTCOME_STEPS))) &&
+        (value.stage !== "start" ||
+          value.outcome === "failed" ||
+          value.outcome === "abandoned" ||
+          (value.outcome === "done" && value.step === "after_update")) &&
         (value.cause === undefined ||
           (value.outcome === "failed" && isOneOf(value.cause, SETUP_FAILURE_CAUSES))) &&
         (value.startup === undefined ||
-          (value.stage === "install" && value.outcome === "failed" && isSetupStartup(value.startup))) &&
+          (((value.stage === "install" && value.outcome === "failed") ||
+            (value.stage === "start" && (value.outcome === "failed" || value.outcome === "abandoned"))) &&
+            isSetupStartup(value.startup))) &&
         typeof value.seconds === "number" &&
         Number.isInteger(value.seconds) &&
         value.seconds >= 0 &&
@@ -577,6 +586,28 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
         hasOnlyKeys(value, ["type", "plan", "seen"]) &&
         isOneOf(value.plan, PLAN_STARTED_PLANS) &&
         isOneOf(value.seen, PLAN_STARTED_SEEN)
+      );
+    case "starter_tap":
+      return hasOnlyKeys(value, ["type", "starter"]) && isStarterTap(value.starter);
+    case "next_step":
+      return (
+        hasOnlyKeys(value, ["type", "action", "n"]) &&
+        isNextStepAction(value.action) &&
+        typeof value.n === "number" &&
+        Number.isInteger(value.n) &&
+        value.n >= 1 &&
+        value.n <= NEXT_STEP_CAP
+      );
+    case "hardware":
+      return (
+        hasOnlyKeys(value, ["type", "gpu", "gpuKind", "vram", "ram", "arch", "os", "gen"]) &&
+        isOneOf(value.gpu, HARDWARE_GPU_VENDORS) &&
+        isOneOf(value.gpuKind, HARDWARE_GPU_KINDS) &&
+        isOneOf(value.vram, HARDWARE_VRAM_GB) &&
+        isOneOf(value.ram, HARDWARE_RAM_GB) &&
+        isOneOf(value.arch, HARDWARE_ARCHES) &&
+        isHardwareOs(value.os) &&
+        (value.gen === undefined || isHardwareGeneration(value.gen))
       );
     default:
       return false;
@@ -616,11 +647,6 @@ export const isAnonymousCountsBatch = (
   value: unknown,
 ): value is AnonymousCountsBatch => isEnvelope(value) && value.events.every(isItem);
 
-/**
- * A batch read event by event: its envelope must be right, but one event the
- * worker doesn't take never takes the others down with it. `rejected` lists
- * the IDs of the events it can't take (null when the batch itself is wrong).
- */
 export const parseAnonymousCountsBatch = (
   value: unknown,
 ): { batch: AnonymousCountsBatch; rejected: string[] } | null => {
@@ -639,15 +665,6 @@ export const parseAnonymousCountsBatch = (
   return { batch: { ...value, events }, rejected };
 };
 
-/**
- * What the counts worker answers a batch it took (HTTP 202). Every event ID
- * the app sent is in one list: `stored` are kept for good (written to the
- * counts ledger now, or already there from an earlier send: the app stops
- * sending them), `rejected` the worker will never take (too old, or not a
- * count it knows: the app drops them), `deferred` not yet (dated too far in
- * the future by this computer's clock: the app sends them again later).
- * Workers from before the ledger answer only `{ accepted }`.
- */
 export type AnonymousCountsAck = {
   accepted: number;
   stored: string[];
@@ -662,12 +679,6 @@ export const isAnonymousCountsAck = (value: unknown): value is AnonymousCountsAc
     (list) => Array.isArray(list) && list.every((id) => typeof id === "string"),
   );
 
-/**
- * The count an install sends at most once, as a key ("first_run",
- * "setup_step:chat", "day1_message:3"), or null for one it may send again
- * (`active_day`, `turn_error`, a launcher's setup outcome). The counts ledger
- * keeps one row per install and key, whatever event ID it came under.
- */
 export const anonymousCountOnceKey = (event: AnonymousCountEvent): string | null => {
   switch (event.type) {
     case "first_run":
@@ -682,10 +693,18 @@ export const anonymousCountOnceKey = (event: AnonymousCountEvent): string | null
       return `setup_step:${event.step}`;
     case "plan_connected":
       return `plan_connected:${event.plan}`;
+    case "signin_started":
+      return `signin_started:${event.from}`;
+    case "starter_tap":
+      return `starter_tap:${event.starter}`;
+    case "next_step":
+      return `next_step:${event.action}:${event.n}`;
     case "day1_message":
       return `day1_message:${event.n}`;
     case "update_outcome":
       return `update_outcome:${event.to}:${event.outcome}`;
+    case "hardware":
+      return `hardware:${anonymousCountDetail(event)}`;
     default:
       return null;
   }
@@ -716,31 +735,33 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
       return event.plan;
     case "signed_in":
       return "";
+    case "signin_started":
+      return event.from;
     case "setup_outcome":
       return [event.stage, event.outcome, event.step, event.cause].filter(Boolean).join(":");
     case "plan_started":
       return `${event.plan}:${event.seen}`;
+    case "starter_tap":
+      return event.starter;
+    case "next_step":
+      return `${event.action}:${event.n}`;
+    case "hardware":
+      return [event.gpu, event.gpuKind, event.vram, event.ram, event.arch, event.os, event.gen].filter(Boolean).join(":");
     case "update_outcome":
-      // "applied:94e565cd5882>1a2b3c4d5e6f", "waiting:quiet_moment:94e565cd5882>1a2b3c4d5e6f"
       return event.outcome === "applied"
         ? `applied:${event.from}>${event.to}`
-        : `${event.outcome}:${event.cause}:${event.from}>${event.to}`;
+        : event.outcome === "failed" && event.start
+          ? `failed:${event.cause}:${event.start.termination}:${event.start.phase}:${event.start.engine}:${event.from}>${event.to}`
+          : `${event.outcome}:${event.cause}:${event.from}>${event.to}`;
   }
 };
 
-/** The event's number beside its time: a setup stage's seconds, an update outcome's minutes. */
 export const anonymousCountValue = (event: AnonymousCountEvent): number | null =>
   event.type === "setup_outcome" ? event.seconds : event.type === "update_outcome" ? event.minutes : null;
 
-/** Which try at installing an install's `started` is, when its launcher says. */
 export const anonymousCountAttempt = (event: AnonymousCountEvent): number | null =>
   event.type === "setup_outcome" && event.attempt !== undefined ? event.attempt : null;
 
-/**
- * The event's engine column: the model engine for `day1_message` and
- * `turn_error`; for `active_day`, the app engine that ran ("rune",
- * "electron", or with its reason, "electron:x11").
- */
 export const anonymousCountEngineDetail = (event: AnonymousCountEvent): string => {
   if (event.type === "day1_message" || event.type === "turn_error" || event.type === "turn_error_cause")
     return event.engine;

@@ -26,10 +26,6 @@ import type {
   LocalChatEventWindowQuery,
 } from "./event-window.js";
 
-/**
- * A paired computer's chat as this device shows it (`remoteConversationId` in contracts/p2p). Checked
- * by its prefix here so the chat store, which loads at startup, doesn't pull in the device link's contract.
- */
 const isOtherComputersChat = (id: string): boolean => id.startsWith("local_p2p-");
 
 export const CUTOFF_SCAN_CEILING = 4000;
@@ -316,14 +312,12 @@ export class ChatLog {
   }
 
   getOrCreateDefaultConversationId(): string {
-    // This computer's own chat, never a paired computer's (which paired devices would be offered).
     const stored = this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY);
     const existing = stored && !isOtherComputersChat(stored) ? stored : null;
     if (existing) {
-      this.tx.immediate(() => {
-        if (!existing.startsWith("local_"))
-          this.ensureConversation(existing, Date.now());
-      });
+      // A local chat needs nothing written: no write transaction (a launch reads this as its UI takes the first key).
+      if (!existing.startsWith("local_"))
+        this.tx.immediate(() => this.ensureConversation(existing, Date.now()));
       return existing;
     }
     const created = generateLocalId();
@@ -378,8 +372,13 @@ export class ChatLog {
 
   setActiveDefaultConversationId(conversationId: string): void {
     conversationId = requireConversationId(conversationId);
-    // Another computer's chat stays its own: this computer's default chat is left as it is.
     if (isOtherComputersChat(conversationId)) return;
+    // Re-selecting the active local chat (every launch does) changes nothing: skip the write and its commit's sync.
+    if (
+      conversationId.startsWith("local_") &&
+      this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY) === conversationId
+    )
+      return;
     const now = Date.now();
     this.tx.immediate(() => {
       if (!conversationId.startsWith("local_"))
@@ -868,19 +867,18 @@ export class ChatLog {
 
   reactToUserMessage(args: {
     conversationId: string;
-    sequence: number;
     emoji: string;
     at?: number;
-  }): LocalChatEventRecord | null {
+  } & ({ sequence: number } | { eventId: string })): LocalChatEventRecord | null {
     const conversationId = requireConversationId(args.conversationId);
     const row = this.cached
       .prepare(
         `SELECT id FROM entry
-         WHERE conversation_id = ? AND seq = ?
+         WHERE conversation_id = ? AND ${"eventId" in args ? "id" : "seq"} = ?
            AND type = 'user_message' AND visible = 1
          LIMIT 1`,
       )
-      .get(conversationId, args.sequence) as { id: string } | undefined;
+      .get(conversationId, "eventId" in args ? args.eventId : args.sequence) as { id: string } | undefined;
     if (!row) return null;
     return this.mergeEventPayload({
       conversationId,

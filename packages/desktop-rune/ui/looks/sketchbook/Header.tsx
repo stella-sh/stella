@@ -9,19 +9,12 @@ import { page, type Page } from "./page";
 import { PaperPatch } from "./Paper";
 import { draw, nib } from "./rough";
 
-/** How much of a tab is folded over the top edge, out of sight. */
 const FOLD = 16;
 const TAB_H = 32;
-/** Room under the rule for its line to wander in. */
 const RULE_ROOM = 5;
 const LINE_ROOM = 6;
-/** Below this the tabs show their icons alone: the card at the far end needs the room, more so with an update waiting on it or longer words than English. */
 const LABELS_FROM_W = 1000;
 
-/**
- * An index tab folded over the page's top edge. The one whose place is open is highlighter yellow
- * and pulled further down, as the tab of the section a book lies open at.
- */
 function Tab({ place, p, bare }: { place: LookPlace; p: Page; bare: boolean }) {
   const [over, setOver] = useState(false);
   const lit = place.open || place.active;
@@ -56,10 +49,6 @@ function Tab({ place, p, bare }: { place: LookPlace; p: Page; bare: boolean }) {
   );
 }
 
-/**
- * The head of the page: the paper over what scrolls beneath it, the rule the writing stops at, and
- * the places as index tabs along the top edge, starting where the writing starts.
- */
 export function Header({ places }: { places: LookPlace[] }) {
   const t = useTokens();
   const p = page(t);

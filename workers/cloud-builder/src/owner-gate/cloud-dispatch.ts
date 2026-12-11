@@ -9,7 +9,6 @@ import {
   cloudChatTurnKey,
 } from "../cloud-chat-admission.js";
 import {
-  HEADER_GATE_ADMITTED,
   HEADER_TURN_AUTH_KIND,
   turnStartErrorResponse,
 } from "../turn-start-request.js";
@@ -73,7 +72,6 @@ type CloudChatHandoffModel = { execution: CloudExecutionSelection } | { note: st
 
 const cloudChatHandoffModelKey = (dispatchId: string) => `cloudChatHandoffModel:${dispatchId}`;
 
-/** The prompt and context a dispatch starts its turn with: one sent without text gets a stand-in. */
 const promptAndContext = (
   payload: DispatchPayload,
 ): { prompt: string; context: DispatchPayload["context"] } =>
@@ -298,7 +296,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         : payload.execution
           ? { execution: payload.execution }
           : {}),
-      ...(payload.handoff || row.ingress === "schedule"
+      ...(payload.handoff || payload.hidden || row.ingress === "schedule"
         ? { hiddenMessage: true }
         : {}),
       ...(row.ingress === "schedule" && payload.scheduledAgent
@@ -506,7 +504,6 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     return running.row;
   }
 
-  /** Puts the account on the model a brain move asked for, once per dispatch so every attempt starts the same turn. */
   protected async handoffModel(
     row: DispatchRow,
     payload: DispatchPayload,
@@ -647,7 +644,6 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          [HEADER_GATE_ADMITTED]: "1",
         },
         body: JSON.stringify(request),
       });

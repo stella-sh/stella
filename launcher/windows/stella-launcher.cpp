@@ -44,11 +44,13 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <exception>
 #include <set>
 #include <memory>
 #include <future>
 #include <mutex>
 #include <sstream>
+#include <new>
 #include <string>
 #include <thread>
 #include <vector>
@@ -56,12 +58,13 @@
 #include "../common/mini_json.h"
 #include "../common/setup_report.h"
 #include "../common/setup_queue.h"
+#include "../common/source_keeper.h"
+#include "../common/pq/stella_pq.h"
+#include "../common/app_release.h"
 
 #ifndef STELLA_LAUNCHER_VERSION
 #define STELLA_LAUNCHER_VERSION 0
 #endif
-// 1 only in a build made to publish (build-launchers.yml with publish): Stella counts
-// installs on any other build as tests (anonymous-counts.ts).
 #ifndef STELLA_LAUNCHER_PUBLISHED_BUILD
 #define STELLA_LAUNCHER_PUBLISHED_BUILD 0
 #endif
@@ -74,7 +77,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-static const char *kBunVersion = "1.4.4";
+static const char *kBunVersion = "1.4.6";
 #ifndef STELLA_DEFAULT_BACKEND_URL
 #define STELLA_DEFAULT_BACKEND_URL "https://stella-v2-cloud-builder-prod.fromyou.workers.dev"
 #endif
@@ -87,27 +90,25 @@ static const char *kBunVersion = "1.4.4";
 #define STELLA_WIDEN_(text) L##text
 #define STELLA_WIDEN(text) STELLA_WIDEN_(text)
 static const wchar_t *kDefaultBackendURL = STELLA_WIDEN(STELLA_DEFAULT_BACKEND_URL);
-// The local name of the published version (refs/heads/main, refs/remotes/stella-upstream/main),
-// whichever upstream branch it came from. The published source has two branches
-// (packages/contracts/app-source-channel.ts): main stops at the last release with Electron in it,
-// every release since goes to rune. This launcher follows rune, and main in a namespace that has no
-// rune branch yet.
 static const char *kUpstreamBranch = "main";
 static const char *kLegacyUpstreamBranch = "main";
 static const char *kRuneUpstreamBranch = "rune";
 static const wchar_t *kUpstreamBranchEnv = L"STELLA_LAUNCHER_UPSTREAM_BRANCH";
 static const char *kUpstreamRemoteName = "stella-upstream";
 static const char *kKnownGoodRef = "refs/stella/known-good";
-// What going back to the last working version left (the version that broke).
-static const char *kReturnedFromRef = "refs/stella/returned-from";
-// The newest "Return to the last working version" commit already brought back.
-static const char *kHealedReturnRef = "refs/stella/healed-return";
-static const char *kReturnSubject = "Return to the last working version";
 static const char *kNotesRef = "stella-signed";
 static const DWORD kRelaunchExitCode = 75;
 static const size_t kOutputLines = 40;
 static const wchar_t *kAppUserModelID = L"com.stella.app";
 static const unsigned long long kLauncherVersion = STELLA_LAUNCHER_VERSION;
+#ifndef STELLA_RELEASE_PUBLIC_KEY
+#define STELLA_RELEASE_PUBLIC_KEY ""
+#endif
+static const char *kReleasePublicKey = STELLA_RELEASE_PUBLIC_KEY;
+#ifndef STELLA_APP_RELEASE_PUBLIC_KEY
+#define STELLA_APP_RELEASE_PUBLIC_KEY ""
+#endif
+static std::string treePublicKey();
 static const wchar_t *kDefaultUpdateURL = STELLA_WIDEN(STELLA_RELEASES_URL "/launcher/stable");
 static const wchar_t *kUpdateSigner = STELLA_WIDEN(STELLA_UPDATE_SIGNER);
 static const DWORD kUpdateIntervalMs = 6 * 60 * 60 * 1000;
@@ -117,33 +118,33 @@ struct Asset {
     const char *url;
     const char *sha256;
     const char *member;
+    const char *memberSha256;
 };
 
 static const Asset kBunAssets[] = {
-    {"win-x64", "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-windows-x64.zip",
-     "cd2c0fccc78f3ede1f50ca827a15f063eda13d4d150a3d0674f4f6e323d864a5", "bun-windows-x64/bun.exe"},
-    {"win-x64-baseline", "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-windows-x64-baseline.zip",
-     "0f20ce6674d4f2dbcc8c5d59fdf99f7ba45f8c3b367e0f5781cbfa30a1c78d99", "bun-windows-x64-baseline/bun.exe"},
-    {"win-arm64", "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-windows-aarch64.zip",
-     "2d57a0eec0cb44d95c918c3f9734f60455a1306ae5085d76fc68f44e3ee30d09", "bun-windows-aarch64/bun.exe"},
+    {"win-x64", "https://dl.stella.sh/runtimes/bun/1.4.6-canary.1-signed/bun-windows-x64.zip",
+     "5010f4bb4ff6aba78aafbe85e84b9b20ac0aa310f36d0824efbab2387a15abe9", "bun-windows-x64/bun.exe",
+     "a47d85d0f70de7c1a184d2cc1408a647c14d693459c29f8f28b9c9d458e6453d"},
+    {"win-x64-baseline", "https://dl.stella.sh/runtimes/bun/1.4.6-canary.1-signed/bun-windows-x64-baseline.zip",
+     "a739df7b6a3277edad408ff07153240ac5f6d97d203a8c55669310afe7773d34", "bun-windows-x64-baseline/bun.exe",
+     "55aa6b131e887f49c53e6a187715848533b171505f4e8fedf8671ee7c46ba917"},
+    {"win-arm64", "https://dl.stella.sh/runtimes/bun/1.4.6-canary.1-signed/bun-windows-aarch64.zip",
+     "ec5e462182030474e420c021cbe56df5ca63862edd1347f4738334f82d93c17d", "bun-windows-aarch64/bun.exe",
+     "6a2b03cae5f9b6891fd5cec84d91cbb644af07a1ec4fa31afe6a58b83fb8355b"},
 };
 
 static const char *kGitVersion = "2.53.0";
 static const Asset kGitAssets[] = {
     {"x64", "https://github.com/git-for-windows/git/releases/download/v2.53.0.windows.3/PortableGit-2.53.0.3-64-bit.7z.exe",
-     "b365da794b1d2225eb24d5f5e09ef7792cfd5fa26c3a3586210280c80dff3a2a", nullptr},
+     "b365da794b1d2225eb24d5f5e09ef7792cfd5fa26c3a3586210280c80dff3a2a", nullptr, nullptr},
     {"arm64", "https://github.com/git-for-windows/git/releases/download/v2.53.0.windows.3/PortableGit-2.53.0.3-arm64.7z.exe",
-     "0db54010054c01f35501cf69e1e32d3710138ecb934d188bd77093afed24300e", nullptr},
+     "0db54010054c01f35501cf69e1e32d3710138ecb934d188bd77093afed24300e", nullptr, nullptr},
 };
-// The same PortableGit repacked for Windows' tar.exe (scripts/publish-portable-git.mjs): what
-// tar.exe writes Defender scans when it is first read, not as it is written, so it unpacks in
-// seconds where the self-extractor took 35-45 s (~185 s beside the packages). Without it, or if
-// it fails, the self-extractor above.
 static const Asset kGitArchives[] = {
     {"x64", "https://dl.stella.sh/runtimes/portable-git/2.53.0.3/PortableGit-2.53.0.3-x64-4f7d5782ec3bc44e.tar.zst",
-     "4f7d5782ec3bc44e1da44e51917132c50d5e56504ddd886645481228df8fbced", nullptr},
+     "4f7d5782ec3bc44e1da44e51917132c50d5e56504ddd886645481228df8fbced", nullptr, nullptr},
     {"arm64", "https://dl.stella.sh/runtimes/portable-git/2.53.0.3/PortableGit-2.53.0.3-arm64-ad01f93c1c7be213.tar.zst",
-     "ad01f93c1c7be21376925563c5bd7aa51bae437863e0704a8af912887e963a7c", nullptr},
+     "ad01f93c1c7be21376925563c5bd7aa51bae437863e0704a8af912887e963a7c", nullptr, nullptr},
 };
 
 static bool nativeArm64() {
@@ -259,13 +260,10 @@ static bool retryableHttpStatus(DWORD status) {
     case ERROR_HOST_UNREACHABLE:
         downloadFailed(reason);
     default:
-        // E.g. bad TLS/certificate, invalid URL, or a misconfigured proxy.
         fail(reason);
     }
 }
 
-// git/libcurl and Bun use these transport errors when a request failed before it
-// could finish. In particular don't make auth, trust, ENAMETOOLONG or disk errors wait.
 static bool transientToolNetwork(string text) {
     for (auto &c : text) c = (char)tolower((unsigned char)c);
     auto has = [&](const char *part) { return text.find(part) != string::npos; };
@@ -436,13 +434,8 @@ static void logLine(const string &message) {
 }
 #define LOG(...) logLine(format(__VA_ARGS__))
 
-// The launcher's logs (launcher.log, electron.log, install.log) stay bounded: past kLogMaxBytes a
-// log keeps only its newest kLogKeepBytes, from the first whole line, under a "trimmed" marker.
-// Trimmed in place, so a handle opened with FILE_APPEND_DATA (a launcher on trial, the engine's
-// output capture) carries on at its new end.
 static const LONGLONG kLogMaxBytes = 5LL << 20;
 static const DWORD kLogKeepBytes = 1u << 20;
-// electron.log is checked again after this much more output in one session.
 static const size_t kLogCheckEvery = 256u << 10;
 
 static void trimLog(const wstring &path) {
@@ -479,8 +472,6 @@ struct Paths {
     wstring serverFile() const { return root + L"\\server.json"; }
     wstring app() const { return installRoot() + L"\\app"; }
     wstring appStaging() const { return installRoot() + L"\\app.partial"; }
-    // Written before an app bundle moves into place, removed once the state records it: an app folder
-    // that has it and no .git is the bundle it names, whatever became of the state's save.
     wstring appBundleJournal() const { return installRoot() + L"\\app-bundle-placing.json"; }
     wstring runtimes() const { return root + L"\\runtimes"; }
     wstring logs() const { return root + L"\\logs"; }
@@ -580,19 +571,15 @@ static bool loadServer(Server &out) {
     return ok;
 }
 
-// The hydration thread changes and saves the state while the supervisor may too.
 static std::recursive_mutex gStateLock;
 
 struct State {
     string bunLockHash, preparedHead, installedAt, caughtUpTo;
-    // Set while the app folder is a first install's app bundle (no git, no
-    // packages): the commit it was built from, which hydration checks out.
+    string healedCheckedHead;
     string bundleCommit;
-    // The manifest's `history` for that commit (a git pack on the CDN), if it has one.
     string bundleHistory, bundleHistorySha256;
-    // When Stella first came up from that bundle: until then a start from it is still the first
-    // install, counted as one (an earlier start stopped or failed before it was ready).
     string bundleReadyAt;
+    string bundleTree, bundleBranch;
 
     static State load() {
         State s;
@@ -607,11 +594,13 @@ struct State {
         if (const char *v = mj_get_string(json, "bundleHistory")) s.bundleHistory = v;
         if (const char *v = mj_get_string(json, "bundleHistorySha256")) s.bundleHistorySha256 = v;
         if (const char *v = mj_get_string(json, "bundleReadyAt")) s.bundleReadyAt = v;
+        if (const char *v = mj_get_string(json, "bundleTree")) s.bundleTree = v;
+        if (const char *v = mj_get_string(json, "bundleBranch")) s.bundleBranch = v;
+        if (const char *v = mj_get_string(json, "healedCheckedHead")) s.healedCheckedHead = v;
         mj_free(json);
         return s;
     }
 
-    // False when it couldn't be written (after a few tries): the caller decides what that costs.
     bool save() const {
         std::lock_guard<std::recursive_mutex> lock(gStateLock);
         string out = "{";
@@ -624,12 +613,15 @@ struct State {
             first = false;
         };
         add("bunLockHash", bunLockHash);
+        add("bundleBranch", bundleBranch);
         add("bundleCommit", bundleCommit);
         add("bundleHistory", bundleHistory);
         add("bundleHistorySha256", bundleHistorySha256);
         add("bundleReadyAt", bundleReadyAt);
+        add("bundleTree", bundleTree);
         add("caughtUpTo", caughtUpTo);
         add("installedAt", installedAt);
+        add("healedCheckedHead", healedCheckedHead);
         add("preparedHead", preparedHead);
         out += "\n}\n";
         if (writeFileDurable(P.stateFile(), out, 10)) return true;
@@ -642,6 +634,8 @@ struct State {
         bundleHistory.clear();
         bundleHistorySha256.clear();
         bundleReadyAt.clear();
+        bundleTree.clear();
+        bundleBranch.clear();
     }
 };
 
@@ -667,8 +661,6 @@ static double envSeconds(const wchar_t *name, double fallback) {
     return v > 0 && std::isfinite(v) ? v : fallback;
 }
 
-// Only setup retries for minutes. Updaters still have their existing schedule;
-// opportunistic Bun/engine prefetches try once and hand any partial to the foreground install.
 enum class SetupConnection { Normal, Prefetch, Foreground, Hydrate };
 static thread_local SetupConnection tSetupConnection = SetupConnection::Normal;
 static std::atomic<bool> gCancelConnectionWait{false}, gHydrationConnectionWaiting{false};
@@ -738,9 +730,6 @@ struct Options {
     bool show = false;
     bool recovery = false;
     DWORD after = 0;
-    // Started on trial by the installed launcher (trialRun): the lock and ready-pipe handles it
-    // passes on, and its pid. trialLinks: that launcher takes back the stella:// links this one
-    // receives, for a trial that fails before Stella delivered them.
     bool trial = false;
     bool trialLinks = false;
     unsigned long long trialLock = 0, trialPipe = 0;
@@ -756,8 +745,6 @@ struct Options {
     double hold = 0;
     Choice recoveryChoice = Choice::None;
     wstring captureDir;
-    // The stella:// links the system opened Stella with (sign-in, pairing and connect links), or
-    // that the launcher handing over had waiting.
     vector<wstring> openUrls;
     double readyTimeout = envSeconds(L"STELLA_LAUNCHER_READY_TIMEOUT_SECONDS", 90);
     double stableSeconds = envSeconds(L"STELLA_LAUNCHER_STABLE_SECONDS", 60);
@@ -768,8 +755,8 @@ static Options O;
 static std::mutex gTrialLock;
 static std::atomic<bool> gTrialRunning{false};
 static HANDLE gLockHandle = INVALID_HANDLE_VALUE;
-static HANDLE gTrialPipe = nullptr;   // in a launcher on trial: where it reports ready
-static HANDLE gTrialParent = nullptr; // in a launcher on trial: the installed launcher that started it
+static HANDLE gTrialPipe = nullptr;
+static HANDLE gTrialParent = nullptr;
 
 static wstring backendURL() {
     if (O.backendOverride) return O.backend;
@@ -784,8 +771,6 @@ static void followServerFile() {
     Server next;
     bool has = loadServer(next);
     if (has == gHasServer && (!has || next == gServer)) return;
-    // A first-install hydration works in this install's folder, state and signing: it finishes here
-    // before anything names the other install, and its finished job goes with this install.
     if (hydrationRunning()) {
         LOG("server: first-install setup of %s is still running; switching once it has finished", utf8(P.app()).c_str());
         while (hydrationRunning()) Sleep(250);
@@ -819,12 +804,9 @@ static const char *kUsage =
     "STELLA_LAUNCHER_UPDATE_SKIP_SIGNATURE=1 (with an update URL; for testing),\n"
     "STELLA_LAUNCHER_MIRROR_URL (where GitHub runtime downloads are tried first; \"off\" for none),\n"
     "STELLA_LAUNCHER_REPAIR_SECONDS (how long Repair may run; 600 by default),\n"
-    "STELLA_LAUNCHER_ENGINE=rune|electron or the file <root>\\rune-engine or <root>\\electron-engine\n"
-    "(the engine; by default Rune wherever the source pins a stella-engine build for this platform),\n"
+    "STELLA_LAUNCHER_ENGINE=rune|electron (the engine; by default Rune wherever this computer can run it),\n"
     "STELLA_LAUNCHER_ENGINE_BIN (a local stella-engine.exe; implies rune).\n";
 
-// A stella:// link as the system passes it: the scheme, then printable characters only (never
-// written to the log: links carry one-time codes).
 static bool isStellaLink(const wstring &arg) {
     if (arg.size() < 10 || arg.size() > 8192 || _wcsnicmp(arg.c_str(), L"stella://", 9) != 0) return false;
     for (wchar_t c : arg)
@@ -832,16 +814,12 @@ static bool isStellaLink(const wstring &arg) {
     return true;
 }
 
-// The links waiting for Stella, oldest first: this launch's own, ones later launches handed over
-// (WM_COPYDATA), or ones the launcher before this one had. The first goes with the next start;
-// the rest, and any that arrive before Stella is ready, go one "focus" each once it is.
 static std::mutex gOpenUrlLock;
 static std::deque<wstring> gOpenUrls;
 static const size_t kOpenUrlLimit = 16;
 
 static void reportTrialLink(const wstring &url);
 
-// report: a link this launcher received itself (not one on its command line) while on trial.
 static void queueOpenUrl(const wstring &url, bool report = true) {
     if (!isStellaLink(url)) return;
     {
@@ -855,7 +833,6 @@ static void queueOpenUrl(const wstring &url, bool report = true) {
     if (report) reportTrialLink(url);
 }
 
-// Back at the front, in order: links handed to a launcher on trial that failed before Stella got them.
 static void requeueOpenUrls(const vector<wstring> &urls) {
     std::lock_guard<std::mutex> lock(gOpenUrlLock);
     for (auto it = urls.rbegin(); it != urls.rend(); ++it)
@@ -1052,8 +1029,6 @@ static HANDLE openNul() {
     return CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
 }
 
-// Hydration's thread starts its commands below normal priority, behind the
-// open window (their children inherit it).
 static thread_local DWORD tChildPriority = 0;
 
 static CmdResult runCmd(const vector<wstring> &argv, const wstring &cwd, const Env &env, const wstring &outputFile = L"",
@@ -1088,10 +1063,6 @@ static CmdResult runCmd(const vector<wstring> &argv, const wstring &cwd, const E
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
     ZeroMemory(&limits, sizeof(limits));
-    // The job ends whatever the command left running when it returns, unless
-    // the command leaves work in the background on purpose (install-deps.mjs
-    // installs Claude Code and Antigravity while Stella opens); a timeout
-    // still ends all of it.
     if (!keepBackground) limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
 
@@ -1154,17 +1125,20 @@ struct Sha256 {
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     Sha256() {
-        BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
-        BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0);
+        if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0)) ||
+            !BCRYPT_SUCCESS(BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0)))
+            fail("SHA-256 isn't available");
     }
     ~Sha256() {
         if (hash) BCryptDestroyHash(hash);
         if (alg) BCryptCloseAlgorithmProvider(alg, 0);
     }
-    void update(const void *data, size_t len) { BCryptHashData(hash, (PUCHAR)data, (ULONG)len, 0); }
+    void update(const void *data, size_t len) {
+        if (!BCRYPT_SUCCESS(BCryptHashData(hash, (PUCHAR)data, (ULONG)len, 0))) fail("SHA-256 failed");
+    }
     vector<unsigned char> finish() {
         vector<unsigned char> out(32);
-        BCryptFinishHash(hash, out.data(), 32, 0);
+        if (!BCRYPT_SUCCESS(BCryptFinishHash(hash, out.data(), 32, 0))) fail("SHA-256 failed");
         return out;
     }
 };
@@ -1249,6 +1223,8 @@ static const unsigned char kP256SpkiPrefix[] = {0x30, 0x59, 0x30, 0x13, 0x06, 0x
                                                 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00};
 static const unsigned char kP256CurveOidDer[] = {0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07};
 
+static const char kSigningKeyEntropy[] = "stella-launcher-tree-signing";
+
 class TreeSigner {
 public:
     TreeSigner() {
@@ -1256,6 +1232,7 @@ public:
         string file = trim(utf8(envVar(L"STELLA_LAUNCHER_KEY_FILE")));
         if (!file.empty()) loadOrCreateFileKey(wide(file));
         else loadOrCreateProtectedKey();
+        loadOrCreateSeed(file.empty() ? wstring() : wide(file));
         string pem = "-----BEGIN PUBLIC KEY-----\n";
         string b64 = base64(spki());
         for (size_t i = 0; i < b64.size(); i += 64) pem += b64.substr(i, 64) + "\n";
@@ -1264,11 +1241,37 @@ public:
         if (!readFile(P.signingPub(), existing) || existing != pem) writeFileAtomic(P.signingPub(), pem);
     }
     ~TreeSigner() {
+        SecureZeroMemory(seed_, sizeof seed_);
         if (key_) BCryptDestroyKey(key_);
         if (alg_) BCryptCloseAlgorithmProvider(alg_, 0);
     }
 
     string publicKeySPKIBase64() const { return base64(spki()); }
+
+    int treeKey(unsigned char p256Public[65], unsigned char seed[32]) const {
+        if (x_.size() != 32 || y_.size() != 32) return 0;
+        p256Public[0] = 0x04;
+        memcpy(p256Public + 1, x_.data(), 32);
+        memcpy(p256Public + 33, y_.data(), 32);
+        if (!hasSeed_) return 1;
+        memcpy(seed, seed_, 32);
+        return 2;
+    }
+
+    bool p256Sign(const unsigned char *message, size_t len, unsigned char out[64]) const {
+        Sha256 sha;
+        sha.update(message, len);
+        vector<unsigned char> digest = sha.finish();
+        ULONG n = 0;
+        return BCryptSignHash(key_, nullptr, digest.data(), 32, out, 64, &n, 0) == 0 && n == 64;
+    }
+
+    bool p256Verify(const unsigned char *message, size_t len, const unsigned char signature[64]) const {
+        Sha256 sha;
+        sha.update(message, len);
+        vector<unsigned char> digest = sha.finish();
+        return BCryptVerifySignature(key_, nullptr, digest.data(), 32, (PUCHAR)signature, 64, 0) == 0;
+    }
 
     static string message(const string &tree) { return "stella-tree-v1\n" + tree + "\n"; }
 
@@ -1291,6 +1294,74 @@ private:
     BCRYPT_ALG_HANDLE alg_ = nullptr;
     BCRYPT_KEY_HANDLE key_ = nullptr;
     vector<unsigned char> x_, y_, d_;
+    bool hasSeed_ = false;
+    unsigned char seed_[32] = {0};
+
+    // The ML-DSA-44 half of the install's tree key, kept where its P-256 key is: beside the key file
+    // as <file>.mldsa44, or DPAPI-protected beside the protected key.
+    void loadOrCreateSeed(const wstring &file) {
+        static const char entropyText[] = "stella-launcher-tree-signing-mldsa44";
+        DATA_BLOB entropy = {(DWORD)strlen(entropyText), (BYTE *)entropyText};
+        wstring path = file.empty() ? P.signingKey() + L".mldsa44" : file + L".mldsa44";
+        string stored;
+        try {
+            if (readFile(path, stored)) {
+                string text;
+                if (file.empty()) {
+                    DATA_BLOB in = {(DWORD)stored.size(), (BYTE *)stored.data()}, out = {0, nullptr};
+                    if (!CryptUnprotectData(&in, nullptr, &entropy, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+                        LOG("signing: could not unlock the post-quantum key (error %lu); signing with the classical key only",
+                            GetLastError());
+                        return;
+                    }
+                    text.assign((char *)out.pbData, out.cbData);
+                    SecureZeroMemory(out.pbData, out.cbData);
+                    LocalFree(out.pbData);
+                } else {
+                    text = stored;
+                }
+                size_t len = 0;
+                unsigned char *raw = spq_unbase64(text.c_str(), &len);
+                SecureZeroMemory(&text[0], text.size());
+                if (raw && len == 32) {
+                    memcpy(seed_, raw, 32);
+                    hasSeed_ = true;
+                } else {
+                    LOG("signing: %s is not an ML-DSA-44 seed", utf8(path).c_str());
+                }
+                if (raw) SecureZeroMemory(raw, len);
+                free(raw);
+                return;
+            }
+            if (BCryptGenRandom(nullptr, seed_, 32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return;
+            char *encoded = spq_base64(seed_, 32);
+            string text = encoded;
+            SecureZeroMemory(encoded, strlen(encoded));
+            free(encoded);
+            bool written;
+            if (file.empty()) {
+                DATA_BLOB in = {(DWORD)text.size(), (BYTE *)text.data()}, out = {0, nullptr};
+                BOOL ok = CryptProtectData(&in, L"Stella app signing key (post-quantum)", &entropy, nullptr, nullptr,
+                                           CRYPTPROTECT_UI_FORBIDDEN, &out);
+                written = ok && writeFileAtomic(path, string((char *)out.pbData, out.cbData));
+                if (ok) LocalFree(out.pbData);
+            } else {
+                written = writeFileAtomic(path, text);
+            }
+            SecureZeroMemory(&text[0], text.size());
+            if (written) {
+                hasSeed_ = true;
+                LOG("signing: generated a post-quantum key at %s", utf8(path).c_str());
+            } else {
+                SecureZeroMemory(seed_, 32);
+                LOG("signing: could not write %s; signing with the classical key only", utf8(path).c_str());
+            }
+        } catch (const LauncherError &e) {
+            SecureZeroMemory(seed_, 32);
+            hasSeed_ = false;
+            LOG("signing: the post-quantum key couldn't be read or made (%s)", e.message.c_str());
+        }
+    }
 
     static vector<unsigned char> hash(const string &text) {
         Sha256 sha;
@@ -1340,8 +1411,7 @@ private:
     }
 
     void loadOrCreateProtectedKey() {
-        static const char kEntropy[] = "stella-launcher-tree-signing";
-        DATA_BLOB entropy = {(DWORD)strlen(kEntropy), (BYTE *)kEntropy};
+        DATA_BLOB entropy = {(DWORD)strlen(kSigningKeyEntropy), (BYTE *)kSigningKeyEntropy};
         string stored;
         if (readFile(P.signingKey(), stored)) {
             DATA_BLOB in = {(DWORD)stored.size(), (BYTE *)stored.data()}, out = {0, nullptr};
@@ -1440,8 +1510,6 @@ private:
 struct HttpResponse {
     DWORD status = 0;
     string body;
-    // A download to a file: the whole file's size when the response said it (a 200's length, a
-    // 206's Content-Range total), else 0.
     unsigned long long total = 0;
 };
 
@@ -1526,7 +1594,6 @@ static HttpResponse http(const wstring &url, const wchar_t *method, const string
                                           &lengthBytes, WINHTTP_NO_HEADER_INDEX) &&
                       parseDecimal(length, expectedBytes);
     if (append) {
-        // Only the bytes asked for, from exactly where the partial file ends, and no more than it says.
         wchar_t range[128] = {};
         DWORD bytes = sizeof(range);
         unsigned long long first = 0, last = 0;
@@ -1541,7 +1608,6 @@ static HttpResponse http(const wstring &url, const wchar_t *method, const string
             response.status = 416;
             return response;
         }
-        // Never past what the range says, whatever the length header did.
         haveLength = true;
         expectedBytes = last - first + 1;
     } else if (response.status == 200 && haveLength) {
@@ -1608,20 +1674,15 @@ static void downloadOnce(const string &url, const wstring &dest, const string &s
     wstring staging = dest + L".download";
     unsigned long long offset = downloadBytes(staging), total = 0;
     if (!offset || _stricmp(sha256File(staging).c_str(), sha256.c_str()) != 0) {
-        // Each answer continues from where the partial file ends: one that sent only part of the
-        // range asked for (bytes K-J of a larger file) is kept and the rest asked for at once.
-        // The checksum is of the whole file, once there is all of it.
         for (;;) {
             if (offset) LOG("download: continuing %s at byte %llu", url.c_str(), offset);
             HttpResponse r = http(wide(url), L"GET", string(), staging, offset);
             if (offset && r.status == 416) {
-                // Nothing (valid) past the end of the partial file: with no total ever said, that end
-                // may be the file's; else start over.
                 if (!total && _stricmp(sha256File(staging).c_str(), sha256.c_str()) == 0) break;
                 DeleteFileW(staging.c_str());
                 offset = 0;
                 total = 0;
-                continue; // from the start: no Range, so never another 416
+                continue;
             }
             if (r.status != 200 && r.status != 206) {
                 const string reason = format("Download of %s failed (HTTP %lu).", url.c_str(), r.status);
@@ -1629,7 +1690,6 @@ static void downloadOnce(const string &url, const wstring &dest, const string &s
                 if (bundle && (r.status == 404 || r.status == 410)) bundleDownloadFailed(reason);
                 fail(reason);
             }
-            // A 200 is the whole file (http() checked it got all it said): the checksum decides.
             if (r.status == 200) break;
             if (r.total) total = r.total;
             const unsigned long long now = downloadBytes(staging);
@@ -1662,7 +1722,6 @@ static void download(const string &url, const wstring &dest, const string &sha25
     if (exists(dest) && _stricmp(sha256File(dest).c_str(), sha256.c_str()) == 0) return;
     static const string kGitHub = "https://github.com/";
     vector<string> sources;
-    // STELLA_LAUNCHER_MIRROR_URL points the mirror elsewhere (a test server), or "off".
     string base = trim(utf8(envVar(L"STELLA_LAUNCHER_MIRROR_URL")));
     if (base.empty()) base = STELLA_RELEASES_URL;
     while (!base.empty() && base.back() == '/') base.pop_back();
@@ -1672,9 +1731,6 @@ static void download(const string &url, const wstring &dest, const string &sha25
     const wstring partial = dest + L".download";
     vector<bool> skip(sources.size(), false);
     SetupBackoff backoff;
-    // Progress is bytes past the furthest the partial file has been: getting the same start again
-    // after it was dropped (a checksum mismatch, a server that wouldn't continue) doesn't count, or
-    // a download that always fails the same way would never run out of time.
     unsigned long long furthest = downloadBytes(partial);
     for (;;) {
         LauncherError lastError;
@@ -1697,7 +1753,7 @@ static void download(const string &url, const wstring &dest, const string &sha25
             } catch (const LauncherError &e) {
                 logLine("install: " + e.message);
                 if (e.retryDownload || e.retryBundle) transient = e;
-                else skip[i] = true; // A missing mirror can still fall back to the pinned origin.
+                else skip[i] = true;
                 lastError = e;
             }
         }
@@ -1720,16 +1776,20 @@ static const vector<std::pair<wstring, wstring>> kIdentityEnv = {
 
 struct GitTool {
     wstring root;
-    wstring bin() const { return root + L"\\cmd\\git.exe"; }
+    wstring bin() const {
+        wstring direct = root + L"\\mingw64\\bin\\git.exe";
+        return exists(direct) ? direct : root + L"\\cmd\\git.exe";
+    }
 
     vector<std::pair<wstring, wstring>> runtimeEnv() const {
-        return {
+        vector<std::pair<wstring, wstring>> env = {
             {L"STELLA_GIT_BIN", bin()},
             {L"LOCAL_GIT_DIRECTORY", root},
             {L"GIT_EXEC_PATH", root + L"\\mingw64\\libexec\\git-core"},
             {L"GIT_TEMPLATE_DIR", root + L"\\mingw64\\share\\git-core\\templates"},
             {L"STELLA_GIT_BASH", root + L"\\usr\\bin\\bash.exe"},
         };
+        return env;
     }
 
     vector<wstring> pathEntries() const { return {root + L"\\cmd", root + L"\\mingw64\\bin", root + L"\\usr\\bin"}; }
@@ -1741,7 +1801,24 @@ struct GitTool {
             if (kv.first != L"STELLA_GIT_BIN" && kv.first != L"LOCAL_GIT_DIRECTORY" && kv.first != L"STELLA_GIT_BASH")
                 env[kv.first] = kv.second;
         env[L"GIT_TERMINAL_PROMPT"] = L"0";
-        // An app folder without .git (a first install's app bundle, before
+        // GIT_TERMINAL_PROMPT only stops the terminal prompt. PortableGit's own system config names
+        // credential.helper=helper-selector, which opens a "CredentialHelperSelector" window for every
+        // lookup, and Git Bash exports GIT_ASKPASS/SSH_ASKPASS (git-askpass.exe), so a token that gets a
+        // 401 would open a window and wait on it. No credential helper, no askpass, GCM never interactive:
+        // the token goes in http.extraHeader, and a 401 fails with git's own error. Same as the app's git
+        // (packages/node-shared/app-source/git-env.ts).
+        env[L"GIT_ASKPASS"] = L"";
+        env[L"SSH_ASKPASS"] = L"";
+        env[L"SSH_ASKPASS_REQUIRE"] = L"never";
+        env[L"GCM_INTERACTIVE"] = L"never";
+        {
+            const wstring ours = L"'credential.helper=' 'credential.interactive=never' 'core.askPass='";
+            auto inherited = env.find(L"GIT_CONFIG_PARAMETERS");
+            env[L"GIT_CONFIG_PARAMETERS"] =
+                inherited != env.end() && inherited->second.find_first_not_of(L" \t") != wstring::npos
+                    ? inherited->second + L" " + ours
+                    : ours;
+        }        // An app folder without .git (a first install's app bundle, before
         // hydration) must not find a repository above it.
         env[L"GIT_CEILING_DIRECTORIES"] = P.root;
         for (auto &kv : extra) env[kv.first] = kv.second;
@@ -1760,8 +1837,6 @@ struct GitTool {
         return trim(r.out);
     }
 
-    // Don't restart the setup around a failed fetch: checked objects, packs and
-    // package cache stay where they are, and only the transport runs again.
     void network(const vector<string> &args, const wstring &cwd,
                  const vector<std::pair<wstring, wstring>> &extra = {}, const std::function<void()> &before = {}) const {
         auto env = extra;
@@ -1783,6 +1858,103 @@ struct GitTool {
 
 static std::unique_ptr<GitTool> gGit;
 static std::unique_ptr<TreeSigner> gSigner;
+static string gVerifiedHead;
+
+static bool isHexSha(const string &s) {
+    if (s.size() != 40 && s.size() != 64) return false;
+    for (char c : s) {
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+    }
+    return true;
+}
+
+static wstring resolveGitDirFast(const wstring &app) {
+    wstring dotGit = app + L"\\.git";
+    DWORD attr = GetFileAttributesW(dotGit.c_str());
+    if (attr == INVALID_FILE_ATTRIBUTES) return L"";
+    if (attr & FILE_ATTRIBUTE_DIRECTORY) return dotGit;
+    string text;
+    if (!readFile(dotGit, text)) return L"";
+    string line = trim(text);
+    if (line.rfind("gitdir:", 0) != 0) return L"";
+    string target = trim(line.substr(7));
+    for (char &c : target) if (c == '/') c = '\\';
+    wstring wt = wide(target);
+    if (wt.size() >= 2 && (wt[1] == L':' || (wt[0] == L'\\' && wt[1] == L'\\'))) return wt;
+    return app + L"\\" + wt;
+}
+
+static wstring resolveGitCommonDirFast(const wstring &app) {
+    wstring gitDir = resolveGitDirFast(app);
+    if (gitDir.empty()) return L"";
+    string commondir;
+    if (readFile(gitDir + L"\\commondir", commondir)) {
+        string target = trim(commondir);
+        if (!target.empty()) {
+            for (char &c : target) if (c == '/') c = '\\';
+            wstring wt = wide(target);
+            if (wt.size() >= 2 && (wt[1] == L':' || (wt[0] == L'\\' && wt[1] == L'\\'))) return wt;
+            return gitDir + L"\\" + wt;
+        }
+    }
+    return gitDir;
+}
+
+static string readGitRefFast(const wstring &app, const string &refName, int depth = 0) {
+    if (depth >= 8) return string();
+    wstring gitDir = resolveGitDirFast(app);
+    if (gitDir.empty()) return string();
+    wstring commonDir = resolveGitCommonDirFast(app);
+    string rel = refName;
+    for (char &c : rel) if (c == '/') c = '\\';
+    wstring wrel = wide(rel);
+    string loose;
+    bool gotLoose = readFile(gitDir + L"\\" + wrel, loose);
+    if (!gotLoose && !commonDir.empty() && commonDir != gitDir) {
+        gotLoose = readFile(commonDir + L"\\" + wrel, loose);
+    }
+    if (gotLoose) {
+        string val = trim(loose);
+        if (isHexSha(val)) return val;
+        if (val.rfind("ref:", 0) == 0) return readGitRefFast(app, trim(val.substr(4)), depth + 1);
+    }
+    wstring packedPath = (!commonDir.empty() ? commonDir : gitDir) + L"\\packed-refs";
+    string packed;
+    if (readFile(packedPath, packed)) {
+        for (const string &rawLine : splitLines(packed)) {
+            if (rawLine.empty() || rawLine[0] == '#' || rawLine[0] == '^') continue;
+            size_t sp = rawLine.find(' ');
+            if (sp == string::npos) continue;
+            string sha = rawLine.substr(0, sp);
+            string name = trim(rawLine.substr(sp + 1));
+            if (name == refName && isHexSha(sha)) return sha;
+        }
+    }
+    return string();
+}
+
+static bool isStandardGitDir(const wstring &app) {
+    wstring gitDir = resolveGitDirFast(app);
+    if (gitDir.empty()) return false;
+    return resolveGitCommonDirFast(app) == gitDir && !exists(gitDir + L"\\commondir");
+}
+
+static string readGitHeadFast(const wstring &app) {
+    wstring gitDir = resolveGitDirFast(app);
+    if (gitDir.empty()) return string();
+    string headText;
+    if (!readFile(gitDir + L"\\HEAD", headText)) return string();
+    string line = trim(headText);
+    if (isHexSha(line)) return line;
+    if (line.rfind("ref:", 0) == 0) return readGitRefFast(app, trim(line.substr(4)));
+    return string();
+}
+
+static string readGitHead(const wstring &app) {
+    string fast = readGitHeadFast(app);
+    if (!fast.empty()) return fast;
+    return gGit->run({"rev-parse", "HEAD"}, app);
+}
 static wstring gBunBin;
 static string gBunVersion;
 
@@ -1798,7 +1970,8 @@ static Env baseEnvironment() {
         env.erase(key);
     if (!(P.isolated && usesTestKey))
         for (const wchar_t *key : {L"STELLA_DEV_HARNESS", L"STELLA_DEV_HARNESS_STORAGE_KEY", L"STELLA_V2_DEV_USER_DATA_DIR",
-                                   L"STELLA_REMOTE_DEBUG_PORT", L"STELLA_DEV_HARNESS_SESSION_TOKEN"})
+                                   L"STELLA_REMOTE_DEBUG_PORT", L"STELLA_DEV_HARNESS_SESSION_TOKEN",
+                                   L"STELLA_DRAFT_COPY", L"STELLA_DRAFT_AI", L"STELLA_STAND_IN_SCRIPT", L"STELLA_LENT_AI_FILE"})
             env.erase(key);
     if (P.isolated) env.erase(L"STELLA_DATA_DIR");
     if (env.find(L"STELLA_RELEASES_URL") == env.end()) env[L"STELLA_RELEASES_URL"] = STELLA_WIDEN(STELLA_RELEASES_URL);
@@ -1816,11 +1989,10 @@ static Env baseEnvironment() {
     return env;
 }
 
-// Stella runs from a first install's app bundle this session: git and the
-// packages come in behind it (hydrateMain).
 static std::atomic<bool> gBundleStage{false};
 
 static string followedUpstreamBranch();
+static bool appReleaseEngaged();
 static string followableUpstreamBranch();
 
 static Env electronEnvironment(const wstring &pipeName) {
@@ -1828,7 +2000,6 @@ static Env electronEnvironment(const wstring &pipeName) {
     env[L"STELLA_LAUNCHER"] = L"1";
     env.erase(L"STELLA_APP_HYDRATION");
     if (gBundleStage) {
-        // What needs git or the packages waits on this file (app-hydration.ts).
         env[L"STELLA_APP_HYDRATION"] = P.hydrationFile();
         env[L"GIT_CEILING_DIRECTORIES"] = P.root;
     }
@@ -1837,16 +2008,9 @@ static Env electronEnvironment(const wstring &pipeName) {
     env[L"STELLA_LAUNCHER_VERSION"] = std::to_wstring(kLauncherVersion);
     env[L"STELLA_LAUNCHER_PUBLISHED"] = STELLA_LAUNCHER_PUBLISHED_BUILD ? L"1" : L"0";
     env[L"STELLA_LAUNCHER_STARTUP_INFO"] = L"1";
-    // Moves onto a staged launcher itself before every start (updateBeforeRestart): Stella
-    // hands over for launchers without this (launcher-handover.ts).
     env[L"STELLA_LAUNCHER_HANDOVER"] = L"1";
-    // Understands {"op":"profile-in-use"}: another Stella holds this profile and doesn't answer,
-    // which is shown without going back to another version or switching engine.
     env[L"STELLA_LAUNCHER_PROFILE_IN_USE"] = L"1";
-    // Answers {"op":"sign-commit"}: Stella signs where it moves before moving (moveHead), and this
-    // launcher settles a move cut short before its outside-changes check.
     env[L"STELLA_LAUNCHER_SIGN_COMMIT"] = L"1";
-    // The branch Stella can follow here (app-source-channel.ts); Stella itself falls back to main while the remote has none yet.
     if (O.source.empty()) env[kUpstreamBranchEnv] = wide(followableUpstreamBranch());
     env.erase(L"STELLA_LAUNCHER_SERVER_ID");
     env.erase(L"STELLA_LAUNCHER_SERVER_NAME");
@@ -1859,6 +2023,11 @@ static Env electronEnvironment(const wstring &pipeName) {
     if (gGit)
         for (auto &kv : gGit->runtimeEnv()) env[kv.first] = kv.second;
     if (gSigner) env[L"STELLA_LAUNCHER_PUBKEY"] = wide(gSigner->publicKeySPKIBase64());
+    env.erase(L"STELLA_LAUNCHER_TREE_KEY");
+    if (gSigner) {
+        string treeKey = treePublicKey();
+        if (!treeKey.empty()) env[L"STELLA_LAUNCHER_TREE_KEY"] = wide(treeKey);
+    }
     if (P.isolated) {
         env[L"STELLA_LAUNCHER_USER_DATA_DIR"] = P.isolatedUserData();
         env[L"STELLA_DATA_DIR"] = P.isolatedHome();
@@ -1872,10 +2041,9 @@ struct Recovery {
     vector<string> output;
     string title;
     bool hasKnownGood = false;
-    // Repair is offered once per launcher run; after it, Undo is the button.
     bool canRepair = false;
-    // False when nothing about the install is wrong (another Stella holds the profile): Try again only.
     bool offerRecovery = true;
+    bool undoBesideRetry = false;
     Choice automation = Choice::None;
     double automationDelay = 0;
     wstring capturePath;
@@ -1889,8 +2057,6 @@ struct OutsideChanges {
     vector<File> files;
 };
 
-// The outgoing app has already made these assets for its own update transition.
-// Keep the still in a separate native window after that app process is gone.
 struct UpdateHold {
     wstring image, mark;
     string label;
@@ -1926,10 +2092,7 @@ public:
     virtual void showHold(UpdateHold hold, DWORD childPid) {}
     virtual void hideHold(bool painted) {}
     virtual void holdIncoming(DWORD childPid) {}
-    // The launcher's own window (a reopen Stella didn't answer).
     virtual void reveal() {}
-    // While a launcher on trial runs Stella: this launcher's window hides and doesn't answer a
-    // reopen (the one on trial does).
     virtual void standBy(bool on) {}
 };
 
@@ -1942,7 +2105,6 @@ static void progress(const string &status, double from, double to) {
 
 static void requestShutdown();
 static bool requestFocus();
-// Set while a launcher whose Stella quit finishes hydrating; Stella opened again meanwhile starts it again.
 static std::atomic<bool> gFinishingSetup{false}, gReopened{false};
 
 class ProgressWindow {
@@ -2043,7 +2205,8 @@ struct RecoveryDialog {
             SetForegroundWindow(hwnd);
         } else if (msg == TDN_TIMER && !self->clicked && r.automation != Choice::None && wParam > r.automationDelay * 1000) {
             self->clicked = true;
-            int id = !r.offerRecovery && r.automation != Choice::Quit ? kRetry
+            int id = r.undoBesideRetry && r.hasKnownGood && r.automation == Choice::Return ? kReturn
+                     : !r.offerRecovery && r.automation != Choice::Quit ? kRetry
                      : r.automation == Choice::Return ? (r.hasKnownGood ? kReturn : kReinstall)
                      : r.automation == Choice::Retry ? kRetry
                      : r.automation == Choice::Repair && r.canRepair ? kRepair
@@ -2066,6 +2229,7 @@ struct RecoveryDialog {
             buttons.push_back({r.hasKnownGood ? kReturn : kReinstall, r.hasKnownGood ? L"Undo last change" : L"Reinstall"});
         }
         buttons.push_back({kRetry, L"Try again"});
+        if (r.undoBesideRetry && r.hasKnownGood) buttons.push_back({kReturn, L"Undo last change"});
         buttons.push_back({kQuit, L"Quit"});
         wstring title = wide(r.title.empty() ? string("Stella couldn't start") : r.title);
         TASKDIALOGCONFIG config;
@@ -2169,8 +2333,7 @@ static bool systemUsesDarkTheme() {
 
 static const wchar_t *kWindowClass = L"StellaLauncherWindow";
 static const wchar_t *kRootProperty = L"StellaLauncherRoot";
-// WM_COPYDATA from a later launch: the stella:// link it was opened with (UTF-16, no terminator).
-static const ULONG_PTR kOpenUrlCopyData = 0x53544c4b;  // 'STLK'
+static const ULONG_PTR kOpenUrlCopyData = 0x53544c4b;
 
 
 static ULONG_PTR rootTag() {
@@ -2218,7 +2381,6 @@ public:
             HRSRC res = FindResourceW(nullptr, kResources[i], RT_RCDATA);
             HGLOBAL data = res ? LoadResource(nullptr, res) : nullptr;
             IDWriteFontFile *file = nullptr;
-            // The resource stays mapped for the life of the process: no owner to keep alive.
             ok = data && SUCCEEDED(loader_->CreateInMemoryFontFileReference(factory, LockResource(data), SizeofResource(nullptr, res),
                                                                              nullptr, &file)) &&
                  SUCCEEDED(builder->AddFontFile(file));
@@ -2237,7 +2399,6 @@ public:
         return true;
     }
 
-    // A one-line layout of UTF-8 text in a style, tracking and figures applied.
     IDWriteTextLayout *layout(const LuiTextStyle &style, const char *text, int len) {
         IDWriteTextFormat *format = textFormat(style);
         if (!format) return nullptr;
@@ -2256,7 +2417,6 @@ public:
         return layout;
     }
 
-    // Ascent and descent per em of a face.
     void metrics(LuiFont font, float &ascent, float &descent) {
         auto found = metrics_.find(font);
         if (found == metrics_.end()) {
@@ -2374,7 +2534,6 @@ struct HoldTarget {
     }
 };
 
-// One compositor bitmap, with no app windows, web renderer, or input of its own.
 class HoldWindow {
 public:
     bool show(const UpdateHold &hold, const HoldTarget &at, DWORD pid, ID2D1Factory *d2d, LauncherFonts &fonts) {
@@ -2540,8 +2699,6 @@ private:
     }
 };
 
-// The launcher's window: the screens in launcher/common/launcher_ui.c, drawn
-// with Direct2D (software, so no GPU process or device memory) and DirectWrite.
 class NativeUi : public Ui {
 public:
     bool create() {
@@ -2590,7 +2747,6 @@ public:
         SetWindowPos(hwnd_, nullptr, (work.left + work.right - w) / 2, (work.top + work.bottom - h) / 2, w, h,
                      SWP_NOZORDER | SWP_NOACTIVATE);
         applyTheme();
-        // Launchers before this one kept a WebView2 profile here.
         wstring webview = P.root + L"\\webview";
         if (exists(webview)) removeTree(webview);
         render();
@@ -2701,6 +2857,7 @@ public:
             canRepair_ = r.canRepair;
             hasKnownGood_ = r.hasKnownGood;
             offerRecovery_ = r.offerRecovery;
+            undoBesideRetry_ = r.undoBesideRetry && r.hasKnownGood;
             command_ = Choice::None;
         });
         setVisible(true);
@@ -2783,7 +2940,7 @@ private:
     std::condition_variable cond_;
     string phase_ = "idle", status_, reason_, version_, title_;
     bool canRepair_ = false;
-    bool offerRecovery_ = true;
+    bool offerRecovery_ = true, undoBesideRetry_ = false;
     double progress_ = 0, progressTo_ = 0;
     vector<string> output_;
     vector<OutsideChanges::File> changes_;
@@ -2793,7 +2950,6 @@ private:
     Choice command_ = Choice::None;
     int captureRequests_ = 0, capturesDone_ = 0;
 
-    // What the painter callbacks draw into.
     struct Canvas {
         NativeUi *ui;
         ID2D1RenderTarget *rt;
@@ -2860,7 +3016,6 @@ private:
         return (double)count.QuadPart / (double)frequency.QuadPart;
     }
 
-    // Client pixels to window points.
     float points(int px) const { return px * 96.0f / (float)GetDpiForWindow(hwnd_); }
 
     static LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -2996,7 +3151,6 @@ private:
             return TRUE;
         }
         case WM_UI_ACTIVATE: {
-            // wParam 1: Stella was opened again; it comes forward itself while it runs.
             bool running;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
@@ -3059,8 +3213,6 @@ private:
         }
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
-
-    // ---- drawing ----
 
     static Canvas &canvas(void *ctx) { return *(Canvas *)ctx; }
     static D2D1_COLOR_F color(LuiColor c) { return D2D1::ColorF(c.r, c.g, c.b, c.a); }
@@ -3199,7 +3351,6 @@ private:
 
     static void pPopClip(void *ctx) { canvas(ctx).rt->PopAxisAlignedClip(); }
 
-    // Draws a frame into a render target set up in window points. Returns 1 while it moves.
     int paint(ID2D1RenderTarget *rt) {
         Canvas cv = {this, rt, nullptr};
         if (FAILED(rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 1), &cv.brush))) return 0;
@@ -3214,7 +3365,6 @@ private:
             RECT rc;
             GetClientRect(hwnd_, &rc);
             float dpi = (float)GetDpiForWindow(hwnd_);
-            // Software: the window is small, and a GPU device would cost more memory than it saves time.
             D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
                 D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), dpi, dpi);
             if (FAILED(d2d_->CreateHwndRenderTarget(props,
@@ -3248,7 +3398,6 @@ private:
         if (lui_dirty(lui_)) InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
-    // The window as it is drawn now, at its DPI, whether or not it is on screen.
     void capturePng(const wstring &path) {
         UINT dpi = GetDpiForWindow(hwnd_);
         UINT w = (UINT)MulDiv(LUI_WIDTH, dpi, 96), h = (UINT)MulDiv(LUI_HEIGHT, dpi, 96);
@@ -3442,7 +3591,7 @@ private:
             st.version = version_.c_str();
             st.progress = starting ? progress_ : 0;
             st.progress_to = starting ? progressTo_ : 0;
-            st.offer_recovery = failed ? (offerRecovery_ ? 1 : 0) : 1;
+            st.offer_recovery = failed ? (offerRecovery_ ? 1 : undoBesideRetry_ ? 2 : 0) : 1;
             st.can_repair = canRepair_ && failed && offerRecovery_;
             st.has_known_good = hasKnownGood_;
             st.output = output.data();
@@ -3473,8 +3622,6 @@ private:
     }
 };
 
-// focus: Stella itself comes forward (a plain reopen); else the launcher's window. urls: the
-// stella:// links this launch was opened with, handed over first so they go with the focus.
 static bool showRunningLauncher(bool focus, const vector<wstring> &urls) {
     struct Search {
         ULONG_PTR tag;
@@ -3495,7 +3642,6 @@ static bool showRunningLauncher(bool focus, const vector<wstring> &urls) {
     for (const wstring &url : urls) {
         COPYDATASTRUCT data = {kOpenUrlCopyData, (DWORD)(url.size() * sizeof(wchar_t)), (PVOID)url.c_str()};
         DWORD_PTR taken = 0;
-        // A launcher from before links answers FALSE: the link is lost there, the focus still goes.
         if (!SendMessageTimeoutW(search.found, WM_COPYDATA, 0, (LPARAM)&data, SMTO_ABORTIFHUNG, 5000, &taken) || !taken)
             LOG("launcher: the running launcher didn't take the stella:// link");
     }
@@ -3507,9 +3653,6 @@ static bool showRunningLauncher(bool focus, const vector<wstring> &urls) {
 
 static wstring gitRoot() { return P.runtimes() + L"\\git-" + wide(kGitVersion); }
 
-// gGit names where PortableGit is (or, for a first install from the app
-// bundle, will be: hydration downloads it behind the open window), so set it
-// only once: the supervisor thread reads it while hydration runs.
 static void useGitAt(const wstring &root) {
     if (!gGit || gGit->root != root) gGit.reset(new GitTool{root});
 }
@@ -3530,8 +3673,6 @@ static void extractArchive(const wstring &archive, const wstring &dir) {
     if (r.code != 0) fail(format("Could not unpack %s: %s", utf8(archive).c_str(), trim(r.err).c_str()));
 }
 
-// PortableGit from its tar.exe archive into staging, post-install included. False (staging
-// gone) if any of it fails.
 static bool unpackGitArchive(const wstring &staging) {
     const Asset &asset = kGitArchives[nativeArm64() ? 1 : 0];
     wstring archive = P.runtimes() + L"\\PortableGit-" + wide(kGitVersion) + L".tar.zst";
@@ -3580,7 +3721,6 @@ static void placeGit(const wstring &staging, const wstring &root) {
     LOG("install: git ready: %s", gGit->run({"--version"}, L"").c_str());
 }
 
-// showProgress is false on hydration's thread (Stella already open).
 static void ensureGit(bool showProgress = true) {
     if (adoptGit()) return;
     wstring root = gitRoot();
@@ -3606,28 +3746,132 @@ static void ensureGit(bool showProgress = true) {
 }
 
 
-static void installBun(const string &version, const string &url, const string &sha, const string &member);
-static void joinBunPrefetch();
+struct BunPin {
+    string version, url, sha, member, memberSha;
+    bool pinsAot = true;
+};
 
-static void ensureBun() {
+static BunPin bunPin() {
     string key = bunPlatformKey();
-    string version = kBunVersion, url, sha, member;
+    BunPin pin;
+    pin.version = kBunVersion;
     for (auto &a : kBunAssets)
-        if (key == a.key) { url = a.url; sha = a.sha256; member = a.member; }
+        if (key == a.key) {
+            pin.url = a.url;
+            pin.sha = a.sha256;
+            pin.member = a.member;
+            pin.memberSha = a.memberSha256 ? a.memberSha256 : "";
+        }
     string manifest;
     if (readFile(P.app() + L"\\packages\\desktop\\launcher.json", manifest)) {
         mj_value *json = mj_parse(manifest.data(), manifest.size());
+        pin.pinsAot = !json || mj_get(json, "bunAot") != nullptr;
         const mj_value *bun = mj_get(json, "bun");
         const mj_value *asset = mj_get(mj_get(bun, "assets"), key.c_str());
         const char *v = mj_get_string(bun, "version");
         if (v && mj_get_string(asset, "url") && mj_get_string(asset, "sha256")) {
-            version = v;
-            url = mj_get_string(asset, "url");
-            sha = mj_get_string(asset, "sha256");
-            member = mj_get_string(asset, "member") ? mj_get_string(asset, "member") : "bun.exe";
+            pin.version = v;
+            pin.url = mj_get_string(asset, "url");
+            pin.sha = mj_get_string(asset, "sha256");
+            pin.member = mj_get_string(asset, "member") ? mj_get_string(asset, "member") : "bun.exe";
+            const char *memberSha = mj_get_string(asset, "memberSha256");
+            pin.memberSha = memberSha ? memberSha : "";
         }
         mj_free(json);
     }
+    return pin;
+}
+
+// The sha256 of a Bun that may be running (another Stella keeps its bun.exe mapped): "" when it
+// can't be read.
+static string bunFileSha256(const wstring &path) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "";
+    Sha256 sha;
+    vector<char> buf(1 << 20);
+    DWORD n = 0;
+    bool ok = true;
+    while ((ok = ReadFile(h, buf.data(), (DWORD)buf.size(), &n, nullptr) != FALSE) && n > 0) sha.update(buf.data(), n);
+    CloseHandle(h);
+    if (!ok) return "";
+    vector<unsigned char> digest = sha.finish();
+    return hexOf(digest.data(), digest.size());
+}
+
+static std::mutex gBunHashLock;
+static std::map<wstring, string> gBunHashes;
+
+static void noteBunHash(const wstring &bin, const string &sha) {
+    std::lock_guard<std::mutex> lock(gBunHashLock);
+    if (sha.empty()) gBunHashes.erase(bin);
+    else gBunHashes[bin] = sha;
+}
+
+static bool bunMatchesPin(const wstring &bin, const string &memberSha, string *actualOut = nullptr) {
+    if (memberSha.empty()) return true;
+    string actual;
+    {
+        std::lock_guard<std::mutex> lock(gBunHashLock);
+        auto it = gBunHashes.find(bin);
+        if (it != gBunHashes.end()) actual = it->second;
+    }
+    if (actual.empty()) {
+        ULONGLONG started = GetTickCount64();
+        actual = bunFileSha256(bin);
+        if (actual.empty()) actual = "unreadable";
+        LOG("install: %s sha256 %s (%llu ms)", utf8(bin).c_str(), actual.c_str(), GetTickCount64() - started);
+        noteBunHash(bin, actual);
+    }
+    if (actualOut) *actualOut = actual;
+    return _stricmp(actual.c_str(), memberSha.c_str()) == 0;
+}
+
+static void removeSetAsideBuns(const wstring &dir) {
+    WIN32_FIND_DATAW fd;
+    HANDLE find = FindFirstFileW((dir + L"\\.bun.old-*").c_str(), &fd);
+    if (find == INVALID_HANDLE_VALUE) return;
+    do {
+        wstring path = dir + L"\\" + fd.cFileName;
+        if (DeleteFileW(path.c_str())) LOG("install: removed %s (set aside by an earlier Bun replacement)", utf8(path).c_str());
+    } while (FindNextFileW(find, &fd));
+    FindClose(find);
+}
+
+// Moves the new bun.exe at <from> to <bin> so that <bin> is never missing a working Bun: a
+// replace-rename when nothing runs the old one. A Bun still running from <bin> (another Stella, a
+// test copy) keeps it mapped, and Windows lets a running exe be renamed but not replaced or
+// deleted: it is renamed aside in the same folder, the new one takes its name, and the old one
+// goes at a later start (removeSetAsideBuns). Should the second rename fail, the old one is put
+// back.
+static void placeBun(const wstring &from, const wstring &bin) {
+    if (MoveFileExW(from.c_str(), bin.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+    DWORD replaceError = GetLastError();
+    if (!exists(bin)) fail(format("Could not place Bun at %s (error %lu).", utf8(bin).c_str(), replaceError));
+    wstring dir = bin.substr(0, bin.find_last_of(L'\\'));
+    wstring aside = dir + L"\\.bun.old-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+                    std::to_wstring(GetTickCount64()) + L".exe";
+    if (!MoveFileExW(bin.c_str(), aside.c_str(), 0))
+        fail(format("Could not replace %s (error %lu; setting it aside: error %lu).", utf8(bin).c_str(), replaceError,
+                    GetLastError()));
+    if (!MoveFileExW(from.c_str(), bin.c_str(), 0)) {
+        DWORD error = GetLastError();
+        MoveFileExW(aside.c_str(), bin.c_str(), 0);
+        fail(format("Could not place Bun at %s (error %lu).", utf8(bin).c_str(), error));
+    }
+    if (DeleteFileW(aside.c_str())) LOG("install: replaced %s (the old one was not running after all)", utf8(bin).c_str());
+    else LOG("install: %s was running (error %lu); the old one is set aside as %s until nothing runs it", utf8(bin).c_str(),
+             replaceError, utf8(aside).c_str());
+}
+
+static void installBun(const BunPin &pin);
+static void joinBunPrefetch();
+static void pruneAotBun(const string &url, const wstring &bin);
+
+static void ensureBun() {
+    string key = bunPlatformKey();
+    BunPin pin = bunPin();
+    const string &version = pin.version;
 
     if (!O.localBun.empty()) {
         CmdResult probe = runCmd({O.localBun, L"--version"}, L"", baseEnvironment(), L"", 60);
@@ -3648,73 +3892,151 @@ static void ensureBun() {
     joinBunPrefetch();
     wstring dir = P.runtimes() + L"\\bun-" + wide(version);
     wstring bin = dir + L"\\bun.exe";
+    removeSetAsideBuns(dir);
     if (!exists(bin)) {
-        if (url.empty()) fail("No Bun " + version + " for " + key + ".");
+        if (pin.url.empty()) fail("No Bun " + version + " for " + key + ".");
         progress("Getting things ready…", 0.30, 0.40);
-        installBun(version, url, sha, member);
+        installBun(pin);
+    } else {
+        string actual;
+        if (!pin.url.empty() && !bunMatchesPin(bin, pin.memberSha, &actual)) {
+            LOG("install: %s is not the pinned Bun %s build (sha256 %s, pinned %s); replacing it from %s",
+                utf8(bin).c_str(), version.c_str(), actual.c_str(), pin.memberSha.c_str(), pin.url.c_str());
+            progress("Getting things ready…", 0.30, 0.40);
+            try {
+                installBun(pin);
+            } catch (const LauncherError &e) {
+                if (appReleaseEngaged()) throw;
+                LOG("install: could not replace Bun %s (%s); starting with the installed one", version.c_str(),
+                    e.message.c_str());
+            }
+        }
     }
+    if (!pin.pinsAot) pruneAotBun(pin.url, bin);
     gBunBin = bin;
     gBunVersion = version;
 }
 
-// Downloads Bun <version> into runtimes\bun-<version>\bun.exe. Also runs on
-// a thread while git and the app source download (startBunPrefetch), so
-// nothing here may touch the UI.
-static void installBun(const string &version, const string &url, const string &sha, const string &member) {
-    wstring dir = P.runtimes() + L"\\bun-" + wide(version);
-    wstring bin = dir + L"\\bun.exe";
-    {
-        LOG("install: downloading bun %s from %s", version.c_str(), url.c_str());
-        mkdirs(P.runtimes());
-        wstring archive = P.runtimes() + L"\\bun-" + wide(version) + L".zip";
-        download(url, archive, sha);
-        wstring staging = P.runtimes() + L"\\.bun-" + wide(version) + L".partial";
-        removeTree(staging);
-        extractArchive(archive, staging);
-        wstring memberPath = staging + L"\\" + wide(member);
-        std::replace(memberPath.begin(), memberPath.end(), L'/', L'\\');
-        mkdirs(dir);
-        DeleteFileW(bin.c_str());
-        if (!MoveFileExW(memberPath.c_str(), bin.c_str(), MOVEFILE_REPLACE_EXISTING)) fail("Bun's archive has no " + member + ".");
-        removeTree(staging);
-        DeleteFileW(archive.c_str());
-        LOG("install: bun %s ready", version.c_str());
+static wstring aotBunDir(const string &url) {
+    const string marker = "/runtimes/bun/";
+    size_t at = url.find(marker);
+    if (at == string::npos || url.find("baseline") != string::npos) return L"";
+    at += marker.size();
+    size_t end = url.find('/', at);
+    if (end == string::npos || end == at) return L"";
+    return P.runtimes() + L"\\bun-aot-" + wide(url.substr(at, end - at));
+}
+
+static void pruneAotBun(const string &url, const wstring &bin) {
+    wstring source = aotBunDir(url);
+    if (source.empty() || !exists(source) || !exists(bin)) return;
+    if (DeleteFileW((source + L"\\bun.exe").c_str()) || !exists(source + L"\\bun.exe")) {
+        removeTree(source);
+        LOG("install: removed %s (Stella's Bun is the same build)", utf8(source).c_str());
     }
 }
 
-// The launcher's own Bun pin is almost always the one the app source asks
-// for, so a first install fetches it while PortableGit and the source come.
-// Detached, so a launcher that quits mid-download never waits on it.
+static bool reuseAotBun(const BunPin &pin, const wstring &dir, const wstring &bin) {
+    wstring source = aotBunDir(pin.url);
+    if (source.empty()) return false;
+    string release = utf8(source.substr(source.rfind(L"bun-aot-") + 8));
+    wstring from = source + L"\\bun.exe";
+    if (!exists(from) || !exists(source + L"\\.ok")) return false;
+    mkdirs(dir);
+    wstring tmp = dir + L"\\.bun.reuse-" + std::to_wstring(GetCurrentProcessId()) + L".exe";
+    DeleteFileW(tmp.c_str());
+    bool ok = false;
+    if (CopyFileW(from.c_str(), tmp.c_str(), FALSE)) {
+        string actual = pin.memberSha.empty() ? "" : bunFileSha256(tmp);
+        if (!pin.memberSha.empty() && _stricmp(actual.c_str(), pin.memberSha.c_str()) != 0) {
+            LOG("install: runtimes\\bun-aot-%s\\bun.exe is not the pinned build (sha256 %s, pinned %s); downloading",
+                release.c_str(), actual.c_str(), pin.memberSha.c_str());
+        } else {
+            CmdResult probe = runCmd({tmp, L"--version"}, L"", baseEnvironment(), L"", 60);
+            if (probe.code == 0 && trim(probe.out) == pin.version) {
+                try {
+                    placeBun(tmp, bin);
+                    noteBunHash(bin, actual);
+                    ok = true;
+                } catch (const LauncherError &e) {
+                    LOG("install: %s", e.message.c_str());
+                }
+            }
+        }
+    }
+    DeleteFileW(tmp.c_str());
+    if (ok) LOG("install: bun %s taken from runtimes\\bun-aot-%s (same archive)", pin.version.c_str(), release.c_str());
+    return ok;
+}
+
+static void installBun(const BunPin &pin) {
+    const string &version = pin.version;
+    wstring dir = P.runtimes() + L"\\bun-" + wide(version);
+    wstring bin = dir + L"\\bun.exe";
+    {
+        mkdirs(P.runtimes());
+        if (reuseAotBun(pin, dir, bin)) return;
+        LOG("install: downloading bun %s from %s", version.c_str(), pin.url.c_str());
+        wstring archive = P.runtimes() + L"\\bun-" + wide(version) + L".zip";
+        download(pin.url, archive, pin.sha);
+        wstring staging = P.runtimes() + L"\\.bun-" + wide(version) + L".partial";
+        removeTree(staging);
+        extractArchive(archive, staging);
+        wstring memberPath = staging + L"\\" + wide(pin.member);
+        std::replace(memberPath.begin(), memberPath.end(), L'/', L'\\');
+        if (!exists(memberPath)) fail("Bun's archive has no " + pin.member + ".");
+        string actual;
+        if (!pin.memberSha.empty()) {
+            actual = bunFileSha256(memberPath);
+            if (_stricmp(actual.c_str(), pin.memberSha.c_str()) != 0) {
+                removeTree(staging);
+                DeleteFileW(archive.c_str());
+                fail(format("Bun's archive %s holds a %s with sha256 %s, not the pinned %s.", pin.url.c_str(),
+                            pin.member.c_str(), actual.c_str(), pin.memberSha.c_str()));
+            }
+        }
+        mkdirs(dir);
+        placeBun(memberPath, bin);
+        noteBunHash(bin, actual);
+        removeTree(staging);
+        DeleteFileW(archive.c_str());
+        LOG("install: bun %s ready%s", version.c_str(), actual.empty() ? "" : (" (sha256 " + actual + ")").c_str());
+    }
+}
+
 static std::shared_future<void> gBunPrefetch;
 
 static void startBunPrefetch() {
     if (!O.localBun.empty() || gBunPrefetch.valid()) return;
-    if (exists(P.runtimes() + L"\\bun-" + wide(kBunVersion) + L"\\bun.exe")) return;
-    string key = bunPlatformKey();
-    for (auto &a : kBunAssets) {
-        if (key != a.key) continue;
-        string url = a.url, sha = a.sha256, member = a.member;
-        auto done = std::make_shared<std::promise<void>>();
-        gBunPrefetch = done->get_future().share();
-        std::thread([url, sha, member, done]() {
-            SetupConnectionScope connection(SetupConnection::Prefetch);
-            try {
-                installBun(kBunVersion, url, sha, member);
-            } catch (const LauncherError &e) {
-                LOG("install: early bun download failed (%s); trying again after the clone", e.message.c_str());
-            } catch (...) {
-                LOG("install: early bun download failed; trying again after the clone");
+    BunPin pin = bunPin();
+    if (pin.url.empty()) return;
+    wstring bin = P.runtimes() + L"\\bun-" + wide(pin.version) + L"\\bun.exe";
+    if (exists(bin) && pin.memberSha.empty()) return;
+    auto done = std::make_shared<std::promise<void>>();
+    gBunPrefetch = done->get_future().share();
+    std::thread([pin, bin, done]() {
+        SetupConnectionScope connection(SetupConnection::Prefetch);
+        try {
+            string actual;
+            if (!exists(bin)) {
+                installBun(pin);
+            } else if (!bunMatchesPin(bin, pin.memberSha, &actual)) {
+                LOG("install: %s is not the pinned Bun %s build (sha256 %s, pinned %s); replacing it", utf8(bin).c_str(),
+                    pin.version.c_str(), actual.c_str(), pin.memberSha.c_str());
+                installBun(pin);
             }
-            done->set_value();
-        }).detach();
-        return;
-    }
+        } catch (const LauncherError &e) {
+            LOG("install: early bun download failed (%s); trying again after the clone", e.message.c_str());
+        } catch (...) {
+            LOG("install: early bun download failed; trying again after the clone");
+        }
+        done->set_value();
+    }).detach();
 }
 
 static void joinBunPrefetch() {
     if (gBunPrefetch.valid()) gBunPrefetch.wait();
 }
-
 static wstring gEngineBin;
 static string gEngineVersion;
 
@@ -3723,8 +4045,6 @@ static string enginePlatformKey() {
     return key == "win-x64-baseline" ? "win-x64" : key;
 }
 
-// Whether this source can run on the Rune engine here: it has the Rune app and its launcher.json
-// pins a stella-engine build for this platform. Sources from before Rune start Electron.
 static bool engineAvailable() {
     if (!exists(P.app() + L"\\packages\\desktop-rune\\host\\main.tsx")) return false;
     string manifest;
@@ -3737,36 +4057,11 @@ static bool engineAvailable() {
     return ok;
 }
 
-// A source without the Electron app (its entry packages\desktop\electron\start.mjs is gone) and
-// with the Rune app starts only on the Rune engine, whatever the flags or <root>\electron-engine say.
 static bool sourceIsRuneOnly() {
     return !exists(P.app() + L"\\packages\\desktop\\electron\\start.mjs") &&
            exists(P.app() + L"\\packages\\desktop-rune\\host\\main.tsx");
 }
 
-// <root>\electron-fallback: the tree of a version stella-engine couldn't start (recoverStartFailure),
-// which then runs on Electron. "" when there is none.
-static string electronFallbackTree() {
-    string text;
-    if (!readFile(P.root + L"\\electron-fallback", text)) return string();
-    return trim(text);
-}
-
-// Whether HEAD is the version on the Electron fallback: only while HEAD is that tree, so the next
-// version is tried on stella-engine again.
-static bool onElectronFallback() {
-    string tree = electronFallbackTree();
-    if (tree.empty() || !gGit || !exists(P.app() + L"\\.git")) return false;
-    try {
-        return gGit->run({"rev-parse", "HEAD^{tree}"}, P.app()) == tree;
-    } catch (const LauncherError &) {
-        return false;
-    }
-}
-
-// Rune is the engine wherever the source supports it; --engine, the environment and the files
-// <root>\electron-engine and <root>\rune-engine choose one by hand, for sources that still have Electron.
-// A version stella-engine couldn't start runs on Electron (onElectronFallback).
 static bool engineRequested() {
     if (sourceIsRuneOnly()) {
         if (!O.engine.empty() && O.engine != L"rune")
@@ -3775,29 +4070,13 @@ static bool engineRequested() {
     }
     if (!O.engine.empty()) return O.engine == L"rune";
     if (!O.engineBin.empty()) return true;
-    if (exists(P.root + L"\\electron-engine")) return false;
-    if (exists(P.root + L"\\rune-engine")) return true;
-    if (onElectronFallback()) {
-        static string logged;
-        string tree = electronFallbackTree();
-        if (logged != tree) {
-            LOG("launcher: this version couldn't start on stella-engine here; it runs on Electron until the next one");
-            logged = tree;
-        }
-        return false;
-    }
     return engineAvailable();
 }
-
 static bool isEngine(const wstring &exe) { return !gEngineBin.empty() && exe == gEngineBin; }
 
 static void installEngineAsset(const string &version, const string &url, const string &sha, const string &member,
                                bool showProgress);
 
-// launcher.json "stellaEngine": {"version", "assets": {<platform>: {"url", "sha256", "member"?}}};
-// an asset without "member" is the bare binary, one with it is a zip holding it.
-// Also runs on a thread while dependencies install (startEnginePrefetch), with
-// showProgress false, so nothing here may touch the UI then.
 static void installEngine(bool showProgress) {
     string key = enginePlatformKey();
     wstring host = P.app() + L"\\packages\\desktop-rune\\host\\main.tsx";
@@ -3826,14 +4105,37 @@ static void installEngine(bool showProgress) {
     installEngineAsset(version, url, sha, member, showProgress);
 }
 
-// Downloads (unless it is already there) and, with showProgress, selects one stella-engine build.
+static bool appReleaseOn();
+
 static void installEngineAsset(const string &version, const string &url, const string &sha, const string &member,
                                bool showProgress) {
+    if (!sar_engine_version_ok(version.c_str()) || (!member.empty() && !sar_member_ok(member.c_str())))
+        fail("stella-engine's version " + version + " or archive member " + member + " is not a plain name");
     wstring dir = P.runtimes() + L"\\stella-engine-" + wide(version);
-    wstring bin = dir + L"\\stella-engine.exe";
+    wstring bin = dir + L"\\stella-engine.exe", mark = dir + L"\\.sha256";
+    if (exists(bin) && (appReleaseOn() || appReleaseEngaged())) {
+        string had, actual;
+        bool found = readFile(mark, had), good = false;
+        size_t nl = had.find('\n');
+        if (found && nl == sha.size() && _strnicmp(had.c_str(), sha.c_str(), sha.size()) == 0) {
+            string binSha = trim(had.substr(nl + 1));
+            actual = sha256File(bin);
+            good = !binSha.empty() && _stricmp(actual.c_str(), binSha.c_str()) == 0;
+        } else if (!found && !appReleaseEngaged()) {
+            actual = sha256File(bin);
+            good = !actual.empty() && writeFileDurable(mark, sha + "\n" + actual + "\n", 10);
+            if (good) LOG("install: recorded stella-engine %s as installed (%s)", version.c_str(), short12(actual).c_str());
+        }
+        if (!good) {
+            LOG("install: stella-engine %s here is not the one %s pins (%s); downloading it again", version.c_str(),
+                short12(sha).c_str(), !found ? "no record of where it came from" : "it changed or came from elsewhere");
+            removeTree(dir);
+        }
+    }
     if (!exists(bin)) {
         if (showProgress) progress("Getting things ready…", 0.30, 0.40);
         LOG("install: downloading stella-engine %s from %s", version.c_str(), url.c_str());
+        removeTree(dir);
         mkdirs(dir);
         wstring downloaded = P.runtimes() + L"\\.stella-engine-" + wide(version) + L".download";
         download(url, downloaded, sha);
@@ -3850,6 +4152,11 @@ static void installEngineAsset(const string &version, const string &url, const s
         } else if (!MoveFileExW(downloaded.c_str(), bin.c_str(), MOVEFILE_REPLACE_EXISTING)) {
             fail(format("could not install stella-engine (error %lu)", GetLastError()));
         }
+        string binSha = sha256File(bin);
+        if (binSha.empty() || !writeFileDurable(mark, sha + "\n" + binSha + "\n", 10)) {
+            removeTree(dir);
+            fail(format("could not record stella-engine's checksum (error %lu)", GetLastError()));
+        }
         LOG("install: stella-engine %s ready", version.c_str());
     }
     if (!showProgress) return;
@@ -3857,10 +4164,6 @@ static void installEngineAsset(const string &version, const string &url, const s
     gEngineVersion = version;
 }
 
-// A first install fetches the engine while dependencies install. It starts
-// once the source is verified, since the engine's URL and checksum come from
-// that source's launcher.json, and is joined before the launch. Detached, so a
-// launcher that quits mid-download never waits on it.
 static std::shared_future<void> gEnginePrefetch;
 
 static void startEnginePrefetch() {
@@ -3902,16 +4205,69 @@ static DWORD parentProcessId(DWORD pid) {
     return parent;
 }
 
+static ULONGLONG processStartTime(HANDLE process) {
+    FILETIME created, exited, kernel, user;
+    if (!process || !GetProcessTimes(process, &created, &exited, &kernel, &user)) return 0;
+    return ((ULONGLONG)created.dwHighDateTime << 32) | created.dwLowDateTime;
+}
+
+static wstring processImage(HANDLE process) {
+    wchar_t path[32768];
+    DWORD size = sizeof(path) / sizeof(path[0]);
+    return QueryFullProcessImageNameW(process, 0, path, &size) ? wstring(path, size) : wstring();
+}
+
+// runtime-aot\worker-<16 hex>.exe: the engine's one-executable host (packages/desktop/dist/runtime-aot).
+static bool isOneExecutableHost(const wstring &image) {
+    size_t slash = image.find_last_of(L"\\/");
+    if (slash == wstring::npos || slash == 0) return false;
+    wstring name = image.substr(slash + 1);
+    size_t dirSlash = image.find_last_of(L"\\/", slash - 1);
+    wstring dir = image.substr(dirSlash == wstring::npos ? 0 : dirSlash + 1, slash - (dirSlash == wstring::npos ? 0 : dirSlash + 1));
+    if (_wcsicmp(dir.c_str(), L"runtime-aot") || name.size() != 27 || _wcsnicmp(name.c_str(), L"worker-", 7) ||
+        _wcsicmp(name.c_str() + 23, L".exe"))
+        return false;
+    for (size_t i = 7; i < 23; i++)
+        if (!iswxdigit(name[i])) return false;
+    return true;
+}
+
+static bool isBunImage(const wstring &image) {
+    size_t slash = image.find_last_of(L"\\/");
+    return !image.empty() && !_wcsicmp(image.c_str() + (slash == wstring::npos ? 0 : slash + 1), L"bun.exe");
+}
+
+// Whether client is Stella's host under the engine: a process the engine started, or, when the engine's
+// one-executable host is out of date, the Bun that executable started in its place (stella-engine →
+// runtime-aot\worker-<id>.exe → bun.exe; host/services/shared-exe.ts leaveSharedExe). Nothing else the engine's
+// children start qualifies. Each process is held open while it is checked, so its id can't be reused meanwhile,
+// and must have started after the one above it, so a parent id left behind by an ended process doesn't count.
+static bool engineHost(DWORD client, HANDLE engine, DWORD enginePid, string *chain) {
+    HANDLE leaf = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, client);
+    if (!leaf) return false;
+    bool ok = false;
+    ULONGLONG engineAt = processStartTime(engine), leafAt = processStartTime(leaf);
+    DWORD parent = parentProcessId(client);
+    *chain += format(" < %lu", parent);
+    if (engineAt && leafAt >= engineAt && parent) {
+        if (parent == enginePid) {
+            ok = true;
+        } else if (HANDLE middle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent)) {
+            ULONGLONG middleAt = processStartTime(middle);
+            DWORD grandparent = parentProcessId(parent);
+            wstring middleImage = processImage(middle), leafImage = processImage(leaf);
+            *chain += format(" < %lu; %s under %s", grandparent, utf8(leafImage).c_str(), utf8(middleImage).c_str());
+            ok = grandparent == enginePid && middleAt >= engineAt && leafAt >= middleAt &&
+                 isOneExecutableHost(middleImage) && isBunImage(leafImage);
+            CloseHandle(middle);
+        }
+    }
+    CloseHandle(leaf);
+    return ok;
+}
+
 static bool electronForced();
 
-// Whether this install follows rune, whose versions have no Electron: only where a version without
-// Electron starts on Rune. Electron chosen by hand or a source whose launcher.json has no engine for
-// this computer keeps main, whose last version still runs on Electron, so no update leaves it on a
-// version that can't start here. A source already without Electron keeps rune: main has nothing
-// newer for it. A version on the Electron fallback (onElectronFallback) still follows rune: the
-// fallback chooses the engine for that one tree only, and main may never move again, so following
-// it would leave that version in place for good. A rune version that can't start here either goes
-// back to the last working version and is kept out by kReturnedFromRef until a newer one is published.
 static bool followsRune() {
     if (sourceIsRuneOnly()) return true;
     if (electronForced()) return false;
@@ -3919,11 +4275,6 @@ static bool followsRune() {
     return true;
 }
 
-// The remote turned out to have no rune branch (a namespace before its first Rune release): main is
-// fetched instead. Only for the backend it was found missing on, and only for kRuneReprobeMs, after
-// which the next fetch asks for rune again, so a release published meanwhile is found without
-// restarting the launcher. It never changes what Stella is told it can follow
-// (followableUpstreamBranch): Stella falls back to main on its own while rune is missing.
 static const ULONGLONG kRuneReprobeMs = 10 * 60 * 1000;
 static std::mutex gUpstreamBranchLock;
 static wstring gNoRuneBranchOn;
@@ -3938,12 +4289,8 @@ static bool runeBranchMissing() {
     return false;
 }
 
-// The branch this computer can follow: rune where Stella runs without Electron here (followsRune),
-// else main. What Stella is told (STELLA_LAUNCHER_UPSTREAM_BRANCH), whatever the last fetch found:
-// it is a capability, not the remote's state.
 static string followableUpstreamBranch() { return followsRune() ? kRuneUpstreamBranch : kLegacyUpstreamBranch; }
 
-// The upstream branch fetched: the followable one, except main while the remote has no rune yet.
 static string followedUpstreamBranch() {
     bool here = followsRune();
     bool missing = runeBranchMissing();
@@ -3964,7 +4311,6 @@ static bool missingRemoteBranch(const string &message) {
     return false;
 }
 
-// Runs body with the followed branch, again with main when the remote has no such branch.
 template <typename Body> static void withUpstreamBranch(Body body) {
     string branch = followedUpstreamBranch();
     try {
@@ -3983,10 +4329,10 @@ template <typename Body> static void withUpstreamBranch(Body body) {
     }
 }
 
-// The app bundle offered by a valid bootstrap reply: channels.rune.bundle, or main's bundle.
-// A malformed reply is not evidence the backend doesn't serve a bundle.
+static void appReleaseNoteRemote(const string &url);
+
 static void bootstrapAccess(string &remote, string &token, bool setup = false,
-                            string *manifestOut = nullptr, bool requireBundle = false) {
+                            string *manifestOut = nullptr, bool requireBundle = false, string *manifestBranchOut = nullptr) {
     wstring base = backendURL();
     while (!base.empty() && base.back() == L'/') base.pop_back();
     wstring url = base + L"/api/app-source/bootstrap";
@@ -4019,18 +4365,163 @@ static void bootstrapAccess(string &remote, string &token, bool setup = false,
             };
             const char *manifest = followedUpstreamBranch() == kRuneUpstreamBranch
                 ? readOffer(mj_get(mj_get(json.get(), "channels"), kRuneUpstreamBranch)) : nullptr;
+            if (manifestBranchOut) *manifestBranchOut = manifest ? kRuneUpstreamBranch : kLegacyUpstreamBranch;
             if (!manifest) manifest = readOffer(json.get());
             if (!manifest && requireBundle) bundleDownloadFailed("Stella has no published bundle offer yet.");
             *manifestOut = manifest ? manifest : "";
         }
         remote = rm;
         token = tk;
+        appReleaseNoteRemote(rm);
     };
     if (setup) retrySetupNetwork(get);
     else get();
 }
 
-static void cloneSource() {
+static const string &appReleasePins() {
+    static const string pins = [] {
+        string p = STELLA_APP_RELEASE_PUBLIC_KEY;
+#if !STELLA_LAUNCHER_PUBLISHED_BUILD
+        string override = trim(utf8(envVar(L"STELLA_APP_RELEASE_PUBLIC_KEY")));
+        if (!override.empty()) p += " " + override;
+#endif
+        if (!sar_pins_valid(p.c_str())) LOG("release: the pinned app release key is malformed; every signed app release is refused");
+        return p;
+    }();
+    return pins;
+}
+
+static bool appReleaseOn() { return sar_pins_present(appReleasePins().c_str()) != 0; }
+
+static wstring appGitDir() { return P.app() + L"\\.git"; }
+
+static std::mutex gAppReleaseLock;
+static string gAppNamespace, gCloneRequires, gPublishedTip;
+static SarStatement gPublishedRelease;
+static int gPublishedVerdict = SAR_ABSENT;
+
+static void appReleaseNoteRemote(const string &url) {
+    char ns[96];
+    if (!sar_namespace_from_url(url.c_str(), ns, sizeof ns)) return;
+    std::lock_guard<std::mutex> lock(gAppReleaseLock);
+    gAppNamespace = ns;
+}
+
+// The app source namespace this install takes releases from: its configured upstream remote first, then the
+// remote it was handed; "" when it can't be told.
+static string appReleaseNamespace() {
+    char ns[96];
+    if (exists(P.app() + L"\\.git")) {
+        CmdResult r = gGit ? gGit->raw({"config", "--get", string("remote.") + kUpstreamRemoteName + ".url"}, P.app())
+                           : CmdResult{};
+        if (gGit && r.code == 0 && sar_namespace_from_url(trim(r.out).c_str(), ns, sizeof ns)) return ns;
+    }
+    {
+        std::lock_guard<std::mutex> lock(gAppReleaseLock);
+        if (!gAppNamespace.empty()) return gAppNamespace;
+    }
+    if (!O.source.empty() && sar_namespace_from_url(O.source.c_str(), ns, sizeof ns)) return ns;
+    return "";
+}
+
+static bool appReleaseEngaged() { return sar_engaged(utf8(P.root).c_str()) != 0; }
+
+// Fails unless a release with this verdict may be taken; with apply, raises the shared record to it first.
+static void appReleaseAdmit(const string &commit, const string &branch, int verdict, const SarStatement &st, bool apply,
+                            const char *kind) {
+    char why[512] = "";
+    string ns = appReleaseNamespace();
+    if (sar_admit(utf8(P.root).c_str(), appReleasePins().c_str(), ns.empty() ? nullptr : ns.c_str(), branch.c_str(), verdict,
+                  &st, apply ? 1 : 0, why, sizeof why) != 0)
+        fail("the app release " + short12(commit) + " is refused: " + why);
+    if (verdict == SAR_VALID && apply)
+        LOG("release: %s carries a valid post-quantum release signature (%s, key %s, generation %lld)", short12(commit).c_str(),
+            kind, st.key_id, st.generation);
+}
+
+// Fetches the upstream's release notes into gd when it publishes them.
+static void fetchReleaseNotes(const string &gd, const string &target, const vector<std::pair<wstring, wstring>> &auth,
+                              const wstring &cwd) {
+    auto env = auth;
+    env.emplace_back(L"GIT_HTTP_LOW_SPEED_LIMIT", L"1024");
+    env.emplace_back(L"GIT_HTTP_LOW_SPEED_TIME", L"30");
+    auto failed = [](const CmdResult &result, const char *what) {
+        string detail = trim(result.err);
+        if (detail.empty()) detail = result.timedOut ? "timed out" : format("exit %lu", result.code);
+        string reason = string("git ") + what + " of the release notes failed: " + detail;
+        if (result.timedOut || transientToolNetwork(detail)) downloadFailed(reason);
+        fail(reason);
+    };
+    CmdResult listed = gGit->raw({"--git-dir", gd, "ls-remote", target, SAR_NOTES_REF}, cwd, env, 10 * 60);
+    if (listed.timedOut || listed.code != 0) failed(listed, "ls-remote");
+    if (listed.out.find(SAR_NOTES_REF) == string::npos) return;
+    CmdResult result = gGit->raw({"--git-dir", gd, "fetch", "-q", "--no-tags", target, SAR_NOTES_REFSPEC}, cwd, env, 10 * 60);
+    if (result.timedOut || result.code != 0) failed(result, "fetch");
+}
+
+// SAR_VALID, SAR_ABSENT or SAR_INVALID (why set) for commit's note in gd; SAR_ABSENT when no key is pinned.
+static int checkReleaseNote(const string &gd, const string &commit, const string &branch, const wstring &cwd, SarStatement &st,
+                            string &why) {
+    memset(&st, 0, sizeof st);
+    if (!appReleaseOn()) return SAR_ABSENT;
+    CmdResult tree = gGit->raw({"--git-dir", gd, "rev-parse", "--verify", commit + "^{tree}"}, cwd);
+    CmdResult listed = gGit->raw({"--git-dir", gd, "notes", string("--ref=") + SAR_NOTES_REF, "list"}, cwd);
+    if (tree.code != 0 || listed.code != 0) {
+        why = "could not read " + short12(commit) + "'s release note: " + trim(tree.code != 0 ? tree.err : listed.err);
+        return SAR_INVALID;
+    }
+    string note;
+    bool hasNote = false;
+    std::istringstream lines(listed.out);
+    for (string line; std::getline(lines, line);) {
+        line = trim(line);
+        size_t space = line.find(' ');
+        if (space == string::npos || line.substr(space + 1) != commit) continue;
+        CmdResult blob = gGit->raw({"--git-dir", gd, "cat-file", "blob", line.substr(0, space)}, cwd);
+        if (blob.code != 0) {
+            why = "could not read " + short12(commit) + "'s release note: " + trim(blob.err);
+            return SAR_INVALID;
+        }
+        note = blob.out;
+        hasNote = true;
+        break;
+    }
+    char reason[512] = "";
+    string ns = appReleaseNamespace();
+    int verdict = sar_check_note(hasNote ? note.c_str() : nullptr, appReleasePins().c_str(), ns.empty() ? nullptr : ns.c_str(),
+                                 commit.c_str(), trim(tree.out).c_str(), branch.c_str(), &st, reason, sizeof reason);
+    if (verdict == SAR_INVALID) why = "the release note on " + short12(commit) + " is refused: " + reason;
+    return verdict;
+}
+
+// Fails unless commit may be taken from the upstream, given its note in gd. verifiedAlready: a verified bundle
+// manifest covers commit.
+static void requireSourceRelease(const string &gd, const string &commit, const string &branch, bool verifiedAlready,
+                                 const wstring &cwd, bool apply) {
+    SarStatement st;
+    string why;
+    int verdict = checkReleaseNote(gd, commit, branch, cwd, st, why);
+    if (verdict == SAR_INVALID) fail(why);
+    if (verdict == SAR_ABSENT && verifiedAlready) return;
+    appReleaseAdmit(commit, branch, verdict, st, apply, SAR_SOURCE_KIND);
+}
+
+// After the ratchet, a commit Stella goes back to must carry a valid release note or sit on top of one along its
+// first parents (this install's own changes).
+static bool knownGoodReleaseAllowed(const string &commit) {
+    if (!appReleaseEngaged()) return true;
+    if (!appReleaseOn()) return false;
+    string gd = utf8(P.app() + L"\\.git"), branch = O.sourceRef.empty() ? followedUpstreamBranch() : O.sourceRef;
+    CmdResult list = gGit->raw({"--git-dir", gd, "rev-list", "--first-parent", "-n", "300", commit}, P.app());
+    if (list.code != 0) return false;
+    std::istringstream lines(list.out);
+    for (string line; std::getline(lines, line);) {
+        SarStatement st;
+        string why;
+        if (checkReleaseNote(gd, trim(line), branch, P.app(), st, why) == SAR_VALID) return true;
+    }
+    return false;
+}static void cloneSource() {
     progress("Downloading Stella…", 0.10, 0.30);
     wstring staging = P.appStaging();
     removeTree(staging);
@@ -4054,8 +4545,8 @@ static void cloneSource() {
                {L"GIT_CONFIG_VALUE_1", L"1"}};
     }
     LOG("install: cloning %s", remote.c_str());
+    string taken;
     if (O.source.empty()) {
-        string taken;
         withUpstreamBranch([&](const string &branch) {
             vector<string> full = args;
             full.insert(full.end(), {"--branch", branch, remote, utf8(staging)});
@@ -4063,8 +4554,6 @@ static void cloneSource() {
             taken = branch;
         });
         if (taken != kUpstreamBranch) {
-            // The clone names the branch it took; Stella and recovery read the published version
-            // from the local names.
             string gd = utf8(staging + L"\\.git"), remoteRef = string("refs/remotes/") + kUpstreamRemoteName + "/";
             gGit->run({"--git-dir", gd, "update-ref", remoteRef + kUpstreamBranch, remoteRef + taken}, P.installRoot());
             gGit->run({"--git-dir", gd, "branch", "-q", "-M", taken, kUpstreamBranch}, P.installRoot());
@@ -4073,6 +4562,30 @@ static void cloneSource() {
         args.push_back(remote);
         args.push_back(utf8(staging));
         gGit->network(args, P.installRoot(), env, [&] { removeTree(staging); });
+        taken = O.sourceRef;
+    }
+    appReleaseNoteRemote(remote);
+    {
+        string gd = utf8(staging + L"\\.git");
+        string head = gGit->run({"--git-dir", gd, "rev-parse", "--verify", "HEAD^{commit}"}, P.installRoot());
+        if (taken.empty()) taken = followedUpstreamBranch();
+        if (appReleaseOn()) fetchReleaseNotes(gd, kUpstreamRemoteName, env, P.installRoot());
+        if (!gCloneRequires.empty()) {
+            SarStatement st;
+            string why;
+            int verdict = checkReleaseNote(gd, head, taken, P.installRoot(), st, why);
+            if (verdict == SAR_INVALID) fail(why);
+            if (verdict != SAR_VALID)
+                fail("the app release " + short12(head) +
+                     " has no valid post-quantum release signature, which the verified bundle manifest it falls back from needs");
+            if (head != gCloneRequires &&
+                gGit->raw({"--git-dir", gd, "merge-base", "--is-ancestor", gCloneRequires, head}, P.installRoot()).code != 0)
+                fail("the app source " + short12(head) + " does not contain the verified bundle manifest's " +
+                     short12(gCloneRequires));
+            appReleaseAdmit(head, taken, verdict, st, true, SAR_SOURCE_KIND);
+        } else {
+            requireSourceRelease(gd, head, taken, false, P.installRoot(), true);
+        }
     }
     if (!MoveFileExW(staging.c_str(), P.app().c_str(), 0)) fail(format("could not move the checkout into place (error %lu)", GetLastError()));
     LOG("install: source at %s", gGit->run({"rev-parse", "HEAD"}, P.app()).c_str());
@@ -4121,7 +4634,6 @@ static bool writeRegistryString(const wstring &key, const wchar_t *name, const w
                            (DWORD)((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
 }
 
-// The program a shell\open\command runs: its first (quoted) token.
 static wstring commandProgram(const wstring &command) {
     wstring t = command;
     size_t start = t.find_first_not_of(L" \t");
@@ -4139,12 +4651,6 @@ static bool startsWithPath(const wstring &path, const wstring &dir) {
            (path[dir.size()] == L'\\' || path[dir.size()] == L'/');
 }
 
-// stella:// (sign-in, pairing and connect links) opens this install's launcher, which hands the
-// link to Stella cold or warm. HKCU's entry is checked on every start, so an install the user
-// moved, or one whose entry an older Stella left pointing at an engine that's gone, is repaired
-// when it's next opened. An entry is Stella's when it carries our marker or runs a Stella.exe or a
-// program under this install's root; any other is a handler the user or another app chose, and
-// stays. The per-user default-app choice (UserChoice) is the user's and is never touched.
 static void registerUrlScheme(const wstring &launcher) {
     const wstring key = L"Software\\Classes\\stella";
     const wstring commandKey = key + L"\\shell\\open\\command";
@@ -4174,25 +4680,27 @@ static void registerUrlScheme(const wstring &launcher) {
     }
 }
 
+static void replaceInstalledLauncher(const wstring &self, const wstring &target) {
+    if (_wcsicmp(self.c_str(), target.c_str()) == 0) return;
+    unsigned long long installed = 0;
+    if (exists(target) && (installed = launcherVersionOf(target)) > kLauncherVersion) {
+        LOG("install: %s is %llu, newer than this %llu; leaving it", utf8(target).c_str(), installed, kLauncherVersion);
+        return;
+    }
+    wstring staging = target + L".new";
+    if (CopyFileW(self.c_str(), staging.c_str(), FALSE) &&
+        MoveFileExW(staging.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING))
+        LOG("install: copied the launcher to %s", utf8(target).c_str());
+    else
+        LOG("install: could not copy the launcher to %s (error %lu)", utf8(target).c_str(), GetLastError());
+}
+
 static void installSelf() {
     wstring dir = installDir();
     wstring target = installedLauncher();
     wstring self = modulePath();
     mkdirs(dir);
-    unsigned long long installed = 0;
-    if (gTrialPipe) {
-        // On trial: Stella.exe stays the launcher that last got Stella ready until this one did.
-    } else if (_wcsicmp(self.c_str(), target.c_str()) != 0 && exists(target) &&
-        (installed = launcherVersionOf(target)) > kLauncherVersion) {
-        LOG("install: %s is %llu, newer than this %llu; leaving it", utf8(target).c_str(), installed, kLauncherVersion);
-    } else if (_wcsicmp(self.c_str(), target.c_str()) != 0) {
-        wstring staging = target + L".new";
-        if (CopyFileW(self.c_str(), staging.c_str(), FALSE) &&
-            MoveFileExW(staging.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING))
-            LOG("install: copied the launcher to %s", utf8(target).c_str());
-        else
-            LOG("install: could not copy the launcher to %s (error %lu)", utf8(target).c_str(), GetLastError());
-    }
+    if (!gTrialPipe) replaceInstalledLauncher(self, target);
     registerUrlScheme(exists(target) ? target : self);
     wstring programs = knownFolder(FOLDERID_Programs);
     if (programs.empty()) return;
@@ -4280,7 +4788,6 @@ static CheckResult gFirstCheck = CheckResult::Off;
 static string gCheckStatus;
 static double gCheckFrom = 0, gCheckTo = 0;
 static unsigned gCheckSeq = 0;
-// The update thread checks on its schedule or when asked (checkForUpdateNow).
 static std::condition_variable gCheckWake;
 static bool gUpdatesOn = false, gCheckRequested = false;
 static unsigned gChecksDone = 0;
@@ -4324,6 +4831,63 @@ static wstring publisherKey(const wstring &name) {
     return key;
 }
 
+static wstring releaseRatchetPath() { return P.root + L"\\" + wide(SPQ_RELEASE_RATCHET_FILE); }
+
+// A record that can't be looked at counts as there.
+static bool releaseRatcheted() {
+    if (GetFileAttributesW(releaseRatchetPath().c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+    DWORD error = GetLastError();
+    return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
+}
+
+static wstring stagedProvenancePath();
+static bool stagedTrustedLocked();
+
+// The release's hybrid signature (pq/stella_pq.h) against the pinned key, on top of the Authenticode
+// check. Once one verifies here this install records it, and from then on (enforcing) a release
+// without a valid hybrid signature is refused; before that, an unpublished one is let through.
+static bool releaseSignatureCheck(const wstring &base, unsigned long long version, const string &sums, bool enforcing) {
+    if (!*kReleasePublicKey) {
+        if (enforcing && releaseRatcheted())
+            fail("this launcher pins no post-quantum release key, which every release must be checked with here now");
+        return false;
+    }
+    HttpResponse r = http(base + L"/" + wide(SPQ_RELEASE_SIGNATURE_FILE), L"GET", string(), L"");
+    if (r.status == 404 || r.status == 410) {
+        if (enforcing && releaseRatcheted())
+            fail(format("%llu has no post-quantum signature, which every release must have here now", version));
+        return false;
+    }
+    if (r.status != 200) {
+        if (enforcing) fail(format("%s returned HTTP %lu", SPQ_RELEASE_SIGNATURE_FILE, r.status));
+        return false;
+    }
+    size_t keyLen = 0, sigLen = 0;
+    unsigned char *key = spq_unbase64(kReleasePublicKey, &keyLen), *sig = spq_unbase64(r.body.c_str(), &sigLen);
+    bool ok = spq_release_verify(key, keyLen, version, sums.data(), sums.size(), sig, sigLen) == 1;
+    free(key);
+    free(sig);
+    if (!ok) {
+        if (enforcing) fail(string(SPQ_RELEASE_SIGNATURE_FILE) + " does not verify against the pinned key");
+        LOG("update: %s does not verify against the pinned key", SPQ_RELEASE_SIGNATURE_FILE);
+        return false;
+    }
+    if (!releaseRatcheted()) {
+        // Published under gUpdateLock, which a trial holds from its final check through CreateProcess, so the
+        // candidate starts under the policy from either before or after this, never a mix. A staged launcher
+        // claimed for a trial is cleaned up once the trial lets it go.
+        std::lock_guard<std::mutex> lock(gUpdateLock);
+        if (!writeFileAtomic(releaseRatchetPath(), SPQ_RELEASE_ALG "\n")) {
+            if (enforcing) fail("could not record that releases need a post-quantum signature here");
+            LOG("update: could not record that releases need a post-quantum signature here");
+            return false;
+        }
+        LOG("update: %llu carries a valid post-quantum signature; releases without one are refused from now on", version);
+        if (!gTrialRunning) stagedTrustedLocked();
+    }
+    return true;
+}
+
 static void verifySigner(const wstring &path) {
     WINTRUST_FILE_INFO file;
     ZeroMemory(&file, sizeof(file));
@@ -4355,24 +4919,12 @@ static void verifySigner(const wstring &path) {
     if (signer.empty() || publisherKey(signer) != publisherKey(kUpdateSigner)) fail("it is signed by \"" + utf8(signer) + "\", not " + utf8(kUpdateSigner));
 }
 
-// A verified update waits, complete, beside the installed launcher (Stella.exe.update) until the
-// launcher it replaces has exited; then the update, started from there, renames itself over the
-// installed path in one move (finishSelfUpdate). The installed Stella.exe is never moved aside or
-// deleted first: a running launcher's image can't be replaced in place, and moving it aside before
-// the update is in place left no launcher at the installed path when the process stopped in between.
 static wstring stagedUpdatePath() { return installedLauncher() + L".update"; }
 
-// The staged update is only a candidate: Stella.exe stays the launcher that last got Stella to
-// ready. The installed launcher starts the candidate on trial (trialRun), handing it the
-// single-instance lock and staying alive; the candidate puts itself at Stella.exe only after
-// Stella reported ready under it and that launcher has exited (trialConfirm). A candidate that
-// exits, crashes or hangs before ready is refused: launcher-trial.json keeps its version, so it
-// is neither staged nor tried again, and the installed launcher starts Stella itself. A distinct
-// newer version, or opening the launcher's window (--recovery), clears the refusal.
 struct TrialRecord {
-    unsigned long long candidate = 0; // the version on trial (or about to be)
-    unsigned long long attempts = 0;  // trials of it that never reported back (the trying launcher was stopped)
-    unsigned long long refused = 0;   // a version that failed its trial
+    unsigned long long candidate = 0;
+    unsigned long long attempts = 0;
+    unsigned long long refused = 0;
 };
 
 
@@ -4412,19 +4964,50 @@ static unsigned long long trialRefusedVersion() {
     return trialRead().refused;
 }
 
-static void stageUpdate(const wstring &download, unsigned long long version) {
+static wstring stagedProvenancePath() { return stagedUpdatePath() + L".hybrid"; }
+
+// Once ratcheted, a staged launcher runs (even for --version) only when it was staged from a release
+// whose hybrid signature verified: <staged>.hybrid holds the sha256 that release listed for it. The caller
+// holds gUpdateLock, which stageUpdate holds while it writes the record and the file.
+static bool stagedVouchedLocked() {
+    wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
+    if (!releaseRatcheted() || !exists(staged)) return true;
+    string recorded, actual;
+    try {
+        if (readFile(mark, recorded)) actual = sha256File(staged);
+    } catch (const LauncherError &) {
+        actual.clear();
+    }
+    return !actual.empty() && _stricmp(trim(recorded).c_str(), actual.c_str()) == 0;
+}
+
+// The check, removing the staged launcher (and forgetting it was staged) when it falls short. Not called
+// while a trial has claimed the staged launcher.
+static bool stagedTrustedLocked() {
+    if (stagedVouchedLocked()) return true;
+    wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
+    DeleteFileW(staged.c_str());
+    DeleteFileW(mark.c_str());
+    gStagedVersion = 0;
+    LOG("update: removed the staged launcher %s: it wasn't staged from a release with a valid post-quantum signature",
+        utf8(staged).c_str());
+    return false;
+}
+
+static void stageUpdate(const wstring &download, unsigned long long version, const string &hybridSha256) {
     std::lock_guard<std::mutex> lock(gUpdateLock);
-    wstring staged = stagedUpdatePath();
+    // A trial claims the staged launcher under this lock; it isn't replaced while one is being started or runs.
+    if (gTrialRunning) fail("a launcher went on trial meanwhile; staging later");
+    wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
+    if (hybridSha256.empty() ? !DeleteFileW(mark.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND
+                             : !writeFileAtomic(mark, hybridSha256 + "\n"))
+        fail("could not record how the update was verified");
     if (!MoveFileExW(download.c_str(), staged.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         fail(format("could not stage the update at %s (error %lu)", utf8(staged).c_str(), GetLastError()));
     gStagedVersion = version;
     LOG("update: staged %llu at %s", version, utf8(staged).c_str());
 }
 
-// Started from the staged update after the launcher it replaces exited (--after): one rename puts
-// this launcher at the installed path, which holds the old or the new launcher at every moment. If
-// the installed launcher is still in use, it is left as it is and this runs from the staged copy;
-// the next start hands over and tries again.
 static void finishSelfUpdate() {
     wstring self = modulePath(), installed = installedLauncher();
     if (_wcsicmp(self.c_str(), stagedUpdatePath().c_str()) != 0) return;
@@ -4444,7 +5027,9 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
     HttpResponse r = http(base + L"/VERSION", L"GET", string(), L"");
     if (r.status != 200) fail(format("VERSION returned HTTP %lu", r.status));
     unsigned long long available = 0, staged;
-    if (!parseVersion(r.body, available)) fail("VERSION is not a build number: " + trim(r.body).substr(0, 40));
+    // A build number as sign-launcher-release.ts signs it: decimal 1..2147483647, no leading zero.
+    if (!parseVersion(r.body, available) || available == 0 || available > 2147483647ULL || trim(r.body)[0] == '0')
+        fail("VERSION is not a build number: " + trim(r.body).substr(0, 40));
     {
         std::lock_guard<std::mutex> lock(gUpdateLock);
         staged = gStagedVersion;
@@ -4453,6 +5038,14 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
     if (onDisk > staged) staged = onDisk;
     if (available <= kLauncherVersion || available <= staged) {
         LOG("update: up to date (available %llu%s)", available, staged ? format(", staged %llu", staged).c_str() : "");
+        if (*kReleasePublicKey && !releaseRatcheted()) {
+            try {
+                HttpResponse sums = http(base + L"/SHA256SUMS", L"GET", string(), L"");
+                if (sums.status == 200) releaseSignatureCheck(base, available, sums.body, false);
+            } catch (const LauncherError &e) {
+                LOG("update: %s", e.message.c_str());
+            }
+        }
         return CheckResult::Current;
     }
     if (available == trialRefusedVersion()) {
@@ -4464,12 +5057,13 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
     reportUpdate("Downloading update…", 0.05, 0.7);
     r = http(base + L"/SHA256SUMS", L"GET", string(), L"");
     if (r.status != 200) fail(format("SHA256SUMS returned HTTP %lu", r.status));
+    if (r.body.find('\0') != string::npos) fail("SHA256SUMS holds a NUL byte");
+    bool hybrid = releaseSignatureCheck(base, available, r.body, true);
     string expected = checksumFor(r.body, "Stella.exe");
     if (expected.empty()) fail("SHA256SUMS has no Stella.exe");
 
     wstring dir = installDir();
     mkdirs(dir);
-    // Downloaded and checked beside the staged update, which only ever holds a complete, verified one.
     wstring update = installedLauncher() + L".download";
     DeleteFileW(update.c_str());
     try {
@@ -4489,7 +5083,7 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
         LOG("update: verified %llu (sha256 %s%s, --version %s)", available, short12(actual).c_str(),
             skipSignature ? "" : ", signed by " STELLA_UPDATE_SIGNER, said.c_str());
         if (gTrialRunning) fail("a launcher went on trial meanwhile; staging later");
-        stageUpdate(update, available);
+        stageUpdate(update, available, hybrid ? actual : string());
     } catch (...) {
         DeleteFileW(update.c_str());
         throw;
@@ -4498,8 +5092,6 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
 }
 
 static void startUpdateChecks() {
-    // On trial this launcher runs from Stella.exe.update, which a check must not replace; it checks
-    // once Stella was ready under it (trialConfirm).
     if (gTrialPipe || gUpdatesOn) return;
     wstring base = wide(trim(utf8(envVar(L"STELLA_LAUNCHER_UPDATE_URL"))));
     bool overridden = !base.empty();
@@ -4515,9 +5107,6 @@ static void startUpdateChecks() {
     if (interval < 5) interval = 5;
     gFirstCheck = CheckResult::Pending;
     gUpdatesOn = true;
-    // At start, then every six hours for as long as Stella runs (an hour after a check that
-    // failed), on wall-clock time so a computer that sleeps still checks when it's awake; a
-    // launcher staged here takes over at Stella's next start (updateBeforeRestart).
     std::thread([base, skipSignature, delay, interval]() {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         auto wall = []() { return (double)time(nullptr); };
@@ -4552,8 +5141,6 @@ static void startUpdateChecks() {
     }).detach();
 }
 
-// Asks the update thread to check now and waits for that check, showing what it does;
-// Pending when it takes longer than timeout.
 static CheckResult checkForUpdateNow(double timeout) {
     if (!gUpdatesOn) return CheckResult::Off;
     unsigned done;
@@ -4619,8 +5206,6 @@ static FileIdentity fileIdentity(const wstring &path) {
     return id;
 }
 
-// This launcher's own image, taken at start: staging moves it aside, so a file at the
-// installed path that isn't this one is a launcher something else put there.
 static FileIdentity gOwnImage;
 
 static void rememberOwnImage() {
@@ -4629,8 +5214,6 @@ static void rememberOwnImage() {
     if (n > 0 && n < sizeof(self) / sizeof(self[0])) gOwnImage = fileIdentity(self);
 }
 
-// The version of the launcher at `path` when it is newer than this one and isn't this one's own
-// image; 0 if not. A file probed before isn't run again.
 struct LauncherProbe {
     std::mutex lock;
     FileIdentity probed;
@@ -4655,18 +5238,24 @@ static unsigned long long newerLauncherAt(const wstring &path, LauncherProbe &ca
     return cache.version > kLauncherVersion ? cache.version : 0;
 }
 
-// The newest launcher newer than this one, whoever put it there: at the installed path (the
-// installer, or an update an earlier launcher finished) or staged beside it (this launcher's update
-// thread, or an earlier one's); its path in `where`. 0 if none.
+static LauncherProbe gInstalledProbe, gStagedProbe;
+
 static unsigned long long stagedLauncherVersion(wstring *where) {
-    static LauncherProbe installedProbe, stagedProbe;
     if (kLauncherVersion == 0 || O.selfTest) return 0;
     wstring installed = installedLauncher(), staged = stagedUpdatePath();
-    unsigned long long atInstalled = newerLauncherAt(installed, installedProbe);
-    unsigned long long atStaged = newerLauncherAt(staged, stagedProbe);
-    if (atStaged && atStaged == trialRefusedVersion()) {
-        if (DeleteFileW(staged.c_str())) LOG("update: removed %s: %llu failed its trial here", utf8(staged).c_str(), atStaged);
-        atStaged = 0;
+    unsigned long long refused = trialRefusedVersion(), atStaged = 0;
+    unsigned long long atInstalled = newerLauncherAt(installed, gInstalledProbe);
+    {
+        // The staged file's check, probe and removal hold the lock stageUpdate replaces it under, so each
+        // decision is about the file it looked at. A staged launcher that fails the provenance check is
+        // neither probed nor offered, whether or not removing it worked.
+        std::lock_guard<std::mutex> lock(gUpdateLock);
+        if (!gTrialRunning && stagedTrustedLocked()) atStaged = newerLauncherAt(staged, gStagedProbe);
+        if (atStaged && atStaged == refused) {
+            if (DeleteFileW(staged.c_str())) LOG("update: removed %s: %llu failed its trial here", utf8(staged).c_str(), atStaged);
+            if (gStagedVersion == atStaged) gStagedVersion = 0;
+            atStaged = 0;
+        }
     }
     if (!atInstalled && !atStaged) return 0;
     if (where) *where = atStaged > atInstalled ? staged : installed;
@@ -4675,13 +5264,25 @@ static unsigned long long stagedLauncherVersion(wstring *where) {
 
 static unsigned long long stagedLauncherVersion() { return stagedLauncherVersion(nullptr); }
 
-// Starts the staged candidate on trial and waits. It gets this launcher's lock handle (the same
-// open file, so the lock never passes through a moment where a third launcher could take it) and a
-// pipe to report ready on; it runs in a job, so whatever it started can be stopped if it fails.
-// True once Stella was ready under the candidate (this launcher exits; the candidate puts itself
-// at Stella.exe once it has); false when it failed (it is refused) or couldn't be started.
 static bool trialRun(const wstring &exe, unsigned long long version, bool show) {
     if (gLockHandle == INVALID_HANDLE_VALUE) return false;
+    // Claim the staged launcher under the lock stageUpdate takes and check it again: from here until the trial
+    // ends (or doesn't start) no update replaces it, so what runs is the file that passed the provenance check
+    // and answers --version with the version being tried.
+    {
+        std::lock_guard<std::mutex> lock(gUpdateLock);
+        if (gTrialRunning) {
+            LOG("update: a launcher is already on trial");
+            return false;
+        }
+        if (!stagedTrustedLocked()) return false;
+        gTrialRunning = true;
+    }
+    if (newerLauncherAt(exe, gStagedProbe) != version) {
+        LOG("update: %s no longer answers --version with %llu; not trying it this time", utf8(exe).c_str(), version);
+        gTrialRunning = false;
+        return false;
+    }
     FileIdentity staged = fileIdentity(exe);
     {
         std::lock_guard<std::mutex> lock(gTrialLock);
@@ -4689,8 +5290,6 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
         t.attempts = t.candidate == version ? t.attempts + 1 : 1;
         t.candidate = version;
         if (t.attempts > 2) {
-            // Started twice before without ever reporting back: the launcher trying it was stopped
-            // each time (the candidate took the session down, or the computer with it).
             LOG("update: %llu was tried twice without an answer; refusing it", version);
             t.candidate = t.attempts = 0;
             t.refused = version;
@@ -4698,18 +5297,23 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
             DeleteFileW(exe.c_str());
             std::lock_guard<std::mutex> update(gUpdateLock);
             if (gStagedVersion == version) gStagedVersion = 0;
+            gTrialRunning = false;
             return false;
         }
         trialWrite(t);
     }
     SECURITY_ATTRIBUTES sa = {sizeof(sa), nullptr, TRUE};
     HANDLE readEnd = nullptr, writeEnd = nullptr, lockForChild = nullptr;
-    if (!CreatePipe(&readEnd, &writeEnd, &sa, 0)) return false;
+    if (!CreatePipe(&readEnd, &writeEnd, &sa, 0)) {
+        gTrialRunning = false;
+        return false;
+    }
     SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
     if (!DuplicateHandle(GetCurrentProcess(), gLockHandle, GetCurrentProcess(), &lockForChild, 0, TRUE,
                          DUPLICATE_SAME_ACCESS)) {
         CloseHandle(readEnd);
         CloseHandle(writeEnd);
+        gTrialRunning = false;
         return false;
     }
     vector<wstring> argv = {exe, L"--start", L"--trial",
@@ -4721,7 +5325,6 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
         argv.push_back(L"--backend");
         argv.push_back(O.backend);
     }
-    // The links waiting here go with the candidate, which starts Stella; they come back if it fails.
     vector<wstring> links = takeOpenUrls();
     argv.insert(argv.end(), links.begin(), links.end());
     HANDLE handles[2] = {lockForChild, writeEnd};
@@ -4746,10 +5349,20 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
     }
-    gTrialRunning = true;
-    BOOL started = CreateProcessW(exe.c_str(), &cmdline[0], nullptr, nullptr, TRUE,
-                                  CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.c_str(), &si.StartupInfo, &pi);
-    DWORD startError = GetLastError();
+    // The release policy as it stands when the candidate starts: a ratchet that took effect after the claim
+    // applies here (its cleanup waits until the trial lets the staged launcher go).
+    BOOL started = FALSE;
+    DWORD startError = ERROR_ACCESS_DENIED;
+    {
+        std::lock_guard<std::mutex> lock(gUpdateLock);
+        if (stagedVouchedLocked() && fileIdentity(exe).sameFile(staged)) {
+            started = CreateProcessW(exe.c_str(), &cmdline[0], nullptr, nullptr, TRUE,
+                                     CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.c_str(), &si.StartupInfo, &pi);
+            startError = GetLastError();
+        } else {
+            LOG("update: %llu no longer passes the release checks here", version);
+        }
+    }
     DeleteProcThreadAttributeList(attrs);
     CloseHandle(lockForChild);
     CloseHandle(writeEnd);
@@ -4794,10 +5407,10 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
                 continue;
             }
         } else {
-            break; // the candidate's end closed: it exited without ready
+            break;
         }
         if (exited) break;
-        if (WaitForSingleObject(pi.hProcess, 250) == WAIT_OBJECT_0) exited = true; // read what it wrote, then stop
+        if (WaitForSingleObject(pi.hProcess, 250) == WAIT_OBJECT_0) exited = true;
         if (GetTickCount64() >= deadline) {
             LOG("update: %llu didn't get Stella ready in %ds; stopping it", version, (int)timeout);
             break;
@@ -4807,7 +5420,6 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
         CloseHandle(readEnd);
         LOG("update: Stella is ready under %llu; this launcher (%llu) exits so it can take Stella.exe", version,
             kLauncherVersion);
-        // Links that reached this window while the candidate's was coming up.
         vector<wstring> late = takeOpenUrls();
         if (!late.empty() && !showRunningLauncher(true, late))
             LOG("update: %zu stella:// link(s) couldn't be passed to %llu", late.size(), version);
@@ -4815,8 +5427,6 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
         if (job) CloseHandle(job);
         return true;
     }
-    // Whatever the candidate left running (Stella among it) goes: Stella must not run twice. It
-    // takes Stella.exe only once this launcher has exited (trialConfirm), which a refusal never does.
     if (job) TerminateJobObject(job, 1);
     else TerminateProcess(pi.hProcess, 1);
     WaitForSingleObject(pi.hProcess, 10000);
@@ -4847,9 +5457,6 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
     return false;
 }
 
-// Hands over to a newer launcher on disk: the staged candidate on trial (trialRun), or one at
-// Stella.exe that something else put there (the installer, an earlier launcher's update), which
-// takes over once this launcher has exited (--after). True when the other launcher took over.
 static bool handOverToUpdate(bool show = false) {
     wstring exe = installedLauncher();
     unsigned long long version = stagedLauncherVersion(&exe);
@@ -4892,14 +5499,8 @@ static bool handOverToUpdate(bool show = false) {
     return true;
 }
 
-// In a launcher on trial: Stella is ready. The launcher that started it hears so and exits; then
-// this launcher puts itself at Stella.exe (finishSelfUpdate: Stella.exe can't be replaced while
-// that launcher runs from it) and starts checking for updates.
-
 static std::mutex gTrialPipeLock;
 
-// In a launcher on trial: a link it was handed, which the launcher that started it takes back if
-// this trial fails before Stella got it.
 static void reportTrialLink(const wstring &url) {
     std::lock_guard<std::mutex> lock(gTrialPipeLock);
     if (!gTrialPipe || !O.trialLinks) return;
@@ -4921,8 +5522,6 @@ static void trialConfirm() {
     CloseHandle(pipe);
     HANDLE parent = gTrialParent;
     gTrialParent = nullptr;
-    // That launcher exits once it accepts the ready within its trial time; one that refuses the
-    // trial stops this one instead, so its exit is what promotes this launcher.
     std::thread([parent]() {
         if (parent) {
             if (WaitForSingleObject(parent, 60000) == WAIT_TIMEOUT) {
@@ -4943,8 +5542,6 @@ static void trialConfirm() {
     }).detach();
 }
 
-// In a launcher on trial, before Stella was ready: it doesn't recover or ask anything; it stops,
-// and the installed launcher starts Stella and recovers if it must.
 static void setupCountsFlush();
 
 static void trialGiveUp(const string &why) {
@@ -5001,13 +5598,12 @@ static void fallBack(const string &message) {
     Sleep(2500);
 }
 
-// quiet: the start opening Stella makes by itself. A launcher update already
-// downloaded takes over; a check still running is left for the next start
-// rather than shown or waited on.
 static bool updateBeforeStart(bool quiet = false) {
     if (quiet) {
-        ULONGLONG deadline = GetTickCount64() + 1500;
-        while (!hasStagedUpdate() && GetTickCount64() < deadline && firstCheckPending()) Sleep(100);
+        if (!exists(P.app())) {
+            ULONGLONG deadline = GetTickCount64() + 1500;
+            while (!hasStagedUpdate() && GetTickCount64() < deadline && firstCheckPending()) Sleep(100);
+        }
         if (hasStagedUpdate()) {
             progress("Starting the updated Stella…", 0.95, 1);
             if (handOverToUpdate(true)) return true;
@@ -5034,8 +5630,6 @@ static bool updateBeforeStart(bool quiet = false) {
     return false;
 }
 
-// launcher.json "minimumLauncher": the oldest launcher this version of Stella runs
-// right with (0 when it doesn't say).
 static unsigned long long launcherMinimum() {
     string text;
     if (!readFile(P.app() + L"\\packages\\desktop\\launcher.json", text)) return 0;
@@ -5046,12 +5640,6 @@ static unsigned long long launcherMinimum() {
     return minimum > 0 && minimum < 1e15 ? (unsigned long long)minimum : 0;
 }
 
-// Before each start of Stella other than Start in the window (updateBeforeStart): an
-// update's relaunch, a crash restart, or the --start a launcher handing over to this one
-// asked for. A launcher staged since this one started takes over, so a launcher that runs
-// for weeks still moves on; a check still running right after a handover gets 1.5 s to
-// finish; a version of Stella that needs a newer launcher than this one gets it first
-// when one is published. True when the staged launcher took over.
 static bool updateBeforeRestart(bool handedOver) {
     if (handedOver && gUpdatesOn) {
         ULONGLONG deadline = GetTickCount64() + 1500;
@@ -5103,15 +5691,9 @@ static void waitForPreviousLauncher(DWORD pid) {
 }
 
 static void removeOldLauncher() {
-    // A test root (STELLA_LAUNCHER_ROOT) leaves the real install's folder alone, as installSelf
-    // does: its version says nothing about the update the installed launcher staged there. Only an
-    // install folder given to it (STELLA_LAUNCHER_INSTALL_DIR) is its own to tidy.
     if (P.isolated && trim(utf8(envVar(L"STELLA_LAUNCHER_INSTALL_DIR"))).empty()) return;
     wstring old = installedLauncher() + L".old";
     if (exists(old) && DeleteFileW(old.c_str())) LOG("update: removed %s", utf8(old).c_str());
-    // A staged update that is no longer the newest launcher (the installer or a finished update
-    // put a newer or the same one at the installed path) is never run: it goes. One still newer
-    // stays for the handover, and so does the one this launcher runs from.
     wstring staged = stagedUpdatePath(), newest;
     if (!exists(staged) || _wcsicmp(modulePath().c_str(), staged.c_str()) == 0) return;
     if (stagedLauncherVersion(&newest) && _wcsicmp(newest.c_str(), staged.c_str()) == 0) return;
@@ -5120,14 +5702,288 @@ static void removeOldLauncher() {
 
 static vector<string> changedFiles() {
     vector<string> out;
+    string quick = gGit->run({"status", "--porcelain=v1", "--untracked-files=normal"}, P.app());
+    if (quick.empty()) return out;
     for (auto &line : splitLines(gGit->run({"status", "--porcelain=v1", "--untracked-files=all"}, P.app())))
         if (!line.empty()) out.push_back(line);
     return out;
 }
 
+struct SharedHost {
+    SkHost h;
+    string app, root, published, error;
+    const char *fixedError = nullptr;
+    SharedHost();
+    SharedHost(const SharedHost &) = delete;
+    SharedHost &operator=(const SharedHost &) = delete;
+};
+
+static SharedHost &sharedOf(const SkHost *h) { return *(SharedHost *)h->ctx; }
+
+static void skError(const SkHost *h, const char *message) noexcept {
+    SharedHost &s = sharedOf(h);
+    try {
+        s.error = message;
+        s.fixedError = nullptr;
+    } catch (...) {
+        s.fixedError = "out of memory";
+    }
+}
+
+static void skCaught(const SkHost *h) noexcept {
+    try {
+        throw;
+    } catch (const LauncherError &e) {
+        skError(h, e.message.c_str());
+    } catch (const std::bad_alloc &) {
+        sharedOf(h).fixedError = "out of memory";
+    } catch (const std::exception &e) {
+        skError(h, e.what());
+    } catch (...) {
+        sharedOf(h).fixedError = "the launcher stopped the step";
+    }
+}
+
+template <typename R, typename Body> static R guarded(const SkHost *h, R failed, Body body) noexcept {
+    try {
+        return body();
+    } catch (...) {
+        skCaught(h);
+        return failed;
+    }
+}
+
+template <typename Body> static void guardedVoid(const SkHost *h, Body body) noexcept {
+    try {
+        body();
+    } catch (...) {
+        skCaught(h);
+    }
+}
+
+static char *cCopy(const char *data, size_t size) {
+    char *out = (char *)malloc(size + 1);
+    if (!out) throw std::bad_alloc();
+    memcpy(out, data, size);
+    out[size] = 0;
+    return out;
+}
+
+static char *cCopy(const string &s) { return cCopy(s.data(), s.size()); }
+
+static void hostFail(const SkHost *h, const char *message) { skError(h, message); }
+static const char *hostError(const SkHost *h) {
+    const SharedHost &s = sharedOf(h);
+    return s.fixedError ? s.fixedError : s.error.c_str();
+}
+
+static int hostGit(const SkHost *h, const char *const *args, const char *const *env, SkRun *out) {
+    return guarded(h, -1, [&] {
+        vector<string> argv;
+        vector<std::pair<wstring, wstring>> extra;
+        for (size_t i = 0; args[i]; i++) argv.push_back(args[i]);
+        for (size_t i = 0; env && env[i]; i++) {
+            const char *eq = strchr(env[i], '=');
+            if (eq) extra.emplace_back(wide(string(env[i], eq - env[i])), wide(eq + 1));
+        }
+        if (!gGit) fail("git is not set up yet.");
+        CmdResult r = gGit->raw(argv, P.app(), extra);
+        out->code = (int)r.code;
+        out->out = cCopy(r.out);
+        out->out_len = r.out.size();
+        string().swap(r.out);
+        out->err = cCopy(r.err);
+        return 0;
+    });
+}
+
+static char *hostSign(const SkHost *h, const char *tree) {
+    return guarded<char *>(h, nullptr, [&] {
+        if (!gSigner) fail("Stella's signing key couldn't be read or made.");
+        return cCopy(gSigner->signature(tree));
+    });
+}
+
+static int hostVerify(const SkHost *h, const char *tree, const char *note) {
+    return guarded(h, 0, [&] { return gSigner && gSigner->verify(tree, note) ? 1 : 0; });
+}
+
+static int hostTreeKey(const SkHost *h, unsigned char p256Public[65], unsigned char seed[32]) {
+    return guarded(h, 0, [&] { return gSigner ? gSigner->treeKey(p256Public, seed) : 0; });
+}
+
+static int hostP256Sign(const SkHost *h, const unsigned char *message, size_t len, unsigned char signature[64]) {
+    return guarded(h, 0, [&] { return gSigner && gSigner->p256Sign(message, len, signature) ? 1 : 0; });
+}
+
+static int hostP256Verify(const SkHost *h, const unsigned char *message, size_t len, const unsigned char signature[64]) {
+    return guarded(h, 0, [&] { return gSigner && gSigner->p256Verify(message, len, signature) ? 1 : 0; });
+}
+
+static int hostRandom(const SkHost *h, unsigned char *out, size_t len) {
+    return BCryptGenRandom(nullptr, out, (ULONG)len, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 ? 1 : 0;
+}
+
+static void hostLog(const SkHost *h, const char *line) {
+    guardedVoid(h, [&] { LOG("%s", line); });
+}
+
+static void hostProgress(const SkHost *h, const char *status, double from, double to) {
+    guardedVoid(h, [&] { progress(status, from, to); });
+}
+
+static char *hostRead(const SkHost *h, const char *path, size_t *len) {
+    return guarded<char *>(h, nullptr, [&]() -> char * {
+        string text;
+        if (!readFile(wide(path), text)) return nullptr;
+        *len = text.size();
+        return cCopy(text);
+    });
+}
+
+static int hostWrite(const SkHost *h, const char *path, const char *data, size_t len) {
+    return guarded(h, -1, [&] {
+        if (writeFileAtomic(wide(path), string(data, len))) return 0;
+        skError(h, format("%lu", GetLastError()).c_str());
+        return -1;
+    });
+}
+
+// MoveFileEx and DeleteFile semantics stay this launcher's own: a read-only file goes too.
+static int hostRemove(const SkHost *h, const char *path) {
+    return guarded(h, -1, [&] {
+        wstring file = wide(path);
+        SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
+        if (DeleteFileW(file.c_str())) return 0;
+        DWORD error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND) return 1;
+        skError(h, format("%lu", error).c_str());
+        return -1;
+    });
+}
+
+static int hostRemoveDir(const SkHost *h, const char *path) {
+    return guarded(h, -1, [&] { return RemoveDirectoryW(wide(path).c_str()) ? 0 : -1; });
+}
+
+static int hostFileKind(const SkHost *h, const char *path) {
+    return guarded(h, (int)SK_FILE_NONE, [&] {
+        DWORD attributes = GetFileAttributesW(wide(path).c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES) return (int)SK_FILE_NONE;
+        return (int)(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) ? SK_FILE_OTHER : SK_FILE_REGULAR);
+    });
+}
+
+static int hostCopy(const SkHost *h, const char *from, const char *to) {
+    return guarded(h, -1, [&] {
+        if (CopyFileW(wide(from).c_str(), wide(to).c_str(), FALSE)) return 0;
+        skError(h, format("%lu", GetLastError()).c_str());
+        return -1;
+    });
+}
+
+static double hostNowMs(const SkHost *) { return (double)time(nullptr) * 1000; }
+
+static string fetchPublished();
+static void noteReturnedFrom(const string &head);
+static void forgetDeps();
+
+static char *hostFetchPublished(const SkHost *h) {
+    return guarded<char *>(h, nullptr, [&] { return cCopy(fetchPublished()); });
+}
+static void takePublished(const string &tip);
+static bool knownGoodReleaseAllowed(const string &commit);
+static int hostTakePublished(const SkHost *h, const char *tip) {
+    return guarded<int>(h, -1, [&] {
+        takePublished(tip);
+        return 0;
+    });
+}
+static int hostKnownGoodAllowed(const SkHost *h, const char *commit) {
+    return guarded<int>(h, 0, [&] { return knownGoodReleaseAllowed(commit) ? 1 : 0; });
+}
+
+static int hostRefFast(const SkHost *h, const char *ref, char **commit) {
+    return guarded(h, 0, [&] {
+        string fast = readGitRefFast(P.app(), ref);
+        if (!fast.empty()) {
+            *commit = cCopy(fast);
+            return 1;
+        }
+        return isStandardGitDir(P.app()) ? 1 : 0;
+    });
+}
+
+static void hostNoteReturnedFrom(const SkHost *h, const char *head) {
+    guardedVoid(h, [&] { noteReturnedFrom(head); });
+}
+
+static void hostForgetDeps(const SkHost *h) {
+    guardedVoid(h, [&] { forgetDeps(); });
+}
+
+static char *hostIsoNow(const SkHost *h) {
+    return guarded<char *>(h, nullptr, [&] { return cCopy(isoNow()); });
+}
+
+static bool hasKnownGood();
+static bool returnToKnownGood(bool automatic);
+
+static int hostHasKnownGood(const SkHost *h) {
+    return guarded(h, 0, [&] { return hasKnownGood() ? 1 : 0; });
+}
+
+static int hostGoBack(const SkHost *h, int automatic) {
+    return guarded(h, -1, [&] { return returnToKnownGood(automatic) ? 0 : 1; });
+}
+
+static void hostRestoring(const SkHost *h, const char *status, double from, double to) {
+    guardedVoid(h, [&] { gUi->starting(status, from, to, false); });
+}
+
+static char *hostCommonDir(const SkHost *h) {
+    return guarded<char *>(h, nullptr, [&]() -> char * {
+        wstring dir = resolveGitCommonDirFast(P.app());
+        return dir.empty() ? nullptr : cCopy(utf8(dir));
+    });
+}
+
+SharedHost::SharedHost()
+    : h{this, SK_HOST_WINDOWS, nullptr, '\\', 0, hostGit, hostSign, hostVerify, hostLog, hostProgress, hostFail, hostError,
+        hostRead, hostWrite, hostRemove, hostRemoveDir, hostFileKind, hostCopy, hostNowMs, hostCommonDir, nullptr,
+        hostFetchPublished, hostRefFast, hostNoteReturnedFrom, hostForgetDeps, hostIsoNow, nullptr, hostHasKnownGood,
+        hostGoBack, hostRestoring, nullptr, hostTreeKey, hostP256Sign, hostP256Verify, hostRandom, hostTakePublished,
+        hostKnownGoodAllowed},
+      app(utf8(P.app())), root(utf8(P.root)),
+      published(string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch) {
+    h.app = app.c_str();
+    h.root = root.c_str();
+    h.published_ref = published.c_str();
+    h.pid = (long)GetCurrentProcessId();
+}
+
+[[noreturn]] static void failShared(const SharedHost &host) { fail(hostError(&host.h)); }
+
+static string treePublicKey() {
+    SharedHost host;
+    char *made = sk_tree_public_key(&host.h);
+    string out = made ? made : "";
+    free(made);
+    return out;
+}
+
+static string takeShared(const SharedHost &host, char *made) {
+    if (!made) failShared(host);
+    string out = made;
+    free(made);
+    return out;
+}
+
 static bool commitSigned(const string &commit, const string &tree) {
-    CmdResult note = gGit->raw({"notes", "--ref", kNotesRef, "show", commit}, P.app());
-    return note.code == 0 && gSigner->verify(tree, note.out);
+    SharedHost host;
+    int is = sk_commit_signed(&host.h, commit.c_str(), tree.c_str());
+    if (is < 0) failShared(host);
+    return is == 1;
 }
 
 static string newestSignedAncestor(const string &head) {
@@ -5165,11 +6021,28 @@ static string workingTree() {
 
 static bool outsideChanges(OutsideChanges &out) {
     out = OutsideChanges();
-    string head = gGit->run({"rev-parse", "HEAD"}, P.app());
-    string headTree = gGit->run({"rev-parse", "HEAD^{tree}"}, P.app());
+    gVerifiedHead.clear();
+    string head = readGitHead(P.app());
+    string headTree;
+    bool headSigned = false;
+    CmdResult show = gGit->raw({"show", "-s", "--format=%T%n%N", string("--notes=refs/notes/") + kNotesRef, "HEAD"}, P.app());
+    if (show.code == 0) {
+        size_t nl = show.out.find('\n');
+        string first = trim(nl == string::npos ? show.out : show.out.substr(0, nl));
+        if (isHexSha(first)) {
+            headTree = first;
+            headSigned = commitSigned(head, headTree);
+        }
+    }
+    if (headTree.empty()) {
+        headTree = gGit->run({"rev-parse", "HEAD^{tree}"}, P.app());
+        headSigned = commitSigned(head, headTree);
+    }
     bool clean = changedFiles().empty();
-    bool headSigned = commitSigned(head, headTree);
-    if (clean && headSigned) return false;
+    if (clean && headSigned) {
+        gVerifiedHead = head;
+        return false;
+    }
     out.head = head;
     out.tree = clean ? headTree : workingTree();
     string base = headSigned ? head : newestSignedAncestor(head);
@@ -5209,55 +6082,15 @@ static void acceptOutsideChanges(const OutsideChanges &seen) {
 }
 
 static string signHead(const string &expected) {
-    string head = gGit->run({"rev-parse", "HEAD"}, P.app());
-    if (!expected.empty() && expected != head) fail("HEAD is " + short12(head) + ", not " + short12(expected) + ".");
-    vector<string> dirty = changedFiles();
-    if (!dirty.empty()) fail("The checkout has uncommitted changes: " + trim(dirty[0]) + (dirty.size() > 1 ? ", ..." : "."));
-    string tree = gGit->run({"rev-parse", "HEAD^{tree}"}, P.app());
-    string note = gSigner->signature(tree);
-    gGit->run({"notes", "--ref", kNotesRef, "add", "-f", "-m", note, head}, P.app(), kIdentityEnv);
-    LOG("signing: signed %s tree %s", short12(head).c_str(), short12(tree).c_str());
-    return head;
+    SharedHost host;
+    return takeShared(host, sk_sign_head(&host.h, expected.c_str()));
 }
 
-// Signs `commit`'s tree ahead of a move onto it (Stella's sign-commit, advanceHead): once HEAD gets
-// there the version is already signed, so a move cut short after git moved the branch never reads
-// as changed outside Stella. Same trust as signHead: what Stella is about to move to.
 static string signCommit(const string &commit) {
-    if (commit.empty() || commit[0] == '-') fail("No commit to sign.");
-    CmdResult resolved = gGit->raw({"rev-parse", "--verify", "--quiet", commit + "^{commit}"}, P.app());
-    string sha = trim(resolved.out);
-    if (resolved.code != 0 || sha.empty()) fail(short12(commit) + " is not a commit here.");
-    string tree = gGit->run({"rev-parse", sha + "^{tree}"}, P.app());
-    if (commitSigned(sha, tree)) return sha;
-    string note = gSigner->signature(tree);
-    gGit->run({"notes", "--ref", kNotesRef, "add", "-f", "-m", note, sha}, P.app(), kIdentityEnv);
-    LOG("signing: signed %s tree %s ahead of the move onto it", short12(sha).c_str(), short12(tree).c_str());
-    return sha;
+    SharedHost host;
+    return takeShared(host, sk_sign_commit(&host.h, commit.c_str()));
 }
 
-// ---- Moves of the checkout cut short ----
-// <git common dir>\stella-apply-journal.json (app-source-service.ts ApplyJournal) is written before a
-// move of HEAD starts, {"from","to","phase","dirty","at"[,"receipt"]}, and removed once the move was
-// kept or put back. Stella (and advanceHead) sign `to` before writing it, so a move they made runs
-// between two signed versions. One cut short (Stella ended mid-move, the computer shut down) leaves
-// the journal and a checkout part `from`, part `to`: the launcher settles it (settleInterruptedMove)
-// before it looks for changes made outside Stella, so Stella's own half-done move is never offered
-// as one, nor kept as a mix of two versions.
-struct ApplyJournal {
-    string from, to, phase;
-    vector<string> dirty;
-    bool hasReceipt = false;
-};
-
-static bool isObjectName(const string &s) {
-    if (s.size() != 40 && s.size() != 64) return false;
-    for (char c : s)
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-    return true;
-}
-
-// A path git printed (forward slashes, maybe relative to the checkout) as a Windows path.
 static wstring gitPathHere(const string &printed) {
     wstring path = wide(printed);
     for (auto &c : path)
@@ -5272,7 +6105,9 @@ static wstring gitPathHere(const string &printed) {
 static void excludeMergeTemps() {
     static const string line = "/.merge_file_??????";
     try {
-        wstring path = gitPathHere(gGit->run({"rev-parse", "--git-path", "info/exclude"}, P.app()));
+        wstring commonDir = resolveGitCommonDirFast(P.app());
+        wstring path = !commonDir.empty() ? (commonDir + L"\\info\\exclude")
+                                          : gitPathHere(gGit->run({"rev-parse", "--git-path", "info/exclude"}, P.app()));
         string text;
         if (!readFile(path, text)) text.clear();
         size_t at = 0;
@@ -5294,294 +6129,16 @@ static void excludeMergeTemps() {
     }
 }
 
-static wstring applyJournalPath() {
-    return gitPathHere(gGit->run({"rev-parse", "--git-common-dir"}, P.app())) + L"\\stella-apply-journal.json";
-}
-
-// True with the journal; false when there is none (or it can't be read: Stella logs and drops it too).
-static bool readApplyJournal(ApplyJournal &j) {
-    j = ApplyJournal();
-    string text;
-    if (!readFile(applyJournalPath(), text)) return false;
-    mj_value *json = mj_parse(text.data(), text.size());
-    const char *from = json ? mj_get_string(json, "from") : nullptr;
-    const char *to = json ? mj_get_string(json, "to") : nullptr;
-    const char *phase = json ? mj_get_string(json, "phase") : nullptr;
-    string p = phase ? phase : "";
-    if (!from || !to || !isObjectName(from) || !isObjectName(to) ||
-        (p != "moving" && p != "moved" && p != "kept" && p != "taking-back")) {
-        LOG("settle: the apply journal can't be read; leaving it to Stella");
-        mj_free(json);
-        return false;
-    }
-    j.from = from;
-    j.to = to;
-    j.phase = p;
-    const mj_value *dirty = mj_get(json, "dirty");
-    if (dirty && dirty->type == MJ_ARRAY)
-        for (size_t i = 0; i < dirty->count; i++)
-            if (dirty->items[i].type == MJ_STRING) j.dirty.push_back(dirty->items[i].string);
-    const mj_value *receipt = mj_get(json, "receipt");
-    j.hasReceipt = receipt && receipt->type == MJ_OBJECT;
-    mj_free(json);
-    return true;
-}
-
-static void writeApplyJournal(const string &from, const string &to) {
-    char *qf = mj_quote(from.c_str()), *qt = mj_quote(to.c_str());
-    string text = format("{\"from\":%s,\"to\":%s,\"phase\":\"moving\",\"dirty\":[],\"at\":%.0f}", qf, qt,
-                         (double)time(nullptr) * 1000);
-    free(qf);
-    free(qt);
-    wstring path = applyJournalPath();
-    if (!writeFileAtomic(path, text)) fail("could not write " + utf8(path));
-}
-
-static void removeApplyJournal() {
-    wstring path = applyJournalPath();
-    if (!DeleteFileW(path.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
-        LOG("settle: could not remove %s (error %lu)", utf8(path).c_str(), GetLastError());
-}
-
-static bool commitIsSigned(const string &commit) {
-    CmdResult tree = gGit->raw({"rev-parse", "--verify", "--quiet", commit + "^{tree}"}, P.app());
-    return tree.code == 0 && !trim(tree.out).empty() && commitSigned(commit, trim(tree.out));
-}
-
-// git with paths after "--" in batches (no stdin here, and a command line has a length limit).
-static void gitPaths(const vector<string> &head, const vector<string> &paths,
-                     const vector<std::pair<wstring, wstring>> &env = {}) {
-    size_t at = 0;
-    while (at < paths.size()) {
-        vector<string> args = head;
-        args.push_back("--");
-        size_t length = 0;
-        for (; at < paths.size() && length < 16000; at++) {
-            args.push_back(paths[at]);
-            length += paths[at].size() + 3;
-        }
-        gGit->run(args, P.app(), env);
-    }
-}
-
-// git's -z output split at its NULs.
-static vector<string> gitNulList(const vector<string> &args, const vector<std::pair<wstring, wstring>> &env = {}) {
-    CmdResult r = gGit->raw(args, P.app(), env);
-    if (r.code != 0) fail("git " + args[0] + " failed: " + trim(r.err));
-    vector<string> out;
-    size_t at = 0;
-    while (at < r.out.size()) {
-        size_t end = r.out.find('\0', at);
-        if (end == string::npos) end = r.out.size();
-        out.push_back(r.out.substr(at, end - at));
-        at = end + 1;
-    }
-    return out;
-}
-
-// A move cut short can leave git's lock files behind (git ended mid-write): nothing else runs git
-// here now (the launcher holds Stella's lock), and they would make every git step fail.
-static void removeStaleGitLocks() {
-    wstring gitDir = gitPathHere(gGit->run({"rev-parse", "--absolute-git-dir"}, P.app()));
-    CmdResult branch = gGit->raw({"symbolic-ref", "-q", "HEAD"}, P.app());
-    vector<wstring> locks = {gitDir + L"\\index.lock", gitDir + L"\\HEAD.lock"};
-    if (branch.code == 0 && !trim(branch.out).empty()) {
-        wstring ref = wide(trim(branch.out));
-        for (auto &c : ref)
-            if (c == L'/') c = L'\\';
-        locks.push_back(gitDir + L"\\" + ref + L".lock");
-    }
-    for (auto &lock : locks)
-        if (exists(lock) && DeleteFileW(lock.c_str()))
-            LOG("settle: removed %s left by the interrupted move", utf8(lock).c_str());
-}
-
-static bool nullObject(const string &sha) { return sha.find_first_not_of('0') == string::npos; }
-
-// Each index entry's blob by path, from `ls-files -s -z` output.
-static std::map<string, string> indexBlobs(const vector<string> &listed) {
-    std::map<string, string> blobs;
-    for (auto &line : listed) {
-        // "<mode> <blob> <stage>\t<path>"
-        size_t tab = line.find('\t'), space = line.find(' ');
-        if (tab == string::npos || space == string::npos) continue;
-        size_t end = line.find(' ', space + 1);
-        if (end == string::npos || end > tab) continue;
-        blobs[line.substr(tab + 1)] = line.substr(space + 1, end - space - 1);
-    }
-    return blobs;
-}
-
-// What each of `paths` holds in the working tree now, as git would store it (filters applied): a
-// scratch copy of the index takes them in. Absent files get "".
-static vector<string> workingBlobs(const vector<string> &paths) {
-    wstring index = gitPathHere(gGit->run({"rev-parse", "--git-path", "index"}, P.app()));
-    wstring scratch = index + L".stella-settle-" + std::to_wstring(GetCurrentProcessId());
-    DeleteFileW(scratch.c_str());
-    if (exists(index) && !CopyFileW(index.c_str(), scratch.c_str(), FALSE))
-        fail(format("could not copy the git index (error %lu)", GetLastError()));
-    vector<std::pair<wstring, wstring>> env = {{L"GIT_INDEX_FILE", scratch}};
-    vector<string> listed;
-    try {
-        gitPaths({"update-index", "--add", "--remove", "--replace"}, paths, env);
-        listed = gitNulList({"ls-files", "-s", "-z"}, env);
-    } catch (...) {
-        DeleteFileW(scratch.c_str());
-        throw;
-    }
-    DeleteFileW(scratch.c_str());
-    std::map<string, string> blobs = indexBlobs(listed);
-    vector<string> out;
-    for (auto &path : paths) {
-        auto found = blobs.find(path);
-        out.push_back(found == blobs.end() ? string() : found->second);
-    }
-    return out;
-}
-
-// Whether the file at `path` holds a strict prefix of `blob`'s content as git checks it out
-// (filters applied): a file git was still writing when it was stopped. Its content is in git.
-static bool partialWriteOf(const string &path, const string &blob) {
-    if (blob.empty()) return false;
-    wstring full = gitPathHere(path);
-    DWORD attributes = GetFileAttributesW(full.c_str());
-    if (attributes == INVALID_FILE_ATTRIBUTES ||
-        (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
-        return false;
-    string data;
-    if (!readFile(full, data)) return false;
-    CmdResult r = gGit->raw({"cat-file", "--filters", "--path=" + path, blob}, P.app());
-    return r.code == 0 && data.size() < r.out.size() && r.out.compare(0, data.size(), data) == 0;
-}
-
-// Settles a move of the checkout that was cut short, before the outside-changes check. Only a move
-// between two signed versions (both ends verified now) is settled: every path it touches that holds
-// exactly one end's content (or is missing) goes to the end the move settles on (`from` for a torn
-// or half-taken-back move, `to` once the branch got there); a path holding anything else is
-// someone's edit and is kept, so the check shows it; paths that had edits of their own before the
-// move ("dirty") are never touched. The journal goes once the move is settled, unless Stella still
-// owes its receipt (it writes that at launch, then drops it).
 static void settleInterruptedMove() {
-    ApplyJournal j;
-    try {
-        if (!readApplyJournal(j)) return;
-        string head = gGit->run({"rev-parse", "HEAD"}, P.app());
-        if (j.phase == "kept") {
-            LOG("settle: Stella's move %s -> %s went in; Stella finishes it", short12(j.from).c_str(), short12(j.to).c_str());
-            return;
-        }
-        if (head != j.from && head != j.to) {
-            LOG("settle: HEAD %s is neither end of the move %s -> %s; nothing of it to settle", short12(head).c_str(),
-                short12(j.from).c_str(), short12(j.to).c_str());
-            return;
-        }
-        bool targetIsFrom = j.phase == "taking-back" || head == j.from;
-        string target = targetIsFrom ? j.from : j.to;
-        if (!commitIsSigned(j.from) || !commitIsSigned(j.to)) {
-            LOG("settle: the move %s -> %s isn't between two signed versions; leaving it to the check",
-                short12(j.from).c_str(), short12(j.to).c_str());
-            return;
-        }
-        removeStaleGitLocks();
-        vector<string> raw = gitNulList({"diff", "--raw", "-z", "--no-abbrev", "--no-renames", j.from, j.to});
-        std::set<string> dirty(j.dirty.begin(), j.dirty.end());
-        vector<string> paths, fromBlobs, toBlobs;
-        // ":<mode> <mode> <from blob> <to blob> <status>", then the path.
-        for (size_t i = 0; i + 1 < raw.size(); i += 2) {
-            char fb[65] = "", tb[65] = "";
-            if (sscanf(raw[i].c_str(), ":%*s %*s %64s %64s", fb, tb) != 2) continue;
-            if (dirty.count(raw[i + 1])) continue;
-            paths.push_back(raw[i + 1]);
-            fromBlobs.push_back(nullObject(fb) ? string() : fb);
-            toBlobs.push_back(nullObject(tb) ? string() : tb);
-        }
-        vector<string> now = paths.empty() ? vector<string>() : workingBlobs(paths);
-        std::map<string, string> indexed = indexBlobs(gitNulList({"ls-files", "-s", "-z"}));
-        vector<string> ours, oursRestore, oursRemove, theirsRestore, kept;
-        for (size_t i = 0; i < paths.size(); i++) {
-            const string &t = targetIsFrom ? fromBlobs[i] : toBlobs[i];
-            const string &o = targetIsFrom ? toBlobs[i] : fromBlobs[i];
-            const string &n = now[i];
-            auto inIndex = indexed.find(paths[i]);
-            bool restorable = !t.empty() || inIndex != indexed.end();
-            if (n.empty() || n == t || n == o || partialWriteOf(paths[i], o) || partialWriteOf(paths[i], t)) {
-                // One end's content (or part of it, as git was writing it), or nothing: git's own
-                // doing, or not done yet.
-                ours.push_back(paths[i]);
-                if (n == t && (inIndex == indexed.end() ? string() : inIndex->second) == t) continue; // already the target's
-                if (restorable) oursRestore.push_back(paths[i]);
-                else if (!n.empty()) oursRemove.push_back(paths[i]);
-            } else {
-                kept.push_back(paths[i]);
-                if (restorable) theirsRestore.push_back(paths[i]);
-            }
-        }
-        if (head != target) gGit->run({"reset", "--quiet", "--soft", target}, P.app());
-        vector<std::pair<wstring, wstring>> literal = {{L"GIT_LITERAL_PATHSPECS", L"1"}};
-        gitPaths({"restore", "--source=" + target, "--staged", "--worktree"}, oursRestore, literal);
-        gitPaths({"restore", "--source=" + target, "--staged"}, theirsRestore, literal);
-        for (auto &file : oursRemove) {
-            wstring full = gitPathHere(file);
-            SetFileAttributesW(full.c_str(), FILE_ATTRIBUTE_NORMAL);
-            if (!DeleteFileW(full.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
-                fail(format("could not remove %s (error %lu)", file.c_str(), GetLastError()));
-            // Folders the move made for it, now empty.
-            for (wstring dir = parentDir(full); dir.size() > P.app().size() && RemoveDirectoryW(dir.c_str());
-                 dir = parentDir(dir)) {
-            }
-        }
-        // Settled once HEAD is the target, every touched path's index entry is the target's, and every
-        // path of ours holds the target's content.
-        vector<string> off;
-        bool settled = gGit->run({"rev-parse", "HEAD"}, P.app()) == target;
-        if (settled && !paths.empty()) {
-            std::set<string> touched(paths.begin(), paths.end()), oursSet(ours.begin(), ours.end());
-            for (auto &f : gitNulList({"diff", "--cached", "--name-only", "-z", "--no-renames", target}))
-                if (touched.count(f)) off.push_back(f);
-            for (auto &f : gitNulList({"diff", "--name-only", "-z", "--no-renames"}))
-                if (oursSet.count(f)) off.push_back(f);
-            for (auto &file : oursRemove)
-                if (exists(gitPathHere(file))) off.push_back(file);
-        }
-        if (!settled || !off.empty()) {
-            LOG("settle: the move %s -> %s is still not settled%s%s; leaving it to the check", short12(j.from).c_str(),
-                short12(j.to).c_str(), off.empty() ? "" : ": ", off.empty() ? "" : off[0].c_str());
-            return;
-        }
-        LOG("settle: Stella's move %s -> %s (%s) was cut short; settled on %s %s: %zu file(s) put back, %zu already "
-            "there, %zu with other edits kept",
-            short12(j.from).c_str(), short12(j.to).c_str(), j.phase.c_str(), targetIsFrom ? "from" : "to",
-            short12(target).c_str(), oursRestore.size() + oursRemove.size(),
-            ours.size() - oursRestore.size() - oursRemove.size(), kept.size());
-        if (!kept.empty()) LOG("settle: kept edits in %s%s", kept[0].c_str(), kept.size() > 1 ? " and more" : "");
-        if (targetIsFrom || !j.hasReceipt) removeApplyJournal();
-    } catch (const LauncherError &e) {
-        LOG("settle: could not settle the move %s -> %s: %s", short12(j.from).c_str(), short12(j.to).c_str(),
-            e.message.c_str());
-    }
+    SharedHost host;
+    sk_settle_interrupted_move(&host.h);
 }
 
-// Fast-forwards HEAD to `to` (a descendant) and signs it. `to` is signed and the move journaled
-// before git touches a file, as Stella's own moves are: one cut short is settled at the next start
-// (settleInterruptedMove). Not while an earlier move is still unsettled (its journal would be lost).
 static void advanceHead(const string &to) {
-    ApplyJournal earlier;
-    if (readApplyJournal(earlier)) fail("An earlier move of Stella's files is still being finished.");
-    string from = gGit->run({"rev-parse", "HEAD"}, P.app());
-    signCommit(to);
-    writeApplyJournal(from, to);
-    CmdResult moved = gGit->raw({"merge", "--ff-only", "--quiet", to}, P.app());
-    if (moved.code != 0) {
-        // git refused before or after writing files: put back what it wrote.
-        settleInterruptedMove();
-        fail("git merge failed: " + trim(moved.err));
-    }
-    signHead(to);
-    removeApplyJournal();
+    SharedHost host;
+    if (sk_advance_head(&host.h, to.c_str()) != 0) failShared(host);
 }
 
-// The cache says which bun.lock node_modules was installed for. It goes,
-// durably, before anything changes node_modules or when the lock moves.
 static void forgetDeps() {
     std::lock_guard<std::recursive_mutex> lock(gStateLock);
     S.bunLockHash.clear();
@@ -5602,8 +6159,141 @@ static void forgetDepsIfLockMoved() {
     forgetDeps();
 }
 
-// The packages for bun.lock (install-deps.mjs), unless the state says they are
-// in. baseEnv is the environment to start from, when another thread took it.
+struct DepsDebt {
+    bool owed = false;
+    wstring path;
+    bool read = false;
+    string record;
+    string why;
+};
+
+static bool missingFileError(DWORD error) { return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND; }
+
+static int readRecord(const wstring &path, string &out, DWORD &error) {
+    out.clear();
+    error = 0;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        error = GetLastError();
+        return missingFileError(error) ? 0 : -1;
+    }
+    char buf[65536];
+    for (;;) {
+        DWORD n = 0;
+        if (!ReadFile(h, buf, sizeof(buf), &n, nullptr)) {
+            error = GetLastError();
+            CloseHandle(h);
+            out.clear();
+            return -1;
+        }
+        if (n == 0) break;
+        out.append(buf, n);
+    }
+    CloseHandle(h);
+    return 1;
+}
+
+static bool recoverDepsClaims(const wstring &dir) {
+    bool stuck = false;
+    WIN32_FIND_DATAW found;
+    HANDLE find = FindFirstFileW((dir + L"\\stella-deps-repair.json.launcher-*").c_str(), &found);
+    if (find == INVALID_HANDLE_VALUE) return false;
+    do {
+        wstring claimed = dir + L"\\" + found.cFileName, path = dir + L"\\stella-deps-repair.json";
+        if (MoveFileExW(claimed.c_str(), path.c_str(), 0)) {
+            LOG("prepare: put back the packages owed record an earlier start left aside");
+        } else if (GetLastError() == ERROR_ALREADY_EXISTS || GetLastError() == ERROR_FILE_EXISTS) {
+            DeleteFileW(claimed.c_str());
+            LOG("prepare: put back the packages owed record an earlier start left aside");
+        } else {
+            LOG("prepare: could not put %s back (error %lu)", utf8(claimed).c_str(), GetLastError());
+            stuck = true;
+        }
+    } while (FindNextFileW(find, &found));
+    FindClose(find);
+    return stuck;
+}
+
+static DepsDebt readDepsDebt() {
+    DepsDebt d;
+    wstring app = P.app();
+    if (!exists(app + L"\\.git")) return d;
+    wstring gitDir = resolveGitDirFast(app);
+    if (gitDir.empty()) {
+        CmdResult dir = gGit->raw({"rev-parse", "--absolute-git-dir"}, app);
+        if (dir.code != 0 || trim(dir.out).empty()) {
+            d.owed = true;
+            d.why = "its git dir can't be found";
+            return d;
+        }
+        gitDir = gitPathHere(trim(dir.out));
+    }
+    if (recoverDepsClaims(gitDir)) {
+        d.owed = true;
+        d.why = "a record left aside can't be put back";
+        return d;
+    }
+    d.path = gitDir + L"\\stella-deps-repair.json";
+    DWORD error = 0;
+    int got = readRecord(d.path, d.record, error);
+    if (got == 0) return d;
+    d.owed = true;
+    if (got < 0) {
+        d.why = format("its record can't be read (error %lu)", error);
+        return d;
+    }
+    d.read = true;
+    mj_value *json = mj_parse(d.record.data(), d.record.size());
+    const char *why = json ? mj_get_string(json, "why") : nullptr;
+    d.why = why && *why ? why : "unknown";
+    mj_free(json);
+    return d;
+}
+
+static bool dischargeDepsDebt(const DepsDebt &d, const string &head) {
+    if (!d.owed) return true;
+    if (d.path.empty() || !d.read || head.empty()) {
+        LOG("prepare: installed, but the packages owed stay recorded for Stella (%s)", d.why.c_str());
+        return true;
+    }
+    CmdResult now = gGit->raw({"rev-parse", "HEAD"}, P.app());
+    if (now.code != 0 || trim(now.out).empty()) {
+        LOG("prepare: HEAD can't be read after the install; the packages owed stay recorded");
+        return true;
+    }
+    if (trim(now.out) != head) {
+        LOG("prepare: HEAD moved from %s to %s during the install", short12(head).c_str(), short12(trim(now.out)).c_str());
+        return false;
+    }
+    wstring claimed = d.path + wide(format(".launcher-%lu", GetCurrentProcessId()));
+    if (!MoveFileExW(d.path.c_str(), claimed.c_str(), 0)) {
+        DWORD error = GetLastError();
+        if (!missingFileError(error))
+            LOG("prepare: could not take up %s (error %lu); Stella installs again", utf8(d.path).c_str(), error);
+        return true;
+    }
+    string record;
+    DWORD error = 0;
+    int got = readRecord(claimed, record, error);
+    if (got > 0 && record == d.record) {
+        if (!DeleteFileW(claimed.c_str())) LOG("prepare: could not remove %s (error %lu)", utf8(claimed).c_str(), GetLastError());
+        LOG("prepare: the packages owed (%s) are in at %s", d.why.c_str(), short12(head).c_str());
+        return true;
+    }
+    if (!MoveFileExW(claimed.c_str(), d.path.c_str(), 0)) {
+        DWORD moveError = GetLastError();
+        if (moveError == ERROR_ALREADY_EXISTS || moveError == ERROR_FILE_EXISTS) DeleteFileW(claimed.c_str());
+        else LOG("prepare: could not put %s back (error %lu)", utf8(d.path).c_str(), moveError);
+    }
+    if (got > 0) {
+        LOG("prepare: the packages owed were recorded again during the install");
+        return false;
+    }
+    LOG("prepare: the packages owed record can't be read again (error %lu); it stays for Stella", error);
+    return true;
+}
+
 static void preparePackages(bool rune, bool quiet, const Env *baseEnv = nullptr) {
     wstring app = P.app();
     string lockHash = sha256File(app + L"\\bun.lock");
@@ -5612,13 +6302,15 @@ static void preparePackages(bool rune, bool quiet, const Env *baseEnv = nullptr)
         std::lock_guard<std::recursive_mutex> lock(gStateLock);
         knownLock = S.bunLockHash;
     }
-    // Rune installs leave Electron out (install-deps.mjs), so only Electron's
-    // own runs reinstall for a missing Electron package: switching back to it.
-    if (knownLock != lockHash || (!rune && !exists(app + L"\\node_modules\\electron\\package.json"))) {
+    DepsDebt debt = quiet ? DepsDebt() : readDepsDebt();
+    string head;
+    if (debt.owed) {
+        LOG("prepare: packages are owed (%s); installing them before Stella starts", debt.why.c_str());
+        CmdResult r = gGit->raw({"rev-parse", "HEAD"}, app);
+        if (r.code == 0) head = trim(r.out);
+    }
+    if (knownLock != lockHash || (!rune && !exists(app + L"\\node_modules\\electron\\package.json")) || debt.owed) {
         if (!quiet) progress("Setting things up…", 0.40, 0.82);
-        // install-deps.mjs (newer app sources) starts bun's cache from a
-        // per-platform seed and fetches Electron and the prepare-install
-        // helpers alongside; older sources get a plain bun install.
         wstring installDeps = app + L"\\packages\\desktop\\scripts\\install-deps.mjs";
         bool seeded = exists(installDeps);
         LOG("prepare: %s (lock %s)", seeded ? "install-deps.mjs" : "bun install --frozen-lockfile",
@@ -5627,14 +6319,8 @@ static void preparePackages(bool rune, bool quiet, const Env *baseEnv = nullptr)
         Env env = baseEnv ? *baseEnv : baseEnvironment();
         env[L"STELLA_SKIP_BROWSER_HYDRATE"] = L"1";
         env[L"STELLA_SKIP_OFFICE_HYDRATE"] = L"1";
-        // baseEnvironment() strips the engine choice; install-deps.mjs skips
-        // Electron and its bundle for Rune.
         if (rune) env[L"STELLA_LAUNCHER_ENGINE"] = L"rune";
-        // Stella is already up: what install-deps holds back for its start
-        // (Claude Code and Antigravity) can go now.
         if (quiet) env[L"STELLA_APP_HYDRATION"] = P.hydrationFile();
-        // Hydration installs beside its git checkout: until .git is in place, the
-        // scripts' git (prepare-install's HEAD) must not find a repository above it.
         if (!exists(app + L"\\.git")) {
             size_t slash = app.find_last_of(L"\\/");
             if (slash != wstring::npos && slash > 0) env[L"GIT_CEILING_DIRECTORIES"] = app.substr(0, slash);
@@ -5652,9 +6338,15 @@ static void preparePackages(bool rune, bool quiet, const Env *baseEnv = nullptr)
             }
         });
         LOG("prepare: bun install finished in %ds", (int)((GetTickCount64() - started) / 1000));
-        std::lock_guard<std::recursive_mutex> lock(gStateLock);
-        S.bunLockHash = lockHash;
-        S.save();
+        {
+            std::lock_guard<std::recursive_mutex> lock(gStateLock);
+            S.bunLockHash = lockHash;
+            S.save();
+        }
+        if (!dischargeDepsDebt(debt, head)) {
+            forgetDeps();
+            fail("Stella's files changed while it was setting up. Start it again to finish.");
+        }
     }
 }
 
@@ -5673,7 +6365,7 @@ static wstring prepare(bool rune, bool quiet = false) {
         knownHead = S.preparedHead;
     }
 
-    string head = gGit->run({"rev-parse", "HEAD"}, app);
+    string head = readGitHead(app);
     wstring script = app + L"\\packages\\desktop\\scripts\\prepare-install.mjs";
     if (knownHead != head && exists(script)) {
         if (!quiet) progress("Finishing up…", 0.82, 0.94);
@@ -5699,8 +6391,6 @@ static wstring prepare(bool rune, bool quiet = false) {
     wstring electron = app + L"\\node_modules\\electron\\dist\\electron.exe";
     wstring ensure = app + L"\\packages\\desktop\\scripts\\ensure-electron-binary.mjs";
     if (!exists(electron) && exists(ensure)) {
-        // Dependencies installed for Rune have no Electron binary; fetch it
-        // now that Electron starts instead.
         progress("Getting things ready…", 0.90, 0.96);
         LOG("prepare: Electron is missing; running ensure-electron-binary.mjs");
         try {
@@ -5855,6 +6545,7 @@ public:
         if (pipe_ == INVALID_HANDLE_VALUE) fail(format("could not create the launcher pipe (error %lu)", GetLastError()));
         writeEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         stopEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        channelDone_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
         SECURITY_ATTRIBUTES sa = {sizeof(sa), nullptr, TRUE};
         HANDLE outRead = nullptr, outWrite = nullptr;
@@ -5872,9 +6563,8 @@ public:
             env.erase(L"BUN_RUNTIME_TRANSPILER_CACHE_PATH");
             env[L"MIMALLOC_PURGE_DELAY"] = L"0";
             if (!gBunBin.empty()) env[L"STELLA_RUNE_BUN"] = gBunBin;
+            if (!gBundleStage && !gVerifiedHead.empty()) env[L"STELLA_LAUNCHER_VERIFIED_HEAD"] = wide(gVerifiedHead);
         }
-        // A stella:// link waiting for Stella goes with this start: the engine hands its launch
-        // links to Stella (Rune's on_open_url), Electron reads its arguments.
         wstring url = takeOpenUrl();
         vector<wstring> args = engine_ ? vector<wstring>{exe} : vector<wstring>{exe, app};
         if (!url.empty()) args.push_back(url);
@@ -5898,9 +6588,13 @@ public:
             while (ReadFile(outRead, buf, sizeof(buf), &n, nullptr) && n > 0) capture->append(buf, n);
             CloseHandle(outRead);
         }).detach();
-        threads_.emplace_back([this]() { readChannel(); });
+        threads_.emplace_back([this]() {
+            readChannel();
+            SetEvent(channelDone_);
+        });
         threads_.emplace_back([this]() {
             WaitForSingleObject(process_, INFINITE);
+            WaitForSingleObject(channelDone_, 1000);
             DWORD code = 0;
             GetExitCodeProcess(process_, &code);
             {
@@ -5918,6 +6612,7 @@ public:
             if (t.joinable()) t.join();
         CloseHandle(pipe_);
         CloseHandle(writeEvent_);
+        CloseHandle(channelDone_);
         CloseHandle(stopEvent_);
         CloseHandle(process_);
     }
@@ -5961,7 +6656,8 @@ public:
 
 private:
     wstring pipeName_;
-    HANDLE pipe_ = INVALID_HANDLE_VALUE, process_ = nullptr, writeEvent_ = nullptr, stopEvent_ = nullptr;
+    HANDLE pipe_ = INVALID_HANDLE_VALUE, process_ = nullptr, writeEvent_ = nullptr, stopEvent_ = nullptr,
+           channelDone_ = nullptr;
     DWORD pid_ = 0;
     bool engine_ = false;
     std::mutex writeLock_, exitLock_;
@@ -5995,22 +6691,36 @@ private:
         ZeroMemory(&ov, sizeof(ov));
         ov.hEvent = event;
         DWORD n = 0;
-        bool connected = ConnectNamedPipe(pipe_, &ov) != 0;
-        if (!connected) {
-            DWORD error = GetLastError();
-            if (error == ERROR_PIPE_CONNECTED) connected = true;
-            else if (error == ERROR_IO_PENDING) connected = waitIo(&ov, &n);
-        }
-        ULONG client = 0;
-        // Under stella-engine the client is the engine's TS host, a direct child.
-        if (connected && GetNamedPipeClientProcessId(pipe_, &client) && client != pid_ &&
-            !(engine_ && parentProcessId(client) == pid_)) {
-            LOG("channel: refused a client that isn't Electron (pid %lu)", client);
-            connected = false;
-        }
-        if (!connected) {
-            CloseHandle(event);
-            return;
+        // A refused client is let go and the pipe waits for the next one, so a stranger that got in first
+        // can't keep Stella's own host out.
+        for (int refused = 0;; refused++) {
+            ZeroMemory(&ov, sizeof(ov));
+            ResetEvent(event);
+            ov.hEvent = event;
+            bool connected = ConnectNamedPipe(pipe_, &ov) != 0;
+            if (!connected) {
+                DWORD error = GetLastError();
+                if (error == ERROR_PIPE_CONNECTED) connected = true;
+                else if (error == ERROR_IO_PENDING) connected = waitIo(&ov, &n);
+            }
+            if (!connected) {
+                CloseHandle(event);
+                return;
+            }
+            ULONG client = 0;
+            string chain;
+            bool known = GetNamedPipeClientProcessId(pipe_, &client) && client;
+            if (known && (client == pid_ || (engine_ && engineHost(client, process_, pid_, &chain)))) break;
+            if (known)
+                LOG("channel: refused a client %s didn't start (pid %lu%s)", engine_ ? "stella-engine" : "Electron", client,
+                    chain.c_str());
+            else
+                LOG("channel: refused a client whose process can't be told (error %lu)", GetLastError());
+            DisconnectNamedPipe(pipe_);
+            if (refused >= 16 || WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) {
+                CloseHandle(event);
+                return;
+            }
         }
         {
             std::lock_guard<std::mutex> lock(writeLock_);
@@ -6042,9 +6752,6 @@ private:
     }
 };
 
-// ProfileInUse: another Stella already runs in this profile and doesn't answer. Nothing about this
-// version or engine is wrong, so it never goes back to another version, switches engine or marks
-// the version as one Stella went back from: the window says so and offers Try again.
 enum class OutcomeKind { Quit, Relaunch, Crashed, Failed, ProfileInUse };
 
 struct Outcome {
@@ -6083,8 +6790,6 @@ static void handlePrepared(const mj_value *message) {
     if (noted) S.save();
 }
 
-// {"op":"sign"} signs HEAD (clean) after a move; {"op":"sign-commit"} signs `commit` ahead of one
-// (STELLA_LAUNCHER_SIGN_COMMIT), so HEAD is signed the moment the move lands.
 static void handleSign(const mj_value *message, ElectronProcess &process, bool ahead) {
     const mj_value *id = mj_get(message, "id");
     string idText = "null";
@@ -6139,20 +6844,41 @@ static bool requestFocus() {
 static void refreshInstallInfo();
 static void hydrateStart();
 static bool hydrationRunning();
+static bool markBundleKnownGood(const string &commit);
 static bool setupActive(int stage);
+enum SetupStage { SetupInstall = 0, SetupHydrate = 1, SetupStart = 2, SetupStages = 3 };
 static SetupStartup gSetupStartup;
-// Provenance only for a bundle this run took from the default published channel.
 static bool gSetupPublishedBundle;
 static void setupEnd(int stage, const char *outcome, const string &failure);
 static void setupCountsFlushLater();
 static bool quitDuringSetupTest();
+static void setupStartBegin(const string &version);
+static void setupStartReady(const string &version);
+static void setupStageTouch(int stage);
+static Outcome superviseRun(const wstring &electron);
 
 static Outcome supervise(const wstring &electron) {
+    Outcome outcome = superviseRun(electron);
+    if (setupActive(SetupStart)) {
+        if (outcome.kind == OutcomeKind::Relaunch || outcome.kind == OutcomeKind::Crashed ||
+            (outcome.kind == OutcomeKind::Quit && outcome.reason.empty()))
+            setupEnd(SetupStart, nullptr, string());
+        else
+            setupEnd(SetupStart, "failed", outcome.reason.empty() ? string("other") : outcome.reason);
+    }
+    return outcome;
+}
+
+static Outcome superviseRun(const wstring &electron) {
     const char *child = isEngine(electron) ? "stella-engine" : "Electron";
-    string spawnedHead;
+    string spawnedHead, spawnedBundle;
     if (!gBundleStage)
-        try { spawnedHead = gGit->run({"rev-parse", "HEAD"}, P.app()); } catch (const LauncherError &) {}
-    if (setupActive(0)) {
+        try { spawnedHead = readGitHead(P.app()); } catch (const LauncherError &) {}
+    else {
+        std::lock_guard<std::recursive_mutex> lock(gStateLock);
+        spawnedBundle = S.bundleCommit;
+    }
+    {
         string release;
         if (O.source.empty() && !O.backendOverride && !O.backendArg && !gHasServer) {
             if (gBundleStage && gSetupPublishedBundle) {
@@ -6169,14 +6895,24 @@ static Outcome supervise(const wstring &electron) {
         setup_startup_begin(&gSetupStartup, release.c_str(),
                             isEngine(electron) ? (release.empty() ? "other" : gEngineVersion.c_str()) : nullptr);
     }
+    setup_startup_head(&gSetupStartup, spawnedHead.c_str());
+    const bool countsStart = !setupActive(SetupInstall);
+    char startVersion[SETUP_START_VERSION_MAX];
+    setup_start_version(startVersion, !spawnedHead.empty() ? spawnedHead.c_str() : spawnedBundle.c_str(),
+                        isEngine(electron) ? (gEngineVersion.empty() ? "rune" : gEngineVersion.c_str()) : nullptr);
     std::unique_ptr<ElectronProcess> process;
     try {
         process.reset(new ElectronProcess(electron, P.app(), P.electronLog()));
     } catch (const LauncherError &e) {
         gSetupStartup.termination = "spawn-failed";
+        if (countsStart) setupStartBegin(startVersion);
         return {OutcomeKind::Failed, 0, string(), "Stella could not be started: " + e.message, {}};
     }
     if (gSetupStartup.phase) gSetupStartup.phase = "spawned";
+    if (countsStart) {
+        setupStartBegin(startVersion);
+        process->events.after(SETUP_START_TOUCH_SECONDS, "start-touch");
+    }
     gUi->holdIncoming(process->pid());
     SupervisedRegistration registration(&process->events);
     process->events.after(O.readyTimeout, "ready-timeout");
@@ -6185,10 +6921,7 @@ static Outcome supervise(const wstring &electron) {
     ULONGLONG readyAt = 0;
     string pendingReason;
     bool pending = false, quitRequested = false, announced = false, teardownForced = false, focusPending = false;
-    // Shut down in the launcher's window ends the run however the exit goes: never a crash, a
-    // failed start or a rollback.
     bool shutdownRequested = false;
-    // Stella said its exit before ready is meant (a second launch it handed to the Stella already running).
     bool expectedExit = false;
     bool profileInUse = false;
     DWORD announcedCode = 0;
@@ -6200,25 +6933,27 @@ static Outcome supervise(const wstring &electron) {
             if (!message) {
                 LOG("channel: ignored malformed line %s", event.text.substr(0, 200).c_str());
             } else if (op && !strcmp(op, "startup")) {
-                if (!ready && !pending && !announced)
+                if (!ready && !pending && !announced) {
+                    const char *was = gSetupStartup.phase;
                     setup_startup_progress(&gSetupStartup, mj_get_string(message, "phase"));
+                    if (gSetupStartup.phase != was) setupStageTouch(SetupStart);
+                }
             } else if (op && !strcmp(op, "ready")) {
                 if (pending || announced) {
-                    // Already given up on (the ready timeout, a reported failure) or on its way out:
-                    // this run failed or is ending, however its ready arrives.
                     if (!ready) LOG("supervisor: %s reported ready after this run was ended; ignored", child);
                 } else if (!ready) {
                     ready = true;
                     readyAt = GetTickCount64();
+                    gSetupStartup.ready = 1;
                     LOG("supervisor: ready");
                     gUi->hideHold(true);
                     trialConfirm();
-                    // Links that arrived while Stella started.
                     if (openUrlWaiting()) process->events.post({Event::Timer, "focus"});
                     if (setupActive(0)) {
                         setupEnd(0, "done", string());
                         setupCountsFlushLater();
                     }
+                    setupStartReady(startVersion);
                     if (gBundleStage) {
                         std::lock_guard<std::recursive_mutex> lock(gStateLock);
                         if (!S.bundleCommit.empty() && S.bundleReadyAt.empty()) {
@@ -6257,6 +6992,7 @@ static Outcome supervise(const wstring &electron) {
                 announcedCode = (DWORD)code;
                 LOG("supervisor: %s is exiting with %lu", child, announcedCode);
                 process->events.after(10, "exit-grace");
+                if (expectedExit || announcedCode == kRelaunchExitCode) setupEnd(SetupStart, nullptr, string());
             } else if (op && !strcmp(op, "profile-in-use")) {
                 const char *reason = mj_get_string(message, "reason");
                 LOG("supervisor: %s found another Stella in this profile that doesn't answer", child);
@@ -6284,7 +7020,10 @@ static Outcome supervise(const wstring &electron) {
             mj_free(message);
         } else if (event.kind == Event::Timer) {
             const string &name = event.text;
-            if (name == "ready-timeout" && !ready && !pending) {
+            if (name == "start-touch" && !ready) {
+                setupStageTouch(SetupStart);
+                process->events.after(SETUP_START_TOUCH_SECONDS, "start-touch");
+            } else if (name == "ready-timeout" && !ready && !pending && !announced) {
                 LOG("supervisor: no ready within %ds", (int)O.readyTimeout);
                 gSetupStartup.termination = "timeout";
                 pending = true;
@@ -6298,8 +7037,9 @@ static Outcome supervise(const wstring &electron) {
                 } catch (const LauncherError &e) {
                     LOG("supervisor: could not mark known-good: %s", e.message.c_str());
                 }
+            } else if (name == "stable" && !pending && !spawnedBundle.empty()) {
+                if (markBundleKnownGood(spawnedBundle)) refreshInstallInfo();
             } else if (name == "self-test-quit" && !quitRequested && hydrationRunning() && !quitDuringSetupTest()) {
-                // A self-test proves the whole install, hydration included.
                 process->events.after(0.5, "self-test-quit");
             } else if ((name == "self-test-quit" || name == "shutdown") && !quitRequested) {
                 LOG("supervisor: %s asks %s to quit", name == "shutdown" ? "Shut down" : "self-test", child);
@@ -6320,10 +7060,8 @@ static Outcome supervise(const wstring &electron) {
                 }
                 process->events.after(1.5, "focus-timeout");
             } else if (name == "focus") {
-                // Opened again while this run ends: its links wait for the next start.
                 gUi->reveal();
             } else if (name == "focus-timeout" && focusPending) {
-                // A Stella from before "focus" doesn't answer: the window shows instead.
                 focusPending = false;
                 LOG("supervisor: %s didn't come forward; showing the launcher window", child);
                 gUi->reveal();
@@ -6343,6 +7081,11 @@ static Outcome supervise(const wstring &electron) {
             if (shutdownRequested) {
                 DWORD code = announced ? announcedCode : event.code;
                 if (code != 0) LOG("supervisor: %s didn't quit cleanly when shut down (%s); quitting anyway", child, detail.c_str());
+                if (setupActive(SetupStart)) {
+                    if (announced) setup_startup_progress(&gSetupStartup, "host-connected");
+                    gSetupStartup.termination = setup_startup_exit_code(code);
+                    setupEnd(SetupStart, "abandoned", string());
+                }
                 return {OutcomeKind::Quit, 0, detail, string(), output};
             }
             if (pending) return {profileInUse ? OutcomeKind::ProfileInUse : OutcomeKind::Failed, 0, detail, pendingReason, output};
@@ -6358,9 +7101,6 @@ static Outcome supervise(const wstring &electron) {
             if (code == 0) {
                 if (!ready && O.selfTest)
                     return {OutcomeKind::Failed, 0, detail, "Stella quit before it finished starting.", output};
-                // Quitting before it was ready when nobody asked: a version that can't start
-                // looks like this (run() tries the last working engine and a newer published
-                // version, then shows the failure).
                 if (!ready && !quitRequested && !expectedExit)
                     return {OutcomeKind::Quit, 0, detail, "Stella quit before it finished starting.", output};
                 return {OutcomeKind::Quit, 0, detail, string(), output};
@@ -6373,7 +7113,10 @@ static Outcome supervise(const wstring &electron) {
 }
 
 static bool hasKnownGood() {
-    if (!gGit || !exists(P.app())) return false;
+    if (!exists(P.app())) return false;
+    if (!readGitRefFast(P.app(), kKnownGoodRef).empty()) return true;
+    if (isStandardGitDir(P.app())) return false;
+    if (!gGit) return false;
     try {
         return gGit->raw({"rev-parse", "--verify", "--quiet", string(kKnownGoodRef) + "^{commit}"}, P.app()).code == 0;
     } catch (const LauncherError &) {
@@ -6387,93 +7130,81 @@ static void resetInstallState() {
     S.save();
 }
 
+// The DPAPI-protected signing key is there but this Windows account can't unlock it (launcher data
+// restored into another account, or its DPAPI keys lost to a password reset): every start fails on it.
+static bool signingKeyLocked() {
+    if (!trim(utf8(envVar(L"STELLA_LAUNCHER_KEY_FILE"))).empty()) return false;
+    string stored;
+    if (!readFile(P.signingKey(), stored)) return false;
+    DATA_BLOB entropy = {(DWORD)strlen(kSigningKeyEntropy), (BYTE *)kSigningKeyEntropy};
+    DATA_BLOB in = {(DWORD)stored.size(), (BYTE *)stored.data()}, out = {0, nullptr};
+    if (CryptUnprotectData(&in, nullptr, &entropy, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+        SecureZeroMemory(out.pbData, out.cbData);
+        LocalFree(out.pbData);
+        return false;
+    }
+    LOG("signing: the signing key can't be unlocked here (error %lu)", GetLastError());
+    return true;
+}
+
 static void reinstall() {
     if (hydrationRunning()) fail("Stella is still finishing setup. Try again once it has finished.");
+    const wstring stamp = std::to_wstring((long long)time(nullptr));
     if (exists(P.app())) {
-        wstring aside = P.installRoot() + L"\\app.previous-" + std::to_wstring((long long)time(nullptr));
+        wstring aside = P.installRoot() + L"\\app.previous-" + stamp;
         if (!MoveFileExW(P.app().c_str(), aside.c_str(), 0))
             fail(format("could not move the old checkout aside (error %lu)", GetLastError()));
         LOG("recovery: moved the old checkout to %s", utf8(aside).c_str());
     }
-    // Let the normal first-install path select the bundle rather than fetching
-    // a new checkout here. The previous checkout is still beside the new one.
+    // A signing key this account can't unlock would stop the clean install too. It goes aside with
+    // the old checkout, and the new install gets a new key: the old checkout is never trusted with it.
+    if (!gSigner && signingKeyLocked()) {
+        wstring keyAside = P.signingKey() + L".previous-" + stamp;
+        if (!MoveFileExW(P.signingKey().c_str(), keyAside.c_str(), 0))
+            fail(format("could not move the signing key aside (error %lu)", GetLastError()));
+        LOG("recovery: moved the signing key this account can't unlock to %s", utf8(keyAside).c_str());
+        wstring seed = P.signingKey() + L".mldsa44";
+        if (exists(seed) && !MoveFileExW(seed.c_str(), (seed + L".previous-" + stamp).c_str(), 0))
+            fail(format("could not move the post-quantum signing key aside (error %lu)", GetLastError()));
+    }
     resetInstallState();
     hydrationRetire();
 }
 
-static bool isAncestor(const string &ancestor, const string &of) {
-    return gGit->raw({"merge-base", "--is-ancestor", ancestor, of}, P.app()).code == 0;
+static void noteReturnedFrom(const string &head) {
+    char note[256];
+    if (!setup_startup_note(note, sizeof note, &gSetupStartup, head.c_str())) return;
+    try {
+        wstring gitDir = gitPathHere(gGit->run({"rev-parse", "--absolute-git-dir"}, P.app()));
+        if (!writeFileAtomic(gitDir + L"\\" + wide(RETURNED_FROM_NOTE), note))
+            LOG("recovery: could not write %s", RETURNED_FROM_NOTE);
+    } catch (const LauncherError &e) {
+        LOG("recovery: could not write %s: %s", RETURNED_FROM_NOTE, e.message.c_str());
+    }
 }
 
-static string replayOwnChanges(const string &known, bool &ok);
-
-// Back to the last working version. Automatic (a start that failed) only when this install's
-// own changes since then come along: false, changing nothing, when they wouldn't. Chosen in the
-// recovery window, it goes back regardless; they stay under kReturnedFromRef.
 static bool returnToKnownGood(bool automatic) {
     if (!hasKnownGood()) {
         reinstall();
         return true;
     }
-    wstring app = P.app();
-    string replayed;
-    {
-        string known = gGit->run({"rev-parse", string(kKnownGoodRef) + "^{commit}"}, app);
-        string at = gGit->run({"rev-parse", "HEAD"}, app);
-        if (known != at && isAncestor(known, at)) {
-            bool ok = false;
-            replayed = replayOwnChanges(known, ok);
-            if (!ok && automatic) {
-                LOG("recovery: this install's own changes since %s don't go again onto it; not going back by itself",
-                    short12(known).c_str());
-                return false;
-            }
-        }
-    }
-    if (!changedFiles().empty()) {
-        gGit->run({"stash", "push", "--include-untracked", "-m", "Stella recovery " + isoNow()}, app, kIdentityEnv);
-        LOG("recovery: stashed uncommitted changes");
-    }
-    string head = gGit->run({"rev-parse", "HEAD"}, app);
-    string knownTree = gGit->run({"rev-parse", string(kKnownGoodRef) + "^{tree}"}, app);
-    string headTree = gGit->run({"rev-parse", "HEAD^{tree}"}, app);
-    if (knownTree != headTree) {
-        string known = gGit->run({"rev-parse", string(kKnownGoodRef) + "^{commit}"}, app);
-        if (isAncestor(known, head)) {
-            // Back to that commit itself, not a new one with its tree: later updates then
-            // arrive as they would have, with nothing of the version that broke reverted inside
-            // them. kReturnedFromRef keeps what was left, so a failed start doesn't take it again.
-            gGit->run({"update-ref", kReturnedFromRef, head}, app);
-            gGit->run({"reset", "--hard", "--quiet", known}, app);
-            LOG("recovery: went back from %s to the last working version %s", short12(head).c_str(),
-                short12(known).c_str());
-            if (!replayed.empty() && replayed != known) {
-                try {
-                    gGit->run({"merge", "--ff-only", "--quiet", replayed}, app);
-                    LOG("recovery: this install's own changes are back on top: %s", short12(replayed).c_str());
-                } catch (const LauncherError &e) {
-                    LOG("recovery: putting this install's own changes back failed: %s", e.message.c_str());
-                }
-            }
-        } else {
-            string commit = gGit->run({"commit-tree", knownTree, "-p", head, "-m", kReturnSubject}, app, kIdentityEnv);
-            gGit->run({"merge", "--ff-only", commit}, app);
-            LOG("recovery: returned to known-good tree %s as %s", short12(knownTree).c_str(), short12(commit).c_str());
-        }
-    }
-    forgetDeps();
-    signHead("");
-    return true;
+    SharedHost host;
+    int rc = sk_return_to_known_good(&host.h, automatic);
+    if (rc < 0) failShared(host);
+    return rc == 0;
 }
 
-// The version of Stella published now, fetched into the upstream branch's remote ref.
 static string fetchPublished() {
     wstring app = P.app();
-    string upstream = string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch;
+    string upstream = string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch, branch = O.sourceRef;
+    const string candidate = "refs/stella/published-candidate";
+    const string gd = utf8(appGitDir());
     if (!O.source.empty()) {
         gGit->run({"fetch", "--quiet", "--no-tags", O.source,
-                   "+" + (O.sourceRef.empty() ? string("HEAD") : O.sourceRef) + ":" + upstream},
+                   "+" + (O.sourceRef.empty() ? string("HEAD") : O.sourceRef) + ":" + candidate},
                   app);
+        if (branch.empty()) branch = followedUpstreamBranch();
+        if (appReleaseOn()) fetchReleaseNotes(gd, O.source, {}, app);
     } else {
         string remote, token;
         bootstrapAccess(remote, token);
@@ -6482,356 +7213,94 @@ static string fetchPublished() {
                                                   {L"GIT_CONFIG_VALUE_0", wide("Authorization: Bearer " + token)},
                                                   {L"GIT_CONFIG_KEY_1", L"protocol.version"},
                                                   {L"GIT_CONFIG_VALUE_1", L"1"}};
-        withUpstreamBranch([&](const string &branch) {
-            gGit->run({"fetch", "--quiet", "--no-tags", remote, "+refs/heads/" + branch + ":" + upstream}, app, env);
+        withUpstreamBranch([&](const string &taken) {
+            gGit->run({"fetch", "--quiet", "--no-tags", remote, "+refs/heads/" + taken + ":" + candidate}, app, env);
+            branch = taken;
         });
+        if (appReleaseOn()) fetchReleaseNotes(gd, remote, env, app);
     }
-    return gGit->run({"rev-parse", "--verify", upstream + "^{commit}"}, app);
-}
-
-// The commit a ref names, or "" when there is none.
-static string refCommit(const string &ref) {
-    CmdResult r = gGit->raw({"rev-parse", "--verify", "--quiet", ref + "^{commit}"}, P.app());
-    return r.code == 0 ? trim(r.out) : string();
-}
-
-// A merge of two commits as a tree when it is clean, else "". With a base, the changes
-// from base to theirs go onto ours.
-static string cleanMergeTree(const string &base, const string &ours, const string &theirs) {
-    // Git's own merge only: a merge driver from the user's global gitattributes (mergiraf, say) or merge.default
-    // stays out, as in Stella's merges (BUILTIN_MERGE_CONFIG in node-shared/app-source/git.ts). Git for Windows reads
-    // /dev/null as NUL.
-    vector<string> args = {"-c", "core.attributesFile=/dev/null", "-c", "merge.default=text", "merge-tree",
-                           "--write-tree"};
-    if (!base.empty()) {
-        args.push_back("--merge-base");
-        args.push_back(base);
+    string tip = gGit->run({"rev-parse", "--verify", candidate + "^{commit}"}, app);
+    SarStatement st;
+    string why;
+    int verdict = checkReleaseNote(gd, tip, branch, app, st, why);
+    try {
+        if (verdict == SAR_INVALID) fail(why);
+        appReleaseAdmit(tip, branch, verdict, st, false, SAR_SOURCE_KIND);
+    } catch (const LauncherError &e) {
+        LOG("release: not taking the published %s: %s", short12(tip).c_str(), e.message.c_str());
+        throw;
     }
-    args.push_back(ours);
-    args.push_back(theirs);
-    CmdResult r = gGit->raw(args, P.app());
-    if (r.code != 0) return string();
-    vector<string> lines = splitLines(r.out);
-    return lines.empty() ? string() : trim(lines[0]);
+    {
+        std::lock_guard<std::mutex> lock(gAppReleaseLock);
+        gPublishedTip = tip;
+        gPublishedRelease = st;
+        gPublishedVerdict = verdict;
+    }
+    gGit->run({"update-ref", upstream, tip}, app);
+    return tip;
 }
 
-// HEAD moved onto `onto`: a fast-forward when HEAD has nothing of its own, else a clean
-// merge commit. "" when they don't merge cleanly.
-static string ontoPublished(const string &head, const string &onto) {
-    if (isAncestor(head, onto)) return onto;
-    string tree = cleanMergeTree("", head, onto);
-    if (tree.empty()) return string();
-    return gGit->run({"commit-tree", tree, "-p", head, "-p", onto, "-m", "Merge the published Stella update " + short12(onto)},
-                     P.app(), kIdentityEnv);
+// Raises the shared record to the published tip fetchPublished checked, before the checkout moves onto it.
+static void takePublished(const string &tip) {
+    SarStatement st;
+    int verdict;
+    {
+        std::lock_guard<std::mutex> lock(gAppReleaseLock);
+        if (gPublishedTip != tip) fail("the published " + short12(tip) + " was not checked");
+        st = gPublishedRelease;
+        verdict = gPublishedVerdict;
+    }
+    appReleaseAdmit(tip, O.sourceRef.empty() ? followedUpstreamBranch() : O.sourceRef, verdict, st, true, SAR_SOURCE_KIND);
 }
-
-// Stella didn't start. When a newer version of Stella has been published, move to it and
-// start that before asking anything: a version that can't start can't update itself. Not
-// the version Stella last went back from, and only once per published version (after the
-// move it is part of HEAD).
 static bool pullForwardAfterFailure() {
     if (!gGit || !exists(P.app() + L"\\.git")) return false;
+    SharedHost host;
+    return sk_pull_forward_after_failure(&host.h) == 1;
+}
+
+static void healReturnedVersion() {
+    string currentHead = readGitHead(P.app());
+    {
+        std::lock_guard<std::recursive_mutex> lock(gStateLock);
+        if (!currentHead.empty() && S.healedCheckedHead == currentHead) return;
+    }
+    SharedHost host;
+    int rc = sk_heal_returned_version(&host.h);
+    if (rc < 0) failShared(host);
+    if (rc == 1 && !currentHead.empty()) {
+        std::lock_guard<std::recursive_mutex> lock(gStateLock);
+        S.healedCheckedHead = currentHead;
+        S.save();
+    }
+}
+
+static bool knownGoodStartsOffline() {
+    if (!gGit || !hasKnownGood()) return false;
     try {
-        if (!changedFiles().empty()) {
-            LOG("start-failure: the checkout has uncommitted changes; not moving it");
+        if (gGit->run({"rev-parse", string(kKnownGoodRef) + "^{tree}"}, P.app()) == gGit->run({"rev-parse", "HEAD^{tree}"}, P.app()))
             return false;
-        }
-        wstring app = P.app();
-        string head = gGit->run({"rev-parse", "HEAD"}, app);
-        string tip = fetchPublished();
-        if (isAncestor(tip, head)) {
-            LOG("start-failure: nothing newer is published (published %s, here %s)", short12(tip).c_str(),
-                short12(head).c_str());
-            return false;
-        }
-        string fled = refCommit(kReturnedFromRef);
-        if (!fled.empty() && isAncestor(tip, fled)) {
-            LOG("start-failure: the published %s is the version Stella went back from; not taking it again",
-                short12(tip).c_str());
-            return false;
-        }
-        string to = ontoPublished(head, tip);
-        if (to.empty()) {
-            LOG("start-failure: %s and the published %s don't merge cleanly; leaving it", short12(head).c_str(),
-                short12(tip).c_str());
-            return false;
-        }
-        progress("Updating Stella…", 0.30, 0.40);
-        advanceHead(to);
-        LOG("start-failure: moved %s to %s (published %s); starting that", short12(head).c_str(), short12(to).c_str(),
-            short12(tip).c_str());
-        return true;
-    } catch (const LauncherError &e) {
-        LOG("start-failure: couldn't move to a newer version: %s", e.message.c_str());
+    } catch (const LauncherError &) {
         return false;
     }
+    SharedHost host;
+    char *pinned = sk_pinned_engine(&host.h, kKnownGoodRef);
+    const string version = pinned ? pinned : "";
+    free(pinned);
+    if (version.empty() || !exists(P.runtimes() + L"\\stella-engine-" + wide(version) + L"\\stella-engine.exe")) return false;
+    LOG("recovery: the last working version is all here; offering Undo beside Try again");
+    return true;
 }
 
-// parent with each first-parent commit after ret (up to HEAD) applied again in order, then the
-// published tip merged: a commit, or "" when any step doesn't apply cleanly. The commits it makes
-// along the way are only for their trees and merge bases.
-static string replayAfterReturn(const string &ret, const string &parent, const string &tip) {
-    wstring app = P.app();
-    string cur = parent;
-    for (const string &line : splitLines(gGit->run({"rev-list", "--first-parent", "--reverse", "--parents", ret + "..HEAD"}, app))) {
-        std::istringstream fields(line);
-        vector<string> ids;
-        for (string id; fields >> id;) ids.push_back(id);
-        if (ids.size() < 2) continue;
-        if (ids.size() == 2) {
-            // A change of its own: what it changed goes onto cur.
-            string tree = cleanMergeTree(ids[1], cur, ids[0]);
-            if (tree.empty()) return string();
-            cur = gGit->run({"commit-tree", tree, "-p", cur, "-m", "replay"}, app, kIdentityEnv);
-            continue;
-        }
-        // A merge: what it merged is merged again.
-        for (size_t i = 2; i < ids.size(); i++) {
-            string tree = cleanMergeTree("", cur, ids[i]);
-            if (tree.empty()) return string();
-            cur = gGit->run({"commit-tree", tree, "-p", cur, "-p", ids[i], "-m", "replay"}, app, kIdentityEnv);
-        }
-    }
-    if (!isAncestor(tip, cur)) {
-        string tree = cleanMergeTree("", cur, tip);
-        if (tree.empty()) return string();
-        cur = gGit->run({"commit-tree", tree, "-p", cur, "-p", tip, "-m", "replay"}, app, kIdentityEnv);
-    }
-    return cur;
-}
-
-// known with HEAD's own changes since it applied again in order, each with its message: the
-// commits on HEAD's first-parent line after known that the published history doesn't have
-// (changes applied here, changes merged from the person's other computers). known itself when
-// there are none. ok is false when the published history isn't here to tell them apart, or one
-// of them doesn't apply cleanly onto known (or brings published commits newer than known).
-static string replayOwnChanges(const string &known, bool &ok) {
-    ok = false;
-    wstring app = P.app();
-    string published = refCommit(string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch);
-    if (published.empty()) return string();
-    string cur = known;
-    int count = 0;
-    for (const string &line : splitLines(gGit->run(
-             {"rev-list", "--first-parent", "--reverse", "--parents", known + "..HEAD", "^" + published}, app))) {
-        std::istringstream fields(line);
-        vector<string> ids;
-        for (string id; fields >> id;) ids.push_back(id);
-        if (ids.size() < 2) continue;
-        string tree;
-        if (ids.size() > 2) {
-            if (isAncestor(ids[2], published)) continue;  // an update
-            // A merge from elsewhere: merged again, unless it would bring published commits
-            // known doesn't have (the version being left).
-            CmdResult base = gGit->raw({"merge-base", ids[2], published}, app);
-            if (base.code != 0 || !isAncestor(trim(base.out), known)) return string();
-            tree = cleanMergeTree("", cur, ids[2]);
-        } else {
-            tree = cleanMergeTree(ids[1], cur, ids[0]);
-        }
-        if (tree.empty()) return string();
-        string message = gGit->run({"log", "-1", "--format=%B", ids[0]}, app);
-        cur = ids.size() > 2 ? gGit->run({"commit-tree", tree, "-p", cur, "-p", ids[2], "-m", message}, app, kIdentityEnv)
-                             : gGit->run({"commit-tree", tree, "-p", cur, "-m", message}, app, kIdentityEnv);
-        count++;
-    }
-    if (count) LOG("recovery: %d change(s) of this install's own go again onto %s", count, short12(known).c_str());
-    ok = true;
-    return cur;
-}
-
-// Undo in launchers before this one added a commit with the last working version's tree
-// ("Return to the last working version"), and every update merged since kept that version's
-// files. Once a newer version is published, bring back what that commit took out and take
-// the published version, so the install runs the published version again. Once per such
-// commit (kHealedReturnRef), whatever the outcome.
-static void healReturnedVersion() {
-    wstring app = P.app();
-    string ret, parent;
-    for (const string &line : splitLines(gGit->run({"log", "--first-parent", "-n", "300", "--format=%H %P%x09%ce%x09%s", "HEAD"}, app))) {
-        size_t tab = line.find('\t');
-        if (tab == string::npos) continue;
-        size_t tab2 = line.find('\t', tab + 1);
-        if (tab2 == string::npos) continue;
-        if (line.substr(tab + 1, tab2 - tab - 1) != "stella@localhost" || trim(line.substr(tab2 + 1)) != kReturnSubject)
-            continue;
-        string ids = line.substr(0, tab);
-        size_t space = ids.find(' ');
-        if (space == string::npos || space + 1 >= ids.size() || ids.find(' ', space + 1) != string::npos) continue;
-        ret = ids.substr(0, space);
-        parent = ids.substr(space + 1);
-        break;
-    }
-    if (ret.empty() || refCommit(kHealedReturnRef) == ret || !changedFiles().empty()) return;
-    string head = gGit->run({"rev-parse", "HEAD"}, app);
-    string tip = fetchPublished();
-    if (isAncestor(tip, parent)) {
-        LOG("heal: %s went back from %s; nothing newer is published yet", short12(ret).c_str(), short12(parent).c_str());
-        return;
-    }
-    gGit->run({"update-ref", kHealedReturnRef, ret}, app);
-    // What came after the return (updates merged, changes made) goes again onto the version it
-    // went back from, then the published version: the result is what the install would run had it
-    // never gone back. Merges since then kept the old files, so re-applying what the return took
-    // out onto HEAD would also undo fixes those merges brought.
-    string replayed = replayAfterReturn(ret, parent, tip);
-    if (replayed.empty()) {
-        LOG("heal: what came after %s doesn't apply cleanly onto %s and the published %s; leaving it",
-            short12(ret).c_str(), short12(parent).c_str(), short12(tip).c_str());
-        return;
-    }
-    string tree = gGit->run({"rev-parse", replayed + "^{tree}"}, app);
-    vector<string> commit = {"commit-tree", tree, "-p", head};
-    if (!isAncestor(tip, head)) {
-        commit.push_back("-p");
-        commit.push_back(tip);
-    }
-    commit.push_back("-m");
-    commit.push_back("Bring back the version the return to the last working version took out");
-    string to = gGit->run(commit, app, kIdentityEnv);
-    progress("Updating Stella…", 0.30, 0.40);
-    advanceHead(to);
-    LOG("heal: brought back what %s took out and took the published %s: %s -> %s", short12(ret).c_str(),
-        short12(tip).c_str(), short12(head).c_str(), short12(to).c_str());
-}
-
-// The stella-engine version a commit's launcher.json pins, or "".
-static string pinnedEngine(const string &rev) {
-    string version;
-    try {
-        string text = gGit->run({"show", rev + ":packages/desktop/launcher.json"}, P.app());
-        mj_value *json = mj_parse(text.data(), text.size());
-        const char *v = mj_get_string(mj_get(json, "stellaEngine"), "version");
-        if (v) version = v;
-        mj_free(json);
-    } catch (const LauncherError &) {
-    }
-    return version;
-}
-
-// A version from before Stella pinned a stella-engine (Electron only) moves on through its own
-// Electron-era update code, and on some computers that never applies a version that pins one:
-// those installs sat on the last Electron version for days while their launcher kept updating.
-// At start, when HEAD pins no engine and the published version does, move to it the way a failed
-// start does (pullForwardAfterFailure). If it can't start, the engine fallback brings this
-// version back, and the version Stella went back from isn't taken again (kReturnedFromRef).
 static void takePublishedEngineVersion() {
     if (!gGit || !O.engine.empty() || !O.engineBin.empty() || !exists(P.app() + L"\\.git")) return;
-    try {
-        if (!pinnedEngine("HEAD").empty()) return;
-        if (!changedFiles().empty()) {
-            LOG("engine-version: this version pins no engine, but the checkout has uncommitted changes; not moving it");
-            return;
-        }
-        wstring app = P.app();
-        string head = gGit->run({"rev-parse", "HEAD"}, app);
-        string tip = fetchPublished();
-        if (isAncestor(tip, head)) return;
-        string tipEngine = pinnedEngine(tip);
-        if (tipEngine.empty()) return;
-        string fled = refCommit(kReturnedFromRef);
-        if (!fled.empty() && isAncestor(tip, fled)) {
-            LOG("engine-version: the published %s is the version Stella went back from; not taking it again",
-                short12(tip).c_str());
-            return;
-        }
-        string to = ontoPublished(head, tip);
-        if (to.empty()) {
-            LOG("engine-version: %s and the published %s don't merge cleanly; leaving it", short12(head).c_str(),
-                short12(tip).c_str());
-            return;
-        }
-        progress("Updating Stella…", 0.30, 0.40);
-        advanceHead(to);
-        LOG("engine-version: this version pins no engine and the published %s pins %s; moved %s to %s",
-            short12(tip).c_str(), tipEngine.c_str(), short12(head).c_str(), short12(to).c_str());
-    } catch (const LauncherError &e) {
-        LOG("engine-version: couldn't move to the published version: %s", e.message.c_str());
-    }
+    SharedHost host;
+    sk_take_published_engine_version(&host.h);
 }
 
-// Whether a version that couldn't start on stella-engine can run on Electron instead: it still
-// has the Electron app, and no engine was chosen by hand (--engine, --engine-bin, the environment,
-// <root>\electron-engine or <root>\rune-engine).
-static bool electronFallbackPossible() {
-    return exists(P.app() + L"\\packages\\desktop\\electron\\start.mjs") && O.engine.empty() && O.engineBin.empty() &&
-           !exists(P.root + L"\\electron-engine") && !exists(P.root + L"\\rune-engine");
-}
-
-// A start that failed (Stella stopped before it was ready, reported a failure, or crashed twice
-// right after) heals without asking: the recovery window would leave the person with no Stella
-// until they find the button, and a version that can't start can't update itself. In order:
-//  1. back to the last working version (refs/stella/known-good), with this install's own changes
-//     since then on top when they apply again onto it;
-//  2. this version on Electron, when it ran on stella-engine and still has Electron: a Rune-only
-//     gap (the engine, or Electron API Rune's shim lacks) leaves it working, own changes and all;
-//  3. back to the last working version without those own changes when they didn't apply again
-//     (they stay under kReturnedFromRef).
-// Once per broken version: <root>\engine-fallback lists the trees already left
-// ("<tree> <engine|electron>"), <root>\electron-fallback the one on Electron, so a version taken
-// again and failing again goes on to the next step, then to a newer published version, then to
-// the window. True when something changed and Stella should start again.
 static bool recoverStartFailure(const string &ran) {
     if (!gGit || !exists(P.app() + L"\\.git")) return false;
-    wstring app = P.app();
-    string headTree;
-    try {
-        headTree = gGit->run({"rev-parse", "HEAD^{tree}"}, app);
-    } catch (const LauncherError &) {
-        return false;
-    }
-    wstring listPath = P.root + L"\\engine-fallback";
-    auto noteLeft = [&]() {
-        string list;
-        readFile(listPath, list);
-        writeFileAtomic(listPath, list + headTree + " " + (ran.empty() ? string("electron") : ran) + "\n");
-    };
-    bool declined = false;
-    try {
-        if (hasKnownGood()) {
-            string knownTree = gGit->run({"rev-parse", string(kKnownGoodRef) + "^{tree}"}, app);
-            string list;
-            readFile(listPath, list);
-            if (knownTree != headTree && list.find(headTree) == string::npos) {
-                string knownEngine = pinnedEngine(kKnownGoodRef);
-                LOG("recovery: this version (tree %s, %s %s) could not start; going back to the last working version "
-                    "(tree %s, engine %s)",
-                    short12(headTree).c_str(), ran.empty() ? "on" : "stella-engine", ran.empty() ? "Electron" : ran.c_str(),
-                    short12(knownTree).c_str(), knownEngine.empty() ? "Electron" : knownEngine.c_str());
-                gUi->starting("Restoring the last working version…", 0, 0.3, false);
-                if (returnToKnownGood(true)) {
-                    noteLeft();
-                    return true;
-                }
-                declined = true;
-            }
-        }
-    } catch (const LauncherError &e) {
-        LOG("recovery: going back failed: %s", e.message.c_str());
-    }
-    if (!ran.empty() && electronFallbackPossible() && electronFallbackTree() != headTree) {
-        if (writeFileAtomic(P.root + L"\\electron-fallback", headTree + "\n")) {
-            LOG("recovery: stella-engine %s could not start this version (tree %s); starting it on Electron until the "
-                "next version",
-                ran.c_str(), short12(headTree).c_str());
-            return true;
-        }
-        LOG("recovery: could not write electron-fallback");
-    }
-    if (declined) {
-        LOG("recovery: going back to the last working version without this install's own changes since it; they stay "
-            "under %s",
-            kReturnedFromRef);
-        gUi->starting("Restoring the last working version…", 0, 0.3, false);
-        try {
-            returnToKnownGood(false);
-            noteLeft();
-            return true;
-        } catch (const LauncherError &e) {
-            LOG("recovery: going back failed: %s", e.message.c_str());
-        }
-    }
-    return false;
+    SharedHost host;
+    return sk_recover_start_failure(&host.h, ran.empty() ? nullptr : ran.c_str()) == 1;
 }
 
 static const char *kBrokenUpdateCheck = "packages/desktop/electron/services/app-source/update-gate.ts";
@@ -6844,7 +7313,12 @@ static bool hasPath(const string &commit, const char *path) {
 static void catchUpStuckUpdate() {
     if (O.selfTest && trim(utf8(envVar(L"STELLA_LAUNCHER_TEST_CATCH_UP"))) != "1") return;
     wstring app = P.app();
-    if (!hasPath("HEAD", kBrokenUpdateCheck) || hasPath("HEAD", kFixedUpdateCheck)) return;
+    auto relWin = [](const char *p) {
+        string s(p);
+        for (char &c : s) if (c == '/') c = '\\';
+        return wide(s);
+    };
+    if (!exists(app + L"\\" + relWin(kBrokenUpdateCheck)) || exists(app + L"\\" + relWin(kFixedUpdateCheck))) return;
     string head = gGit->run({"rev-parse", "HEAD"}, app);
     string upstream = string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch;
     string testRef = trim(utf8(envVar(L"STELLA_LAUNCHER_CATCH_UP_REF")));
@@ -6908,11 +7382,16 @@ static int gRecoveryCount = 0;
 
 static void refreshInstallInfo() {
     string version;
-    if (gGit && exists(P.app() + L"\\.git")) {
-        try {
-            CmdResult r = gGit->raw({"rev-parse", "--short=7", "HEAD"}, P.app());
-            if (r.code == 0) version = trim(r.out);
-        } catch (const LauncherError &) {
+    if (exists(P.app() + L"\\.git")) {
+        string fast = readGitHeadFast(P.app());
+        if (fast.size() >= 7) {
+            version = fast.substr(0, 7);
+        } else if (gGit) {
+            try {
+                CmdResult r = gGit->raw({"rev-parse", "--short=7", "HEAD"}, P.app());
+                if (r.code == 0) version = trim(r.out);
+            } catch (const LauncherError &) {
+            }
         }
     }
     gUi->installInfo(version, hasKnownGood());
@@ -6921,13 +7400,14 @@ static void refreshInstallInfo() {
 static bool gRepairUsed = false, gRepaired = false;
 
 static Choice recover(const string &reason, const vector<string> &output, const string &title = string(),
-                      bool offerRecovery = true) {
+                      bool offerRecovery = true, bool undoBesideRetry = false) {
     gRecoveryCount++;
     Recovery recovery;
     recovery.reason = reason;
     recovery.output = output;
     recovery.title = title;
     recovery.offerRecovery = offerRecovery;
+    recovery.undoBesideRetry = undoBesideRetry;
     if (offerRecovery && !gRepairUsed && gGit && exists(P.app() + L"\\.git")) {
         CmdResult head = gGit->raw({"rev-parse", "--verify", "--quiet", "HEAD"}, P.app());
         recovery.canRepair = head.code == 0;
@@ -6945,11 +7425,12 @@ static Choice recover(const string &reason, const vector<string> &output, const 
     }
     if (!O.captureDir.empty()) recovery.capturePath = O.captureDir + L"\\recovery-" + std::to_wstring(gRecoveryCount) + L".png";
     refreshInstallInfo();
-    recovery.hasKnownGood = offerRecovery && hasKnownGood();
+    recovery.hasKnownGood = (offerRecovery || undoBesideRetry) && hasKnownGood();
     Choice choice = gUi->failed(recovery);
     if (forcedExit) LOG("launcher: self-test failed: %s", reason.c_str());
-    // Nothing to go back from: whatever the window (or the plain dialog) offered, it is Try again or Quit.
-    if (!offerRecovery && choice != Choice::Quit && choice != Choice::None) choice = Choice::Retry;
+    if (!offerRecovery && choice != Choice::Quit && choice != Choice::None &&
+        !(undoBesideRetry && recovery.hasKnownGood && choice == Choice::Return))
+        choice = Choice::Retry;
     return choice;
 }
 
@@ -6962,32 +7443,14 @@ static void ensureTools() {
 struct OutsideChangesFound {};
 static OutsideChanges gOutside;
 
-// ---- Setup outcomes ----
-//
-// How a new install's setup ended, counted by the launcher itself in Stella's
-// anonymous counts (`setup_outcome`): an install that fails or stops before
-// Stella's first window never runs the app that counts everything else.
-// `install` runs from a first install's start to Stella's ready, `hydrate` is
-// the background setup behind it. Each running stage keeps <root>\setup-
-// <stage>.json (its step and start); a launcher that finds one at start knows
-// the last one stopped mid-stage (killed, signed out, shut down) and counts it
-// abandoned. Events wait in <root>\setup-counts.jsonl until the telemetry
-// worker takes them (setup_queue.h has how, and how the stage files and the
-// queue keep one count per stage however the launcher is stopped). They go under the install id Stella's own counts use
-// (creating it on a first install), honour its opt-out, count as development
-// for test roots and unpublished launchers as Stella does, and are never sent
-// for a self-hosted server. Same as the Linux and macOS launchers.
-
-enum SetupStage { SetupInstall = 0, SetupHydrate = 1, SetupStages = 2 };
-static const char *const kSetupStageNames[SetupStages] = {"install", "hydrate"};
-// gSetupSendLock: one sender at a time. The queue's own lock is SetupQueueLock. Order: gSetupLock, then the queue.
+static const char *const kSetupStageNames[SetupStages] = {"install", "hydrate", "start"};
 static std::mutex gSetupLock, gSetupSendLock, gSetupQueueMutex;
 struct SetupRun {
     bool active = false;
     string step;
     long long startedMs = 0;
-    string eventId; // what its ending is counted under
-    string gen;     // the counts generation it started in
+    string eventId;
+    string gen;
 };
 static SetupRun gSetup[SetupStages];
 static std::atomic<bool> gInstallFailed{false};
@@ -7013,18 +7476,14 @@ static string uuidV4() {
 static wstring setupStageFile(int stage) { return P.root + L"\\setup-" + wide(kSetupStageNames[stage]) + L".json"; }
 static wstring setupQueueFile() { return P.root + L"\\setup-counts.jsonl"; }
 
-// Stella's data folder, as the launcher hands it on (STELLA_DATA_DIR).
 static wstring setupDataDir() {
     if (P.isolated) return P.isolatedHome();
     wstring dir = envVar(L"STELLA_DATA_DIR");
     return dir.empty() ? envVar(L"USERPROFILE") + L"\\.stella" : dir;
 }
 
-// What a read of an id file found (setup_report.h has the rules).
 enum SetupIdRead { SetupIdFound = 1, SetupIdMissing = 0, SetupIdUnknown = -1, SetupIdDamaged = -2 };
 
-// A file's text; SetupIdMissing when it is not there, SetupIdUnknown when it can't be read now
-// (held by an antivirus or indexer, a permission hiccup).
 static int setupReadText(const wstring &path, string &out) {
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                            OPEN_EXISTING, 0, nullptr);
@@ -7041,16 +7500,58 @@ static int setupReadText(const wstring &path, string &out) {
     return ok ? SetupIdFound : SetupIdUnknown;
 }
 
-enum { SetupCountsOff = 0, SetupCountsOn = 1, SetupCountsUnsure = -1 };
+enum { SetupCountsOff = 0, SetupCountsOn = 1, SetupCountsUnsure = -1, SetupCountsHold = 2 };
 
-// Off when the user turned Stella's anonymous counts off, or for a self-hosted server.
-// Unsure while preferences.json is there but can't be read or parsed (being written,
-// held by an antivirus): nothing is sent or made then, and what waits is kept.
+static bool setupCountsNoted(int state) { return state == SetupCountsOn || state == SetupCountsHold; }
+
+static bool setupOptInRegion() {
+    static const wchar_t *const countries[] = {
+        L"AT", L"BE", L"BG", L"HR", L"CY", L"CZ", L"DK", L"EE", L"FI", L"FR", L"DE", L"GR", L"HU", L"IE", L"IT",
+        L"LV", L"LT", L"LU", L"MT", L"NL", L"PL", L"PT", L"RO", L"SK", L"SI", L"ES", L"SE", L"IS", L"LI", L"NO",
+        L"GB", L"GG", L"JE", L"IM", L"GI", L"KR", L"CN", nullptr};
+    static const wchar_t *const zones[] = {
+        L"W. Europe Standard Time", L"Central Europe Standard Time", L"Central European Standard Time",
+        L"Romance Standard Time", L"GMT Standard Time", L"GTB Standard Time", L"FLE Standard Time",
+        L"Korea Standard Time", L"China Standard Time", nullptr};
+    auto in = [](const wchar_t *const *list, const wchar_t *value) {
+        for (; *list; list++) if (!_wcsicmp(*list, value)) return true;
+        return false;
+    };
+    wchar_t geo[16] = L"", locale[LOCALE_NAME_MAX_LENGTH] = L"";
+    // GetGeoInfoW, not GetUserDefaultGeoName: that needs Windows 10 1709, and the launcher starts on older ones.
+    GEOID nation = GetUserGeoID(GEOCLASS_NATION);
+    if (nation != GEOID_NOT_AVAILABLE && GetGeoInfoW(nation, GEO_ISO2, geo, 16, 0) > 0 && in(countries, geo)) return true;
+    DYNAMIC_TIME_ZONE_INFORMATION tz{};
+    if (GetDynamicTimeZoneInformation(&tz) != TIME_ZONE_ID_INVALID && in(zones, tz.TimeZoneKeyName)) return true;
+    if (GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH) > 0) {
+        const wchar_t *dash = wcschr(locale, L'-');
+        if (dash && wcslen(dash + 1) >= 2) {
+            wchar_t region[3] = {(wchar_t)towupper(dash[1]), (wchar_t)towupper(dash[2]), 0};
+            if (in(countries, region)) return true;
+            if (!_wcsnicmp(locale, L"fr-", 3) && !wcscmp(region, L"CA")) return true;
+        }
+    }
+    return !_wcsicmp(geo, L"CA") && (!_wcsicmp(tz.TimeZoneKeyName, L"Eastern Standard Time") ||
+                                     !_wcsicmp(tz.TimeZoneKeyName, L"SA Western Standard Time"));
+}
+
+static int setupCountsPrefsState();
 static int setupCountsState() {
+    int state = setupCountsPrefsState();
+    return state == SetupCountsHold ? (setupOptInRegion() ? SetupCountsHold : SetupCountsOn) : state;
+}
+
+static int setupCountsPrefsState() {
     if (gHasServer && !O.backendOverride) return SetupCountsOff;
     string text;
+    int off = setupReadText(setupDataDir() + L"\\telemetry\\counts-off", text);
+    if (off == SetupIdFound) return SetupCountsOff;
+    if (off != SetupIdMissing) return SetupCountsUnsure;
+    int allowed = setupReadText(setupDataDir() + L"\\telemetry\\counts-allowed", text);
+    if (allowed != SetupIdFound && allowed != SetupIdMissing) return SetupCountsUnsure;
+    bool granted = false;
     int read = setupReadText(setupDataDir() + L"\\preferences.json", text);
-    if (read == SetupIdMissing) return SetupCountsOn;
+    if (read == SetupIdMissing) return SetupCountsHold;
     if (read != SetupIdFound) return SetupCountsUnsure;
     mj_value *prefs = mj_parse(text.data(), text.size());
     int state = SetupCountsOn;
@@ -7060,9 +7561,12 @@ static int setupCountsState() {
         const mj_value *v = mj_get(prefs, "anonymousCountsEnabled");
         if (!v || v->type != MJ_BOOL) v = mj_get(prefs, "telemetryEnabled");
         if (v && v->type == MJ_BOOL && !v->boolean) state = SetupCountsOff;
+        v = mj_get(prefs, "telemetryOptIn");
+        if (v && v->type == MJ_STRING && strcmp(v->string, "granted")) state = SetupCountsOff;
+        granted = v && v->type == MJ_STRING && !strcmp(v->string, "granted");
     }
     mj_free(prefs);
-    return state;
+    return state == SetupCountsOn && !granted ? SetupCountsHold : state;
 }
 
 // The counts generation now (setup_queue.h): true with gen set, or false while it can't be
@@ -7071,7 +7575,7 @@ static bool setupCountsGen(string &gen) {
     string text;
     int read = setupReadText(setupDataDir() + L"\\telemetry\\anonymous-counts-consent", text);
     gen.clear();
-    if (read == SetupIdMissing) return true; // no file: the first generation
+    if (read == SetupIdMissing) return true;
     if (read != SetupIdFound) return false;
     char out[SETUP_GEN_MAX + 1];
     if (!setup_gen_parse(text.data(), text.size(), out)) return false;
@@ -7079,9 +7583,8 @@ static bool setupCountsGen(string &gen) {
     return true;
 }
 
-// The generation a stage starts in, read again a few times before it counts as unknown
-// (what it counts then is never sent: it can't be shown to be from after a turn-off).
 static string setupStageGen() {
+    if (!setupCountsNoted(setupCountsState())) return SETUP_GEN_UNKNOWN;
     string gen;
     for (int tries = 0; tries < 4; tries++) {
         if (setupCountsGen(gen)) return gen;
@@ -7090,7 +7593,6 @@ static string setupStageGen() {
     return SETUP_GEN_UNKNOWN;
 }
 
-// A file that holds no id: damaged once it has stayed that way a while, else maybe being written.
 static int setupIdSettled(const wstring &path) {
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return SetupIdUnknown;
@@ -7111,7 +7613,6 @@ static int setupReadInstallId(const wstring &path, string &id) {
     return SetupIdFound;
 }
 
-// anonymous-counts.json's id, from installs before install-id.
 static int setupReadLegacyId(const wstring &path, string &id) {
     string text;
     int read = setupReadText(path, text);
@@ -7125,7 +7626,6 @@ static int setupReadLegacyId(const wstring &path, string &id) {
     return result;
 }
 
-// Puts body at path only if nothing is there: 1 if this call did, 0 if something was, -1 on failure.
 static int setupPublish(const wstring &path, const string &body) {
     wstring tmp = path + L"." + std::to_wstring(GetCurrentProcessId()) + L"." + wide(uuidV4()) + L".tmp";
     HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -7145,8 +7645,6 @@ static int setupPublish(const wstring &path, const string &body) {
     return result;
 }
 
-// This install's id (<data>\telemetry\install-id), made on first use; empty when it can't be read
-// or made right now (the counts then wait).
 static string setupInstallId() {
     wstring folder = setupDataDir() + L"\\telemetry", path = folder + L"\\install-id",
             legacyPath = folder + L"\\anonymous-counts.json";
@@ -7154,11 +7652,9 @@ static string setupInstallId() {
     int found = setupReadInstallId(path, id), fromLegacy = SetupIdMissing;
     if (found == SetupIdFound) out = id;
     else if (found != SetupIdUnknown) fromLegacy = setupReadLegacyId(legacyPath, legacy);
-    // A damaged anonymous-counts.json has no id to give; one that can't be read yet may.
     if (out.empty() && found != SetupIdUnknown && fromLegacy != SetupIdUnknown) {
         bool clear = found == SetupIdMissing;
         if (found == SetupIdDamaged) {
-            // Kept beside it for a look later; looked at once more first, in case another process just replaced it.
             int again = setupReadInstallId(path, id);
             if (again == SetupIdFound) out = id;
             clear = again == SetupIdDamaged &&
@@ -7174,19 +7670,16 @@ static string setupInstallId() {
                 LOG("counts: install id %s",
                     fromLegacy == SetupIdFound ? "carried over" : found == SetupIdDamaged ? "replaced" : "made");
             } else if (made == 0 && setupReadInstallId(path, id) == SetupIdFound) {
-                out = id; // another process made it first
+                out = id;
             }
         }
     }
-    // Apps and launchers from before install-id read it from anonymous-counts.json.
     string text;
     if (!out.empty() && setupReadText(legacyPath, text) == SetupIdMissing)
         setupPublish(legacyPath, "{\"installId\":\"" + out + "\",\"recorded\":{},\"lastActiveDay\":null,\"queue\":[]}");
     return out;
 }
 
-// The next attempt number of this install's setup (one folder per id), or 0 when there is no id
-// or the folder can't be written.
 static int setupClaimAttempt(const string &id) {
     if (!setup_is_install_id(id.c_str())) return 0;
     wstring folder = setupDataDir() + L"\\telemetry\\setup-attempts\\" + wide(id);
@@ -7205,8 +7698,6 @@ static int setupClaimAttempt(const string &id) {
     return SETUP_ATTEMPTS_MAX;
 }
 
-// One POST with short timeouts; 0 when the worker can't be reached. With answer, also its
-// body and Retry-After (seconds, in ms).
 static DWORD setupPost(const wstring &url, const string &body, string *answer = nullptr, long long *retryAfterMs = nullptr) {
     if (answer) answer->clear();
     if (retryAfterMs) *retryAfterMs = 0;
@@ -7260,9 +7751,6 @@ static DWORD setupPost(const wstring &url, const string &body, string *answer = 
     return status;
 }
 
-// ---- The queue (setup_queue.h has the rules) ----
-
-// Holds the queue against this launcher's other threads and any other launcher on this root.
 struct SetupQueueLock {
     HANDLE file = INVALID_HANDLE_VALUE;
     OVERLAPPED at{};
@@ -7296,8 +7784,6 @@ static void setupQueueLogDropped(int dropped, int stale) {
             dropped - stale);
 }
 
-// Saves line, counted in generation gen, in the queue (once per event id), on disk before it
-// returns; left out if the counts were turned off since. With the queue locked.
 static bool setupQueueAddLocked(const string &line, const string &gen) {
     string text, now;
     readFile(setupQueueFile(), text);
@@ -7313,17 +7799,15 @@ static bool setupQueueAddLocked(const string &line, const string &gen) {
     return ok;
 }
 
-static SetupQueueSender gSetupSender; // under gSetupSendLock
+static SetupQueueSender gSetupSender;
 static std::mutex gSetupSenderLock;
 static std::condition_variable gSetupSenderWake;
 static bool gSetupSenderRunning, gSetupSenderKicked;
 
-// One round of sending: the oldest batch that can go, then what the worker answered
-// removed from the queue. How long until the next round: 0 at once, -1 when nothing waits.
 static long long setupCountsRound() {
     std::lock_guard<std::mutex> send(gSetupSendLock);
     SetupQueueSender *s = &gSetupSender;
-    long long now = wallMs(), wake = 0, retryAfter = 0;
+    long long now = wallMs(), retryAfter = 0;
     if (!s->seed) s->seed = (unsigned)now ^ (unsigned)GetCurrentProcessId();
     int state = setupCountsState();
     string gen;
@@ -7339,14 +7823,12 @@ static long long setupCountsRound() {
         string text;
         bool had = readFile(setupQueueFile(), text);
         if (state == SetupCountsOff) {
-            // Turned off: what waits goes too, and nothing is sent.
             if (had) {
                 setupWriteDurable(setupQueueFile(), string());
                 LOG("counts: anonymous counts are off; removed the waiting setup events");
             }
             return -1;
         }
-        // What was counted before the last turn-off goes, once the generation can be read.
         known = setupCountsGen(gen);
         int dropped = 0, stale = 0;
         char *kept = setup_queue_compact(text.c_str(), nullptr, nullptr, now, known ? gen.c_str() : nullptr, &dropped, &stale);
@@ -7361,15 +7843,12 @@ static long long setupCountsRound() {
             LOG("counts: can't read whether anonymous counts are on%s; setup events wait", known ? "" : " (or since when)");
             return setup_queue_backoff(s, 0);
         }
-        setup_queue_pick(queued.c_str(), gen.c_str(), s, now, &b, &wake);
+        setup_queue_pick(queued.c_str(), gen.c_str(), &b);
     }
-    if (!b.count) return wake ? wake - now : -1;
-    // Looked at again just before anything leaves, with the install id: still on, and not
-    // turned off (and maybe on again) since the batch was picked.
+    if (!b.count) return -1;
     string id = setupInstallId(), genNow;
     if (id.empty() || setupCountsState() != SetupCountsOn || !setupCountsGen(genNow) || genNow != gen)
         return setup_queue_backoff(s, 0);
-    // Our own computers (a `.stella-internal` file in the home folder) and copies started with STELLA_COUNTS_INTERNAL=1 count in the development dataset, as Stella does (anonymous-counts.ts).
     wstring profile = envVar(L"USERPROFILE");
     bool internal = envVar(L"STELLA_COUNTS_INTERNAL") == L"1" || (!profile.empty() && exists(profile + L"\\.stella-internal"));
     bool production = STELLA_LAUNCHER_PUBLISHED_BUILD && kLauncherVersion != 0 && !P.isolated && !internal;
@@ -7382,13 +7861,6 @@ static long long setupCountsRound() {
                               : L"https://stella-v2-telemetry-dev.fromyou.workers.dev/v1/counts";
     string answer;
     DWORD status = setupPost(endpoint, payload, &answer, &retryAfter);
-    bool stripped = false;
-    // A worker from before the attempt number or startup details: the same events without them.
-    if (status == 400 && setup_strip_newer(&payload[0])) {
-        payload.resize(strlen(payload.c_str()));
-        stripped = true;
-        status = setupPost(endpoint, payload, &answer, &retryAfter);
-    }
     char removedIds[SETUP_QUEUE_MAX_EVENTS][37];
     int removed = 0, deferred = 0;
     int verdict = setup_queue_answer((int)status, answer.c_str(), &b, removedIds, &removed, &deferred);
@@ -7400,20 +7872,16 @@ static long long setupCountsRound() {
         setupWriteDurable(setupQueueFile(), kept);
         free(kept);
     }
-    long long next = setup_queue_after(s, verdict, &b, removed, deferred, retryAfter, wallMs());
-    LOG("counts: %d setup event(s) to %s: HTTP %lu%s; %d done%s%s, next try %s%llds", b.count, utf8(endpoint).c_str(), status,
-        stripped ? " (sent again without newer fields)" : "", removed, deferred ? ", some deferred" : "",
-        verdict == SETUP_QUEUE_REFUSED ? (b.count > 1 ? ", refused: split" : ", refused: held back") : "",
-        next == 0 ? "now " : "in ", next > 0 ? (next + 500) / 1000 : 0LL);
+    long long next = setup_queue_after(s, verdict, &b, removed, retryAfter);
+    LOG("counts: %d setup event(s) to %s: HTTP %lu; %d done%s, next try %s%llds", b.count, utf8(endpoint).c_str(), status,
+        removed, deferred ? ", some deferred" : "", next == 0 ? "now " : "in ", next > 0 ? (next + 500) / 1000 : 0LL);
     return next;
 }
 
-// Sends what can go now (before an exit or relaunch); stops at the first round that can't.
 static void setupCountsFlush() {
     for (int rounds = 0; rounds < 8 && setupCountsRound() == 0; rounds++) {}
 }
 
-// Sends behind whatever comes next, and keeps at it while the launcher runs; woken by every new event.
 static void setupCountsFlushLater() {
     std::lock_guard<std::mutex> lock(gSetupSenderLock);
     gSetupSenderKicked = true;
@@ -7432,11 +7900,11 @@ static void setupCountsFlushLater() {
     }).detach();
 }
 
-// A setup_outcome event's queue line under eventId.
-static string setupCountLine(const string &eventId, const char *stage, const char *outcome, const string &step,
+static string setupCountLine(const string &eventId, const char *stage, const char *outcome, const string &stepIn,
                              const char *cause, long long ms, const SetupStartup *startup = nullptr, int attempt = 0) {
     long long seconds = ms < 0 ? 0 : (ms + 500) / 1000;
     if (seconds > 7LL * 24 * 3600) seconds = 7LL * 24 * 3600;
+    const string step = !strcmp(stage, kSetupStageNames[SetupStart]) && stepIn == "other" ? string() : stepIn;
     string line = format("{\"eventId\":\"%s\",\"occurredAtMs\":%lld,\"event\":{\"type\":\"setup_outcome\",\"stage\":\"%s\","
                          "\"outcome\":\"%s\"",
                          eventId.c_str(), wallMs(), stage, outcome);
@@ -7454,7 +7922,6 @@ static string setupCountLine(const string &eventId, const char *stage, const cha
     return line;
 }
 
-// pending: an install's `started` line, kept in the stage file until it is in the queue.
 static void setupStageSave(int stage, const string &pending = string()) {
     string extra;
     if (!pending.empty()) {
@@ -7480,13 +7947,10 @@ static void setupBegin(int stage, const char *step) {
         if (stage != SetupInstall) {
             setupStageSave(stage);
         } else {
-            // The install id Stella will count under, from the start, and which start this is.
             int state = setupCountsState(), attempt = 0;
-            if (state == SetupCountsOn) attempt = setupClaimAttempt(setupInstallId());
-            // Counted as it starts, so an install that never says how it ended still shows:
-            // the stage file holds the line until it is queued, all under the queue's lock.
+            if (setupCountsNoted(state)) attempt = setupClaimAttempt(setupInstallId());
             string line;
-            if (state != SetupCountsOff)
+            if (setupCountsNoted(state))
                 line = setupCountLine(uuidV4(), kSetupStageNames[SetupInstall], "started", string(), nullptr, 0, nullptr, attempt);
             SetupQueueLock queue;
             if (!line.empty()) {
@@ -7499,8 +7963,6 @@ static void setupBegin(int stage, const char *step) {
     setupCountsFlushLater();
 }
 
-// The step the running stage is on: hydration's own steps run in the install
-// stage for an Electron first install, which hydrates before the window.
 static void setupStep(const char *step) {
     std::lock_guard<std::mutex> lock(gSetupLock);
     int stage = gSetup[SetupHydrate].active ? SetupHydrate : gSetup[SetupInstall].active ? SetupInstall : -1;
@@ -7514,21 +7976,25 @@ static bool setupActive(int stage) {
     return gSetup[stage].active;
 }
 
-// failure: the error's message for "failed", else empty. The ending goes in the queue under
-// the id the stage file names, and the stage file goes, under the queue's lock.
+static void setupStageTouch(int stage) {
+    std::lock_guard<std::mutex> lock(gSetupLock);
+    if (gSetup[stage].active) setupStageSave(stage);
+}
+
 static void setupEnd(int stage, const char *outcome, const string &failure = string()) {
     {
         std::lock_guard<std::mutex> lock(gSetupLock);
         if (!gSetup[stage].active) return;
         gSetup[stage].active = false;
-        bool failed = !strcmp(outcome, "failed");
+        bool failed = outcome && !strcmp(outcome, "failed");
         if (stage == SetupInstall && failed) gInstallFailed = true;
         string line;
-        if (setupCountsState() != SetupCountsOff)
+        if (outcome && setupCountsNoted(setupCountsState()))
             line = setupCountLine(gSetup[stage].eventId, kSetupStageNames[stage], outcome,
-                                  strcmp(outcome, "done") ? gSetup[stage].step : string(),
+                                  strcmp(outcome, "done") || stage == SetupStart ? gSetup[stage].step : string(),
                                   failed ? setup_failure_cause(failure.c_str()) : nullptr, wallMs() - gSetup[stage].startedMs,
-                                  stage == SetupInstall && failed ? &gSetupStartup : nullptr);
+                                  (stage == SetupInstall && failed) || (stage == SetupStart && strcmp(outcome, "done"))
+                                      ? &gSetupStartup : nullptr);
         SetupQueueLock queue;
         if (!line.empty()) setupQueueAddLocked(line, gSetup[stage].gen);
         setupWriteDurable(setupStageFile(stage), string());
@@ -7536,9 +8002,32 @@ static void setupEnd(int stage, const char *outcome, const string &failure = str
     setupCountsFlushLater();
 }
 
-// At start: a stage file left by an earlier launcher is a stage it never finished, unless
-// its ending is already queued (stopped between the two). Counted under the id it named, so
-// this runs any number of times for one count.
+static wstring setupStartReadyFile() { return P.installRoot() + L"\\" + wide(SETUP_START_READY_FILE); }
+
+static const char *setupStartKind(const string &version, string &ready) {
+    if (!readFile(setupStartReadyFile(), ready)) return nullptr;
+    return setup_start_kind(ready.c_str(), version.c_str());
+}
+
+static void setupStartBegin(const string &version) {
+    if (!setupCountsNoted(setupCountsState())) return;
+    string ready;
+    setupBegin(SetupStart, setupStartKind(version, ready));
+}
+
+static void setupStartReady(const string &version) {
+    bool afterUpdate;
+    {
+        std::lock_guard<std::mutex> lock(gSetupLock);
+        afterUpdate = gSetup[SetupStart].active && gSetup[SetupStart].step == "after_update";
+    }
+    string ready;
+    const char *kind = setupStartKind(version, ready);
+    if ((!kind || strcmp(kind, "ordinary")) && !writeFileAtomic(setupStartReadyFile(), version + "\n"))
+        LOG("counts: could not save which version reached ready");
+    setupEnd(SetupStart, afterUpdate ? "done" : nullptr, string());
+}
+
 static void setupNoteAbandoned() {
     int state = setupCountsState();
     {
@@ -7547,14 +8036,12 @@ static void setupNoteAbandoned() {
             string text;
             if (!readFile(setupStageFile(stage), text)) continue;
             mj_value *json = mj_parse(text.data(), text.size());
-            if (json && state != SetupCountsOff) {
+            if (json && setupCountsNoted(state)) {
                 const char *pending = mj_get_string(json, "pending"), *ended = mj_get_string(json, "eventId");
                 const mj_value *named = mj_get(json, "gen");
                 double started = 0, at = 0;
                 mj_get_number(json, "startedAtMs", &started);
                 mj_get_number(json, "atMs", &at);
-                // The generation it started in (none: a stage file from before them, the first);
-                // nothing is counted for it if the counts were turned off since.
                 string gen, now;
                 if (named && (named->type != MJ_STRING || strlen(named->string) > SETUP_GEN_MAX ||
                               strpbrk(named->string, "\t\r\n")))
@@ -7584,15 +8071,10 @@ static void setupNoteAbandoned() {
     setupCountsFlushLater();
 }
 
-// Self-tests: Stella quits as soon as it is ready, hydration or not
-// (STELLA_LAUNCHER_TEST_QUIT_DURING_SETUP=1), to prove the launcher finishes it.
 static bool quitDuringSetupTest() {
     return O.selfTest && trim(utf8(envVar(L"STELLA_LAUNCHER_TEST_QUIT_DURING_SETUP"))) == "1";
 }
 
-// Stella quit while hydration still runs: finish it before exiting, so a short
-// first session doesn't leave the install half set up (and set up again from
-// the start next time). True when Stella was opened again meanwhile.
 static bool finishSetupBeforeExit() {
     if (!hydrationRunning()) return false;
     LOG("launcher: Stella quit during its first-install setup; finishing that before exiting");
@@ -7607,22 +8089,8 @@ static bool finishSetupBeforeExit() {
     return reopened;
 }
 
-// ---- First install from an app bundle (Rune) ----
-//
-// Stage 1 (before the window): download the app bundle (scripts/
-// build-app-bundle.mjs: the published tree plus the Rune host and UI boot
-// bundles, the runtime bytecode and React, without node_modules or .git)
-// while Bun and the engine download, unpack it and start Stella. Stage 2
-// (hydrateMain, once Stella is ready): fetch PortableGit, check the same
-// commit out in place, sign it, install the packages and prepare the install,
-// then mark hydration.json done; what in Stella needs git or the packages
-// waits on that file meanwhile. Without a bundle (none offered, Electron
-// forced, any step failing) a first install fetches git, clones and installs
-// before the window, as before.
-
 static bool isURL(const string &s) { return s.rfind("https://", 0) == 0 || s.rfind("http://", 0) == 0; }
 
-// A manifest entry's file is relative to the manifest unless it is a URL or an absolute path.
 static string bundleResolve(const string &manifest, const string &ref) {
     if (isURL(ref) || ref[0] == '/' || ref[0] == '\\' || (ref.size() > 1 && ref[1] == ':')) return ref;
     size_t slash = manifest.find_last_of(isURL(manifest) ? "/" : "/\\");
@@ -7643,11 +8111,17 @@ static bool moveWithRetry(const wstring &from, const wstring &to) {
     return false;
 }
 
-// The engine named in the app bundle's manifest (the bundle's own launcher.json pin), fetched
-// beside the bundle rather than after it; ensureEngine joins it.
-static void startBundleEnginePrefetch(const mj_value *engine) {
+static void startBundleEnginePrefetch(const mj_value *engine, const SarStatement *release) {
     const char *version = mj_get_string(engine, "version"), *url = mj_get_string(engine, "url");
     const char *sha = mj_get_string(engine, "sha256"), *member = mj_get_string(engine, "member");
+    if (release) {
+        if (!release->engine) return;
+        version = release->engine_version;
+        sha = release->engine_sha256;
+        member = *release->engine_member ? release->engine_member : nullptr;
+    } else if (appReleaseOn()) {
+        return;
+    }
     if (!O.engineBin.empty() || gEnginePrefetch.valid() || !version || !url || !sha) return;
     string v = version, u = url, s = sha, m = member ? member : "";
     auto done = std::make_shared<std::promise<void>>();
@@ -7665,7 +8139,8 @@ static void startBundleEnginePrefetch(const mj_value *engine) {
     }).detach();
 }
 
-static string appBundleRecord(const string &commit, const string &history, const string &historySha) {
+static string appBundleRecord(const string &commit, const string &history, const string &historySha, const string &tree,
+                              const string &branch) {
     string out = "{";
     auto add = [&](const char *name, const string &value) {
         char *q = mj_quote(value.c_str());
@@ -7673,6 +8148,8 @@ static string appBundleRecord(const string &commit, const string &history, const
         free(q);
     };
     add("commit", commit);
+    if (!tree.empty()) add("tree", tree);
+    if (!branch.empty()) add("branch", branch);
     if (!history.empty() && !historySha.empty()) {
         add("history", history);
         add("historySha256", historySha);
@@ -7680,13 +8157,13 @@ static string appBundleRecord(const string &commit, const string &history, const
     return out + "}\n";
 }
 
-// Stage 1's download: leaves P.app() holding the bundle and S.bundleCommit set.
-// False means the manifest was valid and genuinely has no bundle for this platform.
-static bool bundleInstall(const string &manifest) {
+static bool bundleInstall(const string &manifest, const string &expectedBranch) {
     using Json = std::unique_ptr<mj_value, decltype(&mj_free)>;
     const string key = enginePlatformKey();
+    string manifestText;
     Json json = retrySetupNetwork([&]() -> Json {
-        string text;
+        string &text = manifestText;
+        text.clear();
         if (isURL(manifest)) {
             HttpResponse r = http(wide(manifest), L"GET", string(), L"");
             if (r.status != 200) {
@@ -7714,25 +8191,52 @@ static bool bundleInstall(const string &manifest) {
         return result;
     });
     const mj_value *platform = mj_get(mj_get(json.get(), "platforms"), key.c_str());
+    SarStatement release;
+    int verdict;
+    {
+        char why[512] = "";
+        string ns = appReleaseNamespace();
+        verdict = sar_check_manifest(manifestText.data(), manifestText.size(), appReleasePins().c_str(), key.c_str(),
+                                     ns.empty() ? nullptr : ns.c_str(), expectedBranch.c_str(), &release, why, sizeof why);
+        if (verdict == SAR_INVALID) fail(string("the app bundle manifest's release signature is refused: ") + why);
+        appReleaseAdmit(mj_get_string(json.get(), "commit"), expectedBranch, verdict, release, false, SAR_BUNDLE_KIND);
+        if (verdict == SAR_VALID)
+            LOG("release: the app bundle manifest for %s verifies (key %s, generation %lld)", short12(release.commit).c_str(),
+                release.key_id, release.generation);
+    }
     if (!platform) {
-        LOG("install: the published manifest offers no %s bundle; using the app source", key.c_str());
+        if (verdict == SAR_VALID) {
+            gCloneRequires = release.commit;
+            LOG("install: the verified app bundle manifest has no %s bundle; cloning the app source, which must be signed "
+                "and contain %s",
+                key.c_str(), short12(release.commit).c_str());
+        } else {
+            LOG("install: the published manifest offers no %s bundle; using the app source", key.c_str());
+        }
         return false;
     }
     const char *file = mj_get_string(platform, "url");
     if (!file || !*file) file = mj_get_string(platform, "file");
     string commit = mj_get_string(json.get(), "commit"), url = bundleResolve(manifest, file);
-    string sha = mj_get_string(platform, "sha256"), historyUrl, historySha;
+    string sha = mj_get_string(platform, "sha256"), historyUrl, historySha, tree, branch = expectedBranch;
     {
         const mj_value *history = mj_get(json.get(), "history");
         const char *historyFile = mj_get_string(history, "url");
         if (!historyFile) historyFile = mj_get_string(history, "file");
         const char *historyShaV = mj_get_string(history, "sha256");
+        if (verdict == SAR_VALID) historyShaV = *release.history_sha256 ? release.history_sha256 : nullptr;
         if (historyFile && historyShaV) {
             historyUrl = bundleResolve(manifest, historyFile);
             historySha = historyShaV;
         }
     }
-    startBundleEnginePrefetch(mj_get(platform, "engine"));
+    if (verdict == SAR_VALID) {
+        commit = release.commit;
+        sha = release.archive_sha256;
+        tree = release.tree;
+        branch = release.branch;
+    }
+    startBundleEnginePrefetch(mj_get(platform, "engine"), verdict == SAR_VALID ? &release : nullptr);
 
     ULONGLONG started = GetTickCount64();
     progress("Downloading Stella…", 0.05, 0.60);
@@ -7761,10 +8265,8 @@ static bool bundleInstall(const string &manifest) {
         mkdirs(P.installRoot());
         extractArchive(archive, staging);
         LOG("install: unpacked the app bundle in %.1fs", (GetTickCount64() - unpacking) / 1000.0);
-        // The bundle is named on disk before it takes the app folder's place, and the state records it
-        // after: a launcher stopped between the two (or a state it couldn't save) still finds its own
-        // bundle next time (settleAppBundle) instead of an app folder it can't use or replace.
-        if (!writeFileDurable(P.appBundleJournal(), appBundleRecord(commit, historyUrl, historySha), 10))
+        appReleaseAdmit(commit, branch, verdict, release, true, SAR_BUNDLE_KIND);
+        if (!writeFileDurable(P.appBundleJournal(), appBundleRecord(commit, historyUrl, historySha, tree, branch), 10))
             fail(format("could not record the app bundle before moving it into place (error %lu)", GetLastError()));
         if (!moveWithRetry(staging, P.app())) {
             const DWORD error = GetLastError();
@@ -7783,6 +8285,8 @@ static bool bundleInstall(const string &manifest) {
         S.bundleCommit = commit;
         S.bundleHistory = historyUrl;
         S.bundleHistorySha256 = historySha;
+        S.bundleTree = tree;
+        S.bundleBranch = branch;
         if (S.save()) writeFileDurable(P.appBundleJournal(), string());
         else LOG("install: the state didn't save; %s still names the app bundle", utf8(P.appBundleJournal()).c_str());
     }
@@ -7790,18 +8294,14 @@ static bool bundleInstall(const string &manifest) {
     return true;
 }
 
-// An app folder with no .git that the state doesn't record as a bundle (an older launcher stopped
-// between moving its bundle into place and saving that, or the save failed): every start then
-// found the folder taken and couldn't open Stella or clone beside it. The bundle this install
-// named on disk (P.appBundleJournal) is taken up again; a bundle an older launcher left, which it
-// can be told by (the commit's index only a Windows bundle carries) but no longer names, is
-// replaced; anything else is moved aside, kept, and a new install takes the folder's place.
 static void settleOrphanedApp() {
     const wstring app = P.app(), journal = P.appBundleJournal();
-    string text, commit, history, historySha;
+    string text, commit, history, historySha, tree, branch;
     if (readFile(journal, text)) {
         mj_value *json = mj_parse(text.data(), text.size());
         if (const char *v = mj_get_string(json, "commit")) commit = v;
+        if (const char *v = mj_get_string(json, "tree")) tree = v;
+        if (const char *v = mj_get_string(json, "branch")) branch = v;
         if (const char *v = mj_get_string(json, "history")) history = v;
         if (const char *v = mj_get_string(json, "historySha256")) historySha = v;
         mj_free(json);
@@ -7811,32 +8311,27 @@ static void settleOrphanedApp() {
     bool recorded;
     {
         std::lock_guard<std::recursive_mutex> lock(gStateLock);
-        // The state on disk, not only this launcher's copy: one tried on trial (a launcher update)
-        // may have recorded a bundle since this one read it.
         const State disk = State::load();
         if (!hasGit && S.bundleCommit.empty() && !disk.bundleCommit.empty()) S = disk;
         if (hasApp && !hasGit && !commit.empty()) {
-            // The journal is written after any state this folder had, just before its bundle took the
-            // empty folder's place: where they differ, it names what is there.
             if (disk.bundleCommit != commit) {
                 S = State();
                 S.installedAt = isoNow();
                 S.bundleCommit = commit;
                 S.bundleHistory = history;
                 S.bundleHistorySha256 = historySha;
+                S.bundleTree = tree;
+                S.bundleBranch = branch;
                 LOG("install: the app bundle %s was moved into place but never recorded; taking it up again",
                     short12(commit).c_str());
-                if (!S.save()) return; // the journal still names it next time
+                if (!S.save()) return;
             }
-            // The state on disk records it now: the journal's work is done.
             writeFileDurable(journal, string());
         }
         recorded = !S.bundleCommit.empty();
     }
-    // Nothing for the journal to name: no bundle in place, or a checkout there already.
     if (exists(journal) && (commit.empty() || !hasApp || hasGit)) writeFileDurable(journal, string());
     if (!hasApp || hasGit || recorded) return;
-    // Never deleted: even a bundle this launcher's kind made may hold files someone put there since.
     const bool bundle = exists(app + L"\\packages\\desktop-rune\\.cache\\hydrate-git-index");
     const wstring aside = P.installRoot() + (bundle ? L"\\app.orphaned-" : L"\\app.unrecognized-") +
                           std::to_wstring((long long)time(nullptr));
@@ -7847,11 +8342,6 @@ static void settleOrphanedApp() {
         utf8(aside).c_str());
 }
 
-// Hydration moves its checkout into place, then signs it and only then forgets the bundle's commit.
-// A checkout with the bundle still recorded is one of: hydration stopped before it signed (HEAD the
-// bundle's commit, unsigned), which would read as changed outside Stella, so it goes and hydration
-// runs again; or hydration finished and only the state's save didn't (HEAD signed, or Stella has
-// moved it on since), which is a real install: its record is the stale part.
 static void settleHydratedCheckout() {
     const wstring app = P.app(), git = app + L"\\.git";
     string commit;
@@ -7866,7 +8356,6 @@ static void settleHydratedCheckout() {
     CmdResult tree = gGit->raw({"rev-parse", "--verify", "--quiet", "HEAD^{tree}"}, app);
     const string h = trim(head.out), t = trim(tree.out);
     if (head.code != 0 || tree.code != 0 || h.empty() || t.empty()) {
-        // Not a checkout git can read: kept beside the install, never deleted.
         const wstring aside = P.installRoot() + L"\\app-git.unreadable-" + std::to_wstring((long long)time(nullptr));
         if (!moveWithRetry(git, aside))
             fail(format("could not move aside the unfinished checkout's .git (error %lu)", GetLastError()));
@@ -7874,8 +8363,6 @@ static void settleHydratedCheckout() {
         return;
     }
     if (h == commit && !commitSigned(h, t)) {
-        // Hydration's own unsigned checkout has no signatures at all. One with signatures that don't
-        // verify here (another signing key, a damaged note) is someone's: kept beside the install.
         if (gGit->raw({"rev-parse", "--verify", "--quiet", string("refs/notes/") + kNotesRef}, app).code != 0) {
             LOG("hydrate: an earlier hydration stopped before signing its checkout; hydrating again");
             removeTree(git);
@@ -7933,10 +8420,6 @@ static void hydrationStep(const char *step) {
     LOG("hydrate: %s", step);
 }
 
-// The bundle's history from the CDN, one pack indexed into gitDir: what the
-// upstream fetch gets, without waiting on it (Artifacts serves a fresh fetch at
-// ~1.5 MB/s, ~50 s for Stella's history; the pack is a third of the size from
-// the CDN). True once gitDir holds the commit.
 static bool hydrateHistory(const wstring &gitDir, const string &commit) {
     string url, sha;
     {
@@ -7951,8 +8434,6 @@ static bool hydrateHistory(const wstring &gitDir, const string &commit) {
     try {
         mkdirs(packDir);
         if (isURL(url)) {
-            // Keep partials outside .git-hydrate (which is discarded on interruption).
-            // Use the checksum as the key; never trust or reuse an unverified pack.
             if (sha.size() != 64 || sha.find_first_not_of("0123456789abcdefABCDEF") != string::npos)
                 fail("Invalid history pack checksum.");
             mkdirs(P.runtimes());
@@ -7970,20 +8451,17 @@ static bool hydrateHistory(const wstring &gitDir, const string &commit) {
         LOG("hydrate: history from the app bundle in %.1fs", (GetTickCount64() - started) / 1000.0);
         return true;
     } catch (const LauncherError &e) {
-        if (e.retryDownload) throw; // Don't start a second long fetch window after going offline.
+        if (e.retryDownload) throw;
         LOG("hydrate: no history from the app bundle (%s); fetching it", e.message.c_str());
         for (const wchar_t *ext : {L"pack", L"idx", L"rev"}) DeleteFileW((packDir + L"\\pack-stella-history." + ext).c_str());
         return false;
     }
 }
 
-// The packages install while git checks the commit out: neither needs the other
-// (prepare-install, which reads HEAD, runs once both are done).
 class PackagesBeside {
 public:
     explicit PackagesBeside(bool rune) {
         if (gBunBin.empty()) return;
-        // Taken here: ensureGit() sets the gGit it reads.
         Env env = baseEnvironment();
         thread_ = std::thread([rune, env]() {
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -8006,19 +8484,18 @@ private:
     std::thread thread_;
 };
 
-// Stage 2: PortableGit, the git checkout of the bundle's commit, its signature, the packages.
 static void hydrate(bool rune) {
     wstring app = P.app(), gitDir = app + L"\\.git-hydrate", finalDir = app + L"\\.git";
     string branch = O.sourceRef.empty() ? followedUpstreamBranch() : O.sourceRef;
-    // The upstream's branch lands on the local name the published version is read from, unless a
-    // source ref was named.
     auto localRef = [&](const string &b) {
         return string("refs/remotes/") + kUpstreamRemoteName + "/" + (O.sourceRef.empty() ? string(kUpstreamBranch) : b);
     };
-    string commit;
+    string commit, signedTree, bundleBranch;
     {
         std::lock_guard<std::recursive_mutex> lock(gStateLock);
         commit = S.bundleCommit;
+        signedTree = S.bundleTree;
+        bundleBranch = S.bundleBranch;
     }
     if (commit.empty()) fail("no app bundle to hydrate");
     bool placed = false;
@@ -8057,7 +8534,6 @@ static void hydrate(bool rune) {
         hgit({"symbolic-ref", "HEAD", string("refs/heads/") + kUpstreamBranch});
         hgit({"remote", "add", kUpstreamRemoteName, remote});
         if (hydrateHistory(gitDir, commit)) {
-            // The upstream's branch as of the bundle; Stella fetches what came after.
             hgit({"update-ref", localRef(branch), commit});
         } else {
             ULONGLONG started = GetTickCount64();
@@ -8072,7 +8548,6 @@ static void hydrate(bool rune) {
             LOG("hydrate: fetched %s in %.1fs", branch.c_str(), (GetTickCount64() - started) / 1000.0);
         }
         if (gGit->raw({"--git-dir", gd, "cat-file", "-e", commit + "^{commit}"}, app).code != 0) {
-            // The branch moved past the bundle's commit without keeping it: ask for it by name.
             gGit->network({"--git-dir", gd, "fetch", "-q", "--no-tags", kUpstreamRemoteName, commit}, app, auth);
         }
         hgit({"update-ref", string("refs/heads/") + kUpstreamBranch, commit});
@@ -8084,12 +8559,26 @@ static void hydrate(bool rune) {
         wstring bundledIndex = app + L"\\packages\\desktop-rune\\.cache\\hydrate-git-index";
         if (exists(bundledIndex) && MoveFileExW(bundledIndex.c_str(), (gitDir + L"\\index").c_str(), MOVEFILE_REPLACE_EXISTING))
             LOG("hydrate: git index from the app bundle");
-        // The index from the commit, against the files already there.
         ULONGLONG resetStarted = GetTickCount64();
         hgit({"reset", "-q"});
         string status = hgit({"status", "--porcelain=v1", "--untracked-files=no"});
         if (!status.empty()) fail("the app bundle differs from " + short12(commit) + ": " + status.substr(0, 300));
         LOG("hydrate: checked the bundle against %s in %.1fs", short12(commit).c_str(), (GetTickCount64() - resetStarted) / 1000.0);
+        if (!signedTree.empty()) {
+            string tree = hgit({"rev-parse", "--verify", commit + "^{tree}"});
+            if (tree != signedTree)
+                fail("the app bundle's " + short12(commit) + " has the tree " + short12(tree) + ", not the signed " + short12(signedTree));
+        }
+        if (appReleaseOn()) {
+            try {
+                fetchReleaseNotes(gd, kUpstreamRemoteName, auth, app);
+            } catch (const LauncherError &e) {
+                if (signedTree.empty()) throw;
+                LOG("hydrate: could not fetch the release notes (%s); the signed manifest covers %s", e.message.c_str(),
+                    short12(commit).c_str());
+            }
+        }
+        requireSourceRelease(gd, commit, bundleBranch.empty() ? branch : bundleBranch, !signedTree.empty(), app, true);
         if (!moveWithRetry(gitDir, finalDir)) fail(format("could not move .git into place (error %lu)", GetLastError()));
         placed = true;
         // init with --work-tree records it; a clone does not.
@@ -8098,9 +8587,6 @@ static void hydrate(bool rune) {
         hydrationStep("sign");
         if (!gSigner) gSigner.reset(new TreeSigner());
         signHead(commit);
-        // A signed checkout: from here on the launcher treats it as installed,
-        // and installs what is missing before the window if this run stops. A save that
-        // doesn't land is settled next start (settleHydratedCheckout: HEAD is signed).
         {
             std::lock_guard<std::recursive_mutex> lock(gStateLock);
             S.forgetBundle();
@@ -8113,15 +8599,42 @@ static void hydrate(bool rune) {
         prepare(rune, true);
     } catch (...) {
         removeTree(gitDir);
-        // An unsigned checkout would read as changed outside Stella.
         if (placed) removeTree(finalDir);
         throw;
     }
 }
 
+static std::mutex gKnownGoodOwedLock;
+static string gKnownGoodOwed;
+
+static bool markKnownGood(const string &commit) {
+    if (!exists(P.app() + L"\\.git") || !gGit) {
+        LOG("supervisor: %s ran stable, but its checkout isn't there; not marking it known-good", short12(commit).c_str());
+        return false;
+    }
+    try {
+        gGit->run({"update-ref", kKnownGoodRef, commit}, P.app());
+        LOG("supervisor: %ds stable; %s = %s (the app bundle's)", (int)O.stableSeconds, kKnownGoodRef, short12(commit).c_str());
+        return true;
+    } catch (const LauncherError &e) {
+        LOG("supervisor: could not mark known-good: %s", e.message.c_str());
+        return false;
+    }
+}
+
+static bool markBundleKnownGood(const string &commit) {
+    std::lock_guard<std::mutex> lock(gKnownGoodOwedLock);
+    if (hydrationRunning()) {
+        gKnownGoodOwed = commit;
+        LOG("supervisor: %ds stable on the app bundle %s; marking it known-good once setup finishes", (int)O.stableSeconds,
+            short12(commit).c_str());
+        return false;
+    }
+    return markKnownGood(commit);
+}
+
 static void hydrateMain() {
     ULONGLONG started = GetTickCount64();
-    // Behind the open window: never ahead of it for the CPU.
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     tChildPriority = BELOW_NORMAL_PRIORITY_CLASS;
     SetupConnectionScope connection(SetupConnection::Hydrate);
@@ -8151,13 +8664,14 @@ static void hydrateMain() {
         setupEnd(SetupHydrate, "failed", error);
     }
     setupCountsFlush();
+    std::lock_guard<std::mutex> lock(gKnownGoodOwedLock);
+    if (!gKnownGoodOwed.empty()) markKnownGood(gKnownGoodOwed);
+    gKnownGoodOwed.clear();
     gHydrateFinished = true;
 }
 
 static bool hydrationRunning() { return gHydrating && !gHydrateFinished; }
 
-// Forgets a finished hydration job, so the next app bundle (another install's, or this one's after a
-// reinstall) hydrates instead of reading as already done.
 static void hydrationRetire() {
     if (!gHydrating || !gHydrateFinished) return;
     {
@@ -8175,23 +8689,13 @@ static void hydrateStart() {
     std::thread(hydrateMain).detach();
 }
 
-// Electron chosen by hand (engineRequested's flag, environment or <root>\electron-engine):
-// a first install then clones, since the app bundle is for Rune.
 static bool electronForced() {
     if (sourceIsRuneOnly()) return false;
-    if (!O.engine.empty()) return O.engine != L"rune";
-    if (!O.engineBin.empty()) return false;
-    return exists(P.root + L"\\electron-engine");
+    return !O.engine.empty() && O.engine != L"rune";
 }
 
 static wstring prepareForLaunch() {
     for (auto &dir : {P.root, P.logs(), P.runtimes()}) mkdirs(dir);
-    // Opening Stella again (or a restart) while hydration still installs the packages waits
-    // for it, rather than installing them a second time beside it in the same folder. First:
-    // until hydration places .git the app folder still reads as the bundle, and Stella started
-    // from it then finds the half-installed packages and fails. Before the server file is read:
-    // a switch to another install (a self-hosted server) must not start while this install's
-    // hydration still signs, saves and installs in it.
     if (hydrationRunning()) {
         LOG("launcher: first-install setup is still running; waiting for it before starting Stella");
         progress("Finishing setup…", 0.40, 0.90);
@@ -8213,8 +8717,6 @@ static wstring prepareForLaunch() {
         settleHydratedCheckout();
         settleOrphanedApp();
     }
-    // A first install, trying one again after it failed, or starting again from its bundle before
-    // Stella was ever ready from it (the last start stopped or failed first): counted until ready.
     bool bundleBeforeReady;
     {
         std::lock_guard<std::recursive_mutex> lock(gStateLock);
@@ -8223,18 +8725,18 @@ static wstring prepareForLaunch() {
     if (!exists(P.app() + L"\\.git") && (!exists(P.app()) || gInstallFailed || bundleBeforeReady))
         setupBegin(SetupInstall, "bootstrap");
     if (!exists(P.app() + L"\\.git") && !exists(P.app()) && !electronForced()) {
-        // A first install: from the app bundle when there is one.
         string manifest = trim(utf8(envVar(L"STELLA_LAUNCHER_BUNDLE_MANIFEST")));
         bool publishedManifest = manifest.empty() && O.source.empty() && !O.backendOverride && !O.backendArg && !gHasServer;
+        string offerBranch = followedUpstreamBranch();
         if (manifest.empty() && O.source.empty()) {
             setupStep("bootstrap");
             string remote, token;
-            bootstrapAccess(remote, token, true, &manifest, publishedManifest);
+            bootstrapAccess(remote, token, true, &manifest, publishedManifest, &offerBranch);
         }
         if (!manifest.empty()) {
             setupStep("bundle");
             gSetupPublishedBundle = false;
-            gSetupPublishedBundle = bundleInstall(manifest) && publishedManifest;
+            gSetupPublishedBundle = bundleInstall(manifest, offerBranch) && publishedManifest;
         } else if (O.source.empty()) {
             LOG("install: this backend doesn't offer a bundle; using the app source");
         }
@@ -8248,9 +8750,6 @@ static wstring prepareForLaunch() {
         if (!gSigner) gSigner.reset(new TreeSigner());
         startEnginePrefetch();
         if (engineRequested()) {
-            // Rune opens from the bundle; hydration (PortableGit included)
-            // follows once it is up. gGit already names where PortableGit
-            // goes, so Stella's environment points there from the start.
             setupStep("bun");
             ensureBun();
             setupStep("engine");
@@ -8269,7 +8768,6 @@ static wstring prepareForLaunch() {
                 gEngineVersion.c_str(), short12(bundleCommit).c_str());
             return gEngineBin;
         }
-        // Electron needs the packages: hydrate before the window.
         LOG("install: Electron starts here; hydrating the app bundle first");
         progress("Setting things up…", 0.40, 0.90);
         setupStep("bun");
@@ -8286,16 +8784,22 @@ static wstring prepareForLaunch() {
         signHead("");
         resetInstallState();
     }
-    // Stella's own move of the checkout, cut short, is settled first: never shown as a change made
-    // outside Stella, never kept as a mix of two versions.
     settleInterruptedMove();
     excludeMergeTemps();
     if (outsideChanges(gOutside)) {
-        LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %s, tree %s)",
-            gOutside.files.size(), short12(gOutside.head).c_str(), short12(gOutside.tree).c_str());
+        if (!gOutside.files.empty())
+            LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %s, tree %s)",
+                gOutside.files.size(), short12(gOutside.head).c_str(), short12(gOutside.tree).c_str());
+        else
+            LOG("verify: HEAD %s (tree %s) has no signature this install accepts", short12(gOutside.head).c_str(),
+                short12(gOutside.tree).c_str());
         throw OutsideChangesFound();
     }
     LOG("verify: HEAD signed and clean");
+    if (!gTrialPipe) {
+        SharedHost host;
+        if (!sk_tree_ratchet(&host.h)) LOG("signing: classical notes still count here");
+    }
     try {
         catchUpStuckUpdate();
     } catch (const LauncherError &e) {
@@ -8325,10 +8829,6 @@ static wstring prepareForLaunch() {
     return gEngineBin;
 }
 
-// Repair: one bounded pass of the user's own model at the checkout
-// (packages/desktop/scripts/launcher-repair.mjs, taken from the last version
-// that started so a broken checkout can't break its own repair). It commits
-// its fix; the launcher signs it. Returns "" or why it didn't work.
 static string repair(const string &failure, const vector<string> &output) {
     gRepairUsed = true;
     auto fail = [](const string &why) {
@@ -8413,20 +8913,14 @@ static int run() {
     adoptGit();
     refreshInstallInfo();
     if (O.start && O.show) gUi->starting("Starting Stella…", 0, 0.05, true);
-    // Opening Stella starts it; the window shows only for real work (an install or
-    // update step), a failure, or --recovery. A self-test still shows (and captures) it.
     Choice next = O.start || (!O.recovery && !O.selfTest) ? Choice::Retry : gUi->idle();
     if (next == Choice::Quit || next == Choice::None) return 0;
     bool checkUpdate = !O.start, quietCheck = !O.start && !O.recovery && !O.selfTest, handedOver = O.start;
     LOG("launcher: %s", O.recovery ? "recovery window" : "starting Stella");
-    // Early crashes (before the run was stable) in a row of one version on one engine. Counted
-    // however long each start took: a version that is slow to become ready and crashes before it is
-    // stable must still reach recovery. A stable run, another version or engine, or a recovery step
-    // starts the count again.
-    struct EarlyCrashes {
-        string key;
-        int count = 0;
-        void clear() { key.clear(), count = 0; }
+    struct EarlyCrashes : SkEarlyCrashes {
+        EarlyCrashes() : SkEarlyCrashes() {}
+        ~EarlyCrashes() { sk_early_crashes_reset(this); }
+        void clear() { sk_early_crashes_reset(this); }
     } crashes;
     string lastReason;
     vector<string> lastOutput;
@@ -8434,7 +8928,6 @@ static int run() {
         bool failed = false, triedPullForward = false, profileInUse = false, retryDownload = false, retryBundle = false;
         string reason;
         vector<string> output;
-        // Not after a recovery choice in the window: what was chosen runs here.
         bool restart = next == Choice::Retry;
         try {
             if (next == Choice::Repair) {
@@ -8503,10 +8996,6 @@ static int run() {
                         crashes.clear();
                         continue;
                     }
-                    // Nobody asked it to quit and nothing else can be tried: a Stella that can't
-                    // start. Exiting here left the person with nothing on screen at all (a blank
-                    // window for a moment, then no Stella and no launcher), so it is a failure:
-                    // the window says what happened, with Stella's last output, and offers recovery.
                     failed = true;
                     triedPullForward = true;
                     reason = outcome.reason;
@@ -8526,18 +9015,15 @@ static int run() {
                 LOG("launcher: relaunch requested");
                 continue;
             case OutcomeKind::Crashed: {
+                string tree;
                 if (outcome.sinceReady < O.stableSeconds) {
-                    string tree;
                     try { tree = gGit->run({"rev-parse", "HEAD^{tree}"}, P.app()); } catch (const LauncherError &) {}
-                    string key = tree + "|" + (isEngine(electron) ? "rune:" + ranEngine : string("electron"));
-                    if (crashes.key != key) crashes.clear(), crashes.key = key;
-                    crashes.count++;
-                } else {
-                    crashes.clear();
                 }
+                int inARow = sk_early_crash(&crashes, tree.c_str(), isEngine(electron) ? ranEngine.c_str() : nullptr,
+                                            outcome.sinceReady, O.stableSeconds);
                 LOG("launcher: Stella crashed %ds after ready (%s); early crashes in a row %d", (int)outcome.sinceReady,
-                    outcome.detail.c_str(), crashes.count);
-                if (crashes.count >= 2) {
+                    outcome.detail.c_str(), inARow);
+                if (inARow >= SK_EARLY_CRASHES_TO_RECOVER) {
                     crashes.clear();
                     if (recoverStartFailure(ranEngine)) continue;
                     failed = true;
@@ -8549,7 +9035,6 @@ static int run() {
                 break;
             }
             case OutcomeKind::ProfileInUse:
-                // Not this version's fault: no going back, no engine switch, no returned-from mark.
                 LOG("launcher: %s", outcome.reason.c_str());
                 crashes.clear();
                 profileInUse = true;
@@ -8611,7 +9096,7 @@ static int run() {
         if (retryDownload) {
             output.insert(output.begin(), reason);
             next = recover("Check your connection, then try again. Stella keeps what it already downloaded.",
-                           output, "Couldn't finish downloading Stella", false);
+                           output, "Couldn't finish downloading Stella", false, knownGoodStartsOffline());
         } else if (retryBundle) {
             output.insert(output.begin(), reason);
             next = recover("The download is missing or didn't pass its check. Try again to get a fresh copy.",
@@ -8628,9 +9113,6 @@ static int run() {
     }
 }
 
-// A launcher started on trial (trialRun) is handed the installed launcher's open lock (the same
-// file object, held by both) and the pipe to report ready on. Neither is passed on to anything
-// this launcher starts. The lock, or INVALID_HANDLE_VALUE when it isn't the lock file.
 static HANDLE trialAdopt() {
     HANDLE lock = (HANDLE)(ULONG_PTR)O.trialLock, pipe = (HANDLE)(ULONG_PTR)O.trialPipe;
     SetHandleInformation(lock, HANDLE_FLAG_INHERIT, 0);
@@ -8658,6 +9140,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     P = Paths::resolve();
     parseOptions();
+    if (!O.source.empty()) appReleaseNoteRemote(O.source);
     if (firstInstallPathTooLong()) {
         wstring message = P.isolated
             ? L"Choose a shorter install folder, then open Stella again. If you set STELLA_LAUNCHER_ROOT, change it to a shorter path."
@@ -8675,7 +9158,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (const wstring &log : {P.launcherLog(), P.electronLog(), P.installLog()}) trimLog(log);
     gLogFile = CreateFileW(P.launcherLog().c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
-    // Holding Shift while opening Stella opens the launcher's own window instead of starting it.
     if (!O.selfTest && !O.start && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) O.recovery = true;
     HANDLE lock = INVALID_HANDLE_VALUE;
     if (O.trial) {
@@ -8683,7 +9165,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     } else {
         if (O.after) waitForPreviousLauncher(O.after);
         finishSelfUpdate();
-        removeOldLauncher();
     }
     for (int attempt = 0; lock == INVALID_HANDLE_VALUE; attempt++) {
         lock = CreateFileW(P.lockFile().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL,
@@ -8707,8 +9188,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                            nullptr);
     }
     gLockHandle = lock;
+    if (!O.trial) removeOldLauncher();
     if (O.recovery && !O.trial) {
-        // Opening the launcher's window is the way to try a refused launcher version again.
         std::lock_guard<std::mutex> guard(gTrialLock);
         TrialRecord t = trialRead();
         if (t.refused) {

@@ -1,9 +1,7 @@
-// A cloud Claude login has one authoritative copy of Claude Code's own
-// `.credentials.json`, kept by the owner's store. Turn containers hold a copy
-// without the refresh token, so their Claude Code can use the login but never
-// renew it. When the access token is about to end, one container at a time
-// takes the account's lease, lets an unmodified Claude Code renew it from the
-// full file, and hands the file Claude Code wrote back before the lease ends.
+
+import type { CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
+
+export type CloudClaudeTurnProfile = Pick<CloudClaudeAccountRef, "plan" | "seatTier" | "profileAt">;
 
 export const CLOUD_CLAUDE_LOGIN_BROKER_PATH = "/api/cloud/claude/login";
 
@@ -14,7 +12,6 @@ export const CLOUD_CLAUDE_LOGIN_BROKER_PATH = "/api/cloud/claude/login";
  */
 export const CLOUD_CLAUDE_LOGIN_RENEW_BEFORE_MS = 4 * 60_000;
 
-/** How long a lease lasts if its holder disappears. */
 export const CLOUD_CLAUDE_LOGIN_LEASE_MS = 3 * 60_000;
 
 export type CloudClaudeLoginRequest =
@@ -25,13 +22,8 @@ export type CloudClaudeLoginRequest =
 
 export type CloudClaudeLoginRefusal = "missing" | "ended" | "busy" | "lost" | "unavailable";
 
-/**
- * `file` is the copy a turn's Claude Code uses (no refresh token); only a
- * granted lease carries `credentials`, the full file, for the one Claude Code
- * allowed to renew it.
- */
 export type CloudClaudeLoginAnswer =
-  | { ok: true; version: number; file: string; expiresAt: number | null }
+  | { ok: true; version: number; file: string; expiresAt: number | null; profile?: CloudClaudeTurnProfile }
   | { ok: true; version: number; lease: string; credentials: string; expiresAt: number | null }
   | { ok: true; released: true }
   | { ok: false; reason: CloudClaudeLoginRefusal; message: string; retryMs?: number };
@@ -56,7 +48,11 @@ export const parseCloudClaudeLoginAnswer = (value: unknown): CloudClaudeLoginAns
       return { ok: true, version, lease: row.lease, credentials: row.credentials, expiresAt };
     }
     if (typeof row.file !== "string" || row.file.length > MAX_FILE) return null;
-    return { ok: true, version, file: row.file, expiresAt };
+    const p = row.profile && typeof row.profile === "object" ? row.profile as Record<string, unknown> : null;
+    const field = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9_]{1,64}$/u.test(v);
+    const at = finite(p?.profileAt);
+    const profile = p && at ? { profileAt: at, ...(field(p.plan) ? { plan: p.plan } : {}), ...(field(p.seatTier) ? { seatTier: p.seatTier } : {}) } : undefined;
+    return { ok: true, version, file: row.file, expiresAt, ...(profile ? { profile } : {}) };
   }
   if (row.ok !== false) return null;
   const reason = row.reason as CloudClaudeLoginRefusal;
@@ -70,7 +66,6 @@ export const parseCloudClaudeLoginAnswer = (value: unknown): CloudClaudeLoginAns
   };
 };
 
-/** Claude Code's credentials file, parsed; null when it isn't one. */
 export const claudeCredentialsOf = (
   text: string,
 ): { oauth: Record<string, unknown>; whole: Record<string, unknown> } | null => {
@@ -100,6 +95,5 @@ export const claudeUseCopy = (credentials: string): string | null => {
   return JSON.stringify({ claudeAiOauth: use });
 };
 
-/** When the login's access token ends (ms), as Claude Code recorded it. */
 export const claudeAccessExpiry = (credentials: string): number | null =>
   finite(claudeCredentialsOf(credentials)?.oauth.expiresAt);

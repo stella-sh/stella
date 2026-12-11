@@ -13,24 +13,14 @@ import { lettered } from "./project";
 import type { Words } from "./words";
 
 const NONE: VectorPath[] = [];
-/** How often a program redraws, in ms: at rest, while Stella works, in an alert, and with hands off the app. */
 const STEP = { rest: 100, analysis: 66, alert: FRAME_MS, away: 3000 };
-/** The step a program is shown at while nothing may move: drawn in, mid-run. */
 const STILL_AT = 60;
-/** A cut holds one flat frame of the incoming program's colour before the program shows. */
 const CUT_MS = 2 * FRAME_MS;
 const JP: Record<string, string> = { "PS-10": "解析", "EM-00": "緊急", "RG-40": "稼働", "RN-60": "待機" };
-/** While units are out the unit board takes the field when one starts, and again each minute, for this long. */
 const UNIT_BOARD_MS = 12_000;
 const UNIT_BOARD_EVERY = 60_000;
 const flat = (w: number, h: number, fill: string): VectorPath[] => [{ d: `M0 0H${w}V${h}H0Z`, fill }];
 
-/**
- * The display's field: one program at a time, edge to edge, redrawn in steps. What Stella is doing
- * chooses it: the scope while a reply is in hand, the unit board when a unit goes out, the
- * emergency tiles on a failure, and otherwise the reticle at rest. Every change is a cut through
- * one flat frame.
- */
 const Field = memo(function Field({ w, h, scale, view, code, t }: { w: number; h: number; scale: number; view: [number, number]; code: (text: string, jp: string) => void; t: Words }) {
   const still = useEl();
   const drawn = useEl();
@@ -109,7 +99,6 @@ const Field = memo(function Field({ w, h, scale, view, code, t }: { w: number; h
   );
 });
 
-/** Reports how many units are out to the display, which shows the unit board for them. */
 function useUnitsOut() {
   const { running } = useTasksSummary();
   useEffect(() => {
@@ -117,7 +106,6 @@ function useUnitsOut() {
   }, [running]);
 }
 
-/** The program on the field, named on a solid tag at the viewport's corner, with its second voice where it has one. */
 function useProgramTag() {
   const name = useEl();
   const jp = useEl();
@@ -145,11 +133,6 @@ function useProgramTag() {
 const CORNER = 16;
 const corner = (sides: [number, number, number, number], at: object, tone: string) => <box inert absolute={at} w={CORNER} h={CORNER} border={tone} borderSides={sides} />;
 
-/**
- * The display bay: the field edge to edge, and laid over it as solid plates the instruments that
- * are true. The mission clock across the top, the units out and the reply in hand at the foot,
- * and between them the open viewport, bracketed, where the program runs unobstructed.
- */
 export const Display = memo(function Display({ w, h, t }: { w: number; h: number; t: Words }) {
   useUnitsOut();
   const [tag, code] = useProgramTag();
@@ -186,10 +169,6 @@ const MINI_W = 150;
 const MINI_H = Math.round((MINI_W * CLOCK_VIEW[1]) / CLOCK_VIEW[0]);
 const MINI_GHOST: VectorPath[] = [{ d: clockPath("888888", true), fill: "#2A1705" }];
 
-/**
- * The bay's stand-in in a window too narrow for it: a strip under the header with the field
- * running behind, the mission clock in small, the units out, and the program's name.
- */
 export const Telemetry = memo(function Telemetry({ w, t }: { w: number; t: Words }) {
   useUnitsOut();
   const [, code] = useProgramTag();

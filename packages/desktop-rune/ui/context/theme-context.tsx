@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -67,11 +68,11 @@ const CUSTOM_BASE_STORAGE_KEY = "stella-custom-base";
 const COLOR_MODE_STORAGE_KEY = "stella-color-mode";
 const GRADIENT_MODE_STORAGE_KEY = "stella-gradient-mode";
 const GRADIENT_COLOR_STORAGE_KEY = "stella-gradient-color";
+const DEFAULT_COLOR_MODE: ColorMode = "system";
 
-function defaultColorMode(): ColorMode {
-  if (!window.desktop) return "dark";
-  return uiState.getItem("stella-onboarding-complete") === "true" ? "dark" : "system";
-}
+
+/** Read by the Rune host: held launch frames are released only once the committed theme used the real system appearance. */
+const COMMITTED_SYSTEM_APPEARANCE = Symbol.for("stella.rune.committedSystemAppearance");
 
 function getSystemColorMode(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -169,7 +170,7 @@ function useThemePersistence(clearPreviews: () => void): PersistedThemeState {
   const [colorMode, setColorModeRaw] = useState<ColorMode>(
     () =>
       readLegacyForcedAppearance() ??
-      readStorage<ColorMode>(COLOR_MODE_STORAGE_KEY, defaultColorMode()),
+      readStorage<ColorMode>(COLOR_MODE_STORAGE_KEY, DEFAULT_COLOR_MODE),
   );
   const [gradientMode, setGradientModeRaw] = useState(() =>
     readStorage<GradientMode>(GRADIENT_MODE_STORAGE_KEY, "soft"),
@@ -200,11 +201,16 @@ function useThemePersistence(clearPreviews: () => void): PersistedThemeState {
       });
   }, []);
 
+  useInsertionEffect(() => {
+    (globalThis as Record<symbol, unknown>)[COMMITTED_SYSTEM_APPEARANCE] = { dark: systemMode === "dark" };
+  }, [systemMode]);
+
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = (e: MediaQueryListEvent) =>
       setSystemMode(e.matches ? "dark" : "light");
     mq.addEventListener("change", handler);
+    setSystemMode(mq.matches ? "dark" : "light");
     return () => mq.removeEventListener("change", handler);
   }, []);
 

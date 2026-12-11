@@ -20,7 +20,6 @@ export const useReminderFires = (): ReadonlyMap<string, ReminderFire> | undefine
   );
 };
 
-/** Each tap gets its own request id and tap time, so a client retry replays instead of applying twice. */
 const reminderActionRequest = () => ({ requestId: crypto.randomUUID(), tappedAt: Date.now() });
 
 export const markReminderDone = (fireId: string): Promise<ReminderActionResult> =>

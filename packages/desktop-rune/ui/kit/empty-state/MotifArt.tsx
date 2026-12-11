@@ -18,7 +18,9 @@ export type EmptyStateMotif =
   | "unavailable"
   | "preview"
   | "blank"
-  | "changes";
+  | "changes"
+  | "meetings"
+  | "tidy";
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -92,7 +94,6 @@ function makePaint(t: Tokens): Paint {
   };
 }
 
-/** Formats a resolved CSS colour as SVG attribute + opacity (Rune's vector rasterizer expects 6-digit hex + opacity). */
 function svgColor(attr: "fill" | "stroke", css: string): string {
   const h = hex(css);
   if (h.length === 9) return `${attr}="${h.slice(0, 7)}" ${attr}-opacity="${+(parseInt(h.slice(7), 16) / 255).toFixed(3)}"`;
@@ -163,7 +164,6 @@ const ZERO_ABS = { left: 0, top: 0 } as const;
 
 type Ctx = { art: number; s: number; p: Paint; live: boolean; id: string };
 
-/** Native GPU hairline card positioned by center offset `(cx, cy)` in 148-unit art coordinates. */
 function Card({
   ctx,
   cx,
@@ -221,12 +221,10 @@ function Card({
   );
 }
 
-/** A crisp horizontal pill bar inside a card (native GPU quad). */
 function Bar({ s, w, h = 3, fill, gradient, opacity }: { s: number; w: number; h?: number; fill?: string; gradient?: Gradient; opacity?: number }) {
   return <box w={w * s} h={h * s} radius={(h * s) / 2} fill={fill} gradient={gradient} opacity={opacity} shrink={false} />;
 }
 
-/** A floating rounded result/message pill positioned by center offset `(cx, cy)`. */
 function PillRow({
   ctx,
   cx,
@@ -268,7 +266,6 @@ function PillRow({
   );
 }
 
-/** Shared precision clock dial (12 ticks + cached rotating aurora trail hand). */
 function ClockDial({ ctx, period = 20, showCheck = false }: { ctx: Ctx; period?: number; showCheck?: boolean }) {
   const { art, s, p, live } = ctx;
   const dialSide = 120 * s;
@@ -379,7 +376,6 @@ function AppsBack(ctx: Ctx) {
   const orbitR = 56 * s;
   const cx = art / 2 - tile / 2;
   const cy = art / 2 - tile / 2;
-  // Direct orbital (x, y) translation + fadeThrough: 0 rotated offscreen layers per frame.
   return (
     <>
       {APP_GLYPHS.map((shape, i) => {
@@ -664,6 +660,25 @@ function NotificationsBack(ctx: Ctx) {
   );
 }
 
+function MeetingsBack(ctx: Ctx) {
+  const { art, s, p, live } = ctx;
+  const side = 120 * s;
+  const off = (art - side) / 2;
+  const heights = [10, 18, 28, 16, 0, 0, 0, 16, 28, 18, 10];
+  const bars = heights
+    .map((h, i) => (h === 0 ? "" : `<rect x="${6 + i * 10.4}" y="${60 - h}" width="3.2" height="${h * 2}" rx="1.6" ${svgColor("fill", i % 2 ? p.lineSoft : p.ring)}/>`))
+    .join("");
+  return (
+    <>
+      <box absolute={{ left: off, top: off }} w={side} h={side} fadeThrough loop={live ? sampled(2.4, 0, (w) => ({ scale: 0.96 + 0.06 * w, opacity: 0.7 + 0.3 * w })) : undefined}>
+        <icon svg={bars} name={`es-v2/meeting-wave/${p.themeKey}`} view={120} size={side} />
+      </box>
+      <PillRow ctx={ctx} cx={26} cy={-44} w={52} dotColor={BRAND[2]} delay={0} />
+      <PillRow ctx={ctx} cx={-24} cy={44} w={44} dotColor={p.line} delay={-2.4} />
+    </>
+  );
+}
+
 function MailBack(ctx: Ctx) {
   const { s, p } = ctx;
   const flapSvg = `${auroraSvgDef("es-flap")}<path d="M8 10 L42 31 L76 10" fill="none" stroke="url(#es-flap)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -828,7 +843,105 @@ function ChangesBack(ctx: Ctx) {
   );
 }
 
-/** Native Rune empty-state motif art around (back) or over (front) the Stella mark. */
+const smoothstep = (a: number, b: number, t: number) => {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return x * x * (3 - 2 * x);
+};
+
+const tidyNeat = (t: number) => smoothstep(0.04, 0.28, t) * (1 - smoothstep(0.84, 1, t));
+
+const TIDY_PERIOD = 9;
+
+function tidyLoop(s: number, dx: number, dy: number, dRotDeg: number): Loop {
+  return cachedLoop(`td:${s.toFixed(3)}:${dx}:${dy}:${dRotDeg}`, () =>
+    sampledRaw(TIDY_PERIOD, (t) => {
+      const loose = 1 - tidyNeat(t);
+      return { x: dx * s * loose, y: dy * s * loose, rotate: dRotDeg * DEG * loose };
+    }, 72),
+  );
+}
+
+function speckLoop(s: number, dx: number, dy: number): Loop {
+  return cachedLoop(`tds:${s.toFixed(3)}:${dx}:${dy}`, () =>
+    sampledRaw(TIDY_PERIOD, (t) => {
+      const neat = tidyNeat(t);
+      return { x: dx * s * neat, y: dy * s * neat, opacity: 1 - neat, scale: 1 - 0.5 * neat };
+    }, 72),
+  );
+}
+
+function sparkleLoop(s: number): Loop {
+  return cachedLoop(`tdk:${s.toFixed(3)}`, () =>
+    sampledRaw(TIDY_PERIOD, (t) => {
+      const neat = tidyNeat((t + 0.94) % 1);
+      return { y: -2.5 * s * neat, scale: 0.86 + 0.14 * neat, opacity: 0.55 + 0.45 * neat };
+    }, 72),
+  );
+}
+
+const TIDY_SPECKS = [
+  { cx: -60, cy: -46, r: 2.4, dx: -7, dy: -5 },
+  { cx: -62, cy: 2, r: 1.8, dx: -8, dy: 3 },
+  { cx: 60, cy: -16, r: 2.2, dx: 8, dy: -2 },
+  { cx: 50, cy: 20, r: 1.6, dx: 6, dy: 5 },
+] as const;
+
+function TidyBack(ctx: Ctx) {
+  const { art, s, p, live } = ctx;
+  const badge = 18 * s;
+  const sparkleSvg =
+    `${auroraSvgDef("es-tidy", true)}` +
+    `<path d="M12 4.2 C12.5 8.6 13.4 10.6 19.8 12 C13.4 13.4 12.5 15.4 12 19.8 C11.5 15.4 10.6 13.4 4.2 12 C10.6 10.6 11.5 8.6 12 4.2 Z" fill="url(#es-tidy)"/>`;
+  return (
+    <>
+      <Card ctx={ctx} cx={-13} cy={-17} w={52} h={62} r={8} rot={-7} loop={live ? tidyLoop(s, -11, 5, -9) : undefined}>
+        <col pad={7 * s} gap={4 * s}>
+          <Bar s={s} w={18} h={3.5} fill={p.lineSoft} />
+          <Bar s={s} w={34} fill={p.lineSoft} />
+          <Bar s={s} w={28} fill={p.lineSoft} />
+        </col>
+      </Card>
+      <Card ctx={ctx} cx={13} cy={-19} w={52} h={62} r={8} rot={6} loop={live ? tidyLoop(s, 12, 3, 10) : undefined}>
+        <col pad={7 * s} gap={4 * s}>
+          <Bar s={s} w={18} h={3.5} fill={p.lineSoft} />
+          <Bar s={s} w={32} fill={p.lineSoft} />
+          <Bar s={s} w={36} fill={p.lineSoft} />
+        </col>
+      </Card>
+      <Card ctx={ctx} cx={0} cy={-22} w={56} h={66} r={9} rot={0} loop={live ? tidyLoop(s, 3, -4, -5) : undefined}>
+        <col pad={7 * s} gap={4.5 * s}>
+          <Bar s={s} w={20} h={4} gradient={AURORA_DIAG} opacity={0.86} />
+          <box h={1 * s} />
+          <Bar s={s} w={40} fill={p.line} />
+          <Bar s={s} w={34} fill={p.line} />
+          <Bar s={s} w={38} fill={p.line} />
+        </col>
+      </Card>
+      {TIDY_SPECKS.map((speck, i) => (
+        <box
+          key={i}
+          absolute={{ left: art / 2 + (speck.cx - speck.r) * s, top: art / 2 + (speck.cy - speck.r) * s }}
+          w={speck.r * 2 * s}
+          h={speck.r * 2 * s}
+          radius={speck.r * s}
+          fill={p.tickMajor}
+          opacity={live ? undefined : 0}
+          loop={live ? speckLoop(s, speck.dx, speck.dy) : undefined}
+        />
+      ))}
+      <box
+        absolute={{ left: art / 2 + 36 * s - badge / 2, top: art / 2 - 50 * s - badge / 2 }}
+        w={badge}
+        h={badge}
+        center
+        loop={live ? sparkleLoop(s) : undefined}
+      >
+        <icon svg={sparkleSvg} name="es-v2/tidy-sparkle" view={24} size={badge} />
+      </box>
+    </>
+  );
+}
+
 export function MotifArt({ id, motif, layer, art, live }: { id: string; motif: EmptyStateMotif; layer: "back" | "front"; art: number; live: boolean }) {
   const t = useTokens();
   const p = derive(t, "es-rune-paint", makePaint);
@@ -885,8 +998,14 @@ export function MotifArt({ id, motif, layer, art, live }: { id: string; motif: E
       case "blank":
         content = BlankBack(ctx);
         break;
+      case "meetings":
+        content = MeetingsBack(ctx);
+        break;
       case "changes":
         content = ChangesBack(ctx);
+        break;
+      case "tidy":
+        content = TidyBack(ctx);
         break;
     }
   }

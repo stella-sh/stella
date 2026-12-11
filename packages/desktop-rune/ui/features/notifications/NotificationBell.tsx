@@ -15,11 +15,12 @@ import {
 } from "@/features/notifications/notification-store";
 import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
-import { EmptyState, Icons, type IconData } from "../../kit";
-import { BODY_TEXT } from "../../kit/compat";
+import { Button, EmptyState, IconButton, Icons, PopoverHeader, type IconData } from "../../kit";
 import { useViewport } from "../../kit/viewport";
-import { derive, fontSize, layer, mix, mixOklch, radius, useTokens } from "../../theme";
-import { GroupIcon, Panel, TopbarButton } from "../../shell/topbar/chrome";
+import { derive, fontSize, layer, mixOklch, radius, useTokens } from "../../theme";
+import { systemFontFamily } from "../../theme/system-font";
+import { useMenuTriggerPress } from "../../kit/menu-switch";
+import { GroupIcon, Panel } from "../../shell/topbar/chrome";
 
 const KIND_ICON: Record<NotificationKind, IconData> = {
   "device-change": Icons.stella.Download,
@@ -33,19 +34,16 @@ const KIND_ICON: Record<NotificationKind, IconData> = {
 
 const TOAST_MS = 6000;
 const TOAST_LEAVE_MS = 200;
-/** The toast hangs 4px under the top bar (the bell's bottom sits 6px above the bar's) and juts 6px past the bell's right edge. */
 const TOAST_GAP = 10;
 const TOAST_OUTSET = 6;
 const PANEL_INSET = 32;
 const PANEL_GUTTER = 16;
 const ROW_INSET = PANEL_INSET - PANEL_GUTTER;
 
-const body = (size: number, weight: number, lineHeight = size * BODY_TEXT.lh, em = 0) => ({ family: BODY_TEXT.family, size, weight, lineHeight, tracking: size * em });
-const HEAD = body(fontSize.base, 600, undefined, -0.01);
+const body = (size: number, weight: number, lineHeight = size * 1.5, em = 0) => ({ family: systemFontFamily(), size, weight, lineHeight, tracking: size * em });
 const TITLE = body(fontSize.base, 600, fontSize.base * 1.35);
 const DETAIL = body(fontSize.sm, 400, fontSize.sm * 1.4);
 const TIME = body(fontSize.xs, 400);
-const BUTTON = body(fontSize.sm, 500, 22);
 const GROUP = body(fontSize.xs, 500, fontSize.xs * 1.3);
 
 let toastSpace = 0;
@@ -56,7 +54,6 @@ const setToastSpace = (next: number) => {
   for (const listener of toastSpaceListeners) listener();
 };
 
-/** The room the notification toast takes under the top bar; the app's toast stack starts below it. */
 export const useNotificationToastSpace = (): number =>
   useSyncExternalStore(
     (listener) => {
@@ -201,47 +198,8 @@ function looks(t: ReturnType<typeof useTokens>) {
   return derive(t, "notifications", (t) => ({
     iconFill: mixOklch(t.c.foreground, 6, "transparent"),
     iconFillRead: mixOklch(t.c.foreground, 4, "transparent"),
-    closeHover: mixOklch(t.c.foreground, 8, "transparent"),
     rowHover: mixOklch(t.c.foreground, 5, "transparent"),
-    primaryHover: mix(t.c.foreground, 10, t.c.ring),
-    interactiveForeground: t.c.interactiveForeground,
   }));
-}
-
-function RowButton({ id, label, primary, disabled, onPress }: { id: string; label: string; primary?: boolean; disabled?: boolean; onPress: () => void }) {
-  const t = useTokens();
-  const l = looks(t);
-  return (
-    <box
-      id={id}
-      role="button"
-      focusable={!disabled}
-      disabled={disabled}
-      px={primary ? 11 : 6}
-      mx={primary ? 0 : -6}
-      h={22}
-      center
-      radius={999}
-      fill={primary ? t.c.ring : undefined}
-      hover={primary && !disabled ? l.primaryHover : undefined}
-      hoverGroup
-      opacity={disabled ? 0.55 : 1}
-      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: 999 }}
-      onPress={disabled ? undefined : onPress}
-    >
-      <text {...BUTTON} nowrap color={primary ? l.interactiveForeground : t.c.textWeak} hoverColor={primary || disabled ? undefined : t.c.textStrong}>{label}</text>
-    </box>
-  );
-}
-
-function CloseButton({ id, label, onPress }: { id: string; label: string; onPress?: () => void }) {
-  const tk = useTokens();
-  const l = looks(tk);
-  return (
-    <box id={id} role="button" label={label} title={label} w={22} h={22} radius={6} center hover={l.closeHover} hoverGroup onPress={onPress}>
-      <GroupIcon icon={Icons.stella.X} size={13} color={tk.c.textWeak} hoverColor={tk.c.textStrong} />
-    </box>
-  );
 }
 
 const NotificationRow = memo(function NotificationRow({
@@ -271,7 +229,6 @@ const NotificationRow = memo(function NotificationRow({
   const busy = running || item.busy === true;
   const actions = (item.actions ?? []).filter((action) => variant === "panel" || !action.panelOnly);
   const panel = variant === "panel";
-  // Nothing in the bell is dismissed; quiet actions (Undo) wait under the pointer, only the main one always shows.
   const revealed = !panel || hovered || focusWithin;
   const target = item.open;
   const open = target
@@ -302,34 +259,37 @@ const NotificationRow = memo(function NotificationRow({
       onHover={panel ? setHovered : undefined}
       onFocusWithin={panel ? setFocusWithin : undefined}
     >
-      {unread ? <box absolute={{ top: 23, left: 0 }} w={6} h={6} radius={3} fill={tk.c.ring} inert /> : null}
-      <box w={28} h={28} radius={8} center shrink={false} fill={panel && !unread ? l.iconFillRead : l.iconFill}>
+      {unread ? <box absolute={{ top: 23, left: 0 }} w={6} h={6} radius={radius.full} fill={tk.c.ring} inert /> : null}
+      <box w={28} h={28} radius={radius.md} center shrink={false} fill={panel && !unread ? l.iconFillRead : l.iconFill}>
         <GroupIcon icon={KIND_ICON[item.kind]} size={15} strokeWidth={1.9} color={tk.c.textWeak} />
       </box>
       <col grow={1} shrink minW={0}>
         <text {...title} color={tk.c.textStrong} selectable={!open} label={!open && unread ? `${t("shell.notifications.unread")}, ${item.title}` : undefined}>{item.title}</text>
         {item.detail ? <text {...DETAIL} mt={2} color={tk.c.textWeak} maxLines={3}>{item.detail}</text> : null}
         {panel || actions.length > 0 ? (
-          <row {...(actions.length > 0 ? { mt: 8, minH: 22 } : { mt: 4 })} gap={10} align="center" justify={panel ? "between" : "end"}>
+          <row {...(actions.length > 0 ? { mt: 8, minH: 24 } : { mt: 4 })} gap={10} align="center" justify={panel ? "between" : "end"}>
             {panel && formatters && now !== undefined ? (
               <text {...TIME} color={tk.c.textWeak} truncate nowrap shrink minW={0} title={formatters.full.format(item.createdAt)}>
                 {whenText(t, formatters, item.createdAt, now, todayStart ?? startOfDay(now), nowYear ?? new Date(now).getFullYear())}
               </text>
             ) : null}
             {actions.length > 0 ? (
-              <row gap={12} align="center" shrink={false}>
+              <row gap={6} align="center" shrink={false}>
                 {actions.map((action) => (
                   <box key={action.label} opacity={action.primary || revealed ? 1 : 0} motion={{ dur: 0.12 }}>
-                    <RowButton
+                    <Button
                       id={`notification-action-${variant}-${item.id}-${action.label}`}
-                      label={busy && action.primary && item.busyLabel ? item.busyLabel : action.label}
-                      primary={action.primary}
-                      disabled={busy || action.disabled}
+                      size="sm"
+                      variant={action.primary ? "primary" : "secondary"}
+                      busy={busy && action.primary}
+                      disabled={(busy && !action.primary) || action.disabled}
                       onPress={() => {
                         if (variant === "toast") onClose?.();
                         void runNotificationAction(item.id, action);
                       }}
-                    />
+                    >
+                      {busy && action.primary && item.busyLabel ? item.busyLabel : action.label}
+                    </Button>
                   </box>
                 ))}
               </row>
@@ -339,7 +299,7 @@ const NotificationRow = memo(function NotificationRow({
       </col>
       {panel ? null : (
         <box mt={-2} mr={-4} shrink={false}>
-          <CloseButton id={`notification-toast-close-${item.id}`} label={t("shell.notifications.later")} onPress={onClose} />
+          <IconButton id={`notification-toast-close-${item.id}`} icon={Icons.stella.X} label={t("shell.notifications.later")} size="sm" onPress={onClose} />
         </box>
       )}
     </row>
@@ -415,20 +375,6 @@ function NotificationToast({ align = "end" }: { align?: "start" | "end" }) {
     >
       <NotificationRow item={item} variant="toast" onClose={leave} />
     </col>
-  );
-}
-
-function WhatsNewButton() {
-  const t = useT();
-  return (
-    <RowButton
-      id="notification-whats-new"
-      label={t("shell.whatsNew.title")}
-      onPress={() => {
-        setNotificationPanelOpen(false);
-        whatsNewDialog.open();
-      }}
-    />
   );
 }
 
@@ -537,10 +483,25 @@ function NotificationPanelContent() {
 
   return (
     <>
-      <row w="full" pt={12} px={PANEL_INSET} pb={6} gap={12} align="center" justify="between">
-        <text {...HEAD} color={tk.c.textStrong}>{t("shell.notifications.title")}</text>
-        <WhatsNewButton />
-      </row>
+      <box w="full" pt={10} pl={PANEL_INSET} pr={PANEL_INSET - 8} pb={4} shrink={false}>
+        <PopoverHeader
+          id="notification-panel-head"
+          title={t("shell.notifications.title")}
+          trailing={
+            <Button
+              id="notification-whats-new"
+              variant="ghost"
+              size="sm"
+              onPress={() => {
+                setNotificationPanelOpen(false);
+                whatsNewDialog.open();
+              }}
+            >
+              {t("shell.whatsNew.title")}
+            </Button>
+          }
+        />
+      </box>
       {items.length === 0 ? (
         <EmptyState id="notifications-empty" motif="notifications" size="compact" title={t("shell.notifications.empty")} />
       ) : (
@@ -608,8 +569,7 @@ function NotificationPanelContent() {
   );
 }
 
-/** desktop-ui's `NotificationBell`: the bell, its dot, the history panel (unread first, then Earlier; kept, never cleared, with What's new at its head), and a toast under it. */
-export const NotificationBell = memo(function NotificationBell({ align = "end", roomy = false }: { align?: "start" | "end"; roomy?: boolean }) {
+export const NotificationBell = memo(function NotificationBell({ align = "end" }: { align?: "start" | "end" }) {
   const t = useT();
   const tk = useTokens();
   const unseen = useUnseenNotificationCount();
@@ -617,17 +577,24 @@ export const NotificationBell = memo(function NotificationBell({ align = "end", 
   const panelW = useViewport((w) => Math.min(392, w - 16), open);
   const panelMaxH = useViewport((_, h) => Math.min(480, h - 64), open);
   const label = unseen > 0 ? t("shell.notifications.bellNew", { count: unseen }) : t("shell.notifications.title");
+  const toggle = useCallback(() => setNotificationPanelOpen(!open), [open]);
+  useMenuTriggerPress("notification-bell", toggle);
 
   return (
     <>
-      <TopbarButton id="notification-bell" label={label} title={t("shell.notifications.title")} active={open} roomy={roomy} onPress={() => setNotificationPanelOpen(!open)}>
-        {(color) => (
-          <>
-            <GroupIcon icon={Icons.stella.Bell} size={17} strokeWidth={1.6} color={color} hoverColor={tk.c.textStrong} />
-            {unseen > 0 ? <box absolute={{ top: 4, right: roomy ? 7 : 4 }} w={6} h={6} radius={3} fill={tk.c.ring} shadows={[{ spread: 1.5, color: tk.c.background }]} inert /> : null}
-          </>
-        )}
-      </TopbarButton>
+      <IconButton
+        id="notification-bell"
+        slot="topbar.button"
+        about={{ id: "notification-bell" }}
+        icon={Icons.stella.Bell}
+        label={label}
+        title={t("shell.notifications.title")}
+        titleSide="bottom"
+        noWindowDrag
+        active={open}
+        dot={unseen > 0 ? tk.c.ring : undefined}
+        onPress={toggle}
+      />
       <Panel id="notification-panel" anchor="notification-bell" align={align} focusSelf open={open} onClose={() => setNotificationPanelOpen(false)} w={panelW} maxH={panelMaxH} label={t("shell.notifications.title")}>
         {open ? <NotificationPanelContent /> : null}
       </Panel>

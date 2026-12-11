@@ -1,3 +1,4 @@
+import { isCloudClaudeAccountKey, parseCloudModelSwitch } from "@stella/contracts/cloud-native-state";
 import {
   CLOUD_CLI_NATIVE_RESULT_MAX_CHARS,
   isOrchestratorCliThreadId,
@@ -16,7 +17,6 @@ import {
   type CloudAgentTurnStartResponse,
 } from "@stella/contracts/turn-plane/turn-start";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
-import { HEADER_GATE_ADMITTED } from "./turn-start-request.js";
 
 export const sameCliTurnIdentity = (
   left: CloudCliTurnIdentity,
@@ -142,8 +142,14 @@ const parseCliEvent = (value: unknown): CloudOrchestratorEvent | null => {
       return typeof value.text === "string"
         ? { type: "text_delta", text: value.text }
         : null;
+    case "model_limit_offer": {
+      const choice = parseCloudModelSwitch(value.choice);
+      return choice && isCloudClaudeAccountKey(value.accountKey) && typeof value.promptAccepted === "boolean"
+        ? { type: "model_limit_offer", accountKey: value.accountKey, choice, promptAccepted: value.promptAccepted }
+        : null;
+    }
     case "status":
-      return (value.state === "running" || value.state === "compacting") &&
+      return (value.state === "running" || value.state === "compacting" || value.state === "model-fallback") &&
         typeof value.text === "string"
         ? { type: "status", state: value.state, text: value.text }
         : null;
@@ -339,7 +345,6 @@ export const dispatchOrchestratorCliTurn = async (args: {
           "content-type": "application/json",
           "x-stella-build-session-name": identity.threadId,
           "x-stella-turn-broker-endpoint": `${publicOrigin}/sessions/${encodeURIComponent(identity.threadId)}/turn-broker`,
-          [HEADER_GATE_ADMITTED]: "1",
         },
         body: JSON.stringify(payload),
         ...(args.signal ? { signal: args.signal } : {}),
@@ -445,7 +450,6 @@ export const prewarmOrchestratorCli = async (args: {
   ownerId: string;
   conversationId: string;
   forTurn?: boolean;
-  /** Wake only the chat's own container: this turn is not the user's, so it boots no spare. */
   noSpare?: boolean;
 }): Promise<{
   ok: boolean;
@@ -482,44 +486,6 @@ export const prewarmOrchestratorCli = async (args: {
         : {}),
       ...(isRecord(body) && typeof body.startMs === "number"
         ? { startMs: body.startMs }
-        : {}),
-    };
-  } catch {
-    return { ok: false };
-  }
-};
-
-/**
- * Asks the conversation's build session to boot the owner's spare agent container, for an orchestrator that runs
- * without a container of its own. `eligible: false` when the owner may not have a spare (plan, or no recent cloud
- * agent).
- */
-export const prepareOrchestratorAgentSpare = async (args: {
-  env: BuildSessionEnv;
-  ownerId: string;
-  conversationId: string;
-  source: "pi_composer" | "pi_turn" | "pi_claim";
-}): Promise<{ ok: boolean; status?: number; eligible?: boolean }> => {
-  const threadId = orchestratorCliThreadId(args.conversationId);
-  try {
-    const response = await buildSession(args.env, threadId).fetch(
-      "https://build-session/agent-spare/prepare",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-stella-build-session-name": threadId,
-        },
-        body: JSON.stringify({ ownerId: args.ownerId, threadId, source: args.source }),
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    const body = (await response.json().catch(() => null)) as unknown;
-    return {
-      ok: response.ok,
-      status: response.status,
-      ...(isRecord(body) && typeof body.eligible === "boolean"
-        ? { eligible: body.eligible }
         : {}),
     };
   } catch {

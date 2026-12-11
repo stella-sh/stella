@@ -94,7 +94,6 @@ export type ThreadSpawnedEvent = OwnerEventBase & {
   originDeviceId?: string;
   originConversationId?: string;
   harness?: "pi";
-  /** The container size the agent was started with; it is kept on the thread for every later cloud run. */
   workspace?: AgentWorkspaceSize;
   createdAt: number;
 };
@@ -111,11 +110,6 @@ export type ThreadCompletedEvent = OwnerEventBase & {
   completedAt: number;
 };
 
-/**
- * A cloud task whose attempt stays open across its waits (one started from another place, run by
- * the cloud orchestrator) ended a turn with nothing running (`idle`), or started one again. Its
- * owner keeps this beside the open attempt, so it knows the task is idle without a turn ending.
- */
 export type ThreadIdleEvent = OwnerEventBase & {
   kind: "thread.idle";
   threadId: string;

@@ -1,3 +1,4 @@
+import type { AgentBackgroundWork } from "./code-wake-protocol.js";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { CloudCliTurnRoleInput } from "@stella/contracts/cloud-orchestrator-cli";
 import type {
@@ -23,8 +24,6 @@ export type AgentTurnInput = CloudCliTurnRoleInput & {
   turnId: string;
   attemptGeneration: number;
   prompt: string;
-  workspaceRestored: boolean;
-  driveEmpty?: boolean;
   nativeStateIntegrityKey: string;
   nativeStatePreviousIntegrityKeys?: string[];
   rebuildNativeSession?: boolean;
@@ -33,11 +32,9 @@ export type AgentTurnInput = CloudCliTurnRoleInput & {
   world: WorldSyncAccess;
   claudeAccount?: CloudClaudeAccountInput;
   handoffAtTokens?: number;
-  /**
-   * Optional result fields the Worker that wrote this input accepts. An older Worker rejects a result with a field it
-   * doesn't know, so after a Worker-only rollback a newer executor still running in a container must not send one.
-   */
+  codeWake?: { url: string; capability: string };
   resultFields?: string[];
+  scheduled?: true;
   history?: AgentHistoryRow[];
   execution: CloudExecutionSelection;
   skills?: GeneralAgentPromptSkills;
@@ -49,18 +46,10 @@ export type AgentTurnTerminalResult = {
   finalText: string;
   error?: string;
   waitingFor?: string;
-  /**
-   * What can wake it while it waits (its `waitingFor`, as the list it was written from), so the account can tell a
-   * wait only on teammates' possible replies and wake it once none is at work. Sent only to a Worker that lists it.
-   */
   wakers?: string[];
-  /** A finished task's quiet later turn: it stays finished and no report is filed (`finishedAgainResultJson`). */
   finished?: true;
-  /**
-   * Ids of steered messages this attempt's model took in: the durable copy of the receipts sent as each one landed, so
-   * one whose receipt didn't get through is still settled once, not offered again. Sent only to a Worker that lists it.
-   */
   admitted?: string[];
+  backgroundWork?: AgentBackgroundWork;
   checkpointPolicy?: "preserve_prior" | "builder_fallback";
   usage: { inputTokens: number; outputTokens: number; llmCalls: number };
   checkpointMs?: number;

@@ -1,6 +1,5 @@
 type Words = { morning: string; day: string; evening: string; ask: string };
 
-/** The greeting in the empty chat, by the hour. */
 export const WORDS: { en: Words } & Record<string, Words> = {
   en: { morning: "Good morning!", day: "Hello there!", evening: "Good evening!", ask: "What shall we do today?" },
   ar: { morning: "صباح الخير!", day: "أهلاً بك!", evening: "مساء الخير!", ask: "ماذا سنفعل اليوم؟" },

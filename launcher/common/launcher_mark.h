@@ -1,6 +1,3 @@
-/* The Stella mark (packages/desktop's app mark), as drawn at the top of the
- * launcher: SVG path data in a -7.4 -7.48 243.33 243.33 view box, absolute
- * M / L / C / Z only. */
 static const char LUI_MARK_BODY[] =
     "M186.31 114.27C186.27 115.88 186.83 117.38 187.75 119.09C188.68 120.79 190.29 122.54 191.87 124.49C193.44 "
     "126.43 195.39 128.52 197.2 130.77C199 133.01 200.93 135.42 202.7 137.96C204.46 140.51 206.27 143.23 207.78 "

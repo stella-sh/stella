@@ -99,11 +99,6 @@ export const useRealtimeVoiceVisible = (): boolean => {
   return platformCapabilities.realtimeVoice && enabled;
 };
 
-/**
- * Stella's own live voice is a paid-plan feature: the backend refuses Free.
- * True while the signed-in account is on Plus, Pro or Max (a self-hosted
- * backend without billing reports Max).
- */
 export const useStellaLiveVoicePlan = (): boolean => {
   const { isAuthenticated } = useAuthState();
   const billing = useBackendValue(
@@ -127,11 +122,6 @@ const useRealtimeVoiceProvider = (): RealtimeVoiceProvider => {
   return provider;
 };
 
-/**
- * Whether to offer a live voice conversation (composer and companion buttons,
- * its shortcut and wake word): voice is turned on, and it runs on the user's
- * own OpenAI or xAI key, or on Stella's voice with a paid plan.
- */
 export const useRealtimeVoiceOffered = (): boolean => {
   const visible = useRealtimeVoiceVisible();
   const provider = useRealtimeVoiceProvider();

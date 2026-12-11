@@ -16,7 +16,6 @@ import type { Parser } from "../args.js";
 const MODEL = "stella/light";
 const RUN_BUDGET_MICRO_CENTS = 5_000_000;
 
-/** What one view ask may spend on Stella's model, granted by the owner's store (`views.askGrant`). */
 export type ViewAskGrant = { token: string; audience: ManagedModelAudience };
 
 const EXECUTION: Extract<CloudExecutionSelection, { engine: "stella" }> = {
@@ -26,7 +25,6 @@ const EXECUTION: Extract<CloudExecutionSelection, { engine: "stella" }> = {
   reasoningEffort: "low",
 };
 
-/** Counts one ask against the account's limit and mints the capability its model call runs on. */
 const askGrant = async (ctx: OwnerContext): Promise<ViewAskGrant> => {
   enforceOwnerRateLimit(
     ctx.db,
@@ -50,10 +48,6 @@ const askGrant = async (ctx: OwnerContext): Promise<ViewAskGrant> => {
   return { token: capability.token, audience: snapshot.allowance.audience };
 };
 
-/**
- * Runs one view ask on Stella's model with a granted capability: the system prompt the app gave
- * after Stella's own, the prompt and any images; streams each text piece to `onDelta`.
- */
 export const runViewAskModel = async (
   env: Pick<Cloudflare.Env, "MODEL_GATEWAY" | "MODEL_GATEWAY_URL">,
   grant: ViewAskGrant,
@@ -122,7 +116,6 @@ export const runViewAskModel = async (
   return { text, model: MODEL };
 };
 
-/** The RPC from before `VIEW_ASK_PATH` (older web and phone clients): text in, text out. */
 const ask = async (ctx: OwnerContext, args: { prompt: string; system?: string }): Promise<{ text: string; model: string }> => {
   const prompt = args.prompt.trim();
   if (!prompt) throw new RpcError("BAD_REQUEST", "ask needs a prompt.");
@@ -132,11 +125,6 @@ const ask = async (ctx: OwnerContext, args: { prompt: string; system?: string })
 
 type PerViewWindows = Map<string, { start: number; count: number }>;
 
-/**
- * Counts one relayed fetch for the account (persisted, per minute and per hour) and for the view
- * (in memory: the asking device names the view, so this only keeps one busy view from taking the
- * whole account's allowance).
- */
 const reserveFetch = (ctx: OwnerContext, args: { viewId?: string }): { ok: true } => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "views.fetch", { count: VIEW_FETCH_LIMITS.perMinute, windowMs: 60_000 }, "Views fetched too often. Try again in a minute.");
   enforceOwnerRateLimit(ctx.db, ctx.now, "views.fetch.hour", { count: VIEW_FETCH_LIMITS.perHour, windowMs: 60 * 60_000 }, "Views fetched too often this hour. Try again later.");
@@ -163,9 +151,7 @@ const hostOf = (value: string | undefined): string | null => {
   }
 };
 
-/** A web view's `fetch`, relayed from the Worker after the owner's store counts it (VIEW_FETCH_LIMITS). */
 const relayFetch = async (ctx: GlobalContext, args: ViewFetchArgs): Promise<ViewFetchResult> => {
-  // The owner's store counts it first (and refuses a revoked session), so the relay never fetches past a limit.
   const allowed = (await ownerGateStub(ctx.env.OWNER_GATES, ctx.caller.ownerId).ownerRpc({
     name: "views.reserveFetch",
     args: args.viewId ? { viewId: args.viewId } : {},
@@ -236,9 +222,7 @@ export const viewsDomain = {
     },
   },
   internal: {
-    // The ask route (`VIEW_ASK_PATH`) runs the model in the Worker, streaming; the owner's store counts it first.
     "views.askGrant": (ctx: OwnerContext) => askGrant(ctx),
-    // An ask's image URL is a relayed fetch too: counted with views' fetches before the Worker fetches it.
     "views.reserveAskFetch": (ctx: OwnerContext) => reserveFetch(ctx, {}),
   },
 } satisfies OwnerDomain;

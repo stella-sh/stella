@@ -1,16 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
-import { ConnectorConnectCard } from "@/app/chat/ConnectorConnectCard";
-import { UsageLimitChatCard } from "@/features/chat/UsageLimitChatCard";
-import { SafeguardChatCard } from "@/features/chat/SafeguardChatCard";
+import { CloudConnectorConnectCard, ConnectorConnectCard } from "@/chat/ConnectorConnectCard";
+import { SafeguardChatCard } from "@/chat/cards/LimitCards";
 import { ComposerNotice } from "./ComposerNotice";
 import { ComputerLinkNotice } from "./ComputerLinkNotice";
 import { SavedLoginsChatCards } from "./SavedLoginsChatCards";
-import { CloudBrowserInterventionCard } from "@/features/cloud/CloudBrowserInterventionCard";
-import { CloudConnectorConnectCard } from "@/features/cloud/CloudConnectorConnectCard";
+import { CloudBrowserInterventionCard } from "@/chat/CloudBrowserInterventionCard";
 import { UserAskList } from "@/features/user-ask/UserAskList";
 import { ConversationEvents } from "@/app/chat/ConversationEvents";
 import { MessageReplyContext } from "@/app/chat/message-reply-context";
-import { ConversationFocusOverlay } from "@/app/chat/ConversationFocusOverlay";
+import { ConversationFocusOverlay } from "@/chat/ConversationFocusOverlay";
 import { useConversationFocus } from "@/features/chat/services/conversation-focus-store";
 import { useChatMessages } from "@/context/use-chat-messages";
 import { PhoneComposer as Composer } from "./PhoneComposer";
@@ -27,7 +25,7 @@ import { useT } from "@/shared/i18n";
 import { SessionPausedBanner } from "@/global/local-mode/SessionPausedBanner";
 import { WaitingMessages } from "@/global/local-mode/WaitingMessages";
 import { Icon, Icons, withStroke } from "../kit";
-import { derive, mix, useTokens } from "../theme";
+import { derive, mix, useTokens, fixed, radius } from "../theme";
 import { TimelineEndClearanceContext, TimelineTopLiftContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { CHAT_TOP_PAD, PHONE_TOPBAR_H, SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
@@ -195,7 +193,7 @@ function ScrollToBottomButton({ shown, onPress, place, shield }: { shown: boolea
       fx={glass}
       fill={glass ? undefined : solid.fill}
       border={glass ? (phone ? chrome.hairline : undefined) : solid.border}
-      shadow={phone ? [2, 6, tokens.dark ? "#00000059" : "#0000001f"] : undefined}
+      shadow={phone ? [2, 6, tokens.dark ? fixed.shade(0.35) : fixed.shade(0.12)] : undefined}
       hoverGroup
       focusRing={padded ? undefined : { color: tokens.c.ring, width: 2, offset: 0 }}
       enter={glass ? undefined : "fade"}
@@ -281,7 +279,7 @@ function ChatScrollbar({ bind, onDrag }: { bind: (handle: ChatScrollThumbHandle 
           absolute={{ top: t.top, right: wide ? 1 : 2 }}
           w={wide ? 8 : 6}
           h={t.height}
-          radius={999}
+          radius={radius.full}
           fill={dragging ? look.active : look.rest}
           opacity={t.visible || wide ? 1 : 0}
           motion={{ dur: 0.2, bounce: 0 }}
@@ -563,7 +561,6 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
     () => (
       <>
         {extraTail}
-        <UsageLimitChatCard conversationId={conversationId} />
         <SafeguardChatCard conversationId={conversationId} replying={replying} />
         <WaitingMessages conversationId={conversationId} />
       </>

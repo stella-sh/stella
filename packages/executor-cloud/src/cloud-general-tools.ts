@@ -1,3 +1,5 @@
+import { NATIVE_API_TOOL_NAMES } from "@stella/contracts/native-api-tools";
+
 const CLOUD_GENERAL_TOOLS = [
   "Bash",
   "write_stdin",
@@ -12,8 +14,8 @@ const CLOUD_GENERAL_TOOLS = [
   "request_secure_input",
   "use_secure_value",
   "code",
-  "steps",
 ] as const;
 
-export const cloudGeneralToolNames = (): readonly string[] =>
-  CLOUD_GENERAL_TOOLS;
+const CLOUD_TOOL_NAMES: readonly string[] = [...CLOUD_GENERAL_TOOLS, ...NATIVE_API_TOOL_NAMES];
+
+export const cloudGeneralToolNames = (): readonly string[] => CLOUD_TOOL_NAMES;

@@ -5,6 +5,8 @@ import type { RealtimeVoicePreferences } from "../local-preferences.js";
 export type DesktopTelemetryState = {
   enabled: boolean;
   accountOffPending: boolean;
+  /** Waiting for the opt-in answer (EU/EEA, UK, Korea, China, Québec): the account's choice isn't mirrored meanwhile. */
+  held?: boolean;
 };
 
 export type DesktopAnonymousCountsState = {
@@ -156,12 +158,9 @@ export type OnDeviceDictationSetup = {
 export type OnDeviceDictationStatus =
   | {
       available: true;
-      /** `phonon`: Stella's own Phonon-2.5 model on Linux and Windows (engine/phonon); the others are Apple's. */
       engine: "analyzer" | "sfspeech" | "phonon";
       locale: string;
       locales: string[];
-      /** Phonon's model isn't on this computer yet: it's downloading (or waiting to retry, with `error`).
-       * A dictation can start anyway; it's transcribed once the model is here. */
       setup?: OnDeviceDictationSetup;
     }
   | {
@@ -176,7 +175,6 @@ export type OnDeviceTranscript = { text: string; words: TranscriptWord[] };
 
 export type DictationCaptureEvent = {
   captureId: string;
-  /** `signal`: the device delivered sound (a sample that isn't exactly zero), so the microphone works. */
   event: "live" | "signal" | "ended" | "failed";
   message?: string;
 };
@@ -185,7 +183,10 @@ export type DictationToggle = {
   startId?: string;
   action?: "toggle" | "start" | "stop" | "cancel";
   source?: "companion";
+  handsFree?: boolean;
 };
+
+export type WakeWordAction = "voice" | "dictate";
 
 export type RuntimeAvailabilitySnapshot = {
   connected: boolean;
@@ -255,9 +256,7 @@ export type LocalModelPreferences = {
   realtimeVoice: RealtimeVoicePreferences;
   memoryEnabled: boolean;
   memoryChoice: boolean | null;
-  /** Goes up with every write that changes these preferences, whoever makes it. */
   modelRevision: number;
-  /** When `modelRevision` last went up. */
   modelChangedAt: number;
 };
 

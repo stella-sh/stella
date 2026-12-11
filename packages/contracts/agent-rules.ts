@@ -8,7 +8,7 @@ export type AgentStanding =
   | { state: "stopped" }
   | { state: "ended"; outcome: AgentAttemptOutcome };
 
-export type AgentState = AgentStanding["state"];
+type AgentState = AgentStanding["state"];
 
 export type AgentStateFacts = {
   running: boolean;

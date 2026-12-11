@@ -94,15 +94,6 @@ const isThisProcess = (owner: LockOwner) =>
 
 type Published = { published: true } | { published: false; holder: LockOwner | null };
 
-/**
- * Writes the owner record readers and earlier Stella versions look at. Only
- * the holder of the kernel lock calls this, so the only other writers of the
- * path are versions that predate the kernel lock and claim it by creating the
- * file. A record is never moved or unlinked here: an absent one is created
- * exclusively, and one left by a dead owner is overwritten in place through a
- * single descriptor and counts only while that file is still the one at the
- * path. A live record of another process is an earlier version's holder.
- */
 const publishOwnerRecord = (lockFile: string, content: string): Published => {
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt += 1) {
     if (createWithContent(lockFile, content)) return { published: true };
@@ -151,13 +142,6 @@ const holds = new Map<string, KernelLockHold>();
 
 const holdKey = (lockFile: string, nonce: string | undefined) => `${lockFile}\0${nonce ?? ""}`;
 
-/**
- * Exclusivity comes from a kernel lock beside `lockFile` that the operating
- * system releases when its holder exits or is killed, so a dead holder never
- * needs recovering and no contender displaces another's claim. `lockFile`
- * itself holds the owner record for readers (`readLiveLockOwner`) and for
- * earlier versions that only know the record.
- */
 export const tryAcquireOwnerLock = (lockFile: string): OwnerLockResult => {
   const hold = tryHoldKernelLock(lockFile);
   if (!hold) return { acquired: false, holder: readLiveLockOwner(lockFile) };
@@ -180,7 +164,6 @@ export const tryAcquireOwnerLock = (lockFile: string): OwnerLockResult => {
   }
 };
 
-/** Clears this owner's record while still holding the kernel lock, then lets it go. */
 export const releaseOwnerLock = (lockFile: string, owner: LockOwner): void => {
   const key = holdKey(lockFile, owner.nonce);
   const hold = holds.get(key);

@@ -1,25 +1,25 @@
-// The release history inside What's New (a rail of days, the chosen day's releases together): its
-// own module so the release catalogue loads when the dialog opens, not at boot.
-
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   noteProduct,
   noteText,
+  noteTitle,
+  releaseDateLabel,
   releaseDayLabel,
   releaseDays,
   releaseHeadline,
   releaseDemoUrl,
   releaseKey,
-  releaseTimeLabel,
+  releaseLayout,
+  localizeRelease,
   stellaReleases,
   withPublishTimes,
   type StellaRelease,
   type StellaReleaseDay,
   type StellaReleaseDemo,
+  type StellaReleaseFeature,
   type StellaReleaseNote,
   type StellaReleaseProduct,
 } from "@stella/contracts/stella-releases";
-import { DialogTitle, Press, T, tx } from "../../kit/compat";
 import { Icon, Icons, withStroke } from "../../kit";
 import { useLocale, useT } from "@/shared/i18n";
 import { useWhatsNewSelected, whatsNewDialog } from "@/features/whats-new/whats-new-store";
@@ -29,7 +29,7 @@ import { prefersReducedMotion } from "@/shared/lib/device-perf";
 import { demoPoster } from "./demo-posters.gen";
 import { usePublishTimes } from "./publish-times";
 import { useTokens } from "../../theme";
-import { DEMO_RADIUS, DETAIL_WIDTH, DETAIL_PADDING, RAIL_WIDTH, useWhatsNew } from "./whats-new.styles";
+import { DEMO_RADIUS, DETAIL_WIDTH, DETAIL_PADDING, GALLERY_GAP, GALLERY_MIN_TILE, RAIL_WIDTH, useWhatsNew } from "./whats-new.styles";
 
 const PRODUCT_LABEL: Record<StellaReleaseProduct, string> = {
   Mobile: "shell.whatsNew.product.mobile",
@@ -57,11 +57,12 @@ const cachedShortDayLabel = (day: StellaReleaseDay, locale: string): string => {
 };
 
 const dayTitlesCache = new Map<string, string>();
-const cachedDayTitles = (day: StellaReleaseDay): string => {
-  let titles = dayTitlesCache.get(day.key);
+const cachedDayTitles = (day: StellaReleaseDay, locale: string): string => {
+  const cacheKey = `${locale}\0${day.key}`;
+  let titles = dayTitlesCache.get(cacheKey);
   if (titles === undefined) {
-    titles = day.releases.map(releaseHeadline).join(" · ");
-    dayTitlesCache.set(day.key, titles);
+    titles = day.releases.map((release) => releaseHeadline(localizeRelease(release, locale))).join(" · ");
+    dayTitlesCache.set(cacheKey, titles);
   }
   return titles;
 };
@@ -77,10 +78,11 @@ const Notes = memo(function Notes({ notes, variant }: { notes: readonly StellaRe
         return (
           <row key={index} {...s.whatsNewNote} role="listitem">
             <box {...(variant === "highlights" ? s.whatsNewDotHighlight : s.whatsNewDotMore)} />
-            <T {...text}>
-              {product ? <T {...s.whatsNewProduct}>{`${t(PRODUCT_LABEL[product])} `}</T> : null}
-              {noteText(note)}
-            </T>
+            {product ? (
+              <text {...text} spans={[{ t: `${t(PRODUCT_LABEL[product])} `, w: s.whatsNewProduct.weight as number, c: s.whatsNewProduct.color as string }, { t: noteText(note) }]} />
+            ) : (
+              <text {...text}>{noteText(note)}</text>
+            )}
           </row>
         );
       })}
@@ -90,32 +92,36 @@ const Notes = memo(function Notes({ notes, variant }: { notes: readonly StellaRe
 
 const DEMO_ORIGIN = import.meta.env.VITE_STELLA_WEB_URL?.trim() || undefined;
 const DEMO_LOAD_TRIES = 3;
-/** How long a loaded page has to answer that it's a working demo (not an error page) before it's hidden. */
 const DEMO_READY_MS = 4000;
-/** Wait briefly before spawning a native webview so fast day-rail scrubbing shows only the instant poster. */
 const DEMO_MOUNT_DELAY_MS = 180;
 
-/**
- * A release's short demo: a small page from stella.sh (`packages/website/whats-new-demos`), loaded
- * only while its release is shown. It plays on screen in the app's look, holds still under Reduce
- * motion, and leaves no gap when it can't load.
- */
-const ReleaseDemo = ({ demo }: { demo: StellaReleaseDemo }) => {
+const ReleaseDemo = ({ demo, columns = 1 }: { demo: StellaReleaseDemo; columns?: number }) => {
   const tokens = useTokens();
   const { reduceMotion } = useInterfacePreferences();
   const theme = tokens.dark ? "dark" : "light";
   const reduced = reduceMotion === "on" || (reduceMotion === "system" && prefersReducedMotion());
   const url = releaseDemoUrl(demo, { ...(DEMO_ORIGIN ? { origin: DEMO_ORIGIN } : {}), theme, motion: reduced ? "reduce" : "full" });
-  return <DemoFrame key={url} demo={demo} url={`${url}&play=on-show`} theme={theme} reduced={reduced} />;
+  return <DemoFrame key={url} demo={demo} url={`${url}&play=on-show`} theme={theme} reduced={reduced} columns={columns} />;
 };
 
-const DemoFrame = ({ demo, url, theme, reduced }: { demo: StellaReleaseDemo; url: string; theme: "dark" | "light"; reduced: boolean }) => {
+const DemoFrame = ({
+  demo,
+  url,
+  theme,
+  reduced,
+  columns,
+}: {
+  demo: StellaReleaseDemo;
+  url: string;
+  theme: "dark" | "light";
+  reduced: boolean;
+  columns: number;
+}) => {
   const s = useWhatsNew();
-  // Until the first size notification, use the dialog's 8pt outer margins, rail,
-  // detail padding and hairline so even a narrow opening frame has the right composition.
-  const [poster, setPoster] = useState(() =>
-    demoPoster(demo.id, theme, reduced, Math.min(DETAIL_WIDTH, window.innerWidth - 16 - RAIL_WIDTH - 2 * DETAIL_PADDING) - 2),
-  );
+  const [poster, setPoster] = useState(() => {
+    const column = Math.min(DETAIL_WIDTH, window.innerWidth - 16 - RAIL_WIDTH - 2 * DETAIL_PADDING);
+    return demoPoster(demo.id, theme, reduced, (column - GALLERY_GAP * (columns - 1)) / columns - 2);
+  });
   const [mountWebview, setMountWebview] = useState(() => !poster);
   useEffect(() => {
     if (mountWebview) return;
@@ -124,8 +130,6 @@ const DemoFrame = ({ demo, url, theme, reduced }: { demo: StellaReleaseDemo; url
   }, [mountWebview]);
   const [failed, setFailed] = useState(false);
   const [gone, setGone] = useState(false);
-  // A page that never answers (or fails its last load) gives way to its poster, still in place;
-  // without one the demo leaves.
   const [stopped, setStopped] = useState(false);
   const giveUp = () => (poster ? setStopped(true) : setGone(true));
   const documentReady = useRef(false);
@@ -160,7 +164,6 @@ const DemoFrame = ({ demo, url, theme, reduced }: { demo: StellaReleaseDemo; url
       {mountWebview && !failed && !stopped && <webview
         key={attempt}
         id={frameId}
-        // Inset by the frame's hairline, which the page would otherwise cover.
         absolute={{ left: 1, top: 1, right: 1, bottom: 1 }}
         corners={[DEMO_RADIUS - 1, DEMO_RADIUS - 1, DEMO_RADIUS - 1, DEMO_RADIUS - 1]}
         url={url}
@@ -242,8 +245,8 @@ const MoreNotes = memo(function MoreNotes({ notes }: { notes: readonly StellaRel
         {...s.whatsNewMoreToggle}
         onPress={() => setOpen((value) => !value)}
       >
-        <T {...s.whatsNewMoreTitle}>{t("shell.whatsNew.moreInRelease")}</T>
-        <T {...s.whatsNewMoreCount}>{String(notes.length)}</T>
+        <text {...s.whatsNewMoreTitle}>{t("shell.whatsNew.moreInRelease")}</text>
+        <text {...s.whatsNewMoreCount}>{String(notes.length)}</text>
         <box shrink={false} rotate={open ? Math.PI : 0} motion={{ dur: 0.2, bounce: 0 }}>
           <Icon icon={withStroke(Icons.stella.ChevronDown, 2)} size={13} color={s.whatsNewMoreCount.color} />
         </box>
@@ -257,7 +260,53 @@ const MoreNotes = memo(function MoreNotes({ notes }: { notes: readonly StellaRel
   );
 });
 
-/** One release in its day's pane: when it went live, its title, its demo and its notes. */
+const DemoGallery = memo(function DemoGallery({ demos }: { demos: readonly StellaReleaseDemo[] }) {
+  const s = useWhatsNew();
+  const [width, setWidth] = useState(DETAIL_WIDTH);
+  const handleSize = useCallback(({ w }: { w: number }) => setWidth((prev) => (Math.abs(prev - w) < 1 ? prev : w)), []);
+  const paired = demos.length > 1 && (width - GALLERY_GAP) / 2 >= GALLERY_MIN_TILE;
+  const lead = paired && demos.length % 2 === 1 ? demos[0] : undefined;
+  const rest = lead ? demos.slice(1) : demos;
+  const rows: StellaReleaseDemo[][] = [];
+  for (let index = 0; index < rest.length; index += paired ? 2 : 1) rows.push(rest.slice(index, index + (paired ? 2 : 1)));
+  const tile = (demo: StellaReleaseDemo, columns: number) => (
+    <col key={demo.id} grow={1} basis={0} minW={0} {...s.whatsNewGalleryItem}>
+      <ReleaseDemo demo={demo} columns={columns} />
+      {demos.length > 1 ? <text w="full" {...s.whatsNewCaption}>{demo.label}</text> : null}
+    </col>
+  );
+  return (
+    <col w="full" {...s.whatsNewGallery} onSize={handleSize}>
+      {lead ? <row w="full">{tile(lead, 1)}</row> : null}
+      {rows.map((row) => (
+        <row key={row[0]!.id} w="full" align="start" gap={GALLERY_GAP}>
+          {row.map((demo) => tile(demo, paired ? 2 : 1))}
+        </row>
+      ))}
+    </col>
+  );
+});
+
+const Feature = memo(function Feature({ feature }: { feature: StellaReleaseFeature }) {
+  const s = useWhatsNew();
+  const t = useT();
+  const title = noteTitle(feature.note);
+  const product = noteProduct(feature.note);
+  const text = noteText(feature.note);
+  const style = title ? s.whatsNewFeatureText : s.whatsNewFeatureLead;
+  return (
+    <col w="full" {...s.whatsNewFeature}>
+      {title ? <text w="full" {...s.whatsNewFeatureTitle}>{title}</text> : null}
+      {product ? (
+        <text w="full" {...style} spans={[{ t: `${t(PRODUCT_LABEL[product])} `, w: s.whatsNewProduct.weight as number, c: s.whatsNewProduct.color as string }, { t: text }]} />
+      ) : (
+        <text w="full" {...style}>{text}</text>
+      )}
+      <ReleaseDemo demo={feature.demo} />
+    </col>
+  );
+});
+
 const ReleaseEntry = memo(function ReleaseEntry({
   release,
   locale,
@@ -268,19 +317,28 @@ const ReleaseEntry = memo(function ReleaseEntry({
   selfHosted: boolean;
 }) {
   const s = useWhatsNew();
-  const highlights = release.highlights ?? [];
-  const more = release.more ?? [];
-  const demos = selfHosted || !DEMO_FRAMES_SAFE ? [] : (release.demos ?? []);
-  const time = releaseTimeLabel(release, locale);
+  const shown = useMemo(() => localizeRelease(release, locale), [release, locale]);
+  const { gallery, features, highlights, more } = useMemo(
+    () => releaseLayout(shown, { demos: !selfHosted && DEMO_FRAMES_SAFE }),
+    [shown, selfHosted],
+  );
+  const dateline = useMemo(() => releaseDateLabel(release, locale), [release, locale]);
   return (
     <col id={itemId(releaseKey(release))} w="full" {...s.whatsNewRelease}>
-      {time ? <T {...s.whatsNewReleaseTime}>{time}</T> : null}
-      <T w="full" {...s.whatsNewReleaseTitle}>{releaseHeadline(release)}</T>
-      {demos.map((demo) => (
-        <ReleaseDemo key={`${releaseKey(release)}:${demo.id}`} demo={demo} />
-      ))}
+      <col w="full" {...s.whatsNewReleaseHead}>
+        <text w="full" {...s.whatsNewReleaseTime}>{dateline}</text>
+        <text w="full" {...s.whatsNewReleaseTitle}>{releaseHeadline(shown)}</text>
+      </col>
+      {gallery.length > 0 ? <DemoGallery demos={gallery} /> : null}
+      {features.length > 0 ? (
+        <col w="full" {...s.whatsNewFeatures}>
+          {features.map((feature) => (
+            <Feature key={`${releaseKey(release)}:${feature.demo.id}`} feature={feature} />
+          ))}
+        </col>
+      ) : null}
       {highlights.length > 0 ? <Notes notes={highlights} variant="highlights" /> : null}
-      {more.length > 0 ? highlights.length > 0 ? <MoreNotes notes={more} /> : <Notes notes={more} variant="more" /> : null}
+      {more.length > 0 ? highlights.length > 0 || features.length > 0 ? <MoreNotes notes={more} /> : <Notes notes={more} variant="more" /> : null}
     </col>
   );
 });
@@ -296,24 +354,26 @@ const DayRailRow = memo(function DayRailRow({
 }) {
   const s = useWhatsNew();
   const date = cachedShortDayLabel(day, locale);
-  const titles = cachedDayTitles(day);
+  const titles = cachedDayTitles(day, locale);
   const handlePress = useCallback(() => whatsNewDialog.select(day.key), [day.key]);
   return (
-    <Press
+    <row
       id={dayId(day.key)}
       role="tab"
       selected={active}
       label={`${date}: ${titles}`}
-      tabIndex={active ? 0 : -1}
+      focusable
+      hoverGroup
+      align="center"
       {...s.whatsNewItem}
       {...(active ? s.whatsNewItemActive : null)}
       onPress={handlePress}
     >
       <col w="full" gap={2}>
-        <T w="full" {...tx(s.whatsNewItem, active ? s.whatsNewItemActive : null)} {...s.whatsNewItemTitle}>{date}</T>
-        <T w="full" {...s.whatsNewItemDate} {...(active ? s.whatsNewItemDateActive : null)}>{titles}</T>
+        <text w="full" {...s.whatsNewItemTitle} {...(active ? s.whatsNewItemTitleActive : null)}>{date}</text>
+        <text w="full" {...s.whatsNewItemDate} {...(active ? s.whatsNewItemDateActive : null)}>{titles}</text>
       </col>
-    </Press>
+    </row>
   );
 });
 
@@ -322,7 +382,6 @@ export const ReleaseHistory = () => {
   const t = useT();
   const locale = useLocale();
   const selfHosted = useSelfHostedServer();
-  // A day's key (chosen on the rail) or a release's (opened from its notification).
   const chosen = useWhatsNewSelected();
   const publishTimes = usePublishTimes();
   const days = useMemo(
@@ -338,8 +397,6 @@ export const ReleaseHistory = () => {
   }, [chosen, days]);
   const selected = days[selectedIndex];
   const selectedKey = selected?.key ?? null;
-  // Mount the visible rail + scroll buffer on frame 1, then fill the rest in small chunks
-  // so opening What's New doesn't block a single commit on all 150 historical days.
   const [renderedCount, setRenderedCount] = useState(() =>
     Math.min(days.length, Math.max(INITIAL_RAIL_DAYS, selectedIndex + 12)),
   );
@@ -357,7 +414,6 @@ export const ReleaseHistory = () => {
     return () => window.clearTimeout(timer);
   }, [days.length, effectiveRenderedCount]);
 
-  // The release to bring into view in the pane: the one opened, unless it leads its day.
   const target = selected && chosen && chosen !== selected.key && releaseKey(selected.releases[0]!) !== chosen ? chosen : null;
   const firstRender = useRef(true);
 
@@ -408,17 +464,16 @@ export const ReleaseHistory = () => {
   return (
     <row {...s.whatsNew}>
       <col {...s.whatsNewRail} role="navigation" label={t("shell.whatsNew.releases")}>
-        <DialogTitle {...s.whatsNewTitle}>{t("shell.whatsNew.title")}</DialogTitle>
+        <text {...s.whatsNewTitle}>{t("shell.whatsNew.title")}</text>
         <col id={LIST_ID} w="full" {...s.whatsNewList} role="tablist" keys={LIST_KEYS} onKey={({ key }) => move(key)}>
           {visibleDays.map((day) => (
             <DayRailRow key={day.key} day={day} locale={locale} active={day.key === selectedKey} />
           ))}
         </col>
       </col>
-      <col id={PANE_ID} role="tabpanel" {...s.whatsNewPane}>
+      <col id={PANE_ID} role="tabpanel" label={selectedDayTitle} {...s.whatsNewPane}>
         {selected ? (
           <col {...s.whatsNewDetail}>
-            <T w="full" {...s.whatsNewDayTitle}>{selectedDayTitle}</T>
             {selected.releases.map((release, index) => (
               <col key={releaseKey(release)} w="full">
                 {index > 0 ? <box {...s.whatsNewDivider} /> : null}

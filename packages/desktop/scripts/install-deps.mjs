@@ -1,23 +1,4 @@
 #!/usr/bin/env bun
-// Installs an installed Stella's dependencies, for the launcher:
-//
-//   bun packages/desktop/scripts/install-deps.mjs      (cwd: the app root)
-//
-// A live `bun install` of a fresh copy fetches its packages one by one from
-// the npm registry. This does the same work with fewer, parallel downloads:
-//
-//   - deps-seed.json (written at publish, see scripts/build-deps-seeds.mjs)
-//     names this lockfile's packages for each platform as a few zstd tar
-//     shards of bun's own cache. They are fetched together and unpacked into
-//     bun's cache, so the `bun install` after them needs no network.
-//   - It installs the workspaces' packages, never the root package's
-//     (lib/install-set.mjs).
-//   - prepare-install.mjs (native helpers, stella-browser, office previews)
-//     needs nothing from node_modules, so it runs alongside; the launcher's
-//     own prepare-install step then finds it already done.
-//
-// Every shortcut falls back to what `bun install` does on its own. The exit
-// code is bun install's.
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -98,8 +79,6 @@ const moveWithRetry = (from, to) => {
   }
 };
 
-// Moves each package folder the shard unpacked into bun's cache, keeping any
-// that bun (or another install) already put there.
 const adoptPackages = (staging, cacheDir) => {
   let moved = 0;
   for (const entry of fs.readdirSync(staging, { withFileTypes: true })) {
@@ -293,7 +272,6 @@ const bunInstall = (env) =>
     child.once("close", (status) => resolve(status ?? 1));
   });
 
-// The launcher's logs folder (<root>/logs), or null outside a launcher install.
 const launcherLogs = () => {
   let dir = appRoot;
   for (let up = 0; up < 3; up += 1) {
@@ -317,10 +295,6 @@ const startAgentClis = () => {
     const logFile = logs
       ? path.join(logs, "agent-clis.log")
       : path.join(appRoot, ".git", "stella-agent-clis.log");
-    // Their downloads and first runs slow Stella's own first start, so
-    // they wait for the launcher to log that Stella is up, unless this
-    // install runs behind an open Stella already (the launcher's hydration of
-    // an app bundle, STELLA_APP_HYDRATION).
     const args = [script, "--log", logFile];
     if (logs && !process.env.STELLA_APP_HYDRATION)
       args.push("--after-ready", path.join(logs, "launcher.log"));
@@ -351,8 +325,6 @@ const main = async () => {
     log(`seed failed: ${describe(error)}`);
     return null;
   });
-  // Claude Code and Antigravity are ~500 MB together, so they start once the
-  // downloads this install waits on are in, and install once Stella is up.
   seeded.then(startAgentClis);
 
   await seeded;

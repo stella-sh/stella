@@ -46,7 +46,7 @@ export type SandboxAttachment = Readonly<{
   }): Promise<AttachedToolResponse>;
   control(args: {
     sandboxId: string;
-    control: "boot_report" | "quiesce";
+    control: "boot_report" | "quiesce" | "code_status";
     turnId: string;
     attemptGeneration: number;
     linkedPaths?: readonly string[];
@@ -76,17 +76,15 @@ const INLINE_RESULT_LIMIT_BYTES = 262_144;
 
 const DAEMON_STDERR_EXCERPT_CHARS = 400;
 
-// Per-workspace bridge lane: independent calls run side by side up to this
-// many; more wait in arrival order, each for at most BRIDGE_QUEUE_WAIT_MS.
 const BRIDGE_PARALLEL_EXCHANGES = 8;
 const BRIDGE_QUEUED_EXCHANGES = 64;
 const BRIDGE_QUEUE_WAIT_MS = 10 * 60_000;
-// How long quiesce lets calls already admitted finish before it asks the
-// workspace to cancel them; the workspace then waits for them to settle.
 const BRIDGE_FENCE_WAIT_MS = 60_000;
-// How long, after the workspace answers quiesce, the admitted calls' own
-// exchanges get to come back before the lease counts as not drained.
 const BRIDGE_SETTLE_WAIT_MS = 10_000;
+
+const EXCHANGE_RECOVERY_WAITS_MS = [250, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const;
+
+const EXCHANGE_PROBE_TIMEOUT_MS = 15_000;
 
 const OUTCOME_UNKNOWN =
   "The workspace did not return a verified result for that call, so whether it ran is unknown. It was not run again; check its effects before repeating it.";
@@ -154,8 +152,6 @@ export type AttachedToolHostHandoff = Readonly<{
   turnId: string;
   attemptGeneration: number;
   threadId: string;
-  prompt: string;
-  workspaceRestored: boolean;
   turnBroker: Readonly<{ credentialsPath: string }>;
   world: Readonly<{
     origin: string;
@@ -184,8 +180,8 @@ export type AgentSandboxAttachmentDeps = Readonly<{
       restoreMs: number;
     }>
   >;
-  prepareBrokerHandoff(args: {
-    session: ExecutionSession;
+  prepareBrokerHandoff(args?: {
+    session?: ExecutionSession;
   }): Promise<PreparedBrokerHandoff>;
   startDaemon: (
     command: string,
@@ -257,8 +253,6 @@ export const createAgentSandboxAttachment = (
   let daemonDirectory: string | undefined;
   let httpBridge: Readonly<{ port: number; token: string }> | undefined;
   let daemonLossReported = false;
-  // Set once the daemon stops answering. The lease is then unhealthy: later
-  // calls throw so the runtime replaces the lease instead of reusing it.
   let daemonLost = false;
 
   const requireSession = (): ExecutionSession => {
@@ -270,8 +264,6 @@ export const createAgentSandboxAttachment = (
     return attached;
   };
 
-  // Each exchange has its own files; the lane bounds how many run and wait
-  // at once on this workspace, and quiesce fences it.
   const lane = createBridgeLane({
     parallel: BRIDGE_PARALLEL_EXCHANGES,
     queued: BRIDGE_QUEUED_EXCHANGES,
@@ -280,6 +272,7 @@ export const createAgentSandboxAttachment = (
 
   const roundTrip = async (
     frame: AttachedToolRequest | AttachedToolControlRequest,
+    options: { timeoutMs?: number } = {},
   ): Promise<unknown> => {
     const session = requireSession();
     if (!daemonDirectory) {
@@ -298,6 +291,7 @@ export const createAgentSandboxAttachment = (
           "x-stella-attached-token": httpBridge.token,
         },
         body: encodeAttachedToolFrame(frame),
+        ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
       });
       if (!response.ok) {
         throw new AttachedToolHostUnavailableError(
@@ -378,8 +372,6 @@ export const createAgentSandboxAttachment = (
     const paths = daemonDirectory
       ? attachedToolPathsForDirectory(daemonDirectory)
       : undefined;
-    // The error text alone can't tell a dead bridge from a tool error that
-    // mentions ENOENT; the daemon's process and its socket decide.
     const status = await bounded(daemon?.getStatus?.(), "unknown");
     const socketGone = paths
       ? await (attached?.exec(`test -S ${quoted([paths.socket])}`) ??
@@ -451,6 +443,43 @@ export const createAgentSandboxAttachment = (
     );
   };
 
+  const waitForHttpBridge = async (
+    session: ExecutionSession,
+    daemon: Process | undefined,
+    bridge: { port: number; token: string },
+  ): Promise<{ ok: boolean; attempts: number }> => {
+    if (!session.fetchPort) return { ok: false, attempts: 0 };
+    const deadline = Date.now() + 4_000;
+    let delayMs = 5;
+    let attempts = 0;
+    while (Date.now() < deadline) {
+      deps.context.assertActive();
+      attempts += 1;
+      const probe = await session
+        .fetchPort({
+          port: bridge.port,
+          path: "/healthz",
+          headers: { "x-stella-attached-token": bridge.token },
+          timeoutMs: 250,
+        })
+        .catch(() => null);
+      if (probe?.ok) return { ok: true, attempts };
+      if (attempts % 4 === 0) {
+        const status = await bounded(daemon?.getStatus?.(), "running");
+        if (DAEMON_TERMINAL_STATUSES.has(status)) {
+          throw await daemonFailure(
+            daemon,
+            "The workspace bridge exited before it could listen",
+            status,
+          );
+        }
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      delayMs = Math.min(40, delayMs * 2);
+    }
+    return { ok: false, attempts };
+  };
+
   const waitForDaemon = async (
     session: ExecutionSession,
     daemon: Process | undefined,
@@ -488,10 +517,6 @@ export const createAgentSandboxAttachment = (
     error,
   });
 
-  // Quiesce is clean only when no admitted call can still change the
-  // workspace: the lane is closed and empty, and the workspace confirms every
-  // call it admitted settled before it synced back. Anything else answers
-  // "unsettled", which keeps the lease from being kept or reused.
   const quiesce = async (args: {
     turnId: string;
     attemptGeneration: number;
@@ -553,16 +578,19 @@ export const createAgentSandboxAttachment = (
   return {
     boot: async (args): Promise<AttachBoot> => {
       deps.context.assertActive();
-      const world = await deps.attachWorld(args);
+      const paths = attachedToolPathsForDirectory(args.daemonDirectory);
+      const brokerStarted = performance.now();
+      let brokerMs = 0;
+      const [world, preparedBroker] = await Promise.all([
+        deps.attachWorld(args),
+        deps.prepareBrokerHandoff({}).then((value) => {
+          brokerMs = Math.round(performance.now() - brokerStarted);
+          return value;
+        }),
+      ]);
       attached = world.session;
       daemonDirectory = args.daemonDirectory;
-      const paths = attachedToolPathsForDirectory(args.daemonDirectory);
       deps.context.assertActive();
-      const brokerStarted = performance.now();
-      const preparedBroker = await deps.prepareBrokerHandoff({
-        session: world.session,
-      });
-      const brokerMs = Math.round(performance.now() - brokerStarted);
       const handoff =
         "handoff" in preparedBroker ? preparedBroker.handoff : preparedBroker;
       const credentialsFile =
@@ -617,23 +645,37 @@ export const createAgentSandboxAttachment = (
       daemonLossReported = false;
       daemonLost = false;
       const waitStarted = performance.now();
-      const daemonWaitAttempts = await waitForDaemon(
-        world.session,
-        daemon,
-        paths.socket,
-        processId,
-      );
+      let daemonWaitAttempts = 0;
       if (candidateHttpBridge && world.session.fetchPort) {
-        const probe = await world.session
-          .fetchPort({
-            port: candidateHttpBridge.port,
-            path: "/healthz",
-            headers: { "x-stella-attached-token": candidateHttpBridge.token },
-            timeoutMs: 2_000,
-          })
-          .catch(() => null);
-        if (probe?.ok) {
+        const direct = await waitForHttpBridge(
+          world.session,
+          daemon,
+          candidateHttpBridge,
+        );
+        daemonWaitAttempts = direct.attempts;
+        if (direct.ok) {
           httpBridge = candidateHttpBridge;
+        }
+      }
+      if (!httpBridge) {
+        daemonWaitAttempts += await waitForDaemon(
+          world.session,
+          daemon,
+          paths.socket,
+          processId,
+        );
+        if (candidateHttpBridge && world.session.fetchPort) {
+          const probe = await world.session
+            .fetchPort({
+              port: candidateHttpBridge.port,
+              path: "/healthz",
+              headers: { "x-stella-attached-token": candidateHttpBridge.token },
+              timeoutMs: 2_000,
+            })
+            .catch(() => null);
+          if (probe?.ok) {
+            httpBridge = candidateHttpBridge;
+          }
         }
       }
       const daemonWaitMs = Math.round(performance.now() - waitStarted);
@@ -651,6 +693,25 @@ export const createAgentSandboxAttachment = (
     },
 
     callTool: async (args): Promise<AttachedToolResponse> => {
+      const recoverExchange = async (
+        request: AttachedToolRequest,
+      ): Promise<AttachedToolResponse | null> => {
+        const resumed: AttachedToolRequest = { ...request, resume: true };
+        for (const wait of EXCHANGE_RECOVERY_WAITS_MS) {
+          await deps.context.cancellation.sleep(wait);
+          deps.context.assertActive();
+          if (daemonLost) return null;
+          try {
+            const response = parseAttachedToolResponse(
+              await roundTrip(resumed, { timeoutMs: EXCHANGE_PROBE_TIMEOUT_MS }),
+            );
+            return attachedToolResponseMatches(request, response) ? response : null;
+          } catch {
+            // Still unreachable; wait longer and ask again.
+          }
+        }
+        return null;
+      };
       const { request } = args;
       const failed = (error: string): AttachedToolResponse => ({
         version: ATTACHED_TOOL_PROTOCOL_VERSION,
@@ -668,7 +729,6 @@ export const createAgentSandboxAttachment = (
       try {
         leave = await lane.enter();
       } catch (error) {
-        // Refused before it reached the workspace: nothing ran.
         if (error instanceof BridgeLaneRefusedError) return failed(error.message);
         throw error;
       }
@@ -679,13 +739,21 @@ export const createAgentSandboxAttachment = (
         } catch (error) {
           deps.context.assertActive();
           if (daemonLost) throw error;
-          // The request may have reached the daemon; never report success or
-          // re-run it, and keep the lease for sibling calls.
-          deps.emitEvent?.("attached_exchange_unverified", {
-            toolCallId: request.toolCallId,
-            error: error instanceof Error ? error.message : String(error),
-          });
-          return failed(OUTCOME_UNKNOWN);
+          const recovered = await recoverExchange(request);
+          if (recovered) {
+            deps.emitEvent?.("attached_exchange_recovered", {
+              toolCallId: request.toolCallId,
+              status: recovered.status,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            response = recovered;
+          } else {
+            deps.emitEvent?.("attached_exchange_unverified", {
+              toolCallId: request.toolCallId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            return failed(OUTCOME_UNKNOWN);
+          }
         }
         if (!attachedToolResponseMatches(request, response)) {
           deps.emitEvent?.("attached_exchange_mismatch", {
@@ -714,7 +782,7 @@ export const createAgentSandboxAttachment = (
           version: ATTACHED_TOOL_PROTOCOL_VERSION,
           turnId: args.turnId,
           attemptGeneration: args.attemptGeneration,
-          control: "boot_report",
+          control: args.control,
         }),
       );
       if (response.status === "failed") {

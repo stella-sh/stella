@@ -1,13 +1,4 @@
-  // ------------------------------------------------------------------ web dialect
-  // Views are written with the kit's components, but models write the React of web pages from habit:
-  // lowercase HTML elements, Tailwind `className`, inline `style`, `onClick`, DOM-shaped `onChange`
-  // events, lucide-react icons, `fetch` and `localStorage`. This part of the runtime (inlined into
-  // runtime.js by scripts/gen-runtime.ts) turns each of those into the kit's own elements and calls
-  // as the view renders, so such a file draws natively instead of failing.
-
   const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-
-  // ---------------------------------------------------------------- values
 
   const CSS_NAMED = {
     white: "#ffffff", black: "#000000", red: "#ff0000", green: "#008000", blue: "#0000ff", yellow: "#ffff00",
@@ -23,7 +14,6 @@
     hotpink: "#ff69b4", plum: "#dda0dd", orchid: "#da70d6", transparent: "#00000000",
   };
 
-  /** A CSS colour as the kit takes it: theme names and hex/rgb/hsl/oklch pass, named colours become hex, the rest is dropped. */
   function cssColor(value) {
     if (typeof value !== "string") return undefined;
     const v = value.trim();
@@ -33,7 +23,6 @@
     return v;
   }
 
-  /** A CSS length in points: numbers and px as they are, rem 16, em 14; percentages kept; anything else dropped. */
   function cssLength(value, allowPercent) {
     if (typeof value === "number") return isFinite(value) ? value : undefined;
     if (typeof value !== "string") return undefined;
@@ -73,8 +62,6 @@
     if (!isFinite(n)) return undefined;
     return n >= 700 ? 700 : n >= 600 ? 600 : n >= 500 ? 500 : 400;
   }
-
-  // ---------------------------------------------------------------- Tailwind
 
   const PALETTE = {
     slate: "f8fafc f1f5f9 e2e8f0 cbd5e1 94a3b8 64748b 475569 334155 1e293b 0f172a 020617",
@@ -119,13 +106,6 @@
   };
 
   let neutralShades = null;
-  /**
-   * A grey written as a CSS colour (`style={{ border: "1px solid #e5e7eb" }}`), as the theme role a
-   * Tailwind grey of that shade plays, so it follows light and dark mode as the classes do; any other
-   * colour as it is.
-   */
-  // How many column tracks a grid-template-columns value has, counting
-// `repeat(n, …)` as n times its tracks (auto-fill/auto-fit count once).
 function gridTracks(value) {
   let count = 0, depth = 0, token = "";
   const flush = () => {
@@ -171,14 +151,12 @@ function themeColor(kind, color) {
     return shade >= 700 ? "text" : shade >= 400 ? "muted" : color;
   }
 
-  /** shadcn/ui's theme tokens, as the kit's theme colours. */
   const TOKENS = {
     bg: { background: "background", foreground: "text", card: "surface", popover: "surface", primary: "accent", secondary: "subtle", muted: "subtle", accent: "subtle", destructive: "danger", border: "border", input: "border", ring: "accent", white: "surface", black: "text", transparent: "#00000000" },
     text: { foreground: "text", "card-foreground": "text", "popover-foreground": "text", primary: "accent", "primary-foreground": "#ffffff", "secondary-foreground": "text", muted: "muted", "muted-foreground": "muted", "accent-foreground": "text", destructive: "danger", "destructive-foreground": "#ffffff", white: "#ffffff", black: "text", background: "surface" },
     border: { border: "border", input: "border", primary: "accent", destructive: "danger", ring: "accent", white: "border", black: "text", transparent: "#00000000" },
   };
 
-  /** A Tailwind colour for a `bg`, `text` or `border` utility, following light and dark mode where it can. */
   function twColor(kind, value) {
     let alpha = 1;
     const slash = value.lastIndexOf("/");
@@ -197,7 +175,6 @@ function themeColor(kind, color) {
     const hex = paletteHex(family, shade);
     if (!hex) return undefined;
     if (NEUTRALS[family] === 1) {
-      // Greys follow the theme: the light-mode role each shade plays, in the user's own colours.
       if (kind === "border") return "border";
       if (kind === "bg") return shade <= 300 ? "subtle" : shade <= 600 ? "muted" : "text";
       return shade <= 300 ? hex : shade <= 600 ? "muted" : "text";
@@ -207,7 +184,6 @@ function themeColor(kind, color) {
     return alpha < 1 ? alphaHex(hex, alpha) : hex;
   }
 
-  /** A Tailwind spacing step in points (`4` is 16), `px` 1, or an arbitrary `[12px]`. */
   function twSpace(value) {
     if (value === "px") return 1;
     if (value === "0") return 0;
@@ -235,14 +211,12 @@ function themeColor(kind, color) {
   const RADIUS = { none: 0, sm: 2, "": 4, md: 6, lg: 8, xl: 12, "2xl": 16, "3xl": 24, full: "full" };
   const WEIGHT = { thin: 400, extralight: 400, light: 400, normal: 400, medium: 500, semibold: 600, bold: 700, extrabold: 700, black: 700 };
 
-  /** What one element's classes and inline style ask for: box props, text props, and its layout. */
   function emptyLook() {
     return { box: {}, text: {}, layout: null, columns: 0, margin: null, scroll: null, hover: undefined, press: undefined, cursor: undefined, transform: undefined, fit: undefined, sides: null, position: null, inset: null, list: null, divide: false, page: false };
   }
 
   const lookCache = new Map();
 
-  /** Reads a Tailwind class list (responsive, dark and state variants other than hover/active are left out: views are narrow-first and follow the theme). */
   function classLook(className) {
     const key = (theme.dark ? "d" : "l") + className;
     const hit = lookCache.get(key);
@@ -262,9 +236,7 @@ function themeColor(kind, color) {
       }
       twClass(look, cls, state);
     }
-    // A page's own neutral fill (`min-h-screen bg-gray-50`): the view sits on Stella's surface instead.
     if (look.page && (look.box.background === "subtle" || look.box.background === "surface" || look.box.background === "background")) delete look.box.background;
-    // White text on a near-black fill: the fill follows the theme, so the text follows it too.
     if (look.box.background === "text" && look.text.color === "#ffffff") look.text.color = "surface";
     if (lookCache.size > 1024) lookCache.clear();
     lookCache.set(key, look);
@@ -281,7 +253,6 @@ function themeColor(kind, color) {
   }
   const SIDES = { "": [0, 1, 2, 3], x: [1, 3], y: [0, 2], t: [0], r: [1], b: [2], l: [3], s: [3], e: [1] };
   const INSET_SIDES = { inset: [0, 1, 2, 3], "inset-x": [1, 3], "inset-y": [0, 2], top: [0], right: [1], bottom: [2], left: [3], start: [3], end: [1] };
-  /** Where an absolutely placed element sits in its parent: [top, right, bottom, left], undefined where unset. */
   function inset(look, which, value) {
     const s = look.inset || (look.inset = [undefined, undefined, undefined, undefined]);
     for (let i = 0; i < which.length; i++) s[which[i]] = value;
@@ -449,7 +420,6 @@ function themeColor(kind, color) {
     if ((m = /^aspect-\[(\d+)\/(\d+)\]$/.exec(cls))) box.aspect = Number(m[1]) / Number(m[2]);
   }
 
-  /** What an inline `style={{…}}` asks for, on top of `look`. */
   function styleLook(style, look) {
     const box = look.box;
     const text = look.text;
@@ -535,7 +505,6 @@ function themeColor(kind, color) {
     return look;
   }
 
-  /** The look of an element's `className` and `style`, or null when it has neither. */
   function lookOf(props) {
     const cls = typeof props.className === "string" ? props.className.trim() : typeof props.class === "string" ? props.class.trim() : "";
     const style = props.style && typeof props.style === "object" && !Array.isArray(props.style) ? props.style : null;
@@ -555,7 +524,6 @@ function themeColor(kind, color) {
     return styleLook(style, look);
   }
 
-  /** The padding a look's sides make, in the kit's shape. */
   function paddingOf(look) {
     const s = look.sides;
     if (!s) return undefined;
@@ -567,7 +535,6 @@ function themeColor(kind, color) {
 
   const BOX_KEYS = ["gap", "align", "justify", "wrap", "grow", "shrink", "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "aspect", "background", "radius", "border", "shadow", "opacity", "hidden"];
   const TEXT_KEYS = ["size", "weight", "color", "align", "italic", "underline", "strike", "lines", "mono"];
-  /** Whether a look draws a box of its own (a fill, an outline, padding or a size), not just text. */
   const drawsBox = (look) => !!look && (look.sides !== null || look.box.background !== undefined || (look.box.border !== undefined && look.box.border !== false) || look.box.radius !== undefined || look.box.shadow !== undefined || look.box.width !== undefined || look.box.height !== undefined || look.box.maxWidth !== undefined || look.box.minWidth !== undefined || look.box.minHeight !== undefined || look.box.maxHeight !== undefined || look.hover !== undefined);
   const hasText = (look) => {
     if (!look) return false;
@@ -575,7 +542,6 @@ function themeColor(kind, color) {
     return look.transform !== undefined;
   };
 
-  /** Props for a kit box from a look, under the element's own explicit props. */
   function boxFrom(look, into) {
     if (!look) return into;
     for (let i = 0; i < BOX_KEYS.length; i++) {
@@ -595,14 +561,10 @@ function themeColor(kind, color) {
     return into;
   }
 
-  // ---------------------------------------------------------------- inherited text
-
-  /** What CSS lets text inherit (colour, size, weight, style, family, alignment, case) from the elements around the one rendering. */
   const textStack = [];
   const NO_TEXT = {};
   const INHERITED = ["color", "size", "weight", "italic", "mono", "align"];
   const inheritedText = () => (textStack.length ? textStack[textStack.length - 1] : NO_TEXT);
-  /** The inherited text after an element with `look`, or null when it adds nothing. */
   function inheritFrom(look) {
     if (!look) return null;
     let merged = null;
@@ -618,7 +580,6 @@ function themeColor(kind, color) {
     }
     return merged;
   }
-  /** Text props for a text element: what it inherits, then its tag's own (`base`), then its look. */
   function textProps(look, base) {
     const inh = inheritedText();
     const out = {};
@@ -629,9 +590,6 @@ function themeColor(kind, color) {
   }
   const transformOf = (look) => (look && look.transform) || inheritedText().transform;
 
-  // ---------------------------------------------------------------- events
-
-  /** A React DOM event stand-in, for handlers written as `(e) => …`. */
   function domEvent(type, target) {
     const t = target || {};
     return {
@@ -648,8 +606,6 @@ function themeColor(kind, color) {
   }
   const clickOf = (fn) => (value) => fn(domEvent("click", { value }));
 
-  // ---------------------------------------------------------------- children
-
   const flatChildren = (children, out) => {
     if (children === null || children === undefined || children === false || children === true) return out;
     if (Array.isArray(children)) {
@@ -661,7 +617,6 @@ function themeColor(kind, color) {
   };
 
   const INLINE_TAGS = { span: 1, strong: 1, b: 1, em: 1, i: 1, u: 1, s: 1, del: 1, ins: 1, small: 1, code: 1, kbd: 1, samp: 1, mark: 1, sub: 1, sup: 1, abbr: 1, cite: 1, q: 1, time: 1, a: 1, br: 1, var: 1, bdi: 1, data: 1 };
-  /** Whether children can all sit in one run of text (strings and plain inline elements). */
   function inlineOnly(children) {
     for (let i = 0; i < children.length; i++) {
       const c = children[i];
@@ -690,7 +645,6 @@ function themeColor(kind, color) {
     });
   }
 
-  /** Plain text of children, for a `<button>` label, an `<option>` or a `<summary>`. */
   function textOf(children) {
     let s = "";
     const list = flatChildren(children, []);
@@ -702,10 +656,7 @@ function themeColor(kind, color) {
     return s;
   }
 
-  // ---------------------------------------------------------------- lucide-react
-
   const lucideComponents = new Map();
-  /** A lucide-react icon component (`Trash2`), drawn by the kit's Icon from the same catalog. */
   function lucideIcon(name, key) {
     let fn = lucideComponents.get(name);
     if (fn) return fn;
@@ -736,8 +687,6 @@ function themeColor(kind, color) {
     return mod;
   }
 
-  // ---------------------------------------------------------------- class names
-
   function cn() {
     const out = [];
     const add = (v) => {
@@ -751,9 +700,6 @@ function themeColor(kind, color) {
   }
   const classNamesModule = { __esModule: true, default: cn, cn, clsx: cn, classNames: cn, twMerge: cn, twJoin: cn };
 
-  // ---------------------------------------------------------------- uncontrolled inputs
-
-  /** An `<input>` with no `value`: it keeps what the user types, as the browser does. */
   function UncontrolledField(props) {
     const [value, setValue] = useState(props.defaultValue === undefined || props.defaultValue === null ? "" : String(props.defaultValue));
     const change = props.onChange;
@@ -770,9 +716,6 @@ function themeColor(kind, color) {
     return h(api.Checkbox, { ...props.field, checked, onChange: (v) => { setChecked(v); if (change) change(v); } });
   }
 
-  // ---------------------------------------------------------------- elements
-
-  /** The innermost `<form onSubmit>` being rendered, which its submit buttons and Enter in its fields call. */
   const formStack = [];
   const formSubmit = () => {
     const fn = formStack.length ? formStack[formStack.length - 1] : null;
@@ -797,11 +740,6 @@ function themeColor(kind, color) {
     return look && look.position === "absolute" ? look : null;
   };
 
-  /**
-   * Children placed with `absolute`: an icon inside a search field sits beside the field in a row, as
-   * the kit's fields take no padding to make room; anything else (a badge on a card, an overlay) is a
-   * layer over the box at its edges.
-   */
   function placeAbsolute(tag, props, look, children, key) {
     const flow = [];
     const layers = [];
@@ -811,7 +749,6 @@ function themeColor(kind, color) {
       else flow.push(children[i]);
     }
     if (!layers.length) return null;
-    // "placed": its absolute children are placed, so the boxes made here don't place them again.
     const rest = { ...look, position: "placed", box: { ...look.box } };
     if (!flow.length) return boxElement(tag, props, rest, layers.map((l) => l[0]), key);
     if (flow.some((c) => isElement(c) && FIELD_TAGS[c.type] === 1)) {
@@ -844,7 +781,6 @@ function themeColor(kind, color) {
     return h(api.Stack, withKey(stack, key), out);
   }
 
-  /** `divide-y`: a hairline between each child. */
   function divided(children) {
     const out = [];
     for (let i = 0; i < children.length; i++) {
@@ -856,7 +792,6 @@ function themeColor(kind, color) {
     return out;
   }
 
-  /** A layout box for a block element (div, section, ul…): Row, Column, Grid or Scroll by its look. */
   function boxElement(tag, props, look, children, key) {
     if (look && look.position !== "absolute" && look.position !== "placed") {
       const made = placeAbsolute(tag, props, look, children, key);
@@ -908,7 +843,6 @@ function themeColor(kind, color) {
     return props;
   };
 
-  /** The press, double press and hover handlers React DOM names, as the kit's. */
   function pressHandlers(props) {
     let out = null;
     if (typeof props.onClick === "function") (out || (out = {})).onPress = clickOf(props.onClick);
@@ -926,7 +860,6 @@ function themeColor(kind, color) {
     return out;
   }
 
-  /** Text for a text element (p, span, h1…), or a box around it when its look draws one. */
   function textElement(tag, props, look, children, key) {
     const base = HEADINGS[tag] || TEXT_TAGS[tag] || {};
     const textProps_ = textProps(look, base);
@@ -936,7 +869,6 @@ function themeColor(kind, color) {
     const press = pressHandlers(props);
     const boxed = drawsBox(look) || press;
     if (!boxed) {
-      // Text takes the share of a row its classes give it (`flex-1`, `w-full`).
       if (look) for (const k of ["grow", "width", "maxWidth", "hidden"]) if (look.box[k] !== undefined && textProps_[k] === undefined) textProps_[k] = look.box[k];
       return h(api.Text, withKey(textProps_, key), kids);
     }
@@ -951,7 +883,6 @@ function themeColor(kind, color) {
     return h(api.Column, withKey(box, key), h(api.Text, textProps_, kids));
   }
 
-  /** A run of children where text and blocks mix: strings become Text with the parent's text look. */
   function wrapLooseText(children, look) {
     const t = textProps(look, {});
     let any = false;
@@ -961,7 +892,6 @@ function themeColor(kind, color) {
     return children.map((c) => (typeof c === "string" || typeof c === "number" ? h(api.Text, t, transformText([String(c)], how)) : c));
   }
 
-  /** The `<li>`s of a list, each with its marker. */
   function listItems(children, ordered) {
     let n = 0;
     return children.map((c) => {
@@ -1043,9 +973,6 @@ function themeColor(kind, color) {
     return h(api.TextField, withKey({ ...field, value: String(given), ...(onChange ? { onChange } : {}) }, key));
   }
 
-  // ---------------------------------------------------------------- files
-
-  /** A picked file as the browser's `File`: `text()`, `arrayBuffer()` and the facts, plus the picked file's `dataUrl`. */
   function webFile(picked) {
     const file = {};
     for (const k in picked) if (k !== "text") file[k] = picked[k];
@@ -1066,7 +993,6 @@ function themeColor(kind, color) {
     return list;
   }
 
-  /** `<input type="file">`: a button that opens the device's picker (the photo library for images on phones). */
   function fileInput(props, look, key, disabled) {
     const change = typeof props.onChange === "function" ? props.onChange : typeof props.onInput === "function" ? props.onInput : null;
     const multiple = !!props.multiple;
@@ -1089,7 +1015,6 @@ function themeColor(kind, color) {
     return h(api.Button, withKey({ variant: "secondary", icon: images ? "image-plus" : "upload", disabled, onPress: target.click }, key), label);
   }
 
-  /** The browser's FileReader over picked files; `readAsDataURL` of an image gives its preview (`dataUrl`). */
   class FileReaderShim {
     constructor() {
       this.result = null;
@@ -1129,7 +1054,6 @@ function themeColor(kind, color) {
     readAsBinaryString(file) { this.$read(file, "binary"); }
   }
 
-  // `URL.createObjectURL(file)` for `<img src>`: a picked image's preview.
   try {
     if (typeof URL === "function" && typeof URL.createObjectURL !== "function") {
       URL.createObjectURL = (file) => (file && typeof file.dataUrl === "string" ? file.dataUrl : file && typeof file.src === "string" ? file.src : "");
@@ -1163,7 +1087,6 @@ function themeColor(kind, color) {
   function buttonElement(props, look, children, key) {
     const press = typeof props.onClick === "function" ? clickOf(props.onClick) : props.type !== "button" ? formSubmit() : null;
     const disabled = !!props.disabled;
-    // A button the page styles itself (its own fill, outline or text colour) keeps that look.
     if (look && (look.box.background !== undefined || look.box.border !== undefined || look.text.color !== undefined || look.sides !== null)) {
       const box = boxFrom(look, {});
       if (press) box.onPress = press;
@@ -1198,7 +1121,6 @@ function themeColor(kind, color) {
     return ownWidth(h(api.Pressable, box, h(api.Row, { gap: 6, align: "center" }, children)), look, key);
   }
 
-  /** A button is as wide as its label, as on the web, unless its classes stretch it: a column would stretch it to the full width. */
   function ownWidth(el, look, key) {
     if (look && (look.box.width !== undefined || look.box.grow)) {
       if (key !== null && key !== undefined) el.key = key;
@@ -1207,7 +1129,6 @@ function themeColor(kind, color) {
     return h(api.Row, withKey({}, key), el);
   }
 
-  /** The kit's element for a lowercase HTML element, or null to draw nothing. */
   function fromDom(node) {
     const tag = node.type.toLowerCase();
     const props = node.props || {};
@@ -1251,7 +1172,6 @@ function themeColor(kind, color) {
         if (!src) for (const c of children) if (isElement(c) && c.type === "source" && c.props.src) { src = c.props.src; break; }
         const out = { src: String(src || "") };
         for (const k of ["autoplay", "autoPlay", "loop", "muted"]) if (props[k]) out[k === "autoPlay" ? "autoplay" : k] = true;
-        // Players have controls by default; only an explicit `controls={false}` takes them away.
         if (props.controls === false) out.controls = false;
         if (tag === "audio" && typeof props.title === "string") out.title = props.title;
         el = h(tag === "video" ? api.Video : api.Audio, withKey(out, key));
@@ -1270,7 +1190,6 @@ function themeColor(kind, color) {
         break;
       }
       case "ul": case "ol": case "menu": {
-        // Tailwind's base styles take list markers away; a list styled with classes shows them only when it asks.
         const marked = look === null ? tag !== "menu" : look.list === "disc" || look.list === "decimal";
         if (!marked) {
           el = boxElement(tag, props, look, children, key);
@@ -1309,7 +1228,6 @@ function themeColor(kind, color) {
             }
             break;
           }
-          // Text elements holding blocks (a label around an input, a link around a card) lay them out in a row or column.
           const rowish = tag === "label" || tag === "span" || tag === "a";
           const lk = look || emptyLook();
           const layoutLook = lk.layout ? lk : { ...lk, layout: rowish ? "Row" : "Column", box: rowish ? { gap: 8, align: "center", ...lk.box } : lk.box };
@@ -1318,7 +1236,6 @@ function themeColor(kind, color) {
           el = boxElement(tag, ps, layoutLook, wrapLooseText(children, layoutLook), key);
           break;
         }
-        // A block (div, section, header, li…): one run of text when that's all it holds, else a box.
         if (children.length > 0 && inlineOnly(children) && !(look && (look.layout === "Row" || look.layout === "Grid" || look.scroll))) {
           const t = textProps(look, {});
           const kids = transformText(children, transformOf(look));
@@ -1337,7 +1254,6 @@ function themeColor(kind, color) {
     return marginAround(el, look, key);
   }
 
-  /** CSS margins, as a padded wrapper (the kit has no margins); it takes over the element's share of a row. */
   function marginAround(el, look, key) {
     if (!el || !look || !look.margin || !isElement(el)) return el;
     const m = look.margin;
@@ -1348,7 +1264,6 @@ function themeColor(kind, color) {
     return h(api.Column, withKey(wrap, key), el);
   }
 
-  /** React habits on the kit's own elements: `className`, `style`, `onClick`, hover handlers. */
   const HOST_PRESSES = { Pressable: 1, Button: 1 };
   function adaptHost(node) {
     const props = node.props;
@@ -1390,18 +1305,12 @@ function themeColor(kind, color) {
     return h(api.Pressable, withKey(press, node.key), el);
   }
 
-  // ---------------------------------------------------------------- the kit's web spellings
-
-  // What the kit's own props take besides their kit values, as view.d.ts declares: the t-shirt
-  // scale for spacing, radius and text and icon sizes, named weights, left/right, and the web's
-  // name for a prop that means exactly one kit prop. Mapped here, so every device draws them alike.
   const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, "2xl": 32 };
   const ICON_SIZE = { xs: 12, sm: 14, md: 16, lg: 20, xl: 24, "2xl": 32 };
   const TEXT_VARIANT = { xs: "caption", sm: "caption", md: "body", lg: "subheading", xl: "heading", "2xl": "title" };
   const RADIUS_STEP = { none: 0, xs: "sm", "2xl": "xl" };
   const WEIGHT_NAME = { normal: 400, medium: 500, semibold: 600, bold: 700 };
   const SIDE = { left: "start", right: "end" };
-  // [from, to] pairs, in the order they apply.
   const RENAMED = { Text: [["tone", "color"]], Disclosure: [["label", "title"]], Tabs: [["items", "tabs"]], Chart: [["xKey", "x"], ["yKey", "y"], ["series", "y"]] };
 
   const spaceOf = (v) => (typeof v === "string" && hasOwn(SPACE, v) ? SPACE[v] : v);
@@ -1412,10 +1321,6 @@ function themeColor(kind, color) {
     return false;
   };
 
-  /**
-   * Whether `kitSpellings` could change anything in these props: most elements have no web spellings, and this
-   * says so without copying or calling anything. It may say yes when nothing changes, never no when something does.
-   */
   function mayRespell(name, props) {
     if (typeof props.gap === "string" || typeof props.radius === "string") return true;
     const pad = props.padding;
@@ -1442,7 +1347,6 @@ function themeColor(kind, color) {
     return false;
   }
 
-  /** A kit element's props with the web's spellings as the kit's own, or the same props when it has none. */
   function kitSpellings(name, props) {
     let out = null;
     const set = (k, v) => {
@@ -1497,7 +1401,6 @@ function themeColor(kind, color) {
     return made;
   }
 
-  /** The kit element with its web spellings as the kit's own (cached per element, so memoized trees stay cached). */
   function kitElement(node) {
     const hit = node.$$spelled;
     if (hit !== undefined) return hit;
@@ -1508,7 +1411,6 @@ function themeColor(kind, color) {
     return remember(node, "$$spelled", { $$v: 1, type: node.type, props, key: node.key, $$e: node.$$e });
   }
 
-  /** The kit element an element written the web's way stands for (cached per element, so memoized trees stay cached). */
   function adaptElement(node) {
     const shared = formStack.length === 0 && textStack.length === 0;
     const hit = shared ? node.$$dom : undefined;
@@ -1517,10 +1419,7 @@ function themeColor(kind, color) {
     return shared ? remember(node, "$$dom", made) : made;
   }
 
-  // ---------------------------------------------------------------- browser globals
-
   const storageText = (v) => (v === undefined ? null : typeof v === "string" ? v : JSON.stringify(v));
-  /** `localStorage`, kept in the view's own storage (so it syncs like `useStorage`). */
   const localStorageShim = {
     getItem: (key) => storageText(stella.storage.get(String(key))),
     setItem: (key, value) => {
@@ -1564,7 +1463,6 @@ function themeColor(kind, color) {
     };
   }
 
-  /** The browser's `fetch`, through `stella.fetch` (no CORS; public internet only). */
   function fetchShim(input, init) {
     const url = typeof input === "string" ? input : input && typeof input.url === "string" ? input.url : String(input);
     const given = init || {};
@@ -1621,7 +1519,6 @@ function themeColor(kind, color) {
   windowShim.requestAnimationFrame = (fn) => requestAnimationFrame(fn);
   windowShim.cancelAnimationFrame = (id) => cancelAnimationFrame(id);
 
-  /** Globals a view gets besides the kit, under the names the web gives them. */
   const webGlobals = {
     fetch: fetchShim,
     localStorage: localStorageShim,

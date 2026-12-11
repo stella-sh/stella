@@ -34,7 +34,6 @@ export class FullWindowController {
                     frame: process.platform !== 'win32',
                     transparent: false,
                     backgroundColor: createOptions?.backgroundColor ?? (isMac ? '#f2f4f8' : '#101016'),
-                    // Shown by WindowManager once the page has painted (its launch screen at least), never as an empty frame.
                     show: false,
                     webPreferences: { partition: this.options.sessionPartition },
                 });

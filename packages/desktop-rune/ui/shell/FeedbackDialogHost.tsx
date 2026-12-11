@@ -5,7 +5,7 @@ import {
 } from "@/shell/sidebar-sections/feedback-dialog-store";
 
 const FeedbackDialog = lazy(() =>
-  import("@/shell/sidebar/FeedbackDialog").then((module) => ({
+  import("@/global/feedback/FeedbackDialog").then((module) => ({
     default: module.FeedbackDialog,
   })),
 );

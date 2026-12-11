@@ -1,0 +1,78 @@
+/** /one-chat. */
+export const oneChat = {
+  meta: {
+    title: "One chat",
+    description:
+      "Stella is one ongoing conversation. Questions, tasks, follow-ups, results, and scheduled things all live in one place. Work runs in the background without freezing your chat, and nothing gets lost between threads — because there are no threads.",
+  },
+  finale: {
+    title: "Ask once. Keep talking.",
+    body: "One ongoing chat, with the work happening behind it — on your ChatGPT, Claude or Gemini plan, or Stella's models. Tasks run on your computer on every plan, and <link>paid plans</link> run them in the cloud too, several at once.",
+  },
+  hero: {
+    eyebrow: "One chat",
+    title: "One chat. <em>Everything in it.</em>",
+    lede: "Other chat apps spread your life across a dozen threads. Stella is one ongoing conversation — ask, follow up, get results, come back tomorrow. It's all right here.",
+  },
+  onePlace: {
+    eyebrow: "One place",
+    title: "Everything you ask lives in one place.",
+    body: "Most chatbots want a fresh thread for every question, so your history ends up scattered and the context goes with it. In Stella there's just one conversation. The party you planned last week, the email from this morning, the thing you're about to ask — same place, same Stella.",
+  },
+  noWaiting: {
+    eyebrow: "No waiting",
+    title: "Work runs in the background. Your chat stays open.",
+    body: "Ask for something big and Stella gets going on it without freezing the conversation. Keep typing, ask something else, step away — she brings the result back into the same chat the moment it's ready.",
+  },
+  nothingLost: {
+    eyebrow: "Nothing lost",
+    title: "No threads. So nothing falls between them.",
+    body: "There's no hunting for the chat where you asked that thing. Follow-ups, results, reminders, and scheduled work all land in the one conversation you already have — with the context still intact.",
+  },
+  anyBrain: {
+    eyebrow: "Any brain you like",
+    title: "Use the plan you already have.",
+    body: "Stella runs on the ChatGPT, Claude or Gemini plan you already pay for: sign in with ChatGPT or Google, or use your Claude plan through Claude Code. Your own key or a local model works too, and new accounts get a small free trial of Stella's own models.",
+    zeroSetup: "zero setup",
+    localModel: "Local model",
+    ownKey: "Your own key",
+  },
+  builtIn: {
+    eyebrow: "Built in",
+    title: "Pictures, voice, and more — on every paid plan.",
+    body: "Ask Stella to make an image, a video, a song, or a spoken reading, and she just does it. It runs on the house models with nothing extra to wire up, and it comes with every <link>paid plan</link>.",
+    images: "Images",
+    video: "Video",
+    music: "Music",
+    sound: "Sound",
+    threeD: "3D",
+    liveVoice: "Live voice",
+  },
+  /** Text inside the animated chat mock-ups. */
+  mock: {
+    lastWeek: "Last week",
+    partyAsk: "plan Mia's birthday party",
+    partyReply: "Sunday 17 May at the park. The guest list and shopping list are in Party.doc.",
+    thisMorning: "This morning",
+    invitesAsk: "draft the invites",
+    invitesReply: "Twelve invites are drafted in Gmail.",
+    now: "Now",
+    saturdayAsk: "actually, make it Saturday",
+    saturdayReply: "Moved to Saturday. The drafts say Saturday too.",
+    inProgress: "In progress",
+    keepTyping: "…and you keep typing",
+    bigAsk: "Total my receipts, draft the invites and order the cake",
+    taskReceipts: "total receipts",
+    taskInvites: "draft invites",
+    taskCake: "order the cake",
+    cakeReply: "Cake ordered. Pickup Saturday at 10.",
+    depositAsk: "What did the landlord say about the deposit?",
+    depositReply: "He'll return it in full by Friday.",
+    receiptFile: "Deposit receipt.pdf",
+    result: "Result",
+    reminderTitle: "Check the deposit arrived",
+    reminderMeta: "Reminder · Friday 9:00",
+    scheduledTitle: "Weekly money check-in",
+    scheduledMeta: "Scheduled · Mondays",
+  },
+};

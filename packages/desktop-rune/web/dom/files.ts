@@ -1,4 +1,3 @@
-/** Files from drops, pastes and pickers, under virtual paths the UI hands around as it does real paths on desktop. */
 const files = new Map<string, File>();
 let next = 1;
 

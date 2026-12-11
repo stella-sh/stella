@@ -73,8 +73,6 @@ class OwnerIdentity {
     const request = backendClient.call(
       "conversations.bootstrap",
       this.preferred ? { preferConversationId: this.preferred } : {},
-      // This shared owner already retries. Publish the first answer now so an
-      // account-reset fence is not hidden until a second RPC finishes.
       { idempotent: false },
     );
     this.request = request;

@@ -28,11 +28,6 @@ export type BackendError = {
 
 export const OWNER_GENERATION_STALE = "owner_generation_stale";
 
-/**
- * The reason a computer's own store (no account: its own UI, and devices paired to it) gives for a
- * call or view only Stella's cloud serves (cloud tasks, push, share links, billing, email,
- * integrations): the UI hides those features there.
- */
 export const NEEDS_ACCOUNT = "needs_account";
 
 export type RpcResponse<T = unknown> =
@@ -68,7 +63,6 @@ export const SOCKET_KEEPALIVE_PING = "ping";
 export const SOCKET_KEEPALIVE_PONG = "pong";
 
 export type LiveClientFrame =
-  /** `patch: 1`: this connection takes a keyed list view's changes as `patch` frames instead of whole values. */
   | { t: "sub"; id: string; view: string; args: unknown; patch?: 1 }
   | { t: "unsub"; id: string }
   | { t: "auth"; token: string }

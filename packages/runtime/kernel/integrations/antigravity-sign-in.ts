@@ -13,6 +13,7 @@ import {
   noteAntigravitySignedOut,
   noteAntigravitySignIn,
 } from "./antigravity-cli-status.js";
+import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
 
 const URL_TIMEOUT_MS = 45_000;
 const FINISH_TIMEOUT_MS = 60_000;
@@ -90,7 +91,8 @@ export const signInAntigravity = async (args: {
   const already = await askAntigravityCli(binary, home);
   if (signal.aborted) throw canceled();
   if (already.ok && already.signedIn) return noteAntigravitySignIn(home, true);
-  const child = spawn(binary, [...antigravityAcpArgs(home), "--login"], {
+  const command = antigravityCommand(binary, [...antigravityAcpArgs(home), "--login"]);
+  const child = spawn(command.command, command.args, {
     cwd: home,
     env: { ...process.env, ...antigravityCliEnv(home) },
     stdio: ["pipe", "pipe", "pipe"],
@@ -146,6 +148,7 @@ export const signOutAntigravity = async (home: string): Promise<void> => {
     { method: "initialize", params: ACP_INITIALIZE },
     { method: "logout", params: {} },
   ]);
+  if (isAntigravityStandIn()) return;
   await rm(antigravityTokenFile(home), { force: true });
   const answer = await askAntigravityCli(executable, home);
   if (answer.ok && !answer.signedIn) return;

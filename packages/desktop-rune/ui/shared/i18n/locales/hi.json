@@ -12,12 +12,13 @@
       "signedOutBody": "साइन इन करें, फिर Stella से एक ऐप माँगें। यह यहाँ और आपके सभी डिवाइस पर खुलता है।",
       "loadErrorTitle": "आपके ऐप लोड नहीं हो सके",
       "loadErrorBody": "Stella अभी अपने सर्वर तक नहीं पहुँच पा रही है। अपना कनेक्शन जाँचें और फिर से कोशिश करें।",
-      "refreshError": "आपके ऐप रीफ़्रेश नहीं हो सके।",
       "retry": "फिर से कोशिश करें",
       "viewsHeading": "व्यू",
-      "cloudAppsHeading": "क्लाउड ऐप्स",
       "removeView": "ऐप्स से हटाएँ",
       "viewOpenFailed": "यह व्यू खोला नहीं जा सका।",
+      "viewStopped": "इस व्यू ने काम करना बंद कर दिया।",
+      "viewFailedTitle": "यह व्यू लोड नहीं हो सका",
+      "viewFailedBody": "फिर से कोशिश करें। अगर ऐसा होता रहे, तो Stella से इसे ठीक करने को कहें।",
       "viewRemoveFailed": "यह व्यू हटाया नहीं जा सका।",
       "helperNeedsComputer": "{computer} चाहिए। इस ऐप का इस्तेमाल करने के लिए उसे चालू करें।",
       "helperNeedsItsComputer": "वह कंप्यूटर चाहिए जिस पर यह ऐप बना था। इसका इस्तेमाल करने के लिए उसे चालू करें।",
@@ -28,6 +29,7 @@
       "tabApps": "ऐप्स",
       "addToApps": "ऐप्स में जोड़ें",
       "hideView": "छिपाएँ",
+      "allAppsAndViews": "सभी ऐप्स और व्यू",
       "addedToApps": "ऐप्स में जोड़ा गया",
       "movedToViews": "व्यूज़ में ले जाया गया",
       "moveFailed": "यह व्यू नहीं ले जाया जा सका।",
@@ -169,7 +171,6 @@
         "label": "फ़ाइलें यहाँ छोड़ें"
       },
       "inlineView": {
-        "failed": "यह विजेट नहीं दिखाया जा सका।",
         "unfinished": "यह विजेट पूरा नहीं हुआ।",
         "unavailable": "विजेट यहाँ उपलब्ध नहीं हैं।",
         "untitled": "विजेट"
@@ -332,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "फ़ाइल अटैच नहीं हो सकी",
-        "failedDescription": "{names} अटैच नहीं हो सकी। इसे इस कंप्यूटर के किसी फ़ोल्डर में सेव करें और फिर से कोशिश करें।"
+        "failedDescription": "{names} अटैच नहीं हो सकी। इसे इस कंप्यूटर के किसी फ़ोल्डर में सेव करें और फिर से कोशिश करें।",
+        "folderDescription": "{names} एक फ़ोल्डर है। इसके बजाय इसके अंदर की फ़ाइलें अटैच करें।"
       },
       "attachmentStrip": {
         "showMore": "{count} और दिखाएँ",
@@ -357,6 +359,10 @@
         "look": {
           "label": "Stella का लुक बदलें"
         }
+      },
+      "welcome": {
+        "intro": "नमस्ते, मैं Stella हूँ। किसी आम चैटबॉट के उलट, मैं बातचीत के दौरान आपके कंप्यूटर और वेब पर सच में आपके लिए काम कर सकती हूँ।",
+        "ask": "बताइए, आप अपने ऊपर से क्या हटाना चाहते हैं। यह रही एक झलक कि मैं क्या कर सकती हूँ:"
       }
     },
     "media": {
@@ -564,6 +570,159 @@
       "keep": "रखें",
       "default": "डिफ़ॉल्ट",
       "kept": "रख लिया गया। और कुछ भी बदलने के लिए Stella से कहें।"
+    },
+    "meetStella": {
+      "skipToTheEnd": "सीधे अंत पर जाएँ",
+      "replay": "फिर चलाएँ",
+      "play": "चलाएँ",
+      "bookATableFor4": "इस शुक्रवार शाम करीब 7:30 बजे Osteria Mozza में 4 लोगों के लिए टेबल बुक करो और इसे मेरे कैलेंडर में जोड़ दो।",
+      "openingResyCom": "resy.com खोल रही हूँ",
+      "friday730PmParty": "शुक्रवार · शाम 7:30 · 4 लोग",
+      "mainDiningAlexRivera": "मुख्य डाइनिंग · एलेक्स रिवेरा",
+      "reserved": "बुक हो गया",
+      "confirming": "पुष्टि हो रही है…",
+      "bookedForFridayAt7": "शुक्रवार शाम 7:30 के लिए बुक हो गया। कन्फ़र्मेशन #4819, और यह आपके कैलेंडर में है।",
+      "dinnerAtOsteriaMozza": "Osteria Mozza में डिनर",
+      "friday730PmOn": "शुक्रवार · शाम 7:30 · आपके कैलेंडर में",
+      "findTheNikePegasus41": "साइज़ 10 में Nike Pegasus 41 ढूँढो और चेकआउट तक ले जाओ।",
+      "checkingPrices": "कीमतें देख रही हूँ",
+      "theyRe13999With": "ये $139.99 के हैं, गुरुवार को मुफ़्त डिलीवरी के साथ। मैं चेकआउट पर हूँ।",
+      "placeThisOrderFor139": "$139.99 का यह ऑर्डर कर दूँ?",
+      "pegasus41Size10Ships": "Pegasus 41 · साइज़ 10 · घर पर डिलीवरी",
+      "yesPlaceTheOrder": "हाँ, ऑर्डर कर दो",
+      "holdOffForNow": "अभी रहने दो",
+      "orderedConfirmationNk88421Is": "ऑर्डर हो गया। कन्फ़र्मेशन #NK-88421 आपके इनबॉक्स में है।",
+      "okTheyReInYour": "ठीक है। जब चाहें, ये आपके कार्ट में मिलेंगे।",
+      "stellaAlwaysAsksBeforeSpending": "Stella पैसे खर्च करने से पहले हमेशा पूछती है।",
+      "s142RowsSortedByCategory": "142 पंक्तियाँ, श्रेणी के हिसाब से छाँटी गईं",
+      "travelAndFlights": "यात्रा और फ़्लाइट",
+      "softwareAndTools": "सॉफ़्टवेयर और टूल",
+      "duplicateCharges": "डुप्लिकेट चार्ज",
+      "s2Removed": "2 हटाए गए",
+      "onePageSummary": "एक पेज का सारांश",
+      "totalQ3Spend": "Q3 का कुल खर्च",
+      "underBudgetBy": "बजट से इतना कम",
+      "pages": "पेज",
+      "fromYourDownloads": "आपके डाउनलोड से",
+      "counterparty": "दूसरा पक्ष",
+      "signatures": "हस्ताक्षर",
+      "bothVerified": "दोनों सत्यापित",
+      "onYourComputer": "आपके कंप्यूटर पर",
+      "sortMyQ3ExpensesWrite": "मेरे Q3 के खर्चों को छाँटो, क्लाइंट के लिए सारांश लिखो और साइन किया हुआ NDA निकालो।",
+      "readingYourDownloads": "आपके डाउनलोड पढ़ रही हूँ",
+      "doneISortedAll142": "हो गया। मैंने सभी 142 पंक्तियाँ छाँट दीं और 2 डुप्लिकेट चार्ज पकड़े।",
+      "mon": "सोम",
+      "upperBody": "अपर बॉडी",
+      "s40Min": "40 मिनट",
+      "tue": "मंगल",
+      "easy5kRun": "हल्की 5K दौड़",
+      "s28Min": "28 मिनट",
+      "sat": "शनि",
+      "longWalk": "लंबी सैर",
+      "s60Min": "60 मिनट",
+      "yourApps": "आपके ऐप्स",
+      "buildMeAWorkoutTracker": "मेरे लिए एक वर्कआउट ट्रैकर बनाओ जिसे मैं कंप्यूटर और फ़ोन दोनों पर चला सकूँ।",
+      "buildingYourApp": "आपका ऐप बना रही हूँ",
+      "hereItIsItS": "यह रहा। यह आपके ऐप्स में है और आपके फ़ोन से सिंक होता है।",
+      "thisWeek": "इस हफ़्ते",
+      "errands": "रोज़मर्रा",
+      "shopping": "शॉपिंग",
+      "work": "काम",
+      "build": "बनाएँ",
+      "sendMeTheLeasePdf": "मेरे Mac के डेस्कटॉप से लीज़ वाली PDF मुझे भेजो।",
+      "lookingOnYourMacbook": "आपके MacBook पर ढूँढ रही हूँ",
+      "hereItIsStraightFrom": "यह रही, सीधे आपके MacBook से।",
+      "apartmentLeasePdf": "अपार्टमेंट लीज़.pdf",
+      "s14Mb12Pages": "1.4 MB · 12 पेज",
+      "exportTheBirthdayMontageOn": "मेरे कंप्यूटर पर बर्थडे मोंटाज एक्सपोर्ट करो और यहाँ भेज दो।",
+      "renderingOnYourMacbook": "आपके MacBook पर रेंडर कर रही हूँ",
+      "doneItSReadyTo": "हो गया। चलाने या सेव करने के लिए तैयार है।",
+      "birthdayMontageMp4": "बर्थडे मोंटाज.mp4",
+      "onYourPhone": "आपके फ़ोन पर",
+      "textStellaFromAnywhere": "कहीं से भी Stella को मैसेज करें",
+      "yourComputerDoesTheWork": "आप बाहर हों, तब भी आपका कंप्यूटर काम करता रहता है।",
+      "grabAFile": "फ़ाइल मँगाएँ",
+      "runATask": "टास्क चलाएँ",
+      "tellMeIfNonstopFlights": "डेनवर से टोक्यो की नॉनस्टॉप फ़्लाइट $750 से कम हो जाए तो मुझे बताना।",
+      "denverToTokyoUnder750": "डेनवर से टोक्यो, $750 से कम",
+      "checksEveryHour": "हर घंटे जाँच",
+      "thursday614Am": "गुरुवार, सुबह 6:14",
+      "itJustDroppedTo689": "United की नॉनस्टॉप फ़्लाइट अभी-अभी $689 पर आ गई है। बुक कर दूँ?",
+      "tellMeTheSecondThe": "काला एस्प्रेसो ग्राइंडर जैसे ही स्टॉक में वापस आए, मुझे तुरंत बताना।",
+      "espressoGrinderRestock": "एस्प्रेसो ग्राइंडर की स्टॉक वापसी",
+      "checksEvery30Minutes": "हर 30 मिनट में जाँच",
+      "tuesday208Pm": "मंगलवार, दोपहर 2:08",
+      "itSBackAt199": "यह $199 में वापस आ गया है और सिर्फ़ 6 बचे हैं। एक ले लूँ?",
+      "pingMyPhoneWhenSarah": "जब सारा कॉन्ट्रैक्ट के बारे में जवाब दे, तो मेरे फ़ोन पर सूचना भेजना।",
+      "sarahSReplyOnThe": "कॉन्ट्रैक्ट पर सारा का जवाब",
+      "watchesYourInbox": "आपके इनबॉक्स पर नज़र",
+      "today442Pm": "आज, शाम 4:42",
+      "sarahRepliedSheSFine": "सारा का जवाब आ गया। उन्हें टाइमलाइन ठीक लगी और उन्होंने फ़ाइनल PDF भेज दी है।",
+      "runsInTheCloud": "क्लाउड में चलता है",
+      "settingUpTheWatch": "निगरानी सेट कर रही हूँ",
+      "stellaKeepsWatch": "Stella नज़र रखती है",
+      "evenWithYourComputerOff": "कंप्यूटर बंद हो, तब भी। जब तक कुछ बदले नहीं, चुप रहती है।",
+      "flightPrice": "फ़्लाइट की कीमत",
+      "restock": "स्टॉक वापसी",
+      "email": "ईमेल",
+      "monthsAgo": "महीनों पहले",
+      "lovedUncleNearUnionStation": "यूनियन स्टेशन के पास वाला Uncle बहुत पसंद आया। स्पाइसी मीसो, एक्स्ट्रा नूडल्स।",
+      "notedILlRememberUncle": "नोट कर लिया। Uncle याद रखूँगी।",
+      "whatWasThatRamenPlace": "वह रामेन वाली जगह कौन-सी थी जो मुझे बहुत पसंद आई थी?",
+      "searchingYourChat": "आपकी चैट में खोज रही हूँ",
+      "uncleYouHadTheSpicy": "Uncle। आपने एक्स्ट्रा नूडल्स के साथ स्पाइसी मीसो लिया था। आज रात का वेटिंग टाइम देखूँ?",
+      "s2MonthsAgo": "2 महीने पहले",
+      "whenIFlyIWant": "फ़्लाइट में मुझे विंडो सीट चाहिए और सुबह 8 बजे से पहले की कोई फ़्लाइट नहीं।",
+      "gotItWindowSeatsNothing": "समझ गई। विंडो सीट, 8 बजे से पहले कुछ नहीं।",
+      "findMeAFlightTo": "अगले गुरुवार के लिए ऑस्टिन की फ़्लाइट ढूँढो।",
+      "checkingFlights": "फ़्लाइट देख रही हूँ",
+      "threeNonstopsAfter8Am": "सुबह 8 बजे के बाद की तीन नॉनस्टॉप फ़्लाइट में अब भी विंडो सीट हैं। सबसे अच्छी Delta की है, सुबह 9:40 बजे, $218 में।",
+      "today": "आज",
+      "oneChatThatRemembers": "एक चैट जिसे सब याद रहता है",
+      "noThreadsNoStartingOver": "कोई थ्रेड नहीं। नए सिरे से शुरुआत नहीं।",
+      "fromMonthsAgo": "महीनों पहले की बात",
+      "yourPreferences": "आपकी पसंद",
+      "proOrMax": "Pro या Max",
+      "useClaudeToRewriteThis": "Claude की मदद से यह ईमेल दोबारा लिखो, ताकि लहजा गर्मजोशी भरा पर दृढ़ रहे।",
+      "hereSAWarmerDraft": "यह रहा ज़्यादा गर्मजोशी वाला ड्राफ़्ट, जो अपनी बात पर कायम है।",
+      "plusOrPro": "Plus या Pro",
+      "useChatgptToBrainstorm10": "ChatGPT की मदद से मोहल्ले की बेकरी के लिए 10 नाम सुझाओ।",
+      "hereAre10GroupedBy": "ये रहे 10 नाम, अंदाज़ के हिसाब से बँटे हुए।",
+      "googleAiProOrUltra": "Google AI Pro या Ultra",
+      "useGeminiToTurn40": "Gemini की मदद से लेक्चर नोट्स के 40 पेजों को स्टडी गाइड में बदल दो।",
+      "doneSixMainThemesAnd": "हो गया। छह मुख्य विषय और 10 सवालों की प्रैक्टिस क्विज़।",
+      "inUse": "उपयोग में",
+      "connected": "कनेक्टेड",
+      "useTheAiYouAlready": "वही AI इस्तेमाल करें जिसके पैसे आप पहले से दे रहे हैं",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT या Gemini, $0 अतिरिक्त खर्च पर।",
+      "chat": "चैट",
+      "apps": "ऐप्स",
+      "quickNotes": "क्विक नोट्स",
+      "switchToAWarmPaper": "वॉर्म पेपर थीम लगा दो और टेक्स्ट थोड़ा बड़ा कर दो।",
+      "addAQuickNotesButton": "टॉप बार में, ऐप्स के बगल में, क्विक नोट्स का बटन जोड़ दो।",
+      "changingStella": "Stella को बदल रही हूँ",
+      "donePaperThemeOnText": "हो गया। पेपर थीम चालू, टेक्स्ट एक साइज़ बड़ा।",
+      "addedItSInYour": "जोड़ दिया। अब यह आपके टॉप बार में है।",
+      "paperThemeLargerText": "पेपर थीम, बड़ा टेक्स्ट",
+      "quickNotesInTheTop": "टॉप बार में क्विक नोट्स",
+      "undone": "पहले जैसा कर दिया",
+      "changedJustNow": "अभी-अभी बदला गया",
+      "undo": "पहले जैसा करें",
+      "reApply": "फिर से लागू करें",
+      "changeStellaItself": "Stella को ही बदल दें",
+      "askInPlainWordsUndo": "सीधे-सादे शब्दों में कहें। जब चाहें, पहले जैसा कर लें।",
+      "changeTheLook": "लुक बदलें",
+      "addAButton": "बटन जोड़ें",
+      "buildMeAHabitTracker": "मेरे लिए एक हैबिट ट्रैकर बनाओ",
+      "findTheBestStandingDesk": "$400 से कम में सबसे अच्छा स्टैंडिंग डेस्क ढूँढो",
+      "remindMeEveryWeekdayAt": "सोमवार से शुक्रवार रोज़ सुबह 9 बजे मुझे दिन की प्लानिंग की याद दिलाओ",
+      "yourTurn": "अब आपकी बारी।",
+      "meetStella": "Stella से मिलिए",
+      "youAskStellaDoesIt": "आप कहिए। Stella कर देगी।",
+      "checkedTimes": "{n} बार जाँचा। बताने लायक कुछ नहीं।",
+      "countDone": "{total} में से {count} पूरे",
+      "useName": "{name} इस्तेमाल करें",
+      "workingIn": "{name} में काम कर रही हूँ"
     }
   },
   "billing": {
@@ -746,6 +905,10 @@
       "description": "किसी AI सदस्यता की ज़रूरत नहीं। साइन इन करते ही आपका संदेश भेज दिया जाएगा।",
       "signIn": "साइन इन करें"
     },
+    "signedOutWeb": {
+      "lead": "मुफ़्त खाते से चैट शुरू करें",
+      "desktopApp": "या बिना साइन इन किए डेस्कटॉप ऐप इस्तेमाल करें"
+    },
     "turnHold": {
       "signIn": "{computer} पर आपके {provider} में साइन इन करने की प्रतीक्षा है",
       "signInNoComputer": "आपके {provider} में साइन इन करने की प्रतीक्षा है",
@@ -758,6 +921,9 @@
       "outTitle": "आपका मुफ़्त इस्तेमाल पूरा हो गया",
       "outBody": "अपने मौजूदा AI प्लान के साथ मुफ़्त में जारी रखें।",
       "outBodyChatGpt": "अपने मौजूदा ChatGPT प्लान के साथ मुफ़्त में जारी रखें।",
+      "outComputerTitle": "आपके कंप्यूटर का मुफ़्त उपयोग पहले ही हो चुका है",
+      "outComputerBody": "Stella का मुफ़्त उपयोग हर कंप्यूटर पर एक बार मिलता है, और आपके कंप्यूटर पर किसी दूसरे खाते ने इसे पहले ही इस्तेमाल कर लिया है।",
+      "bubbleComputer": "आपके कंप्यूटर पर Stella का मुफ़्त उपयोग किसी दूसरे खाते ने पहले ही इस्तेमाल कर लिया है। जारी रखने के लिए Stella प्लान चुनें, या अपना ChatGPT, Claude या Gemini प्लान जोड़ें।",
       "nearTitle": "आपका मुफ़्त इस्तेमाल लगभग पूरा हो गया है",
       "nearBody": "उसके बाद, अपने मौजूदा AI प्लान के साथ मुफ़्त में जारी रखें।",
       "nearBodyChatGpt": "उसके बाद, अपने मौजूदा ChatGPT प्लान के साथ मुफ़्त में जारी रखें।",
@@ -1055,6 +1221,7 @@
       "browserOpenFailed": "Stella आपका ब्राउज़र नहीं खोल सकी।",
       "browserStale": "यह साइन इन समाप्त हो गया या कहीं और से शुरू किया गया था। यहाँ से फिर से साइन इन करें।",
       "browserBadCode": "यह कोड काम नहीं किया। इसे जाँचें और फिर से कोशिश करें।",
+      "draftCopy": "Stella की यह ड्राफ़्ट कॉपी साइन इन नहीं कर सकती।",
       "magicLinkFailed": "मैजिक लिंक भेजने में विफल।",
       "magicLinkSentDesktop": "हमने एक साइन-इन लिंक भेजा है। पूरा करने के लिए इसे इसी डिवाइस पर खोलें।",
       "nicknameDescription": "ऐप में Stella के उपयोग के लिए एक नाम चुनें।",
@@ -1079,6 +1246,7 @@
       },
       "welcomeDescription": "Stella उपयोग करना शुरू करने के लिए अपने ईमेल से साइन इन करें।",
       "welcomeSub": "अपने फ़ोन पर Stella इस्तेमाल करें और अपने सभी डिवाइसों पर सब कुछ सिंक में रखें।",
+      "welcomeSubWeb": "मुफ़्त, कार्ड की ज़रूरत नहीं।",
       "welcomeTitle": "Stella में आपका स्वागत है"
     },
     "integrations": {
@@ -1163,6 +1331,7 @@
         "one": "साइन इन हो गया। 1 प्रतीक्षारत संदेश भेजा गया।",
         "other": "साइन इन हो गया। {count} प्रतीक्षारत संदेश भेजे गए।"
       },
+      "signInToSend": "इसे भेजने के लिए साइन इन करें। केवल 8,000 अक्षरों तक का टेक्स्ट साइन-इन का इंतज़ार कर सकता है।",
       "title": "साइन आउट हो गया।",
       "waiting": "साइन इन करने पर भेजा जाएगा"
     },
@@ -1218,6 +1387,65 @@
       "unlockBody": "इससे इस कंप्यूटर को आपके सभी सहेजे गए लॉगिन मिल जाएँगे। {names} पर इसकी अनुमति दें।",
       "unlockBodyFor": "Stella को {service} के लिए आपका सहेजा गया लॉगिन चाहिए। इससे इस कंप्यूटर को आपके सभी सहेजे गए लॉगिन मिल जाएँगे। {names} पर इसकी अनुमति दें।",
       "cloudUsed": "क्लाउड कार्य ने {label} इस्तेमाल किया"
+    },
+    "telemetryOptIn": {
+      "allow": "साझा करें",
+      "body": "Stella को बेहतर बनाने में मदद के लिए गुमनाम उपयोग गणनाएँ और डायग्नोस्टिक्स भेजें। आपके संदेश या फ़ाइलें कभी नहीं। आप इसे सेटिंग्स में बदल सकते हैं।",
+      "decline": "साझा न करें",
+      "title": "उपयोग डेटा साझा करें?"
+    },
+    "upkeepOptIn": {
+      "body": "वह पूरे हो चुके कामों की अस्थायी फ़ाइलें हटाएगी और अपने मेमोरी नोट्स व्यवस्थित रखेगी। आप इसे सेटिंग्स › गोपनीयता में बदल सकते हैं।",
+      "notNow": "अभी नहीं",
+      "title": "क्या Stella अपने-आप सफ़ाई करे?",
+      "turnOn": "चालू करें"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella अधूरे कामों का खुद ध्यान रखेगी और आपके हफ़्ते पर नज़र डालेगी, बहुत कुछ चल रहा हो तो ज़्यादा बार। वह आपके बिना कभी कुछ नहीं भेजती, खर्च करती या बुक करती। आप इसे सेटिंग्स › गोपनीयता में बदल सकते हैं।",
+      "notNow": "अभी नहीं",
+      "title": "Always-on Stella चालू करें?",
+      "turnOn": "चालू करें"
+    },
+    "multiPlanTip": {
+      "title": "अपने AI एक साथ इस्तेमाल करें",
+      "body": "हर एक को नाम से कहें, या किसी एक को चुनने के लिए चैट बॉक्स में @ टाइप करें।",
+      "ways": {
+        "ask": "बस कहें",
+        "mention": "@ टाइप करें"
+      },
+      "demo": {
+        "ask": "{list}",
+        "claude": "Claude Opus यात्रा की योजना बनाए",
+        "gemini": "Gemini Neon होटल ढूंढे",
+        "chatgpt": "Sol बजट तैयार करे",
+        "mentionTask": "मेरे नोट्स से स्लाइड बनाओ"
+      }
+    },
+    "selfModTip": {
+      "title": "Stella को जैसे चाहें बदलें",
+      "body": "लुक तो बस शुरुआत है। Stella से अपने बारे में कुछ भी बदलने को कहें, बिना किसी सीमा के।",
+      "note": "सबसे अच्छी गुणवत्ता के लिए हम Claude, ChatGPT या Gemini प्लान की सलाह देते हैं।",
+      "sizes": {
+        "small": "छोटा",
+        "moderate": "मध्यम",
+        "large": "बड़ा"
+      },
+      "demo": {
+        "small": "इमोजी को सच में हिलाओ",
+        "moderate": "इन्हें स्वाइप करने वाले कार्ड बना दो",
+        "large": "मेरे काम यहाँ ऊपर डिपार्चर बोर्ड की तरह दिखाओ",
+        "booked": "शनिवार के लिए Casa Alfama बुक हो गया",
+        "places": "शनिवार के लिए तीन जगहें:",
+        "perNight": "{price}/रात",
+        "board": {
+          "stay": "Lisbon stay",
+          "dinner": "Dinner for 6",
+          "flights": "Flights",
+          "shortlisted": "Shortlisted",
+          "booked": "Booked",
+          "watching": "Watching"
+        }
+      }
     }
   },
   "mobile": {
@@ -2183,13 +2411,15 @@
       },
       "microphoneDeviceFallback": "माइक्रोफ़ोन {index}",
       "recovery": {
-        "closing": "बंद हो रहा है…",
+        "closing": "पुनः आरंभ हो रहा है…",
         "manageDescription": "माइक अनुमति अटक जाए तो उसे रीसेट करें।",
         "manageLabel": "माइक्रोफ़ोन एक्सेस प्रबंधित करें",
         "openSettings": "सेटिंग्स खोलें",
-        "recoverDescription": "macOS दोबारा नहीं पूछेगा। इसे रीसेट करें, फिर Stella दोबारा खोलें।",
+        "recoverDescription": "जब तक आप इसे रीसेट नहीं करते, macOS दोबारा नहीं पूछेगा।",
         "recoverLabel": "माइक्रोफ़ोन एक्सेस पुनर्प्राप्त करें",
-        "reset": "रीसेट करें और पुनः आरंभ करें"
+        "reset": "रीसेट करें और पुनः आरंभ करें",
+        "confirmTitle": "माइक्रोफ़ोन एक्सेस रीसेट करें?",
+        "confirmBody": "macOS Stella की माइक्रोफ़ोन अनुमति भूल जाएगा और Stella पुनः आरंभ होगी, फिर माइक्रोफ़ोन के लिए दोबारा पूछेगी।"
       },
       "speaker": {
         "empty": "कोई स्पीकर नहीं मिला।",
@@ -2205,7 +2435,14 @@
       },
       "systemDefault": "सिस्टम डिफ़ॉल्ट",
       "wakeWord": {
+        "action": {
+          "dictate": "डिक्टेशन",
+          "dictateDescription": "भेजने के लिए “{phrase}” बोलें। नहीं तो यह ड्राफ़्ट के रूप में रहता है।",
+          "label": "“Hey Stella” से शुरू होता है",
+          "voice": "बातचीत"
+        },
         "description": "वॉइस बातचीत शुरू करने के लिए “Hey Stella” बोलें।",
+        "descriptionDictate": "बिना हाथ लगाए संदेश बोलकर लिखवाने के लिए “Hey Stella” बोलें।",
         "label": "वेक वर्ड “Hey Stella”"
       }
     },
@@ -2231,7 +2468,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "यह पासकी हटाएँ?",
+      "confirmBody": "आप इससे फिर साइन इन नहीं कर पाएँगे।"
     },
     "sessions": {
       "current": "This device",
@@ -2239,7 +2478,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "{device} से साइन आउट करें?",
+      "confirmBody": "आपका खाता इस्तेमाल करने के लिए उस डिवाइस को फिर से साइन इन करना होगा।"
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2261,7 +2502,7 @@
     },
     "telemetry": {
       "accountError": "इस डिवाइस पर टेलीमेट्री बंद है। आपका खाता अभी अपडेट नहीं हो सका; Stella कोशिश करती रहेगी।",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "उपयोग और विश्वसनीयता डेटा। आपके संदेश या फ़ाइलें कभी नहीं।",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2281,6 +2522,7 @@
       "restrictedPlan": "{plan} प्लान Stella की पसंद का उपयोग करता है।",
       "retry": "फिर कोशिश करें",
       "unavailable": "अनुपलब्ध",
+      "fableOnCredits": "Opus पर चलता है: आपके Claude प्लान पर Fable सशुल्क उपयोग क्रेडिट इस्तेमाल करता है।",
       "unavailableTitle": "यह मॉडल अब उपलब्ध नहीं है — दूसरा चुनें।",
       "upgrade": "अपग्रेड करें"
     },
@@ -2428,7 +2670,20 @@
       "antigravityHint": "आपके Google प्लान का इस्तेमाल करता है",
       "antigravityOpened": "Google का साइन-इन पेज आपके ब्राउज़र में खुल गया है। वहाँ साइन इन करें, फिर दिखाया गया कोड यहाँ पेस्ट करें।",
       "antigravityCode": "Google का दिखाया कोड पेस्ट करें",
-      "antigravityPreparing": "Gemini तैयार हो रहा है…"
+      "antigravityPreparing": "Gemini तैयार हो रहा है…",
+      "confirm": {
+        "signOutComputerTitle": "इस कंप्यूटर पर {name} से साइन आउट करें?",
+        "signOutComputerBody": "इस कंप्यूटर पर Stella इसका उपयोग तब तक बंद कर देगी जब तक आप फिर से साइन इन नहीं करते।",
+        "signOutCloudTitle": "क्लाउड में {name} से साइन आउट करें?",
+        "signOutCloudBody": "आपका क्लाउड इसका उपयोग तब तक बंद कर देगा जब तक आप फिर से साइन इन नहीं करते।",
+        "removeTitle": "{name} हटाएँ?",
+        "removeBodyBoth": "इससे साइन आउट करके इसे इस कंप्यूटर और क्लाउड से हटा दिया जाएगा।",
+        "removeBodyComputer": "इससे साइन आउट करके इसे इस कंप्यूटर से हटा दिया जाएगा।",
+        "removeBodyCloud": "इससे साइन आउट करके इसे क्लाउड से हटा दिया जाएगा।",
+        "removeClaudeBody": "Stella इसे आपके सभी कंप्यूटरों पर भूल जाएगी। Claude Code हर कंप्यूटर पर साइन इन रहेगा।",
+        "removeClaudeBodyCloud": "क्लाउड में इससे साइन आउट किया जाएगा और Stella इसे आपके सभी कंप्यूटरों पर भूल जाएगी। Claude Code हर कंप्यूटर पर साइन इन रहेगा।",
+        "removeSignedOutTitle": "साइन आउट किया गया यह Claude Code लॉगिन हटाएँ?"
+      }
     },
     "engineModels": {
       "ariaLabel": "{engine} मॉडल",
@@ -2484,6 +2739,11 @@
     "memory": {
       "description": "जवाबों में सहेजी गई यादें इस्तेमाल करें। बंद करने से वे मिटती नहीं।",
       "title": "मेमोरी"
+    },
+    "upkeep": {
+      "description": "पूरे हो चुके कामों की अस्थायी फ़ाइलें हटाता है और Stella के मेमोरी नोट्स व्यवस्थित रखता है।",
+      "error": "यह सेटिंग सहेजी नहीं जा सकी।",
+      "title": "बैकग्राउंड में सफ़ाई"
     },
     "modelPicker": {
       "accountKey": "खाता",
@@ -2554,8 +2814,9 @@
       "signInWith": "{provider} से साइन इन करें",
       "signOut": {
         "ariaLabel": "{provider} से साइन आउट करें",
-        "confirmAriaLabel": "{provider} से साइन आउट करने के लिए फिर क्लिक करें",
-        "confirmTitle": "पुष्टि के लिए फिर क्लिक करें"
+        "dialogTitle": "{provider} से साइन आउट करें?",
+        "dialogBody": "जब तक आप इसे फिर से कनेक्ट नहीं करते, इसके मॉडल यहाँ काम नहीं करेंगे।",
+        "confirm": "साइन आउट करें"
       },
       "use": "उपयोग करें",
       "starterNote": "Starter",
@@ -2613,15 +2874,24 @@
       "resetting": "रीसेट हो रहा है…",
       "restart": {
         "action": "पुनः आरंभ करें",
-        "closing": "बंद हो रहा है…",
-        "description": "स्क्रीन कैप्चर चालू करना पूरा करने के लिए Stella दोबारा खोलें।",
+        "closing": "पुनः आरंभ हो रहा है…",
+        "description": "स्क्रीन कैप्चर चालू करना पूरा करने के लिए Stella को पुनः आरंभ करें।",
         "label": "Stella पुनः आरंभ करें"
       },
       "screen": {
         "description": "Stella को देखने दें कि आपकी स्क्रीन पर क्या है।",
         "label": "स्क्रीन कैप्चर"
       },
-      "title": "अनुमतियाँ"
+      "title": "अनुमतियाँ",
+      "resetConfirm": {
+        "accessibilityTitle": "Stella के लिए एक्सेसिबिलिटी रीसेट करें?",
+        "accessibilityBody": "macOS अनुमति भूल जाएगा और Stella पुनः आरंभ होगी। इसके बाद एक्सेसिबिलिटी दोबारा चालू करें।",
+        "screenTitle": "Stella के लिए स्क्रीन कैप्चर रीसेट करें?",
+        "screenBody": "macOS अनुमति भूल जाएगा और अगली बार Stella को आपकी स्क्रीन देखने की ज़रूरत होने पर फिर से पूछेगा।",
+        "microphoneTitle": "Stella के लिए माइक्रोफ़ोन रीसेट करें?",
+        "microphoneBody": "macOS अनुमति भूल जाएगा और अगली बार Stella के माइक्रोफ़ोन इस्तेमाल करने पर फिर से पूछेगा।",
+        "resetAndRestart": "रीसेट करें और पुनः आरंभ करें"
+      }
     },
     "power": {
       "description": "जब Stella खुली हो तब आपके कंप्यूटर को स्लीप में जाने से रोकें।",
@@ -2667,7 +2937,8 @@
       "done": "डिफ़ॉल्ट बहाल हो गए। आपके पिछले कस्टमाइज़ेशन ~/.stella/.trash में ले जाए गए।",
       "error": "डिफ़ॉल्ट बहाल नहीं किए जा सके।",
       "none": "आप पहले से ही Stella के डिफ़ॉल्ट उपयोग कर रहे हैं।",
-      "title": "Stella के डिफ़ॉल्ट उपयोग करें"
+      "title": "Stella के डिफ़ॉल्ट उपयोग करें",
+      "confirmTitle": "Stella की डिफ़ॉल्ट सेटिंग्स बहाल करें?"
     },
     "search": {
       "clear": "खोज साफ़ करें",
@@ -2678,7 +2949,7 @@
         "permissions": "macOS पर एक्सेसिबिलिटी, स्क्रीन कैप्चर और माइक्रोफ़ोन एक्सेस दें।",
         "shortcuts": "डिक्टेशन और वॉइस शॉर्टकट बदलें।",
         "speaker": "वह स्पीकर या हेडफ़ोन चुनें जिससे Stella की आवाज़ बजती है।",
-        "wakeWord": "“Hey Stella” सुनता है और एक वॉइस वार्तालाप शुरू करता है।"
+        "wakeWord": "“Hey Stella” सुनता है और वॉइस बातचीत या डिक्टेशन शुरू करता है।"
       },
       "noResultsBody": "कोई छोटा या अलग शब्द आज़माएँ।",
       "noResultsTitle": "“{query}” से मेल खाती कोई सेटिंग नहीं",
@@ -2746,7 +3017,8 @@
       "saved": "प्रॉम्प्ट सहेजा गया।",
       "title": "सिस्टम प्रॉम्प्ट",
       "usingCustom": "आपका सहेजा गया प्रॉम्प्ट उपयोग में है।",
-      "usingDefault": "Stella का डिफ़ॉल्ट प्रॉम्प्ट उपयोग में है।"
+      "usingDefault": "Stella का डिफ़ॉल्ट प्रॉम्प्ट उपयोग में है।",
+      "confirmDeleteTitle": "यह प्रॉम्प्ट मिटाएँ?"
     },
     "tabs": {
       "account": "खाता",
@@ -2829,7 +3101,12 @@
       "waitingFor": "{name} की प्रतीक्षा…",
       "cloudUses": "क्लाउड कार्यों ने इस्तेमाल किया",
       "refused": "नहीं दिया गया",
-      "added": "{added} को जोड़ा गया"
+      "added": "{added} को जोड़ा गया",
+      "confirmDeleteTitle": "{label} मिटाएँ?",
+      "confirmDeleteAllTitle": "सभी सहेजी गई वैल्यू मिटाएँ?",
+      "confirmDeleteBody": "जब तक आप इसे फिर से नहीं जोड़ते, Stella इसका उपयोग नहीं कर पाएगी।",
+      "confirmRemoveDeviceTitle": "{name} हटाएँ?",
+      "confirmRemoveDeviceBody": "इसे आपकी सहेजी गई वैल्यू मिलना बंद हो जाएगा।"
     },
     "googleComposio": {
       "title": "Google के लिए Composio इस्तेमाल करें",
@@ -2840,7 +3117,7 @@
     },
     "anonymousCounts": {
       "title": "गुमनाम उपयोग गिनती भेजें",
-      "description": "इससे हम इंस्टॉल और रोज़ाना उपयोग गिन पाते हैं: कि Stella इंस्टॉल हुई, आपने किस तरह का AI चुना, उसने जवाब दिया, और आज खोली गई। इस कंप्यूटर पर बनी एक रैंडम ID का उपयोग होता है, आपके संदेश, फ़ाइलें या खाता कभी नहीं। साइन इन हों या नहीं, दोनों में लागू।",
+      "description": "एक रैंडम ID के साथ इंस्टॉल और रोज़ाना उपयोग गिनता है। आपके संदेश या फ़ाइलें कभी नहीं।",
       "error": "यह सेटिंग नहीं बदली जा सकी। फिर से कोशिश करें।"
     },
     "thisComputerWork": {
@@ -2859,6 +3136,16 @@
       "description": "Stella अपने संदेशों और प्रतिक्रियाओं में इमोजी की जगह एनिमेटेड इमोट्स इस्तेमाल करती है। इमोट्स 7TV और BetterTTV से।",
       "error": "इमोट्स सेटिंग अपडेट नहीं हो सकी।",
       "title": "इमोट्स"
+    },
+    "alwaysOn": {
+      "aComputer": "एक कंप्यूटर",
+      "description": "Stella अधूरे कामों का खुद ध्यान रखती है और आपके हफ़्ते पर नज़र डालती है, बहुत कुछ चल रहा हो तो ज़्यादा बार। वह आपके बिना कभी कुछ नहीं भेजती, खर्च करती या बुक करती।",
+      "error": "यह सेटिंग सेव नहीं हो सकी।",
+      "gated": "Stella से जुड़ा Claude Max, सशुल्क ChatGPT प्लान या Google AI Ultra ज़रूरी है।",
+      "planInCloud": "क्लाउड में {plan}",
+      "planOnComputer": "{computer} पर {plan}",
+      "title": "Always-on Stella",
+      "uses": "{plans} का इस्तेमाल करती है।"
     }
   },
   "shell": {
@@ -2878,7 +3165,8 @@
         "wouldNotStart": "इस बदलाव के साथ Stella शुरू नहीं होती, इसलिए इसे लागू नहीं किया गया।",
         "takenBack": "इस बदलाव से Stella दिखना बंद हो गई थी, इसलिए इसे वापस ले लिया गया।",
         "takeBackIncomplete": "इस बदलाव से Stella दिखना बंद हो गई, और इसे वापस लेना पूरा नहीं हुआ। ठीक करने के लिए Stella बंद करके फिर से खोलें।",
-        "unexpected": "इस कंप्यूटर पर इसे लागू करते समय कुछ गड़बड़ हो गई। फिर कोशिश करें, या Stella से इसे देखने को कहें।"
+        "unexpected": "इस कंप्यूटर पर इसे लागू करते समय कुछ गड़बड़ हो गई। फिर कोशिश करें, या Stella से इसे देखने को कहें।",
+        "unsigned": "Stella का यह संस्करण Stella द्वारा हस्ताक्षरित नहीं है, इसलिए इसे इंस्टॉल नहीं किया गया।"
       },
       "files": {
         "one": "{count} फ़ाइल",
@@ -2916,7 +3204,9 @@
         "upToDateBody": "Stella के नए संस्करण यहाँ दिखेंगे।",
         "notSharedConflict": "यहाँ किए गए बदलाव अभी तक आपके दूसरे कंप्यूटरों तक नहीं पहुँचे हैं: वे किसी दूसरे कंप्यूटर पर किए गए बदलाव से टकराते हैं। Stella के दोनों को मर्ज करते ही वे भेज दिए जाएँगे।",
         "notSharedBuild": "यहाँ किए गए बदलाव अभी तक आपके दूसरे कंप्यूटरों तक नहीं पहुँचे हैं: किसी दूसरे कंप्यूटर के बदलाव के साथ Stella बिल्ड नहीं होगी। Stella के दोनों को मर्ज करते ही वे भेज दिए जाएँगे।",
-        "developerCheckout": "Stella यहाँ एक डेवलपर चेकआउट से चल रहा है: अपडेट इसे नहीं बदलते, और आपके दूसरे कंप्यूटरों के साथ कुछ भी साझा नहीं होता।"
+        "developerCheckout": "Stella यहाँ एक डेवलपर चेकआउट से चल रहा है: अपडेट इसे नहीं बदलते, और आपके दूसरे कंप्यूटरों के साथ कुछ भी साझा नहीं होता।",
+        "releaseRefused": "Stella का एक नया संस्करण Stella के मान्य हस्ताक्षर के बिना आया, इसलिए इसे इंस्टॉल नहीं किया गया।",
+        "releaseRefusedTitle": "अपडेट इंस्टॉल नहीं हुआ"
       },
       "updating": "अपडेट हो रहा है…",
       "afterRecording": "आपकी रिकॉर्डिंग के बाद",
@@ -2975,6 +3265,8 @@
       "addAccount": "एक और खाता जोड़ें",
       "setPrimary": "प्राथमिक बनाएं",
       "primary": "प्राथमिक",
+      "removeAccountBody": "Stella {connector} के लिए इस खाते का उपयोग बंद कर देगी।",
+      "removeAccountTitle": "{account} हटाएं?",
       "removeAccount": "हटाएं"
     },
     "display": {
@@ -3029,38 +3321,26 @@
       },
       "canvasShare": {
         "copyLink": "लिंक कॉपी करें",
-        "empty": "अभी कोई सार्वजनिक कैनवास नहीं है। किसी कैनवास का लिंक शेयर करने के लिए उसे सार्वजनिक बनाएं।",
-        "expires": "{date} को समाप्त",
-        "links": "लिंक",
-        "live": "कैनवास लाइव है",
+        "empty": "अभी तक कुछ भी साझा नहीं किया गया है।",
         "loadFailed": "आपके साझा किए गए आइटम लोड नहीं हो सके।",
-        "makePrivate": "निजी बनाएं",
-        "makePublic": "सार्वजनिक बनाएं",
-        "noLink": "इस कैनवास का अभी कोई लिंक नहीं है। इसे सार्वजनिक बनाएं ताकि ऐसा लिंक मिले जिसे कोई भी खोल सके।",
         "openInBrowser": "ब्राउज़र में खोलें",
-        "privateHint": "यह लिंक सिर्फ़ आप खोल सकते हैं।",
-        "privateLink": "निजी लिंक",
-        "public": "सार्वजनिक",
-        "publicHint": "लिंक वाला कोई भी इसे देख सकता है।",
-        "publicLink": "सार्वजनिक कैनवास लिंक",
         "publishFailed": "यह कैनवास प्रकाशित नहीं हो सका। कृपया फिर कोशिश करें।",
-        "publishing": "कैनवास प्रकाशित हो रहा है…",
-        "revoke": "साझा करना रद्द करें",
+        "revokeConfirmBody": "यह लिंक हर किसी के लिए काम करना बंद कर देगा।",
+        "revokeConfirmTitle": "इस लिंक को साझा करना बंद करें?",
         "share": "साझा करें",
         "shared": "{date} को साझा किया गया",
-        "sharedLinks": "साझा किए गए लिंक",
         "sharedWithExpiry": "{shared} को साझा · {expires} को समाप्त",
         "toasts": {
           "copyFailed": "लिंक कॉपी नहीं हो सका",
-          "linkCopied": "साझा लिंक कॉपी हुआ",
-          "madePrivate": "लिंक अब निजी है",
-          "madePublic": "लिंक अब सार्वजनिक है",
-          "openFailed": "लिंक नहीं खुल सका",
-          "revokeFailed": "यह साझाकरण रद्द नहीं हो सका",
-          "revoked": "साझा करना रद्द हुआ",
-          "visibilityFailed": "यह लिंक कौन खोल सकता है, यह बदला नहीं जा सका"
+          "linkCopied": "लिंक कॉपी हुआ",
+          "stoppedSharing": "साझा करना बंद हुआ",
+          "stopFailed": "साझा करना बंद नहीं हो सका",
+          "shareFailed": "साझा नहीं हो सका",
+          "sharedCopyFailed": "लिंक सार्वजनिक है, लेकिन कॉपी नहीं हो सका"
         },
-        "untitled": "बिना शीर्षक कैनवास"
+        "untitled": "बिना शीर्षक कैनवास",
+        "stopSharing": "साझा करना बंद करें",
+        "allSharedLinks": "सभी साझा लिंक"
       },
       "diff": {
         "changes": "बदलाव",
@@ -3156,6 +3436,9 @@
         "deleteNow": "अभी मिटाएँ",
         "deleting": "मिटाया जा रहा है…",
         "empty": "अभी यहाँ कुछ नहीं है।",
+        "confirmBody": "यह हमेशा के लिए हट जाएगा और वापस नहीं लाया जा सकेगा।",
+        "deleteConfirmTitle": "“{name}” अभी हटाएं?",
+        "emptyConfirmTitle": "ट्रैश खाली करें?",
         "emptyTrash": "ट्रैश खाली करें",
         "emptying": "खाली किया जा रहा है…",
         "itemsAutoDeleted": {
@@ -3207,13 +3490,25 @@
       },
       "viewShare": {
         "notSynced": "यह व्यू अभी आपके खाते तक नहीं पहुँचा है। थोड़ी देर में फिर से कोशिश करें।",
-        "noLink": "ऐसा लिंक शेयर करें जो इस व्यू को किसी भी ब्राउज़र में चलाए। विज़िटर जो सेव करते हैं, वह उनके अपने ब्राउज़र में रहता है।",
-        "makePrivateLink": "निजी लिंक",
         "madeWithStella": "Stella से बनाया गया",
         "makeYourOwn": "अपना बनाएँ",
-        "makeYourOwnAsk": "मेरे लिए “{title}” की अपनी कॉपी बनाओ: {url}",
-        "live": "व्यू लाइव है",
-        "publicLink": "व्यू का सार्वजनिक लिंक"
+        "makeYourOwnAsk": "मेरे लिए “{title}” की अपनी कॉपी बनाओ: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "हमेशा के लिए मिटाएँ",
+        "deleteForeverFor": "{name} को हमेशा के लिए मिटाएँ",
+        "deleteConfirmTitle": "“{name}” को हमेशा के लिए मिटाएँ?",
+        "deleteConfirmBody": "इसे Stella Drive से हमेशा के लिए हटा दिया जाएगा और वापस नहीं लाया जा सकेगा।",
+        "empty": "खाली करें",
+        "emptying": "खाली किया जा रहा है…",
+        "emptyConfirmTitle": "हाल ही में मिटाए गए खाली करें?",
+        "emptyConfirmBody": "यहाँ की हर चीज़ Stella Drive से हमेशा के लिए हटा दी जाएगी और वापस नहीं लाई जा सकेगी।",
+        "emptyConfirm": "हमेशा के लिए खाली करें"
+      },
+      "viewer": {
+        "delete": "मिटाएँ",
+        "deleteConfirmTitle": "“{name}” मिटाएँ?",
+        "deleteConfirmBodyDrive": "यह Stella Drive में हाल ही में मिटाए गए में चला जाता है, जहाँ आप इसे {days} दिनों तक वापस ला सकते हैं।"
       }
     },
     "models": {
@@ -3322,6 +3617,19 @@
         "launcher": "इंस्टॉलर",
         "backend": "क्लाउड"
       }
+    },
+    "dock": {
+      "label": "जगहें और ऐप्स",
+      "files": "फ़ाइलें",
+      "views": "व्यू",
+      "stella": "Stella",
+      "search": "खोज",
+      "browser": "ब्राउज़र",
+      "more": "और ऐप्स",
+      "allApps": "सभी ऐप्स",
+      "searchApps": "ऐप्स और व्यू खोजें",
+      "noMatches": "कोई मिलान नहीं",
+      "browseAll": "सभी देखें"
     }
   },
   "sidebar": {
@@ -3403,6 +3711,7 @@
   "schedule": {
     "upcoming": "आने वाले",
     "pausedHeading": "रुके हुए",
+    "agentFollowUps": "एजेंट फ़ॉलो-अप",
     "kind": {
       "reminder": "रिमाइंडर",
       "task": "कार्य",
@@ -3413,6 +3722,7 @@
     "runsInCloud": "क्लाउड में चलता है",
     "runsOnComputer": "इस कंप्यूटर पर चलता है",
     "runsOnYourComputer": "आपके कंप्यूटर पर चलता है",
+    "runsOnComputerOrCloud": "आपके कंप्यूटर पर चलता है, या उसके बंद होने पर क्लाउड में",
     "waiting": "आपके कंप्यूटर का इंतज़ार",
     "toAgent": "एक कार्य शुरू करता है",
     "toStella": "Stella को जाता है",
@@ -3421,7 +3731,8 @@
     "pause": "रोकें",
     "resume": "फिर शुरू करें",
     "delete": "हटाएं",
-    "deleteConfirm": "हटाएं?",
+    "deleteBody": "यह चलना बंद हो जाएगा और इसे पूर्ववत नहीं किया जा सकता।",
+    "deleteTitle": "“{name}” हटाएं?",
     "emptyTitle": "कुछ भी शेड्यूल नहीं है",
     "emptyBody": "Stella से कहें कि वह आपको याद दिलाए, किसी चीज़ पर नज़र रखे या नियमित रूप से कुछ करे।",
     "signedOutTitle": "अपना शेड्यूल देखने के लिए साइन इन करें",
@@ -3640,6 +3951,7 @@
   },
   "contextMenu": {
     "open": "खोलें",
+    "openInStellaBrowser": "Stella के ब्राउज़र में खोलें",
     "openInYourBrowser": "अपने ब्राउज़र में खोलें",
     "openLinkInNewTab": "लिंक नए टैब में खोलें",
     "copyLink": "लिंक कॉपी करें",
@@ -4030,10 +4342,9 @@
         "settingsTitle": "नियम और सेटिंग",
         "yours": "आपके नियम",
         "hint": "Stella को बताएँ कि क्या मायने रखता है और क्या नहीं, वह उसे यहाँ नियम के रूप में रखेगी।",
-        "wake": "तुरंत बताती है",
-        "act": "Stella तुरंत काम करती है",
-        "ignore": "इस पेज पर नहीं दिखता",
-        "remove": "नियम हटाएँ: {rule}"
+        "remove": "नियम हटाएँ: {rule}",
+        "removeConfirmTitle": "यह नियम हटाएँ?",
+        "removeConfirmBody": "Stella “{rule}” का पालन करना बंद कर देगी।"
       },
       "tell": {
         "action": "Stella को बताएँ",
@@ -4052,15 +4363,6 @@
       "hideDetails": "विवरण छिपाएँ",
       "onIt": "काम जारी है…",
       "working": "Stella इस पर काम कर रही है।",
-      "ignored": {
-        "eyebrow": "छाँटकर हटाए गए",
-        "count": {
-          "one": "{count} ईमेल अनदेखा किया",
-          "other": "{count} ईमेल अनदेखे किए"
-        },
-        "short": "अनदेखे · {count}",
-        "hint": "अगर इन भेजने वालों का कोई मेल अगली बार इस पेज पर आना चाहिए, तो चैट में Stella को बताएँ।"
-      },
       "inboxes": {
         "title": "इनबॉक्स",
         "reading": "पढ़ा जा रहा है",
@@ -4298,6 +4600,8 @@
     "sourcesBoth": "माइक्रोफ़ोन और कंप्यूटर की आवाज़",
     "sourcesMic": "सिर्फ़ माइक्रोफ़ोन",
     "sourcesSystem": "सिर्फ़ कंप्यूटर की आवाज़",
+    "micLost": "माइक्रोफ़ोन डिस्कनेक्ट हो गया",
+    "systemLost": "कंप्यूटर की आवाज़ रुक गई",
     "pause": "रोकें",
     "resume": "फिर शुरू करें",
     "paused": "रुका हुआ",

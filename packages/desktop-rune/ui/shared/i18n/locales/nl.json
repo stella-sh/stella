@@ -12,12 +12,13 @@
       "signedOutBody": "Log in en vraag Stella om een app. Hij opent hier en op al je apparaten.",
       "loadErrorTitle": "Je apps konden niet worden geladen",
       "loadErrorBody": "Stella kan haar servers nu niet bereiken. Controleer je verbinding en probeer het opnieuw.",
-      "refreshError": "Je apps konden niet worden vernieuwd.",
       "retry": "Opnieuw proberen",
       "viewsHeading": "Weergaven",
-      "cloudAppsHeading": "Cloud-apps",
       "removeView": "Verwijderen uit Apps",
       "viewOpenFailed": "Kan deze weergave niet openen.",
+      "viewStopped": "Deze weergave werkt niet meer.",
+      "viewFailedTitle": "Deze weergave kon niet worden geladen",
+      "viewFailedBody": "Probeer het opnieuw. Blijft het gebeuren, vraag Stella dan om het te repareren.",
       "viewRemoveFailed": "Kan deze weergave niet verwijderen.",
       "helperNeedsComputer": "Heeft {computer} nodig. Zet hem aan om deze app te gebruiken.",
       "helperNeedsItsComputer": "Heeft de computer nodig waarop deze app is gemaakt. Zet hem aan om de app te gebruiken.",
@@ -28,6 +29,7 @@
       "tabApps": "Apps",
       "addToApps": "Toevoegen aan Apps",
       "hideView": "Verbergen",
+      "allAppsAndViews": "Alle apps en weergaven",
       "addedToApps": "Toegevoegd aan Apps",
       "movedToViews": "Verplaatst naar Weergaven",
       "moveFailed": "Kan deze weergave niet verplaatsen.",
@@ -169,7 +171,6 @@
         "label": "Sleep bestanden hierheen"
       },
       "inlineView": {
-        "failed": "Deze widget kon niet worden weergegeven.",
         "unfinished": "Deze widget is niet afgemaakt.",
         "unavailable": "Widgets zijn hier niet beschikbaar.",
         "untitled": "Widget"
@@ -332,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "Kan bestand niet bijvoegen",
-        "failedDescription": "{names} kan niet worden bijgevoegd. Sla het op in een map op deze computer en probeer het opnieuw."
+        "failedDescription": "{names} kan niet worden bijgevoegd. Sla het op in een map op deze computer en probeer het opnieuw.",
+        "folderDescription": "{names} is een map. Voeg in plaats daarvan de bestanden erin toe."
       },
       "attachmentStrip": {
         "showMore": "Nog {count} tonen",
@@ -357,6 +359,10 @@
         "look": {
           "label": "Verander hoe Stella eruitziet"
         }
+      },
+      "welcome": {
+        "intro": "Hoi, ik ben Stella. Anders dan een gewone chatbot kan ik echt dingen voor je doen op je computer en op het web terwijl we praten.",
+        "ask": "Vertel me wat ik van je bord kan halen. Hier een voorproefje van wat ik kan:"
       }
     },
     "media": {
@@ -564,6 +570,159 @@
       "keep": "Houden",
       "default": "Standaard",
       "kept": "Gehouden. Vraag Stella om wat dan ook nog te veranderen."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Naar het einde",
+      "replay": "Opnieuw",
+      "play": "Afspelen",
+      "bookATableFor4": "Reserveer vrijdag rond 19:30 een tafel voor 4 bij Osteria Mozza en zet het in mijn agenda.",
+      "openingResyCom": "resy.com openen",
+      "friday730PmParty": "Vrijdag · 19:30 · 4 personen",
+      "mainDiningAlexRivera": "Hoofdzaal · Alex Rivera",
+      "reserved": "Gereserveerd",
+      "confirming": "Bevestigen…",
+      "bookedForFridayAt7": "Gereserveerd voor vrijdag om 19:30. Bevestiging #4819, en het staat in je agenda.",
+      "dinnerAtOsteriaMozza": "Diner bij Osteria Mozza",
+      "friday730PmOn": "Vrijdag · 19:30 · In je agenda",
+      "findTheNikePegasus41": "Zoek de Nike Pegasus 41 in maat 10 en ga door tot het afrekenen.",
+      "checkingPrices": "Prijzen checken",
+      "theyRe13999With": "Ze kosten $ 139,99, met gratis bezorging op donderdag. Ik ben bij het afrekenen.",
+      "placeThisOrderFor139": "Deze bestelling van $ 139,99 plaatsen?",
+      "pegasus41Size10Ships": "Pegasus 41 · Maat 10 · Thuisbezorgd",
+      "yesPlaceTheOrder": "Ja, bestel maar",
+      "holdOffForNow": "Nu nog niet",
+      "orderedConfirmationNk88421Is": "Besteld. Bevestiging #NK-88421 staat in je inbox.",
+      "okTheyReInYour": "Oké. Ze liggen in je winkelwagen voor als je ze wilt.",
+      "stellaAlwaysAsksBeforeSpending": "Stella vraagt het altijd eerst voordat ze geld uitgeeft.",
+      "s142RowsSortedByCategory": "142 rijen, gesorteerd op categorie",
+      "travelAndFlights": "Reizen en vluchten",
+      "softwareAndTools": "Software en tools",
+      "duplicateCharges": "Dubbele afschrijvingen",
+      "s2Removed": "2 verwijderd",
+      "onePageSummary": "Samenvatting van één pagina",
+      "totalQ3Spend": "Totale uitgaven Q3",
+      "underBudgetBy": "Onder budget",
+      "pages": "Pagina's",
+      "fromYourDownloads": "Uit je Downloads",
+      "counterparty": "Wederpartij",
+      "signatures": "Handtekeningen",
+      "bothVerified": "Beide geverifieerd",
+      "onYourComputer": "Op je computer",
+      "sortMyQ3ExpensesWrite": "Sorteer mijn Q3-uitgaven, schrijf een samenvatting voor de klant en pak de getekende NDA erbij.",
+      "readingYourDownloads": "Je Downloads lezen",
+      "doneISortedAll142": "Klaar. Ik heb alle 142 rijen gesorteerd en 2 dubbele afschrijvingen gevonden.",
+      "mon": "Ma",
+      "upperBody": "Bovenlichaam",
+      "s40Min": "40 min",
+      "tue": "Di",
+      "easy5kRun": "Rustig rondje van 5 km",
+      "s28Min": "28 min",
+      "sat": "Za",
+      "longWalk": "Lange wandeling",
+      "s60Min": "60 min",
+      "yourApps": "Je apps",
+      "buildMeAWorkoutTracker": "Bouw een workouttracker voor me die ik op mijn computer en telefoon kan gebruiken.",
+      "buildingYourApp": "Je app bouwen",
+      "hereItIsItS": "Hier is hij. Hij staat bij je apps en synchroniseert met je telefoon.",
+      "thisWeek": "Deze week",
+      "errands": "Regelen",
+      "shopping": "Shoppen",
+      "work": "Werk",
+      "build": "Bouwen",
+      "sendMeTheLeasePdf": "Stuur me de pdf van het huurcontract vanaf het bureaublad van mijn Mac.",
+      "lookingOnYourMacbook": "Zoeken op je MacBook",
+      "hereItIsStraightFrom": "Hier is hij, rechtstreeks van je MacBook.",
+      "apartmentLeasePdf": "Huurcontract appartement.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 pagina's",
+      "exportTheBirthdayMontageOn": "Exporteer de verjaardagsmontage op mijn computer en stuur hem hierheen.",
+      "renderingOnYourMacbook": "Renderen op je MacBook",
+      "doneItSReadyTo": "Klaar. Je kunt hem afspelen of opslaan.",
+      "birthdayMontageMp4": "Verjaardagsmontage.mp4",
+      "onYourPhone": "Op je telefoon",
+      "textStellaFromAnywhere": "Stuur Stella een bericht, waar je ook bent",
+      "yourComputerDoesTheWork": "Je computer doet het werk terwijl jij weg bent.",
+      "grabAFile": "Bestand ophalen",
+      "runATask": "Taak uitvoeren",
+      "tellMeIfNonstopFlights": "Laat het me weten als directe vluchten van Denver naar Tokio onder de $ 750 zakken.",
+      "denverToTokyoUnder750": "Denver naar Tokio onder $ 750",
+      "checksEveryHour": "Checkt elk uur",
+      "thursday614Am": "Donderdag, 06:14",
+      "itJustDroppedTo689": "Net gezakt naar $ 689, rechtstreeks met United. Zal ik boeken?",
+      "tellMeTheSecondThe": "Laat het me meteen weten als de zwarte espressomolen weer op voorraad is.",
+      "espressoGrinderRestock": "Espressomolen weer op voorraad",
+      "checksEvery30Minutes": "Checkt elke 30 minuten",
+      "tuesday208Pm": "Dinsdag, 14:08",
+      "itSBackAt199": "Hij is er weer voor $ 199 en er zijn er nog maar 6. Zal ik er een bestellen?",
+      "pingMyPhoneWhenSarah": "Stuur een melding naar mijn telefoon als Sarah reageert over het contract.",
+      "sarahSReplyOnThe": "Sarahs reactie over het contract",
+      "watchesYourInbox": "Houdt je inbox in de gaten",
+      "today442Pm": "Vandaag, 16:42",
+      "sarahRepliedSheSFine": "Sarah heeft gereageerd. Ze is akkoord met de planning en heeft de definitieve pdf gestuurd.",
+      "runsInTheCloud": "Draait in de cloud",
+      "settingUpTheWatch": "Alert instellen",
+      "stellaKeepsWatch": "Stella houdt een oogje in het zeil",
+      "evenWithYourComputerOff": "Ook als je computer uit staat. Stil tot er iets verandert.",
+      "flightPrice": "Vluchtprijs",
+      "restock": "Voorraad",
+      "email": "E-mail",
+      "monthsAgo": "Maanden geleden",
+      "lovedUncleNearUnionStation": "Uncle bij Union Station was geweldig. Pittige miso, extra noedels.",
+      "notedILlRememberUncle": "Genoteerd. Ik onthoud Uncle.",
+      "whatWasThatRamenPlace": "Hoe heette die ramenzaak ook alweer die ik zo goed vond?",
+      "searchingYourChat": "Je chat doorzoeken",
+      "uncleYouHadTheSpicy": "Uncle. Je had de pittige miso met extra noedels. Zal ik kijken hoe lang de wachttijd vanavond is?",
+      "s2MonthsAgo": "2 maanden geleden",
+      "whenIFlyIWant": "Als ik vlieg, wil ik een stoel bij het raam en niets vóór 8 uur 's ochtends.",
+      "gotItWindowSeatsNothing": "Begrepen. Raamplaats, niets vóór 8 uur.",
+      "findMeAFlightTo": "Zoek een vlucht naar Austin voor volgende week donderdag.",
+      "checkingFlights": "Vluchten checken",
+      "threeNonstopsAfter8Am": "Drie directe vluchten na 8 uur hebben nog raamplaatsen. De beste is Delta om 09:40 voor $ 218.",
+      "today": "Vandaag",
+      "oneChatThatRemembers": "Eén chat die alles onthoudt",
+      "noThreadsNoStartingOver": "Geen threads. Nooit opnieuw beginnen.",
+      "fromMonthsAgo": "Van maanden geleden",
+      "yourPreferences": "Je voorkeuren",
+      "proOrMax": "Pro of Max",
+      "useClaudeToRewriteThis": "Gebruik Claude om deze e-mail te herschrijven zodat hij warm maar stellig klinkt.",
+      "hereSAWarmerDraft": "Hier is een warmere versie die toch voet bij stuk houdt.",
+      "plusOrPro": "Plus of Pro",
+      "useChatgptToBrainstorm10": "Gebruik ChatGPT om 10 namen te bedenken voor een buurtbakkerij.",
+      "hereAre10GroupedBy": "Hier zijn er 10, gegroepeerd op sfeer.",
+      "googleAiProOrUltra": "Google AI Pro of Ultra",
+      "useGeminiToTurn40": "Gebruik Gemini om van 40 pagina's collegeaantekeningen een studiesamenvatting te maken.",
+      "doneSixMainThemesAnd": "Klaar. Zes hoofdthema's en een oefenquiz met 10 vragen.",
+      "inUse": "In gebruik",
+      "connected": "Verbonden",
+      "useTheAiYouAlready": "Gebruik de AI waar je al voor betaalt",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT of Gemini, voor $ 0 extra.",
+      "chat": "Chat",
+      "apps": "Apps",
+      "quickNotes": "Snelle notities",
+      "switchToAWarmPaper": "Schakel over op een warm papierthema en maak de tekst iets groter.",
+      "addAQuickNotesButton": "Voeg een knop Snelle notities toe aan de bovenbalk, naast Apps.",
+      "changingStella": "Stella aanpassen",
+      "donePaperThemeOnText": "Klaar. Papierthema aan, tekst één maat groter.",
+      "addedItSInYour": "Toegevoegd. Hij staat nu in je bovenbalk.",
+      "paperThemeLargerText": "Papierthema, grotere tekst",
+      "quickNotesInTheTop": "Snelle notities in de bovenbalk",
+      "undone": "Ongedaan gemaakt",
+      "changedJustNow": "Zojuist gewijzigd",
+      "undo": "Ongedaan maken",
+      "reApply": "Opnieuw toepassen",
+      "changeStellaItself": "Pas Stella zelf aan",
+      "askInPlainWordsUndo": "Vraag het in gewone woorden. Altijd ongedaan te maken.",
+      "changeTheLook": "Uiterlijk aanpassen",
+      "addAButton": "Knop toevoegen",
+      "buildMeAHabitTracker": "Bouw een habittracker voor me",
+      "findTheBestStandingDesk": "Zoek het beste zit-sta-bureau onder $ 400",
+      "remindMeEveryWeekdayAt": "Herinner me elke werkdag om 9 uur aan het plannen van mijn dag",
+      "yourTurn": "Jouw beurt.",
+      "meetStella": "Maak kennis met Stella",
+      "youAskStellaDoesIt": "Jij vraagt. Stella regelt het.",
+      "checkedTimes": "{n} keer gecheckt. Niets te melden.",
+      "countDone": "{count} van de {total} klaar",
+      "useName": "{name} gebruiken",
+      "workingIn": "Bezig in {name}"
     }
   },
   "billing": {
@@ -746,6 +905,10 @@
       "description": "Geen AI-abonnement nodig. Je bericht wordt verstuurd zodra je bent ingelogd.",
       "signIn": "Inloggen"
     },
+    "signedOutWeb": {
+      "lead": "Begin met chatten met een gratis account",
+      "desktopApp": "Of gebruik de desktop-app zonder in te loggen"
+    },
     "turnHold": {
       "signIn": "Wachten tot je inlogt bij {provider} op {computer}",
       "signInNoComputer": "Wachten tot je inlogt bij {provider}",
@@ -758,6 +921,9 @@
       "outTitle": "Je gratis gebruik is op",
       "outBody": "Ga gratis verder met het AI-abonnement dat je al hebt.",
       "outBodyChatGpt": "Ga gratis verder met het ChatGPT-abonnement dat je al hebt.",
+      "outComputerTitle": "Je computer heeft zijn gratis gebruik al opgebruikt",
+      "outComputerBody": "Het gratis gebruik van Stella is één per computer, en een ander account heeft het op de jouwe al gebruikt.",
+      "bubbleComputer": "Een ander account heeft het gratis gebruik van Stella op je computer al gebruikt. Kies een Stella-abonnement om door te gaan, of koppel je ChatGPT-, Claude- of Gemini-abonnement.",
       "nearTitle": "Je gratis gebruik is bijna op",
       "nearBody": "Ga daarna gratis verder met het AI-abonnement dat je al hebt.",
       "nearBodyChatGpt": "Ga daarna gratis verder met het ChatGPT-abonnement dat je al hebt.",
@@ -1055,6 +1221,7 @@
       "browserOpenFailed": "Stella kon je browser niet openen.",
       "browserStale": "Deze inlogpoging is verlopen of ergens anders gestart. Log hier opnieuw in.",
       "browserBadCode": "Die code werkte niet. Controleer hem en probeer het opnieuw.",
+      "draftCopy": "Deze conceptkopie van Stella kan niet inloggen.",
       "magicLinkFailed": "Versturen van de magic link mislukt.",
       "magicLinkSentDesktop": "We hebben een inloglink gestuurd. Open die op dit apparaat om af te ronden.",
       "nicknameDescription": "Kies een naam die Stella overal in de app gebruikt.",
@@ -1079,6 +1246,7 @@
       },
       "welcomeDescription": "Log in met je e-mailadres om Stella te gebruiken.",
       "welcomeSub": "Gebruik Stella op je telefoon en houd alles gesynchroniseerd op al je apparaten.",
+      "welcomeSubWeb": "Gratis, zonder creditcard.",
       "welcomeTitle": "Welkom bij Stella"
     },
     "integrations": {
@@ -1163,6 +1331,7 @@
         "one": "Aangemeld. 1 wachtend bericht verstuurd.",
         "other": "Aangemeld. {count} wachtende berichten verstuurd."
       },
+      "signInToSend": "Log in om dit te versturen. Alleen tekst tot 8.000 tekens kan op het inloggen wachten.",
       "title": "Afgemeld.",
       "waiting": "Wordt verstuurd zodra je je aanmeldt"
     },
@@ -1218,6 +1387,65 @@
       "unlockBody": "Deze computer krijgt zo al je opgeslagen logins. Sta het toe op {names}.",
       "unlockBodyFor": "Stella heeft je opgeslagen login voor {service} nodig. Deze computer krijgt zo al je opgeslagen logins. Sta het toe op {names}.",
       "cloudUsed": "Cloudtaak gebruikte {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Delen",
+      "body": "Stuur anonieme gebruikstellingen en diagnostiek om Stella te verbeteren. Nooit je berichten of bestanden. Je kunt dit wijzigen in Instellingen.",
+      "decline": "Niet delen",
+      "title": "Gebruiksgegevens delen?"
+    },
+    "upkeepOptIn": {
+      "body": "Ze wist tijdelijke bestanden van afgeronde taken en houdt haar geheugennotities overzichtelijk. Je kunt dit wijzigen in Instellingen › Privacy.",
+      "notNow": "Niet nu",
+      "title": "Mag Stella automatisch opruimen?",
+      "turnOn": "Inschakelen"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella volgt openstaande zaken dan zelf op en kijkt naar je week, vaker als er veel speelt. Ze verstuurt, betaalt of boekt nooit iets zonder jou. Je kunt dit wijzigen in Instellingen › Privacy.",
+      "notNow": "Niet nu",
+      "title": "Always-on Stella aanzetten?",
+      "turnOn": "Aanzetten"
+    },
+    "multiPlanTip": {
+      "title": "Gebruik je AI's samen",
+      "body": "Vraag elk bij naam, of typ @ in het chatvak om er een te kiezen.",
+      "ways": {
+        "ask": "Gewoon vragen",
+        "mention": "Typ @"
+      },
+      "demo": {
+        "ask": "Laat {list}",
+        "claude": "Claude Opus de reis plannen",
+        "gemini": "Gemini Neon hotels zoeken",
+        "chatgpt": "Sol het budget opstellen",
+        "mentionTask": "maak dia's van mijn aantekeningen"
+      }
+    },
+    "selfModTip": {
+      "title": "Verander Stella zoals je wilt",
+      "body": "Looks zijn pas het begin. Vraag Stella om alles aan zichzelf te veranderen, zonder grenzen.",
+      "note": "Voor de beste kwaliteit raden we een Claude-, ChatGPT- of Gemini-abonnement aan.",
+      "sizes": {
+        "small": "Klein",
+        "moderate": "Gemiddeld",
+        "large": "Groot"
+      },
+      "demo": {
+        "small": "laat de emoji echt bewegen",
+        "moderate": "maak hier kaarten van die ik kan swipen",
+        "large": "toon mijn taken hierboven als een vertrekbord",
+        "booked": "Casa Alfama geboekt voor zaterdag",
+        "places": "Drie plekken voor zaterdag:",
+        "perNight": "{price}/nacht",
+        "board": {
+          "stay": "Lissabon",
+          "dinner": "Diner voor 6",
+          "flights": "Vluchten",
+          "shortlisted": "Shortlist",
+          "booked": "Geboekt",
+          "watching": "Volgen"
+        }
+      }
     }
   },
   "mobile": {
@@ -2183,13 +2411,15 @@
       },
       "microphoneDeviceFallback": "Microfoon {index}",
       "recovery": {
-        "closing": "Afsluiten…",
+        "closing": "Opnieuw starten…",
         "manageDescription": "Reset de microfoontoestemming als die vastloopt.",
         "manageLabel": "Microfoontoegang beheren",
         "openSettings": "Instellingen openen",
-        "recoverDescription": "macOS vraagt het niet opnieuw. Reset het en open Stella opnieuw.",
+        "recoverDescription": "macOS vraagt het pas weer als je het reset.",
         "recoverLabel": "Microfoontoegang herstellen",
-        "reset": "Resetten en opnieuw starten"
+        "reset": "Resetten en opnieuw starten",
+        "confirmTitle": "Microfoontoegang resetten?",
+        "confirmBody": "macOS vergeet Stella's microfoontoestemming en Stella start opnieuw en vraagt daarna weer om de microfoon."
       },
       "speaker": {
         "empty": "Geen luidsprekers gevonden.",
@@ -2205,7 +2435,14 @@
       },
       "systemDefault": "Systeemstandaard",
       "wakeWord": {
+        "action": {
+          "dictate": "Dicteren",
+          "dictateDescription": "Zeg “{phrase}” om het te versturen. Anders blijft het een concept.",
+          "label": "“Hey Stella” start",
+          "voice": "Gesprek"
+        },
         "description": "Zeg “Hey Stella” om een spraakgesprek te starten.",
+        "descriptionDictate": "Zeg “Hey Stella” om handsfree een bericht te dicteren.",
         "label": "Wekwoord “Hey Stella”"
       }
     },
@@ -2231,7 +2468,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Deze passkey verwijderen?",
+      "confirmBody": "Je kunt er niet meer mee inloggen."
     },
     "sessions": {
       "current": "This device",
@@ -2239,7 +2478,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "{device} afmelden?",
+      "confirmBody": "Dat apparaat moet opnieuw inloggen om je account te gebruiken."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2261,7 +2502,7 @@
     },
     "telemetry": {
       "accountError": "Telemetrie staat uit op dit apparaat. Je account kon nog niet worden bijgewerkt; Stella blijft het proberen.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Gebruiks- en betrouwbaarheidsgegevens. Nooit je berichten of bestanden.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2281,6 +2522,7 @@
       "restrictedPlan": "Het {plan}-abonnement gebruikt Stella’s keuze.",
       "retry": "Opnieuw proberen",
       "unavailable": "Niet beschikbaar",
+      "fableOnCredits": "Draait op Opus: Fable gebruikt betaald gebruikstegoed met je Claude-abonnement.",
       "unavailableTitle": "Dit model is niet meer beschikbaar — kies een ander.",
       "upgrade": "Upgraden"
     },
@@ -2428,7 +2670,20 @@
       "antigravityHint": "Gebruikt je Google-abonnement",
       "antigravityOpened": "De inlogpagina van Google is geopend in je browser. Log daar in en plak daarna de code die je ziet.",
       "antigravityCode": "Plak de code die Google toont",
-      "antigravityPreparing": "Gemini wordt klaargezet…"
+      "antigravityPreparing": "Gemini wordt klaargezet…",
+      "confirm": {
+        "signOutComputerTitle": "Afmelden bij {name} op deze computer?",
+        "signOutComputerBody": "Stella op deze computer gebruikt het niet meer tot je weer inlogt.",
+        "signOutCloudTitle": "Afmelden bij {name} in de cloud?",
+        "signOutCloudBody": "Je cloud gebruikt het niet meer tot je weer inlogt.",
+        "removeTitle": "{name} verwijderen?",
+        "removeBodyBoth": "Het wordt afgemeld en verwijderd van deze computer en uit de cloud.",
+        "removeBodyComputer": "Het wordt afgemeld en verwijderd van deze computer.",
+        "removeBodyCloud": "Het wordt afgemeld en verwijderd uit de cloud.",
+        "removeClaudeBody": "Stella vergeet het op al je computers. Claude Code blijft op elke computer ingelogd.",
+        "removeClaudeBodyCloud": "Het wordt afgemeld in de cloud en Stella vergeet het op al je computers. Claude Code blijft op elke computer ingelogd.",
+        "removeSignedOutTitle": "Deze afgemelde Claude Code-login verwijderen?"
+      }
     },
     "engineModels": {
       "ariaLabel": "{engine}-modellen",
@@ -2484,6 +2739,11 @@
     "memory": {
       "description": "Gebruik opgeslagen herinneringen in antwoorden. Uitzetten verwijdert ze niet.",
       "title": "Geheugen"
+    },
+    "upkeep": {
+      "description": "Wist tijdelijke bestanden van afgeronde taken en houdt de geheugennotities van Stella overzichtelijk.",
+      "error": "Kan deze instelling niet opslaan.",
+      "title": "Opruimen op de achtergrond"
     },
     "modelPicker": {
       "accountKey": "Account",
@@ -2554,8 +2814,9 @@
       "signInWith": "Inloggen met {provider}",
       "signOut": {
         "ariaLabel": "Uitloggen bij {provider}",
-        "confirmAriaLabel": "Klik nogmaals om uit te loggen bij {provider}",
-        "confirmTitle": "Klik nogmaals om te bevestigen"
+        "dialogTitle": "Afmelden bij {provider}?",
+        "dialogBody": "De modellen werken hier niet meer tot je hem opnieuw koppelt.",
+        "confirm": "Afmelden"
       },
       "use": "Gebruiken",
       "starterNote": "Starter",
@@ -2613,15 +2874,24 @@
       "resetting": "Opnieuw instellen…",
       "restart": {
         "action": "Opnieuw starten",
-        "closing": "Afsluiten…",
-        "description": "Open Stella opnieuw om schermopname volledig in te schakelen.",
+        "closing": "Opnieuw starten…",
+        "description": "Start Stella opnieuw om schermopname volledig in te schakelen.",
         "label": "Stella opnieuw starten"
       },
       "screen": {
         "description": "Laat Stella zien wat er op je scherm staat.",
         "label": "Schermopname"
       },
-      "title": "Machtigingen"
+      "title": "Machtigingen",
+      "resetConfirm": {
+        "accessibilityTitle": "Toegankelijkheid voor Stella resetten?",
+        "accessibilityBody": "macOS vergeet de toestemming en Stella start opnieuw. Zet daarna Toegankelijkheid weer aan.",
+        "screenTitle": "Schermopname voor Stella resetten?",
+        "screenBody": "macOS vergeet de toestemming en vraagt opnieuw wanneer Stella je scherm weer moet zien.",
+        "microphoneTitle": "Microfoon voor Stella resetten?",
+        "microphoneBody": "macOS vergeet de toestemming en vraagt opnieuw wanneer Stella de microfoon weer gebruikt.",
+        "resetAndRestart": "Resetten en opnieuw starten"
+      }
     },
     "power": {
       "description": "Voorkomt dat je computer in de sluimerstand gaat terwijl Stella open is.",
@@ -2667,7 +2937,8 @@
       "done": "Standaarden hersteld. Je eerdere aanpassingen zijn verplaatst naar ~/.stella/.trash.",
       "error": "Kon de standaarden niet herstellen.",
       "none": "Je gebruikt al Stella's standaardinstellingen.",
-      "title": "Stella's standaardinstellingen gebruiken"
+      "title": "Stella's standaardinstellingen gebruiken",
+      "confirmTitle": "Standaardinstellingen van Stella herstellen?"
     },
     "search": {
       "clear": "Zoekopdracht wissen",
@@ -2678,7 +2949,7 @@
         "permissions": "Verleen toegang tot toegankelijkheid, schermopname en microfoon op macOS.",
         "shortcuts": "Wijzig de sneltoetsen voor dicteren en spraak.",
         "speaker": "Kies de luidspreker of koptelefoon waardoor Stella's stem klinkt.",
-        "wakeWord": "Luistert naar “Hey Stella” en start een spraakgesprek."
+        "wakeWord": "Luistert naar “Hey Stella” en start een spraakgesprek of dicteren."
       },
       "noResultsBody": "Probeer een korter of ander woord.",
       "noResultsTitle": "Geen instelling komt overeen met “{query}”",
@@ -2746,7 +3017,8 @@
       "saved": "Prompt opgeslagen.",
       "title": "Systeemprompt",
       "usingCustom": "Gebruikt je opgeslagen prompt.",
-      "usingDefault": "Gebruikt Stella's standaardprompt."
+      "usingDefault": "Gebruikt Stella's standaardprompt.",
+      "confirmDeleteTitle": "Deze prompt verwijderen?"
     },
     "tabs": {
       "account": "Account",
@@ -2829,7 +3101,12 @@
       "waitingFor": "Wachten op {name}…",
       "cloudUses": "Gebruikt door cloudtaken",
       "refused": "Niet gegeven",
-      "added": "Toegevoegd op {added}"
+      "added": "Toegevoegd op {added}",
+      "confirmDeleteTitle": "{label} verwijderen?",
+      "confirmDeleteAllTitle": "Alle opgeslagen waarden verwijderen?",
+      "confirmDeleteBody": "Stella kan hem pas weer gebruiken als je hem opnieuw toevoegt.",
+      "confirmRemoveDeviceTitle": "{name} verwijderen?",
+      "confirmRemoveDeviceBody": "Het ontvangt je opgeslagen waarden niet meer."
     },
     "googleComposio": {
       "title": "Composio gebruiken voor Google",
@@ -2840,7 +3117,7 @@
     },
     "anonymousCounts": {
       "title": "Anonieme gebruikstellingen versturen",
-      "description": "Hiermee tellen we installaties en dagelijks gebruik: dat Stella is geïnstalleerd, welk soort AI je koos, dat ze antwoordde en dat ze vandaag is geopend. Gebruikt een willekeurige ID die op deze computer is gemaakt, nooit je berichten, bestanden of account. Geldt of je nu bent ingelogd of niet.",
+      "description": "Telt installaties en dagelijks gebruik met een willekeurige ID. Nooit je berichten of bestanden.",
       "error": "Deze instelling kon niet worden gewijzigd. Probeer het opnieuw."
     },
     "thisComputerWork": {
@@ -2859,6 +3136,16 @@
       "description": "Stella gebruikt geanimeerde emotes in plaats van emoji, in berichten en reacties. Emotes van 7TV en BetterTTV.",
       "error": "Kan de emote-instelling niet bijwerken.",
       "title": "Emotes"
+    },
+    "alwaysOn": {
+      "aComputer": "een computer",
+      "description": "Stella volgt openstaande zaken zelf op en kijkt naar je week, vaker als er veel speelt. Ze verstuurt, betaalt of boekt nooit iets zonder jou.",
+      "error": "Deze instelling kon niet worden opgeslagen.",
+      "gated": "Vereist Claude Max, een betaald ChatGPT-abonnement of Google AI Ultra, gekoppeld aan Stella.",
+      "planInCloud": "{plan} in de cloud",
+      "planOnComputer": "{plan} op {computer}",
+      "title": "Always-on Stella",
+      "uses": "Gebruikt {plans}."
     }
   },
   "shell": {
@@ -2878,7 +3165,8 @@
         "wouldNotStart": "Stella zou met deze wijziging niet starten, dus die is niet toegepast.",
         "takenBack": "Door deze wijziging werd Stella niet meer getoond, dus die is teruggedraaid.",
         "takeBackIncomplete": "Door deze wijziging werd Stella niet meer getoond, en het terugdraaien is niet voltooid. Sluit Stella af en open het opnieuw om te herstellen.",
-        "unexpected": "Er ging iets mis bij het toepassen op deze computer. Probeer het opnieuw of vraag Stella om ernaar te kijken."
+        "unexpected": "Er ging iets mis bij het toepassen op deze computer. Probeer het opnieuw of vraag Stella om ernaar te kijken.",
+        "unsigned": "Deze versie van Stella is niet door Stella ondertekend en is daarom niet geïnstalleerd."
       },
       "files": {
         "one": "{count} bestand",
@@ -2916,7 +3204,9 @@
         "upToDateBody": "Nieuwe versies van Stella verschijnen hier.",
         "notSharedConflict": "Wijzigingen die hier zijn gemaakt, hebben je andere computers nog niet bereikt: ze botsen met een wijziging van een andere computer. Ze gaan mee zodra Stella de twee heeft samengevoegd.",
         "notSharedBuild": "Wijzigingen die hier zijn gemaakt, hebben je andere computers nog niet bereikt: samen met een wijziging van een andere computer zou Stella niet bouwen. Ze gaan mee zodra Stella de twee heeft samengevoegd.",
-        "developerCheckout": "Stella draait hier vanuit een ontwikkelaarskopie: updates wijzigen die niet en er wordt niets gedeeld met je andere computers."
+        "developerCheckout": "Stella draait hier vanuit een ontwikkelaarskopie: updates wijzigen die niet en er wordt niets gedeeld met je andere computers.",
+        "releaseRefused": "Er kwam een nieuwe versie van Stella binnen zonder geldige handtekening van Stella, dus die is niet geïnstalleerd.",
+        "releaseRefusedTitle": "Update niet geïnstalleerd"
       },
       "updating": "Bijwerken…",
       "afterRecording": "Na je opname",
@@ -2975,6 +3265,8 @@
       "addAccount": "Nog een account toevoegen",
       "setPrimary": "Als primair instellen",
       "primary": "Primair",
+      "removeAccountBody": "Stella gebruikt dit account dan niet meer voor {connector}.",
+      "removeAccountTitle": "{account} verwijderen?",
       "removeAccount": "Verwijderen"
     },
     "display": {
@@ -3029,38 +3321,26 @@
       },
       "canvasShare": {
         "copyLink": "Link kopiëren",
-        "empty": "Nog geen openbare canvassen. Maak een canvas openbaar om de link te delen.",
-        "expires": "Verloopt {date}",
-        "links": "Links",
-        "live": "Canvas is live",
+        "empty": "Nog niets gedeeld.",
         "loadFailed": "Kon je gedeelde items niet laden.",
-        "makePrivate": "Privé maken",
-        "makePublic": "Openbaar maken",
-        "noLink": "Dit canvas heeft nog geen link. Maak het openbaar om een link te krijgen die iedereen kan openen.",
         "openInBrowser": "Openen in browser",
-        "privateHint": "Alleen jij kunt deze link openen.",
-        "privateLink": "Privélink",
-        "public": "Openbaar",
-        "publicHint": "Iedereen met de link kan het bekijken.",
-        "publicLink": "Openbare canvaslink",
         "publishFailed": "Kon dit canvas niet publiceren. Probeer het opnieuw.",
-        "publishing": "Canvas publiceren…",
-        "revoke": "Delen intrekken",
+        "revokeConfirmBody": "De link werkt dan voor niemand meer.",
+        "revokeConfirmTitle": "Stoppen met het delen van deze link?",
         "share": "Delen",
         "shared": "Gedeeld {date}",
-        "sharedLinks": "Gedeelde links",
         "sharedWithExpiry": "Gedeeld {shared} · verloopt {expires}",
         "toasts": {
           "copyFailed": "Kon de link niet kopiëren",
-          "linkCopied": "Deellink gekopieerd",
-          "madePrivate": "Link is nu privé",
-          "madePublic": "Link is nu openbaar",
-          "openFailed": "Kan de link niet openen",
-          "revokeFailed": "Kon dit delen niet intrekken",
-          "revoked": "Delen ingetrokken",
-          "visibilityFailed": "Kan niet wijzigen wie deze link kan openen"
+          "linkCopied": "Link gekopieerd",
+          "stoppedSharing": "Gestopt met delen",
+          "stopFailed": "Kan niet stoppen met delen",
+          "shareFailed": "Kan niet delen",
+          "sharedCopyFailed": "De link is openbaar, maar kon niet worden gekopieerd"
         },
-        "untitled": "Canvas zonder titel"
+        "untitled": "Canvas zonder titel",
+        "stopSharing": "Stoppen met delen",
+        "allSharedLinks": "Alle gedeelde links"
       },
       "diff": {
         "changes": "Wijzigingen",
@@ -3156,6 +3436,9 @@
         "deleteNow": "Nu verwijderen",
         "deleting": "Verwijderen…",
         "empty": "Hier is nu niets.",
+        "confirmBody": "Het wordt definitief verwijderd en kan niet worden teruggezet.",
+        "deleteConfirmTitle": "“{name}” nu verwijderen?",
+        "emptyConfirmTitle": "Prullenbak legen?",
         "emptyTrash": "Prullenmand legen",
         "emptying": "Legen…",
         "itemsAutoDeleted": {
@@ -3207,13 +3490,25 @@
       },
       "viewShare": {
         "notSynced": "Deze weergave is nog niet in je account aangekomen. Probeer het zo opnieuw.",
-        "noLink": "Deel een link die deze weergave in elke browser draait. Wat bezoekers opslaan, blijft in hun eigen browser.",
-        "makePrivateLink": "Privélink",
         "madeWithStella": "Gemaakt met Stella",
         "makeYourOwn": "Maak je eigen",
-        "makeYourOwnAsk": "Maak mijn eigen kopie van ‘{title}’: {url}",
-        "live": "Weergave staat online",
-        "publicLink": "Openbare weergavelink"
+        "makeYourOwnAsk": "Maak mijn eigen kopie van ‘{title}’: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Definitief verwijderen",
+        "deleteForeverFor": "{name} definitief verwijderen",
+        "deleteConfirmTitle": "“{name}” definitief verwijderen?",
+        "deleteConfirmBody": "Het wordt voorgoed uit Stella Drive verwijderd en kan niet worden teruggezet.",
+        "empty": "Leegmaken",
+        "emptying": "Leegmaken…",
+        "emptyConfirmTitle": "Onlangs verwijderd leegmaken?",
+        "emptyConfirmBody": "Alles hier wordt voorgoed uit Stella Drive verwijderd en kan niet worden teruggezet.",
+        "emptyConfirm": "Definitief leegmaken"
+      },
+      "viewer": {
+        "delete": "Verwijderen",
+        "deleteConfirmTitle": "“{name}” verwijderen?",
+        "deleteConfirmBodyDrive": "Het gaat naar Onlangs verwijderd in Stella Drive, waar je het {days} dagen kunt terugzetten."
       }
     },
     "models": {
@@ -3322,6 +3617,19 @@
         "launcher": "Installatieprogramma",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Plekken en apps",
+      "files": "Bestanden",
+      "views": "Weergaven",
+      "stella": "Stella",
+      "search": "Zoeken",
+      "browser": "Browser",
+      "more": "Meer apps",
+      "allApps": "Alle apps",
+      "searchApps": "Zoek in apps en weergaven",
+      "noMatches": "Geen resultaten",
+      "browseAll": "Alles bekijken"
     }
   },
   "sidebar": {
@@ -3403,6 +3711,7 @@
   "schedule": {
     "upcoming": "Binnenkort",
     "pausedHeading": "Gepauzeerd",
+    "agentFollowUps": "Vervolgacties van agents",
     "kind": {
       "reminder": "Herinnering",
       "task": "Taak",
@@ -3413,6 +3722,7 @@
     "runsInCloud": "Draait in de cloud",
     "runsOnComputer": "Draait op deze computer",
     "runsOnYourComputer": "Draait op je computer",
+    "runsOnComputerOrCloud": "Draait op je computer, of in de cloud als die uit staat",
     "waiting": "Wacht op je computer",
     "toAgent": "Start een taak",
     "toStella": "Gaat naar Stella",
@@ -3421,7 +3731,8 @@
     "pause": "Pauzeren",
     "resume": "Hervatten",
     "delete": "Verwijderen",
-    "deleteConfirm": "Verwijderen?",
+    "deleteBody": "Hij wordt niet meer uitgevoerd en dit kan niet ongedaan worden gemaakt.",
+    "deleteTitle": "“{name}” verwijderen?",
     "emptyTitle": "Niets gepland",
     "emptyBody": "Vraag Stella om je te herinneren, iets in de gaten te houden of regelmatig iets te doen.",
     "signedOutTitle": "Log in om je planning te zien",
@@ -3640,6 +3951,7 @@
   },
   "contextMenu": {
     "open": "Openen",
+    "openInStellaBrowser": "Openen in de browser van Stella",
     "openInYourBrowser": "Openen in je browser",
     "openLinkInNewTab": "Link openen in nieuw tabblad",
     "copyLink": "Link kopiëren",
@@ -4030,10 +4342,9 @@
         "settingsTitle": "Regels en instellingen",
         "yours": "Jouw regels",
         "hint": "Vertel Stella wat belangrijk is en wat niet, dan bewaart ze het hier als regel.",
-        "wake": "Laat het je meteen weten",
-        "act": "Stella handelt meteen",
-        "ignore": "Komt niet op deze pagina",
-        "remove": "Regel verwijderen: {rule}"
+        "remove": "Regel verwijderen: {rule}",
+        "removeConfirmTitle": "Deze regel verwijderen?",
+        "removeConfirmBody": "Stella volgt “{rule}” niet meer."
       },
       "tell": {
         "action": "Zeg tegen Stella",
@@ -4052,15 +4363,6 @@
       "hideDetails": "Details verbergen",
       "onIt": "Mee bezig…",
       "working": "Stella is ermee bezig.",
-      "ignored": {
-        "eyebrow": "Weggefilterd",
-        "count": {
-          "one": "{count} genegeerde e-mail",
-          "other": "{count} genegeerde e-mails"
-        },
-        "short": "Genegeerd · {count}",
-        "hint": "Laat het Stella in de chat weten als iets van deze afzenders volgende keer wel op deze pagina moet komen."
-      },
       "inboxes": {
         "title": "Postvakken",
         "reading": "Wordt gelezen",
@@ -4298,6 +4600,8 @@
     "sourcesBoth": "Microfoon en computergeluid",
     "sourcesMic": "Alleen microfoon",
     "sourcesSystem": "Alleen computergeluid",
+    "micLost": "Microfoon losgekoppeld",
+    "systemLost": "Computergeluid gestopt",
     "pause": "Pauzeren",
     "resume": "Hervatten",
     "paused": "Gepauzeerd",

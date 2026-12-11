@@ -1,15 +1,3 @@
-// Host performance trace, on only under STELLA_RUNE_TRACE=1 (scripts/perf.ts sets it): React work per
-// scheduler task, commit phases (ops and bytes sent), engine element events, and the commits that first
-// mount elements whose id matches a watched pattern. Everything stays in memory until the control
-// route `/trace` reads it. Off, nothing is wrapped and every hook is a constant `false` check.
-//
-// Rows are `[kind, name, start epoch ms, duration ms, a, b]`:
-//   task   react.task | react.sync    React render + commit work in one scheduler task / microtask
-//   commit commit                     commit phase; a = ops, b = bytes queued for the engine
-//   event  <element event>            one engine element event, its handlers and sync re-render
-//   mount  <pattern>                  a = the engine commit generation that first carries the element, b = its id
-//   mark   <name>                     a UI mark (`globalThis.__stellaTrace.mark`)
-
 export const TRACE = process.env.STELLA_RUNE_TRACE === "1";
 
 type Row = [kind: string, name: string, at: number, dur: number, a?: number | string, b?: number | string];
@@ -50,7 +38,6 @@ export const traceMark = (name: string, a?: number | string, b?: number | string
   push(["mark", name, epoch(performance.now()), 0, a, b]);
 };
 
-/** Ids watched for their first mount; `STELLA_RUNE_TRACE_WATCH` adds comma-separated regex sources. */
 const DEFAULT_WATCH = ["^composer-input:", "^chat-row:", "^settings-", "^viewer", "^docked-viewer", "^display-", "^workspace-"];
 let watch: { name: string; re: RegExp }[] = [];
 const seen = new Set<string>();
@@ -70,7 +57,6 @@ const defaultWatchAll = () => [...DEFAULT_WATCH, ...(process.env.STELLA_RUNE_TRA
 if (TRACE) setWatch(defaultWatchAll());
 
 let pendingMounts: { name: string; id: string }[] = [];
-/** A created element's id: queued if it is the first match of a watched pattern since the last reset. */
 export const traceCreated = (id: unknown) => {
   if (!TRACE || watchRemaining === 0 || typeof id !== "string") return;
   for (const w of watch) {
@@ -80,7 +66,6 @@ export const traceCreated = (id: unknown) => {
     pendingMounts.push({ name: w.name, id });
   }
 };
-/** At a commit: the queued mounts land in the engine commit `generation`. */
 export const traceCommitted = (generation: number) => {
   if (!TRACE || !pendingMounts.length) return;
   const at = epoch(performance.now());
@@ -88,7 +73,6 @@ export const traceCommitted = (generation: number) => {
   pendingMounts = [];
 };
 
-/** Wraps a scheduler callback (and the continuations it returns) so each run is one `react.task` span. */
 const timed = <F extends (...args: any[]) => any>(fn: F, name: string): F => {
   const run = ((...args: any[]) => {
     const start = performance.now();
@@ -102,7 +86,6 @@ const timed = <F extends (...args: any[]) => any>(fn: F, name: string): F => {
   return run;
 };
 
-/** Before `Reconciler(config)`: times React's scheduler tasks and sync-lane microtasks. */
 export function instrumentReact(config: { scheduleMicrotask: (fn: () => void) => void }) {
   if (!TRACE) return;
   // The CJS exports object (mutable, unlike an ESM namespace); the reconciler reads it when `Reconciler(config)` runs.
@@ -135,7 +118,6 @@ const addNumber = (map: Map<string, number>, key: string, delta: number) => {
   map.set(target, (map.get(target) ?? 0) + delta);
 };
 
-/** Host-element prop updates since the last reset, by element (`id`, else type): [commitUpdate calls, ones that changed what the engine draws]. */
 let updates = new Map<string, [number, number]>();
 export const traceUpdate = (label: string, changed: boolean) => {
   if (!TRACE) return;
@@ -152,13 +134,13 @@ export const traceUpdate = (label: string, changed: boolean) => {
   if (changed) u[1]++;
 };
 
-/** Components React rendered since the last reset, by name (mounts included), read from each commit's fiber tree
- *  through the DevTools hook: a subtree React reused untouched is skipped, as React DevTools does. */
 let renders = new Map<string, number>();
-/** The renders whose props were unchanged: the component's own state, store or context changed. Each starts a cascade. */
 let triggers = new Map<string, number>();
-/** Each component's own render time (its children's left out), where the reconciler is the profiling build. */
 let selfMs = new Map<string, number>();
+let renderMs = new Map<string, number>();
+export const traceRender = (component: string, ms: number) => {
+  addNumber(renderMs, component.slice(component.lastIndexOf("/") + 1), ms);
+};
 type Fiber = { tag: number; type: any; flags: number; memoizedProps: unknown; alternate: Fiber | null; child: Fiber | null; sibling: Fiber | null; actualDuration?: number };
 // Fiber tags for FunctionComponent (0), ClassComponent (1), ForwardRef (11), MemoComponent (14), SimpleMemoComponent (15).
 const COMPONENT_TAG_MASK = (1 << 0) | (1 << 1) | (1 << 11) | (1 << 14) | (1 << 15);
@@ -187,14 +169,13 @@ export function traceRenders(reconciler: { injectIntoDevTools(...args: never[]):
   (reconciler.injectIntoDevTools as () => unknown)();
 }
 
-/** `/trace`: the rows since the last reset (`?reset=1` clears them and the watch's seen set and restores the default
- *  patterns; `?watch=a,b` replaces the patterns). */
 export function traceRoute(q: URLSearchParams) {
   if (!TRACE) return { enabled: false };
   const top = [...updates].sort((a, b) => b[1][0] - a[1][0]).slice(0, Number(q.get("updates") ?? 40));
   const topRenders = [...renders].sort((a, b) => b[1] - a[1]).slice(0, Number(q.get("renders") ?? 40));
   const topTriggers = [...triggers].sort((a, b) => b[1] - a[1]).slice(0, 25);
   const topSelf = [...selfMs].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => [k, Math.round(v * 10) / 10]);
+  const topRenderMs = [...renderMs].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => [k, Math.round(v * 10) / 10]);
   let renderCount = 0;
   for (const n of renders.values()) renderCount += n;
   let updateCalls = 0;
@@ -203,7 +184,7 @@ export function traceRoute(q: URLSearchParams) {
     updateCalls += u[0];
     updateChanged += u[1];
   }
-  const out = { enabled: true, rows: orderedRows(), renders: Object.fromEntries(topRenders), triggers: Object.fromEntries(topTriggers), selfMs: Object.fromEntries(topSelf), renderCount, updates: Object.fromEntries(top), updateCalls, updateChanged };
+  const out = { enabled: true, rows: orderedRows(), renders: Object.fromEntries(topRenders), triggers: Object.fromEntries(topTriggers), selfMs: Object.fromEntries(topSelf), renderMs: Object.fromEntries(topRenderMs), renderCount, updates: Object.fromEntries(top), updateCalls, updateChanged };
   if (q.get("reset") === "1") {
     rows = [];
     rowHead = 0;
@@ -213,6 +194,7 @@ export function traceRoute(q: URLSearchParams) {
     renders = new Map();
     triggers = new Map();
     selfMs = new Map();
+    renderMs = new Map();
     if (q.get("watch") !== null) setWatch(q.get("watch")!.split(","));
     else setWatch(defaultWatchAll());
   } else if (q.get("watch") !== null) {

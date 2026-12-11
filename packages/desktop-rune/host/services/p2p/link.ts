@@ -1,6 +1,3 @@
-// This computer's device link: the engine's `p2p.*` commands (crate stella-p2p) as a P2pTransport,
-// and its settings and files on this computer.
-
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { homedir, hostname } from "node:os";
@@ -26,7 +23,6 @@ const readJson = (path: string): Record<string, unknown> | null => {
 
 const settingsPath = () => join(p2pDataDir(), "settings.json");
 
-/** Finding devices on this network: off until the person turns it on in Settings. */
 export const localNetworkSetting = (): boolean => readJson(settingsPath())?.localNetwork === true;
 
 export const saveLocalNetworkSetting = (on: boolean) => {
@@ -34,7 +30,6 @@ export const saveLocalNetworkSetting = (on: boolean) => {
   writeFileSync(settingsPath(), `${JSON.stringify({ ...readJson(settingsPath()), localNetwork: on }, null, 2)}\n`, { mode: 0o600 });
 };
 
-/** Whether this computer has paired a device or a computer (the crate's peers.json), read without starting the link. */
 export const hasPairedPeers = (): boolean => {
   const path = join(p2pDataDir(), "peers.json");
   if (!existsSync(path)) return false;
@@ -51,11 +46,9 @@ const IPC_FILE = ".ipc.json";
 
 let started: Promise<P2pStatus> | null = null;
 let linkReady = false;
-/** Set true on host-swap teardown so retired generations/handlers can never reopen the fast socket. */
 let retired = false;
 let linkEpoch = 0;
 
-/** Single fan-out set for P2P node events arriving strictly FIFO over fd5 (`to_host::push`). */
 const eventListeners = new Set<Listener>();
 let stopEngineEvents: (() => void) | null = null;
 
@@ -82,8 +75,25 @@ const ensureEngineEventPump = () => {
 // Direct authenticated loopback TCP channel to engine/src/p2p.rs for commands & replies.
 // Credentials live in an owner-only (0600) file inside p2pDataDir (never in generic engine replies).
 // Events always stay on the single FIFO fd5 stream (`to_host::push`), avoiding handoff reordering/loss.
+// The channel says it is the host's (`role: "host"`), so the engine keeps it a place that side
+// clients (probes, harnesses) can neither take nor fill. When it drops anyway (an engine hiccup;
+// engines before `ready {clients}` also close it for any second client) commands go over stdio
+// meanwhile, and it reopens with backoff: slower on such an engine, so that whatever took the
+// socket over gets to finish before the host takes it back.
 let fastSocket: Socket | null = null;
 let fastReady = false;
+let bulkSocket: { port: number; token: string } | null = null;
+let fastDownReason = "the engine's device link socket hasn't answered yet";
+const FAST_RETRY_MIN_MS = 100;
+const FAST_RETRY_MAX_MS = 10_000;
+const LEGACY_RETRY_MIN_MS = 5_000;
+const LEGACY_RETRY_MAX_MS = 60_000;
+let fastSideClients = true;
+const FAST_STABLE_MS = 30_000;
+let fastRetryMs = FAST_RETRY_MIN_MS;
+let fastRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let fastUpSince = 0;
+let fastDropLogged = false;
 let fastNextRid = 1;
 const fastPending = new Map<number, FastPending>();
 
@@ -134,6 +144,7 @@ const openFastChannel = (port: number, token: string, epoch: number): Promise<bo
 
     const chunks: Buffer[] = [];
     let totalBytes = 0;
+    let readied = false;
 
     const handleFrame = (buf: Buffer) => {
       let msg: Record<string, unknown>;
@@ -145,11 +156,22 @@ const openFastChannel = (port: number, token: string, epoch: number): Promise<bo
       if (msg.t === "ready") {
         if (fastSocket === sock && !retired && epoch === linkEpoch) {
           fastReady = true;
+          readied = true;
+          bulkSocket = msg.bulk === 1 ? { port, token } : null;
+          fastSideClients = typeof msg.clients === "number";
+          if (msg.bulk !== 1) fastDownReason = "this engine predates stella/bulk/1";
+          fastUpSince = Date.now();
           finish(true);
         } else {
           sock.destroy();
           finish(false);
         }
+        return;
+      }
+      if (msg.t === "refused") {
+        fastDownReason = `the engine refused the channel (${typeof msg.error === "string" ? msg.error : "no reason given"})`;
+        sock.destroy();
+        finish(false);
         return;
       }
       if (msg.t === "reply" && typeof msg.rid === "number") {
@@ -204,23 +226,33 @@ const openFastChannel = (port: number, token: string, epoch: number): Promise<bo
         finish(false);
         return;
       }
-      sock.write(encodeFastFrame({ token }));
+      sock.write(encodeFastFrame({ token, role: "host" }));
     });
     sock.on("data", (chunk: Buffer) => {
       chunks.push(chunk);
       totalBytes += chunk.length;
       drain();
     });
-    const onDown = () => {
+    const onDown = (error?: Error) => {
       if (fastSocket === sock) {
         fastSocket = null;
         fastReady = false;
         rejectAllFastPending("The device link channel closed.");
+        if (readied && !retired && epoch === linkEpoch) {
+          fastDownReason = "the engine's command channel dropped (reopening)";
+          if (Date.now() - fastUpSince >= FAST_STABLE_MS) fastRetryMs = fastSideClients ? FAST_RETRY_MIN_MS : LEGACY_RETRY_MIN_MS;
+          if (!fastDropLogged) {
+            fastDropLogged = true;
+            console.warn(`[p2p] the engine's command channel closed${error ? ` (${error.message})` : ""}; reopening it, commands use stdio meanwhile`);
+          }
+          scheduleFastReconnect(epoch);
+        }
       }
+      if (!readied && error) fastDownReason = `the engine's device link socket didn't answer (${error.message})`;
       finish(false);
     };
     sock.on("error", onDown);
-    sock.on("close", onDown);
+    sock.on("close", () => onDown());
   });
 
 const disposeFastSocket = (reason: string) => {
@@ -233,16 +265,49 @@ const disposeFastSocket = (reason: string) => {
   rejectAllFastPending(reason);
 };
 
-/** Marks this generation active when `startP2p` boots (safe if restarted in the same module). */
+const clearFastReconnect = () => {
+  if (fastRetryTimer) clearTimeout(fastRetryTimer);
+  fastRetryTimer = null;
+};
+
+const scheduleFastReconnect = (epoch: number) => {
+  if (retired || epoch !== linkEpoch || fastRetryTimer) return;
+  const wait = fastSideClients ? fastRetryMs : Math.max(LEGACY_RETRY_MIN_MS, fastRetryMs);
+  fastRetryMs = Math.min(fastSideClients ? FAST_RETRY_MAX_MS : LEGACY_RETRY_MAX_MS, wait * 2);
+  fastRetryTimer = setTimeout(() => {
+    fastRetryTimer = null;
+    if (retired || epoch !== linkEpoch || (fastSocket && fastReady)) return;
+    const creds = readIpcCredentials();
+    if (!creds) {
+      fastDownReason = "the engine's device link socket is gone (no .ipc.json)";
+      bulkSocket = null;
+      return scheduleFastReconnect(epoch);
+    }
+    void openFastChannel(creds.port, creds.token, epoch).then((ok) => {
+      if (retired || epoch !== linkEpoch) return;
+      if (!ok) return scheduleFastReconnect(epoch);
+      if (fastDropLogged) {
+        fastDropLogged = false;
+        console.warn("[p2p] the engine's command channel is back");
+      }
+    });
+  }, wait);
+  if (typeof fastRetryTimer.unref === "function") fastRetryTimer.unref();
+};
+
 export const activateFastLink = () => {
   retired = false;
   linkEpoch += 1;
 };
 
-/** Tears down this generation's fast loopback channel and prevents retired handlers from reopening it. */
 export const disposeFastLink = () => {
   retired = true;
   linkEpoch += 1;
+  clearFastReconnect();
+  bulkSocket = null;
+  fastRetryMs = FAST_RETRY_MIN_MS;
+  fastSideClients = true;
+  fastDropLogged = false;
   disposeFastSocket("The device link restarted for an update.");
   try { stopEngineEvents?.(); } catch {}
   stopEngineEvents = null;
@@ -271,7 +336,21 @@ const fastCommand = <T>(name: string, args: Record<string, unknown>, epoch: numb
   });
 };
 
-/** Whether the link is running (or starting); nothing starts it but pairing, a paired peer or the setting. */
+export const fastCredentials = (): { port: number; token: string } | { reason: string } => {
+  if (!linkReady || retired) return { reason: "the device link isn't running" };
+  const known = bulkSocket;
+  if (!known) return { reason: fastDownReason };
+  const creds = readIpcCredentials();
+  if (creds && creds.port === known.port && creds.token === known.token) return creds;
+  bulkSocket = null;
+  fastDownReason = "the engine restarted its device link socket (reopening)";
+  if (!fastRetryTimer) {
+    disposeFastSocket("The device link reconnected.");
+    scheduleFastReconnect(linkEpoch);
+  }
+  return { reason: fastDownReason };
+};
+
 export const linkStarted = () => started !== null && !retired;
 
 export const engineTransport: P2pTransport = {
@@ -311,13 +390,11 @@ export const startLink = (): Promise<P2pStatus> => {
         throw new Error("The device link stopped.");
       }
       const creds = readIpcCredentials();
-      if (creds) {
-        await openFastChannel(creds.port, creds.token, epoch);
+      if (!creds) fastDownReason = "this engine has no loopback device link socket";
+      if (creds && !(await openFastChannel(creds.port, creds.token, epoch)) && !retired && epoch === linkEpoch) {
+        scheduleFastReconnect(epoch);
       }
-      if (retired || epoch !== linkEpoch) {
-        disposeFastSocket("The device link stopped.");
-        throw new Error("The device link stopped.");
-      }
+      if (retired || epoch !== linkEpoch) throw new Error("The device link stopped.");
       linkReady = true;
       return status;
     })

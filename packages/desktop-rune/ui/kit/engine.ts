@@ -4,7 +4,7 @@ export type NativeMenuItem = MenuItem;
 
 const api = (): typeof BridgeEngine | undefined => (globalThis as { stella?: { engine?: typeof BridgeEngine } }).stella?.engine;
 
-/** The engine calls the kit makes (host/bridge's `engine`); each is a no-op where the kit renders without the engine. */
+
 export const engine = {
   colorMotion(dur: number) {
     void api()?.colorMotion(dur);
@@ -12,7 +12,6 @@ export const engine = {
   /** Stella's Reduce motion setting for every window; false where there is no engine yet. */
   reduceMotion(pref: "system" | "on" | "off"): boolean {
     const e = api();
-    // An older engine (the previous release's, for the moment an update swaps the UI in) has none.
     void e?.reduceMotion?.(pref).catch(() => {});
     return e !== undefined;
   },

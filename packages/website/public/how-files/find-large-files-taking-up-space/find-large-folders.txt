@@ -1,0 +1,14 @@
+Largest folders — allocated KiB (GNU du on Linux)
+
+$ du -k -d 1 . | sort -rn | head -n 11
+21760	.
+11520	./Project Notes
+6144	./.render-cache
+3072	./Photos
+1024	./Downloads
+
+Files per folder in the fixture
+240	Project Notes
+1	.render-cache
+1	Photos
+1	Downloads

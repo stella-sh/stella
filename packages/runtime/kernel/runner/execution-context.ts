@@ -14,6 +14,10 @@ import { getImageGenerationPreferences } from "@stella/node-shared/preferences/l
 import { hasAccessibleLocalLlmApiKey } from "../storage/local-llm-credential-access.js";
 import { DEVICES_PATH, type DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import { EMOTES_PATH, emoteAccessOf, readEmoteList, type EmoteAccess, type EmoteList } from "@stella/contracts/emotes";
+import { forgetGatewaySessionCapabilities } from "../gateway-session.js";
+import type { BillingStatus } from "@stella/contracts/backend/billing";
+import type { AccountStanding } from "@stella/contracts/account-standing";
+import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
 
 const MAX_CATALOG_BYTES = 128 * 1024;
 const FALLBACK_READ_TIMEOUT_MS = 1_000;
@@ -21,7 +25,12 @@ const FALLBACK_READ_TIMEOUT_MS = 1_000;
 type HeldView<T> = { client: BackendClient; value?: T; failed: boolean; stop(): void };
 const heldViews = new Map<string, HeldView<unknown>>();
 
-const holdView = <K extends ViewName>(client: BackendClient, view: K, args: ViewArgs<K>): HeldView<ViewResult<K>> => {
+const holdView = <K extends ViewName>(
+  client: BackendClient,
+  view: K,
+  args: ViewArgs<K>,
+  onChange?: (value: ViewResult<K>, before: ViewResult<K> | undefined) => void,
+): HeldView<ViewResult<K>> => {
   const existing = heldViews.get(view) as HeldView<ViewResult<K>> | undefined;
   if (existing?.client === client) return existing;
   existing?.stop();
@@ -31,8 +40,10 @@ const holdView = <K extends ViewName>(client: BackendClient, view: K, args: View
     view,
     args,
     (value) => {
+      const before = held.value;
       held.value = value;
       held.failed = false;
+      onChange?.(value, before);
     },
     () => {
       held.failed = true;
@@ -74,45 +85,26 @@ const readCatalog = async (response: Response): Promise<unknown> => {
   }
 };
 
+const readBillingStatus = async (client: BackendClient): Promise<BillingStatus | null> => {
+  holdView(client, "billing.status", {}, (now, before) => {
+    if (before && before.plan !== now.plan) forgetGatewaySessionCapabilities();
+  });
+  const held = client.peek("billing.status", {});
+  if (held) return held.value;
+  return await client.read("billing.status", {}, { timeoutMs: FALLBACK_READ_TIMEOUT_MS }).catch(() => null);
+};
+
 const readMediaPlan = async (
   client: BackendClient | null,
 ): Promise<MediaAccess["stella"] | null> => {
-  if (!client) return null;
-  const held = holdView(client, "billing.status", {});
-  if (held.value) {
-    if (!held.value.authenticated) return null;
-    return held.value.isAnonymous ? "sign_in" : mediaAccessForAudience(held.value.plan);
-  }
-  return await Effect.runPromise(
-    Effect.callback<MediaAccess["stella"] | null>((resume) => {
-      let stop: (() => void) | null = null;
-      let settled = false;
-      const settle = (value: MediaAccess["stella"] | null) => {
-        if (settled) return;
-        settled = true;
-        resume(Effect.succeed(value));
-        queueMicrotask(() => stop?.());
-      };
-      stop = client.watch(
-        "billing.status",
-        {},
-        (status) => {
-          if (!status.authenticated) return settle(null);
-          settle(status.isAnonymous ? "sign_in" : mediaAccessForAudience(status.plan));
-        },
-        () => settle(null),
-      );
-      return Effect.sync(() => {
-        settled = true;
-        stop?.();
-      });
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: FALLBACK_READ_TIMEOUT_MS,
-        orElse: () => Effect.succeed(null),
-      }),
-    ),
-  );
+  const status = client ? await readBillingStatus(client) : null;
+  if (!status?.authenticated) return null;
+  return status.isAnonymous ? "sign_in" : mediaAccessForAudience(status.plan);
+};
+
+export const loadAccountStanding = async (client: BackendClient | null): Promise<AccountStanding | undefined> => {
+  const status = client ? await readBillingStatus(client) : null;
+  return status?.authenticated && !status.isAnonymous ? status.standing : undefined;
 };
 
 export const loadMediaAccess = async (args: {
@@ -177,7 +169,6 @@ const fetchEmoteList = (baseUrl: string, fetchImpl: typeof fetch = fetch): Promi
   return list;
 };
 
-/** The emote names Stella may use, when the signed-in owner turned Emotes on. The list is fetched at most hourly. */
 export const loadEmoteAccess = async (
   client: BackendClient | null,
   baseUrl: string | null,
@@ -209,6 +200,16 @@ export const loadEmoteAccess = async (
   return list ? emoteAccessOf(list) : undefined;
 };
 
+/** Always-on Stella is on for this account, held live so turning it off takes the guidance out at the next turn. */
+export const loadAlwaysOn = async (client: BackendClient | null): Promise<boolean> => {
+  if (!client) return false;
+  const held = holdView(client, "alwaysOn.status", {});
+  if (held.failed) return false;
+  if (held.value) return alwaysOnIsActive(held.value);
+  const status = await client.read("alwaysOn.status", {}, { timeoutMs: FALLBACK_READ_TIMEOUT_MS }).catch(() => null);
+  return alwaysOnIsActive(status);
+};
+
 export const loadDeviceExecutionContext = async (args: {
   deviceId: string;
   baseUrl: string | null;
@@ -218,14 +219,22 @@ export const loadDeviceExecutionContext = async (args: {
   loadMedia?: () => Promise<MediaAccess | undefined>;
   loadEmail?: () => Promise<EmailAccess | undefined>;
   loadEmotes?: () => Promise<EmoteAccess | undefined>;
+  loadAlwaysOn?: () => Promise<boolean>;
 }): Promise<ExecutionContextSnapshot> => {
-  const [snapshot, media, email, emotes] = await Promise.all([
+  const [snapshot, media, email, emotes, alwaysOn] = await Promise.all([
     loadDevices(args),
     args.loadMedia?.().catch(() => undefined),
     args.loadEmail?.().catch(() => undefined),
     args.loadEmotes?.().catch(() => undefined),
+    args.loadAlwaysOn?.().catch(() => false),
   ]);
-  return { ...snapshot, ...(media ? { media } : {}), ...(email ? { email } : {}), ...(emotes ? { emotes } : {}) };
+  return {
+    ...snapshot,
+    ...(media ? { media } : {}),
+    ...(email ? { email } : {}),
+    ...(emotes ? { emotes } : {}),
+    ...(alwaysOn ? { alwaysOn: true as const } : {}),
+  };
 };
 
 const fetchDevices = async (args: {

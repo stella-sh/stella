@@ -7,7 +7,7 @@ import { useOfficePreview } from "@/features/chat/office-preview-store";
 import { useFilePreviewActions } from "@/features/chat/hooks/use-file-preview-actions";
 import { getViewerViewState, patchViewerViewState } from "@/features/workspace-display/tab-store";
 import { useRegisterViewerNav, useViewerDetailReporter, ViewerItemContext } from "@/shell/workspace-stage/viewer-item-context";
-import { Icon, Icons, Select, type IconData } from "../../kit";
+import { Icon, IconButton, Icons, Select, type IconData } from "../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import type { WebviewMessage } from "../../../host/rune-jsx/props";
 import { PreviewProblem } from "./preview-states";
@@ -40,10 +40,8 @@ const labelKeyForKind = (kind: ArtifactKind) => {
 
 const titleForPreview = (previewRef: OfficePreviewRef, snapshot?: OfficePreviewSnapshot) => snapshot?.title ?? previewRef.title;
 
-/** `@container file-viewer (min-width: 621px)`: the viewer is the panel plus the rich body's 12px padding. */
 const OUTLINE_MIN_VIEWER_WIDTH = 621;
 const RICH_PADDING = 12;
-/** `@media (max-width: 720px)` hides the header's centre count. */
 const NARROW_WINDOW = 720;
 
 const officeLook = (t: Tokens) =>
@@ -72,13 +70,7 @@ function StatusPanel({ error, loading }: { error?: string | null; loading?: bool
 const kindIcon = (kind: ArtifactKind) => (kind === "spreadsheet" ? Icons.stella.FileSpreadsheet : kind === "presentation" ? Icons.stella.Presentation : Icons.stella.FileText);
 
 function HeaderAction({ id, label, icon, onPress }: { id: string; label: string; icon: IconData; onPress: () => void }) {
-  const tokens = useTokens();
-  const tone = officeLook(tokens);
-  return (
-    <box id={id} role="button" label={label} title={label} focusable w={28} h={28} center shrink={false} radius={radius.md} border={tokens.c.border} fill={tokens.c.surfaceInset} hover={tone.hover} focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }} onPress={onPress}>
-      <Icon icon={icon} size={14} color={tokens.c.textBase} />
-    </box>
-  );
+  return <IconButton id={id} variant="subtle" size="sm" icon={icon} label={label} onPress={onPress} />;
 }
 
 function OfficeOutlineRail({ entries, kind, current, onJump }: { entries: OfficeOutlineEntry[]; kind: OfficeOutlineKind; current: number; onJump: (index: number) => void }) {
@@ -102,8 +94,8 @@ function OfficeOutlineRail({ entries, kind, current, onJump }: { entries: Office
             py={6}
             pr={8}
             pl={entry.level === 3 ? 28 : entry.level === 2 ? 18 : 8}
-            radius={6}
-            clip={6}
+            radius={radius.sm}
+            clip={radius.sm}
             fill={isCurrent ? tone.railCurrent : undefined}
             hover={isCurrent ? undefined : tone.railHover}
             onPress={() => onJump(index)}
@@ -160,7 +152,6 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
   const sheet = chosenSheet !== null && meta.sheets.some((tab) => tab.index === chosenSheet) ? chosenSheet : meta.activeSheet;
   const viewStateRef = useRef({ zoomPercent, sheet });
   viewStateRef.current = { zoomPercent, sheet };
-  // Inject initial zoom/sheet into HTML once per snapshot; subsequent zoom/sheet changes update in-place via postMessage without reloading the WebView.
   const html = useMemo(
     () => (snapshot?.html ? injectOfficePreviewChrome(snapshot.html, viewStateRef.current.zoomPercent, viewStateRef.current.sheet) : undefined),
     [snapshot?.html],
@@ -307,7 +298,7 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
           {meta.sheets.map((tab) => {
             const selected = tab.index === sheet;
             return (
-              <box key={tab.index} role="tab" selected={selected} focusable shrink={false} maxW={224} py={4} px={10} radius={6} fill={selected ? tone.sheetSelected : undefined} hover={selected ? undefined : tone.hover} focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }} onPress={() => setChosenSheet(tab.index)}>
+              <box key={tab.index} role="tab" selected={selected} focusable shrink={false} maxW={224} py={4} px={10} radius={radius.sm} fill={selected ? tone.sheetSelected : undefined} hover={selected ? undefined : tone.hover} focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }} onPress={() => setChosenSheet(tab.index)}>
                 <text {...look(fontSize.xs, selected ? 600 : 400)} nowrap truncate color={selected ? tokens.c.textBase : tokens.c.textWeak}>
                   {tab.name}
                 </text>

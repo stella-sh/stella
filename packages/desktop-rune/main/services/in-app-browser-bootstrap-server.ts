@@ -17,6 +17,7 @@ import {
 } from "node:net";
 import path from "node:path";
 import { z } from "zod";
+import { engineNative } from "@stella/node-shared/shared/engine-native";
 import {
   releaseOwnerLock,
   tryAcquireOwnerLock,
@@ -211,7 +212,10 @@ export class InAppBrowserBootstrapServer {
     const releaseDiscoveryLock = await acquireDiscoveryLock(this.discoveryLockPath);
     try {
       const filesystemEndpointPath = this.filesystemEndpointPath();
-      if (filesystemEndpointPath) {
+      if (
+        filesystemEndpointPath &&
+        engineNative()?.net.carries?.(filesystemEndpointPath) !== true
+      ) {
         mkdirSync(path.dirname(filesystemEndpointPath), { recursive: true, mode: 0o700 });
         const existingIdentity = readFileIdentity(filesystemEndpointPath);
         if (existingIdentity) {

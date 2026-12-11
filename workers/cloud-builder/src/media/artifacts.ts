@@ -1,17 +1,12 @@
 import { primaryOutputFiles, type MediaModelKind } from "@stella/contracts/media-models";
 import { sniffMediaInputType } from "./input-sniff.js";
 
-/** A provider output file Stella copied into its own storage. */
 export type SavedMediaFile = {
   sourceUrl: string;
   sizeBytes: number;
-  /** The download's Content-Type, when it named a specific type. */
   servedType: string | null;
-  /** The type the provider's result declared for the file. */
   declaredType: string | null;
-  /** The file's first bytes. */
   head: Uint8Array;
-  /** Whether the result names it as what the model makes (see `primaryOutputFiles`), not an extra like a preview. */
   primary: boolean;
 };
 
@@ -64,10 +59,6 @@ const extensionFamily = (url: string): string | null => {
   return Object.entries(EXTENSIONS).find(([, list]) => list.includes(extension))?.[0] ?? null;
 };
 
-/**
- * The file's media family by the most authoritative evidence there is: its bytes, then the type it
- * was served with, then the type the provider declared, then its name.
- */
 const fileFamily = (file: Pick<SavedMediaFile, "sourceUrl" | "servedType" | "declaredType" | "head">): string | null => {
   const sniffed = sniffType(file.head);
   if (sniffed) return familyOf(sniffed);
@@ -87,18 +78,9 @@ const isFileOfKind = (kind: FileKind, file: SavedMediaFile): boolean => {
 const transcriptOf = (payload: unknown): string | null =>
   isRecord(payload) && typeof payload.text === "string" && payload.text.trim() ? payload.text : null;
 
-/**
- * Whether a finished job delivered what its model makes: a saved, non-empty
- * primary output of that kind, or a transcript. A saved preview or thumbnail
- * of the same kind is not a delivery.
- */
 export const deliveredArtifact = (kind: MediaModelKind, saved: readonly SavedMediaFile[], payload: unknown): boolean =>
   kind === "transcription" ? transcriptOf(payload) !== null : saved.some((file) => file.primary && isFileOfKind(kind, file));
 
-/**
- * Whether a result that was never saved (it arrived after the job ended) names a primary output
- * of the model's kind: a file of that kind, or one whose kind its result doesn't say.
- */
 export const resultNamesArtifact = (kind: MediaModelKind, payload: unknown): boolean => {
   if (kind === "transcription") return transcriptOf(payload) !== null;
   const wanted = FAMILY[kind];

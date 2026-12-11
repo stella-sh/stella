@@ -1,5 +1,5 @@
 import type { VoiceSessionFailure } from "@stella/contracts/voice-failure";
-import type { ToastOptions } from "@/ui/toast";
+import type { ToastOptions } from "@/kit";
 import {
   OPEN_SETTINGS_TOAST_ACTION,
   SIGN_IN_TOAST_ACTION,

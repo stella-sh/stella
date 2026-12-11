@@ -207,13 +207,13 @@ export const useDesktopPermissions = ({
 
   const restart = useCallback(async () => {
     const systemApi = window.desktop?.system;
-    if (!systemApi?.quitForRestart) {
+    if (!systemApi?.restart) {
       throw new Error("Restart is unavailable in this window.");
     }
 
     setIsRestarting(true);
     try {
-      const result = await systemApi.quitForRestart();
+      const result = await systemApi.restart();
       if (!result?.ok) {
         setIsRestarting(false);
       }

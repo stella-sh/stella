@@ -1,19 +1,12 @@
-// Stella Views' VM on the web: each run is a PsychoScript live run in a worker of its own
-// (view-worker.ts). The WebAssembly is fetched and compiled once, on first use, and every worker
-// instantiates that module; one worker is kept warm, so a view's first run and an agent's edit (a new
-// run that takes over the old one's state) start without waiting for a worker.
 import type { ViewExit, ViewRun, ViewVm } from "@stella/views/session";
 import type { ViewInput, ViewMessage, ViewPost } from "@stella/views/protocol";
 import wasmPath from "./vendor/psychoscript-web/psychoscript_web_bg.wasm";
 import type { FromViewWorker, ToViewWorker } from "./worker-protocol";
 
-/** The built worker's file name beside this chunk (web/build.ts builds it and defines this). */
 declare const __STELLA_VIEW_WORKER__: string;
 
-/** A warm worker nobody takes for this long is let go. */
 const SPARE_IDLE_MS = 60_000;
 
-/** Delay after a view starts before warming a spare worker, so the active view's first render never competes with a second WASM instantiation. */
 const SPARE_DEFER_MS = 1200;
 
 let compiled: Promise<WebAssembly.Module> | null = null;
@@ -108,7 +101,6 @@ async function takeWorker(): Promise<Worker> {
   return taken.worker;
 }
 
-/** Starts fetching and compiling the WebAssembly, and warms a worker (a view is about to show). */
 export function preloadViews() {
   if (!spare) keepSpare();
 }
@@ -132,7 +124,7 @@ export function createWasmVm(options: { keepSpare?: boolean } = {}): ViewVm & { 
     });
   };
   return {
-    async start(program: string, input: ViewInput, events: Events, limits: { sliceMs: number; heapBytes: number }): Promise<ViewRun> {
+    async start(program: string, input: ViewInput, events: Events, limits: Parameters<ViewVm["start"]>[3]): Promise<ViewRun> {
       const worker = await takeWorker();
       let done = false;
       const finish = (exit: ViewExit) => {
@@ -186,7 +178,15 @@ export function createWasmVm(options: { keepSpare?: boolean } = {}): ViewVm & { 
             reject(new Error(message));
           } else finish({ kind: "failed", message });
         };
-        worker.postMessage({ t: "start", program, input: JSON.stringify(input), sliceMs: limits.sliceMs, heapBytes: limits.heapBytes } satisfies ToViewWorker);
+        worker.postMessage({
+          t: "start",
+          program,
+          input: JSON.stringify(input),
+          sliceMs: limits.sliceMs,
+          heapBytes: limits.heapBytes,
+          preludeBytes: limits.preludeBytes,
+          maxProgramBytes: limits.maxProgramBytes,
+        } satisfies ToViewWorker);
       });
     },
     pause: (run) => toggle(run, "pause"),
@@ -194,10 +194,6 @@ export function createWasmVm(options: { keepSpare?: boolean } = {}): ViewVm & { 
   };
 }
 
-/**
- * `stella.engine.views` on the web: the desktop engine's command set (engine/src/views.rs) over the
- * same workers, its runs' posts, warnings and exits sent as `views` engine events.
- */
 type EngineViewsEvent =
   | { t: "views"; id: string; gen: number; kind: "posts" | "warning" | "exit"; posts?: unknown[]; message?: string; exit?: ViewExit["kind"] }
   | { t: "views"; id: ""; kind: "frame"; at: number };
@@ -207,7 +203,7 @@ export function createEngineViews(emit: (event: EngineViewsEvent) => void) {
   const runs = new Map<string, { run: ViewRun; gen: number }>();
   let generation = 0;
   return {
-    async start(o: { id: string; program: string; input: unknown; sliceMs?: number; heapBytes?: number }): Promise<{ gen: number }> {
+    async start(o: { id: string; program: string; input: unknown; sliceMs?: number; heapBytes?: number; preludeBytes?: number; maxProgramBytes?: number }): Promise<{ gen: number }> {
       const gen = ++generation;
       const run = await vm.start(
         o.program,
@@ -220,7 +216,7 @@ export function createEngineViews(emit: (event: EngineViewsEvent) => void) {
             emit({ t: "views", id: o.id, gen, kind: "exit", exit: exit.kind, ...(exit.message ? { message: exit.message } : {}) });
           },
         },
-        { sliceMs: o.sliceMs ?? 100, heapBytes: o.heapBytes ?? 64 * 1024 * 1024 },
+        { sliceMs: o.sliceMs ?? 100, heapBytes: o.heapBytes ?? 64 * 1024 * 1024, preludeBytes: o.preludeBytes ?? 0, maxProgramBytes: o.maxProgramBytes ?? 0 },
       );
       runs.get(o.id)?.run.stop();
       runs.set(o.id, { run, gen });
@@ -242,7 +238,6 @@ export function createEngineViews(emit: (event: EngineViewsEvent) => void) {
       const entry = runs.get(id);
       return entry ? vm.resume(entry.run) : false;
     },
-    /** The page's next display frame, as the desktop engine's `views.frame`. */
     frame() {
       requestAnimationFrame((time) => emit({ t: "views", id: "", kind: "frame", at: performance.timeOrigin + time }));
     },

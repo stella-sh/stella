@@ -1,9 +1,3 @@
-/**
- * Ask Stella's own file search: every page stella.sh lists in /llms.txt
- * (product docs, how-to guides, comparisons, pricing, What's New), searched in
- * the browser, and any of them read as markdown from this same site.
- */
-
 type Page = { title: string; path: string; summary: string; words: string[] };
 
 const LINE = /^- \[([^\]]+)\]\((https:\/\/stella\.sh\/[^)\s]*)\)(?::\s*(.*))?$/u;
@@ -22,7 +16,6 @@ const words = (text: string): string[] =>
     .split(/\s+/u)
     .filter((word) => word.length > 1 && !STOP.has(word));
 
-/** The site's path for a stella.sh link, or null for anything else. */
 export const sitePath = (url: string): string | null => {
   try {
     const parsed = new URL(url, "https://stella.sh");
@@ -53,19 +46,13 @@ const loadPages = (): Promise<Page[]> =>
       throw error;
     }));
 
-/** Loads the page list ahead of the first search. */
 export const warmSiteSearch = (): void => {
   void loadPages().catch(() => undefined);
 };
 
-/** How much of the best matches' pages a search brings along: the best one, and a close second. */
 const BEST_PAGE_CHARS = 4_000;
 const SECOND_PAGE_CHARS = 2_500;
 
-/**
- * Pages about `query`, best first, as lines the model reads, with the text of the best match (and
- * of a close second) along, so the model answers from one search instead of searching, then reading.
- */
 export async function searchSite(query: string): Promise<string> {
   const all = await loadPages();
   const terms = [...new Set(words(query))];
@@ -102,10 +89,8 @@ export async function searchSite(query: string): Promise<string> {
   return [list, ...texts.filter((text): text is string => text !== null)].join("\n\n");
 }
 
-/** Pages readable besides those /llms.txt lists: the docs index, its topics and pricing. */
 const ALSO_READABLE = /^\/(docs|pricing|llms)\.(md|txt)$|^\/docs\/[a-z0-9-]+\.md$/u;
 
-/** The markdown path for a stella.sh link, if it's one of the site's public pages. */
 const readablePath = async (url: string): Promise<string | null> => {
   const path = sitePath(url);
   if (!path || !path.startsWith("/") || path.startsWith("//")) return null;
@@ -115,7 +100,6 @@ const readablePath = async (url: string): Promise<string | null> => {
   return listed.some((page) => page.path === markdown) ? markdown : null;
 };
 
-/** Reads at most `limit` characters of a response, then stops downloading. */
 const readCapped = async (response: Response, limit: number): Promise<{ text: string; clipped: boolean }> => {
   const reader = response.body?.getReader();
   if (!reader) return { text: "", clipped: false };
@@ -133,7 +117,6 @@ const readCapped = async (response: Response, limit: number): Promise<{ text: st
   return { text: text + decoder.decode(), clipped: false };
 };
 
-/** One stella.sh page as markdown, clipped to what an answer needs. Only the site's own public pages. */
 export async function readPage(url: string, limit = MAX_PAGE_CHARS): Promise<string> {
   const path = await readablePath(url);
   if (!path) return "Only stella.sh pages that search_site lists can be read here.";

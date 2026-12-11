@@ -32,8 +32,6 @@ export const readDeviceFileCopy = async (
   const { url, contentType, sizeBytes } = await backendClient.call("drive.fileUrl", {
     path: location.drivePath,
   });
-  // Request one extra byte beyond maxBytes when the file is larger so truncation detection stays
-  // exact without downloading the remainder of a large Drive object.
   const headers: Record<string, string> =
     maxBytes > 0 && typeof sizeBytes === "number" && sizeBytes > maxBytes
       ? { range: `bytes=0-${maxBytes}` }

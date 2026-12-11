@@ -1,8 +1,11 @@
-import { Button, Form, Press, T, TextField, tx, type DomEvent } from "../../kit/compat";
+import { Button, TextField } from "../../kit";
 import { useAuthDialog } from "./AuthDialog.styles";
 import { useCallback, useEffect, useState } from "react";
 import type { BrowserSignInFailure, BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 import { useT } from "@/shared/i18n";
+import type { SignInFrom } from "@stella/contracts/telemetry/anonymous-counts";
+import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
+import { takeSignInFrom } from "./sign-in-from";
 
 type Phase = "idle" | "opening" | "waiting" | "finishing";
 
@@ -13,22 +16,21 @@ const FAILURE_KEYS: Record<BrowserSignInFailure, string> = {
   unknown_request: "global.auth.browserStale",
   bad_code: "global.auth.browserBadCode",
   save_failed: "global.auth.finishFailed",
+  draft_copy: "global.auth.draftCopy",
 };
 
-// One automatic browser open per time the sign-in dialog is shown, however often it redraws.
 let autoStarted = false;
 
-/** The sign-in dialog closed: the next time it opens, it opens the browser again. */
 export const resetBrowserSignInAutoStart = () => {
   autoStarted = false;
 };
 
-/**
- * Desktop sign-in: the person signs in on stella.sh in their own browser, which hands the session
- * back on `stella://sign-in`; the code it shows is typed here when that link doesn't reach the app.
- */
-export function BrowserSignIn({ autoStart = false }: { autoStart?: boolean }) {
+export function BrowserSignIn({ autoStart = false, from: shownFrom }: { autoStart?: boolean; from?: SignInFrom }) {
   const s = useAuthDialog();
+  const [from] = useState<SignInFrom>(() => {
+    const noted = takeSignInFrom();
+    return shownFrom ?? noted;
+  });
   const t = useT();
   const [phase, setPhase] = useState<Phase>(() => (autoStart && !autoStarted ? "opening" : "idle"));
   const [failure, setFailure] = useState<BrowserSignInFailure | null>(null);
@@ -56,6 +58,7 @@ export function BrowserSignIn({ autoStart = false }: { autoStart?: boolean }) {
     void window.desktop!.system.startBrowserSignIn()
       .catch((): BrowserSignInResult => ({ ok: false, reason: "start_failed" }))
       .then((result) => {
+        if (result.ok) recordAnonymousCount({ type: "signin_started", from });
         if (!current) return;
         if (result.ok) setPhase("waiting");
         else settle(result, "idle");
@@ -63,17 +66,14 @@ export function BrowserSignIn({ autoStart = false }: { autoStart?: boolean }) {
     return () => {
       current = false;
     };
-  }, [phase, settle]);
+  }, [from, phase, settle]);
 
-  // The link from the browser lands in the app directly; this shows how it went. Optional
-  // call, as in BackendAuthProvider: an older host mid-update doesn't have it.
   useEffect(
     () => window.desktop?.system.onBrowserSignInResult?.((result) => settle(result, "waiting")),
     [settle],
   );
 
-  const submitCode = (event: DomEvent) => {
-    event.preventDefault();
+  const submitCode = () => {
     if (!code.trim() || phase === "finishing") return;
     setFailure(null);
     setPhase("finishing");
@@ -82,17 +82,17 @@ export function BrowserSignIn({ autoStart = false }: { autoStart?: boolean }) {
       .then((result) => settle(result, "waiting"));
   };
 
-  const error = failure ? <T w="full" {...s.authDialogError}>{t(FAILURE_KEYS[failure])}</T> : null;
+  const error = failure ? <text w="full" {...s.authDialogError}>{t(FAILURE_KEYS[failure])}</text> : null;
 
   if (phase === "idle") {
     return (
       <>
         <col {...s.authDialogHero}>
-          <T {...tx(s.authDialogHero)} w="full" {...s.authDialogHeadline}>{t("global.auth.welcomeTitle")}</T>
-          <T {...tx(s.authDialogHero)} w="full" {...s.authDialogSub}>{t("global.auth.welcomeSub")}</T>
+          <text w="full" textAlign="center" {...s.authDialogHeadline}>{t("global.auth.welcomeTitle")}</text>
+          <text w="full" textAlign="center" {...s.authDialogSub}>{t("global.auth.welcomeSub")}</text>
         </col>
         <col {...s.authDialogForm}>
-          <Button {...s.authDialogCta} type="button" variant="primary" size="large" className="pill-btn pill-btn--primary pill-btn--lg auth-dialog-cta" onClick={open}>
+          <Button variant="primary" size="lg" w="full" onPress={open}>
             {t("global.auth.browserContinue")}
           </Button>
           {error}
@@ -104,33 +104,25 @@ export function BrowserSignIn({ autoStart = false }: { autoStart?: boolean }) {
   return (
     <>
       <col {...s.authDialogHero}>
-        <T {...tx(s.authDialogHero)} w="full" {...s.authDialogHeadline}>{t("global.auth.browserWaitingTitle")}</T>
+        <text w="full" textAlign="center" {...s.authDialogHeadline}>{t("global.auth.browserWaitingTitle")}</text>
       </col>
       <col {...s.authDialogGoogleWrap}>
-        <Press {...s.authDialogGoogle} onPress={open} disabled={phase !== "waiting"} {...(phase !== "waiting" ? s.authDialogGoogleDisabled : null)}>
+        <Button size="lg" w="full" disabled={phase !== "waiting"} onPress={open}>
           {t("global.auth.browserOpenAgain")}
-        </Press>
+        </Button>
       </col>
       <row {...s.authDialogMethodDivider}>
         <box {...s.authDialogMethodDividerLine} />
-        <T {...tx(s.authDialogMethodDivider)}>{t("global.auth.browserOrCode")}</T>
+        <text {...s.authDialogMethodDividerText}>{t("global.auth.browserOrCode")}</text>
         <box {...s.authDialogMethodDividerLine} />
       </row>
-      <Form w="full" {...s.authDialogForm} onSubmit={submitCode}>
-        <TextField
-          label={t("global.auth.browserCodeLabel")}
-          hideLabel
-          placeholder={t("global.auth.browserCodeLabel")}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          autoComplete="one-time-code"
-          spellCheck={false}
-        />
-        <Button {...s.authDialogCta} type="submit" variant="primary" size="large" className="pill-btn pill-btn--primary pill-btn--lg auth-dialog-cta" disabled={!code.trim() || phase === "finishing"}>
+      <col w="full" {...s.authDialogForm}>
+        <TextField id="browser-sign-in-code" code label={t("global.auth.browserCodeLabel")} hideLabel placeholder={t("global.auth.browserCodeLabel")} value={code} onValueChange={setCode} onSubmit={submitCode} spellcheck={false} />
+        <Button variant="primary" size="lg" w="full" disabled={!code.trim()} busy={phase === "finishing"} onPress={() => submitCode()}>
           {phase === "finishing" ? t("global.auth.signingIn") : t("global.auth.browserCodeSubmit")}
         </Button>
         {error}
-      </Form>
+      </col>
     </>
   );
 }

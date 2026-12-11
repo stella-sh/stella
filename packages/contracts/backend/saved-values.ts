@@ -13,6 +13,10 @@ import type {
 } from "../saved-values-trust.js";
 
 export const SAVED_VALUES_HYBRID_CAPABILITY = 1 as const;
+/** The cloud checks a write's `basis` (savedValueSealBasis) against the devices it holds now. */
+export const SAVED_VALUES_FENCE_CAPABILITY = 1 as const;
+/** The reason on the CONFLICT a write gets when it was sealed for devices that have since changed. */
+export const SAVED_VALUES_STALE_RECIPIENTS = "stale_recipients" as const;
 
 export type SavedValuesState = {
   devices: SavedValueDevice[];
@@ -20,6 +24,7 @@ export type SavedValuesState = {
   roster: SavedValuesRosterEntry[];
   joins: SavedValuesJoin[];
   hybrid?: typeof SAVED_VALUES_HYBRID_CAPABILITY;
+  fence?: typeof SAVED_VALUES_FENCE_CAPABILITY;
 };
 
 export type SavedValueCalls = {
@@ -44,6 +49,7 @@ export type SavedValueCalls = {
       deleteSig?: string;
       deleteHsig?: string;
       sealed?: Record<string, SavedValueSeal>;
+      basis?: string;
     };
     result: { accepted: boolean; head: SavedValueHead };
   };

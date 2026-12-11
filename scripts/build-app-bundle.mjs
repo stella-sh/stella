@@ -36,6 +36,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { preHydrateImportProblems } from "./lib/pre-hydrate-imports.mjs";
 import { ENGINE_SOURCE_DIRS, engineKeyOf, enginePinProblems } from "./lib/release-approval.mjs";
 
 const args = process.argv.slice(2);
@@ -63,6 +64,26 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const toPosix = (value) => value.replace(/\\/g, "/");
 const seconds = (since) => ((performance.now() - since) / 1000).toFixed(1);
 
+// The single UI boot bundle names app files as `__stellaAppPath(relative)`/`__stellaAppUrl(relative)` with the build
+// folder only as their unset fallback (scripts/lib/module-paths.mjs, host/vite-compat.ts): every other mention of that
+// folder in it, a sample of each, is a path that breaks once the bundle is unpacked anywhere else.
+const STRING = String.raw`"(?:[^"\\]|\\.)*"`;
+const APP_ROOT_FALLBACKS = [
+  new RegExp(String.raw`__stellaAppPath\s*\?\?\s*\(\s*\(?\s*relative\s*\)?\s*=>\s*${STRING}\s*\+\s*relative\s*\)`, "g"),
+  new RegExp(String.raw`__stellaApp(?:Path|Url)\s*\?\s*globalThis\.__stellaApp(?:Path|Url)\(\s*${STRING}\s*\)\s*:\s*${STRING}`, "g"),
+];
+const bootFilePaths = (code, root) => {
+  let rest = code.replace(/\n\/\/# sourceURL=[^\n]*\s*$/, "");
+  for (const fallback of APP_ROOT_FALLBACKS) rest = rest.replace(fallback, "");
+  const forms = [...new Set([root, JSON.stringify(root).slice(1, -1), toPosix(root), pathToFileURL(root).href])];
+  const found = [];
+  for (const form of forms) {
+    for (let at = rest.indexOf(form); at >= 0 && found.length < 5; at = rest.indexOf(form, at + form.length)) {
+      found.push(rest.slice(Math.max(0, at - 80), at + form.length + 60));
+    }
+  }
+  return found;
+};
 const commit =
   option("commit") ||
   spawnSync("git", ["rev-parse", "HEAD"], { cwd: tree, encoding: "utf8" }).stdout?.trim() ||
@@ -75,14 +96,10 @@ if (launcher.bun.version !== Bun.version) {
 if (!fs.existsSync(path.join(tree, "packages", "desktop-rune", "host", "main.tsx"))) {
   fail("This tree has no Rune host (packages/desktop-rune/host/main.tsx).");
 }
-// A launcher opens a bundle only where launcher.json pins a stella-engine build for the platform
-// (engine_available in the launchers); this source runs nowhere else. --unpinned is for local
-// checks with --engine-bin.
 const engineAsset = launcher.stellaEngine?.assets?.[platform];
 if (!(launcher.stellaEngine?.version && engineAsset?.url && engineAsset?.sha256) && !args.includes("--unpinned")) {
   fail(`launcher.json pins no stella-engine build for ${platform}, so this source can't run there.`);
 }
-// The pinned engine is the one built from this tree's engine source.
 if (!args.includes("--unpinned")) {
   const engineTree =
     option("engine-tree") ||
@@ -93,7 +110,6 @@ if (!args.includes("--unpinned")) {
   if (problems.length) fail(problems.join("\n"));
 }
 
-// What differs between source lines comes from the tree, not from this script's checkout.
 const treeModule = async (relative) => {
   const file = path.join(tree, relative);
   return fs.existsSync(file) ? import(pathToFileURL(file).href) : null;
@@ -106,8 +122,6 @@ const BYTECODE_PARTS = bytecodeModule?.RUNTIME_BYTECODE_DIR_PARTS;
 if (!Array.isArray(BYTECODE_PARTS) || BYTECODE_PARTS.length < 2) fail("The tree's runtime-bytecode.ts names no bytecode folder.");
 const BYTECODE_REL = BYTECODE_PARTS.join("/");
 
-// The environment Stella runs with under a launcher: production UI, the launcher's backend, and
-// none of this shell's VITE_ values (the UI boot bundle's key holds them).
 const appEnv = () => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VITE_"))),
   STELLA_LAUNCHER: "1",
@@ -175,9 +189,7 @@ const runParallel = async (tasks) => {
   return settled.map((entry) => entry.value);
 };
 
-// The published files, without git, packages or build outputs.
 const SKIPPED = new Set([".git", "node_modules", ".cache"]);
-// The bytecode's build-output folder (packages/desktop/dist-electron, or dist after Electron).
 const OUTPUT_DIRS = [BYTECODE_PARTS.slice(0, -1).join("/")];
 const treeFiles = [];
 const walk = (dir) => {
@@ -193,11 +205,6 @@ const walk = (dir) => {
 walk(tree);
 treeFiles.sort();
 
-// Packages the host requires before its bundle (host/services/ui-mode.ts pinReactBuild) and the
-// bundles keep external; shipped as plain folders, which the install later replaces. photon-node
-// (pure JS + WASM, no dependencies) is what host/platform/native-image.ts loads for any resize or
-// re-encode, which a first start does before hydration (the Windows tray icon): without it every
-// Windows first start from a bundle failed with "Cannot find module '@silvia-odwyer/photon-node'".
 const EARLY_PACKAGES = ["react", "react-reconciler", "scheduler", "@silvia-odwyer/photon-node"];
 // Bun 1.4.4 `bun install` keeps plain workspace directories instead of replacing them with .bun
 // symlinks, so keep every runtime JS entrypoint/variant (including development builds) and skip
@@ -223,32 +230,23 @@ try {
       fs.cpSync(from, to, { verbatimSymlinks: true });
     }
   }
-  // The install set (packages/desktop/scripts/lib/install-set.mjs): every boot bundle builds from
-  // what an install has, nothing only the developer workspace has.
   const installArgs = ["install", "--frozen-lockfile", "--ignore-scripts", ...installFilter];
   log(`installed packages in ${run(process.execPath, installArgs, app, { STELLA_SKIP_DESKTOP_POSTINSTALL: "1" })}s`);
-  // Output folders made before any build.
   for (const dir of ["host", "ui"]) fs.mkdirSync(path.join(app, "packages", "desktop-rune", ".cache", dir), { recursive: true });
   fs.mkdirSync(path.join(app, ...BYTECODE_PARTS), { recursive: true });
 
-  // Whole seconds on every file: a tar keeps them, and the boot bundles and the runtime
-  // bytecode are checked against them.
   const mtime = new Date(Math.floor(Date.now() / 1000) * 1000 - 1000);
   for (const relative of treeFiles) {
     const file = path.join(app, relative);
     if (!fs.lstatSync(file).isSymbolicLink()) fs.utimesSync(file, mtime, mtime);
   }
 
-  // Runtime bytecode (packages/desktop/dist/runtime-bytecode) and Rune boot bundles
-  // (packages/desktop-rune/.cache/{host,ui}) have disjoint outputs, so build them together.
   const [bytecodeSecs, bootSecs] = await runParallel([
-    // Bytecode only: an install builds the AOT worker for its own computer, in place.
     [process.execPath, ["packages/runtime/scripts/build-worker-bytecode.mjs", "--force", "--no-aot"], app, { STELLA_BUN_PATH: process.execPath }],
     [process.execPath, ["packages/desktop-rune/scripts/build-boot-bundles.ts"], app],
   ]);
   log(`built the runtime bytecode in ${bytecodeSecs}s and the Rune boot bundles in ${bootSecs}s`);
 
-  // The bytecode is good for this Bun binary wherever it is installed.
   const bytecodeDir = path.join(app, ...BYTECODE_PARTS);
   const currentFile = path.join(bytecodeDir, "current.json");
   const current = readJson(currentFile);
@@ -297,9 +295,6 @@ try {
       outputs.push(`${BYTECODE_REL}/${name}`);
     }
   }
-  // The build's lazy chunks (provider catalogues and SDKs, sucrase, ajv): a build whose
-  // current.json names a chunks folder that isn't there is refused and the worker runs the
-  // sources, which a first start has no packages for yet.
   if (current.chunksDir !== undefined) {
     if (typeof current.chunksDir !== "string" || !/^chunks-[0-9a-f]+$/.test(current.chunksDir) || !fs.existsSync(path.join(bytecodeDir, current.chunksDir))) {
       abort(`The runtime bytecode names chunks ${JSON.stringify(current.chunksDir)} that it didn't build.`);
@@ -307,14 +302,11 @@ try {
     collect(`${BYTECODE_REL}/${current.chunksDir}`);
   }
 
-  // The early packages as plain folders in the Rune package's node_modules, where the host and
-  // its bundles resolve them from, out of a staging copy.
   const staging = path.join(work, "early");
   const early = [];
   const runeHost = path.join(app, "packages", "desktop-rune", "host");
   const resolved = new Map();
   for (const name of EARLY_PACKAGES) {
-    // scheduler is react-reconciler's dependency, not the host's.
     const from = [runeHost, ...resolved.values()].find((dir) => {
       try {
         return Bun.resolveSync(`${name}/package.json`, dir);
@@ -339,9 +331,6 @@ try {
     }
   }
 
-  // Builds and index refresh are finished: swap the Rune workspace's node_modules links for the
-  // staged early packages so one tar stream packs everything directly into gzip without writing an
-  // uncompressed intermediate archive (~110+ MB peak temp disk).
   const runeModules = path.join(app, "packages", "desktop-rune", "node_modules");
   fs.rmSync(runeModules, { recursive: true, force: true });
   fs.renameSync(path.join(staging, "packages", "desktop-rune", "node_modules"), runeModules);
@@ -393,7 +382,24 @@ try {
   if (pipeErr) abort(`compressing ${file} failed: ${pipeErr instanceof Error ? pipeErr.message : String(pipeErr)}`);
   fs.renameSync(archiveTmp, archive);
   archiveTmp = "";
-  const bytes = fs.statSync(archive).size;
+
+  // A first install runs this archive, unpacked wherever its launcher puts it, before hydrate installs any workspace
+  // package: unpack it and check that it boots from what it carries.
+  const fresh = path.join(work, "fresh");
+  fs.mkdirSync(fresh);
+  const unpacked = spawnSync(tarBin, ["-xzf", archive, "-C", fresh], { stdio: ["ignore", "ignore", "inherit"], env: tarEnv });
+  if (unpacked.status !== 0) abort(`tar -xzf ${file} exited ${unpacked.status ?? unpacked.signal}`);
+  const { files: hostFiles, unresolved } = preHydrateImportProblems(fresh);
+  if (unresolved.length) {
+    const listed = unresolved.map(({ from, specifier, chain }) => `  ${from} imports ${specifier} (${chain.join(" -> ")})`).join("\n");
+    abort(`The host's first imports reach packages a fresh install only has after hydrate; reach them by relative path (or after hydrate):\n${listed}`);
+  }
+  const uiBoot = readJson(path.join(fresh, "packages", "desktop-rune", ".cache", "ui", "current.json"));
+  const uiKey = JSON.parse(uiBoot.key);
+  if ("root" in uiKey) abort(`The UI boot file is keyed to the folder it was built in (${uiKey.root}), so no install can take it.`);
+  const builtAt = bootFilePaths(fs.readFileSync(path.join(fresh, "packages", "desktop-rune", ".cache", "ui", uiBoot.file), "utf8"), app);
+  if (builtAt.length) abort(`The UI boot file names the folder it was built in outside __stellaAppPath/__stellaAppUrl, so it breaks in any other:\n${builtAt.map((at) => `  …${at}…`).join("\n")}`);
+  log(`a fresh install boots from it: ${hostFiles} host files reach no package hydrate installs, the UI boot file holds in any folder`);  const bytes = fs.statSync(archive).size;
   const count = treeFiles.length + outputs.length + early.length;
   const manifestFile = path.join(outDir, "app-bundle.json");
   const manifest = fs.existsSync(manifestFile) ? readJson(manifestFile) : { format: 1, commit, platforms: {} };
@@ -404,7 +410,6 @@ try {
     bytes,
     files: count,
     backend,
-    // The launcher fetches this alongside the bundle (the same build the bundle's launcher.json pins).
     ...(engineAsset?.url ? { engine: { version: launcher.stellaEngine.version, ...engineAsset } } : {}),
   };
   fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);

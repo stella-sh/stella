@@ -5,7 +5,6 @@
   "compatibility_date": "2026-08-30",
   "compatibility_flags": ["nodejs_compat"],
 
-  // The shared-view page (packages/desktop-rune/web/share/build.ts writes it here; `bun run build:view`).
   "assets": {
     "directory": "./view-assets",
     "binding": "ASSETS",

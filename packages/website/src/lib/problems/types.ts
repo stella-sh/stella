@@ -30,6 +30,8 @@ export type ProblemPage = {
   related: string[];
   lastChecked: string;
   draft?: boolean;
+  /** The free catalog App (contracts/catalog-apps.ts) this guide's download opens first, when the catalog is live. */
+  app?: string;
 };
 
 export type Niche = {
@@ -42,6 +44,5 @@ export type Niche = {
   sections?: { title: string; slugs: string[] }[];
   recommended?: "claude" | "gemini" | "chatgpt";
   needsTopModel?: boolean;
-  /** Body line of the hero PlanCallout on this hub and its guides. */
   planBody?: string;
 };

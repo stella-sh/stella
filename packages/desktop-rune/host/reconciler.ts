@@ -1,57 +1,48 @@
-// A React host config whose host components are Rune elements (host/ELEMENTS.md). Mutations
-// become bridge ops; the engine keeps the retained tree. `on*` function props become handlers:
-// the engine wires only the ones an element has and reports them by node id.
-
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, ContinuousEventPriority, DefaultEventPriority, DiscreteEventPriority } from "react-reconciler/constants";
 import { createContext, type ReactNode } from "react";
-import { blob, command, commitCtx, currentGeneration, ID_BASE, flushFrame, freeBlob, joinTask, ops, opsPending, scheduleDirectCommit, setBatchRunner, setElementDispatch, stats, type ElementEvent } from "./kernel/bridge-io";
+import { blob, command, commitCtx, currentGeneration, ID_BASE, flushFrame, freeBlob, joinTask, ops, opsPending, scheduleDirectCommit, setBatchRunner, setChunkRunner, setElementDispatch, stats, type ElementEvent } from "./kernel/bridge-io";
 import { naturalImageSize } from "./platform/encoded-image-size";
+import { noteUiActivity } from "./dom/idle";
 import { TRACE, instrumentReact, traceCommitted, traceCreated, traceRenders, traceSpan, traceUpdate } from "./services/trace";
 
 type Handlers = Record<string, (...args: any[]) => void>;
 const EMPTY_HANDLERS: Handlers = Object.freeze({});
-/** Props set through a ref, outside React. They stay over React's until set again. */
 type Direct = Record<string, unknown>;
 
 class Instance {
   json = "";
   handlers: Handlers = EMPTY_HANDLERS;
-  /** Its root's scope (`createScopedRoot`): "" for the app's own tree. */
   scope = "";
-  /** Props its root forces onto a `<window>`, and the prefix of its id. */
   forced?: Record<string, unknown>;
   prefix = "";
-  /** The `<image src>` whose blob it holds (`srcBlobs`). */
   src?: string;
-  /** The source an `<image>` keeps showing (and holding) while `src` loads. */
   shown?: string;
-  /** A `src` whose fetch failed: it shows nothing until given another. */
   failed?: string;
-  /** The `src` its `onLoad` last heard about. */
+  fileSrc?: { url: string; path: string };
   loaded?: string;
-  /** The `<markdown images>` and `<markdown emotes>` targets whose blobs it holds (`srcBlobs`). */
   images?: Set<string>;
-  /** The shared texts its props refer to (`texts`). */
   texts?: string[];
-  /** Top-level shared props JSON held in `texts` (`{"$json": id}` on the wire). */
   wireText?: string;
-  /** Whether `json` contains a nested `{"$json":` reference (prevents double wrapping). */
   hasNestedJson = false;
   direct?: Direct;
-  /** The size `onSize` last heard. */
   sized?: { w: number; h: number };
-  /** Active `onSize` / `onLayout` handlers when `onSize` rides `layout` on an `id`'d element. */
   sizeHandler?: (s: { w: number; h: number }) => void;
   layoutHandler?: (r: Rect) => void;
-  /** Cached string `react.id` indexed in `byReactId`. */
   reactId?: string;
   react: Record<string, any> = {};
+  /** Last value reported natively by `stella-engine` for a `Kind::Input` node, so controlled React echoes skip `OP.PROPS`. */
+  engineEchoValue?: string;
+  /** Set when `samePropsFast` elided sending `value`, so a subsequent programmatic reset to the old `inst.json` value still sends `OP.PROPS`. */
+  engineEchoStale?: boolean;
+  /** The engine's `rev` for `engineEchoValue`. */
+  engineEchoRev?: number;
+  /** The last `rev` React's controlled `value` caught up with, sent as `inputSeen` so the engine stops treating older reports as late echoes. */
+  inputSeen?: number;
   /** Built by a render React hasn't committed yet: the engine and `instances` don't know it, so a
    *  render React throws away (an interrupted or restarted concurrent render) leaves nothing
    *  behind. Its children wait here until `place` sends the whole subtree. */
   unplaced?: Instance[];
-  /** A text element's content, sent once it's placed. */
   text?: string;
   /** The host element it sits in (set as it's appended or inserted, cleared as it's removed): a
    *  field's scroll chain is a walk up these (`fieldScrollChain`), no engine query. Undefined at a
@@ -59,7 +50,6 @@ class Instance {
   parent?: Instance;
   constructor(readonly id: number, readonly type: string) {}
 
-  /** Changes props without a React render, as code writing the DOM in rAF does: patches made in one task go to the engine as one frame. */
   set(patch: Direct) {
     if (!instances.has(this.id)) return;
     let effectiveChanged = false;
@@ -73,16 +63,12 @@ class Instance {
         break;
       }
     }
-    // Always record direct ownership of every patched key even if the effective value matches
-    // React's current prop, so subsequent React renders cannot overwrite a directly owned prop.
     if (prevDirect) Object.assign(prevDirect, patch);
     else this.direct = { ...patch };
     if (!effectiveChanged) return;
     const json = serialize(this, this.react);
     if (json === this.json) return;
     this.json = json;
-    // Direct `set()` patches (e.g. per-frame scroll thumb / animation coordinates) are ephemeral;
-    // write inline without polluting `seenProps` so static UI props stay interned.
     swapWireText(this, undefined);
     ops.props(this.id, json);
     scheduleDirectFlush();
@@ -92,16 +78,10 @@ class Instance {
 function scheduleDirectFlush() {
   scheduleDirectCommit();
 }
-/**
- * A root's container: every root's windows are children of the engine's root node. A scoped root
- * (the draft preview's) keys its elements' layouts apart and forces `window` props onto its
- * `<window>`s, its `windowPrefix` in front of each window id.
- */
 type Container = { id: 0; scope: string; window?: Record<string, unknown>; windowPrefix?: string };
 
 let nextId = ID_BASE;
 const instances = new Map<number, Instance>();
-/** Mounted instances indexed by string `react.id`, for O(1) `setPressOnDown`. */
 const byReactId = new Map<string, Instance | Set<Instance>>();
 
 function indexReactId(inst: Instance, nextIdStr: string | undefined) {
@@ -148,14 +128,12 @@ function eventName(prop: string): string {
   return name;
 }
 
-/** What each event hands its `on*` prop. Events not listed pass the whole payload. */
 const ARGS: Record<string, (e: ElementEvent) => unknown[]> = {
   press: () => [], doublePress: (e) => [{ x: Number(e.x ?? NaN), y: Number(e.y ?? NaN) }], dismiss: () => [], ready: () => [],
   hover: (e) => [e.inside], focus: (e) => [e.focused, e.visible], focusWithin: (e) => [e.within],
-  input: (e) => [e.value], submit: (e) => [e.value], link: (e) => [e.href], dropFiles: (e) => [e.paths],
+  input: (e) => [e.value], submit: (e) => [e.value], link: (e) => [e.href], dropFiles: (e) => [e.paths], dropText: (e) => [e.text],
   dropHover: (e) => [e.over], atBottom: (e) => [e.atBottom], farFromBottom: (e) => [e.far], title: (e) => [e.title], error: (e) => [e.error],
   layout: (e) => [{ x: e.x, y: e.y, w: e.w, h: e.h }], size: (e) => [{ w: e.w, h: e.h }],
-  // An image's source landed (`tellLoaded`), or a `<webview>`'s page load started or finished.
   load: (e) => [e.phase === undefined ? { src: e.src, w: e.w, h: e.h } : { phase: e.phase, url: e.url, kept: e.kept }],
 };
 
@@ -167,6 +145,29 @@ function payload(e: ElementEvent): unknown[] {
 }
 
 const BYTES_SRC = /^(data:|https?:|blob:[0-9a-f]{8}-)/i;
+const FILE_URL = /^file:\/\/([^/?#]*)([^?#]*)/i;
+const ON_WINDOWS = typeof process !== "undefined" && process.platform === "win32";
+
+/**
+ * A `file:` URL as the path the engine opens (it reads a path, not a URL): percent-escapes decoded,
+ * and on Windows `file:///C:/x` as `C:\x` and `file://server/share` as a UNC path. Asset imports
+ * name app files this way (`pathToFileURL`), so on Windows every bundled picture, What's New's demo
+ * posters among them, reached the engine as `/C:/…` and drew nothing. Anything else is returned as is.
+ */
+function filePathOf(src: string): string {
+  const match = FILE_URL.exec(src);
+  if (!match) return src;
+  let file: string;
+  try {
+    file = decodeURIComponent(match[2] || "/");
+  } catch {
+    return src;
+  }
+  const host = match[1]!.toLowerCase() === "localhost" ? "" : match[1]!;
+  if (!ON_WINDOWS) return host ? src : file;
+  if (host) return `\\\\${host}${file.replaceAll("/", "\\")}`;
+  return (/^\/[A-Za-z]:/.test(file) ? file.slice(1) : file).replaceAll("/", "\\");
+}
 const APP_SCHEME_SRC = /^(?!file:|blob:)[a-z][a-z0-9+.-]*:\/\//i;
 
 async function fetchSrc(src: string): Promise<Response> {
@@ -179,22 +180,20 @@ async function fetchSrc(src: string): Promise<Response> {
 
 type ImageSize = { width: number; height: number };
 type SrcBlob = { id: number | null; holders: Set<Instance>; bytes: number; size?: ImageSize | null };
-/** `<image src>` and `<markdown images>` bytes the engine holds, one blob per source shared by the elements showing it, so an element remounted
- * with the same source reuses it, and the engine its decoded pixels. Once no element shows one it waits in `idle`, the least recently shown
- * freed first past `IDLE_BYTES` or `IDLE_COUNT`, so going back to an image seen a moment ago (another tab, a flip back) draws on the first frame. */
 const srcBlobs = new Map<string, SrcBlob>();
 const idle = new Map<string, SrcBlob>();
 let idleBytes = 0;
 const IDLE_BYTES = 64 << 20;
 const IDLE_COUNT = 64;
 
-/** `<image src>` that the engine can't read itself (data:, http(s), object URLs and app-scheme URLs like stella-media:) goes over as a blob.
- * Given a new source that is still loading, the element keeps the one it showed (`inst.shown`) until the new one's bytes land. */
 function resolveSrc(inst: Instance, src: string): string {
   if (!BYTES_SRC.test(src) && !APP_SCHEME_SRC.test(src)) {
     dropSrc(inst);
-    return src;
+    const local = filePathOf(src);
+    inst.fileSrc = local === src ? undefined : { url: src, path: local };
+    return local;
   }
+  inst.fileSrc = undefined;
   if (inst.src !== src) {
     const was = inst.src;
     inst.failed = undefined;
@@ -220,7 +219,6 @@ function resolveSrc(inst: Instance, src: string): string {
   return kept != null ? `blob:${kept}` : "";
 }
 
-/** `onLoad({src, w, h})` once the element's source has its bytes: the size they draw at, read from the header (0 when it can't be). */
 function tellLoaded(inst: Instance, src: string, entry: SrcBlob) {
   queueMicrotask(() => {
     if (!instances.has(inst.id) || inst.src !== src) return;
@@ -242,7 +240,6 @@ function loaded(entry: SrcBlob, bytes: Uint8Array) {
   entry.size = naturalImageSize(bytes);
 }
 
-/** Makes `inst` a holder of `src`'s blob, loading it the first time. */
 function holdBlob(inst: Instance, src: string) {
   let entry = srcBlobs.get(src);
   if (!entry) {
@@ -255,7 +252,6 @@ function holdBlob(inst: Instance, src: string) {
   entry.holders.add(inst);
 }
 
-/** `inst` lets go of `src`'s blob, which then waits in `idle` until it is shown again or pushed out. */
 function releaseBlob(inst: Instance, src: string) {
   const entry = srcBlobs.get(src);
   if (!entry || !entry.holders.delete(inst) || entry.holders.size) return;
@@ -315,7 +311,6 @@ function refresh(inst: Instance) {
   sendProps(inst, json);
 }
 
-/** Lets go of every blob `inst` holds. */
 function dropSrc(inst: Instance) {
   if (inst.src !== undefined) {
     releaseBlob(inst, inst.src);
@@ -342,16 +337,13 @@ function bytesOf(src: string): Uint8Array {
   return typeof Buffer === "function" ? Buffer.from(body, "base64") : Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
 }
 
-/** Stands in for a `<markdown emotes>` picture still loading, so its shortcode doesn't flash up as text. */
 const LOADING_EMOTE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII=";
 
-/** `<markdown images>` and `<markdown emotes>` targets the engine can't read itself load as blobs, as `<image src>`
- * does: one per source, shared with `<image src>` and freed once no element shows it. */
 function resolveImages(inst: Instance, images: Record<string, unknown>, held: Set<string>, loading?: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [written, target] of Object.entries(images)) {
     if (typeof target !== "string" || (!BYTES_SRC.test(target) && !APP_SCHEME_SRC.test(target))) {
-      out[written] = target;
+      out[written] = typeof target === "string" ? filePathOf(target) : target;
       continue;
     }
     holdBlob(inst, target);
@@ -367,22 +359,12 @@ function resolveImages(inst: Instance, images: Record<string, unknown>, held: Se
   return out;
 }
 
-/** A string prop at least this long goes to the engine once as a shared text. */
 const SHARED_TEXT_MIN = 4096;
-/** Object props that go as shared JSON once their JSON is `SHARED_OBJECT_MIN` long: styles and tracks a component memoizes and repeats. */
 const SHARED_OBJECTS = new Set(["mdStyle", "loop", "fx", "linkStyles"]);
 const SHARED_OBJECT_MIN = 1024;
 const objectJson = new WeakMap<object, string>();
-/** Unreferenced shared texts the engine keeps for a later mount, in UTF-16 units. */
 const UNHELD_TEXT_BUDGET = 8 << 20;
 
-/**
- * Long strings (a `<vector>`'s drawing, a long markdown source) the engine keeps by content: each
- * goes once as a text op, and every props object showing it sends `{"$text": id}` instead, so a
- * remount, or a re-render that changes something else, sends a few bytes. A text no element
- * refers to stays for the next one (the mark's sheets come back with every working indicator)
- * until the unreferenced ones pass `UNHELD_TEXT_BUDGET`, oldest first.
- */
 const texts = new Map<string, { id: number; holders: number }>();
 const unheldTexts = new Set<string>();
 let unheldUnits = 0;
@@ -435,7 +417,6 @@ function releaseTexts(inst: Instance) {
   if (unheldUnits > UNHELD_TEXT_BUDGET) trimUnheldTexts();
 }
 
-/** Serialized props length range eligible for 2nd-use top-level `{"$json": id}` wire deduplication. */
 const SHARED_PROPS_MIN = 256;
 const SEEN_PROPS_MAX = 1024;
 const SEEN_PROPS_ITEM_MAX = 4096;
@@ -467,8 +448,15 @@ function swapWireText(inst: Instance, nextWire: string | undefined) {
   if (prev !== undefined) releaseOneText(prev);
 }
 
-/** Sends `json` for a HostComponent `inst`, deduplicating repeated non-vector props payloads on 2nd+ use via `{"$json": id}`. */
+/** `inst.json` keeps the `value` last sent while echoes were elided; re-serialize before re-sending it whole (hide/unhide), or it would rewind the field. */
+function freshEchoJson(inst: Instance) {
+  if (!inst.engineEchoStale) return;
+  inst.engineEchoStale = false;
+  inst.json = serialize(inst, inst.react);
+}
+
 function sendProps(inst: Instance, json: string) {
+  if (inst.inputSeen !== undefined && json.endsWith("}")) json = `${json.length > 2 ? json.slice(0, -1) + "," : "{"}"inputSeen":${inst.inputSeen}}`;
   if (inst.type !== "vector" && !inst.hasNestedJson && json.length >= SHARED_PROPS_MIN && json.length <= SEEN_PROPS_ITEM_MAX && !json.includes('{"$json":')) {
     if (texts.has(json)) {
       const id = holdText(json);
@@ -488,7 +476,6 @@ function sendProps(inst: Instance, json: string) {
   ops.props(inst.id, json);
 }
 
-/** Replaces `out`'s long strings and large shared objects with references to shared texts, held by `inst` until its next props. */
 function shareTexts(inst: Instance, out: Record<string, unknown>) {
   let held: string[] | undefined;
   let hasNestedJson = false;
@@ -518,14 +505,8 @@ function shareTexts(inst: Instance, out: Record<string, unknown>) {
   inst.texts = held;
 }
 
-/** Ids of menu triggers (`setPressOnDown`): pressed as the mouse goes down rather than on release. */
 const pressOnDownIds = new Map<string, number>();
 
-/**
- * Marks the element `id` as a menu trigger, or unmarks it: its `onPress` runs as the mouse's
- * primary button goes down, as native menus and Radix/Kobalte triggers open, rather than a
- * click's hold later. Counted, so two menus sharing a trigger keep it marked until both let go.
- */
 export function setPressOnDown(id: string, on: boolean) {
   const n = (pressOnDownIds.get(id) ?? 0) + (on ? 1 : -1);
   const was = pressOnDownIds.has(id);
@@ -548,16 +529,9 @@ export function setPressOnDown(id: string, on: boolean) {
   }
 }
 
-/**
- * A look's element styler (`ui/looks`): called with every element of the app's own tree as it is
- * serialized, it may change the plain props in place (corner radii, springs, font families), so a
- * look reaches every surface without each one asking for it. Scoped roots (Views, the draft
- * preview) and elements marked `noLook` are left as written.
- */
 export type ElementStyler = (type: string, props: Record<string, unknown>) => void;
 let elementStyler: ElementStyler | null = null;
 
-/** Sets (or clears) the element styler and restyles every mounted element with it, in one frame. */
 export function setElementStyler(styler: ElementStyler | null) {
   if (elementStyler === styler) return;
   elementStyler = styler;
@@ -571,8 +545,14 @@ export function setElementStyler(styler: ElementStyler | null) {
   scheduleDirectFlush();
 }
 
-/** Props where `false` differs from leaving them out. */
-const KEEPS_FALSE = new Set(["visible", "resizable", "spellcheck", "dark", "checked", "expanded", "selected", "growth"]);
+const KEEPS_FALSE = new Set(["visible", "activate", "resizable", "spellcheck", "dark", "checked", "expanded", "selected", "growth"]);
+
+/** A macOS run nobody sees (`RUNE_UNSEEN`: a test or draft copy, scripts/session.ts). Rune keeps its windows at alpha
+ * zero on the floating level of every Space so they keep presenting, which is only safe while they take no clicks:
+ * every window of it is click-through, whatever its props say. Engines from before windows.rs `takes_no_clicks` put
+ * the main window's hit-testing back when the host bound it, and the invisible window swallowed every click over the
+ * person's own Stella. The copy is driven through its control port, never the pointer. */
+const UNSEEN_RUN = process.platform === "darwin" && !!process.env.RUNE_UNSEEN && process.env.RUNE_UNSEEN !== "0";
 
 function serialize(inst: Instance, reactProps: Record<string, any>): string {
   inst.react = reactProps;
@@ -597,9 +577,6 @@ function serialize(inst: Instance, reactProps: Record<string, any>): string {
   if (handlers) {
     if (handlers.press && typeof props.id === "string" && pressOnDownIds.has(props.id)) out.pressOnDown = true;
     const size = handlers.size;
-    // The engine's `size` event fires only when the size changes, so content moving under a scroll
-    // sends nothing. An `id`'d element rides its layout events instead: those are replayed to an
-    // element remounted under the same id, which the engine never reports again.
     if (size && typeof props.id === "string") {
       delete handlers.size;
       on!.splice(on!.indexOf("size"), 1);
@@ -619,13 +596,13 @@ function serialize(inst: Instance, reactProps: Record<string, any>): string {
   } else {
     inst.handlers = EMPTY_HANDLERS;
   }
+  if (UNSEEN_RUN && inst.type === "window") out.clickThrough = true;
   if (inst.type === "text") {
     const t = textOf(props.children);
     if (t !== undefined) out.content = t;
   }
   if (inst.type === "image") {
     if (typeof out.src === "string") out.src = resolveSrc(inst, out.src);
-    // The engine decodes every `<image>` it gets; its `preload` is a webview's script, so an image's flag stays here.
     delete out.preload;
   }
   if (inst.type === "markdown") {
@@ -651,16 +628,14 @@ function serialize(inst: Instance, reactProps: Record<string, any>): string {
 /** Event priorities as React DOM assigns them: user actions commit before the handler returns,
  *  pointer motion and scrolling batch per task, and everything the engine reports by itself
  *  (layout, scroll position, page state) waits for the next default render. */
-const DISCRETE = new Set(["press", "pagePress", "doublePress", "dismiss", "input", "submit", "key", "keyRaw", "paste", "link", "linkContextMenu", "contextMenu", "dropFiles", "focus", "focusWithin", "selection"]);
+const DISCRETE = new Set(["press", "pagePress", "doublePress", "dismiss", "input", "submit", "key", "keyRaw", "paste", "link", "linkContextMenu", "contextMenu", "dropFiles", "dropText", "focus", "focusWithin", "selection"]);
 const CONTINUOUS = new Set(["hover", "scroll", "wheel", "pointer", "dropHover", "drag", "edgeDrag", "magnify"]);
 
 let pressKeys = false;
 
-/** Whether the press being dispatched came from Return or Space on a focused control (a DOM `click` with `detail` 0), not the pointer. */
 export const pressedByKeys = () => pressKeys;
 
 type Rect = { x: number; y: number; w: number; h: number };
-/** The rect each `id`'d element last reported (`owner` is its instance; null when two live elements share the id). */
 const layoutById = new Map<string, { rect: Rect; owner: number | null }>();
 const layoutKey = (inst: Instance): string | undefined => (typeof inst.react.id === "string" ? (inst.scope ? `${inst.scope}\0${inst.react.id}` : inst.react.id) : undefined);
 
@@ -680,14 +655,8 @@ function noteLayout(inst: Instance, e: ElementEvent) {
   }
 }
 
-/** Rune reports an element's layout when its rect changes under the same key, and an `id` is the
- *  key: an element remounted under the same id in the same place is never told its rect. Each
- *  such element is handed the rect its predecessor last heard: when the predecessor went in the
- *  same commit (a loading placeholder and the list replacing it, sharing one id), and for every
- *  remount while `replayLayouts(true)` holds (a hot swap, whose old tree goes over several). */
 let swapping = false;
 let fresh: Instance[] = [];
-/** The ids whose reporting element was released since the last replay. */
 const gone = new Set<string>();
 export function replayLayouts(on: boolean) {
   swapping = on;
@@ -707,17 +676,11 @@ function replayFresh() {
     layoutById.set(id, { rect: seen.rect, owner: inst.id });
     dispatchElement({ t: "ev", n: inst.id, e: "layout", seq: 0, at: performance.timeOrigin + performance.now(), ...seen.rect });
   }
-  // Outside a swap, a rect no successor took is never handed on.
   if (!swapping) for (const id of left) { const seen = layoutById.get(id); if (seen && seen.owner !== null && !instances.has(seen.owner)) layoutById.delete(id); }
 }
 
-/** The live element holding each `id` with a layout handler, and the ids of released ones, so
- *  a layout reaching the host after its element was replaced under the same id (the engine drew
- *  the old element while the host was still committing its successor; Rune won't report the
- *  same key and rect again) goes to the successor, when that hasn't heard one yet. */
 const layoutHolder = new Map<string, Instance>();
 const releasedIds = new Map<number, string>();
-/** Live host elements, for leak checks (the phone's dev JS perf log). */
 export const liveInstances = () => instances.size;
 
 function heir(e: ElementEvent): Instance | undefined {
@@ -765,6 +728,9 @@ function callHandler(fn: (...args: unknown[]) => void, e: ElementEvent) {
     case "dropFiles":
       fn(e.paths);
       return;
+    case "dropText":
+      fn(e.text);
+      return;
     case "dropHover":
       fn(e.over);
       return;
@@ -784,6 +750,26 @@ function callHandler(fn: (...args: unknown[]) => void, e: ElementEvent) {
       fn(...payload(e));
   }
 }
+
+/** Engines that number input reports (`rev`) and read `inputSeen`; older ones need every `value` echo to drain their echo queue. */
+const ELIDE_INPUT_ECHO = (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("input-echo-rev");
+
+let inChunkDepth = 0;
+let chunkNeedsSyncFlush = false;
+let echoInputOnly = false;
+
+setChunkRunner((fn) => {
+  inChunkDepth++;
+  try {
+    batched(fn);
+  } finally {
+    inChunkDepth--;
+    if (inChunkDepth === 0 && chunkNeedsSyncFlush) {
+      chunkNeedsSyncFlush = false;
+      reconciler.flushSyncWork();
+    }
+  }
+});
 
 setElementDispatch(dispatchElement);
 /** A text field's focus or edit, as the engine reports it for every `<input>`. */
@@ -859,27 +845,45 @@ function dispatchElement(e: ElementEvent) {
     const id = typeof inst.react.id === "string" ? inst.react.id : undefined;
     fieldWatch(e.e === "focus" ? { n: inst.id, id, focused: Boolean(e.focused) } : { n: inst.id, id, edited: true });
   }
+  if (e.e === "load" && inst?.fileSrc && e.src === inst.fileSrc.path) e = { ...e, src: inst.fileSrc.url };
   if (inst && e.e === "layout") {
-    noteLayout(inst, e);
-    // An `onSize`-only element rides `layout` for remount replay; skip React batching if size didn't change.
-    if (inst.sizeHandler && !inst.layoutHandler && inst.sized && inst.sized.w === e.w && inst.sized.h === e.h) return;
+  noteLayout(inst, e);
+  if (inst.sizeHandler && !inst.layoutHandler && inst.sized && inst.sized.w === e.w && inst.sized.h === e.h) return;
+}
+  if (ELIDE_INPUT_ECHO && inst && inst.type === "input" && e.e === "input" && typeof e.value === "string") {
+    inst.engineEchoValue = e.value;
+    inst.engineEchoRev = typeof e.rev === "number" ? e.rev : undefined;
   }
   const fn = inst?.handlers[e.e];
-  if (!fn) return;
+  const selFn = e.e === "input" && typeof e.start === "number" && typeof e.end === "number" ? inst?.handlers.selection : undefined;
+  if (!fn && !selFn) return;
   const discrete = DISCRETE.has(e.e);
+  if (discrete || CONTINUOUS.has(e.e)) noteUiActivity();
   const traceStart = TRACE ? performance.now() : 0;
   const previous = currentPriority;
   pressKeys = e.e === "press" && e.keys === true;
   currentPriority = discrete ? DiscreteEventPriority : CONTINUOUS.has(e.e) ? ContinuousEventPriority : DefaultEventPriority;
+  const isEchoEvent = e.e === "input" || e.e === "selection";
+  if (discrete) {
+    if (inChunkDepth > 0 && chunkNeedsSyncFlush) {
+      echoInputOnly = echoInputOnly && isEchoEvent;
+    } else {
+      echoInputOnly = isEchoEvent;
+    }
+  }
   try {
     batched(() => {
       if (discrete) {
         commitCtx.ack = e.seq;
         commitCtx.t0 = e.at;
       }
-      callHandler(fn, e);
+      if (fn) callHandler(fn, e);
+      if (selFn) selFn({ start: e.start, end: e.end });
     });
-    if (discrete) reconciler.flushSyncWork();
+    if (discrete) {
+      if (inChunkDepth > 0) chunkNeedsSyncFlush = true;
+      else reconciler.flushSyncWork();
+    }
   } finally {
     currentPriority = previous;
     pressKeys = false;
@@ -909,7 +913,6 @@ export function setVideoHost(host: AudioHost | null) {
 }
 const mediaHost = (type: string): AudioHost | null => (type === "audio" ? audioHost : type === "video" ? videoHost : null);
 
-/** Sends an element React is committing, and the subtree its render built, to the engine. */
 function place(inst: Instance) {
   const kids = inst.unplaced;
   if (!kids) return;
@@ -942,9 +945,7 @@ function place(inst: Instance) {
   }
 }
 
-/** Mounted elements that hold a modal layer (dialogs, menus, popovers, lightboxes). */
 const modals = new Set<number>();
-/** Whether a modal layer is open in any window: something that asks the user mustn't open over it. */
 export const modalOpen = () => modals.size > 0;
 const noteModal = (inst: Instance, props: any) => { if (props.modal) modals.add(inst.id); else modals.delete(inst.id); };
 
@@ -979,7 +980,6 @@ function isEventProp(k: string, v: unknown): v is (...args: any[]) => void {
   return c >= 65 && c <= 90;
 }
 
-/** Whether two prop values are the same plain data (arrays and plain objects compared by content), so they serialize the same. */
 function sameData(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a === "number" && typeof b === "number") return a !== a && b !== b;
@@ -1024,6 +1024,7 @@ function samePropsFast(inst: Instance, prev: Record<string, any>, next: Record<s
   if (inst.type === "text" && textOf(prev.children) !== textOf(next.children)) return false;
   let prevCount = 0;
   let handlersChanged = false;
+  let elidedEchoValue = false;
   for (const k in prev) {
     const pv = prev[k];
     if (isIgnored(k, pv)) continue;
@@ -1034,6 +1035,11 @@ function samePropsFast(inst: Instance, prev: Record<string, any>, next: Record<s
       if (pv !== nv) handlersChanged = true;
       continue;
     }
+    if (k === "value" && inst.type === "input" && typeof nv === "string" && nv === inst.engineEchoValue) {
+      if (pv !== nv) elidedEchoValue = true;
+      if (inst.engineEchoRev !== undefined) inst.inputSeen = inst.engineEchoRev;
+      continue;
+    }
     if (pv !== nv && !sameData(pv, nv)) return false;
   }
   let nextCount = 0;
@@ -1042,6 +1048,7 @@ function samePropsFast(inst: Instance, prev: Record<string, any>, next: Record<s
   }
   if (nextCount !== prevCount) return false;
   if (handlersChanged && inst.handlers === EMPTY_HANDLERS) return false;
+  if (elidedEchoValue) inst.engineEchoStale = true;
   inst.react = next;
   if (handlersChanged) {
     const hasSizeWrapper = inst.sizeHandler !== undefined;
@@ -1107,12 +1114,22 @@ const config: any = {
       if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, false);
       return;
     }
+    let forceSend = false;
+    if (inst.type === "input" && inst.engineEchoValue !== undefined && next.value === inst.engineEchoValue && inst.engineEchoRev !== undefined) {
+      inst.inputSeen = inst.engineEchoRev;
+    } else if (inst.type === "input" && next.value !== inst.engineEchoValue) {
+      forceSend = inst.engineEchoStale === true;
+      inst.engineEchoValue = undefined;
+      inst.engineEchoRev = undefined;
+      inst.engineEchoStale = false;
+    }
     indexReactId(inst, typeof next.id === "string" ? next.id : undefined);
     noteModal(inst, next);
     mediaHost(inst.type)?.update(inst.id, next);
     const json = serialize(inst, next);
-    if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, json !== inst.json);
-    if (json !== inst.json) { inst.json = json; sendProps(inst, json); }
+    const changed = forceSend || json !== inst.json;
+    if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, changed);
+    if (changed) { inst.json = json; sendProps(inst, json); }
   },
   commitTextUpdate(inst: Instance, old: string, text: string) {
     if (old === text) return;
@@ -1123,8 +1140,8 @@ const config: any = {
   commitMount(inst: Instance) { command({ cmd: "focus", n: inst.id }); },
   resetTextContent() {},
   clearContainer() {},
-  hideInstance(inst: Instance) { const j = JSON.parse(inst.json); j.hidden = true; ops.props(inst.id, JSON.stringify(j)); },
-  unhideInstance(inst: Instance) { sendProps(inst, inst.json); },
+  hideInstance(inst: Instance) { freshEchoJson(inst); const j = JSON.parse(inst.json); j.hidden = true; if (inst.inputSeen !== undefined) j.inputSeen = inst.inputSeen; ops.props(inst.id, JSON.stringify(j)); },
+  unhideInstance(inst: Instance) { freshEchoJson(inst); sendProps(inst, inst.json); },
   hideTextInstance(inst: Instance) { ops.props(inst.id, '{"content":""}'); },
   unhideTextInstance(inst: Instance) { ops.props(inst.id, inst.json); },
   detachDeletedInstance(inst: Instance) {
@@ -1139,7 +1156,15 @@ const config: any = {
   },
   resetAfterCommit: () => {
     stats.renders++;
-    const needCommit = opsPending() || commitCtx.ack !== 0 || commitCtx.kind !== 0 || currentGeneration() === 0;
+    noteUiActivity();
+    const hasOps = opsPending();
+    const skipEchoAck = !hasOps && echoInputOnly && commitCtx.kind === 0 && currentGeneration() > 0;
+    echoInputOnly = false;
+    if (skipEchoAck) {
+      commitCtx.ack = 0;
+      commitCtx.t0 = 0;
+    }
+    const needCommit = hasOps || commitCtx.ack !== 0 || commitCtx.kind !== 0 || currentGeneration() === 0;
     if (needCommit) {
       joinTask();
       flushFrame(true);
@@ -1188,9 +1213,12 @@ const reconciler = Reconciler(config) as ReturnType<typeof Reconciler> & {
 };
 traceRenders(reconciler);
 const container: Container = { id: 0, scope: "" };
-// A concurrent root batches a task's updates into one render, as createRoot does in a browser;
-// discrete element events flush before returning, so each one is answered by its own commit.
-const root = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "", console.error, console.error, console.error, () => {}, null);
+let renderFailures: Array<{ error: unknown }> | null = null;
+const componentError = (error: unknown, info?: { componentStack?: string | null }) => {
+  renderFailures?.push({ error });
+  console.error(error, info?.componentStack ?? "");
+};
+const root = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "", componentError, componentError, console.error, () => {}, null);
 
 export function render(el: ReactNode, ctx?: Partial<typeof commitCtx>) {
   if (ctx) Object.assign(commitCtx, ctx);
@@ -1198,35 +1226,43 @@ export function render(el: ReactNode, ctx?: Partial<typeof commitCtx>) {
   reconciler.flushSyncWork();
 }
 
+/**
+ * Renders and commits like `render`, and returns the first error a component threw on the way (caught by an error
+ * boundary or not), or null when the tree rendered and committed cleanly.
+ */
+export function renderChecked(el: ReactNode, ctx?: Partial<typeof commitCtx>): { error: unknown } | null {
+  const outer = renderFailures;
+  const failures: Array<{ error: unknown }> = [];
+  renderFailures = failures;
+  try {
+    render(el, ctx);
+  } catch (error) {
+    failures.push({ error });
+  } finally {
+    renderFailures = outer;
+  }
+  outer?.push(...failures);
+  return failures[0] ?? null;
+}
+
 export const batched = (fn: () => void) => reconciler.batchedUpdates(fn, null);
 setBatchRunner(batched);
+export const flushPendingUpdates = () => reconciler.flushSyncWork();
 
-/**
- * Runs `change` and commits what it re-renders at once, marked as the commit a swap transition
- * waits for: after `swapfx.begin`, the engine transitions exactly what this change did to the
- * window (a look put on or taken off), as it does for a hot swap.
- */
 export function commitAsSwap(change: () => void) {
   commitCtx.kind = 1;
   try {
     reconciler.batchedUpdates(change, null);
     reconciler.flushSyncWork();
   } finally {
-    // Nothing re-rendered (or it threw): the transition still gets the commit it is waiting for.
     if (commitCtx.kind === 1) flushFrame(true);
   }
 }
 
-/** Renders `children` (a `<window>`) as a root child from anywhere in the tree, keeping context. */
 export function windowPortal(children: ReactNode, key?: string | null): ReactNode {
   return reconciler.createPortal(children, container, null, key ?? null) as unknown as ReactNode;
 }
 
-/**
- * Renders `children` inside the host element `host` (a ref's current) from anywhere in the tree,
- * keeping context: for content that must sit outside an ancestor's transform or clip (the phone's
- * drawers beside its sliding page). `host` renders no React children of its own.
- */
 export function elementPortal(children: ReactNode, host: HostElement, key?: string | null): ReactNode {
   return reconciler.createPortal(children, host, null, key ?? null) as unknown as ReactNode;
 }
@@ -1238,24 +1274,37 @@ const prefixed = (prefix: string, id: unknown) => {
 
 export type ScopedRoot = {
   render(el: ReactNode): void;
+  /** Renders and commits, returning the first error a component threw (caught by a boundary or not), or null. */
+  renderChecked(el: ReactNode): { error: unknown } | null;
   windowPortal(children: ReactNode, key?: string | null): ReactNode;
   unmount(): void;
 };
 
-/**
- * A root of its own beside the app's (the draft preview's): its windows get `window` props (an
- * isolated off-screen window), ids starting with `windowPrefix`, and its elements' layouts are
- * kept apart from the app's, which uses the same ids. A render that throws unmounts only this
- * root and reaches `onError`.
- */
 export function createScopedRoot(scope: string, window: Record<string, unknown>, windowPrefix: string, onError: (error: unknown) => void): ScopedRoot {
   const own: Container = { id: 0, scope, window, windowPrefix };
-  const report = (error: unknown) => onError(error);
+  let failures: Array<{ error: unknown }> | null = null;
+  const report = (error: unknown) => {
+    if (failures) failures.push({ error });
+    else onError(error);
+  };
   const r = reconciler.createContainer(own, ConcurrentRoot, null, false, null, `${scope}:`, report, report, console.error, () => {}, null);
   return {
     render(el) {
       reconciler.updateContainerSync(el, r, null, null);
       reconciler.flushSyncWork();
+    },
+    renderChecked(el) {
+      const seen: Array<{ error: unknown }> = [];
+      failures = seen;
+      try {
+        reconciler.updateContainerSync(el, r, null, null);
+        reconciler.flushSyncWork();
+      } catch (error) {
+        seen.push({ error });
+      } finally {
+        failures = null;
+      }
+      return seen[0] ?? null;
     },
     windowPortal(children, key) {
       return reconciler.createPortal(children, own, null, key ?? null) as unknown as ReactNode;
@@ -1267,16 +1316,10 @@ export function createScopedRoot(scope: string, window: Record<string, unknown>,
   };
 }
 
-/** What a ref to a host element gives. */
 export type HostElement = Pick<Instance, "id" | "set">;
 
-/** The engine node id of a host element (from a ref). */
 export const nodeId = (ref: unknown): number | undefined => (ref as Instance | null)?.id;
 
-/**
- * Closes the innermost open modal (a dialog, sheet, menu or popover) through its `onDismiss`, as
- * Escape does: what a phone's back button closes first. False when none is open.
- */
 export function dismissTopModal(): boolean {
   let top: Instance | undefined;
   for (const id of modals) {

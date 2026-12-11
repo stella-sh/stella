@@ -1,18 +1,15 @@
 import { useEffect, useState } from "react";
 import type { MemoryPreference, MemorySyncFile } from "@stella/contracts/backend/home";
 import { useT } from "@/shared/i18n";
-import { APP_TRACKING } from "../kit/compat";
 import { CHAT_TEXT_COMPACT, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, EmptyState, Icon, Icons, Markdown, Switch } from "../kit";
-import { font, fontSize, look, radius, useTokens } from "../theme";
+import { APP_TRACKING, font, fontSize, look, radius, useTokens } from "../theme";
 
-/** Another computer's store, reached through one of its chats. */
 const ownerOf = (conversationId: string) => globalThis.stella?.host?.p2p?.conversations.owner(conversationId)?.client ?? null;
 
 const fileLabel = (path: string) => (path.startsWith("memories/") ? path.slice("memories/".length) : path);
 
 type Files = { status: "loading" } | { status: "ready"; files: MemorySyncFile[] } | { status: "error" };
 
-/** What another computer's Stella remembers, and its memory switch, from one of its chats. */
 export function ComputerMemoryDialog({ conversationId, name, onClose }: { conversationId: string; name: string; onClose: () => void }) {
   const t = useT();
   const tokens = useTokens();
@@ -121,8 +118,8 @@ export function ComputerMemoryDialog({ conversationId, name, onClose }: { conver
                         label={fileLabel(file.path)}
                         onPress={() => expand(file.path)}
                       >
-                        <Icon icon={expanded ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tokens.c.textWeak} />
-                        <text grow={1} shrink minW={0} size={13} tracking={APP_TRACKING} color={tokens.c.textBase} nowrap truncate>
+                        <Icon icon={expanded ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tokens.c.textMuted} />
+                        <text grow={1} shrink minW={0} size={fontSize.base} tracking={APP_TRACKING} color={tokens.c.textBase} nowrap truncate>
                           {fileLabel(file.path)}
                         </text>
                       </row>

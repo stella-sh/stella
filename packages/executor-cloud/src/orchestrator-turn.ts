@@ -168,10 +168,6 @@ export class OrchestratorEventLane {
     return run;
   }
 
-  /**
-   * Drains any pending events without issuing a separate HTTP flush, handing
-   * them to `task` to piggyback on the same broker request (e.g. a tool call).
-   */
   enqueueWithPendingBatch<T>(
     task: (batch?: CloudOrchestratorEventBatch) => Promise<T>,
   ): Promise<T> {
@@ -314,14 +310,14 @@ export class CliAssistantAssembler {
 
   readonly #compaction = createClaudeCodeCompactionDetector();
 
-  observe(event: ClaudeStreamJsonEvent): void {
+  observe(event: ClaudeStreamJsonEvent, pickedModel = this.fallbackModel): void {
     if (
       event.type === "system" &&
       event.subtype === "init" &&
       typeof event.model === "string" &&
       event.model
     ) {
-      this.emit({ type: "models", alias: this.fallbackModel, resolved: event.model });
+      this.emit({ type: "models", alias: pickedModel, resolved: event.model });
     }
     if (event.type === "result") {
       const usage = asRecord(event.modelUsage);
@@ -566,7 +562,6 @@ export const toolResultFromOrchestrator = (
         : [],
     )
     .join("\n");
-  // A failure's pictures (what a broken view showed) come back with its error, as a success's do.
   const images: AuthorizedToolImage[] = content.flatMap((block) =>
     block?.type === "image" &&
     typeof block.data === "string" &&
@@ -641,6 +636,7 @@ export const runOrchestratorTurn = async (args: {
     startFresh: input.startFresh,
     compact: input.compact,
     webTools: input.webTools,
+    offerModelSwitch: input.offerModelSwitch,
   });
   if (!spec) {
     return failed(
@@ -736,8 +732,6 @@ export const runOrchestratorTurn = async (args: {
     }
   };
 
-  // Start opening the Claude keeper immediately in parallel with MCP host,
-  // inbox, and sandbox setup so a fresh keeper boot never sits on the critical path.
   const keeperClientPromise =
     args.inbox && !spec.compact
       ? openClaudeKeeper(input.threadId).catch(() => undefined)
@@ -826,6 +820,8 @@ export const runOrchestratorTurn = async (args: {
             }
           : {}),
         claudeToolHost: mcpHost,
+        onModelFallback: (text) => lane.emit({ type: "status", state: "model-fallback", text }),
+        ...(spec.offerModelSwitch ? { offerModelSwitch: true as const } : {}),
         cancellation: turnCancellation,
         ...(inbox ? { inbox } : {}),
         ...(keeperClientPromise
@@ -837,7 +833,7 @@ export const runOrchestratorTurn = async (args: {
             }
           : {}),
         ...(spec.quiet ? { quiet: true } : {}),
-        onStreamEvent: (event) => {
+        onStreamEvent: (event, model) => {
           correlator.observeStreamEvent(event);
           if (event.type === "assistant") {
             correlator.observeAssistantMessage(event);
@@ -857,7 +853,7 @@ export const runOrchestratorTurn = async (args: {
               }
             }
           }
-          assembler.observe(event);
+          assembler.observe(event, model);
         },
       });
     } catch (runError) {
@@ -873,6 +869,7 @@ export const runOrchestratorTurn = async (args: {
       }
       markTurnStep("orchestratorToolsSettled");
     }
+    if (native.modelLimitOffer) lane.emit({ type: "model_limit_offer", accountKey: claudeAccount.key, ...native.modelLimitOffer });
     finalText = native.finalText.trim();
     error = native.error ?? error;
     assembler.close();

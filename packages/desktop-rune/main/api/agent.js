@@ -4,8 +4,6 @@ import { subscribe } from "./define.js";
 import { piChatEvents, runtimeAvailability } from "./events.js";
 /** @typedef {import("@stella/contracts/pi-chat").PiChatRequest} PiChatRequest */
 export const createAgentApi = (options) => {
-    // The window and its API come up before the runtime runner exists (startup creates the runner
-    // after first paint), so a request that lands first waits for it rather than failing.
     const connectedRunner = async (timeoutMs) => await waitForConnectedRunner(options.getStellaHostRunner, {
         timeoutMs,
         unavailableMessage: "Stella runtime not available",
@@ -26,6 +24,9 @@ export const createAgentApi = (options) => {
         },
         piChat: {
             onEvents: subscribe(piChatEvents),
+            prewarm: () => {
+                options.getStellaHostRunner()?.prewarmRuntime?.();
+            },
             /** @type {(request: PiChatRequest) => unknown | Promise<unknown>} */
             request: async (request) => {
                 const op = request?.op;

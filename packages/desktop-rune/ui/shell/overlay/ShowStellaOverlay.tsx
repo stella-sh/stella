@@ -8,8 +8,9 @@ import { systemFontFamily } from "../../theme/system-font";
 import type { VectorPath } from "../../../host/rune-jsx/props";
 import { useAuxWindow } from "../aux-window";
 import { ShowStellaReviewCard } from "./ShowStellaReviewCard";
+import { fontSize, radius, fixed, alpha } from "../../theme";
 
-const INK_COLOR = "#ff3b30";
+const INK_COLOR = fixed.recorder.mark;
 const INK_WIDTH = 4.5;
 const INK_PAD = Math.ceil(INK_WIDTH) + 4;
 const INK_HOLD_MS = 1_400;
@@ -24,7 +25,7 @@ const ORIGIN_ZERO = { left: 0, top: 0 } as const;
 const INK_FADE_MOTION = { dur: INK_FADE_MS / 1000, bounce: 0 } as const;
 const PIN_PULSE_ENTER = { scale: 0.25, opacity: 1, dur: PIN_PULSE_MS / 1000, bounce: 0 } as const;
 const PIN_LABEL_ENTER = { opacity: 1, dur: PIN_LABEL_MS / 1000, bounce: 0 } as const;
-const BAR_SHADOWS = [{ x: 0, y: 6, blur: 24, color: "#00000038" }];
+const BAR_SHADOWS = [{ x: 0, y: 6, blur: 24, color: fixed.shade(0.22) }];
 const BAR_ENTER = { opacity: 0, y: -6, dur: 0.16, bounce: 0 } as const;
 const HINT_MOTION = { dur: 0.32, bounce: 0 } as const;
 
@@ -35,7 +36,6 @@ const hintsShown = viewAtom("showStella.hintsShown", 0);
 
 const formatClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-/** Self-contained 1 Hz clock aligned to second boundaries so ticking never re-renders strokes, pins, or the bar. */
 const RecordingClock = memo(function RecordingClock({ startedAtMs }: { startedAtMs: number }) {
   const [seconds, setSeconds] = useState(() => Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000)));
   useEffect(() => {
@@ -53,13 +53,12 @@ const RecordingClock = memo(function RecordingClock({ startedAtMs }: { startedAt
     };
   }, [startedAtMs]);
   return (
-    <text mono size={12.5} weight={500} lineHeight={12.5} features="'tnum' 1" minW={34} color="#f4f2ec">
+    <text mono size={fontSize.sm} weight={500} lineHeight={12.5} features="'tnum' 1" minW={34} color={fixed.recorder.ink}>
       {formatClock(seconds)}
     </text>
   );
 });
 
-/** desktop-ui's canvas stroke: quadratic segments through each point's midpoints, optionally shifted by (-ox, -oy). */
 const strokePath = (points: Array<[number, number]>, ox = 0, oy = 0): string => {
   const len = points.length;
   if (len === 0) return "";
@@ -116,10 +115,6 @@ const Stroke = memo(function Stroke({
     };
   }, [stroke.done, stroke.id, onGone]);
 
-  // While actively drawing, keep stable full-screen geometry without `cache` so the engine's
-  // `redraw_vector` fast path updates the live shape in place without rebuilding the tree.
-  // Once finished, switch to a tight padded bounding box with `cache` so Rune rasterizes the
-  // stroke once into a small GPU tile and fades a single quad instead of full-screen triangles.
   const geometry = useMemo(() => {
     if (!stroke.done || stroke.points.length === 0) {
       const paths: VectorPath[] = [{ d: strokePath(stroke.points), stroke: INK_COLOR, strokeWidth: INK_WIDTH, cap: "round" }];
@@ -167,9 +162,9 @@ const Pin = memo(function Pin({ pin, onGone }: { pin: DrawnPin; onGone: (id: num
   }, [pin.id, onGone]);
   return (
     <>
-      <box absolute={{ left: pin.x - 24, top: pin.y - 24 }} w={48} h={48} radius={24} border={INK_COLOR} borderWidth={2} inert opacity={0} enter={PIN_PULSE_ENTER} />
-      <box absolute={{ left: pin.x + 5, top: pin.y - 23 }} w={18} h={18} radius={9} center fill={INK_COLOR} inert opacity={0} enter={PIN_LABEL_ENTER}>
-        <text family={family} size={11} weight={600} lineHeight={11} color="#ffffff">
+      <box absolute={{ left: pin.x - 24, top: pin.y - 24 }} w={48} h={48} radius={radius.full} border={INK_COLOR} borderWidth={2} inert opacity={0} enter={PIN_PULSE_ENTER} />
+      <box absolute={{ left: pin.x + 5, top: pin.y - 23 }} w={18} h={18} radius={radius.full} center fill={INK_COLOR} inert opacity={0} enter={PIN_LABEL_ENTER}>
+        <text family={family} size={fontSize.xs} weight={600} lineHeight={11} color={fixed.white}>
           {String(pin.number)}
         </text>
       </box>
@@ -177,7 +172,6 @@ const Pin = memo(function Pin({ pin, onGone }: { pin: DrawnPin; onGone: (id: num
   );
 });
 
-/** Isolated ink layer: subscribes directly to ink updates and coalesces live stroke frames so drawing never re-renders the recording bar. */
 const InkLayer = memo(function InkLayer({
   width,
   height,
@@ -314,7 +308,7 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
   const t = useT();
   const { api, snapshot } = useAuxWindow();
   const family = useMemo(() => systemFontFamily(), []);
-  const barText = useMemo(() => ({ family, size: 12.5, weight: 500, lineHeight: 12.5 }), [family]);
+  const barText = useMemo(() => ({ family, size: fontSize.sm, weight: 500, lineHeight: 12.5 }), [family]);
   const [state, setState] = useState<ShowStellaOverlayState>({ phase: "idle" });
   const [hintVisible, setHintVisible] = useState(false);
   const recorder = useRef<{ id: string; recorder: ShowStellaRecorder } | null>(null);
@@ -475,8 +469,8 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
 
   return (
     <>
-      {display && catching ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} fill="#00000001" cursor="crosshair" /> : null}
-      {display ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} border="#e5372b99" borderWidth={2} inert /> : null}
+      {display && catching ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} fill={fixed.shade(0.004)} cursor="crosshair" /> : null}
+      {display ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} border={alpha(fixed.recorder.red, 0.6)} borderWidth={2} inert /> : null}
       <InkLayer width={width} height={height} onCatch={handleCatch} />
       {display && state.phase === "recording" ? (
         <row absolute={{ left: display.x, top: display.y + 14 }} w={display.width} justify="center">
@@ -486,8 +480,8 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
             h={34}
             pl={14}
             pr={4}
-            radius={10}
-            fill="#16161af0"
+            radius={radius.lg}
+            fill={alpha(fixed.recorder.panel, 0.94)}
             shadows={BAR_SHADOWS}
             inert={nativeControls}
             enter={BAR_ENTER}
@@ -498,11 +492,11 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
             }}
           >
             <box mr={-6}>
-              <Icon icon={Icons.stella.Record} size={14} strokeWidth={1.75} color="#e5372b" />
+              <Icon icon={Icons.stella.Record} size={14} strokeWidth={1.75} color={fixed.recorder.red} />
             </box>
             <RecordingClock startedAtMs={state.startedAtMs} />
             <box maxW={hintVisible ? 420 : 0} ml={hintVisible ? 0 : -12} opacity={hintVisible ? 1 : 0} clip={0} motion={HINT_MOTION}>
-              <text {...barText} color="#a9a7a0" nowrap>
+              <text {...barText} color={fixed.recorder.muted} nowrap>
                 {state.inkAvailable ? t("features.showStella.hint", { shift }) : t("features.showStella.hintNoInk")}
               </text>
             </box>
@@ -512,9 +506,9 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
               px={11}
               gap={7}
               center
-              radius={7}
-              fill="#f4f2ec"
-              hoverFill="#ffffff"
+              radius={radius.sm}
+              fill={fixed.recorder.ink}
+              hoverFill={fixed.white}
               cursor="pointer"
               onLayout={(r) => {
                 doneRect.current = { x: r.x, y: r.y, w: r.w, h: r.h };
@@ -525,8 +519,8 @@ export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
                 api?.showStella?.done();
               }}
             >
-              <box w={8} h={8} radius={2} fill="#e5372b" />
-              <text family={family} size={12.5} weight={600} lineHeight={12.5} color="#16161a">
+              <box w={8} h={8} radius={radius.xs} fill={fixed.recorder.red} />
+              <text family={family} size={fontSize.sm} weight={600} lineHeight={12.5} color={fixed.recorder.panel}>
                 {t("features.showStella.done")}
               </text>
             </box>

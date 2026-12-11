@@ -12,7 +12,6 @@ import { C, MONO, TITLE, pad, stripes } from "./palette";
 import { Alarm, ChatSignals } from "./signals";
 import { WORDS } from "./words";
 
-/** A panel cutting in: lit for a frame, dark for one, half lit for one, then itself. Nothing when the display is held still. */
 const FLOOD = "M0 0H4000V3000H0Z";
 const FLASH = [0.85, 0, 0.4, 0];
 
@@ -29,14 +28,12 @@ function Flash({ color }: { color: string }) {
 const HEADER = 20;
 type Message = { _id: string; type: string; timestamp: number; payload?: { usage?: { output?: number } } };
 
-/** The tokens a reply came to, as the message itself records them; 0 when it does not say. */
 function tokens(messages: Message[] | null, about?: SurfaceAbout): number {
   if (!messages || !about) return 0;
   const message = messages.find((entry) => entry._id === about.id) ?? messages.find((entry) => entry.type === "assistant_message" && entry.timestamp === about.at);
   return message?.payload?.usage?.output ?? 0;
 }
 
-/** A log entry's header: who sent it on a solid plate, when, the tokens a reply came to, and a rule to the pane's edge. The reply in hand wears cyan. */
 function Entry({ about, mine }: { about?: SurfaceAbout; mine: boolean }) {
   const t = useLookText(WORDS);
   const phase = usePhase();
@@ -65,7 +62,6 @@ function Entry({ about, mine }: { about?: SurfaceAbout; mine: boolean }) {
   );
 }
 
-/** The date line as a small title card: the app's own wording in the serif, boxed, on a rule across the log. */
 function DayCard({ label }: { label: string }) {
   const plain = latin(label);
   return (
@@ -92,7 +88,6 @@ const CAP = 34;
 const OPEN = 30;
 const OPEN_MARK: VectorPath[] = [{ d: "M3 9L9 3M4.2 3H9V7.8", stroke: C.amber, strokeWidth: 1.6, cap: "butt" }];
 
-/** A file as a data cartridge: its kind on a solid cap, and at its end the mark that it opens. */
 function Cartridge({ kind, name }: { kind?: string; name?: string }) {
   return (
     <>
@@ -110,10 +105,6 @@ function Cartridge({ kind, name }: { kind?: string; name?: string }) {
 
 const abort = () => ops.stop?.();
 
-/**
- * The send key's face: the word twice on a solid plate that reaches the well's edges. While a
- * reply is in hand and nothing is typed, the same key stops it, and says so in red.
- */
 function SendFace({ armed }: { armed: boolean }) {
   const t = useLookText(WORDS);
   const working = Boolean(useContext(ChatRuntimeContext)?.conversation?.isStreaming);
@@ -145,7 +136,6 @@ function SendFace({ armed }: { armed: boolean }) {
   );
 }
 
-/** The attach key's cell at the well's start. */
 function AddCell() {
   const { isRTL } = useI18n();
   return <box inert absolute={isRTL ? { left: -8, top: -9, right: -9, bottom: -9 } : { left: -9, top: -9, right: -8, bottom: -9 }} fill={C.panelUp} border={C.rule} borderSides={isRTL ? [0, 0, 0, 1.5] : [0, 1.5, 0, 0]} />;
@@ -157,7 +147,6 @@ const GLYPH: Record<string, VectorPath[]> = {
   drop: [{ d: "M1 2H7L4 6Z", fill: "#9C7A54" }],
 };
 
-/** A header key's face: its glyph and its own name in the readout face, which a narrow window drops. */
 function KeyFace({ glyph, word }: { glyph: "clock" | "person"; word: string }) {
   const wide = useViewport((w) => w >= 1180);
   const plain = latin(word);
@@ -173,7 +162,6 @@ function KeyFace({ glyph, word }: { glyph: "clock" | "person"; word: string }) {
   );
 }
 
-/** The AI key's face: a solid tag, and the model the picker has chosen, in its own words. */
 function ModelFace({ model, compact }: { model: string; compact: boolean }) {
   const wide = useViewport((w) => w >= 760);
   const alert = usePhase() === "alert";
@@ -199,7 +187,6 @@ function ModelFace({ model, compact }: { model: string; compact: boolean }) {
 const TOAST_TONE: Record<string, string> = { error: C.red, success: C.green, loading: C.amber, default: C.orange };
 const PLATE_HEAD = 15;
 
-/** A warning plate: a hazard-striped top edge with the plate's kind stamped on a tab. */
 function Plate({ variant, title, detail }: { variant: string; title?: string; detail?: string }) {
   const t = useLookText(WORDS);
   const tone = TOAST_TONE[variant] ?? C.orange;
@@ -222,7 +209,6 @@ function Plate({ variant, title, detail }: { variant: string; title?: string; de
 
 const MENU_HEAD = 16;
 
-/** A selection matrix's header strip. */
 function Matrix() {
   const t = useLookText(WORDS);
   return (
@@ -245,10 +231,8 @@ const HAZARD: VectorPath[] = [
   { d: stripes(1600, HAZARD_H, 8), fill: C.amber },
 ];
 
-/** The striped edge of a control that destroys something. */
 const Hazard = () => <vector inert absolute={{ left: 0, bottom: 0 }} w={4} h={HAZARD_H} viewBox={[4, HAZARD_H]} paths={HAZARD} />;
 
-/** In an alert a header key's edge turns with the rest of the console. */
 function AlertEdge() {
   return usePhase() === "alert" ? <box inert absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} border={C.redDim} borderWidth={1.5} /> : null;
 }

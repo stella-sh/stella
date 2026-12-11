@@ -4,6 +4,7 @@ import {
   asString,
   type Assembler,
   type AssembleOutcome,
+  type AssemblyProgress,
 } from "./types.js";
 
 const APPEND_FIELDS = [
@@ -240,5 +241,13 @@ export const createOpenAICompletionsAssembler = (): Assembler => {
     return { ok: true, body };
   };
 
-  return { push, finish };
+  const progress = (): AssemblyProgress => {
+    if (error !== undefined || sawDone) return "final";
+    return choices.size > 0 &&
+      Array.from(choices.values()).every((choice) => choice.finishReason !== null)
+      ? "complete"
+      : "open";
+  };
+
+  return { push, finish, progress };
 };

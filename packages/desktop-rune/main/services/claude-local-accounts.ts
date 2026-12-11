@@ -14,7 +14,8 @@ import {
 import type { ClaudeLocalLogin, EngineConnection } from "@stella/contracts/backend/engines";
 import { readStoredClaudeLogin, type StoredClaudeLogin } from "@stella/contracts/claude-login";
 import { buildExternalCliChildEnv } from "@stella/node-shared/integrations/external-cli-resolution";
-import { effectiveClaudeConfigDir, readClaudeLogin } from "@stella/node-shared/integrations/claude-login-store";
+import { effectiveClaudeConfigDir, readClaudeLogin, readClaudeOAuthAccount as storedAccount } from "@stella/node-shared/integrations/claude-login-store";
+import { isStandInActive, parseStandInScript, STAND_IN_SCRIPT_ENV, STAND_IN_SCRIPT_PARTS } from "@stella/contracts/stand-in";
 import type {
   ClaudeCliInstallProgress,
   ClaudeCliInstallResult,
@@ -25,7 +26,6 @@ import type { EngineAccountAccess } from "./engine-account-access.js";
 
 const ACCOUNTS_DIR = "claude-accounts";
 const DEFAULT_CONFIG_ID = "default";
-/** The login Stella last used, for the launcher's Repair (launcher-repair.mjs). */
 const ACTIVE_FILE = "active.json";
 const LOGIN_TIMEOUT_MS = 15 * 60_000;
 const LOGIN_URL_TIMEOUT_MS = 30_000;
@@ -39,6 +39,22 @@ const PERIODIC_CHECK_MS = 30 * 60_000;
 const SIGNED_OUT_RECHECK_MS = 60_000;
 
 const STRIPPED_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
+
+const standIn = () => isStandInActive(process.env);
+const STAND_IN_EMAIL = "stand-in@stella.invalid";
+
+const standInPlan = (): { plan: string; seatTier?: string } => {
+  const file =
+    process.env[STAND_IN_SCRIPT_ENV]?.trim() ||
+    path.join(process.env.STELLA_DATA_DIR?.trim() || path.join(homedir(), ".stella"), ...STAND_IN_SCRIPT_PARTS);
+  let claude: { plan?: string; seatTier?: string } | undefined;
+  try {
+    claude = parseStandInScript(fs.readFileSync(file, "utf8"))?.claude;
+  } catch {
+    claude = undefined;
+  }
+  return { plan: claude?.plan ?? "max", ...(claude?.seatTier ? { seatTier: claude.seatTier } : {}) };
+};
 
 type ConfigStatus = ClaudeLocalConfig & {
   dir: string | null;
@@ -64,19 +80,7 @@ const readStoredLogin = async (dir: string | null): Promise<StoredClaudeLogin & 
   return { ...readStoredClaudeLogin(JSON.stringify(stored.document)), ...(plan ? { plan } : {}) };
 };
 
-const storedEmail = (dir: string | null): string | undefined => {
-  try {
-    const parsed = JSON.parse(
-      fs.readFileSync(
-        path.join(dir ?? defaultConfigDir() ?? homedir(), ".claude.json"),
-        "utf8",
-      ),
-    ) as { oauthAccount?: { emailAddress?: unknown } };
-    return text(parsed.oauthAccount?.emailAddress);
-  } catch {
-    return undefined;
-  }
-};
+const storedEmail = (dir: string | null): string | undefined => storedAccount(dir).email;
 
 const epochMs = (value: unknown): number | undefined => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -105,6 +109,8 @@ export type ClaudeCodeConfigForTurn = {
   email?: string;
   signedIn: boolean;
   unreachable?: "keychain";
+  plan?: string;
+  seatTier?: string;
 };
 
 export type ClaudeLocalAccountsOptions = {
@@ -113,6 +119,7 @@ export type ClaudeLocalAccountsOptions = {
   loadDeviceId: () => Promise<string | null>;
   onChanged: () => void;
   onCliFound?: () => void;
+  backgroundChecks?: () => boolean;
 };
 
 const ANSI_PATTERN = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b\[[0-9;?]*[A-Za-z]/g;
@@ -157,6 +164,8 @@ export class ClaudeLocalAccounts {
   private readonly installAbort = new AbortController();
   private readonly rejected = new Map<string, number | null>();
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
+  private configsFull = false;
+  private refreshingFull = false;
 
   constructor(private readonly options: ClaudeLocalAccountsOptions) {
     this.unsubscribe = options.engineAccounts.onSettingsChanged(() => {
@@ -164,7 +173,9 @@ export class ClaudeLocalAccounts {
       void this.reportIfChanged();
     });
     void this.loadDeviceId().then(() => this.broadcastIfChanged());
-    const check = () => void this.refresh().catch(() => undefined);
+    const check = () => {
+      if (this.backgroundChecksAllowed()) void this.refresh().catch(() => undefined);
+    };
     const first = setTimeout(check, FIRST_CHECK_DELAY_MS);
     const periodic = setInterval(check, PERIODIC_CHECK_MS);
     first.unref?.();
@@ -178,12 +189,21 @@ export class ClaudeLocalAccounts {
 
   async list(): Promise<ClaudeLocalAccountsState> {
     if (!this.configs || steadyNow() - this.lastRefreshAt >= FOCUS_REFRESH_MIN_INTERVAL_MS) {
-      await this.refresh();
+      await this.refresh({ localOnly: !this.backgroundChecksAllowed() });
     }
     return this.state();
   }
 
+  private backgroundChecksAllowed(): boolean {
+    try {
+      return this.options.backgroundChecks?.() ?? true;
+    } catch {
+      return true;
+    }
+  }
+
   noteWindowFocus(): void {
+    if (!this.backgroundChecksAllowed()) return;
     if (steadyNow() - this.lastRefreshAt < FOCUS_REFRESH_MIN_INTERVAL_MS) return;
     void this.refresh().catch(() => undefined);
   }
@@ -191,12 +211,15 @@ export class ClaudeLocalAccounts {
   async configForTurn(
     options: { recheck?: boolean; cached?: boolean } = {},
   ): Promise<ClaudeCodeConfigForTurn> {
-    if (!this.configs || options.recheck) await this.refresh().catch(() => undefined);
+    const passiveLocal = options.cached === true && !options.recheck && !this.backgroundChecksAllowed();
+    if (!this.configs || options.recheck || (!options.cached && !this.configsFull)) {
+      await this.refresh({ localOnly: passiveLocal }).catch(() => undefined);
+    }
     let resolved = this.resolveForTurn();
     if (!resolved.signedIn) {
       if (options.cached) {
         if (steadyNow() - this.lastRefreshAt >= SIGNED_OUT_RECHECK_MS) {
-          void this.refresh().catch(() => undefined);
+          void this.refresh({ localOnly: passiveLocal }).catch(() => undefined);
         }
         return resolved;
       }
@@ -209,10 +232,9 @@ export class ClaudeLocalAccounts {
   }
 
   async noteRejected(configDir: string | null): Promise<void> {
+    if (standIn()) return;
     const found = (this.configs ?? []).find((entry) => entry.dir === configDir);
     if (!found) return;
-    // A login Stella can read by path is handed to Claude Code as it is, so a
-    // refusal of it is Anthropic's, whatever the Keychain search list says.
     const unreachable =
       !(await readStoredLogin(configDir)).present &&
       (await claudeKeychainReach(configDir ?? defaultConfigDir())) === "unreachable";
@@ -249,12 +271,13 @@ export class ClaudeLocalAccounts {
     return {
       cliInstalled: this.cliInstalled,
       configs: (this.configs ?? []).map(
-        ({ configId, isDefault, loggedIn, email, plan, loginExpiresAt, ended, unreachable }) => ({
+        ({ configId, isDefault, loggedIn, email, plan, seatTier, loginExpiresAt, ended, unreachable }) => ({
           configId,
           isDefault,
           loggedIn,
           ...(email ? { email } : {}),
           ...(plan ? { plan } : {}),
+          ...(seatTier ? { seatTier } : {}),
           ...(loginExpiresAt !== undefined ? { loginExpiresAt } : {}),
           ...(ended ? { ended: true } : {}),
           ...(unreachable ? { unreachable } : {}),
@@ -325,6 +348,7 @@ export class ClaudeLocalAccounts {
   async startLogin(
     options: { configId?: string; email?: string; remote?: boolean } = {},
   ): Promise<ClaudeLocalLoginStart> {
+    if (standIn()) throw new Error("This copy's Claude Code is the stand-in, which needs no login.");
     const executable = await this.resolveCli();
     if (!executable) throw new Error(this.cliProblem ?? "Claude Code isn't installed on this computer.");
     if (!this.configs) await this.refresh();
@@ -610,8 +634,26 @@ export class ClaudeLocalAccounts {
     configId: string,
     dir: string | null,
     createdAt: number,
+    localOnly = false,
   ): Promise<ConfigStatus> {
     const base = { configId, isDefault: dir === null, dir, createdAt };
+    if (standIn()) return { ...base, loggedIn: true, known: true, email: STAND_IN_EMAIL, ...standInPlan() };
+    if (localOnly) {
+      const stored = await readStoredLogin(dir);
+      if (!stored.alive || (stored.expiresAt !== undefined && stored.expiresAt <= Date.now())) {
+        return { ...base, loggedIn: false, known: false };
+      }
+      const { email, seatTier } = storedAccount(dir);
+      return {
+        ...base,
+        loggedIn: true,
+        known: true,
+        ...(email ? { email } : {}),
+        ...(stored.plan ? { plan: stored.plan } : {}),
+        ...(seatTier ? { seatTier } : {}),
+        ...(stored.expiresAt !== undefined ? { loginExpiresAt: stored.expiresAt } : {}),
+      };
+    }
     // `claude auth status` exits 1 while signed out; its JSON is still printed.
     const { stdout } = await this.runCli(executable, dir, ["auth", "status", "--json"], STATUS_TIMEOUT_MS);
     let status: Record<string, unknown>;
@@ -659,13 +701,17 @@ export class ClaudeLocalAccounts {
       if (loggedIn && this.rejected.get(configId) === (loginExpiresAt ?? null)) loggedIn = false;
       else if (loggedIn) this.rejected.delete(configId);
     }
-    const ended = !loggedIn && (present || Boolean(storedEmail(dir)) || this.rejected.has(configId));
+    const account = storedAccount(dir);
+    const ended = !loggedIn && (present || Boolean(account.email) || this.rejected.has(configId));
+    // `claude auth status` doesn't say the seat; Claude Code keeps it beside the email.
+    const seatTier = loggedIn && (!email || !account.email || lower(account.email) === lower(email)) ? account.seatTier : undefined;
     return {
       ...base,
       loggedIn,
       known: true,
       ...(email ? { email } : {}),
       ...(plan && loggedIn ? { plan } : {}),
+      ...(seatTier ? { seatTier } : {}),
       ...(loginExpiresAt !== undefined ? { loginExpiresAt } : {}),
       ...(ended ? { ended: true } : {}),
     };
@@ -702,8 +748,13 @@ export class ClaudeLocalAccounts {
     return this.deviceId;
   }
 
-  private refresh(): Promise<void> {
-    if (this.refreshing) return this.refreshing;
+  private refresh(options: { localOnly?: boolean } = {}): Promise<void> {
+    const full = options.localOnly !== true;
+    if (this.refreshing) {
+      if (full && !this.refreshingFull) return this.refreshing.then(() => this.refresh(options));
+      return this.refreshing;
+    }
+    this.refreshingFull = full;
     const run = (async () => {
       if (!this.deviceId) await this.loadDeviceId();
       const executable = await this.resolveCli();
@@ -716,7 +767,9 @@ export class ClaudeLocalAccounts {
         ];
         const previous = new Map((this.configs ?? []).map((config) => [config.configId, config]));
         const statuses = await Promise.all(
-          entries.map((entry) => this.readStatus(executable, entry.configId, entry.dir, entry.createdAt)),
+          entries.map((entry) =>
+            this.readStatus(executable, entry.configId, entry.dir, entry.createdAt, options.localOnly === true),
+          ),
         );
         this.configs = statuses.map((status) => {
           const last = previous.get(status.configId);
@@ -724,6 +777,7 @@ export class ClaudeLocalAccounts {
         });
       }
       this.lastRefreshAt = steadyNow();
+      this.configsFull = full;
       this.broadcastIfChanged();
       void this.reportIfChanged();
     })().finally(() => {
@@ -795,6 +849,8 @@ export class ClaudeLocalAccounts {
       configDir: config.dir,
       ...(config.email ? { email: config.email } : {}),
       signedIn: true,
+      ...(config.plan ? { plan: config.plan } : {}),
+      ...(config.seatTier ? { seatTier: config.seatTier } : {}),
     };
   }
 
@@ -816,7 +872,7 @@ export class ClaudeLocalAccounts {
 
   private async removeConfigDir(dir: string): Promise<void> {
     if (path.dirname(dir) !== this.accountsDir) return;
-    const executable = await this.resolveCli();
+    const executable = standIn() ? null : await this.resolveCli();
     if (executable) {
       await this.runCli(executable, dir, ["auth", "logout"], LOGOUT_TIMEOUT_MS);
     }
@@ -880,12 +936,6 @@ export class ClaudeLocalAccounts {
     this.options.onChanged();
   }
 
-  /**
-   * Records which login Stella's turns use, for the launcher's Repair: it
-   * runs while Stella can't start, so it can't ask Stella or reach the
-   * account settings. The chosen email is kept while the settings aren't
-   * loaded (offline, signed out of Stella).
-   */
   private rememberActive(state: ClaudeLocalAccountsState): void {
     if (!this.configs || this.configs.some((config) => !config.known)) return;
     const file = path.join(this.accountsDir, ACTIVE_FILE);
@@ -897,7 +947,6 @@ export class ClaudeLocalAccounts {
       ? state.chosenEmail
       : text(previous.chosenEmail);
     const active = this.configs.find((config) => config.configId === state.activeConfigId);
-    // Logins Anthropic refused, by the expiry they had then, so Repair passes over them too.
     const record = {
       configId: state.activeConfigId,
       ...(active?.email ? { email: active.email } : {}),
@@ -921,6 +970,10 @@ export class ClaudeLocalAccounts {
     }
     const settings = this.options.engineAccounts.settings();
     if (!this.options.engineAccounts.isSignedIn() || !settings) return;
+    if (!this.configsFull) {
+      void this.refresh().catch(() => undefined);
+      return;
+    }
     if (this.configs.some((config) => !config.known)) return;
     const logins = new Map<string, ClaudeLocalLogin>();
     for (const config of this.configs) {

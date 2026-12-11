@@ -1,23 +1,15 @@
-// The Meetings app's state in the window: the meeting being recorded, the saved meetings, the one open,
-// and the live levels. Main keeps the meetings (main/services/meetings); this mirrors them and keeps
-// up with its `meetings.onChanged` events. Lives in its own module so a swap of the section's
-// components keeps it.
-
 import { useSyncExternalStore } from "react";
 import type { MeetingDetail, MeetingLevels, MeetingLine, MeetingRecord, MeetingsChanged, MeetingStartResult, MeetingSummary } from "@stella/contracts/desktop/meetings";
 
 export const meetingsApi = () => window.desktop?.meetings;
 
 export type MeetingsSnapshot = {
-  /** Whether this computer can record; null until asked. */
   available: boolean | null;
   active: MeetingRecord | null;
   list: MeetingSummary[] | null;
   details: Record<string, MeetingDetail>;
-  /** Stella's notes while they are being written, by meeting. */
   writing: Record<string, string>;
   levels: MeetingLevels | null;
-  /** The last thing that went wrong transcribing, shown until a piece goes through. */
   transcribeError: string | null;
   starting: boolean;
   startError: Extract<MeetingStartResult, { ok: false }> | null;
@@ -69,7 +61,6 @@ const withRecord = (record: MeetingRecord) => {
   set({ list, details, active, writing });
 };
 
-/** The notes the window is typing win over an older copy coming back from main. */
 const mergeNotes = (incoming: MeetingRecord, local: MeetingRecord | null | undefined): MeetingRecord =>
   local && local.id === incoming.id && pendingNotes.has(incoming.id) ? { ...incoming, notes: local.notes } : incoming;
 
@@ -110,7 +101,6 @@ const onChanged = (event: MeetingsChanged) => {
 
 let started = false;
 
-/** Subscribes to main once, and loads what is recording and the list. */
 export const ensureMeetings = () => {
   if (started) return;
   const api = meetingsApi();
@@ -147,7 +137,6 @@ export const useMeetings = (): MeetingsSnapshot => {
   );
 };
 
-/** The live levels (five times a second while recording), apart from the rest so they redraw only the meter. */
 export const useMeetingLevels = (): MeetingLevels | null =>
   useSyncExternalStore(
     (listener) => {
@@ -192,7 +181,6 @@ export const resumeMeeting = () => void meetingsApi()?.resume();
 const pendingNotes = new Map<string, { notes: string; timer: ReturnType<typeof setTimeout> }>();
 const NOTES_SAVE_MS = 400;
 
-/** The person's notes, kept in the window at once and saved shortly after they stop typing. */
 export const setMeetingNotes = (id: string, notes: string) => {
   const active = snapshot.active?.id === id ? { ...snapshot.active, notes } : snapshot.active;
   const detail = snapshot.details[id];
@@ -210,7 +198,6 @@ export const flushNotes = async (id: string) => {
   await meetingsApi()?.setNotes({ id, notes: pending.notes });
 };
 
-/** Stella writes the notes again, from the notes as they are now typed. */
 export const rewriteNotes = (id: string) =>
   void flushNotes(id)
     .catch(() => undefined)

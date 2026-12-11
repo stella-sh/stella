@@ -1,8 +1,9 @@
 import crypto, { generateKeyPairSync } from "node:crypto";
-import { existsSync } from "node:fs";
 import path from "node:path";
+import { effectiveClaudeConfigDir, readClaudeLogin, readClaudeOAuthAccount } from "@stella/node-shared/integrations/claude-login-store.js";
 import {
   deviceSignerForIdentity,
+  signDeviceInputWith,
   type DeviceIdentity,
 } from "@stella/node-shared/home/device.js";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@stella/node-shared/storage/llm-oauth-credentials.js";
 import {
   getChatGptAccessToken,
+  activeChatGptPlanType,
   hasUsableChatGptProfile,
 } from "@stella/node-shared/storage/chatgpt-profiles.js";
 import {
@@ -24,11 +26,6 @@ import {
 
 export type HeadlessAuthInput = {
   authToken?: string | null;
-  /**
-   * Where the saved logins live when it isn't the run's own data dir (Repair runs on a private
-   * one): reads come from there, and a renewed login is written back there, so a rotated refresh
-   * token is never left only in a copy.
-   */
   credentialsDataDir?: string;
 };
 
@@ -63,6 +60,7 @@ const createEphemeralDeviceIdentity = (): DeviceIdentity => {
     privateKey: privateKey
       .export({ format: "der", type: "pkcs8" })
       .toString("base64"),
+    pqSeed: crypto.randomBytes(32).toString("base64"),
   };
 };
 
@@ -78,11 +76,8 @@ export const createHeadlessHostHandlers = (
   });
   return {
     getDeviceIdentity: async () => publicIdentity(),
-    signDeviceInput: async (input: string) => ({
-      alg: signer.alg,
-      rawPublicKey: Array.from(signer.rawPublicKey),
-      signature: await signer.sign(input),
-    }),
+    signDeviceInput: async (input: string, options?: { hybrid?: boolean }) =>
+      await signDeviceInputWith(signer, input, options),
     requestRuntimeAuthRefresh: async () => {
       const token = auth.authToken?.trim() || null;
       return token
@@ -99,11 +94,9 @@ export const createHeadlessHostHandlers = (
       kind?: "api-key" | "oauth-api-key";
       provider?: string;
       forceRefresh?: boolean;
+      refusedFingerprint?: string;
     }) => {
       const logins = auth.credentialsDataDir ?? paths.stellaDataDirPath;
-      // Read only when saved: reading a missing profiles file writes a fresh one.
-      const savedChatGpt = () =>
-        existsSync(path.join(logins, "chatgpt_profiles.json"));
       if (request.operation === "list") {
         return {
           ok: true as const,
@@ -114,25 +107,28 @@ export const createHeadlessHostHandlers = (
             ...listLocalLlmOAuthCredentials(logins).map(
               ({ provider }) => provider,
             ),
-            ...(savedChatGpt() && hasUsableChatGptProfile(logins)
-              ? ["chatgpt"]
-              : []),
+            ...(hasUsableChatGptProfile(logins) ? ["chatgpt"] : []),
           ],
+          chatGptPlanType: await activeChatGptPlanType(logins).catch(() => undefined),
         };
       }
       if (request.operation === "claude-config") {
-        return { ok: true as const, configDir: null, signedIn: true };
+        // Repair and headless tasks run on this config too; don't drop its billing policy at the broker.
+        const configDir = effectiveClaudeConfigDir(null);
+        const stored = await readClaudeLogin(configDir).catch(() => null);
+        if (!stored) return { ok: true as const, configDir, signedIn: true };
+        const plan = stored.oauth.subscriptionType;
+        return { ok: true as const, configDir, signedIn: true, ...(typeof plan === "string" ? { plan } : {}), ...readClaudeOAuthAccount(configDir) };
       }
       try {
         const value =
           request.kind === "api-key"
             ? getLocalLlmCredential(logins, request.provider ?? "")
             : request.provider === "chatgpt"
-              ? savedChatGpt()
-                ? await getChatGptAccessToken(logins, {
-                    forceRefresh: request.forceRefresh === true,
-                  })
-                : null
+              ? await getChatGptAccessToken(logins, {
+                  forceRefresh: request.forceRefresh === true,
+                  refusedFingerprint: request.refusedFingerprint,
+                })
               : await getLocalLlmOAuthApiKey(
                 logins,
                 request.provider ?? "",

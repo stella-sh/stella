@@ -128,7 +128,6 @@ export function useOnboardingChat({ onFinished }: UseOnboardingChatArgs) {
         }
       }
       clearOnboardingDraft();
-      // Hand off to chat immediately so Start chatting, Skip setup, and Send don't stall on an exit timer.
       onFinishedRef.current(resolvedPayload);
     },
     [],

@@ -1,13 +1,8 @@
 #ifndef STELLA_SETUP_REPORT_H
 #define STELLA_SETUP_REPORT_H
 
-/* What the launchers count about a new install's setup (the anonymous counts'
- * `setup_outcome`, packages/contracts/telemetry/anonymous-counts.ts): which
- * stage, how it ended, its step, and for a failure a class of its error. Only
- * these fixed names leave the computer, never an error's text. The macOS
- * launcher has the same rules in SetupReport.swift. */
-
 #include <ctype.h>
+#include <stdio.h>
 #include <string.h>
 #ifndef _WIN32
 #include <signal.h>
@@ -15,7 +10,6 @@
 
 static int setup_report_has(const char *lower, const char *needle) { return strstr(lower, needle) != NULL; }
 
-/* A class for a failure's message: SETUP_FAILURE_CAUSES. */
 static const char *setup_failure_cause(const char *message) {
     char lower[1024];
     size_t i, n = message ? strlen(message) : 0;
@@ -54,15 +48,12 @@ static const char *setup_failure_cause(const char *message) {
     return "other";
 }
 
-/* What marks an install's `started` in a queued line: it is sent in a batch of
- * its own, since an older telemetry worker refuses it and a refused batch is
- * not sent again. */
 #define SETUP_STARTED_MARK "\"outcome\":\"started\""
+#define SETUP_START_MARK "\"stage\":\"start\""
 
-/* A step name from SETUP_OUTCOME_STEPS, or "other". */
 static const char *setup_step_name(const char *step) {
-    static const char *const known[] = {"bootstrap", "bundle", "bun",      "engine", "git",
-                                        "source",    "sign",   "packages", "start",  NULL};
+    static const char *const known[] = {"bootstrap", "bundle", "bun",      "engine", "git",          "source",
+                                        "sign",      "packages", "start", "after_update", "ordinary", NULL};
     size_t i;
     for (i = 0; step && known[i]; i++)
         if (!strcmp(step, known[i])) return known[i];
@@ -70,13 +61,13 @@ static const char *setup_step_name(const char *step) {
 }
 
 
-/* Startup dimension values in packages/contracts/telemetry/anonymous-counts.ts.
- * Only the main supervisor thread mutates this; hydration never reads it. */
 typedef struct {
     char app_release[13];
     char engine_version[13];
     const char *termination;
     const char *phase;
+    int ready;
+    char head[65];
 } SetupStartup;
 
 static void setup_startup_revision(char out[13], const char *revision, int app) {
@@ -97,6 +88,25 @@ static void setup_startup_begin(SetupStartup *startup, const char *app_release, 
     else strcpy(startup->engine_version, "electron");
     startup->termination = "other";
     startup->phase = "launching";
+    startup->ready = 0;
+    startup->head[0] = 0;
+}
+
+static void setup_startup_head(SetupStartup *startup, const char *head) {
+    size_t n = head ? strlen(head) : 0;
+    if (n >= sizeof startup->head) n = 0;
+    memcpy(startup->head, head ? head : "", n);
+    startup->head[n] = 0;
+}
+
+#define RETURNED_FROM_NOTE "stella-returned-from.json"
+static int setup_startup_note(char *out, size_t size, const SetupStartup *startup, const char *commit) {
+    int started = startup && startup->phase && startup->head[0] && !strcmp(startup->head, commit);
+    int n = snprintf(out, size, "{\"commit\":\"%s\",\"termination\":\"%s\",\"phase\":\"%s\",\"engine\":\"%s\"}\n",
+                     commit, started ? startup->termination : "none",
+                     !started ? "not-started" : startup->ready ? "ready" : startup->phase,
+                     started ? startup->engine_version : "none");
+    return n > 0 && (size_t)n < size;
 }
 
 static void setup_startup_progress(SetupStartup *startup, const char *phase) {
@@ -141,23 +151,26 @@ static const char *setup_startup_signal(int signal_number) {
 }
 #endif
 
+#define SETUP_START_READY_FILE "start-ready"
+#define SETUP_START_VERSION_MAX 160
+#define SETUP_START_TOUCH_SECONDS 5
+
+static void setup_start_version(char out[SETUP_START_VERSION_MAX], const char *commit, const char *engine) {
+    snprintf(out, SETUP_START_VERSION_MAX, "%.80s %.40s", commit ? commit : "", engine ? engine : "electron");
+}
+
+static const char *setup_start_kind(const char *ready_text, const char *version) {
+    size_t n;
+    if (!ready_text) return NULL;
+    n = strlen(ready_text);
+    while (n && (ready_text[n - 1] == '\n' || ready_text[n - 1] == '\r')) n--;
+    if (!n) return NULL;
+    return n == strlen(version) && !memcmp(ready_text, version, n) ? "ordinary" : "after_update";
+}
+
 #define SETUP_STARTUP_MARK ",\"startup\":{"
 #define SETUP_STARTUP_FORMAT SETUP_STARTUP_MARK "\"appRelease\":\"%s\",\"engineVersion\":\"%s\"," \
                              "\"termination\":\"%s\",\"phase\":\"%s\"}"
-
-/* Generated startup objects contain only the values above, not escaped strings or nested objects.
- * Drop just the optional object on a legacy worker's 400; keep the old event and its dedupe ID. */
-static int setup_strip_startup(char *json) {
-    int stripped = 0;
-    char *start = json;
-    while ((start = strstr(start, SETUP_STARTUP_MARK))) {
-        char *end = strchr(start, '}');
-        if (!end) break;
-        memmove(start, end + 1, strlen(end + 1) + 1);
-        stripped = 1;
-    }
-    return stripped;
-}
 
 /* ---- The install id and setup attempts ----
  *
@@ -190,7 +203,6 @@ static int setup_strip_startup(char *json) {
 #define SETUP_ATTEMPTS_MAX 99
 #define SETUP_ATTEMPT_MARK ",\"attempt\":"
 
-/* A lowercase v4 UUID, as the telemetry worker takes (isAnonymousCountsInstallId). */
 static int setup_is_install_id(const char *id) {
     static const char *const shape = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx";
     size_t i;
@@ -204,32 +216,12 @@ static int setup_is_install_id(const char *id) {
     return 1;
 }
 
-/* The id in an install-id file's text (trailing whitespace allowed), into out[37]; 0 if none. */
 static int setup_install_id_text(const char *text, size_t len, char out[37]) {
     while (len && (text[len - 1] == '\n' || text[len - 1] == '\r' || text[len - 1] == ' ' || text[len - 1] == '\t')) len--;
     if (len != 36) return 0;
     memcpy(out, text, 36);
     out[36] = 0;
     return setup_is_install_id(out);
-}
-
-/* Drops the attempt number from generated lines (digits only) for a legacy worker's 400. */
-static int setup_strip_attempt(char *json) {
-    int stripped = 0;
-    char *start = json;
-    while ((start = strstr(start, SETUP_ATTEMPT_MARK))) {
-        char *end = start + strlen(SETUP_ATTEMPT_MARK);
-        while (*end >= '0' && *end <= '9') end++;
-        memmove(start, end, strlen(end) + 1);
-        stripped = 1;
-    }
-    return stripped;
-}
-
-/* Everything a legacy worker refuses: the startup object and the attempt number. */
-static int setup_strip_newer(char *json) {
-    int startup = setup_strip_startup(json);
-    return setup_strip_attempt(json) | startup;
 }
 
 #endif

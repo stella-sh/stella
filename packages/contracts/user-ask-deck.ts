@@ -22,7 +22,7 @@ export type UserAskDrafts = Readonly<Record<string, UserAskDraft>>;
 
 export const EMPTY_USER_ASK_DRAFT: UserAskDraft = { text: "" };
 
-export const userAskDeckKey = (askId: string, questionId: string): string =>
+const userAskDeckKey = (askId: string, questionId: string): string =>
   `${askId}\u0000${questionId}`;
 
 export const userAskDeckEntries = (

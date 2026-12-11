@@ -1,5 +1,3 @@
-// Stella mark bench: every pose at the sizes the app uses, or one mark alone for frame and CPU counts.
-// STELLA_RUNE_APP=demo/gallery/MarkBench.tsx RUNE_MARK_BENCH=grid | single:<state>:<size>[:glow][:paused] | single:cycle:<size>
 import { useEffect, useState } from "react";
 import { StellaCharacter } from "../../ui/kit/StellaCharacter";
 

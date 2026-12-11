@@ -1,7 +1,7 @@
 import { canvasActionDisplay } from "@stella/contracts/canvas-actions";
 import { assistantRowHasOwnContent, eventRowRendersContent } from "../lib/assistant-row-content";
 import { withReplyContext } from "../lib/reply-context";
-import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
+import { isUiDisplayableChatEvent, isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
 import {
   deriveConversationFiles,
   type ConversationFileEntry,
@@ -21,7 +21,8 @@ import type { MessageRecord } from "@stella/contracts/local-chat";
 import { isOrchestratorReservedBuiltinAgentId } from "@stella/contracts/agent-runtime";
 import { isOfficePreviewRef } from "@stella/contracts/office-preview";
 import { parseReminderMark } from "@stella/contracts/reminders";
-import { parseWelcomeMark, welcomeText } from "@stella/contracts/welcome-message";
+import { parseWelcomeMark } from "@stella/contracts/welcome-message";
+import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { parseScheduleNoticeCard } from "@stella/contracts/schedule-notice";
 import {
   collectTurnSourceDiffPayloads,
@@ -62,6 +63,7 @@ import {
   assistantScrollFollowKey,
   type AgentResponseTarget,
 } from "@/features/chat/streaming/streaming-types";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 const sendFailureOf = (payload: unknown): string | undefined => {
   const value =
@@ -159,7 +161,7 @@ export const getBackgroundWork = (
         (candidateAttempt !== undefined || priorAttempt !== undefined
           ? candidateAttempt !== undefined &&
             (priorAttempt === undefined || candidateAttempt > priorAttempt)
-          : !priorEventId || event._id.localeCompare(priorEventId) > 0));
+          : !priorEventId || compareIds(event._id, priorEventId) > 0));
     if (isLatestOccurrence) {
       spawnedAtMs[agentId] = event.timestamp;
       startEventIdsByThread[agentId] = event._id;
@@ -254,7 +256,7 @@ export const getBackgroundWorks = (
   const cards: NonNullable<ReturnType<typeof getBackgroundWork>>[] = [];
   const starts = events
     .filter(isAgentStartedEvent)
-    .sort((a, b) => a.timestamp - b.timestamp || a._id.localeCompare(b._id));
+    .sort((a, b) => a.timestamp - b.timestamp || compareIds(a._id, b._id));
   for (const event of starts) {
     const card = getBackgroundWork([event]);
     if (card) cards.push(card);
@@ -334,7 +336,6 @@ const assistantTexts = new WeakMap<
   { text: string; linkedFiles: ConversationFileEntry[] }
 >();
 
-/** An assistant message's shown text and the files it links, read once per message. */
 const assistantTextOf = (
   message: MessageRecord,
 ): { text: string; linkedFiles: ConversationFileEntry[] } => {
@@ -367,6 +368,12 @@ const isOwnTurnToolEvent = (event: EventRecord): boolean => {
   const agentType = asNonEmptyString(event.payload?.agentType);
   return !agentType || agentType === "orchestrator";
 };
+
+const isHiddenPromptWithViews = (message: MessageRecord): boolean =>
+  message.type === "user_message" &&
+  message.toolEvents.length > 0 &&
+  isUiHiddenChatMessagePayload(message.payload ?? null) &&
+  deriveTurnViewPayloads(message.toolEvents.filter(isOwnTurnToolEvent)).length > 0;
 
 export const projectAgentCompletionSections = (
   toolEvents: readonly EventRecord[],
@@ -442,10 +449,6 @@ const coalesceInlineImageRows = (
   return out ?? rows;
 };
 
-/**
- * Connect buttons (`connect_plan`) follow the turn's last reply: the reply
- * that called it often goes on in another bubble ("tap Claude below").
- */
 const moveConnectPlanToTurnEnd = (rows: EventRowViewModel[]): EventRowViewModel[] => {
   const lastOfTurn = new Map<string, number>();
   rows.forEach((row, index) => {
@@ -467,26 +470,42 @@ const moveConnectPlanToTurnEnd = (rows: EventRowViewModel[]): EventRowViewModel[
   return out ?? rows;
 };
 
-/**
- * What a turn made (views, images, the file or document it produced) sits under the turn's last
- * reply, as when the reply comes after the tools. A turn that says something first ("On it…")
- * and makes it after would otherwise show it under that line, above the reply that presents it.
- * Rows left with nothing to show are dropped. The same rule holds live and when the chat is
- * reopened, since both build their rows here.
- */
-const moveTurnCardsToReply = (rows: EventRowViewModel[]): EventRowViewModel[] => {
+const NO_RUNS: ReadonlyMap<string, string> = new Map();
+
+type ViewPayload = NonNullable<AssistantRowViewModel["viewPayloads"]>[number];
+
+const promptRuns = (messages: readonly MessageRecord[]): ReadonlyMap<string, string> => {
+  let runs: Map<string, string> | undefined;
+  let previous: string | undefined;
+  for (const message of messages) {
+    if (message.type !== "user_message") continue;
+    if (previous !== undefined && message.payload?.continuesRun === true) {
+      (runs ??= new Map()).set(message._id, runs.get(previous) ?? previous);
+    }
+    previous = message._id;
+  }
+  return runs ?? NO_RUNS;
+};
+
+const moveTurnCardsToReply = (
+  rows: EventRowViewModel[],
+  runOf: ReadonlyMap<string, string> = NO_RUNS,
+): EventRowViewModel[] => {
+  const runKey = (userMessageId: string) => runOf.get(userMessageId) ?? userMessageId;
   const lastOfTurn = new Map<string, number>();
   rows.forEach((row, index) => {
     if (row.kind === "assistant" && row.replyToUserMessageId && row.text.trim() && !row.reminder && !row.welcome) {
-      lastOfTurn.set(row.replyToUserMessageId, index);
+      lastOfTurn.set(runKey(row.replyToUserMessageId), index);
     }
   });
   if (lastOfTurn.size === 0) return rows;
   let out: EventRowViewModel[] | null = null;
   const emptied = new Set<number>();
+  const movedViews = new Map<number, ViewPayload[]>();
+  const movedImages = new Map<number, NonNullable<AssistantRowViewModel["inlineImagePayloads"]>>();
   rows.forEach((row, index) => {
     if (row.kind !== "assistant" || !row.replyToUserMessageId) return;
-    const target = lastOfTurn.get(row.replyToUserMessageId);
+    const target = lastOfTurn.get(runKey(row.replyToUserMessageId));
     if (target === undefined || target <= index) return;
     const end = (out ?? rows)[target] as AssistantRowViewModel;
     const views = row.viewPayloads ?? [];
@@ -501,17 +520,29 @@ const moveTurnCardsToReply = (rows: EventRowViewModel[]): EventRowViewModel[] =>
     if (office) delete left.officePreviewRef;
     out[index] = left;
     if (!eventRowRendersContent(left)) emptied.add(index);
-    // Made earlier in the turn than the reply's own, so they come first.
-    out[target] = {
-      ...end,
-      ...(views.length > 0 ? { viewPayloads: [...views, ...(end.viewPayloads ?? [])] } : {}),
-      ...(images.length > 0 ? { inlineImagePayloads: [...images, ...(end.inlineImagePayloads ?? [])] } : {}),
-      ...(resource ? { resourcePayload: resource } : {}),
-      ...(office ? { officePreviewRef: office } : {}),
-    };
+    if (views.length > 0) movedViews.set(target, [...(movedViews.get(target) ?? []), ...views]);
+    if (images.length > 0) movedImages.set(target, [...(movedImages.get(target) ?? []), ...images]);
+    if (resource || office) {
+      out[target] = { ...end, ...(resource ? { resourcePayload: resource } : {}), ...(office ? { officePreviewRef: office } : {}) };
+    }
   });
   if (!out) return rows;
   const moved: EventRowViewModel[] = out;
+  for (const [target, views] of movedViews) {
+    const end = moved[target] as AssistantRowViewModel;
+    const byFile = new Map<string, ViewPayload>();
+    const unkeyed: ViewPayload[] = [];
+    for (const view of [...views, ...(end.viewPayloads ?? [])]) {
+      const file = (view as { filePath?: unknown }).filePath;
+      if (typeof file === "string") byFile.set(file, view);
+      else unkeyed.push(view);
+    }
+    moved[target] = { ...end, viewPayloads: [...byFile.values(), ...unkeyed] };
+  }
+  for (const [target, images] of movedImages) {
+    const end = moved[target] as AssistantRowViewModel;
+    moved[target] = { ...end, inlineImagePayloads: [...images, ...(end.inlineImagePayloads ?? [])] };
+  }
   return emptied.size > 0 ? moved.filter((_, index) => !emptied.has(index)) : moved;
 };
 
@@ -616,9 +647,13 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
   const { messages, maxItems, agentTitles, agentParents } = opts;
 
   const displayMessages = useMemo(
-    () => filterMessagesForUiDisplay(messages),
+    () =>
+      messages.some(isHiddenPromptWithViews)
+        ? messages.filter((message) => isUiDisplayableChatEvent(message) || isHiddenPromptWithViews(message))
+        : filterMessagesForUiDisplay(messages),
     [messages],
   );
+  const runs = useMemo(() => promptRuns(messages), [messages]);
 
   const lifecycleCacheRef = useRef<{
     lifecycleEvents: EventRecord[];
@@ -733,7 +768,21 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
 
       const produced: EventRowViewModel[] = [];
 
-      if (isUserMessage(message)) {
+      if (isHiddenPromptWithViews(message)) {
+        const viewsKey = `assistant-views-${message._id}`;
+        produced.push({
+          kind: "assistant",
+          id: viewsKey,
+          text: "",
+          cacheKey: viewsKey,
+          replyToUserMessageId: message._id,
+          viewPayloads: deriveTurnViewPayloads(message.toolEvents.filter(isOwnTurnToolEvent)),
+          sourceMessageId: message._id,
+          ...(typeof message.sequence === "number"
+            ? { sourceMessageSequence: message.sequence }
+            : {}),
+        });
+      } else if (isUserMessage(message)) {
         const contextMetadata = getMessagePayload(message)?.metadata?.context;
         const windowLabel =
           typeof contextMetadata?.windowLabel === "string" &&
@@ -818,7 +867,6 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
             : {}),
         };
         produced.push(row);
-        // A turn whose replies have no text keeps its tool events here: its views still get their cards.
         const orphanViews = deriveTurnViewPayloads(message.toolEvents.filter(isOwnTurnToolEvent));
         if (orphanViews.length > 0) {
           const viewsKey = `assistant-views-${message._id}`;
@@ -917,7 +965,7 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
         const row: AssistantRowViewModel = {
           kind: "assistant",
           id: stableKey,
-          text: voiceSession ? "" : welcome ? welcomeText(welcome) : text,
+          text: voiceSession ? "" : welcome ? welcomeTextHere(welcome) : text,
           timestampMs: message.timestamp,
           cacheKey: stableKey,
           sourceMessageId: message._id,
@@ -1146,11 +1194,11 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
 
     return withReplyContext(
       coalesceScheduleNoticeRows(
-        coalesceVoiceSessionRows(coalesceInlineImageRows(moveTurnCardsToReply(moveConnectPlanToTurnEnd(visible)))),
+        coalesceVoiceSessionRows(coalesceInlineImageRows(moveTurnCardsToReply(moveConnectPlanToTurnEnd(visible), runs))),
       ),
       { agentTitles, agentParents },
     );
-  }, [agentParents, agentTitles, developerResourcePreviewsEnabled, displayMessages, lifecycleIndex]);
+  }, [agentParents, agentTitles, developerResourcePreviewsEnabled, displayMessages, lifecycleIndex, runs]);
 
   const rowsStableRef = useRef<StableTurnRowsState<EventRowViewModel> | null>(
     null,

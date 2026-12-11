@@ -1,8 +1,6 @@
 import { makeSignature } from "better-auth/crypto";
 import { rateKeyForIp } from "../http/client-ip.js";
 
-// A recipient or network shared by legacy clients retains headroom for proved mail.
-// Count and insert in one D1 write: concurrent sends and different sign-in routes share the limits.
 export const reserveAuthMail = async (
   db: D1Database, key: string, request: Request, email: string, deferred: boolean,
 ): Promise<boolean> => {

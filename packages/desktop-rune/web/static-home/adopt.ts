@@ -23,7 +23,6 @@ const usable = (field: HTMLTextAreaElement) =>
 
 const first = (selector: string) => [...document.querySelectorAll<HTMLTextAreaElement>(selector)].find(usable) ?? null;
 
-/** Hands the pre-rendered home's draft, caret and focus to the app's composer once it is on screen (web/static-home/shell.html). */
 export function adoptStaticHome(): void {
   const shell = document.getElementById(SHELL_ID);
   const draft = shell?.querySelector("textarea");
@@ -113,8 +112,6 @@ export function adoptStaticHome(): void {
     const dy = to.y - from.y;
     window.__stellaStaticHandoff = { at: performance.now(), target: "chat", chars: text.length, dx, dy, dw: to.width - from.width, dh: to.height - from.height };
     place(field, text, focused, draft.selectionStart, draft.selectionEnd);
-    // When aligned closely with the real composer (or when text was already typed), swap immediately so
-    // the static overlay never ghosts over the live textarea during a fade.
     release(text.length > 0 || (Math.abs(dx) <= 4 && Math.abs(dy) <= 4));
     if (text) guard(text, focused);
   };
@@ -186,7 +183,6 @@ export function adoptStaticHome(): void {
     observer = new MutationObserver(scheduleCheck);
     observer.observe(root, { childList: true, subtree: true });
   }
-  // Independent hard deadline so a failed App chunk / empty #root always releases the shell after GIVE_UP_MS.
   giveUpTimer = setTimeout(giveUp, GIVE_UP_MS);
   scheduleCheck();
 }

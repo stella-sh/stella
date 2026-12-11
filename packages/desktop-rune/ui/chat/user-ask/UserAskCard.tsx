@@ -13,6 +13,9 @@ import { floatingCard } from "../surfaces";
 import { onPhone } from "../../shell/phone";
 import type { Layout } from "../../../host/rune-jsx/props";
 
+/** The phone ask card's corner, concentric with the composer pill around it. */
+const ASK_CARD_RADIUS = 22;
+
 const NARROW_W = 600;
 const ACTION_TEXT = { size: fontSize.md, weight: 500, lineHeight: 24, tracking: 0 };
 
@@ -65,7 +68,7 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, shr
         pt={narrow ? 16 + 1 : 18 + 1}
         pb={narrow ? 10 + 1 : 12 + 1}
         px={narrow ? 14 + 1 : 18 + 1}
-        radius={22}
+        radius={ASK_CARD_RADIUS}
         fx={surface.fx}
         fill={surface.fill}
         border={surface.border}
@@ -165,7 +168,7 @@ const UserAskHeader = memo(function UserAskHeader({ ask, title, detail, narrow }
   const [titleOpen, setTitleOpen] = useState(false);
   return (
     <row w="full" align="start" wrap gap={12} rowGap={6}>
-      <box w={32} h={32} radius={10} fill={look.iconFill} center shrink={false}>
+      <box w={32} h={32} radius={radius.lg} fill={look.iconFill} center shrink={false}>
         <Icon icon={Icons.stella.Lock} size={16} color={tokens.c.textStrong} />
       </box>
       <col grow={1} minW={0}>
@@ -523,7 +526,7 @@ function UserAskNoteRow({ note, busy, narrow, onChange, onEnter }: { note: strin
   const phone = onPhone();
   const placeholder = t("userAsk.secureInput.note");
   return (
-    <row w="full" minH={narrow ? 34 : 36} mt={narrow ? -4 : -2} px={narrow ? 13 : 12} radius={12} fill={focused || hovered ? tokens.c.selectFill : undefined} onHover={setHovered} motion={{ dur: 0.12, bounce: 0 }} onLayout={phone ? trackView : undefined}>
+    <row w="full" minH={narrow ? 34 : 36} mt={narrow ? -4 : -2} px={narrow ? 13 : 12} radius={radius.xl} fill={focused || hovered ? tokens.c.selectFill : undefined} onHover={setHovered} motion={{ dur: 0.12, bounce: 0 }} onLayout={phone ? trackView : undefined}>
       {phone && !inView && !focused && !wantFocus ? (
         <FieldLookalike text={note} placeholder={placeholder} masked={false} minH={narrow ? 34 : 36} px={0} onPress={busy ? () => {} : () => setWantFocus(true)} />
       ) : (
@@ -568,7 +571,7 @@ function UserAskErrorBanner({ message, onDismiss }: { message: string; onDismiss
       pr={4}
       py={4}
       minH={36}
-      radius={14}
+      radius={radius["2xl"]}
       fill={look.fill}
       border={look.border}
       shadows={tokens.shadow.md}
@@ -579,7 +582,7 @@ function UserAskErrorBanner({ message, onDismiss }: { message: string; onDismiss
       <text grow={1} shrink minW={0} size={fontSize.sm} lineHeight={fontSize.sm * 1.4} tracking={APP_TRACKING} color={tokens.c.danger} maxLines={2} truncate="end">
         {message}
       </text>
-      <box role="button" label={t("userAsk.errors.dismiss")} focusable w={28} h={28} radius={14} center shrink={false} hover={look.closeHover} pressScale={0.92} onPress={onDismiss}>
+      <box role="button" label={t("userAsk.errors.dismiss")} focusable w={28} h={28} radius={radius["2xl"]} center shrink={false} hover={look.closeHover} pressScale={0.92} onPress={onDismiss}>
         <Icon icon={Icons.stella.X} size={14} color={tokens.c.danger} />
       </box>
     </row>

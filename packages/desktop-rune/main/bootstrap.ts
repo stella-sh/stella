@@ -31,7 +31,6 @@ import {
 } from "./bootstrap/dev-harness-options.js";
 import {
   connectLauncher,
-  handOverToStagedLauncherAtStart,
   quitAsSecondInstance,
 } from "./launcher-client.js";
 import { startLinuxRealtimeLimitCheck } from "./linux-realtime-limit.js";
@@ -108,11 +107,6 @@ export const bootstrapMainProcess = () => {
   }
 
   connectLauncher({ appDir: stellaAppDir });
-  // Before logging starts Electron's crash reporter, whose handler an exit this early leaves behind.
-  if (!handover && handOverToStagedLauncherAtStart()) {
-    app.exit(0);
-    return;
-  }
   initMainProcessLogging(stellaAppDir);
   installBrokenPipeGuards();
   if (!handover) {

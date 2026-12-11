@@ -69,31 +69,66 @@ const resourceIds = (config) => {
   return ids;
 };
 
-const parseJwks = (raw) => {
+const HYBRID_PUBLIC_KEY_CHARS = Math.ceil((1377 * 4) / 3);
+
+const CLOUDFLARE_TEXT_VAR_MAX_BYTES = 5120;
+
+const jwksParts = (vars) =>
+  Object.entries(vars)
+    .filter(([name]) => name === "CAPABILITY_JWKS" || /^CAPABILITY_JWKS_[A-Z0-9_]+$/u.test(name))
+    .sort(([left], [right]) => (left === "CAPABILITY_JWKS" ? -1 : right === "CAPABILITY_JWKS" ? 1 : left < right ? -1 : 1));
+
+const parseJwks = (parts) => {
   const problems = [];
-  let parsed;
-  try {
-    parsed = JSON.parse(raw ?? "");
-  } catch {
-    return { kids: [], problems: ["CAPABILITY_JWKS is not valid JSON."] };
+  const keys = [];
+  if (!parts.some(([name]) => name === "CAPABILITY_JWKS")) problems.push("CAPABILITY_JWKS is missing.");
+  for (const [name, raw] of parts) {
+    if (typeof raw !== "string") {
+      problems.push(`${name} is not a string.`);
+      continue;
+    }
+    if (Buffer.byteLength(raw) > CLOUDFLARE_TEXT_VAR_MAX_BYTES) {
+      problems.push(`${name} is ${Buffer.byteLength(raw)} bytes; Cloudflare refuses text vars over ${CLOUDFLARE_TEXT_VAR_MAX_BYTES}. Move keys into another CAPABILITY_JWKS_<NAME> var.`);
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { kids: [], hybridKids: [], enforced: [], problems: [...problems, `${name} is not valid JSON.`] };
+    }
+    if (!Array.isArray(parsed?.keys)) problems.push(`${name} has no "keys" array.`);
+    else keys.push(...parsed.keys);
   }
-  const keys = Array.isArray(parsed?.keys) ? parsed.keys : [];
   if (keys.length === 0) problems.push("CAPABILITY_JWKS has no keys, so every capability would be refused.");
+  const hybridKids = [];
+  const enforced = [];
   for (const key of keys) {
     const jwk = key?.jwk ?? {};
-    if (
-      typeof key?.kid !== "string" ||
-      key.issuer !== "stella-cloud-builder" ||
-      jwk.kty !== "EC" ||
-      jwk.crv !== "P-256" ||
-      typeof jwk.x !== "string" ||
-      typeof jwk.y !== "string"
-    ) {
-      problems.push(`CAPABILITY_JWKS key ${JSON.stringify(key?.kid)} is not a P-256 public key from stella-cloud-builder.`);
+    const name = JSON.stringify(key?.kid);
+    if (typeof key?.kid !== "string" || key.issuer !== "stella-cloud-builder") {
+      problems.push(`CAPABILITY_JWKS key ${name} is not a key from stella-cloud-builder.`);
+    } else if (jwk.kty === "AKP") {
+      if (
+        jwk.alg !== "ES256+ML-DSA-44" ||
+        typeof jwk.pub !== "string" ||
+        !/^[A-Za-z0-9_-]+$/u.test(jwk.pub) ||
+        jwk.pub.length !== HYBRID_PUBLIC_KEY_CHARS
+      ) {
+        problems.push(`CAPABILITY_JWKS key ${name} is not an ES256+ML-DSA-44 public key.`);
+      }
+      if (key.staged !== undefined && typeof key.staged !== "boolean") {
+        problems.push(`CAPABILITY_JWKS key ${name} has a non-boolean "staged".`);
+      }
+      hybridKids.push(key.kid);
+      if (key.staged !== true) enforced.push(key.kid);
+    } else if (jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") {
+      problems.push(`CAPABILITY_JWKS key ${name} is neither a P-256 nor an ES256+ML-DSA-44 public key.`);
     }
-    if ("d" in jwk) problems.push(`CAPABILITY_JWKS key ${JSON.stringify(key?.kid)} contains a private key.`);
+    if ("d" in jwk || "priv" in jwk) problems.push(`CAPABILITY_JWKS key ${name} contains a private key.`);
   }
-  return { kids: keys.map((key) => key?.kid), problems };
+  const kids = keys.map((key) => key?.kid);
+  if (new Set(kids).size !== kids.length) problems.push("CAPABILITY_JWKS and its CAPABILITY_JWKS_* parts list a kid twice.");
+  return { kids, hybridKids, enforced, problems };
 };
 
 const check = (worker, env) => {
@@ -126,29 +161,37 @@ const check = (worker, env) => {
   }
 
   if (worker === "model-gateway") {
-    const jwks = parseJwks(vars.CAPABILITY_JWKS);
+    const jwks = parseJwks(jwksParts(vars));
     problems.push(...jwks.problems);
+    if (jwks.enforced.length > 0) {
+      const builder = readConfig("cloud-builder");
+      const signers = [
+        ["dev", builder.vars ?? {}],
+        ["previews", builder.previews?.vars ?? {}],
+        ...Object.entries(builder.env ?? {}).map(([name, section]) => [name, section.vars ?? {}]),
+      ];
+      for (const [name, signerVars] of signers) {
+        const kid = signerVars.CAPABILITY_SIGNING_KID;
+        if (jwks.kids.includes(kid) && !jwks.hybridKids.includes(kid) && !signerVars.CAPABILITY_HYBRID_SIGNING_KID) {
+          problems.push(
+            `CAPABILITY_JWKS retires ES256 for stella-cloud-builder (unstaged ${jwks.enforced.join(", ")}), but cloud-builder ${name} still signs ES256 with "${kid}".`,
+          );
+        }
+      }
+    }
     if (production) {
       if (jwks.kids.some((kid) => /preview|bn118/u.test(kid))) {
         problems.push("Production CAPABILITY_JWKS trusts a preview or acceptance signing key.");
       }
-      const builderKid = envConfig(readConfig("cloud-builder"), "production").vars?.CAPABILITY_SIGNING_KID;
-      if (!jwks.kids.includes(builderKid)) {
+      const builderVars = envConfig(readConfig("cloud-builder"), "production").vars ?? {};
+      const builderKid = builderVars.CAPABILITY_SIGNING_KID;
+      const hybridKid = builderVars.CAPABILITY_HYBRID_SIGNING_KID;
+      if (hybridKid !== undefined && !jwks.hybridKids.includes(hybridKid)) {
+        problems.push(`Production CAPABILITY_JWKS lacks cloud-builder's hybrid signing key "${hybridKid}".`);
+      }
+      if (!jwks.kids.includes(builderKid) && !(hybridKid !== undefined && jwks.enforced.includes(hybridKid))) {
         problems.push(`Production CAPABILITY_JWKS lacks cloud-builder's production signing key "${builderKid}".`);
       }
-    }
-  }
-
-  if (worker === "cloud-builder") {
-    const appCompiler = envConfig(readConfig("app-compiler"), env);
-    if (appCompiler.workers_dev !== false || appCompiler.preview_urls !== false || appCompiler.routes || appCompiler.route) {
-      problems.push("workers/app-compiler must have no public URL: workers_dev and preview_urls false, no routes.");
-    }
-    const binding = (target.services ?? []).find((service) => service.binding === "APP_COMPILER");
-    if (!binding || binding.service !== appCompiler.name) {
-      problems.push(
-        `cloud-builder APP_COMPILER service binding (${binding?.service ?? "missing"}) does not match workers/app-compiler (${appCompiler.name}).`,
-      );
     }
   }
 

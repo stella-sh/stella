@@ -12,7 +12,6 @@ const WindowRow = memo(function WindowRow({ child, pb }: { child: ReactElement; 
   );
 });
 
-/** Rune lays out only the visible list rows. Keep the corresponding React subtrees windowed too. */
 export function LibraryRows({ children, height, gap }: { children: ReactElement[]; height: number; gap: number }) {
   const [range, setRange] = useState({ first: 0, end: INITIAL });
   const placeholders = useRef<{ sig: string; map: Map<string | number, ReactNode> }>({ sig: "", map: new Map() });

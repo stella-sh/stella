@@ -16,7 +16,6 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** Mounted under the chat's runtime (beside the top bar), it hands that runtime to a look's docks, which the shell mounts beside the routes rather than under them. */
 export function ChatReach() {
   const runtime = useContext(ChatRuntimeContext);
   const messages = useContext(ChatMessagesContext);
@@ -27,7 +26,6 @@ export function ChatReach() {
   return null;
 }
 
-/** Its children under the chat's runtime, once there is one; nothing before that (a start-up failure screen has no chat and gets no docks). */
 export function WithChat({ children }: { children: ReactNode }) {
   const now = useSyncExternalStore(subscribe, () => reach);
   if (!now) return null;

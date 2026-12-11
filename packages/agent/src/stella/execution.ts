@@ -14,22 +14,15 @@ import { StellaAgentDoc } from "./agent-doc.ts";
 import { describePlacement, parseSpawnDestination, samePlacement, type StellaPlacement } from "./placement.ts";
 
 export const SWITCH_TO_TOOL_NAME = "switch_to";
-/** The name older builds gave the self-move tool; stored transcripts still carry it. */
 export const LEGACY_SWITCH_DESTINATION_TOOL_NAME = "switch_destination";
 
 export type StellaExecutionHost = {
-  /** With `model`, the destination puts this conversation on it before it runs the brief; this computer's pick stays. */
   moveBrain?(
     target: StellaPlacement,
     brief: string,
     context: Context,
     model?: string,
   ): Promise<{ moved: StellaPlacement } | { error: string }>;
-  /**
-   * Puts this conversation on `model` (a spawn_agent model string), and the app's model picker follows; with `brief`,
-   * Stella continues from it on that model once this turn ends. Throws when the model can't run here. `callKey` names
-   * the switch_to call, so a retry of it continues once and a later switch with the same brief continues again.
-   */
   switchBrainModel?(model: string, brief: string | undefined, context: Context, callKey: string): Promise<{ label: string }>;
   standing?(deviceId: string, context: Context): Promise<DeviceStanding | undefined>;
   agentTarget?(
@@ -38,15 +31,7 @@ export type StellaExecutionHost = {
     context: Context,
   ): Promise<{ deviceId: string; name: string; here?: true } | { error: string }>;
   leftBehind?(cwd: string): Promise<string | undefined>;
-  /**
-   * Moves the agent. `{ error }` means it failed before anything was sent; a thrown error may come after the request
-   * left, so its fate is the cloud's to tell (`settleMove`).
-   */
   moveAgent?(move: AgentMove, context: Context): Promise<{ where: string } | { error: string }>;
-  /**
-   * The cloud's final answer for a move whose answer was lost: carried out, or not and now never (its id is fenced).
-   * Hosts without it can't settle one: the move is sent again under its id until the cloud answers it.
-   */
   settleMove?(move: Pick<AgentMove, "threadId" | "agentConversationId" | "key">, context: Context): Promise<AgentMoveSettlement>;
 };
 
@@ -62,15 +47,16 @@ export type AgentMove = {
   model?: { provider: string; modelId: string };
   thinkingLevel?: string;
   cwd?: string;
-  /** The model to run on there, as for spawn_agent, when it switches model as it moves (`model` is then ignored). */
   pick?: string;
-  /** It stays on the computer it runs on and only changes model (`pick`): its next run there starts from the brief. */
   inPlace?: true;
+  scheduled?: true;
+  starterDebt?: "owed" | "settled";
+  starterAnswered?: string[];
 };
 
-export const movedAgentBrief = (from: string, brief: string, held: readonly string[] = [], model?: string): string =>
+export const movedAgentBrief = (from: string, where: string, brief: string, held: readonly string[] = [], model?: string): string =>
   [
-    `[You moved yourself here from ${from} with switch_to${model ? `, now on ${model}` : ""}, and you run here now: your conversation so far is above. Files in your old working folder stayed on ${from}. This is your brief, not a new message from anyone.]`,
+    `[You moved yourself here from ${from} with switch_to${model ? `, now on ${model}` : ""}: you run ${where} now, and your conversation so far is above. Files in your old working folder stayed there, and anything you had running there did not come with you. This is your brief, not a new message from anyone.]`,
     brief,
     ...held,
   ].join("\n\n");
@@ -81,18 +67,16 @@ export const switchedAgentBrief = (model: string, brief: string): string =>
     brief,
   ].join("\n\n");
 
-/** What Stella reads to carry on after she put this conversation on another model. */
 export const switchedBrainBrief = (model: string, brief: string): string =>
   [
     `[You switched this conversation to ${model} with switch_to, and you run on it now: the conversation so far is above. Do not switch again. This is your brief, not a new message from the user.]`,
     brief,
   ].join("\n\n");
 
-/** What a task reads first after whoever started it put it on another model. */
 export const switchedByStarterNote = (model: string): string =>
   `[Whoever started you switched you to ${model}; your conversation so far is above, and any run on your old model was interrupted. Carry on from the message below.]`;
 
-export { relocatedAgentBrief } from "./relocated-brief.js";
+export { moveEnds, relocatedAgentBrief } from "./relocated-brief.js";
 
 export type DeviceStanding = {
   name: string;

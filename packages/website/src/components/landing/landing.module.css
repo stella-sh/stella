@@ -16,7 +16,6 @@
 
 .root[data-cv-render] :is(main > section, footer),
 .root :is(main > section, footer)[data-cv-render] {
-  /* Drawn once so skipped sections remember their real height (content-visibility-settle.tsx). */
   content-visibility: visible !important;
 }
 
@@ -32,41 +31,121 @@
 
 .root :global(.button--download),
 .root :global(.download-menu > summary) {
+  --glass-cyan: rgba(99, 212, 255, 0.34);
+  --glass-blue: rgba(79, 118, 255, 0.24);
+  --glass-mint: rgba(123, 245, 219, 0.26);
   gap: 12px;
   padding: 18px 30px;
-  border: 0;
+  border: 1px solid rgba(82, 104, 134, 0.24);
   border-radius: 999px;
-  background: #0a0a0d;
-  color: #fff;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--glass-cyan), transparent 42%),
+    radial-gradient(110% 130% at 92% 0%, var(--glass-blue), transparent 40%),
+    radial-gradient(90% 120% at 50% 100%, var(--glass-mint), transparent 46%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.28) 62%, rgba(255, 255, 255, 0.5)),
+    #eef2f7;
+  color: #0b1120;
+  font-family: var(--l-sans);
+  font-style: normal;
+  font-weight: 660;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 -1px 0 rgba(82, 104, 134, 0.1) inset,
+    0 1px 2px rgba(30, 50, 90, 0.08),
+    0 14px 32px -18px rgba(40, 72, 140, 0.45);
+  transition:
+    transform 260ms cubic-bezier(0.3, 1.6, 0.5, 1),
+    box-shadow 260ms ease,
+    border-color 200ms ease,
+    background-position 300ms ease;
+}
+
+.root :global(.button--download):hover,
+.root :global(.download-menu > summary):hover {
+  --glass-cyan: rgba(99, 212, 255, 0.42);
+  --glass-blue: rgba(79, 118, 255, 0.3);
+  --glass-mint: rgba(123, 245, 219, 0.32);
+  background:
+    radial-gradient(100% 120% at 0% 0%, var(--glass-cyan), transparent 36%),
+    radial-gradient(90% 110% at 92% 0%, var(--glass-blue), transparent 34%),
+    radial-gradient(80% 100% at 50% 100%, var(--glass-mint), transparent 40%),
+    linear-gradient(180deg, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0.38) 62%, rgba(255, 255, 255, 0.6)),
+    #eef2f7;
+  border-color: rgba(82, 104, 134, 0.4);
+  transform: translateY(-1px);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 1) inset,
+    0 -1px 0 rgba(82, 104, 134, 0.12) inset,
+    0 1px 2px rgba(30, 50, 90, 0.1),
+    0 20px 40px -18px rgba(40, 72, 160, 0.55);
+}
+
+.root :global(.button--download) svg {
+  opacity: 1;
+  flex: none;
+}
+
+.root :global(.button--quiet) {
+  gap: 10px;
+  padding: 18px 26px;
+  border: 1px solid rgba(10, 10, 13, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  color: #0a0a0d;
   font-family: var(--l-sans);
   font-style: normal;
   font-weight: 640;
   font-size: 17px;
   letter-spacing: -0.02em;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.15) inset, 0 18px 40px -16px rgba(40, 20, 120, 0.55);
-  transition: transform 260ms cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 260ms ease;
+  transition: border-color 160ms ease, transform 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
-.root :global(.button--download):hover,
-.root :global(.download-menu > summary):hover {
-  background: #0a0a0d;
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.15) inset, 0 24px 50px -16px rgba(80, 40, 220, 0.7);
+.root :global(.button--quiet):hover {
+  border-color: rgba(10, 10, 13, 0.34);
+  transform: translateY(-2px);
 }
 
-.root :global(.button--download) svg {
-  opacity: 1;
+.invert :global(.button--quiet) {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: #fff;
 }
 
 .invert :global(.button--download),
 .invert :global(.download-menu > summary) {
-  background: #fff;
-  color: #0a0a0d;
+  --glass-cyan: rgba(99, 212, 255, 0.22);
+  --glass-blue: rgba(79, 118, 255, 0.2);
+  --glass-mint: rgba(123, 245, 219, 0.14);
+  border-color: rgba(220, 232, 255, 0.24);
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--glass-cyan), transparent 42%),
+    radial-gradient(110% 130% at 92% 0%, var(--glass-blue), transparent 40%),
+    radial-gradient(90% 120% at 50% 100%, var(--glass-mint), transparent 46%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05) 62%, rgba(255, 255, 255, 0.09)),
+    #17191f;
+  color: #fff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 14px 32px -18px rgba(0, 0, 0, 0.7);
 }
 
 .invert :global(.button--download):hover,
 .invert :global(.download-menu > summary):hover {
-  background: #fff;
+  --glass-cyan: rgba(99, 212, 255, 0.3);
+  --glass-blue: rgba(79, 118, 255, 0.26);
+  --glass-mint: rgba(123, 245, 219, 0.2);
+  border-color: rgba(220, 232, 255, 0.4);
+  background:
+    radial-gradient(100% 120% at 0% 0%, var(--glass-cyan), transparent 36%),
+    radial-gradient(90% 110% at 92% 0%, var(--glass-blue), transparent 34%),
+    radial-gradient(80% 100% at 50% 100%, var(--glass-mint), transparent 40%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08) 62%, rgba(255, 255, 255, 0.12)),
+    #17191f;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.3) inset,
+    0 20px 40px -18px rgba(0, 0, 0, 0.8);
 }
 
 @media (prefers-reduced-motion: reduce) {

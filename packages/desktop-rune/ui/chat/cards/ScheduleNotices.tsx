@@ -8,7 +8,6 @@ import { Icon, Icons } from "../../kit";
 import { radius, useTokens } from "../../theme";
 import { APP_TEXT, META_TEXT, ScheduleCard, ScheduleStatus, scheduleCardLook } from "./ScheduleCard";
 
-/** desktop-ui's `ScheduleNoticeCard`: a schedule Stella set, changed or removed; opens it in Schedules. */
 export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({ card }: { card: ScheduleNotice }) {
   const { t, tPlural, locale } = useI18n();
   const removed = card.action === "removed";
@@ -31,7 +30,6 @@ export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({ card }: { c
   );
 });
 
-/** desktop-ui's `ScheduleNotices`: one card, or a run of them summarised with Show all. */
 export const ScheduleNotices = memo(function ScheduleNotices({ first, run }: { first: ScheduleNotice; run?: readonly ScheduleNotice[] }) {
   const cards = useMemo(() => run ?? [first], [first, run]);
   if (showsAsSingleScheduleCard(cards)) return <ScheduleNoticeCard card={cards[0]!} />;
@@ -80,8 +78,8 @@ const ScheduleNoticeGroup = memo(function ScheduleNoticeGroup({ cards }: { cards
         hoverGroup
         onPress={() => (only ? openScheduleFocused(only.scheduleId) : setOpen((value) => !value))}
       >
-        <box w={quiet ? 16 : 32} h={quiet ? 16 : 32} radius={9} fill={quiet ? undefined : l.tile} center shrink={false}>
-          <Icon icon={Icons.stella.Clock} size={16} strokeWidth={1.9} color={tokens.c.textWeak} />
+        <box w={quiet ? 16 : 32} h={quiet ? 16 : 32} radius={radius.md} fill={quiet ? undefined : l.tile} center shrink={false}>
+          <Icon icon={Icons.stella.Clock} size={16} strokeWidth={1.9} color={tokens.c.textMuted} />
         </box>
         <col grow={1} shrink gap={1} minW={0}>
           <text

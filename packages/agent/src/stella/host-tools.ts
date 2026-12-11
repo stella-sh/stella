@@ -4,7 +4,15 @@ import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/conte
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import path from "node:path";
-import { AgentDoc, defineExtension, type Extension, type ToolRegistration, type Wrap, wrapTool } from "@earendil-works/pi-durable";
+import { AgentDoc, defineExtension, GenerationTask, hook, type Extension, type HookRegistration, type ToolRegistration, UsageDoc, type Wrap, wrapTool } from "@earendil-works/pi-durable";
+import {
+  CODE_AGENT_TOOLS,
+  ORCHESTRATOR_CODE_AGENT_TOOLS,
+  orchestratorBridgeThread,
+  type CodeAgentToolSpec,
+  registerCodeAgentToolBridge,
+  workerCodeMode,
+} from "@stella/contracts/worker-code-mode";
 import {
   needsProviderToolSchemaNormalization,
   normalizeProviderToolInputSchema,
@@ -16,7 +24,9 @@ import { StellaAgentDoc } from "./agent-doc.ts";
 import { ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID } from "../engine/selection.ts";
 import { CHATGPT_PROVIDER_ID } from "../provider/chatgpt.ts";
 import { STELLA_PROVIDER_ID } from "../provider/stella.ts";
-import { CLAUDE_CODE_TASK_TOOLS, claudeTaskStepOps } from "@stella/runtime/kernel/integrations/claude-code-native-tools";
+import type { TraceUpdate } from "@stella/contracts/backend/activity";
+import { createTaskTracer, type TaskTracer } from "@stella/contracts/task-line";
+import { reactTool } from "./reactions.ts";
 
 const WITHHELD_BY_PROVIDER: Readonly<Record<string, readonly string[]>> = {
   [CLAUDE_CODE_PROVIDER_ID]: ["web"],
@@ -24,7 +34,6 @@ const WITHHELD_BY_PROVIDER: Readonly<Record<string, readonly string[]>> = {
   [CHATGPT_PROVIDER_ID]: ["web"],
 };
 
-/** Tools that only mean something while the conversation runs on Stella's own models. */
 const STELLA_MODEL_ONLY_TOOLS: ReadonlySet<string> = new Set(["connect_plan"]);
 
 export const STELLA_ORCHESTRATOR_TOOLS = "stella-tools-orchestrator";
@@ -36,7 +45,6 @@ export const STELLA_HARNESS_TOOL_NAMES: ReadonlySet<string> = new Set([
   "spawn_agent",
   "send_message",
   "stop_agent",
-  "agent_status",
   "Bash",
   "exec_command",
   "write_stdin",
@@ -67,6 +75,7 @@ export type StellaToolCall = {
   threadId?: string;
   cwd?: string;
   withheld?: readonly string[];
+  agentTools?: readonly CodeAgentToolSpec[];
 };
 
 export type StellaToolOutcome = {
@@ -78,8 +87,9 @@ export type StellaToolOutcome = {
 export interface StellaToolHost {
   specs(role: StellaToolRole): readonly StellaToolSpec[];
   readsImages?: boolean;
-  /** `onHeld` is told while the call waits on the user or a held media call inside it. */
+  bridgeScope?: string;
   run(call: StellaToolCall, context: Context, onHeld?: (held: boolean) => void): Promise<StellaToolOutcome>;
+  trace?(threadId: string, update: TraceUpdate): void;
 }
 
 const cloneJsonValue = (
@@ -147,8 +157,6 @@ type ToolSchema = ToolRegistration["parameters"];
 const providerSchema = (
   spec: StellaToolSpec,
 ): Pick<ToolRegistration, "parameters" | "prepareArguments"> => {
-  // The tool's own repair of arguments models commonly get wrong (Bash's `command` for `cmd`),
-  // run before the call is checked against its schema.
   const repair = getToolArgumentPreparer(spec.name);
   if (!needsProviderToolSchemaNormalization(spec.parameters)) {
     return {
@@ -163,6 +171,48 @@ const providerSchema = (
       validateToolArguments(original, { type: "toolCall", id: "", name: spec.name, arguments: ((repair ? repair(args) : args) ?? {}) as Parameters<typeof validateToolArguments>[1]["arguments"] }),
   };
 };
+
+const meterStarts = new Map<string, { at: number; calls: number }>();
+
+const compact = (tokens: number): string =>
+  tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M` : tokens >= 1_000 ? `${Math.round(tokens / 1_000)}k` : String(tokens);
+
+const workerMeter = async (
+  api: Parameters<ToolRegistration["execute"]>[1],
+  context: Context,
+): Promise<string> => {
+  const key = String(api.conversationId);
+  const start = meterStarts.get(key) ?? { at: api.now(), calls: 0 };
+  start.calls += 1;
+  meterStarts.set(key, start);
+  const usage = await api.snapshot(UsageDoc, api.conversationId, context).catch(() => undefined);
+  let fresh = 0;
+  let cached = 0;
+  let output = 0;
+  let cost = 0;
+  for (const model of Object.values(usage?.models ?? {})) {
+    fresh += (model.input ?? 0) + (model.cacheWrite ?? 0);
+    cached += model.cacheRead ?? 0;
+    output += model.output ?? 0;
+    cost += model.cost?.total ?? 0;
+  }
+  const seconds = Math.max(0, Math.round((api.now() - start.at) / 1000));
+  const elapsed = seconds >= 60 ? `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s` : `${seconds}s`;
+  return `[meter · call ${start.calls} · ${elapsed} · in ${compact(fresh + cached)} (${compact(cached)} cached) · out ${compact(output)}${cost > 0 ? ` · $${cost.toFixed(2)}` : ""}]`;
+};
+
+const codeAgentToolSpecs = async (
+  api: Parameters<ToolRegistration["execute"]>[1],
+  names: readonly string[],
+  context: Context,
+): Promise<CodeAgentToolSpec[]> =>
+  (await api.agent(context)).callable
+    .filter((tool) => names.includes(tool.name))
+    .map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      parameters: JSON.parse(JSON.stringify(tool.parameters ?? {})) as Record<string, unknown>,
+    }));
 
 const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHost): ToolRegistration => ({
   name: spec.name,
@@ -181,7 +231,14 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
         isError: true,
       };
     }
-    const withheld = provider ? WITHHELD_BY_PROVIDER[provider] : undefined;
+    const codeMode = workerCodeMode(role);
+    const bridged =
+      spec.name !== STELLA_CODE_TOOL_NAME ? [] : codeMode ? CODE_AGENT_TOOLS : role === "orchestrator" ? ORCHESTRATOR_CODE_AGENT_TOOLS : [];
+    const agentTools = bridged.length > 0 ? await codeAgentToolSpecs(api, bridged, context).catch(() => undefined) : undefined;
+    const bridgeThread =
+      role === "orchestrator" ? (host.bridgeScope ? orchestratorBridgeThread(host.bridgeScope) : undefined) : agent?.threadId;
+    const nativeOff = codeMode && (provider === CLAUDE_CODE_PROVIDER_ID || provider === ANTIGRAVITY_CLI_PROVIDER_ID);
+    const withheld = provider && !nativeOff ? WITHHELD_BY_PROVIDER[provider] : undefined;
     // pi-durable cancels a call's context when the call ends. Work a tool
     // leaves running (a code cell that yielded) must outlive the call, so the
     // host's signal follows the context only while the call is in flight.
@@ -212,6 +269,23 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
       holdTold = holdTold.then(() => api.details(details, context)).catch(() => undefined);
     };
     let outcome: StellaToolOutcome;
+    const releaseBridge =
+      bridged.length > 0 && bridgeThread
+        ? registerCodeAgentToolBridge({ threadId: bridgeThread, callId: api.callId }, async (name, nestedArgs) => {
+            if (!bridged.includes(name)) return { text: `${name} is not an agent tool.`, isError: true };
+            const nested = await api.executeTool(name, nestedArgs as never, context);
+            const value = nested.structuredOutput;
+            const shown = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
+            if (nested.isError) {
+              const reasons = nested.diagnostics.filter((note) => note.severity === "error").map((note) => note.message);
+              const text = [...new Set([shown, ...reasons].map((part) => part.trim()).filter(Boolean))].join("\n");
+              const notes = nested.diagnostics.map((note) => note.message.trim()).filter(Boolean).join("\n");
+              return { text: text || notes || `${name} failed.`, isError: true };
+            }
+            const text = shown || (value === undefined ? nested.diagnostics.map((note) => note.message).join("\n") : "");
+            return { text, isError: false };
+          })
+        : undefined;
     try {
       const running = host.run(
         {
@@ -222,6 +296,7 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
           ...(agent?.threadId ? { threadId: agent.threadId } : {}),
           ...(api.env?.cwd ? { cwd: api.env.cwd } : {}),
           ...(withheld ? { withheld } : {}),
+          ...(agentTools ? { agentTools } : {}),
         },
         withAbortSignal(controller.signal, withoutAbortSignal(context)),
         onHeld,
@@ -230,14 +305,17 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
       stopped.catch(() => undefined);
       outcome = await Promise.race([running, stopped]);
     } finally {
+      releaseBridge?.();
       parent?.removeEventListener("abort", fromParent);
       abandonment.signal.removeEventListener("abort", fromAbandonment);
       abandonment.release();
       await holdTold;
     }
     const details = jsonDetails(outcome.details);
+    const meter = codeMode ? await workerMeter(api, context).catch(() => undefined) : undefined;
+    const content = outcome.content.length > 0 ? outcome.content : [{ type: "text" as const, text: "(no output)" }];
     return {
-      output: outcome.content.length > 0 ? outcome.content : [{ type: "text", text: "(no output)" }],
+      output: meter ? [...content, { type: "text" as const, text: meter }] : content,
       ...(outcome.isError ? { isError: true } : {}),
       ...(details === undefined ? {} : { details }),
     };
@@ -271,36 +349,41 @@ const imageRead = (host: StellaToolHost): Wrap =>
     return wrapped;
   });
 
-const STEPS_TOOL = "steps";
+const MAX_TRACERS = 200;
 
-/**
- * Claude Code's own task tools (TaskCreate / TaskUpdate / TodoWrite) keep a task's step checklist:
- * each finished call goes on as step ops to the host's `steps`, which Claude itself never sees.
- */
-const claudeTaskSteps = (host: StellaToolHost, name: string): Wrap =>
-  wrapTool({ name } as ToolRegistration, (tool) => ({
-    ...tool,
-    async execute(args, api, context) {
-      const result = await tool.execute(args, api, context);
+const taskTrace = (host: StellaToolHost): HookRegistration => {
+  const tracers = new Map<string, TaskTracer>();
+  const tracerOf = (threadId: string, send: (update: TraceUpdate) => void): TaskTracer => {
+    let tracer = tracers.get(threadId);
+    if (tracer) {
+      tracers.delete(threadId);
+    } else {
+      tracer = createTaskTracer(send);
+      while (tracers.size >= MAX_TRACERS) tracers.delete(tracers.keys().next().value!);
+    }
+    tracers.set(threadId, tracer);
+    return tracer;
+  };
+  return hook(GenerationTask, {
+    afterResponse: async (message, api, context) => {
+      const calls = message.content.filter((part) => part.type === "toolCall");
+      if (calls.length === 0 || !host.trace) return;
       try {
-        const text = (result?.output ?? [])
-          .map((part) => (part.type === "text" ? part.text : ""))
+        const role = await api.snapshot(StellaAgentDoc, api.conversationId, context);
+        const threadId = role?.threadId;
+        if (!threadId || role.agentType === "orchestrator") return;
+        const text = message.content
+          .filter((part) => part.type === "text")
+          .map((part) => part.text)
           .join("\n");
-        const ops = claudeTaskStepOps(name, (args ?? {}) as Record<string, unknown>, text, result?.isError === true);
-        const agent = ops ? await api.snapshot(StellaAgentDoc, api.conversationId, context) : undefined;
-        if (ops && agent?.threadId) {
-          // The checklist is shown, never needed by the call: it never holds the call up or fails it.
-          void host
-            .run(
-              { role: "general", name: STEPS_TOOL, callId: `${api.callId}:steps`, args: { ops }, threadId: agent.threadId },
-              withoutAbortSignal(context),
-            )
-            .catch(() => undefined);
-        }
+        tracerOf(threadId, (update) => host.trace?.(threadId, update)).response(
+          text,
+          calls.map((call) => ({ name: call.name, args: call.arguments })),
+        );
       } catch {}
-      return result;
     },
-  }));
+  });
+};
 
 export function stellaToolExtensions(host: StellaToolHost | undefined): Extension[] {
   const build = (role: StellaToolRole, name: string) => {
@@ -308,13 +391,18 @@ export function stellaToolExtensions(host: StellaToolHost | undefined): Extensio
     const code = specs.some((spec) => spec.name === STELLA_CODE_TOOL_NAME);
     return defineExtension({
       name,
-      tools: host ? specs.filter((spec) => !(code && spec.codeOnly)).map((spec) => register(role, spec, host)) : [],
+      tools: host
+        ? [
+            ...specs.filter((spec) => !(code && spec.codeOnly)).map((spec) => register(role, spec, host)),
+            ...(role === "orchestrator" ? [reactTool as unknown as ToolRegistration] : []),
+          ]
+        : [],
       ...(host && role === "general"
         ? {
             wraps: [
               ...(host.readsImages ? [imageRead(host)] : []),
-              ...(specs.some((spec) => spec.name === STEPS_TOOL) ? CLAUDE_CODE_TASK_TOOLS.map((name) => claudeTaskSteps(host, name)) : []),
             ],
+            ...(host.trace ? { hooks: [taskTrace(host)] } : {}),
           }
         : {}),
     });

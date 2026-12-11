@@ -10,6 +10,7 @@ import {
   type StellaUsageLimitReason,
 } from "@stella/contracts/stella-usage-limit";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
+import { piBrainArrival, type PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
 import { claudeUsageLimitOf } from "@stella/contracts/claude-usage-limit";
 import {
   isSafeguardBlockText,
@@ -17,10 +18,9 @@ import {
 } from "@stella/contracts/safeguard-block";
 import { clockStamp } from "@stella/agent/stella/clock-stamp";
 import { attachedFilesText } from "../prompt-context.js";
-import { formatMessageRefTag } from "@stella/contracts/reply-refs";
+import { formatMessageRefTag, reactionEntryData, reactionReply } from "@stella/contracts/reply-refs";
 import { buildCloudSkillsBlock } from "../cloud-skills.js";
 import { unwrapRpc } from "../owner-store/errors.js";
-import { emailFeatureOnFor } from "@stella/contracts/email-feature";
 import {
   isSlackConversationId,
   renderSlackSystemPrompt,
@@ -64,6 +64,7 @@ import {
   CHAT_WATCHDOG_MS,
   PI_JOURNAL_IMPORT_BATCH,
   PI_MIRRORED_KEY,
+  PI_BRAIN_KEY,
   CHECKPOINT_TURN_SCAN,
   CHAT_TURN_HEARTBEAT_MS,
   CHAT_TURN_PHASE_KEY,
@@ -104,7 +105,7 @@ const isUsageLimitReply = (message: unknown): boolean => {
   );
 };
 
-type GatewayPlanRefusal = "budget_exhausted" | "usage_limit" | "tier_paused";
+type GatewayPlanRefusal = "budget_exhausted" | "reply_budget_spent" | "usage_limit" | "tier_paused";
 
 const gatewayPlanRefusalOf = async (
   response: Response,
@@ -116,6 +117,7 @@ const gatewayPlanRefusalOf = async (
     } | null;
     const code = body?.error?.code;
     return code === "budget_exhausted" ||
+      code === "reply_budget_spent" ||
       code === "usage_limit" ||
       code === "tier_paused"
       ? code
@@ -504,6 +506,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       this.current = {
         turnId: turn.turnId,
         execution: this.turnExecutions.get(turn.turnId),
+        offerModelSwitch: sharesUserChat(turn) || (turn.lane === "wake" && turn.source === "agent-thread" && turn.hiddenMessage === true && /^ulr-\d+$/.test(turn.clientMsgId)),
       };
       const harnessExecution =
         turn.execution.engine === "anthropic" ? undefined : turn.execution;
@@ -810,9 +813,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
               subscriptionLimitNotice = nativeSubscriptionLimitNotice(
                 response.headers.get(GATEWAY_SUBSCRIPTION_LIMIT_HEADER),
               );
-              // Only a turn on Stella's own model can be refused by Stella's
-              // plan; a Claude, ChatGPT or Gemini plan or an own key's refusal
-              // is that provider's, and never offers a Stella plan.
               if (executionSelection.engine === "stella") {
                 gatewayRefusal =
                   (await gatewayPlanRefusalOf(response)) ?? gatewayRefusal;
@@ -905,8 +905,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           terminalNotice,
           undefined,
           safeguard,
-          // Stella's own plan refused this turn on Stella's own model: every
-          // client knows it for one by this field, never by the notice's words.
           planNotice?.code === STELLA_USAGE_LIMIT_CODE ? planNotice.reason : undefined,
         );
         await this.deliverTerminal(turn, failedOwed);
@@ -941,6 +939,29 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     }
   }
 
+  protected async claimScheduledAgentStart(
+    turn: ChatTurnRequest,
+    reservation: NonNullable<NonNullable<ChatTurnRequest["piAgent"]>["reservation"]>,
+  ): Promise<boolean> {
+    const claim = unwrapRpc(
+      await this.ownerGate(turn.ownerId).ownerInternal({
+        name: "alwaysOn.claimStart",
+        args: reservation,
+        ownerGeneration: turn.ownerGeneration,
+      }),
+    ) as { admitted?: unknown; replayed?: unknown; reason?: unknown } | null;
+    const admitted = claim?.admitted === true;
+    log("info", admitted ? "pi_scheduled_agent_admitted" : "pi_scheduled_agent_refused", {
+      turnId: turn.turnId,
+      conversationId: turn.conversationId,
+      threadId: turn.piAgent?.threadId,
+      jobId: reservation.jobId,
+      epoch: reservation.epoch,
+      ...(admitted ? { replayed: claim?.replayed === true } : { reason: typeof claim?.reason === "string" ? claim.reason : null }),
+    });
+    return admitted;
+  }
+
   protected async runPiTurn(args: {
     turn: ChatTurnRequest;
     turnCancellation: TurnRetryCancellation;
@@ -961,12 +982,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     const { turn, turnCancellation, executionSignal, assertExactTurnActive } =
       args;
     const slackTurn = isSlackConversationId(turn.conversationId);
-    const [home, canonicalPrompts, destinations, pi, emailAccounts, emotes, presence] = await Promise.all([
+    const [home, canonicalPrompts, destinations, pi, emailAccounts, emotes, presence, alwaysOn] = await Promise.all([
       args.homeWork,
       args.canonicalPromptsWork,
       args.destinationsWork,
       import("../pi-runtime.js"),
-      slackTurn || !emailFeatureOnFor(this.env)
+      slackTurn
         ? null
         : this.ownerGate(turn.ownerId)
             .ownerInternal({ name: "email.connected", args: {}, ownerGeneration: turn.ownerGeneration })
@@ -985,14 +1006,18 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
               ),
             ),
           ),
-      // A turn the user didn't start (a task's report or message, a scheduled run) says how long
-      // they've been away, as a desktop's does.
       slackTurn || turn.lane === "chat"
         ? undefined
         : this.ownerGate(turn.ownerId)
             .ownerInternal({ name: "presence.get", args: {}, ownerGeneration: turn.ownerGeneration })
             .then((response) => unwrapRpc(response) as UserPresence | null)
             .catch(() => undefined),
+      slackTurn
+        ? false
+        : this.ownerGate(turn.ownerId)
+            .ownerInternal({ name: "alwaysOn.active", args: {}, ownerGeneration: turn.ownerGeneration })
+            .then((response) => unwrapRpc(response) === true)
+            .catch(() => false),
     ]);
     await assertExactTurnActive();
     const slack = isSlackConversationId(turn.conversationId);
@@ -1010,12 +1035,23 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     const skillCatalog = slack
       ? slackSkillCatalog(home.skillCatalog)
       : home.skillCatalog;
-    const executionContext = cloudExecutionContext(
+    const placed = cloudExecutionContext(
       turn,
       slack ? null : destinations,
       emailAccounts,
       emotes,
+      alwaysOn,
     );
+    const brain = slack ? null : ((await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null);
+    const placement =
+      brain?.host !== "cloud"
+      ? undefined
+      : piBrainArrival(
+          brain,
+          { host: "cloud" },
+          (deviceId) => destinations?.devices.find((device) => device.deviceId === deviceId)?.label,
+        );
+    const executionContext = placement ? { ...placed, placement } : placed;
     const locale = await this.resolveTurnLocale(turn);
     const sources: import("../pi-runtime.js").PiTurnSources =
       slackPrompt !== null
@@ -1039,6 +1075,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             skillsCatalog: buildCloudSkillsBlock(skillCatalog) || undefined,
             executionContext,
             locale,
+            ...(turn.standing ? { standing: turn.standing } : {}),
           };
     const modelSpec = (
       agentType: "orchestrator" | "general",
@@ -1084,6 +1121,9 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     let stream: Awaited<ReturnType<typeof runtime.follow>> | undefined;
     let mirrored = (await this.ctx.storage.get<number>(PI_MIRRORED_KEY)) ?? 0;
     try {
+      if (turn.piAgent?.reservation && !(await this.claimScheduledAgentStart(turn, turn.piAgent.reservation))) {
+        return await this.completeChatTurn(turn, "", args.started);
+      }
       const report = await this.wakeReport(turn);
       const promptKey = `turn:${turn.turnId}:prompt`;
       const promptSeq =
@@ -1102,14 +1142,35 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       void this.index
         .flush({ activity: "running", updatedAt: Date.now() })
         .catch(() => undefined);
-      await runtime.configureRoot(binding, context);
+      if (!(turn.piAgent?.ownPlan && turn.piAgent.model)) await runtime.configureRoot(binding, context);
       let persistError: string | undefined;
+      const produce = (entryId: number, message: AgentMessage) => {
+        const appended = this.appendProduced(turn, message, {
+          writer: "orchestrator",
+          writerKey: `pi:${entryId}`,
+          streamId: null,
+        });
+        if (appended) this.publish(appended.record);
+      };
+      const heldReactions: Array<{ entryId: number; message: AgentMessage }> = [];
+      let followed = mirrored;
+      const releaseReactions = () => {
+        while (heldReactions.length > 0) {
+          const held = heldReactions[0]!;
+          produce(held.entryId, held.message);
+          heldReactions.shift();
+        }
+        mirrored = Math.max(mirrored, followed);
+      };
       stream = await runtime.follow(
         mirrored,
         (entry) => {
           if (persistError !== undefined) return;
           const message = entry.model?.[0];
-          if (
+          const reaction = reactionEntryData(entry);
+          if (reaction && reaction.journalSeq === undefined) {
+            heldReactions.push({ entryId: entry.id, message: reactionReply(reaction, reaction.at) as unknown as AgentMessage });
+          } else if (
             message &&
             (entry.kind === "pi.assistant" ||
               entry.kind === "pi.tool-result") &&
@@ -1117,23 +1178,16 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             !isUsageLimitReply(message)
           ) {
             try {
-              const appended = this.appendProduced(
-                turn,
-                message as unknown as AgentMessage,
-                {
-                  writer: "orchestrator",
-                  writerKey: `pi:${entry.id}`,
-                  streamId: null,
-                },
-              );
-              if (appended) this.publish(appended.record);
+              produce(entry.id, message as unknown as AgentMessage);
+              if (entry.kind === "pi.tool-result") releaseReactions();
             } catch (error) {
               persistError = errorMessage(error);
               this.currentPiRun?.abort();
               return;
             }
           }
-          mirrored = Math.max(mirrored, entry.id);
+          followed = Math.max(followed, entry.id);
+          mirrored = Math.max(mirrored, heldReactions.length > 0 ? heldReactions[0]!.entryId - 1 : followed);
         },
         context,
         (tool) =>
@@ -1248,6 +1302,14 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           throw new Error(`Persisting the reply failed: ${persistError}`);
         }
         throw error;
+      } finally {
+        if (persistError === undefined) {
+          try {
+            releaseReactions();
+          } catch (error) {
+            log("error", "pi_reaction_persist_failed", { turnId: turn.turnId, message: errorMessage(error) });
+          }
+        }
       }
       if (persistError !== undefined) {
         throw new Error(`Persisting the reply failed: ${persistError}`);
@@ -1257,12 +1319,13 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         return json({ ok: false, canceled: true });
       }
       if (settled.status !== "done") {
-        const claudeCodeFailure =
+        const failure =
           args.execution.engine === "anthropic"
             ? this.claudeCodeTransport().takeFailure(turn.turnId)
             : undefined;
+        const claudeCodeFailure = failure?.reason;
         const usageLimit = claudeCodeFailure ? claudeUsageLimitOf(claudeCodeFailure) : null;
-        if (usageLimit && (await this.holdForClaudeUsageLimit(turn, usageLimit))) {
+        if (usageLimit && (await this.holdForClaudeUsageLimit(turn, usageLimit, failure?.offer))) {
           return await this.completeChatTurn(turn, "", args.started);
         }
         const safeguard =

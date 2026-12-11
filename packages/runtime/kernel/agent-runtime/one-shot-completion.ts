@@ -17,11 +17,18 @@ import {
   scheduleClaudeCodeSessionCloseWhenIdle,
 } from "../integrations/claude-code-session-runtime.js";
 import { createRuntimeLogger } from "../debug.js";
+import { isStandInActive } from "@stella/contracts/stand-in";
 import type {
   RuntimeOneShotCompletionRequest,
   RuntimeOneShotCompletionResult,
 } from "@stella/contracts/protocol";
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
+import { fetchWithDeadline, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
+import { STELLA_MODELS_PATH, normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
+import {
+  getRememberedStellaGatewayOrigin,
+  rememberStellaGatewayOrigin,
+} from "../gateway-session.js";
 
 const logger = createRuntimeLogger("agent-runtime.one-shot-completion");
 
@@ -55,13 +62,32 @@ const resolveModelName = (
   return undefined;
 };
 
+const learnTrialGatewayOrigin = async (siteBaseUrl: string): Promise<void> => {
+  if (getRememberedStellaGatewayOrigin(siteBaseUrl)) return;
+  try {
+    const response = await fetchWithDeadline(
+      fetch,
+      `${normalizeStellaSiteUrl(siteBaseUrl)}${STELLA_MODELS_PATH}`,
+      { headers: { accept: "application/json" } },
+      { label: "Loading Stella's model catalog", timeoutMs: REQUEST_BUDGET_MS.lookup },
+    );
+    if (!response.ok) return;
+    const origin = ((await response.json()) as { gateway?: { origin?: unknown } }).gateway?.origin;
+    if (typeof origin === "string") rememberStellaGatewayOrigin(siteBaseUrl, origin);
+  } catch (error) {
+    logger.debug("one-shot.trial-gateway.failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 export const runOneShotCompletion = async (args: {
   request: RuntimeOneShotCompletionRequest;
   runtime: OneShotCompletionRuntimeContext;
-  /** Each piece of the reply as the model writes it (when the route streams). */
   onDelta?: (delta: string) => void;
+  signal?: AbortSignal;
 }): Promise<RuntimeOneShotCompletionResult> => {
-  const { request, runtime, onDelta } = args;
+  const { request, runtime, onDelta, signal } = args;
   const sessionKey = request.sessionKey?.trim() || undefined;
   if (request.closeSession) {
     if (sessionKey) closeClaudeCodeSessionWhenIdle(sessionKey);
@@ -71,6 +97,19 @@ export const runOneShotCompletion = async (args: {
   if (!userText) {
     return { text: "" };
   }
+  signal?.throwIfAborted();
+  if (isStandInActive(process.env)) {
+    const { standInCompletion } = await import("@stella/agent/provider/stand-in");
+    const { readAssistantText } = await import("../llm-completion.js");
+    const reply = await standInCompletion({
+      label: `one-shot:${request.agentType}`,
+      ...(request.systemPrompt ? { systemPrompt: request.systemPrompt } : {}),
+      userText,
+      ...(onDelta ? { onDelta } : {}),
+      ...(signal ? { signal } : {}),
+    });
+    return { text: readAssistantText(reply) };
+  }
 
   const explicitModel = request.model?.trim() || undefined;
   const fallbackModelName = resolveModelName(
@@ -78,6 +117,8 @@ export const runOneShotCompletion = async (args: {
     request.agentType,
     request.fallbackAgentTypes,
   );
+  const trialSiteBaseUrl =
+    request.allowTrial && runtime.getDeviceSigner ? runtime.siteBaseUrl?.trim() || null : null;
   const site = {
     baseUrl: runtime.siteBaseUrl,
     getAuthToken: () => runtime.getAuthToken()?.trim() ?? null,
@@ -92,7 +133,11 @@ export const runOneShotCompletion = async (args: {
       (() => {
         throw new Error("Stella device signing is not configured.");
       }),
+    ...(trialSiteBaseUrl ? { trialBackendUrl: () => trialSiteBaseUrl } : {}),
   };
+  if (trialSiteBaseUrl && !runtime.getAuthToken()?.trim()) {
+    await learnTrialGatewayOrigin(trialSiteBaseUrl);
+  }
   const buildRoute = (modelName: string | undefined) =>
     resolveLlmRoute({
       stellaAppDir: runtime.stellaDataDir,
@@ -207,6 +252,7 @@ export const runOneShotCompletion = async (args: {
         context,
         ...(images.length ? { images } : {}),
         ...(onDelta ? { onStream: onDelta } : {}),
+        ...(signal ? { abortSignal: signal } : {}),
       });
       if (sessionKey) {
         scheduleClaudeCodeSessionCloseWhenIdle(
@@ -234,6 +280,7 @@ export const runOneShotCompletion = async (args: {
         ? { temperature: request.temperature }
         : {}),
       ...(onDelta ? { onDelta } : {}),
+      ...(signal ? { signal } : {}),
     });
     return { text: readAssistantText(response) };
   } catch (error) {

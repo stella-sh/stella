@@ -1,3 +1,4 @@
+import { catalogApp } from "@stella/contracts/catalog-apps";
 import { isInstallGuideId } from "@stella/contracts/install-source";
 import { PUBLIC_SITE } from "./site-url";
 
@@ -22,17 +23,17 @@ export const RELEASE_ASSETS = {
   "linux-deb-arm64": `${LAUNCHER_STABLE_BASE}/Stella-linux-arm64.deb`,
 } as const satisfies Record<string, string>;
 
-/** Downloads the launcher publish adds later than the rest: until one is up, its link goes to the download page. */
 export const LATER_ASSETS: ReadonlySet<string> = new Set([RELEASE_ASSETS["linux-deb"], RELEASE_ASSETS["linux-deb-arm64"]]);
 
 export const MAC_APP_ZIP = `${LAUNCHER_STABLE_BASE}/Stella-macos.zip`;
 
 export const INSTALL_COMMAND = `curl -fsSL ${SITE_ORIGIN}/install.sh | sh`;
 
-/**
- * The one-line install, carrying the stella.sh guide (`niche/slug`) the visitor came from: the
- * script hands it to the launcher the way a browser download's address would be, so the first
- * run still knows the guide.
- */
-export const installCommand = (guide?: string | null): string =>
-  guide && isInstallGuideId(guide) ? `${INSTALL_COMMAND} -s -- --from ${guide}` : INSTALL_COMMAND;
+/** The one-line install, carrying the guide it was copied from and the catalog App to open first. */
+export const installCommand = (guide?: string | null, app?: string | null): string => {
+  const args = [
+    ...(guide && isInstallGuideId(guide) ? ["--from", guide] : []),
+    ...(catalogApp(app) ? ["--app", app!] : []),
+  ];
+  return args.length ? `${INSTALL_COMMAND} -s -- ${args.join(" ")}` : INSTALL_COMMAND;
+};

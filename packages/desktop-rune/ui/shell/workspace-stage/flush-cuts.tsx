@@ -1,16 +1,11 @@
 import { derive, mixOklch, type Tokens } from "../../theme";
 
-/**
- * Flush cuts, the viewer filmstrip's grouping: the items of one set touch and make one rounded sheet,
- * sliced by 1 px cuts; sets sit 8 px apart; an item on its own is a bare rounded tile.
- */
 export const FLUSH_SET_GAP = 8;
 
 export type Corners = [number, number, number, number];
 
 export const flushRadius = (tile: number) => Math.round((tile * 9) / 48);
 
-/** The sheet's outer corners that fall on one tile (CSS order), so the selection ring follows the sheet's outline. */
 export const flushCorners = (radius: number, at: number, count: number, vertical: boolean): Corners => {
   const first = at === 0 ? radius : 0;
   const last = at === count - 1 ? radius : 0;
@@ -25,7 +20,6 @@ export const flushLook = (t: Tokens) =>
     knockout: k.c.background,
   }));
 
-/** When a set arrived, as short as it can be: a time today, then "Yesterday", a weekday, a date. */
 export const shortWhen = (ms: number, locale: string): string => {
   const date = new Date(ms);
   const today = new Date();
@@ -42,7 +36,6 @@ export const shortWhen = (ms: number, locale: string): string => {
   return date.toLocaleDateString(locale, { month: "short", day: "numeric", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 };
 
-/** The cut on a tile's leading edge inside a sheet, and the selection: a crisp ring just inside the tile over a knockout line, readable on dark and light thumbnails. */
 export function FlushTileMarks({ t, current, corners, cut, vertical }: { t: Tokens; current: boolean; corners: Corners; cut: boolean; vertical: boolean }) {
   const l = flushLook(t);
   return (
@@ -58,7 +51,6 @@ export function FlushTileMarks({ t, current, corners, cut, vertical }: { t: Toke
   );
 }
 
-/** A sheet's outer hairline, drawn over its tiles so light thumbnails keep a crisp edge. */
 export function FlushSheetEdge({ t, radius }: { t: Tokens; radius: number }) {
   return <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius} border={flushLook(t).edge} borderWidth={1} inert />;
 }

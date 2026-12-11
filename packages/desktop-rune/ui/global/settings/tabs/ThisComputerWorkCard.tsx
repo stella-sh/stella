@@ -1,6 +1,6 @@
 import { useExecutionDevicesController } from "@/global/settings/hooks/use-execution-devices-controller";
 import { useT } from "@/shared/i18n";
-import { SettingsToggleCard } from "./settings-toggle-card";
+import { SettingsToggleCard } from "@/settings/tabs/settings-toggle-card";
 
 export function ThisComputerWorkCard() {
   const t = useT();

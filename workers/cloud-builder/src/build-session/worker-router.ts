@@ -1,5 +1,4 @@
 import { EMOTES_PATH } from "@stella/contracts/emotes";
-import { worldName } from "../workspace.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { TURN_BROKER_HEADERS } from "@stella/contracts/turn-credential-broker";
 import { JOURNAL_CHECKPOINT_PATH, JOURNAL_CHECKPOINT_SUMMARY_MAX_BYTES } from "@stella/contracts/journal-checkpoint";
@@ -114,7 +113,13 @@ import {
   issueSocketTicket,
   verifySocketTicket,
 } from "../socket-ticket.js";
-import { ownerGateStub, released } from "../rpc-release.js";
+import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sessions";
+import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutMeta } from "@stella/contracts/backend/drive";
+import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
+import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
+import { driveDirectPutKey } from "../owner-store/domains/drive.js";
+import { requireSignedCaller } from "../http/caller.js";
+import { ownerGateStub } from "../rpc-release.js";
 
 const SOCKET_HANDOFF_TIMEOUT_MS = 15_000;
 
@@ -924,7 +929,6 @@ const forwardBody = async (
   });
 
 const WORLD_KEY = "[0-9a-f]{64}:[0-9a-f]{64}";
-const APP_SLUG = "[a-z][a-z0-9-]{0,31}";
 const BROKER_SESSION_ID = "(?:[A-Za-z0-9._~-]|%3[Aa]){1,160}";
 const { tinyControl } = CLOUD_BUILDER_BODY_LIMITS;
 
@@ -994,9 +998,9 @@ app.get("/version", (c) => {
     versionTag: metadata?.tag ?? null,
     deployedAt: metadata?.timestamp ?? null,
     commit,
-    source: "https://github.com/1missthesun/stella",
+    source: "https://github.com/stella-sh/stella",
     ...(commit
-      ? { commitUrl: `https://github.com/1missthesun/stella/commit/${commit}` }
+      ? { commitUrl: `https://github.com/stella-sh/stella/commit/${commit}` }
       : {}),
   });
 });
@@ -1036,10 +1040,21 @@ app.all("/api/auth/:rest{.*}", async (c) => {
   return await handleAuthRoute(c.req.raw, c.env);
 });
 
+app.post("/internal/agents/code-wake", async (c) => {
+  const { serveCodeWake } = await import("./code-wake.js");
+  return await serveCodeWake(c.req.raw, c.env as unknown as Env);
+});
 app.all(`/internal/worlds/:world{${WORLD_KEY}}/:op{export|changes|push}`, async (c) => {
   const op = c.req.param("op") as "export" | "changes" | "push";
   const { handleWorldRoute } = await import("./owner-purge-transfer.js");
   return handleWorldRoute(c.req.raw, c.env, c.req.param("world"), { kind: op });
+});
+app.all(`/internal/worlds/:world{${WORLD_KEY}}/upload/:sha256{[0-9a-f]{64}}`, async (c) => {
+  const { handleWorldRoute } = await import("./owner-purge-transfer.js");
+  return handleWorldRoute(c.req.raw, c.env, c.req.param("world"), {
+    kind: "upload",
+    sha256: c.req.param("sha256"),
+  });
 });
 app.all(`/internal/worlds/:world{${WORLD_KEY}}/blob/:sha256{[0-9a-f]{64}}`, async (c) => {
   const { handleWorldRoute } = await import("./owner-purge-transfer.js");
@@ -1054,46 +1069,8 @@ app.get("/drive-pages/:rest{.*}", async (c) => {
   return await serveDrivePage(c.req.raw, c.env);
 });
 
-app.all("/workspace-apps/:rest{.*}", async (c) => {
-  const { serveWorkspaceApp } = await import("../workspace-app-access.js");
-  return serveWorkspaceApp(c.req.raw, c.env, c.executionCtx);
-});
-
-const listOwnerApps = async (env: Env, ownerId: string) => {
-  const [{ ownerAccess }, name] = await Promise.all([
-    import("../cloud-home-routes.js"),
-    worldName(ownerId),
-  ]);
-  const world = env.WORLDS.getByName(name);
-  await ownerAccess(env, ownerId);
-  const apps = released(await world.listWorkspaceApps());
-  return { world, apps };
-};
-app.get("/owners/me/apps", userAuth(), async (c) => {
-  const { apps } = await listOwnerApps(c.env, c.var.caller.ownerId);
-  return json({ apps });
-});
+app.get("/owners/me/apps", userAuth(), (c) => json({ apps: [] }));
 app.all("/owners/me/apps", methodNotAllowed("Method not allowed"));
-app.post(`/owners/me/apps/:slug{${APP_SLUG}}/session`, userAuth(), async (c) => {
-  const { ownerId } = c.var.caller;
-  const slug = c.req.param("slug");
-  const { apps } = await listOwnerApps(c.env, ownerId);
-  if (!apps.some((app) => app.slug === slug && app.status === "ready"))
-    return json({ error: "App not found" }, 404);
-  const { mintWorkspaceAppAccess } = await import("../workspace-app-access.js");
-  return json(await mintWorkspaceAppAccess(c.env, ownerId, slug));
-});
-app.all(`/owners/me/apps/:slug{${APP_SLUG}}/session`, methodNotAllowed("Method not allowed"));
-app.get(`/owners/me/apps/:slug{${APP_SLUG}}/preview`, userAuth(), async (c) => {
-  const { ownerId } = c.var.caller;
-  const slug = c.req.param("slug");
-  const { world, apps } = await listOwnerApps(c.env, ownerId);
-  const app = apps.find((entry) => entry.slug === slug && entry.status === "ready");
-  if (!app) return json({ error: "App not found" }, 404);
-  const { serveWorkspaceAppPreview } = await import("../workspace-app-access.js");
-  return await serveWorkspaceAppPreview(c.env, ownerId, app, world);
-});
-app.all(`/owners/me/apps/:slug{${APP_SLUG}}/preview`, methodNotAllowed("Method not allowed"));
 
 app.use(mount(handleBackendRoute));
 app.use(
@@ -1297,33 +1274,189 @@ app.all(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}/withdraw`, methodNotA
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}`, methodNotAllowed());
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}/cancel`, methodNotAllowed());
 
-app.post(SOCKET_TICKET_PATH, userAuth({ freshRevocations: true }), jsonBody(1024), async (c) => {
+const SOCKET_TICKET_BATCH_MAX = 6;
+const validSocketTicketSpec = (
+  purpose: unknown,
+  resource: unknown,
+): { purpose: SocketTicketPurpose; resource: string } | null => {
+  const res = resource ?? "";
+  if (
+    !isSocketTicketPurpose(purpose) ||
+    !isSocketTicketResource(res, purpose) ||
+    ((purpose === "conversation" || purpose === "presence") && !res) ||
+    ((purpose === "live" || purpose === "dictation") && res)
+  ) {
+    return null;
+  }
+  return { purpose, resource: res };
+};
+
+app.post(SOCKET_TICKET_PATH, userAuth({ freshRevocations: true }), jsonBody(4096), async (c) => {
   const body = (await c.req.raw.json().catch(() => null)) as {
     purpose?: unknown;
     resource?: unknown;
+    batch?: unknown;
   } | null;
-  const purpose = body?.purpose;
-  const resource = body?.resource ?? "";
-  if (
-    !isSocketTicketPurpose(purpose) ||
-    !isSocketTicketResource(resource) ||
-    ((purpose === "conversation" || purpose === "presence") && !resource) ||
-    ((purpose === "live" || purpose === "dictation") && resource)
-  ) {
+  const primary = validSocketTicketSpec(body?.purpose, body?.resource);
+  if (!primary) {
     return json({ error: "Invalid socket ticket request." }, 400);
   }
-  const issued = await issueSocketTicket({
-    secret: builderServiceSecret(c.env),
-    token: c.var.caller,
-    purpose,
-    resource,
-    now: Date.now(),
-  });
-  return new Response(JSON.stringify(issued), {
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
-  });
+  const secret = builderServiceSecret(c.env);
+  const now = Date.now();
+  const batchSpecs: Array<{ purpose: SocketTicketPurpose; resource: string }> = [];
+  if (Array.isArray(body?.batch)) {
+    for (const item of body.batch.slice(0, SOCKET_TICKET_BATCH_MAX)) {
+      if (!item || typeof item !== "object") continue;
+      const spec = validSocketTicketSpec(
+        (item as { purpose?: unknown }).purpose,
+        (item as { resource?: unknown }).resource,
+      );
+      if (spec) batchSpecs.push(spec);
+    }
+  }
+  const [issued, ...batchIssued] = await Promise.all([
+    issueSocketTicket({
+      secret,
+      token: c.var.caller,
+      purpose: primary.purpose,
+      resource: primary.resource,
+      now,
+    }),
+    ...batchSpecs.map((spec) =>
+      issueSocketTicket({
+        secret,
+        token: c.var.caller,
+        purpose: spec.purpose,
+        resource: spec.resource,
+        now,
+      }),
+    ),
+  ]);
+  const tickets: Record<string, { ticket: string; expiresAtMs: number }> = {};
+  for (let i = 0; i < batchSpecs.length; i += 1) {
+    const spec = batchSpecs[i]!;
+    const entry = batchIssued[i];
+    if (entry) tickets[`${spec.purpose}:${spec.resource}`] = entry;
+  }
+  return new Response(
+    JSON.stringify(
+      batchSpecs.length > 0 ? { ...issued, tickets } : issued,
+    ),
+    {
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    },
+  );
 });
 app.all(SOCKET_TICKET_PATH, methodNotAllowed());
+
+app.get(CLAUDE_SESSION_CHUNK_PATH, async (c) => {
+  const token = c.req.query("t") ?? "";
+  if (!token || token.length > 2_048) {
+    return json({ error: "Invalid chunk token." }, 401);
+  }
+  const verified = await verifyClaudeSessionChunkToken({
+    secrets: builderServiceSecrets(c.env),
+    token,
+    now: Date.now(),
+  });
+  if (!verified) {
+    return json({ error: "Chunk token expired or invalid." }, 401);
+  }
+  const bucket = c.env.CONVERSATION_ARCHIVE;
+  if (!bucket) {
+    return json({ error: "Session archive unavailable." }, 503);
+  }
+  const object = await bucket.get(verified.objectKey);
+  if (!object) {
+    return json({ error: "Session chunk not found." }, 404);
+  }
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "content-type": "application/octet-stream",
+      "x-stella-chunk-encoding": verified.encoding,
+      "cache-control": "private, max-age=300",
+    },
+  });
+});
+
+app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
+  const verified = await requireSignedCaller(c.req.raw, c.env);
+  if (!verified.ok) {
+    return Response.json(
+      { ok: false, error: { code: verified.error.code, message: verified.error.message, retryable: false } },
+      { status: rpcErrorStatus(verified.error.code), headers: { "cache-control": "no-store" } },
+    );
+  }
+  const metaHeader = c.req.header("x-stella-drive-meta");
+  if (!metaHeader || metaHeader.length > 4_096) {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "Missing X-Stella-Drive-Meta header.", retryable: false } },
+      { status: 400, headers: { "cache-control": "no-store" } },
+    );
+  }
+  let meta: DriveDirectPutMeta;
+  try {
+    meta = JSON.parse(metaHeader) as DriveDirectPutMeta;
+  } catch {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "Invalid X-Stella-Drive-Meta JSON.", retryable: false } },
+      { status: 400, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const declaredLen = Number(c.req.header("content-length") ?? meta.sizeBytes);
+  if (!Number.isFinite(declaredLen) || declaredLen < 0 || declaredLen > DRIVE_DIRECT_PUT_MAX_BYTES) {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "Direct upload exceeds 32 MB limit.", retryable: false } },
+      { status: 413, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const bucket = c.env.DRIVE;
+  if (!bucket) {
+    return Response.json(
+      { ok: false, error: { code: "UNAVAILABLE", message: "Drive storage is unavailable.", retryable: true } },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const bytes = new Uint8Array(await c.req.raw.arrayBuffer());
+  if (bytes.byteLength > DRIVE_DIRECT_PUT_MAX_BYTES || (typeof meta.sizeBytes === "number" && bytes.byteLength !== meta.sizeBytes)) {
+    return Response.json(
+      { ok: false, error: { code: "CONFLICT", message: "Upload size mismatch.", retryable: false } },
+      { status: 409, headers: { "cache-control": "no-store" } },
+    );
+  }
+  let target: { path: string; uploadId: string; r2Key: string };
+  try {
+    target = await driveDirectPutKey(verified.caller.ownerId, meta.path);
+  } catch (error) {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Invalid path.", retryable: false } },
+      { status: 400, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
+  await bucket.put(target.r2Key, bytes, { httpMetadata: { contentType } });
+  const response = (await ownerGateStub(c.env.OWNER_GATES, verified.caller.ownerId).driveCommitDirectPut({
+    direct: {
+      path: target.path,
+      uploadId: target.uploadId,
+      r2Key: target.r2Key,
+      sizeBytes: bytes.byteLength,
+      contentType,
+      ...(meta.source ? { source: meta.source } : {}),
+      ...(meta.ifAbsent ? { ifAbsent: true } : {}),
+      ...(meta.expectedUpdatedAt !== undefined ? { expectedUpdatedAt: meta.expectedUpdatedAt } : {}),
+    },
+    caller: verified.caller,
+  })) as RpcResponse;
+  if (!response.ok || (response.value as { keptExisting?: boolean } | null)?.keptExisting) {
+    c.executionCtx.waitUntil(bucket.delete(target.r2Key).catch(() => undefined));
+  }
+  return Response.json(response, {
+    status: response.ok ? 200 : rpcErrorStatus(response.error.code),
+    headers: { "cache-control": "no-store" },
+  });
+});
 
 app.all("/conversations/:id/socket", socketOnly, userAuth({ socket: "conversation" }), async (c) => {
   const conversationId = c.req.param("id");

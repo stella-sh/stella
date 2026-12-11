@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "child_process";
 import fs from "fs";
 import { promises as fsPromises } from "fs";
 import path from "path";
+import { sleepSync } from "./sleep-sync";
 
 const PRIVATE_DIR_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
@@ -30,18 +31,21 @@ const restrictModeSync = (targetPath: string, mode: number) => {
   }
 };
 
-// Each icacls spawn is Defender-scanned.
+// Each icacls spawn is Defender-scanned (~50-150 ms on Windows). Deduplicate in-flight
+// grants and never block synchronous startup on defensive icacls hardening.
 const grantedWindowsDirs = new Set<string>();
+const pendingWindowsDirs = new Set<string>();
 
 const windowsDirGrant = (dirPath: string) => {
   const username = process.env.USERNAME;
   if (!IS_WINDOWS || !username) return null;
   const resolved = path.resolve(dirPath);
-  if (grantedWindowsDirs.has(resolved)) return null;
+  if (grantedWindowsDirs.has(resolved) || pendingWindowsDirs.has(resolved)) return null;
   return { resolved, args: [resolved, "/grant", `${username}:(OI)(CI)F`] };
 };
 
 const noteWindowsGrant = (resolved: string, exitCode: number | null) => {
+  pendingWindowsDirs.delete(resolved);
   if (exitCode === 0) {
     grantedWindowsDirs.add(resolved);
   } else {
@@ -52,6 +56,7 @@ const noteWindowsGrant = (resolved: string, exitCode: number | null) => {
 const grantWindowsDir = async (dirPath: string) => {
   const grant = windowsDirGrant(dirPath);
   if (!grant) return;
+  pendingWindowsDirs.add(grant.resolved);
   const exitCode = await new Promise<number | null>((resolve) => {
     const child = spawn("icacls", grant.args, { stdio: "ignore", windowsHide: true });
     child.on("close", (code) => resolve(code));
@@ -60,23 +65,57 @@ const grantWindowsDir = async (dirPath: string) => {
   noteWindowsGrant(grant.resolved, exitCode);
 };
 
-const grantWindowsDirSync = (dirPath: string) => {
+const scheduleWindowsDirGrant = (dirPath: string) => {
   const grant = windowsDirGrant(dirPath);
   if (!grant) return;
+  pendingWindowsDirs.add(grant.resolved);
+  queueMicrotask(() => {
+    const child = spawn("icacls", grant.args, { stdio: "ignore", windowsHide: true });
+    child.unref?.();
+    child.on("close", (code) => noteWindowsGrant(grant.resolved, code));
+    child.on("error", () => noteWindowsGrant(grant.resolved, null));
+  });
+};
+
+const isWindowsDirAccessibleSync = (dirPath: string): boolean => {
+  try {
+    fs.accessSync(dirPath, fs.constants.R_OK | fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const grantWindowsDirSyncNow = (dirPath: string) => {
+  const grant = windowsDirGrant(dirPath);
+  if (!grant) return;
+  pendingWindowsDirs.add(grant.resolved);
   const result = spawnSync("icacls", grant.args, { stdio: "ignore", windowsHide: true });
   noteWindowsGrant(grant.resolved, result.error ? null : result.status);
 };
 
 export const ensurePrivateDir = async (dirPath: string) => {
-  await fsPromises.mkdir(dirPath, { recursive: true, mode: PRIVATE_DIR_MODE });
+    await fsPromises.mkdir(dirPath, { recursive: true, mode: PRIVATE_DIR_MODE });
   await restrictMode(dirPath, PRIVATE_DIR_MODE);
-  await grantWindowsDir(dirPath);
+  if (IS_WINDOWS) {
+    if (isWindowsDirAccessibleSync(dirPath)) {
+      scheduleWindowsDirGrant(dirPath);
+    } else {
+      await grantWindowsDir(dirPath);
+    }
+  }
 };
 
 export const ensurePrivateDirSync = (dirPath: string) => {
-  fs.mkdirSync(dirPath, { recursive: true, mode: PRIVATE_DIR_MODE });
+    fs.mkdirSync(dirPath, { recursive: true, mode: PRIVATE_DIR_MODE });
   restrictModeSync(dirPath, PRIVATE_DIR_MODE);
-  grantWindowsDirSync(dirPath);
+  if (IS_WINDOWS) {
+    if (isWindowsDirAccessibleSync(dirPath)) {
+      scheduleWindowsDirGrant(dirPath);
+    } else {
+      grantWindowsDirSyncNow(dirPath);
+    }
+  }
 };
 
 const tempPathFor = (filePath: string) =>
@@ -86,10 +125,6 @@ const tempPathFor = (filePath: string) =>
 const RENAME_RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
 const RENAME_ATTEMPTS = IS_WINDOWS ? 10 : 1;
 const RENAME_RETRY_MS = 25;
-
-const sleepSync = (ms: number) => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-};
 
 const syncDirSync = (dirPath: string) => {
   // A directory can't be opened for fsync on Windows; there the rename is
@@ -157,6 +192,46 @@ export const writePrivateFile = async (
   syncDirSync(dir);
 };
 
+export const createPrivateFileExclusive = async (
+  filePath: string,
+  content: string,
+): Promise<boolean> => {
+  await ensurePrivateDir(path.dirname(filePath));
+  const tempPath = tempPathFor(filePath);
+  try {
+    const handle = await fsPromises.open(tempPath, "wx", PRIVATE_FILE_MODE);
+    try {
+      await handle.writeFile(content, "utf-8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await restrictMode(tempPath, PRIVATE_FILE_MODE);
+    try {
+      await fsPromises.link(tempPath, filePath);
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code === "EEXIST") return false;
+      if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EXDEV" && code !== "ENOSYS") throw error;
+    }
+    try {
+      const target = await fsPromises.open(filePath, "wx", PRIVATE_FILE_MODE);
+      try {
+        await target.writeFile(content, "utf-8");
+        await target.sync();
+      } finally {
+        await target.close();
+      }
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === "EEXIST") return false;
+      throw error;
+    }
+  } finally {
+    await fsPromises.rm(tempPath, { force: true }).catch(() => undefined);
+  }
+};
 export const writePrivateFileSync = (
   filePath: string,
   content: string | Uint8Array,

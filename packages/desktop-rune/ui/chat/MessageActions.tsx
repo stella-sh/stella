@@ -2,8 +2,8 @@ import { memo, useCallback, useContext, useEffect, useRef, useState } from "reac
 import { toggleManualReadAloud, useManualReadAloudStatus } from "@/features/voice/services/read-aloud/manual-read-aloud";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useT } from "@/shared/i18n";
-import { DropdownMenu, Icons, MenuItem, MenuLabel, withStroke, type IconData } from "../kit";
-import { derive, mix, useTokens } from "../theme";
+import { DropdownMenu, ICON_BUTTON_SIZES, IconButton, Icons, MenuItem, MenuLabel, type IconData } from "../kit";
+import { useTokens } from "../theme";
 import { ChatColumnWidthContext } from "./row-visibility";
 
 const COPIED_RESET_MS = 1600;
@@ -28,16 +28,6 @@ const formatActionTime = (timestampMs: number): string => {
   return cachedTimeFormatter.formatter.format(timestampMs);
 };
 
-const strokedCache = new WeakMap<IconData, { body: string; name: string; view: IconData["view"] }>();
-const strokedIcon = (icon: IconData) => {
-  let cached = strokedCache.get(icon);
-  if (!cached) {
-    cached = { body: withStroke(icon, 2).body, name: `${icon.name}@2`, view: icon.view };
-    strokedCache.set(icon, cached);
-  }
-  return cached;
-};
-
 type CopyAttachment = { path?: string; url?: string; mimeType?: string; kind?: string; name?: string };
 
 type MessageActionsProps = {
@@ -50,31 +40,10 @@ type MessageActionsProps = {
   onReply?: (text: string) => void;
 };
 
-const ActionButton = memo(function ActionButton({ id, label, title, pinned, onPress, icon, size, color }: { id?: string; label: string; title?: string; pinned?: boolean; onPress?: () => void; icon: IconData; size: number; color?: string }) {
-  const t = useTokens();
-  const hover = derive(t, "message-action-hover", (k) => mix(k.c.foreground, 6, "transparent"));
-  const focusRing = derive(t, "message-action-ring", (k) => ({ width: 2, offset: 0, color: k.c.ring, radius: 7 }));
-  const svg = strokedIcon(icon);
+const RevealAction = memo(function RevealAction({ id, label, title, pinned, onPress, icon, color }: { id?: string; label: string; title?: string; pinned?: boolean; onPress?: () => void; icon: IconData; color?: string }) {
   return (
     <box hoverOpacity={pinned ? undefined : HOVER_OPACITY} opacity={pinned ? 1 : undefined} motion={ACTION_MOTION}>
-      <box
-        id={id}
-        role="button"
-        label={label}
-        title={title ?? label}
-        focusable
-        focusRing={focusRing}
-        w={24}
-        h={24}
-        center
-        radius={7}
-        hoverFill={hover}
-        hoverGroup
-        motion={ACTION_MOTION}
-        onPress={onPress}
-      >
-        <icon svg={svg.body} name={svg.name} view={svg.view} size={size} color={color ?? t.c.textWeak} hoverColor={color ?? t.c.textStrong} />
-      </box>
+      <IconButton id={id} icon={icon} label={label} title={title} size="sm" color={color} onPress={onPress} />
     </box>
   );
 });
@@ -85,7 +54,6 @@ const likelySingleLineActionRail = (text: string, copyAttachment: CopyAttachment
   return text.length <= maxChars;
 };
 
-/** desktop-ui's `MessageActions`: reply and copy (user), or a ⋮ menu with the time, copy and read aloud (assistant), shown on row hover. */
 export const MessageActions = memo(function MessageActions({ text, messageKey, showReadAloud = false, align = "start", timestampMs, copyAttachment, onReply }: MessageActionsProps) {
   const t = useT();
   const tokens = useTokens();
@@ -162,11 +130,11 @@ export const MessageActions = memo(function MessageActions({ text, messageKey, s
   const buttons = (
     <>
       {canReply ? (
-        <ActionButton key="reply" label={t("app.chat.messageActions.reply")} onPress={handleReplyPress} icon={Icons.stella.Reply} size={15} />
+        <RevealAction key="reply" label={t("app.chat.messageActions.reply")} onPress={handleReplyPress} icon={Icons.stella.Reply} />
       ) : null}
       {inlineCopy ? (
         hasCopyable ? (
-          <ActionButton key="copy" label={copyLabel} title={timestampLabel ? `${copyLabel} · ${timestampLabel}` : copyLabel} pinned={copied} onPress={handleInlineCopyPress} icon={copied ? Icons.stella.Check : Icons.stella.Copy} size={15} />
+          <RevealAction key="copy" label={copyLabel} title={timestampLabel ? `${copyLabel} · ${timestampLabel}` : copyLabel} pinned={copied} onPress={handleInlineCopyPress} icon={copied ? Icons.stella.Check : Icons.stella.Copy} />
         ) : null
       ) : (
         <DropdownMenu
@@ -177,7 +145,7 @@ export const MessageActions = memo(function MessageActions({ text, messageKey, s
           align={align === "end" ? "end" : "start"}
           sideOffset={6}
           trigger={(trigger) => (
-            <ActionButton id={trigger.id} label={t("app.chat.messageActions.more")} pinned={open || isPlaying} onPress={trigger.toggle} icon={Icons.stella.MoreVertical} size={16} color={isPlaying ? tokens.c.primary : undefined} />
+            <RevealAction id={trigger.id} label={t("app.chat.messageActions.more")} pinned={open || isPlaying} onPress={trigger.toggle} icon={Icons.stella.MoreVertical} color={isPlaying ? tokens.c.primary : undefined} />
           )}
         >
           {open ? (
@@ -200,7 +168,7 @@ export const MessageActions = memo(function MessageActions({ text, messageKey, s
     </>
   );
   return (
-    <col w={24} selfAlign="stretch" shrink={false} onSize={handleRailSize}>
+    <col w={ICON_BUTTON_SIZES.sm.d} selfAlign="stretch" shrink={false} onSize={handleRailSize}>
       {direction === "col" ? (
         <col absolute={absPos} gap={2} align="center" raise={1}>
           {buttons}

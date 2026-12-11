@@ -41,19 +41,7 @@ export type MediaJob = {
   completedAt?: number;
 };
 
-export type MediaModelListing = {
-  id: string;
-  name: string;
-  kind: MediaModelKind;
-  does: string;
-  docsUrl: string;
-};
-
 export type MediaCalls = {
-  "media.models": {
-    args: Record<string, never>;
-    result: { data: MediaModelListing[]; docsUrl: string };
-  };
   "media.generate": {
     args: MediaGenerateRequest;
     result: MediaGenerateAccepted;
@@ -62,7 +50,6 @@ export type MediaCalls = {
     args: { jobId?: string; clientRequestKey?: string };
     result: { state: "canceled" | "terminal" | "not_found"; jobId?: string };
   };
-  /** The job with its output links signed now (`media.job` keeps the ones made when it finished). */
   "media.links": {
     args: { jobId: string };
     result: MediaJob | null;
@@ -75,7 +62,7 @@ export type MediaViews = {
     result: MediaJob | null;
   };
   "media.jobs": {
-    args: { since: number; status?: MediaJobStatus; limit?: number };
+    args: { since: number; status?: MediaJobStatus; kind?: MediaModelKind; limit?: number };
     result: MediaJob[];
   };
 };

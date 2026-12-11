@@ -32,14 +32,9 @@ export type AgentStopResult = {
   where: string;
   note?: string;
   descendants?: Array<{ threadId: string; outcome: "stopped" | "held" | "not_running"; where: string }>;
-  /** Agents below whose stop was never sent, refused, or not answered: none of them is known to have stopped. */
   missed?: AgentStopMiss[];
 };
 
-/**
- * `superseded`: a newer message or move took it over before its stop landed, so it runs on. `pending`: its stop was
- * recorded but has no outcome yet. Older readers show any kind they don't know as "may still be running".
- */
 export type AgentStopMiss = {
   threadId: string;
   sent: "no" | "refused" | "unconfirmed" | "superseded" | "pending";
@@ -64,18 +59,14 @@ export const agentStopMissText = (missed: readonly AgentStopMiss[]): string =>
                       : "its stop got no answer, so it may still be running"
             }${miss.detail ? `: ${miss.detail}` : ""})`,
         )
-        .join("; ")}. Check agent_status, then stop it again.`;
+        .join("; ")}. Read history.threads() for it, then stop it again.`;
 
-/** What Stella's cloud says of a move id: carried out (`where` it runs now), or never and now never will be. */
 export type AgentMoveSettlement = { outcome: "moved"; where: string } | { outcome: "refused"; reason: string };
 
-/** A move id Stella's cloud fenced when asked to settle it: no request under it is carried out any more. */
 export const AGENT_MOVE_FENCED = "agent_move_fenced";
 
-/** The id was used before for a request with other content: that earlier one was carried out, not this one. */
 export const AGENT_REQUEST_ID_MISMATCH = "agent_request_id_mismatch";
 
-/** The cloud already holds an attempt under this request id: the request it names was carried out. */
 export const AGENT_REQUEST_ID_USED = "agent_request_id_used";
 
 export const readAgentStopResult = (result: AgentStopResult | (Omit<AgentStopResult, "outcome"> & { outcome: string })): AgentStopResult => ({
@@ -158,7 +149,6 @@ export type AgentControlResult = {
   executor?: AgentControlExecutor;
   where?: string;
   note?: string;
-  /** A stop's agents below the one it was asked of, as where it ran reported them. */
   descendants?: AgentStopResult["descendants"];
   missed?: AgentStopMiss[];
 };
@@ -176,11 +166,7 @@ export const agentMessageDelivery = (result: AgentControlResult): AgentMessageDe
 
 export type AgentTaskMessageResult = { text: string; starter: boolean };
 
-/**
- * What can still wake a task whose turn ends with no report: its helpers and the teammates it messaged that are still
- * at work, and schedules aimed at it. `startedWork`: the asking turn started one of its helpers or schedules.
- */
-export type AgentTaskWakersResult = { wakers: string[]; startedWork?: true };
+export type AgentTaskWakersResult = { wakers: string[]; startedWork?: true; owedHelpers?: true; owesStarter?: true };
 
 export type AgentThreadPlacement = "cloud" | "computer";
 
@@ -201,12 +187,6 @@ export type AgentThreadSummary = {
   errorMessage?: string;
   createdAt: number;
   updatedAt: number;
-};
-
-export type DeviceAgentThread = AgentThreadSummary & {
-  originDeviceId: string;
-  originConversationId: string;
-  ownerGeneration: string;
 };
 
 export type AgentThreadControl = {
@@ -275,7 +255,6 @@ export type AgentThreadCalls = {
       text: string;
       from: AgentMessageSender;
       framed?: boolean;
-      /** From the agent's starter: the model it runs on from this message on, as for spawn_agent. */
       model?: string;
     };
     result: AgentMessageDelivery;
@@ -289,15 +268,6 @@ export type AgentThreadCalls = {
       requesterThreadId?: string;
     };
     result: AgentStopResult;
-  };
-  "agentThreads.pause": {
-    args: {
-      ownerGeneration: string;
-      conversationId: string;
-      threadId: string;
-      controlRequestId: string;
-    };
-    result: Omit<AgentStopResult, "outcome"> & { outcome: "paused" | "held" | "not_running" };
   };
   "agentThreads.control": {
     args: {
@@ -321,14 +291,14 @@ export type AgentThreadCalls = {
       model?: string;
       cwd?: string;
       execution?: CloudExecutionSelection;
+      scheduled?: true;
+      /** What the computer it leaves knows it owes its starter (its own ordered ledger), carried to where it goes. */
+      starterDebt?: "owed" | "settled";
+      /** The starter inputs (by id) the computer's ledger says were answered there, in its own frozen order. */
+      starterAnswered?: string[];
     };
     result: AgentThreadControl & { where: string };
   };
-  /**
-   * Settles a move whose answer was lost: whether the move under `moveId` (a handoff's `handoffId` or an outside
-   * move's `moveId`) was carried out, and if it was not, fences that id so no copy of the request still on its way
-   * can carry it out later. Either answer is final for that id.
-   */
   "agentThreads.settleMove": {
     args: { ownerGeneration: string; moveId: string; threadId: string };
     result: AgentMoveSettlement;
@@ -343,30 +313,9 @@ export type AgentThreadCalls = {
       prompt: string;
       requesterThreadId?: string;
       execution?: CloudExecutionSelection;
-      /** The model it runs on where it moves, as for spawn_agent. */
       model?: string;
     };
     result: AgentMoveResult;
-  };
-  "agentThreads.cancel": {
-    args: Origin & {
-      ownerGeneration: string;
-      threadId: string;
-      expectedAttemptGeneration: number;
-      expectedThreadUpdatedAt: number;
-      controlRequestId: string;
-    };
-    result: { canceled: boolean; control: AgentThreadControl };
-  };
-  "agentThreads.acknowledgeDelivery": {
-    args: {
-      threadId: string;
-      originDeviceId: string;
-      ownerGeneration: string;
-      attemptGeneration: number;
-      terminalUpdatedAt: number;
-    };
-    result: { acknowledged: boolean; superseded: boolean };
   };
   "computerThreads.start": {
     args: {
@@ -378,6 +327,7 @@ export type AgentThreadCalls = {
       agentType: string;
       attemptGeneration: number;
       parentThreadId?: string;
+      scheduled?: true;
     };
     result: { threadId: string };
   };
@@ -393,7 +343,6 @@ export type AgentThreadCalls = {
       waitingFor?: string;
       wakers?: string[];
       done?: true;
-      /** The task had already finished, and this attempt added nothing: no report, no wait. */
       finished?: true;
     };
     result: { updated: boolean; status: string };
@@ -430,11 +379,12 @@ export type AgentThreadCalls = {
       threadId?: string;
       until?: number;
       monthly?: boolean;
+      offer?: import("../claude-usage-limit.js").UsageLimitOffer;
     };
     result: { posted: boolean };
   };
   "usageLimits.resume": {
-    args: { conversationId: string; requestId: string };
+    args: { conversationId: string; requestId: string; switch?: true };
     result: { cloud: number };
   };
   "safeguards.resolve": {
@@ -443,7 +393,6 @@ export type AgentThreadCalls = {
   };
 };
 
-/** Why a computer settles a task it can't find running there: a guess, which that computer's own later outcome replaces. */
 export const INTERRUPTED_AGENT_REASON = "Interrupted: this computer is no longer running this agent.";
 
 export type ComputerThreadRecord = {
@@ -490,10 +439,6 @@ export type AgentThreadViews = {
   "agentThreads.get": {
     args: { conversationId: string; threadId: string };
     result: AgentThreadSummary | null;
-  };
-  "agentThreads.forDevice": {
-    args: { originDeviceId: string; ownerGeneration: string; limit?: number };
-    result: DeviceAgentThread[];
   };
 };
 

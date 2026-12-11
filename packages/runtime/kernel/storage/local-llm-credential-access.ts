@@ -6,6 +6,7 @@ import {
 
 export type LocalLlmOAuthApiKeyAccessOptions = {
   forceRefresh?: boolean;
+  refusedFingerprint?: string;
 };
 
 export type LocalLlmCredentialAccessBroker = {
@@ -30,8 +31,9 @@ export type ClaudeCodeConfigAccess = {
   configDir: string | null;
   email?: string;
   signedIn: boolean;
-  /** Claude Code can't find a login this Mac's login keychain still holds. */
   unreachable?: "keychain";
+  plan?: string;
+  seatTier?: string;
 };
 
 let broker: LocalLlmCredentialAccessBroker | null = null;

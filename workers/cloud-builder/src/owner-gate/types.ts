@@ -1,9 +1,11 @@
 import type { AgentModelReasoningEffort, CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import type { CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import type { CloudSkillCatalogSnapshot } from "../cloud-home-store.js";
 import type { OwnerHomeContext } from "../owner-home-context.js";
 import type { ResolvedTurnState } from "../turn-state-registry.js";
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import type { AgentWorkspaceSize } from "@stella/contracts/turn-plane/turn-start";
+import type { InstanceSize } from "../instance-size.js";
 import type {
   DispatchState,
   DevicesResponse,
@@ -26,6 +28,8 @@ export type OwnerGateEnv = Pick<
       Cloudflare.Env,
       | "AGENT_HOME"
       | "AGENT_SPARES"
+      | "Sandbox"
+      | "DB"
       | "TURN_TIMEOUT_MS"
       | "ORCHESTRATOR_SESSIONS"
       | "BUILD_SESSIONS"
@@ -72,7 +76,6 @@ export type OwnerGateAdmissionWithLease =
       admission: Extract<OwnerGateAdmission, { ok: true }>;
       homeContext?: OwnerHomeContext;
       destinations?: DevicesResponse;
-      /** Ready spare's pre-assigned thread id so OrchestratorSession can re-wake its BuildSession DO in parallel. */
       spareThreadId?: string;
       lease: OwnerGateFenceLeaseOutcome;
     }
@@ -173,11 +176,7 @@ export type OwnerGateSubmitInput = {
   request: DispatchSubmitRequest;
   expectedGeneration?: string;
   pairGrantDeviceId?: string;
-  /** The sender picked an engine that runs only on a computer (dropped from the stored payload). */
   computerOnlyProvider?: string;
-  /** The conversation itself is asking, from the cloud, to run its chat on a computer, and runs the chat there itself
-   * when no computer can take it now. The gate then refuses instead of starting it in the cloud: that start calls
-   * back into the conversation, which is waiting on this submit while it holds its turn admission. */
   cloudRunsHere?: true;
   now?: number;
 };
@@ -186,7 +185,6 @@ export type OwnerGateCancelInput = {
   dispatchId: string;
   cancelRequestId: string;
   reason?: string;
-  /** Withdraw it only while no computer or cloud has taken it; otherwise leave it and return it as it is. */
   onlyUnaccepted?: true;
   now?: number;
 };
@@ -205,7 +203,6 @@ export type OwnerGateStatusResult =
   | { ok: true; response: DispatchStatusResponse }
   | { ok: false; error: DispatchError["error"] };
 
-/** One handout of the owner's spare agent container; only its claimer can give it back. */
 export type AgentSpareClaim = {
   sandboxId: string;
   claim: string;
@@ -214,6 +211,34 @@ export type AgentSpareClaim = {
 };
 
 export type AgentSpareReturnDisposition = "kept" | "displaced" | "consumed" | "unrecognized";
+
+export type SparePurpose = "task" | "pi" | "orchestrator";
+export type SpareTrigger = "task" | "message" | "typing";
+
+export type ReservedAgentSpare = {
+  sandboxId: string;
+  threadId?: string;
+  ownerGeneration: string;
+  existing: boolean;
+  ready: boolean;
+  claudePrewarm?: AgentSpareClaudePrewarm;
+};
+
+export type AgentSpareBoot = {
+  ownerId: string;
+  purpose: SparePurpose;
+  trigger: SpareTrigger;
+  spare: ReservedAgentSpare;
+};
+
+export type SpareClaimRequest = {
+  purpose: SparePurpose;
+  conversationId?: string;
+  size: InstanceSize;
+  attempt: number;
+  refill?: boolean;
+  holder?: string;
+};
 
 export type AgentSpareClaudePrewarm = {
   accountKey: string;
@@ -231,16 +256,13 @@ export type PreclaimedAgentStart = {
   };
   spareAttemptedByCaller?: boolean;
   spareClaim?: AgentSpareClaim;
-  /** Present when OwnerGate already acquired the agent_containers slot for this sandboxId. */
   acquiredSandboxId?: string;
-  /** Holder recorded on the agent_containers slot so every release is holder-scoped. */
   slotHolder?: string;
-  claudeAccount?: { key: string; email: string } | { missing: true; email?: string };
+  claudeAccount?: CloudClaudeAccountRef | { missing: true; email?: string };
   devices?: DevicesResponse;
   generalSkills?: CloudSkillCatalogSnapshot;
   memoryEnabled?: boolean;
   worldMemoryEmpty?: boolean;
-  driveEmpty?: boolean;
   agentLogEmpty?: boolean;
   emptyHistoryTurnState?: ResolvedTurnState;
 };
@@ -253,8 +275,7 @@ export type OwnerGateAdmitAgentStartInput = {
   execution: CloudExecutionSelection;
   fallbackThreadId: string;
   allowSpareThreadId?: boolean;
-  claimSpare?: boolean;
-  spareEligibleWorld?: boolean;
+  originConversationId?: string;
   workspace?: AgentWorkspaceSize;
   leaseId?: string;
   now?: number;

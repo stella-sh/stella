@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-// Keeps an installed Stella's node_modules to what its manifests ask for.
-//
-// bun never removes what an earlier install left: packages a newer lockfile
-// dropped stay in node_modules/.bun, and their top-level links stay too. This
-// removes links no manifest asks for and every package nothing reaches. The
-// root package's dependencies are never wanted (lib/install-set.mjs).
-//
-// An install that once ran Electron keeps Electron, its renderer toolchain and
-// UI libraries, and the renderer's build caches until this removes them, along
-// with the Mac launcher's signed Electron copies.
-//
-//   node tidy-packages.mjs [<app root>] [--dry-run] [--renderer-cache <dir>]
-//
-// Only for an installed copy (the launcher's): a developer checkout keeps
-// whatever its installs put there.
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -48,11 +33,6 @@ const workspaceDirs = (root, manifest) => {
   return dirs.filter((dir) => fs.existsSync(path.join(root, dir, "package.json")));
 };
 
-/**
- * Folders a workspace pattern covers that are no workspace any more (no package.json; the
- * package went in an update, as packages/desktop-ui did) and hold nothing but the links an
- * install put in their node_modules.
- */
 const formerWorkspaces = (root, manifest) => {
   const patterns = Array.isArray(manifest.workspaces) ? manifest.workspaces : (manifest.workspaces?.packages ?? []);
   const found = [];
@@ -182,12 +162,6 @@ const fingerprint = (root, dirs) => {
   return hash.digest("hex");
 };
 
-// What Electron left behind, which nothing uses or rebuilds any more:
-// the old web build's cache, the build output folder under its old name
-// (packages/desktop/dist-electron, now packages/desktop/dist), the
-// Electron renderer's module cache in userData (source/renderer-protocol.ts
-// rendererCacheDir) and, on a Mac, the launcher's signed Electron copies
-// (<launcher root>/bundles/electron-<version>).
 const electronLeftovers = (root, rendererCache) => {
   const found = [
     path.join(root, "node_modules", ".cache", "stella-web-build"),
@@ -225,7 +199,6 @@ export const tidyPackages = (appRoot, { dryRun = false, force = false, rendererC
   for (const dir of ["", ...dirs]) {
     const own = dir ? readJson(path.join(root, dir, "package.json")) : manifest;
     if (!own) continue;
-    // Installs leave the root package out (lib/install-set.mjs).
     const wanted = !dir ? new Set() : wantedNames(own, withDev);
     for (const entry of entriesOf(path.join(root, dir, "node_modules"))) {
       if (!entry.link) continue;
@@ -289,8 +262,6 @@ export const tidyPackages = (appRoot, { dryRun = false, force = false, rendererC
     removeEmptyScopes(path.join(store, "node_modules"));
   }
 
-  // Electron's package went with the others nothing reaches, and its leftovers
-  // outside node_modules go now.
   for (const entry of electronLeftovers(root, rendererCache)) {
     const size = sizeOf(entry);
     result.leftovers += size;

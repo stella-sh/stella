@@ -1,4 +1,3 @@
-/** Studio's own words. English is complete; each other locale gives what it translates. */
 export type Words = {
   tasks: string;
   nothingRunning: string;

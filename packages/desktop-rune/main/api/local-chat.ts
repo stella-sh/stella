@@ -10,6 +10,7 @@ import type {
   CloudConversationCachePurgeResult,
   CloudConversationCacheReplaceInput,
   CloudConversationCacheReplaceResult,
+  CloudConversationCacheSerializedSnapshot,
   CloudConversationCacheSnapshot,
 } from "@stella/contracts/cloud-conversation-cache";
 import type { ConversationFocusRoot } from "@stella/contracts/reply-refs";
@@ -57,6 +58,14 @@ export const createLocalChatApi = (options: LocalChatApiOptions) => {
         authority: CloudConversationCacheAuthority,
       ): Promise<CloudConversationCacheSnapshot | null> =>
         await client.readCloudConversationCache(authority),
+      readSerialized: async (
+        authority: CloudConversationCacheAuthority,
+      ): Promise<CloudConversationCacheSerializedSnapshot | null> =>
+        await client.readCloudConversationCacheSerialized(authority),
+      peek: async (
+        authority: CloudConversationCacheAuthority,
+      ): Promise<CloudConversationCacheSerializedSnapshot | null> =>
+        await client.peekCloudConversationCache(authority),
       replace: async (
         input: CloudConversationCacheReplaceInput,
       ): Promise<CloudConversationCacheReplaceResult> =>

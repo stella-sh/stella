@@ -43,7 +43,6 @@ type MarkdownLook = { body?: Font; codeBlockFont?: Font; codeLineNumbers?: { fon
 const markdownLooks = new WeakMap<MarkdownLook, MarkdownLook>();
 const BODY = 14.8;
 
-/** The app's Markdown style as the log sets it: the reading face at its own measure, links in gold on a rule, and a code listing as a readout well with its language on the bar. */
 function logged(style: MarkdownLook): MarkdownLook {
   let mine = markdownLooks.get(style);
   if (!mine) {
@@ -83,7 +82,6 @@ function logged(style: MarkdownLook): MarkdownLook {
   return mine;
 }
 
-/** Command Center: Stella as an operations console, whose display and plates show what Stella is really doing and react to it. */
 const look: LookDefinition = {
   id: "command-center",
   modes: ["dark"],

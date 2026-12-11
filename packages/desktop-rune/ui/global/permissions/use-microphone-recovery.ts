@@ -22,8 +22,8 @@ export const useMicrophoneRecovery = ({
         setIsResetting(false);
         return;
       }
-      const quitResult = await window.desktop?.system.quitForRestart?.();
-      if (!quitResult?.ok) {
+      const restartResult = await window.desktop?.system.restart?.();
+      if (!restartResult?.ok) {
         setIsResetting(false);
       }
     } catch (error) {

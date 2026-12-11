@@ -21,6 +21,7 @@ export type ChatGptLoopback = {
   redirectUri: string;
   port: number;
   waitForCallback(state: string): Promise<string>;
+  settled: Promise<void>;
   close(): void;
 };
 
@@ -119,6 +120,10 @@ export async function listenForChatGptCallback(options: { signal?: AbortSignal }
       attempt.state = state;
       return result;
     },
+    settled: result.then(
+      () => undefined,
+      () => undefined,
+    ),
     close,
   };
 }

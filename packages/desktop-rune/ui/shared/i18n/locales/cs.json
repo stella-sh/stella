@@ -12,12 +12,13 @@
       "signedOutBody": "Přihlas se a požádej Stellu o aplikaci. Otevře se tady i na všech tvých zařízeních.",
       "loadErrorTitle": "Aplikace se nepodařilo načíst",
       "loadErrorBody": "Stella se teď nemůže spojit se svými servery. Zkontroluj připojení a zkus to znovu.",
-      "refreshError": "Aplikace se nepodařilo obnovit.",
       "retry": "Zkusit znovu",
       "viewsHeading": "Zobrazení",
-      "cloudAppsHeading": "Cloudové aplikace",
       "removeView": "Odebrat z aplikací",
       "viewOpenFailed": "Toto zobrazení se nepodařilo otevřít.",
+      "viewStopped": "Toto zobrazení přestalo fungovat.",
+      "viewFailedTitle": "Toto zobrazení se nepodařilo načíst",
+      "viewFailedBody": "Zkuste to znovu. Pokud se to opakuje, požádejte Stellu, ať to opraví.",
       "viewRemoveFailed": "Toto zobrazení se nepodařilo odebrat.",
       "helperNeedsComputer": "Potřebuje {computer}. Zapněte ho, abyste mohli tuto aplikaci používat.",
       "helperNeedsItsComputer": "Potřebuje počítač, na kterém tato aplikace vznikla. Zapněte ho, abyste ji mohli používat.",
@@ -28,6 +29,7 @@
       "tabApps": "Aplikace",
       "addToApps": "Přidat do aplikací",
       "hideView": "Skrýt",
+      "allAppsAndViews": "Všechny aplikace a zobrazení",
       "addedToApps": "Přidáno do aplikací",
       "movedToViews": "Přesunuto do zobrazení",
       "moveFailed": "Toto zobrazení se nepodařilo přesunout.",
@@ -177,7 +179,6 @@
         "label": "Přetáhněte soubory sem"
       },
       "inlineView": {
-        "failed": "Tento widget se nepodařilo zobrazit.",
         "unfinished": "Tento widget se nedokončil.",
         "unavailable": "Widgety tady nejsou k dispozici.",
         "untitled": "Widget"
@@ -344,7 +345,8 @@
       },
       "attach": {
         "failedTitle": "Soubor se nepodařilo připojit",
-        "failedDescription": "{names} se nepodařilo připojit. Uložte ho do složky v tomto počítači a zkuste to znovu."
+        "failedDescription": "{names} se nepodařilo připojit. Uložte ho do složky v tomto počítači a zkuste to znovu.",
+        "folderDescription": "{names} je složka. Připojte místo toho soubory, které obsahuje."
       },
       "attachmentStrip": {
         "showMore": "Zobrazit další ({count})",
@@ -369,6 +371,10 @@
         "look": {
           "label": "Změnit vzhled Stelly"
         }
+      },
+      "welcome": {
+        "intro": "Ahoj, jsem Stella. Na rozdíl od běžného chatbota umím za tebe opravdu dělat věci na počítači i na webu, zatímco si povídáme.",
+        "ask": "Řekni mi, co chceš mít z krku. Tady je ochutnávka toho, co umím:"
       }
     },
     "media": {
@@ -576,6 +582,159 @@
       "keep": "Ponechat",
       "default": "Výchozí",
       "kept": "Ponecháno. Požádejte Stellu o jakoukoli další změnu."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Přeskočit na konec",
+      "replay": "Přehrát znovu",
+      "play": "Přehrát",
+      "bookATableFor4": "Zarezervuj stůl pro 4 v Osteria Mozza na tento pátek kolem 19:30 a dej mi to do kalendáře.",
+      "openingResyCom": "Otevírám resy.com",
+      "friday730PmParty": "Pátek · 19:30 · 4 osoby",
+      "mainDiningAlexRivera": "Hlavní sál · Alex Rivera",
+      "reserved": "Rezervováno",
+      "confirming": "Potvrzuji…",
+      "bookedForFridayAt7": "Rezervováno na pátek v 19:30. Potvrzení č. 4819 a máš to v kalendáři.",
+      "dinnerAtOsteriaMozza": "Večeře v Osteria Mozza",
+      "friday730PmOn": "Pátek · 19:30 · V tvém kalendáři",
+      "findTheNikePegasus41": "Najdi Nike Pegasus 41 ve velikosti 10 a dojdi s nimi až k pokladně.",
+      "checkingPrices": "Zjišťuji ceny",
+      "theyRe13999With": "Stojí 139,99 $ s doručením zdarma ve čtvrtek. Jsem u pokladny.",
+      "placeThisOrderFor139": "Odeslat tuto objednávku za 139,99 $?",
+      "pegasus41Size10Ships": "Pegasus 41 · Velikost 10 · Doručení: Domů",
+      "yesPlaceTheOrder": "Ano, objednat",
+      "holdOffForNow": "Zatím počkat",
+      "orderedConfirmationNk88421Is": "Objednáno. Potvrzení č. NK-88421 máš v e-mailu.",
+      "okTheyReInYour": "OK. Čekají v košíku, až je budeš chtít.",
+      "stellaAlwaysAsksBeforeSpending": "Stella se vždy zeptá, než utratí peníze.",
+      "s142RowsSortedByCategory": "142 řádků, roztříděno podle kategorie",
+      "travelAndFlights": "Cestování a letenky",
+      "softwareAndTools": "Software a nástroje",
+      "duplicateCharges": "Duplicitní platby",
+      "s2Removed": "2 odstraněny",
+      "onePageSummary": "Shrnutí na jednu stránku",
+      "totalQ3Spend": "Celkové výdaje za Q3",
+      "underBudgetBy": "Pod rozpočtem o",
+      "pages": "Počet stran",
+      "fromYourDownloads": "Ze složky Stažené",
+      "counterparty": "Protistrana",
+      "signatures": "Podpisy",
+      "bothVerified": "Oba ověřeny",
+      "onYourComputer": "Na tvém počítači",
+      "sortMyQ3ExpensesWrite": "Roztřiď moje výdaje za Q3, napiš shrnutí pro klienta a najdi podepsanou NDA.",
+      "readingYourDownloads": "Čtu složku Stažené",
+      "doneISortedAll142": "Hotovo. Roztřídila jsem všech 142 řádků a našla 2 duplicitní platby.",
+      "mon": "Po",
+      "upperBody": "Horní část těla",
+      "s40Min": "40 min",
+      "tue": "Út",
+      "easy5kRun": "Lehký běh 5 km",
+      "s28Min": "28 min",
+      "sat": "So",
+      "longWalk": "Dlouhá procházka",
+      "s60Min": "60 min",
+      "yourApps": "Tvoje aplikace",
+      "buildMeAWorkoutTracker": "Vytvoř mi tréninkový deník, který můžu používat na počítači i v telefonu.",
+      "buildingYourApp": "Vytvářím tvou aplikaci",
+      "hereItIsItS": "Tady je. Najdeš ji ve svých aplikacích a synchronizuje se s telefonem.",
+      "thisWeek": "Tento týden",
+      "errands": "Pochůzky",
+      "shopping": "Nákupy",
+      "work": "Práce",
+      "build": "Tvorba",
+      "sendMeTheLeasePdf": "Pošli mi PDF s nájemní smlouvou z plochy na mém Macu.",
+      "lookingOnYourMacbook": "Hledám na tvém MacBooku",
+      "hereItIsStraightFrom": "Tady je, přímo z tvého MacBooku.",
+      "apartmentLeasePdf": "Nájemní smlouva.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 stran",
+      "exportTheBirthdayMontageOn": "Vyexportuj na mém počítači narozeninový sestřih a pošli mi ho sem.",
+      "renderingOnYourMacbook": "Renderuji na tvém MacBooku",
+      "doneItSReadyTo": "Hotovo. Můžeš si ho přehrát nebo uložit.",
+      "birthdayMontageMp4": "Narozeninový sestřih.mp4",
+      "onYourPhone": "V tvém telefonu",
+      "textStellaFromAnywhere": "Napiš Stelle odkudkoli",
+      "yourComputerDoesTheWork": "Tvůj počítač pracuje, zatímco jsi pryč.",
+      "grabAFile": "Získat soubor",
+      "runATask": "Spustit úkol",
+      "tellMeIfNonstopFlights": "Dej mi vědět, když přímé lety z Denveru do Tokia klesnou pod 750 $.",
+      "denverToTokyoUnder750": "Denver–Tokio pod 750 $",
+      "checksEveryHour": "Kontroluje každou hodinu",
+      "thursday614Am": "Čtvrtek, 6:14",
+      "itJustDroppedTo689": "Cena právě klesla na 689 $ za přímý let s United. Mám ho zarezervovat?",
+      "tellMeTheSecondThe": "Dej mi vědět, jakmile bude černý mlýnek na espresso zase skladem.",
+      "espressoGrinderRestock": "Mlýnek na espresso zase skladem",
+      "checksEvery30Minutes": "Kontroluje každých 30 minut",
+      "tuesday208Pm": "Úterý, 14:08",
+      "itSBackAt199": "Je zase skladem za 199 $ a zbývá jen 6 kusů. Mám jeden koupit?",
+      "pingMyPhoneWhenSarah": "Pošli mi upozornění na telefon, až Sarah odpoví ohledně smlouvy.",
+      "sarahSReplyOnThe": "Sarahina odpověď ke smlouvě",
+      "watchesYourInbox": "Sleduje tvou doručenou poštu",
+      "today442Pm": "Dnes, 16:42",
+      "sarahRepliedSheSFine": "Sarah odpověděla. S harmonogramem souhlasí a poslala finální PDF.",
+      "runsInTheCloud": "Běží v cloudu",
+      "settingUpTheWatch": "Nastavuji hlídání",
+      "stellaKeepsWatch": "Stella hlídá",
+      "evenWithYourComputerOff": "I když je počítač vypnutý. Mlčí, dokud se něco nezmění.",
+      "flightPrice": "Cena letenky",
+      "restock": "Naskladnění",
+      "email": "E-mail",
+      "monthsAgo": "Před několika měsíci",
+      "lovedUncleNearUnionStation": "Uncle u Union Station byl skvělý. Pikantní miso, nudle navíc.",
+      "notedILlRememberUncle": "Poznamenáno. Uncle si zapamatuji.",
+      "whatWasThatRamenPlace": "Jak se jmenovalo to ramen bistro, které mi tak chutnalo?",
+      "searchingYourChat": "Prohledávám tvůj chat",
+      "uncleYouHadTheSpicy": "Uncle. Bylo to pikantní miso s nudlemi navíc. Mám zjistit, jak dlouho se tam dnes večer čeká?",
+      "s2MonthsAgo": "Před 2 měsíci",
+      "whenIFlyIWant": "Když letím, chci místo u okna a nic před 8. hodinou ráno.",
+      "gotItWindowSeatsNothing": "Rozumím. Místa u okna, nic před osmou.",
+      "findMeAFlightTo": "Najdi mi let do Austinu na příští čtvrtek.",
+      "checkingFlights": "Hledám lety",
+      "threeNonstopsAfter8Am": "Tři přímé lety po 8:00 mají ještě místa u okna. Nejlepší je Delta v 9:40 za 218 $.",
+      "today": "Dnes",
+      "oneChatThatRemembers": "Jeden chat, který si pamatuje",
+      "noThreadsNoStartingOver": "Žádná vlákna. Žádné začínání od nuly.",
+      "fromMonthsAgo": "Před měsíci",
+      "yourPreferences": "Tvoje preference",
+      "proOrMax": "Pro nebo Max",
+      "useClaudeToRewriteThis": "Přepiš tenhle e-mail pomocí Claude, ať zní vřele, ale rozhodně.",
+      "hereSAWarmerDraft": "Tady je vřelejší verze, která si pořád stojí za svým.",
+      "plusOrPro": "Plus nebo Pro",
+      "useChatgptToBrainstorm10": "Vymysli pomocí ChatGPT 10 názvů pro sousedskou pekárnu.",
+      "hereAre10GroupedBy": "Tady je 10 názvů seskupených podle nálady.",
+      "googleAiProOrUltra": "Google AI Pro nebo Ultra",
+      "useGeminiToTurn40": "Udělej pomocí Gemini ze 40 stran poznámek z přednášek studijní příručku.",
+      "doneSixMainThemesAnd": "Hotovo. Šest hlavních témat a cvičný kvíz s 10 otázkami.",
+      "inUse": "Používá se",
+      "connected": "Připojeno",
+      "useTheAiYouAlready": "Používej AI, kterou už platíš",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT nebo Gemini, za 0 $ navíc.",
+      "chat": "Chat",
+      "apps": "Aplikace",
+      "quickNotes": "Rychlé poznámky",
+      "switchToAWarmPaper": "Přepni na teplý papírový motiv a trochu zvětši text.",
+      "addAQuickNotesButton": "Přidej na horní lištu vedle Aplikací tlačítko Rychlé poznámky.",
+      "changingStella": "Upravuji Stellu",
+      "donePaperThemeOnText": "Hotovo. Papírový motiv je zapnutý, text o stupeň větší.",
+      "addedItSInYour": "Přidáno. Máš ho teď na horní liště.",
+      "paperThemeLargerText": "Papírový motiv, větší text",
+      "quickNotesInTheTop": "Rychlé poznámky na horní liště",
+      "undone": "Vráceno zpět",
+      "changedJustNow": "Změněno právě teď",
+      "undo": "Zpět",
+      "reApply": "Použít znovu",
+      "changeStellaItself": "Uprav si samotnou Stellu",
+      "askInPlainWordsUndo": "Řekni to vlastními slovy. Kdykoli to vrátíš zpět.",
+      "changeTheLook": "Změnit vzhled",
+      "addAButton": "Přidat tlačítko",
+      "buildMeAHabitTracker": "Vytvoř mi aplikaci na sledování návyků",
+      "findTheBestStandingDesk": "Najdi nejlepší polohovací stůl do 400 $",
+      "remindMeEveryWeekdayAt": "Připomeň mi každý pracovní den v 9, ať si naplánuju den",
+      "yourTurn": "Jsi na řadě.",
+      "meetStella": "Seznam se se Stellou",
+      "youAskStellaDoesIt": "Ty si řekneš. Stella to zařídí.",
+      "checkedTimes": "Zkontrolováno {n}×. Nic nového.",
+      "countDone": "Hotovo {count} z {total}",
+      "useName": "Použít {name}",
+      "workingIn": "{name} pracuje"
     }
   },
   "billing": {
@@ -758,6 +917,10 @@
       "description": "Nepotřebujete žádné předplatné AI. Zpráva se odešle, jakmile se přihlásíte.",
       "signIn": "Přihlásit se"
     },
+    "signedOutWeb": {
+      "lead": "Začněte chatovat s bezplatným účtem",
+      "desktopApp": "Nebo použijte aplikaci pro počítač bez přihlášení"
+    },
     "turnHold": {
       "signIn": "Čeká se, až se přihlásíte k {provider} na počítači {computer}",
       "signInNoComputer": "Čeká se, až se přihlásíte k {provider}",
@@ -770,6 +933,9 @@
       "outTitle": "Bezplatné využití je vyčerpané",
       "outBody": "Pokračujte zdarma s předplatným AI, které už máte.",
       "outBodyChatGpt": "Pokračujte zdarma s předplatným ChatGPT, které už máte.",
+      "outComputerTitle": "Tvůj počítač už bezplatné využití vyčerpal",
+      "outComputerBody": "Bezplatné využití Stella je jedno na počítač a na tvém ho už využil jiný účet.",
+      "bubbleComputer": "Bezplatné využití Stella na tvém počítači už využil jiný účet. Pokračuj s plánem Stella, nebo připoj svůj plán ChatGPT, Claude či Gemini.",
       "nearTitle": "Bezplatné využití je skoro vyčerpané",
       "nearBody": "Potom pokračujte zdarma s předplatným AI, které už máte.",
       "nearBodyChatGpt": "Potom pokračujte zdarma s předplatným ChatGPT, které už máte.",
@@ -1071,6 +1237,7 @@
       "browserOpenFailed": "Stella nemohla otevřít prohlížeč.",
       "browserStale": "Toto přihlášení vypršelo nebo bylo zahájeno jinde. Přihlaste se znovu odsud.",
       "browserBadCode": "Kód nefungoval. Zkontrolujte ho a zkuste to znovu.",
+      "draftCopy": "Tato zkušební kopie Stella se nemůže přihlásit.",
       "magicLinkFailed": "Magický odkaz se nepodařilo odeslat.",
       "magicLinkSentDesktop": "Poslali jsme přihlašovací odkaz. Otevřete ho na tomto zařízení a dokončete přihlášení.",
       "nicknameDescription": "Vyberte jméno, které bude Stella používat v celé aplikaci.",
@@ -1097,6 +1264,7 @@
       },
       "welcomeDescription": "Přihlaste se e-mailem a začněte Stellu používat.",
       "welcomeSub": "Používejte Stellu i v telefonu a mějte vše synchronizované napříč zařízeními.",
+      "welcomeSubWeb": "Zdarma, bez platební karty.",
       "welcomeTitle": "Vítejte ve Stelle"
     },
     "integrations": {
@@ -1183,6 +1351,7 @@
         "one": "Přihlášeno. Odeslána 1 čekající zpráva.",
         "other": "Přihlášeno. Odeslané čekající zprávy: {count}."
       },
+      "signInToSend": "Pro odeslání se přihlaste. Na přihlášení může počkat jen text do 8 000 znaků.",
       "title": "Odhlášeno.",
       "waiting": "Odešle se po přihlášení"
     },
@@ -1238,6 +1407,65 @@
       "unlockBody": "Tento počítač tím získá všechna vaše uložená přihlášení. Povolte ho na {names}.",
       "unlockBodyFor": "Stella potřebuje vaše uložené přihlášení pro {service}. Tento počítač tím získá všechna vaše uložená přihlášení. Povolte ho na {names}.",
       "cloudUsed": "Úloha v cloudu použila {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Sdílet",
+      "body": "Odesílat anonymní počty používání a diagnostiku, které pomáhají zlepšovat Stellu. Nikdy vaše zprávy ani soubory. Můžete to změnit v Nastavení.",
+      "decline": "Nesdílet",
+      "title": "Sdílet údaje o používání?"
+    },
+    "upkeepOptIn": {
+      "body": "Bude mazat dočasné soubory z dokončených úkolů a udržovat své poznámky v paměti v pořádku. Změnit to můžete v Nastavení › Soukromí.",
+      "notNow": "Teď ne",
+      "title": "Má Stella uklízet automaticky?",
+      "turnOn": "Zapnout"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella bude sama dotahovat nedořešené věci a projde váš týden, častěji, když se toho hodně děje. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás. Změnit to můžete v Nastavení › Soukromí.",
+      "notNow": "Teď ne",
+      "title": "Zapnout Always-on Stella?",
+      "turnOn": "Zapnout"
+    },
+    "multiPlanTip": {
+      "title": "Používejte své AI společně",
+      "body": "Požádejte každou jménem, nebo napište @ do pole chatu a jednu vyberte.",
+      "ways": {
+        "ask": "Prostě požádejte",
+        "mention": "Napište @"
+      },
+      "demo": {
+        "ask": "Ať {list}",
+        "claude": "Claude Opus naplánuje cestu",
+        "gemini": "Gemini Neon najde hotely",
+        "chatgpt": "Sol sestaví rozpočet",
+        "mentionTask": "udělej z mých poznámek slajdy"
+      }
+    },
+    "selfModTip": {
+      "title": "Změňte Stellu, jak chcete",
+      "body": "Vzhledy jsou jen začátek. Požádejte Stellu, ať na sobě změní cokoli, bez omezení.",
+      "note": "Pro nejvyšší kvalitu doporučujeme předplatné Claude, ChatGPT nebo Gemini.",
+      "sizes": {
+        "small": "Malá",
+        "moderate": "Střední",
+        "large": "Velká"
+      },
+      "demo": {
+        "small": "ať se emoji opravdu hýbe",
+        "moderate": "udělej z toho karty, které můžu přetahovat",
+        "large": "ukaž moje úkoly tady nahoře jako odletovou tabuli",
+        "booked": "Casa Alfama rezervováno na sobotu",
+        "places": "Tři ubytování na sobotu:",
+        "perNight": "{price}/noc",
+        "board": {
+          "stay": "Lisabon",
+          "dinner": "Večeře pro 6",
+          "flights": "Lety",
+          "shortlisted": "Vybráno",
+          "booked": "Rezervováno",
+          "watching": "Sleduji"
+        }
+      }
     }
   },
   "mobile": {
@@ -2203,13 +2431,15 @@
       },
       "microphoneDeviceFallback": "Mikrofon {index}",
       "recovery": {
-        "closing": "Zavírání…",
+        "closing": "Restartování…",
         "manageDescription": "Pokud se oprávnění mikrofonu zasekne, resetujte ho.",
         "manageLabel": "Spravovat přístup k mikrofonu",
         "openSettings": "Otevřít Nastavení",
-        "recoverDescription": "macOS se znovu nezeptá. Resetujte ho a znovu otevřete Stellu.",
+        "recoverDescription": "macOS se znovu nezeptá, dokud ho neresetujete.",
         "recoverLabel": "Obnovit přístup k mikrofonu",
-        "reset": "Obnovit a restartovat"
+        "reset": "Obnovit a restartovat",
+        "confirmTitle": "Resetovat přístup k mikrofonu?",
+        "confirmBody": "macOS zapomene oprávnění Stelly k mikrofonu a Stella se restartuje a znovu požádá o mikrofon."
       },
       "speaker": {
         "empty": "Nebyly nalezeny žádné reproduktory.",
@@ -2225,7 +2455,14 @@
       },
       "systemDefault": "Výchozí systémové",
       "wakeWord": {
+        "action": {
+          "dictate": "Diktování",
+          "dictateDescription": "Odešlete ji slovy „{phrase}“. Jinak zůstane jako koncept.",
+          "label": "„Hey Stella“ spustí",
+          "voice": "Konverzaci"
+        },
         "description": "Řekněte „Hey Stella“ a zahajte hlasovou konverzaci.",
+        "descriptionDictate": "Řekněte „Hey Stella“ a nadiktujte zprávu bez použití rukou.",
         "label": "Aktivační slovo „Hey Stella“"
       }
     },
@@ -2251,7 +2488,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Odebrat tento přístupový klíč?",
+      "confirmBody": "Už se s ním nebudete moct přihlásit."
     },
     "sessions": {
       "current": "This device",
@@ -2259,7 +2498,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Odhlásit {device}?",
+      "confirmBody": "Toto zařízení se bude muset znovu přihlásit, aby mohlo používat váš účet."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2281,7 +2522,7 @@
     },
     "telemetry": {
       "accountError": "Telemetrie je na tomto zařízení vypnutá. Váš účet se zatím nepodařilo aktualizovat; Stella to bude zkoušet dál.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Údaje o používání a spolehlivosti. Nikdy vaše zprávy ani soubory.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2301,6 +2542,7 @@
       "restrictedPlan": "Plán {plan} používá model zvolený Stellou.",
       "retry": "Zkusit znovu",
       "unavailable": "Nedostupné",
+      "fableOnCredits": "Běží na Opus: Fable na vašem tarifu Claude čerpá placené kredity za využití.",
       "unavailableTitle": "Tento model už není dostupný — vyberte jiný.",
       "upgrade": "Upgradovat"
     },
@@ -2448,7 +2690,20 @@
       "antigravityHint": "Využívá váš tarif Google",
       "antigravityOpened": "V prohlížeči se otevřela přihlašovací stránka Googlu. Přihlaste se tam a vložte kód, který se zobrazí.",
       "antigravityCode": "Vložte kód zobrazený Googlem",
-      "antigravityPreparing": "Připravuji Gemini…"
+      "antigravityPreparing": "Připravuji Gemini…",
+      "confirm": {
+        "signOutComputerTitle": "Odhlásit se z {name} na tomto počítači?",
+        "signOutComputerBody": "Stella na tomto počítači přestane účet používat, dokud se znovu nepřihlásíte.",
+        "signOutCloudTitle": "Odhlásit se z {name} v cloudu?",
+        "signOutCloudBody": "Váš cloud přestane účet používat, dokud se znovu nepřihlásíte.",
+        "removeTitle": "Odebrat {name}?",
+        "removeBodyBoth": "Účet bude odhlášen a odebrán z tohoto počítače i z cloudu.",
+        "removeBodyComputer": "Účet bude odhlášen a odebrán z tohoto počítače.",
+        "removeBodyCloud": "Účet bude odhlášen a odebrán z cloudu.",
+        "removeClaudeBody": "Stella ho zapomene na všech vašich počítačích. Claude Code zůstane přihlášený na každém počítači.",
+        "removeClaudeBodyCloud": "Účet bude odhlášen z cloudu a Stella ho zapomene na všech vašich počítačích. Claude Code zůstane přihlášený na každém počítači.",
+        "removeSignedOutTitle": "Odebrat toto odhlášené přihlášení Claude Code?"
+      }
     },
     "engineModels": {
       "ariaLabel": "Modely {engine}",
@@ -2504,6 +2759,11 @@
     "memory": {
       "description": "Používat uložené vzpomínky v odpovědích. Vypnutí je nesmaže.",
       "title": "Paměť"
+    },
+    "upkeep": {
+      "description": "Maže dočasné soubory z dokončených úkolů a udržuje poznámky v paměti Stelly v pořádku.",
+      "error": "Nastavení se nepodařilo uložit.",
+      "title": "Úklid na pozadí"
     },
     "modelPicker": {
       "accountKey": "Účet",
@@ -2574,8 +2834,9 @@
       "signInWith": "Přihlásit se přes {provider}",
       "signOut": {
         "ariaLabel": "Odhlásit se z {provider}",
-        "confirmAriaLabel": "Klikněte znovu pro odhlášení z {provider}",
-        "confirmTitle": "Klikněte znovu pro potvrzení"
+        "dialogTitle": "Odhlásit se z {provider}?",
+        "dialogBody": "Jeho modely tu přestanou fungovat, dokud ho znovu nepřipojíte.",
+        "confirm": "Odhlásit se"
       },
       "use": "Použít",
       "starterNote": "Startovní",
@@ -2633,15 +2894,24 @@
       "resetting": "Obnovování…",
       "restart": {
         "action": "Restartovat",
-        "closing": "Zavírání…",
-        "description": "Znovu otevřete Stellu, aby se dokončilo zapnutí záznamu obrazovky.",
+        "closing": "Restartování…",
+        "description": "Restartujte Stellu, aby se dokončilo zapnutí záznamu obrazovky.",
         "label": "Restartovat Stellu"
       },
       "screen": {
         "description": "Dovolte Stelle vidět, co je na obrazovce.",
         "label": "Záznam obrazovky"
       },
-      "title": "Oprávnění"
+      "title": "Oprávnění",
+      "resetConfirm": {
+        "accessibilityTitle": "Resetovat Zpřístupnění pro Stellu?",
+        "accessibilityBody": "macOS oprávnění zapomene a Stella se restartuje. Potom znovu zapněte Zpřístupnění.",
+        "screenTitle": "Resetovat Záznam obrazovky pro Stellu?",
+        "screenBody": "macOS oprávnění zapomene a zeptá se znovu, až Stella příště bude potřebovat vidět vaši obrazovku.",
+        "microphoneTitle": "Resetovat Mikrofon pro Stellu?",
+        "microphoneBody": "macOS oprávnění zapomene a zeptá se znovu, až Stella příště použije mikrofon.",
+        "resetAndRestart": "Resetovat a restartovat"
+      }
     },
     "power": {
       "description": "Zabrání počítači v přechodu do režimu spánku, když je Stella otevřená.",
@@ -2687,7 +2957,8 @@
       "done": "Výchozí nastavení obnoveno. Vaše dřívější úpravy byly přesunuty do ~/.stella/.trash.",
       "error": "Výchozí nastavení se nepodařilo obnovit.",
       "none": "Už používáte výchozí nastavení Stelly.",
-      "title": "Použít výchozí nastavení Stelly"
+      "title": "Použít výchozí nastavení Stelly",
+      "confirmTitle": "Obnovit výchozí nastavení Stelly?"
     },
     "search": {
       "clear": "Vymazat hledání",
@@ -2698,7 +2969,7 @@
         "permissions": "Udělte v systému macOS přístup ke zpřístupnění, záznamu obrazovky a mikrofonu.",
         "shortcuts": "Změňte klávesové zkratky pro diktování a hlas.",
         "speaker": "Vyberte reproduktor nebo sluchátka, kterými se přehrává hlas Stelly.",
-        "wakeWord": "Naslouchá „Hey Stella“ a zahájí hlasovou konverzaci."
+        "wakeWord": "Naslouchá „Hey Stella“ a zahájí hlasovou konverzaci nebo diktování."
       },
       "noResultsBody": "Zkuste kratší nebo jiné slovo.",
       "noResultsTitle": "Žádné nastavení neodpovídá „{query}“",
@@ -2766,7 +3037,8 @@
       "saved": "Prompt uložen.",
       "title": "Systémový prompt",
       "usingCustom": "Používá se váš uložený prompt.",
-      "usingDefault": "Používá se výchozí prompt Stelly."
+      "usingDefault": "Používá se výchozí prompt Stelly.",
+      "confirmDeleteTitle": "Smazat tento pokyn?"
     },
     "tabs": {
       "account": "Účet",
@@ -2849,7 +3121,12 @@
       "waitingFor": "Čeká se na {name}…",
       "cloudUses": "Použito úlohami v cloudu",
       "refused": "Nevydáno",
-      "added": "Přidáno {added}"
+      "added": "Přidáno {added}",
+      "confirmDeleteTitle": "Smazat {label}?",
+      "confirmDeleteAllTitle": "Smazat všechny uložené hodnoty?",
+      "confirmDeleteBody": "Stella ji nebude moct použít, dokud ji znovu nepřidáte.",
+      "confirmRemoveDeviceTitle": "Odebrat {name}?",
+      "confirmRemoveDeviceBody": "Přestane dostávat vaše uložené hodnoty."
     },
     "googleComposio": {
       "title": "Používat Composio pro Google",
@@ -2860,7 +3137,7 @@
     },
     "anonymousCounts": {
       "title": "Odesílat anonymní počty používání",
-      "description": "Umožňuje nám počítat instalace a denní používání: že byla Stella nainstalována, jaký druh AI jste zvolili, že odpověděla a že byla dnes otevřena. Používá náhodné ID vytvořené na tomto počítači, nikdy vaše zprávy, soubory ani účet. Platí bez ohledu na to, zda jste přihlášeni.",
+      "description": "Počítá instalace a denní používání pomocí náhodného ID. Nikdy vaše zprávy ani soubory.",
       "error": "Toto nastavení se nepodařilo změnit. Zkuste to znovu."
     },
     "thisComputerWork": {
@@ -2879,6 +3156,16 @@
       "description": "Stella používá ve zprávách a reakcích místo emoji animované emoty. Emoty ze 7TV a BetterTTV.",
       "error": "Nastavení emotů se nepodařilo změnit.",
       "title": "Emoty"
+    },
+    "alwaysOn": {
+      "aComputer": "počítači",
+      "description": "Stella sama dotahuje nedořešené věci a projde váš týden, častěji, když se toho hodně děje. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás.",
+      "error": "Nastavení se nepodařilo uložit.",
+      "gated": "Vyžaduje Claude Max, placený tarif ChatGPT nebo Google AI Ultra připojené ke Stelle.",
+      "planInCloud": "{plan} v cloudu",
+      "planOnComputer": "{plan} na {computer}",
+      "title": "Always-on Stella",
+      "uses": "Používá {plans}."
     }
   },
   "shell": {
@@ -2898,7 +3185,8 @@
         "wouldNotStart": "Stella by se s touto změnou nespustila, takže nebyla použita.",
         "takenBack": "Kvůli této změně se Stella nezobrazovala, takže byla vrácena zpět.",
         "takeBackIncomplete": "Kvůli této změně se Stella přestala zobrazovat a její vrácení se nedokončilo. Ukončete Stellu a znovu ji otevřete.",
-        "unexpected": "Při použití na tomto počítači se něco pokazilo. Zkus to znovu nebo požádej Stellu, ať se na to podívá."
+        "unexpected": "Při použití na tomto počítači se něco pokazilo. Zkus to znovu nebo požádej Stellu, ať se na to podívá.",
+        "unsigned": "Tato verze Stelly není podepsaná Stellou, a proto nebyla nainstalována."
       },
       "files": {
         "few": "{count} soubory",
@@ -2938,7 +3226,9 @@
         "upToDateBody": "Nové verze Stelly se zobrazí tady.",
         "notSharedConflict": "Změny provedené zde se zatím nedostaly do tvých ostatních počítačů: kolidují se změnou provedenou na jiném z nich. Odejdou, jakmile je Stella sloučí.",
         "notSharedBuild": "Změny provedené zde se zatím nedostaly do tvých ostatních počítačů: spolu se změnou z jiného počítače by Stella nešla sestavit. Odejdou, jakmile je Stella sloučí.",
-        "developerCheckout": "Stella tu běží z vývojářské kopie: aktualizace ji nemění a nic se nesdílí s vašimi ostatními počítači."
+        "developerCheckout": "Stella tu běží z vývojářské kopie: aktualizace ji nemění a nic se nesdílí s vašimi ostatními počítači.",
+        "releaseRefused": "Přišla nová verze Stelly bez platného podpisu od Stelly, a proto nebyla nainstalována.",
+        "releaseRefusedTitle": "Aktualizace nebyla nainstalována"
       },
       "updating": "Aktualizace…",
       "afterRecording": "Po dokončení záznamu",
@@ -2997,6 +3287,8 @@
       "addAccount": "Přidat další účet",
       "setPrimary": "Nastavit jako hlavní",
       "primary": "Hlavní",
+      "removeAccountBody": "Stella přestane tento účet používat pro {connector}.",
+      "removeAccountTitle": "Odebrat {account}?",
       "removeAccount": "Odebrat"
     },
     "display": {
@@ -3055,38 +3347,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopírovat odkaz",
-        "empty": "Zatím žádná veřejná plátna. Zveřejněte plátno a sdílejte jeho odkaz.",
-        "expires": "Vyprší {date}",
-        "links": "Odkazy",
-        "live": "Plátno je veřejné",
+        "empty": "Zatím nic nesdílíte.",
         "loadFailed": "Vaše sdílení se nepodařilo načíst.",
-        "makePrivate": "Nastavit jako soukromé",
-        "makePublic": "Zveřejnit",
-        "noLink": "Toto plátno zatím nemá odkaz. Zveřejněte ho a získáte odkaz, který otevře kdokoli.",
         "openInBrowser": "Otevřít v prohlížeči",
-        "privateHint": "Tento odkaz můžete otevřít jen vy.",
-        "privateLink": "Soukromý odkaz",
-        "public": "Veřejné",
-        "publicHint": "Kdokoli s odkazem si ho může zobrazit.",
-        "publicLink": "Veřejný odkaz na plátno",
         "publishFailed": "Toto plátno se nepodařilo publikovat. Zkuste to prosím znovu.",
-        "publishing": "Publikování plátna…",
-        "revoke": "Zrušit sdílení",
+        "revokeConfirmBody": "Odkaz přestane fungovat pro každého, kdo ho má.",
+        "revokeConfirmTitle": "Přestat sdílet tento odkaz?",
         "share": "Sdílet",
         "shared": "Sdíleno {date}",
-        "sharedLinks": "Sdílené odkazy",
         "sharedWithExpiry": "Sdíleno {shared} · vyprší {expires}",
         "toasts": {
           "copyFailed": "Odkaz se nepodařilo zkopírovat",
-          "linkCopied": "Odkaz ke sdílení zkopírován",
-          "madePrivate": "Odkaz je teď soukromý",
-          "madePublic": "Odkaz je teď veřejný",
-          "openFailed": "Odkaz se nepodařilo otevřít",
-          "revokeFailed": "Toto sdílení se nepodařilo zrušit",
-          "revoked": "Sdílení zrušeno",
-          "visibilityFailed": "Nepodařilo se změnit, kdo může tento odkaz otevřít"
+          "linkCopied": "Odkaz zkopírován",
+          "stoppedSharing": "Sdílení ukončeno",
+          "stopFailed": "Sdílení se nepodařilo ukončit",
+          "shareFailed": "Sdílení se nezdařilo",
+          "sharedCopyFailed": "Odkaz je veřejný, ale nepodařilo se ho zkopírovat"
         },
-        "untitled": "Plátno bez názvu"
+        "untitled": "Plátno bez názvu",
+        "stopSharing": "Přestat sdílet",
+        "allSharedLinks": "Všechny sdílené odkazy"
       },
       "diff": {
         "changes": "Změny",
@@ -3186,6 +3466,9 @@
         "deleteNow": "Smazat nyní",
         "deleting": "Mazání…",
         "empty": "Teď tu nic není.",
+        "confirmBody": "Smaže se natrvalo a nepůjde obnovit.",
+        "deleteConfirmTitle": "Smazat „{name}“ hned?",
+        "emptyConfirmTitle": "Vysypat koš?",
         "emptyTrash": "Vysypat koš",
         "emptying": "Vysypávání…",
         "itemsAutoDeleted": {
@@ -3239,13 +3522,25 @@
       },
       "viewShare": {
         "notSynced": "Toto zobrazení se ještě nedostalo do vašeho účtu. Zkuste to za chvíli znovu.",
-        "noLink": "Sdílejte odkaz, který toto zobrazení spustí v jakémkoli prohlížeči. Co návštěvníci uloží, zůstane v jejich prohlížeči.",
-        "makePrivateLink": "Soukromý odkaz",
         "madeWithStella": "Vytvořeno se Stellou",
         "makeYourOwn": "Vytvořte si vlastní",
-        "makeYourOwnAsk": "Vytvoř mi vlastní kopii „{title}“: {url}",
-        "live": "Zobrazení je dostupné",
-        "publicLink": "Veřejný odkaz na zobrazení"
+        "makeYourOwnAsk": "Vytvoř mi vlastní kopii „{title}“: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Smazat natrvalo",
+        "deleteForeverFor": "Smazat {name} natrvalo",
+        "deleteConfirmTitle": "Smazat „{name}“ natrvalo?",
+        "deleteConfirmBody": "Bude ze Stella Drive odstraněn natrvalo a nepůjde obnovit.",
+        "empty": "Vysypat",
+        "emptying": "Vysypávání…",
+        "emptyConfirmTitle": "Vysypat Nedávno smazané?",
+        "emptyConfirmBody": "Vše, co tu je, bude ze Stella Drive odstraněno natrvalo a nepůjde to obnovit.",
+        "emptyConfirm": "Vysypat natrvalo"
+      },
+      "viewer": {
+        "delete": "Smazat",
+        "deleteConfirmTitle": "Smazat „{name}“?",
+        "deleteConfirmBodyDrive": "Přesune se do Nedávno smazaných ve Stella Drive, kde ho můžete {days} dní obnovit."
       }
     },
     "models": {
@@ -3358,6 +3653,19 @@
         "launcher": "Instalátor",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Místa a aplikace",
+      "files": "Soubory",
+      "views": "Zobrazení",
+      "stella": "Stella",
+      "search": "Hledat",
+      "browser": "Prohlížeč",
+      "more": "Další aplikace",
+      "allApps": "Všechny aplikace",
+      "searchApps": "Hledat v aplikacích a zobrazeních",
+      "noMatches": "Žádné shody",
+      "browseAll": "Zobrazit vše"
     }
   },
   "sidebar": {
@@ -3439,6 +3747,7 @@
   "schedule": {
     "upcoming": "Nadcházející",
     "pausedHeading": "Pozastavené",
+    "agentFollowUps": "Navazující úkoly agentů",
     "kind": {
       "reminder": "Připomínka",
       "task": "Úkol",
@@ -3449,6 +3758,7 @@
     "runsInCloud": "Běží v cloudu",
     "runsOnComputer": "Běží na tomto počítači",
     "runsOnYourComputer": "Běží na vašem počítači",
+    "runsOnComputerOrCloud": "Běží na vašem počítači, nebo v cloudu, když je vypnutý",
     "waiting": "Čeká na váš počítač",
     "toAgent": "Spustí úlohu",
     "toStella": "Jde Stelle",
@@ -3457,7 +3767,8 @@
     "pause": "Pozastavit",
     "resume": "Pokračovat",
     "delete": "Smazat",
-    "deleteConfirm": "Smazat?",
+    "deleteBody": "Přestane běžet a nelze to vrátit.",
+    "deleteTitle": "Smazat „{name}“?",
     "emptyTitle": "Nic naplánováno",
     "emptyBody": "Požádejte Stellu, ať vám něco připomene, něco hlídá nebo něco pravidelně dělá.",
     "signedOutTitle": "Přihlaste se a uvidíte svůj plán",
@@ -3704,6 +4015,7 @@
   },
   "contextMenu": {
     "open": "Otevřít",
+    "openInStellaBrowser": "Otevřít v prohlížeči Stella",
     "openInYourBrowser": "Otevřít ve vašem prohlížeči",
     "openLinkInNewTab": "Otevřít odkaz v nové kartě",
     "copyLink": "Kopírovat odkaz",
@@ -4138,10 +4450,9 @@
         "settingsTitle": "Pravidla a nastavení",
         "yours": "Vaše pravidla",
         "hint": "Řekněte Stelle, co je důležité a co ne, a ona si to tu uloží jako pravidlo.",
-        "wake": "Dá vědět hned",
-        "act": "Stella hned jedná",
-        "ignore": "Na této stránce se nezobrazí",
-        "remove": "Odebrat pravidlo: {rule}"
+        "remove": "Odebrat pravidlo: {rule}",
+        "removeConfirmTitle": "Odebrat toto pravidlo?",
+        "removeConfirmBody": "Stella přestane dodržovat „{rule}“."
       },
       "tell": {
         "action": "Říct Stelle",
@@ -4160,17 +4471,6 @@
       "hideDetails": "Skrýt podrobnosti",
       "onIt": "Pracuje se…",
       "working": "Stella na tom pracuje.",
-      "ignored": {
-        "eyebrow": "Odfiltrováno",
-        "count": {
-          "few": "{count} ignorované e-maily",
-          "many": "{count} ignorovaného e-mailu",
-          "one": "{count} ignorovaný e-mail",
-          "other": "{count} ignorovaných e-mailů"
-        },
-        "short": "Ignorováno · {count}",
-        "hint": "Pokud se má příště něco od těchto odesílatelů na této stránce objevit, řekněte to Stelle v chatu."
-      },
       "inboxes": {
         "title": "Schránky",
         "reading": "Čte se",
@@ -4416,6 +4716,8 @@
     "sourcesBoth": "Mikrofon a zvuk počítače",
     "sourcesMic": "Jen mikrofon",
     "sourcesSystem": "Jen zvuk počítače",
+    "micLost": "Mikrofon se odpojil",
+    "systemLost": "Zvuk počítače se zastavil",
     "pause": "Pozastavit",
     "resume": "Pokračovat",
     "paused": "Pozastaveno",

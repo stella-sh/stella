@@ -10,11 +10,9 @@ export class UiStateService {
     bind(deps) {
         this.deps = deps;
     }
-    /** Plain copy for a host swap's handover. */
     snapshot() {
         return { ...this.state };
     }
-    /** Takes over the previous host generation's state: the window keeps its selection across a swap and only sends changes. */
     adopt(previous) {
         if (!previous || typeof previous !== 'object')
             return;

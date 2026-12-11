@@ -4,11 +4,13 @@ import {
   renderExecutionDestination,
   renderExecutionDevices,
   renderEmailAccess,
+  renderAlwaysOn,
   renderEmotesAccess,
   renderMediaAccess,
 } from "@stella/contracts/execution-context";
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
 import { renderStellaPrompt, stellaPromptTools } from "@stella/contracts/stella-prompts";
+import { workerCodeMode } from "@stella/contracts/worker-code-mode";
 import {
   MAIN_MEMORY_DISPLAY_PATH,
   MAIN_MEMORY_INJECTED_MAX_CHARS,
@@ -17,6 +19,8 @@ import { shapeResidentMemoryDoc } from "@stella/node-shared/memory/resident-doc-
 import { responseLanguageSection } from "@stella/runtime/kernel/runner/locale-prompt";
 import { StellaAgentDoc, type StellaAgentRole } from "./agent-doc.ts";
 import { messageIdsHook } from "./message-ids.ts";
+import { firstAnswersHook } from "./first-answers.ts";
+import { inlineViewGuardHook } from "./inline-view-guard.ts";
 import { processableImagesHook } from "./processable-images.ts";
 import {
   BUILT_IN_MODEL_SECTION,
@@ -28,7 +32,9 @@ import {
   runsOn,
 } from "./resident-context.ts";
 import type { ExecutionContextSnapshot } from "@stella/contracts/execution-context";
-import type { StellaAccountState, StellaAgentPromptId, StellaContextSources, StellaMemory } from "./context.ts";
+import { accountStandingLines } from "@stella/contracts/account-standing";
+import type { StellaAgentPromptId, StellaContextSources, StellaMemory } from "./context.ts";
+import { WORKER_PROMPT, WORKER_PROMPT_TOOLS } from "./worker-prompt.ts";
 import { rulesDoc, standingRulesSection, startupDoc } from "./standing-rules.ts";
 
 export const STELLA_PROMPT_EXTENSION = "stella-prompt";
@@ -72,18 +78,12 @@ type HomeFolders = { readonly home: string; readonly stellaHome: string };
 
 const trimSeparators = (dir: string): string => dir.replace(/[\\/]+$/u, "");
 
-/** Whether Stella's folder is `<home>/.stella`, the folder a shell or Claude Code reaches as `~/.stella`. */
 const stellaHomeUnderHome = (folders: HomeFolders): boolean => {
   const home = trimSeparators(folders.home);
   const stellaHome = trimSeparators(folders.stellaHome);
   return stellaHome === `${home}/.stella` || stellaHome === `${home}\\.stella`;
 };
 
-/**
- * Prompts name Stella's files as `~/.stella/...`. When Stella's folder is elsewhere (an isolated
- * copy, a custom data folder) every tool would expand that `~` to the real home, so the prompt
- * names the folder itself instead.
- */
 const stellaHomePaths = (folders: HomeFolders | undefined): ((text: string) => string) => {
   if (!folders || stellaHomeUnderHome(folders)) return (text) => text;
   const stellaHome = trimSeparators(folders.stellaHome);
@@ -139,10 +139,10 @@ const agentIdentity: PromptSection["render"] = async (input, context) => {
   });
 };
 
-const ACCOUNT_TEXT: Record<StellaAccountState, string> = {
-  signed_in:
+const ACCOUNT_TEXT = {
+  signedIn:
     "The user is signed in to their Stella account: conversations, memory, views, Drive and settings sync across their devices, and schedules run in the cloud while their computers are off.",
-  signed_out: [
+  signedOut: [
     "The user hasn't signed in to a Stella account, so everything stays on this computer: no sync, phone, web chat, Stella Drive or other devices, and schedules and tasks run only while Stella runs here.",
     "Don't describe or promise any of those as theirs. When one is what they want, say a free sign-in adds it (Sign in, top right).",
   ].join("\n"),
@@ -197,6 +197,12 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       "preamble",
       async (input, context) => {
         const agent = await role(input, context);
+        if (workerCodeMode(agent.agentType)) {
+          const historyOn = (await sources.codeHistory?.(agent.agentType, context)) ?? false;
+          const contract = renderPreambleCached(WORKER_PROMPT, WORKER_PROMPT_TOOLS, historyOn, false);
+          const guidance = (await sources.workerGuidance?.(context))?.trim();
+          return guidance ? `${contract}\n\n${guidance}` : contract;
+        }
         const source = await sources.agentPrompt(promptIdFor(agent), context);
         if (source === undefined) return undefined;
         const memoryOn = agent.agentType === "orchestrator" && (await memory(input, context)).enabled;
@@ -239,15 +245,18 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
     }),
     section("execution-destination", async (input, context) => {
       const snapshot = await executionContext(input, context);
-      return snapshot && renderExecutionDestination(snapshot);
+      if (!snapshot) return undefined;
+      if ((await role(input, context)).agentType !== "orchestrator") return renderExecutionDestination(snapshot);
+      const placement = snapshot.placement ?? (await sources.placement?.(context).catch(() => undefined));
+      return renderExecutionDestination(placement ? { ...snapshot, placement } : snapshot, "orchestrator");
     }),
-    section(
-      "account",
-      async (_input, context) => {
-        const state = await sources.account?.(context);
-        return state && ACCOUNT_TEXT[state];
-      },
-    ),
+    section("account", async (input, context) => {
+      const account = await sources.account?.(context);
+      if (!account) return undefined;
+      if (!account.signedIn) return ACCOUNT_TEXT.signedOut;
+      if (!account.standing || (await role(input, context)).agentType !== "orchestrator") return ACCOUNT_TEXT.signedIn;
+      return [ACCOUNT_TEXT.signedIn, ...accountStandingLines(account.standing)].join("\n");
+    }),
     section(ENGINE_MODEL_SECTION, async (input) =>
       input.agent.model ? engineModelText(runsOn(input.agent.model.provider, input.agent.model.modelId, input.agent.thinkingLevel)) : undefined,
     ),
@@ -284,6 +293,13 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       }),
     ),
     section(
+      "always-on",
+      orchestratorOnly(async (input, context) => {
+        const snapshot = await executionContext(input, context);
+        return snapshot && renderAlwaysOn(snapshot);
+      }),
+    ),
+    section(
       "response-language",
       orchestratorOnly(async (_input, context) => responseLanguageSection(await sources.locale?.(context))?.text),
       { tag: false },
@@ -291,7 +307,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
   ];
   return defineExtension({
     name: STELLA_PROMPT_EXTENSION,
-    hooks: [processableImagesHook, ...(imageBudgetHook ? [imageBudgetHook] : []), residentContextHook, messageIdsHook],
+    hooks: [processableImagesHook, ...(imageBudgetHook ? [imageBudgetHook] : []), residentContextHook, firstAnswersHook, inlineViewGuardHook, messageIdsHook],
     sections: sections.map((s) => ({
       ...s,
       render: async (input: PromptInput, context: Context) => {

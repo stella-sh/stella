@@ -1,12 +1,3 @@
-// Runs in the page's main world at document start in every frame of a tab an
-// agent drives through the Stella Browser extension. It hands `<a download>`
-// files (blob:, data: and same-origin URLs, including `a.click()` on detached
-// anchors) to the service, which saves them without Chrome's download prompt.
-// The service keeps an evaluate waiting here (a KEY event carrying a resolve
-// function and the answers to earlier messages); the hook resolves it with its
-// next messages. With no answer (the debugger was detached) the file goes to
-// Chrome's own download, as before. A frame nobody polls hands its file to the
-// nearest same-origin ancestor that is polled.
 (() => {
   const KEY = "__KEY__";
   const RELAY = `${KEY}:relay`;
@@ -86,7 +77,6 @@
   const mapDelete = Map.prototype.delete;
   const call = (fn, self, args = []) => apply(fn, self, args);
 
-  // A hook from an earlier attach of this document stands down first.
   call(native.dispatch, g, [
     new native.CustomEvent(CHANNEL, { detail: { off: true } }),
   ]);
@@ -122,8 +112,6 @@
     flush();
   };
 
-  // One poll from the service: the answers to earlier messages, and the
-  // function that hands over the next ones.
   const onPoll = (event) => {
     const detail = call(native.detail, event);
     if (
@@ -150,7 +138,6 @@
       resolve(answer);
     }
     poller = detail.resolve;
-    // An empty answer before the service's own command timeout.
     idle = call(native.setTimeout, g, [
       () => {
         if (!poller) return;
@@ -323,7 +310,6 @@
         break;
       }
     }
-    // The service stopped answering or could not save it: Chrome saves it.
     nativeDownload(
       plan.href,
       plan.name,
@@ -331,7 +317,6 @@
     );
   };
 
-  // The nearest same-origin ancestor frame that takes the file, or null.
   const relayTo = () => {
     let frame = g;
     for (let depth = 0; depth < 16; depth += 1) {
@@ -378,8 +363,6 @@
   };
   call(native.add, g, [RELAY, onRelay, true]);
 
-  // A top-level document is polled as soon as the service sees it; a frame
-  // is only when it has a debugger session of its own.
   const deliver = (plan, response) => {
     if (polled || g === g.top) {
       void transfer(plan, response);
@@ -396,7 +379,6 @@
     call(native.setAttribute, anchor, ["href", href]);
   };
 
-  // Decides on a click once the page's own listeners have had their say.
   const take = (event, anchor) => {
     if (!armed || call(weakHas, handled, [event])) return;
     call(weakAdd, handled, [event]);

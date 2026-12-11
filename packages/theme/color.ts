@@ -60,9 +60,9 @@ function clampByte(v: number): number {
 }
 
 function hexNibble(code: number): number {
-  if (code >= 48 && code <= 57) return code - 48; // '0'..'9'
-  if (code >= 65 && code <= 70) return code - 55; // 'A'..'F'
-  if (code >= 97 && code <= 102) return code - 87; // 'a'..'f'
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 65 && code <= 70) return code - 55;
+  if (code >= 97 && code <= 102) return code - 87;
   return -1;
 }
 
@@ -337,7 +337,7 @@ export function hexToOklch(color: string): OklchColor {
   return rgbToOklch(r / 255, g / 255, b / 255);
 }
 
-export function oklchToHex(oklch: OklchColor): string {
+function oklchToHex(oklch: OklchColor): string {
   const { r, g, b } = oklchToRgb(oklch);
   return toHex({ r: r * 255, g: g * 255, b: b * 255, a: 1 });
 }

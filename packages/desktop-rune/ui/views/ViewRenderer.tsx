@@ -1,24 +1,20 @@
-// Draws a Stella View's node tree (packages/views/src/protocol.ts) with Rune elements and Stella's
-// kit, so views look like the rest of Stella and follow its theme. Handlers in the tree are ids;
-// every event goes back to the view's program through `dispatch`. The same file renders on the
-// web through the DOM host.
-import { Component, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
+import { Component, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactElement, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import type { ViewDispatchOptions } from "@stella/views/session";
 import type { HostElement } from "../../host/reconciler";
 import { VIEW_CENTRE_PROP, centreViewContent, viewGrow } from "@stella/views/layout";
 import { markdownWithoutDriveLinks, viewHrefTarget } from "@stella/views/links";
 import { isContainedSource, markdownContained } from "@stella/views/call-policy";
-import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, ImageLightbox, Markdown, Select, Switch, Tabs, TextField, type IconData } from "../kit";
+import { Button, Checkbox, DISABLED_OPACITY, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, focusRingFor, ImageLightbox, Markdown, Segmented, Select, Switch, Tabs, TextField, type IconData } from "../kit";
 import { parseColor } from "@stella/theme";
-import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, useTokens, type TextLook, type Tokens } from "../theme";
+import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, useTokens, type TextLook, type Tokens, fixed } from "../theme";
 import type { Cursor } from "../rune";
-import { ViewCanvas, type SubscribeCanvas } from "./ViewCanvas";
+import { ViewCanvas, type BindCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
 import { ViewDatePicker } from "./ViewDatePicker";
 import { ViewMap } from "./ViewMap";
 import { ViewTable } from "./ViewTable";
-import { PreviewProblem } from "../shell/display/preview-states";
+import { ViewFailed } from "./ViewProblemNote";
 import { reportRendererError } from "@/platform/diagnostics/report-error";
 import { driveImagePath } from "@stella/views/picked-files";
 import { viewDriveUrls as driveUrls } from "./view-drive";
@@ -39,23 +35,20 @@ const TYPED: ViewDispatchOptions = { gesture: false };
 export type ViewRenderMode = { sealed?: boolean; still?: boolean };
 /** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
 export type OpenViewDrive = (drivePath: string) => void;
-type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
-const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false, openLink: () => {}, driveLinks: false });
-/** The source a sealed surface may load: data: URIs only (`""` for anything else). */
+type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; viewportWidth: number; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
+const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", viewportWidth: 0, sealed: false, still: false, openLink: () => {}, driveLinks: false });
+export function useViewViewportWidth(): number {
+  return useContext(RenderCtx).viewportWidth;
+}
 const sealedSrc = (sealed: boolean, src: string): string => (!sealed || isContainedSource(src) ? src : "");
-/** Whether this surface is the one that moves the view's List windows (view-front.ts); its own context, so a change re-renders only Lists. */
 const ListFront = createContext(true);
-/** True for the direct children of a Row: there a field, slider or bar with no width shares the row instead of filling it. */
 const InRow = createContext(false);
-/** True inside a Pressable: there its press wins, so an Image doesn't open full size by default. */
 const InPressable = createContext(false);
 const fillMain = (width: unknown, inRow: boolean) => {
   const w = size(width);
   if (w !== undefined) return { w };
   return inRow ? { grow: 1, basis: 0, minW: 0 } : { w: "full" as const };
 };
-
-// ------------------------------------------------------------------ props → elements
 
 export type Paint = (value: unknown) => string | undefined;
 
@@ -143,17 +136,15 @@ function boxProps(p: Record<string, unknown>, t: Tokens, paint: Paint): Record<s
   if (typeof p.enter === "string") out.enter = p.enter;
   if (typeof p.exit === "string") out.exit = p.exit;
   if (typeof p.tooltip === "string") out.title = p.tooltip;
-  // The view's content column, narrower than the surface: in the middle of it.
   if (p[VIEW_CENTRE_PROP] === true) out.selfAlign = "center";
   return out;
 }
 
-// ------------------------------------------------------------------ text
-
 const TEXT_VARIANTS = {
-  display: look(fontSize["4xl"], 600, { lh: 1.15, em: -0.02 }),
-  title: look(fontSize["3xl"], 600, { lh: 1.2, em: -0.02 }),
-  heading: look(fontSize.xl, 600, { lh: 1.3 }),
+  // Headlines and hero figures in Mona Sans, bold and tight (Stella's editorial look); the rest in the UI sans.
+  display: look(fontSize["4xl"], 700, { lh: 1.1, em: -0.03, family: font.display }),
+  title: look(fontSize["3xl"], 700, { lh: 1.15, em: -0.025, family: font.display }),
+  heading: look(fontSize.xl, 650, { lh: 1.3, em: -0.015, family: font.display }),
   subheading: look(fontSize.lg, 500, { lh: 1.4 }),
   body: look(fontSize.md, 400, { lh: 1.5 }),
   label: look(fontSize.sm, font.emphasisWeight, { lh: 1.4 }),
@@ -163,7 +154,6 @@ const TEXT_VARIANTS = {
 
 type TextVariants = { [K in keyof typeof TEXT_VARIANTS]: TextLook & { features?: string } };
 
-/** The body text a host draws a view's text against (a reply bubble's): every variant keeps its size relative to it. */
 export type ViewBodyText = { size: number; weight: number; lineHeight: number; tracking: number; features?: string; color?: string };
 
 function textVariantsFor(body: ViewBodyText): TextVariants {
@@ -225,7 +215,11 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   const style: Record<string, unknown> = {
     ...variant,
     color,
-    ...(typeof p.size === "number" ? { size: p.size, lineHeight: Math.round(p.size * 1.45) } : {}),
+    ...(typeof p.size === "number"
+      ? variant.family === font.display
+        ? { size: p.size, lineHeight: Math.round(p.size * (variant.lineHeight / variant.size)), tracking: Math.round(p.size * (variant.tracking / variant.size) * 1000) / 1000 }
+        : { size: p.size, lineHeight: Math.round(p.size * 1.45) }
+      : {}),
     ...(typeof p.weight === "number" ? { weight: p.weight } : {}),
     ...(p.italic ? { italic: true } : {}),
     ...(p.underline ? { underline: true } : {}),
@@ -252,8 +246,7 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   return <text {...style}>{singleString ? (c[0] as string) : c ? c.join("") : ""}</text>;
 }
 
-// A pressed link: web pages open where the engine opens them (a page alone, a shared view, in a new tab);
-// Drive files only where the surface gave an opener.
+// A pressed link: web pages open in the browser; Drive files only where the surface gave an opener.
 function openViewLink(href: string, openDrive: OpenViewDrive | undefined): void {
   const target = viewHrefTarget(href);
   if (!target) return;
@@ -270,10 +263,6 @@ function openViewLink(href: string, openDrive: OpenViewDrive | undefined): void 
   window.open(url.toString(), "_blank", "noopener,noreferrer");
 }
 
-// ------------------------------------------------------------------ icons
-
-// Stella's own drawn icons win where they cover a name; every other Lucide name comes from the
-// shared catalog in @stella/views, loaded the first time a view mounts and kept after.
 type IconCatalog = typeof import("@stella/views/icons");
 let catalog: IconCatalog | null = null;
 let catalogLoad: Promise<void> | null = null;
@@ -291,7 +280,6 @@ const subscribeCatalog = (listener: () => void) => {
 };
 const catalogReady = () => catalog !== null;
 
-/** A Lucide icon by name as Stella draws it in views (the Apps list shows each view's first icon). */
 export function useViewIcon(name: string | null | undefined): IconData | null {
   useEffect(() => {
     if (name) loadIconCatalog();
@@ -341,26 +329,50 @@ export function iconNamed(name: unknown): IconData | null {
   return remember(icon);
 }
 
-// ------------------------------------------------------------------ nodes
-
 const optionList = (options: unknown): { value: string; label: string }[] =>
   Array.isArray(options) ? options.map((o) => (typeof o === "string" ? { value: o, label: o } : { value: String((o as { value: unknown }).value), label: String((o as { label?: unknown }).label ?? (o as { value: unknown }).value) })) : [];
 
+const childElements = new WeakMap<ViewNode, { parent: string; el: ReactElement }>();
+
 function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: string }) {
   if (!nodes || nodes.length === 0) return null;
-  return (
-    <>
-      {nodes.map((child, i) => (
-        <ViewNodeView key={typeof child === "string" ? `s${i}` : child.k !== undefined ? `k${String(child.k)}` : `${child.t}${i}`} node={child} path={`${path}.${child && typeof child !== "string" && child.k !== undefined ? `k${String(child.k)}` : i}`} />
-      ))}
-    </>
-  );
+  const out = new Array<ReactElement>(nodes.length);
+  let seen: Set<string> | undefined;
+  for (let i = 0; i < nodes.length; i++) {
+    const child = nodes[i]!;
+    if (typeof child === "string") {
+      out[i] = <ViewNodeView key={`s${i}`} node={child} path={`${path}.${i}`} />;
+      continue;
+    }
+    if (child.k === undefined) {
+      out[i] = <ViewNodeView key={`${child.t}${i}`} node={child} path={`${path}.${i}`} />;
+      continue;
+    }
+    let k = `k${String(child.k)}`;
+    seen ??= new Set();
+    if (seen.has(k)) {
+      let n = 1;
+      while (seen.has(`${k}~${n}`)) n++;
+      k = `${k}~${n}`;
+    }
+    seen.add(k);
+    const kept = childElements.get(child);
+    if (kept && kept.parent === path && kept.el.key === k) {
+      out[i] = kept.el;
+      continue;
+    }
+    const el = <ViewNodeView key={k} node={child} path={`${path}.${k}`} />;
+    childElements.set(child, { parent: path, el });
+    out[i] = el;
+  }
+  return <>{out}</>;
 }
 
 export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: ViewChild; path: string }) {
   const t = useTokens();
   const paint = paintFor(t);
-  const { dispatch, scope, subscribeCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
+  const { dispatch, scope, subscribeCanvas, bindCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
+  const renderTableSlot = useCallback((nodes: ViewChild[], key: string) => <Children nodes={nodes} path={`${path}.${key}`} />, [path]);
   const { variants, color: bodyColor } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
@@ -418,9 +430,11 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       const drag = fire("onDrag");
       const hoverBg = paint(p.hoverBackground);
       const pressBg = paint(p.pressBackground);
+      const label = typeof p.label === "string" && p.label ? p.label : undefined;
       return (
         <col
           {...boxProps(p, t, paint)}
+          {...(press ? { role: "button", focusable: !p.disabled, focusRing: focusRingFor(t), ...(p.disabled ? { disabled: true } : {}), ...(label ? { label } : {}) } : {})}
           {...(press && !p.disabled ? { onPress: () => press(), cursor: ((p.cursor as Cursor | undefined) ?? "pointer") } : p.cursor ? { cursor: p.cursor as Cursor } : {})}
           {...(doublePress ? { onDoublePress: () => doublePress() } : {})}
           {...(longPress ? { onContextMenu: () => longPress() } : {})}
@@ -464,11 +478,11 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Button": {
       const press = fire("onPress");
       const label = (node.c ?? []).filter((c) => typeof c === "string").join("");
-      const variant = p.variant === "primary" || p.variant === "ghost" ? p.variant : p.variant === "danger" ? "primary" : "secondary";
+      const variant = p.variant === "primary" || p.variant === "ghost" || p.variant === "danger" ? p.variant : "secondary";
       const icon = iconNamed(p.icon);
       const iconRight = iconNamed(p.iconRight);
       return (
-        <Button id={id} variant={variant} size={(p.size as "small" | "normal" | "large") ?? "normal"} disabled={Boolean(p.disabled)} {...(icon ? { icon } : {})} {...(iconRight ? { iconRight } : {})} {...(typeof p.tooltip === "string" ? { title: p.tooltip } : {})} {...(p.fullWidth ? { w: "full" as const } : {})} {...(press ? { onPress: () => press() } : {})}>
+        <Button id={id} variant={variant} size={p.size === "small" ? "sm" : p.size === "large" ? "lg" : "md"} disabled={Boolean(p.disabled)} {...(icon ? { icon } : {})} {...(iconRight ? { iconRight } : {})} {...(typeof p.tooltip === "string" ? { title: p.tooltip } : {})} {...(p.fullWidth ? { w: "full" as const } : {})} {...(press ? { onPress: () => press() } : {})}>
           {label || undefined}
         </Button>
       );
@@ -493,7 +507,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Select":
       return <ViewSelect id={id} p={p} onChange={fire("onChange")} />;
     case "Segmented":
-      return <ViewSegmented id={id} p={p} t={t} onChange={fire("onChange")} />;
+      return <ViewSegmented id={id} p={p} onChange={fire("onChange")} />;
     case "Tabs": {
       const change = fire("onChange");
       return <Tabs id={id} value={String(p.value ?? "")} items={optionList(p.tabs)} onValueChange={(v) => change?.(v)} />;
@@ -501,7 +515,6 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Disclosure":
       return <ViewDisclosure p={p} t={t} onToggle={fire("onToggle")}>{renderKids()}</ViewDisclosure>;
     case "Modal": {
-      // A still never opens one: a dialog would take the keyboard from the page around the card.
       if (still) return null;
       const close = fire("onClose");
       return (
@@ -523,7 +536,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       );
     }
     case "Table":
-      return <ViewTable id={id} node={node} paint={paint} onRowPress={fire("onRowPress")} renderSlot={(nodes, key) => <Children nodes={nodes} path={`${path}.${key}`} />} />;
+      return <ViewTable id={id} node={node} paint={paint} onRowPress={fire("onRowPress")} renderSlot={renderTableSlot} />;
     case "List":
       return <ViewList id={id} node={node} path={path} t={t} />;
     case "Chart":
@@ -535,14 +548,12 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "DatePicker":
       return <ViewDatePicker id={id} p={p} onChange={fire("onChange")} fill={fillMain(p.width, inRow)} />;
     case "Canvas":
-      return <ViewCanvas p={p} paint={paint} onPointer={fire("onPointer")} subscribeCanvas={subscribeCanvas} sealed={sealed} />;
+      return <ViewCanvas p={p} paint={paint} onPointer={fire("onPointer")} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} sealed={sealed} />;
     default:
       return renderKids();
   }
 });
 
-/** A media `src` the engine can load: a Drive file's signed URL once it has one. While a new Drive file's URL is on its way it is the
- *  last one this element had, so an `<image>` keeps its picture rather than going blank (and `""` only before the first). */
 function useImageSrc(src: string): string {
   const path = driveImagePath(src);
   const [resolved, setResolved] = useState<{ path: string; url: string | null } | null>(() => (path ? { path, url: driveUrls.peek(path) } : null));
@@ -560,23 +571,15 @@ function useImageSrc(src: string): string {
   return resolved?.path === path ? (resolved.url ?? "") : (driveUrls.peek(path) ?? resolved?.url ?? "");
 }
 
-/** Images open full size on press unless they sit in a Pressable, are icon-sized, or say `zoomable={false}`. */
 const ZOOM_MIN = 96;
 function zoomsByDefault(p: Record<string, unknown>, inPressable: boolean) {
   if (inPressable) return false;
   return !["width", "height", "maxWidth", "maxHeight"].some((k) => typeof p[k] === "number" && (p[k] as number) < ZOOM_MIN);
 }
 
-/** The box an image with no size of its own holds before anything about it is known. */
 const PLACEHOLDER_ASPECT = 16 / 10;
-/** How many sources one Image's `preload` warms. */
 const PRELOAD_MAX = 16;
 
-/**
- * An Image takes its final size on the first frame whenever its size is known (it loaded before, here or as a `preload`): the
- * box follows the image's own ratio, as wide as its room up to its natural width. A new source keeps the old picture and box
- * until it has loaded. Only an image never seen holds a quiet 16:10 box until its bytes arrive.
- */
 function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: Tokens }) {
   const [open, setOpen] = useState(false);
   const { sealed, still } = useContext(RenderCtx);
@@ -600,7 +603,6 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
   const h = size(p.height);
   const aspect = typeof p.aspect === "number" && p.aspect > 0 ? p.aspect : undefined;
   const natural = known ?? (seen && seen.w > 0 ? seen : undefined);
-  // Seen but of no known size (an unreadable header): the engine sizes it from its pixels.
   const unknown = !natural && seen !== undefined;
   const pending = !natural && !unknown;
   const ratio = aspect ?? (w !== undefined && h !== undefined ? undefined : natural ? natural.w / natural.h : pending ? PLACEHOLDER_ASPECT : undefined);
@@ -649,31 +651,23 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
   );
 }
 
-/** One of an Image's `preload` sources, fetched and decoded out of sight, its size noted for when the Image moves to it. */
 function PreloadImage({ given }: { given: string }) {
   const src = useImageSrc(given);
   const onLoad = useCallback((e: { src: string; w: number; h: number }) => noteImageSize(given, { w: e.w, h: e.h }), [given]);
   return src ? <image src={src} referrer="none" w={0} h={0} preload onLoad={onLoad} /> : null;
 }
 
-/**
- * `<Video>`: the player every browser has, by default. Play and pause, a timeline to scrub, time,
- * volume, full screen, keys, and a press on the picture to play or pause. `autoplay` always starts
- * muted (the volume button unmutes); `controls={false}` is a bare picture for a decorative clip.
- */
 function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed, still } = useContext(RenderCtx);
   const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
   const windowId = useEngineWindowId();
   const [full, setFull] = useState(false);
-  // Whether this player put the window into full screen, so leaving only undoes its own.
   const owned = useRef(false);
   const controls = p.controls !== false;
   const autoplay = !still && Boolean(p.autoplay);
   const r = typeof p.radius === "number" ? p.radius : typeof p.radius === "string" ? RADIUS[p.radius] : undefined;
   const leave = useCallback(() => {
     setFull(false);
-    // Keys keep working on the player after it leaves full screen.
     setTimeout(() => void stella.engine.focus(`${id}-video-player`).catch(() => undefined), 60);
     if (!owned.current) return;
     owned.current = false;
@@ -691,7 +685,6 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
       })
       .catch(() => undefined);
   }, [full, leave, windowId]);
-  // Leaving the window's full screen another way (Escape in a browser, the window's own button) closes the player's too.
   useEffect(() => {
     if (!full) return;
     let live = true;
@@ -723,7 +716,7 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const w = size(p.width);
   const h = size(p.height);
   const aspect = typeof p.aspect === "number" && p.aspect > 0 ? p.aspect : h === undefined ? 16 / 9 : undefined;
-  if (sealed && !src) return <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false} fill="#000000" {...(r !== undefined ? { radius: r } : {})} />;
+  if (sealed && !src) return <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false} fill={fixed.black} {...(r !== undefined ? { radius: r } : {})} />;
   return (
     <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false}>
       <VideoPlayer
@@ -739,7 +732,7 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
         {...(controls ? { onFullSize: toggleFull, fullSized: full } : {})}
         frame={
           full
-            ? { fixed: true, inset: 0, raise: layer.lightbox, fill: "#000000", modal: { clickOutside: false }, onDismiss: leave }
+            ? { fixed: true, inset: 0, raise: layer.lightbox, fill: fixed.black, modal: { clickOutside: false }, onDismiss: leave }
             : { w: "full", h: "full", ...(r !== undefined ? { radius: r, clip: r } : {}) }
         }
       />
@@ -747,7 +740,6 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   );
 }
 
-/** `<Audio>`: play and pause, a timeline to scrub, time, volume and keys. It never starts by itself: sound waits for a press. */
 function ViewAudio({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed } = useContext(RenderCtx);
   const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
@@ -760,8 +752,8 @@ function ViewProgress({ p, t, paint }: { p: Record<string, unknown>; t: Tokens; 
   const value = typeof p.value === "number" ? Math.max(0, Math.min(1, p.value)) : null;
   const color = paint(p.color) ?? t.c.interactive;
   return (
-    <box {...fillMain(p.width, inRow)} h={4} radius={2} fill={mix(t.c.foreground, 10, "transparent")} clip={2}>
-      {value === null ? <box w="30%" h={4} radius={2} fill={color} loop={{ kind: "sequence", period: 1.4, ease: "easeInOut", frames: [{ at: 0, x: -120 }, { at: 1, x: 420 }] }} /> : <box w={`${Math.round(value * 1000) / 10}%`} h={4} radius={2} fill={color} motion={{ dur: 0.25, bounce: 0 }} />}
+    <box {...fillMain(p.width, inRow)} h={4} radius={radii.full} fill={mix(t.c.foreground, 10, "transparent")} clip={radii.full}>
+      {value === null ? <box w="30%" h={4} radius={radii.full} fill={color} loop={{ kind: "sequence", period: 1.4, ease: "easeInOut", frames: [{ at: 0, x: -120 }, { at: 1, x: 420 }] }} /> : <box w={`${Math.round(value * 1000) / 10}%`} h={4} radius={radii.full} fill={color} motion={{ dur: 0.25, bounce: 0 }} />}
     </box>
   );
 }
@@ -770,12 +762,15 @@ function ViewCheckbox({ id, p, t, onChange }: { id: string; p: Record<string, un
   const { variants, color: bodyColor } = useContext(TextScale);
   const checked = Boolean(p.checked);
   const disabled = Boolean(p.disabled);
+  const label = typeof p.label === "string" ? p.label : undefined;
   return (
-    <row id={id} gap={8} align="center" role="checkbox" checked={checked} focusable={!disabled} {...(!disabled ? { onPress: () => onChange?.(!checked), cursor: "pointer" } : { opacity: 0.5 })}>
-      <box w={16} h={16} radius={4} center fill={checked ? t.c.primary : t.c.background} border={checked ? t.c.primary : t.c.border} borderWidth={1}>
-        {checked ? <Icon icon={Icons.stella.Check} size={12} color={t.c.primaryForeground} strokeWidth={3} /> : null}
-      </box>
-      {typeof p.label === "string" ? <text {...variants.body} color={bodyColor ?? t.c.foreground}>{p.label}</text> : null}
+    <row gap={8} align="center">
+      <Checkbox id={id} checked={checked} disabled={disabled} label={label} hideLabel onCheckedChange={(v) => onChange?.(v)} />
+      {label ? (
+        <text {...variants.body} color={bodyColor ?? t.c.foreground} opacity={disabled ? DISABLED_OPACITY : undefined} {...(disabled ? {} : { onPress: () => onChange?.(!checked), cursor: "pointer" as const })}>
+          {label}
+        </text>
+      ) : null}
     </row>
   );
 }
@@ -877,10 +872,10 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
               },
             })}
       >
-        <box w="full" h={4} radius={2} fill={mix(t.c.foreground, 12, "transparent")}>
-          <box ref={fill} w={`${Math.round(f0 * 1000) / 10}%`} h={4} radius={2} fill={t.c.primary} />
+        <box w="full" h={4} radius={radii.full} fill={mix(t.c.foreground, 12, "transparent")}>
+          <box ref={fill} w={`${Math.round(f0 * 1000) / 10}%`} h={4} radius={radii.full} fill={t.c.primary} />
         </box>
-        <box ref={thumb} absolute={{ left: Math.max(0, f0 * width.current - 8), top: 2 }} w={16} h={16} radius={8} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
+        <box ref={thumb} absolute={{ left: Math.max(0, f0 * width.current - 8), top: 2 }} w={16} h={16} radius={radii.full} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
       </box>
     </col>
   );
@@ -908,21 +903,8 @@ function ViewSelect({ id, p, onChange }: { id: string; p: Record<string, unknown
   );
 }
 
-function ViewSegmented({ id, p, t, onChange }: { id: string; p: Record<string, unknown>; t: Tokens; onChange?: (v: unknown) => void }) {
-  const value = String(p.value ?? "");
-  const text = useContext(TextScale).variants.label;
-  return (
-    <row id={id} role="radiogroup" pad={2} gap={2} radius={radii.md} fill={mix(t.c.foreground, 6, t.c.background)} focusGroup>
-      {optionList(p.options).map((o) => {
-        const on = o.value === value;
-        return (
-          <box key={o.value} grow={1} h={24} px={10} center radius={radii.sm} role="radio" checked={on} focusable cursor="pointer" fill={on ? t.c.background : undefined} shadows={on ? t.shadow.xsBorder : undefined} hoverFill={on ? undefined : mix(t.c.foreground, 5, "transparent")} onPress={() => (on ? undefined : onChange?.(o.value))} motion={{ dur: 0.2, bounce: 0 }}>
-            <text {...text} color={on ? t.c.foreground : t.c.textWeak} nowrap>{o.label}</text>
-          </box>
-        );
-      })}
-    </row>
-  );
+function ViewSegmented({ id, p, onChange }: { id: string; p: Record<string, unknown>; onChange?: (v: unknown) => void }) {
+  return <Segmented id={id} size="sm" value={String(p.value ?? "")} items={optionList(p.options)} disabled={Boolean(p.disabled)} {...(p.width === "full" ? { w: "full" as const } : {})} onValueChange={(v) => onChange?.(v)} />;
 }
 
 function ViewDisclosure({ p, t, onToggle, children }: { p: Record<string, unknown>; t: Tokens; onToggle?: (v: unknown) => void; children: ReactNode }) {
@@ -938,7 +920,7 @@ function ViewDisclosure({ p, t, onToggle, children }: { p: Record<string, unknow
     <col w="full">
       <row gap={6} py={6} align="center" cursor="pointer" role="button" expanded={open} focusable onPress={toggle}>
         <box rotate={open ? Math.PI / 2 : 0} motion={{ dur: 0.2, bounce: 0 }}>
-          <Icon icon={Icons.stella.ChevronRight} size={14} color={t.c.textWeak} />
+          <Icon icon={Icons.stella.ChevronRight} size={14} color={t.c.textMuted} />
         </box>
         <text {...variants.label} size={variants.body.size} color={bodyColor ?? t.c.foreground}>{String(p.title ?? "")}</text>
       </row>
@@ -951,9 +933,7 @@ function ViewDisclosure({ p, t, onToggle, children }: { p: Record<string, unknow
   );
 }
 
-/** How close the shown rows may come to a List window's edge before it moves (runtime.js LIST_MARGIN). */
 const LIST_MARGIN = 6;
-/** How long a window move may go unanswered before it is asked for again. */
 const LIST_RETRY_MS = 500;
 
 const ViewListRow = memo(function ViewListRow({
@@ -990,12 +970,6 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
   const gap = typeof p.gap === "number" ? p.gap : 0;
   const estimate = typeof p.estimatedItemHeight === "number" ? p.estimatedItemHeight : 44;
   const bounded = p.height !== undefined || viewGrow(p.grow) !== undefined;
-  // A windowed list (VIEW_HOST_FEATURES "listWindows") carries only the rows around what's shown,
-  // from `rowStart` on, of `count`: the rest are placeholders of the estimated height. When the rows
-  // on screen near the window's edge they go back to the program, which renders the rows around them.
-  // Every surface showing the view draws the same window, so only the surface in front asks (two at
-  // different scroll positions would move it back and forth for ever), one move at a time: the latest
-  // rows go once the window lands.
   const visibleHandler = node.h?.onVisibleRows;
   const start = typeof p.rowStart === "number" ? p.rowStart : 0;
   const count = typeof p.count === "number" ? Math.max(p.count, start + rows.length) : rows.length;
@@ -1035,8 +1009,6 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
     shown.current = { first: visible.first, last: visible.last };
     wantRef.current();
   };
-  // A new window that holds the rows asked for answers the move; then (or when this surface comes
-  // to the front, or a new run starts back at the top) check it holds what's on screen now.
   useEffect(() => {
     const pending = asked.current;
     if (pending && pending.first >= start && pending.last < end) asked.current = null;
@@ -1052,9 +1024,6 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
     },
     [],
   );
-  // The last window that held what this surface shows. Where the current window doesn't reach
-  // (another surface in front moved it, or a move is on its way), the surface draws those rows
-  // rather than blank ones until its own come.
   const kept = useRef<{ start: number; rows: ViewChild[][]; keys: (string | number)[]; count: number } | null>(null);
   const seen = shown.current;
   if (!windowed || !seen || (seen.first >= start && seen.last < end) || kept.current?.count !== count) kept.current = { start, rows, keys, count };
@@ -1097,20 +1066,12 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
   );
 }
 
-/** A press that moves less than this before the row lifts is left to what's under it. */
 const REORDER_SLOP = 5;
-/** How long a dropped row waits for the view's new order before it slides back. */
 const REORDER_WAIT_MS = 1200;
 
 type ReorderDrag = { key: string; from: number; dy: number; to: number; lifted: boolean };
 type ReorderSettle = { from: number; to: number; key: string; order: string; at: number };
 
-/**
- * `List onReorder`: a row pressed and dragged lifts and follows the pointer (a `y` offset, no
- * layout), the rows it passes slide out of its way on a spring, and on drop it springs into its
- * slot and `onReorder(from, to)` goes to the view. The offsets stay until the view's new order
- * arrives, and go in the same frame as it (with no spring), so nothing jumps.
- */
 function useReorder(node: ViewNode, start: number, keys: (string | number)[], gap: number, count: number, dispatch: Dispatch) {
   const handler = node.h?.onReorder;
   const heights = useRef(new Map<string, number>());
@@ -1156,7 +1117,6 @@ function useReorder(node: ViewNode, start: number, keys: (string | number)[], ga
     }
     return to;
   };
-  // Where each row is drawn, from the drag in flight or the drop waiting for its new order.
   const live = drag?.lifted ? { from: drag.from, to: drag.to, key: drag.key } : settle && !settled ? settle : null;
   const lift = live ? heightAt(live.from) : 0;
   const slotOffset = (from: number, to: number) => {
@@ -1194,7 +1154,6 @@ function useReorder(node: ViewNode, start: number, keys: (string | number)[], ga
     if (settled) return Object.assign(out, { y: 0 });
     if (!live) return out;
     if (key === live.key) {
-      // The lifted row: on the pointer while dragging, then into its slot.
       const y = drag?.lifted ? drag.dy : slotOffset(live.from, live.to);
       Object.assign(out, { y, raise: 3, shadows: drag?.lifted ? t.shadow.lg : undefined, fill: t.c.background, radius: radii.md, ...(drag?.lifted ? {} : { motion: { dur: 0.22, bounce: 0 } }) });
       return out;
@@ -1208,11 +1167,6 @@ function useReorder(node: ViewNode, start: number, keys: (string | number)[], ga
 
 type DrawBoundaryState = { error: Error | null; tree: ViewChild };
 
-/**
- * A tree the host can't draw (a prop shape no component expected) fails inside its own card or
- * panel, with a retry, instead of taking the app's route down. The next tree the view sends
- * draws again.
- */
 class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode }, DrawBoundaryState> {
   state: DrawBoundaryState = { error: null, tree: this.props.tree };
 
@@ -1229,35 +1183,38 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
   }
 
   render() {
-    if (this.state.error) return <PreviewProblem size="compact" error={this.state.error.message} onRetry={() => this.setState({ error: null })} />;
+    if (this.state.error) return <ViewFailed size="compact" onRetry={() => this.setState({ error: null })} />;
     return this.props.children;
   }
 }
 
-/** Each edge of the view's room fades in as content runs past it, so a view taller than a card or the panel reads as scrolling, not cut off. */
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
-/** The whole view: the tree, scrolled when taller than its room, with the dispatch context. */
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode, scrollFade = true, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead, avoiding per-element offscreen fade isolation). */ scrollFade?: boolean; mode?: ViewRenderMode; openDrive?: OpenViewDrive }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bindCanvas, bodyText, mode, scrollFade = true, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead). */ scrollFade?: boolean; openDrive?: OpenViewDrive }) {
   useEffect(loadIconCatalog, []);
-  // The catalog arriving re-renders every node through the context, past their memo.
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
+  const [viewportWidth, setViewportWidth] = useState(0);
   const sealed = Boolean(mode?.sealed);
   const still = Boolean(mode?.still);
   const openLink = useCallback((href: string) => openViewLink(href, openDrive), [openDrive]);
-  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, openDrive]);
+  const handleRootSize = useCallback(
+    (r: { w: number; h: number }) => {
+      const nextW = Math.round(r.w);
+      setViewportWidth((prev) => (prev === nextW ? prev : nextW));
+      onSize?.(r.w, r.h);
+    },
+    [onSize],
+  );
+  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
-  // In the panel the view fills its room; elsewhere (a chat card) it is as tall as its content
-  // up to maxHeight, then scrolls.
   const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : { maxH: maxHeight };
-  // A narrow-first view sits in the middle of a wider card or panel.
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>
       <TextScale.Provider value={textScale}>
         <ListFront.Provider value={front}>
           {/* The room the view has (its `useViewport`), not its content's height. */}
-          <col id={`${scope}-root`} {...sizing} w="full" scrollY {...(still || !scrollFade ? {} : { scrollFade: ROOT_FADE })} {...(onSize ? { onSize: (r: { w: number; h: number }) => onSize(r.w, r.h) } : {})}>
+          <col id={`${scope}-root`} {...sizing} w="full" scrollY {...(still || !scrollFade ? {} : { scrollFade: ROOT_FADE })} onSize={handleRootSize}>
             {shown === null ? null : (
               <ViewDrawBoundary tree={shown}>
                 <ViewNodeView node={shown} path="" />

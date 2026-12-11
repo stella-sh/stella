@@ -5,39 +5,22 @@ import {
   initFileLogger,
   installWorkerCrashHandling,
 } from "@stella/node-shared/observability/file-logger.js";
-import {
-  configureAgentProcessRegistry,
-  describeAgentProcesses,
-  killAgentProcessesSync,
-  reapAgentProcesses,
-  takeOrphanedAgentProcesses,
-} from "../kernel/shared/agent-process-registry.js";
-import { closeRuntimeTelemetry } from "../observability/runtime-telemetry.js";
 import { applyStellaNodeCompileCache } from "@stella/node-shared/shared/compile-cache.js";
-import { startCompileCacheUpkeep } from "../kernel/upkeep/compile-cache.js";
 import type { JsonRpcPeer } from "@stella/contracts/protocol/rpc-peer";
-import { STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION } from "@stella/contracts/protocol/runtime-client";
-import { forkDelayed, sleepMs } from "./effect-runtime.js";
-import {
-  WorkerLifecycleServer,
-} from "./lifecycle-server.js";
-import { WorkerPeerBroker } from "./peer-broker.js";
-import { createRuntimeWorkerServer } from "./server/index.js";
-import {
-  computeLoadedRuntimeBuildStamp,
-  RUNTIME_BUILD_STAMP_UNAVAILABLE,
-} from "./runtime-build-stamp.js";
-import {
-  createRuntimeServerIdentity,
-  type RuntimeServerIdentity,
-} from "./server-identity.js";
-import { ensureRuntimeAuthKey } from "./runtime-auth.js";
+import type { WorkerLifecycleServer } from "./lifecycle-server.js";
+import { WorkerPeerBroker, type WorkerPeerLike } from "./peer-broker.js";
+import { attachParentConsole } from "./windows-console.js";
+import type { createRuntimeWorkerServer } from "./server/index.js";
+import type { RuntimeServerIdentity } from "./server-identity.js";
 import {
   parseWorkerListenUrl,
   RuntimeSocketInUseError,
   startWorkerTransport,
 } from "./transport.js";
 import { WORKER_EXIT } from "./exit-codes.js";
+import type { RuntimeSleepController } from "./runtime-sleep.js";
+
+type RuntimeWorkerServer = ReturnType<typeof createRuntimeWorkerServer>;
 
 type ParsedArgs = {
   listenUrl: string;
@@ -75,9 +58,18 @@ const parseEntryArgs = (argv: string[]): ParsedArgs => {
 };
 
 const SHUTDOWN_DEADLINE_MS = 5_000;
+const SLEEP_PROPOSE_TIMEOUT_MS = 2_000;
+const PREBOOT_RPC_METHODS = [
+  "internal.worker.initialize",
+  "internal.worker.configure",
+  "internal.worker.health",
+  "internal.worker.readyz",
+  "internal.worker.shutdown",
+  "runtime.health",
+] as const;
 
 const main = async () => {
-  // Every shell, agent and CLI the worker starts inherits this: their Bun and Node keep bytecode on disk, not in /tmp.
+  attachParentConsole();
   applyStellaNodeCompileCache(process.env);
   const cliArgs = parseEntryArgs(process.argv.slice(2));
   const transportResult = parseWorkerListenUrl(cliArgs.listenUrl);
@@ -89,6 +81,7 @@ const main = async () => {
 
   const finalizers: Array<() => Promise<void> | void> = [];
   let rootScopeClosed = false;
+  let telemetryTouched = false;
   const closeRootScope = async () => {
     if (rootScopeClosed) return;
     rootScopeClosed = true;
@@ -98,7 +91,12 @@ const main = async () => {
       } catch {
       }
     }
-    await closeRuntimeTelemetry();
+    if (telemetryTouched) {
+      const { closeRuntimeTelemetry } = await import(
+        "../observability/runtime-telemetry.js"
+      );
+      await closeRuntimeTelemetry();
+    }
   };
 
   const broker = new WorkerPeerBroker();
@@ -108,11 +106,59 @@ const main = async () => {
     } catch {
     }
   });
-  const runtimeServer = createRuntimeWorkerServer(broker);
+  let sleepController: RuntimeSleepController | null = null;
+  let runtimeServerInstance: RuntimeWorkerServer | null = null;
+  let runtimeServerPromise: Promise<RuntimeWorkerServer> | null = null;
+  const registeredHandlers = new Map<
+    string,
+    (params: unknown) => Promise<unknown> | unknown
+  >();
+  const serverPeer: WorkerPeerLike = {
+    notify: (method, params) => broker.notify(method, params),
+    request: (method, params, options) => broker.request(method, params, options),
+    registerRequestHandler: (method, handler) => {
+      registeredHandlers.set(method, handler);
+      broker.registerRequestHandler(method, handler);
+    },
+    registerNotificationHandler: (method, handler) =>
+      broker.registerNotificationHandler(method, handler),
+    activeRequestHandlerCount: () => broker.activeRequestHandlerCount(),
+    attachedCount: () => broker.attachedCount(),
+  };
+
+  const ensureRuntimeServer = (): Promise<RuntimeWorkerServer> => {
+    if (runtimeServerInstance) return Promise.resolve(runtimeServerInstance);
+    if (!runtimeServerPromise) {
+      runtimeServerPromise = Promise.all([
+        import("./server/index.js"),
+        import("../kernel/lent-ai.js"),
+        import("../kernel/stand-in-guard.js"),
+      ])
+        .then(([serverMod, lentAiMod, standInMod]) => {
+          lentAiMod.installLentAiFetch();
+          standInMod.installStandInGuard();
+          telemetryTouched = true;
+          const server = serverMod.createRuntimeWorkerServer(serverPeer, {
+            onActivity: () => sleepController?.noteActivity(),
+          });
+          runtimeServerInstance = server;
+          return server;
+        })
+        .catch((error: unknown) => {
+          runtimeServerPromise = null;
+          throw error;
+        });
+    }
+    return runtimeServerPromise;
+  };
   finalizers.push(async () => {
-    await runtimeServer.shutdown().catch(() => undefined);
+    await runtimeServerInstance?.shutdown().catch(() => undefined);
   });
+
   let shuttingDown = false;
+  let shutdownReason: string | null = null;
+  let noteRestarting: () => void = () => {};
+  let beginDrain = (): void => {};
 
   let lifecycle: WorkerLifecycleServer | null = null;
   let serverIdentity: RuntimeServerIdentity | undefined;
@@ -121,6 +167,15 @@ const main = async () => {
   let clientServerModulePromise: Promise<typeof import("../host/client-server.js")> | null = null;
   let hostModulePromise: Promise<typeof import("../host/index.js")> | null = null;
   let detachedLogger: ReturnType<typeof initFileLogger> | null = null;
+  let detachedHelpers:
+    | {
+        forkDelayed: typeof import("./effect-runtime.js").forkDelayed;
+        startCompileCacheUpkeep: typeof import("../kernel/upkeep/compile-cache.js").startCompileCacheUpkeep;
+      }
+    | null = null;
+  let attachPeer = (peer: JsonRpcPeer) => broker.attach(peer);
+  let protocolVersion: string | undefined;
+
   if (transport.kind !== "stdio") {
     if (!cliArgs.stellaAppDir) {
       console.error(
@@ -129,26 +184,61 @@ const main = async () => {
       process.exit(WORKER_EXIT.usage);
     }
     detachedMode = true;
-    // Start loading client-server and host modules in parallel with lifecycle lock/fs I/O.
     clientServerModulePromise = import("../host/client-server.js");
     hostModulePromise = import("../host/index.js");
+    const [
+      runtimeServer,
+      runtimeClientProto,
+      effectRuntime,
+      lifecycleMod,
+      buildStampMod,
+      serverIdentityMod,
+      runtimeAuthMod,
+      runtimeSleepMod,
+      runtimeSleepEnvMod,
+      childProcessesMod,
+      sleepHoldsMod,
+      agentRegistryMod,
+      compileCacheUpkeepMod,
+    ] = await Promise.all([
+      ensureRuntimeServer(),
+      import("@stella/contracts/protocol/runtime-client"),
+      import("./effect-runtime.js"),
+      import("./lifecycle-server.js"),
+      import("./runtime-build-stamp.js"),
+      import("./server-identity.js"),
+      import("./runtime-auth.js"),
+      import("./runtime-sleep.js"),
+      import("../kernel/shared/runtime-sleep-env.js"),
+      import("./child-processes.js"),
+      import("../kernel/shared/sleep-holds.js"),
+      import("../kernel/shared/agent-process-registry.js"),
+      import("../kernel/upkeep/compile-cache.js"),
+    ]);
+    detachedHelpers = {
+      forkDelayed: effectRuntime.forkDelayed,
+      startCompileCacheUpkeep: compileCacheUpkeepMod.startCompileCacheUpkeep,
+    };
+
     const logger = initFileLogger(cliArgs.stellaAppDir, "worker");
     detachedLogger = logger;
     installWorkerCrashHandling(logger, {
-      context: () => ({ agentProcesses: describeAgentProcesses() }),
+      context: () => ({ agentProcesses: agentRegistryMod.describeAgentProcesses() }),
       beforeFatalExit: () => {
-        killAgentProcessesSync();
+        agentRegistryMod.killAgentProcessesSync();
       },
     });
     process.on("exit", () => {
-      killAgentProcessesSync();
+      agentRegistryMod.killAgentProcessesSync();
     });
     logger.process("worker.starting", { pid: process.pid });
-    const runtimeBuildStamp = computeLoadedRuntimeBuildStamp(process.argv[1] ?? "");
-    lifecycle = new WorkerLifecycleServer({
+    const runtimeBuildStamp = buildStampMod.computeLoadedRuntimeBuildStamp(
+      process.argv[1] ?? "",
+    );
+    lifecycle = new lifecycleMod.WorkerLifecycleServer({
       stellaAppDir: cliArgs.stellaAppDir,
       deferIdleTimer: true,
-      ...(runtimeBuildStamp !== RUNTIME_BUILD_STAMP_UNAVAILABLE
+      ...(runtimeBuildStamp !== buildStampMod.RUNTIME_BUILD_STAMP_UNAVAILABLE
         ? { runtimeBuildStamp }
         : {}),
       ...(cliArgs.idleShutdownMs
@@ -157,17 +247,28 @@ const main = async () => {
       interruptWork: () => runtimeServer.interruptWork(),
       resumeWork: () => runtimeServer.resumeWork(),
       shouldKeepAlive: () => runtimeServer.holdsWorkerAlive(),
+      liveWorkBlockers: () => [
+        ...(runtimeServer.hasWork() ? ["work"] : []),
+        ...(agentRegistryMod.describeAgentProcesses().length > 0 ? ["agent-processes"] : []),
+        ...(childProcessesMod.hasLiveChildProcesses() ? ["child-processes"] : []),
+        ...sleepHoldsMod.sleepHoldBlockers().filter((blocker) => blocker !== "code-recent"),
+      ],
+      onShutdownStarting: (reason) => {
+        beginDrain();
+        if (reason === "restart") noteRestarting();
+      },
       onShutdown: async (reason) => {
+        shutdownReason = reason;
         const startedAt = Date.now();
         const closed = await Promise.race([
           closeRootScope().then(() => true),
-          sleepMs(SHUTDOWN_DEADLINE_MS).then(() => false),
+          effectRuntime.sleepMs(SHUTDOWN_DEADLINE_MS).then(() => false),
         ]);
         logger.process(closed ? "worker.shutdown-closed" : "worker.shutdown-deadline", {
           reason,
           elapsedMs: Date.now() - startedAt,
         });
-        if (reason === "idle" || reason === "quit" || reason === "restart") {
+        if (reason === "idle" || reason === "quit" || reason === "restart" || reason === "sleep") {
           setImmediate(() => process.exit(0));
         }
       },
@@ -184,7 +285,7 @@ const main = async () => {
       lifecycle.paths.rootDir,
       "agent-processes.json",
     );
-    const orphanedAgents = takeOrphanedAgentProcesses(agentRegistryFile);
+    const orphanedAgents = agentRegistryMod.takeOrphanedAgentProcesses(agentRegistryFile);
     if (orphanedAgents.length > 0) {
       logger.warn("worker.orphaned-agents-found", {
         agents: orphanedAgents.map(({ pid, label, command, startedAt }) => ({
@@ -194,21 +295,21 @@ const main = async () => {
           startedAt,
         })),
       });
-      void reapAgentProcesses(orphanedAgents).then(() => {
+      void agentRegistryMod.reapAgentProcesses(orphanedAgents).then(() => {
         logger.process("worker.orphaned-agents-reaped", {
           pids: orphanedAgents.map(({ pid }) => pid),
         });
       });
     }
-    configureAgentProcessRegistry(agentRegistryFile);
-    authKey = await ensureRuntimeAuthKey(lifecycle.paths.authKeyFile);
-    serverIdentity = createRuntimeServerIdentity({
+    agentRegistryMod.configureAgentProcessRegistry(agentRegistryFile);
+    authKey = await runtimeAuthMod.ensureRuntimeAuthKey(lifecycle.paths.authKeyFile);
+    serverIdentity = serverIdentityMod.createRuntimeServerIdentity({
       rootHash: lifecycle.paths.rootHash,
       buildStamp:
-        runtimeBuildStamp !== RUNTIME_BUILD_STAMP_UNAVAILABLE
+        runtimeBuildStamp !== buildStampMod.RUNTIME_BUILD_STAMP_UNAVAILABLE
           ? runtimeBuildStamp
           : null,
-      protocolVersion: STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION,
+      protocolVersion: runtimeClientProto.STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION,
     });
     logger.process("worker.identity", {
       serverId: serverIdentity.serverId,
@@ -216,11 +317,7 @@ const main = async () => {
       buildStamp: serverIdentity.buildStamp,
       launchEnv: serverIdentity.launchEnv,
     });
-  }
 
-  let attachPeer = (peer: JsonRpcPeer) => broker.attach(peer);
-  let protocolVersion: string | undefined;
-  if (lifecycle) {
     const runtimeLifecycle = lifecycle;
     const { RuntimeClientServer } = await (clientServerModulePromise ??
       import("../host/client-server.js"));
@@ -229,11 +326,15 @@ const main = async () => {
       ...(serverIdentity ? { identity: serverIdentity } : {}),
       createHost: async (params, hostHandlers) => {
         const { StellaRuntimeHost } = await hostModPromise;
+        if (params.sleep?.resume?.carry) sleepHoldsMod.restoreSleepCarry(params.sleep.resume.carry);
         return new StellaRuntimeHost({
           initializeParams: params.initializeParams,
           hostHandlers,
           workerMode: "inproc",
           workerEntryPath: process.argv[1],
+          ...(params.sleep?.config ? { initialConfig: params.sleep.config } : {}),
+          ...(params.sleep?.resume ? { sleepResume: params.sleep.resume } : {}),
+          hostHeldPresence: params.sleep?.capable === true,
           ...(params.disableLocalScheduler
             ? { disableLocalScheduler: true }
             : {}),
@@ -255,14 +356,65 @@ const main = async () => {
       },
       onQuitRequested: () => runtimeLifecycle.requestQuit(),
       onRelaunching: () => runtimeLifecycle.noteRelaunching(),
+      onActivity: () => sleepController?.noteActivity(),
     });
-    finalizers.push(() => clientServer.close());
+    if (runtimeSleepEnvMod.runtimeSleepEnabled(process.env)) {
+      const sleepLog = detachedLogger;
+      sleepController = runtimeSleepMod.createRuntimeSleepController({
+        sleepAfterMs: runtimeSleepEnvMod.runtimeSleepAfterMs(process.env),
+        blockers: () => {
+          const blockers = clientServer.sleepBlockers();
+          if (shuttingDown) blockers.push("shutting-down");
+          if (runtimeServer.hasWork()) blockers.push("work");
+          if (runtimeServer.holdsWorkerAlive()) blockers.push("maintenance");
+          if (agentRegistryMod.describeAgentProcesses().length > 0) blockers.push("agent-processes");
+          if (childProcessesMod.hasLiveChildProcesses()) blockers.push("child-processes");
+          blockers.push(...sleepHoldsMod.sleepHoldBlockers());
+          return blockers;
+        },
+        ticket: () => {
+          const ticket = clientServer.sleepTicket();
+          const carry = sleepHoldsMod.collectSleepCarry();
+          return carry ? { ...ticket, resume: { ...ticket.resume, carry } } : ticket;
+        },
+        propose: (ticket) => clientServer.proposeSleep(ticket, SLEEP_PROPOSE_TIMEOUT_MS),
+        cancel: () => clientServer.cancelSleep(),
+        commit: (ticket) => {
+          sleepLog?.process("worker.sleep", {
+            wakeAt: ticket.wakeAt,
+            uptimeMs: Math.round(process.uptime() * 1000),
+          });
+          void runtimeLifecycle.shutdown("sleep");
+        },
+        log: (event, data) => sleepLog?.process(event, data),
+      });
+      finalizers.push(() => sleepController?.stop());
+    }
+    noteRestarting = () => clientServer.noteRestarting();
+    beginDrain = () => clientServer.beginDrain();
+    finalizers.push(() =>
+      clientServer.close({
+        restarting: shutdownReason === "restart",
+        sleeping: shutdownReason === "sleep",
+      }),
+    );
     attachPeer = (peer) => {
       runtimeLifecycle.noteClientConnected();
       peer.on("closed", () => runtimeLifecycle.noteClientDisconnected());
       clientServer.attach(peer);
     };
-    protocolVersion = STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION;
+    protocolVersion = runtimeClientProto.STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION;
+  } else {
+    for (const method of PREBOOT_RPC_METHODS) {
+      broker.registerRequestHandler(method, async (params) => {
+        await ensureRuntimeServer();
+        const handler = registeredHandlers.get(method);
+        if (!handler) {
+          throw new Error(`Missing runtime worker handler for ${method}.`);
+        }
+        return await handler(params);
+      });
+    }
   }
 
   const server = await startWorkerTransport({
@@ -275,8 +427,6 @@ const main = async () => {
       console.error("[runtime-worker] transport error:", error);
     },
   }).catch((error: unknown) => {
-    // Another process serves this root's socket: that one is the runtime,
-    // and the host must not take this exit for a broken build.
     if (!(error instanceof RuntimeSocketInUseError)) throw error;
     console.error(`[runtime-worker] ${error.message}`);
     getFileLogger()?.process("worker.socket-in-use", { socketPath: error.socketPath });
@@ -286,11 +436,10 @@ const main = async () => {
     await server.close().catch(() => undefined);
   });
 
-  if (lifecycle) {
+  if (lifecycle && detachedHelpers) {
     const runtimeLifecycle = lifecycle;
     const log = detachedLogger;
-    // Defer idle-shutdown timer and compile-cache upkeep to the next turn so
-    // the waiting client socket connects and authenticates before Effect loads.
+    const { forkDelayed, startCompileCacheUpkeep } = detachedHelpers;
     const deferredArm = forkDelayed(0, () => {
       if (shuttingDown) return;
       runtimeLifecycle.armIdleShutdown();
@@ -300,7 +449,16 @@ const main = async () => {
     });
     finalizers.push(() => deferredArm.cancel());
   } else {
-    runtimeServer.prefetchRunner();
+    setImmediate(() => {
+      if (shuttingDown) return;
+      void ensureRuntimeServer()
+        .then((runtimeServer) => {
+          if (!shuttingDown) runtimeServer.prefetchRunner();
+        })
+        .catch((error: unknown) => {
+          console.error("[runtime-worker] server load failed:", error);
+        });
+    });
   }
 
   if (detachedMode) {

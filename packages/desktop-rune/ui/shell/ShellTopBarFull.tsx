@@ -1,6 +1,7 @@
 import { Surface, useLook } from "../looks/seams";
 import { memo, type ReactNode } from "react";
 import { getPlatform } from "@/platform/desktop/platform";
+import { platformCapabilities } from "@/platform/capabilities";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { SHELL_TOPBAR_HEIGHT } from "./metrics";
@@ -12,11 +13,15 @@ import { WindowControls } from "./WindowControls";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
 import { chromeGlass, GlassSheen } from "./glass";
-import { useTokens } from "../theme";
+import { layer, useTokens } from "../theme";
 import type { BoxProps } from "../../host/rune-jsx/props";
 
 const CAPSULE_H = 32;
+const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
 const CAPSULE_PAD = 3;
+// The end pill's two ghost Buttons sit ~30px apart glyph to glyph (14px padding each side + 2px gap); the start pill's
+// 28px icon circles carry only 6px each, so its gap makes up the rest and the Bell–Clock spacing matches.
+const START_CAPSULE_GAP = 14;
 
 function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNode; variant: "start" | "end" }) {
   const m = chromeGlass(useTokens()).controls;
@@ -28,21 +33,19 @@ function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNo
   );
 }
 
-/** Top-left Liquid Glass controls: macOS window button (left on macOS) + paired Notifications & Schedule pill + standalone Update button when available. */
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
   return (
     <row gap={8} align="center" h="full">
-      {isMac ? <WindowControls align="start" /> : null}
-      <Capsule variant="start" px={CAPSULE_PAD} gap={2}>
-        <NotificationBell align="start" roomy />
-        <TopBarScheduleControl roomy align="start" />
+      {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
+      <Capsule variant="start" px={CAPSULE_PAD} gap={START_CAPSULE_GAP}>
+        <NotificationBell align="start" />
+        <TopBarScheduleControl align="start" />
       </Capsule>
       <ShellTopBarUpdatePill />
     </row>
   );
 });
 
-/** Top-right merged Liquid Glass pill (Engine · Account), plus Window controls on Windows & Linux. */
 const TopBarRightControls = memo(function TopBarRightControls({
   isMac,
   onSignIn,
@@ -58,7 +61,7 @@ const TopBarRightControls = memo(function TopBarRightControls({
         <ShellTopBarAccount onSignIn={onSignIn} />
         {!hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null}
       </Capsule>
-      {!isMac ? <WindowControls align="end" /> : null}
+      {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}
     </row>
   );
 });
@@ -76,38 +79,31 @@ const ArrangedTopBar = memo(function ArrangedTopBar({
   if (!arrange) return null;
   const frame = layout?.topBarFrame ?? { absolute: { left: 0, top: 0, right: 0 }, h: SHELL_TOPBAR_HEIGHT, windowDrag: true };
   return (
-    <row id="shell-topbar-full" raise={80} {...frame}>
+    <row id="shell-topbar-full" raise={layer.chrome} {...frame}>
       {arrange({
         start: <TopBarLeftControls isMac={isMac} />,
         center: <ShellTopBarStellaBubble />,
         end: <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />,
         controls: {
-          notifications: <NotificationBell align="start" roomy />,
-          schedule: <TopBarScheduleControl roomy align="start" />,
+          notifications: <NotificationBell align="start" />,
+          schedule: <TopBarScheduleControl align="start" />,
           update: <ShellTopBarUpdatePill />,
           stella: <ShellTopBarStellaBubble />,
           models: <GlobalModelsControl placement="topbar" />,
           account: <ShellTopBarAccount onSignIn={onSignIn} />,
           settings: !hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null,
-          window: <WindowControls align={isMac ? "start" : "end"} />,
+          window: HAS_WINDOW_CONTROLS ? <WindowControls align={isMac ? "start" : "end"} /> : null,
         },
       })}
     </row>
   );
 });
 
-/**
- * Full-window floating Liquid Glass top bar (`feat/liquid-glass-v66`):
- * - Left: Window controls (macOS only) + paired Notifications & Schedule pill
- * - Center: slightly larger circular Liquid Glass Stella bubble (icon only)
- * - Right: merged Engine · Account pill + Window controls (Windows & Linux)
- */
 export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onSignIn?: () => void }) {
   const platform = getPlatform();
   const isMac = platform === "darwin";
   const arrange = useLook()?.layout?.topBar;
 
-  // A look may arrange the bar its own way, by its three groups or control by control, and say where its container sits; the controls themselves are the same.
   if (arrange) {
     return <ArrangedTopBar isMac={isMac} onSignIn={onSignIn} />;
   }
@@ -119,16 +115,18 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
       h={SHELL_TOPBAR_HEIGHT}
       align="center"
       justify="between"
-      raise={80}
+      raise={layer.chrome}
       windowDrag
     >
-      <row id="shell-topbar-full-left" grow={1} basis={0} h="full" align="center" justify="start" pl={16} pr={8} minW={0} windowDrag>
+      {/* The sides split the room equally but never below their controls: in a narrow window the
+          Stella bubble moves off-centre instead of a side running over it. */}
+      <row id="shell-topbar-full-left" grow={1} basis={0} h="full" align="center" justify="start" pl={16} pr={8} windowDrag>
         <TopBarLeftControls isMac={isMac} />
       </row>
       <row id="shell-topbar-full-center" h="full" align="center" justify="center" shrink={false} windowDrag>
         <ShellTopBarStellaBubble />
       </row>
-      <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} minW={0} windowDrag>
+      <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} windowDrag>
         <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />
       </row>
     </row>

@@ -20,7 +20,6 @@ export type LedgerReserveArgs = {
   requestId: string;
   estimatedMicroCents: number;
   minimumMicroCents?: number;
-  /** What a usable reply costs; a request sharing the capability is never held below it while there's room. */
   usableMicroCents?: number;
 };
 
@@ -37,9 +36,7 @@ export type LedgerReserveResult =
   | {
       kind: "budget_exhausted";
       remainingMicroCents: number;
-      /** The least this request needs held: its input estimate plus a minimum reply. */
       requiredMicroCents?: number;
-      /** What the capability's other requests hold right now; 0 means this request was alone. */
       othersHeldMicroCents?: number;
     }
   | { kind: "request_limit"; maxRequests: number }
@@ -56,7 +53,6 @@ export type LedgerSettleArgs = {
 
 export type LedgerSettleResult = {
   ok: boolean;
-  /** This attempt had already settled; nothing changed. */
   duplicate?: boolean;
   spentMicroCents: number;
   reservedMicroCents: number;
@@ -95,7 +91,6 @@ type ResultRow = {
   created_at: number;
 };
 
-/** How many requests a capability carries at once before one has to wait for another to settle. */
 const CONCURRENT_HOLDS_PER_CAPABILITY = 4;
 
 const SCHEMA = [
@@ -179,13 +174,6 @@ export class LedgerStore {
     );
   }
 
-  /**
-   * Stops a capability taking new holds for good once its device has been
-   * given a replacement: billing moves what it hadn't spent or held to that
-   * replacement. Requests already in flight keep their holds, settle and
-   * replay as usual. A capability never used yet is recorded closed, so it
-   * can't start.
-   */
   closeSync(args: GatewayCapabilityCloseRequest): GatewayCapabilityCloseResult {
     const row = this.ledgerRow(args.jti);
     if (!row) {
@@ -245,10 +233,6 @@ export class LedgerStore {
       row = this.ledgerRow(args.jti);
       if (!row) throw new Error("ledger row vanished after insert");
     } else if (Math.round(args.expiresAt) > row.expires_at) {
-      // A capability re-issued under the same jti (an anonymous trial's) keeps
-      // the row alive: had it lapsed between capabilities, the next one would
-      // open a fresh row from its own budget, which can't know what this row
-      // spent after that capability was minted.
       this.storage.sql.exec("UPDATE ledger SET expires_at = ? WHERE jti = ?", Math.round(args.expiresAt), args.jti);
     }
 
@@ -268,8 +252,6 @@ export class LedgerStore {
         return { kind: "in_flight" };
       }
     }
-    // A lapsed attempt keeps its hold until it settles or the row expires: re-reserving it would take allowance
-    // billing has already moved to the replacement.
     if (row.closed === 1) return { kind: "closed" };
     if (existing?.status === 0) {
       this.storage.sql.exec(
@@ -292,12 +274,6 @@ export class LedgerStore {
     const remaining = unlimited
       ? null
       : Math.max(0, row.budget - row.spent - row.reserved);
-    // Requests a device runs at once (its chat and tasks) share the capability:
-    // each is held at its share, or more while that still leaves the others a
-    // usable reply each, so the first doesn't take it all and send the rest to
-    // mint another. A request alone on the capability is held for a usable
-    // reply even past its share: a quarter of a capability near a limit buys
-    // only the floor's 1,024 tokens.
     const usable = Math.max(floor, Math.min(estimate, clampMicroCents(args.usableMicroCents ?? floor)));
     const share = Math.max(floor, Math.floor(row.budget / CONCURRENT_HOLDS_PER_CAPABILITY));
     const alone = row.reserved === 0;

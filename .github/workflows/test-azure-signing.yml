@@ -1,9 +1,5 @@
 name: Test Azure Signing
 
-# Manual only. Builds the Windows launcher and signs it with Azure Artifact Signing so the result
-# can be installed and updated on a real Windows machine before the release workflows move off
-# DigiCert. Never uploads to R2; the signed Stella.exe is only kept as a run artifact.
-
 on:
   workflow_dispatch:
     inputs:
@@ -52,6 +48,7 @@ jobs:
   sign:
     needs: build
     runs-on: windows-latest
+    environment: windows-signing
     timeout-minutes: 15
     steps:
       - uses: actions/cache/restore@v4
@@ -60,6 +57,13 @@ jobs:
           key: azure-signing-test-${{ github.run_id }}-${{ github.run_attempt }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true
+
+      - name: Azure login (GitHub OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          allow-no-subscriptions: true
 
       - name: Sign Stella.exe with Azure Artifact Signing
         uses: azure/artifact-signing-action@v2.0.0

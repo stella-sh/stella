@@ -104,11 +104,6 @@ const loadConnectorTokenEntry = (
   tokenKey: string,
 ): Promise<BrokeredConnectorToken> => connectorCredentialStore(stellaAppDir).load(tokenKey);
 
-/**
- * Registers `tokenKey` with the credential authority as used by a connector
- * being added and not yet in the configuration, so a removal in any process
- * keeps the key until the returned release runs (or this process exits).
- */
 export const claimConnectorTokenReference = async (
   stellaAppDir: string,
   tokenKey?: string,
@@ -124,13 +119,11 @@ export const claimConnectorTokenReference = async (
   };
 };
 
-/** Removes connector `id` and the credentials nothing else uses, as one step of the credential authority. */
 export const removeConnectorWithCredentials = (
   stellaAppDir: string,
   id: string,
 ): Promise<ConnectorRemoval> => connectorCredentialStore(stellaAppDir).removeConnector(id);
 
-/** The provider refused the stored refresh grant; only a new sign-in restores this key. */
 export class ConnectorRefreshRejectedError extends Error {
   readonly kind = "refresh_rejected" as const;
   constructor(
@@ -148,11 +141,10 @@ const usablePayload = (payload: ConnectorTokenPayload | null) =>
 const needsRefresh = (payload: ConnectorTokenPayload) =>
   Boolean(payload.expiresAt && payload.expiresAt <= serverNow() + 30_000);
 
+const OAUTH_REQUEST_TIMEOUT_MS = 60_000;
 const REFRESH_WAIT_POLL_MS = 250;
-/** A holder's exchange times out at 60s; waiting well past it means the holder is stuck, so give up retryably. */
-const REFRESH_WAIT_LIMIT_MS = 130_000;
+const REFRESH_WAIT_LIMIT_MS = 2 * OAUTH_REQUEST_TIMEOUT_MS + 10_000;
 
-/** Another process is still exchanging this key's refresh grant; a later attempt reuses its result. */
 export class ConnectorRefreshBusyError extends Error {
   readonly kind = "refresh_busy" as const;
   readonly retryable = true;
@@ -162,14 +154,6 @@ export class ConnectorRefreshBusyError extends Error {
   }
 }
 
-/**
- * The credential authority admits one process at a time to a key's refresh
- * and hands it the row read under its lock, so a caller whose earlier read
- * predates another refresh's commit reuses that result instead of submitting
- * the grant it replaced. The commit is conditional on the revision that read
- * saw: a key relinked, refreshed elsewhere or removed meanwhile keeps what it
- * holds now. A writer without revisions is refused before any exchange.
- */
 const refreshFromCurrentRow = async (
   stellaAppDir: string,
   tokenKey: string,
@@ -251,11 +235,6 @@ const refreshConnectorAccessTokenDeduped = (
     return yield* exit;
   });
 
-/**
- * Replaces `replacing`, an access token the caller found expired or refused,
- * through the credential authority's refresh turn; a key that already holds
- * a newer token returns it without another exchange.
- */
 export const refreshConnectorAccessToken = (
   stellaAppDir: string,
   tokenKey: string,
@@ -263,10 +242,6 @@ export const refreshConnectorAccessToken = (
 ): Promise<ConnectorTokenPayload | null> =>
   runConnectorEffect(refreshConnectorAccessTokenDeduped(stellaAppDir, tokenKey, replacing));
 
-/**
- * With `owner`, a refused refresh grant surfaces as that connector's
- * ConnectorAuthError so the caller's reauthorization prompt can replace it.
- */
 export const loadConnectorTokenPayload = async (
   stellaAppDir: string,
   tokenKey?: string,
@@ -568,7 +543,7 @@ const exchangeRefreshGrant = async (
           refresh_token: payload.refreshToken,
         }),
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
     return {
       ...payload,
@@ -609,7 +584,7 @@ const exchangeRefreshGrant = async (
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
     },
-    60_000,
+    OAUTH_REQUEST_TIMEOUT_MS,
   );
   return {
     ...payload,
@@ -638,7 +613,6 @@ export const loadConnectorAccessToken = async (
   );
 };
 
-/** Whether `tokenKey` holds a usable credential; a refused refresh grant counts as none. */
 export const hasConnectorAccessToken = async (
   stellaAppDir: string,
   tokenKey?: string,
@@ -673,7 +647,7 @@ export const beginConnectorDeviceOAuth = async (args: {
       body,
       signal: args.signal,
     },
-    60_000,
+    OAUTH_REQUEST_TIMEOUT_MS,
   );
 };
 
@@ -737,7 +711,7 @@ export const completeConnectorDeviceOAuth = async (
         body,
         signal: args.signal,
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
     const payload = (await response.json().catch(() => null)) as {
       access_token?: string;
@@ -1036,7 +1010,7 @@ export const connectConnectorOAuth = async (
             }),
             signal: args.signal,
           },
-          60_000,
+          OAUTH_REQUEST_TIMEOUT_MS,
         );
     const authorizationUrl = new URL(authMetadata.authorization_endpoint);
     authorizationUrl.searchParams.set("response_type", "code");
@@ -1075,7 +1049,7 @@ export const connectConnectorOAuth = async (
         body,
         signal: args.signal,
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
     const grantedScopes = token.scope
       ? normalizeScopes(token.scope.split(/\s+/u))
@@ -1274,7 +1248,7 @@ export const connectPreregisteredConnectorOAuth = async (
           body,
           signal: args.signal,
         },
-        60_000,
+        OAUTH_REQUEST_TIMEOUT_MS,
       );
     }
     return await fetchJson<{
@@ -1307,7 +1281,7 @@ export const connectPreregisteredConnectorOAuth = async (
         }),
         signal: args.signal,
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
   };
 

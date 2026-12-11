@@ -53,6 +53,8 @@ const entryFor = (
   return entry;
 };
 
+export const sharedBackendClients = (): BackendClient[] => [...entries.values()].map((entry) => entry.client);
+
 export const leaseBackendClient = (
   options: BackendClientOptions,
 ): BackendClientLease => {
@@ -82,7 +84,6 @@ export const leaseBackendClient = (
   };
 };
 
-/** Disposes every leased BackendClient in this realm/generation (used on zero-restart host teardown). */
 export const disposeAllLeasedBackendClients = (): void => {
   for (const entry of entries.values()) {
     entry.tokens = [];

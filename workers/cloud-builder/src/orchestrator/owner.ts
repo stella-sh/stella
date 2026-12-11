@@ -2,6 +2,7 @@ import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import {
   parseClaudeUsageLimitCard,
   type ClaudeUsageLimitCard,
+  type UsageLimitHold,
 } from "@stella/contracts/claude-usage-limit";
 import type { OwnerHomeContext } from "../owner-home-context.js";
 import {
@@ -723,10 +724,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     };
   }
 
-  /** The newest usage-limit card for each hold (the reply under "", a task under its thread), back to the last Resume. */
   protected usageLimitCards(): Map<string, { card: ClaudeUsageLimitCard; createdAtMs: number; turnId: string }> {
-    // Card payloads are encrypted at rest, so they are found by writer key: every usage-limit
-    // card's key ends in ":usage-limit" (`turn:<id>:usage-limit`, `card:<source>:usage-limit`).
     const rows = this.ctx.storage.sql
       .exec<{ turn_id: string; created_at: number; payload_json: string }>(
         `SELECT turn_id, created_at, payload_json FROM journal
@@ -751,13 +749,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     return latest;
   }
 
-  protected usageLimitHolds(): Array<{
-    threadId?: string;
-    until?: number;
-    deviceId?: string;
-    monthly?: true;
-    createdAtMs: number;
-  }> {
+  protected usageLimitHolds(): UsageLimitHold[] {
     return [...this.usageLimitCards().values()]
       .filter(({ card }) => card.state === "held")
       .map(({ card, createdAtMs }) => ({
@@ -765,16 +757,11 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
         ...(card.until !== undefined ? { until: card.until } : {}),
         ...(card.deviceId ? { deviceId: card.deviceId } : {}),
         ...(card.monthly ? { monthly: true as const } : {}),
+        ...(card.offer ? { offer: card.offer } : {}),
         createdAtMs,
       }));
   }
 
-  /**
-   * A reply of this chat just finished: a usage-limit hold an earlier reply left on the chat is
-   * over, whatever model answered. Ends the cloud's hold (and its resume at the reset) and posts the
-   * "resumed" card every device folds, so none keeps showing the chat as paused. A hold the finishing
-   * turn placed itself, or another computer's hold on its own running reply, stays.
-   */
   protected async releaseSupersededReplyHold(
     turn: Pick<ChatTurnRequest, "ownerId" | "ownerGeneration" | "turnId">,
     finishedOn: { deviceId: string } | null,

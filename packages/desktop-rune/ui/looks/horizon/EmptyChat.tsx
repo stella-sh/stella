@@ -14,7 +14,6 @@ const W = 232;
 const H = 60;
 const DAY = 86_400_000;
 
-/** The day as a small instrument: the sun's arc from sunrise to sunset over a horizon line, the night's below, and where it is now. */
 function dayArc(u: number, night: boolean, ink: string, accent: string) {
   const foot = 14;
   const y0 = night ? 22 : 44;

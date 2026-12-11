@@ -23,7 +23,6 @@ export type StellaDataDir = {
   extensionsPath: string;
   statePath: string;
   workspacePath: string;
-  workspaceAppsPath: string;
 };
 
 export type StellaDataDirSeedReport = {
@@ -137,7 +136,6 @@ export const resolveStellaDataDirEffect = (
       const workspacePath = path.join(statePath, "workspace");
 
       const extensionsPath = path.join(runtimeRoot, "extensions");
-      const workspaceAppsPath = path.join(workspacePath, "apps");
 
       process.env.STELLA_APP_DIR = stellaAppDir;
       process.env.STELLA_DATA_DIR = statePath;
@@ -147,12 +145,10 @@ export const resolveStellaDataDirEffect = (
         statePath,
         extensionsPath,
         workspacePath,
-        workspaceAppsPath,
       };
     });
 
     yield* tryIO(() => ensureDir(resolved.workspacePath));
-    yield* tryIO(() => ensureDir(resolved.workspaceAppsPath));
 
     return {
       stellaAppDir: resolved.stellaAppDir,
@@ -160,7 +156,6 @@ export const resolveStellaDataDirEffect = (
       extensionsPath: resolved.extensionsPath,
       statePath: resolved.statePath,
       workspacePath: resolved.workspacePath,
-      workspaceAppsPath: resolved.workspaceAppsPath,
     };
   });
 

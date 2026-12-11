@@ -12,12 +12,13 @@
       "signedOutBody": "Conectează-te, apoi cere-i Stellei o aplicație. Se deschide aici și pe toate dispozitivele tale.",
       "loadErrorTitle": "Nu am putut încărca aplicațiile tale",
       "loadErrorBody": "Stella nu poate accesa serverele acum. Verifică-ți conexiunea și încearcă din nou.",
-      "refreshError": "Nu am putut reîmprospăta aplicațiile tale.",
       "retry": "Încearcă din nou",
       "viewsHeading": "Vizualizări",
-      "cloudAppsHeading": "Aplicații cloud",
       "removeView": "Elimină din Aplicații",
       "viewOpenFailed": "Nu s-a putut deschide această vizualizare.",
+      "viewStopped": "Această vizualizare nu mai funcționează.",
+      "viewFailedTitle": "Această vizualizare nu s-a putut încărca",
+      "viewFailedBody": "Încearcă din nou. Dacă se repetă, roag-o pe Stella să o repare.",
       "viewRemoveFailed": "Nu s-a putut elimina această vizualizare.",
       "helperNeedsComputer": "Are nevoie de {computer}. Pornește-l ca să folosești această aplicație.",
       "helperNeedsItsComputer": "Are nevoie de computerul pe care a fost creată această aplicație. Pornește-l ca s-o folosești.",
@@ -28,6 +29,7 @@
       "tabApps": "Aplicații",
       "addToApps": "Adaugă la Aplicații",
       "hideView": "Ascunde",
+      "allAppsAndViews": "Toate aplicațiile și vizualizările",
       "addedToApps": "Adăugat la Aplicații",
       "movedToViews": "Mutat la Vizualizări",
       "moveFailed": "Nu s-a putut muta această vizualizare.",
@@ -173,7 +175,6 @@
         "label": "Trage fișierele aici"
       },
       "inlineView": {
-        "failed": "Acest widget nu a putut fi afișat.",
         "unfinished": "Acest widget nu s-a terminat.",
         "unavailable": "Widgeturile nu sunt disponibile aici.",
         "untitled": "Widget"
@@ -338,7 +339,8 @@
       },
       "attach": {
         "failedTitle": "Fișierul nu a putut fi atașat",
-        "failedDescription": "{names} nu a putut fi atașat. Salvează-l într-un folder de pe acest computer și încearcă din nou."
+        "failedDescription": "{names} nu a putut fi atașat. Salvează-l într-un folder de pe acest computer și încearcă din nou.",
+        "folderDescription": "{names} este un dosar. Atașează în schimb fișierele din el."
       },
       "attachmentStrip": {
         "showMore": "Afișează încă {count}",
@@ -363,6 +365,10 @@
         "look": {
           "label": "Schimbă aspectul Stellei"
         }
+      },
+      "welcome": {
+        "intro": "Salut, sunt Stella. Spre deosebire de un chatbot obișnuit, chiar pot face lucruri pentru tine pe computer și pe web în timp ce vorbim.",
+        "ask": "Spune-mi ce vrei să-ți iau de pe cap. Iată o mostră din ce pot face:"
       }
     },
     "media": {
@@ -570,6 +576,159 @@
       "keep": "Păstrează",
       "default": "Implicit",
       "kept": "Păstrat. Cere-i Stellei să schimbe orice altceva."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Sari la final",
+      "replay": "Redă din nou",
+      "play": "Redă",
+      "bookATableFor4": "Rezervă o masă pentru 4 la Osteria Mozza vinerea asta, pe la 19:30, și pune-o în calendarul meu.",
+      "openingResyCom": "Deschid resy.com",
+      "friday730PmParty": "Vineri · 19:30 · 4 persoane",
+      "mainDiningAlexRivera": "Sala principală · Alex Rivera",
+      "reserved": "Rezervat",
+      "confirming": "Confirm…",
+      "bookedForFridayAt7": "Am rezervat pentru vineri la 19:30. Confirmarea #4819, iar rezervarea e în calendarul tău.",
+      "dinnerAtOsteriaMozza": "Cină la Osteria Mozza",
+      "friday730PmOn": "Vineri · 19:30 · În calendarul tău",
+      "findTheNikePegasus41": "Găsește Nike Pegasus 41, mărimea 10, și du-i până la finalizarea comenzii.",
+      "checkingPrices": "Verific prețurile",
+      "theyRe13999With": "Costă 139,99 $, cu livrare gratuită joi. Sunt la finalizarea comenzii.",
+      "placeThisOrderFor139": "Plasez comanda de 139,99 $?",
+      "pegasus41Size10Ships": "Pegasus 41 · Mărimea 10 · Livrare: Acasă",
+      "yesPlaceTheOrder": "Da, plasează comanda",
+      "holdOffForNow": "Mai așteaptă",
+      "orderedConfirmationNk88421Is": "Comandat. Confirmarea #NK-88421 e în inboxul tău.",
+      "okTheyReInYour": "OK. Rămân în coșul tău până îi vrei.",
+      "stellaAlwaysAsksBeforeSpending": "Stella întreabă mereu înainte să cheltuiască bani.",
+      "s142RowsSortedByCategory": "142 de rânduri, sortate pe categorii",
+      "travelAndFlights": "Călătorii și zboruri",
+      "softwareAndTools": "Software și instrumente",
+      "duplicateCharges": "Plăți duplicate",
+      "s2Removed": "2 eliminate",
+      "onePageSummary": "Rezumat de o pagină",
+      "totalQ3Spend": "Cheltuieli totale în T3",
+      "underBudgetBy": "Sub buget cu",
+      "pages": "Pagini",
+      "fromYourDownloads": "Din Descărcările tale",
+      "counterparty": "Cealaltă parte",
+      "signatures": "Semnături",
+      "bothVerified": "Ambele verificate",
+      "onYourComputer": "Pe computerul tău",
+      "sortMyQ3ExpensesWrite": "Sortează-mi cheltuielile din T3, scrie un rezumat pentru client și găsește NDA-ul semnat.",
+      "readingYourDownloads": "Citesc Descărcările tale",
+      "doneISortedAll142": "Gata. Am sortat toate cele 142 de rânduri și am găsit 2 plăți duplicate.",
+      "mon": "Lun",
+      "upperBody": "Trenul superior",
+      "s40Min": "40 min",
+      "tue": "Mar",
+      "easy5kRun": "Alergare ușoară de 5 km",
+      "s28Min": "28 min",
+      "sat": "Sâm",
+      "longWalk": "Plimbare lungă",
+      "s60Min": "60 min",
+      "yourApps": "Aplicațiile tale",
+      "buildMeAWorkoutTracker": "Fă-mi o aplicație de urmărit antrenamentele, pe care s-o folosesc pe computer și pe telefon.",
+      "buildingYourApp": "Îți construiesc aplicația",
+      "hereItIsItS": "Uite-o. E în Aplicațiile tale și se sincronizează cu telefonul.",
+      "thisWeek": "Săptămâna aceasta",
+      "errands": "Treburi",
+      "shopping": "Cumpărături",
+      "work": "Muncă",
+      "build": "Creează",
+      "sendMeTheLeasePdf": "Trimite-mi PDF-ul cu contractul de închiriere de pe desktopul Mac-ului meu.",
+      "lookingOnYourMacbook": "Caut pe MacBook-ul tău",
+      "hereItIsStraightFrom": "Uite-l, direct de pe MacBook-ul tău.",
+      "apartmentLeasePdf": "Contract de închiriere.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 pagini",
+      "exportTheBirthdayMontageOn": "Exportă montajul de ziua de naștere de pe computerul meu și trimite-l aici.",
+      "renderingOnYourMacbook": "Randez pe MacBook-ul tău",
+      "doneItSReadyTo": "Gata. Îl poți reda sau salva.",
+      "birthdayMontageMp4": "Montaj aniversar.mp4",
+      "onYourPhone": "Pe telefonul tău",
+      "textStellaFromAnywhere": "Scrie-i Stellei de oriunde",
+      "yourComputerDoesTheWork": "Computerul tău face treaba cât lipsești.",
+      "grabAFile": "Ia un fișier",
+      "runATask": "Rulează o sarcină",
+      "tellMeIfNonstopFlights": "Anunță-mă dacă zborurile directe din Denver spre Tokyo scad sub 750 $.",
+      "denverToTokyoUnder750": "Denver – Tokyo sub 750 $",
+      "checksEveryHour": "Verifică din oră în oră",
+      "thursday614Am": "Joi, 06:14",
+      "itJustDroppedTo689": "Tocmai a scăzut la 689 $, zbor direct cu United. Vrei să-l rezerv?",
+      "tellMeTheSecondThe": "Anunță-mă imediat ce râșnița neagră de espresso e din nou în stoc.",
+      "espressoGrinderRestock": "Râșnița de espresso, din nou în stoc",
+      "checksEvery30Minutes": "Verifică la fiecare 30 de minute",
+      "tuesday208Pm": "Marți, 14:08",
+      "itSBackAt199": "E din nou în stoc, la 199 $, și au mai rămas doar 6. Vrei să iau una?",
+      "pingMyPhoneWhenSarah": "Dă-mi un semn pe telefon când răspunde Sarah despre contract.",
+      "sarahSReplyOnThe": "Răspunsul lui Sarah despre contract",
+      "watchesYourInbox": "Îți urmărește inboxul",
+      "today442Pm": "Azi, 16:42",
+      "sarahRepliedSheSFine": "Sarah a răspuns. E de acord cu termenele și a trimis PDF-ul final.",
+      "runsInTheCloud": "Rulează în cloud",
+      "settingUpTheWatch": "Configurez urmărirea",
+      "stellaKeepsWatch": "Stella stă de veghe",
+      "evenWithYourComputerOff": "Chiar și cu computerul oprit. Liniște până când se schimbă ceva.",
+      "flightPrice": "Preț zbor",
+      "restock": "Stoc",
+      "email": "E-mail",
+      "monthsAgo": "Acum câteva luni",
+      "lovedUncleNearUnionStation": "Mi-a plăcut mult la Uncle, lângă Union Station. Miso picant, cu tăiței în plus.",
+      "notedILlRememberUncle": "Am notat. O să țin minte Uncle.",
+      "whatWasThatRamenPlace": "Cum se numea localul ăla cu ramen care mi-a plăcut atât de mult?",
+      "searchingYourChat": "Caut în chatul tău",
+      "uncleYouHadTheSpicy": "Uncle. Ai luat miso picant cu tăiței în plus. Vrei să verific cât e de așteptat diseară?",
+      "s2MonthsAgo": "Acum 2 luni",
+      "whenIFlyIWant": "Când zbor, vreau loc la geam și nimic înainte de 8 dimineața.",
+      "gotItWindowSeatsNothing": "Am înțeles. Locuri la geam, nimic înainte de 8.",
+      "findMeAFlightTo": "Găsește-mi un zbor spre Austin joia viitoare.",
+      "checkingFlights": "Verific zborurile",
+      "threeNonstopsAfter8Am": "Trei zboruri directe după ora 8 mai au locuri la geam. Cel mai bun e Delta, la 9:40, cu 218 $.",
+      "today": "Azi",
+      "oneChatThatRemembers": "Un singur chat care ține minte",
+      "noThreadsNoStartingOver": "Fără fire de discuție. Fără s-o iei de la capăt.",
+      "fromMonthsAgo": "De acum câteva luni",
+      "yourPreferences": "Preferințele tale",
+      "proOrMax": "Pro sau Max",
+      "useClaudeToRewriteThis": "Folosește Claude ca să rescrii e-mailul ăsta, să sune cald, dar ferm.",
+      "hereSAWarmerDraft": "Uite o variantă mai caldă, care rămâne fermă.",
+      "plusOrPro": "Plus sau Pro",
+      "useChatgptToBrainstorm10": "Folosește ChatGPT ca să găsești 10 nume pentru o brutărie de cartier.",
+      "hereAre10GroupedBy": "Uite 10, grupate după stil.",
+      "googleAiProOrUltra": "Google AI Pro sau Ultra",
+      "useGeminiToTurn40": "Folosește Gemini ca să transformi 40 de pagini de notițe de curs într-un ghid de studiu.",
+      "doneSixMainThemesAnd": "Gata. Șase teme principale și un test de exersare cu 10 întrebări.",
+      "inUse": "În uz",
+      "connected": "Conectat",
+      "useTheAiYouAlready": "Folosește AI-ul pe care îl plătești deja",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT sau Gemini, cu 0 $ în plus.",
+      "chat": "Chat",
+      "apps": "Aplicații",
+      "quickNotes": "Notițe rapide",
+      "switchToAWarmPaper": "Treci pe o temă caldă, ca de hârtie, și fă textul puțin mai mare.",
+      "addAQuickNotesButton": "Adaugă un buton Notițe rapide în bara de sus, lângă Aplicații.",
+      "changingStella": "Modific Stella",
+      "donePaperThemeOnText": "Gata. Tema de hârtie e activă, textul e cu o mărime mai mare.",
+      "addedItSInYour": "Adăugat. E acum în bara ta de sus.",
+      "paperThemeLargerText": "Temă de hârtie, text mai mare",
+      "quickNotesInTheTop": "Notițe rapide în bara de sus",
+      "undone": "Anulat",
+      "changedJustNow": "Modificat chiar acum",
+      "undo": "Anulează",
+      "reApply": "Aplică din nou",
+      "changeStellaItself": "Schimb-o chiar pe Stella",
+      "askInPlainWordsUndo": "Cere cu vorbele tale. Anulezi oricând.",
+      "changeTheLook": "Schimbă aspectul",
+      "addAButton": "Adaugă un buton",
+      "buildMeAHabitTracker": "Fă-mi o aplicație de urmărit obiceiuri",
+      "findTheBestStandingDesk": "Găsește cel mai bun birou reglabil sub 400 $",
+      "remindMeEveryWeekdayAt": "Amintește-mi în fiecare zi lucrătoare la 9 să-mi planific ziua",
+      "yourTurn": "E rândul tău.",
+      "meetStella": "Fă cunoștință cu Stella",
+      "youAskStellaDoesIt": "Tu ceri. Stella face.",
+      "checkedTimes": "Verificări: {n}. Nimic de raportat.",
+      "countDone": "{count} din {total} gata",
+      "useName": "Folosește {name}",
+      "workingIn": "Lucrez în {name}"
     }
   },
   "billing": {
@@ -752,6 +911,10 @@
       "description": "Nu ai nevoie de niciun abonament AI. Mesajul tău pleacă imediat ce te conectezi.",
       "signIn": "Conectează-te"
     },
+    "signedOutWeb": {
+      "lead": "Începe conversația cu un cont gratuit",
+      "desktopApp": "Sau folosește aplicația pentru computer fără conectare"
+    },
     "turnHold": {
       "signIn": "Se așteaptă să te conectezi la {provider} pe {computer}",
       "signInNoComputer": "Se așteaptă să te conectezi la {provider}",
@@ -764,6 +927,9 @@
       "outTitle": "Ai folosit utilizarea gratuită",
       "outBody": "Continuă gratuit cu abonamentul AI pe care îl ai deja.",
       "outBodyChatGpt": "Continuă gratuit cu abonamentul ChatGPT pe care îl ai deja.",
+      "outComputerTitle": "Computerul tău și-a folosit deja utilizarea gratuită",
+      "outComputerBody": "Utilizarea gratuită Stella este una per computer, iar un alt cont a folosit-o deja pe al tău.",
+      "bubbleComputer": "Un alt cont a folosit deja utilizarea gratuită Stella pe computerul tău. Alege un plan Stella ca să continui sau conectează planul tău ChatGPT, Claude sau Gemini.",
       "nearTitle": "Utilizarea gratuită aproape s-a terminat",
       "nearBody": "După aceea, continuă gratuit cu abonamentul AI pe care îl ai deja.",
       "nearBodyChatGpt": "După aceea, continuă gratuit cu abonamentul ChatGPT pe care îl ai deja.",
@@ -1063,6 +1229,7 @@
       "browserOpenFailed": "Stella nu a putut deschide browserul.",
       "browserStale": "Această conectare a expirat sau a fost pornită în altă parte. Conectează-te din nou de aici.",
       "browserBadCode": "Codul nu a funcționat. Verifică-l și încearcă din nou.",
+      "draftCopy": "Această copie de ciornă a Stella nu se poate conecta.",
       "magicLinkFailed": "Trimiterea linkului magic a eșuat.",
       "magicLinkSentDesktop": "Am trimis un link de conectare. Deschide-l pe acest dispozitiv pentru a finaliza.",
       "nicknameDescription": "Alege un nume pe care Stella să-l folosească în toată aplicația.",
@@ -1088,6 +1255,7 @@
       },
       "welcomeDescription": "Conectează-te cu adresa ta de e-mail pentru a începe să folosești Stella.",
       "welcomeSub": "Folosește Stella pe telefon și păstrează totul sincronizat pe dispozitivele tale.",
+      "welcomeSubWeb": "Gratuit, fără card.",
       "welcomeTitle": "Bun venit la Stella"
     },
     "integrations": {
@@ -1173,6 +1341,7 @@
         "one": "Conectat. A fost trimis 1 mesaj în așteptare.",
         "other": "Conectat. Au fost trimise {count} mesaje în așteptare."
       },
+      "signInToSend": "Conectează-te pentru a trimite. Doar textul de până la 8.000 de caractere poate aștepta conectarea.",
       "title": "Deconectat.",
       "waiting": "Se trimite când te conectezi"
     },
@@ -1228,6 +1397,65 @@
       "unlockBody": "Astfel, acest computer primește toate autentificările tale salvate. Permite pe {names}.",
       "unlockBodyFor": "Stella are nevoie de autentificarea ta salvată pentru {service}. Astfel, acest computer primește toate autentificările tale salvate. Permite pe {names}.",
       "cloudUsed": "O sarcină din cloud a folosit {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Partajează",
+      "body": "Trimite numărători de utilizare și diagnostice anonime pentru a ajuta la îmbunătățirea Stella. Niciodată mesajele sau fișierele tale. Poți schimba asta în Setări.",
+      "decline": "Nu partaja",
+      "title": "Partajezi datele de utilizare?"
+    },
+    "upkeepOptIn": {
+      "body": "Va șterge fișierele temporare ale sarcinilor încheiate și își va ține notițele de memorie organizate. Poți schimba asta în Setări › Confidențialitate.",
+      "notNow": "Nu acum",
+      "title": "O lași pe Stella să facă ordine automat?",
+      "turnOn": "Activează"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella va urmări singură lucrurile rămase deschise și îți va trece în revistă săptămâna, mai des când se întâmplă multe. Nu trimite, nu plătește și nu rezervă nimic fără tine. Poți schimba asta în Setări › Confidențialitate.",
+      "notNow": "Nu acum",
+      "title": "Activezi Always-on Stella?",
+      "turnOn": "Activează"
+    },
+    "multiPlanTip": {
+      "title": "Folosește-ți AI-urile împreună",
+      "body": "Cere-i fiecăruia pe nume sau scrie @ în chat ca să alegi unul.",
+      "ways": {
+        "ask": "Doar cere",
+        "mention": "Scrie @"
+      },
+      "demo": {
+        "ask": "Pune-i pe {list}",
+        "claude": "Claude Opus să planifice călătoria",
+        "gemini": "Gemini Neon să găsească hoteluri",
+        "chatgpt": "Sol să facă bugetul",
+        "mentionTask": "fă slide-uri din notițele mele"
+      }
+    },
+    "selfModTip": {
+      "title": "Schimbă-o pe Stella cum vrei",
+      "body": "Aspectele sunt doar începutul. Cere-i Stellei să schimbe orice la ea, fără limite.",
+      "note": "Pentru cea mai bună calitate, îți recomandăm un abonament Claude, ChatGPT sau Gemini.",
+      "sizes": {
+        "small": "Mică",
+        "moderate": "Medie",
+        "large": "Mare"
+      },
+      "demo": {
+        "small": "fă emoji-ul să se miște de-adevăratelea",
+        "moderate": "transformă-le în carduri pe care să le glisez",
+        "large": "arată-mi sarcinile aici sus ca un panou de plecări",
+        "booked": "Casa Alfama rezervată pentru sâmbătă",
+        "places": "Trei cazări pentru sâmbătă:",
+        "perNight": "{price}/noapte",
+        "board": {
+          "stay": "Lisabona",
+          "dinner": "Cină pt. 6",
+          "flights": "Zboruri",
+          "shortlisted": "Selectate",
+          "booked": "Rezervat",
+          "watching": "Urmărite"
+        }
+      }
     }
   },
   "mobile": {
@@ -2193,13 +2421,15 @@
       },
       "microphoneDeviceFallback": "Microfon {index}",
       "recovery": {
-        "closing": "Se închide…",
+        "closing": "Se repornește…",
         "manageDescription": "Resetează permisiunea microfonului dacă se blochează.",
         "manageLabel": "Gestionează accesul la microfon",
         "openSettings": "Deschide Setări",
-        "recoverDescription": "macOS nu va mai întreba. Reseteaz-o, apoi redeschide Stella.",
+        "recoverDescription": "macOS nu va mai întreba până nu o resetezi.",
         "recoverLabel": "Recuperează accesul la microfon",
-        "reset": "Resetează și repornește"
+        "reset": "Resetează și repornește",
+        "confirmTitle": "Resetezi accesul la microfon?",
+        "confirmBody": "macOS uită permisiunea Stellei pentru microfon, iar Stella repornește și îți cere din nou microfonul."
       },
       "speaker": {
         "empty": "Nu s-au găsit difuzoare.",
@@ -2215,7 +2445,14 @@
       },
       "systemDefault": "Implicit de sistem",
       "wakeWord": {
+        "action": {
+          "dictate": "Dictare",
+          "dictateDescription": "Spune „{phrase}” ca să o trimiți. Altfel rămâne ciornă.",
+          "label": "„Hey Stella” pornește",
+          "voice": "Conversație"
+        },
         "description": "Spune „Hey Stella” pentru a începe o conversație vocală.",
+        "descriptionDictate": "Spune „Hey Stella” ca să dictezi un mesaj fără mâini.",
         "label": "Cuvânt de activare „Hey Stella”"
       }
     },
@@ -2241,7 +2478,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Elimini această cheie de acces?",
+      "confirmBody": "Nu te vei mai putea conecta cu ea."
     },
     "sessions": {
       "current": "This device",
@@ -2249,7 +2488,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Deconectezi {device}?",
+      "confirmBody": "Dispozitivul va trebui să se conecteze din nou pentru a-ți folosi contul."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2271,7 +2512,7 @@
     },
     "telemetry": {
       "accountError": "Telemetria este dezactivată pe acest dispozitiv. Contul tău nu a putut fi actualizat încă; Stella va continua să încerce.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Date de utilizare și fiabilitate. Niciodată mesajele sau fișierele tale.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2291,6 +2532,7 @@
       "restrictedPlan": "Planul {plan} folosește alegerea Stellei.",
       "retry": "Reîncearcă",
       "unavailable": "Indisponibil",
+      "fableOnCredits": "Rulează pe Opus: Fable folosește credite de utilizare plătite în planul tău Claude.",
       "unavailableTitle": "Acest model nu mai este disponibil — alege altul.",
       "upgrade": "Upgrade"
     },
@@ -2438,7 +2680,20 @@
       "antigravityHint": "Folosește abonamentul tău Google",
       "antigravityOpened": "Pagina de conectare Google s-a deschis în browser. Conectează-te acolo, apoi lipește codul afișat.",
       "antigravityCode": "Lipește codul afișat de Google",
-      "antigravityPreparing": "Se pregătește Gemini…"
+      "antigravityPreparing": "Se pregătește Gemini…",
+      "confirm": {
+        "signOutComputerTitle": "Te deconectezi de la {name} pe acest computer?",
+        "signOutComputerBody": "Stella de pe acest computer nu-l mai folosește până te conectezi din nou.",
+        "signOutCloudTitle": "Te deconectezi de la {name} în cloud?",
+        "signOutCloudBody": "Cloudul tău nu-l mai folosește până te conectezi din nou.",
+        "removeTitle": "Elimini {name}?",
+        "removeBodyBoth": "Contul este deconectat și eliminat de pe acest computer și din cloud.",
+        "removeBodyComputer": "Contul este deconectat și eliminat de pe acest computer.",
+        "removeBodyCloud": "Contul este deconectat și eliminat din cloud.",
+        "removeClaudeBody": "Stella îl uită pe toate computerele tale. Claude Code rămâne conectat pe fiecare computer.",
+        "removeClaudeBodyCloud": "Contul este deconectat din cloud, iar Stella îl uită pe toate computerele tale. Claude Code rămâne conectat pe fiecare computer.",
+        "removeSignedOutTitle": "Elimini această conectare Claude Code deconectată?"
+      }
     },
     "engineModels": {
       "ariaLabel": "Modele {engine}",
@@ -2494,6 +2749,11 @@
     "memory": {
       "description": "Folosește amintirile salvate în răspunsuri. Dezactivarea nu le șterge.",
       "title": "Memorie"
+    },
+    "upkeep": {
+      "description": "Șterge fișierele temporare ale sarcinilor încheiate și ține organizate notițele de memorie ale Stellei.",
+      "error": "Setarea nu a putut fi salvată.",
+      "title": "Ordine în fundal"
     },
     "modelPicker": {
       "accountKey": "Cont",
@@ -2564,8 +2824,9 @@
       "signInWith": "Conectează-te cu {provider}",
       "signOut": {
         "ariaLabel": "Deconectează-te de la {provider}",
-        "confirmAriaLabel": "Dă clic din nou pentru a te deconecta de la {provider}",
-        "confirmTitle": "Dă clic din nou pentru confirmare"
+        "dialogTitle": "Te deconectezi de la {provider}?",
+        "dialogBody": "Modelele sale nu vor mai funcționa aici până nu îl conectezi din nou.",
+        "confirm": "Deconectare"
       },
       "use": "Folosește",
       "starterNote": "Început",
@@ -2623,15 +2884,24 @@
       "resetting": "Se resetează…",
       "restart": {
         "action": "Repornește",
-        "closing": "Se închide…",
-        "description": "Redeschide Stella pentru a termina activarea capturii de ecran.",
+        "closing": "Se repornește…",
+        "description": "Repornește Stella pentru a termina activarea capturii de ecran.",
         "label": "Repornește Stella"
       },
       "screen": {
         "description": "Permite-i Stellei să vadă ce e pe ecran.",
         "label": "Captură de ecran"
       },
-      "title": "Permisiuni"
+      "title": "Permisiuni",
+      "resetConfirm": {
+        "accessibilityTitle": "Resetezi Accesibilitate pentru Stella?",
+        "accessibilityBody": "macOS uită permisiunea și Stella repornește. Apoi reactivează Accesibilitate.",
+        "screenTitle": "Resetezi Captură de ecran pentru Stella?",
+        "screenBody": "macOS uită permisiunea și o cere din nou data viitoare când Stella trebuie să-ți vadă ecranul.",
+        "microphoneTitle": "Resetezi Microfon pentru Stella?",
+        "microphoneBody": "macOS uită permisiunea și o cere din nou data viitoare când Stella folosește microfonul.",
+        "resetAndRestart": "Resetează și repornește"
+      }
     },
     "power": {
       "description": "Împiedică computerul să intre în repaus cât timp Stella este deschisă.",
@@ -2677,7 +2947,8 @@
       "done": "Setările implicite au fost restaurate. Personalizările anterioare au fost mutate în ~/.stella/.trash.",
       "error": "Setările implicite nu au putut fi restaurate.",
       "none": "Folosești deja setările implicite Stella.",
-      "title": "Folosește setările implicite Stella"
+      "title": "Folosește setările implicite Stella",
+      "confirmTitle": "Restabilești setările implicite Stella?"
     },
     "search": {
       "clear": "Șterge căutarea",
@@ -2688,7 +2959,7 @@
         "permissions": "Acordă acces la accesibilitate, captură de ecran și microfon pe macOS.",
         "shortcuts": "Modifică scurtăturile pentru dictare și voce.",
         "speaker": "Alege difuzorul sau căștile prin care se redă vocea Stellei.",
-        "wakeWord": "Ascultă „Hey Stella” și pornește o conversație vocală."
+        "wakeWord": "Ascultă „Hey Stella” și pornește o conversație vocală sau o dictare."
       },
       "noResultsBody": "Încearcă un cuvânt mai scurt sau diferit.",
       "noResultsTitle": "Nicio setare nu se potrivește cu „{query}”",
@@ -2756,7 +3027,8 @@
       "saved": "Prompt salvat.",
       "title": "Prompt de sistem",
       "usingCustom": "Se folosește promptul tău salvat.",
-      "usingDefault": "Se folosește promptul implicit al Stellei."
+      "usingDefault": "Se folosește promptul implicit al Stellei.",
+      "confirmDeleteTitle": "Ștergi acest prompt?"
     },
     "tabs": {
       "account": "Cont",
@@ -2839,7 +3111,12 @@
       "waitingFor": "Se așteaptă {name}…",
       "cloudUses": "Folosite de sarcini din cloud",
       "refused": "Nefurnizat",
-      "added": "Adăugat pe {added}"
+      "added": "Adăugat pe {added}",
+      "confirmDeleteTitle": "Ștergi {label}?",
+      "confirmDeleteAllTitle": "Ștergi toate valorile salvate?",
+      "confirmDeleteBody": "Stella nu o va mai putea folosi până nu o adaugi din nou.",
+      "confirmRemoveDeviceTitle": "Elimini {name}?",
+      "confirmRemoveDeviceBody": "Nu va mai primi valorile tale salvate."
     },
     "googleComposio": {
       "title": "Folosește Composio pentru Google",
@@ -2850,7 +3127,7 @@
     },
     "anonymousCounts": {
       "title": "Trimite numărători anonime de utilizare",
-      "description": "Ne permite să numărăm instalările și utilizarea zilnică: că Stella a fost instalată, ce fel de AI ai ales, că a răspuns și că a fost deschisă azi. Folosește un ID aleatoriu creat pe acest computer, niciodată mesajele, fișierele sau contul tău. Se aplică fie că ești conectat, fie că nu.",
+      "description": "Numără instalările și utilizarea zilnică cu un ID aleatoriu. Niciodată mesajele sau fișierele tale.",
       "error": "Setarea nu a putut fi schimbată. Încearcă din nou."
     },
     "thisComputerWork": {
@@ -2869,6 +3146,16 @@
       "description": "Stella folosește emotes animate în loc de emoji, în mesaje și reacții. Emotes de la 7TV și BetterTTV.",
       "error": "Setarea pentru emotes nu a putut fi actualizată.",
       "title": "Emotes"
+    },
+    "alwaysOn": {
+      "aComputer": "un computer",
+      "description": "Stella urmărește singură lucrurile rămase deschise și îți trece în revistă săptămâna, mai des când se întâmplă multe. Nu trimite, nu plătește și nu rezervă nimic fără tine.",
+      "error": "Setarea nu a putut fi salvată.",
+      "gated": "Necesită Claude Max, un abonament ChatGPT plătit sau Google AI Ultra conectat la Stella.",
+      "planInCloud": "{plan} în cloud",
+      "planOnComputer": "{plan} pe {computer}",
+      "title": "Always-on Stella",
+      "uses": "Folosește {plans}."
     }
   },
   "shell": {
@@ -2888,7 +3175,8 @@
         "wouldNotStart": "Stella nu ar porni cu această modificare, așa că nu a fost aplicată.",
         "takenBack": "Această modificare împiedica afișarea Stellei, așa că a fost anulată.",
         "takeBackIncomplete": "Această modificare a împiedicat afișarea Stella, iar anularea ei nu s-a încheiat. Închide Stella și deschide-o din nou pentru a o recupera.",
-        "unexpected": "Ceva n-a mers la aplicarea ei pe acest computer. Încearcă din nou sau roagă-o pe Stella să verifice."
+        "unexpected": "Ceva n-a mers la aplicarea ei pe acest computer. Încearcă din nou sau roagă-o pe Stella să verifice.",
+        "unsigned": "Această versiune Stella nu este semnată de Stella, așa că nu a fost instalată."
       },
       "files": {
         "few": "{count} fișiere",
@@ -2927,7 +3215,9 @@
         "upToDateBody": "Versiunile noi ale Stella apar aici.",
         "notSharedConflict": "Modificările făcute aici nu au ajuns încă pe celelalte computere ale tale: intră în conflict cu o modificare făcută pe alt computer. Vor pleca după ce Stella le îmbină pe cele două.",
         "notSharedBuild": "Modificările făcute aici nu au ajuns încă pe celelalte computere ale tale: împreună cu o modificare de pe alt computer, Stella nu s-ar compila. Vor pleca după ce Stella le îmbină pe cele două.",
-        "developerCheckout": "Stella rulează aici dintr-o copie de dezvoltator: actualizările nu o modifică și nimic nu este partajat cu celelalte computere ale tale."
+        "developerCheckout": "Stella rulează aici dintr-o copie de dezvoltator: actualizările nu o modifică și nimic nu este partajat cu celelalte computere ale tale.",
+        "releaseRefused": "A sosit o versiune nouă Stella fără o semnătură validă de la Stella, așa că nu a fost instalată.",
+        "releaseRefusedTitle": "Actualizarea nu a fost instalată"
       },
       "updating": "Se actualizează…",
       "afterRecording": "După înregistrare",
@@ -2986,6 +3276,8 @@
       "addAccount": "Adaugă alt cont",
       "setPrimary": "Setează ca principal",
       "primary": "Principal",
+      "removeAccountBody": "Stella nu va mai folosi acest cont pentru {connector}.",
+      "removeAccountTitle": "Elimini {account}?",
       "removeAccount": "Elimină"
     },
     "display": {
@@ -3042,38 +3334,26 @@
       },
       "canvasShare": {
         "copyLink": "Copiază linkul",
-        "empty": "Încă nu există pânze publice. Fă o pânză publică pentru a-i distribui linkul.",
-        "expires": "Expiră {date}",
-        "links": "Linkuri",
-        "live": "Canvasul este live",
+        "empty": "Nimic nu este partajat încă.",
         "loadFailed": "Partajările tale nu au putut fi încărcate.",
-        "makePrivate": "Fă privat",
-        "makePublic": "Fă public",
-        "noLink": "Această pânză nu are încă un link. Fă-o publică pentru a obține un link pe care îl poate deschide oricine.",
         "openInBrowser": "Deschide în browser",
-        "privateHint": "Doar tu poți deschide acest link.",
-        "privateLink": "Link privat",
-        "public": "Public",
-        "publicHint": "Oricine are linkul îl poate vedea.",
-        "publicLink": "Link public către canvas",
         "publishFailed": "Acest canvas nu a putut fi publicat. Încearcă din nou.",
-        "publishing": "Se publică canvasul…",
-        "revoke": "Revocă partajarea",
+        "revokeConfirmBody": "Linkul nu va mai funcționa pentru nimeni.",
+        "revokeConfirmTitle": "Oprești partajarea acestui link?",
         "share": "Partajează",
         "shared": "Partajat {date}",
-        "sharedLinks": "Linkuri partajate",
         "sharedWithExpiry": "Partajat {shared} · expiră {expires}",
         "toasts": {
           "copyFailed": "Linkul nu a putut fi copiat",
-          "linkCopied": "Link de partajare copiat",
-          "madePrivate": "Linkul este acum privat",
-          "madePublic": "Linkul este acum public",
-          "openFailed": "Nu s-a putut deschide linkul",
-          "revokeFailed": "Această partajare nu a putut fi revocată",
-          "revoked": "Partajare revocată",
-          "visibilityFailed": "Nu s-a putut schimba cine poate deschide acest link"
+          "linkCopied": "Link copiat",
+          "stoppedSharing": "Partajare oprită",
+          "stopFailed": "Nu s-a putut opri partajarea",
+          "shareFailed": "Nu s-a putut partaja",
+          "sharedCopyFailed": "Linkul este public, dar nu a putut fi copiat"
         },
-        "untitled": "Canvas fără titlu"
+        "untitled": "Canvas fără titlu",
+        "stopSharing": "Oprește partajarea",
+        "allSharedLinks": "Toate linkurile partajate"
       },
       "diff": {
         "changes": "Modificări",
@@ -3171,6 +3451,9 @@
         "deleteNow": "Șterge acum",
         "deleting": "Se șterge…",
         "empty": "Momentan nu e nimic aici.",
+        "confirmBody": "Se șterge definitiv și nu mai poate fi recuperat.",
+        "deleteConfirmTitle": "Ștergi „{name}” acum?",
+        "emptyConfirmTitle": "Golești coșul?",
         "emptyTrash": "Golește coșul",
         "emptying": "Se golește…",
         "itemsAutoDeleted": {
@@ -3223,13 +3506,25 @@
       },
       "viewShare": {
         "notSynced": "Această vizualizare nu a ajuns încă în contul tău. Încearcă din nou peste un moment.",
-        "noLink": "Distribuie un link care rulează această vizualizare în orice browser. Ce salvează vizitatorii rămâne în propriul lor browser.",
-        "makePrivateLink": "Link privat",
         "madeWithStella": "Creat cu Stella",
         "makeYourOwn": "Creează-ți propria",
-        "makeYourOwnAsk": "Fă-mi propria copie a „{title}”: {url}",
-        "live": "Vizualizarea este publică",
-        "publicLink": "Link public al vizualizării"
+        "makeYourOwnAsk": "Fă-mi propria copie a „{title}”: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Șterge definitiv",
+        "deleteForeverFor": "Șterge definitiv {name}",
+        "deleteConfirmTitle": "Ștergi definitiv „{name}”?",
+        "deleteConfirmBody": "Este eliminat definitiv din Stella Drive și nu poate fi restaurat.",
+        "empty": "Golește",
+        "emptying": "Se golește…",
+        "emptyConfirmTitle": "Golești Șterse recent?",
+        "emptyConfirmBody": "Tot ce e aici este eliminat definitiv din Stella Drive și nu poate fi restaurat.",
+        "emptyConfirm": "Golește definitiv"
+      },
+      "viewer": {
+        "delete": "Șterge",
+        "deleteConfirmTitle": "Ștergi „{name}”?",
+        "deleteConfirmBodyDrive": "Ajunge în Șterse recent din Stella Drive, unde îl poți restaura timp de {days} zile."
       }
     },
     "models": {
@@ -3340,6 +3635,19 @@
         "launcher": "Program de instalare",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Locuri și aplicații",
+      "files": "Fișiere",
+      "views": "Vizualizări",
+      "stella": "Stella",
+      "search": "Căutare",
+      "browser": "Browser",
+      "more": "Mai multe aplicații",
+      "allApps": "Toate aplicațiile",
+      "searchApps": "Caută aplicații și vizualizări",
+      "noMatches": "Niciun rezultat",
+      "browseAll": "Vezi tot"
     }
   },
   "sidebar": {
@@ -3421,6 +3729,7 @@
   "schedule": {
     "upcoming": "Urmează",
     "pausedHeading": "Puse pe pauză",
+    "agentFollowUps": "Urmăriri ale agenților",
     "kind": {
       "reminder": "Memento",
       "task": "Sarcină",
@@ -3431,6 +3740,7 @@
     "runsInCloud": "Rulează în cloud",
     "runsOnComputer": "Rulează pe acest computer",
     "runsOnYourComputer": "Rulează pe computerul tău",
+    "runsOnComputerOrCloud": "Rulează pe computerul tău, sau în cloud cât timp e oprit",
     "waiting": "Așteaptă computerul tău",
     "toAgent": "Pornește o sarcină",
     "toStella": "Merge la Stella",
@@ -3439,7 +3749,8 @@
     "pause": "Pauză",
     "resume": "Reia",
     "delete": "Șterge",
-    "deleteConfirm": "Ștergi?",
+    "deleteBody": "Nu va mai rula, iar acțiunea nu poate fi anulată.",
+    "deleteTitle": "Ștergi „{name}”?",
     "emptyTitle": "Nimic programat",
     "emptyBody": "Cere-i Stellei să-ți amintească ceva, să urmărească ceva sau să facă ceva regulat.",
     "signedOutTitle": "Conectează-te ca să-ți vezi programul",
@@ -3672,6 +3983,7 @@
   },
   "contextMenu": {
     "open": "Deschide",
+    "openInStellaBrowser": "Deschide în browserul Stella",
     "openInYourBrowser": "Deschide în browserul tău",
     "openLinkInNewTab": "Deschide linkul într-o filă nouă",
     "copyLink": "Copiază linkul",
@@ -4084,10 +4396,9 @@
         "settingsTitle": "Reguli și setări",
         "yours": "Regulile tale",
         "hint": "Spune-i Stellei ce contează și ce nu, iar ea păstrează totul aici ca regulă.",
-        "wake": "Te anunță imediat",
-        "act": "Stella acționează imediat",
-        "ignore": "Nu apare pe această pagină",
-        "remove": "Elimină regula: {rule}"
+        "remove": "Elimină regula: {rule}",
+        "removeConfirmTitle": "Elimini această regulă?",
+        "removeConfirmBody": "Stella nu mai urmează „{rule}”."
       },
       "tell": {
         "action": "Spune-i Stellei",
@@ -4106,16 +4417,6 @@
       "hideDetails": "Ascunde detaliile",
       "onIt": "În lucru…",
       "working": "Stella se ocupă.",
-      "ignored": {
-        "eyebrow": "Filtrate",
-        "count": {
-          "few": "{count} e-mailuri ignorate",
-          "one": "{count} e-mail ignorat",
-          "other": "{count} de e-mailuri ignorate"
-        },
-        "short": "Ignorate · {count}",
-        "hint": "Spune-i Stellei în chat dacă ceva de la acești expeditori ar trebui să apară aici data viitoare."
-      },
       "inboxes": {
         "title": "Căsuțe de e-mail",
         "reading": "Se citește",
@@ -4357,6 +4658,8 @@
     "sourcesBoth": "Microfon și sunetul computerului",
     "sourcesMic": "Doar microfonul",
     "sourcesSystem": "Doar sunetul computerului",
+    "micLost": "Microfonul s-a deconectat",
+    "systemLost": "Sunetul computerului s-a oprit",
     "pause": "Pauză",
     "resume": "Reia",
     "paused": "În pauză",

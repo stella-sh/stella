@@ -6,6 +6,7 @@ import {
   createRegistry,
   Harness,
   type Agent,
+  type ConversationId,
   type Extension,
   type HarnessOptions,
   type HarnessSettings,
@@ -24,6 +25,7 @@ import {
   type PlacedAgentRun,
   type StellaAgentRecord,
   type StellaAgentsHost,
+  type ThreadHistoryOptions,
 } from "./stella/agents.ts";
 import { STELLA_CODING_EXTENSION, StellaCoding, StellaCodingFiles } from "./stella/coding.ts";
 import type { StellaContextSources } from "./stella/context.ts";
@@ -32,6 +34,7 @@ import { stellaHandoffExtension } from "./stella/handoff.ts";
 import { createImageBudget } from "./stella/image-budget.ts";
 import { stellaPromptExtension } from "./stella/prompt-extension.ts";
 import { simulateSafeguardBlocks } from "./stella/safeguard-simulation.ts";
+import { createStreamToolPrep } from "./stella/stream-tool-prep.ts";
 import { summariesSurviveSafeguardBlocks } from "./stella/summary-fallback.ts";
 import { createTurnLimits, type TurnLimits, type TurnLimitsOptions } from "./stella/turn-limits.ts";
 
@@ -100,15 +103,17 @@ export type OpenStellaHarness = {
       thinkingLevel?: ModelThinkingLevel;
       catchUp?: boolean;
       lineage?: AgentLineage;
+      requestedModel?: string;
+      scheduled?: true;
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }>;
   markCatchUp(threadId: string, context: Context): Promise<void>;
-  /** `stopKey` names this stop: every stop it sends on is named from it, so a stop asked again sends the same ones. */
-  stopAgent(threadId: string, context: Context, stopKey?: string): Promise<AgentSubtreeStop | undefined>;
+  stopAgent(threadId: string, context: Context, stopKey?: string, hostedConversationId?: number): Promise<AgentSubtreeStop | undefined>;
   agentStanding(
     threadId: string,
     context: Context,
+    hostedConversationId?: number,
   ): Promise<
     | {
         status: StellaAgentRecord["status"];
@@ -121,8 +126,15 @@ export type OpenStellaHarness = {
       }
     | undefined
   >;
-  recheckWaiting(threadId: string, context: Context): Promise<"told" | "live" | "unknown" | "not_waiting">;
+  recheckWaiting(threadId: string, context: Context, hostedConversationId?: number): Promise<"told" | "live" | "unknown" | "not_waiting">;
   agentRecords(context: Context): Promise<StellaAgentRecord[]>;
+  threadHistory(
+    caller: string | undefined,
+    args: Record<string, unknown>,
+    own: (conversationId: ConversationId, args: Record<string, unknown>) => Promise<unknown>,
+    context: Context,
+    options?: ThreadHistoryOptions,
+  ): Promise<unknown>;
   messageAgent(
     args: {
       key: string;
@@ -133,12 +145,12 @@ export type OpenStellaHarness = {
       reportFrom?: string;
       note?: true;
       wake?: true;
+      hostedConversationId?: number;
     },
     context: Context,
   ): Promise<void>;
   runPlacedAgent(args: PlacedAgentRun, context: Context): Promise<PlacedAgentResult>;
   steerPlacedAgent(args: { key: string; agentKey: string; message: string }, context: Context): Promise<boolean>;
-  /** Clears the wait left on tasks that had already finished; returns them so the cloud's record can follow. */
   settleFinishedWaits(context: Context): Promise<Array<{ threadId: string; attempt: number; parentThreadId?: string }>>;
 };
 
@@ -150,10 +162,8 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   registry.install(agents.extension);
   registry.install(agents.waitingExtension);
   registry.install(options.hostShell ? StellaCodingFiles : StellaCoding);
-  const runningCommands = options.agents.runningCommands?.bind(options.agents);
   const report = options.onReport ?? ((error: unknown) => console.error("[stella-agent]", error));
   const handoff = stellaHandoffExtension({
-    ...(runningCommands ? { runningCommands } : {}),
     ...(options.handoffAtTokens !== undefined ? { atTokens: options.handoffAtTokens } : {}),
     report,
   });
@@ -218,7 +228,9 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     const cachedHost: StellaToolHost = {
       specs: (role) => (role === "orchestrator" ? orchSpecs : genSpecs),
       ...(readsImages !== undefined ? { readsImages } : {}),
+      ...(host.bridgeScope ? { bridgeScope: host.bridgeScope } : {}),
       run: (call, runContext, onHeld) => host.run(call, runContext, onHeld),
+      ...(host.trace ? { trace: (threadId, update) => host.trace?.(threadId, update) } : {}),
     };
     for (const extension of stellaToolExtensions(cachedHost)) registry.install(extension);
   };
@@ -226,6 +238,8 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   for (const extension of options.extensions ?? []) registry.install(extension);
   const turnLimits = createTurnLimits(options.turnLimits ?? {}, report);
   registry.install(turnLimits.extension);
+  const streamToolPrep = createStreamToolPrep({ host: options.tools, ...(options.env ? { env: options.env } : {}) });
+  registry.install(streamToolPrep.extension);
   const base = options.settings ?? stellaHarnessSettings();
   const settings: HarnessSettings = {
     ...base,
@@ -238,9 +252,11 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   const harness = await Harness.open(
     options.storage,
     {
-      models: turnLimits.models(
-        summariesSurviveSafeguardBlocks(
-          imageBudget.models(options.simulateSafeguardBlocks ? simulateSafeguardBlocks(options.models) : options.models),
+      models: streamToolPrep.models(
+        turnLimits.models(
+          summariesSurviveSafeguardBlocks(
+            imageBudget.models(options.simulateSafeguardBlocks ? simulateSafeguardBlocks(options.models) : options.models),
+          ),
         ),
       ),
       registry,
@@ -260,10 +276,14 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     turnLimits,
     startAgent: (args, startContext) => agents.startAgent(harness, args, startContext),
     agentRecords: (recordsContext) => agents.agentRecords(harness, recordsContext),
+    threadHistory: (caller, args, own, historyContext, options) => agents.threadHistory(harness, caller, args, own, historyContext, options),
     messageAgent: (args, messageContext) => agents.messageAgent(harness, args, messageContext),
-    stopAgent: (threadId, stopContext, stopKey) => agents.stopAgentByThread(harness, threadId, stopContext, stopKey),
-    agentStanding: (threadId, standingContext) => agents.agentStanding(harness, threadId, standingContext),
-    recheckWaiting: (threadId, recheckContext) => agents.recheckWaiting(harness, threadId, recheckContext),
+    stopAgent: (threadId, stopContext, stopKey, hostedConversationId) =>
+      agents.stopAgentByThread(harness, threadId, stopContext, stopKey, hostedConversationId),
+    agentStanding: (threadId, standingContext, hostedConversationId) =>
+      agents.agentStanding(harness, threadId, standingContext, hostedConversationId),
+    recheckWaiting: (threadId, recheckContext, hostedConversationId) =>
+      agents.recheckWaiting(harness, threadId, recheckContext, hostedConversationId),
     runPlacedAgent: (args, runContext) => agents.runPlacedAgent(harness, args, runContext),
     steerPlacedAgent: (args, steerContext) => agents.steerPlacedAgent(harness, args, steerContext),
     markCatchUp: (threadId, markContext) => agents.markCatchUp(harness, threadId, markContext),

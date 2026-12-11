@@ -9,6 +9,7 @@ import {
 } from "@stella/contracts/cloud-orchestrator-cli";
 import { isManagedModelAudience } from "@stella/contracts/gateway/capability";
 import {
+  ALWAYS_ON_REFLECTION_START,
   CLIENT_MSG_ID_PATTERN,
   PI_AGENT_THREAD_ID_PATTERN,
   TURN_ATTACHMENTS_MAX,
@@ -27,6 +28,7 @@ import {
   isAgentWorkspaceSize,
 } from "@stella/contracts/turn-plane/turn-start";
 import { AGENT_MESSAGE_FRAMED_MAX_CHARS } from "./agent-messaging.js";
+import { isValidCloudSpawnModel } from "./cloud-spawn-model.js";
 
 export const HEADER_TURN_AUTH_KIND = "x-stella-turn-auth";
 export type TurnAuthKind = "user" | "service";
@@ -236,7 +238,9 @@ export const parseCloudTurnStartRequest = (
       !PI_AGENT_THREAD_ID_PATTERN.test(agent.threadId) ||
       (agent.description !== undefined &&
         (typeof agent.description !== "string" || agent.description.length > 1_000)) ||
-      (agent.ownPlan !== undefined && agent.ownPlan !== true)
+      (agent.ownPlan !== undefined && agent.ownPlan !== true) ||
+      (agent.model !== undefined && (typeof agent.model !== "string" || !isValidCloudSpawnModel(agent.model))) ||
+      (agent.reservation !== undefined && !isPiAgentReservation(agent.reservation))
     ) {
       return fail("piAgent is malformed.");
     }
@@ -247,6 +251,16 @@ export const parseCloudTurnStartRequest = (
         ? { description: agent.description.trim() }
         : {}),
       ...(agent.ownPlan === true ? { ownPlan: true as const } : {}),
+      ...(typeof agent.model === "string" ? { model: agent.model } : {}),
+      ...(isPiAgentReservation(agent.reservation)
+        ? {
+            reservation: {
+              kind: agent.reservation.kind,
+              jobId: agent.reservation.jobId,
+              epoch: agent.reservation.epoch,
+            },
+          }
+        : {}),
     };
   }
   const agentWake =
@@ -260,6 +274,22 @@ export const parseCloudTurnStartRequest = (
     return fail(`prompt must be at most ${promptMax} characters.`);
   }
   return { ok: true, request };
+};
+
+const isPiAgentReservation = (
+  value: unknown,
+): value is NonNullable<NonNullable<CloudTurnStartRequest["piAgent"]>["reservation"]> => {
+  if (!value || typeof value !== "object") return false;
+  const reservation = value as Record<string, unknown>;
+  return (
+    reservation.kind === ALWAYS_ON_REFLECTION_START &&
+    typeof reservation.jobId === "string" &&
+    reservation.jobId.length > 0 &&
+    reservation.jobId.length <= 200 &&
+    typeof reservation.epoch === "number" &&
+    Number.isSafeInteger(reservation.epoch) &&
+    reservation.epoch >= 0
+  );
 };
 
 export const serviceOnlyTurnFields = (
@@ -336,7 +366,6 @@ export const turnStartErrorResponse = (
   });
 };
 
-export const HEADER_GATE_ADMITTED = "x-stella-gate-admitted";
 
 const AGENT_SOURCES: readonly CloudAgentTurnSource[] = [
   "desktop",
@@ -481,6 +510,10 @@ export const parseCloudAgentTurnStartRequest = (
     if (!isAgentWorkspaceSize(value.workspace)) return fail("workspace is malformed.");
     request.workspace = value.workspace;
   }
+  if (value.scheduled !== undefined) {
+    if (value.scheduled !== true) return fail("scheduled is malformed.");
+    request.scheduled = true;
+  }
   if (!orchestratorRole) {
     if (request.source === "orchestrator") {
       return fail('source "orchestrator" requires agentRole "orchestrator".');
@@ -498,7 +531,6 @@ export const parseCloudAgentTurnStartRequest = (
     request.source !== "orchestrator" ||
     request.execution.engine !== "anthropic" ||
     request.turnId === undefined ||
-    // The turn id names the CLI's files in its container; one those names can't hold would never start.
     !/^[A-Za-z0-9._~-]{1,128}$/u.test(request.turnId) ||
     request.parentThreadId !== undefined ||
     request.parentTurnId !== undefined ||

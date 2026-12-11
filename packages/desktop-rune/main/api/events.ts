@@ -1,7 +1,3 @@
-// What the desktop services send to the UI. A service sends an event to a window
-// (`event.send(webContents, payload)`) or to every window (`event.broadcast(windows, payload)`); an API
-// module hands it to the UI with `subscribe(event)` (define.ts).
-
 import { uiEvent } from "../../host/platform/ui-events.ts";
 import type { BackendLiveEvent } from "@stella/contracts/desktop/backend-live";
 import type { ChatContextUpdate, VoiceRuntimeSnapshot } from "@stella/contracts";
@@ -26,7 +22,7 @@ import type { ViewerWindowClosed } from "@stella/contracts/desktop/viewer-window
 import type { MemorySyncStatus } from "@stella/contracts/desktop/memory-sync";
 import type { UiState } from "@stella/contracts/desktop/ui";
 import type { MeetingLevels, MeetingsChanged } from "@stella/contracts/desktop/meetings";
-import type { IpcRect, WindowHighlightTone, VoiceOrchestratorActivity, DictationCaptureEvent, DictationToggle, RuntimeAvailabilitySnapshot, ConnectorConnectRequest, ConnectorConnectUpdate } from "@stella/contracts/desktop/desktop-types";
+import type { IpcRect, WindowHighlightTone, VoiceOrchestratorActivity, DictationCaptureEvent, DictationToggle, RuntimeAvailabilitySnapshot, ConnectorConnectRequest, ConnectorConnectUpdate, WakeWordAction } from "@stella/contracts/desktop/desktop-types";
 
 export const backendLiveEvent = uiEvent<BackendLiveEvent>("backendLiveEvent");
 export const memorySyncStatus = uiEvent<MemorySyncStatus>("memorySyncStatus");
@@ -38,8 +34,9 @@ export const executionRemoteRequest = uiEvent<{ requestedAt: number; requesterLa
 export const executionTargetSet = uiEvent<{ target: ExecutionTarget }>("executionTargetSet");
 export const appSourceState = uiEvent<AppSourceState>("appSourceState");
 export const selfHostPairLink = uiEvent<{ link: string }>("selfHostPairLink");
-/** A `stella://ask` link arrived: the window takes the request with `website.takeAsk`. */
 export const websiteAsk = uiEvent<void>("websiteAsk");
+/** The catalog App to open changed (a `stella://app` link): the window reads `catalog.current` and `catalog.takeOpen`. */
+export const catalogAppChanged = uiEvent<void>("catalogAppChanged");
 export const chatContextUpdated = uiEvent<ChatContextUpdate | null>("chatContextUpdated");
 export const captureRegionFailed = uiEvent<void>("captureRegionFailed");
 export const overlayStartRegionCapture = uiEvent<{ mode?: "capture" | "window-attach" }>("overlayStartRegionCapture");
@@ -74,8 +71,11 @@ export const authSessionInvalidated = uiEvent<void>("authSessionInvalidated");
 export const browserSignInResult = uiEvent<BrowserSignInResult>("browserSignInResult");
 export const preferencesReadAloudChanged = uiEvent<boolean>("preferencesReadAloudChanged");
 export const preferencesWakeWordChanged = uiEvent<boolean>("preferencesWakeWordChanged");
+export const preferencesWakeWordActionChanged = uiEvent<WakeWordAction>("preferencesWakeWordActionChanged");
 export const preferencesModelsUpdated = uiEvent<RuntimeModelCatalogSnapshot>("preferencesModelsUpdated");
 export const preferencesLocalModelsChanged = uiEvent<void>("preferencesLocalModelsChanged");
+export const telemetryOptInChanged = uiEvent<void>("telemetryOptInChanged");
+export const upkeepChoiceChanged = uiEvent<void>("upkeepChoiceChanged");
 export const claudeAccountsChanged = uiEvent<void>("claudeAccountsChanged");
 export const antigravitySignInProgress = uiEvent<AntigravitySignInProgress>("antigravitySignInProgress");
 export const claudeAccountsInstallProgress = uiEvent<ClaudeCliInstallProgress>("claudeAccountsInstallProgress");

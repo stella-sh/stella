@@ -37,21 +37,24 @@ export const parseAnchor = (raw: unknown): HashLineAnchor => {
 
 const PAD_SPACES = ["", " ", "  ", "   ", "    ", "     "];
 
-export const formatWithHashLines = (
-  rawLines: string[],
-  displayLines: string[],
-  offset = 1,
-  limit = 2000,
+/**
+ * Read rows for lines `startLine..endLine-1` (0-based) of a `totalLines`-line file, given just those
+ * lines: `rawWindow[i]` (hashed) and `displayWindow[i]` (shown) are line `startLine + i`.
+ */
+export const formatHashLineWindow = (
+  totalLines: number,
+  startLine: number,
+  endLine: number,
+  rawWindow: readonly string[],
+  displayWindow: readonly string[],
 ): { header: string; body: string } => {
-  const startLine = Math.max(0, offset - 1);
-  const endLine = Math.min(rawLines.length, startLine + limit);
   const count = Math.max(0, endLine - startLine);
 
   const rows = new Array<string>(count);
   for (let index = startLine; index < endLine; index++) {
     const lineNumber = index + 1;
-    const tag = hashLineTag(rawLines[index] ?? "");
-    const display = displayLines[index] ?? "";
+    const tag = hashLineTag(rawWindow[index - startLine] ?? "");
+    const display = displayWindow[index - startLine] ?? "";
     const truncated =
       display.length > 2000 ? `${display.slice(0, 2000)}...` : display;
     const numStr = String(lineNumber);
@@ -61,12 +64,34 @@ export const formatWithHashLines = (
 
   return {
     header:
-      `File has ${rawLines.length} lines. Showing ${startLine + 1}-${endLine}. ` +
+      `File has ${totalLines} lines. Showing ${startLine + 1}-${endLine}. ` +
       `Each line is prefixed with a LINE#HASH anchor usable with Edit's anchor parameters.`,
     body: rows.join("\n"),
   };
 };
 
+export const formatWithHashLines = (
+  rawLines: string[],
+  displayLines: string[],
+  offset = 1,
+  limit = 2000,
+): { header: string; body: string } => {
+  const startLine = Math.max(0, offset - 1);
+  const endLine = Math.min(rawLines.length, startLine + limit);
+  const rawWindow: string[] = [];
+  const displayWindow: string[] = [];
+  for (let index = startLine; index < endLine; index++) {
+    rawWindow.push(rawLines[index] ?? "");
+    displayWindow.push(displayLines[index] ?? "");
+  }
+  return formatHashLineWindow(
+    rawLines.length,
+    startLine,
+    endLine,
+    rawWindow,
+    displayWindow,
+  );
+};
 export const resolveAnchor = (
   lines: string[],
   anchor: HashLineAnchor,

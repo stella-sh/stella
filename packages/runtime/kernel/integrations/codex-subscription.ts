@@ -11,7 +11,6 @@ import { loadLocalPreferences } from "@stella/node-shared/preferences/local-pref
 
 type CodexReasoningEffort = "none" | ReasoningEffortLevel;
 
-// On every ChatGPT plan, Free included (GPT-5.4 mini left ChatGPT sign-in on 2026-08-31).
 export const CODEX_LIGHT_MODEL = "gpt-6-luna";
 
 const normalizeCodexReasoningEffort = (

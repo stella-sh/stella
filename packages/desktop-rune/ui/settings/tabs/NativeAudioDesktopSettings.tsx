@@ -1,7 +1,9 @@
 import { SettingsRow } from "../parts";
-import { Press, Switch, T } from "../../kit/compat";
+import { Button, ConfirmDialog, Switch } from "../../kit";
 import { useSettings } from "../settings.styles";
-import { usePill } from "../../global/shared/pill.styles";
+import { AiryWordPicker } from "../AiryControls";
+import type { WakeWordAction } from "@stella/contracts/desktop/desktop-types";
+import { HANDS_FREE_CLOSING_PHRASE } from "@stella/contracts/dictation-hands-free";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useMicrophoneRecovery } from "@/global/permissions/use-microphone-recovery";
 import { useT } from "@/shared/i18n";
@@ -48,9 +50,9 @@ export function NativeMicrophoneRecoveryRow() {
 
 function MacMicrophoneRecoveryRow() {
   const s = useSettings();
-  const sPill = usePill();
   const t = useT();
   const microphoneRecovery = useMicrophoneRecovery();
+  const [confirmReset, setConfirmReset] = useState(false);
   const [microphoneStatus, setMicrophoneStatus] =
     useState<MicrophonePermissionStatus>("unknown");
 
@@ -69,27 +71,28 @@ function MacMicrophoneRecoveryRow() {
   return (
     <SettingsRow>
       <col {...s.settingsRowInfo}>
-        <T w="full" {...s.settingsRowLabel}>
+        <text w="full" {...s.settingsRowLabel}>
           {microphoneDenied
             ? t("settings.audio.recovery.recoverLabel")
             : t("settings.audio.recovery.manageLabel")}
-        </T>
-        <T w="full" {...s.settingsRowSublabel}>
+        </text>
+        <text w="full" {...s.settingsRowSublabel}>
           {microphoneDenied
             ? t("settings.audio.recovery.recoverDescription")
             : t("settings.audio.recovery.manageDescription")}
-        </T>
+        </text>
       </col>
       <row {...s.settingsRowControl} {...s.settingsRowControlStacked}>
-        <Press {...sPill.pillBtn} disabled={microphoneRecovery.isResetting} onPress={microphoneRecovery.openSettings} {...((microphoneRecovery.isResetting) ? sPill.pillBtnDisabled : null)}>
+        <Button size="sm" disabled={microphoneRecovery.isResetting} onPress={() => void microphoneRecovery.openSettings()}>
           {t("settings.audio.recovery.openSettings")}
-        </Press>
-        <Press {...sPill.pillBtn} {...sPill.pillBtnDanger} {...sPill.pillBtnAfterPill} disabled={microphoneRecovery.isResetting} onPress={() => void microphoneRecovery.resetAndRestart()} {...((microphoneRecovery.isResetting) ? sPill.pillBtnDisabled : null)}>
+        </Button>
+        <Button variant="danger" size="sm" disabled={microphoneRecovery.isResetting} onPress={() => setConfirmReset(true)}>
           {microphoneRecovery.isResetting
             ? t("settings.audio.recovery.closing")
             : t("settings.audio.recovery.reset")}
-        </Press>
+        </Button>
       </row>
+      <ConfirmDialog id="settings-microphone-reset-confirm" open={confirmReset} onOpenChange={setConfirmReset} title={t("settings.audio.recovery.confirmTitle")} body={t("settings.audio.recovery.confirmBody")} confirmLabel={t("settings.permissions.resetConfirm.resetAndRestart")} onConfirm={microphoneRecovery.resetAndRestart} />
     </SettingsRow>
   );
 }
@@ -100,6 +103,28 @@ export function NativeWakeWordRow({ micEnabled }: { micEnabled: boolean }) {
   const voiceVisible = useRealtimeVoiceVisible();
   const voiceOffered = useRealtimeVoiceOffered();
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
+  const [wakeWordAction, setWakeWordAction] = useState<WakeWordAction>("voice");
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.desktop?.system
+      ?.getWakeWordAction?.()
+      .then((action) => {
+        if (!cancelled && action) setWakeWordAction(action);
+      })
+      .catch(() => undefined);
+    const off = window.desktop?.system?.onWakeWordActionChanged?.((action) => setWakeWordAction(action));
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, []);
+
+  const handleWakeWordAction = useCallback((next: WakeWordAction) => {
+    const previous = wakeWordAction;
+    setWakeWordAction(next);
+    void window.desktop?.system?.setWakeWordAction?.(next).catch(() => setWakeWordAction(previous));
+  }, [wakeWordAction]);
 
   useEffect(() => {
     if (voiceVisible) return;
@@ -109,6 +134,8 @@ export function NativeWakeWordRow({ micEnabled }: { micEnabled: boolean }) {
         if (cancelled || visible) return;
         const enabled = await window.desktop?.system?.getWakeWordEnabled?.();
         if (cancelled || !enabled) return;
+        const action = await window.desktop?.system?.getWakeWordAction?.();
+        if (cancelled || action === "dictate") return;
         await window.desktop?.system?.setWakeWordEnabled?.(false);
       })
       .catch(() => undefined);
@@ -142,28 +169,64 @@ export function NativeWakeWordRow({ micEnabled }: { micEnabled: boolean }) {
   }, [micEnabled, wakeWordEnabled]);
 
   const handleWakeWordToggle = useCallback((checked: boolean) => {
+    if (checked && !voiceOffered && wakeWordAction !== "dictate") handleWakeWordAction("dictate");
     setWakeWordEnabled(checked);
     void window.desktop?.system?.setWakeWordEnabled?.(checked).catch(() => {
       setWakeWordEnabled(!checked);
     });
-  }, []);
+  }, [voiceOffered, wakeWordAction, handleWakeWordAction]);
 
-  if (!micEnabled || !voiceOffered) return null;
+  if (!micEnabled) return null;
 
+  const dictates = wakeWordAction === "dictate";
+  const showActionPicker = wakeWordEnabled && (voiceOffered || !dictates);
+  const describeDictate = showActionPicker ? dictates : dictates || !voiceOffered;
+  const sendsDescription = t("settings.audio.wakeWord.action.dictateDescription", { phrase: HANDS_FREE_CLOSING_PHRASE });
   return (
-    <SettingsRow>
-      <col {...s.settingsRowInfo}>
-        <T w="full" {...s.settingsRowLabel}>
-          {t("settings.audio.wakeWord.label")}
-        </T>
-        <T w="full" {...s.settingsRowSublabel}>
-          {t("settings.audio.wakeWord.description")}
-        </T>
-      </col>
-      <row {...s.settingsRowControl}>
-        <Switch checked={wakeWordEnabled} onCheckedChange={handleWakeWordToggle} label={t("settings.audio.wakeWord.label")} hideLabel />
-      </row>
-    </SettingsRow>
+    <>
+      <SettingsRow>
+        <col {...s.settingsRowInfo}>
+          <text w="full" {...s.settingsRowLabel}>
+            {t("settings.audio.wakeWord.label")}
+          </text>
+          <text w="full" {...s.settingsRowSublabel}>
+            {describeDictate
+              ? showActionPicker
+                ? t("settings.audio.wakeWord.descriptionDictate")
+                : `${t("settings.audio.wakeWord.descriptionDictate")} ${sendsDescription}`
+              : t("settings.audio.wakeWord.description")}
+          </text>
+        </col>
+        <row {...s.settingsRowControl}>
+          <Switch id="nativeaudiodesktopsettings-switch-1" checked={wakeWordEnabled} onCheckedChange={handleWakeWordToggle} label={t("settings.audio.wakeWord.label")} hideLabel />
+        </row>
+      </SettingsRow>
+      {showActionPicker ? (
+        <SettingsRow>
+          <col {...s.settingsRowInfo}>
+            <text w="full" {...s.settingsRowLabel}>
+              {t("settings.audio.wakeWord.action.label")}
+            </text>
+            {dictates ? (
+              <text w="full" {...s.settingsRowSublabel}>
+                {sendsDescription}
+              </text>
+            ) : null}
+          </col>
+          <row {...s.settingsRowControl}>
+            <AiryWordPicker
+              value={wakeWordAction}
+              ariaLabel={t("settings.audio.wakeWord.action.label")}
+              onChange={handleWakeWordAction}
+              options={[
+                { value: "voice", label: t("settings.audio.wakeWord.action.voice") },
+                { value: "dictate", label: t("settings.audio.wakeWord.action.dictate") },
+              ]}
+            />
+          </row>
+        </SettingsRow>
+      ) : null}
+    </>
   );
 }
 
@@ -210,15 +273,15 @@ export function NativeDictationSoundsRow() {
   return (
     <SettingsRow>
       <col {...s.settingsRowInfo}>
-        <T w="full" {...s.settingsRowLabel}>
+        <text w="full" {...s.settingsRowLabel}>
           {t("settings.audio.dictationSounds.label")}
-        </T>
-        <T w="full" {...s.settingsRowSublabel}>
+        </text>
+        <text w="full" {...s.settingsRowSublabel}>
           {t("settings.audio.dictationSounds.description")}
-        </T>
+        </text>
       </col>
       <row {...s.settingsRowControl}>
-        <Switch checked={dictationSoundEffects} disabled={savingDictationSoundEffects} onCheckedChange={(checked) =>
+        <Switch id="nativeaudiodesktopsettings-switch-2" checked={dictationSoundEffects} disabled={savingDictationSoundEffects} onCheckedChange={(checked) =>
             handleDictationSoundEffectsToggle(Boolean(checked))
           } label={t("settings.audio.dictationSounds.label")} hideLabel />
       </row>

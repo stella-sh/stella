@@ -1,7 +1,7 @@
 import { createContext, Fragment, memo, useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 import { useT } from "@/shared/i18n";
-import { derive, fontSize, layer, mixOklch, useTokens, type Tokens } from "../theme";
+import { derive, fontSize, layer, mixOklch, useTokens, type Tokens, radius } from "../theme";
 import { ChipShell } from "./ComposerContextChips";
 import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { previewCard } from "./surfaces";
@@ -19,7 +19,6 @@ export type AttachmentTileItem = { key: string; node: ReactNode };
  */
 export const OverflowCardCover = createContext<((covered: boolean) => void) | null>(null);
 
-/** `.attachment-tile`: the 64pt muted tile every attachment sits in, brighter on hover. */
 export const tileLook = (t: Tokens) =>
   derive(t, "attachment-tile", (k) => ({
     border: k.c.border,
@@ -65,7 +64,7 @@ const OverflowTile = memo(function OverflowTile({ items }: { items: AttachmentTi
         w={TILE_SIZE}
         h={TILE_SIZE}
         center
-        radius={12}
+        radius={radius.xl}
         border={open ? look.hoverBorder : look.border}
         fill={open ? look.hoverFill : look.fill}
         hoverBorder={look.hoverBorder}
@@ -84,7 +83,7 @@ const OverflowTile = memo(function OverflowTile({ items }: { items: AttachmentTi
         interactive
         onHover={hover.onHover}
         pad={8 + 1}
-        radius={14}
+        radius={radius["2xl"]}
         modal={pinned && !covered ? { clickOutside: true } : undefined}
         onDismiss={() => setPinned(false)}
         {...previewCard(tokens)}
@@ -104,7 +103,6 @@ const OverflowTile = memo(function OverflowTile({ items }: { items: AttachmentTi
 
 type AttachmentTileRowProps = { items: AttachmentTileItem[]; align: "start" | "end"; maxW?: `${number}%` };
 
-/** desktop-ui's `AttachmentTileRow`: tiles in one line; what doesn't fit folds into a +N tile with a hover card. */
 export const AttachmentTileRow = memo(function AttachmentTileRow({ items, align, maxW }: AttachmentTileRowProps) {
   const [rowW, setRowW] = useState(0);
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -164,8 +162,8 @@ export const PastedTextTile = memo(function PastedTextTile({ text, preview, labe
         h={TILE_SIZE}
         pt={6 + 1}
         px={7 + 1}
-        radius={12}
-        clip={12}
+        radius={radius.xl}
+        clip={radius.xl}
         border={look.border}
         fill={look.fill}
         hoverBorder={look.hoverBorder}
@@ -173,12 +171,12 @@ export const PastedTextTile = memo(function PastedTextTile({ text, preview, labe
         onHover={hover.onHover}
         onFocus={hover.onFocus}
       >
-        <text size={9} lineHeight={11.7} color={tokens.c.textWeak} maxLines={4} truncate="end">
+        <text size={fontSize["2xs"]} lineHeight={11.7} color={tokens.c.textWeak} maxLines={4} truncate="end">
           {firstLines(text) || label}
         </text>
       </col>
       {preview ? (
-        <ChipPreview anchor={`pasted:${id}`} open={hover.open} interactive onHover={hover.onHover} w={460} maxW="100%" maxH={220} py={12 + 1} px={14 + 1} radius={12} clip={12} {...previewCard(tokens)}>
+        <ChipPreview anchor={`pasted:${id}`} open={hover.open} interactive onHover={hover.onHover} w={460} maxW="100%" maxH={220} py={12 + 1} px={14 + 1} radius={radius.xl} clip={radius.xl} {...previewCard(tokens)}>
           <col scrollY grow={1} shrink minW={0} minH={0}>
             <text size={fontSize.sm} lineHeight={18} tracking={fontSize.sm * 0.01} color={tokens.c.textStrong} selectable>
               {preview}

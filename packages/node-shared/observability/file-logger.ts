@@ -65,15 +65,9 @@ export const initFileLogger = (
 
 export const getFileLogger = (): FileLogger | null => sharedLogger;
 
-/**
- * Electron shows "A JavaScript error occurred in the main process" for an
- * uncaught exception and keeps running; its own handler stands aside once any
- * other `uncaughtException` listener exists.
- */
-export const installMainCrashHandling = (
-  logger: FileLogger,
-  options: { showUncaught: (error: Error) => void },
-): void => {
+// Main keeps running after an uncaught exception: it is logged (and in the debug export), never
+// shown as a blocking dialog with a raw stack, which one bad request can repeat several times.
+export const installMainCrashHandling = (logger: FileLogger): void => {
   process.on("unhandledRejection", (reason) => {
     logger.crash("process.unhandledRejection", reason);
   });
@@ -90,7 +84,7 @@ export const installMainCrashHandling = (
       return;
     }
     logger.crash("process.uncaughtException", error);
-    options.showUncaught(error);
+    console.error("[main] Uncaught exception; Stella keeps running:", error);
   });
 };
 

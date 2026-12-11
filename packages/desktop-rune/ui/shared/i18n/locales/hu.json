@@ -12,12 +12,13 @@
       "signedOutBody": "Jelentkezz be, és kérj Stellától egy alkalmazást. Itt és az összes eszközödön megnyílik.",
       "loadErrorTitle": "Nem sikerült betölteni az alkalmazásaidat",
       "loadErrorBody": "Stella most nem éri el a szervereit. Ellenőrizd a kapcsolatot, és próbáld újra.",
-      "refreshError": "Nem sikerült frissíteni az alkalmazásaidat.",
       "retry": "Újra",
       "viewsHeading": "Nézetek",
-      "cloudAppsHeading": "Felhőalkalmazások",
       "removeView": "Eltávolítás az Appokból",
       "viewOpenFailed": "Ezt a nézetet nem sikerült megnyitni.",
+      "viewStopped": "Ez a nézet leállt.",
+      "viewFailedTitle": "Ezt a nézetet nem sikerült betölteni",
+      "viewFailedBody": "Próbáld újra. Ha továbbra is előfordul, kérd meg Stellát, hogy javítsa ki.",
       "viewRemoveFailed": "Ezt a nézetet nem sikerült eltávolítani.",
       "helperNeedsComputer": "Szükség van erre: {computer}. Kapcsold be, hogy használhasd ezt az alkalmazást.",
       "helperNeedsItsComputer": "Szükség van arra a számítógépre, amelyen ez az alkalmazás készült. Kapcsold be, hogy használhasd.",
@@ -28,6 +29,7 @@
       "tabApps": "Appok",
       "addToApps": "Hozzáadás az appokhoz",
       "hideView": "Elrejtés",
+      "allAppsAndViews": "Összes app és nézet",
       "addedToApps": "Hozzáadva az appokhoz",
       "movedToViews": "Áthelyezve a nézetekhez",
       "moveFailed": "Nem sikerült áthelyezni ezt a nézetet.",
@@ -169,7 +171,6 @@
         "label": "Húzd ide a fájlokat"
       },
       "inlineView": {
-        "failed": "Ez a widget nem jeleníthető meg.",
         "unfinished": "Ez a widget nem készült el.",
         "unavailable": "A widgetek itt nem érhetők el.",
         "untitled": "Widget"
@@ -332,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "Nem sikerült csatolni a fájlt",
-        "failedDescription": "A(z) {names} csatolása nem sikerült. Mentsd egy mappába ezen a számítógépen, és próbáld újra."
+        "failedDescription": "A(z) {names} csatolása nem sikerült. Mentsd egy mappába ezen a számítógépen, és próbáld újra.",
+        "folderDescription": "A(z) {names} egy mappa. Csatold inkább a benne lévő fájlokat."
       },
       "attachmentStrip": {
         "showMore": "További {count} megjelenítése",
@@ -357,6 +359,10 @@
         "look": {
           "label": "Stella kinézetének módosítása"
         }
+      },
+      "welcome": {
+        "intro": "Szia, Stella vagyok. Egy átlagos chatbottal ellentétben tényleg el tudok intézni dolgokat helyetted a gépeden és a weben, miközben beszélgetünk.",
+        "ask": "Mondd el, mit vegyek le a válladról. Íme egy kis ízelítő abból, mit tudok:"
       }
     },
     "media": {
@@ -564,6 +570,159 @@
       "keep": "Megtartás",
       "default": "Alapértelmezett",
       "kept": "Megtartva. Kérd meg Stellát, hogy bármi mást megváltoztasson."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Ugrás a végére",
+      "replay": "Újrajátszás",
+      "play": "Lejátszás",
+      "bookATableFor4": "Foglalj asztalt 4 főre az Osteria Mozzába péntekre 19:30 körül, és írd be a naptáramba.",
+      "openingResyCom": "A resy.com megnyitása",
+      "friday730PmParty": "Péntek · 19:30 · 4 fő",
+      "mainDiningAlexRivera": "Főterem · Alex Rivera",
+      "reserved": "Lefoglalva",
+      "confirming": "Megerősítés…",
+      "bookedForFridayAt7": "Lefoglaltam péntekre 19:30-ra. Visszaigazolás: #4819, és már a naptáradban is ott van.",
+      "dinnerAtOsteriaMozza": "Vacsora az Osteria Mozzában",
+      "friday730PmOn": "Péntek · 19:30 · A naptáradban",
+      "findTheNikePegasus41": "Keresd meg a Nike Pegasus 41-et 10-es méretben, és vidd el a fizetésig.",
+      "checkingPrices": "Árak ellenőrzése",
+      "theyRe13999With": "139,99 $-ba kerül, ingyenes kiszállítással csütörtökre. A fizetésnél tartok.",
+      "placeThisOrderFor139": "Leadjam a rendelést 139,99 $-ért?",
+      "pegasus41Size10Ships": "Pegasus 41 · 10-es méret · Szállítás: Otthon",
+      "yesPlaceTheOrder": "Igen, add le a rendelést",
+      "holdOffForNow": "Még várj vele",
+      "orderedConfirmationNk88421Is": "Megrendeltem. A #NK-88421 számú visszaigazolás a postafiókodban van.",
+      "okTheyReInYour": "Rendben. A kosaradban vár, amikor kéred.",
+      "stellaAlwaysAsksBeforeSpending": "Stella mindig megkérdez, mielőtt pénzt költ.",
+      "s142RowsSortedByCategory": "142 sor, kategória szerint rendezve",
+      "travelAndFlights": "Utazás és repülőjegyek",
+      "softwareAndTools": "Szoftverek és eszközök",
+      "duplicateCharges": "Duplikált terhelések",
+      "s2Removed": "2 eltávolítva",
+      "onePageSummary": "Egyoldalas összefoglaló",
+      "totalQ3Spend": "Q3 összes kiadása",
+      "underBudgetBy": "Keret alatt",
+      "pages": "Oldalak",
+      "fromYourDownloads": "A Letöltések mappádból",
+      "counterparty": "Szerződő fél",
+      "signatures": "Aláírások",
+      "bothVerified": "Mindkettő ellenőrizve",
+      "onYourComputer": "A számítógépeden",
+      "sortMyQ3ExpensesWrite": "Rendezd a Q3-as kiadásaimat, írj összefoglalót az ügyfélnek, és keresd elő az aláírt NDA-t.",
+      "readingYourDownloads": "A Letöltések mappád olvasása",
+      "doneISortedAll142": "Kész. Mind a 142 sort rendeztem, és 2 duplikált terhelést találtam.",
+      "mon": "H",
+      "upperBody": "Felsőtest",
+      "s40Min": "40 perc",
+      "tue": "K",
+      "easy5kRun": "Könnyű 5 km-es futás",
+      "s28Min": "28 perc",
+      "sat": "Szo",
+      "longWalk": "Hosszú séta",
+      "s60Min": "60 perc",
+      "yourApps": "Appjaid",
+      "buildMeAWorkoutTracker": "Készíts nekem egy edzésnaplót, amit a gépemen és a telefonomon is használhatok.",
+      "buildingYourApp": "Az appod készül",
+      "hereItIsItS": "Itt is van. Megtalálod az appjaid között, és a telefonoddal is szinkronizál.",
+      "thisWeek": "Ezen a héten",
+      "errands": "Ügyintézés",
+      "shopping": "Vásárlás",
+      "work": "Munka",
+      "build": "Építés",
+      "sendMeTheLeasePdf": "Küldd el a bérleti szerződés PDF-jét a Macem asztaláról.",
+      "lookingOnYourMacbook": "Keresés a MacBookodon",
+      "hereItIsStraightFrom": "Itt van, egyenesen a MacBookodról.",
+      "apartmentLeasePdf": "Lakásbérleti szerződés.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 oldal",
+      "exportTheBirthdayMontageOn": "Exportáld a szülinapi videót a gépemen, és küldd el ide.",
+      "renderingOnYourMacbook": "Renderelés a MacBookodon",
+      "doneItSReadyTo": "Kész. Lejátszhatod vagy elmentheted.",
+      "birthdayMontageMp4": "Szülinapi videó.mp4",
+      "onYourPhone": "A telefonodon",
+      "textStellaFromAnywhere": "Írj Stellának bárhonnan",
+      "yourComputerDoesTheWork": "A számítógéped dolgozik, amíg te távol vagy.",
+      "grabAFile": "Fájl lekérése",
+      "runATask": "Feladat futtatása",
+      "tellMeIfNonstopFlights": "Szólj, ha a Denver–Tokió közvetlen járatok ára 750 $ alá megy.",
+      "denverToTokyoUnder750": "Denver–Tokió 750 $ alatt",
+      "checksEveryHour": "Óránként ellenőrzi",
+      "thursday614Am": "Csütörtök, 6:14",
+      "itJustDroppedTo689": "Most ment le 689 $-ra egy közvetlen United-járat ára. Lefoglaljam?",
+      "tellMeTheSecondThe": "Szólj azonnal, amint a fekete eszpresszódaráló újra kapható.",
+      "espressoGrinderRestock": "Eszpresszódaráló újra készleten",
+      "checksEvery30Minutes": "30 percenként ellenőrzi",
+      "tuesday208Pm": "Kedd, 14:08",
+      "itSBackAt199": "Újra kapható 199 $-ért, és már csak 6 darab van. Vegyek egyet?",
+      "pingMyPhoneWhenSarah": "Küldj értesítést a telefonomra, amikor Sarah válaszol a szerződés ügyében.",
+      "sarahSReplyOnThe": "Sarah válasza a szerződésről",
+      "watchesYourInbox": "Figyeli a postafiókodat",
+      "today442Pm": "Ma, 16:42",
+      "sarahRepliedSheSFine": "Sarah válaszolt. Megfelel neki az ütemterv, és elküldte a végleges PDF-et.",
+      "runsInTheCloud": "A felhőben fut",
+      "settingUpTheWatch": "Figyelés beállítása",
+      "stellaKeepsWatch": "Stella figyel",
+      "evenWithYourComputerOff": "Akkor is, ha a géped ki van kapcsolva. Csendben marad, amíg nem változik valami.",
+      "flightPrice": "Repülőjegyár",
+      "restock": "Készlet",
+      "email": "E-mail",
+      "monthsAgo": "Hónapokkal ezelőtt",
+      "lovedUncleNearUnionStation": "Imádtam az Uncle-t a Union Station mellett. Csípős miso, extra tésztával.",
+      "notedILlRememberUncle": "Feljegyeztem. Megjegyzem az Uncle-t.",
+      "whatWasThatRamenPlace": "Mi is volt az a ramenező, amit annyira szerettem?",
+      "searchingYourChat": "Keresés a beszélgetésedben",
+      "uncleYouHadTheSpicy": "Az Uncle. Csípős misót ettél extra tésztával. Megnézzem, mennyit kell ma este várni?",
+      "s2MonthsAgo": "2 hónapja",
+      "whenIFlyIWant": "Ha repülök, ablak melletti ülést kérek, és semmit reggel 8 előtt.",
+      "gotItWindowSeatsNothing": "Értem. Ablak melletti ülés, 8 előtt semmi.",
+      "findMeAFlightTo": "Keress nekem járatot Austinba jövő csütörtökre.",
+      "checkingFlights": "Járatok keresése",
+      "threeNonstopsAfter8Am": "Három 8 óra utáni közvetlen járaton van még ablak melletti hely. A legjobb a Delta 9:40-kor, 218 $-ért.",
+      "today": "Ma",
+      "oneChatThatRemembers": "Egyetlen beszélgetés, ami emlékszik",
+      "noThreadsNoStartingOver": "Nincsenek szálak. Nem kell elölről kezdeni.",
+      "fromMonthsAgo": "Hónapokkal ezelőttről",
+      "yourPreferences": "A preferenciáid",
+      "proOrMax": "Pro vagy Max",
+      "useClaudeToRewriteThis": "Írd át ezt az e-mailt a Claude-dal, hogy kedves, de határozott legyen.",
+      "hereSAWarmerDraft": "Itt egy barátságosabb változat, ami továbbra is határozott.",
+      "plusOrPro": "Plus vagy Pro",
+      "useChatgptToBrainstorm10": "Találj ki a ChatGPT-vel 10 nevet egy környékbeli pékségnek.",
+      "hereAre10GroupedBy": "Itt van 10, hangulat szerint csoportosítva.",
+      "googleAiProOrUltra": "Google AI Pro vagy Ultra",
+      "useGeminiToTurn40": "Készíts a Geminivel 40 oldalnyi előadásjegyzetből tanulási útmutatót.",
+      "doneSixMainThemesAnd": "Kész. Hat fő téma és egy 10 kérdéses gyakorlókvíz.",
+      "inUse": "Használatban",
+      "connected": "Csatlakoztatva",
+      "useTheAiYouAlready": "Használd azt az AI-t, amiért már fizetsz",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT vagy Gemini, 0 $ többletköltséggel.",
+      "chat": "Chat",
+      "apps": "Appok",
+      "quickNotes": "Gyorsjegyzetek",
+      "switchToAWarmPaper": "Válts meleg, papírszerű témára, és legyen egy kicsit nagyobb a szöveg.",
+      "addAQuickNotesButton": "Adj egy Gyorsjegyzetek gombot a felső sávhoz, az Appok mellé.",
+      "changingStella": "Stella módosítása",
+      "donePaperThemeOnText": "Kész. A papírtéma bekapcsolva, a szöveg egy mérettel nagyobb.",
+      "addedItSInYour": "Hozzáadtam. Már ott van a felső sávodban.",
+      "paperThemeLargerText": "Papírtéma, nagyobb szöveg",
+      "quickNotesInTheTop": "Gyorsjegyzetek a felső sávban",
+      "undone": "Visszavonva",
+      "changedJustNow": "Épp most módosítva",
+      "undo": "Visszavonás",
+      "reApply": "Alkalmazás újra",
+      "changeStellaItself": "Alakítsd át magát Stellát",
+      "askInPlainWordsUndo": "Kérd a saját szavaiddal. Bármikor visszavonhatod.",
+      "changeTheLook": "Kinézet módosítása",
+      "addAButton": "Gomb hozzáadása",
+      "buildMeAHabitTracker": "Készíts nekem szokáskövetőt",
+      "findTheBestStandingDesk": "Keresd meg a legjobb állóasztalt 400 $ alatt",
+      "remindMeEveryWeekdayAt": "Emlékeztess minden hétköznap 9-kor, hogy tervezzem meg a napomat",
+      "yourTurn": "Te jössz.",
+      "meetStella": "Ismerd meg Stellát",
+      "youAskStellaDoesIt": "Te kéred. Stella megcsinálja.",
+      "checkedTimes": "{n} ellenőrzés. Nincs újdonság.",
+      "countDone": "{count}/{total} kész",
+      "useName": "{name} használata",
+      "workingIn": "{name} dolgozik"
     }
   },
   "billing": {
@@ -746,6 +905,10 @@
       "description": "Nincs szükség MI-előfizetésre. Az üzeneted elmegy, amint bejelentkeztél.",
       "signIn": "Bejelentkezés"
     },
+    "signedOutWeb": {
+      "lead": "Kezdj csevegni egy ingyenes fiókkal",
+      "desktopApp": "Vagy használd az asztali alkalmazást bejelentkezés nélkül"
+    },
     "turnHold": {
       "signIn": "Várakozás a(z) {provider}-bejelentkezésedre ezen: {computer}",
       "signInNoComputer": "Várakozás a(z) {provider}-bejelentkezésedre",
@@ -758,6 +921,9 @@
       "outTitle": "Elhasználtad az ingyenes keretet",
       "outBody": "Folytasd ingyen a már meglévő MI-előfizetéseddel.",
       "outBodyChatGpt": "Folytasd ingyen a már meglévő ChatGPT-előfizetéseddel.",
+      "outComputerTitle": "A számítógéped már felhasználta az ingyenes keretét",
+      "outComputerBody": "A Stella ingyenes kerete gépenként egy, és a tiéden egy másik fiók már felhasználta.",
+      "bubbleComputer": "A számítógépeden egy másik fiók már felhasználta a Stella ingyenes keretét. A folytatáshoz válassz Stella-csomagot, vagy kapcsold össze a ChatGPT-, Claude- vagy Gemini-előfizetésedet.",
       "nearTitle": "Az ingyenes keret majdnem elfogyott",
       "nearBody": "Utána folytasd ingyen a már meglévő MI-előfizetéseddel.",
       "nearBodyChatGpt": "Utána folytasd ingyen a már meglévő ChatGPT-előfizetéseddel.",
@@ -1055,6 +1221,7 @@
       "browserOpenFailed": "A Stella nem tudta megnyitni a böngésződet.",
       "browserStale": "Ez a bejelentkezés lejárt, vagy máshol indították. Jelentkezz be újra innen.",
       "browserBadCode": "A kód nem működött. Ellenőrizd, és próbáld újra.",
+      "draftCopy": "A Stella ezen piszkozatpéldánya nem tud bejelentkezni.",
       "magicLinkFailed": "Nem sikerült elküldeni a varázshivatkozást.",
       "magicLinkSentDesktop": "Küldtünk egy bejelentkezési hivatkozást. Nyisd meg ezen az eszközön a befejezéshez.",
       "nicknameDescription": "Válassz nevet, amelyet a Stella az egész alkalmazásban használ.",
@@ -1079,6 +1246,7 @@
       },
       "welcomeDescription": "Jelentkezz be az e-mail-címeddel a Stella használatához.",
       "welcomeSub": "Használd a Stellát a telefonodon is, és minden legyen szinkronban az eszközeid között.",
+      "welcomeSubWeb": "Ingyenes, bankkártya nélkül.",
       "welcomeTitle": "Üdv a Stellában"
     },
     "integrations": {
@@ -1163,6 +1331,7 @@
         "one": "Bejelentkezve. 1 várakozó üzenet elküldve.",
         "other": "Bejelentkezve. {count} várakozó üzenet elküldve."
       },
+      "signInToSend": "Jelentkezz be a küldéshez. Csak legfeljebb 8000 karakteres szöveg várhat a bejelentkezésre.",
       "title": "Kijelentkezve.",
       "waiting": "Bejelentkezéskor elküldjük"
     },
@@ -1218,6 +1387,65 @@
       "unlockBody": "Így ez a számítógép megkapja az összes mentett belépésedet. Engedélyezd itt: {names}.",
       "unlockBodyFor": "A Stellának szüksége van a(z) {service} mentett belépésedre. Így ez a számítógép megkapja az összes mentett belépésedet. Engedélyezd itt: {names}.",
       "cloudUsed": "Felhőfeladat használta: {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Megosztás",
+      "body": "Névtelen használati számok és diagnosztika küldése a Stella fejlesztéséhez. Soha nem az üzeneteid vagy fájljaid. Ezt a Beállításokban módosíthatod.",
+      "decline": "Nem osztom meg",
+      "title": "Megosztod a használati adatokat?"
+    },
+    "upkeepOptIn": {
+      "body": "Törli a befejezett feladatok ideiglenes fájljait, és rendben tartja a memóriajegyzeteit. Ezt a Beállítások › Adatvédelem részben módosíthatod.",
+      "notNow": "Most nem",
+      "title": "Rendet rakhat Stella automatikusan?",
+      "turnOn": "Bekapcsolás"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella magától követi majd a függőben lévő ügyeket, és átnézi a hetedet, gyakrabban, ha sok minden történik. Soha nem küld, fizet vagy foglal semmit nélküled. Ezt a Beállítások › Adatvédelem alatt módosíthatod.",
+      "notNow": "Most nem",
+      "title": "Bekapcsolod az Always-on Stellát?",
+      "turnOn": "Bekapcsolás"
+    },
+    "multiPlanTip": {
+      "title": "Használd együtt az AI-jaidat",
+      "body": "Kérd meg mindegyiket a nevén, vagy írj @-ot a csevegőmezőbe, és válassz egyet.",
+      "ways": {
+        "ask": "Csak kérd",
+        "mention": "Írj @-ot"
+      },
+      "demo": {
+        "ask": "{list}",
+        "claude": "Claude Opus tervezze meg az utat",
+        "gemini": "Gemini Neon keressen szállodákat",
+        "chatgpt": "Sol készítse el a költségvetést",
+        "mentionTask": "csinálj diákat a jegyzeteimből"
+      }
+    },
+    "selfModTip": {
+      "title": "Változtasd meg Stellát, ahogy akarod",
+      "body": "A kinézetek csak a kezdet. Kérd meg Stellát, hogy bármit megváltoztasson magán, korlátok nélkül.",
+      "note": "A legjobb minőséghez Claude-, ChatGPT- vagy Gemini-előfizetést ajánlunk.",
+      "sizes": {
+        "small": "Kicsi",
+        "moderate": "Közepes",
+        "large": "Nagy"
+      },
+      "demo": {
+        "small": "mozogjon tényleg az emoji",
+        "moderate": "csinálj ezekből húzható kártyákat",
+        "large": "mutasd a feladataimat itt fent, mint egy indulási táblát",
+        "booked": "Lefoglaltam a Casa Alfamát szombatra",
+        "places": "Három szállás szombatra:",
+        "perNight": "{price}/éj",
+        "board": {
+          "stay": "Lisszabon",
+          "dinner": "Vacsora 6",
+          "flights": "Járatok",
+          "shortlisted": "Kiválasztva",
+          "booked": "Foglalva",
+          "watching": "Figyelve"
+        }
+      }
     }
   },
   "mobile": {
@@ -2183,13 +2411,15 @@
       },
       "microphoneDeviceFallback": "Mikrofon {index}",
       "recovery": {
-        "closing": "Bezárás…",
+        "closing": "Újraindítás…",
         "manageDescription": "Állítsd vissza a mikrofonengedélyt, ha elakad.",
         "manageLabel": "Mikrofon-hozzáférés kezelése",
         "openSettings": "Beállítások megnyitása",
-        "recoverDescription": "A macOS nem kérdez újra. Állítsd vissza, majd nyisd meg újra a Stellát.",
+        "recoverDescription": "A macOS addig nem kérdez újra, amíg vissza nem állítod.",
         "recoverLabel": "Mikrofon-hozzáférés helyreállítása",
-        "reset": "Visszaállítás és újraindítás"
+        "reset": "Visszaállítás és újraindítás",
+        "confirmTitle": "Visszaállítod a mikrofonhozzáférést?",
+        "confirmBody": "A macOS elfelejti a Stella mikrofonengedélyét, a Stella újraindul, majd újra kéri a mikrofont."
       },
       "speaker": {
         "empty": "Nem található hangszóró.",
@@ -2205,7 +2435,14 @@
       },
       "systemDefault": "Rendszer alapértelmezett",
       "wakeWord": {
+        "action": {
+          "dictate": "Diktálás",
+          "dictateDescription": "Mondd, hogy „{phrase}”, és elküldi. Különben piszkozat marad.",
+          "label": "A „Hey Stella” indítja:",
+          "voice": "Beszélgetés"
+        },
         "description": "Mondd: „Hey Stella”, és indul a hangbeszélgetés.",
+        "descriptionDictate": "Mondd: „Hey Stella”, és kéz nélkül diktálhatsz egy üzenetet.",
         "label": "Ébresztőszó: „Hey Stella”"
       }
     },
@@ -2231,7 +2468,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Eltávolítod ezt a hozzáférési kulcsot?",
+      "confirmBody": "Többé nem tudsz vele bejelentkezni."
     },
     "sessions": {
       "current": "This device",
@@ -2239,7 +2478,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Kijelentkezteted ezt: {device}?",
+      "confirmBody": "Az eszköznek újra be kell jelentkeznie a fiókod használatához."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2261,7 +2502,7 @@
     },
     "telemetry": {
       "accountError": "A telemetria ki van kapcsolva ezen az eszközön. A fiókodat még nem sikerült frissíteni; a Stella tovább próbálkozik.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Használati és megbízhatósági adatok. Soha nem az üzeneteid vagy fájljaid.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2281,6 +2522,7 @@
       "restrictedPlan": "A(z) {plan} csomag a Stella választását használja.",
       "retry": "Újra",
       "unavailable": "Nem érhető el",
+      "fableOnCredits": "Opuson fut: a Fable fizetős használati krediteket használ a Claude-csomagodban.",
       "unavailableTitle": "Ez a modell már nem érhető el — válassz másikat.",
       "upgrade": "Csomag váltása"
     },
@@ -2428,7 +2670,20 @@
       "antigravityHint": "A Google-előfizetésedet használja",
       "antigravityOpened": "Megnyílt a Google bejelentkezési oldala a böngésződben. Jelentkezz be ott, majd illeszd be a megjelenő kódot.",
       "antigravityCode": "Illeszd be a Google által mutatott kódot",
-      "antigravityPreparing": "Gemini előkészítése…"
+      "antigravityPreparing": "Gemini előkészítése…",
+      "confirm": {
+        "signOutComputerTitle": "Kijelentkezel ebből: {name} ezen a számítógépen?",
+        "signOutComputerBody": "Stella ezen a számítógépen nem használja, amíg újra be nem jelentkezel.",
+        "signOutCloudTitle": "Kijelentkezel ebből: {name} a felhőben?",
+        "signOutCloudBody": "A felhőd nem használja, amíg újra be nem jelentkezel.",
+        "removeTitle": "Eltávolítod: {name}?",
+        "removeBodyBoth": "A fiók kijelentkezik, és eltávolítjuk erről a számítógépről és a felhőből.",
+        "removeBodyComputer": "A fiók kijelentkezik, és eltávolítjuk erről a számítógépről.",
+        "removeBodyCloud": "A fiók kijelentkezik, és eltávolítjuk a felhőből.",
+        "removeClaudeBody": "Stella elfelejti az összes számítógépeden. A Claude Code minden számítógépen bejelentkezve marad.",
+        "removeClaudeBodyCloud": "A fiók kijelentkezik a felhőből, és Stella elfelejti az összes számítógépeden. A Claude Code minden számítógépen bejelentkezve marad.",
+        "removeSignedOutTitle": "Eltávolítod ezt a kijelentkezett Claude Code-bejelentkezést?"
+      }
     },
     "engineModels": {
       "ariaLabel": "{engine} modellek",
@@ -2484,6 +2739,11 @@
     "memory": {
       "description": "Mentett emlékek használata a válaszokban. A kikapcsolás nem törli őket.",
       "title": "Memória"
+    },
+    "upkeep": {
+      "description": "Törli a befejezett feladatok ideiglenes fájljait, és rendben tartja Stella memóriajegyzeteit.",
+      "error": "Nem sikerült menteni a beállítást.",
+      "title": "Rendrakás a háttérben"
     },
     "modelPicker": {
       "accountKey": "Fiók",
@@ -2554,8 +2814,9 @@
       "signInWith": "Bejelentkezés ezzel: {provider}",
       "signOut": {
         "ariaLabel": "Kijelentkezés innen: {provider}",
-        "confirmAriaLabel": "Kattints újra a kijelentkezéshez innen: {provider}",
-        "confirmTitle": "Kattints újra a megerősítéshez"
+        "dialogTitle": "Kijelentkezel innen: {provider}?",
+        "dialogBody": "A modelljei itt nem működnek, amíg újra nem csatlakoztatod.",
+        "confirm": "Kijelentkezés"
       },
       "use": "Használat",
       "starterNote": "Alap",
@@ -2613,15 +2874,24 @@
       "resetting": "Visszaállítás…",
       "restart": {
         "action": "Újraindítás",
-        "closing": "Bezárás…",
-        "description": "Nyisd meg újra a Stellát a képernyőrögzítés bekapcsolásának befejezéséhez.",
+        "closing": "Újraindítás…",
+        "description": "Indítsd újra a Stellát a képernyőrögzítés bekapcsolásának befejezéséhez.",
         "label": "Stella újraindítása"
       },
       "screen": {
         "description": "Engedd, hogy a Stella lássa, mi van a képernyődön.",
         "label": "Képernyőrögzítés"
       },
-      "title": "Engedélyek"
+      "title": "Engedélyek",
+      "resetConfirm": {
+        "accessibilityTitle": "Visszaállítod a(z) Kisegítő lehetőségek engedélyt a Stellának?",
+        "accessibilityBody": "A macOS elfelejti az engedélyt, és a Stella újraindul. Utána kapcsold be ismét: Kisegítő lehetőségek.",
+        "screenTitle": "Visszaállítod a(z) Képernyőrögzítés engedélyt a Stellának?",
+        "screenBody": "A macOS elfelejti az engedélyt, és újra rákérdez, amikor a Stellának legközelebb látnia kell a képernyődet.",
+        "microphoneTitle": "Visszaállítod a(z) Mikrofon engedélyt a Stellának?",
+        "microphoneBody": "A macOS elfelejti az engedélyt, és újra rákérdez, amikor a Stella legközelebb a mikrofont használja.",
+        "resetAndRestart": "Visszaállítás és újraindítás"
+      }
     },
     "power": {
       "description": "Megakadályozza, hogy a számítógép alvó állapotba lépjen, amíg a Stella nyitva van.",
@@ -2667,7 +2937,8 @@
       "done": "Alapértelmezések visszaállítva. Korábbi testreszabásaid a ~/.stella/.trash mappába kerültek.",
       "error": "Nem sikerült visszaállítani az alapértelmezéseket.",
       "none": "Már a Stella alapértelmezéseit használod.",
-      "title": "A Stella alapértelmezéseinek használata"
+      "title": "A Stella alapértelmezéseinek használata",
+      "confirmTitle": "Visszaállítod a Stella alapbeállításait?"
     },
     "search": {
       "clear": "Keresés törlése",
@@ -2678,7 +2949,7 @@
         "permissions": "Adj hozzáférést a kisegítő lehetőségekhez, a képernyőrögzítéshez és a mikrofonhoz macOS-en.",
         "shortcuts": "Módosítsd a diktálás és a hang gyorsbillentyűit.",
         "speaker": "Válaszd ki azt a hangszórót vagy fejhallgatót, amelyen a Stella hangja megszólal.",
-        "wakeWord": "Figyel a „Hey Stella” szóra, és hangbeszélgetést indít."
+        "wakeWord": "Figyel a „Hey Stella” szóra, és hangbeszélgetést vagy diktálást indít."
       },
       "noResultsBody": "Próbálj rövidebb vagy más szót.",
       "noResultsTitle": "Nincs „{query}” kifejezésre illő beállítás",
@@ -2746,7 +3017,8 @@
       "saved": "Prompt elmentve.",
       "title": "Rendszerprompt",
       "usingCustom": "A mentett promptod van használatban.",
-      "usingDefault": "A Stella alapértelmezett promptja van használatban."
+      "usingDefault": "A Stella alapértelmezett promptja van használatban.",
+      "confirmDeleteTitle": "Törlöd ezt a promptot?"
     },
     "tabs": {
       "account": "Fiók",
@@ -2829,7 +3101,12 @@
       "waitingFor": "Várakozás erre: {name}…",
       "cloudUses": "Felhőfeladatok használták",
       "refused": "Nem adtuk ki",
-      "added": "Hozzáadva: {added}"
+      "added": "Hozzáadva: {added}",
+      "confirmDeleteTitle": "Törlöd: {label}?",
+      "confirmDeleteAllTitle": "Törlöd az összes mentett értéket?",
+      "confirmDeleteBody": "A Stella addig nem használhatja, amíg újra hozzá nem adod.",
+      "confirmRemoveDeviceTitle": "Eltávolítod: {name}?",
+      "confirmRemoveDeviceBody": "Többé nem kapja meg a mentett értékeidet."
     },
     "googleComposio": {
       "title": "Composio használata a Google-hoz",
@@ -2840,7 +3117,7 @@
     },
     "anonymousCounts": {
       "title": "Névtelen használati számok küldése",
-      "description": "Lehetővé teszi a telepítések és a napi használat számlálását: hogy a Stella telepítve lett, milyen MI-t választottál, hogy válaszolt, és hogy ma megnyitották. Egy ezen a gépen létrehozott véletlen azonosítót használ, soha nem az üzeneteidet, fájljaidat vagy fiókodat. Bejelentkezve és kijelentkezve is érvényes.",
+      "description": "Véletlenszerű azonosítóval számolja a telepítéseket és a napi használatot. Soha nem az üzeneteid vagy fájljaid.",
       "error": "Nem sikerült módosítani ezt a beállítást. Próbáld újra."
     },
     "thisComputerWork": {
@@ -2859,6 +3136,16 @@
       "description": "Stella emojik helyett animált emote-okat használ az üzeneteiben és reakcióiban. Emote-ok a 7TV-ről és a BetterTTV-ről.",
       "error": "Nem sikerült frissíteni az emote-beállítást.",
       "title": "Emote-ok"
+    },
+    "alwaysOn": {
+      "aComputer": "egy számítógép",
+      "description": "Stella magától követi a függőben lévő ügyeket, és átnézi a hetedet, gyakrabban, ha sok minden történik. Soha nem küld, fizet vagy foglal semmit nélküled.",
+      "error": "Nem sikerült menteni a beállítást.",
+      "gated": "Stellához csatlakoztatott Claude Max, fizetős ChatGPT-csomag vagy Google AI Ultra szükséges.",
+      "planInCloud": "{plan} a felhőben",
+      "planOnComputer": "{plan} ezen: {computer}",
+      "title": "Always-on Stella",
+      "uses": "Ezt használja: {plans}."
     }
   },
   "shell": {
@@ -2878,7 +3165,8 @@
         "wouldNotStart": "A Stella nem indulna el ezzel a módosítással, ezért nem lett alkalmazva.",
         "takenBack": "Ez a módosítás miatt a Stella nem jelent meg, ezért visszavonásra került.",
         "takeBackIncomplete": "Ez a módosítás miatt a Stella nem jelent meg, és a visszavonása nem fejeződött be. A helyreállításhoz lépj ki a Stellából, majd nyisd meg újra.",
-        "unexpected": "Hiba történt az alkalmazásakor ezen a számítógépen. Próbáld újra, vagy kérd meg a Stellát, hogy nézzen utána."
+        "unexpected": "Hiba történt az alkalmazásakor ezen a számítógépen. Próbáld újra, vagy kérd meg a Stellát, hogy nézzen utána.",
+        "unsigned": "A Stella ezen verzióját nem a Stella írta alá, ezért nem lett telepítve."
       },
       "files": {
         "one": "{count} fájl",
@@ -2916,7 +3204,9 @@
         "upToDateBody": "A Stella új verziói itt jelennek meg.",
         "notSharedConflict": "Az itt végzett módosítások még nem jutottak el a többi számítógépedre: ütköznek egy másik gépen végzett módosítással. Amint a Stella egyesítette a kettőt, továbbmennek.",
         "notSharedBuild": "Az itt végzett módosítások még nem jutottak el a többi számítógépedre: egy másik gépen végzett módosítással együtt a Stella nem fordulna le. Amint a Stella egyesítette a kettőt, továbbmennek.",
-        "developerCheckout": "A Stella itt egy fejlesztői példányból fut: a frissítések nem módosítják, és semmi sem kerül megosztásra a többi számítógépeddel."
+        "developerCheckout": "A Stella itt egy fejlesztői példányból fut: a frissítések nem módosítják, és semmi sem kerül megosztásra a többi számítógépeddel.",
+        "releaseRefused": "A Stella új verziója a Stella érvényes aláírása nélkül érkezett, ezért nem lett telepítve.",
+        "releaseRefusedTitle": "A frissítés nem lett telepítve"
       },
       "updating": "Frissítés…",
       "afterRecording": "A felvétel után",
@@ -2975,6 +3265,8 @@
       "addAccount": "Másik fiók hozzáadása",
       "setPrimary": "Beállítás elsődlegesként",
       "primary": "Elsődleges",
+      "removeAccountBody": "A Stella többé nem használja ezt a fiókot ehhez: {connector}.",
+      "removeAccountTitle": "Eltávolítod: {account}?",
       "removeAccount": "Eltávolítás"
     },
     "display": {
@@ -3029,38 +3321,26 @@
       },
       "canvasShare": {
         "copyLink": "Hivatkozás másolása",
-        "empty": "Még nincsenek nyilvános vásznak. Tegyél nyilvánossá egy vásznat a linkje megosztásához.",
-        "expires": "Lejár: {date}",
-        "links": "Hivatkozások",
-        "live": "A vászon él",
+        "empty": "Még nincs semmi megosztva.",
         "loadFailed": "Nem sikerült betölteni a megosztásaidat.",
-        "makePrivate": "Priváttá tétel",
-        "makePublic": "Nyilvánossá tétel",
-        "noLink": "Ennek a vászonnak még nincs linkje. Tedd nyilvánossá, hogy bárki által megnyitható linket kapj.",
         "openInBrowser": "Megnyitás böngészőben",
-        "privateHint": "Ezt a linket csak te nyithatod meg.",
-        "privateLink": "Privát link",
-        "public": "Nyilvános",
-        "publicHint": "A linkkel bárki megtekintheti.",
-        "publicLink": "Nyilvános vászonhivatkozás",
         "publishFailed": "Nem sikerült közzétenni ezt a vásznat. Próbáld újra.",
-        "publishing": "Vászon közzététele…",
-        "revoke": "Megosztás visszavonása",
+        "revokeConfirmBody": "A link senkinek sem fog többé működni.",
+        "revokeConfirmTitle": "Leállítod a link megosztását?",
         "share": "Megosztás",
         "shared": "Megosztva: {date}",
-        "sharedLinks": "Megosztott hivatkozások",
         "sharedWithExpiry": "Megosztva: {shared} · lejár: {expires}",
         "toasts": {
           "copyFailed": "Nem sikerült másolni a hivatkozást",
-          "linkCopied": "Megosztási hivatkozás másolva",
-          "madePrivate": "A link most már privát",
-          "madePublic": "A link most már nyilvános",
-          "openFailed": "Nem sikerült megnyitni a linket",
-          "revokeFailed": "Nem sikerült visszavonni ezt a megosztást",
-          "revoked": "Megosztás visszavonva",
-          "visibilityFailed": "Nem sikerült módosítani, ki nyithatja meg ezt a linket"
+          "linkCopied": "Link másolva",
+          "stoppedSharing": "Megosztás leállítva",
+          "stopFailed": "Nem sikerült leállítani a megosztást",
+          "shareFailed": "Nem sikerült megosztani",
+          "sharedCopyFailed": "A link nyilvános, de nem sikerült másolni"
         },
-        "untitled": "Névtelen vászon"
+        "untitled": "Névtelen vászon",
+        "stopSharing": "Megosztás leállítása",
+        "allSharedLinks": "Összes megosztott link"
       },
       "diff": {
         "changes": "Módosítások",
@@ -3156,6 +3436,9 @@
         "deleteNow": "Törlés most",
         "deleting": "Törlés…",
         "empty": "Most nincs itt semmi.",
+        "confirmBody": "Véglegesen törlődik, és nem állítható vissza.",
+        "deleteConfirmTitle": "Most törlöd: „{name}”?",
+        "emptyConfirmTitle": "Kiüríted a kukát?",
         "emptyTrash": "Kuka ürítése",
         "emptying": "Ürítés…",
         "itemsAutoDeleted": {
@@ -3207,13 +3490,25 @@
       },
       "viewShare": {
         "notSynced": "Ez a nézet még nem érkezett meg a fiókodba. Próbáld újra egy pillanat múlva.",
-        "noLink": "Ossz meg egy linket, amely bármely böngészőben futtatja ezt a nézetet. Amit a látogatók mentenek, az a saját böngészőjükben marad.",
-        "makePrivateLink": "Privát link",
         "madeWithStella": "Stellával készült",
         "makeYourOwn": "Készítsd el a sajátod",
-        "makeYourOwnAsk": "Készíts nekem saját másolatot erről: „{title}” {url}",
-        "live": "A nézet elérhető",
-        "publicLink": "Nézet nyilvános linkje"
+        "makeYourOwnAsk": "Készíts nekem saját másolatot erről: „{title}” {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Végleges törlés",
+        "deleteForeverFor": "{name} végleges törlése",
+        "deleteConfirmTitle": "Véglegesen törlöd: „{name}”?",
+        "deleteConfirmBody": "Végleg törlődik a Stella Drive-ból, és nem állítható vissza.",
+        "empty": "Ürítés",
+        "emptying": "Ürítés…",
+        "emptyConfirmTitle": "Kiüríted a Nemrég törölteket?",
+        "emptyConfirmBody": "Minden, ami itt van, végleg törlődik a Stella Drive-ból, és nem állítható vissza.",
+        "emptyConfirm": "Végleges ürítés"
+      },
+      "viewer": {
+        "delete": "Törlés",
+        "deleteConfirmTitle": "Törlöd: „{name}”?",
+        "deleteConfirmBodyDrive": "A Stella Drive Nemrég töröltek mappájába kerül, ahonnan {days} napig visszaállíthatod."
       }
     },
     "models": {
@@ -3322,6 +3617,19 @@
         "launcher": "Telepítő",
         "backend": "Felhő"
       }
+    },
+    "dock": {
+      "label": "Helyek és appok",
+      "files": "Fájlok",
+      "views": "Nézetek",
+      "stella": "Stella",
+      "search": "Keresés",
+      "browser": "Böngésző",
+      "more": "További appok",
+      "allApps": "Összes app",
+      "searchApps": "Appok és nézetek keresése",
+      "noMatches": "Nincs találat",
+      "browseAll": "Összes megtekintése"
     }
   },
   "sidebar": {
@@ -3403,6 +3711,7 @@
   "schedule": {
     "upcoming": "Közelgő",
     "pausedHeading": "Szüneteltetett",
+    "agentFollowUps": "Ügynökök követő feladatai",
     "kind": {
       "reminder": "Emlékeztető",
       "task": "Feladat",
@@ -3413,6 +3722,7 @@
     "runsInCloud": "A felhőben fut",
     "runsOnComputer": "Ezen a számítógépen fut",
     "runsOnYourComputer": "A számítógépeden fut",
+    "runsOnComputerOrCloud": "A számítógépeden fut, vagy a felhőben, amíg ki van kapcsolva",
     "waiting": "Várakozás a számítógépedre",
     "toAgent": "Feladatot indít",
     "toStella": "Stellához kerül",
@@ -3421,7 +3731,8 @@
     "pause": "Szüneteltetés",
     "resume": "Folytatás",
     "delete": "Törlés",
-    "deleteConfirm": "Törlöd?",
+    "deleteBody": "Többé nem fut le, és nem vonható vissza.",
+    "deleteTitle": "Törlöd: „{name}”?",
     "emptyTitle": "Nincs semmi ütemezve",
     "emptyBody": "Kérd meg Stellát, hogy emlékeztessen, figyeljen valamit, vagy rendszeresen elvégezzen valamit.",
     "signedOutTitle": "Jelentkezz be az ütemezéseid megtekintéséhez",
@@ -3640,6 +3951,7 @@
   },
   "contextMenu": {
     "open": "Megnyitás",
+    "openInStellaBrowser": "Megnyitás a Stella böngészőjében",
     "openInYourBrowser": "Megnyitás a böngésződben",
     "openLinkInNewTab": "Hivatkozás megnyitása új lapon",
     "copyLink": "Hivatkozás másolása",
@@ -4030,10 +4342,9 @@
         "settingsTitle": "Szabályok és beállítások",
         "yours": "A te szabályaid",
         "hint": "Mondd el Stellának, mi fontos és mi nem, ő pedig szabályként megőrzi itt.",
-        "wake": "Azonnal szól",
-        "act": "Stella azonnal intézkedik",
-        "ignore": "Nem kerül erre az oldalra",
-        "remove": "Szabály eltávolítása: {rule}"
+        "remove": "Szabály eltávolítása: {rule}",
+        "removeConfirmTitle": "Eltávolítod ezt a szabályt?",
+        "removeConfirmBody": "Stella többé nem követi ezt: „{rule}”."
       },
       "tell": {
         "action": "Szólj Stellának",
@@ -4052,15 +4363,6 @@
       "hideDetails": "Részletek elrejtése",
       "onIt": "Folyamatban…",
       "working": "Stella már intézi.",
-      "ignored": {
-        "eyebrow": "Kiszűrve",
-        "count": {
-          "one": "{count} mellőzött e-mail",
-          "other": "{count} mellőzött e-mail"
-        },
-        "short": "Mellőzött · {count}",
-        "hint": "Szólj Stellának a csevegésben, ha ezektől a feladóktól valaminek legközelebb meg kell jelennie itt."
-      },
       "inboxes": {
         "title": "Postafiókok",
         "reading": "Olvasás alatt",
@@ -4298,6 +4600,8 @@
     "sourcesBoth": "Mikrofon és a számítógép hangja",
     "sourcesMic": "Csak mikrofon",
     "sourcesSystem": "Csak a számítógép hangja",
+    "micLost": "A mikrofon leválasztva",
+    "systemLost": "A számítógép hangja leállt",
     "pause": "Szüneteltetés",
     "resume": "Folytatás",
     "paused": "Szüneteltetve",

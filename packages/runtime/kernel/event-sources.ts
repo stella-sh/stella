@@ -20,7 +20,6 @@ import {
 
 import { stopConnectorBridgeProcess } from "./connectors/process-registry.js";
 
-/** Synchronous Effect timeout helper using the already-loaded Effect runtime (no lazy-import microtask hop). */
 const startTimeout = (ms: number, fn: () => void): (() => void) => {
   let canceled = false;
   const fiber = Effect.runFork(
@@ -40,20 +39,14 @@ const startTimeout = (ms: number, fn: () => void): (() => void) => {
 };
 
 export type EventSourceHandlers = {
-  /** One event. Never throws back into the source. */
   onEvent: (event: WatchEvent) => void;
-  /** The source is failing and keeps retrying on its own: one short reason a person can read, once per failure streak (not once per retry). */
   onError: (message: string) => void;
-  /** The source is healthy again after an onError (or connected for the first time). */
   onReady?: () => void;
-  /** Where the source is now (an MCP event cursor, an SSE Last-Event-ID), to hand back as `cursor` after a restart so nothing is replayed or missed. */
   onCursor?: (cursor: string) => void;
 };
 
 export type EventSourceOptions = {
-  /** From an earlier onCursor. */
   cursor?: string;
-  /** Root the connector layer uses to find configured MCP servers and their credentials. */
   stellaAppDir: string;
 };
 
@@ -90,7 +83,6 @@ export type SourceHealth = {
   cursor: (cursor: string) => void;
 };
 
-/** Collapses retries into one onError per failure streak and one onReady per recovery. */
 export const createSourceHealth = (handlers: EventSourceHandlers): SourceHealth => {
   let state: "starting" | "ready" | "failing" = "starting";
   return {
@@ -125,7 +117,6 @@ export const createBackoff = (minMs = RETRY_MIN_MS, maxMs = RETRY_MAX_MS) => {
 
 export const createSlowBackoff = () => createBackoff(SLOW_RETRY_MIN_MS, SLOW_RETRY_MAX_MS);
 
-/** Resolves after `ms`, or at once when `signal` aborts. */
 export const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     if (signal.aborted) {
@@ -141,14 +132,12 @@ export const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener("abort", done, { once: true });
   });
 
-/** Resolves once `signal` aborts. */
 const untilAborted = (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     if (signal.aborted) resolve();
     else signal.addEventListener("abort", () => resolve(), { once: true });
   });
 
-/** Runs `fn` every `ms` until the returned function is called. */
 export const every = (ms: number, fn: () => void): (() => void) => {
   let stopped = false;
   const fiber = Effect.runFork(
@@ -168,10 +157,6 @@ export const every = (ms: number, fn: () => void): (() => void) => {
   };
 };
 
-/**
- * Holds a source open in a fiber of its own. Stopping interrupts the fiber, which aborts the signal the body
- * holds, and resolves once the body has returned: its processes, sockets, watchers and timers are gone by then.
- */
 export const holdOpen = (body: (signal: AbortSignal) => Promise<void>): RunningEventSource => {
   let finished: Promise<void> = Promise.resolve();
   const fiber = Effect.runFork(
@@ -188,10 +173,6 @@ export const holdOpen = (body: (signal: AbortSignal) => Promise<void>): RunningE
   };
 };
 
-/**
- * Runs `body` under a signal of its own, which aborts when `end` is called or when `outer` aborts.
- * Settles as the body does.
- */
 export const abortScope = async <A>(
   outer: AbortSignal,
   body: (signal: AbortSignal, end: () => void) => Promise<A>,
@@ -242,7 +223,6 @@ export const makeWatchEvent = (
   ...(extra.name ? { name: extra.name } : {}),
 });
 
-/** Splits text into lines (LF or CRLF); a line longer than `maxChars` is truncated and its rest dropped. */
 export const createLineSplitter = (onLine: (line: string) => void, maxChars: number) => {
   let buffer = "";
   let skipping = false;
@@ -280,7 +260,6 @@ export const createLineSplitter = (onLine: (line: string) => void, maxChars: num
 
 export type SseMessage = { event?: string; data: string; id?: string };
 
-/** A line-fed Server-Sent Events parser (WHATWG event-stream rules). */
 export const createSseParser = (handlers: {
   onMessage: (message: SseMessage) => void;
   onId?: (id: string) => void;
@@ -925,7 +904,6 @@ const absolutePath = (value: string, label: string): string => {
   return value;
 };
 
-/** Throws an Error with a clear message when a source's settings can't work. */
 export const assertValidEventSource = (source: unknown): ComputerEventSource => {
   if (!isPlainObject(source)) throw new Error("An event source must be an object.");
   const kind = source.source;

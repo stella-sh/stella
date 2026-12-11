@@ -132,7 +132,10 @@ export const configureRuntimeTelemetry = (
   void unlink(
     path.join(resolvedRoot, "telemetry", "runtime-worker-v1.jsonl"),
   ).catch(() => undefined);
-  if (previous) void previous.close({ timeoutMs: 1_000 });
+  if (previous) {
+    if (nextBinding) void previous.close({ timeoutMs: 1_000 });
+    else void previous.discardQueued().catch(() => undefined).then(() => previous.close({ send: false }));
+  }
 };
 
 export const updateRuntimeTelemetryAuth = (authToken: string | null): void => {

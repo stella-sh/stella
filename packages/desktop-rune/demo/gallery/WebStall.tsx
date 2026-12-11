@@ -1,8 +1,3 @@
-// A 60 Hz counter with a live webview only from 5 s to 15 s after start: the commit metrics
-// (apply_wait_ms, applied_to_frame_ms) before, during and after show what a live page costs the
-// frame loop. Run with STELLA_RUNE_APP=demo/gallery/WebStall.tsx; STALL_WHERE=background puts the
-// page in a 1×1 background window like the media page (STALL_BG_TICK=1 repaints it every tick,
-// STALL_BG_NOWEB=1 drops the page), STALL_WHERE=hidden in a hidden window.
 import { useEffect, useState } from "react";
 
 const PAGE = `<body style="margin:0;height:100vh;background:linear-gradient(135deg,#1d4ed8,#9333ea);color:#fff;font:14px sans-serif"><div style="padding:16px">live page</div></body>`;

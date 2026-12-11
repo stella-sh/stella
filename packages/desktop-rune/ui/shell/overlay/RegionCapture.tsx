@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fontSize, look, radius, useTokens } from "../../theme";
+import { radius, useTokens, fixed } from "../../theme";
+import { Icons, Notice } from "../../kit";
 import type { SurfacePointer } from "../../../host/rune-jsx/props";
-import { systemFontFamily } from "../../theme/system-font";
 import { useWindowKeys } from "../window-keys";
 import { useAuxWindow } from "../aux-window";
 
@@ -20,22 +20,18 @@ const HOVER_PREVIEW_DEBOUNCE_MS = 100;
 const HOVER_PREVIEW_MOVE_THRESHOLD_PX = 6;
 const DRAG_COALESCE_MS = 16;
 const VACUUM_MS = 650;
-const DIM = "#0000001f";
+const DIM = fixed.shade(0.12);
 const FULL_INSET = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 const HINT_INSET = { left: 16, top: 16 } as const;
 const VACUUM_MOTION = { dur: VACUUM_MS / 1000, bounce: 0 } as const;
 
 const InstructionBanner = memo(function InstructionBanner() {
   const tokens = useTokens();
-  const textStyle = useMemo(
-    () => look(fontSize.sm, 400, { em: 0.2 / fontSize.sm, family: systemFontFamily() }),
-    [],
-  );
   return (
-    <box absolute={HINT_INSET} py={8 + 1} px={12 + 1} radius={radius.md} border={tokens.c.border} fill={tokens.c.card} shadows={tokens.shadow.overlay} inert>
-      <text {...textStyle} lineHeight={18} color={tokens.c.textBase} nowrap>
+    <box absolute={HINT_INSET} w={540} pt={2} pb={2} pl={12} pr={12} radius={radius.lg} border={tokens.c.border} fill={tokens.c.card} shadows={tokens.shadow.overlay} inert>
+      <Notice id="region-capture-hint" icon={Icons.stella.Crop} size="sm">
         Click to capture window - drag to capture region - Right-click or Esc to cancel
-      </text>
+      </Notice>
     </box>
   );
 });
@@ -47,15 +43,11 @@ const SelectionMask = memo(function SelectionMask({ selection }: { selection: Bo
       <box absolute={{ left: 0, top: selection.y + selection.height, right: 0, bottom: 0 }} fill={DIM} inert />
       <box absolute={{ left: 0, top: selection.y }} w={selection.x} h={selection.height} fill={DIM} inert />
       <box absolute={{ left: selection.x + selection.width, top: selection.y, right: 0 }} h={selection.height} fill={DIM} inert />
-      <box absolute={{ left: selection.x, top: selection.y }} w={selection.width} h={selection.height} border="#ffffffb3" borderWidth={1} inert />
+      <box absolute={{ left: selection.x, top: selection.y }} w={selection.width} h={selection.height} border={fixed.light(0.7)} borderWidth={1} inert />
     </>
   );
 });
 
-/**
- * desktop-ui's WebGL vortex as Rune motion: the capture shrinks into the point that was clicked
- * (or the selection's centre) and fades, over the same 650 ms.
- */
 function Vacuum({ vacuum, onDone }: { vacuum: VacuumState; onDone: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const done = useRef(onDone);
@@ -310,7 +302,7 @@ export const RegionCapture = memo(function RegionCapture() {
 
   return (
     <box absolute={FULL_INSET} cursor="crosshair">
-      <surface absolute={FULL_INSET} fill="#00000003" cursor="crosshair" focusable autoFocus onPointer={onPointer} />
+      <surface absolute={FULL_INSET} fill={fixed.shade(0.01)} cursor="crosshair" focusable autoFocus onPointer={onPointer} />
       {!selection && !vacuum && !isPreparingCapture && !dimSuppressedAfterVacuum ? <box absolute={FULL_INSET} fill={DIM} inert /> : null}
       {selection ? <SelectionMask selection={selection} /> : null}
       {vacuum ? <Vacuum key={vacuum.thumbnail} vacuum={vacuum} onDone={finishVacuum} /> : null}

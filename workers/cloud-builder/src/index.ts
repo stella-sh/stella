@@ -53,6 +53,17 @@ export class BuildSession extends DurableObject<Env> {
   async alarm(): Promise<void> {
     await (await this.loadImplementation()).alarm();
   }
+
+  async restartForVerification(ownerId: string): Promise<{ restartScheduled: true } | null> {
+    const turn = await this.ctx.storage.get<{ ownerId?: string }>("turn");
+    if (!turn || turn.ownerId !== ownerId) return null;
+    this.ctx.waitUntil(
+      scheduler.wait(50).then(() => {
+        this.ctx.abort("dev verification restart");
+      }),
+    );
+    return { restartScheduled: true };
+  }
 }
 
 export default worker;

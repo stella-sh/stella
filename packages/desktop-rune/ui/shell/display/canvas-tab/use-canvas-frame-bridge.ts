@@ -7,7 +7,7 @@ import { onPhone } from "@/shell/phone";
 import { useViewerWindow } from "@/shell/workspace-stage/viewer-item-context";
 import type { CanvasFrameHost } from "./CanvasFrame";
 
-const OPENS_IN_STELLA: ReadonlySet<CanvasLink["kind"]> = new Set(["web", "drive", "device", "app"]);
+const OPENS_IN_STELLA: ReadonlySet<CanvasLink["kind"]> = new Set(["web", "drive", "device"]);
 
 /**
  * Whether a message the page posted lacks the user's own gesture, so it may not act for them.
@@ -22,7 +22,6 @@ const activationLapsed = (viewerWindow: Window, activated: boolean | undefined):
   return onPhone();
 };
 
-/** desktop-ui's `useCanvasActions` over the frame's port: declared actions go to chat, the outcome back to the page. */
 export function useCanvasActions(args: {
   actions: readonly CanvasAction[] | undefined;
   identity: CanvasIdentity;
@@ -83,7 +82,7 @@ export function useCanvasActions(args: {
   return { onFrameLoad };
 }
 
-/** desktop-ui's `useCanvasLinks`: a link the user clicks in the canvas opens in Stella, or scrolls within it. */
+
 export function useCanvasLinks(
   location: CanvasDocumentLocation | null,
   /** A page in a paired computer's own Drive: its links open that computer's files. */

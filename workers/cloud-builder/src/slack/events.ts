@@ -27,6 +27,7 @@ import {
   type CachedSlackMessage,
   loadInstallation,
   loadThread,
+  reviseCachedMessage,
   revokeInstallation,
   saveThread,
   saveUser,
@@ -70,6 +71,8 @@ type SlackEvent = {
   channel?: string;
   channel_type?: string;
   files?: SlackFile[];
+  deleted_ts?: string;
+  message?: SlackEvent;
   tab?: string;
   tokens?: { bot?: string[] };
 };
@@ -268,6 +271,7 @@ const importFiles = async (
   const attachments: string[] = [];
   const skipped: string[] = [];
   const day = new Date(Number(ts) * 1000).toISOString().slice(0, 10);
+  const used = new Set<string>();
   for (const [index, file] of files.entries()) {
     const name = safeFileName(file.name ?? file.title ?? file.id);
     const url = file.url_private_download ?? file.url_private;
@@ -284,7 +288,9 @@ const importFiles = async (
       skipped.push(name);
       continue;
     }
-    const path = `${install.homeFolder}/files/${day}/${ts.replace(".", "-")}-${name}`;
+    const stem = `${ts.replace(".", "-")}-${used.has(name.toLowerCase()) ? `${safeFileName(file.id)}-` : ""}${name}`;
+    used.add(name.toLowerCase());
+    const path = `${install.homeFolder}/files/${day}/${stem}`;
     try {
       const result = (await ownerInternal(
         env,
@@ -325,6 +331,24 @@ const handleMessage = async (
   event: SlackEvent,
 ): Promise<void> => {
   const { subtype } = event;
+  if (subtype === "message_changed" || subtype === "message_deleted") {
+    const edited = subtype === "message_changed" ? event.message : undefined;
+    const target = edited?.ts ?? event.deleted_ts;
+    if (event.channel && target && edited?.user !== install.botUserId) {
+      await reviseCachedMessage(
+        env,
+        install.teamId,
+        event.channel,
+        target,
+        edited ? { text: edited.text ?? "", files: toCached(edited, false).files } : null,
+      ).catch((error: unknown) =>
+        log("slack_cache_revise_failed", {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+    return;
+  }
   if (subtype && subtype !== "file_share" && subtype !== "thread_broadcast")
     return;
   const channelId = event.channel;

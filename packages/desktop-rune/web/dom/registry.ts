@@ -23,7 +23,6 @@ export const elementOf = (id: string): HTMLElement | undefined => {
   return el?.isConnected ? el : undefined;
 };
 
-/** Calls `fn` with the element once it is registered (now or on a later commit). */
 export function whenElement(id: string, fn: (el: HTMLElement) => void): () => void {
   const now = elementOf(id);
   if (now) {
@@ -70,7 +69,6 @@ function parse(s: string): Chord | null {
 
 const parsed = new Map<string, Chord | null>();
 
-/** The chord in `chords` the key event matches (engine/src/keys.rs semantics), if any. */
 export function matchChord(chords: readonly string[] | undefined, e: KeyboardEvent): string | null {
   if (!chords?.length || e.isComposing || e.key === "Process" || e.keyCode === 229) return null;
   const m = modsOf(e);
@@ -105,8 +103,6 @@ function flushLayouts() {
   const checkAll = pendingAll;
   scheduled = false;
   pendingAll = false;
-  // Phase 1 (READ): measure all watched elements before invoking any callbacks so React/DOM writes
-  // in one callback never force synchronous layout for subsequent elements.
   const updates: Array<{ fn: (r: Layout) => void; rect: Layout }> = [];
   for (const w of layouts) {
     if (!checkAll && !w.needsPos) continue;
@@ -117,7 +113,6 @@ function flushLayouts() {
     w.last = key;
     updates.push({ fn: w.fn, rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
   }
-  // Phase 2 (WRITE): deliver batched layout updates.
   for (let i = 0; i < updates.length; i++) {
     const u = updates[i]!;
     u.fn(u.rect);
@@ -133,7 +128,6 @@ export function scheduleLayout(all = true) {
   requestAnimationFrame(flushLayouts);
 }
 
-/** `onLayout`: the element's window rect after every frame its layout changed in. */
 export function watchLayout(el: HTMLElement, fn: (r: Layout) => void, needsPos = true): { update(fn?: (r: Layout) => void, nextNeedsPos?: boolean): void; stop(): void } {
   observer ??= new ResizeObserver(() => scheduleLayout(true));
   const w: LayoutWatch = { el, fn, last: "", needsPos };

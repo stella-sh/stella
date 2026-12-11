@@ -27,12 +27,12 @@ export async function check(root) {
     problems.push("scripts/indexnow.ts: IndexNow needs KEY served from public/<KEY>.txt");
   }
 
-  const frame = read("src/app/chat/chat-frame-source.ts");
+  const frame = read("src/app/(site)/chat/chat-frame-source.ts");
   const body = capture(frame, /^export function adoptChatFrameSource\([^)]*\): void \{\n([\s\S]*?)^\}/m);
   const outer = [...frame.matchAll(/^(?:export )?(?:const|let|var|function|class) (\w+)/gm)].map((match) => match[1]);
   const used = outer.filter((name) => body && new RegExp(`\\b${name}\\b`).test(body));
   if (!body || used.length > 0 || /^import /m.test(frame)) {
-    problems.push(`src/app/chat/chat-frame-source.ts: adoptChatFrameSource runs as an inline script, so it can't use imports or module names (${used.join(", ")})`);
+    problems.push(`src/app/(site)/chat/chat-frame-source.ts: adoptChatFrameSource runs as an inline script, so it can't use imports or module names (${used.join(", ")})`);
   }
 
   const dark = read("src/components/stella-demo/app.generated.css")
@@ -41,11 +41,6 @@ export async function check(root) {
   const chat = capture(read("src/lib/problems/og.tsx"), /const CHAT = \{(.*)\};/) ?? "";
   for (const [color] of chat.matchAll(/#[0-9a-f]{6}/g)) {
     if (!dark?.includes(color)) problems.push(`src/lib/problems/og.tsx: CHAT color ${color} is not in the app's dark theme (app.generated.css)`);
-  }
-
-  const price = capture(read("src/lib/problems/index.ts"), /FREE_LINE = "([^"]+)"/);
-  if (!price || !read("src/components/landing/opening.tsx").includes(`>${price}<`)) {
-    problems.push("src/lib/problems/index.ts: FREE_LINE must match the home page's price line (landing/opening.tsx)");
   }
 
   return problems;

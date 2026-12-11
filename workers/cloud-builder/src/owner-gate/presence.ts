@@ -1,7 +1,9 @@
 import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
+import { topTierPlansOf } from "@stella/contracts/always-on-status";
 import {
   DEVICE_PRESENCE_PROOF_PREFIX,
   DEVICE_PRESENCE_RECONNECT_GRACE_MS,
+  DEVICE_PRESENCE_RESTART_GRACE_MS,
   type DeviceAvailability,
   type DeviceDestination,
   knownExecutionCapabilities,
@@ -10,6 +12,15 @@ import {
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import type { DevicePresenceState } from "../dispatch-policy.js";
 import { isRecord } from "./support.js";
+import {
+  DEVICE_PROOF_MAX_PUBLIC_KEY_CHARS,
+  DEVICE_PROOF_MAX_SIGNATURE_CHARS,
+  deviceKeyHash,
+  devicePqKeyHash,
+  expectedRawPublicKeyLength,
+  verifyDeviceSignature,
+} from "@stella/contracts/gateway/dpop";
+import { admitDeviceKey } from "../devices/device-key-pins.js";
 
 /** `getWebSockets()` and `deserializeAttachment()` are all that survive a hibernation eviction. */
 export type PresenceAttachment = {
@@ -25,6 +36,7 @@ export type PresenceAttachment = {
   phase: "challenged" | "begun" | "connected";
   lastSeenAtMs: number;
   closedAtMs?: number;
+  restartingAtMs?: number;
 };
 
 export const presenceTag = (deviceId: string): string => `device:${deviceId}`;
@@ -57,12 +69,76 @@ const exactBuffer = (bytes: Uint8Array): ArrayBuffer =>
     bytes.byteOffset + bytes.byteLength,
   ) as ArrayBuffer;
 
-export const verifyDevicePresenceProof = async (args: {
-  publicKey: string;
+const ED25519_SPKI_PREFIX = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+
+const registeredEd25519Key = (spki: string): Uint8Array | null => {
+  const der = decodeBase64(spki);
+  if (!der || der.byteLength !== 44) return null;
+  if (ED25519_SPKI_PREFIX.some((byte, index) => der[index] !== byte)) return null;
+  return der.subarray(12);
+};
+
+/**
+ * Verifies a registered computer's proof (presence, device requests): classical Ed25519 against
+ * the registered SPKI key, or hybrid whose classical half is that key. The device's pin decides:
+ * once it proved with a hybrid key, only hybrid proofs with that key pass.
+ */
+export const verifyRegisteredDeviceProof = async (args: {
+  db: D1Database | undefined;
+  registeredPublicKey: string;
+  message: string;
+  signature: string;
+  alg?: string;
+  publicKey?: string;
+  now: number;
+}): Promise<boolean> => {
+  const registered = registeredEd25519Key(args.registeredPublicKey);
+  if (!registered) return false;
+  const hash = await deviceKeyHash(registered);
+  if (args.alg === undefined && args.publicKey === undefined) {
+    if (!(await verifyDevicePresenceProof(args))) return false;
+    return (await admitDeviceKey(args.db, { deviceKeyHash: hash }, args.now)).ok;
+  }
+  if (
+    args.alg !== "ed25519+mldsa44" ||
+    typeof args.publicKey !== "string" ||
+    args.publicKey.length > DEVICE_PROOF_MAX_PUBLIC_KEY_CHARS ||
+    args.signature.length > DEVICE_PROOF_MAX_SIGNATURE_CHARS
+  ) {
+    return false;
+  }
+  const hybridKey = decodeBase64(args.publicKey);
+  if (
+    !hybridKey ||
+    hybridKey.byteLength !== expectedRawPublicKeyLength(args.alg) ||
+    registered.some((byte, index) => hybridKey[index] !== byte)
+  ) {
+    return false;
+  }
+  const valid = await verifyDeviceSignature({
+    alg: args.alg,
+    rawPublicKey: hybridKey,
+    signature: args.signature,
+    input: args.message,
+  });
+  if (!valid) return false;
+  const admission = await admitDeviceKey(
+    args.db,
+    {
+      deviceKeyHash: hash,
+      hybrid: { alg: args.alg, publicKey: args.publicKey, pqKeyHash: devicePqKeyHash(hybridKey) },
+    },
+    args.now,
+  );
+  return admission.ok;
+};
+
+const verifyDevicePresenceProof = async (args: {
+  registeredPublicKey: string;
   message: string;
   signature: string;
 }): Promise<boolean> => {
-  const publicKeyBytes = decodeBase64(args.publicKey);
+  const publicKeyBytes = decodeBase64(args.registeredPublicKey);
   const signatureBytes = decodeBase64(args.signature);
   if (
     !publicKeyBytes ||
@@ -105,6 +181,11 @@ const antigravityModelsField = (
   return antigravityModels.length > 0 ? { antigravityModels } : {};
 };
 
+const topTierPlansField = (reported: unknown): Pick<DeviceAvailability, "topTierPlans"> => {
+  const topTierPlans = topTierPlansOf(reported);
+  return topTierPlans.length > 0 ? { topTierPlans } : {};
+};
+
 export const parseAvailability = (
   value: unknown,
 ): DeviceAvailability | null => {
@@ -117,6 +198,7 @@ export const parseAvailability = (
     ready: value.ready,
     capabilities: knownExecutionCapabilities(value.capabilities),
     ...antigravityModelsField(value.antigravityModels),
+    ...topTierPlansField(value.topTierPlans),
   };
 };
 
@@ -128,9 +210,11 @@ export type PresenceRow = {
   ready: number;
   capabilities: string;
   antigravity_models?: string | null;
+  top_tier_plans?: string | null;
   protocol_version: number;
   last_seen_at: number;
   updated_at?: number;
+  restarting_until?: number | null;
 };
 
 export const presenceState = (row: PresenceRow): DevicePresenceState => ({
@@ -143,31 +227,42 @@ export const presenceState = (row: PresenceRow): DevicePresenceState => ({
   ...antigravityModelsField(
     row.antigravity_models ? JSON.parse(row.antigravity_models) : undefined,
   ),
+  ...topTierPlansField(row.top_tier_plans ? JSON.parse(row.top_tier_plans) : undefined),
   protocolVersion: row.protocol_version,
   lastSeenAt: row.last_seen_at,
   ...(row.connected !== 1 && typeof row.updated_at === "number"
     ? { droppedAt: row.updated_at }
     : {}),
+  ...(row.connected !== 1 && typeof row.restarting_until === "number"
+    ? { restartingUntil: Math.min(row.restarting_until, (row.updated_at ?? 0) + DEVICE_PRESENCE_RESTART_GRACE_MS) }
+    : {}),
 });
+
+export const presenceGraceEndsAt = (
+  presence: Pick<DevicePresenceState, "connected" | "droppedAt" | "restartingUntil"> | undefined,
+): number | undefined => {
+  if (!presence || presence.connected || presence.droppedAt === undefined) return undefined;
+  return Math.max(presence.droppedAt + DEVICE_PRESENCE_RECONNECT_GRACE_MS, presence.restartingUntil ?? 0);
+};
+
+export const presenceUpdating = (
+  presence: Pick<DevicePresenceState, "connected" | "droppedAt" | "restartingUntil"> | undefined,
+  now: number,
+): boolean =>
+  presenceStanding(presence, now) === "reconnecting" &&
+  presence?.restartingUntil !== undefined &&
+  presence.restartingUntil > now;
 
 export type PresenceStanding = "online" | "reconnecting" | "offline";
 
-/**
- * The one rule for whether a computer counts as there, shared by the device list, the gate and every refusal.
- * Connected is online: a socket that goes silent is dropped by the gate's alarm, which marks it disconnected.
- * A dropped connection stays online as `reconnecting` for DEVICE_PRESENCE_RECONNECT_GRACE_MS, since a computer
- * redials within seconds after a blip or restart; past that it is offline.
- */
 export const presenceStanding = (
-  presence: Pick<DevicePresenceState, "connected" | "droppedAt"> | undefined,
+  presence: Pick<DevicePresenceState, "connected" | "droppedAt" | "restartingUntil"> | undefined,
   now: number,
 ): PresenceStanding => {
   if (!presence) return "offline";
   if (presence.connected) return "online";
-  return presence.droppedAt !== undefined &&
-    presence.droppedAt + DEVICE_PRESENCE_RECONNECT_GRACE_MS > now
-    ? "reconnecting"
-    : "offline";
+  const endsAt = presenceGraceEndsAt(presence);
+  return endsAt !== undefined && endsAt > now ? "reconnecting" : "offline";
 };
 
 export const deviceDestination = (
@@ -191,6 +286,7 @@ export const deviceDestination = (
     ...(device.selectedAt ? { selectedAt: device.selectedAt } : {}),
     online,
     ...(standing === "reconnecting" ? { reconnecting: true as const } : {}),
+    ...(standing === "reconnecting" && presenceUpdating(presence, now) ? { updating: true as const } : {}),
     ...(presence
       ? {
           ...(connected ? { presenceConnectionId: presence.connectionId } : {}),
@@ -198,6 +294,7 @@ export const deviceDestination = (
             ready: connected && presence.ready,
             capabilities: presence.capabilities,
             ...antigravityModelsField(presence.antigravityModels),
+            ...topTierPlansField(presence.topTierPlans),
           }),
           lastSeenAt: presence.lastSeenAt,
         }

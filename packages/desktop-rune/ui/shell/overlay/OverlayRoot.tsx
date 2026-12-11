@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, type Dispatch } from "react";
-import { mix, useTokens } from "../../theme";
+import { mix, useTokens, radius } from "../../theme";
 import { useAuxWindow } from "../aux-window";
 import { RegionCapture } from "./RegionCapture";
 import { ShowStellaOverlay } from "./ShowStellaOverlay";
@@ -51,7 +51,6 @@ function useOverlayIPC(dispatch: Dispatch<OverlayAction>) {
   }, [api, dispatch]);
 }
 
-/** `.capture-window-ring`: a primary border with outer and inner glows. */
 const WindowRing = memo(function WindowRing({ bounds, tone }: { bounds: WindowBounds; tone: WindowHighlightTone }) {
   const tokens = useTokens();
   const primary = tokens.c.primary;
@@ -82,7 +81,7 @@ const WindowRing = memo(function WindowRing({ bounds, tone }: { bounds: WindowBo
       absolute={{ left: bounds.x, top: bounds.y }}
       w={bounds.width}
       h={bounds.height}
-      radius={10}
+      radius={radius.lg}
       border={borderColor}
       borderWidth={3}
       shadows={glow}
@@ -92,7 +91,6 @@ const WindowRing = memo(function WindowRing({ bounds, tone }: { bounds: WindowBo
   );
 });
 
-/** desktop-ui's `OverlayRoot`: the window highlight, Show Stella's marks and bar, and region capture. */
 export function OverlayRoot() {
   const { api } = useAuxWindow();
   const [state, dispatch] = useReducer(overlayReducer, initialState);

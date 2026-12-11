@@ -323,7 +323,9 @@ Text inside is lit with the surface it sits on.
 
 - Content: `spans: [{t, w, c, m, bg, i, u, s, st, href}]`. The run fields are: text, weight,
   colour, mono, background, italic, underline colour, size, strike, and a link (`onLink(id)`, the id
-  being `l<n>` for the n-th run with an `href`, not the href).
+  being `l<n>` for the n-th run with an `href`, not the href). `onLinkContextMenu({href, x, y})`: a
+  right-click on a link run (`href` is that id), at window points; it takes the press from the
+  menus around the text.
 - Style: `size weight lineHeight tracking color mono family` (a registered font family, `sans`,
   `mono` or `system-mono`), `italic underline strike`. `antialias` only reaches the web build,
   where browser text is otherwise smoothed normally; the engine always draws it so.
@@ -382,7 +384,10 @@ Text inside is lit with the surface it sits on.
   later, which the phone's engine pins). Gradients and `transform` aren't drawn here: bake transforms into `d`.
   Or pass `svg`, a whole `<svg>` document with gradients, `clipPath` and transforms. It is
   rasterized at 2x into the element's own pixels on each change and replaced in place. A
-  72 pt rig at 60 Hz costs about 2 ms of frame CPU at p95.
+  72 pt rig at 60 Hz costs about 2 ms of frame CPU at p95. Big drawings rasterize off the UI
+  thread, so a new element shows nothing for a frame or more: `onDrawn` (engine feature
+  `vector-drawn`) fires once its current drawing's raster is in, for a host that keeps the old
+  drawing up until the new one can show.
 - `video` / `audio`: `src`, `fit`, `autoplay`, `muted`, `loopMedia`, `volume` (0–1). Commands:
   `engine.media.play / pause / seek / state`.
 
@@ -478,7 +483,11 @@ full-screen view.
 - `linkStyles: [{prefix, color?, weight?, bg?, pad?, underline?, ring?: [color, width],
   hover?: {color?, bg?, underline?, ring?}, help?}]`: a look for links by href prefix (the first
   match wins). `help` is the link's tooltip. Use it for connector chips and file links.
-- `onLinkContextMenu({href, x, y})`: right-click on a link, at window points.
+- `onLinkContextMenu({href, x, y})`: right-click on a link, at window points; it takes the press
+  from the menus around the Markdown.
+- `onCodeContextMenu({index, language, source, x, y})`: right-click on a code block (with
+  `mdStyle.codeFrame`) outside its links; it takes the press from the menus around the Markdown.
+- `onImageContextMenu({src, alt, x, y})`: right-click on an image (its source as written).
 - `images: {[srcAsWritten]: pathOrBlob}` resolves `![alt](src)` sources (a path, `file://` or
   `blob:N`); unlisted sources load as written. Images draw at their own size up to the text's
   width. `imageRadius` rounds them, and `onImage({src, alt})` makes them pressable.
@@ -510,7 +519,7 @@ Only rows near the viewport are built. The list must sit inside a `scrollY` box.
 **Events.**
 - `onMessage({data, targetOrigin})`: the page calls `window.ipc.postMessage(json)`, or
   `window.parent.postMessage(data, origin)` / `window.top.postMessage(…)`. Iframe-style
-  deliverables and Cloud Apps keep working unchanged.
+  deliverables keep working unchanged.
 - `onRequest({rid, scheme, url, method, headers, body})`: answer with
   `engine.webview.respond(rid, {status, headers, body})`, where `body` is a string or bytes.
 - `onNavigate({url, mainFrame})`: main-frame navigations only on Linux (from the document

@@ -4,6 +4,7 @@ import {
   asString,
   type Assembler,
   type AssembleOutcome,
+  type AssemblyProgress,
 } from "./types.js";
 
 type Candidate = {
@@ -164,5 +165,17 @@ export const createGoogleAssembler = (): Assembler => {
     return { ok: true, body };
   };
 
-  return { push, finish };
+  const progress = (): AssemblyProgress => {
+    if (error !== undefined) return "final";
+    if (!sawChunk) return "open";
+    if (promptFeedback?.blockReason !== undefined) return "complete";
+    return candidates.size > 0 &&
+      Array.from(candidates.values()).every(
+        (candidate) => candidate.extras.finishReason !== undefined,
+      )
+      ? "complete"
+      : "open";
+  };
+
+  return { push, finish, progress };
 };

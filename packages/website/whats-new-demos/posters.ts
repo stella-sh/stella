@@ -1,20 +1,4 @@
 /// <reference types="bun-types" />
-// Captures each What's New demo's first frame as posters, from the built pages in a real Chrome:
-//
-// - posters/<id>-{wide,phone}-{full,reduce}.webp + posters/manifest.json: what stella.sh shows under
-//   a demo's frame while its page comes across the network (dark, the site's look; 16:10 and the
-//   1:1 phone frame). build.ts refuses to ship them once the scene's sources change.
-// - packages/desktop-rune/ui/features/whats-new/demo-posters/*.webp + demo-posters.gen.ts: the same
-//   first frames for the app's What's New (16:10, light and dark, its wide and narrow layouts), as
-//   `demoPoster(id, theme, reduced, frameWidth)`.
-//
-// "full" is the frame a playing demo opens on; "reduce" is the frame it holds under reduced motion.
-// Run it after changing a scene, the kit, or anything they draw from the app (the Stella mark, icons):
-//
-//   bun whats-new-demos/posters.ts [--chrome <path>]
-//
-// Needs Chrome or Chromium on this computer (found by itself, or --chrome / $CHROME). It is a
-// development tool: neither the site's build nor the app's runs it.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -24,8 +8,6 @@ import { buildDemos, POSTER_MANIFEST, POSTERS_DIR, SITE_POSTERS, sitePosterFile,
 const HERE = import.meta.dir;
 const APP_MODULE = path.resolve(HERE, "../../desktop-rune/ui/features/whats-new/demo-posters.gen.ts");
 const APP_POSTERS = path.resolve(HERE, "../../desktop-rune/ui/features/whats-new/demo-posters");
-
-// ---------- serving the built pages as stella.sh does ----------
 
 /** The response headers public/_headers gives a path (Cloudflare's rules: `! Header` drops, later rules add). */
 export function headersFor(urlPath: string): Record<string, string> {
@@ -53,10 +35,6 @@ export function headersFor(urlPath: string): Record<string, string> {
 
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".webp": "image/webp", ".css": "text/css" };
 
-/**
- * Serves `dir` at /whats-new/demos/ with stella.sh's headers. `delay(path)` holds a response back
- * (ms) and `trickle` sends pages a few bytes at a time, to see a slow network's first frames.
- */
 export function serveDemos(dir: string, opts: { delay?: (p: string) => number; trickle?: { bytes: number; everyMs: number }; extra?: Record<string, string> } = {}) {
   return Bun.serve({
     port: 0,
@@ -88,8 +66,6 @@ export function serveDemos(dir: string, opts: { delay?: (p: string) => number; t
   });
 }
 
-// ---------- a small Chrome DevTools Protocol client ----------
-
 export function findChrome() {
   const named = process.argv.includes("--chrome") ? process.argv[process.argv.indexOf("--chrome") + 1] : process.env.CHROME;
   const candidates = [
@@ -109,7 +85,6 @@ export function findChrome() {
 
 type Pending = { resolve(v: unknown): void; reject(e: Error): void };
 type Message = { id?: number; method?: string; sessionId?: string; params?: unknown; result?: unknown; error?: { message: string; data?: string } };
-/** The protocol events these tools listen to, with the parts of their params they read. */
 export type Events = {
   "Page.loadEventFired": unknown;
   "Page.screencastFrame": { data: string; sessionId: number };
@@ -172,7 +147,6 @@ export async function launchChrome() {
   const browser = session();
   return {
     browser,
-    /** A fresh tab with its own session, closed by `close()`. */
     async tab() {
       const { targetId } = await browser.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
       const { sessionId } = await browser.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
@@ -200,12 +174,9 @@ export async function evaluate<T>(s: Session, expression: string): Promise<T> {
   return r.result.value;
 }
 
-// ---------- capturing ----------
-
 type Shot = { id: string; theme: "dark" | "light"; reduced: boolean; w: number; h: number; scale: number; quality: number };
 type Camera = { x: number; y: number; w: number; h: number };
 type Captured = { img: Buffer; tiny: string; camera: Camera; narrowBelow: number; narrow: boolean };
-/** Width of the tiny poster the site inlines, in device pixels: there from the page's first paint. */
 const TINY_W = 40;
 
 async function capture(chrome: Awaited<ReturnType<typeof launchChrome>>, origin: string, shot: Shot): Promise<Captured> {
@@ -217,8 +188,6 @@ async function capture(chrome: Awaited<ReturnType<typeof launchChrome>>, origin:
     await s.send("Log.enable");
     await s.send("Emulation.setDeviceMetricsOverride", { width: shot.w, height: shot.h, deviceScaleFactor: shot.scale, mobile: false });
     await s.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: shot.reduced ? "reduce" : "no-preference" }] });
-    // The first frame, held: `play=on-show` keeps the scene on frame 0 until it's told to play (never,
-    // here), and the document timeline stops at 0 for anything else that runs on it.
     await s.send("Animation.enable");
     await s.send("Animation.setPlaybackRate", { playbackRate: 0 });
     const url = `${origin}/whats-new/demos/${shot.id}.html?theme=${shot.theme}&motion=${shot.reduced ? "reduce" : "full"}&play=on-show`;
@@ -239,14 +208,8 @@ async function capture(chrome: Awaited<ReturnType<typeof launchChrome>>, origin:
   }
 }
 
-/** The page inside the app's What's New frame at its largest (ReleaseHistory: 600×375 less its 1pt inset). */
 const APP_FRAME = { w: 598, h: 373, scale: 2 };
-/** The site's 16:10 poster: any 16:10 frame on the wide layout shows this picture, scaled. */
 const SITE_WIDE = { w: 960, h: 600, scale: 2 };
-/**
- * A frame narrower than the scene's narrowBelow shows the 420-wide narrow window (kit/index.ts),
- * scaled to fit, so one capture just under it is every narrow frame of that shape.
- */
 const narrowSide = (narrowBelow: number, cap: number) => Math.min(cap, Math.ceil(narrowBelow) - 1);
 
 const appPosterFile = (id: string, theme: string, motion: string, layout: string) => `${id}-${theme}-${motion}-${layout}.webp`;
@@ -265,7 +228,6 @@ async function main() {
   const app: { id: string; theme: string; motion: string; layout: string; file: string }[] = [];
   try {
     for (const id of built.scenes) {
-      // The wide capture first: it tells the scene's camera and where its narrow layout starts.
       const first = await capture(chrome, origin, { id, theme: "dark", reduced: false, ...SITE_WIDE, quality: 80 });
       if (first.narrow) throw new Error(`posters: ${id}'s camera is too wide for the ${SITE_WIDE.w}px capture`);
       const { camera, narrowBelow } = first;

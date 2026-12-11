@@ -1,4 +1,4 @@
-import { Press, T, tx, useTextBase } from "../kit/compat";
+import { Button } from "../kit";
 import { useUsage } from "./usage.styles";
 import { memo, useMemo, useState, type ReactNode } from "react";
 import type { LocalModelUsageRecord } from "@stella/contracts/local-chat";
@@ -29,7 +29,6 @@ export const UsageCallsTable = memo(function UsageCallsTable({ records, onSelect
   const s = useUsage();
   const t = useT();
   const locale = useLocale();
-  const lh = useTextBase().lh;
   const [prevRecords, setPrevRecords] = useState(records);
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_CALLS);
   if (prevRecords !== records) {
@@ -39,9 +38,9 @@ export const UsageCallsTable = memo(function UsageCallsTable({ records, onSelect
   const effectiveLimit = prevRecords !== records ? INITIAL_CALLS : visibleLimit;
   const cappedTotal = Math.min(records.length, MAX_VISIBLE_CALLS);
   const visible = useMemo(() => records.slice(0, effectiveLimit), [records, effectiveLimit]);
-  const size = (style: { size?: unknown }) => style.size as number;
+  const lineH = (style: { lineHeight?: unknown }) => style.lineHeight as number;
   const rowContentH =
-    size(s.usageCallProvider) * lh + (s.usageCallProvider.mb as number) + size(s.usageCallModel) * lh + (s.usageCallApi.mt as number) + size(s.usageCallApi) * lh;
+    lineH(s.usageCallProvider) + (s.usageCallProvider.mb as number) + lineH(s.usageCallModel) + (s.usageCallApi.mt as number) + lineH(s.usageCallApi);
 
   const columns = useMemo<UsageColumn[]>(() => {
     const timeCells: ReactNode[] = new Array(visible.length);
@@ -53,7 +52,6 @@ export const UsageCallsTable = memo(function UsageCallsTable({ records, onSelect
     const reasoningCells: ReactNode[] = new Array(visible.length);
     const costCells: ReactNode[] = new Array(visible.length);
     const stopCells: ReactNode[] = new Array(visible.length);
-    const execText = tx(s.usageTableCell, s.usageCallThread);
 
     for (let i = 0; i < visible.length; i++) {
       const record = visible[i];
@@ -64,15 +62,15 @@ export const UsageCallsTable = memo(function UsageCallsTable({ records, onSelect
         </UsageCellText>
       );
       execCells[i] = (
-        <Press {...s.usageCallThread} text={execText} title={record.threadId} onPress={() => onSelectThread(record.conversationId, record.threadId)}>
-          {`${executionLabel(record)} · ${record.agentType}`}
-        </Press>
+        <row role="button" focusable focusRing={s.usageFocusRing.focusRing} align="center" {...s.usageCallThread} title={record.threadId} onPress={() => onSelectThread(record.conversationId, record.threadId)}>
+          <text {...s.usageCallThreadText}>{`${executionLabel(record)} · ${record.agentType}`}</text>
+        </row>
       );
       modelCells[i] = (
         <col align="start">
-          <T {...s.usageCallProvider}>{record.provider}</T>
-          <T {...s.usageCallModel}>{record.responseModel || record.model}</T>
-          <T {...s.usageCallApi}>{record.api}</T>
+          <text {...s.usageCallProvider}>{record.provider}</text>
+          <text {...s.usageCallModel}>{record.responseModel || record.model}</text>
+          <text {...s.usageCallApi}>{record.api}</text>
         </col>
       );
       inputCells[i] = <UsageCellText>{formatTokens(record.inputTokens)}</UsageCellText>;
@@ -123,17 +121,17 @@ export const UsageCallsTable = memo(function UsageCallsTable({ records, onSelect
       />
       {visible.length < cappedTotal ? (
         <row {...s.usageTableMore}>
-          <Press {...s.usageTextAction} onPress={() => setVisibleLimit(MAX_VISIBLE_CALLS)}>
-            <T {...tx(s.usageTextAction)}>{`${t("settings.nav.more")} (${cappedTotal - visible.length})`}</T>
-          </Press>
+          <Button variant="ghost" size="sm" onPress={() => setVisibleLimit(MAX_VISIBLE_CALLS)}>
+            {`${t("settings.nav.more")} (${cappedTotal - visible.length})`}
+          </Button>
         </row>
       ) : null}
       {records.length > MAX_VISIBLE_CALLS ? (
-        <T {...s.usageTableNote}>
+        <text {...s.usageTableNote}>
           {t("app.usage.calls.truncatedNote", {
             count: getCachedNumberFormat(locale, "usage:int", {}).format(records.length),
           })}
-        </T>
+        </text>
       ) : null}
     </UsagePanel>
   );

@@ -45,6 +45,7 @@ const BASH_HOOK_FILE = "bash-env.sh";
 const CLAUDE_HOOK_FILE = "claude-env.sh";
 const END_SUFFIX = ".end";
 const TIME_SLACK_MS = 1_000;
+const WINDOWS_TIME_SLACK_MS = 20;
 const GRACE_MS = 1_500;
 const KILL_CONFIRM_MS = 1_000;
 const POLL_MS = 50;
@@ -52,6 +53,7 @@ const LIST_TIMEOUT_MS = 4_000;
 const EMPTY_LEDGER_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ownerName = (owner: string) => owner.replace(/[^A-Za-z0-9_.-]/g, "_");
+export const taskProcessOwnerName = ownerName;
 
 export const taskProcessLedgerDir = (stellaDataDir: string, owner: string) =>
   path.join(path.resolve(stellaDataDir), LEDGER_DIRECTORY, ownerName(owner));
@@ -153,22 +155,27 @@ export const recordTaskProcess = (
   return () => touch(`${pid}${END_SUFFIX}`);
 };
 
-type ProcessRow = { pid: number; ppid: number; pgid: number; startedMs: number };
+type ProcessRow = { pid: number; ppid: number; pgid: number; startedMs: number; name?: string };
 type GroupEntry = { pgid: number; startedMs: number; endedMs: number };
 
 const run = (file: string, args: string[]): Promise<string | null> =>
   new Promise((resolve) => {
-    execFile(
-      file,
-      args,
-      {
-        timeout: LIST_TIMEOUT_MS,
-        windowsHide: true,
-        maxBuffer: 256 * 1024 * 1024,
-        env: { ...process.env, LC_ALL: "C", LANG: "C" },
-      },
-      (error, stdout) => resolve(error ? null : String(stdout ?? "")),
-    );
+    // Bun throws a failed posix_spawn instead of reporting it to the callback.
+    try {
+      execFile(
+        file,
+        args,
+        {
+          timeout: LIST_TIMEOUT_MS,
+          windowsHide: true,
+          maxBuffer: 256 * 1024 * 1024,
+          env: { ...process.env, LC_ALL: "C", LANG: "C" },
+        },
+        (error, stdout) => resolve(error ? null : String(stdout ?? "")),
+      );
+    } catch {
+      resolve(null);
+    }
   });
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -211,14 +218,20 @@ const listWindows = async (): Promise<ProcessRow[] | null> => {
     "-NoProfile",
     "-NonInteractive",
     "-Command",
-    "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds())\" }",
+    "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds()) $($_.Name)\" }",
   ]);
   if (stdout === null) return null;
   const rows: ProcessRow[] = [];
   for (const line of stdout.split(/\r?\n/)) {
-    const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s*$/.exec(line);
+    const match = /^\s*(\d+)\s+(\d+)\s+(\d+)(?:\s+(.+?))?\s*$/.exec(line);
     if (!match) continue;
-    rows.push({ pid: Number(match[1]), ppid: Number(match[2]), pgid: 0, startedMs: Number(match[3]) });
+    rows.push({
+      pid: Number(match[1]),
+      ppid: Number(match[2]),
+      pgid: 0,
+      startedMs: Number(match[3]),
+      ...(match[4] ? { name: match[4].toLowerCase() } : {}),
+    });
   }
   return rows;
 };
@@ -294,7 +307,10 @@ const forgetEntry = (ledger: string, pgid: number) => {
 const entryHolds = (entry: GroupEntry, rows: readonly ProcessRow[], groupKeyed: boolean): ProcessRow[] => {
   const leader = rows.find((row) => row.pid === entry.pgid);
   if (leader && Number.isFinite(leader.startedMs)) {
-    return leader.startedMs <= entry.startedMs + TIME_SLACK_MS ? [leader] : [];
+    // Windows gives creation times to the millisecond and Stella writes the entry after the process exists, so a
+    // process that reused the id is later than the entry; `ps` elsewhere counts whole seconds.
+    const slack = process.platform === "win32" ? WINDOWS_TIME_SLACK_MS : TIME_SLACK_MS;
+    return leader.startedMs <= entry.startedMs + slack ? [leader] : [];
   }
   if (!groupKeyed) return [];
   const members = rows.filter((row) => row.pgid === entry.pgid);
@@ -476,10 +492,14 @@ const endWindows = async (ledger: string | undefined): Promise<number> => {
   }
   const targets = new Set<number>([...roots, ...orphans, ...descendantsOf(rows, [...roots, ...orphans])]);
   for (const pid of kept) targets.delete(pid);
-  await Promise.all(
-    [...targets].map((pid) => run("taskkill", ["/F", "/PID", String(pid)])),
-  );
-  return targets.size;
+  if (targets.size === 0) return 0;
+  // taskkill names a process only by id: kill only those still the process that was chosen (same creation time).
+  const chosen = new Map(rows.filter((row) => targets.has(row.pid)).map((row) => [row.pid, row.startedMs]));
+  const now = await listWindows();
+  if (!now) return 0;
+  const still = now.filter((row) => chosen.has(row.pid) && chosen.get(row.pid) === row.startedMs).map((row) => row.pid);
+  await Promise.all(still.map((pid) => run("taskkill", ["/F", "/PID", String(pid)])));
+  return still.length;
 };
 
 export const endTaskProcesses = async (args: { owner: string; stellaDataDir?: string }): Promise<number> => {
@@ -492,13 +512,26 @@ export const endTaskProcesses = async (args: { owner: string; stellaDataDir?: st
 };
 
 /**
- * Whether `pid` still has a live child process (a command an engine CLI runs in the background, a monitor, a server it
- * started). Null when the process list can't be read.
+ * The console host Windows gives every console program started without a window (each claude.exe and code runtime
+ * has one for its whole life): part of the program itself, not work it started.
  */
+const isConsoleHost = (row: ProcessRow) => row.name === "conhost.exe";
+
 export const hasChildProcesses = async (pid: number): Promise<boolean | null> => {
   try {
     const rows = process.platform === "win32" ? await listWindows() : await listPosix();
-    return rows === null ? null : rows.some((row) => row.ppid === pid && row.pid !== pid);
+    if (rows === null) return null;
+    // A process that is gone holds nothing; Windows keeps a dead parent's id on its orphans and reuses ids, so only
+    // children started after this process count.
+    const self = rows.find((row) => row.pid === pid);
+    if (!self) return false;
+    return rows.some(
+      (row) =>
+        row.ppid === pid &&
+        row.pid !== pid &&
+        !isConsoleHost(row) &&
+        !(Number.isFinite(self.startedMs) && Number.isFinite(row.startedMs) && row.startedMs + TIME_SLACK_MS < self.startedMs),
+    );
   } catch {
     return null;
   }
@@ -562,10 +595,6 @@ const ownerEnvironments = (rows: readonly ProcessRow[]): Map<number, string> => 
   return owners;
 };
 
-/**
- * What is still running for each task that recorded processes in this Stella's data (the same processes stopping that
- * task would end), read in one pass. Empty on Windows, which records no groups.
- */
 export const leftoverTaskProcesses = async (stellaDataDir: string): Promise<Map<string, LeftoverTaskProcess[]>> => {
   const found = new Map<string, LeftoverTaskProcess[]>();
   if (process.platform === "win32") return found;

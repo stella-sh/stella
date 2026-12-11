@@ -18,6 +18,7 @@ export const TURN_BROKER_HEADERS = {
 export const TURN_BROKER_RESPONSE_HEADERS = {
   denial: "x-stella-broker-denial",
   replayPending: "x-stella-broker-replay-pending",
+  nextSequence: "x-stella-broker-next-sequence",
 } as const;
 
 export type TurnBrokerIdentity = {

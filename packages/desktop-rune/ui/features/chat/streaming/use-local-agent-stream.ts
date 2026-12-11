@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { resolveAgentNotReadyToast } from "./agent-stream-errors";
 import {
   isStellaLimitOrAuthReason,
@@ -29,6 +29,7 @@ type StartChatAttachment = {
   kind?: AttachmentRef["kind"];
   size?: number;
   path?: string;
+  originalPath?: string;
 };
 
 const attachmentsForStartChat = (
@@ -48,6 +49,7 @@ const attachmentsForStartChat = (
       if (a.kind) item.kind = a.kind;
       if (typeof a.size === "number") item.size = a.size;
       if (a.path) item.path = a.path;
+      if (a.originalPath) item.originalPath = a.originalPath;
       return item;
     });
   return mapped.length ? mapped : undefined;
@@ -139,7 +141,6 @@ export function useLocalAgentStream({
           args.userMessageEventId &&
           placed.userMessageId !== args.userMessageEventId
         ) {
-          // The message keeps showing under the id it was sent with (see `onUserMessageAccepted`).
           args.onUserMessageAccepted?.(placed.userMessageId);
         }
         return true;
@@ -162,7 +163,6 @@ export function useLocalAgentStream({
           });
         }
         if (needsEngineToSend(reason)) {
-          // Held for a sign-in or an engine instead: that hold sends it again, so it isn't shown as not sent too.
           desktopSendOutbox.discard(requestId);
           presentHeldSendNotice(activeConversationId);
           args.onNeedsEngine?.();
@@ -170,7 +170,6 @@ export function useLocalAgentStream({
           showToast(resolveStellaProviderErrorToast(reason));
         } else if (!isRetryingHeldSend()) {
           const toast = resolveAgentNotReadyToast(reason);
-          // Kept in the chat with Retry: the toast says the message didn't go, not that Stella didn't start.
           const keptNotSent = desktopSendOutbox.shownNotSent(requestId);
           showToast({
             title: keptNotSent && toast.title === "Stella could not start" ? "Message not sent" : toast.title,

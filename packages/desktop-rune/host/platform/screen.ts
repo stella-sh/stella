@@ -2,12 +2,80 @@
 // cached and refreshed from the engine (at boot, on display events, and after each read).
 
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { resolveRuntimeStatePath } from "@stella/node-shared/home/stella-paths";
 import { engine, onEngine, type EngineDisplay } from "./engine";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
+import { engineNative } from "@stella/node-shared/shared/engine-native";
 
 type Point = { x: number; y: number };
 
+const win32PrimaryDisplay = (): EngineDisplay | null => {
+  if (process.platform !== "win32") return null;
+  const platform = engineNative()?.platform;
+  if (platform) {
+    try {
+      const area = platform.workArea();
+      if (area.width <= 0 || area.height <= 0) return null;
+      const scaleFactor = area.dpi >= 96 ? area.dpi / 96 : 1;
+      const workArea = { x: Math.round(area.x / scaleFactor), y: Math.round(area.y / scaleFactor), width: Math.round(area.width / scaleFactor), height: Math.round(area.height / scaleFactor) };
+      const width = area.screenWidth > 0 ? Math.round(area.screenWidth / scaleFactor) : workArea.x + workArea.width;
+      const height = area.screenHeight > 0 ? Math.round(area.screenHeight / scaleFactor) : workArea.y + workArea.height;
+      return { id: 1, label: "Display", primary: true, bounds: { x: 0, y: 0, width, height }, workArea, scaleFactor };
+    } catch {
+      return null;
+    }
+  }
+  if (typeof (globalThis as Record<string, unknown>).Bun === "undefined") return null;
+  try {
+    const ffi = require("bun:ffi") as {
+      dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => number> };
+      ptr: (b: ArrayBufferView) => number;
+    };
+    const user32 = ffi.dlopen("user32.dll", {
+      GetSystemMetrics: { args: ["i32"], returns: "i32" },
+      SystemParametersInfoW: { args: ["u32", "u32", "ptr", "u32"], returns: "i32" },
+      GetDpiForSystem: { args: [], returns: "u32" },
+      SetThreadDpiAwarenessContext: { args: ["i64"], returns: "i64" },
+    });
+    // Temporarily switch this thread to PER_MONITOR_AWARE_V2 (-4) so physical pixels and DPI
+    // match engine/src/windows.rs even when the Bun host process is DPI-unaware.
+    const prevCtx = user32.symbols.SetThreadDpiAwarenessContext!(-4n);
+    let physW = 0, physH = 0, dpi = 96, ok = 0;
+    const rectBuf = new Int32Array(4);
+    try {
+      physW = user32.symbols.GetSystemMetrics!(0); // SM_CXSCREEN
+      physH = user32.symbols.GetSystemMetrics!(1); // SM_CYSCREEN
+      dpi = user32.symbols.GetDpiForSystem!();
+      ok = user32.symbols.SystemParametersInfoW!(0x0030 /* SPI_GETWORKAREA */, 0, ffi.ptr(rectBuf), 0);
+    } finally {
+      if (prevCtx) user32.symbols.SetThreadDpiAwarenessContext!(prevCtx);
+    }
+    if (physW <= 0 || physH <= 0) return null;
+    const scaleFactor = dpi >= 96 ? dpi / 96 : 1;
+    const width = Math.round(physW / scaleFactor);
+    const height = Math.round(physH / scaleFactor);
+    const workArea = ok
+      ? {
+          x: Math.round(rectBuf[0]! / scaleFactor),
+          y: Math.round(rectBuf[1]! / scaleFactor),
+          width: Math.round((rectBuf[2]! - rectBuf[0]!) / scaleFactor),
+          height: Math.round((rectBuf[3]! - rectBuf[1]!) / scaleFactor),
+        }
+      : { x: 0, y: 0, width, height };
+    return { id: 1, label: "Display", primary: true, bounds: { x: 0, y: 0, width, height }, workArea, scaleFactor };
+  } catch {
+    return null;
+  }
+};
+
 const fallbackDisplay = (): EngineDisplay => {
+  if (!process.env.STELLA_RUNE_SCREEN_W && !process.env.STELLA_RUNE_SCREEN_H) {
+    const native = win32PrimaryDisplay();
+    if (native) return native;
+  }
   const width = Number(process.env.STELLA_RUNE_SCREEN_W ?? 1920);
   const height = Number(process.env.STELLA_RUNE_SCREEN_H ?? 1080);
   return { id: 1, label: "Display", primary: true, bounds: { x: 0, y: 0, width, height }, workArea: { x: 0, y: 0, width, height }, scaleFactor: 1 };
@@ -25,7 +93,35 @@ const complete = (d: EngineDisplay) => ({
 
 export type Display = ReturnType<typeof complete>;
 
-let displays: Display[] = [complete(fallbackDisplay())];
+const displaysFile = () => join(resolveRuntimeStatePath(), "displays.json");
+
+/** The displays the engine reported last run: the boot then needs no answer from the engine, which comes once its window is up. */
+const lastRunDisplays = (): EngineDisplay[] | null => {
+  if (process.platform === "win32") return null;
+  try {
+    const list = JSON.parse(readFileSync(displaysFile(), "utf8")) as EngineDisplay[];
+    const valid = Array.isArray(list) && list.length > 0 && list.every((d) => d?.bounds && d.workArea && typeof d.scaleFactor === "number");
+    return valid ? list : null;
+  } catch {
+    return null;
+  }
+};
+
+const seeded = lastRunDisplays();
+let persisted = seeded ? JSON.stringify(seeded) : "";
+let displays: Display[] = seeded ? seeded.map(complete) : [complete(fallbackDisplay())];
+
+/** Whether the displays are known before the engine answers (last run's list). */
+export const displaysSeeded = () => seeded !== null;
+
+const persistDisplays = (list: EngineDisplay[]) => {
+  const text = JSON.stringify(list);
+  if (text === persisted) return;
+  persisted = text;
+  const file = displaysFile();
+  const tmp = `${file}.${process.pid}.tmp`;
+  void writeFile(tmp, text).then(() => rename(tmp, file)).catch(() => {});
+};
 let displaysFetchedAt = 0;
 let cursor: Point = { x: 0, y: 0 };
 let refreshing: Promise<void> | null = null;
@@ -63,10 +159,8 @@ const maybeRefreshDisplays = () => {
   }
 };
 
-/** The system's primary display: the engine flags it, and its list order isn't the primary first. */
 const primary = (): Display => displays.find((d) => d.primary) ?? displays[0]!;
 
-/** Physical rect (Windows desktop pixels) of a display, derived from DIP when the engine sent none. */
 const physicalOf = (d: Display) => {
   if (d.physical) return d.physical;
   const k = d.scaleFactor || 1;
@@ -127,24 +221,30 @@ export function primaryDisplaySync(): Display {
   return primary();
 }
 
+/** Takes the displays the engine reported; an empty report (no window yet) changes nothing. */
+export function applyReportedDisplays(reported: EngineDisplay[]): void {
+  if (reported.length === 0) return;
+  if (process.platform !== "win32") persistDisplays(reported);
+  const next = reported.map(complete);
+  displaysFetchedAt = Date.now();
+  if (sameDisplays(next, displays)) return;
+  const before = new Map(displays.map((d) => [d.id, d]));
+  const after = new Map(next.map((d) => [d.id, d]));
+  displays = next;
+  for (const d of next) {
+    const old = before.get(d.id);
+    if (!old) screen.emit("display-added", {}, d);
+    else if (!sameDisplay(old, d)) screen.emit("display-metrics-changed", {}, d, ["bounds", "workArea", "scaleFactor"]);
+  }
+  for (const d of before.values()) if (!after.has(d.id)) screen.emit("display-removed", {}, d);
+}
+
 export async function refreshDisplays(): Promise<void> {
   const e = engine();
   if (!e || refreshing) return refreshing ?? undefined;
   refreshing = (async () => {
     try {
-      const next = (await e.screen.displays()).map(complete);
-      if (next.length === 0) return;
-      displaysFetchedAt = Date.now();
-      if (sameDisplays(next, displays)) return;
-      const before = new Map(displays.map((d) => [d.id, d]));
-      const after = new Map(next.map((d) => [d.id, d]));
-      displays = next;
-      for (const d of next) {
-        const old = before.get(d.id);
-        if (!old) screen.emit("display-added", {}, d);
-        else if (!sameDisplay(old, d)) screen.emit("display-metrics-changed", {}, d, ["bounds", "workArea", "scaleFactor"]);
-      }
-      for (const d of before.values()) if (!after.has(d.id)) screen.emit("display-removed", {}, d);
+      applyReportedDisplays(await e.screen.displays());
     } catch {
     } finally {
       refreshing = null;
@@ -161,7 +261,6 @@ async function refreshCursor() {
   try { cursor = await e.screen.cursorPoint(); } catch {} finally { cursorPending = false; }
 }
 
-/** Reads the cursor from the engine now (for callers that can wait). */
 export async function cursorPoint(): Promise<Point> {
   await refreshCursor();
   return { ...cursor };

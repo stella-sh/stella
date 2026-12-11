@@ -1,4 +1,4 @@
-// Rune's own JSX namespace: only Rune host elements, no DOM. Runtime is React's jsx-runtime.
+
 import type { BoxProps, IconProps, VectorProps, SurfaceProps, ImageProps, InputProps, ListProps, MarkdownProps, MediaProps, TextProps, WebviewProps, WindowProps, HtmlPageProps } from "./props";
 export { Fragment, jsx, jsxs } from "react/jsx-runtime";
 export namespace JSX {

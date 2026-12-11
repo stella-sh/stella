@@ -12,12 +12,13 @@
       "signedOutBody": "サインインして、Stella にアプリを頼んでみましょう。ここと、すべてのデバイスで開けます。",
       "loadErrorTitle": "アプリを読み込めませんでした",
       "loadErrorBody": "Stella が今サーバーに接続できません。接続を確認して、もう一度お試しください。",
-      "refreshError": "アプリを更新できませんでした。",
       "retry": "再試行",
       "viewsHeading": "ビュー",
-      "cloudAppsHeading": "クラウドアプリ",
       "removeView": "アプリから削除",
       "viewOpenFailed": "このビューを開けませんでした。",
+      "viewStopped": "このビューが停止しました。",
+      "viewFailedTitle": "このビューを読み込めませんでした",
+      "viewFailedBody": "もう一度お試しください。繰り返し起きる場合は、Stellaに修正を頼んでください。",
       "viewRemoveFailed": "このビューを削除できませんでした。",
       "helperNeedsComputer": "{computer} が必要です。このアプリを使うには電源を入れてください。",
       "helperNeedsItsComputer": "このアプリを作成したコンピュータが必要です。使うには電源を入れてください。",
@@ -28,6 +29,7 @@
       "tabApps": "アプリ",
       "addToApps": "アプリに追加",
       "hideView": "非表示",
+      "allAppsAndViews": "すべてのアプリとビュー",
       "addedToApps": "アプリに追加しました",
       "movedToViews": "ビューに移動しました",
       "moveFailed": "このビューを移動できませんでした。",
@@ -165,7 +167,6 @@
         "label": "ここにファイルをドロップ"
       },
       "inlineView": {
-        "failed": "このウィジェットを表示できませんでした。",
         "unfinished": "このウィジェットは完了しませんでした。",
         "unavailable": "ここではウィジェットを使用できません。",
         "untitled": "ウィジェット"
@@ -326,7 +327,8 @@
       },
       "attach": {
         "failedTitle": "ファイルを添付できませんでした",
-        "failedDescription": "{names} を添付できませんでした。このコンピュータのフォルダに保存してから、もう一度お試しください。"
+        "failedDescription": "{names} を添付できませんでした。このコンピュータのフォルダに保存してから、もう一度お試しください。",
+        "folderDescription": "{names} はフォルダです。代わりにフォルダ内のファイルを添付してください。"
       },
       "attachmentStrip": {
         "showMore": "さらに{count}件を表示",
@@ -351,6 +353,10 @@
         "look": {
           "label": "Stella の見た目を変える"
         }
+      },
+      "welcome": {
+        "intro": "こんにちは、Stellaです。普通のチャットボットと違って、話している間にあなたのパソコンやウェブで実際に作業ができます。",
+        "ask": "手放したいことを何でも教えてください。私にできることを少しだけお見せします："
       }
     },
     "media": {
@@ -558,6 +564,159 @@
       "keep": "これにする",
       "default": "デフォルト",
       "kept": "この見た目にしました。ほかの変更も Stella に頼めます。"
+    },
+    "meetStella": {
+      "skipToTheEnd": "最後までスキップ",
+      "replay": "もう一度再生",
+      "play": "再生",
+      "bookATableFor4": "今週の金曜、19:30ごろにOsteria Mozzaを4名で予約して、カレンダーに入れておいて。",
+      "openingResyCom": "resy.comを開いています",
+      "friday730PmParty": "金曜日 · 19:30 · 4名",
+      "mainDiningAlexRivera": "メインダイニング · Alex Rivera",
+      "reserved": "予約済み",
+      "confirming": "確認中…",
+      "bookedForFridayAt7": "金曜日の19:30で予約しました。確認番号は#4819です。カレンダーにも追加しました。",
+      "dinnerAtOsteriaMozza": "Osteria Mozzaでディナー",
+      "friday730PmOn": "金曜日 · 19:30 · カレンダーに追加済み",
+      "findTheNikePegasus41": "Nike Pegasus 41のサイズ10を探して、購入手続きまで進めて。",
+      "checkingPrices": "価格を確認中",
+      "theyRe13999With": "$139.99で、木曜日に送料無料で届きます。購入手続きの画面まで進めました。",
+      "placeThisOrderFor139": "$139.99で注文を確定しますか？",
+      "pegasus41Size10Ships": "Pegasus 41 · サイズ10 · 自宅に配送",
+      "yesPlaceTheOrder": "はい、注文する",
+      "holdOffForNow": "今はやめておく",
+      "orderedConfirmationNk88421Is": "注文しました。確認番号#NK-88421のメールが受信トレイに届いています。",
+      "okTheyReInYour": "わかりました。カートに入れてあるので、いつでも購入できます。",
+      "stellaAlwaysAsksBeforeSpending": "Stellaはお金を使う前に必ず確認します。",
+      "s142RowsSortedByCategory": "142行、カテゴリ別に整理",
+      "travelAndFlights": "旅費・航空券",
+      "softwareAndTools": "ソフトウェア・ツール",
+      "duplicateCharges": "重複請求",
+      "s2Removed": "2件削除",
+      "onePageSummary": "1ページのサマリー",
+      "totalQ3Spend": "第3四半期の支出合計",
+      "underBudgetBy": "予算を下回った額",
+      "pages": "ページ数",
+      "fromYourDownloads": "ダウンロードフォルダから",
+      "counterparty": "相手方",
+      "signatures": "署名",
+      "bothVerified": "両方確認済み",
+      "onYourComputer": "あなたのパソコンで",
+      "sortMyQ3ExpensesWrite": "第3四半期の経費を整理して、クライアント向けのサマリーを書いて、署名済みのNDAも用意して。",
+      "readingYourDownloads": "ダウンロードフォルダを読み込み中",
+      "doneISortedAll142": "完了しました。142行すべてを整理し、重複請求を2件見つけました。",
+      "mon": "月",
+      "upperBody": "上半身",
+      "s40Min": "40分",
+      "tue": "火",
+      "easy5kRun": "軽めの5kmラン",
+      "s28Min": "28分",
+      "sat": "土",
+      "longWalk": "ロングウォーク",
+      "s60Min": "60分",
+      "yourApps": "あなたのアプリ",
+      "buildMeAWorkoutTracker": "パソコンとスマホで使えるワークアウト記録アプリを作って。",
+      "buildingYourApp": "アプリを作成中",
+      "hereItIsItS": "できました。「アプリ」に入っていて、スマホにも同期されます。",
+      "thisWeek": "今週",
+      "errands": "用事",
+      "shopping": "買い物",
+      "work": "仕事",
+      "build": "作る",
+      "sendMeTheLeasePdf": "Macのデスクトップにある賃貸契約書のPDFを送って。",
+      "lookingOnYourMacbook": "MacBookを検索中",
+      "hereItIsStraightFrom": "こちらです。MacBookから直接取ってきました。",
+      "apartmentLeasePdf": "賃貸契約書.pdf",
+      "s14Mb12Pages": "1.4 MB · 12ページ",
+      "exportTheBirthdayMontageOn": "パソコンにある誕生日ムービーを書き出して、ここに送って。",
+      "renderingOnYourMacbook": "MacBookで書き出し中",
+      "doneItSReadyTo": "完了しました。再生も保存もできます。",
+      "birthdayMontageMp4": "誕生日ムービー.mp4",
+      "onYourPhone": "スマホで",
+      "textStellaFromAnywhere": "どこからでもStellaにメッセージ",
+      "yourComputerDoesTheWork": "外出中も、パソコンが作業を進めます。",
+      "grabAFile": "ファイルを取り出す",
+      "runATask": "タスクを実行",
+      "tellMeIfNonstopFlights": "デンバーから東京への直行便が$750を切ったら教えて。",
+      "denverToTokyoUnder750": "デンバー→東京 $750未満",
+      "checksEveryHour": "1時間ごとにチェック",
+      "thursday614Am": "木曜日 6:14",
+      "itJustDroppedTo689": "Unitedの直行便が$689に下がりました。予約しますか？",
+      "tellMeTheSecondThe": "黒のエスプレッソグラインダーが再入荷したらすぐ教えて。",
+      "espressoGrinderRestock": "エスプレッソグラインダーの再入荷",
+      "checksEvery30Minutes": "30分ごとにチェック",
+      "tuesday208Pm": "火曜日 14:08",
+      "itSBackAt199": "$199で再入荷しました。残り6点です。1つ購入しますか？",
+      "pingMyPhoneWhenSarah": "Sarahから契約の件で返信が来たらスマホに通知して。",
+      "sarahSReplyOnThe": "契約に関するSarahの返信",
+      "watchesYourInbox": "受信トレイを見守り中",
+      "today442Pm": "今日 16:42",
+      "sarahRepliedSheSFine": "Sarahから返信が届きました。スケジュールに問題はなく、最終版のPDFも送られてきています。",
+      "runsInTheCloud": "クラウドで実行",
+      "settingUpTheWatch": "見守りを設定中",
+      "stellaKeepsWatch": "Stellaが見守ります",
+      "evenWithYourComputerOff": "パソコンの電源がオフでも大丈夫。変化があるまで静かに待ちます。",
+      "flightPrice": "航空券の価格",
+      "restock": "再入荷",
+      "email": "メール",
+      "monthsAgo": "数か月前",
+      "lovedUncleNearUnionStation": "ユニオン駅近くのUncle、すごくよかった。辛味噌、麺増し。",
+      "notedILlRememberUncle": "メモしました。Uncleを覚えておきます。",
+      "whatWasThatRamenPlace": "前に気に入ったラーメン屋、なんて名前だっけ？",
+      "searchingYourChat": "チャットを検索中",
+      "uncleYouHadTheSpicy": "Uncleです。辛味噌の麺増しを食べていました。今夜の待ち時間を調べましょうか？",
+      "s2MonthsAgo": "2か月前",
+      "whenIFlyIWant": "飛行機に乗るときは窓側の席で、朝8時より前の便は避けたい。",
+      "gotItWindowSeatsNothing": "了解です。窓側の席、8時より前の便はなし。",
+      "findMeAFlightTo": "来週の木曜のオースティン行きのフライトを探して。",
+      "checkingFlights": "フライトを確認中",
+      "threeNonstopsAfter8Am": "朝8時以降の直行便で窓側が空いているのは3便です。おすすめはDeltaの9:40発、$218です。",
+      "today": "今日",
+      "oneChatThatRemembers": "すべてを覚えている、ひとつのチャット",
+      "noThreadsNoStartingOver": "スレッドなし。やり直しなし。",
+      "fromMonthsAgo": "数か月前の会話から",
+      "yourPreferences": "あなたの好み",
+      "proOrMax": "ProまたはMax",
+      "useClaudeToRewriteThis": "Claudeを使って、このメールを温かみがありつつ毅然とした文面に書き直して。",
+      "hereSAWarmerDraft": "より温かく、それでいて譲らない下書きです。",
+      "plusOrPro": "PlusまたはPro",
+      "useChatgptToBrainstorm10": "ChatGPTを使って、近所のパン屋の名前を10個考えて。",
+      "hereAre10GroupedBy": "10個考えました。雰囲気ごとにまとめています。",
+      "googleAiProOrUltra": "Google AI ProまたはUltra",
+      "useGeminiToTurn40": "Geminiを使って、40ページの講義ノートを学習ガイドにまとめて。",
+      "doneSixMainThemesAnd": "完了しました。6つの主要テーマと、10問の練習クイズです。",
+      "inUse": "使用中",
+      "connected": "接続済み",
+      "useTheAiYouAlready": "すでに契約中のAIを使う",
+      "claudeChatgptOrGeminiAt": "Claude、ChatGPT、Geminiを追加料金$0で。",
+      "chat": "チャット",
+      "apps": "アプリ",
+      "quickNotes": "クイックメモ",
+      "switchToAWarmPaper": "温かみのある紙のテーマに切り替えて、文字を少し大きくして。",
+      "addAQuickNotesButton": "トップバーの「アプリ」の隣に「クイックメモ」ボタンを追加して。",
+      "changingStella": "Stellaを変更中",
+      "donePaperThemeOnText": "完了しました。紙のテーマをオンにして、文字を1サイズ大きくしました。",
+      "addedItSInYour": "追加しました。トップバーに表示されています。",
+      "paperThemeLargerText": "紙のテーマ、大きめの文字",
+      "quickNotesInTheTop": "トップバーにクイックメモ",
+      "undone": "元に戻しました",
+      "changedJustNow": "たった今変更",
+      "undo": "元に戻す",
+      "reApply": "再適用",
+      "changeStellaItself": "Stella自体を変える",
+      "askInPlainWordsUndo": "ふだんの言葉で頼むだけ。いつでも元に戻せます。",
+      "changeTheLook": "見た目を変える",
+      "addAButton": "ボタンを追加",
+      "buildMeAHabitTracker": "習慣トラッカーを作って",
+      "findTheBestStandingDesk": "$400以下で一番いいスタンディングデスクを探して",
+      "remindMeEveryWeekdayAt": "平日は毎朝9時に、1日の予定を立てるようリマインドして",
+      "yourTurn": "次はあなたの番です。",
+      "meetStella": "Stellaのご紹介",
+      "youAskStellaDoesIt": "あなたは頼むだけ。Stellaがやります。",
+      "checkedTimes": "{n}回チェックしました。報告することはありません。",
+      "countDone": "{count}/{total}件完了",
+      "useName": "{name}を使う",
+      "workingIn": "{name}で作業中"
     }
   },
   "billing": {
@@ -740,6 +899,10 @@
       "description": "AI のサブスクリプションは不要です。サインインするとすぐにメッセージが送信されます。",
       "signIn": "サインイン"
     },
+    "signedOutWeb": {
+      "lead": "無料アカウントでチャットを始めましょう",
+      "desktopApp": "またはサインインせずにデスクトップアプリを使う"
+    },
     "turnHold": {
       "signIn": "{computer} で {provider} へのサインインを待っています",
       "signInNoComputer": "{provider} へのサインインを待っています",
@@ -752,6 +915,9 @@
       "outTitle": "無料枠を使い切りました",
       "outBody": "お持ちの AI プランで、引き続き無料で使えます。",
       "outBodyChatGpt": "お持ちの ChatGPT プランで、引き続き無料で使えます。",
+      "outComputerTitle": "このコンピュータの無料枠はすでに使われています",
+      "outComputerBody": "Stella の無料枠はコンピュータ 1 台につき 1 回で、このコンピュータでは別のアカウントがすでに使っています。",
+      "bubbleComputer": "このコンピュータの Stella 無料枠は、別のアカウントがすでに使っています。続けるには Stella のプランを選ぶか、ChatGPT、Claude、Gemini のプランを接続してください。",
       "nearTitle": "無料枠がもうすぐなくなります",
       "nearBody": "その後は、お持ちの AI プランで引き続き無料で使えます。",
       "nearBodyChatGpt": "その後は、お持ちの ChatGPT プランで引き続き無料で使えます。",
@@ -1047,6 +1213,7 @@
       "browserOpenFailed": "Stella がブラウザを開けませんでした。",
       "browserStale": "このサインインは期限切れか、別の場所で開始されました。ここからもう一度サインインしてください。",
       "browserBadCode": "このコードは使えませんでした。確認して、もう一度お試しください。",
+      "draftCopy": "この Stella の下書きコピーではサインインできません。",
       "magicLinkFailed": "マジックリンクを送信できませんでした。",
       "magicLinkSentDesktop": "サインインリンクを送信しました。このデバイスで開いて完了してください。",
       "nicknameDescription": "Stella がアプリ全体で使う名前を決めてください。",
@@ -1070,6 +1237,7 @@
       },
       "welcomeDescription": "メールでサインインして Stella を使い始めましょう。",
       "welcomeSub": "スマホでもStellaを使えて、すべてのデバイスで同期されます。",
+      "welcomeSubWeb": "無料、カード登録は不要です。",
       "welcomeTitle": "Stella へようこそ"
     },
     "integrations": {
@@ -1153,6 +1321,7 @@
         "one": "サインインしました。待機中のメッセージを1件送信しました。",
         "other": "サインインしました。待機中のメッセージを{count}件送信しました。"
       },
+      "signInToSend": "送信するにはサインインしてください。サインインを待てるのは 8,000 文字までのテキストだけです。",
       "title": "サインアウトしています。",
       "waiting": "サインインすると送信されます"
     },
@@ -1208,6 +1377,65 @@
       "unlockBody": "このコンピュータに保存済みのログイン情報がすべて渡されます。{names} で許可してください。",
       "unlockBodyFor": "Stella が {service} の保存済みログイン情報を必要としています。このコンピュータに保存済みのログイン情報がすべて渡されます。{names} で許可してください。",
       "cloudUsed": "クラウドタスクが {label} を使用"
+    },
+    "telemetryOptIn": {
+      "allow": "共有する",
+      "body": "Stella の改善のため、匿名の利用回数と診断情報を送信します。メッセージやファイルは送信されません。設定でいつでも変更できます。",
+      "decline": "共有しない",
+      "title": "利用データを共有しますか？"
+    },
+    "upkeepOptIn": {
+      "body": "完了したタスクの一時ファイルを削除し、メモリーのメモを整理された状態に保ちます。設定 › プライバシーで変更できます。",
+      "notNow": "今はしない",
+      "title": "Stellaに自動で片付けを任せますか？",
+      "turnOn": "オンにする"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella がやりかけのことを自分でフォローし、あなたの 1 週間を見渡します（動きが多いときはより頻繁に）。あなた抜きで送信・支払い・予約をすることはありません。設定 › プライバシーでいつでも変更できます。",
+      "notNow": "今はしない",
+      "title": "Always-on Stella をオンにしますか?",
+      "turnOn": "オンにする"
+    },
+    "multiPlanTip": {
+      "title": "複数のAIを一緒に使う",
+      "body": "名前で頼むか、チャット欄で @ を入力して選べます。",
+      "ways": {
+        "ask": "そのまま頼む",
+        "mention": "@ を入力"
+      },
+      "demo": {
+        "ask": "{list}をお願い",
+        "claude": "Claude Opusは旅行の計画",
+        "gemini": "Gemini Neonはホテル探し",
+        "chatgpt": "Solは予算づくり",
+        "mentionTask": "メモをスライドにして"
+      }
+    },
+    "selfModTip": {
+      "title": "Stellaを好きなように変える",
+      "body": "見た目は始まりにすぎません。Stella自身のどこでも、制限なく変えるよう頼めます。",
+      "note": "最高の品質には、Claude、ChatGPT、またはGeminiのプランをおすすめします。",
+      "sizes": {
+        "small": "小",
+        "moderate": "中",
+        "large": "大"
+      },
+      "demo": {
+        "small": "絵文字を本当に動かして",
+        "moderate": "これをスワイプできるカードにして",
+        "large": "タスクをこの上に発車標みたいに表示して",
+        "booked": "土曜日のCasa Alfamaを予約しました",
+        "places": "土曜日の宿泊先3件：",
+        "perNight": "{price}/泊",
+        "board": {
+          "stay": "リスボン宿泊",
+          "dinner": "夕食6名",
+          "flights": "航空券",
+          "shortlisted": "候補",
+          "booked": "予約済",
+          "watching": "監視中"
+        }
+      }
     }
   },
   "mobile": {
@@ -2173,13 +2401,15 @@
       },
       "microphoneDeviceFallback": "マイク {index}",
       "recovery": {
-        "closing": "終了中…",
+        "closing": "再起動中…",
         "manageDescription": "マイクの許可が動かなくなったらリセットします。",
         "manageLabel": "マイクのアクセスを管理",
         "openSettings": "設定を開く",
-        "recoverDescription": "macOS は再度確認しません。リセットしてから Stella を開き直してください。",
+        "recoverDescription": "リセットするまで macOS は再度確認しません。",
         "recoverLabel": "マイクのアクセスを回復",
-        "reset": "リセットして再起動"
+        "reset": "リセットして再起動",
+        "confirmTitle": "マイクへのアクセスをリセットしますか？",
+        "confirmBody": "macOS が Stella のマイク許可を忘れ、Stella は再起動してから、もう一度マイクの許可を求めます。"
       },
       "speaker": {
         "empty": "スピーカーが見つかりません。",
@@ -2195,7 +2425,14 @@
       },
       "systemDefault": "システムのデフォルト",
       "wakeWord": {
+        "action": {
+          "dictate": "音声入力",
+          "dictateDescription": "「{phrase}」と言うと送信します。言わなければ下書きとして残ります。",
+          "label": "「Hey Stella」で開始",
+          "voice": "会話"
+        },
         "description": "「Hey Stella」と話しかけると音声会話を始めます。",
+        "descriptionDictate": "「Hey Stella」と話しかけると、手を使わずにメッセージを音声入力できます。",
         "label": "ウェイクワード「Hey Stella」"
       }
     },
@@ -2221,7 +2458,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "このパスキーを削除しますか？",
+      "confirmBody": "今後このパスキーではサインインできなくなります。"
     },
     "sessions": {
       "current": "This device",
@@ -2229,7 +2468,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "{device} からサインアウトしますか？",
+      "confirmBody": "このデバイスでアカウントを使うには、もう一度サインインが必要になります。"
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2251,7 +2492,7 @@
     },
     "telemetry": {
       "accountError": "このデバイスのテレメトリーはオフです。アカウントはまだ更新できていません。Stella が再試行を続けます。",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "利用状況と信頼性のデータ。メッセージやファイルは含まれません。",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2271,6 +2512,7 @@
       "restrictedPlan": "{plan} プランでは Stella の選択を使用します。",
       "retry": "再試行",
       "unavailable": "利用不可",
+      "fableOnCredits": "Opus で実行: お使いの Claude プランでは Fable に有料の利用クレジットが使われます。",
       "unavailableTitle": "このモデルは利用できなくなりました — 別のモデルを選んでください。",
       "upgrade": "アップグレード"
     },
@@ -2418,7 +2660,20 @@
       "antigravityHint": "Google のプランを使います",
       "antigravityOpened": "Google のログインページをブラウザで開きました。そこでログインし、表示されたコードを貼り付けてください。",
       "antigravityCode": "Google に表示されたコードを貼り付け",
-      "antigravityPreparing": "Gemini を準備しています…"
+      "antigravityPreparing": "Gemini を準備しています…",
+      "confirm": {
+        "signOutComputerTitle": "このコンピュータで{name}からサインアウトしますか？",
+        "signOutComputerBody": "このコンピュータの Stella は、再度サインインするまでこのアカウントを使いません。",
+        "signOutCloudTitle": "クラウドで{name}からサインアウトしますか？",
+        "signOutCloudBody": "クラウドは、再度サインインするまでこのアカウントを使いません。",
+        "removeTitle": "{name}を削除しますか？",
+        "removeBodyBoth": "サインアウトし、このコンピュータとクラウドから削除します。",
+        "removeBodyComputer": "サインアウトし、このコンピュータから削除します。",
+        "removeBodyCloud": "サインアウトし、クラウドから削除します。",
+        "removeClaudeBody": "Stella はすべてのコンピュータでこのアカウントを忘れます。各コンピュータの Claude Code はサインインしたままです。",
+        "removeClaudeBodyCloud": "クラウドからサインアウトし、Stella はすべてのコンピュータでこのアカウントを忘れます。各コンピュータの Claude Code はサインインしたままです。",
+        "removeSignedOutTitle": "サインアウト済みのこの Claude Code ログインを削除しますか？"
+      }
     },
     "engineModels": {
       "ariaLabel": "{engine} のモデル",
@@ -2474,6 +2729,11 @@
     "memory": {
       "description": "保存したメモリを返答に使います。オフにしても削除されません。",
       "title": "メモリ"
+    },
+    "upkeep": {
+      "description": "完了したタスクの一時ファイルを削除し、Stellaのメモリーのメモを整理された状態に保ちます。",
+      "error": "この設定を保存できませんでした。",
+      "title": "バックグラウンドで片付け"
     },
     "modelPicker": {
       "accountKey": "アカウント",
@@ -2544,8 +2804,9 @@
       "signInWith": "{provider} でサインイン",
       "signOut": {
         "ariaLabel": "{provider} からサインアウト",
-        "confirmAriaLabel": "もう一度クリックすると {provider} からサインアウトします",
-        "confirmTitle": "もう一度クリックして確定"
+        "dialogTitle": "{provider} からサインアウトしますか？",
+        "dialogBody": "もう一度接続するまで、ここではそのモデルを使えなくなります。",
+        "confirm": "サインアウト"
       },
       "use": "使用",
       "starterNote": "スターター",
@@ -2603,15 +2864,24 @@
       "resetting": "リセット中…",
       "restart": {
         "action": "再起動",
-        "closing": "終了中…",
-        "description": "画面収録をオンにし終えるには Stella を開き直してください。",
+        "closing": "再起動中…",
+        "description": "画面収録をオンにし終えるには Stella を再起動してください。",
         "label": "Stella を再起動"
       },
       "screen": {
         "description": "Stella が画面の内容を見られるようにします。",
         "label": "画面収録"
       },
-      "title": "アクセス権"
+      "title": "アクセス権",
+      "resetConfirm": {
+        "accessibilityTitle": "Stella のアクセシビリティをリセットしますか？",
+        "accessibilityBody": "macOS が許可を忘れ、Stella は再起動します。その後、アクセシビリティをオンに戻してください。",
+        "screenTitle": "Stella の画面収録をリセットしますか？",
+        "screenBody": "macOS が許可を忘れ、次に Stella が画面を見る必要があるときに再度確認します。",
+        "microphoneTitle": "Stella のマイクをリセットしますか？",
+        "microphoneBody": "macOS が許可を忘れ、次に Stella がマイクを使うときに再度確認します。",
+        "resetAndRestart": "リセットして再起動"
+      }
     },
     "power": {
       "description": "Stella を開いている間、コンピュータがスリープしないようにします。",
@@ -2657,7 +2927,8 @@
       "done": "デフォルトに戻しました。以前のカスタマイズは ~/.stella/.trash に移動されました。",
       "error": "デフォルトに戻せませんでした。",
       "none": "すでに Stella のデフォルトを使用しています。",
-      "title": "Stella のデフォルトを使用"
+      "title": "Stella のデフォルトを使用",
+      "confirmTitle": "Stella をデフォルトに戻しますか？"
     },
     "search": {
       "clear": "検索をクリア",
@@ -2668,7 +2939,7 @@
         "permissions": "macOS でアクセシビリティ・画面収録・マイクへのアクセスを許可します。",
         "shortcuts": "音声入力と音声のショートカットを変更します。",
         "speaker": "Stella の声を再生するスピーカーまたはヘッドフォンを選びます。",
-        "wakeWord": "「Hey Stella」を待ち受けて音声会話を開始します。"
+        "wakeWord": "「Hey Stella」を待ち受けて音声会話または音声入力を開始します。"
       },
       "noResultsBody": "より短い、または別の言葉でお試しください。",
       "noResultsTitle": "「{query}」に一致する設定はありません",
@@ -2736,7 +3007,8 @@
       "saved": "プロンプトを保存しました。",
       "title": "システムプロンプト",
       "usingCustom": "保存したプロンプトを使用中です。",
-      "usingDefault": "Stella の既定プロンプトを使用中です。"
+      "usingDefault": "Stella の既定プロンプトを使用中です。",
+      "confirmDeleteTitle": "このプロンプトを削除しますか？"
     },
     "tabs": {
       "account": "アカウント",
@@ -2819,7 +3091,12 @@
       "waitingFor": "{name} を待っています…",
       "cloudUses": "クラウドタスクでの使用",
       "refused": "渡していません",
-      "added": "{added} に追加"
+      "added": "{added} に追加",
+      "confirmDeleteTitle": "{label} を削除しますか？",
+      "confirmDeleteAllTitle": "保存済みの値をすべて削除しますか？",
+      "confirmDeleteBody": "もう一度追加するまで、Stella はこれを使えません。",
+      "confirmRemoveDeviceTitle": "{name} を削除しますか？",
+      "confirmRemoveDeviceBody": "保存済みの値を受け取らなくなります。"
     },
     "googleComposio": {
       "title": "Google に Composio を使う",
@@ -2830,7 +3107,7 @@
     },
     "anonymousCounts": {
       "title": "匿名の利用カウントを送信",
-      "description": "インストール数と日々の利用を数えるために使います：Stella がインストールされたこと、選んだ AI の種類、返信があったこと、今日開かれたこと。このコンピューターで作られたランダムな ID を使い、メッセージ・ファイル・アカウントは一切使いません。サインインの有無にかかわらず適用されます。",
+      "description": "ランダムな ID でインストール数と日々の利用を数えます。メッセージやファイルは含まれません。",
       "error": "この設定を変更できませんでした。もう一度お試しください。"
     },
     "thisComputerWork": {
@@ -2849,6 +3126,16 @@
       "description": "Stella がメッセージやリアクションで絵文字の代わりにアニメーションエモートを使います。エモートは 7TV と BetterTTV から。",
       "error": "エモートの設定を更新できませんでした。",
       "title": "エモート"
+    },
+    "alwaysOn": {
+      "aComputer": "コンピュータ",
+      "description": "Stella がやりかけのことを自分でフォローし、あなたの 1 週間を見渡します（動きが多いときはより頻繁に）。あなた抜きで送信・支払い・予約をすることはありません。",
+      "error": "この設定を保存できませんでした。",
+      "gated": "Claude Max、有料の ChatGPT プラン、または Google AI Ultra を Stella に接続する必要があります。",
+      "planInCloud": "クラウドの {plan}",
+      "planOnComputer": "{computer} の {plan}",
+      "title": "Always-on Stella",
+      "uses": "{plans} を使用します。"
     }
   },
   "shell": {
@@ -2868,7 +3155,8 @@
         "wouldNotStart": "この変更では Stella が起動しないため、適用されませんでした。",
         "takenBack": "この変更で Stella が表示されなくなったため、元に戻しました。",
         "takeBackIncomplete": "この変更で Stella が表示されなくなり、元に戻す処理が完了しませんでした。復旧するには Stella を終了してから開き直してください。",
-        "unexpected": "このコンピュータで適用中に問題が発生しました。もう一度お試しいただくか、Stella に調べてもらってください。"
+        "unexpected": "このコンピュータで適用中に問題が発生しました。もう一度お試しいただくか、Stella に調べてもらってください。",
+        "unsigned": "このバージョンの Stella は Stella の署名がないため、インストールされませんでした。"
       },
       "files": {
         "other": "{count} ファイル"
@@ -2905,7 +3193,9 @@
         "upToDateBody": "Stellaの新しいバージョンがここに表示されます。",
         "notSharedConflict": "ここで行った変更は、まだほかのコンピュータに届いていません。別のコンピュータで行った変更と競合しています。Stella が両方をマージすると送られます。",
         "notSharedBuild": "ここで行った変更は、まだほかのコンピュータに届いていません。別のコンピュータで行った変更と合わせると Stella がビルドできません。Stella が両方をマージすると送られます。",
-        "developerCheckout": "ここでは Stella が開発者のチェックアウトから実行されています。アップデートで変更されることはなく、他のコンピューターとも何も共有されません。"
+        "developerCheckout": "ここでは Stella が開発者のチェックアウトから実行されています。アップデートで変更されることはなく、他のコンピューターとも何も共有されません。",
+        "releaseRefused": "新しいバージョンの Stella が Stella の有効な署名なしで届いたため、インストールされませんでした。",
+        "releaseRefusedTitle": "アップデートはインストールされませんでした"
       },
       "updating": "アップデート中…",
       "afterRecording": "録画の終了後",
@@ -2964,6 +3254,8 @@
       "addAccount": "別のアカウントを追加",
       "setPrimary": "メインに設定",
       "primary": "メイン",
+      "removeAccountBody": "Stella は {connector} でこのアカウントを使わなくなります。",
+      "removeAccountTitle": "{account} を削除しますか？",
       "removeAccount": "削除"
     },
     "display": {
@@ -3014,38 +3306,26 @@
       },
       "canvasShare": {
         "copyLink": "リンクをコピー",
-        "empty": "公開中のキャンバスはまだありません。キャンバスを公開するとリンクを共有できます。",
-        "expires": "有効期限 {date}",
-        "links": "リンク",
-        "live": "キャンバスを公開しました",
+        "empty": "まだ何も共有されていません。",
         "loadFailed": "共有を読み込めませんでした。",
-        "makePrivate": "非公開にする",
-        "makePublic": "公開する",
-        "noLink": "このキャンバスにはまだリンクがありません。公開すると、誰でも開けるリンクが作成されます。",
         "openInBrowser": "ブラウザで開く",
-        "privateHint": "このリンクを開けるのはあなただけです。",
-        "privateLink": "非公開リンク",
-        "public": "公開中",
-        "publicHint": "リンクを知っている人は誰でも閲覧できます。",
-        "publicLink": "キャンバスの公開リンク",
         "publishFailed": "このキャンバスを公開できませんでした。もう一度お試しください。",
-        "publishing": "キャンバスを公開中…",
-        "revoke": "共有を取り消す",
+        "revokeConfirmBody": "リンクを持っている全員がアクセスできなくなります。",
+        "revokeConfirmTitle": "このリンクの共有を停止しますか？",
         "share": "共有",
         "shared": "共有日 {date}",
-        "sharedLinks": "共有されたリンク",
         "sharedWithExpiry": "共有 {shared} · 有効期限 {expires}",
         "toasts": {
           "copyFailed": "リンクをコピーできませんでした",
-          "linkCopied": "共有リンクをコピーしました",
-          "madePrivate": "リンクを非公開にしました",
-          "madePublic": "リンクを公開しました",
-          "openFailed": "リンクを開けませんでした",
-          "revokeFailed": "この共有を取り消せませんでした",
-          "revoked": "共有を取り消しました",
-          "visibilityFailed": "このリンクを開ける人を変更できませんでした"
+          "linkCopied": "リンクをコピーしました",
+          "stoppedSharing": "共有を停止しました",
+          "stopFailed": "共有を停止できませんでした",
+          "shareFailed": "共有できませんでした",
+          "sharedCopyFailed": "リンクは公開されましたが、コピーできませんでした"
         },
-        "untitled": "無題のキャンバス"
+        "untitled": "無題のキャンバス",
+        "stopSharing": "共有を停止",
+        "allSharedLinks": "共有中のすべてのリンク"
       },
       "diff": {
         "changes": "変更",
@@ -3139,6 +3419,9 @@
         "deleteNow": "今すぐ削除",
         "deleting": "削除中…",
         "empty": "今は何もありません。",
+        "confirmBody": "完全に削除され、元に戻せません。",
+        "deleteConfirmTitle": "「{name}」を今すぐ削除しますか？",
+        "emptyConfirmTitle": "ゴミ箱を空にしますか？",
         "emptyTrash": "ゴミ箱を空にする",
         "emptying": "空にしています…",
         "itemsAutoDeleted": {
@@ -3189,13 +3472,25 @@
       },
       "viewShare": {
         "notSynced": "このビューはまだアカウントに届いていません。少ししてからもう一度お試しください。",
-        "noLink": "このビューをどのブラウザでも動かせるリンクを共有します。訪問者が保存した内容はその人のブラウザに残ります。",
-        "makePrivateLink": "非公開リンク",
         "madeWithStella": "Stella で作成",
         "makeYourOwn": "自分用に作る",
-        "makeYourOwnAsk": "「{title}」の自分用のコピーを作って: {url}",
-        "live": "ビューを公開中",
-        "publicLink": "ビューの公開リンク"
+        "makeYourOwnAsk": "「{title}」の自分用のコピーを作って: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "完全に削除",
+        "deleteForeverFor": "{name}を完全に削除",
+        "deleteConfirmTitle": "「{name}」を完全に削除しますか？",
+        "deleteConfirmBody": "Stella Drive から完全に削除され、復元できません。",
+        "empty": "空にする",
+        "emptying": "空にしています…",
+        "emptyConfirmTitle": "最近削除した項目を空にしますか？",
+        "emptyConfirmBody": "ここにあるものはすべて Stella Drive から完全に削除され、復元できません。",
+        "emptyConfirm": "完全に空にする"
+      },
+      "viewer": {
+        "delete": "削除",
+        "deleteConfirmTitle": "「{name}」を削除しますか？",
+        "deleteConfirmBodyDrive": "Stella Drive の「最近削除した項目」に移動し、{days}日間は復元できます。"
       }
     },
     "models": {
@@ -3302,6 +3597,19 @@
         "launcher": "インストーラ",
         "backend": "クラウド"
       }
+    },
+    "dock": {
+      "label": "場所とアプリ",
+      "files": "ファイル",
+      "views": "ビュー",
+      "stella": "Stella",
+      "search": "検索",
+      "browser": "ブラウザ",
+      "more": "その他のアプリ",
+      "allApps": "すべてのアプリ",
+      "searchApps": "アプリとビューを検索",
+      "noMatches": "一致なし",
+      "browseAll": "すべて表示"
     }
   },
   "sidebar": {
@@ -3383,6 +3691,7 @@
   "schedule": {
     "upcoming": "今後の予定",
     "pausedHeading": "一時停止中",
+    "agentFollowUps": "エージェントのフォローアップ",
     "kind": {
       "reminder": "リマインダー",
       "task": "タスク",
@@ -3393,6 +3702,7 @@
     "runsInCloud": "クラウドで実行",
     "runsOnComputer": "このコンピューターで実行",
     "runsOnYourComputer": "お使いのコンピューターで実行",
+    "runsOnComputerOrCloud": "お使いのコンピューターで実行、オフの間はクラウドで実行",
     "waiting": "コンピューターを待っています",
     "toAgent": "タスクを開始",
     "toStella": "Stellaに送信",
@@ -3401,7 +3711,8 @@
     "pause": "一時停止",
     "resume": "再開",
     "delete": "削除",
-    "deleteConfirm": "削除しますか？",
+    "deleteBody": "実行されなくなり、元に戻せません。",
+    "deleteTitle": "「{name}」を削除しますか？",
     "emptyTitle": "予定はありません",
     "emptyBody": "リマインド、何かの見守り、定期的な作業をStellaに頼んでみましょう。",
     "signedOutTitle": "サインインしてスケジュールを表示",
@@ -3606,6 +3917,7 @@
   },
   "contextMenu": {
     "open": "開く",
+    "openInStellaBrowser": "Stella のブラウザで開く",
     "openInYourBrowser": "既定のブラウザで開く",
     "openLinkInNewTab": "リンクを新しいタブで開く",
     "copyLink": "リンクをコピー",
@@ -3974,10 +4286,9 @@
         "settingsTitle": "ルールと設定",
         "yours": "あなたのルール",
         "hint": "大切なこととそうでないことを Stella に伝えると、ここにルールとして残ります。",
-        "wake": "すぐに知らせます",
-        "act": "Stella がすぐに対応します",
-        "ignore": "このページには表示しません",
-        "remove": "ルールを削除: {rule}"
+        "remove": "ルールを削除: {rule}",
+        "removeConfirmTitle": "このルールを削除しますか？",
+        "removeConfirmBody": "Stella は「{rule}」に従わなくなります。"
       },
       "tell": {
         "action": "Stella に伝える",
@@ -3996,14 +4307,6 @@
       "hideDetails": "詳細を隠す",
       "onIt": "対応中…",
       "working": "Stella が対応しています。",
-      "ignored": {
-        "eyebrow": "除外",
-        "count": {
-          "other": "除外したメール {count}件"
-        },
-        "short": "除外 · {count}",
-        "hint": "これらの送信者のメールを次回このページに表示したい場合は、チャットで Stella に伝えてください。"
-      },
       "inboxes": {
         "title": "受信トレイ",
         "reading": "確認対象",
@@ -4237,6 +4540,8 @@
     "sourcesBoth": "マイクとコンピュータの音声",
     "sourcesMic": "マイクのみ",
     "sourcesSystem": "コンピュータの音声のみ",
+    "micLost": "マイクが切断されました",
+    "systemLost": "コンピュータの音声が停止しました",
     "pause": "一時停止",
     "resume": "再開",
     "paused": "一時停止中",

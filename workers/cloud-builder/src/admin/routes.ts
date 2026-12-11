@@ -7,7 +7,7 @@ import { fixedWorkSha256SecretEqual } from "../service-bearer.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { adminAccessDenied } from "./access.js";
 
-type AdminEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "DB" | "WORLDS" | "ORCHESTRATOR_SESSIONS">;
+type AdminEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "DB" | "WORLDS" | "ORCHESTRATOR_SESSIONS" | "BUILD_SESSIONS">;
 
 const OWNER_ID_MAX = 512;
 const TOP_DEFAULT_LIMIT = 50;
@@ -73,8 +73,9 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
   const owner = await ownerGate(env, ownerId);
   if (owner.response) return owner.response;
   const { snapshot } = owner;
-  const [billing, risk] = await Promise.all([
+  const [billing, freeComputer, risk] = await Promise.all([
     owner.gate.billingAccess(),
+    owner.gate.freeComputer(),
     db(env)
       .prepare("SELECT score, status, updated_at AS updatedAt FROM owner_risk WHERE owner_id = ?")
       .bind(ownerId)
@@ -87,6 +88,7 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
     plan: billing.plan,
     enforcement: snapshot.enforcement ?? { status: "ok" },
     billing,
+    freeComputer,
     risk: risk ?? null,
   });
 };
@@ -270,6 +272,19 @@ const billingCredit = async (request: Request, env: AdminEnv): Promise<Response>
   return json({ granted, access: await owner.gate.billingAccess() });
 };
 
+const billingFreeComputer = async (request: Request, env: AdminEnv): Promise<Response> => {
+  const body = await readBody(request);
+  const ownerId = ownerIdOf(body?.ownerId);
+  if (!ownerId) return fail(400, "Missing ownerId.");
+  const note = typeof body?.note === "string" ? body.note.trim().slice(0, 200) : "";
+  if (!note) return fail(400, "Missing note.");
+  const owner = await ownerGate(env, ownerId);
+  if (owner.response) return owner.response;
+  await owner.gate.grantFreeComputer(note);
+  console.log(JSON.stringify({ event: "admin_free_computer_granted", ownerId, note }));
+  return json({ freeComputer: await owner.gate.freeComputer(), access: await owner.gate.billingAccess() });
+};
+
 const ownerCosts = async (url: URL, env: AdminEnv): Promise<Response> => {
   const ownerId = ownerIdOf(url.searchParams.get("ownerId"));
   if (!ownerId) return fail(400, "Missing ownerId.");
@@ -399,18 +414,17 @@ const testAccountSession = async (request: Request, env: AdminEnv): Promise<Resp
   });
 };
 
-/** Dev test accounts only: the owner store's cloud Claude logins, with no token, and fixtures to prove renewal. */
 const claudeCloudLoginsRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
   const { testAccountsEnabled } = await import("../auth/auth.js");
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
   const body = await readBody(request);
   const ownerId = ownerIdOf(body?.ownerId);
   const action = body?.action;
-  const actions = ["inspect", "age", "snapshot", "offerSnapshot", "plant", "failNext", "resetToArchive", "takeLease"];
+  const actions = ["inspect", "age", "snapshot", "offerSnapshot", "plant", "failNext", "resetToArchive", "takeLease", "profiles"];
   if (!ownerId || !actions.includes(String(action))) {
     return fail(
       400,
-      `Need ownerId and action ${actions.join("|")} (key; age, resetToArchive: expiresInMs; plant: email; failNext: count, as, only).`,
+      `Need ownerId and action ${actions.join("|")} (key; age, resetToArchive: expiresInMs; plant: email, plan, seatTier; failNext: count, as, only).`,
     );
   }
   const row = await (env as unknown as Cloudflare.Env).DB?.prepare('SELECT "email" FROM "user" WHERE "id" = ?')
@@ -422,6 +436,8 @@ const claudeCloudLoginsRoute = async (request: Request, env: AdminEnv): Promise<
     ...(typeof body?.key === "string" ? { key: body.key } : {}),
     ...(typeof body?.expiresInMs === "number" ? { expiresInMs: body.expiresInMs } : {}),
     ...(typeof body?.email === "string" ? { email: body.email } : {}),
+    ...(typeof body?.plan === "string" ? { plan: body.plan } : {}),
+    ...(typeof body?.seatTier === "string" ? { seatTier: body.seatTier } : {}),
     ...(typeof body?.count === "number" ? { count: body.count } : {}),
     ...(typeof body?.as === "string" ? { as: body.as } : {}),
     ...(typeof body?.only === "string" ? { only: body.only } : {}),
@@ -429,11 +445,32 @@ const claudeCloudLoginsRoute = async (request: Request, env: AdminEnv): Promise<
   return response instanceof Response ? response : json(response);
 };
 
-/**
- * Dev test accounts only: make the model gateway fail or reorder this owner's managed upstreams
- * (`value` in the gateway's `x-stella-test-upstreams` form, e.g. `fail=openrouter:429` or
- * `or=bogus/fp8,deepinfra/fp8`) for `ttlMs`, desktop and cloud turns alike. Empty `value` clears it.
- */
+const alwaysOnRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
+  const { testAccountsEnabled } = await import("../auth/auth.js");
+  if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
+  const body = await readBody(request);
+  const ownerId = ownerIdOf(body?.ownerId);
+  const actions = ["inspect", "check", "fixture", "brief", "end"];
+  if (!ownerId || !actions.includes(String(body?.action))) {
+    return fail(
+      400,
+      `Need ownerId and action ${actions.join("|")} (check: force; fixture: { ranAgoMs, activeAgoMs, memorySig, pending, choice, outcomes, startsAgoMs, next }; end: report, outcome).`,
+    );
+  }
+  const row = await (env as unknown as Cloudflare.Env).DB?.prepare('SELECT "email" FROM "user" WHERE "id" = ?')
+    .bind(ownerId)
+    .first<{ email: string | null }>();
+  if (!row?.email?.toLowerCase().endsWith("@test.stella.local")) return fail(403, "Test accounts only.");
+  const response = await ownerInternal(env, ownerId, "alwaysOn.debug", {
+    action: body?.action,
+    ...(body?.force === true ? { force: true } : {}),
+    ...(body?.fixture && typeof body.fixture === "object" ? { fixture: body.fixture } : {}),
+    ...(typeof body?.report === "string" ? { report: body.report } : {}),
+    ...(body?.outcome === "failed" ? { outcome: "failed" } : {}),
+  }).catch((error: unknown) => fail(500, message(error)));
+  return response instanceof Response ? response : json(response);
+};
+
 const upstreamFaultsRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
   const { testAccountsEnabled } = await import("../auth/auth.js");
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
@@ -460,6 +497,19 @@ const conversationRestart = async (request: Request, env: AdminEnv): Promise<Res
   const conversationId = typeof body?.conversationId === "string" ? body.conversationId.trim() : "";
   if (!/^[A-Za-z0-9._-]{8,128}$/.test(conversationId)) return fail(400, "conversationId is required.");
   return json(await env.ORCHESTRATOR_SESSIONS.getByName(conversationId).restartForVerification());
+};
+
+const sessionRestart = async (request: Request, env: AdminEnv): Promise<Response> => {
+  const { testAccountsEnabled } = await import("../auth/auth.js");
+  if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
+  const body = await readBody(request);
+  const threadId = typeof body?.threadId === "string" ? body.threadId.trim() : "";
+  const ownerId = typeof body?.ownerId === "string" ? body.ownerId.trim() : "";
+  if (!/^[A-Za-z0-9._-]{8,128}$/.test(threadId) || !ownerId) return fail(400, "threadId and ownerId are required.");
+  const owner = await env.DB?.prepare('SELECT "email" FROM "user" WHERE "id" = ?').bind(ownerId).first<{ email?: string }>();
+  if (!owner?.email?.toLowerCase().endsWith("@test.stella.local")) return fail(403, "Test accounts only.");
+  const restarted = await env.BUILD_SESSIONS.getByName(threadId).restartForVerification(ownerId);
+  return restarted ? json(restarted) : fail(403, "That task isn't this test account's.");
 };
 
 const emailProbeRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
@@ -561,6 +611,7 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
   "/api/admin/owners/enforcement": { method: "POST", run: (request, _url, env) => enforcement(request, env) },
   "/api/admin/billing/plan": { method: "POST", run: (request, _url, env) => billingPlan(request, env) },
   "/api/admin/billing/credit": { method: "POST", run: (request, _url, env) => billingCredit(request, env) },
+  "/api/admin/billing/free-computer": { method: "POST", run: (request, _url, env) => billingFreeComputer(request, env) },
   "/api/admin/delete": { method: "POST", run: (request, _url, env) => remove(request, env) },
   "/api/admin/test-accounts/session": { method: "POST", run: (request, _url, env) => testAccountSession(request, env) },
   "/api/admin/selfhost/owner": {
@@ -599,6 +650,10 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
     method: "POST",
     run: (request, _url, env) => conversationRestart(request, env),
   },
+  "/api/admin/test-accounts/session-restart": {
+    method: "POST",
+    run: (request, _url, env) => sessionRestart(request, env),
+  },
   "/api/admin/test-accounts/email-probe": {
     method: "POST",
     run: (request, _url, env) => emailProbeRoute(request, env),
@@ -622,6 +677,10 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
     method: "POST",
     run: async (_request, _url, env) =>
       (await import("./secret-rotation.js")).secretRotationReencrypt(env as unknown as Cloudflare.Env),
+  },
+  "/api/admin/test-accounts/always-on": {
+    method: "POST",
+    run: (request, _url, env) => alwaysOnRoute(request, env),
   },
   "/api/admin/test-accounts/claude-cloud-logins": {
     method: "POST",

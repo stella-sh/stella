@@ -13,10 +13,6 @@ export type LifecycleConnection = {
 export type LifecycleStartOptions = {
   stellaAppDir: string;
   workerEntryPath: string;
-  /**
-   * An AOT-compiled worker to start instead of `bun run <workerEntryPath>`
-   * (it runs that same entry; see kernel/shared/runtime-aot.ts).
-   */
   workerExecutable?: { path: string; stamp: string };
   bunBinaryPath?: string;
   idleShutdownMs?: number;

@@ -15,6 +15,7 @@ import {
 } from "../../kernel/shared/image-mime.js";
 import { parseBase64DataUrl } from "../../kernel/shared/image-payload.js";
 import type { RuntimeAttachmentRef } from "@stella/contracts/protocol";
+import type { DroppedAttachment } from "./dropped-attachments.js";
 import { createRuntimeLogger } from "../../kernel/debug.js";
 
 const logger = createRuntimeLogger("worker.server");
@@ -23,6 +24,7 @@ export const asTrimmedString = (value: unknown): string =>
   typeof value === "string" ? value.trim() : "";
 
 const HTTP_URL_RE = /^https?:\/\//i;
+const FILE_URL_RE = /^file:\/\//i;
 const IMAGE_MATERIALIZE_CONCURRENCY = 4;
 const MAX_IMAGE_MATERIALIZE_BYTES = 50 * 1024 * 1024;
 const MAX_INFLIGHT_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -157,6 +159,65 @@ export type MaterializedImageAttachment = {
   attachment: RuntimeAttachmentRef;
 };
 
+const OS_ERROR_REASONS: Record<string, string> = {
+  ENOENT: "it no longer exists where it was attached from",
+  ENOTDIR: "it no longer exists where it was attached from",
+  EACCES: "this computer denied access to it",
+  EPERM: "this computer denied access to it",
+  EBUSY: "another app has it locked",
+  EISDIR: "it is a folder, not a file",
+  ENAMETOOLONG: "its path is too long to open",
+  EIO: "the disk it is on couldn't be read",
+};
+
+const osErrorCode = (error: unknown): string | undefined => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^E[A-Z0-9_]+$/.test(code) ? code : undefined;
+};
+
+const droppedAttachment = (name: string, error: unknown): DroppedAttachment => {
+  const code = osErrorCode(error);
+  const reason =
+    (code && OS_ERROR_REASONS[code]) ||
+    (error instanceof Error && error.message ? error.message : "it couldn't be read");
+  return { name, ...(code ? { code } : {}), reason };
+};
+
+const localPathOf = (url: string): string =>
+  FILE_URL_RE.test(url) ? fileURLToPath(url) : url;
+
+const localCandidates = (attachment: RuntimeAttachmentRef, url: string): string[] => {
+  const first = localPathOf(url);
+  const original = asTrimmedString(attachment.originalPath);
+  return original && original !== first && path.isAbsolute(original) ? [first, original] : [first];
+};
+
+const openReadableFile = async (
+  candidates: readonly string[],
+): Promise<{ filePath: string; size: number }> => {
+  let firstError: unknown;
+  for (const filePath of candidates) {
+    let handle: fsPromises.FileHandle | undefined;
+    try {
+      handle = await fsPromises.open(filePath, "r");
+      const stat = await handle.stat();
+      if (stat.isDirectory()) {
+        throw Object.assign(new Error("Attachment is a folder"), { code: "EISDIR" });
+      }
+      if (!stat.isFile()) throw new Error("it isn't a regular file");
+      return { filePath, size: stat.size };
+    } catch (error) {
+      const isFolder = await fsPromises.stat(filePath).then((info) => info.isDirectory(), () => false);
+      firstError ??= isFolder
+        ? Object.assign(new Error("Attachment is a folder"), { code: "EISDIR" })
+        : error;
+    } finally {
+      await handle?.close().catch(() => {});
+    }
+  }
+  throw firstError;
+};
+
 const normalizeAttachmentMimeType = (
   value: string | null | undefined,
 ): string => value?.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -207,17 +268,15 @@ const resizeImageDataUrl = async (
   }
 };
 
-const FILE_URL_RE = /^file:\/\//i;
-
 const isLocalFileAttachmentUrl = (url: string): boolean =>
   FILE_URL_RE.test(url) || path.isAbsolute(url);
 
 const materializeLocalFileImage = async (
-  url: string,
+  candidates: readonly string[],
   caps: ImageCaps | undefined,
   budget: ByteBudget,
 ): Promise<RuntimeAttachmentRef | null> => {
-  const filePath = FILE_URL_RE.test(url) ? fileURLToPath(url) : url;
+  const { filePath } = await openReadableFile(candidates);
   const { data, reserved } = await readLocalImageBounded(
     filePath,
     MAX_IMAGE_MATERIALIZE_BYTES,
@@ -248,9 +307,10 @@ const materializeLocalFileImage = async (
 export const materializeImageAttachments = async (
   attachments: RuntimeAttachmentRef[] | undefined,
   target?: ImageCapTarget,
-): Promise<MaterializedImageAttachment[]> => {
+): Promise<{ images: MaterializedImageAttachment[]; dropped: DroppedAttachment[] }> => {
   const list = attachments ?? [];
-  if (list.length === 0) return [];
+  const dropped: DroppedAttachment[] = [];
+  if (list.length === 0) return { images: [], dropped };
   const caps = resolveImageCaps({
     ...(target ?? {}),
     imageCount: list.length,
@@ -273,19 +333,23 @@ export const materializeImageAttachments = async (
       kind: "image" as const,
       ...(attachment.name ? { name: attachment.name } : {}),
       ...(attachment.drivePath ? { drivePath: attachment.drivePath } : {}),
+      ...(attachment.originalPath ? { originalPath: attachment.originalPath } : {}),
     };
 
     if (isLocalFileAttachmentUrl(url)) {
       try {
-        const localImage = await materializeLocalFileImage(url, caps, imageBudget);
+        const localImage = await materializeLocalFileImage(
+          localCandidates(attachment, url),
+          caps,
+          imageBudget,
+        );
         if (localImage) {
           return { index, attachment: { ...identity, ...localImage } };
         }
       } catch (error) {
-        logger.warn("startChat.attachment-materialize-failed", {
-          url,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        const lost = droppedAttachment(attachment.name || path.basename(localPathOf(url)) || "image", error);
+        dropped.push(lost);
+        logger.warn("startChat.attachment-dropped", { url, ...lost });
       }
       return null;
     }
@@ -401,7 +465,7 @@ export const materializeImageAttachments = async (
   for (const item of slots) {
     if (item) materialized.push(item);
   }
-  return materialized;
+  return { images: materialized, dropped };
 };
 
 const writeAllToHandle = async (
@@ -428,8 +492,9 @@ export const materializeFileAttachments = async (args: {
   stellaDataDirPath: string;
   conversationId: string;
   includeImages?: boolean;
-}): Promise<RuntimeAttachmentRef[]> => {
+}): Promise<{ files: RuntimeAttachmentRef[]; dropped: DroppedAttachment[] }> => {
   const files: RuntimeAttachmentRef[] = [];
+  const dropped: DroppedAttachment[] = [];
   let dirReady: string | null = null;
   const ensureDir = async (): Promise<string> => {
     if (dirReady) return dirReady;
@@ -458,10 +523,7 @@ export const materializeFileAttachments = async (args: {
       let sourcePath: string;
       let size: number;
       if (isLocalFileAttachmentUrl(url)) {
-        sourcePath = FILE_URL_RE.test(url) ? fileURLToPath(url) : url;
-        const stat = await fsPromises.stat(sourcePath);
-        if (!stat.isFile()) throw new Error("Attachment is not a regular file");
-        size = stat.size;
+        ({ filePath: sourcePath, size } = await openReadableFile(localCandidates(attachment, url)));
       } else {
         const parsedDataUrl = parseBase64DataUrl(url);
         if (parsedDataUrl) {
@@ -527,8 +589,10 @@ export const materializeFileAttachments = async (args: {
         kind: isImage ? "image" : "file",
       });
     } catch (error) {
-      throw new Error(`Unable to prepare attachment ${JSON.stringify(name)}: ${error instanceof Error ? error.message : "unknown error"}`);
+      const lost = droppedAttachment(name, error);
+      dropped.push(lost);
+      logger.warn("startChat.attachment-dropped", { url: isLocalFileAttachmentUrl(url) ? url : url.slice(0, 64), ...lost });
     }
   }
-  return files;
+  return { files, dropped };
 };

@@ -24,7 +24,7 @@ struct LauncherViewState {
     var progressTo = 0.0
     var title = ""
     var offerRecovery = true
-    /// Repair is offered once per launcher run; after it, Undo is the button.
+    var undoBesideRetry = false
     var canRepair = false
     var reason = ""
     var output: [String] = []
@@ -55,7 +55,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
 
     var onCommand: ((LauncherCommand) -> Void)?
     var onShutdown: (() -> Void)?
-    /// The window was closed while setup waits for the connection or a download (setupWait).
     var onStopWaiting: (() -> Void)?
 
     private static let size = NSSize(width: CGFloat(LUI_WIDTH), height: CGFloat(LUI_HEIGHT))
@@ -67,7 +66,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
     private var view: LauncherView?
     private var wantsVisible = false
     private var capturedStarting = false
-    /// What the window said before setup started waiting, back once it carries on.
     private var beforeWait: (status: String, progress: Double, progressTo: Double)?
     private let captures = DispatchGroup()
 
@@ -76,7 +74,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         self.captureDir = captureDir
     }
 
-    /// Opening Stella again while it runs: Stella comes to the front, not this window.
     func reopen(activateStella: @escaping () -> Bool) {
         DispatchQueue.main.async { [self] in
             if state.phase == .running, activateStella() { return }
@@ -91,9 +88,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Setup waits (text: "Waiting for your connection…" or "Retrying Stella’s download…") or
-    /// carries on (nil). The bar stays where it is while nothing comes in; the window shows
-    /// itself, since a wait is something to know about.
     func setupWait(_ text: String?) {
         DispatchQueue.main.async { [self] in
             if let text {
@@ -159,7 +153,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         appMenu.addItem(withTitle: "Close Window", action: #selector(closeFromMenu(_:)), keyEquivalent: "w").target = self
         appMenu.addItem(withTitle: "Quit Stella", action: #selector(closeFromMenu(_:)), keyEquivalent: "q").target = self
         let editMenu = NSMenu(title: "Edit")
-        // Sent to the first responder: the launcher view copies the last error.
         editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         let menu = NSMenu()
         for submenu in [appMenu, editMenu] {
@@ -225,7 +218,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         window?.orderOut(nil)
     }
 
-    /// What the user asked for through the window, in order.
     private func drainActions(_ event: NSEvent?) {
         guard let view else { return }
         var action = LuiAction()
@@ -332,8 +324,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         close()
     }
 
-    /// The window as it is drawn now, at the display's scale, with the title
-    /// bar's traffic lights drawn over it, whether or not it is on screen.
     private func snapshot(to url: URL) {
         guard let view else { return }
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
@@ -379,8 +369,6 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
     }
 }
 
-/// Draws the shared launcher screens (launcher/common/launcher_ui.c) with Core
-/// Graphics and Core Text, and feeds them the mouse and keyboard.
 final class LauncherView: NSView {
     let lui: OpaquePointer
     var onActions: ((NSEvent?) -> Void)?
@@ -429,7 +417,7 @@ final class LauncherView: NSView {
                 st.version = strings.add(state.version)
                 st.progress = state.phase == .starting ? state.progress : 0
                 st.progress_to = state.phase == .starting ? state.progressTo : 0
-                st.offer_recovery = state.offerRecovery ? 1 : 0
+                st.offer_recovery = state.offerRecovery ? 1 : state.undoBesideRetry ? 2 : 0
                 st.can_repair = state.canRepair ? 1 : 0
                 st.has_known_good = state.hasKnownGood ? 1 : 0
                 st.output = outputs.baseAddress
@@ -448,7 +436,6 @@ final class LauncherView: NSView {
         needsDisplay = true
     }
 
-    /// Draws a frame into a context in window points, y down. Returns true while it moves.
     @discardableResult
     func paint(into cg: CGContext) -> Bool {
         canvas.cg = cg
@@ -560,7 +547,6 @@ final class LauncherView: NSView {
     }
 }
 
-/// Copies of Swift strings that stay put while the core reads them.
 private final class CStrings {
     private var pointers: [UnsafeMutablePointer<CChar>] = []
 
@@ -573,7 +559,6 @@ private final class CStrings {
     deinit { pointers.forEach { free($0) } }
 }
 
-/// The painter the core draws through: a Core Graphics context, y down, in points.
 private final class Canvas {
     var cg: CGContext?
     private var fonts: [FontKey: CTFont] = [:]
@@ -585,7 +570,6 @@ private final class Canvas {
         let tabular: Bool
     }
 
-    /// The faces in launcher/common/fonts, copied into the app's Resources.
     private static let faces: [CGFont?] = {
         let names = ["stella-display-600", "stella-text-400", "stella-text-500", "stella-text-600", "stella-text-650"]
         return names.map { name in

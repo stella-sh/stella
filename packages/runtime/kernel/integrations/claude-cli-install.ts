@@ -139,7 +139,6 @@ export const installClaudeCli = async (
   const report = options.onProgress ?? (() => {});
   report({ phase: "checking" });
 
-  // A first install may be putting Claude Code in place right now.
   if (await waitForCliInstall("claude", options.signal)) {
     const { inspectClaudeCli } = await import("./claude-cli-launch.js");
     const installed = await inspectClaudeCli(env);

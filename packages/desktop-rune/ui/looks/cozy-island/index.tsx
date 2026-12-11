@@ -12,7 +12,6 @@ import { surfaces } from "./surfaces";
 const flat = (color: string): Gradient => ({ angle: 180, stops: [[0, color], [1, color]] });
 const tinted = (y: number, blur: number, color: string, spread = 0) => ({ x: 0, y, blur, spread, color });
 
-/** Every surface is cream paper with brown ink; shadows are warm, never grey. */
 function tokens(t: Tokens): Tokens {
   const p = t.dark ? PAPER.dark : PAPER.light;
   const ring = { x: 0, y: 0, blur: 0, spread: 1.5, color: p.lip };
@@ -90,13 +89,11 @@ const materials: NonNullable<LookDefinition["materials"]> = {
   }),
 };
 
-/** The conversation keeps to a column beside the phone, and the island has the rest of the window. */
 const STAGE_W = 784;
 const SKIPPED = new Set(["markdown", "icon", "vector", "image"]);
 const FACE = "Island Round";
 const keepsFace = (family: string) => family === FACE || family === "mono" || family === "system-mono" || family.includes("Mono");
 
-/** Everything nobody listed: softer corners, a springy press, and stitched seams on floating panels. */
 function styler(t: Tokens): ElementStyler {
   const { p, lipSmall } = kit(t);
   return (type, props) => {

@@ -1,6 +1,3 @@
-// Writes src/icons.gen.ts: every Lucide icon by its kebab-case name (aliases included), as the
-// SVG elements inside a 24×24 stroked group. Views name icons the way agents already know them
-// (`<Icon name="droplet" />`), and every host draws the same set.
 import { readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

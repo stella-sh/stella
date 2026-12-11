@@ -1,5 +1,13 @@
 import { CopyPromptButton } from "@/components/copy-prompt-button";
-import { RUN_RESULTS, type RunImage, type RunResult as RunResultData, type RunResultId } from "@/lib/run-results";
+import {
+  RUN_RESULTS,
+  RUN_RESULT_LABELS,
+  type RunImage,
+  type RunResult as RunResultData,
+  type RunResultId,
+  type RunResultLabels,
+} from "@/lib/run-results";
+import type { CopyPromptLabels } from "@/components/copy-prompt-labels";
 import r from "./run-result.module.css";
 
 function Shot({ image }: { image: RunImage }) {
@@ -13,11 +21,26 @@ function Shot({ image }: { image: RunImage }) {
 }
 
 /**
- * What a recorded run left behind (lib/run-results.ts): the exact prompt, then the real output.
- * `title` is the section heading; the page decides it so it reads in its own voice.
+ * A real run: the ask as it was typed, what it left, and a note. Translated pages pass
+ * `labels`, the translated `note` and `lang` (the ask stays as typed, in English).
  */
-export function RunResult({ id, title = "What it left you." }: { id: RunResultId; title?: string }) {
+export function RunResult({
+  id,
+  title,
+  labels = RUN_RESULT_LABELS,
+  note,
+  lang,
+  copyLabels,
+}: {
+  id: RunResultId;
+  title?: string;
+  labels?: RunResultLabels;
+  note?: string;
+  lang?: string;
+  copyLabels?: CopyPromptLabels;
+}) {
   const run: RunResultData = RUN_RESULTS[id];
+  title ??= labels.title;
   const { after, before, file, links } = run;
   return (
     <section className={r.result} aria-labelledby={`result-${id}`} id="result">
@@ -26,9 +49,11 @@ export function RunResult({ id, title = "What it left you." }: { id: RunResultId
       </h2>
       <div className={r.body}>
         <div className={r.prompt}>
-          <p className={r.label}>The exact ask</p>
-          <p className={r.promptText}>{run.prompt}</p>
-          <CopyPromptButton text={run.prompt} className={r.copy} />
+          <p className={r.label}>{labels.exactAsk}</p>
+          <p className={r.promptText} lang={lang} dir={lang ? "ltr" : undefined}>
+            {run.prompt}
+          </p>
+          <CopyPromptButton text={run.prompt} className={r.copy} {...(copyLabels ? { labels: copyLabels } : {})} />
         </div>
 
         {before && after?.length ? (
@@ -48,9 +73,9 @@ export function RunResult({ id, title = "What it left you." }: { id: RunResultId
         {file ? (
           <figure className={r.file}>
             <figcaption className={r.fileHead}>
-              <span>{file.name}</span>
+              <span className="ltr">{file.name}</span>
               <a href={file.href} target="_blank" rel="noopener">
-                Open the whole file
+                {labels.openFile}
               </a>
             </figcaption>
             <pre>{file.excerpt.join("\n")}</pre>
@@ -58,7 +83,7 @@ export function RunResult({ id, title = "What it left you." }: { id: RunResultId
         ) : null}
 
         <p className={r.note}>
-          {run.note}
+          {note ?? run.note}
           {links?.length ? (
             <>
               {" "}

@@ -7,6 +7,7 @@ import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useChatScrollFlag } from "@/features/chat/chat-scroll-flags";
 import { uiState } from "@/platform/ui-state";
 import { messageSoundPreferences, playMessageSound } from "./message-sound";
+import { fixed } from "@/theme";
 
 const SEEN_SEQUENCE_KEY_PREFIX = "stella.chatSeenSequence:";
 const MIN_SOUND_GAP_MS = 1_500;
@@ -111,12 +112,12 @@ const overlayIconFor = (count: number): string | undefined => {
   canvas.height = size;
   const context = canvas.getContext("2d");
   if (!context) return undefined;
-  context.fillStyle = "#e5484d";
+  context.fillStyle = fixed.badge;
   context.beginPath();
   context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
   context.fill();
   const label = count > 99 ? "99+" : String(count);
-  context.fillStyle = "#ffffff";
+  context.fillStyle = fixed.white;
   context.font = `600 ${label.length > 2 ? 13 : label.length > 1 ? 17 : 20}px "Segoe UI", sans-serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";

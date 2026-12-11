@@ -1,8 +1,3 @@
-// The host side of one open view, the same on every platform: it compiles the source, starts the
-// program on the platform's VM (the Rune engine, psychoscript-mobile, or WebAssembly), answers its
-// calls through the platform's capabilities, and hands renderers the latest tree. A new source
-// (an agent's edit) swaps in place: the old run hands over its hook state and the new one starts
-// from it, so the view keeps what the user did.
 import { compileView, describeError, withPosition, type CompiledView } from "./compile";
 import { hostZone } from "./zone";
 import { shareTree } from "./share";
@@ -27,45 +22,39 @@ import {
 
 export type ViewExit = { kind: "finished" | "failed" | "stopped"; message?: string };
 
-/** One live run on the platform's VM. */
 export interface ViewRun {
   deliver(messages: ViewMessage[]): void;
   stop(): void;
+  /** Freezes the run (its timers, its clock and messages delivered to it) until `resume`, which tells it `{ type: "resumed", pausedMs }`. */
+  pause?(): void;
+  resume?(): void;
 }
 
-/** Runs programs. `start` rejects with the message of a program that doesn't compile. */
 export interface ViewVm {
   start(
     program: string,
     input: ViewInput,
     events: { posts(posts: ViewPost[]): void; exit(exit: ViewExit): void; warning?(message: string): void },
-    /** `preludeBytes`: UTF-8 bytes at the program's start that are the runtime, outside `maxProgramBytes` (engines that can't tell count the whole program against 256 KiB). */
-    limits: { sliceMs: number; heapBytes: number; preludeBytes?: number; maxProgramBytes?: number },
+    limits: { sliceMs: number; heapBytes: number; preludeBytes: number; maxProgramBytes: number; head?: { key: string; length: number } },
   ): Promise<ViewRun>;
 }
 
-/** The view's saved key-value storage. */
 export interface ViewStorage {
   load(): Promise<Record<string, unknown>>;
   set(key: string, value: unknown): Promise<void>;
   remove(key: string): Promise<void>;
   clear(): Promise<void>;
-  /** Changes made elsewhere (another device, another window), when the platform syncs them. */
   subscribe?(listener: (key: string, value: unknown) => void): () => void;
-  /** What went wrong keeping a change (a server refused it), when the platform syncs storage. */
   onProblem?(listener: (message: string) => void): () => void;
 }
 
 export type ViewCallContext = {
   viewId: string;
   title: string;
-  /** Sends partial progress of this call to the program (a streaming `ask`) while it runs. */
   progress?: (value: unknown) => void;
 };
 
-/** Events that are the user's own gesture in the view (what `VIEW_GESTURE_RULES` calls need), with keys. */
 const GESTURE_EVENTS: ReadonlySet<string> = new Set(["onPress", "onDoublePress", "onLongPress", "onSubmit", "onRowPress"]);
-/** Inputs whose `onChange` is a click or tap (a toggle, a choice), so a gesture too; typing and dragging aren't. */
 const GESTURE_CHANGES: ReadonlySet<string> = new Set(["Checkbox", "Switch", "Select", "Segmented", "Tabs", "DatePicker"]);
 
 const gestureNodeCache = new WeakMap<ViewNode, number[]>();
@@ -96,7 +85,6 @@ function collectNodeGestures(node: ViewChild | null): number[] {
   }
   const p = node.p;
   if (p) {
-    // Only `List` stores ViewChild[][] in `p.rows` (`Table` stores plain row data objects).
     if (node.t === "List" && Array.isArray(p.rows)) {
       const rows = p.rows as ViewChild[][];
       for (let r = 0; r < rows.length; r++) {
@@ -123,12 +111,10 @@ function collectNodeGestures(node: ViewChild | null): number[] {
   return out;
 }
 
-/** Each handler id in a tree that is a gesture (`h: { onPress: 3 }` on any node, `onChange` on a Switch…), wherever the node sits (children, List rows, Table cells). */
 const gestureHandlers = (tree: ViewChild | null): Set<number> => new Set(collectNodeGestures(tree));
 export type ViewCapability = (args: unknown[], context: ViewCallContext) => Promise<unknown>;
 export type ViewCapabilities = Partial<Record<ViewCallMethod, ViewCapability>>;
 
-/** What broke, with where in the view's own source when it is known. */
 export type ViewProblem = { phase: string; message: string; line?: number; column?: number };
 
 const problemOf = (phase: string, message: string, stack: string | undefined, view: CompiledView): ViewProblem => {
@@ -141,12 +127,9 @@ export type ViewSnapshot = {
   status: "loading" | "running" | "failed" | "stopped";
   tree: ViewChild | null;
   rev: number;
-  /** The latest program error; the last good tree stays on screen with it. */
   problem: ViewProblem | null;
   keys: readonly string[];
-  /** Milliseconds from `load` to the first tree of the current source. */
   firstRenderMs: number | null;
-  /** Milliseconds from the latest source change to its first tree. */
   swapMs: number | null;
   /** The content hash (`viewSourceHash`) of the source that drew `tree`; absent from hosts older than it. */
   sourceHash?: string;
@@ -173,11 +156,9 @@ const sourceHashOf = (view: CompiledView): string => {
 export type ViewDispatchOptions = { gesture?: boolean };
 
 export type ViewRelease = (() => void) & { setShown?: (shown: boolean) => void };
-/** Direct canvas frame listener; returns true when handled without a React tree update. */
 export type ViewCanvasListener = (commands: unknown) => boolean;
 
 const hasCanvasCache = new WeakMap<ViewNode, boolean>();
-/** How long canvas frames drawn directly must pause before the tree catches up with them. */
 const CANVAS_SETTLE_MS = 200;
 
 function resolveNodeRefs(node: ViewChild | null, refMap: Map<number, ViewNode>): ViewChild | null {
@@ -227,7 +208,6 @@ function resolveNodeRefs(node: ViewChild | null, refMap: Map<number, ViewNode>):
   return node;
 }
 
-/** Collects Canvas nodes by their `$c` id, skipping unchanged subtrees known to contain no Canvas. */
 function indexCanvases(node: ViewChild | null, out: Map<number, ViewNode>): boolean {
   if (node === null || typeof node === "string") return false;
   if (node.t === "Canvas") {
@@ -267,7 +247,6 @@ function indexCanvases(node: ViewChild | null, out: Map<number, ViewNode>): bool
   return found;
 }
 
-/** Clones only the ancestor spine down to canvases present in `updates`, leaving every other subtree identical. */
 function applyCanvasUpdates(node: ViewChild | null, updates: Map<number, unknown>, outNodes: Map<number, ViewNode>): ViewChild | null {
   if (node === null || typeof node === "string") return node;
   if (node.t === "Canvas") {
@@ -372,14 +351,9 @@ export type ViewSessionOptions = {
   theme: ViewTheme;
   viewport?: { width: number; height: number };
   data?: unknown;
-  /** What this platform's renderer can do beyond the basics (see VIEW_HOST_FEATURES). */
   features?: ViewHostFeature[];
-  /**
-   * An inline view (a ```view block in a reply, `isInlineViewPath`): it only draws and answers presses.
-   * Calls outside `INLINE_VIEW_METHODS` are refused and its tree shows no media from elsewhere (call-policy.ts).
-   */
+  memoCheck?: boolean;
   inline?: boolean;
-  /** The platform's frame clock: calls `fn` once on the next display frame. */
   requestFrame: (fn: (time: number) => void) => void;
   now: () => number;
   onLog?: (log: ViewLog) => void;
@@ -394,6 +368,9 @@ export class ViewSession {
   readonly id: string;
   private options: ViewSessionOptions;
   private run: ViewRun | null = null;
+  private parked = false;
+  private runRendered = false;
+  private runPaused = false;
   private runToken = 0;
   private view: CompiledView | null = null;
   private source: string | null = null;
@@ -406,7 +383,6 @@ export class ViewSession {
   private canvasListeners = new Map<number, Set<ViewCanvasListener>>();
   private latestCanvas = new Map<number, unknown>();
   private latestCanvasRev = 0;
-  /** Folds canvas frames the surfaces drew directly into the tree once frames stop (see `onPost`). */
   private canvasSettle: ReturnType<typeof setTimeout> | null = null;
   private lastDirectCanvasAt = 0;
   private storageCache: Record<string, unknown> | null = null;
@@ -415,7 +391,6 @@ export class ViewSession {
   private data: unknown;
   private frameWanted = false;
   private lastFrame: number | null = null;
-  /** No surface shows the view: frames wait (like a browser's rAF in a background tab), and `frameParked` says one is owed. */
   private hidden = false;
   private frameParked = false;
   private stateWaiter: ((hooks: ViewHookState | null) => void) | null = null;
@@ -423,20 +398,15 @@ export class ViewSession {
   private disposed = false;
   private unsubscribeStorage: (() => void) | null = null;
   private unsubscribeStorageProblems: (() => void) | null = null;
-  /** Storage changes heard while no run was there to take them (one is starting), newest per key. */
   private storageWhileStarting = new Map<string, unknown>();
-  /**
-   * Replies (and progress) for calls the starting run made before `vm.start` handed it over: its first render
-   * and effects run inside the start, and a call answered at once (a refusal) would otherwise find no run.
-   */
+  private storageEdits = 0;
+  private storageEditOf = new Map<string, number>();
+  private storageClearedAt = 0;
+  private storageRolledBack = new Set<string>();
   private repliesWhileStarting: ViewMessage[] = [];
-  /** The run started from the last one's state, and should start fresh instead if that state breaks it. */
   private freshIfStateBreaks = false;
-  /** When the user last pressed, submitted or keyed in the view (null before their first). */
   private gestureAt: number | null = null;
-  /** The gesture-gated calls the latest gesture already made: each takes it once. */
   private gestureUsed = new Set<ViewCallMethod>();
-  /** Recent gesture-gated calls by method, for their rate limits. */
   private gestureCalls = new Map<ViewCallMethod, number[]>();
   private gestures: { tree: ViewChild | null; ids: Set<number> } | null = null;
   private htmlMode = false;
@@ -450,6 +420,7 @@ export class ViewSession {
     this.data = options.data ?? null;
     this.unsubscribeStorage =
       options.storage.subscribe?.((key, value) => {
+        this.storageEditOf.set(key, ++this.storageEdits);
         if (this.storageCache) {
           if (value === undefined || value === null) delete this.storageCache[key];
           else this.storageCache[key] = value;
@@ -478,7 +449,6 @@ export class ViewSession {
     };
   }
 
-  /** Subscribes to direct canvas-only frame updates for canvas `canvasId` (returns unsubscribe). */
   subscribeCanvas(canvasId: number, listener: ViewCanvasListener): () => void {
     let set = this.canvasListeners.get(canvasId);
     if (!set) this.canvasListeners.set(canvasId, (set = new Set()));
@@ -513,12 +483,6 @@ export class ViewSession {
     for (const listener of this.listeners) listener(this.snapshot);
   }
 
-  /**
-   * Frames every surface drew directly leave the tree behind what is on screen. Once they stop for
-   * a moment the tree catches up and the surfaces hear it, so a canvas that remounts (a List row
-   * scrolling back, a theme change rebuilding it) or a surface reading `current` draws the last
-   * frame, not the one before the direct frames.
-   */
   private settleCanvasSoon() {
     this.lastDirectCanvasAt = this.options.now();
     if (this.canvasSettle) return;
@@ -539,15 +503,9 @@ export class ViewSession {
     this.canvasSettle = null;
   }
 
-  /**
-   * Loads a source, or swaps a running view to a new one, keeping its state. With
-   * `freshIfStateBreaks` (an earlier version the user restored, whose hooks may not fit what the
-   * newer one left), a swap that fails before its first tree starts the source again from scratch.
-   */
   async load(source: string, fileName = this.fileName, options: { freshIfStateBreaks?: boolean } = {}): Promise<void> {
     if (this.disposed) return;
     if (source === this.source && fileName === this.fileName && this.run) {
-      // The file is back as it was (a folder moved back, a save rolled back): its "gone" problem goes.
       if (this.snapshot.problem?.phase === "file") this.publish({ problem: null });
       return;
     }
@@ -633,22 +591,10 @@ export class ViewSession {
     if (!(VIEW_CALL_METHODS as readonly string[]).includes(method)) throw new Error(`${String(method)} isn't a view call`);
     const list = Array.isArray(args) ? args : [];
     if (method === "storage.set" || method === "storage.remove" || method === "storage.clear") {
-      const storage = this.options.storage;
-      if (method === "storage.set") {
-        const key = String(list[0]);
-        if (this.storageCache) this.storageCache[key] = list[1];
-        await storage.set(key, list[1]);
-      } else if (method === "storage.remove") {
-        if (this.storageCache) delete this.storageCache[String(list[0])];
-        await storage.remove(String(list[0]));
-      } else {
-        this.storageCache = {};
-        await storage.clear();
-      }
+      await this.changeStorage(method, list);
       this.publishHtmlState();
       return undefined;
     }
-    if (this.options.inline && !INLINE_VIEW_METHODS.has(method)) throw new Error(inlineViewRefusal(method));
     const capability = this.options.capabilities[method];
     if (!capability) throw new Error(`${method} isn't available here`);
     this.takeGesture(method);
@@ -704,8 +650,11 @@ export class ViewSession {
       ...(restore ? { restore } : {}),
       ...(this.options.features?.length ? { features: this.options.features } : {}),
       ...(zone ? { zone } : {}),
+      ...(this.options.memoCheck ? { memoCheck: true } : {}),
     };
     let firstTree = true;
+    this.runRendered = false;
+    this.runPaused = false;
     // A run that is up but never says anything (no screen, no error, no exit) died where nothing could
     // report it: say so after a while, with Try again, rather than leave the view blank for good.
     let heard = false;
@@ -741,25 +690,23 @@ export class ViewSession {
           },
           warning: (message) => this.log("warn", message),
         },
-        { sliceMs: VIEW_LIMITS.sliceBudgetMs, heapBytes: VIEW_LIMITS.maxHeapBytes, preludeBytes: view.headBytes, maxProgramBytes: VIEW_LIMITS.maxProgramBytes },
+        { sliceMs: VIEW_LIMITS.sliceBudgetMs, heapBytes: VIEW_LIMITS.maxHeapBytes, preludeBytes: view.headBytes, maxProgramBytes: VIEW_LIMITS.maxProgramBytes, head: { key: view.headKey, length: view.headLength } },
       );
       if (token !== this.runToken) {
         run.stop();
         return;
       }
       this.run = run;
-      // The run started from the storage as it was when it began; what changed since comes after.
+      this.applyParked();
       if (this.storageWhileStarting.size > 0) {
         run.deliver([...this.storageWhileStarting].map(([key, value]) => ({ t: "storage", key, value }) as const));
         this.storageWhileStarting.clear();
       }
-      // And the answers to calls it made while starting.
       if (this.repliesWhileStarting.length > 0) {
         const replies = this.repliesWhileStarting;
         this.repliesWhileStarting = [];
         run.deliver(replies);
       }
-      // Likewise its data: live data that came while it was starting had no run to reach.
       if (this.data !== input.data) run.deliver([{ t: "data", data: this.data }]);
     } catch (caught) {
       clearTimeout(silent);
@@ -769,7 +716,6 @@ export class ViewSession {
     }
   }
 
-  /** Starts the source again without the carried state, once, when a swap asked for that. */
   private retryFresh(): boolean {
     if (!this.freshIfStateBreaks) return false;
     this.freshIfStateBreaks = false;
@@ -781,8 +727,6 @@ export class ViewSession {
     switch (post.t) {
       case "render": {
         if (firstTree) this.freshIfStateBreaks = false;
-        // Canvas frames the surfaces drew directly go into the tree first, so sharing compares the
-        // new tree against what is on screen: a canvas going back to an earlier drawing is a change.
         this.materializeCanvas();
         this.cancelCanvasSettle();
         const resolved = resolveNodeRefs(post.tree, this.refMap);
@@ -803,6 +747,8 @@ export class ViewSession {
         const keys = (post as { keys?: string[] }).keys;
         if (keys) next.keys = keys;
         this.publish(next);
+        this.runRendered = true;
+        this.applyParked();
         return;
       }
       case "canvas": {
@@ -848,7 +794,6 @@ export class ViewSession {
           return;
         }
         const problem = problemOf(post.phase, post.message, post.stack, view);
-        // Before its first tree the view has nothing to show: it failed, rather than still loading.
         this.publish(this.snapshot.tree || this.snapshot.status !== "loading" ? { problem } : { status: "failed", problem });
         this.log("error", `${post.phase}: ${problem.message}`);
         return;
@@ -871,10 +816,23 @@ export class ViewSession {
   }
 
   /**
-   * Whether any surface shows the view. A hidden view keeps running (its timers, storage and
-   * input), but its frame requests wait until it is shown again, so an animation in a tab or card
-   * out of sight costs nothing.
+   * While parked (the app shows no window), the run is paused once it has drawn its first tree, so a view nobody can see
+   * spends no CPU and sends nothing; unparking resumes it.
    */
+  setParked(parked: boolean) {
+    if (this.parked === parked) return;
+    this.parked = parked;
+    this.applyParked();
+  }
+
+  private applyParked() {
+    const pause = this.parked && this.runRendered;
+    if (!this.run || pause === this.runPaused) return;
+    this.runPaused = pause;
+    if (pause) this.run.pause?.();
+    else this.run.resume?.();
+  }
+
   setVisible(visible: boolean) {
     if (this.hidden === !visible) return;
     this.hidden = !visible;
@@ -904,8 +862,6 @@ export class ViewSession {
   }
 
   private async answer(id: number, method: ViewCallMethod, args: unknown[]) {
-    // The reply and progress reach only the run that made the call (a swapped-in run has calls of its own),
-    // even one still starting: calls come from its first render and effects, before `start` has it.
     const token = this.runToken;
     const toCaller = (message: ViewMessage) => {
       if (token !== this.runToken) return;
@@ -919,17 +875,8 @@ export class ViewSession {
     };
     try {
       let value: unknown;
-      const storage = this.options.storage;
-      if (method === "storage.set") {
-        const [key, v] = args as [string, unknown];
-        if (this.storageCache) this.storageCache[key] = v;
-        value = await storage.set(key, v);
-      } else if (method === "storage.remove") {
-        if (this.storageCache) delete this.storageCache[args[0] as string];
-        value = await storage.remove(args[0] as string);
-      } else if (method === "storage.clear") {
-        this.storageCache = {};
-        value = await storage.clear();
+      if (method === "storage.set" || method === "storage.remove" || method === "storage.clear") {
+        value = await this.changeStorage(method, args);
       } else {
         if (this.options.inline && !INLINE_VIEW_METHODS.has(method)) throw new Error(inlineViewRefusal(method));
         const capability = this.options.capabilities[method];
@@ -943,6 +890,69 @@ export class ViewSession {
     }
   }
 
+  private async changeStorage(method: "storage.set" | "storage.remove" | "storage.clear", args: unknown[]): Promise<void> {
+    const storage = this.options.storage;
+    const edit = ++this.storageEdits;
+    const key = method === "storage.clear" ? null : String(args[0]);
+    if (key === null) {
+      this.storageCache = {};
+      this.storageEditOf.clear();
+      this.storageClearedAt = edit;
+    } else {
+      this.storageEditOf.set(key, edit);
+      if (this.storageCache) {
+        if (method === "storage.set") this.storageCache[key] = args[1];
+        else delete this.storageCache[key];
+      }
+    }
+    try {
+      if (method === "storage.set") await storage.set(key!, args[1]);
+      else if (method === "storage.remove") await storage.remove(key!);
+      else await storage.clear();
+    } catch (caught) {
+      const message = caught instanceof Error && caught.message ? caught.message : String(caught);
+      const kept = await storage.load().catch(() => null);
+      if (kept) {
+        const stale = (k: string) => (this.storageEditOf.get(k) ?? this.storageClearedAt) <= edit;
+        const keys = key === null ? new Set([...Object.keys(this.storageCache ?? {}), ...Object.keys(kept)]) : [key];
+        const back: ViewMessage[] = [];
+        for (const k of keys) {
+          if (!stale(k)) continue;
+          const v = Object.prototype.hasOwnProperty.call(kept, k) ? kept[k] : null;
+          if (this.storageCache) {
+            if (v === null || v === undefined) delete this.storageCache[k];
+            else this.storageCache[k] = v;
+          }
+          back.push({ t: "storage", key: k, value: v });
+          this.storageRolledBack.add(k);
+        }
+        this.toRun(back);
+      }
+      this.log("error", `storage: ${message}`);
+      this.publish({ problem: { phase: "storage", message: `A change to this view's saved data wasn't kept (${message}); it's back to what was saved.` } });
+      throw caught;
+    }
+    if (this.storageRolledBack.size === 0) return;
+    const shown = key === null ? [...this.storageRolledBack] : this.storageRolledBack.has(key) ? [key] : [];
+    const again: ViewMessage[] = [];
+    for (const k of shown) {
+      if ((this.storageEditOf.get(k) ?? this.storageClearedAt) !== edit) continue;
+      this.storageRolledBack.delete(k);
+      again.push({ t: "storage", key: k, value: key === null || method === "storage.remove" ? null : args[1] });
+    }
+    this.toRun(again);
+  }
+
+  private toRun(messages: ViewMessage[]) {
+    if (messages.length === 0) return;
+    if (this.htmlMode) {
+      this.publishHtmlState();
+      return;
+    }
+    if (this.run) this.run.deliver(messages);
+    else for (const m of messages) if (m.t === "storage") this.storageWhileStarting.set(m.key, m.value);
+  }
+
   private deliver(message: ViewMessage) {
     this.run?.deliver([message]);
   }
@@ -952,7 +962,6 @@ export class ViewSession {
     this.gestureUsed.clear();
   }
 
-  /** Lets a call through only as its gesture rule allows (call-policy.ts), and counts it. Throws what the view sees. */
   private takeGesture(method: ViewCallMethod) {
     const rule = VIEW_GESTURE_RULES[method];
     if (!rule) return;
@@ -972,7 +981,6 @@ export class ViewSession {
     return this.gestures.ids.has(handler);
   }
 
-  /** A problem the host found (the file went away, it can't be read). */
   report(phase: string, message: string) {
     this.publish({ status: this.snapshot.tree ? this.snapshot.status : "failed", problem: { phase, message } });
   }
@@ -1012,7 +1020,6 @@ export class ViewSession {
     else this.deliver({ t: "data", data });
   }
 
-  /** Starts the current source again from scratch (after a crash, or "Restart"). */
   async restart(): Promise<void> {
     if (this.htmlMode) {
       this.publish({ rev: this.snapshot.rev + 1, problem: null, status: "running" });

@@ -1,8 +1,3 @@
-// Tells the account the user is here: once when Stella is opened, shown or focused on this device,
-// and while they use it (keys, presses, edits, scrolling) at most every PRESENCE_ACTIVE_EVERY_MS.
-// The backend keeps one "last active" time for the account (contracts/backend/presence.ts). Never
-// on a timer, never signed out, never from a hidden window; fire-and-forget, so a backend without
-// the call costs nothing visible. Input only compares a timestamp: nothing else runs per event.
 import { useEffect, useMemo, useState } from "react";
 import { PRESENCE_ACTIVE_EVERY_MS, PRESENCE_LABEL_MAX, type PresenceSurface } from "@stella/contracts/backend/presence";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
@@ -11,18 +6,13 @@ import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { isMobileRuneHost, stellaHostKind } from "@/platform/capabilities";
 import { getDeviceIdOrNull } from "@/platform/desktop/device";
 
-/** Opening, showing or focusing Stella says so at once, but a window flicking between apps says it at most this often. */
 const OPENED_FLOOR_MS = 15_000;
-/** Element events that come from input yet aren't the user doing something in Stella. */
 const PASSIVE_EVENTS = new Set(["hover", "layout", "size"]);
-/** Element events only a person causes, for the phone's engine, which doesn't mark input on its events. */
-const USER_EVENTS = new Set(["press", "doublePress", "input", "submit", "key", "keyRaw", "paste", "link", "contextMenu", "dropFiles"]);
 
 const surface: PresenceSurface = isMobileRuneHost() ? "phone" : stellaHostKind() === "desktop" ? "desktop" : "web";
 
 let signedIn = false;
 let label: string | null = null;
-/** Something asked to say "active" before this device's label was known. */
 let due = false;
 let lastSentAt = 0;
 
@@ -37,7 +27,6 @@ const send = (now: number) => {
   void backendClient.call("presence.active", { surface, label }).catch(() => undefined);
 };
 
-/** Stella was opened, shown or focused here. */
 const opened = () => {
   if (!signedIn || !visible()) return;
   const now = Date.now();
@@ -45,7 +34,6 @@ const opened = () => {
   send(now);
 };
 
-/** The user did something in Stella. */
 const used = () => {
   if (!signedIn) return;
   const now = Date.now();
@@ -59,12 +47,9 @@ const listen = () => {
   listening = true;
   window.addEventListener("focus", opened);
   document.addEventListener("visibilitychange", opened);
-  if (surface !== "web") {
-    // The desktop engine marks the element events a key, press, edit or wheel caused. The phone's
-    // touches never reach the window as DOM events either, but its engine doesn't mark input, so
-    // there the events only a person causes count.
+  if (surface === "desktop") {
     globalThis.stella?.on?.("ev", (event) => {
-      if (event.input ? !PASSIVE_EVENTS.has(event.e) : surface === "phone" && USER_EVENTS.has(event.e)) used();
+      if (event.input && !PASSIVE_EVENTS.has(event.e)) used();
     });
   } else {
     for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) window.addEventListener(type, used, { capture: true, passive: true });
@@ -86,7 +71,6 @@ const setLabel = (next: string) => {
   if (signedIn && visible()) send(Date.now());
 };
 
-/** The phone as its owner knows it, from what the web view says it runs on. */
 const phoneLabel = (): string => {
   const nav = typeof navigator === "undefined" ? undefined : navigator;
   const agent = nav?.userAgent ?? "";
@@ -96,7 +80,6 @@ const phoneLabel = (): string => {
   return "phone";
 };
 
-/** This computer's name as Stella's device list shows it. */
 function useComputerLabel(enabled: boolean): string | null {
   const [deviceId, setDeviceId] = useState<string | null | undefined>(undefined);
   const list = useBackendValue("devices.list", enabled ? {} : "skip");
@@ -120,7 +103,6 @@ function useComputerLabel(enabled: boolean): string | null {
   }, [deviceId, enabled, list]);
 }
 
-/** Says "active" for this device while someone is signed in. Mount once, in the app's root. */
 export function PresenceBridge() {
   const { hasConnectedAccount } = useAuthSessionState();
   const computerLabel = useComputerLabel(hasConnectedAccount && surface === "desktop");

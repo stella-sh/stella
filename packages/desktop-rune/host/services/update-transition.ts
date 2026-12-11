@@ -1,8 +1,3 @@
-// Rune's `UpdateTransition`. Electron main covers the window with a WebContentsView page that holds a
-// capturePage still; in Rune the full window draws the scene itself (ui/shell/update-transition)
-// from engine frame captures, so the cover, the focus pull onto the new interface, the frosted hold
-// before a relaunch and the focus-in after it keep Electron's timings without a Chromium page.
-
 import { existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +7,8 @@ import { springEasing } from "@stella/contracts/desktop/spring";
 import { savedAgeMs } from "@stella/contracts/server-clock";
 import { engine } from "../bridge";
 import { setTransitionScene, subscribeTransition, transitionAppLive, transitionScene } from "./update-transition-scene";
+import { engineNative } from "@stella/node-shared/shared/engine-native";
+import { frostOnEngine } from "./update-frost";
 
 export type CoveredWindow = {
   reveal<T>(swap: () => Promise<T>): Promise<T>;
@@ -28,12 +25,18 @@ export type UpdateHold = {
   mark: string;
   label: string;
   since: number;
+  relaunchAt?: number;
   dark: boolean;
   frame: { x: number; y: number; width: number; height: number };
 };
 
+export type HoldVerdict = "none" | "valid" | "expired" | "no-image" | "unreadable";
+
+export type HoldClaim = { verdict: HoldVerdict; ageMs: number | null; hold: UpdateHold | null };
+
 type UpdateTransitionOptions = {
   getWindow: () => BrowserWindow | null;
+  relaunchHold: UpdateHold | null;
   partition: string;
   holdDir: string;
   holdLabel: () => string;
@@ -82,8 +85,9 @@ const timeout = <T>(promise: Promise<T>, ms: number, what: string) =>
 
 type FrostReply = { dark: boolean; jpeg?: Uint8Array } | { error: string };
 
-/** The frosted still a relaunch holds on, made off the UI thread: the frame blurred and saturated under the tint, as JPEG, and whether it reads dark. */
 function frostFrame(file: string, scale: number, onDark: (dark: boolean) => void): Promise<{ jpeg: Uint8Array; dark: boolean }> {
+  const image = engineNative()?.image;
+  if (image) return frostOnEngine(image, file, scale, onDark);
   return new Promise((resolve, reject) => {
     const worker = new Worker(path.join(import.meta.dir, "update-frost-worker.ts"));
     const done = () => worker.terminate();
@@ -107,13 +111,38 @@ function frostFrame(file: string, scale: number, onDark: (dark: boolean) => void
   });
 }
 
-const readHold = (holdDir: string): UpdateHold | null => {
-  try {
-    const hold = JSON.parse(readFileSync(path.join(holdDir, HOLD_RECORD), "utf8")) as UpdateHold;
-    return savedAgeMs(hold.since) > HOLD_MAX_AGE_MS || !existsSync(hold.image) ? null : hold;
-  } catch {
-    return null;
+const HOLD_IMAGE = /^update-hold-\d+\.jpg$/;
+
+const removeHoldFiles = (holdDir: string, keep: string | null) => {
+  rmSync(path.join(holdDir, HOLD_RECORD), { force: true });
+  if (!keep) rmSync(path.join(holdDir, HOLD_MARK), { force: true });
+  for (const name of safeList(holdDir)) {
+    const file = path.join(holdDir, name);
+    if (HOLD_IMAGE.test(name) && file !== keep) rmSync(file, { force: true });
   }
+};
+
+const readHoldClaim = (holdDir: string): HoldClaim => {
+  let hold: UpdateHold;
+  try {
+    hold = JSON.parse(readFileSync(path.join(holdDir, HOLD_RECORD), "utf8")) as UpdateHold;
+  } catch (error) {
+    return { verdict: (error as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unreadable", ageMs: null, hold: null };
+  }
+  const stamp = typeof hold?.relaunchAt === "number" ? hold.relaunchAt : hold?.since;
+  if (typeof stamp !== "number" || typeof hold.image !== "string") return { verdict: "unreadable", ageMs: null, hold: null };
+  const ageMs = savedAgeMs(stamp);
+  if (ageMs > HOLD_MAX_AGE_MS) return { verdict: "expired", ageMs, hold: null };
+  if (!existsSync(hold.image)) return { verdict: "no-image", ageMs, hold: null };
+  return { verdict: "valid", ageMs, hold };
+};
+
+export const claimRelaunchHold = (holdDir: string): HoldClaim => {
+  const claim = readHoldClaim(holdDir);
+  try {
+    removeHoldFiles(holdDir, claim.hold?.image ?? null);
+  } catch {}
+  return claim;
 };
 
 export class UpdateTransition {
@@ -124,17 +153,16 @@ export class UpdateTransition {
 
   constructor(options: UpdateTransitionOptions) {
     this.options = options;
-    const hold = readHold(options.holdDir);
+    const hold = options.relaunchHold;
     if (hold) setTransitionScene({ kind: "hold", frosted: hold.image, dark: hold.dark, label: options.holdLabel(), ...this.holdTiming(hold) });
   }
 
   prewarm() {}
 
   async cover(): Promise<CoveredWindow | null> {
-    const win = this.visibleWindow();
-    if (!win) return null;
-    // The engine transitions only the parts the swap changed (engine/src/swapfx.rs).
+    if (!this.visibleWindow()) return null;
     if (process.env.STELLA_RUNE_SWAP_FX !== "0") return { cancel: async () => {}, reveal: (swap) => swap() };
+    if (!(await this.capturableWindow())) return null;
     const started = performance.now();
     let before: string;
     try {
@@ -184,7 +212,7 @@ export class UpdateTransition {
   }
 
   async holdForRelaunch(): Promise<RelaunchHold | null> {
-    const win = this.visibleWindow();
+    const win = await this.capturableWindow();
     if (!win) return null;
     const since = Date.now();
     const split: string[] = [];
@@ -213,11 +241,7 @@ export class UpdateTransition {
         frame: win.getContentBounds(),
       };
       await fs.mkdir(this.options.holdDir, { recursive: true });
-      await Promise.all([
-        fs.writeFile(hold.image, jpeg),
-        fs.copyFile(MARK_ASSET, hold.mark),
-        fs.writeFile(path.join(this.options.holdDir, HOLD_RECORD), JSON.stringify(hold)),
-      ]);
+      await Promise.all([fs.writeFile(hold.image, jpeg), fs.copyFile(MARK_ASSET, hold.mark)]);
       step("files");
       const played = frostShown.then(() => {
         if (transitionScene()?.kind !== "frost") return;
@@ -228,12 +252,14 @@ export class UpdateTransition {
       this.holdPlaying = played;
       return {
         commit: async () => {
+          const relaunching: UpdateHold = { ...hold, relaunchAt: Date.now() };
+          await fs.writeFile(path.join(this.options.holdDir, HOLD_RECORD), JSON.stringify(relaunching)).catch((error: unknown) => this.fail("hold-record", error));
           await timeout(
             win.webContents.executeJavaScript(`window.dispatchEvent(new Event(${JSON.stringify(APP_RELAUNCHING_EVENT)}))`),
             1_000,
             "Telling the window",
           ).catch(() => {});
-          this.options.onHold?.(hold);
+          this.options.onHold?.(relaunching);
         },
         release: async () => {
           this.uncover();
@@ -253,18 +279,7 @@ export class UpdateTransition {
     await timeout(playing, 1_000, "Frosting the window").catch(() => {});
   }
 
-  hasPendingHold() {
-    return existsSync(path.join(this.options.holdDir, HOLD_RECORD));
-  }
-
-  async resumeAfterRelaunch(_win: BrowserWindow): Promise<void> {
-    const record = path.join(this.options.holdDir, HOLD_RECORD);
-    const hold = readHold(this.options.holdDir);
-    await fs.rm(record, { force: true });
-    if (!hold) {
-      this.uncover();
-      return;
-    }
+  async resumeAfterRelaunch(hold: UpdateHold): Promise<void> {
     try {
       await this.waitUntilShown();
       setTransitionScene({ kind: "focusIn", frosted: hold.image, dark: hold.dark, label: hold.label }, { blur: FOCUS_IN.blur, scale: FOCUS_IN.scale });
@@ -292,6 +307,18 @@ export class UpdateTransition {
     const win = this.options.getWindow();
     if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return null;
     return win;
+  }
+
+  /**
+   * The window when it is on screen to capture, asking the engine as well: a window minimised while
+   * its minimize event hasn't reached the host (on Windows, minimised from the taskbar while an
+   * update applies in the background) draws no frame, and its capture waits until it times out.
+   */
+  private async capturableWindow() {
+    const win = this.visibleWindow();
+    if (!win) return null;
+    const state = await timeout(engine.window.getBounds("main"), 500, "Reading the window").catch(() => null);
+    return state && !state.minimized ? win : null;
   }
 
   private uncover() {

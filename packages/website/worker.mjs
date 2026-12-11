@@ -62,27 +62,6 @@ const CLIENT_VARY_HEADER = "X-Stella-Client-Vary";
 const MAX_STATIC_EDGE_TTL = 31536000;
 const MAX_GONE_EDGE_TTL = 86400;
 
-const GOOGLE_TAG_SOURCES = [
-  "https://www.googletagmanager.com",
-  "https://googleads.g.doubleclick.net",
-  "https://www.googleadservices.com",
-  "https://www.google.com",
-];
-const GOOGLE_TAG_CONNECT = [
-  "https://www.googletagmanager.com",
-  "https://www.google-analytics.com",
-  "https://*.google-analytics.com",
-  "https://*.analytics.google.com",
-  "https://www.google.com",
-  "https://*.doubleclick.net",
-  "https://www.googleadservices.com",
-];
-const GOOGLE_TAG_FRAMES = [
-  "https://www.googletagmanager.com",
-  "https://td.doubleclick.net",
-  "https://*.doubleclick.net",
-  "https://www.google.com",
-];
 const TURNSTILE = "https://challenges.cloudflare.com";
 const CLOUDFLARE_INSIGHTS_SCRIPT = "https://static.cloudflareinsights.com";
 const CLOUDFLARE_INSIGHTS_CONNECT = "https://cloudflareinsights.com";
@@ -99,9 +78,6 @@ const GOOGLE_MAPS = {
   frame: ["https://*.google.com"],
 };
 const DESKTOP_RENDERER = "stella-app:";
-// The canvas host of a user's own renderer (/chat-app/u/<fork>/<id>/canvas-host.html, proxied from
-// the backend) runs canvases under the canvas policy, as public/_headers gives the shared one; keep
-// this equal to packages/contracts/canvas-host.ts (scripts/invariants checks it).
 const CANVAS_HOST_POLICY =
   "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com https://fonts.gstatic.com https://esm.sh; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com https://fonts.gstatic.com https://esm.sh; font-src data: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com https://fonts.gstatic.com https://esm.sh; img-src https: data: blob:; media-src https: data: blob:; connect-src https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com https://fonts.gstatic.com https://esm.sh; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
@@ -119,7 +95,7 @@ const sitePolicy = (env, frameAncestors) => {
   const backends = backendOrigins(env);
   return policy({
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", ...GOOGLE_TAG_SOURCES, CLOUDFLARE_INSIGHTS_SCRIPT, TURNSTILE],
+    "script-src": ["'self'", "'unsafe-inline'", CLOUDFLARE_INSIGHTS_SCRIPT, TURNSTILE],
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "media-src": ["'self'", "blob:", "https:"],
@@ -128,11 +104,10 @@ const sitePolicy = (env, frameAncestors) => {
       "'self'",
       ...backends,
       ...backends.map((origin) => origin.replace(/^https:/, "wss:")),
-      ...GOOGLE_TAG_CONNECT,
       CLOUDFLARE_INSIGHTS_CONNECT,
       TURNSTILE,
     ],
-    "frame-src": ["'self'", TURNSTILE, ...GOOGLE_TAG_FRAMES],
+    "frame-src": ["'self'", TURNSTILE],
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"],
     "object-src": ["'none'"],
@@ -145,12 +120,12 @@ const sitePolicy = (env, frameAncestors) => {
 const mapsEmbedPolicy = () =>
   policy({
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'", "blob:", ...GOOGLE_MAPS.script, ...GOOGLE_TAG_SOURCES, CLOUDFLARE_INSIGHTS_SCRIPT],
+    "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'", "blob:", ...GOOGLE_MAPS.script, CLOUDFLARE_INSIGHTS_SCRIPT],
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
-    "connect-src": ["'self'", "data:", "blob:", ...GOOGLE_MAPS.connect, ...GOOGLE_TAG_CONNECT, CLOUDFLARE_INSIGHTS_CONNECT],
-    "frame-src": [...GOOGLE_MAPS.frame, ...GOOGLE_TAG_FRAMES],
+    "connect-src": ["'self'", "data:", "blob:", ...GOOGLE_MAPS.connect, CLOUDFLARE_INSIGHTS_CONNECT],
+    "frame-src": [...GOOGLE_MAPS.frame],
     "worker-src": ["'self'", "blob:"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
@@ -161,12 +136,12 @@ const mapsEmbedPolicy = () =>
 const chatShellPolicy = () =>
   policy({
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", ...GOOGLE_TAG_SOURCES, CLOUDFLARE_INSIGHTS_SCRIPT],
+    "script-src": ["'self'", "'unsafe-inline'", CLOUDFLARE_INSIGHTS_SCRIPT],
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "https:"],
     "font-src": ["'self'", "data:"],
-    "connect-src": ["'self'", ...GOOGLE_TAG_CONNECT, CLOUDFLARE_INSIGHTS_CONNECT],
-    "frame-src": ["'self'", ...GOOGLE_TAG_FRAMES],
+    "connect-src": ["'self'", CLOUDFLARE_INSIGHTS_CONNECT],
+    "frame-src": ["'self'"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],

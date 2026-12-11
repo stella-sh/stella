@@ -45,7 +45,6 @@ export const contentTypeFromName = (name: string | null | undefined): string | u
 
 const PREFERRED_EXTENSION: Record<string, string> = { "image/jpeg": "jpg", "text/html": "html" };
 
-/** The file extension (with its dot) for a content type, or "" when there is no usual one. */
 export const extensionForContentType = (value: string | null | undefined): string => {
   const type = normalized(value);
   const extension =

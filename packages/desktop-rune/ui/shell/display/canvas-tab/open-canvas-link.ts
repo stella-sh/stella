@@ -1,7 +1,6 @@
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import type { CanvasLink } from "@stella/contracts/canvas-links";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
-import { openCloudAppPanel } from "@/features/cloud/open-cloud-app-panel";
 import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
 import { openWebLink } from "@/features/chat/lib/stella-web-links";
 import { driveLinkEntry } from "@/features/workspace-display/derive-conversation-files";
@@ -24,7 +23,6 @@ export const openCanvasLink = (link: CanvasLink, owner: string | null = null): v
       }
       return;
     case "drive": {
-      // A page's Drive link opens as the file or folder the Drive has there.
       const entry = driveLinkEntry(driveLinkTarget(link.path), Date.now(), owner);
       if (entry) void openConversationFile(entry);
       return;
@@ -32,9 +30,6 @@ export const openCanvasLink = (link: CanvasLink, owner: string | null = null): v
     case "device":
       if (owner) return;
       openLocalPathOrExplain(link.path, { fromDocument: true });
-      return;
-    case "app":
-      openCloudAppPanel({ appId: link.slug });
       return;
     case "fragment":
     case "blocked":

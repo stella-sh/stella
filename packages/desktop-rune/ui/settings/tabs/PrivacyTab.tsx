@@ -23,6 +23,8 @@ import { GoogleConnectionCard } from "@/global/settings/tabs/GoogleConnectionCar
 import { YourDataCard } from "./YourDataCard";
 import { TrashSettingsCard } from "./TrashSettingsCard";
 import { ThisComputerWorkCard } from "@/global/settings/tabs/ThisComputerWorkCard";
+import { UpkeepSettingsCard } from "@/features/upkeep/UpkeepSettingsCard";
+import { AlwaysOnSettingsCard } from "@/features/always-on/AlwaysOnSettingsCard";
 
 const NativePermissionSettings = lazy(() =>
   import("./NativePermissionSettings").then((module) => ({
@@ -86,6 +88,8 @@ export function PrivacyTab() {
               : undefined
           } retryLabel={t("common.tryAgain")} />
       )}
+      {isCloudConversationReady ? <AlwaysOnSettingsCard /> : null}
+      {window.desktop?.upkeep || isCloudConversationReady ? <UpkeepSettingsCard /> : null}
       {platformCapabilities.nativeBridges && session.hasConnectedAccount ? <ThisComputerWorkCard /> : null}
       {window.desktop?.cloudHome ? <CloudSyncCard /> : null}
       {window.desktop?.cloudHome && isCloudConversationReady ? (

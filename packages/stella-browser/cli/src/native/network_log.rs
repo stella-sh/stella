@@ -60,7 +60,6 @@ pub struct RequestRules {
     pub routes: Vec<RouteEntry>,
     pub rewrites: Vec<RequestRewriteEntry>,
     pub domain_filter: Option<DomainFilter>,
-    /// Sessions whose document responses pause so downloads can be saved.
     pub downloads: HashSet<String>,
 }
 
@@ -298,8 +297,6 @@ pub struct NetworkLog {
 }
 
 impl NetworkLog {
-    /// `auto_attach` is the extension pipe, the one place downloads are
-    /// saved by the service (a launched Chrome takes a download folder).
     pub fn new(
         client: Arc<CdpClient>,
         domain_filter: Option<DomainFilter>,
@@ -355,8 +352,6 @@ impl NetworkLog {
         }
     }
 
-    /// Saves this page's downloads to the owner's folder: document responses
-    /// pause at headers, and the page hook takes `<a download>` files.
     pub async fn capture_downloads(&self, session_id: &str) {
         let Some(downloads) = self.shared.downloads.as_ref().filter(|d| d.enabled()) else {
             return;
@@ -388,7 +383,6 @@ impl NetworkLog {
         }
     }
 
-    /// Lets go of the page hooks before the pipe detaches its tabs.
     pub async fn release_downloads(&self) {
         if let Some(downloads) = self.shared.downloads.as_ref() {
             downloads.release().await;

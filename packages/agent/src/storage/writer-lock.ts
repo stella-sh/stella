@@ -16,7 +16,6 @@
 import { Database } from "bun:sqlite";
 import { writeFileSync } from "node:fs";
 
-/** Long enough for this process's previous session of the database to finish closing. */
 export const WRITER_LOCK_WAIT_MS = 30_000;
 const RETRY_MS = 250;
 
@@ -45,9 +44,6 @@ const readHolder = async (path: string): Promise<string | undefined> => {
   }
 };
 
-/**
- * Take the writer lock of the database at `path`, waiting up to `waitMs` for its holder to let go. Returns the release.
- */
 export async function takeWriterLock(path: string, waitMs = WRITER_LOCK_WAIT_MS): Promise<() => void> {
   const lock = new Database(lockPathOf(path), { create: true });
   const deadline = performance.now() + waitMs;
@@ -56,7 +52,8 @@ export async function takeWriterLock(path: string, waitMs = WRITER_LOCK_WAIT_MS)
     for (;;) {
       try {
         // In exclusive locking mode the connection keeps the lock its first write takes until it closes.
-        lock.exec("PRAGMA locking_mode = EXCLUSIVE");
+        // The side table is never read (holder info lives in `${path}.writer`), so MEMORY + synchronous=OFF avoids rollback-journal fsyncs.
+        lock.exec("PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF; PRAGMA locking_mode = EXCLUSIVE");
         lock.exec("BEGIN EXCLUSIVE");
         lock.exec("CREATE TABLE IF NOT EXISTS writer (pid INTEGER NOT NULL, at INTEGER NOT NULL)");
         lock.exec("DELETE FROM writer");

@@ -2,10 +2,6 @@ import CryptoKit
 import Foundation
 
 enum Prepare {
-    /// With rune (the Rune engine starts instead) Electron's signed app is
-    /// neither fetched nor needed, and the result's app is unused. `hydration`
-    /// is hydration's run (its own thread, Stella already open from its app
-    /// bundle): nothing to show, and nothing to return but the app folder.
     static func run(
         paths: LauncherPaths,
         runtimes: Runtimes,
@@ -17,7 +13,7 @@ enum Prepare {
     ) throws -> ElectronIdentity.Resolved {
         let app = paths.app
         try packages(paths: paths, bunBin: runtimes.bunBin, env: env, rune: rune, state: state,
-                     hydration: hydration, progress: progress)
+                     hydration: hydration, git: hydration == nil ? runtimes.git : nil, progress: progress)
 
         let head = try runtimes.git.run(["rev-parse", "HEAD"], cwd: app)
         let script = app.appendingPathComponent("packages/desktop/scripts/prepare-install.mjs")
@@ -39,8 +35,6 @@ enum Prepare {
         return try ElectronIdentity.ensure(paths: paths, env: env, progress: progress)
     }
 
-    /// The packages for bun.lock (install-deps.mjs), unless the state says they are in. It needs
-    /// no git, so hydration runs it beside its checkout.
     static func packages(
         paths: LauncherPaths,
         bunBin: URL,
@@ -48,19 +42,22 @@ enum Prepare {
         rune: Bool,
         state: StateStore,
         hydration: URL? = nil,
+        git: GitTool? = nil,
         progress: (String) -> Void
     ) throws {
         let app = paths.app
         let lockHash = try sha256File(app.appendingPathComponent("bun.lock"))
         let electronPackage = app.appendingPathComponent("node_modules/electron/package.json")
-        // Rune installs leave Electron out (install-deps.mjs), so only Electron's
-        // own runs reinstall for a missing Electron package: switching back to it.
+        let debt = git.map { DepsDebt.read(git: $0, app: app) }
+        var head: String?
+        if let debt, debt.owed {
+            log("prepare: packages are owed (\(debt.why)); installing them before Stella starts")
+            head = try? git?.run(["rev-parse", "HEAD"], cwd: app)
+        }
         guard state.current.bunLockHash != lockHash || (!rune && !FileManager.default.fileExists(atPath: electronPackage.path))
+                || debt?.owed == true
         else { return }
         progress("Installing Stella's dependencies…")
-        // install-deps.mjs (newer app sources) starts bun's cache from a
-        // per-platform seed and runs prepare-install alongside; older
-        // sources get a plain bun install.
         let installDeps = app.appendingPathComponent("packages/desktop/scripts/install-deps.mjs")
         let seeded = FileManager.default.fileExists(atPath: installDeps.path)
         log("prepare: \(seeded ? "install-deps.mjs" : "bun install --frozen-lockfile") (lock \(lockHash.prefix(12)))")
@@ -68,14 +65,8 @@ enum Prepare {
         var installEnv = env
         installEnv["STELLA_SKIP_BROWSER_HYDRATE"] = "1"
         installEnv["STELLA_SKIP_OFFICE_HYDRATE"] = "1"
-        // baseEnvironment() strips the engine choice; install-deps.mjs
-        // skips Electron and its bundle for Rune.
         if rune { installEnv["STELLA_LAUNCHER_ENGINE"] = "rune" }
-        // Stella is already up: what install-deps holds back for its start
-        // (Claude Code and Antigravity) can go now.
         if let hydration { installEnv["STELLA_APP_HYDRATION"] = hydration.path }
-        // Hydration installs beside its git checkout: until .git is in place, the
-        // scripts' git (prepare-install's HEAD) must not find a repository above it.
         if !FileManager.default.fileExists(atPath: app.appendingPathComponent(".git").path) {
             installEnv["GIT_CEILING_DIRECTORIES"] = app.deletingLastPathComponent().path
         }
@@ -87,8 +78,6 @@ enum Prepare {
                                    timeout: 30 * 60)
         guard result.code == 0 else {
             let message = "bun install failed (exit \(result.code)):\n\(lastLines(result.stderr, 20))"
-            // The packages come from the network too: one the connection cut off is waited out
-            // like a download. Read from this run's own output only; the log keeps earlier runs'.
             if Net.outputTransient(ownOutput(paths.installLog, since: logBefore)) {
                 throw RetryableError(kind: .network, description: message)
             }
@@ -96,14 +85,16 @@ enum Prepare {
         }
         log("prepare: bun install finished in \(Int(Date().timeIntervalSince(started)))s")
         state.update(paths) { $0.bunLockHash = lockHash }
+        if let debt, let git, debt.discharge(git: git, app: app, head: head) == .superseded {
+            state.forgetDeps(paths)
+            throw LauncherError("Stella's files changed while it was setting up. Start it again to finish.")
+        }
     }
 
     private static func fileSize(_ url: URL) -> UInt64 {
         ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value ?? 0
     }
 
-    /// What was written to log after its first `since` bytes, at most its last 64 KB. A log trimmed
-    /// meanwhile (shorter than before) gives nothing rather than another run's lines.
     private static func ownOutput(_ log: URL, since: UInt64) -> String {
         let size = fileSize(log)
         guard size > since, let handle = try? FileHandle(forReadingFrom: log) else { return "" }
@@ -115,6 +106,111 @@ enum Prepare {
 
     static func lastLines(_ text: String, _ count: Int) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: false).suffix(count).joined(separator: "\n")
+    }
+}
+
+struct DepsDebt {
+    static let fileName = "stella-deps-repair.json"
+    static let claimPrefix = fileName + ".launcher-"
+
+    let owed: Bool
+    let url: URL?
+    let record: Data?
+    let why: String
+
+    static func read(git: GitTool, app: URL) -> DepsDebt {
+        guard FileManager.default.fileExists(atPath: app.appendingPathComponent(".git").path) else {
+            return DepsDebt(owed: false, url: nil, record: nil, why: "")
+        }
+        guard let dir = try? git.run(["rev-parse", "--absolute-git-dir"], cwd: app), dir.hasPrefix("/") else {
+            return DepsDebt(owed: true, url: nil, record: nil, why: "its git dir can't be found")
+        }
+        let gitDir = URL(fileURLWithPath: dir)
+        if !recoverClaims(gitDir) {
+            return DepsDebt(owed: true, url: nil, record: nil, why: "a record left aside can't be put back")
+        }
+        let url = gitDir.appendingPathComponent(fileName)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            if isMissing(error) { return DepsDebt(owed: false, url: url, record: nil, why: "") }
+            return DepsDebt(owed: true, url: url, record: nil, why: "its record can't be read: \(error.localizedDescription)")
+        }
+        let why = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["why"] as? String ?? ""
+        return DepsDebt(owed: true, url: url, record: data, why: why.isEmpty ? "unknown" : why)
+    }
+
+    private static func recoverClaims(_ gitDir: URL) -> Bool {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: gitDir.path) else { return true }
+        var clear = true
+        for name in names where name.hasPrefix(claimPrefix) {
+            let claimed = gitDir.appendingPathComponent(name).path
+            if putBack(claimed, to: gitDir.appendingPathComponent(fileName).path) {
+                log("prepare: put back the packages owed record an earlier start left aside")
+            } else {
+                log("prepare: could not put \(claimed) back: \(String(cString: strerror(errno)))")
+                clear = false
+            }
+        }
+        return clear
+    }
+
+    /// Back at `path` unless a newer record is already there (then this one goes). link(2) never
+    /// replaces; rename(2) is the fallback where links aren't made.
+    private static func putBack(_ claimed: String, to path: String) -> Bool {
+        if link(claimed, path) == 0 || errno == EEXIST {
+            unlink(claimed)
+            return true
+        }
+        return rename(claimed, path) == 0
+    }
+
+    enum Outcome { case clear, superseded }
+
+    func discharge(git: GitTool, app: URL, head: String?) -> Outcome {
+        guard owed else { return .clear }
+        guard let url, let record, let head else {
+            log("prepare: installed, but the packages owed stay recorded for Stella (\(why))")
+            return .clear
+        }
+        guard let now = try? git.run(["rev-parse", "HEAD"], cwd: app), !now.isEmpty else {
+            log("prepare: HEAD can't be read after the install; the packages owed stay recorded")
+            return .clear
+        }
+        guard now == head else {
+            log("prepare: HEAD moved from \(head.prefix(12)) to \(now.prefix(12)) during the install")
+            return .superseded
+        }
+        let claimed = url.path + ".launcher-\(getpid())"
+        guard rename(url.path, claimed) == 0 else {
+            if errno != ENOENT {
+                log("prepare: could not take up \(url.path): \(String(cString: strerror(errno))); Stella installs again")
+            }
+            return .clear
+        }
+        let again = try? Data(contentsOf: URL(fileURLWithPath: claimed))
+        if again == record {
+            if unlink(claimed) != 0 { log("prepare: could not remove \(claimed): \(String(cString: strerror(errno)))") }
+            log("prepare: the packages owed (\(why)) are in at \(head.prefix(12))")
+            return .clear
+        }
+        if !DepsDebt.putBack(claimed, to: url.path) {
+            log("prepare: could not put \(url.path) back: \(String(cString: strerror(errno)))")
+        }
+        guard again != nil else {
+            log("prepare: the packages owed record can't be read again; it stays for Stella")
+            return .clear
+        }
+        log("prepare: the packages owed were recorded again during the install")
+        return .superseded
+    }
+
+    private static func isMissing(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain, ns.code == NSFileReadNoSuchFileError || ns.code == NSFileNoSuchFileError { return true }
+        if let posix = ns.userInfo[NSUnderlyingErrorKey] as? NSError, posix.domain == NSPOSIXErrorDomain, posix.code == Int(ENOENT) { return true }
+        return ns.domain == NSPOSIXErrorDomain && ns.code == Int(ENOENT)
     }
 }
 
@@ -209,9 +305,6 @@ enum ElectronIdentity {
         throw DownloadFailure(version: version, underlying: failure)
     }
 
-    /// A first install downloads the signed Stella.app while its dependencies
-    /// install. The version comes from the app's package.json, which pins
-    /// Electron exactly; ensure() waits on installLock and then finds it.
     static func prefetch(paths: LauncherPaths, env: [String: String]) {
         if ProcessInfo.processInfo.environment["STELLA_LAUNCHER_ENGINE"] == "rune" { return }
         let manifest = paths.app.appendingPathComponent("package.json")
@@ -234,7 +327,6 @@ enum ElectronIdentity {
                 log("identity: early download for Electron \(version) failed: \(error)")
             }
         }
-        // Hold the lock before returning, so ensure() can't start its own.
         ready.wait()
     }
 
@@ -339,8 +431,6 @@ enum ElectronIdentity {
         return target
     }
 
-    /// The current build's checksum and its zip. A build lives under its own checksum, so the two
-    /// always match; versions published before that have only the first build's pair.
     private static func signedBuild(version: String, name: String) throws -> (sha: String, zip: URL) {
         let base = "\(signedBase)/\(version)"
         let current = "Stella-darwin-\(arch).current.sha256"

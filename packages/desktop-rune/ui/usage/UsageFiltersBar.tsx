@@ -1,4 +1,4 @@
-import { Press, Select, T } from "../kit/compat";
+import { Select } from "../kit";
 import { useUsage, type UsageLayout } from "./usage.styles";
 import { memo, useMemo } from "react";
 import type { LocalModelUsageRecord } from "@stella/contracts/local-chat";
@@ -98,22 +98,22 @@ export const UsageFiltersBar = memo(function UsageFiltersBar({
   }, [allThreads, conversation, t]);
 
   const cols = layout.narrow ? 1 : layout.wide ? 4 : 2;
-  const trigger = { h: s.usageFilterTrigger.h as number, fill: s.usageFilterTrigger.fill as string, border: s.usageFilterTrigger.border as string, size: s.usageFilterTrigger.size as number };
   const selects = [
-    <Select key="conversation" trigger={trigger} value={conversation ?? ALL} onValueChange={(value) => onSearchChange({ conversation: value === ALL ? undefined : value, thread: undefined })} options={conversationOptions} aria-label={t("app.usage.filters.conversation")} />,
+    <Select id="usage-filter-conversation" key="conversation" value={conversation ?? ALL} onValueChange={(value) => onSearchChange({ conversation: value === ALL ? undefined : value, thread: undefined })} options={conversationOptions} label={t("app.usage.filters.conversation")} hideLabel />,
     <Select
+      id="usage-filter-thread"
       key="thread"
-      trigger={trigger}
+      hideLabel
       value={thread ?? ALL}
       onValueChange={(value) => {
         const convId = value === ALL ? undefined : threadToConversation.get(value);
         onSearchChange({ thread: value === ALL ? undefined : value, ...(convId ? { conversation: convId } : {}) });
       }}
       options={threadOptions}
-      aria-label={t("app.usage.filters.thread")}
+      label={t("app.usage.filters.thread")}
     />,
-    <Select key="agent" trigger={trigger} value={agent ?? ALL} onValueChange={(value) => onSearchChange({ agent: value === ALL ? undefined : value })} options={agentOptions} aria-label={t("app.usage.filters.agentType")} />,
-    <Select key="model" trigger={trigger} value={model ?? ALL} onValueChange={(value) => onSearchChange({ model: value === ALL ? undefined : value })} options={modelOptions} aria-label={t("app.usage.filters.model")} />,
+    <Select id="usage-filter-agent" key="agent" value={agent ?? ALL} onValueChange={(value) => onSearchChange({ agent: value === ALL ? undefined : value })} options={agentOptions} label={t("app.usage.filters.agentType")} hideLabel />,
+    <Select id="usage-filter-model" key="model" value={model ?? ALL} onValueChange={(value) => onSearchChange({ model: value === ALL ? undefined : value })} options={modelOptions} label={t("app.usage.filters.model")} hideLabel />,
   ];
 
   return (
@@ -122,10 +122,10 @@ export const UsageFiltersBar = memo(function UsageFiltersBar({
         {RANGE_OPTIONS.map((option) => {
           const active = range === option.value;
           return (
-            <Press key={option.value} {...s.usageRangeItem} {...(active ? s.usageRangeItemActive : null)} role="radio" checked={active} onPress={() => onSearchChange({ range: option.value })}>
-              <T size={s.usageRangeItem.size} weight={s.usageRangeItem.weight} em={s.usageRangeItem.em}>{t(option.labelKey)}</T>
+            <col key={option.value} {...s.usageRangeItem} hoverGroup focusable focusRing={s.usageFocusRing.focusRing} role="radio" checked={active} onPress={() => onSearchChange({ range: option.value })}>
+              <text {...s.usageRangeText} {...(active ? s.usageRangeTextActive : null)}>{t(option.labelKey)}</text>
               <box {...s.usageRangeDot} opacity={active ? 1 : 0} scale={active ? 1 : 0} />
-            </Press>
+            </col>
           );
         })}
       </row>

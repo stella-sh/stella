@@ -6,6 +6,8 @@ import {
 import {
   DEVICE_REQUEST_CLOUD_ASKER,
   DEVICE_REQUEST_LIMITS,
+  DEVICE_REQUEST_NOT_SENT_HEADER,
+  deviceRequestParamsMaxBytes,
   type DeviceRequestDeviceFrame,
   type DeviceRequestErrorCode,
   type DeviceRequestMethod,
@@ -14,7 +16,7 @@ import {
 import {
   DEVICE_PRESENCE_CLOSE,
   DEVICE_PRESENCE_PROTOCOL_VERSION,
-  DEVICE_PRESENCE_RECONNECT_GRACE_MS,
+  DEVICE_PRESENCE_RESTART_GRACE_MS,
   DEVICE_PRESENCE_STALE_AFTER_MS,
   type AgentStopDeviceReceipt,
   type DevicePresenceDeviceFrame,
@@ -26,6 +28,7 @@ import {
   type DevicePresenceState,
   MAX_DEVICE_ID_CHARS,
 } from "../dispatch-policy.js";
+import { readDeviceRegistration } from "../owner-store/domains/devices.js";
 import {
   HEADER_PRESENCE_DEVICE_ID,
   HEADER_DEVICE_REQUEST_MOBILE_ID,
@@ -39,9 +42,10 @@ import {
   type PresenceAttachment,
   presenceTag,
   devicePresenceProofMessage,
-  verifyDevicePresenceProof,
+  verifyRegisteredDeviceProof,
   parseAvailability,
   type PresenceRow,
+  presenceGraceEndsAt,
   presenceState,
 } from "./presence.js";
 import { log, trustedOwnerCaller } from "./support.js";
@@ -50,7 +54,6 @@ import { OwnerGateBase } from "./gate-base.js";
 const WEBSOCKET_OPEN = 1;
 
 
-/** How far back a sweep looks for a reconnect grace that ended, when this object has just woken. */
 const GRACE_SWEEP_LOOKBACK_MS = 5 * 60_000;
 export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
   private presenceCache: Map<string, DevicePresenceState> | null = null;
@@ -67,8 +70,8 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     for (const row of this.ctx.storage.sql
       .exec<PresenceRow>(
         `SELECT device_id, presence_session_id, connection_id, connected, ready,
-                chat_slots, agent_slots, capabilities, antigravity_models, protocol_version, last_seen_at,
-                updated_at
+                chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans, protocol_version, last_seen_at,
+                updated_at, restarting_until
            FROM device_presence`,
       )
       .toArray()) {
@@ -78,13 +81,11 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     return map;
   }
 
-  /** Earliest reconnect-grace deadline across recently disconnected devices, or null if none. */
   protected earliestReconnectGrace(now: number): number | null {
-    const cutoff = now - DEVICE_PRESENCE_RECONNECT_GRACE_MS;
     let earliest: number | null = null;
     for (const entry of this.loadPresenceCache().values()) {
-      if (entry.connected || entry.droppedAt === undefined || entry.droppedAt <= cutoff) continue;
-      const at = entry.droppedAt + DEVICE_PRESENCE_RECONNECT_GRACE_MS;
+      const at = presenceGraceEndsAt(entry);
+      if (at === undefined || at <= now) continue;
       if (earliest === null || at < earliest) earliest = at;
     }
     return earliest;
@@ -248,31 +249,40 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       }
       const signature =
         typeof frame.signature === "string" ? frame.signature.trim() : "";
-      let snapshot: OwnerSnapshot;
-      try {
-        snapshot = await this.snapshot({ now });
-      } catch {
-        this.closeSocket(
-          socket,
-          DEVICE_PRESENCE_CLOSE.internal,
-          "presence_unavailable",
-        );
-        return;
-      }
-      const device = (snapshot.devices ?? []).find(
-        (candidate) => candidate.deviceId === attachment.deviceId,
+      const proofAlg = typeof frame.alg === "string" ? frame.alg : undefined;
+      const proofKey = typeof frame.publicKey === "string" ? frame.publicKey : undefined;
+      const device = readDeviceRegistration(
+        this.ownerStore().context(null, now).db,
+        attachment.deviceId,
       );
+      let storeFailed = false;
       const verified =
         Boolean(device) &&
         Boolean(signature) &&
-        (await verifyDevicePresenceProof({
-          publicKey: device!.publicKey,
+        (await verifyRegisteredDeviceProof({
+          db: this.env.DB,
+          registeredPublicKey: device!.publicKey,
           message: devicePresenceProofMessage({
             connectionId: attachment.connectionId,
             nonce: attachment.nonce,
           }),
           signature,
+          ...(proofAlg !== undefined ? { alg: proofAlg } : {}),
+          ...(proofKey !== undefined ? { publicKey: proofKey } : {}),
+          now,
+        }).catch((error: unknown) => {
+          storeFailed = true;
+          log("error", "device_key_pin_unavailable", {
+            ownerId: this.ownerId(),
+            deviceId: attachment.deviceId,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          return false;
         }));
+      if (storeFailed) {
+        this.closeSocket(socket, DEVICE_PRESENCE_CLOSE.internal, "presence_unavailable");
+        return;
+      }
       if (!verified) {
         log("error", "device_presence_proof_rejected", {
           ownerId: this.ownerId(),
@@ -303,6 +313,8 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         serverTimeMs: now,
         dispatchUpdates: true,
         reauth: true,
+        restartNotice: true,
+        returns: true,
       });
       if (attachment.availability?.ready) {
         await this.offerAgainTo(attachment, now);
@@ -324,10 +336,9 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
           message: flushed.error.message,
         });
       }
-      await this.scheduleAlarm(now);
-      if (this.ownerStore().consumeJobsWantedSoon()) {
-        this.ctx.waitUntil(this.runDueJobsNow("device_connected"));
-      }
+      await this.flushScheduledJobs("device_connected", now, {
+        alwaysScheduleAlarm: true,
+      });
       return;
     }
     if (attachment.phase !== "connected" || !attachment.presenceSessionId) {
@@ -336,6 +347,16 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         DEVICE_PRESENCE_CLOSE.unauthorized,
         "unauthorized",
       );
+      return;
+    }
+    if (frame.type === "restarting") {
+      attachment.restartingAtMs = now;
+      socket.serializeAttachment(attachment);
+      log("info", "device_presence_restarting", {
+        ownerId: this.ownerId(),
+        deviceId: attachment.deviceId,
+        connectionId: attachment.connectionId,
+      });
       return;
     }
     if (frame.type === "ping") {
@@ -421,7 +442,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         this.closeSocket(socket, DEVICE_PRESENCE_CLOSE.protocol, "bad_request");
         return;
       }
-      // A receipt that can't be read is no proof of what stopped: the stop counts as refused.
       const receipt = frame.receipt === undefined ? undefined : stopReceipt(frame.receipt);
       this.localAgentStopAcks.get(`${attachment.deviceId}:${commandId}`)?.(
         receipt === null ? "refused" : frame.outcome,
@@ -492,11 +512,11 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     params: Record<string, unknown>;
   }): Promise<
     | { ok: true; value: unknown }
-    | { ok: false; code: DeviceRequestErrorCode; message: string }
+    | { ok: false; code: DeviceRequestErrorCode; message: string; notSent?: true }
   > {
     const paramsJson = JSON.stringify(input.params);
-    if (paramsJson.length > DEVICE_REQUEST_LIMITS.paramsBytes) {
-      return { ok: false, code: "bad_request", message: "The request is too large to send to that computer." };
+    if (paramsJson.length > deviceRequestParamsMaxBytes(input.method)) {
+      return { ok: false, code: "bad_request", message: "The request is too large to send to that computer.", notSent: true };
     }
     this.ensureSchema();
     const response = await this.deviceRequestRelay().open({
@@ -529,6 +549,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         : {};
     return {
       ok: false,
+      ...(response.headers.get(DEVICE_REQUEST_NOT_SENT_HEADER) === "1" ? { notSent: true as const } : {}),
       code: typeof error.code === "string" ? (error.code as DeviceRequestErrorCode) : "failed",
       message:
         typeof error.message === "string" && error.message
@@ -589,9 +610,9 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     this.ctx.storage.sql.exec(
       `INSERT INTO device_presence (
          device_id, presence_session_id, connection_id, connected, ready,
-         chat_slots, agent_slots, capabilities, antigravity_models,
-         protocol_version, last_seen_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans,
+         protocol_version, last_seen_at, updated_at, restarting_until
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id) DO UPDATE SET
          presence_session_id = excluded.presence_session_id,
          connection_id = excluded.connection_id,
@@ -601,9 +622,11 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
          agent_slots = excluded.agent_slots,
          capabilities = excluded.capabilities,
          antigravity_models = excluded.antigravity_models,
+         top_tier_plans = excluded.top_tier_plans,
          protocol_version = excluded.protocol_version,
          last_seen_at = excluded.last_seen_at,
-         updated_at = excluded.updated_at`,
+         updated_at = excluded.updated_at,
+         restarting_until = NULL`,
       attachment.deviceId,
       attachment.presenceSessionId ?? "",
       attachment.connectionId,
@@ -615,6 +638,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       availability.antigravityModels
         ? JSON.stringify(availability.antigravityModels)
         : null,
+      availability.topTierPlans ? JSON.stringify(availability.topTierPlans) : null,
       DEVICE_PRESENCE_PROTOCOL_VERSION,
       now,
       now,
@@ -630,6 +654,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         ...(availability.antigravityModels
           ? { antigravityModels: [...availability.antigravityModels] }
           : {}),
+        ...(availability.topTierPlans ? { topTierPlans: [...availability.topTierPlans] } : {}),
         protocolVersion: DEVICE_PRESENCE_PROTOCOL_VERSION,
         lastSeenAt: now,
         ...(!connected ? { droppedAt: now } : {}),
@@ -638,28 +663,39 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     this.ownerStore().wrote(["device_presence"]);
   }
 
-  /**
-   * Marks the connection gone (the reconnect grace counts from `updated_at`) and keeps when it was last heard: pings
-   * are answered without waking this object, so the stored time is otherwise only the last frame's.
-   */
   protected async markDisconnected(
     socket: WebSocket,
     attachment: PresenceAttachment,
     now: number,
+    how: { restarting?: boolean; code?: number } = {},
   ): Promise<void> {
+    this.ensureSchema();
     const seen = Math.min(now, this.lastSeenAt(socket, attachment));
+    const restarting = how.restarting === true || attachment.restartingAtMs !== undefined;
+    const restartingUntil = restarting ? now + DEVICE_PRESENCE_RESTART_GRACE_MS : null;
     const updated = this.ctx.storage.sql
       .exec<{ connection_id: string }>(
         `UPDATE device_presence
-           SET connected = 0, ready = 0, updated_at = ?, last_seen_at = MAX(last_seen_at, ?)
+           SET connected = 0, ready = 0, updated_at = ?, last_seen_at = MAX(last_seen_at, ?), restarting_until = ?
          WHERE connected = 1 AND device_id = ? AND connection_id = ?
          RETURNING connection_id`,
         now,
         seen,
+        restartingUntil,
         attachment.deviceId,
         attachment.connectionId,
       )
       .toArray();
+    log("info", "device_presence_dropped", {
+      deviceId: attachment.deviceId,
+      connectionId: attachment.connectionId,
+      ...(how.code !== undefined ? { code: how.code } : {}),
+      restarting,
+      ...(attachment.restartingAtMs !== undefined ? { notice: true } : {}),
+      ...(restartingUntil !== null ? { graceMs: DEVICE_PRESENCE_RESTART_GRACE_MS } : {}),
+      sinceSeenMs: now - seen,
+      current: updated.length > 0,
+    });
     if (updated.length === 0) return;
     if (this.presenceCache !== null) {
       const cached = this.presenceCache.get(attachment.deviceId);
@@ -670,6 +706,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
           ready: false,
           lastSeenAt: Math.max(cached.lastSeenAt, seen),
           droppedAt: now,
+          ...(restartingUntil !== null ? { restartingUntil } : {}),
         });
       }
     }
@@ -679,14 +716,13 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
 
   private graceSweptAt = 0;
 
-  /** A computer whose reconnect grace just ended turns offline with no write of its own: refresh the device list. */
   private noteEndedReconnectGraces(now: number): void {
     const since = Math.max(this.graceSweptAt, now - GRACE_SWEEP_LOOKBACK_MS);
     this.graceSweptAt = now;
     let ended = false;
     for (const entry of this.loadPresenceCache().values()) {
-      if (entry.connected || entry.droppedAt === undefined) continue;
-      const endedAt = entry.droppedAt + DEVICE_PRESENCE_RECONNECT_GRACE_MS;
+      const endedAt = presenceGraceEndsAt(entry);
+      if (endedAt === undefined) continue;
       if (endedAt > since && endedAt <= now) {
         ended = true;
         break;
@@ -710,7 +746,42 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       .catch(() => undefined);
   }
 
+  private readonly reconnectWaiters = new Map<string, Set<() => void>>();
+
+  protected waitForDeviceSettle(deviceId: string, maxWaitMs: number): Promise<void> {
+    if (maxWaitMs <= 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let waiters = this.reconnectWaiters.get(deviceId);
+      if (!waiters) {
+        waiters = new Set();
+        this.reconnectWaiters.set(deviceId, waiters);
+      }
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const set = this.reconnectWaiters.get(deviceId);
+        if (set) {
+          set.delete(done);
+          if (set.size === 0) this.reconnectWaiters.delete(deviceId);
+        }
+        resolve();
+      };
+      const timer = setTimeout(done, maxWaitMs);
+      waiters.add(done);
+    });
+  }
+
+  protected wakeReconnectWaiters(deviceId: string): void {
+    const waiters = this.reconnectWaiters.get(deviceId);
+    if (!waiters) return;
+    this.reconnectWaiters.delete(deviceId);
+    for (const wake of waiters) wake();
+  }
+
   protected async noteDeviceBack(deviceId: string): Promise<void> {
+    this.wakeReconnectWaiters(deviceId);
     await this.ownerStore()
       .internalCall("deviceOffline.back", { deviceId })
       .catch(() => undefined);
@@ -869,7 +940,6 @@ const STOP_BELOW = new Set(["stopped", "held", "not_running"]);
 const STOP_MISSES = new Set(["no", "refused", "unconfirmed", "superseded", "pending"]);
 const shortText = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
 
-/** A computer's subtree stop receipt as sent, or null when it is not one. */
 const stopReceipt = (raw: unknown): AgentStopDeviceReceipt | null => {
   if (typeof raw !== "object" || raw === null) return null;
   const value = raw as Record<string, unknown>;

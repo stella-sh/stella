@@ -4,10 +4,8 @@ import { Dock } from "./Dock";
 import { StudioEmptyChat } from "./EmptyChat";
 import { StudioTopBar } from "./TopBar";
 
-/** Studio's corners: panels, controls and the small parts inside them, in place of Stella's pills and circles. */
 const R = { panel: 14, card: 12, control: 9, small: 7 } as const;
 
-/** The surface with its corners brought in to `radius` (a pill or a circle becomes a rounded rectangle), its focus ring following. */
 const squared =
   (radius: number): SurfaceStyler =>
   (props) => {
@@ -22,14 +20,12 @@ const CONTROL_RADIUS: Record<string, number> = { add: R.control, send: R.control
 
 type GlassMaterial = { fx?: { glass?: Record<string, unknown> } };
 
-/** The same glass with a shallower lens: a flat pane with a crisp edge, as a tool's panel is, rather than a droplet. */
 const flatter = <M,>(material: M): M => {
   const glass = (material as GlassMaterial)?.fx?.glass;
   if (!glass) return material;
   return { ...material, fx: { ...(material as GlassMaterial).fx, glass: { ...glass, bevel: 8, depth: 30, magnification: 1.01 } } };
 };
 
-/** Studio: Stella as a workspace. The places dock beside the chat as live lists, and the chrome squares up around them. */
 const look: LookDefinition = {
   id: "studio",
   modes: ["light", "dark"],
@@ -58,8 +54,6 @@ const look: LookDefinition = {
     toast: squared(R.card),
     button: squared(R.control),
   },
-  // The top bar's own buttons (26 pt pills inside a capsule) take the capsule's inner corner, and
-  // the panels anchored under them the rail's.
   styler: () => (_type, props) => {
     if (props.h === 26 && props.radius === 13) props.radius = R.small;
     else if (props.radius === 18 && props.anchor) props.radius = R.panel;

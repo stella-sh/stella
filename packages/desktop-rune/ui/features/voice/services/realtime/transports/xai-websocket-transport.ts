@@ -87,7 +87,6 @@ export class XaiWebSocketTransport implements RealtimeTransport {
   private events: RealtimeTransportEvents | null = null;
   private inputAudioSecondsSinceLastResponse = 0;
   private outputAudioSecondsSinceLastResponse = 0;
-  /** The response whose audio barge-in stopped; its late deltas are dropped. */
   private interruptedResponseId: string | null = null;
   private playingResponseId: string | null = null;
   private textInputMessagesSinceLastResponse = 0;
@@ -334,8 +333,6 @@ export class XaiWebSocketTransport implements RealtimeTransport {
       const responseId =
         typeof parsed.response_id === "string" ? parsed.response_id : null;
       if (responseId !== null) {
-        // Late audio from a response the user already talked over never
-        // plays; a newer response is never affected.
         if (responseId === this.interruptedResponseId) return;
         this.playingResponseId = responseId;
       }

@@ -28,6 +28,14 @@ export type CloudConversationCacheSnapshot = CloudConversationCacheAuthority &
     records: unknown[];
   };
 
+export type CloudConversationCacheSerializedSnapshot = CloudConversationCacheAuthority &
+  CloudConversationCacheVersion & {
+    title: string;
+    cachedAtMs: number;
+    recordCount: number;
+    recordsJson: string;
+  };
+
 export type CloudConversationCacheReplaceInput =
   CloudConversationCacheAuthority & {
     expected: CloudConversationCacheVersion | null;

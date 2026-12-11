@@ -8,10 +8,10 @@ export type CloudAgentMessageRequest =
       to: string;
       message?: string;
       done?: boolean;
+      /** The inputs this attempt had admitted when it sent this, so a reply settles only what it had seen. */
+      consumed?: string[];
     }
-  /** Read-only: what can still wake the task (helpers at work, these teammates still at work). Sends nothing. */
   | { turnId: string; wakers: true; teammates: string[] }
-  /** Receipt: the model took in these steered messages (owner command ids), so the owner stops holding them. */
   | { turnId: string; admitted: string[] };
 
 export type CloudAgentMessageResponse =
@@ -20,7 +20,8 @@ export type CloudAgentMessageResponse =
       text: string;
       starter: boolean;
       wakers?: string[];
-      /** With wakers: the asking turn started one of the helpers or schedules among them. */
       startedWork?: true;
+      owedHelpers?: true;
+      owesStarter?: true;
     }
   | { ok: false; error: string };

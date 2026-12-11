@@ -1,5 +1,6 @@
 import path from "node:path";
 import { removeWorktree } from "@stella/node-shared/app-source/dir-links.js";
+import { DRAFT_REF_PREFIX } from "@stella/node-shared/app-source/git.js";
 
 // Removes a finished draft's worktree; its `draft/<name>` branch stays.
 //   bun "$STELLA_APP_DIR/packages/desktop/scripts/remove-draft.ts" "$STELLA_DRAFTS_DIR/<name>"
@@ -13,7 +14,7 @@ if (!draft || draft === appRoot) {
   process.exit(2);
 }
 try {
-  await removeWorktree(appRoot, draft, { keepChanges: true });
+  await removeWorktree(appRoot, draft, { keepChanges: true, branchPrefix: DRAFT_REF_PREFIX });
   console.log(`Removed ${draft}.`);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

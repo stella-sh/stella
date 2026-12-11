@@ -138,8 +138,6 @@ const prepareAttachmentImageUncached = async (
   const byteCap = caps.targetBytes ?? caps.maxBytes;
   let preloadedBytes: Uint8Array | null = null;
 
-  // When sizeBytes is already at/above the image-fit byte cap, imageFitsCaps() is guaranteed false
-  // regardless of pixel dimensions; skip the 256 KB header range GET and go straight to fitting.
   if (base64EncodedLength(args.sizeBytes) < byteCap) {
     const header = await bucket.get(args.driveKey, { range: { offset: 0, length: HEADER_BYTES } });
     if (!header) return null;

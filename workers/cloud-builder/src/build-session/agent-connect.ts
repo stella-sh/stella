@@ -9,6 +9,7 @@ import {
 import { cloudGeneralToolNames } from "@stella/executor-cloud/cloud-general-tools";
 import { CLOUD_AGENT_MOVE_TOOL } from "@stella/executor-cloud/cloud-agent-move-protocol";
 import { CLOUD_AGENT_MESSAGE_TOOL } from "@stella/executor-cloud/cloud-agent-message-protocol";
+import { CLOUD_AGENT_HELPER_TOOLS } from "@stella/executor-cloud/cloud-agent-helpers-protocol";
 import { invokeCloudConnect, type CloudConnectClient } from "../cloud-code-tool.js";
 import {
   CloudConnectorDirectory,
@@ -39,6 +40,7 @@ const RESERVED_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...cloudGeneralToolNames(),
   CLOUD_AGENT_MOVE_TOOL,
   CLOUD_AGENT_MESSAGE_TOOL,
+  ...CLOUD_AGENT_HELPER_TOOLS,
 ]);
 
 const CLIENT_CACHE_LIMIT = 8;

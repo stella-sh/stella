@@ -1,6 +1,3 @@
-// Moves a file or folder to the system's Trash (Recycle Bin), so what a view removes can be put back:
-// Linux through `gio trash` (the desktop's own Trash, any disk) or else the home Trash of the freedesktop
-// spec, macOS into ~/.Trash, Windows through the shell's Recycle Bin.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -9,7 +6,6 @@ import { basename, extname, join } from "node:path";
 let gio: boolean | null = null;
 const hasGio = () => (gio ??= spawnSync("sh", ["-c", "command -v gio"], { stdio: "ignore" }).status === 0);
 
-/** A name not taken in `dir`: "photo.jpg", "photo 2.jpg", … */
 const freeName = (dir: string, name: string): string => {
   if (!existsSync(join(dir, name))) return name;
   const ext = extname(name);
@@ -41,7 +37,6 @@ function linuxHomeTrash(path: string): void {
   }
 }
 
-/** Throws with what the view should read when the system won't take it. */
 export function moveToTrash(path: string): void {
   if (process.platform === "linux") {
     if (hasGio()) {

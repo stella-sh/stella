@@ -33,7 +33,6 @@ export interface VerifiedDecodedImage {
 const MAX_VERIFIED_DECODE_ENTRIES = 256;
 const verifiedDecodeCache = new Map<string, VerifiedDecodedImage>();
 
-/** Cryptographic content fingerprint for verified image byte buffers. */
 export const imageBytesKey = (bytes: Uint8Array): string =>
   `${bytes.byteLength}:${createHash("sha256").update(bytes).digest("hex")}`;
 

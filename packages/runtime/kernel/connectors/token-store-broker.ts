@@ -10,7 +10,6 @@ import type {
   ConnectorTokenStoreResult,
 } from "@stella/node-shared/connectors/token-store-service.js";
 
-/** `revision` is absent only when the credential writer predates revisions. */
 export type BrokeredConnectorToken = {
   payload: ConnectorTokenPayload | null;
   revision?: number;
@@ -30,24 +29,14 @@ export type ConnectorTokenStoreBroker = {
     payload: ConnectorTokenPayload,
     commit: ConnectorTokenCommit,
   ) => Promise<BrokeredConnectorTokenSave>;
-  /** Forgets these keys outright (a sign-out or a discarded pending sign-in). */
   delete: (tokenKeys: string[]) => Promise<void>;
-  /** Registers a pending reference for a connector being added; returns the claim id. */
   claim: (tokenKey: string, owner: ConnectorCredentialProcess) => Promise<string>;
   releaseClaim: (claimId: string) => Promise<void>;
-  /** Admits one process at a time to exchange a key's refresh grant. */
   beginRefresh: (tokenKey: string, owner: ConnectorCredentialProcess) => Promise<BrokeredRefreshTurn>;
   endRefresh: (tokenKey: string, lease: string) => Promise<void>;
-  /** Removes a connector and the credentials nothing else references, as one step. */
   removeConnector: (id: string) => Promise<ConnectorRemoval>;
 };
 
-/**
- * The credential writer this process talks to predates revisions, pending
- * references and refresh admission (a desktop not yet restarted after an
- * update). Nothing that needs them runs against it, a rotating refresh grant
- * included; it succeeds once the desktop and its worker run the same version.
- */
 export class ConnectorCredentialUpgradeRequiredError extends Error {
   readonly kind = "credential_authority_upgrade_required" as const;
   readonly retryable = true;
@@ -63,13 +52,6 @@ type OkResult = Extract<ConnectorTokenStoreResult, { ok: true }>;
 
 const AUTHORITY_PROBE_KEY = "__stella_credential_authority_probe__";
 
-/**
- * A broker over `request` that negotiates the writer's authority: a response
- * without `authority` comes from a writer that predates it, and every
- * operation that needs a revision, a pending reference, refresh admission or
- * a combined removal then fails with a retryable upgrade error instead of
- * falling back to an unconditional write.
- */
 export const createConnectorTokenStoreBroker = (
   request: (request: ConnectorTokenStoreRequest) => Promise<ConnectorTokenStoreResult>,
 ): ConnectorTokenStoreBroker => {
@@ -86,7 +68,6 @@ export const createConnectorTokenStoreBroker = (
   const writerHasAuthority = async () =>
     hasAuthority(await call({ operation: "load", tokenKey: AUTHORITY_PROBE_KEY }));
 
-  /** For operations only an authority-capable writer understands. */
   const callWithAuthority = async (
     payload: ConnectorTokenStoreRequest,
     operation: string,
@@ -207,15 +188,10 @@ export const hasConnectorTokenStoreBroker = (): boolean =>
 
 const directStores = new Map<string, ConnectorTokenStoreBroker>();
 
-/**
- * The credential authority for `stellaAppDir`: the desktop's when a broker is
- * installed, otherwise this process serving the same requests itself.
- */
 export const connectorCredentialStore = (stellaAppDir: string): ConnectorTokenStoreBroker => {
   if (tokenStoreBroker) return tokenStoreBroker;
   let direct = directStores.get(stellaAppDir);
   if (!direct) {
-    // The store (its file mutex and timers) loads on first use, not at runtime boot.
     direct = createConnectorTokenStoreBroker(async (request) => {
       const { serveConnectorTokenStoreRequest } = await import(
         "@stella/node-shared/connectors/token-store-service.js"

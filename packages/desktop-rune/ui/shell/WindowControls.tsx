@@ -9,17 +9,12 @@ import { GroupIcon } from "./topbar/chrome";
 const MAXIMIZE_STATE_SYNC_DELAY_MS = 50;
 const BUTTON_SIZE = 32;
 
-/** Crisp rounded window-frame icon matching the top-bar Liquid Glass window button. */
 const WINDOW_MENU_ICON: IconData = {
   name: "shell/window-menu",
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><line x1="3.5" y1="9.5" x2="20.5" y2="9.5"/></g>`,
 };
 
-/**
- * Single circular Liquid Glass window-controls button opening a menu for
- * Close / Expand / Minimize. Placed on the left on macOS and on the right on Windows & Linux.
- */
 export function WindowControls({ align = "start" }: { align?: "start" | "end"; useWindowsIcons?: boolean }) {
   const t = useT();
   const tk = useTokens();

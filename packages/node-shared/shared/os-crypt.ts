@@ -1,3 +1,6 @@
+import { createRequire } from "node:module";
+import { bunExecutable } from "./bun-executable";
+import { engineNative, hostRunsInEngine } from "./engine-native";
 // safeStorage with Chromium os_crypt's formats, so values Electron Stella encrypted stay readable
 // outside Electron (Rune's host, the launcher's Repair runner):
 // Linux "v11" (AES-128-CBC, key from the Secret Service item "<app> Safe Storage"),
@@ -46,19 +49,12 @@ const run = (cmd: string[], stdin?: string) => {
   });
   return {
     ok: result.status === 0,
-    /** null when the command couldn't run or was killed. */
     status: result.error ? null : result.status,
     out: result.stdout ? result.stdout.toString() : "",
     err: result.stderr ? result.stderr.toString().trim() : "",
   };
 };
 
-/**
- * The key's store only gets a new key when it definitely has none. Any other failure to read it
- * (a locked or unreachable keyring, a dismissed unlock prompt, a damaged Local State) leaves
- * encryption unavailable instead: a new key under the same name would replace the one every
- * saved value is encrypted with, and those values could never be read again.
- */
 const cbc = (key: Buffer): Omit<Backend, "prefix"> => ({
   encrypt: (plain) => {
     const c = createCipheriv("aes-128-cbc", key, CBC_IV);
@@ -105,7 +101,7 @@ const secretTool = (label: string, attrs: string[]): LinuxKeyStore => ({
  * `secret-tool` (stock Ubuntu). Run by Bun, which runs its TypeScript as it is.
  */
 const secretServiceHelper = (label: string, attrs: string[]): LinuxKeyStore => {
-  const bun = process.versions.bun ? process.execPath : "bun";
+  const bun = process.versions.bun || hostRunsInEngine() ? bunExecutable() : "bun";
   const helper = fileURLToPath(new URL("./os-crypt-secret-service.ts", import.meta.url));
   return {
     read() {
@@ -133,12 +129,6 @@ const linuxBackend = (name: string): Backend | null => {
   return { prefix: "v11", ...cbc(pbkdf2Sync(key, SALT, 1, 16, "sha1")) };
 };
 
-/**
- * `STELLA_RUNE_KEYCHAIN`: a keychain file of its own for test roots, so proofs never read the user's "<app> Safe Storage".
- * `STELLA_RUNE_KEYCHAIN_HELPER`: the signed Rune engine (stella-engine `--keychain`, engine/src/keychain.rs). Electron
- * Stella's item trusts only the signed Stella.app, so reading it through /usr/bin/security asks for the login password;
- * the engine is that same identity and reads it without a prompt. Without it (Repair, unbundled dev engines) `security`.
- */
 const macBackend = (name: string): Backend | null => {
   const service = `${name} Safe Storage`;
   const account = `${name} Key`;
@@ -166,7 +156,80 @@ const macBackend = (name: string): Backend | null => {
   return { prefix: "v10", ...cbc(pbkdf2Sync(password, SALT, 1003, 16, "sha1")) };
 };
 
+type DpapiFfi = {
+  protect: (data: Buffer) => Buffer | null;
+  unprotect: (data: Buffer) => Buffer | null;
+};
+
+let cachedDpapiFfi: DpapiFfi | null | undefined;
+
+const loadDpapiFfi = (): DpapiFfi | null => {
+  if (cachedDpapiFfi !== undefined) return cachedDpapiFfi;
+  if (process.platform !== "win32" || process.arch === "ia32" || typeof (globalThis as Record<string, unknown>).Bun === "undefined") {
+    cachedDpapiFfi = null;
+    return null;
+  }
+  try {
+    // Dynamic require so Node.js / non-Bun runtimes never choke on bun:ffi.
+    const req = createRequire(import.meta.url);
+    const ffi = req("bun:ffi") as {
+      dlopen: (path: string, symbols: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...args: unknown[]) => unknown> };
+      ptr: (buf: ArrayBufferView) => number;
+      toBuffer: (pointer: number, byteOffset: number, byteLength: number) => Buffer;
+    };
+    const crypt32 = ffi.dlopen("crypt32.dll", {
+      CryptProtectData: { args: ["ptr", "ptr", "ptr", "ptr", "ptr", "u32", "ptr"], returns: "i32" },
+      CryptUnprotectData: { args: ["ptr", "ptr", "ptr", "ptr", "ptr", "u32", "ptr"], returns: "i32" },
+    });
+    const kernel32 = ffi.dlopen("kernel32.dll", {
+      LocalFree: { args: ["ptr"], returns: "ptr" },
+    });
+    const CRYPTPROTECT_UI_FORBIDDEN = 0x1;
+    const call = (fn: (...args: unknown[]) => unknown, data: Buffer): Buffer | null => {
+      // Win64 DATA_BLOB: { u32 cbData; u32 pad; u64 pbData } = 16 bytes.
+      const inBlob = new Uint8Array(16);
+      const inView = new DataView(inBlob.buffer);
+      const inputBuf = data.length > 0 ? data : Buffer.alloc(1);
+      inView.setUint32(0, data.length, true);
+      inView.setBigUint64(8, data.length > 0 ? BigInt(ffi.ptr(inputBuf)) : 0n, true);
+      const outBlob = new Uint8Array(16);
+      const ok = fn(ffi.ptr(inBlob), 0, 0, 0, 0, CRYPTPROTECT_UI_FORBIDDEN, ffi.ptr(outBlob)) as number;
+      if (!ok) return null;
+      const outView = new DataView(outBlob.buffer);
+      const outLen = outView.getUint32(0, true);
+      const outPtr = outView.getBigUint64(8, true);
+      if (outPtr === 0n) return outLen === 0 ? Buffer.alloc(0) : null;
+      const outAddr = Number(outPtr);
+      try {
+        return outLen === 0 ? Buffer.alloc(0) : Buffer.from(ffi.toBuffer(outAddr, 0, outLen));
+      } finally {
+        kernel32.symbols.LocalFree!(outAddr);
+      }
+    };
+    cachedDpapiFfi = {
+      protect: (data) => call(crypt32.symbols.CryptProtectData!, data),
+      unprotect: (data) => call(crypt32.symbols.CryptUnprotectData!, data),
+    };
+    return cachedDpapiFfi;
+  } catch {
+    cachedDpapiFfi = null;
+    return null;
+  }
+};
+
 const dpapi = (mode: "Protect" | "Unprotect", data: Buffer): Buffer | null => {
+  const platform = engineNative()?.platform;
+  if (platform) {
+    try {
+      return Buffer.from(mode === "Protect" ? platform.protectData(data, null) : platform.unprotectData(data, null));
+    } catch {
+      return null;
+    }
+  }
+  const native = loadDpapiFfi();
+  if (native) {
+    return mode === "Protect" ? native.protect(data) : native.unprotect(data);
+  }
   const script = `Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd()); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${mode}($b,$null,'CurrentUser'))`;
   const result = run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], data.toString("base64"));
   return result.ok ? Buffer.from(result.out.trim(), "base64") : null;
@@ -174,7 +237,6 @@ const dpapi = (mode: "Protect" | "Unprotect", data: Buffer): Buffer | null => {
 
 type LocalState = { os_crypt?: { encrypted_key?: string } } & Record<string, unknown>;
 
-/** Local State as it is on disk: {} when there is none yet, null when it can't be read or parsed. */
 const readLocalState = (file: string): LocalState | null => {
   let text: string;
   try {
@@ -197,7 +259,6 @@ const unprotectKey = (encoded: string): Buffer | null => {
   return key && key.length === 32 ? key : null;
 };
 
-/** Written beside it and renamed over it, so a crash never leaves Local State half written. */
 const writeLocalState = (file: string, state: LocalState) => {
   const temp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   try {
@@ -218,14 +279,12 @@ const windowsBackend = (userData: string): Backend | null => {
   let key: Buffer | null = null;
   const encoded = state.os_crypt?.encrypted_key;
   if (encoded) {
-    // A key that is there but won't unprotect stays: replacing it would strand every saved value.
     key = unprotectKey(encoded);
     if (!key) return null;
   } else {
     key = randomBytes(32);
     const protectedKey = dpapi("Protect", key);
     if (!protectedKey) return null;
-    // Stella (Chromium) may have written a key since the read above: use that one instead.
     const latest = readLocalState(localState);
     if (!latest) return null;
     const raced = latest.os_crypt?.encrypted_key;
@@ -261,19 +320,30 @@ const windowsBackend = (userData: string): Backend | null => {
 
 const basicText = { prefix: "v10", ...cbc(pbkdf2Sync("peanuts", SALT, 1, 16, "sha1")) };
 
+// A test copy (STELLA_DEV_HARNESS) keys safeStorage from its run's own key file: the Keychain and the Secret
+// Service are the user's, and macOS raises a dialog when a copy reaches for them.
+const testCopyBackend = (): Backend | null | undefined => {
+  if (process.env.STELLA_DEV_HARNESS?.trim() !== "1") return undefined;
+  const file = process.env.STELLA_DEV_HARNESS_STORAGE_KEY_FILE?.trim();
+  const key = file ? readFileSync(file, "utf8").trim() : "";
+  return key ? { prefix: "v11", ...cbc(pbkdf2Sync(key, SALT, 1, 16, "sha1")) } : null;
+};
+
 export const createOsCryptSafeStorage = (identity: OsCryptIdentity): OsCryptSafeStorage => {
   let backend: Backend | null | undefined;
   let backendName = "";
   let unavailableAt = 0;
   const resolveBackend = (): Backend | null => {
     const name = identity.getName();
-    // An unreadable key is asked for again after a while: the keyring may not have been up yet.
     const retry = backend === null && Date.now() - unavailableAt >= UNAVAILABLE_RETRY_MS;
     if (backend !== undefined && backendName === name && !retry) return backend;
     backendName = name;
     try {
+      const testCopy = testCopyBackend();
       backend =
-        process.platform === "darwin"
+        testCopy !== undefined
+          ? testCopy
+          : process.platform === "darwin"
           ? macBackend(name)
           : process.platform === "win32"
             ? windowsBackend(identity.getUserData())

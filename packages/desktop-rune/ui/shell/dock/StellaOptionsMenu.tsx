@@ -3,7 +3,7 @@ import { readAloudPrefStore, setReadAloudEnabled } from "@/features/voice/servic
 import { setRealtimeVoiceVisible, useRealtimeVoiceVisible } from "@/shared/lib/realtime-voice-visibility";
 import { platformCapabilities } from "@/platform/capabilities";
 import { Icon, Icons, Switch, withStroke, type IconData } from "../../kit";
-import { derive, fontSize, look, mixOklch, useTokens, type Tokens } from "../../theme";
+import { derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
 
 export const STELLA_OPTIONS_MENU_W = 240;
 
@@ -15,7 +15,6 @@ const PET_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></g>`,
 };
 
-/** Stella's star character (body silhouette + eyes) from `Icons.mark.stella`, redrawn as a single-ink 24-unit outline glyph so it matches the dock's Files/Apps/Search icons. */
 export const STELLA_MARK_ICON: IconData = {
   name: "dock/stella-character",
   view: 24,
@@ -58,11 +57,11 @@ function ToggleRow({
       gap={10}
       align="center"
       justify="between"
-      radius={10}
+      radius={radius.lg}
       hover={disabled ? undefined : l.hover}
       opacity={disabled ? 0.5 : 1}
       hoverGroup
-      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 10 }}
+      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }}
       onPress={disabled ? undefined : onToggle}
     >
       <row align="center" gap={10} minW={0} shrink>
@@ -78,10 +77,6 @@ function ToggleRow({
   );
 }
 
-/**
- * Stella options: Show pet, Live voice and Read replies aloud. Live voice only shows or hides the
- * composer's live voice button (beside the mic); that button is what starts a session.
- */
 export function StellaOptionsMenuBody() {
   const [petVisible, setPetVisible] = useState(false);
   const [petPending, setPetPending] = useState(false);

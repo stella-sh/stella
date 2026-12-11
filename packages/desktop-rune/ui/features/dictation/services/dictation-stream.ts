@@ -164,7 +164,6 @@ export class DictationStream {
     this.onFailure?.(error);
   }
 
-  /** `recordingId`: the press's id, which a backup transcription of the same audio sends too. */
   async open(recordingId?: string): Promise<void> {
     const socket = await (takeWarmSocket() ?? connectRelay());
     if (this.cancelled) {
@@ -198,7 +197,6 @@ export class DictationStream {
       } else if (this.finishResolve && this.sawFinal) {
         this.finishResolve(this.finalTranscript);
       } else if (this.finishReject) {
-        // A close without a final, even a clean one, can leave the last words untranscribed.
         this.finishReject(
           new Error(event.reason || "Dictation ended without a final transcript."),
         );
@@ -210,7 +208,6 @@ export class DictationStream {
       }
       this.clearFinishHandlers();
     };
-    // A relay that predates recording ids refuses a start frame carrying one.
     const named = recordingId && (await loadDictationRealtimeConfig().catch(() => null))?.recordingIds === true;
     socket.send(JSON.stringify(named ? { type: "start", recordingId } : { type: "start" }));
     await acknowledged;
@@ -225,7 +222,6 @@ export class DictationStream {
     return (this.finalTranscript || this.transcript).trim();
   }
 
-  /** The transcript so far and how much of the recording it covers (`estimateSpoken`). */
   get progress(): DictationPartial | null {
     return this.heard;
   }

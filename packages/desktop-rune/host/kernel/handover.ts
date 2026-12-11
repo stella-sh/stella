@@ -1,8 +1,36 @@
-// Versioned live-state handover contract between consecutive reloadable host+main generations.
-// Only plain serializable state (window IDs, active subscription descriptors, settle specs) crosses
-// generations so Gen N+1 never retains object references or closures from Gen N.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 export const HOST_HANDOVER_SCHEMA = 1;
+
+export const REQUIRED_HOST_RUNTIME_EXPORTS = [
+  "HANDOVER_SCHEMA",
+  "canAdoptHandover",
+  "getZodNamespace",
+  "start",
+  "teardown",
+  "healthCheck",
+  "checkCanTeardown",
+  "commitHandover",
+  "commitRollback",
+  "finishHotSwappedApply",
+  "handleControl",
+] as const;
+
+export function detectTargetHandoverSchema(repoRoot: string, entryFile: string): number {
+  try {
+    const runtimeSrc = readFileSync(entryFile, "utf8");
+    const m = /export\s+const\s+HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(runtimeSrc);
+    if (m) return Number(m[1]);
+  } catch {}
+  const handoverFile = path.join(repoRoot, "packages", "desktop-rune", "host", "kernel", "handover.ts");
+  try {
+    const src = readFileSync(handoverFile, "utf8");
+    const m = /export\s+const\s+HOST_HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(src);
+    if (m) return Number(m[1]);
+  } catch {}
+  return HOST_HANDOVER_SCHEMA;
+}
 
 export type BackendLiveWatchSnapshot = {
   contentsId: number;
@@ -41,6 +69,7 @@ export type ApplySettleSpec = {
     seenArrived?: { at: number; sha: string; revert?: string } | null;
   };
   label?: string;
+  applied?: unknown;
 };
 
 export type HostHandover = {
@@ -74,7 +103,6 @@ export type HostHandover = {
     lastPublishedState?: unknown;
     pendingCommit?: boolean;
   };
-  /** Main's copy of the window's UI state (selected conversation, mode), which the window only sends on change. */
   uiState?: {
     mode: "chat" | "voice";
     conversationId: string | null;

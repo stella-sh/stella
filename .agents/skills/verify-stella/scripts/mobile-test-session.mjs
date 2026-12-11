@@ -60,6 +60,6 @@ process.stdout.write(
     email: payload.email,
     ownerId: payload.ownerId,
     plan: payload.plan,
-    url: `stella-mobile://dev-test-session?ott=${encodeURIComponent(payload.oneTimeToken)}`,
+    ott: payload.oneTimeToken,
   })}\n`,
 );

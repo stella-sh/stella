@@ -163,12 +163,6 @@ const redactJsonStrings = (value: unknown): unknown => {
   return output;
 };
 
-/**
- * A tool result's JSON with every string redacted (`redactSensitiveText`) except the arguments of the chat-shown calls a `code`
- * call made (`details.shownCalls[].args`). Those are call arguments, not output: the same text is on the `code`
- * call itself, which is stored as written. Among them is a Stella View's program source, whose quoted JSX
- * attributes the assignment rule would turn into `attr=[REDACTED]`, so the View could not render anywhere else.
- */
 export const redactToolResultJson = (json: string): string => {
   let parsed: unknown;
   try {

@@ -1,22 +1,14 @@
-// A computer's own memory, for when no one is signed in: the account's memory calls and views
-// (`@stella/contracts/backend/home`) over the memory folder and preferences on this computer. Its
-// devices read it over the device link; writing memory stays with the computer's own Stella, so a
-// device can turn memory off or on and read what it remembers, but not edit it.
 import type { MemoryPreference, MemorySyncFile, MemorySyncListing } from "@stella/contracts/backend/home";
 import { boolean, empty, number, object, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import type { CoreDomain, OwnerDbReader } from "../core.js";
 
-/** The computer's memory, as its host reads and switches it. */
 export type LocalMemorySource = {
-  /** Turns memory on or off in the computer's preferences; returns whether it is on now. */
   setEnabled(memoryEnabled: boolean): boolean;
-  /** The memory files the account would keep. */
   list(): Promise<MemorySyncFile[]>;
   read(path: string): Promise<{ content: string; sha: string } | null>;
 };
 
-/** A computer's memory has one generation and epoch: it is never wiped or handed to an account. */
 const LOCAL_GENERATION = "local";
 const LOCAL_EPOCH = "local";
 const IMPORT_DISPOSITION = "explicit_required";
@@ -110,7 +102,6 @@ export const createLocalMemory = (source: LocalMemorySource): CoreDomain => ({
     "memory.preference": { parse: empty(), read: (ctx) => preferenceOf(ctx.db, ctx.now) },
   },
   internal: {
-    /** The computer's own preferences changed (its settings, or a turn): what memory is now. */
     "memory.observe": (ctx, args) => {
       record(ctx.db, (args as { memoryEnabled?: unknown }).memoryEnabled !== false, ctx.now);
       return null;

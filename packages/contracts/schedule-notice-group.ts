@@ -42,7 +42,7 @@ export type ScheduleNoticeSummary = {
   agentThreads: number;
 };
 
-export const isAgentScheduleNotice = (card: ScheduleNoticeCard): boolean =>
+const isAgentScheduleNotice = (card: ScheduleNoticeCard): boolean =>
   card.kind !== "reminder" && Boolean(card.threadId);
 
 export const showsAsSingleScheduleCard = (cards: readonly ScheduleNoticeCard[]): boolean =>

@@ -1,4 +1,4 @@
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, showToast } from "../../kit/compat";
+import { Button, showToast, DropdownMenu, MenuItem } from "../../kit";
 import { serverNow } from "@stella/contracts/server-clock";
 import { useCallback, useEffect, useState } from "react";
 import type {
@@ -21,7 +21,6 @@ import {
   AiEmptyName,
   AiDetailsGroup,
   AiInUse,
-  AiLink,
   AiNote,
   AiPrimaryAccount,
   AiProviderSection,
@@ -89,14 +88,13 @@ export function ClaudeAccountsSection({
 }) {
   const t = useT();
   const useEngineButton = onUseEngine ? (
-    <Button variant="ghost" className="pill-btn" disabled={useEngineDisabled} onClick={onUseEngine}>
-      {t("settings.engineAccounts.use")}
-    </Button>
+    <Button size="sm" disabled={useEngineDisabled} onPress={onUseEngine}>{t("settings.engineAccounts.use")}</Button>
   ) : null;
   const local = useClaudeLocalAccounts();
   const locale = useLocale();
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const { reload: reloadLocal } = local;
   const devicesList = useBackendValue("devices.list", cloudAvailable ? {} : "skip");
 
@@ -387,53 +385,57 @@ export function ClaudeAccountsSection({
   ];
   const addControl = (label: string) =>
     addTargets.length > 1 ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="pill-btn" disabled={disabled || login.open || install.installing}>
-            {label}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={6} collisionPadding={12}>
-          {addTargets.map((entry) => (
-            <DropdownMenuItem key={entry.key} disabled={!entry.target && !entry.run} onSelect={() =>
-                entry.target ? startLogin(entry.target) : entry.run?.()
-              }>
-              {entry.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
+      <DropdownMenu id="claude-add-account" open={addOpen} onOpenChange={setAddOpen} align="end" sideOffset={6} trigger={({ id, open, toggle }) => <Button id={id} size="sm" expanded={open} disabled={disabled || login.open || install.installing} onPress={toggle}>{label}</Button>}>
+        {addTargets.map((entry) => (
+          <MenuItem key={entry.key} disabled={!entry.target && !entry.run} onSelect={() =>
+              entry.target ? startLogin(entry.target) : entry.run?.()
+            }>
+            {entry.label}
+          </MenuItem>
+        ))}
       </DropdownMenu>
     ) : (
-      <Button variant="ghost" className="pill-btn" disabled={
+      <Button size="sm" disabled={
           disabled ||
           login.open ||
           install.installing ||
           (!addTargets[0]?.target && !addTargets[0]?.run)
-        } onClick={() =>
+        } onPress={() =>
           addTargets[0]?.target ? startLogin(addTargets[0].target) : addTargets[0]?.run?.()
-        }>
-        {label}
-      </Button>
+        }>{label}</Button>
     );
+
+  const signOutHereConfirm = (name: string) => ({
+    title: t(`${K}.confirm.signOutComputerTitle`, { name }),
+    body: t(`${K}.confirm.signOutComputerBody`),
+    confirmLabel: t(`${K}.signOut`),
+  });
 
   const accountMenu = (account: EngineConnection): AiMenuItem[] => {
     const config = localFor(account.email);
     const inCloud = (account.places ?? []).some((place) => place.kind === "cloud");
+    const name = account.email ?? account.label;
     const items: AiMenuItem[] = [];
     if (config && !config.isDefault) {
       items.push({
         key: "out-here",
         label: t(`${K}.signOutComputer`),
+        confirm: signOutHereConfirm(name),
         onSelect: () =>
-          void run(() => local.signOut(config.configId), t(`${K}.signedOut`)),
+          run(() => local.signOut(config.configId), t(`${K}.signedOut`)),
       });
     }
     if (inCloud) {
       items.push({
         key: "out-cloud",
         label: t(`${K}.signOutCloud`),
+        confirm: {
+          title: t(`${K}.confirm.signOutCloudTitle`, { name }),
+          body: t(`${K}.confirm.signOutCloudBody`),
+          confirmLabel: t(`${K}.signOut`),
+        },
         onSelect: () =>
-          void run(
+          run(
             () => cloudEnginesApi.signOutClaudeCloud(account.accountId),
             t(`${K}.signedOut`),
           ),
@@ -442,8 +444,13 @@ export function ClaudeAccountsSection({
     items.push({
       key: "remove",
       label: t(`${K}.remove`),
+      confirm: {
+        title: t(`${K}.confirm.removeTitle`, { name }),
+        body: t(inCloud ? `${K}.confirm.removeClaudeBodyCloud` : `${K}.confirm.removeClaudeBody`),
+        confirmLabel: t(`${K}.remove`),
+      },
       onSelect: () =>
-        void run(
+        run(
           () => cloudEnginesApi.disconnect("anthropic", account.accountId),
           t(`${K}.removed`),
         ),
@@ -514,15 +521,11 @@ export function ClaudeAccountsSection({
   const installNote = thisPlace?.cliInstalled === false && offerInstall;
   const signInButton = (target: ClaudeLoginTarget | null) =>
     target ? (
-      <Button variant="ghost" className="pill-btn" disabled={disabled || login.open} onClick={() => startLogin(target)}>
-        {t(`${K}.signIn`)}
-      </Button>
+      <Button size="sm" disabled={disabled || login.open} onPress={() => startLogin(target)}>{t(`${K}.signIn`)}</Button>
     ) : null;
   const installButton =
     !install.installing && install.state.status !== "error" ? (
-      <Button variant="ghost" className="pill-btn" disabled={disabled || login.open} onClick={installHere}>
-        {t("claudeInstall.install")}
-      </Button>
+      <Button size="sm" disabled={disabled || login.open} onPress={installHere}>{t("claudeInstall.install")}</Button>
     ) : null;
 
   const connected = Boolean(primaryEmail);
@@ -559,8 +562,9 @@ export function ClaudeAccountsSection({
                     {
                       key: "out-here",
                       label: t(`${K}.signOutComputer`),
+                      confirm: signOutHereConfirm(config.email!),
                       onSelect: () =>
-                        void run(() => local.signOut(config.configId), t(`${K}.signedOut`)),
+                        run(() => local.signOut(config.configId), t(`${K}.signedOut`)),
                     },
                   ]
             } busy={disabled} />
@@ -575,7 +579,11 @@ export function ClaudeAccountsSection({
               {
                 key: "remove",
                 label: t(`${K}.remove`),
-                onSelect: () => void run(() => local.signOut(config.configId)),
+                confirm: {
+                  title: t(`${K}.confirm.removeSignedOutTitle`),
+                  confirmLabel: t(`${K}.remove`),
+                },
+                onSelect: () => run(() => local.signOut(config.configId)),
               },
             ]} />
         ))}
@@ -640,12 +648,7 @@ export function ClaudeAccountsSection({
           </>
         }>
         {connected ? (
-          <AiPrimaryAccount name={primaryEmail} meta={
-              <>
-                {[primaryPlan, where].filter(Boolean).join(" · ") || null}
-                <AiLink label={t(`${K}.manageUsage`)} onClick={openClaudeUsage} external />
-              </>
-            } {...(engineInUse
+          <AiPrimaryAccount name={primaryEmail} meta={[primaryPlan, where].filter(Boolean).join(" · ") || null} menuLabel={t(`${K}.moreLabel`, { name: primaryEmail ?? "" })} menu={[{ key: "usage", label: t(`${K}.manageUsage`), onSelect: openClaudeUsage, external: true }]} {...(engineInUse
               ? { status: <AiInUse label={t(`${K}.inUse`)} /> }
               : useEngineButton
                 ? { status: useEngineButton }

@@ -22,7 +22,6 @@ export const getLatestAssistantPreview = (
     const message = messages[index];
     const raw = getAssistantPayloadText(message);
     if (!raw) continue;
-    // Its inline views show as their names, never their source.
     const plain = stripMarkdownForTts(inlineViewsAsText(raw)).replace(/\s+/g, " ").trim();
     if (!plain) return null;
     return { id: message._id, text: plain };

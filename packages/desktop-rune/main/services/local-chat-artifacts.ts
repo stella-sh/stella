@@ -1,3 +1,4 @@
+import { showsImageCard } from "@stella/contracts/native-api-tools";
 import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import {
@@ -357,7 +358,7 @@ const payloadFromFilePath = (
 const imageGenPayload = (event: ArtifactEventRecord): DisplayPayload | null => {
   if (event.type !== "tool_result") return null;
   const payload = event.payload;
-  if (!payload || payload.toolName !== "image_gen" || payload.error)
+  if (!payload || !showsImageCard(payload.toolName, payload.details ?? payload.result) || payload.error)
     return null;
   const candidate =
     payload.details && typeof payload.details === "object"

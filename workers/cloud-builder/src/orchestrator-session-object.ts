@@ -173,7 +173,6 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     await this.finalizeTerminalTurn(turn);
   }
 
-  /** Stella's turns between `since` and `until` that the user didn't start, and how many posted something: what she held while they were away. */
   private async handleBackgroundTurns(request: Request): Promise<Response> {
     const ownerId = request.headers.get(HEADER_OWNER)?.trim() ?? "";
     if (!ownerId || request.headers.get(HEADER_TURN_AUTH_KIND)?.trim() !== "service") {
@@ -181,13 +180,16 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     }
     if (this.journal.isDeleted()) return json({ code: "deleted" }, 410);
     const bound = this.journal.ownerId();
-    if (!bound) return json({ background: 0, posted: 0 });
+    if (!bound) return json({ background: 0, posted: 0, running: 0 });
     if (bound !== ownerId) return json({ error: "Not this conversation's owner." }, 403);
-    const body = (await request.json().catch(() => null)) as { since?: unknown; until?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { since?: unknown; until?: unknown; clientMsgIds?: unknown } | null;
     const since = typeof body?.since === "number" ? body.since : NaN;
     const until = typeof body?.until === "number" ? body.until : NaN;
     if (!Number.isFinite(since) || !Number.isFinite(until)) return json({ error: "since and until are times." }, 400);
-    return json(this.journal.backgroundTurnsBetween(since, until));
+    const expected = Array.isArray(body?.clientMsgIds)
+      ? [...new Set(body.clientMsgIds.filter((id): id is string => typeof id === "string" && id.length > 0))]
+      : [];
+    return json(this.journal.backgroundTurnsBetween(since, until, expected));
   }
 
   private async handleAgentReportTarget(request: Request): Promise<Response> {
@@ -197,8 +199,6 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     }
     const home = await this.piBrainHome(ownerId);
     if (home) await this.bringPiBrainHome(home);
-    // Each pass decides from where the chat is now; a pick or another move made while it looked for a computer
-    // fences its move off, and it decides again from there.
     for (let pass = 0; ; pass += 1) {
       const stored = (await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null;
       const left = await this.piBrainLeavesCloudFallback(ownerId, stored);
@@ -207,8 +207,6 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       if (brain.host === "cloud") return json({ kind: "cloud" } satisfies AgentReportTarget);
       const holder = await this.piBrainHolderState(ownerId, brain.deviceId);
       if (holder.gone || holder.refusal !== undefined) {
-        // Its computer is away: the report goes to the computer the user picked most recently that is online, before
-        // the cloud, and the chat moves there with it.
         const fallback = await this.piBrainFallbackDevice(ownerId, brain.deviceId);
         if (fallback) {
           const moved = await this.failOverPiBrainFrom(ownerId, brain, fallbackHost(fallback));
@@ -232,6 +230,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
         target: target.kind,
         ...(target.kind === "device" ? { deviceId: target.deviceId, epoch: target.epoch } : {}),
         takenOver: claim.takenOver,
+        ...(holder.reconnecting ? { holderReconnecting: holder.reconnecting } : {}),
       });
       return json(target);
     }
@@ -313,8 +312,8 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       const topLevel = tree.filter((entry) => entry.depth === 1).map((entry) => entry.threadId);
       for (const threadId of new Set([...extra, ...topLevel])) {
         try {
-          await runtime.stopThreadAgent(threadId, contextFor());
-          stopped.add(threadId);
+          if (await runtime.stopThreadAgent(threadId, contextFor())) stopped.add(threadId);
+          else log("error", "slack_stop_agent_unconfirmed", { threadId });
         } catch (error) {
           log("error", "slack_stop_agent_failed", { threadId, message: errorMessage(error) });
         }

@@ -1,40 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
 import { markEmailSeen } from "@/features/email/email-unseen";
-import { useEmailFeature } from "@/features/email/email-feature";
 import { useDisplayPanelOpen } from "@/features/workspace-display/tab-store";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useI18n } from "@/shared/i18n";
-import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { EmptyState, Icons } from "../../kit";
 import { lazyScreen, useLazyReady } from "../../kit/lazy";
 
 const EmailWorkspace = lazyScreen(() => import("./EmailWorkspace"), (module) => module.EmailWorkspace);
 
-/** desktop-ui's `EmailSection`: the sign-in, connect, reconnect and turn-on gates, then the workspace. */
-export function EmailSection({ active }: { active: boolean }) {
-  return useEmailFeature() ? <EmailSectionBody active={active} /> : null;
-}
+export const preloadEmailWorkspace = () => void EmailWorkspace.preload();
 
-function EmailSectionBody({ active: selected }: { active: boolean }) {
+export function EmailSection({ active: selected }: { active: boolean }) {
   const panelOpen = useDisplayPanelOpen();
   const active = selected && panelOpen;
   const { t } = useI18n();
   const [seen, setSeen] = useState(active);
+  if (active && !seen) setSeen(true);
+  const ready = seen || active;
   const [connecting, setConnecting] = useState(false);
   const [connectFailed, setConnectFailed] = useState(false);
   const [turnOnFailed, setTurnOnFailed] = useState(false);
   const [turningOn, setTurningOn] = useState(false);
   const { hasConnectedAccount } = useAuthSessionState();
-  const feed = useBackendView("email.page", seen && hasConnectedAccount ? {} : "skip");
-  // Loads alongside the feed, so the workspace draws as soon as its data is in.
-  const workspaceReady = useLazyReady(seen && hasConnectedAccount, EmailWorkspace);
-
-  useEffect(() => {
-    if (active) setSeen(true);
-  }, [active]);
+  const feed = useBackendView("email.page", ready && hasConnectedAccount ? {} : "skip");
+  const workspaceReady = useLazyReady(ready && hasConnectedAccount, EmailWorkspace);
 
   const connect = useCallback(async () => {
     setConnecting(true);
@@ -78,7 +71,7 @@ function EmailSectionBody({ active: selected }: { active: boolean }) {
         title={t("email.section.connectTitle")}
         body={t("email.section.connectBody")}
         detail={t("global.localMode.needsAccount")}
-        action={{ label: t("common.signIn"), icon: Icons.stella.LogIn, onClick: SIGN_IN_TOAST_ACTION.onClick }}
+        action={{ label: t("common.signIn"), icon: Icons.stella.LogIn, onClick: () => openSignInDialogFrom("capability") }}
       />
     );
   }

@@ -88,7 +88,8 @@ at Stella's account:
 | 〃 | `d1_databases[0].database_id` | from `wrangler d1 create` (1.3) |
 | 〃 | `kv_namespaces` ids (`APP_ROUTES`, `ASN_POLICY`) | from `wrangler kv namespace create` (1.3) |
 | 〃 | `artifacts[0].namespace` | any name; `stella-app-dev` is fine |
-| `workers/model-gateway/wrangler.jsonc` | `vars.CAPABILITY_JWKS` | your public key (1.4) |
+| 〃 | `secrets.required` | replace `CAPABILITY_SIGNING_KEY` with `CAPABILITY_HYBRID_SIGNING_KEY` and `SESSION_JWT_HYBRID_KEY` (1.4) |
+| `workers/model-gateway/wrangler.jsonc` | `vars.CAPABILITY_JWKS` and every `vars.CAPABILITY_JWKS_*` | the whole trust set is Stella's keys: set `CAPABILITY_JWKS` to your capability key's public entry and delete every `CAPABILITY_JWKS_*` part (1.4) |
 | 〃 | `kv_namespaces` ids (`CONFIG_SNAPSHOT`, `ASN_POLICY`) | your ids; `ASN_POLICY` is the same namespace cloud-builder uses |
 | `workers/telemetry/wrangler.jsonc` | `pipelines[0].stream` | your stream id (1.3) |
 
@@ -111,18 +112,14 @@ you don't use (no website, no mobile app) can be skipped.
 | **Backend** | desktop | `VITE_STELLA_BACKEND_URL` in `packages/desktop-rune/.env` (a launcher passes its own, 1.8) | `stella-v2-cloud-builder-dev.fromyou.workers.dev` | your cloud-builder URL |
 | | launchers | `STELLA_BACKEND_URL` at build (1.8) | `stella-v2-cloud-builder-prod.fromyou.workers.dev` | your prod cloud-builder URL |
 | | website | `NEXT_PUBLIC_STELLA_BACKEND_URL` | (none) | your prod cloud-builder URL |
-| | mobile | `EXPO_PUBLIC_STELLA_BACKEND_URL` per profile in `packages/mobile/eas.json` | Stella's dev / prod | yours |
 | **Website** (`stella.sh`) | cloud-builder | `vars.STELLA_WEBSITE_URL` (add it, both envs) | `https://stella.sh` | your website origin |
 | | desktop | `VITE_STELLA_WEB_URL` in `packages/desktop-rune/.env`; main and the runtime read it as `STELLA_WEB_URL` (a `STELLA_WEB_URL` in the process environment wins) | `https://stella.sh` | your website origin |
 | | web chat build | `VITE_STELLA_WEB_URL`, else `NEXT_PUBLIC_STELLA_SITE_URL` | `https://stella.sh` | your website origin |
 | | website | `NEXT_PUBLIC_STELLA_SITE_URL` | `https://stella.sh` | the site's own origin |
-| | mobile | `EXPO_PUBLIC_STELLA_SITE_URL` per profile in `eas.json` | `https://stella.sh` | your website origin |
 | **Auth domain** (`auth.stella.sh`) | cloud-builder | `routes` and `vars.STELLA_AUTH_URL` (dev `auth-dev.stella.sh`) | `auth.stella.sh` / `auth-dev.stella.sh` | a domain on a zone you own, or delete both (auth then runs on `CLOUD_BUILDER_PUBLIC_URL`) |
-| | mobile | `EXPO_PUBLIC_STELLA_AUTH_URL` per profile in `eas.json` | (unset: only Stella's two auth domains) | the same value as `STELLA_AUTH_URL`, if you set one |
 | **Canvas share** (`stellashare.app`) | canvas-share | `routes` in `workers/canvas-share/wrangler.jsonc` | `stellashare.app` | your domain, or delete it and set `"workers_dev": true` |
 | | cloud-builder | `vars.CANVAS_SHARE_BASE_URL` | `https://stellashare.app` | your canvas-share URL |
 | | desktop | `VITE_CANVAS_SHARE_BASE_URL` in `packages/desktop-rune/.env` | `https://stellashare.app` | your canvas-share URL |
-| | mobile | `EXPO_PUBLIC_CANVAS_SHARE_BASE_URL` | `https://stellashare.app` | your canvas-share URL |
 | | canvas-share, cloud-builder | canvas-share `vars.OWNER_SITE_URL`; cloud-builder `vars.CANVAS_OWNER_SITE_URL` (dev points at the dev website) | `https://stella.sh` | your website origin: a private canvas's "private" page sends its owner to `<site>/canvas/open` to sign in |
 | **Releases bucket** (public R2) | launchers | `STELLA_RELEASES_URL` at build (1.8). The launcher also hands it to the app, so native helpers and the Stella browser download from it | `https://dl.stella.sh` | your releases bucket's public base |
 | | release workflows | repository variable `STELLA_RELEASES_URL` | 〃 | 〃 |
@@ -133,9 +130,7 @@ you don't use (no website, no mobile app) can be skipped.
 | **Linux update key** | Linux launcher, `build-launchers.yml` | `STELLA_LINUX_UPDATE_PUBLIC_KEY` (build env / repository variable); the publish signs with the `LINUX_LAUNCHER_SIGNING_KEY` secret | Stella's key, `UPDATE_PUBLIC_KEY` in `launcher/linux/stella-launcher.c` | the public half of your own Ed25519 key (see "With a launcher") |
 | **Native OAuth clients** (desktop connectors) | desktop | `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID` lines in `packages/desktop-rune/.env`, `<ID>` the upper-cased provider id; Google Workspace (and YouTube) use `WORKSPACE_CLIENT_ID`. Main adopts these into the runtime's environment | Stella's apps, in `packages/runtime/kernel/connectors/native-oauth-provider-config.ts` | your OAuth app's client id (see below) |
 | | cloud-builder | secret `NATIVE_OAUTH_CLIENTS_JSON` (Part 2) | (unset) | the same client ids with their secrets |
-| **Mobile app** | mobile | env read by `packages/mobile/app.config.ts` (see 1.10): `STELLA_MOBILE_OWNER`, `STELLA_MOBILE_SLUG`, `STELLA_MOBILE_EAS_PROJECT_ID` (also sets `updates.url`), `STELLA_MOBILE_APPLE_TEAM_ID`, `STELLA_MOBILE_IOS_BUNDLE_ID` (also the app group and the Live Activities target), `STELLA_MOBILE_ANDROID_PACKAGE`, `EXPO_PUBLIC_STELLA_MOBILE_SCHEME` | `stella-ai`, `stella-mobile`, `892d4162-…`, `7UVYHQ763X`, `com.stella.mobile`, `com.fromyou.stella`, `stella-mobile` | yours |
-| | mobile | `eas.json`: `EXPO_PUBLIC_PLAY_INTEGRITY_PROJECT_NUMBER` per profile, `submit.*.ios.ascAppId` | `450329171803`, `6761148311` | your Google Cloud project number and App Store Connect app id, or delete them |
-| | cloud-builder | `STELLA_MOBILE_SCHEME`, `APPLE_APP_BUNDLE_IDENTIFIER`, `APPLE_APP_ATTEST_TEAM_ID` | `stella-mobile`, (unset), (unset) | your scheme, bundle id and team |
+| **Mobile app** | cloud-builder | `STELLA_MOBILE_SCHEME`, `APPLE_APP_BUNDLE_IDENTIFIER`, `APPLE_APP_ATTEST_TEAM_ID` | `stella-mobile`, (unset), (unset) | your scheme, bundle id and team |
 
 Native OAuth: the desktop connectors in
 `native-oauth-provider-config.ts` that carry a Stella client id are `github`,
@@ -159,7 +154,7 @@ unused.
 What stays Stella's on purpose: the `HTTP-Referer: https://stella.sh` attribution
 sent to OpenRouter, docs links (`/docs/media` in cloud-builder's media errors),
 marketing and legal pages and their copy ("stella.sh" in translations), store
-listing text in `packages/mobile/store.config.json`, podspec homepages, the
+podspec homepages, the
 Stella browser extension's popup link, the `/du` URL in the Windows signature,
 the `release@stella.sh` author of app-source publish commits, and the macOS
 bundle ids `com.stella.app` / `com.stella.launcher` (Developer ID signing
@@ -251,7 +246,7 @@ cloud-builder deploy builds and pushes the image.
 ### 1.4 Secrets
 
 **The quick way:** `bun scripts/selfhost.mjs setup` generates every internal
-secret below and the capability key pair, and passes them to each worker with
+secret below and the two hybrid signing keys, and passes them to each worker with
 its first deploy (`wrangler deploy --secrets-file`). It lists each worker's
 secrets first and never replaces one it already has; the only exceptions are
 repairs it names in its output (an admin key or capability key whose saved copy
@@ -266,26 +261,39 @@ from the worker's directory (`--env production` for prod). Never commit them.
 |---|---|
 | `BUILDER_SERVICE_SECRET` | `openssl rand -hex 32` |
 | `BETTER_AUTH_SECRET` | `openssl rand -hex 32` (signs sessions; changing it signs everyone out) |
-| `CAPABILITY_SIGNING_KEY` | the private key below |
+| `CAPABILITY_HYBRID_SIGNING_KEY` | the capability key below |
+| `SESSION_JWT_HYBRID_KEY` | the session key below |
 | `MEDIA_SIGNING_SECRET`, `OAUTH_STATE_SECRET`, `STELLA_ADMIN_API_SECRET` | `openssl rand -hex 32` each. The admin secret is the bearer the CLI uses to create the owner and pairing codes; keep a copy |
 | `OWNER_SECRETS_KEK` | `openssl rand -base64 32` (encrypts the owner's engine and provider credentials) |
 | `CANVAS_SHARE_VIEW_SECRET` | `openssl rand -hex 32`, the same value on **canvas-share** |
 
-The capability key signs cloud turns; the model gateway checks them with its
-public half:
+Both keys are hybrid post-quantum signing keys (P-256 + ML-DSA-44, token alg
+`ES256+ML-DSA-44`). The capability key signs cloud turns and the model gateway
+checks them with its public half; the session key signs sign-in JWTs and
+cloud-builder serves its public half at `/api/auth/jwks`:
 
 ```bash
 cd workers/cloud-builder
-bun ../../scripts/generate-capability-keys.mjs builder-1 > /tmp/cap.txt
-sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' /tmp/cap.txt | bunx wrangler secret put CAPABILITY_SIGNING_KEY --env=""
+bun ../../scripts/generate-capability-keys.mjs capability builder-pq-1 > /tmp/cap.txt
+sed -n '3p' /tmp/cap.txt | bunx wrangler secret put CAPABILITY_HYBRID_SIGNING_KEY --env=""
 tail -1 /tmp/cap.txt   # the public entry
+bun ../../scripts/generate-capability-keys.mjs session session-pq-1 | sed -n '3p' | bunx wrangler secret put SESSION_JWT_HYBRID_KEY --env=""
 rm /tmp/cap.txt
 ```
 
-Put the public entry in model-gateway's `vars.CAPABILITY_JWKS` as
-`{"keys":[<entry>]}` (JSON-escaped inside the string, like the existing value),
-and keep cloud-builder's `vars.CAPABILITY_SIGNING_KID` equal to the kid
-(`builder-1`). Use a different kid for prod (`builder-prod-1`).
+Replace model-gateway's whole capability trust set: set `vars.CAPABILITY_JWKS`
+to `{"keys":[<entry>]}` (JSON-escaped inside the string, like the existing value)
+and delete every `vars.CAPABILITY_JWKS_*` part. The gateway merges all of them,
+and the checked-in parts are Stella's own keys, so any you leave are trusted on
+your server. Cloudflare caps a text var at 5 KiB; a second hybrid entry of your
+own goes in its own `vars.CAPABILITY_JWKS_<NAME>`,
+and set cloud-builder's `vars.CAPABILITY_HYBRID_SIGNING_KID` to the capability
+kid (`builder-pq-1`) and `vars.SESSION_JWT_HYBRID_KID` to the session kid
+(`session-pq-1`). Use different kids for prod (`builder-prod-pq-1`,
+`session-prod-pq-1`). A new deployment needs no classical
+`CAPABILITY_SIGNING_KEY`; one that already has it follows DEPLOY.md's hybrid
+rollout (the setup script does this across three `update` runs: publish, sign,
+enforce).
 
 **model-gateway:** nothing required. `OPENROUTER_API_KEY` is optional (Part 2);
 set it on cloud-builder too for dictation.
@@ -309,27 +317,41 @@ bunx wrangler d1 migrations apply stella-v2-dev --remote
 ```
 
 Workers bind to each other, and a deploy fails when a bound worker does not
-exist yet. cloud-builder and model-gateway bind to each other, so the very
-first deploy needs one extra step:
+exist yet. cloud-builder binds to browser-gateway, model-gateway and telemetry,
+and they bind back into cloud-builder (browser-gateway's `COMPUTE_BILLING`,
+model-gateway's `BILLING` and `AUTH_KEYS`, telemetry's `AUTH_KEYS`), so the
+very first deploy needs one extra step.
+
+The model-gateway and cloud-builder `deploy:dev` scripts refuse a checkout with
+uncommitted changes or behind its `origin/master`, which keeps Stella's own
+shared dev safe. Your edited `wrangler.jsonc` files trip that check, and the
+dev environment on your account is yours alone, so set
+`STELLA_DEV_DEPLOY_FORCE=1` to skip it.
 
 ```bash
-cd workers/app-compiler    && bun run deploy:dev     # builds cloud apps; no public URL
-cd ../browser-gateway      && bun run deploy:dev
-# First time only: comment out the BILLING entry in model-gateway's "services",
-# deploy, then restore it.
+export STELLA_DEV_DEPLOY_FORCE=1
+# First time only: in "services", comment out COMPUTE_BILLING in browser-gateway,
+# BILLING and AUTH_KEYS in model-gateway, and TELEMETRY in cloud-builder.
+cd workers/browser-gateway && bun run deploy:dev
 cd ../model-gateway        && bun run deploy:dev
 cd ../cloud-builder        && bun run deploy:dev     # Docker must be running
-cd ../model-gateway        && bun run deploy:dev     # BILLING restored
-cd ../apps-host            && bun run deploy:dev
+# Restore COMPUTE_BILLING, BILLING and AUTH_KEYS, then:
+cd ../browser-gateway      && bun run deploy:dev
+cd ../model-gateway        && bun run deploy:dev
 cd ../canvas-share         && bun run deploy         # shares, 1.6
 cd ../sites-host           && bun run deploy:dev     # Stella sites, 1.6
-# telemetry is optional: cd ../telemetry && bun run deploy:dev
+# Telemetry is optional. To add it: cd ../telemetry && bun run deploy:dev,
+# then restore TELEMETRY and cd ../cloud-builder && bun run deploy:dev.
+# Without telemetry, leave TELEMETRY commented out.
 ```
 
-The script does this with its generated configs, so the first model-gateway
-pass simply has no `BILLING` binding. The release the server reports in
-`/.well-known/stella` (version, release date, commit) is baked into the
-cloud-builder build from git: a `server-YYYY.MM.DD[.n]` tag on a clean `HEAD`,
+After this first time, deploy cloud-builder before the workers that call into
+it. The script does all of this with its generated configs, which leave out
+the telemetry binding: the first browser-gateway and model-gateway passes have
+no bindings into cloud-builder, and both are deployed again right after it.
+Until the second model-gateway deploy, sign-in checks on the gateway answer
+503. The release the server reports in `/.well-known/stella` (version, release
+date, commit) is baked into the cloud-builder build from git: a `server-YYYY.MM.DD[.n]` tag on a clean `HEAD`,
 otherwise `dev-<date>-<sha>`.
 
 After that, use the order in `DEPLOY.md`: D1 migrations → cloud-builder →
@@ -341,6 +363,12 @@ request and then daily.
 
 For prod, repeat 1.3–1.5 with the prod names, `--env production`, and the
 `deploy:production` scripts.
+
+Upgrading a server deployed before cloud apps were retired: once
+cloud-builder runs this version (it no longer binds `<prefix>-app-compiler`),
+delete the `<prefix>-apps-host` and `<prefix>-app-compiler` workers
+(`bunx wrangler delete <name>`); nothing uses them. `destroy` also removes
+them.
 
 ### 1.6 Owner mode, devices and sharing
 
@@ -459,9 +487,9 @@ inherits; nothing else in the file leaves the interface. A value already in the
 process environment wins.
 
 **From source** (any platform): see `TESTING.md`. A
-backend named `<prefix>cloud-builder<suffix>` finds its Apps host by name
-(`<prefix>apps-host<suffix>`); any other backend URL also needs
-`VITE_STELLA_APPS_HOST` and `VITE_STELLA_APPS_AUTH_HOST`. Desktop telemetry is
+backend named `<prefix>cloud-builder<suffix>` finds its Apps auth host by name
+(`<prefix>apps-auth<suffix>`); any other backend URL also needs
+`VITE_STELLA_APPS_AUTH_HOST`. Desktop telemetry is
 off unless `STELLA_TELEMETRY_ENDPOINT` points at your telemetry worker
 (`https://<telemetry worker>/v1/events`); a self-hosted backend's tokens are
 never sent to Stella's. `bun install` (the Stella browser) and
@@ -551,52 +579,8 @@ and put your own domain in its `routes`. Don't run `deploy:dev` or
 `deploy:production`: those scripts build with Stella's values.
 
 Then set the other **Website** rows of the identities table (1.2) to the same
-origin: cloud-builder's `STELLA_WEBSITE_URL`, the desktop's `VITE_STELLA_WEB_URL`
-and mobile's `EXPO_PUBLIC_STELLA_SITE_URL`. cloud-builder trusts that origin
+origin: cloud-builder's `STELLA_WEBSITE_URL`, and the desktop's `VITE_STELLA_WEB_URL`. cloud-builder trusts that origin
 for browser sign-in and the web chat.
-
-### 1.10 Your own mobile app (optional)
-
-Needs an Expo account, an Apple Developer account (iOS) and a Google Play
-developer account (Android). `packages/mobile/app.json` stays Stella's: it is an
-OTA native input (`DEPLOY.md`, Mobile), so don't edit it. `app.config.ts` layers
-the **Mobile app** rows of the identities table (1.2) over it from the
-environment; with none of them set the resolved config is exactly `app.json`.
-
-1. `bunx eas init` (from `packages/mobile`) creates your EAS project; note its id.
-   Answer no if it offers to write the id into `app.json`.
-2. In `eas.json`, put the identity env in every build profile's `env`, next to
-   your backend:
-
-   ```json
-   "env": {
-     "EXPO_PUBLIC_STELLA_BACKEND_URL": "https://stella-v2-cloud-builder-prod.<sub>.workers.dev",
-     "EXPO_PUBLIC_STELLA_SITE_URL": "https://<your website>",
-     "EXPO_PUBLIC_STELLA_AUTH_URL": "https://<your STELLA_AUTH_URL, if any>",
-     "STELLA_MOBILE_OWNER": "<expo account>",
-     "STELLA_MOBILE_SLUG": "<slug>",
-     "STELLA_MOBILE_EAS_PROJECT_ID": "<project id>",
-     "STELLA_MOBILE_APPLE_TEAM_ID": "<team>",
-     "STELLA_MOBILE_IOS_BUNDLE_ID": "com.example.assistant",
-     "STELLA_MOBILE_ANDROID_PACKAGE": "com.example.assistant",
-     "EXPO_PUBLIC_STELLA_MOBILE_SCHEME": "example-assistant",
-     "EXPO_PUBLIC_PLAY_INTEGRITY_PROJECT_NUMBER": "<your project number, or delete>"
-   }
-   ```
-
-   Replace or delete `submit.*.ios.ascAppId`. Export the same `STELLA_MOBILE_*`
-   and `EXPO_PUBLIC_*` values in your shell (or `.env.local`) for `eas update`,
-   `expo` and `scripts/publish-ota.sh`, which read the config outside a build
-   profile. `STELLA_MOBILE_ANDROID_PACKAGE` also tells `publish-ota.sh` which
-   Play app to look up.
-3. Check it: `bunx expo config --type public --json` shows your owner, slug,
-   `updates.url`, bundle id, app group and package.
-4. On cloud-builder set `STELLA_MOBILE_SCHEME` to your scheme, and for Apple
-   sign-in and App Attest `APPLE_APP_BUNDLE_IDENTIFIER` and
-   `APPLE_APP_ATTEST_TEAM_ID`.
-5. Build with `bunx eas build --profile production`. Push notifications go
-   through Expo's push service with the APNs and FCM credentials in your EAS
-   project; the backend needs no key for them.
 
 ## Part 2: optional providers
 
@@ -606,13 +590,13 @@ Secrets go on **cloud-builder** unless noted.
 | Feature | Keys | Provider | Without it |
 |---|---|---|---|
 | Owner mode (one owner, devices join by pairing code; 1.6) | var `STELLA_OWNER_MODE = "1"` on **cloud-builder** and **model-gateway**; optional `STELLA_OWNER_MODE_SIGN_IN` (`email`, `social`, comma-separated) re-opens those sign-in methods; `STELLA_CLOUD_AGENT_MONTHLY_HOURS`, `STELLA_CLOUD_AGENT_MAX_CONCURRENT` | none | Off: a multi-user server with the sign-in methods you set up (1.6). Push notifications are off in owner mode |
-| Billing (plans, limits, Stripe checkout) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (webhook URL `<backend>/api/stripe/webhook`), `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` (monthly USD prices whose amounts match the catalog). Prices, budgets and per-plan limits come from `packages/contracts/billing-plans.ts`, not secrets | Stripe | Billing is off: every account is Max, unlimited, and may use cloud containers; checkout says billing isn't set up. Setting any one of `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` turns billing on, and then all four must be set or turns are refused. With billing on, Free can't start cloud containers (cloud agents, Claude Code in the cloud); paid plans can. Refused callers get `subscription_required` (403) |
+| Billing (plans, limits, Stripe checkout) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (webhook URL `<backend>/api/stripe/webhook`), `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` (monthly USD prices whose amounts match the catalog; give each plan its own product named after it, like "Stella Plus", since Checkout, invoices and receipts show the product's name). Prices, budgets and per-plan limits come from `packages/contracts/billing-plans.ts`, not secrets | Stripe | Billing is off: every account is Max, unlimited, and may use cloud containers; checkout says billing isn't set up. Setting any one of `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` turns billing on, and then all four must be set or turns are refused. With billing on, Free can't start cloud containers (cloud agents, Claude Code in the cloud); paid plans can. Refused callers get `subscription_required` (403) |
 | Email sign-in (magic links) | var `STELLA_EMAIL_FROM` on a domain enabled for Email Sending (see 1.6); or, instead or as a fallback, `RESEND_API_KEY`, `RESEND_FROM`; optional `STELLA_EMAIL_LOGO_URL` | Cloudflare Email Service (Resend fallback) | Magic links answer 503 "Email sign-in isn't set up" |
 | Google / Apple sign-in | see 1.6 | Google, Apple | The provider isn't offered |
 | Opening private canvas links in a browser | `CANVAS_SHARE_VIEW_SECRET` (`openssl rand -hex 32`): the same value on **cloud-builder** (every env that writes to the share bucket) and on **canvas-share** | none | Canvases still get private links and show in the app, but a private link opens nowhere else (the share domain shows its "private" page) until it is made public |
 | Web search tool | `STELLA_WEB_SEARCH` (1.3): `openrouter` uses `OPENROUTER_API_KEY` (owner mode's default when it is set); `cloudflare` uses cloud-builder's `AI` binding and [Cloudflare's Web Search API](https://developers.cloudflare.com/web-search/) through your account's `default` AI Gateway, paid from AI Gateway credits (optional vars `AI_GATEWAY_ID`, `WEB_SEARCH_PROVIDER`: `exa` default, `ceramic`, `linkup`) | OpenRouter web plugin; Cloudflare Web Search API: Exa ($7 per 1,000 searches; Ceramic $0.25, Linkup $5) | Owner mode with no key: the tool says web search isn't set up; Claude Code and Codex agents use their own search. `cloudflare` with no credits: "WebSearch failed (402)" |
-| Image, video, speech, transcription and 3D generation (`stella-media`, `image_gen`) | `FAL_KEY` | fal.ai: the models in `packages/contracts/media-models.ts` (GPT Image 2.5 Flare, MiniMax H3 Max, Gemini 3.8 Flash TTS for generated speech, ElevenLabs Scribe v2, Tripo P2) | 503 "Media generation is not configured yet" |
-| Music (`stella-media`, the Music app) | `BLUEMETAL_API_KEY` (a [BlueMetal](https://bluemetal.ai) API key); optional `BLUEMETAL_WEBHOOK_SECRET` (the account's webhook secret) so songs arrive by webhook instead of polling | BlueMetal | 503 "Media generation is not configured yet" |
+| Image, video, speech, transcription and 3D generation (`media_image`, `media_generate`) | `FAL_KEY` | fal.ai: the models in `packages/contracts/media-models.ts` (GPT Image 2.5 Flare, MiniMax H3 Max, Gemini 3.8 Flash TTS for generated speech, ElevenLabs Scribe v2, Tripo P2) | 503 "Media generation is not configured yet" |
+| Music (`media_generate`, the Music app) | `BLUEMETAL_API_KEY` (a [BlueMetal](https://bluemetal.ai) API key); optional `BLUEMETAL_WEBHOOK_SECRET` (the account's webhook secret) so songs arrive by webhook instead of polling | BlueMetal | 503 "Media generation is not configured yet" |
 | Read-aloud (TTS) | `OPENROUTER_API_KEY`; the OpenAI read-aloud voice uses `OPENAI_API_KEY` | Speechify Simba 3.5 (voice Beth) on OpenRouter; OpenAI | 503 "read-aloud is not configured yet" |
 | Realtime voice | `OPENAI_API_KEY` | OpenAI Realtime | Unavailable (users can still bring their own xAI / Inworld keys on desktop) |
 | Dictation | Live streaming: `META_MODEL_API_KEY` (Meta Muse realtime). Record-then-transcribe: `OPENROUTER_API_KEY` (cloud-builder's own copy); optional var `STELLA_DICTATION_MODEL` (default `elevenlabs/scribe-v2`) | Meta Model API, OpenRouter | With only the OpenRouter key, signed-in users dictate record-then-transcribe (no live text). With neither, desktop users are asked for their own OpenRouter key on their first mic press; it stays on their computer |
@@ -626,7 +610,7 @@ Secrets go on **cloud-builder** unless noted.
 | Desktop OAuth connectors that exchange tokens on the server (Google Workspace, Box, Microsoft, Atlassian, ...) | `NATIVE_OAUTH_CLIENTS_JSON` (`{"<provider>": {"clientId": "...", "clientSecret": "..."}}`); desktop client ids can be overridden with `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID`. Providers that only allow https redirects use `<STELLA_WEB_URL>/oauth/<provider>/callback`, which `packages/website` doesn't serve (1.2) | each provider | Those connectors aren't offered |
 | Maps tool | `GOOGLE_MAPS_SERVER_API_KEY` (Places API (New) + Directions); the card's interactive view also needs `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` on the **website** | Google Maps Platform | The `map` tool says maps aren't set up |
 | Captcha on web magic-link sign-in | `TURNSTILE_SECRET_KEY`; site key in `VITE_TURNSTILE_SITE_KEY` (desktop web build), `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (website) and the cloud-builder var `TURNSTILE_SITE_KEY` (the check on held-back email links, `/api/auth/link/check`, whose widget hostnames must include your auth host) | Cloudflare Turnstile | No captcha |
-| Mobile app integrity | `APPLE_APP_ATTEST_TEAM_ID`, `GOOGLE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON` (+ `EXPO_PUBLIC_PLAY_INTEGRITY_PROJECT_NUMBER`); `STELLA_APP_INTEGRITY_MODE` = `enforce` / `off` | Apple App Attest, Google Play Integrity | Off |
+| Mobile app integrity | `APPLE_APP_ATTEST_TEAM_ID`, `GOOGLE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON`; `STELLA_APP_INTEGRITY_MODE` = `enforce` / `off` | Apple App Attest, Google Play Integrity | Off |
 | Admin API (test accounts, integrations catalog, billing tools) | `STELLA_ADMIN_API_SECRET`; test accounts also need var `STELLA_TEST_ACCOUNTS=1` (dev only). In `env.production`, `ADMIN_ACCESS_TEAM_DOMAIN` and `ADMIN_ACCESS_AUD` name the Cloudflare Access application whose JWT admin also requires: set them to your own Access app, or set both to `"off"` for bearer-only | none | Admin routes answer 503 |
 | Ops relay probe | `STELLA_RELAY_PROBE_SECRET` on **model-gateway** | none | No probe |
 | Gateway alerts | `STELLA_ALERT_WEBHOOK_URL` on **model-gateway** | any webhook | No alerts |

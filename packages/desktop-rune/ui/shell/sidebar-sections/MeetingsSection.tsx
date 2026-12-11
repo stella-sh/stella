@@ -18,8 +18,8 @@ import { useViewState } from "@/platform/view-state/view-state";
 import { useLocale, useT } from "@/shared/i18n";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { dispatchComposeText } from "@/shared/lib/stella-orb-chat";
-import { Button, Icon, IconButton, Icons, Markdown, showContextMenu } from "../../kit";
-import { fontSize, look, mixOklch, useTokens } from "../../theme";
+import { Button, ConfirmDialog, EmptyState, Icon, IconButton, Icons, Markdown, showContextMenu } from "../../kit";
+import { fontSize, look, mixOklch, useTokens, radius } from "../../theme";
 import { rune } from "../../chat/engine";
 import { useTopInset } from "../top-inset";
 
@@ -33,10 +33,6 @@ const SMALL_STRONG = look(fontSize.sm, 500);
 const XS = look(fontSize.xs, 400);
 const NOTES_TEXT = { size: fontSize.lg, weight: 400, strongWeight: 600, lineHeight: 1.55 };
 
-/**
- * Return starts a new line in a notes field. A plain multi-line field hands Return to `onSubmit` (the
- * composer sends with it), so the line break goes in where the caret is.
- */
 function useLineBreaks(inputId: string, value: string, onChange: (next: string) => void) {
   const selection = useRef<{ start: number; end: number } | null>(null);
   return {
@@ -56,7 +52,6 @@ function useLineBreaks(inputId: string, value: string, onChange: (next: string) 
 
 const isOpenId = (value: unknown): boolean => value === null || typeof value === "string";
 
-/** The Meetings app: record a meeting, jot notes while it runs, and read Stella's notes after. */
 export const MeetingsSection = memo(function MeetingsSection() {
   const meetings = useMeetings();
   const [openId, setOpenId] = useViewState<string | null>("meetings.open", null, isOpenId);
@@ -75,11 +70,11 @@ export const MeetingsSection = memo(function MeetingsSection() {
   );
 });
 
-function StartButton({ big = false }: { big?: boolean }) {
+function StartButton() {
   const t = useT();
   const { starting } = useMeetings();
   return (
-    <Button id="meetings-start" variant="primary" size={big ? "large" : "normal"} icon={Icons.stella.Mic} disabled={starting} onPress={() => void startMeeting()}>
+    <Button id="meetings-start" variant="primary" icon={Icons.stella.Mic} busy={starting} onPress={() => void startMeeting()}>
       {starting ? t("meetings.starting") : t("meetings.start")}
     </Button>
   );
@@ -142,21 +137,17 @@ function ListScreen({ list, available, onOpen }: { list: MeetingSummary[] | null
   if (list === null) return null;
   if (list.length === 0) {
     return (
-      <col id="meetings-empty" grow={1} minH={0} align="center" justify="center" px={28} pb={48}>
-        <text role="heading" {...look(fontSize["2xl"], 600, { lh: 1.25 })} color={tk.c.textStrong} textAlign="center" balance>
-          {t("meetings.emptyTitle")}
-        </text>
-        <text {...BODY} color={tk.c.textWeak} textAlign="center" maxW={380} mt={10} mb={22} balance>
-          {t("meetings.emptyBody")}
-        </text>
-        {available === false ? (
-          <text {...SMALL} color={tk.c.textWeak}>
-            {t("meetings.error.unavailable")}
-          </text>
-        ) : (
-          <StartButton big />
-        )}
-        <StartError />
+      <col grow={1} minH={0}>
+        <EmptyState
+          id="meetings-empty"
+          motif="meetings"
+          title={t("meetings.emptyTitle")}
+          body={available === false ? t("meetings.error.unavailable") : t("meetings.emptyBody")}
+          action={available === false ? undefined : { label: t("meetings.start"), icon: Icons.stella.Mic, onClick: () => void startMeeting() }}
+        />
+        <row justify="center" pb={24}>
+          <StartError />
+        </row>
       </col>
     );
   }
@@ -209,9 +200,9 @@ function MeetingRow({ item, onOpen }: { item: MeetingSummary; onOpen: () => void
       cursor="pointer"
       px={10}
       py={9}
-      radius={10}
+      radius={radius.lg}
       hover={mixOklch(tk.c.foreground, 4, "transparent")}
-      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 10 }}
+      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }}
       motion={{ dur: 0.12 }}
       onPress={onOpen}
     >
@@ -250,7 +241,7 @@ function LevelMeter() {
   return (
     <row id="meetings-level" align="center" gap={2} h={14} inert>
       {bars.map((scale, i) => (
-        <box key={i} w={2} radius={1} h={Math.max(3, Math.round(14 * Math.min(1, level * scale * 1.2)))} fill={tk.c.textWeak} motion={{ dur: 0.18, bounce: 0 }} />
+        <box key={i} w={2} radius={radius.full} h={Math.max(3, Math.round(14 * Math.min(1, level * scale * 1.2)))} fill={tk.c.textWeak} motion={{ dur: 0.18, bounce: 0 }} />
       ))}
     </row>
   );
@@ -259,6 +250,12 @@ function LevelMeter() {
 function sourcesLabel(t: Translate, record: MeetingRecord): string {
   if (record.sources.mic && record.sources.system) return t("meetings.sourcesBoth");
   return record.sources.mic ? t("meetings.sourcesMic") : t("meetings.sourcesSystem");
+}
+
+function lostLabel(t: Translate, record: MeetingRecord): string | null {
+  if (record.lost?.includes("mic") && record.sources.system) return t("meetings.micLost");
+  if (record.lost?.includes("system") && record.sources.mic) return t("meetings.systemLost");
+  return null;
 }
 
 function RecordingScreen({ record, onStopped }: { record: MeetingRecord; onStopped: (id: string) => void }) {
@@ -274,19 +271,18 @@ function RecordingScreen({ record, onStopped }: { record: MeetingRecord; onStopp
   return (
     <col id="meetings-recording" grow={1} minH={0} px={24} pb={14}>
       <row align="center" gap={10} pt={14} pb={4} minH={44}>
-        <box w={8} h={8} radius={4} fill={paused ? tk.c.textWeak : tk.c.destructive} shrink={false} />
+        <box w={8} h={8} radius={radius.full} fill={paused ? tk.c.textWeak : tk.c.destructive} shrink={false} />
         <text id="meetings-clock" {...look(fontSize.md, 500)} color={tk.c.textStrong} nowrap shrink={false}>
           {paused ? `${meetingClock(elapsed)} · ${t("meetings.paused")}` : meetingClock(elapsed)}
         </text>
         {paused ? null : <LevelMeter />}
-        <text {...XS} color={tk.c.textWeak} grow={1} minW={0} nowrap truncate>
-          {sourcesLabel(t, record)}
+        <text id="meetings-sources" {...XS} color={lostLabel(t, record) ? tk.c.destructive : tk.c.textWeak} grow={1} minW={0} nowrap truncate>
+          {lostLabel(t, record) ?? sourcesLabel(t, record)}
         </text>
-        <IconButton id="meetings-pause" icon={paused ? Icons.stella.Play : Icons.stella.Pause} label={paused ? t("meetings.resume") : t("meetings.pause")} size={28} iconSize={15} onPress={paused ? resumeMeeting : pauseMeeting} />
+        <IconButton id="meetings-pause" icon={paused ? Icons.stella.Play : Icons.stella.Pause} label={paused ? t("meetings.resume") : t("meetings.pause")} size="lg" onPress={paused ? resumeMeeting : pauseMeeting} />
         <Button
           id="meetings-stop"
           variant="secondary"
-          size="large"
           icon={Icons.stella.Square}
           disabled={stopping}
           onPress={() => {
@@ -348,18 +344,18 @@ function Disclosure({ id, label, detail, defaultOpen = false, children }: { id: 
         h={30}
         px={6}
         mx={-6}
-        radius={8}
+        radius={radius.md}
         selfAlign="start"
         hoverGroup
         hover={mixOklch(tk.c.foreground, 4, "transparent")}
-        focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 8 }}
+        focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }}
         onPress={() => setOpen(!open)}
       >
         <text {...SMALL_STRONG} color={tk.c.textBase} hoverColor={tk.c.textStrong} nowrap>
           {label}
         </text>
         <box rotate={open ? Math.PI / 2 : 0} motion={{ dur: 0.16, bounce: 0 }}>
-          <Icon icon={Icons.stella.ChevronRight} size={13} color={tk.c.textWeak} />
+          <Icon icon={Icons.stella.ChevronRight} size={13} color={tk.c.textMuted} />
         </box>
         {detail ? (
           <text {...XS} color={tk.c.textWeak} nowrap truncate>
@@ -447,40 +443,24 @@ function MeetingScreen({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <col id="meetings-detail" grow={1} minH={0} scrollY px={24} pb={32}>
       <row align="center" justify="between" gap={8} pt={10} pb={8} mx={-8}>
-        <row id="meetings-back" role="button" label={t("meetings.title")} focusable cursor="pointer" align="center" gap={2} h={28} px={6} radius={8} hoverGroup hover={mixOklch(tk.c.foreground, 4, "transparent")} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 8 }} onPress={onBack}>
-          <Icon icon={Icons.stella.ChevronLeft} size={14} color={tk.c.textWeak} hoverColor={tk.c.textStrong} />
-          <text {...SMALL} color={tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap>
-            {t("meetings.title")}
-          </text>
-        </row>
+        <Button id="meetings-back" variant="ghost" size="sm" icon={Icons.stella.ChevronLeft} onPress={onBack}>
+          {t("meetings.title")}
+        </Button>
         <row align="center" gap={4}>
-          <Button id="meetings-ask" variant="ghost" size="large" icon={Icons.stella.MessageSquare} onPress={ask}>
+          <Button id="meetings-ask" variant="ghost" icon={Icons.stella.MessageSquare} onPress={ask}>
             {t("meetings.askStella")}
           </Button>
-          <IconButton id="meetings-more" icon={Icons.stella.MoreHorizontal} label={t("meetings.more")} size={30} iconSize={16} onPress={more} />
+          <IconButton id="meetings-more" icon={Icons.stella.MoreHorizontal} label={t("meetings.more")} size="lg" onPress={more} />
         </row>
       </row>
-      {confirmDelete ? (
-        <row id="meetings-confirm-delete" align="center" gap={8} py={8} wrap>
-          <text {...SMALL} color={tk.c.textBase} grow={1}>
-            {t("meetings.deleteConfirm")}
-          </text>
-          <Button id="meetings-delete-cancel" variant="ghost" size="large" onPress={() => setConfirmDelete(false)}>
-            {t("meetings.cancel")}
-          </Button>
-          <Button
-            id="meetings-delete-confirm"
-            variant="secondary"
-            size="large"
-            onPress={() => {
-              setConfirmDelete(false);
-              void deleteMeeting(id).then(onBack);
-            }}
-          >
-            {t("meetings.deleteAction")}
-          </Button>
-        </row>
-      ) : null}
+      <ConfirmDialog
+        id="meetings-confirm-delete"
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t("meetings.deleteConfirm")}
+        confirmLabel={t("meetings.deleteAction")}
+        onConfirm={() => deleteMeeting(id).then(onBack)}
+      />
       <text id="meetings-title" role="heading" {...look(fontSize["2xl"], 600, { lh: 1.25 })} color={tk.c.textStrong} pt={8} selectable>
         {title}
       </text>
@@ -534,7 +514,7 @@ function Status({ record, transcribeError }: { record: MeetingRecord; transcribe
         <text {...SMALL} color={tk.c.textBase} grow={1} minW={0}>
           {record.error ? t("meetings.failedWithReason", { reason: record.error }) : t("meetings.notWritten")}
         </text>
-        <Button id="meetings-retry" variant="secondary" size="large" onPress={() => rewriteNotes(record.id)}>
+        <Button id="meetings-retry" variant="secondary" onPress={() => rewriteNotes(record.id)}>
           {t("meetings.tryAgain")}
         </Button>
       </row>
@@ -544,7 +524,7 @@ function Status({ record, transcribeError }: { record: MeetingRecord; transcribe
   const label = record.state === "writing" ? t("meetings.writing") : transcribeError ? t("meetings.transcribeWaiting") : t("meetings.transcribing");
   return (
     <row id="meetings-status" role="status" align="center" gap={8} pt={14}>
-      <Icon icon={Icons.stella.LoaderCircle} size={13} color={tk.c.textWeak} spin={1.1} />
+      <Icon icon={Icons.stella.LoaderCircle} size={13} color={tk.c.textMuted} spin={1.1} />
       <text {...SMALL} color={tk.c.textWeak}>
         {label}
       </text>

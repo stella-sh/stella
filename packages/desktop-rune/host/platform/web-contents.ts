@@ -1,9 +1,3 @@
-// WebContents for Rune. An "app" contents (Stella's renderer origin) is a React tree in this
-// process: the services' events reach its UI through `uiEvents`, executeJavaScript runs in the host realm. Web content
-// in a window is an engine <webview>. Web content in a WebContentsView or an offscreen window (the
-// in-app browser's tabs, page snapshots, media probes) is a page in the on-demand Chromium, with
-// the real DevTools protocol behind webContents.debugger.
-
 import { EventEmitter } from "node:events";
 import { UiEventListeners } from "./ui-events";
 import { defaultSession, fetchProtocolIn, frameOf, sessionFor, type Session } from "./session";
@@ -32,18 +26,12 @@ export type WebContentsHost = {
 
 const all = new Map<number, WebContents>();
 
-/**
- * A custom scheme every page of the on-demand browser loads, whatever its session: an agent's tab
- * can open it, navigate to it and reload it like any web address (the draft preview's
- * `stella-preview:`). `beforeCapture` runs before a page showing it is captured.
- */
 export type BrowserScheme = {
   fetch(request: Request, contents: WebContents): Response | null | Promise<Response | null>;
   beforeCapture?(contents: WebContents): Promise<void> | void;
 };
 const browserSchemes = new Map<string, BrowserScheme>();
 
-/** Serves `scheme` in every browser page from now on; returns the undo. */
 export function serveInBrowser(scheme: string, server: BrowserScheme) {
   const key = scheme.toLowerCase();
   browserSchemes.set(key, server);
@@ -96,7 +84,6 @@ class Debugger extends EventEmitter {
   async sendCommand(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<any> {
     if (!this.session) throw new Error("No target available");
     if (method === "Page.captureScreenshot") await this.contents.prepareCapture();
-    // An agent navigating to one of the host's schemes reaches it at its stand-in, as a load does.
     if (method === "Page.navigate" && typeof params?.url === "string") params = { ...params, url: await this.contents.standInFor(params.url) };
     return await (await this.session).send(method, params, sessionId);
   }
@@ -125,7 +112,6 @@ export class WebContents extends EventEmitter {
 
   readonly id = nextId++;
   readonly session: Session;
-  /** What the services send this contents' UI (ui-events.ts). */
   readonly uiEvents = new UiEventListeners();
   readonly debugger: Debugger;
   readonly navigationHistory = new NavigationHistory();
@@ -150,13 +136,8 @@ export class WebContents extends EventEmitter {
   private userAgentSet = false;
   private viewport: { width: number; height: number } | null = null;
   private appStandIn = false;
-  /** Runs before the page is captured. */
   beforeCapture: (() => Promise<void>) | null = null;
 
-  /**
-   * `browser`: web pages load in the on-demand Chromium (a WebContentsView, an offscreen window, a
-   * popup a Chromium page opened). `adoptTarget` binds the contents to a page Chromium already has.
-   */
   constructor(options: { partition?: string; session?: Session; offscreen?: boolean; browser?: boolean; adoptTarget?: string } = {}) {
     super();
     this.offscreen = options.offscreen ?? false;
@@ -183,24 +164,17 @@ export class WebContents extends EventEmitter {
 
   get kind(): ContentsKind { return this.appStandIn ? "web" : contentsKindOf(this.url); }
 
-  /**
-   * Carries a Stella page's identity (its `stella-app:` URL, so its IPC is the app's) without
-   * showing anything, and is never the app to the host (a reload doesn't swap the UI): the draft
-   * preview's renderer, whose window the engine draws.
-   */
   actsAsAppRenderer(url: string) {
     if (this.browser) throw new Error("A browser page can't stand in for the app's renderer.");
     this.appStandIn = true;
     this.url = url;
   }
 
-  /** Brings what the page shows up to date before it is captured (an agent's screenshot). */
   async prepareCapture() {
     await this.beforeCapture?.().catch(() => {});
     await Promise.resolve(browserSchemes.get(schemeOf(this.url))?.beforeCapture?.(this)).catch(() => {});
   }
 
-  /** `url` as the page loads it: a scheme the host serves goes to its stand-in, which the page serves from then on. */
   async standInFor(url: string) {
     const server = this.schemeServer();
     if (!server.schemes.includes(schemeOf(url))) return url;
@@ -209,10 +183,8 @@ export class WebContents extends EventEmitter {
     return toStandIn(url, server.schemes);
   }
 
-  /** Its web pages are Chromium pages: debugger, capturePage and input are the real ones. */
   get isBrowserBacked() { return this.browser && this.kind === "web"; }
 
-  /** The Chromium page behind this contents, opened on first use. */
   chromiumPage(): Promise<ChromiumPage> {
     if (this.destroyed) return Promise.reject(new Error("WebContents was destroyed"));
     if (this.page) return this.page;
@@ -230,7 +202,6 @@ export class WebContents extends EventEmitter {
         throw new Error("WebContents was destroyed");
       }
       this.bindPage(page);
-      // Apply any viewport or UA changes that arrived while the page was opening.
       const latestUa = this.userAgentSet ? this.userAgent : this.session.getUserAgent();
       const followUps: Promise<unknown>[] = [];
       if (this.viewport && (this.viewport.width !== page.size.width || this.viewport.height !== page.size.height)) {
@@ -299,14 +270,12 @@ export class WebContents extends EventEmitter {
     });
   }
 
-  /** Sizes the page's viewport (CSS px), as a WebContentsView's bounds or an offscreen window's size would. */
   setPageSize(width: number, height: number) {
     if (width < 1 || height < 1) return;
     this.viewport = { width: Math.round(width), height: Math.round(height) };
     void this.livePage?.setViewport(this.viewport.width, this.viewport.height).catch(() => {});
   }
 
-  /** Input from the UI's surface for this page (CSS px). */
   surfaceInput(event: { pointer: PagePointer } | { wheel: PageWheel } | { key: PageKey }) {
     const page = this.livePage;
     if (!page) return;
@@ -315,7 +284,6 @@ export class WebContents extends EventEmitter {
     if ("pointer" in event && event.pointer.kind === "down") this.focus();
   }
 
-  /** Streams the page's frames (JPEG) while the UI shows it; returns the stop. */
   streamFrames(listener: (frame: ScreencastFrame) => void, maxSize?: { width: number; height: number }) {
     let stopped = false;
     let started: ChromiumPage | null = null;
@@ -420,9 +388,6 @@ export class WebContents extends EventEmitter {
     this.navigationHistory.push(this.url);
     this.emit("did-start-loading");
     this.emit("did-start-navigation", { url: this.url, isMainFrame: true, isSameDocument: false, frame: this.mainFrame, preventDefault() {} }, this.url, false, true);
-    // The navigation commits before the new page runs anything, as in Electron:
-    // the UI starts as soon as the host sees the URL, so a later `did-navigate`
-    // would read as the page leaving and close what it already opened.
     this.emit("did-navigate", { url: this.url }, this.url, 200, "OK");
     WebContents.host.onNavigate?.(this, this.url);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -483,7 +448,6 @@ export class WebContents extends EventEmitter {
     return this.loadURL(url.toString());
   }
 
-  /** The page navigated on its own (a link, a redirect): record it without loading it again. */
   markNavigated(url: string) {
     if (this.destroyed || url === this.url) return;
     let prevented = false;
@@ -496,7 +460,6 @@ export class WebContents extends EventEmitter {
     this.emit("did-navigate", { url }, url, 200, "OK");
   }
 
-  /** The page's own load finished (web contents), at `url`; a WebView's first, blank document reports none. */
   markLoaded(url?: string) {
     if (this.destroyed) return;
     this.emit("did-finish-load");

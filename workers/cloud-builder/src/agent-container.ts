@@ -20,11 +20,13 @@ import {
   type SandboxHandle,
   type SandboxNormalizeWorkspace,
 } from "./sandbox-client.js";
+import type { AgentSpareClaim } from "./owner-gate/types.js";
 import type { Sandbox, SandboxReleaseOptions } from "./sandbox-container.js";
 import { sandboxLifecycleFailureFields } from "./sandbox-lifecycle.js";
 import { issueWorldCapability } from "./world-capability.js";
 import {
   worldMaterializationCommand,
+  materializeTiming,
   worldMaterializationFailure,
 } from "./world-materialization.js";
 
@@ -89,7 +91,6 @@ export const acquireAgentContainerSlot = async (
   return { running: slot.running };
 };
 
-/** Gives back a container's hold; with `holder`, only if that attempt still holds it (see `acquireAgentContainerSlot`). */
 export const releaseAgentContainerSlot = async (
   env: GateEnv,
   ownerId: string,
@@ -99,6 +100,33 @@ export const releaseAgentContainerSlot = async (
   await ownerGateStub(env.OWNER_GATES, ownerId)
     .releaseAgentContainer({ sandboxId, ...(holder ? { holder } : {}) })
     .catch(() => undefined);
+};
+
+const AGENT_SPARE_RETURN_ATTEMPTS = 4;
+const AGENT_SPARE_RETURN_RETRY_MS = 1_000;
+
+export const returnAgentSpare = async (env: GateEnv, ownerId: string, spare: AgentSpareClaim): Promise<void> => {
+  const sandbox = spare.sandboxId.slice(0, 16);
+  for (let attempt = 1; attempt <= AGENT_SPARE_RETURN_ATTEMPTS; attempt += 1) {
+    if (attempt > 1) await scheduler.wait(AGENT_SPARE_RETURN_RETRY_MS * 2 ** (attempt - 2));
+    const answered = await ownerGateStub(env.OWNER_GATES, ownerId)
+      .returnSpare(spare)
+      .then(() => true)
+      .catch((error: unknown) => {
+        console.error(
+          JSON.stringify({
+            service: "stella-v2-cloud-builder",
+            event: "agent_spare_return_failed",
+            timestamp: new Date().toISOString(),
+            sandbox,
+            attempt,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        return false;
+      });
+    if (answered) return;
+  }
 };
 
 export const openAgentSession = async (
@@ -129,8 +157,9 @@ export const materializeAgentWorld = async (
     ttlMs: number;
     timeoutMs: number;
     view?: string;
+    background?: boolean;
   },
-): Promise<{ ok: true } | { ok: false; message: string; result: ExecResult }> => {
+): Promise<{ ok: true; timing: Record<string, number> } | { ok: false; message: string; result: ExecResult }> => {
   const capability = await issueWorldCapability({
     secret: args.secret,
     worldName: args.worldName,
@@ -147,16 +176,25 @@ export const materializeAgentWorld = async (
       exportUrl: exportUrl.toString(),
       capability,
       ...(args.view !== undefined ? { view: args.view } : {}),
+      ...(args.background ? { background: true } : {}),
     }),
     { timeout: args.timeoutMs },
   );
   if (!result.success) return { ok: false, message: worldMaterializationFailure(result), result };
-  return { ok: true };
+  return { ok: true, timing: { ...materializeTiming(result.stdout), ...fetchTiming(result.stdout) } };
+};
+
+const fetchTiming = (stdout: string): Record<string, number> => {
+  const line = stdout.split("\n").find((candidate) => candidate.startsWith("stella-fetch ")) ?? "";
+  const fields = Object.fromEntries([...line.matchAll(/(\w+)=(\d+)/gu)].map((match) => [match[1]!, Number(match[2])]));
+  if (!line) return {};
+  return fields.background
+    ? { deferredFiles: fields.files ?? 0, deferredBytes: fields.bytes ?? 0, deferredPrepareMs: fields.prepareMs ?? 0, deferredBackground: 1 }
+    : { deferredFiles: fields.files ?? 0, deferredBytes: fields.bytes ?? 0, deferredMs: fields.ms ?? 0 };
 };
 
 export type AgentContainerSizeKeys = { size: string; oomBaseline: string; legacyLarge?: string };
 
-/** The container a pi agent thread keeps across its runs when it started in the owner's spare. */
 export const piAgentThreadSandboxKey = (threadId: string): string => `piThreadSandbox:${threadId}`;
 
 export const piAgentContainerSizeKeys = (threadId: string): AgentContainerSizeKeys => ({
@@ -259,7 +297,6 @@ export const releaseAgentContainer = async (args: {
   sessionId: string;
   daemonDirectory: string;
   release: SandboxReleaseOptions;
-  /** The attempt whose hold this gives back (as it acquired it); a later attempt's hold on the same sandbox stays. */
   holder?: string;
   log?: Log;
 }): Promise<void> => {
@@ -287,10 +324,12 @@ export const releaseAgentContainer = async (args: {
           : undefined,
       );
   await Promise.all([
-    args.ownerId
+    args.ownerId && !args.release.background && !args.release.unsaved
       ? releaseAgentContainerSlot(args.env, args.ownerId, args.sandboxId, args.holder)
       : Promise.resolve(),
     teardown,
   ]);
-  await sandbox.release({ ...args.release, sessionId: args.sessionId }).catch(() => undefined);
+  const released = sandbox.release({ ...args.release, sessionId: args.sessionId });
+  if (args.release.unsaved) await released;
+  else await released.catch(() => undefined);
 };

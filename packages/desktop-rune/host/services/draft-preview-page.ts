@@ -1,8 +1,3 @@
-// The draft preview tab's page (draft-preview.ts): the preview window's latest frame, an invisible
-// accessible layer of its elements over it (so snapshots, locators and the agent's clicks find
-// them), and the page's pointer, wheel, keys and text sent on to the window. Frames come from a
-// long poll that also reports the page's size, which the window follows.
-
 const script = String.raw`
 const API = "/__preview/";
 // The API answers only requests carrying this header, which no other page can send unasked.

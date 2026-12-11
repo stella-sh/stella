@@ -244,8 +244,6 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       }
     }
 
-    // Load and validate any persisted snapshot BEFORE creating a billing hold or acquiring a paid browser,
-    // so a missing/corrupt R2 snapshot never leaks a paid browser session.
     const storageState = args.loadStorageState
       ? await args.loadStorageState()
       : args.storageState;
@@ -890,14 +888,11 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     }
     this.currentSessionId = undefined;
     this.currentPolicyDigest = undefined;
-    // A shutdown that failed leaves the session running on its own: it is closed only once the provider no longer
-    // lists it. If we were no longer connected to the browser, report already_closed so billing reconciles provider endTime.
     if (target === undefined) return "closed";
     if (await this.remoteSessionIsActive(target)) return "pending";
     return wasConnected ? "closed" : "already_closed";
   }
 
-  // Closes a session other than the attached one on its own connection, so an old close can never reach a replacement.
   private async closeRemoteById(sessionId: string): Promise<RemoteCloseOutcome> {
     let target: Browser;
     try {

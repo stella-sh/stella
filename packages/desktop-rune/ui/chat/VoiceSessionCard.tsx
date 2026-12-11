@@ -17,7 +17,6 @@ const formatDuration = (durationMs: number): string => {
 
 const TEXT = { size: fontSize.base, lineHeight: Math.round(fontSize.base * 1.2 * 100) / 100, tracking: fontSize.base * -0.01 };
 
-/** desktop-ui's `VoiceSessionCard`: the "Voice" pill with the session length, or the reason it failed. */
 export function VoiceSessionCard({ durationMs }: { durationMs: number }) {
   const t = useT();
   const tokens = useTokens();
@@ -25,7 +24,7 @@ export function VoiceSessionCard({ durationMs }: { durationMs: number }) {
   const surface = panelSurface(tokens);
   return (
     <row selfAlign="start" w="fit" maxW="full" align={sessionError ? "start" : "center"} gap={8} py={7 + 1} pl={11 + 1} pr={13 + 1} radius={sessionError ? 14 : radius.full} {...surface}>
-      <Icon icon={sessionError ? Icons.stella.AlertCircle : Icons.stella.AudioLines} size={13} strokeWidth={1.75} color={tokens.c.textWeak} />
+      <Icon icon={sessionError ? Icons.stella.AlertCircle : Icons.stella.AudioLines} size={13} strokeWidth={1.75} color={tokens.c.textMuted} />
       <text {...TEXT} weight={500} color={tokens.c.textStrong} nowrap truncate shrink={false}>
         {t("app.chat.voiceSession.label")}
       </text>

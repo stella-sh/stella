@@ -1,4 +1,4 @@
-const EMBEDDED_INIT_SCRIPT = /* javascript */ `
+const EMBEDDED_INIT_SCRIPT = `
 (() => {
   try {
     var STORAGE_KEY = 'stella-embedded-theme';

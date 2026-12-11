@@ -5,7 +5,7 @@ import { extensionOf, kindForPath } from "@/features/workspace-display/path-to-v
 import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { EmptyState, Icon, Icons } from "../../kit";
-import { derive, look, mixOklch, useTokens, type Tokens, fontSize, radius } from "../../theme";
+import { derive, look, mixOklch, useTokens, type Tokens, fontSize, radius, fixed } from "../../theme";
 import { PreviewProblem } from "./preview-states";
 import { onPhone, useViewerInsets } from "../phone";
 import { listDriveFolder } from "@/features/cloud/drive-folder";
@@ -21,9 +21,9 @@ const FOLDER_NAME_LOOK = look(fontSize.sm, 400);
 const FOLDER_SIZE_LOOK = look(fontSize.xs, 400);
 const FOLDER_PAD_X = 18;
 const FOLDER_PAD_X_PHONE = 16;
-const PAGE_FILL = "#ffffff";
+const PAGE_FILL = fixed.white;
 const BADGE_FILL = "rgba(0,0,0,0.55)";
-const BADGE_INK = "#ffffff";
+const BADGE_INK = fixed.white;
 const ROW_THUMB = 28;
 /** Grid tiles: the chat's media tile (176 × 132, 4:3) as the narrowest a column may get. */
 const TILE_MIN_W = 176;

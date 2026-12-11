@@ -1,6 +1,3 @@
-// Global input in `uiohook-napi`'s event shape, from the engine (engine/src/inputhook.rs): the
-// addon's libuv calls crash Bun.
-
 import { EventEmitter } from "node:events";
 import { engine, onEngine } from "./engine";
 

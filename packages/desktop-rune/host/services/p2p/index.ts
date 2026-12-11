@@ -1,11 +1,6 @@
-// The device link in the windowed app: this computer serves the devices paired to it, reaches the
-// computers it paired to, and the UI gets both through `stella.host.p2p`. The link stays off at
-// launch until there is something to serve or reach (a paired peer, a pairing the person starts, or
-// local-network discovery turned on in Settings), so a plain launch never touches the network.
-
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, open, rename, rm, stat, type FileHandle } from "node:fs/promises";
+import { mkdir, open, readdir, rename, rm, stat, type FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { PiChatEventsPayload, PiChatRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
 import { P2P_FILE_CHUNK, parseRemoteConversationId, peerTag, type P2pApi, type P2pDevice, type P2pFileChunk, type P2pPairing, type P2pPairResult, type P2pPeers, type P2pShortCode, type P2pStatus } from "@stella/contracts/p2p";
@@ -16,6 +11,7 @@ import { connectedRunner } from "../stella-runner";
 import type { DesktopApi } from "../desktop-api";
 import { serveDevices } from "./computer";
 import { addLocalOwnerRoute, localDriveFile, localOwnerApi, localOwnerBaseUrl } from "../local-owner";
+import { bulkCarried, bulkLinkReason, bulkMissed, bulkStream, bulkToFile, isBulkMiss, openBulk, type BulkTicket } from "./bulk";
 import { linkDrive } from "./link-drive";
 import { activateFastLink, computerName, disposeFastLink, engineTransport, hasPairedPeers, linkStarted, localNetworkSetting, p2pDataDir, saveLocalNetworkSetting, startLink } from "./link";
 import { createConfirmStore, createNearbyStore } from "./nearby";
@@ -40,7 +36,6 @@ let stopServeDevices: (() => void) | null = null;
 let stopTransportEvents: (() => void) | null = null;
 const pairedListeners = new Set<(device: P2pDevice) => void>();
 const acceptedListeners = new Set<(device: P2pDevice) => void>();
-/** The last pairing dialog's owner: each new one is newer, across restarts of this process too. */
 let lastPairingOwner = 0;
 const shortEndedListeners = new Set<(reason: string) => void>();
 const nearbyEndedListeners = new Set<(id: string, reason: string) => void>();
@@ -134,24 +129,70 @@ const readLocalChunk = async (path: string, offset: number, length: number) => {
   }
 };
 
-/** Local copies of files on paired computers, by computer and path. */
-const copies = new Map<string, Promise<string | null>>();
+const driveTickets = new Map<string, { ticket: BulkTicket; at: number }>();
+const DRIVE_TICKET_REUSE_MS = 60_000;
 
-const localCopy = (link: ComputerLink, conversationId: string, path: string): Promise<string | null> => {
+const copies = new Map<string, Promise<string | null>>();
+const lastCopies = new Map<string, Promise<string | null>>();
+
+const localCopy = async (link: ComputerLink, conversationId: string, path: string): Promise<string | null> => {
   const target = link.resolve(conversationId);
-  if (!target) return Promise.resolve(null);
-  const key = `${target.computer.id}\0${path}`;
-  const known = copies.get(key);
-  if (known) return known;
-  if (!link.online(target.computer.id)) return Promise.resolve(null);
+  if (!target) return null;
   const computerId = target.computer.id;
+  const pathKey = `${computerId}\0${path}`;
+  if (!link.online(computerId)) return (await lastCopies.get(pathKey)) ?? null;
+  let probe: P2pFileChunk;
+  try {
+    probe = await engineTransport.command<P2pFileChunk>("request", {
+      id: computerId,
+      body: { m: "file.read", path, offset: 0, length: 1 },
+      timeoutMs: 60_000,
+    });
+  } catch {
+    return null;
+  }
+  const revision = `${probe.size}\0${probe.mtimeMs ?? ""}`;
+  const sameRevision = (chunk: P2pFileChunk) => chunk.size === probe.size && chunk.mtimeMs === probe.mtimeMs;
+  const key = `${pathKey}\0${revision}`;
+  const known = copies.get(key);
+  if (known) return await known;
   const work = (async () => {
     const dir = join(p2pDataDir(), "cache", peerTag(computerId));
     await mkdir(dir, { recursive: true, mode: 0o700 });
-    const name = `${createHash("sha256").update(path).digest("hex").slice(0, 12)}-${basename(path).replace(/[^\w.-]+/g, "_").slice(-80)}`;
+    const pathTag = createHash("sha256").update(path).digest("hex").slice(0, 12);
+    const name = `${pathTag}-${createHash("sha256").update(revision).digest("hex").slice(0, 8)}-${basename(path).replace(/[^\w.-]+/g, "_").slice(-80)}`;
     const copy = join(dir, name);
+    const finished = async () => {
+      for (const entry of await readdir(dir).catch(() => [] as string[])) {
+        if (entry !== name && entry.startsWith(`${pathTag}-`) && !entry.endsWith(".part") && !entry.endsWith(".bulk")) {
+          await rm(join(dir, entry), { force: true }).catch(() => undefined);
+        }
+      }
+      for (const other of copies.keys()) {
+        if (other !== key && other.startsWith(`${pathKey}\0`)) copies.delete(other);
+      }
+      return copy;
+    };
     if (await stat(copy).then((s) => s.isFile(), () => false)) return copy;
     const partial = `${copy}.${process.pid}.${randomUUID()}.part`;
+    const linkReason = bulkLinkReason(store?.get().computers.find((c) => c.id === computerId));
+    if (linkReason) bulkMissed(computerId, "copy", linkReason);
+    else {
+      const ticket = await openBulk(computerId, { path });
+      if (isBulkMiss(ticket)) bulkMissed(computerId, "copy", ticket);
+      else {
+        const bulkPartial = `${partial}.bulk`;
+        try {
+          await bulkToFile(computerId, ticket, bulkPartial);
+          await rename(bulkPartial, copy);
+          bulkCarried(computerId, "copy");
+          return await finished();
+        } catch (error) {
+          bulkMissed(computerId, "copy", { code: "fetch-failed", detail: `bulk.fetch failed (${error instanceof Error ? error.message : String(error)}); copying in chunks from the start` });
+          await rm(bulkPartial, { force: true }).catch(() => undefined);
+        }
+      }
+    }
     const file = await open(partial, "w", 0o600);
     const readChunk = (offset: number, length = P2P_FILE_CHUNK) =>
       engineTransport.command<P2pFileChunk>("request", {
@@ -161,6 +202,7 @@ const localCopy = (link: ComputerLink, conversationId: string, path: string): Pr
       });
     try {
       const first = await readChunk(0, P2P_FILE_CHUNK);
+      if (!sameRevision(first)) throw new Error("That file changed on the computer while it was being read.");
       const firstBytes = Buffer.from(first.data, "base64");
       const totalSize = first.size;
       if (firstBytes.length > 0) await writeAllAt(file, firstBytes, 0);
@@ -176,7 +218,7 @@ const localCopy = (link: ComputerLink, conversationId: string, path: string): Pr
             const reqLen = Math.min(P2P_FILE_CHUNK, totalSize - reqOffset);
             nextOffset += reqLen;
             const chunk = await readChunk(reqOffset, reqLen);
-            if (chunk.size !== totalSize) throw new Error("That file changed on the computer while it was being read.");
+            if (!sameRevision(chunk)) throw new Error("That file changed on the computer while it was being read.");
             const bytes = Buffer.from(chunk.data, "base64");
             if (bytes.length === 0) throw new Error("Download stalled.");
             const toWrite = bytes.subarray(0, reqLen);
@@ -194,13 +236,12 @@ const localCopy = (link: ComputerLink, conversationId: string, path: string): Pr
         const remainingChunks = Math.ceil(Math.max(0, totalSize - firstBytes.length) / P2P_FILE_CHUNK);
         const workers = Math.min(LOCAL_COPY_CONCURRENCY, Math.max(1, remainingChunks));
         await Promise.all(Array.from({ length: workers }, () => worker()));
-        // If any peer returned short chunks, finish cleanly from the earliest short offset sequentially.
         if (progress.shortReadAt !== null) {
           let offset = progress.shortReadAt;
           while (offset < totalSize) {
             const reqLen = Math.min(P2P_FILE_CHUNK, totalSize - offset);
             const chunk = await readChunk(offset, reqLen);
-            if (chunk.size !== totalSize) throw new Error("That file changed on the computer while it was being read.");
+            if (!sameRevision(chunk)) throw new Error("That file changed on the computer while it was being read.");
             const bytes = Buffer.from(chunk.data, "base64");
             if (bytes.length === 0) throw new Error("Download stalled.");
             const toWrite = bytes.subarray(0, reqLen);
@@ -219,26 +260,67 @@ const localCopy = (link: ComputerLink, conversationId: string, path: string): Pr
     }
     await file.close();
     await rename(partial, copy);
-    return copy;
+    return await finished();
   })().catch(() => {
     copies.delete(key);
     return null;
   });
   copies.set(key, work);
-  return work;
+  const copied = await work;
+  if (copied !== null) lastCopies.set(pathKey, work);
+  return copied;
 };
 
-/** Starts the link: this computer serves the devices paired to it and reaches the computers it paired to. */
 export function startP2p(api: DesktopApi): void {
   if (store) return;
   activateFastLink();
   const transport = engineTransport;
   store = createPeerStore(transport);
   const chatsFile = join(p2pDataDir(), "chats.json");
-  const drives = linkDrive(localOwnerBaseUrl, (computerId, path, offset, length, preview, version) =>
-    chats!.readDrive(computerId, path, offset, length, preview, version),
-  );
-  addLocalOwnerRoute(drives.handle);
+  const drives = linkDrive(
+    localOwnerBaseUrl,
+    (computerId, path, offset, length, preview, version) => chats!.readDrive(computerId, path, offset, length, preview, version),
+    async (computerId, path, version, size, start, end, warmOnly) => {
+      try {
+        const linkReason = bulkLinkReason(store?.get().computers.find((c) => c.id === computerId));
+        if (linkReason) {
+          bulkMissed(computerId, "Drive read", linkReason);
+          return null;
+        }
+        const key = `${computerId}\0${path}\0${version}`;
+        const known = driveTickets.get(key);
+        if (known && Date.now() - known.at < DRIVE_TICKET_REUSE_MS) {
+          const stream = await bulkStream(computerId, known.ticket, start, end);
+          if (!isBulkMiss(stream)) return stream;
+          if (stream.code !== "refused" && stream.code !== "size") {
+            bulkMissed(computerId, "Drive read", stream);
+            return null;
+          }
+          driveTickets.delete(key);
+        }
+        if (warmOnly) return null;
+        const ticket = await openBulk(computerId, { drive: path, version });
+        if (isBulkMiss(ticket)) {
+          bulkMissed(computerId, "Drive read", ticket);
+          return null;
+        }
+        if (ticket.size !== size) {
+          bulkMissed(computerId, "Drive read", { code: "size", detail: `the computer's file is ${ticket.size} bytes, not the ${size} its URL named` });
+          return null;
+        }
+        driveTickets.delete(key);
+        driveTickets.set(key, { ticket, at: Date.now() });
+        while (driveTickets.size > 32) driveTickets.delete(driveTickets.keys().next().value!);
+        const stream = await bulkStream(computerId, ticket, start, end);
+        if (!isBulkMiss(stream)) return stream;
+        bulkMissed(computerId, "Drive read", stream);
+        return null;
+      } catch (error) {
+        bulkMissed(computerId, "Drive read", { code: "error", detail: `bulk failed unexpectedly (${error instanceof Error ? error.message : String(error)})` });
+        return null;
+      }
+    },
+  );  addLocalOwnerRoute(drives.handle);
   chats = createComputerLink(transport, store, {
     remembered: {
       load: () => readJson(chatsFile),
@@ -317,12 +399,10 @@ export function startP2p(api: DesktopApi): void {
   }
 }
 
-/** Whether any non-transferable paired-computer wire transfer (upload or turn RPC) is currently in flight. */
 export function hasActiveWireSends(): boolean {
   return (chats?.activeWireTransferCount() ?? 0) > 0;
 }
 
-/** Releases all P2P listeners, streams, and waiters cleanly before a host swap. */
 export function stopP2p(): void {
   try { chats?.dispose({ reason: "swap" }); } catch {}
   try { store?.dispose(); } catch {}
@@ -340,6 +420,8 @@ export function stopP2p(): void {
   nearbyEndedListeners.clear();
   localListeners.clear();
   copies.clear();
+  lastCopies.clear();
+  driveTickets.clear();
   store = null;
   chats = null;
   nearby = null;
@@ -356,7 +438,6 @@ const listen = <A extends unknown[]>(set: Set<(...args: A) => void>, listener: (
   return () => void set.delete(listener);
 };
 
-/** The person typed a short code (`K7M-Q2X-49P`, any case, dashes optional) rather than a full one. */
 const isShortCode = (code: string) => /^[0-9a-z]{9}$/i.test(code.trim().replace(/[\s-]/g, ""));
 
 export function p2pApi(): P2pApi {
@@ -385,8 +466,6 @@ export function p2pApi(): P2pApi {
       pairedListeners.add(listener);
       return () => pairedListeners.delete(listener);
     },
-    // The engine writes the list without the device before it lets go of it: a failed write
-    // throws here (the device stays paired, and trying again writes it again).
     revokeDevice: async (id) => {
       try {
         await engineTransport.command("device.revoke", { id });
@@ -408,8 +487,6 @@ export function p2pApi(): P2pApi {
       saveLocalNetworkSetting(on);
       localNetwork = on;
       for (const listener of localListeners) listener();
-      // Turning it on starts the link if it wasn't running (it reads the setting); off only has
-      // something to stop when the link runs.
       if (on || linkStarted()) await engineTransport.command("local.set", { on }).catch((error: unknown) => console.error("[p2p] local network:", error));
     },
     nearby: () => nearby?.get() ?? [],
@@ -436,7 +513,6 @@ export function p2pApi(): P2pApi {
     async forgetComputer(id) {
       const { store, chats } = live();
       try {
-        // Throws when the list without it couldn't be written: it stays paired, here and on disk.
         await engineTransport.command("computer.forget", { id });
         await chats.forget(id);
       } finally {

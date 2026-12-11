@@ -66,7 +66,6 @@ const UNSUPPORTED = -32026;
 /** Errors only a 2026-07-28-era server sends: they identify a modern server, so no `initialize` fallback. */
 const MODERN_ERROR_CODES = new Set([-32020, -32021, -32022, -32023, -32024, -32025, -32026, -32027]);
 
-/** Notifications that carry nothing a watch acts on. */
 const NOISE = new Set([
   "notifications/progress",
   "notifications/cancelled",
@@ -108,7 +107,6 @@ class HttpStatusError extends Error {
   }
 }
 
-/** A failure a quick retry won't fix (a missing extension, an unknown event, a setup problem). */
 class SlowRetryError extends Error {
   constructor(message: string) {
     super(message);
@@ -174,7 +172,6 @@ abstract class McpEventConnection {
     return this.era === "modern" ? withModernMeta(params) : params;
   }
 
-  /** Whether a failed modern probe means the server only speaks the `initialize` era. */
   protected isLegacyAnswer(error: unknown): boolean {
     if (error instanceof McpRpcError) {
       return !MODERN_ERROR_CODES.has(error.code ?? 0) || (error.code === UNSUPPORTED_PROTOCOL_VERSION && !supportsModern(error));
@@ -199,7 +196,6 @@ abstract class McpEventConnection {
   abstract connect(signal: AbortSignal): Promise<void>;
   abstract request(method: string, params: Json | undefined, signal: AbortSignal, headers?: Record<string, string>): Promise<unknown>;
   abstract notify(method: string, signal: AbortSignal, params?: Json): Promise<void>;
-  /** A long-lived request: its notifications go to `onNotification`; resolves when the server ends it. */
   abstract stream(
     method: string,
     params: Json,
@@ -291,7 +287,6 @@ class HttpEventConnection extends McpEventConnection {
     return await this.check(response, message.method ?? "a request");
   }
 
-  /** Reads a JSON or SSE response, routing notifications, until the answer to `id` (or the end of the stream). */
   private async consume(
     response: Response,
     id: string | null,
@@ -920,7 +915,6 @@ const describeFailure = (
   return { message: `${name}: ${errorMessage(error)}`, slow: false };
 };
 
-/** Holds one MCP event subscription open (or the server's notifications when no event is named), reconnecting on its own. */
 export const startMcpEventSource = (
   server: ConnectorCommandConfig,
   source: McpEventSource,

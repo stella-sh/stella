@@ -3,7 +3,7 @@ import { stopOrphanedStellaBrowserDaemons } from "../services/stella-browser-bri
 import { stopNativeHelperDaemons } from "../native-helper-daemon.js";
 import { stopOfficePreviewSessions } from "./office-preview-bridge.js";
 import { joinWithTimeout } from "@stella/node-shared/shared/join-timeout";
-import { isRelaunching, relaunchKeepsRuntime } from "../launcher-client.js";
+import { isRelaunching } from "../launcher-client.js";
 const RUNTIME_SHELLS_SHUTDOWN_TIMEOUT_MS = 4_000;
 const RUNTIME_EXIT_TIMEOUT_MS = 2_500;
 const RUNTIME_TEARDOWN_TIMEOUT_MS = RUNTIME_SHELLS_SHUTDOWN_TIMEOUT_MS + RUNTIME_EXIT_TIMEOUT_MS + 500;
@@ -16,11 +16,11 @@ export const registerBootstrapProcessCleanups = (context) => {
             return Promise.resolve();
         }
         if (runtimeTeardown?.runner !== runner) {
-            const keep = isRelaunching() && context.state.keepRuntimeAcrossRelaunch && relaunchKeepsRuntime();
+            const keep = isRelaunching() && context.state.keepRuntimeAcrossRelaunch;
             const teardown = keep ? runner.stop({ relaunching: true }).catch((error) => {
                 console.warn("[cleanup] Runtime detach failed:", error);
             }) : (async () => {
-                await runner.stop({ shutdownRuntime: true, quit: true, exitTimeoutMs: RUNTIME_SHELLS_SHUTDOWN_TIMEOUT_MS + RUNTIME_EXIT_TIMEOUT_MS });
+                await runner.stop({ shutdownRuntime: true, quit: true, exitTimeoutMs: RUNTIME_SHELLS_SHUTDOWN_TIMEOUT_MS + RUNTIME_EXIT_TIMEOUT_MS, ...(isRelaunching() ? { comingBack: true } : {}) });
             })().catch((error) => {
                 console.warn("[cleanup] Runtime shutdown failed:", error);
             });
@@ -34,7 +34,7 @@ export const registerBootstrapProcessCleanups = (context) => {
         return runtimeTeardown.promise;
     };
     processRuntime.registerCleanup("before-quit", "auth-refresh-loop", () => {
-        context.services.authService.stopAuthRefreshLoop();
+        context.services.authService.stopForExit();
     });
     processRuntime.registerCleanup("before-quit", "engine-account-access", () => {
         context.services.claudeLocalAccounts.dispose();
@@ -47,6 +47,9 @@ export const registerBootstrapProcessCleanups = (context) => {
             await context.services.memorySync.flush(3000);
         }
         context.services.memorySync.dispose();
+    });
+    processRuntime.registerCleanup("before-quit", "anonymous-counts", () => {
+        context.services.anonymousCounts.stop();
     });
     processRuntime.registerCleanup("before-quit", "remote-telemetry", async () => {
         await context.services.telemetry.record({

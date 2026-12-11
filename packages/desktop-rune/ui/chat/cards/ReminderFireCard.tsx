@@ -3,9 +3,9 @@ import { serverNow } from "@stella/contracts/server-clock";
 import { tomorrowMorningMinutes, type ReminderMark } from "@stella/contracts/reminders";
 import { useI18n } from "@/shared/i18n";
 import { markReminderDone, snoozeReminder, useReminderFires } from "@/features/reminders/use-reminder-fires";
-import { DropdownMenu, Icon, Icons, MenuItem } from "../../kit";
+import { Button, DropdownMenu, Icon, Icons, MenuItem } from "../../kit";
 import { useTokens } from "../../theme";
-import { META_TEXT, ScheduleButton, ScheduleCard, ScheduleStatus } from "./ScheduleCard";
+import { META_TEXT, ScheduleCard, ScheduleStatus } from "./ScheduleCard";
 
 const formatTime = (ms: number): string => {
   const date = new Date(ms);
@@ -14,7 +14,6 @@ const formatTime = (ms: number): string => {
     : date.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 };
 
-/** desktop-ui's `ReminderFireCard`: a reminder that fired, with Snooze and Done until it's settled. */
 export const ReminderFireCard = memo(function ReminderFireCard({ mark, text, firedAtMs }: { mark: ReminderMark; text: string; firedAtMs: number | undefined }) {
   const { t } = useI18n();
   const tokens = useTokens();
@@ -36,7 +35,7 @@ export const ReminderFireCard = memo(function ReminderFireCard({ mark, text, fir
   if (fire?.state === "done") {
     trailing = (
       <row align="center" gap={4} shrink={false}>
-        <Icon icon={Icons.stella.Check} size={13} strokeWidth={2} color={tokens.c.textWeak} />
+        <Icon icon={Icons.stella.Check} size={13} strokeWidth={2} color={tokens.c.textMuted} />
         <text {...META_TEXT} color={tokens.c.textWeak}>
           {t("reminders.doneState")}
         </text>
@@ -51,7 +50,7 @@ export const ReminderFireCard = memo(function ReminderFireCard({ mark, text, fir
     );
   } else if (fire) {
     trailing = (
-      <row align="center" gap={12} shrink={false}>
+      <row align="center" gap={6} shrink={false}>
         <DropdownMenu
           id={`reminder-snooze:${fire.fireId}`}
           open={menuOpen}
@@ -59,7 +58,7 @@ export const ReminderFireCard = memo(function ReminderFireCard({ mark, text, fir
           align="start"
           trigger={(trigger) => (
             <box id={trigger.id}>
-              <ScheduleButton label={t("reminders.snooze")} disabled={busy} onPress={trigger.toggle} trailing={<Icon icon={Icons.stella.ChevronDown} size={12} strokeWidth={1.75} color={tokens.c.textWeak} />} />
+              <Button variant="ghost" size="sm" disabled={busy} expanded={menuOpen} iconRight={Icons.stella.ChevronDown} onPress={trigger.toggle}>{t("reminders.snooze")}</Button>
             </box>
           )}
         >
@@ -67,7 +66,7 @@ export const ReminderFireCard = memo(function ReminderFireCard({ mark, text, fir
           <MenuItem onSelect={() => run(() => snoozeReminder(fire.fireId, 60))}>{t("reminders.snooze60")}</MenuItem>
           <MenuItem onSelect={() => run(() => snoozeReminder(fire.fireId, tomorrowMorningMinutes(new Date())))}>{t("reminders.snoozeTomorrow")}</MenuItem>
         </DropdownMenu>
-        <ScheduleButton primary label={t("reminders.done")} disabled={busy} onPress={() => run(() => markReminderDone(fire.fireId))} />
+        <Button variant="primary" size="sm" disabled={busy} onPress={() => run(() => markReminderDone(fire.fireId))}>{t("reminders.done")}</Button>
       </row>
     );
   }

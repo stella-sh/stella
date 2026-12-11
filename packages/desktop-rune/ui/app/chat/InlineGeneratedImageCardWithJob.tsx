@@ -17,7 +17,7 @@ import {
   type InlineGeneratedImageCardProps,
   type InlineGeneratedImagePayload,
   type MediaJobLookup,
-} from "./InlineGeneratedImageCard";
+} from "@/chat/cards/InlineGeneratedImageCard";
 
 const normalizeNumImages = (value: unknown): number | null => {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
@@ -33,7 +33,14 @@ const mediaPayloadFromJob = async (
   job: Exclude<MediaJobLookup, null>,
 ): Promise<InlineGeneratedImagePayload | null> => {
   if (job.output === undefined) return null;
-  const extracted = extractOutput(job.output);
+  const fresh = await backendClient
+    .call("media.links", { jobId: job.jobId })
+    .catch(() => null);
+  const extracted = extractOutput(
+    fresh?.status === "succeeded" && fresh.output !== undefined
+      ? fresh.output
+      : job.output,
+  );
   if (extracted.kind === "unknown") return null;
   const generation = deviceFilesGeneration();
   const saved = await saveOutputToStella(extracted, job.jobId);
@@ -74,8 +81,6 @@ export function InlineGeneratedImageCardWithJob({
   layout = "single",
   sharedStripPending = false,
 }: InlineGeneratedImageCardProps) {
-  // A failed generation can be run again from the card: the same model and request as a new job, which the card
-  // then follows (and which, like any job, is charged only if it succeeds).
   const [retryJobId, setRetryJobId] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const jobId = retryJobId ?? payload.jobId;

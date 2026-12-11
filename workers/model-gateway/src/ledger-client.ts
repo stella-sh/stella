@@ -28,7 +28,6 @@ export type HeldReservation = {
   heldMicroCents: number;
   attemptNumber: number;
   settle: (args: RelaySettlement) => Promise<LedgerSettleResult>;
-  /** Hands a settlement that couldn't be recorded to the owner's gate, which retries it until it lands. */
   queueRepair: (args: RelaySettlement) => Promise<void>;
 };
 

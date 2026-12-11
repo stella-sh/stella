@@ -37,6 +37,13 @@ export const CANVAS_FRAME_SANDBOX = "allow-scripts allow-forms";
 
 export const CANVAS_HOST_FILE = "canvas-host.html";
 
+/**
+ * The response policy a canvas host page is served with: the frame's sandbox, the canvas policy and
+ * only its own site as a parent. Hosts that can import this (the shared view page's `_headers`) use it;
+ * the website's `_headers` and worker.mjs spell it out (scripts/invariants/contracts-canvas-host-headers.mjs).
+ */
+export const CANVAS_HOST_RESPONSE_POLICY = `sandbox ${CANVAS_FRAME_SANDBOX}; ${canvasPolicyDirectives({ self: false }).join("; ")}; frame-ancestors 'self'`;
+
 const CANVAS_HOST_SCRIPT = String.raw`
 (() => {
   const parent = window.parent;

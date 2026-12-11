@@ -1,10 +1,3 @@
-// A `view` tool View as a tile in its reply's media row, the size of the images, videos and pages
-// beside it: a still of the view's first screen with its title under it, opening the whole view.
-// The still is the view's own tree, laid out at a narrow card's size and scaled down: the tile runs
-// the view only until its first screen settles, keeps that tree, and lets the run go, so a chat
-// full of views costs what a chat full of pictures does. While the view is open, its panel hands
-// each new screen here (noteViewScreen), so the tile shows what the user left it at rather than its
-// first screen. Views written inside a reply (```view blocks, InlineView.tsx) stay live in the bubble.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ViewChild } from "@stella/views/protocol";
 import type { ViewRelease } from "@stella/views/session";
@@ -24,14 +17,11 @@ import { PHONE_TOPBAR_H } from "../shell/metrics";
 import { useComposerAreaTop } from "../shell/workspace-stage/viewer-geometry";
 import type { Layout } from "../../host/rune-jsx/props";
 
-/** The tile is a page tile's size, so it sits in the reply's media row like one. */
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
-/** The still is a 400-wide card's first screen, at 16pt padding, scaled to the tile. */
 const DESIGN_W = 400;
 const DESIGN_H = (DESIGN_W * MEDIA_TILE_HEIGHT) / VIEW_TILE_W;
 const DESIGN_PAD = 16;
 const SCALE = VIEW_TILE_W / DESIGN_W;
-/** After a run's first tree, how long its later trees (data arriving, a first animation) still count. */
 const SETTLE_MS = 900;
 const STILLS_MAX = 96;
 const TILE_FILL = { left: 0, top: 0, right: 0, bottom: 0 } as const;
@@ -41,34 +31,21 @@ const PAGE_ARM_MS = 300;
 /** The page shows and hides at once as the tile meets the bars (a native view can't fade). */
 const PAGE_SHOW = { dur: 0 } as const;
 const NOOP = () => undefined;
-/** The still is a picture: nothing in it opens a dialog, takes focus or plays. */
 const STILL = { still: true } as const;
 
-/** The open view's newest screen reaches an on-screen card at most this often. */
 const FOLLOW_MS = 250;
 
-/**
- * Each view's newest still by theme: a card that scrolls back in draws it without a run. `sourceHash`
- * names the source that drew it (the run's snapshot says); `at` is when that source was written, found
- * among the view's versions, or null when no version is known to hold it (an older host, a local edit).
- */
 type Still = { tree: ViewChild; filePath: string; sourceHash: string | null; at: number | null };
 const stills = new Map<string, Still>();
 const stillListeners = new Map<string, Set<() => void>>();
 const stillKey = (filePath: string, dark: boolean) => `${filePath}\n${dark ? "dark" : "light"}`;
 const attemptKey = (key: string, version: number) => `${key}\n${version}`;
-/**
- * Cards (by still key and version) that ran their view once, with the view's history revision when
- * the run started: such a card keeps the still it got rather than run again, until a version arrives.
- */
 const attempts = new Map<string, number>();
 
-/** Each view's history revision (by `viewLiveKey`, as history names views), bumped when a version arrives. */
 const historyRevs = new Map<string, number>();
 let historyRevAll = 0;
 const historyListeners = new Set<() => void>();
 const historyRev = (filePath: string) => historyRevAll + (historyRevs.get(viewLiveKey(filePath)) ?? 0);
-/** When each of a view's sources was last written, from its versions (an id is `<createdAt>-<sourceHash>`). Built once per history change. */
 const writtenAtByFile = new Map<string, Map<string, number>>();
 let historyWatched = false;
 function watchHistory(): void {
@@ -83,7 +60,6 @@ function watchHistory(): void {
       historyRevs.set(changed, (historyRevs.get(changed) ?? 0) + 1);
       writtenAtByFile.delete(changed);
     }
-    // A new version may name a still's source, or be newer than it.
     for (const [key, still] of stills) {
       if (changed !== "*" && viewLiveKey(still.filePath) !== changed) continue;
       if (still.sourceHash !== null) still.at = writtenAt(still.filePath, still.sourceHash);
@@ -97,7 +73,6 @@ function subscribeHistory(listener: () => void): () => void {
   historyListeners.add(listener);
   return () => historyListeners.delete(listener);
 }
-/** The view's history revision, re-rendering when it moves. */
 const useHistoryRev = (filePath: string) => useSyncExternalStore(subscribeHistory, () => historyRev(filePath), () => 0);
 function writtenAt(filePath: string, sourceHash: string): number | null {
   const views = globalThis.stella.views;
@@ -119,7 +94,6 @@ function writtenAt(filePath: string, sourceHash: string): number | null {
 
 function keepStill(key: string, filePath: string, tree: ViewChild, sourceHash: string | null): void {
   const prior = stills.get(key);
-  // The same source as the last still keeps its resolved time: an open view's every screen costs no lookup.
   const at = prior && prior.sourceHash === sourceHash && sourceHash !== null ? prior.at : sourceHash ? writtenAt(filePath, sourceHash) : null;
   stills.delete(key);
   stills.set(key, { tree, filePath, sourceHash, at });
@@ -189,13 +163,10 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
-  // Only a card on screen runs its view to take the still.
   const active = useRetainedSurfaceActive();
   const covered = useSurfaceCovered();
   const inViewport = useChatRowVisible();
   const onScreen = active && !covered && inViewport;
-  // Whether the card has what it needs without a run: a current still, or the one its own run left
-  // since the view's last new version (a version arriving gives each card one more run).
   const rev = useHistoryRev(filePath);
   const ranAt = attempts.get(attemptKey(key, version));
   const ranThisRev = ranAt !== undefined && ranAt === rev;
@@ -229,7 +200,6 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     let firstAt: number | null = null;
     let last: ViewChild | null = null;
     let lastHash: string | null = null;
-    // The history revision this run started at: a version arriving while it settles earns another run.
     const startedAt = rev;
     let release: ViewRelease | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -244,7 +214,6 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
       release?.();
       release = null;
     };
-    // A run another surface already shows (the open panel) keeps that surface's room.
     const running = Boolean(views.snapshot(filePath)?.tree);
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
       if (snapshot.html && !snapshot.tree) {

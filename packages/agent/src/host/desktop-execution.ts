@@ -1,5 +1,5 @@
 import type { Context } from "@earendil-works/chord/context";
-import { samePiBrainHost, type PiBrainHost, type PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
+import { samePiBrainHost, type PiBrainHost, type PiBrainMover, type PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
 import {
   DEVICES_PATH,
   findDeviceDestination,
@@ -39,7 +39,7 @@ export const httpDevices = (
 
 export type DesktopBrain = {
   read(): Promise<PiBrainRecord | null>;
-  set(host: PiBrainHost, options?: { failover?: true; seenEpoch?: number | null }): Promise<PiBrainRecord>;
+  set(host: PiBrainHost, options?: { failover?: true; seenEpoch?: number | null; by?: PiBrainMover }): Promise<PiBrainRecord>;
   handOff(host: PiBrainHost, brief: string, model?: string): Promise<void>;
   note(host: PiBrainHost, note: { id: string; text: string }): Promise<boolean>;
   setHome?(deviceId: string | null): Promise<void>;
@@ -61,8 +61,8 @@ export function desktopExecution(options: {
   const isHere = (target: StellaPlacement): boolean =>
     target.kind === "local" || (target.kind === "device" && target.deviceId === options.deviceId);
 
-  const setBrain = async (brain: DesktopBrain, next: PiBrainHost): Promise<PiBrainRecord> => {
-    const record = await brain.set(next);
+  const setBrain = async (brain: DesktopBrain, next: PiBrainHost, by: PiBrainMover): Promise<PiBrainRecord> => {
+    const record = await brain.set(next, { by });
     options.brainMoved?.(record);
     return record;
   };
@@ -143,7 +143,7 @@ export function desktopExecution(options: {
             if ("error" in at) return at;
             const brain = options.brain!;
             await brain.setHome?.(at.next.host === "device" ? at.next.deviceId : null);
-            await setBrain(brain, at.next);
+            await setBrain(brain, at.next, "stella");
             void (async () => {
               await options.turnEnded?.();
               await brain.handOff(at.next, brief, model);
@@ -163,9 +163,8 @@ export function desktopExecution(options: {
     };
     const settle = async (next: PiBrainHost): Promise<PiBrainRecord> => {
       const current = await brain.read().catch(() => null);
-      // A chat that is somewhere only because its computer was away is pinned there anew, so it stays put.
       const kept = current && !current.failedOver && samePiBrainHost(current, next);
-      return await home(kept ? current : await setBrain(brain, next));
+      return await home(kept ? current : await setBrain(brain, next, "user"));
     };
     if (!isHere(target)) {
       const at = await brainHostAt(target);

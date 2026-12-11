@@ -21,7 +21,7 @@ import {
 import { copyImage, fileMenu } from "@/platform/context-menu";
 import { contextMenu } from "./context-menu";
 import { Icon, Icons, ImageLightbox, withStroke, type IconData } from "../kit";
-import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
+import { derive, fontSize, mixOklch, radius, useTokens, fixed } from "../theme";
 import { OverflowCardCover, PastedTextTile, TILE_SIZE, tileLook } from "./AttachmentTiles";
 import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { pillColors, previewCard } from "./surfaces";
@@ -30,7 +30,6 @@ type SetChatContext = Dispatch<SetStateAction<ChatContext | null>>;
 
 const PILL_TEXT = { size: fontSize.sm, weight: 500, lineHeight: Math.round(fontSize.sm * 1.3 * 100) / 100 };
 
-/** An attachment tile with its round × remove badge always shown in the top-right corner, as the phone app draws it. */
 export function ChipShell({ removeLabel, onRemove, children, ...rest }: { removeLabel?: string; onRemove?: () => void; children: ReactNode } & Record<string, unknown>) {
   return (
     <box hoverGroup shrink={false} maxW="full" minW={0} {...rest}>
@@ -40,9 +39,10 @@ export function ChipShell({ removeLabel, onRemove, children, ...rest }: { remove
   );
 }
 
-/** Size of the remove badge set inside an attachment tile's top-right corner (the phone app's badge). */
 const REMOVE_BADGE = 20;
 const REMOVE_ICON = withStroke(Icons.stella.X, 2.5);
+const BADGE_FILL = fixed.shade(0.55);
+const BADGE_HOVER = fixed.shade(0.72);
 
 function ChipRemoveButton({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
@@ -52,19 +52,19 @@ function ChipRemoveButton({ label, onRemove }: { label: string; onRemove: () => 
       w={REMOVE_BADGE}
       h={REMOVE_BADGE}
       center
-      radius={REMOVE_BADGE / 2}
-      fill="rgba(0,0,0,0.55)"
-      hoverFill="rgba(0,0,0,0.72)"
+      radius={radius.full}
+      fill={BADGE_FILL}
+      hoverFill={BADGE_HOVER}
       pressScale={0.9}
       role="button"
       label={label}
       title={label}
       focusable
-      focusRing={{ color: "#ffffff", width: 1.5, offset: 1, radius: REMOVE_BADGE / 2 }}
+      focusRing={{ color: fixed.white, width: 1.5, offset: 1, radius: radius.full }}
       motion={{ dur: 0.12, bounce: 0 }}
       onPress={onRemove}
     >
-      <Icon icon={REMOVE_ICON} size={12} color="#ffffff" />
+      <Icon icon={REMOVE_ICON} size={12} color={fixed.white} />
     </box>
   );
 }
@@ -93,11 +93,9 @@ type ContextPillProps = {
   children?: ReactNode;
 };
 
-/** `.context-pill--compact`: the narrower pill cap of the compact composer. */
 export const CompactContextPills = createContext(false);
 const COMPACT_PILL_MAX_W = 200;
 
-/** desktop-ui's `ContextPill`: a primary-tinted 12px pill with its kind's icon; brighter while its shell is hovered. */
 export function ContextPill({ id, kind, label, title, maxW, hovered, onPress, children }: ContextPillProps) {
   const t = useTokens();
   const c = pillColors(t);
@@ -167,14 +165,14 @@ export function WindowContextChip({ chatWindow, chatWindowScreenshot, capturePen
           pt={4 + 1}
           px={6 + 1}
           pb={6 + 1}
-          radius={10}
+          radius={radius.lg}
           fill={c.fill}
           border={c.border}
           maxW={320}
           loop={pulse}
           onPress={() => setPreviewOpen(true)}
         >
-          <image src={shot} w={56} h={42} fit="cover" radius={6} />
+          <image src={shot} w={56} h={42} fit="cover" radius={radius.sm} />
           <text size={fontSize.sm} lineHeight={Math.round(fontSize.sm * 1.2 * 100) / 100} color={tokens.c.textWeak} nowrap truncate maxW="full">
             {displayLabel}
           </text>
@@ -183,8 +181,8 @@ export function WindowContextChip({ chatWindow, chatWindowScreenshot, capturePen
         <ContextPill kind="window" label={displayLabel} title={capturePending ? t("app.chat.contextChips.windowCapturing", { label: baseLabel }) : baseLabel} onPress={() => undefined} />
       )}
       {shot ? (
-        <ChipPreview anchor={`window-chip:${id}`} open={preview.open && !previewOpen} side="top" pad={6 + 1} radius={14} {...previewCard(tokens)}>
-          <image src={shot} maxW={432} maxH={280} fit="contain" radius={8} label={t("app.chat.contextChips.windowPreviewAlt")} />
+        <ChipPreview anchor={`window-chip:${id}`} open={preview.open && !previewOpen} side="top" pad={6 + 1} radius={radius["2xl"]} {...previewCard(tokens)}>
+          <image src={shot} maxW={432} maxH={280} fit="contain" radius={radius.md} label={t("app.chat.contextChips.windowPreviewAlt")} />
         </ChipPreview>
       ) : null}
       {shot ? <ImageLightbox id={`window-shot:${id}`} open={previewOpen} onOpenChange={setPreviewOpen} src={shot} alt={t("app.chat.contextChips.windowScreenshotAlt", { label: baseLabel })} /> : null}
@@ -255,23 +253,21 @@ export function ActivityContextChip({ activity, setChatContext }: { activity: No
   );
 }
 
-/** `.composer-context-pending-inner`: a shimmering placeholder while a capture is on its way. */
 export function PendingCaptureChip({ w = 56, h = 42 }: { w?: number; h?: number }) {
   const t = useTokens();
   const c = derive(t, "pending-capture", (k) => ({ lo: mixOklch(k.c.foreground, 8, "transparent"), hi: mixOklch(k.c.foreground, 16, "transparent") }));
   return (
     <box pad={2 + 1} radius={radius.full} border={t.c.borderStrong} fill={t.c.muted} inert>
-      <box w={w} h={h} radius={6} fill={c.lo} loop={{ kind: "opacity", essential: true, period: 1.2, low: 0.6, high: 1 }} />
+      <box w={w} h={h} radius={radius.sm} fill={c.lo} loop={{ kind: "opacity", essential: true, period: 1.2, low: 0.6, high: 1 }} />
     </box>
   );
 }
 
-/** `.attachment-tile--pending`: the same shimmer filling a 64px attachment tile. */
 export function PendingCaptureTile() {
   const t = useTokens();
   const lo = derive(t, "pending-capture-tile", (k) => mixOklch(k.c.foreground, 8, "transparent"));
   return (
-    <box w={TILE_SIZE} h={TILE_SIZE} radius={12} clip={12} border={t.c.border} fill={t.c.muted} inert>
+    <box w={TILE_SIZE} h={TILE_SIZE} radius={radius.xl} clip={radius.xl} border={t.c.border} fill={t.c.muted} inert>
       <box w="full" h="full" fill={lo} loop={{ kind: "opacity", essential: true, period: 1.2, low: 0.6, high: 1 }} />
     </box>
   );
@@ -282,7 +278,6 @@ type ImageAttachmentChipProps = {
   fullImageUrl: string;
   alt: string;
   title?: string;
-  /** The image's size when it is known up front (a composer attachment): the tile takes its width from it at once. */
   natural?: { width: number; height: number };
   removeLabel?: string;
   onRemove?: () => void;
@@ -292,16 +287,9 @@ type ImageAttachmentChipProps = {
 const IMAGE_TILE_MAX_W = 180;
 const IMAGE_TILE_RADIUS = 12;
 
-/** The thumbnail's drawn width for an image of `natural` size at the tile's height, within the tile's bounds. */
 const imageTileWidth = (natural: { width: number; height: number } | undefined): number | undefined =>
   natural && natural.width > 0 && natural.height > 0 ? Math.min(IMAGE_TILE_MAX_W, Math.max(40, Math.round((TILE_SIZE * natural.width) / natural.height))) : undefined;
 
-/**
- * An attached image as just its rounded thumbnail (64pt tall, as wide as the picture up to 180pt),
- * with a hairline edge drawn over it so a white picture still reads on a white composer. No name or
- * size: that's for files without a picture. `children` are marks laid over the picture (upload
- * failed, play).
- */
 export function ImageAttachmentChip({ thumbnailUrl, fullImageUrl, alt, title, natural, removeLabel, onRemove, children }: ImageAttachmentChipProps) {
   const t = useTokens();
   const id = useId();
@@ -433,8 +421,8 @@ export function FileAttachmentChip({ name, mimeType, path, onOpen, removeLabel, 
         h={TILE_SIZE}
         center
         gap={4}
-        radius={12}
-        clip={12}
+        radius={radius.xl}
+        clip={radius.xl}
         border={look.border}
         fill={look.fill}
         hoverBorder={look.hoverBorder}
@@ -442,7 +430,7 @@ export function FileAttachmentChip({ name, mimeType, path, onOpen, removeLabel, 
         cursor={open ? "pointer" : "default"}
         onPress={open}
       >
-        <Icon icon={FILE_ICONS[category]} size={16} strokeWidth={1.75} color={tokens.c.textWeak} />
+        <Icon icon={FILE_ICONS[category]} size={16} strokeWidth={1.75} color={tokens.c.textMuted} />
         <text size={fontSize.xs} weight={500} lineHeight={Math.round(fontSize.xs * 1.2 * 100) / 100} color={tokens.c.textStrong} px={6} nowrap truncate maxW="full">
           {fileDisplayName(name)}
         </text>
@@ -513,14 +501,14 @@ export function ShowCaptureChip({ capture, setChatContext }: { capture: ShowCapt
   const saving = capture.saveVideoToDrive === true;
   return (
     <ChipShell removeLabel={t("app.chat.contextChips.showCapture.remove")} onRemove={remove}>
-      <row w={268} h={TILE_SIZE} gap={10} pt={5 + 1} pb={5 + 1} pl={5 + 1} pr={26 + 1} radius={12} clip={12} border={look.border} fill={look.fill} title={capture.status === "failed" ? capture.error : undefined}>
+      <row w={268} h={TILE_SIZE} gap={10} pt={5 + 1} pb={5 + 1} pl={5 + 1} pr={26 + 1} radius={radius.xl} clip={radius.xl} border={look.border} fill={look.fill} title={capture.status === "failed" ? capture.error : undefined}>
         {sheet ? (
-          <box w={84} h="full" radius={8} clip={8} fill={sheetFill} role="button" focusable title={t("app.chat.contextChips.screenshotEnlargeTitle")} onPress={() => openShowCapture.set(capture.id)}>
+          <box w={84} h="full" radius={radius.md} clip={radius.md} fill={sheetFill} role="button" focusable title={t("app.chat.contextChips.screenshotEnlargeTitle")} onPress={() => openShowCapture.set(capture.id)}>
             <image src={sheet.previewUrl} w="full" h="full" fit="cover" />
           </box>
         ) : (
-          <box w={84} h="full" radius={8} fill={sheetFill} center>
-            <Icon icon={Icons.stella.Record} size={18} strokeWidth={1.75} color={tokens.c.textWeak} />
+          <box w={84} h="full" radius={radius.md} fill={sheetFill} center>
+            <Icon icon={Icons.stella.Record} size={18} strokeWidth={1.75} color={tokens.c.textMuted} />
           </box>
         )}
         <col justify="center" gap={2} minW={0} grow={1} shrink>
@@ -537,10 +525,10 @@ export function ShowCaptureChip({ capture, setChatContext }: { capture: ShowCapt
           ) : null}
           {capture.status === "ready" && capture.video ? (
             <row align="center" gap={5} role="checkbox" checked={saving} focusable onPress={() => setSaveVideo(!saving)}>
-              <box w={13} h={13} radius={3} border={saving ? tokens.c.primary : tokens.c.borderStrong} fill={saving ? tokens.c.primary : tokens.c.background} center>
+              <box w={13} h={13} radius={radius.xs} border={saving ? tokens.c.primary : tokens.c.borderStrong} fill={saving ? tokens.c.primary : tokens.c.background} center>
                 {saving ? <Icon icon={Icons.stella.Check} size={10} strokeWidth={3} color={tokens.c.primaryForeground} /> : null}
               </box>
-              <text size={11.5} lineHeight={15} color={tokens.c.textWeak}>
+              <text size={fontSize.xs} lineHeight={15} color={tokens.c.textWeak}>
                 {t("app.chat.contextChips.showCapture.saveVideo")}
               </text>
             </row>

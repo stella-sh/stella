@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -6,16 +7,21 @@ import {
   tmpNodeCompileCacheDir,
 } from "@stella/node-shared/shared/compile-cache.js";
 import { forkDelayed, type WorkerTimerHandle } from "../../worker/effect-runtime.js";
+import { registerSleepHold } from "../shared/sleep-holds.js";
 
-/** First trim soon after the worker starts (off its startup path), then on this interval while it runs. */
 const FIRST_PRUNE_DELAY_MS = 2 * 60_000;
 const PRUNE_EVERY_MS = 6 * 60 * 60_000;
+const LAST_PRUNE_FILE = "node-compile-cache.pruned-at";
 
-/**
- * The bytecode caches Stella's own processes fill: its disk compile cache, the old one under the temp folder (which
- * drains once nothing Stella starts writes there), and this worker's Bun transpiler cache, which every Bun its shells
- * start shares.
- */
+const readLastPrune = (file: string): number | null => {
+  try {
+    const value = Number.parseInt(readFileSync(file, "utf8").trim(), 10);
+    return Number.isFinite(value) && value <= Date.now() ? value : null;
+  } catch {
+    return null;
+  }
+};
+
 const cacheDirs = (env: NodeJS.ProcessEnv): string[] => {
   const transpiler = env.BUN_RUNTIME_TRANSPILER_CACHE_PATH?.trim();
   const dirs = [
@@ -26,7 +32,6 @@ const cacheDirs = (env: NodeJS.ProcessEnv): string[] => {
   return dirs.filter((dir, index) => dirs.indexOf(dir) === index);
 };
 
-/** Keeps the compile caches trimmed for as long as the worker runs. Returns a stop function. */
 export const startCompileCacheUpkeep = (
   log: (event: string, data?: Record<string, unknown>) => void,
   env: NodeJS.ProcessEnv = process.env,
@@ -34,10 +39,19 @@ export const startCompileCacheUpkeep = (
   let running = false;
   let stopped = false;
   let timer: WorkerTimerHandle | null = null;
+  const stampFile = path.join(path.dirname(stellaNodeCompileCacheDir(env)), LAST_PRUNE_FILE);
+  const lastPrune = readLastPrune(stampFile);
+  let dueAt = lastPrune === null ? Date.now() : lastPrune + PRUNE_EVERY_MS;
+  let triedBeforeSleep = false;
   const schedule = (delayMs: number) => {
     if (stopped) return;
     timer = forkDelayed(delayMs, () => {
       timer = null;
+      const early = dueAt - Date.now();
+      if (early > 0) {
+        schedule(early);
+        return;
+      }
       void prune().finally(() => schedule(PRUNE_EVERY_MS));
     });
   };
@@ -50,15 +64,33 @@ export const startCompileCacheUpkeep = (
         const result = await pruneCompileCache(dir);
         if (result.removedFiles > 0) log("upkeep.compile_cache_pruned", { ...result });
       }
+      if (!stopped) {
+        dueAt = Date.now() + PRUNE_EVERY_MS;
+        try {
+          writeFileSync(stampFile, String(Date.now()));
+        } catch {
+        }
+      }
     } catch (error) {
       log("upkeep.compile_cache_prune_failed", { message: error instanceof Error ? error.message : String(error) });
     } finally {
       running = false;
     }
   };
-  schedule(FIRST_PRUNE_DELAY_MS);
+  schedule(Math.max(FIRST_PRUNE_DELAY_MS, dueAt - Date.now()));
+  const releaseSleepHold = registerSleepHold({
+    key: "compile-cache-upkeep",
+    blocker: () => {
+      if (running) return "upkeep";
+      if (triedBeforeSleep || stopped || Date.now() < dueAt) return null;
+      triedBeforeSleep = true;
+      void prune();
+      return "upkeep";
+    },
+  });
   return () => {
     stopped = true;
+    releaseSleepHold();
     timer?.cancel();
     timer = null;
   };

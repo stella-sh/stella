@@ -1,6 +1,5 @@
 import { Notification } from "../../host/platform/index.ts";
 const liveNotifications = new Set();
-/** A click on a notification opens Stella's window (once it exists). */
 const showStellaWindow = (context) => {
     if (!context.state.windowManager) {
         context.state.processRuntime.setManagedTimeout(() => {

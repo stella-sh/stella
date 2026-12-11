@@ -91,7 +91,6 @@ export class GenerateContentResponse {
   usageMetadata?: Types.GenerateContentResponseUsageMetadata;
   modelStatus?: unknown;
 
-  /** The text parts of the first candidate (thoughts excluded), or undefined when it has none. */
   get text(): string | undefined {
     const parts = this.candidates?.[0]?.content?.parts;
     if (parts?.length === 0) return undefined;
@@ -282,7 +281,6 @@ class ApiClient {
     return headers;
   }
 
-  /** POSTs `body` and yields each `data:` event of the SSE reply as an HTTP response of its own. */
   async requestStream(request: {
     path: string;
     body: string;

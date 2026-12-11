@@ -1,13 +1,4 @@
-import {
-  AudioLines,
-  KeyRound,
-  Keyboard,
-  Lock,
-  Settings,
-  Sparkles,
-  User,
-  type IconComponent,
-} from "@/ui/icons";
+import { Icons, type IconData } from "@/kit";
 
 export const SETTINGS_TAB_KEYS = [
   "general",
@@ -24,20 +15,20 @@ export type SettingsTab = (typeof SETTINGS_TAB_KEYS)[number];
 export type SettingsTabDef = {
   key: SettingsTab;
   labelKey: string;
-  Icon: IconComponent;
+  icon: IconData;
 };
 
 export const SETTINGS_TABS: SettingsTabDef[] = [
-  { key: "general", labelKey: "settings.tabs.general", Icon: Settings },
-  { key: "audio", labelKey: "settings.tabs.audio", Icon: AudioLines },
-  { key: "shortcuts", labelKey: "settings.tabs.shortcuts", Icon: Keyboard },
-  { key: "ai", labelKey: "settings.tabs.ai", Icon: Sparkles },
-  { key: "account", labelKey: "settings.tabs.account", Icon: User },
-  { key: "privacy", labelKey: "settings.tabs.privacy", Icon: Lock },
+  { key: "general", labelKey: "settings.tabs.general", icon: Icons.stella.Settings },
+  { key: "audio", labelKey: "settings.tabs.audio", icon: Icons.stella.AudioLines },
+  { key: "shortcuts", labelKey: "settings.tabs.shortcuts", icon: Icons.stella.Keyboard },
+  { key: "ai", labelKey: "settings.tabs.ai", icon: Icons.stella.Sparkles },
+  { key: "account", labelKey: "settings.tabs.account", icon: Icons.stella.User },
+  { key: "privacy", labelKey: "settings.tabs.privacy", icon: Icons.stella.Lock },
   {
     key: "savedValues",
     labelKey: "settings.secureValues.title",
-    Icon: KeyRound,
+    icon: Icons.stella.KeyRound,
   },
 ];
 

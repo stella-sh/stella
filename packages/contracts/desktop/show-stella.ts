@@ -31,10 +31,6 @@ export type ShowStellaOverlayState =
       inkAvailable: boolean;
       shortcut: string;
       recorder: ShowStellaRecorderStart;
-      /**
-       * macOS: Electron windows activate Stella on any click, so native panels take
-       * the bar's and finish card's clicks.
-       */
       nativeControls: boolean;
     }
   | { phase: "finishing"; captureId: string }

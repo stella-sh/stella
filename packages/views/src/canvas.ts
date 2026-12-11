@@ -1,33 +1,23 @@
-// Compact canvas draw-command representation shared by the in-VM runtime (`runtime/runtime.js`)
-// and every platform renderer (Rune desktop/web `ViewCanvas.tsx` reads the flat integer array
-// directly with zero intermediate allocations; mobile decodes it into legacy command tuples).
-//
-// Format (`$: 2`):
-//   `a`: flat integer array of opcodes, fixed-point coordinates (1/100 pt for positions/sizes,
-//        1/1000 for rotate/scale/alpha), and pool indices (-1 = none). Keeping every element an
-//        integer avoids per-number heap allocations in PsychoScript's JSON writer.
-//   `p`: optional pool of deduplicated fill color strings, arbitrary strings (path d, text,
-//        image src, clear color), and non-trivial style objects.
-//
-// Opcodes:
-//   1: circle fill-only    [1, x100, y100, r100, colorIdx]
-//   2: circle styled       [2, x100, y100, r100, styleIdx]
-//   3: rect fill-only      [3, x100, y100, w100, h100, colorIdx]
-//   4: rect styled         [4, x100, y100, w100, h100, styleIdx]
-//   5: ellipse fill-only   [5, x100, y100, rx100, ry100, colorIdx]
-//   6: ellipse styled      [6, x100, y100, rx100, ry100, styleIdx]
-//   7: line                [7, x1_100, y1_100, x2_100, y2_100, styleIdx]
-//   8: path                [8, dIdx, styleIdx]
-//   9: polyline            [9, styleIdx, count, p0_100, p1_100, ...]
-//  10: text                [10, textIdx, x100, y100, styleIdx]
-//  11: image               [11, srcIdx, x100, y100, w100, h100]
-//  12: save                [12]
-//  13: restore             [13]
-//  14: translate           [14, x100, y100]
-//  15: rotate              [15, rad1000]
-//  16: scale               [16, sx1000, sy1000]
-//  17: alpha               [17, a1000]
-//  18: clear               [18, colorIdx]
+export const CANVAS_OP = {
+  circleFill: 1,
+  circle: 2,
+  rectFill: 3,
+  rect: 4,
+  ellipseFill: 5,
+  ellipse: 6,
+  line: 7,
+  path: 8,
+  poly: 9,
+  text: 10,
+  image: 11,
+  save: 12,
+  restore: 13,
+  translate: 14,
+  rotate: 15,
+  scale: 16,
+  alpha: 17,
+  clear: 18,
+} as const;
 
 export type CompactCanvasCommands = {
   $: 2;
@@ -46,7 +36,6 @@ export function isCompactCanvasCommands(value: unknown): value is CompactCanvasC
 
 const EMPTY_STYLE: Record<string, unknown> = {};
 
-/** Converts either legacy tuple commands or compact flat canvas commands into legacy tuples. */
 export function decodeCanvasCommands(raw: unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
   if (!isCompactCanvasCommands(raw)) return [];
@@ -60,31 +49,31 @@ export function decodeCanvasCommands(raw: unknown): unknown[] {
   while (i < len) {
     const op = a[i++];
     switch (op) {
-      case 1:
+      case CANVAS_OP.circleFill:
         out.push(["circle", a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, { fill: strAt(a[i++]!) }]);
         break;
-      case 2:
+      case CANVAS_OP.circle:
         out.push(["circle", a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, styleAt(a[i++]!)]);
         break;
-      case 3:
+      case CANVAS_OP.rectFill:
         out.push(["rect", a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, { fill: strAt(a[i++]!) }]);
         break;
-      case 4:
+      case CANVAS_OP.rect:
         out.push(["rect", a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, styleAt(a[i++]!)]);
         break;
-      case 5:
+      case CANVAS_OP.ellipseFill:
         out.push(["ellipse", a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, { fill: strAt(a[i++]!) }]);
         break;
-      case 6:
+      case CANVAS_OP.ellipse:
         out.push(["ellipse", a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, styleAt(a[i++]!)]);
         break;
-      case 7:
+      case CANVAS_OP.line:
         out.push(["line", a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, styleAt(a[i++]!)]);
         break;
-      case 8:
+      case CANVAS_OP.path:
         out.push(["path", strAt(a[i++]!), styleAt(a[i++]!)]);
         break;
-      case 9: {
+      case CANVAS_OP.poly: {
         const sIdx = a[i++]!;
         const count = a[i++]!;
         const pts: number[] = new Array(count);
@@ -92,31 +81,31 @@ export function decodeCanvasCommands(raw: unknown): unknown[] {
         out.push(["poly", pts, styleAt(sIdx)]);
         break;
       }
-      case 10:
+      case CANVAS_OP.text:
         out.push(["text", strAt(a[i++]!), a[i++]! * 0.01, a[i++]! * 0.01, styleAt(a[i++]!)]);
         break;
-      case 11:
+      case CANVAS_OP.image:
         out.push(["image", strAt(a[i++]!), a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01, a[i++]! * 0.01]);
         break;
-      case 12:
+      case CANVAS_OP.save:
         out.push(["save"]);
         break;
-      case 13:
+      case CANVAS_OP.restore:
         out.push(["restore"]);
         break;
-      case 14:
+      case CANVAS_OP.translate:
         out.push(["translate", a[i++]! * 0.01, a[i++]! * 0.01]);
         break;
-      case 15:
+      case CANVAS_OP.rotate:
         out.push(["rotate", a[i++]! * 0.001]);
         break;
-      case 16:
+      case CANVAS_OP.scale:
         out.push(["scale", a[i++]! * 0.001, a[i++]! * 0.001]);
         break;
-      case 17:
+      case CANVAS_OP.alpha:
         out.push(["alpha", a[i++]! * 0.001]);
         break;
-      case 18: {
+      case CANVAS_OP.clear: {
         const idx = a[i++]!;
         out.push(["clear", idx >= 0 && idx < pool.length ? pool[idx] : null]);
         break;

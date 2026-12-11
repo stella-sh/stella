@@ -1,6 +1,5 @@
 import { driveLinkPath, safeDriveRelativePath } from "./cloud-world-paths";
 import { isAbsoluteLocalFilePath } from "./local-file-links";
-import { parseStellaAppUrl } from "./workspace-apps";
 
 export type CanvasDocumentLocation =
   | { kind: "drive"; path: string }
@@ -12,7 +11,6 @@ export type CanvasLink =
   | { kind: "external"; url: string }
   | { kind: "drive"; path: string }
   | { kind: "device"; path: string }
-  | { kind: "app"; slug: string }
   | { kind: "blocked" };
 
 const SCHEME_RE = /^([a-z][a-z\d+.-]*):/iu;
@@ -157,8 +155,6 @@ export const resolveCanvasLink = (
   }
   if (EXTERNAL_SCHEMES.has(scheme)) return { kind: "external", url: trimmed };
   if (scheme === "stella") {
-    const appSlug = parseStellaAppUrl(trimmed);
-    if (appSlug) return { kind: "app", slug: appSlug };
     const drivePath = driveLinkPath(splitHref(trimmed).path);
     return drivePath ? driveLink(drivePath, fragment, document) : { kind: "blocked" };
   }

@@ -1,8 +1,3 @@
-// Which list keeps each of the account's views: Apps (tools the user comes back to) or Views
-// (reports and other one-offs, kept to find again). It reads the account's view index
-// (`viewIndex.list`, one shared live watch for the Apps section and every view's own button) and
-// moves a view with `viewIndex.setKind`, which every device hears through the same watch. A move
-// shows at once: the new kind is held here until the index says it too, or the move fails.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { indexedViewKind, type IndexedView, type ViewKind } from "@stella/contracts/backend/view-index";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
@@ -10,7 +5,7 @@ import { backendClient, readBackendAccountSubject, subscribeBackendAccount } fro
 import { useBackendView, useLocalOwnerMode, type BackendViewState } from "@/platform/backend/use-backend-view";
 import { viewAtom } from "@/platform/view-state/view-state";
 import { translateNow } from "@/shared/i18n";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 
 const moving = new Map<string, ViewKind>();
 const listeners = new Set<() => void>();
@@ -27,10 +22,8 @@ const subscribe = (listener: () => void) => {
 };
 const readGeneration = () => generation;
 
-/** The list a view is in, counting a move still on its way. */
 export const viewKindOf = (view: IndexedView): ViewKind => moving.get(view.id) ?? indexedViewKind(view);
 
-/** Moves a view to Apps or Views for the user, with a toast saying where it went. */
 export async function setViewKind(view: Pick<IndexedView, "id">, kind: ViewKind): Promise<void> {
   moving.set(view.id, kind);
   emit();
@@ -42,6 +35,11 @@ export async function setViewKind(view: Pick<IndexedView, "id">, kind: ViewKind)
     emit();
     showToast({ title: translateNow("app.apps.moveFailed"), variant: "error" });
   }
+}
+
+/** Hides a view from Apps and Views (the conversation keeps it). */
+export function hideIndexedView(view: Pick<IndexedView, "id">): void {
+  backendClient.call("viewIndex.remove", { id: view.id }).catch(() => showToast(translateNow("app.apps.viewRemoveFailed")));
 }
 
 const byIdCache = new WeakMap<readonly IndexedView[], Map<string, IndexedView>>();
@@ -71,7 +69,7 @@ const keptIndex = viewAtom<KeptIndex | null>("apps.viewIndex", null, (value) => 
 });
 const readSubject = () => readBackendAccountSubject();
 
-/** The account's views, live, with moves on their way already in their new list. */
+
 export function useIndexedViews(): BackendViewState<IndexedView[]> {
   const { hasConnectedAccount, isLoading } = useAuthSessionState();
   const local = useLocalOwnerMode();
@@ -119,7 +117,6 @@ export function useIndexedViews(): BackendViewState<IndexedView[]> {
   }, [state, seen]);
 }
 
-/** One view in the account's index by its synced id (`<conversationId>/<slug>`), or null while it isn't there. */
 export function useIndexedView(viewId: string | null): IndexedView | null {
   const views = useIndexedViews().value;
   return useMemo(() => (viewId && views ? (indexById(views).get(viewId) ?? null) : null), [views, viewId]);

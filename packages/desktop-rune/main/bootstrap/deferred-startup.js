@@ -6,9 +6,13 @@ import { resolveStellaBrowserBinaryPath } from "../utils/stella-browser-paths.js
 import { getCompanionEnabled } from "@stella/node-shared/preferences/local-preferences";
 import { noticeLinuxRealtimeLimitOnce } from "../linux-realtime-limit.js";
 import { removeEngineTimingLinesOnce } from "../observability/launcher-log-cleanup.js";
+import { engineHasWakeWord } from "../services/engine-wake-word.js";
+import { isMeteredConnection } from "../services/model-download.js";
+import { prefetchWakeModels } from "../services/wake-word-model.js";
 const CLI_UPDATERS_START_DELAY_MS = 1_500;
 const REALTIME_LIMIT_NOTICE_DELAY_MS = 2_000;
 const ORPHANED_HELPERS_DELAY_MS = 3_000;
+const VOICE_MODELS_PREFETCH_DELAY_MS = 4_000;
 const LAUNCHER_LOG_CLEANUP_DELAY_MS = 15_000;
 const ORPHAN_SWEEP_DONE_SYMBOL = Symbol.for("stella.rune.orphanedHelpersSwept");
 const runDeferredStartupTask = async (context, task) => {
@@ -33,6 +37,38 @@ const scheduleManagedAfterPaint = (context, delayMs, run) => {
         }
         run();
     }, delayMs);
+};
+const scheduleVoiceModelsPrefetch = (context) => {
+    if (process.env.STELLA_DISABLE_MODEL_PREFETCH === "1") {
+        return;
+    }
+    scheduleManagedAfterPaint(context, VOICE_MODELS_PREFETCH_DELAY_MS, () => {
+        void (async () => {
+            if (await isMeteredConnection()) {
+                getMainLogger()?.process("voice-models.prefetch-deferred-metered");
+                return;
+            }
+            if (context.state.isQuitting || context.state.processRuntime.isShuttingDown()) {
+                return;
+            }
+            if (engineHasWakeWord()) {
+                await prefetchWakeModels();
+            }
+            if (context.state.isQuitting || context.state.processRuntime.isShuttingDown()) {
+                return;
+            }
+            if (await isMeteredConnection()) {
+                getMainLogger()?.process("voice-models.prefetch-deferred-metered");
+                return;
+            }
+            if (context.state.isQuitting || context.state.processRuntime.isShuttingDown()) {
+                return;
+            }
+            context.state.prefetchLocalDictationModel?.();
+        })().catch((error) => {
+            console.debug("[startup] Voice model prefetch failed:", error instanceof Error ? error.message : String(error));
+        });
+    });
 };
 const startCliUpdaters = (context) => {
     const { services } = context;
@@ -61,10 +97,6 @@ const createDeferredStartupTasks = (context) => {
     const { config, state } = context;
     const isHandover = Boolean(state.handover);
     if (isHandover) {
-        // During a zero-restart host+main handover, re-attach the detached host runner and resume
-        // deferred CLI updaters and any pending once-per-process orphan sweep here. Cold-launch
-        // tasks (including `appSourceService.start()` / launch journal reconciliation) are
-        // coordinated explicitly by the Kernel swapper ONLY after both host health and UI accept.
         return [
             {
                 label: "host-runner",
@@ -78,14 +110,13 @@ const createDeferredStartupTasks = (context) => {
                     state.startHostRunner?.();
                     startCliUpdaters(context);
                     scheduleOrphanedHelperSweepIfPending(context);
+                    scheduleVoiceModelsPrefetch(context);
                 },
             },
         ];
     }
     return [
         {
-            // Keep host-runner and browser bootstrap discovery un-gated by app paint so headless
-            // sessions, voice tools, and browser clients never hit the 4 s synthetic paint fallback.
             label: "host-runner",
             run: () => {
                 getMainLogger()?.process("startup.host-runner.kickoff", {
@@ -97,7 +128,6 @@ const createDeferredStartupTasks = (context) => {
             },
         },
         {
-            // Enqueue launch journal recovery immediately after app paint before user Apply/Undo IPC.
             label: "app-source",
             afterAppPaint: true,
             run: () => {
@@ -129,7 +159,6 @@ const createDeferredStartupTasks = (context) => {
             },
         },
         {
-            // RTKit env protection already ran synchronously at cold bootstrap; defer only the UI notice.
             label: "linux-realtime-limit-notice-schedule",
             afterAppPaint: true,
             run: () => {
@@ -151,8 +180,13 @@ const createDeferredStartupTasks = (context) => {
             },
         },
         {
-            // Once per install, off the startup path: the per-keystroke timing lines older
-            // engines wrote to the launcher's electron.log.
+            label: "voice-models-prefetch-schedule",
+            afterAppPaint: true,
+            run: () => {
+                scheduleVoiceModelsPrefetch(context);
+            },
+        },
+        {
             label: "launcher-log-cleanup-schedule",
             afterAppPaint: true,
             run: () => {

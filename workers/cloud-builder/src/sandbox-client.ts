@@ -131,7 +131,11 @@ const scoped = (
   stub: Stub,
   boot: SandboxBoot,
   session: SandboxSessionConfig | undefined,
+  renewStub?: () => Stub,
 ): Omit<ExecutionSession, "id"> => {
+  // A stub whose call failed (its Durable Object reset under a deploy, a dropped connection) may stay broken, so the
+  // next port call goes through a fresh one.
+  let portStub = stub;
   const env = (extra?: Record<string, string | undefined>) =>
     session?.env || extra ? { ...session?.env, ...extra } : undefined;
   return {
@@ -206,7 +210,14 @@ const scoped = (
     killProcess: async (id, signal) => {
       await stub.killProcess(id, signal);
     },
-    fetchPort: async (request) => await stub.fetchPort(boot, request),
+    fetchPort: async (request) => {
+      try {
+        return await portStub.fetchPort(boot, request);
+      } catch (error) {
+        if (renewStub) portStub = renewStub();
+        throw error;
+      }
+    },
     markWorldMaterialized: async (world) => {
       await stub.markWorldMaterialized(world).catch(() => undefined);
     },
@@ -225,16 +236,17 @@ export const sandboxClient = (
   boot: SandboxBoot,
 ): SandboxHandle => {
   const stub = namespace.getByName(sandboxId.toLowerCase());
+  const renew = () => namespace.getByName(sandboxId.toLowerCase());
   const session = (
     config: SandboxSessionConfig,
     sessionHints?: SandboxSessionHints,
   ): ExecutionSession => ({
     id: config.id,
     ...(sessionHints ? { sessionHints } : {}),
-    ...scoped(stub, boot, config),
+    ...scoped(stub, boot, config, renew),
   });
   return {
-    ...scoped(stub, boot, undefined),
+    ...scoped(stub, boot, undefined, renew),
     createSession: async (options) => {
       const config: SandboxSessionConfig = {
         id: options.id,
@@ -285,7 +297,6 @@ export const sandboxClient = (
         return await stub.stopDaemonIfRunning(request);
       } catch (error) {
         if (!isMissingRpcMethod(error)) throw error;
-        // Rolling-deploy fallback: killProcess checks container.running without booting or reserving spend.
         if (request.daemonProcessId) {
           return await stub.killProcess(request.daemonProcessId, "SIGKILL");
         }

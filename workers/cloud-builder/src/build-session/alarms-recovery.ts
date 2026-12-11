@@ -158,15 +158,8 @@ export const runScheduledTurnAlarm = async (
   await host.trackTurn(turn.turnId, host.runAlarmWithLease(alarmTurn));
 };
 
-// Every 10 minutes, inside the owner gate's agent-container prune horizon (TURN_TIMEOUT_MS + 1 minute).
 const CREDENTIAL_RENEW_MARGIN_MS = 20 * 60_000;
 
-/**
- * A running turn's broker credential and owner-fence lease are each bounded to
- * 30 minutes, and its owner-gate container hold is pruned once it looks stale;
- * the heartbeat renews all three while the turn is live, so none needs a
- * lifetime as long as the turn's.
- */
 const renewRunningAgentCredentials = async (
   host: AlarmsRecoveryHost,
   turn: TurnRequest,
@@ -226,10 +219,6 @@ const renewRunningAgentCredentials = async (
   });
 };
 
-/**
- * What a lost turn last wrote. Only a reply that ended the model's work (no tool
- * call after it) is a finished report; anything earlier is a progress update.
- */
 type RecoveredText = { text: string; finished: boolean };
 
 const recoveredLead = (recovered: RecoveredText): string =>
@@ -284,7 +273,6 @@ export const runAlarmWithLease = async (
     retireOriginalLease = !(await host.ctx.storage.get<TurnRequest>("turn"));
   } catch (error) {
     if (error instanceof OwnerFenceUnavailableError) {
-      // Unknown is not purged: keep the turn, its undelivered result and its sandbox, and ask again.
       log("error", "owner_fence_unavailable_alarm_deferred", {
         turnId: turn.turnId,
         threadId: turn.threadId,

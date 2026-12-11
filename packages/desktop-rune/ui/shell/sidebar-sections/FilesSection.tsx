@@ -1,4 +1,4 @@
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT, translateNow } from "@/shared/i18n";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
@@ -7,6 +7,8 @@ import { displaySearchStore, useDisplaySearchFocusRequest, useDisplaySearchOpen,
 import { forgetArtifactFileEntry } from "@/features/workspace-display/files-index";
 import { useWorkFileEntries, useWorkFileEntriesForSearch, type WorkFileEntry } from "@/features/workspace-display/work-files";
 import { buildFileSearchIndex, searchFileIndex, type FileSearchIndex } from "@/features/workspace-display/file-search";
+import { splitWorkFiles } from "@/features/workspace-display/file-kinds";
+import { useViewState } from "@/platform/view-state/view-state";
 import { importLocalMedia, isSupportedMediaFile } from "@/features/workspace-display/media-files";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { openConversationFocus } from "@/features/chat/services/conversation-focus-store";
@@ -18,6 +20,8 @@ import { removeCanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
 import { removeGeneratedMediaItem } from "@/shell/display/payload-to-tab-spec";
 import { bucketByRecency } from "@/shared/lib/recency-buckets";
 import { fileMenu } from "@/platform/context-menu";
+import { useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
+import { deleteFromDrive, openDriveTrashTab } from "@/features/cloud/drive-trash";
 import { contextMenu } from "../../chat/context-menu";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { fileFromPath } from "../../chat/attach-paths";
@@ -88,7 +92,6 @@ const groupConsecutive = (items: readonly WorkItem[], groupOf: ReadonlyMap<strin
 const ROW_TEXT = look(fontSize.base, 400);
 const META_TEXT = look(fontSize.xs, 400);
 
-/** `.files-list__item`: a hover-filled row whose meta and trailing button show on hover or focus. */
 const ItemRow = memo(function ItemRow({ title, label, onPress, onContextMenu, leading, text, meta, metaTitle, trailing, compact, children, nested = false }: { title: string; label: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void; leading: ReactNode; text: string; meta: string; metaTitle?: string; trailing?: ReactNode; compact?: boolean; children?: ReactNode; nested?: boolean }) {
   const t = useTokens();
   const l = filesLook(t);
@@ -113,14 +116,13 @@ const ItemRow = memo(function ItemRow({ title, label, onPress, onContextMenu, le
   );
 });
 
-/** `.files-list__remove` / `.files-list__group-open`: a 20 px button shown while its row is hovered. */
 const RowAction = memo(function RowAction({ label, icon, iconSize, strokeWidth, onPress }: { label: string; icon: (typeof Icons.stella)[keyof typeof Icons.stella]; iconSize: number; strokeWidth: number; onPress: () => void }) {
   const t = useTokens();
   const l = filesLook(t);
   return (
     <col justify="center" shrink={false} mr={4}>
       <box role="button" label={label} title={label} focusable w={20} h={20} center radius={radius.sm} hoverOpacity={[0, 1]} hover={l.actionHover} hoverColor={t.c.textStrong} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.sm }} onPress={onPress}>
-        <Icon icon={icon} size={iconSize} strokeWidth={strokeWidth} color={t.c.textWeak} />
+        <Icon icon={icon} size={iconSize} strokeWidth={strokeWidth} color={t.c.textMuted} />
       </box>
     </col>
   );
@@ -202,13 +204,16 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
   const drive = entry.source === "drive";
   const folder = drive ? entry.folder : "";
   const onRemove = useCallback(() => forgetEntry(entry), [entry]);
+  const onDelete = useCallback(() => {
+    if (entry.filePath) void deleteFromDrive([entry.filePath]);
+  }, [entry.filePath]);
   const onContextMenu = useMemo(
     () =>
       contextMenu(async () => {
         const own = drive || !entry.filePath ? [[{ label: translateNow("contextMenu.open"), run: open }]] : await fileMenu(entry.filePath, { open, image: entry.kind === "image" })();
-        return drive ? own : [...own, [{ label: translateNow("contextMenu.removeFromList"), run: onRemove }]];
+        return drive ? [...own, [{ label: "Delete", run: onDelete }]] : [...own, [{ label: translateNow("contextMenu.removeFromList"), run: onRemove }]];
       }),
-    [drive, entry.filePath, entry.kind, onRemove, open],
+    [drive, entry.filePath, entry.kind, onDelete, onRemove, open],
   );
   return (
     <ItemRow
@@ -220,12 +225,11 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
       text={entry.title}
       meta={drive ? (folder ? `Drive · ${folder.split("/").pop()}` : "Drive") : "File"}
       metaTitle={drive ? `Stella Drive${folder ? ` / ${folder}` : ""}` : undefined}
-      trailing={drive ? null : <RowAction label={`Remove ${entry.title}`} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
+      trailing={drive ? <RowAction label={`Delete ${entry.title}`} icon={Icons.stella.Trash2} iconSize={13} strokeWidth={1.9} onPress={onDelete} /> : <RowAction label={`Remove ${entry.title}`} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
     />
   );
 });
 
-/** desktop-ui's `DropOverlay` (`--sidebar`): the dashed drop target over the list. */
 const DropOverlay = memo(function DropOverlay({ visible }: { visible: boolean }) {
   const t = useT();
   const tk = useTokens();
@@ -298,7 +302,7 @@ const fileSearchIndexFor = (indexed: readonly IndexedWorkItem[]): FileSearchInde
 };
 
 const importDroppedMediaFiles = async (paths: string[]) => {
-  const files = paths.map(fileFromPath);
+  const files = paths.map((filePath) => fileFromPath(filePath));
   const supported = files.filter(isSupportedMediaFile);
   if (supported.length === 0) {
     notifyMediaGenerationError(new Error("Drop an image, video, or audio file."));
@@ -313,6 +317,11 @@ const importDroppedMediaFiles = async (paths: string[]) => {
 };
 
 type WorkListProps = { section?: "home" | "files" | string; idleContent?: ReactNode; embedded?: boolean; onPick?: () => void };
+
+function WorkListLanding({ section, idleContent, embedded, onPick }: { section: string; idleContent: ReactNode; embedded: boolean; onPick?: () => void }) {
+  const entries = useWorkFileEntries();
+  return <WorkListFilesOnly section={section} idleContent={idleContent} embedded={embedded} onPick={onPick} entries={splitWorkFiles(entries).everyday} />;
+}
 
 function WorkListBody({
   section,
@@ -347,8 +356,8 @@ function WorkListBody({
 }) {
   const tk = useTokens();
   const [draggingMedia, setDraggingMedia] = useState(false);
-  const [visibleItemCount, setVisibleItemCount] = useState(WORK_PAGE_SIZE);
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
+  const [windowRange, setWindowRange] = useState<{ first: number; last: number }>(() => ({ first: 0, last: WORK_PAGE_SIZE }));
 
   const toggleGroup = useCallback((id: string) => {
     setExpandedGroupIds((prev) => {
@@ -364,27 +373,32 @@ function WorkListBody({
   }, [conversationId]);
 
   useEffect(() => {
-    setVisibleItemCount(WORK_PAGE_SIZE);
+    setWindowRange({ first: 0, last: WORK_PAGE_SIZE });
   }, [resetKey]);
 
-  const visibleItems = useMemo(() => items.slice(0, visibleItemCount), [items, visibleItemCount]);
-  const hasOlderItems = visibleItemCount < items.length;
   const bucketNowMs = Math.floor(Date.now() / 60000) * 60000;
-  const itemGroups = useMemo<{ id: string; items: WorkItem[] }[]>(
-    () => (groupOf ? groupConsecutive(visibleItems, groupOf) : bucketByRecency(visibleItems, (item) => item.timestamp, bucketNowMs)),
-    [bucketNowMs, groupOf, visibleItems],
-  );
+  const flatRows = useMemo<Array<{ kind: "heading"; key: string; label: string; gapTop: boolean } | { kind: "item"; key: string; item: WorkItem }>>(() => {
+    const groups = groupOf ? groupConsecutive(items, groupOf) : bucketByRecency(items, (item) => item.timestamp, bucketNowMs);
+    const out: Array<{ kind: "heading"; key: string; label: string; gapTop: boolean } | { kind: "item"; key: string; item: WorkItem }> = [];
+    for (let g = 0; g < groups.length; g++) {
+      const group = groups[g]!;
+      out.push({
+        kind: "heading",
+        key: `h:${group.id}`,
+        label: RECENCY_LABELS[group.id] ?? SEARCH_GROUP_LABELS[group.id as SearchGroupId] ?? group.id,
+        gapTop: g > 0,
+      });
+      for (const item of group.items) out.push({ kind: "item", key: item.id, item });
+    }
+    return out;
+  }, [bucketNowMs, groupOf, items]);
 
-  const revealOlderItems = useCallback(() => {
-    startTransition(() => setVisibleItemCount((current) => Math.min(items.length, current + WORK_PAGE_SIZE)));
-  }, [items.length]);
-
-  const onScroll = useCallback(
-    (pos: { y: number; maxY: number }) => {
-      if (hasOlderItems && pos.maxY - pos.y <= WORK_PAGE_END_THRESHOLD_PX) revealOlderItems();
-    },
-    [hasOlderItems, revealOlderItems],
-  );
+  const onVisibleRows = useCallback((visible: { first: number; last: number }) => {
+    const first = Math.max(0, visible.first - 10);
+    const last = visible.last + 14;
+    setWindowRange((prev) => (prev.first === first && prev.last === last ? prev : { first, last }));
+  }, []);
+  const virtualized = flatRows.length > WORK_PAGE_SIZE;
 
   const embeddedSearch = embedded && showSearch;
   const dismissLayer = useDismissLayer();
@@ -403,9 +417,10 @@ function WorkListBody({
       <DropOverlay visible={draggingMedia} />
       {showSearch && setInputValue ? (
         <row id="files-list-search" align="center" gap={8} shrink={false} minH={embeddedSearch ? 44 : 32} mx={embeddedSearch ? 0 : 12} mt={embeddedSearch ? 0 : 8} mb={embeddedSearch ? 0 : 2} px={embeddedSearch ? 14 : 4} border={embeddedSearch ? tk.c.borderWeak : undefined} borderSides={embeddedSearch ? [0, 0, 1, 0] : undefined}>
-          <Icon icon={Icons.stella.Search} size={15} strokeWidth={1.75} color={tk.c.textWeak} />
+          <Icon icon={Icons.stella.Search} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
           <input
             id={SEARCH_INPUT_ID}
+            enter="none"
             grow={1}
             minW={0}
             h={28}
@@ -454,37 +469,44 @@ function WorkListBody({
           <EmptyState id="files-list-empty" motif="files" size={embedded ? "compact" : "regular"} title="No files yet" body="Files from Stella show up here." />
         )
       ) : (
-        <col id={`files-list-scroll-${section}`} grow={1} minH={0} maxH={embedded ? 380 : undefined} scrollY pt={embedded ? 4 : 8} px={embedded ? 4 : 10} pb={embedded ? 4 : 14} onScroll={onScroll}>
-          <col role="list" gap={10}>
-            {itemGroups.map((group) => (
-              <col key={group.id} gap={1}>
-                <text role="heading" {...look(fontSize.xs, 500, { em: 0.04 })} textCase="upper" px={6} py={4} color={tk.c.textWeak}>
-                  {RECENCY_LABELS[group.id] ?? SEARCH_GROUP_LABELS[group.id as SearchGroupId] ?? group.id}
-                </text>
-                <col role="list" gap={1}>
-                  {group.items.map((item) =>
-                    item.kind === "agentGroup" ? (
-                      <AgentGroupRow key={item.id} id={item.id} hierarchy={item.hierarchy} conversationId={conversationId} expanded={query ? true : expandedGroupIds.has(item.id)} onToggleId={toggleGroup} onPick={onPick} />
-                    ) : item.kind === "agent" ? (
-                      <AgentThreadRow key={item.id} task={item.task} conversationId={conversationId} onPick={onPick} />
-                    ) : (
-                      <FileItemRow key={item.id} entry={item.entry} onPick={onPick} />
-                    ),
+        <col id={`files-list-scroll-${section}`} grow={1} minH={0} maxH={embedded ? 380 : undefined} scrollY pt={embedded ? 4 : 8} px={embedded ? 4 : 10} pb={embedded ? 4 : 14}>
+          <list role="list" w="full" estimate={32} overscan={[8, 12]} growth={false} {...(virtualized ? { onVisibleRows } : {})}>
+            {flatRows.map((row, idx) => {
+              if (virtualized && (idx < windowRange.first || idx > windowRange.last)) {
+                return <box key={row.key} w="full" h={row.kind === "heading" ? 24 : 32} />;
+              }
+              if (row.kind === "heading") {
+                return (
+                  <col key={row.key} w="full" pt={row.gapTop ? 10 : 0} pb={1}>
+                    <text role="heading" {...look(fontSize.xs, 500, { em: 0.04 })} textCase="upper" px={6} py={4} color={tk.c.textWeak}>
+                      {row.label}
+                    </text>
+                  </col>
+                );
+              }
+              const { item } = row;
+              return (
+                <col key={row.key} w="full" pb={1}>
+                  {item.kind === "agentGroup" ? (
+                    <AgentGroupRow id={item.id} hierarchy={item.hierarchy} conversationId={conversationId} expanded={query ? true : expandedGroupIds.has(item.id)} onToggleId={toggleGroup} onPick={onPick} />
+                  ) : item.kind === "agent" ? (
+                    <AgentThreadRow task={item.task} conversationId={conversationId} onPick={onPick} />
+                  ) : (
+                    <FileItemRow entry={item.entry} onPick={onPick} />
                   )}
                 </col>
-              </col>
-            ))}
-          </col>
+              );
+            })}
+          </list>
         </col>
       )}
     </col>
   );
 }
 
-function WorkListFilesOnly({ section, idleContent, embedded, onPick }: { section: string; idleContent: ReactNode; embedded: boolean; onPick?: () => void }) {
+function WorkListFilesOnly({ section, idleContent, embedded, onPick, entries }: { section: string; idleContent: ReactNode; embedded: boolean; onPick?: () => void; entries: readonly WorkEntry[] }) {
   const { accountScope } = useCloudConversationSession();
   const { state } = useUiState();
-  const entries = useWorkFileEntries();
   const { allItems } = usePreindexedFiles(entries);
   return (
     <WorkListBody
@@ -554,7 +576,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
 
   const searchingOlderActivity = Boolean(query && (activity.hasOlder || activity.isLoadingOlder));
   const { indexed: indexedFiles } = usePreindexedFiles(searchEntries);
-  const { allItems } = usePreindexedFiles(entries);
+  const { allItems } = usePreindexedFiles(splitWorkFiles(entries).everyday);
 
   const hasQuery = query.length > 0;
   const tasks = hasQuery ? chat.conversation.tasks : EMPTY_TASKS;
@@ -622,20 +644,82 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   );
 }
 
-/** desktop-ui's `WorkList`: the conversation's files (and, while searching, its agents) by recency, with search on Home. */
 export function WorkList({ section = "files", idleContent = null, embedded = false, onPick }: WorkListProps) {
   if (section === "home") {
     return <WorkListSearchable section={section} idleContent={idleContent} embedded={embedded} onPick={onPick} />;
   }
-  return <WorkListFilesOnly section={section} idleContent={idleContent} embedded={embedded} onPick={onPick} />;
+  return <WorkListLanding section={section} idleContent={idleContent} embedded={embedded} onPick={onPick} />;
 }
 
-/** desktop-ui's `.work-section`: the Files section body. */
+const TRASH_PEEK_ARGS = { limit: 1 };
+
+const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
+  const tk = useTokens();
+  const l = filesLook(tk);
+  const { isCloudConversationReady } = useCloudConversationSession();
+  const localOwner = useLocalOwnerMode();
+  const trash = useBackendValue("drive.trash", isCloudConversationReady || localOwner ? TRASH_PEEK_ARGS : "skip");
+  if (!trash || trash.files === 0) return null;
+  return (
+    <row id="files-recently-deleted" role="button" label="Recently deleted" focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={10} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void openDriveTrashTab()}>
+      <Icon icon={Icons.stella.Trash2} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
+      <text {...ROW_TEXT} grow={1} minW={0} color={tk.c.textBase} nowrap truncate>
+        Recently deleted
+      </text>
+      <text {...META_TEXT} shrink={false} color={tk.c.textWeak} features="'tnum' 1">
+        {trash.files}
+      </text>
+    </row>
+  );
+});
+
+const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count: number; onPress: () => void }) {
+  const tk = useTokens();
+  const l = filesLook(tk);
+  return (
+    <row id="files-other" role="button" label={`Other files, ${count}`} title="Code, logs, archives and the rest" focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={2} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onPress}>
+      <Icon icon={Icons.stella.Code} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
+      <text {...ROW_TEXT} grow={1} minW={0} color={tk.c.textBase} nowrap truncate>
+        Other files
+      </text>
+      <text {...META_TEXT} shrink={false} color={tk.c.textWeak} features="'tnum' 1">
+        {count}
+      </text>
+    </row>
+  );
+});
+
+const OtherFilesHeader = memo(function OtherFilesHeader({ onBack }: { onBack: () => void }) {
+  const tk = useTokens();
+  const l = filesLook(tk);
+  return (
+    <row id="files-other-back" role="button" label="Back to files" focusable shrink={false} align="center" gap={6} h={32} mx={10} mt={8} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onBack}>
+      <Icon icon={Icons.stella.ChevronLeft} size={15} strokeWidth={2} color={tk.c.textMuted} />
+      <text {...look(fontSize.base, 500)} grow={1} minW={0} color={tk.c.textStrong} nowrap truncate>
+        Other files
+      </text>
+    </row>
+  );
+});
+
 export function FilesSection() {
+  const entries = useWorkFileEntries();
+  const split = splitWorkFiles(entries);
+  const [otherOpen, setOtherOpen] = useViewState("files.otherOpen", false);
+  const showingOther = otherOpen && split.other.length > 0;
   return (
     <col id="work-section" grow={1} minH={0} minW={0} clip={0}>
       <col id="work-section-body" grow={1} minH={0} minW={0} w="full" maxW={880} px={20} selfAlign="center" clip={0}>
-        <WorkList section="files" />
+        {showingOther ? <OtherFilesHeader onBack={() => setOtherOpen(false)} /> : null}
+        <WorkListFilesOnly
+          key={showingOther ? "other" : "everyday"}
+          section={showingOther ? "files-other" : "files"}
+          idleContent={!showingOther && split.everyday.length === 0 && split.other.length > 0 ? <EmptyState id="files-list-only-other" motif="files" size="regular" title="No files to open yet" body="Code, logs and archives are under Other files." /> : null}
+          embedded={false}
+          entries={showingOther ? split.other : split.everyday}
+        />
+        {!showingOther && split.other.length > 0 ? <OtherFilesLink count={split.other.length} onPress={() => setOtherOpen(true)} /> : null}
+        {showingOther ? null : <RecentlyDeletedLink />}
       </col>
     </col>
   );

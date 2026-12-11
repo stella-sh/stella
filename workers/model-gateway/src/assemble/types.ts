@@ -6,20 +6,17 @@ export type AssembleOutcome =
       ok: false;
       message: string;
       detail?: unknown;
-      /** The provider finished and reported this failure, so its usage is final. */
       final?: boolean;
-      /** The provider itself reported an error mid-reply (an SSE `error` chunk): nothing usable came back. */
       providerError?: boolean;
-      /**
-       * The stream closed cleanly before the provider finished the reply (no terminal event):
-       * the host dropped it, so nothing usable came back.
-       */
       endedEarly?: boolean;
     };
+
+export type AssemblyProgress = "open" | "complete" | "final";
 
 export type Assembler = {
   push(frame: SseFrame): void;
   finish(): AssembleOutcome;
+  progress(): AssemblyProgress;
 };
 
 export const asRecord = (value: unknown): Record<string, unknown> | null =>

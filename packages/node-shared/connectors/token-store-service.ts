@@ -13,19 +13,6 @@ import {
   type ConnectorTokenPayload,
 } from "./token-store.js";
 
-/**
- * What a process without its own access to protected storage (the runtime
- * worker) asks the desktop, which owns the credential authority. Every
- * successful answer carries `authority`; a writer that predates it omits it,
- * and requesters refuse such a writer for anything that needs a revision,
- * a pending reference or a combined removal.
- *
- * Saves and deletes name what they are: a save is a new sign-in
- * (`commit: "sign-in"`) or a refresh fenced by its lease and revision, and a
- * delete is an explicit `intent: "forget"`. A writer that predates these
- * sends neither and is refused, since its saves can't be told apart from an
- * unfenced refresh commit.
- */
 export type ConnectorTokenStoreRequest =
   | { operation: "load"; tokenKey: string }
   | {

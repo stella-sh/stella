@@ -12,10 +12,9 @@ import { ArrowRight, MailCheck, X } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { clearCachedToken } from "@/lib/auth-token";
 import { useAuthKey } from "@/lib/desktop-bridge-auth";
-import { reportGoogleAdsSignup } from "@/components/google-ads-tag";
 import { useMagicLinkAuth } from "@/lib/use-magic-link-auth";
 import { isBackendConfigured } from "@/lib/backend-url";
-import formStyles from "@/app/sign-in/sign-in.module.css";
+import formStyles from "@/app/(site)/sign-in/sign-in.module.css";
 import { SocialSignInButtons } from "./social-sign-in-buttons";
 import {
   openSignInDialog,
@@ -132,7 +131,6 @@ function verifyReturnToken(token: string): Promise<boolean> {
         }
       ).$store;
       store?.notify("$sessionSignal");
-      reportGoogleAdsSignup();
       return true;
     } catch {
       return false;

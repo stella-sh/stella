@@ -1,4 +1,5 @@
 import Foundation
+import LauncherUI
 
 struct GitTool {
     let bin: String
@@ -22,7 +23,22 @@ struct GitTool {
             env[key] = value
         }
         env["GIT_TERMINAL_PROMPT"] = "0"
-        // An app folder without .git (a first install's app bundle, before
+        // GIT_TERMINAL_PROMPT only stops the terminal prompt: a credential helper (osxkeychain from
+        // Apple's git, Git Credential Manager) or GIT_ASKPASS/SSH_ASKPASS could still open a window on a
+        // 401 and wait on it. No credential helper, no askpass, GCM never interactive: the token goes in
+        // http.extraHeader, and a 401 fails with git's own error. Same as the app's git
+        // (packages/node-shared/app-source/git-env.ts).
+        env["GIT_ASKPASS"] = ""
+        env["SSH_ASKPASS"] = ""
+        env["SSH_ASKPASS_REQUIRE"] = "never"
+        env["GCM_INTERACTIVE"] = "never"
+        let ours = "'credential.helper=' 'credential.interactive=never' 'core.askPass='"
+        if let inherited = env["GIT_CONFIG_PARAMETERS"],
+           !inherited.trimmingCharacters(in: .whitespaces).isEmpty {
+            env["GIT_CONFIG_PARAMETERS"] = inherited + " " + ours
+        } else {
+            env["GIT_CONFIG_PARAMETERS"] = ours
+        }        // An app folder without .git (a first install's app bundle, before
         // hydration) must not find a repository above it.
         if let ceiling { env["GIT_CEILING_DIRECTORIES"] = ceiling }
         for (key, value) in extraEnv { env[key] = value }
@@ -39,9 +55,6 @@ struct GitTool {
         return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// git over the network: a transfer that stalls ends instead of hanging, and a failure its
-    /// own output puts down to the connection is worth waiting out (url: what the reachability
-    /// probe asks). Sign-in, a missing ref and local failures stay as they are.
     @discardableResult
     func runNet(_ args: [String], cwd: URL?, extraEnv: [String: String] = [:], url: String) throws -> String {
         var env = extraEnv
@@ -74,7 +87,6 @@ struct Runtimes {
 }
 
 enum Install {
-    /// The pinned git runtime, where ensureGit puts it (whether or not it is there yet).
     static func plannedGit(paths: LauncherPaths, baseEnv: [String: String]) -> GitTool {
         let root = paths.runtimes.appendingPathComponent("git-\(Pins.gitVersion)")
         return GitTool(bin: root.appendingPathComponent("bin/git").path, root: root, baseEnv: baseEnv,
@@ -110,7 +122,6 @@ enum Install {
         return planned
     }
 
-    /// Hydration's thread and the launcher's may both want git.
     private static let gitLock = NSLock()
 
     static func ensureBun(paths: LauncherPaths, baseEnv: [String: String], localBun: String?, progress: (String) -> Void) throws -> (URL, String) {
@@ -140,6 +151,16 @@ enum Install {
         let dir = paths.runtimes.appendingPathComponent("bun-\(version)")
         let bin = dir.appendingPathComponent("bun")
         if FileManager.default.isExecutableFile(atPath: bin.path) {
+            if let asset, let actual = bunMismatch(bin: bin, asset: asset) {
+                log("install: \(bin.path) is not the pinned Bun \(version) build (sha256 \(actual), pinned \(asset.memberSha256 ?? "")); replacing it from \(asset.url)")
+                progress("Downloading Bun \(version)…")
+                do {
+                    _ = try installBun(paths: paths, baseEnv: baseEnv, version: version, asset: asset)
+                } catch {
+                    if AppRelease.engaged(paths) { throw error }
+                    log("install: could not replace Bun \(version) (\(error)); starting with the installed one")
+                }
+            }
             return (bin, version)
         }
         guard let asset else {
@@ -151,20 +172,52 @@ enum Install {
 
     private static let bunLock = NSLock()
 
-    /// The launcher's own Bun pin is almost always the one the app source
-    /// asks for, so a first install fetches it while git clones. ensureBun
-    /// waits on bunLock for it.
+    private static let bunHashLock = NSLock()
+    private static var bunHashes: [String: String] = [:]
+
+    private static func noteBunHash(_ bin: URL, _ sha: String?) {
+        bunHashLock.lock()
+        defer { bunHashLock.unlock() }
+        bunHashes[bin.path] = sha
+    }
+
+    private static func bunMismatch(bin: URL, asset: Pins.Asset) -> String? {
+        guard let want = asset.memberSha256, !want.isEmpty else { return nil }
+        bunHashLock.lock()
+        let known = bunHashes[bin.path]
+        bunHashLock.unlock()
+        let actual: String
+        if let known {
+            actual = known
+        } else {
+            let started = Date()
+            actual = (try? sha256File(bin)) ?? "unreadable"
+            log("install: \(bin.path) sha256 \(actual) (\(Int(Date().timeIntervalSince(started) * 1000)) ms)")
+            noteBunHash(bin, actual)
+        }
+        return actual.lowercased() == want.lowercased() ? nil : actual
+    }
+
     static func prefetchBun(paths: LauncherPaths, baseEnv: [String: String], localBun: String?) {
-        guard localBun == nil, let asset = Pins.bun[Pins.platformKey] else { return }
-        let version = Pins.bunVersion
+        guard localBun == nil else { return }
+        var version = Pins.bunVersion
+        var pinned = Pins.bun[Pins.platformKey]
+        if let requested = requestedBun(paths: paths) {
+            version = requested.0
+            pinned = requested.1
+        }
+        guard let asset = pinned else { return }
         let bin = paths.runtimes.appendingPathComponent("bun-\(version)/bun")
-        if FileManager.default.isExecutableFile(atPath: bin.path) { return }
+        if FileManager.default.isExecutableFile(atPath: bin.path) && asset.memberSha256 == nil { return }
         let ready = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
             bunLock.lock()
             ready.signal()
             defer { bunLock.unlock() }
-            if FileManager.default.isExecutableFile(atPath: bin.path) { return }
+            if FileManager.default.isExecutableFile(atPath: bin.path) {
+                guard let actual = bunMismatch(bin: bin, asset: asset) else { return }
+                log("install: \(bin.path) is not the pinned Bun \(version) build (sha256 \(actual), pinned \(asset.memberSha256 ?? "")); replacing it")
+            }
             do {
                 _ = try installBun(paths: paths, baseEnv: baseEnv, version: version, asset: asset)
             } catch {
@@ -180,29 +233,82 @@ enum Install {
         let dir = paths.runtimes.appendingPathComponent("bun-\(version)")
         let bin = dir.appendingPathComponent("bun")
         guard let url = URL(string: asset.url) else { throw LauncherError("Bad Bun URL \(asset.url).") }
-        log("install: downloading bun \(version) from \(asset.url)")
         try FileManager.default.createDirectory(at: paths.runtimes, withIntermediateDirectories: true)
+        if reuseAotBun(paths: paths, baseEnv: baseEnv, version: version, asset: asset, dir: dir, bin: bin) {
+            return (bin, version)
+        }
+        log("install: downloading bun \(version) from \(asset.url)")
         let archive = paths.runtimes.appendingPathComponent("bun-\(version).zip")
         try Net.download(url, to: archive, sha256: asset.sha256, waits: false)
         let staging = paths.runtimes.appendingPathComponent(".bun-\(version).partial")
         try? FileManager.default.removeItem(at: staging)
+        defer {
+            try? FileManager.default.removeItem(at: staging)
+            try? FileManager.default.removeItem(at: archive)
+        }
         let unzip = try Shell.run("/usr/bin/ditto", ["-x", "-k", archive.path, staging.path], env: baseEnv)
         guard unzip.code == 0 else { throw LauncherError("Could not unpack bun: \(unzip.stderr)") }
         let member = staging.appendingPathComponent(asset.member ?? "bun")
+        guard FileManager.default.fileExists(atPath: member.path) else {
+            throw LauncherError("Bun's archive has no \(asset.member ?? "bun").")
+        }
+        var actual: String?
+        if let want = asset.memberSha256 {
+            let got = try sha256File(member)
+            guard got.lowercased() == want.lowercased() else {
+                throw LauncherError("Bun's archive \(asset.url) holds a \(asset.member ?? "bun") with sha256 \(got), not the pinned \(want).")
+            }
+            actual = got
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: member.path)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: bin)
-        try FileManager.default.moveItem(at: member, to: bin)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.path)
-        try? FileManager.default.removeItem(at: staging)
-        try? FileManager.default.removeItem(at: archive)
-        log("install: bun \(version) ready")
+        guard rename(member.path, bin.path) == 0 else {
+            throw LauncherError("Could not place Bun at \(bin.path): \(String(cString: strerror(errno)))")
+        }
+        noteBunHash(bin, actual)
+        log("install: bun \(version) ready\(actual.map { " (sha256 \($0))" } ?? "")")
         return (bin, version)
     }
 
-    /// launcher.json "stellaEngine": {"version", "assets": {<platform>: {"url", "sha256", "member"?, "app"?}}};
-    /// an asset without "member" is the bare binary, one with it is a zip holding it. One with "app"
-    /// is a zip holding the signed Stella.app whose Contents/MacOS/stella-engine is the engine: the
-    /// bundle gives it Stella's identity (TCC grants, Dock, menu bar, notifications).
+    private static func reuseAotBun(
+        paths: LauncherPaths, baseEnv: [String: String], version: String, asset: Pins.Asset, dir: URL, bin: URL
+    ) -> Bool {
+        let fm = FileManager.default
+        let url = asset.url
+        guard !url.contains("baseline"), let at = url.range(of: "/runtimes/bun/") else { return false }
+        let release = url[at.upperBound...].prefix { $0 != "/" }
+        guard !release.isEmpty, url[at.upperBound...].contains("/") else { return false }
+        let source = paths.runtimes.appendingPathComponent("bun-aot-\(release)")
+        let from = source.appendingPathComponent("bun")
+        guard fm.isExecutableFile(atPath: from.path), fm.fileExists(atPath: source.appendingPathComponent(".ok").path) else {
+            return false
+        }
+        var actual: String?
+        if let want = asset.memberSha256 {
+            let got = (try? sha256File(from)) ?? "unreadable"
+            guard got.lowercased() == want.lowercased() else {
+                log("install: runtimes/bun-aot-\(release)/bun is not the pinned build (sha256 \(got), pinned \(want)); downloading")
+                return false
+            }
+            actual = got
+        }
+        let tmp = dir.appendingPathComponent(".bun.reuse-\(getpid())")
+        defer { try? fm.removeItem(at: tmp) }
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? fm.removeItem(at: tmp)
+            do { try fm.linkItem(at: from, to: tmp) } catch { try fm.copyItem(at: from, to: tmp) }
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tmp.path)
+            let probe = try Shell.run(tmp.path, ["--version"], env: baseEnv)
+            guard probe.code == 0, probe.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == version else { return false }
+            guard rename(tmp.path, bin.path) == 0 else { return false }
+        } catch {
+            return false
+        }
+        noteBunHash(bin, actual)
+        log("install: bun \(version) taken from runtimes/bun-aot-\(release) (same archive)")
+        return true
+    }
     static func ensureEngine(paths: LauncherPaths, localBin: String?, progress: (String) -> Void) throws -> (bin: URL, version: String) {
         let fm = FileManager.default
         let host = paths.app.appendingPathComponent("packages/desktop-rune/host/main.tsx")
@@ -220,8 +326,6 @@ enum Install {
 
     private static let engineLock = NSLock()
 
-    /// Whether this source can run on the Rune engine here: it has the Rune app and its launcher.json
-    /// pins a stella-engine build for this platform. Sources from before Rune start Electron.
     static func engineAvailable(paths: LauncherPaths) -> Bool {
         let host = paths.app.appendingPathComponent("packages/desktop-rune/host/main.tsx")
         guard FileManager.default.fileExists(atPath: host.path),
@@ -234,10 +338,6 @@ enum Install {
         return entry["url"] is String && entry["sha256"] is String
     }
 
-    /// A first install fetches the engine while dependencies install. It
-    /// starts once the source is verified, since the engine's URL and checksum
-    /// come from that source's launcher.json; ensureEngine waits on
-    /// engineLock for it.
     static func prefetchEngine(paths: LauncherPaths) {
         let ready = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
@@ -264,8 +364,6 @@ enum Install {
         return try installEngineAsset(paths: paths, version: version, entry: entry, progress: progress)
     }
 
-    /// The engine an app bundle's manifest names (the bundle's own launcher.json pin), fetched
-    /// beside the bundle rather than after it; ensureEngine waits on engineLock for it.
     static func prefetchEngineAsset(paths: LauncherPaths, version: String, entry: [String: Any]) {
         let ready = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
@@ -281,26 +379,48 @@ enum Install {
         ready.wait()
     }
 
-    /// Downloads one stella-engine build (an asset of launcher.json's "stellaEngine") unless it
-    /// is already there.
     private static func installEngineAsset(
         paths: LauncherPaths, version: String, entry: [String: Any], progress: (String) -> Void
     ) throws -> (bin: URL, version: String) {
         let fm = FileManager.default
         guard let rawURL = entry["url"] as? String, let url = URL(string: rawURL),
-              let sha = entry["sha256"] as? String
+              let sha = (entry["sha256"] as? String)?.lowercased()
         else { throw LauncherError("This version of Stella has no Rune engine for \(Pins.platformKey).") }
-        let dir = paths.runtimes.appendingPathComponent("stella-engine-\(version)")
         let appName = entry["app"] as? String
+        guard sar_engine_version_ok(version) != 0, (entry["member"] as? String).map({ sar_member_ok($0) != 0 }) ?? true,
+              appName.map({ sar_member_ok($0) != 0 && !$0.contains("/") }) ?? true
+        else { throw LauncherError("stella-engine's version \(version) or archive member is not a plain name.") }
+        let dir = paths.runtimes.appendingPathComponent("stella-engine-\(version)")
         let bin = appName.map { dir.appendingPathComponent("\($0)/Contents/MacOS/stella-engine") }
             ?? dir.appendingPathComponent("stella-engine")
+        let mark = dir.appendingPathComponent(".sha256")
+        if fm.isExecutableFile(atPath: bin.path), AppRelease.on || AppRelease.engaged(paths) {
+            let had = try? String(contentsOf: mark, encoding: .utf8)
+            let lines = had?.split(separator: "\n").map(String.init) ?? []
+            var good = false
+            if lines.count >= 2 && lines[0].lowercased() == sha {
+                good = (try? sha256File(bin)) == lines[1].lowercased()
+            } else if had == nil && !AppRelease.engaged(paths), let actual = try? sha256File(bin) {
+                good = (try? Data("\(sha)\n\(actual)\n".utf8).write(to: mark, options: .atomic)) != nil
+                if good { log("install: recorded stella-engine \(version) as installed (\(actual.prefix(12)))") }
+            }
+            if !good {
+                log("install: stella-engine \(version) here is not the one \(sha.prefix(12)) pins (\(had == nil ? "no record of where it came from" : "it changed or came from elsewhere")); downloading it again")
+                try? fm.removeItem(at: dir)
+            }
+        }
         if fm.isExecutableFile(atPath: bin.path) { return (bin, version) }
         progress("Getting things ready…")
         log("install: downloading stella-engine \(version) from \(rawURL)")
+        try? fm.removeItem(at: dir)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let downloaded = paths.runtimes.appendingPathComponent(".stella-engine-\(version).download")
         try Net.download(url, to: downloaded, sha256: sha, waits: false)
         defer { try? fm.removeItem(at: downloaded) }
+        let record = {
+            let binSha = try sha256File(bin)
+            try Data("\(sha)\n\(binSha)\n".utf8).write(to: mark, options: .atomic)
+        }
         if let appName {
             let staging = paths.runtimes.appendingPathComponent(".stella-engine-\(version).partial")
             try? fm.removeItem(at: staging)
@@ -316,6 +436,7 @@ enum Install {
             let target = dir.appendingPathComponent(appName)
             try? fm.removeItem(at: target)
             try fm.moveItem(at: app, to: target)
+            try record()
             log("install: stella-engine \(version) ready")
             return (bin, version)
         }
@@ -331,6 +452,7 @@ enum Install {
             try fm.moveItem(at: downloaded, to: bin)
         }
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.path)
+        try record()
         log("install: stella-engine \(version) ready")
         return (bin, version)
     }
@@ -346,7 +468,8 @@ enum Install {
               let url = entry["url"] as? String,
               let sha = entry["sha256"] as? String
         else { return nil }
-        return (version, Pins.Asset(url: url, sha256: sha, member: entry["member"] as? String))
+        return (version, Pins.Asset(url: url, sha256: sha, member: entry["member"] as? String,
+                                    memberSha256: entry["memberSha256"] as? String))
     }
 
     enum Source {
@@ -354,21 +477,13 @@ enum Install {
         case explicit(String, ref: String?)
     }
 
-    /// Stage 1 of a first install: the app bundle (scripts/build-app-bundle.mjs: the published
-    /// tree plus the Rune host and UI boot bundles, the runtime bytecode and React, without
-    /// node_modules or .git) unpacked into the app folder, with the engine its manifest names
-    /// downloading beside it. `manifest` is a URL or a path; returns the bundle's commit.
-    ///
-    ///   { format, commit, platforms: { <platform>: { file, url?, sha256, bytes, files, backend,
-    ///     engine?: { version, url, sha256, member?, app? } } } }
-    /// An app bundle in place: its commit, and the manifest's history pack of it when it has one.
     struct InstalledBundle {
         let commit: String
         let history: (ref: String, sha256: String)?
+        let tree: String?
+        let branch: String
     }
 
-    /// What installBundle did: the bundle is in place, or the manifest, read whole and valid, has
-    /// no bundle for this Mac (the one case a first install offered a bundle clones instead).
     enum BundleResult {
         case installed(InstalledBundle)
         case noBundleHere
@@ -378,12 +493,8 @@ enum Install {
         lengths.contains(value.count) && value.allSatisfy(\.isHexDigit)
     }
 
-    /// Every failure that isn't this Mac's (a full disk, permissions) comes back worth trying
-    /// again: the connection's (RetryableError .network), or an announced manifest or archive
-    /// that came back missing, unreadable or damaged (.bundle). A first install offered a bundle
-    /// never clones over it.
     static func installBundle(
-        paths: LauncherPaths, manifest: String, prefetchEngine: Bool, progress: (String) -> Void
+        paths: LauncherPaths, manifest: String, expectedBranch: String, prefetchEngine: Bool, progress: (String) -> Void
     ) throws -> BundleResult {
         let fm = FileManager.default
         let started = Date()
@@ -406,28 +517,55 @@ enum Install {
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw unreadable("is not a readable manifest")
         }
-        guard let commit = json["commit"] as? String, hexDigest(commit, [40, 64]),
+        guard var commit = json["commit"] as? String, hexDigest(commit, [40, 64]),
               let platforms = json["platforms"] as? [String: Any]
         else { throw unreadable("has no commit or platforms") }
+        var signed: AppRelease.Statement? = nil
+        let verdict = AppRelease.checkManifest(data, platform: Pins.platformKey,
+                                               namespace: AppRelease.namespace(git: nil, paths: paths), branch: expectedBranch)
+        if case let .invalid(why) = verdict {
+            throw LauncherError("The app bundle manifest's release signature is refused: \(why)")
+        }
+        try AppRelease.admit(commit: commit, branch: expectedBranch, verdict: verdict, kind: AppRelease.bundleKind, apply: false,
+                             git: nil, paths: paths)
+        if case let .valid(statement) = verdict {
+            signed = statement
+            log("release: the app bundle manifest for \(statement.commit.prefix(12)) verifies (key \(statement.keyId), generation \(statement.generation))")
+        }
         guard let entry = platforms[Pins.platformKey] else {
-            log("install: the app bundle manifest offers no \(Pins.platformKey) bundle")
+            if let signed {
+                AppRelease.cloneRequires = signed.commit
+                log("install: the verified app bundle manifest has no \(Pins.platformKey) bundle; cloning the app source, which must be signed and contain \(signed.commit.prefix(12))")
+            } else {
+                log("install: the app bundle manifest offers no \(Pins.platformKey) bundle")
+            }
             return .noBundleHere
         }
         let platform = entry as? [String: Any]
         guard let file = ((platform?["url"] as? String).flatMap { $0.isEmpty ? nil : $0 })
                 ?? ((platform?["file"] as? String).flatMap { $0.isEmpty ? nil : $0 }),
-              let sha = (platform?["sha256"] as? String)?.lowercased(), hexDigest(sha, [64])
+              var sha = (platform?["sha256"] as? String)?.lowercased(), hexDigest(sha, [64])
         else { throw unreadable("has no valid \(Pins.platformKey) entry") }
+        if let signed {
+            commit = signed.commit
+            sha = signed.archiveSha256
+        }
         let ref = resolve(manifest: manifest, ref: file)
-        if prefetchEngine, let engine = platform?["engine"] as? [String: Any],
-           let version = engine["version"] as? String, engine["url"] is String, engine["sha256"] is String {
-            prefetchEngineAsset(paths: paths, version: version, entry: engine)
+        if prefetchEngine, var engine = platform?["engine"] as? [String: Any], engine["url"] is String {
+            if let signed {
+                if let signedEngine = signed.engine {
+                    engine["version"] = signedEngine.version
+                    engine["sha256"] = signedEngine.sha256
+                    engine["member"] = signedEngine.member
+                    prefetchEngineAsset(paths: paths, version: signedEngine.version, entry: engine)
+                }
+            } else if !AppRelease.on, let version = engine["version"] as? String, engine["sha256"] is String {
+                prefetchEngineAsset(paths: paths, version: version, entry: engine)
+            }
         }
         progress("Downloading Stella…")
         log("install: app bundle \(commit.prefix(12)) from \(ref)")
         try fm.createDirectory(at: paths.runtimes, withIntermediateDirectories: true)
-        // Named for its checksum: what an earlier try fetched of this bundle resumes, and only
-        // this bundle's. Another bundle's leftovers go.
         let name = "app-bundle-\(sha.prefix(16)).tar.gz"
         let archive = paths.runtimes.appendingPathComponent(name)
         for other in (try? fm.contentsOfDirectory(atPath: paths.runtimes.path)) ?? []
@@ -456,24 +594,27 @@ enum Install {
             let untar = try Shell.run("/usr/bin/tar", ["-xzf", archive.path, "-C", staging.path], env: [:])
             guard untar.code == 0 else { throw LauncherError("Could not unpack the app bundle: \(untar.stderr)") }
             try fm.createDirectory(at: paths.app.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try AppRelease.admit(commit: commit, branch: expectedBranch, verdict: verdict, kind: AppRelease.bundleKind,
+                                 apply: true, git: nil, paths: paths)
             try fm.moveItem(at: staging, to: paths.app)
         } catch {
             try? fm.removeItem(at: staging)
             throw error
         }
-        // Kept until it is unpacked in place: a checked archive is never fetched twice.
         try? fm.removeItem(at: archive)
         log("install: app bundle in place in \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
         let history = json["history"] as? [String: Any]
-        if let file = (history?["url"] as? String) ?? (history?["file"] as? String), let sha = history?["sha256"] as? String {
-            return .installed(InstalledBundle(commit: commit, history: (resolve(manifest: manifest, ref: file), sha)))
+        let historySha = signed.map { $0.historySha256.isEmpty ? nil : $0.historySha256 } ?? history?["sha256"] as? String
+        let branch = signed?.branch ?? expectedBranch
+        if let file = (history?["url"] as? String) ?? (history?["file"] as? String), let sha = historySha {
+            return .installed(InstalledBundle(commit: commit, history: (resolve(manifest: manifest, ref: file), sha),
+                                              tree: signed?.tree, branch: branch))
         }
-        return .installed(InstalledBundle(commit: commit, history: nil))
+        return .installed(InstalledBundle(commit: commit, history: nil, tree: signed?.tree, branch: branch))
     }
 
     static func isURL(_ value: String) -> Bool { value.hasPrefix("https://") || value.hasPrefix("http://") }
 
-    /// A manifest entry's file is relative to the manifest unless it is a URL.
     private static func resolve(manifest: String, ref: String) -> String {
         if isURL(ref) || ref.hasPrefix("/") { return ref }
         guard let slash = manifest.lastIndex(of: "/") else { return ref }
@@ -506,6 +647,8 @@ enum Install {
             ]
         }
         log("install: cloning \(remote)")
+        var taken: String? = nil
+        if case let .explicit(_, ref) = source { taken = ref }
         if followsUpstream {
             let branch = try UpstreamChannel.withFallback { branch -> String in
                 try? FileManager.default.removeItem(at: staging)
@@ -513,27 +656,51 @@ enum Install {
                 return branch
             }
             if branch != Pins.upstreamBranch {
-                // The clone names the branch it took; Stella and recovery read the published version
-                // from the local names.
                 let gd = ["--git-dir", staging.appendingPathComponent(".git").path]
                 let remoteRef = "refs/remotes/\(Pins.upstreamRemoteName)"
                 _ = try git.run(gd + ["update-ref", "\(remoteRef)/\(Pins.upstreamBranch)", "\(remoteRef)/\(branch)"],
                                 cwd: paths.root)
                 _ = try git.run(gd + ["branch", "-q", "-M", branch, Pins.upstreamBranch], cwd: paths.root)
             }
+            taken = branch
         } else {
             try git.runNet(args + [remote, staging.path], cwd: paths.root, extraEnv: env, url: remote)
+        }
+        AppRelease.noteRemote(remote)
+        do {
+            let gitDir = staging.appendingPathComponent(".git")
+            let head = try git.run(["--git-dir", gitDir.path, "rev-parse", "--verify", "HEAD^{commit}"], cwd: paths.root)
+            let branch = taken ?? UpstreamChannel.followed
+            if AppRelease.on {
+                try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: Pins.upstreamRemoteName, url: remote, env: env,
+                                          cwd: paths.root)
+            }
+            if let required = AppRelease.cloneRequires {
+                let verdict = try AppRelease.checkCommit(git: git, gitDir: gitDir, commit: head, branch: branch, paths: paths,
+                                                         cwd: paths.root)
+                switch verdict {
+                case let .invalid(why):
+                    throw LauncherError("The release note on \(head.prefix(12)) is refused: \(why)")
+                case .absent:
+                    throw LauncherError("The app release \(head.prefix(12)) has no valid post-quantum release signature, which the verified bundle manifest it falls back from needs.")
+                case .valid:
+                    if head != required,
+                       (try? git.raw(["--git-dir", gitDir.path, "merge-base", "--is-ancestor", required, head], cwd: paths.root))?.code != 0 {
+                        throw LauncherError("The app source \(head.prefix(12)) does not contain the verified bundle manifest's \(required.prefix(12)).")
+                    }
+                }
+                try AppRelease.admit(commit: head, branch: branch, verdict: verdict, kind: AppRelease.sourceKind, apply: true,
+                                     git: git, paths: paths)
+            } else {
+                try AppRelease.requireSource(git: git, gitDir: gitDir, commit: head, branch: branch, verifiedAlready: false,
+                                             apply: true, paths: paths, cwd: paths.root)
+            }
         }
         try FileManager.default.moveItem(at: staging, to: paths.app)
         log("install: source at \(try git.run(["rev-parse", "HEAD"], cwd: paths.app))")
     }
 
-    /// The upstream's remote and token, and the app bundle offered to a first install: the rune
-    /// channel's ("channels.rune.bundle") when rune is followed, else main's ("bundle"). The
-    /// connection's failures (transport, 408/429/5xx) are worth waiting out; for a first install
-    /// (`setup`), a reply that doesn't read as one, or a bundle offer without a manifest, is a
-    /// download to try again rather than proof there is no bundle.
-    static func bootstrapAccess(backend: String, setup: Bool = false) throws -> (remote: String, token: String, bundleManifest: String?) {
+    static func bootstrapAccess(backend: String, setup: Bool = false) throws -> (remote: String, token: String, bundleManifest: String?, bundleBranch: String) {
         let trimmed = backend.hasSuffix("/") ? String(backend.dropLast()) : backend
         guard let url = URL(string: "\(trimmed)/api/app-source/bootstrap") else {
             throw LauncherError("Invalid backend URL \(backend).")
@@ -561,7 +728,8 @@ enum Install {
         }
         let runeOffer = UpstreamChannel.followed == UpstreamChannel.rune
             ? (json["channels"] as? [String: Any])?[UpstreamChannel.rune] : nil
-        let manifest = bundleManifest(runeOffer) ?? bundleManifest(json)
+        let runeManifest = bundleManifest(runeOffer)
+        let manifest = runeManifest ?? bundleManifest(json)
         if manifest == nil && invalidOffer && setup {
             throw badReply("The app source bootstrap returned an invalid bundle offer.")
         }
@@ -569,6 +737,7 @@ enum Install {
         guard let remote = body["remote"] as? String, !remote.isEmpty, let token = body["token"] as? String else {
             throw badReply("The app source bootstrap response has no remote and token.")
         }
-        return (remote, token, manifest)
+        AppRelease.noteRemote(remote)
+        return (remote, token, manifest, runeManifest != nil ? UpstreamChannel.rune : UpstreamChannel.legacy)
     }
 }

@@ -28,7 +28,6 @@ export function emit(e: EngineEvent) {
 
 const unsupported = (what: string) => Promise.reject(new Error(`${what} is not available in the browser`));
 
-/** The element a command targets: an input's own field, a webview's frame, or the element itself. */
 function target(id: string): HTMLElement | undefined {
   const el = elementOf(id);
   if (!el) return undefined;
@@ -37,7 +36,6 @@ function target(id: string): HTMLElement | undefined {
 }
 
 const fieldOf = (id: string) => target(id) as HTMLInputElement | HTMLTextAreaElement | undefined;
-/** The media element for an id: the element itself, or the one a `referrer="none"` frame holds. */
 const mediaOf = (id: string) => {
   const el = elementOf(id) as FramedMediaHost | undefined;
   return el?.__runeMedia ?? (el as HTMLMediaElement | undefined);
@@ -110,7 +108,6 @@ const requests: Record<string, (a: Record<string, any>) => unknown> = {
   "selection.lookUp": () => false,
 };
 
-/** When the page last took a key, pointer, wheel or touch (`performance.now()`), as the engine's `input.last`. */
 let lastInput: number | null = null;
 if (typeof window !== "undefined") {
   for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) {
@@ -203,6 +200,7 @@ export const webEngine: Engine = {
   capture: { sources: async () => [], start: () => unsupported("capture"), stop: () => unsupported("capture") },
   audio: { play: () => unsupported("audio"), feed: () => unsupported("audio"), control: () => unsupported("audio"), devices: async () => [] },
   mic: { start: () => {}, stop: () => {}, prepare: () => {} },
+  wake: { start: () => {}, stop: () => {} },
   dictation: {
     status: async () => ({ supported: false, loaded: false }),
     load: () => unsupported("dictation"),
@@ -212,6 +210,7 @@ export const webEngine: Engine = {
     pushAcked: () => unsupported("dictation"),
     finish: () => unsupported("dictation"),
     cancel: async (gen) => ({ cancelled: false, gen }),
+    transcribePcm: () => unsupported("dictation"),
     transcribe: () => unsupported("dictation"),
   },
   inputHook: { start: () => unsupported("inputhook"), stop: async () => ({ stopped: true }) },
@@ -242,8 +241,6 @@ export const webEngine: Engine = {
     }
     meta.content = color;
   },
-  // The page's loops are CSS animations, which play under the browser's reduced motion already;
-  // only its transitions stop (dom/sheet.ts).
   reduceMotion: async () => {},
   colorMotion: async (dur) => {
     const root = document.documentElement;
@@ -260,7 +257,6 @@ export const webEngine: Engine = {
     to: async (id, y, o = {}) => {
       const el = scrollerOf(id);
       if (!el) return;
-      // A pinned viewport's animated trip to the end glides as content growing under it does, so the two never fight.
       if (y === "end" && o.animate && o.x === undefined && el.__runeGlideToEnd) return el.__runeGlideToEnd();
       const top = y === "end" ? el.scrollHeight : y;
       if (y === "end") el.__runePin?.();
@@ -276,7 +272,6 @@ export const webEngine: Engine = {
       const el = scrollerOf(id);
       if (el) el.scrollTo({ top: el.scrollTop, behavior: "instant" });
     },
-    // The phone's (Mobile Rune): a browser's list follows its end as it does.
     follow: async () => {},
     toKey: async (id, key, at = 0) => {
       const el = scrollerOf(id);
@@ -286,6 +281,10 @@ export const webEngine: Engine = {
       el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - at;
     },
     keepOnScreen: async () => {},
+    state: async (id) => {
+      const el = scrollerOf(id);
+      return el ? { y: el.scrollTop, maxY: Math.max(0, el.scrollHeight - el.clientHeight), viewport: el.clientHeight } : null;
+    },
   },
   selection: {
     get: async () => selectionNow(),
@@ -312,6 +311,16 @@ export const webEngine: Engine = {
       if (sel) f.setSelectionRange(sel.start, sel.end);
     },
     select: async (id, start, end) => { fieldOf(id)?.setSelectionRange(start, end); },
+    paste: async (id, text) => {
+      const f = fieldOf(id);
+      if (!f || f.readOnly) return null;
+      f.focus({ preventScroll: true });
+      if (!document.execCommand("insertText", false, text)) {
+        f.setRangeText(text, f.selectionStart ?? f.value.length, f.selectionEnd ?? f.value.length, "end");
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      return { value: f.value, start: f.selectionStart ?? 0, end: f.selectionEnd ?? 0 };
+    },
   },
   media: {
     play: async (id) => { await mediaOf(id)?.play(); },
@@ -335,10 +344,14 @@ export const webEngine: Engine = {
     const ensure = () => (loading ??= import("./views/wasm-vm").then((m) => (loaded = m.createEngineViews(emit))));
     return {
       start: async (o: Parameters<ReturnType<typeof createEngineViews>["start"]>[0]) => (await ensure()).start(o),
+      prelude: async (_o: { key: string; text: string; probe?: string; cacheDir?: string }): Promise<null> => Promise.reject(new Error("unknown command views.prelude")),
       deliver: (id: string, messages: unknown[]) => loaded?.deliver(id, messages),
       stop: (id: string) => loaded?.stop(id),
       pause: async (id: string) => (loaded ? loaded.pause(id) : false),
       resume: async (id: string) => (loaded ? loaded.resume(id) : false),
+      visible: (_id: string, _visible: boolean) => {},
+      bindCanvas: (_id: string, _cid: number, _binding: { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean }) => {},
+      unbindCanvas: (_id: string, _cid: number) => {},
       frame: () => {
         requestAnimationFrame((time) => emit({ t: "views", id: "", kind: "frame", at: performance.timeOrigin + time }));
       },
@@ -364,7 +377,6 @@ export const webEngine: Engine = {
     reload: async (id) => {
       const f = frameOf(id);
       if (!f) return;
-      // A hosted page (dom/hosted-html.ts) is another origin: load the host again, which asks for the page again.
       try {
         f.contentWindow?.location.reload();
       } catch {
@@ -378,7 +390,6 @@ export const webEngine: Engine = {
     blur: async (id) => { frameOf(id)?.blur(); },
     zoom: async () => {},
     colorScheme: async () => {},
-    // The browser keeps page data itself.
     dataDir: async () => {},
     url: async (id) => {
       const f = frameOf(id);
@@ -409,7 +420,6 @@ function screenDisplay() {
 let selectionTimer: ReturnType<typeof setTimeout> | null = null;
 let hadSelection = false;
 
-/** `selection` events: once a selection settles (pointer or keys released), or when it clears. */
 export function startSelectionEvents() {
   const settle = () => {
     if (selectionTimer) clearTimeout(selectionTimer);

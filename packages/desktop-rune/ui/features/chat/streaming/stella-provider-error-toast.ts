@@ -12,7 +12,7 @@ import {
 } from '@/global/billing/capabilities'
 import { i18nFallback } from '@/shared/i18n/I18nProvider'
 import { translateNow } from '@/shared/i18n/active-translator'
-import { showToast, type ToastOptions } from '@/ui/toast'
+import { showToast, type ToastOptions } from "@/kit";
 import { modelUnavailableNamesModel } from '@stella/contracts/gateway/model-unavailable'
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from '@/shared/lib/stella-send-message'
 import { planUsageDialog } from '@/global/billing/plan-usage-dialog-store'
@@ -24,6 +24,7 @@ import { getProviderDisplayName } from "@stella/contracts/provider-display"
 import {
   STELLA_USAGE_LIMIT_DESCRIPTIONS,
   STELLA_USAGE_LIMIT_TITLES,
+  stellaFreeAllowanceOnOtherAccount,
 } from '@stella/contracts/stella-usage-limit'
 import {
   presentComposerNotice,
@@ -43,6 +44,7 @@ import {
   isStellaLimitOrAuthClassification,
   type StellaProviderErrorKind,
 } from './stella-provider-error-classifier'
+import { openSignInDialogFrom } from '@/global/auth/sign-in-from'
 
 type Translate = (
   key: string,
@@ -57,7 +59,6 @@ export type StellaProviderErrorToastOptions = {
 const stripClaudeCodeMark = (message: string) =>
   message.replace(/^\s*\[claude-code\/[a-z-]+\]\s*/i, '').trim()
 
-// A toast shows plain text, so a command in the message loses its code marks.
 const stripEngineMark = (message: string) =>
   message.replace(/^\s*\[[a-z-]+\/[a-z-]+\]\s*/i, '').replace(/`/g, '').trim()
 
@@ -67,17 +68,8 @@ const claudeLoginEmailOf = (message: string): string | undefined =>
   )?.[1]
 
 const openBilling = () => planUsageDialog.openPlans()
-const openSignInDialog = () => {
-  void import('@/router').then(({ router }) => {
-    void router.navigate({
-      to: '.',
-      search: (prev: { dialog?: 'auth' | 'connect' }) => ({
-        ...prev,
-        dialog: 'auth' as const,
-      }),
-    })
-  })
-}
+const openSignInDialog = () => openSignInDialogFrom('error_toast')
+const openHeldSendSignIn = () => openSignInDialogFrom('trial_used')
 
 const openModelPicker = () => {
   if (typeof window === 'undefined') return
@@ -99,7 +91,6 @@ const chooseModelAction = {
 
 const STELLA_COULDNT_ANSWER_TITLE = "Stella couldn't answer just now"
 
-// Asks again in the open conversation, as the cut-off notice's Continue does.
 const tryAgainAction = {
   label: 'Try again',
   onClick: () => {
@@ -114,9 +105,6 @@ const chooseLocalModelAction = {
   onClick: () => openModelPickerAt('local'),
 }
 
-// Only for the kinds a Stella mark alone produces ('billing',
-// 'free-allowance-exhausted', 'capability-required'): see the rule in
-// stella-provider-error-classifier.ts.
 const upgradeAction = {
   label: 'Upgrade',
   onClick: openBilling,
@@ -258,7 +246,7 @@ export const resolveStellaProviderErrorToast = (
         description: translateNow('chat.heldSend.description'),
         variant: 'error',
         duration: 8000,
-        action: { label: translateNow('chat.heldSend.signIn'), onClick: openSignInDialog },
+        action: { label: translateNow('chat.heldSend.signIn'), onClick: openHeldSendSignIn },
         secondaryAction: {
           label: translateNow('chat.connectPlan.pillAction'),
           onClick: () =>
@@ -271,13 +259,13 @@ export const resolveStellaProviderErrorToast = (
       }
     case 'chatgpt-auth':
       return {
-        title: 'Reconnect ChatGPT',
+        title: 'Sign in to ChatGPT again',
         description:
-          'Your ChatGPT sign-in has expired. Reconnect it from the model picker, or choose another model.',
+          "ChatGPT ended this computer's sign-in. Sign in again in AI plans, or choose another model.",
         variant: 'error',
-        duration: 10000,
-        action: chooseModelAction,
-        secondaryAction: BYOK_TOAST_ACTION,
+        duration: 12000,
+        action: { label: 'Open AI plans', onClick: openAiSettings },
+        secondaryAction: chooseModelAction,
       }
     case 'chatgpt-plan-unavailable':
       return {
@@ -332,7 +320,9 @@ export const resolveStellaProviderErrorToast = (
     }
     case 'free-allowance-exhausted':
       if (connectPlanOfferEnabled()) {
-        const copy = connectPlanCopy('allowance')
+        const copy = connectPlanCopy('allowance', {
+          onOtherAccount: stellaFreeAllowanceOnOtherAccount(classification.message),
+        })
         return {
           title: copy.title,
           description: copy.description,
@@ -413,7 +403,6 @@ export const resolveStellaProviderErrorToast = (
           action: chooseModelAction,
         }
       }
-      // Any provider's "model not found": never a Stella plan's doing.
       return {
         title: 'Model unavailable',
         description:
@@ -471,7 +460,6 @@ export const resolveStellaProviderErrorToast = (
         duration: 8000,
       }
     case 'model-unavailable':
-      // A model the user chose is named, with another to choose; Stella's own model never is.
       if (modelUnavailableNamesModel(classification.detail)) {
         return {
           title: 'This model is unavailable right now',
@@ -568,7 +556,6 @@ export const presentStellaProviderError = (
   reason: string | null | undefined,
   options: StellaProviderErrorToastOptions & {
     conversationId?: string | null
-    /** A stable id, so the caller can take the notice down again. */
     noticeId?: string
   } = {},
 ): void => {

@@ -1,12 +1,3 @@
-/**
- * The next run of a cron schedule, strictly after a given instant, under one civil-time policy shared by the
- * cloud and the computer schedulers: a time that a spring-forward gap skips does not run that day, and a time
- * that a fall-back overlap repeats runs once, at its first occurrence.
- *
- * Croner documents that policy, but `nextRun` can return an instant before its reference while the clock is
- * inside the repeated hour, and a gap-shifted instant that its own `match` rejects. Each candidate is checked
- * here, so a schedule always moves forward and gives the same answer from any reference time.
- */
 export type CronLike = {
   nextRun(reference?: Date): Date | null;
   match(date: Date): boolean;
@@ -18,7 +9,6 @@ const MAX_STEPS = 400;
 
 const offsetFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** The zone's offset from UTC at an instant, in ms; the host's own zone when none is named. */
 export const zoneOffsetMs = (atMs: number, zone: string | undefined): number => {
   if (!zone) return -new Date(atMs).getTimezoneOffset() * MINUTE_MS;
   let format = offsetFormats.get(zone);
@@ -42,7 +32,6 @@ const inRepeatedHour = (atMs: number, zone: string | undefined): boolean => {
 const shiftedOutOfGap = (cron: CronLike, atMs: number, zone: string | undefined): boolean =>
   zoneOffsetMs(atMs, zone) > zoneOffsetMs(atMs - TRANSITION_WINDOW_MS, zone) && !cron.match(new Date(atMs));
 
-/** The first run strictly after `afterMs`, or null when the expression has none. */
 export const nextCronRunAfter = (cron: CronLike, afterMs: number, zone: string | undefined): number | null => {
   let reference = afterMs;
   for (let step = 0; step < MAX_STEPS; step += 1) {
@@ -72,7 +61,6 @@ export type WallClock = {
   millisecond: number;
 };
 
-/** The wall-clock fields of an instant in a zone (the host's own when none is named). */
 export const wallClockOf = (atMs: number, zone: string | undefined): WallClock => {
   const shifted = new Date(atMs + zoneOffsetMs(atMs, zone));
   return {
@@ -88,10 +76,6 @@ export const wallClockOf = (atMs: number, zone: string | undefined): WallClock =
 
 const OFFSET_PROBE_MS = 18 * 60 * MINUTE_MS;
 
-/**
- * The instant a wall-clock time names in a zone. A time a fall-back overlap repeats is its first occurrence; a time
- * a spring-forward gap skips does not exist, and resolves to the first instant after the gap.
- */
 export const instantOfWallClock = (wall: WallClock, zone: string | undefined): number => {
   const naive = Date.UTC(wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second, wall.millisecond);
   const offsets = new Set(

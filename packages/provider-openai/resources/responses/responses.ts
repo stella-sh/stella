@@ -1,4 +1,3 @@
-/** The Responses API shapes pi-ai names in its declarations; bodies stay open, as Stella only passes them through. */
 type Open = { [key: string]: any };
 
 export type ServiceTier = "auto" | "default" | "flex" | "scale" | "priority" | "fast" | "ultrafast" | null;

@@ -4,6 +4,7 @@ import {
   asString,
   type Assembler,
   type AssembleOutcome,
+  type AssemblyProgress,
 } from "./types.js";
 
 export const createAnthropicAssembler = (): Assembler => {
@@ -178,5 +179,8 @@ export const createAnthropicAssembler = (): Assembler => {
     return { ok: true, body: message };
   };
 
-  return { push, finish };
+  const progress = (): AssemblyProgress =>
+    stopped || error !== undefined ? "final" : "open";
+
+  return { push, finish, progress };
 };

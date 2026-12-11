@@ -31,7 +31,6 @@ const readOverrides = async (db: D1Database | undefined): Promise<OverrideRow[]>
   }
 };
 
-/** The bundled defaults with D1's changes: a blocked emote leaves the list (its name is listed as blocked), an approved one joins it unless its name is taken. */
 export const currentEmoteList = async (db: D1Database | undefined): Promise<EmoteList> => {
   const overrides = await readOverrides(db);
   const blockedKeys = new Set<string>();
@@ -73,7 +72,6 @@ export const emotesResponse = async (request: Request, db: D1Database | undefine
   return new Response(JSON.stringify(list), { status: 200, headers });
 };
 
-/** Admin: approve or block one emote. A name already approved for another emote can't be reused. */
 export const setEmoteOverride = async (
   db: D1Database,
   body: Record<string, unknown>,

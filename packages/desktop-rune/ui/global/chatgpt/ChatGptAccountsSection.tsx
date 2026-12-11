@@ -1,4 +1,4 @@
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, showToast } from "../../kit/compat";
+import { Button, showToast, DropdownMenu, MenuItem } from "../../kit";
 import { useCallback, useState } from "react";
 import type {
   ChatGptSharedRegistration,
@@ -16,7 +16,6 @@ import {
   AiEmptyName,
   AiDetailsGroup,
   AiInUse,
-  AiLink,
   AiNote,
   AiPrimaryAccount,
   AiProviderSection,
@@ -120,14 +119,13 @@ export function ChatGptAccountsSection({
 }) {
   const t = useT();
   const useEngineButton = onUseEngine ? (
-    <Button variant="ghost" className="pill-btn" disabled={useEngineDisabled} onClick={onUseEngine}>
-      {t("settings.engineAccounts.use")}
-    </Button>
+    <Button size="sm" disabled={useEngineDisabled} onPress={onUseEngine}>{t("settings.engineAccounts.use")}</Button>
   ) : null;
   const chatgpt = useChatGptProfiles();
   const connect = useEngineConnect();
   const { computers } = useOtherComputers();
   const [busy, setBusy] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const { signIn } = chatgpt;
   const { start } = connect;
 
@@ -223,21 +221,16 @@ export function ChatGptAccountsSection({
 
   const addChatGpt = (label?: string) =>
     chatgpt.available ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <ContinueWithChatGptButton label={label} disabled={disabled} loading={adding} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={6} collisionPadding={12}>
-          <DropdownMenuItem onSelect={() => void signInHere()}>
-            {t(`${K}.addOnComputer`)}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!cloudAvailable} onSelect={() => void signInCloud()}>
-            {t(`${K}.addInCloud`)}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
+      <DropdownMenu id="chatgpt-add-account" open={addOpen} onOpenChange={setAddOpen} align="end" sideOffset={6} trigger={({ id, open, toggle }) => <ContinueWithChatGptButton id={id} expanded={open} label={label} disabled={disabled} loading={adding} onPress={toggle} />}>
+        <MenuItem onSelect={() => void signInHere()}>
+          {t(`${K}.addOnComputer`)}
+        </MenuItem>
+        <MenuItem disabled={!cloudAvailable} onSelect={() => void signInCloud()}>
+          {t(`${K}.addInCloud`)}
+        </MenuItem>
       </DropdownMenu>
     ) : (
-      <ContinueWithChatGptButton label={label} onClick={() => void signInCloud()} disabled={disabled} loading={adding} />
+      <ContinueWithChatGptButton label={label} onPress={() => void signInCloud()} disabled={disabled} loading={adding} />
     );
 
   const views = accounts.map((account) => {
@@ -288,12 +281,18 @@ export function ChatGptAccountsSection({
         onSelect: () => void signInCloud({ accountId: cloud.accountId, enablePlanUsage: true }),
       });
     }
+    const name = account.title;
     if (local && local.status !== "signed_out") {
       menu.push({
         key: "out-here",
         label: t(`${K}.signOutComputer`),
+        confirm: {
+          title: t(`${K}.confirm.signOutComputerTitle`, { name }),
+          body: t(`${K}.confirm.signOutComputerBody`),
+          confirmLabel: t(`${K}.signOut`),
+        },
         onSelect: () =>
-          void run(
+          run(
             async () => revokeNote("computer", await chatgpt.signOut(local.id)),
             t(`${K}.signedOut`),
           ),
@@ -303,8 +302,13 @@ export function ChatGptAccountsSection({
       menu.push({
         key: "out-cloud",
         label: t(`${K}.signOutCloud`),
+        confirm: {
+          title: t(`${K}.confirm.signOutCloudTitle`, { name }),
+          body: t(`${K}.confirm.signOutCloudBody`),
+          confirmLabel: t(`${K}.signOut`),
+        },
         onSelect: () =>
-          void run(
+          run(
             async () =>
               revokeNote("cloud", await cloudEnginesApi.disconnect("chatgpt", cloud.accountId)),
             t(`${K}.signedOut`),
@@ -315,8 +319,19 @@ export function ChatGptAccountsSection({
       menu.push({
         key: "remove",
         label: t(`${K}.remove`),
+        confirm: {
+          title: t(`${K}.confirm.removeTitle`, { name }),
+          body: t(
+            local && cloud
+              ? `${K}.confirm.removeBodyBoth`
+              : local
+                ? `${K}.confirm.removeBodyComputer`
+                : `${K}.confirm.removeBodyCloud`,
+          ),
+          confirmLabel: t(`${K}.remove`),
+        },
         onSelect: () =>
-          void run(async () => {
+          run(async () => {
             if (local) await chatgpt.remove(local.id);
             if (cloud) {
               await cloudEnginesApi.disconnect("chatgpt", cloud.accountId, { forget: true });
@@ -380,9 +395,7 @@ export function ChatGptAccountsSection({
             {chatgpt.signingIn ? (
               <AiNote
                 action={
-                  <Button variant="ghost" className="pill-btn" onClick={chatgpt.cancelSignIn}>
-                    {t("common.cancel")}
-                  </Button>
+                  <Button size="sm" onPress={chatgpt.cancelSignIn}>{t("common.cancel")}</Button>
                 }
               >
                 {t(`${K}.chatgptBrowserWaiting`)}
@@ -392,12 +405,7 @@ export function ChatGptAccountsSection({
           </>
         }>
         {connected && primary ? (
-          <AiPrimaryAccount name={primary.account.title} meta={
-              <>
-                {[formatPlan(primary.account.plan), primary.where].filter(Boolean).join(" · ")}
-                <AiLink label={t(`${K}.manageUsage`)} onClick={openChatGptUsage} external />
-              </>
-            } {...(engineInUse && primary.active
+          <AiPrimaryAccount name={primary.account.title} meta={[formatPlan(primary.account.plan), primary.where].filter(Boolean).join(" · ")} menuLabel={t(`${K}.moreLabel`, { name: primary.account.title })} menu={[{ key: "usage", label: t(`${K}.manageUsage`), onSelect: openChatGptUsage, external: true }]} {...(engineInUse && primary.active
               ? { status: <AiInUse label={t(`${K}.inUse`)} /> }
               : useEngineButton
                 ? { status: useEngineButton }

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Camera, GLTFLoader, Mat4, Program, Renderer, Transform, Vec3, type Mesh } from "ogl";
 
-const vertex = /* glsl */ `
+const vertex = `
   attribute vec3 position;
   attribute vec3 normal;
   attribute vec2 uv;
@@ -22,7 +22,7 @@ const vertex = /* glsl */ `
   }
 `;
 
-const fragment = /* glsl */ `
+const fragment = `
   precision highp float;
   uniform sampler2D tMap;
   uniform float uHasMap;

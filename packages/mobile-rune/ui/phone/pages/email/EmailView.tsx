@@ -58,7 +58,6 @@ export function EmailView({ state, bottom }: { state: EmailPageState; bottom: nu
   const [tellSending, setTellSending] = useState<Record<string, boolean>>({});
   const [pendingById, setPendingById] = useState<Record<string, PendingKind>>({});
   const [checking, setChecking] = useState(false);
-  const [ignoredOpen, setIgnoredOpen] = useState(false);
   const lastReadAtRef = useRef<number | undefined>(state.page.readAt);
   const lastItemAtRef = useRef<Map<string, number>>(new Map());
   const latest = useRef({ pendingById, tellDrafts, tellSending });
@@ -175,7 +174,6 @@ export function EmailView({ state, bottom }: { state: EmailPageState; bottom: nu
   if (state.unread > 0) metaParts.push(tPlural("email.workspace.summary.newSince", state.unread));
   if (state.accounts.length > 1) metaParts.push(tPlural("email.workspace.inboxes.count", state.accounts.length));
   const checkLabel = t("email.workspace.request.check");
-  const ignored = state.page.ignored;
 
   return (
     <col id="phone-email" grow={1} minH={0} scrollY px={GUTTER} pt={TOP} pb={bottom + 36}>
@@ -212,13 +210,7 @@ export function EmailView({ state, bottom }: { state: EmailPageState; bottom: nu
               tapLight();
               setSettingsOpen(true);
             }}
-          >
-            {state.rules.length > 0 ? (
-              <text {...T.headerBtnCount} color={c.textMuted}>
-                {String(state.rules.length)}
-              </text>
-            ) : null}
-          </Btn>
+          />
         </row>
       </row>
 
@@ -284,53 +276,6 @@ export function EmailView({ state, bottom }: { state: EmailPageState; bottom: nu
           );
         })
       )}
-
-      {ignored.count > 0 ? (
-        <col mt={26} pt={14} borderSides={[HAIR, 0, 0, 0]} border={c.borderWeak}>
-          <row
-            role="button"
-            label={tPlural("email.workspace.ignored.count", ignored.count)}
-            expanded={ignoredOpen}
-            focusable
-            align="center"
-            justify="between"
-            py={6}
-            pressScale={0.985}
-            onPress={() => {
-              tapLight();
-              setIgnoredOpen((open) => !open);
-            }}
-          >
-            <text {...T.ignoredLabel} color={c.textMuted}>
-              {tPlural("email.workspace.ignored.count", ignored.count)}
-            </text>
-            <Icon icon={glyph(ignoredOpen ? "chevron-down" : "chevron-right")} size={15} color={c.textWeaker} />
-          </row>
-          {ignoredOpen ? (
-            <col mt={6}>
-              {ignored.gist ? (
-                <text {...T.itemMeta} mt={3} color={c.textMuted}>
-                  {ignored.gist}
-                </text>
-              ) : null}
-              {ignored.senders?.length ? (
-                <col role="list" mt={10} borderSides={[HAIR, 0, 0, 0]} border={c.borderWeak}>
-                  {ignored.senders.map((sender) => (
-                    <row key={sender.name} role="listitem" align="end" justify="between" gap={12} py={10} borderSides={[0, 0, HAIR, 0]} border={c.borderWeak}>
-                      <text {...T.senderName} color={c.textStrong} shrink minW={0}>
-                        {sender.name}
-                      </text>
-                      <text {...T.senderCount} color={c.textMuted} shrink={false}>
-                        {String(sender.count)}
-                      </text>
-                    </row>
-                  ))}
-                </col>
-              ) : null}
-            </col>
-          ) : null}
-        </col>
-      ) : null}
 
       {state.nextReadAt ? (
         <row align="center" gap={6} mt={22} pt={14} borderSides={[HAIR, 0, 0, 0]} border={c.borderWeak}>

@@ -4,7 +4,7 @@
  * a 15 s burst refused against the live relay).
  */
 
-export const DICTATION_PCM_BYTES_PER_MS = 32;
+const DICTATION_PCM_BYTES_PER_MS = 32;
 export const DICTATION_INGRESS_AHEAD_MS = 4_000;
 export const DICTATION_MAX_FRAME_BYTES = 1_000 * DICTATION_PCM_BYTES_PER_MS;
 const DRAIN_INTERVAL_MS = 100;

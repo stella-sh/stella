@@ -6,7 +6,6 @@ import { useAuxWindow } from "../aux-window";
 
 const IDLE_ACTIVITY: CompanionActivity = { hovered: false, panelActive: false, expanded: false, recording: false, transcribing: false };
 
-/** desktop-ui's `useCompanionWindow`, over this window's own API. */
 export function useCompanionWindow(): { layout: CompanionLayout | null; activity: CompanionActivity } {
   const { api } = useAuxWindow();
   const [layout, setLayout] = useState<CompanionLayout | null>(null);
@@ -29,7 +28,6 @@ export function useCompanionWindow(): { layout: CompanionLayout | null; activity
   return { layout, activity };
 }
 
-/** Whether the companion is shown, per main's visibility broadcast. */
 export function useCompanionVisible(initial = true): boolean {
   const { api } = useAuxWindow();
   const [visible, setVisible] = useState(initial);
@@ -115,11 +113,6 @@ export function useReadAloudEnabled(): boolean {
 
 const DRAG_THRESHOLD_PX = 5;
 
-/**
- * desktop-ui's `useMarkPress`: a press under 5px toggles the panel, more drags the companion.
- * Main moves the window under the pointer, so the drag reads the cursor's screen point from the
- * engine rather than the window-relative pointer.
- */
 export function useMarkPress(onClick?: () => void): { dragging: boolean; onDrag: (d: Drag) => void; onContextMenu: () => void } {
   const { api } = useAuxWindow();
   const [dragging, setDragging] = useState(false);

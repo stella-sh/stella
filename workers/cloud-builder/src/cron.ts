@@ -35,11 +35,9 @@ export async function runScheduled(
     async () => (await import("./billing/provider-usage.js")).recordProviderUsage(cfEnv),
   ];
   if (controller.cron === HOURLY_CRON) {
-    // Disjoint tables and upstreams: run concurrently so wall time is bounded by the slowest sweep.
     await Promise.all([runSweep(deletions), runSweep(feedback), runSweep(providerUsage)]);
     return;
   }
-  // Keep user/session-touching auth sweeps serialized in one lane while all disjoint sweeps run concurrently.
   const authLane: NamedSweep[] = [
     deletions,
     ["auth tables", async () => (await import("./auth/sweeps.js")).sweepAuthTables(env)],

@@ -1,6 +1,3 @@
-// An inert element tree: enough of Element/Document for code that toggles classes, data
-// attributes and CSS variables, or creates detached elements. Nothing is laid out or painted.
-
 type Listener = () => void;
 
 export class DomTokenList {
@@ -119,8 +116,6 @@ const dataProp = (attr: string) => attr.slice(5).replace(/-([a-z])/g, (_, c: str
 export type ElementChange = { element: DomElement; kind: "class" | "attribute" | "style" | "children"; name: string };
 const changeListeners = new Set<(change: ElementChange) => void>();
 
-/** Observes class, attribute, style and child-list changes on any element (the UI kit reads theme variables from the root;
- * a detached drawing such as the StellaCharacter rig redraws only when its own subtree changes). */
 export function onElementChange(listener: (change: ElementChange) => void): () => void {
   changeListeners.add(listener);
   return () => changeListeners.delete(listener);
@@ -267,7 +262,6 @@ export class DomCanvasElement extends DomElement {
 
 export class DomDocument extends EventTarget {
   readonly nodeType = 9;
-  /** Rune-only: `onElementChange` for UI code, which reaches the host DOM only through `document`. */
   readonly observeElementChanges = onElementChange;
   readonly documentElement = new DomElement("html");
   readonly head = new DomElement("head");

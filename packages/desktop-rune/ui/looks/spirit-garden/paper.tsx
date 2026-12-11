@@ -2,35 +2,23 @@ import { useMemo, useState } from "react";
 import type { VectorPath } from "../../rune";
 import { leaf, n, oval, rng, smooth, type Point } from "./paint";
 
-/** How far a sheet's drawing reaches past the box it is laid on. */
 const MARGIN = 3;
 
 export type Paper = {
-  /** The paper's own colour: what its torn edge is made of. */
   tone: string;
   radius: number;
   seed: number;
-  /** How far the edge wanders, in points (under 3). */
   rough?: number;
-  /** Pigment that pooled along the edge of a wash. */
   pooled?: string;
-  /** A thin line painted just inside the edge. */
   line?: string;
-  /** A painted band across the top, this tall. */
   band?: { tone: string; tall: number };
-  /** A wash rising from the bottom edge. */
   wash?: string;
-  /** A brush stroke drawn along the bottom. */
   underline?: string;
-  /** A hole punched near the start edge, as in a paper tag. */
   hole?: string;
-  /** The hole is at the top instead, as in a slip that hangs. */
   hung?: boolean;
-  /** Wood grain drawn along the sheet. */
   grain?: string;
 };
 
-/** A rounded rectangle walked as points, each pushed out from the edge by up to `rough`. */
 function edgePoints(w: number, h: number, inset: number, radius: number, rough: number, seed: number): Point[] {
   const r = rng(seed);
   const [x0, y0, x1, y1] = [inset, inset, w - inset, h - inset];
@@ -66,7 +54,6 @@ function edgePoints(w: number, h: number, inset: number, radius: number, rough: 
 const rounded = (x0: number, y0: number, x1: number, y1: number, R: number) =>
   `M${n(x0 + R)} ${n(y0)}L${n(x1 - R)} ${n(y0)}Q${n(x1)} ${n(y0)} ${n(x1)} ${n(y0 + R)}L${n(x1)} ${n(y1 - R)}Q${n(x1)} ${n(y1)} ${n(x1 - R)} ${n(y1)}L${n(x0 + R)} ${n(y1)}Q${n(x0)} ${n(y1)} ${n(x0)} ${n(y1 - R)}L${n(x0)} ${n(y0 + R)}Q${n(x0)} ${n(y0)} ${n(x0 + R)} ${n(y0)}Z`;
 
-/** A line across from `x0` to `x1` near `y` that wavers by `sway`. */
 function waver(r: () => number, x0: number, x1: number, y: number, sway: number, step = 34): Point[] {
   const count = Math.max(2, Math.round((x1 - x0) / step));
   return Array.from({ length: count + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / count, y + (r() - 0.5) * 2 * sway] as Point);
@@ -105,11 +92,6 @@ function drawSheet(w: number, h: number, p: Paper): VectorPath[] {
   return out;
 }
 
-/**
- * The hand-made part of a paper surface, laid under its content: the wandering edge the box's own
- * straight one hides behind, and whatever is painted on the sheet. The box keeps its plain fill,
- * so a sheet that has not measured itself yet is still paper.
- */
 export function Sheet(p: Paper) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const { tone, radius, seed, rough, pooled, line, wash, underline, hole, hung, grain } = p;
@@ -127,7 +109,6 @@ export function Sheet(p: Paper) {
 
 export type Ink = { stem: string; leaf: string; bloom: string; heart: string };
 
-/** A pressed sprig, 30 by 30: one of four, each a little different for each `seed`. */
 export function sprig(seed: number, ink: Ink): VectorPath[] {
   const r = rng(seed * 13 + 5);
   const kind = seed % 4;
@@ -161,7 +142,6 @@ export function sprig(seed: number, ink: Ink): VectorPath[] {
   return out;
 }
 
-/** The pressed sprig tucked into a corner of one of Stella's replies. */
 export function Sprig({ seed, ink }: { seed: number; ink: Ink }) {
   const paths = useMemo(() => sprig(seed, ink), [seed, ink]);
   return <vector viewBox={[30, 30]} paths={paths} w={30} h={30} absolute={{ right: -10, top: -13 }} rotate={((seed % 7) - 3) * 0.06} inert />;

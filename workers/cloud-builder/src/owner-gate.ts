@@ -1,7 +1,9 @@
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
-import { builtinViewsSkill } from "./builtin-views-skill.js";
+import { builtinSkillsVersion } from "./builtin-skills.js";
+import { admitDeviceKey, type DeviceKeyAdmission } from "./devices/device-key-pins.js";
+import { DPOP_ALGORITHMS } from "@stella/contracts/gateway/dpop";
 import type { OwnerHomeContext } from "./owner-home-context.js";
 import {
   type CloudChatHandoff,
@@ -13,6 +15,7 @@ import { releasingStub } from "./rpc-release.js";
 import { computerOnlyEngineInCloudMessage, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
 import { HEADER_SESSION, HEADER_TOKEN_EXP, HEADER_TOKEN_IAT } from "./conversation-types.js";
 import { OwnerStore } from "./owner-store/store.js";
+import { claimReflectionStart, isReflectionJob } from "./owner-store/domains/always-on.js";
 import type {
   OwnerCaller,
   OwnerHost,
@@ -99,7 +102,9 @@ import {
   type SpendReservation,
   turnAllowance,
   type UsageBatchResult,
+  freeComputerStanding,
 } from "./owner-store/domains/billing.js";
+import { grantFreeComputer, readFreeComputer, settleFreeComputer } from "./owner-store/domains/free-computer.js";
 import {
   exportCostDaily,
   ownerCostReport,
@@ -149,8 +154,10 @@ import {
   type DevicePresenceDeviceFrame,
   type DevicesResponse,
   DISPATCH_ACCEPTED_LEASE_MS,
+  DISPATCH_CLAIM_LEASE_MS,
   DISPATCH_OFFER_WINDOW_MS,
   DISPATCH_RECONNECT_GRACE_MS,
+  DEVICE_PRESENCE_RESTART_CLOSE_CODE,
   DISPATCH_PAYLOAD_TTL_MS,
   type DispatchError,
   type DispatchState,
@@ -158,7 +165,7 @@ import {
 } from "@stella/contracts/turn-plane/placement";
 import {
   canonicalDispatchPayloadJson,
-  legacyDispatchPayloadJson,
+  legacyDispatchPayloadJsons,
   sha256Hex,
 } from "@stella/contracts/turn-plane/pairing-proof";
 import type { OwnerEvent } from "@stella/contracts/turn-plane/owner-events";
@@ -172,7 +179,7 @@ import {
   MAX_DISPATCH_PAYLOAD_BYTES,
 } from "./dispatch-policy.js";
 import type { OwnerModelGrant } from "./owner-model-grants.js";
-import { ownerModeEnabled } from "./selfhost/owner-mode.js";
+import { cloudAgentCaps, ownerModeEnabled } from "./selfhost/owner-mode.js";
 import { gatewayCapabilities } from "./selfhost/discovery.js";
 import { MemoryPolicyError } from "./memory-policy.js";
 import type {
@@ -194,6 +201,11 @@ import { readMemoryPolicy } from "./owner-store/domains/home.js";
 import { EMPTY_NATIVE_HISTORY_CURSOR } from "./native-state-checkpoint.js";
 import type { ResolvedTurnState } from "./turn-state-registry.js";
 import { agentSandboxId, agentTurnSessionId } from "./workspace.js";
+import { newAgentThreadId } from "@stella/contracts/backend/agent-threads";
+import { containerCapsEnabled } from "./container-cap.js";
+import { initialInstanceSize } from "./instance-size.js";
+import { sandboxClient } from "./sandbox-client.js";
+import { isSlackConversationId } from "./slack/conversation-id.js";
 import type {
   TurnStateOwnerOp,
   TurnStateOwnerResult,
@@ -213,9 +225,14 @@ import type {
   OwnerGateWithdrawKeyInput,
   OwnerGateDispatchResult,
   OwnerGateStatusResult,
+  AgentSpareBoot,
   AgentSpareClaim,
   AgentSpareClaudePrewarm,
   AgentSpareReturnDisposition,
+  ReservedAgentSpare,
+  SpareClaimRequest,
+  SparePurpose,
+  SpareTrigger,
 } from "./owner-gate/types.js";
 import {
   HEADER_PRESENCE_DEVICE_ID,
@@ -228,6 +245,7 @@ import {
   AGENT_SPARE_UNREADY_TTL_MS,
   AGENT_SPARE_CLAIM_PREFIX,
   AGENT_SPARE_CLAIM_RETENTION_MS,
+  AGENT_SPARE_WAKE_INTERVAL_MS,
   AGENT_START_PREFIX,
   AGENT_START_RETENTION_MS,
   AGENT_CONTAINER_USED_KEY,
@@ -245,6 +263,7 @@ import {
   type PresenceAttachment,
   presenceTag,
   deviceDestination,
+  presenceGraceEndsAt,
 } from "./owner-gate/presence.js";
 import {
   withTimeout,
@@ -262,7 +281,6 @@ import {
 } from "./owner-gate/support.js";
 import { OwnerGateCloudDispatch } from "./owner-gate/cloud-dispatch.js";
 
-/** Marks a canceled record that only holds a withdrawn send's idempotency key. */
 const WITHDRAWN_KEY_FINGERPRINT = "withdrawn-key";
 
 export type {
@@ -333,16 +351,17 @@ type AgentStartAllocation = {
   createdAt: number;
 };
 
-/** How long a mint waits for the gateway to close the device's previous capability. */
 const CLOSE_CAPABILITY_TIMEOUT_MS = 2_000;
+
+const STORAGE_REPORT_COUNT_CAP = 2_000;
 
 export class OwnerGate extends OwnerGateCloudDispatch {
   private testClaudeChecked = false;
   private readonly holderTurns = new Map<string, Promise<unknown>>();
   private lastAgentStartPrunedAt = 0;
   private lastAgentSpareClaimPrunedAt = 0;
+  private agentSpareWokenAt: { sandboxId: string; at: number } | undefined;
 
-  /** Runs `work` after any earlier work for the same holder in this object has finished. */
   private async serialByHolder<T>(holder: string, work: () => Promise<T>): Promise<T> {
     if (!holder) return await work();
     const before = this.holderTurns.get(holder) ?? Promise.resolve();
@@ -395,6 +414,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       askDeviceConsent: (input) => this.askDeviceConsent(input.deviceId, input.requestedAt),
       relayDeviceRequest: (input) => this.relayCloudDeviceRequest(input),
       devices: () => this.devices(),
+      waitForDeviceSettle: (deviceId, maxWaitMs) =>
+        this.waitForDeviceSettle(deviceId, maxWaitMs),
       homeChanged: (ownerGeneration, revision) =>
         this.homeContextCache().changed(ownerGeneration, revision),
       changeMemoryPolicy: (change) => this.changeMemoryPolicyForCall(change),
@@ -403,6 +424,17 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       log,
     }));
   }
+  protected claimScheduledStart(row: DispatchRow): string | null {
+    if (row.ingress !== "schedule" || !isReflectionJob(row.idempotency_key)) return null;
+    const store = this.ownerStore();
+    try {
+      const claim = claimReflectionStart(store.context(null), { jobId: row.idempotency_key });
+      return claim.admitted ? null : "Always-on Stella was turned off before this Reflection started.";
+    } finally {
+      store.flush();
+    }
+  }
+
   ownerStore(): OwnerStore {
     return (this.ownerStoreState ??= new OwnerStore({
       ctx: this.ctx,
@@ -445,9 +477,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const store = this.ownerStore();
     const effects = applyOwnerEventsToStore(store.context(null), current);
     store.flush();
-    if (store.consumeDeadlinesDirty()) {
-      await this.scheduleAlarm(Date.now());
-    }
+    await this.flushScheduledJobs("owner_events", Date.now());
     for (const event of current) {
       if (event.kind !== "turn.event" || !event.terminal) continue;
       const outcome = event.terminalStatus;
@@ -473,9 +503,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     name: string;
     args: unknown;
     caller: OwnerCaller;
-    /** The HTTP client's `x-stella-capabilities`; absent when another part of the cloud calls on the owner's behalf. */
     capabilities?: string[];
-    /** Which kind of app made the request (`requestPlatform`), for usage records. */
     platform?: CostPlatform;
   }): Promise<RpcResponse> {
     await this.ensureTestClaude();
@@ -502,9 +530,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (response.ok && input.name === "memory.files.write") {
       this.clearWorldMemoryEmpty();
     }
-    if (store.consumeDeadlinesDirty()) {
-      await this.scheduleAlarm(Date.now());
-    }
+    await this.flushScheduledJobs(input.name, Date.now());
     return response;
   }
 
@@ -580,60 +606,46 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async storageReport(): Promise<{
     databaseBytes: number;
-    tables: Array<{ name: string; rows: number; bytes: number }>;
+    tables: Array<{ name: string; rows: number; rowsExact: boolean }>;
     jobs: Array<{ kind: string; count: number; nextRunAt: number }>;
+    jobsCapped: boolean;
     alarmAt: number | null;
   }> {
     this.ensureSchema();
     this.ownerStore().ensureSchema();
     const sql = this.ctx.storage.sql;
     const names = sql
-      .exec<{ name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+      .exec<{ name: string; sql: string | null }>(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
       )
-      .toArray()
-      .map((row) => row.name);
-    let pages: Map<string, number> | null = null;
-    try {
-      pages = new Map(
-        sql
-          .exec<{ name: string; bytes: number }>(
-            "SELECT name, SUM(pgsize) AS bytes FROM dbstat GROUP BY name",
-          )
-          .toArray()
-          .map((row) => [row.name, row.bytes]),
-      );
-    } catch {
-      pages = null;
-    }
+      .toArray();
     const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
-    const tables = names.map((name) => {
-      const rows =
-        sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${quote(name)}`).one().n;
-      let bytes = pages?.get(name) ?? 0;
-      if (!pages) {
-        try {
-          const columns = sql
-            .exec<{ name: string }>("SELECT name FROM pragma_table_info(?)", name)
-            .toArray()
-            .map((row) => `COALESCE(LENGTH(${quote(row.name)}), 0)`);
-          bytes = columns.length
-            ? (sql
-                .exec<{ b: number | null }>(
-                  `SELECT SUM(${columns.join(" + ")}) AS b FROM ${quote(name)}`,
-                )
-                .one().b ?? 0)
-            : 0;
-        } catch {
-          bytes = 0;
-        }
+    // A virtual table (FTS) may answer either query by scanning; its shadow tables are listed and sized instead.
+    const tables = names.filter(({ sql: ddl }) => !/^\s*CREATE\s+VIRTUAL\b/iu.test(ddl ?? "")).map(({ name, sql: ddl }) => {
+      if (!/\bWITHOUT\s+ROWID\b/iu.test(ddl ?? "")) {
+        // Two subqueries: SQLite seeks for a lone MIN or MAX, but scans the table for both in one SELECT.
+        const span = sql
+          .exec<{ lo: number | null; hi: number | null }>(
+            `SELECT (SELECT rowid FROM ${quote(name)} ORDER BY rowid LIMIT 1) AS lo,
+                    (SELECT rowid FROM ${quote(name)} ORDER BY rowid DESC LIMIT 1) AS hi`,
+          )
+          .one();
+        const rows = span.lo === null || span.hi === null ? 0 : span.hi - span.lo + 1;
+        return { name, rows, rowsExact: rows <= 1 };
       }
-      return { name, rows, bytes };
+      const counted = sql
+        .exec<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${quote(name)} LIMIT ${STORAGE_REPORT_COUNT_CAP + 1})`,
+        )
+        .one().n;
+      return { name, rows: counted, rowsExact: counted <= STORAGE_REPORT_COUNT_CAP };
     });
-    tables.sort((a, b) => b.bytes - a.bytes);
+    tables.sort((a, b) => b.rows - a.rows);
     const jobs = sql
       .exec<{ kind: string; count: number; next_run_at: number }>(
-        "SELECT kind, COUNT(*) AS count, MIN(run_at) AS next_run_at FROM owner_jobs GROUP BY kind",
+        `SELECT kind, COUNT(*) AS count, MIN(run_at) AS next_run_at
+           FROM (SELECT kind, run_at FROM owner_jobs ORDER BY run_at LIMIT ${STORAGE_REPORT_COUNT_CAP})
+          GROUP BY kind`,
       )
       .toArray()
       .map((row) => ({ kind: row.kind, count: row.count, nextRunAt: row.next_run_at }));
@@ -641,6 +653,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       databaseBytes: sql.databaseSize,
       tables,
       jobs,
+      jobsCapped: jobs.reduce((sum, job) => sum + job.count, 0) >= STORAGE_REPORT_COUNT_CAP,
       alarmAt: await this.ctx.storage.getAlarm(),
     };
   }
@@ -667,9 +680,33 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       "claudeSessions.commitStaged",
       input.staged,
     );
-    if (store.consumeDeadlinesDirty()) {
-      await this.scheduleAlarm(Date.now());
+    await this.flushScheduledJobs("claudeSessions.commitStaged", Date.now());
+    return response;
+  }
+
+  async driveCommitDirectPut(input: {
+    direct: unknown;
+    caller: OwnerCaller;
+  }): Promise<RpcResponse> {
+    const store = this.ownerStore();
+    const { db } = store.context(input.caller);
+    if (callerSessionRevoked(db, input.caller)) {
+      return {
+        ok: false,
+        error: toBackendError(
+          new RpcError(
+            "UNAUTHENTICATED",
+            "You were signed out. Sign in again to continue.",
+          ),
+        ),
+      };
     }
+    noteCallerIdentity(db, input.caller);
+    const response = await store.internalCall(
+      "drive.commitDirectPut",
+      input.direct,
+    );
+    await this.flushScheduledJobs("drive.commitDirectPut", Date.now());
     return response;
   }
 
@@ -742,8 +779,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
     const response = await run();
     if (!response.ok && isUnknownOperation(response.error)) await this.#restartOnNewerCode(name);
-    // The alarm just set stays as the fallback: it is never less than a second away, and an event is worth less
-    // the longer it waits.
     await this.flushScheduledJobs(name, Date.now());
     return response;
   }
@@ -815,6 +850,23 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     request: SessionCapabilityRequest,
   ): Promise<BillingControlResult<GatewaySessionCapabilityResponse>> {
     const now = Date.now();
+    let deviceAdmission: DeviceKeyAdmission;
+    try {
+      deviceAdmission = await admitDeviceKey(
+        this.env.DB,
+        {
+          deviceKeyHash: request.deviceKeyHash,
+          ...(request.devicePqKey ? { hybrid: request.devicePqKey } : {}),
+        },
+        now,
+      );
+    } catch {
+      return { ok: false, status: null, code: null, retryable: true };
+    }
+    if (!deviceAdmission.ok) {
+      log("error", "device_key_refused", { ownerId: this.ownerId(), reason: deviceAdmission.reason });
+      return { ok: false, status: 400, code: "dpop_invalid", retryable: false };
+    }
     if (
       typeof request.sessionId === "string" &&
       callerSessionRevoked(this.ownerStore().context(null, now).db, {
@@ -838,15 +890,31 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     );
     if (!admission.ok) return admission;
     const { ownerGeneration, identityLevel } = admission.body;
+    if (!paying) {
+      try {
+        await this.billingWrite((ctx) =>
+          settleFreeComputer(ctx, {
+            deviceKeyHash: request.deviceKeyHash,
+            ...(request.machine ? { machine: request.machine } : {}),
+            standing: freeComputerStanding(ctx),
+            final: true,
+            source: "session",
+          }),
+        );
+      } catch (error) {
+        log("error", "free_computer_settle_failed", {
+          ownerId: this.ownerId(),
+          message: error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200),
+        });
+        return { ok: false, status: null, code: null, retryable: true };
+      }
+    }
     const jti = crypto.randomUUID();
     const expiresAt =
       (Math.floor(now / 1000) +
         Math.ceil(GATEWAY_SESSION_CAPABILITY_TTL_MS / 1000)) *
       1000;
     const holder = request.deviceKeyHash;
-    // One device's mints take turns, so each closes the capability the one
-    // before it granted; run side by side, both would close only the older one
-    // and leave each other's open.
     const grant = await this.serialByHolder(holder, async () => {
       const replaced = await this.closeReplacedCapabilities(holder, ownerGeneration, now);
       return await this.billingWrite((ctx) => {
@@ -867,11 +935,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         jti,
         gen: ownerGeneration,
         dpk: request.deviceKeyHash,
+        ...(deviceAdmission.pqKeyHash ? { dpq: deviceAdmission.pqKeyHash } : {}),
         kind: "session",
         ledgerScope: "owner-relay-v2",
         audience: grant.audience,
         budgetMicroCents: grant.budgetMicroCents,
         ...(grant.usageLimit ? { usageLimit: grant.usageLimit.reason } : {}),
+        ...(grant.usageLimit?.cause ? { usageCause: grant.usageLimit.cause } : {}),
         ...(grant.lighterModelUntil !== null ? { lighterUntil: grant.lighterModelUntil } : {}),
       },
       await capabilitySigningKey(this.env),
@@ -889,11 +959,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     };
   }
 
-  /**
-   * Closes the capabilities this device was given before, at the gateway, so
-   * their unspent grants can be released for the one being minted. A grant
-   * the gateway didn't confirm closed keeps its reservation.
-   */
   private async closeReplacedCapabilities(
     holder: string,
     generation: string,
@@ -1074,6 +1139,14 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     await this.billingWrite((ctx) => setAdminPlan(ctx, input));
   }
 
+  async freeComputer(): Promise<ReturnType<typeof readFreeComputer>> {
+    return readFreeComputer(this.ownerStore().context(null).db);
+  }
+
+  async grantFreeComputer(actor: string): Promise<void> {
+    await this.billingWrite((ctx) => grantFreeComputer(ctx, actor));
+  }
+
   async grantBillingCredit(input: { grantId: string; amountCents: number; note: string }): Promise<{ granted: boolean }> {
     return await this.billingWrite((ctx) => grantAdminCredit(ctx, input));
   }
@@ -1147,7 +1220,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   ): Promise<OwnerHomeContext> {
     const context = await this.homeContextCache().load({
       ownerGeneration,
-      builtins: (await builtinViewsSkill()).versionId,
+      builtins: await builtinSkillsVersion(),
       assertPolicy: (policy) =>
         this.memoryPolicy().assert(policy, fenceGeneration),
       fetch: async () => {
@@ -1369,6 +1442,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       return {
         ...owned,
         plan: billing.plan,
+        ...(billing.standing ? { standing: billing.standing } : {}),
         cloudSandbox: sandboxAccess,
         identityLevel: billing.identityLevel,
         allowance: billing.allowance,
@@ -1600,7 +1674,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async acquireAgentContainer(input: {
     sandboxId: string;
-    /** The attempt (its sandbox session) taking the container; a release names it to drop only its own hold. */
     holder?: string;
     now?: number;
   }): Promise<{ ok: boolean; running: number }> {
@@ -1633,8 +1706,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       now,
       input.holder?.trim() || null,
     );
-    // A task starting (a new hold, or a new attempt taking one over) is recent task use; a renewal of the same hold
-    // while a long task runs is not.
     if (!held || (heldBy.holder ?? null) !== (input.holder?.trim() || null)) {
       this.ctx.storage.kv.put(AGENT_CONTAINER_USED_KEY, now);
     }
@@ -1645,11 +1716,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     };
   }
 
-  /**
-   * Drops a container's hold. With a `holder`, only that attempt's own: a later attempt on the same sandbox took the
-   * hold over, and an earlier attempt's late release (as the sandbox ignores one for an older session) leaves it, so
-   * the live container stays counted and in the purge inventory.
-   */
   async releaseAgentContainer(input: { sandboxId: string; holder?: string }): Promise<void> {
     this.ensureSchema();
     const sandboxId = input.sandboxId?.trim() ?? "";
@@ -1662,7 +1728,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           holder,
         ).rowsWritten
       : this.ctx.storage.sql.exec(`DELETE FROM agent_containers WHERE sandbox_id = ?`, sandboxId).rowsWritten;
-    // A task ending counts as recent task use too, so a long task's owner keeps a spare for the follow-up it prompts.
     if (released > 0) this.ctx.storage.kv.put(AGENT_CONTAINER_USED_KEY, Date.now());
   }
 
@@ -1676,39 +1741,89 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return spare && !held.includes(spare) ? [...held, spare] : held;
   }
 
-  /**
-   * Names the owner's one spare agent container, booted ahead of its next agent thread: the one already named, else
-   * `candidate`. Null for an owner whose plan has no cloud containers or whose last cloud task is older than
-   * AGENT_SPARE_RECENT_USE_MS: chat turns, typing and the chat's own container never make an owner eligible.
-   */
-  async reserveAgentSpare(input: {
-    candidate: string;
-    threadId?: string;
-    now?: number;
-  }): Promise<{
-    sandboxId: string;
-    threadId?: string;
-    ownerGeneration: string;
-    existing: boolean;
-    ready: boolean;
-    claudePrewarm?: AgentSpareClaudePrewarm;
-  } | null> {
+  private spareFits(input: Pick<SpareClaimRequest, "conversationId" | "size" | "attempt">): boolean {
+    return (
+      this.env.AGENT_SPARES === "1" &&
+      input.attempt === 1 &&
+      input.size === initialInstanceSize({}) &&
+      !(input.conversationId && isSlackConversationId(input.conversationId))
+    );
+  }
+
+  async claimSpare(input: SpareClaimRequest & { now?: number }): Promise<AgentSpareClaim | null> {
     this.ensureSchema();
-    const now = input.now ?? Date.now();
-    const candidate = input.candidate?.trim() ?? "";
-    if (!candidate) throw new TypeError("reserveAgentSpare needs a sandbox id.");
+    const claimed = await this.claimFromPool(input, input.now ?? Date.now());
+    if (input.refill) this.refillSpareLater(input.purpose, "task");
+    return claimed;
+  }
+
+  private async claimFromPool(ask: SpareClaimRequest, now: number): Promise<AgentSpareClaim | null> {
+    const fits = this.spareFits(ask);
+    const claimed = fits ? await this.takeSpare(ask, now) : null;
+    log("info", "agent_spare_claim", {
+      purpose: ask.purpose,
+      outcome: claimed ? "claimed" : fits ? "none_ready" : "unfit",
+      refill: Boolean(ask.refill),
+      ...(claimed ? { sandbox: claimed.sandboxId.slice(0, 16) } : {}),
+      ...(claimed?.slotAcquired ? { slotAcquired: true } : {}),
+    });
+    return claimed;
+  }
+
+  async warmSpare(input: { purpose: SparePurpose; trigger: SpareTrigger }): Promise<{ eligible: boolean }> {
+    this.ensureSchema();
+    return { eligible: await this.refillSpare(input.purpose, input.trigger) };
+  }
+
+  private refillSpareLater(purpose: SparePurpose, trigger: SpareTrigger): void {
+    this.ctx.waitUntil(this.refillSpare(purpose, trigger).catch(() => false));
+  }
+
+  private async refillSpare(purpose: SparePurpose, trigger: SpareTrigger): Promise<boolean> {
+    const spare = await this.reserveSpare();
+    if (!spare) return false;
+    if (spare.existing && !spare.ready) return true;
+    const now = Date.now();
+    const woken = this.agentSpareWokenAt;
+    if (spare.existing && woken?.sandboxId === spare.sandboxId && now - woken.at < AGENT_SPARE_WAKE_INTERVAL_MS) {
+      return true;
+    }
+    const sessions = this.env.BUILD_SESSIONS;
+    if (!sessions) return true;
+    this.agentSpareWokenAt = { sandboxId: spare.sandboxId, at: now };
+    const response = await sessions
+      .getByName(spare.threadId ?? `spare:${spare.sandboxId}`)
+      .fetch("https://build-session/agent-spare/boot", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ownerId: this.ownerId(), purpose, trigger, spare } satisfies AgentSpareBoot),
+      })
+      .catch((error: unknown) => {
+        log("error", "agent_spare_boot_unsent", { purpose, trigger, message: error instanceof Error ? error.message : String(error) });
+        return null;
+      });
+    await response?.body?.cancel().catch(() => undefined);
+    return true;
+  }
+
+  private async reserveSpare(): Promise<ReservedAgentSpare | null> {
+    if (this.env.AGENT_SPARES !== "1") return null;
+    if (containerCapsEnabled(this.env) && cloudAgentCaps(this.env).maxConcurrent === 1) return null;
+    const now = Date.now();
     const kv = this.ctx.storage.kv;
     const usedAt = kv.get<number>(AGENT_CONTAINER_USED_KEY);
     if (usedAt === undefined || now - usedAt > AGENT_SPARE_RECENT_USE_MS) return null;
     await this.ensureTestClaude();
     const storeCtx = this.ownerStore().context(null, now);
-    if (!PLAN_CATALOG[billingPlan(storeCtx).plan].cloudContainers) return null;
+    if (!PLAN_CATALOG[billingPlan(storeCtx).plan].cloudContainers || !cloudSandboxAccess(storeCtx).enabled) {
+      return null;
+    }
     const ownerGeneration = readOwnerState(storeCtx.db).generation;
-    const current = kv.get<AgentSpare>(AGENT_SPARE_KEY);
-    if (
-      current &&
-      (current.readyAt !== undefined || now - current.reservedAt <= AGENT_SPARE_UNREADY_TTL_MS)
-    ) {
+    const named = (): ReservedAgentSpare | null => {
+      const current = kv.get<AgentSpare>(AGENT_SPARE_KEY);
+      if (!current || (current.readyAt === undefined && Date.now() - current.reservedAt > AGENT_SPARE_UNREADY_TTL_MS)) {
+        return null;
+      }
       return {
         sandboxId: current.sandboxId,
         ...(current.threadId ? { threadId: current.threadId } : {}),
@@ -1716,7 +1831,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         existing: true,
         ready: current.readyAt !== undefined,
       };
-    }
+    };
+    const existing = named();
+    if (existing) return existing;
+    const candidate = await agentSandboxId(this.ownerId(), `spare:${crypto.randomUUID()}`);
     let claudePrewarm: AgentSpareClaudePrewarm | undefined;
     try {
       const engines = snapshotEngines(storeCtx.db, {
@@ -1757,31 +1875,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         }
       }
     } catch {}
-    // Re-check AGENT_SPARE_KEY synchronously after awaits so a concurrent reserve/ready
-    // cannot be overwritten by a slower caller.
-    const writeNow = input.now ?? Date.now();
-    const latest = kv.get<AgentSpare>(AGENT_SPARE_KEY);
-    if (
-      latest &&
-      (latest.readyAt !== undefined || writeNow - latest.reservedAt <= AGENT_SPARE_UNREADY_TTL_MS)
-    ) {
-      return {
-        sandboxId: latest.sandboxId,
-        ...(latest.threadId ? { threadId: latest.threadId } : {}),
-        ownerGeneration,
-        existing: true,
-        ready: latest.readyAt !== undefined,
-      };
-    }
-    const threadId = input.threadId?.trim() || undefined;
-    kv.put(AGENT_SPARE_KEY, {
-      sandboxId: candidate,
-      reservedAt: writeNow,
-      ...(threadId ? { threadId } : {}),
-    } satisfies AgentSpare);
+    const latest = named();
+    if (latest) return latest;
+    const threadId = newAgentThreadId();
+    kv.put(AGENT_SPARE_KEY, { sandboxId: candidate, reservedAt: Date.now(), threadId } satisfies AgentSpare);
     return {
       sandboxId: candidate,
-      ...(threadId ? { threadId } : {}),
+      threadId,
       ownerGeneration,
       existing: false,
       ready: false,
@@ -1828,30 +1928,24 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return true;
   }
 
-  /**
-   * Takes the owner's spare for a new agent thread; the caller boots the next one. The claim names this one handout,
-   * so only its claimer can give the spare back, and a replayed return answers as the first did.
-   */
-  async claimAgentSpareLease(
-    input: { now?: number; requireReady?: boolean; acquireHolder?: string } = {},
+  private async takeSpare(
+    input: Pick<SpareClaimRequest, "holder">,
+    now: number,
   ): Promise<AgentSpareClaim | null> {
-    this.ensureSchema();
-    const now = input.now ?? Date.now();
     const kv = this.ctx.storage.kv;
     this.pruneAgentSpareClaims(now);
     const current = kv.get<AgentSpare>(AGENT_SPARE_KEY);
     if (!current) return null;
-    if (current.readyAt === undefined && now - current.reservedAt > AGENT_SPARE_UNREADY_TTL_MS) {
-      kv.delete(AGENT_SPARE_KEY);
+    if (current.readyAt === undefined) {
+      if (now - current.reservedAt > AGENT_SPARE_UNREADY_TTL_MS) kv.delete(AGENT_SPARE_KEY);
       return null;
     }
-    if (input.requireReady && current.readyAt === undefined) return null;
     let slotAcquired = false;
-    if (input.acquireHolder) {
+    if (input.holder) {
       kv.delete(AGENT_SPARE_CLAUDE_CHILD_KEY);
       const slot = await this.acquireAgentContainer({
         sandboxId: current.sandboxId,
-        holder: input.acquireHolder,
+        holder: input.holder,
         now,
       });
       if (!slot.ok) return null;
@@ -1874,22 +1968,20 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     };
   }
 
-  /**
-   * Gives back a claimed spare its claimer did not use. It is the owner's spare again unless a newer one was reserved
-   * meanwhile; then nobody holds it and the claimer stops it ("displaced"). A claim this gate doesn't know is
-   * "unrecognized": its container may be in use, so it is never stopped.
-   */
-  async returnAgentSpareLease(input: AgentSpareClaim & { now?: number }): Promise<AgentSpareReturnDisposition> {
+  async returnSpare(input: AgentSpareClaim & { now?: number }): Promise<AgentSpareReturnDisposition> {
     this.ensureSchema();
     const sandboxId = input.sandboxId?.trim() ?? "";
     const claim = input.claim?.trim() ?? "";
-    if (!sandboxId || !claim) throw new TypeError("returnAgentSpareLease needs a sandbox id and its claim.");
+    if (!sandboxId || !claim) throw new TypeError("returnSpare needs a sandbox id and its claim.");
     const now = input.now ?? Date.now();
     const kv = this.ctx.storage.kv;
     const key = AGENT_SPARE_CLAIM_PREFIX + claim;
     const record = kv.get<AgentSpareClaimRecord>(key);
     if (!record || record.sandboxId !== sandboxId) return "unrecognized";
-    if (record.disposition) return record.disposition;
+    if (record.disposition) {
+      if (record.disposition === "displaced") await this.stopDisplacedSpare(sandboxId);
+      return record.disposition;
+    }
     const current = kv.get<AgentSpare>(AGENT_SPARE_KEY);
     let disposition: AgentSpareReturnDisposition;
     if (!current) {
@@ -1904,14 +1996,24 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       disposition = current.sandboxId === sandboxId ? "kept" : "displaced";
     }
     kv.put(key, { ...record, disposition } satisfies AgentSpareClaimRecord);
+    log("info", "agent_spare_returned", { sandbox: sandboxId.slice(0, 16), disposition });
+    if (disposition === "displaced") await this.stopDisplacedSpare(sandboxId);
     return disposition;
   }
 
-  /**
-   * Marks a claimed spare as durably adopted by a live thread/turn so no late or ambiguous
-   * rollback can ever re-advertise it in AGENT_SPARE_KEY or return "displaced" to destroy it.
-   */
-  async confirmAgentSpareClaim(input: AgentSpareClaim): Promise<boolean> {
+  private async stopDisplacedSpare(sandboxId: string): Promise<void> {
+    if (!this.env.Sandbox) return;
+    await sandboxClient(this.env.Sandbox, sandboxId, { size: initialInstanceSize({}), workload: "world" })
+      .destroy({ keepSnapshot: true })
+      .catch((error: unknown) => {
+        log("error", "agent_spare_stop_failed", {
+          sandbox: sandboxId.slice(0, 16),
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }
+
+  async confirmSpare(input: AgentSpareClaim): Promise<boolean> {
     this.ensureSchema();
     const sandboxId = input.sandboxId?.trim() ?? "";
     const claim = input.claim?.trim() ?? "";
@@ -1927,15 +2029,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     } satisfies AgentSpareClaimRecord);
     return true;
   }
-
-  /**
-   * Single-RPC fast path for starting a child agent turn: combines OwnerGate admission,
-   * ready-spare claim (with optional pre-warmed BuildSession threadId), container slot
-   * acquisition, fence lease registration, and in-process child context reads.
-   *
-   * Persists the first allocation by exact turn identity so retries reuse the same thread,
-   * spare, container slot, and fence lease without allocating or leaking new resources.
-   */
   async admitAgentStart(
     input: OwnerGateAdmitAgentStartInput,
   ): Promise<OwnerGateAdmitAgentStartResult> {
@@ -2018,7 +2111,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         existing.conversationId !== input.conversationId ||
         existing.attemptGeneration !== attemptGeneration
       ) {
-        // Never allocate a second spare, container slot, or fence lease on a replayed admission.
         return {
           ok: true,
           snapshot,
@@ -2039,22 +2131,23 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     } else {
       worldMemoryEmpty = this.isWorldMemoryEmpty();
       slotHolder = agentTurnSessionId(turnId);
-      spareAttemptedByCaller = Boolean(input.claimSpare);
-      const spareEligible = Boolean(
-        input.claimSpare &&
-          input.spareEligibleWorld &&
-          input.workspace === undefined &&
-          this.env.AGENT_SPARES === "1",
-      );
-      const claimed = spareEligible
-        ? await this.claimAgentSpareLease({ requireReady: true, now })
-        : null;
-      spareClaim = claimed ?? undefined;
+      spareAttemptedByCaller = attemptGeneration === 1;
+      spareClaim = spareAttemptedByCaller
+        ? ((await this.claimFromPool(
+            {
+              purpose: "task",
+              conversationId: input.originConversationId ?? input.conversationId,
+              size: initialInstanceSize({ workspace: input.workspace }),
+              attempt: attemptGeneration,
+            },
+            now,
+          )) ?? undefined)
+        : undefined;
       threadId =
         input.allowSpareThreadId && spareClaim?.threadId
           ? spareClaim.threadId
           : input.fallbackThreadId;
-      if (input.claimSpare) {
+      if (spareAttemptedByCaller) {
         const candidateSandboxId =
           spareClaim?.sandboxId ?? (await agentSandboxId(this.ownerId(), threadId));
         const slot = await this.acquireAgentContainer({
@@ -2063,7 +2156,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           now,
         });
         if (!slot.ok) {
-          if (spareClaim) await this.returnAgentSpareLease({ ...spareClaim, now });
+          if (spareClaim) await this.returnSpare({ ...spareClaim, now });
           await this.release({ turnId: input.turnId });
           return {
             ok: false,
@@ -2096,7 +2189,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
               holder: slotHolder,
             });
           }
-          if (spareClaim) await this.returnAgentSpareLease({ ...spareClaim, now });
+          if (spareClaim) await this.returnSpare({ ...spareClaim, now });
           await this.release({ turnId: input.turnId });
           return { ok: false, fenceRefused: leaseOutcome };
         }
@@ -2124,7 +2217,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const store = this.ownerStore();
     const [claudeAccountResp, generalSkills, agentLogResp, resolvedTurnStateResp] =
       await Promise.all([
-        store.internalCall("engines.claudeCloudAccount", {}).catch(() => null),
+        store.internalCall("engines.claudeCloudAccount", { model: input.execution.model }).catch(() => null),
         this.env.AGENT_HOME
           ? new CloudHomeStore(this.env.AGENT_HOME, {
               ownerId: this.ownerId(),
@@ -2160,22 +2253,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         : undefined;
     const devices = this.devicesFromSnapshot(snapshot, now);
     let memoryEnabled: boolean | undefined;
-    let driveEmpty: boolean | undefined;
     try {
-      const db = store.context(null, now).db;
-      try {
-        memoryEnabled = readMemoryPolicy(db, snapshot.ownerGeneration).memoryEnabled;
-      } catch {
-        memoryEnabled = undefined;
-      }
-      try {
-        driveEmpty = db.one<{ present: number }>("SELECT 1 AS present FROM drive_files LIMIT 1") === null;
-      } catch {
-        driveEmpty = undefined;
-      }
+      memoryEnabled = readMemoryPolicy(store.context(null, now).db, snapshot.ownerGeneration).memoryEnabled;
     } catch {
       memoryEnabled = undefined;
-      driveEmpty = undefined;
     }
     let agentLogEmpty: boolean | undefined;
     if (agentLogResp?.ok && agentLogResp.value) {
@@ -2204,7 +2285,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         ...(generalSkills ? { generalSkills } : {}),
         ...(memoryEnabled !== undefined ? { memoryEnabled } : {}),
         ...(worldMemoryEmpty ? { worldMemoryEmpty: true } : {}),
-        ...(driveEmpty ? { driveEmpty: true } : {}),
         ...(agentLogEmpty ? { agentLogEmpty: true } : {}),
         ...(emptyHistoryTurnState ? { emptyHistoryTurnState } : {}),
       },
@@ -2372,6 +2452,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       nonce: attachment.nonce,
       pingIntervalMs: DEVICE_PRESENCE_PING_INTERVAL_MS,
       staleAfterMs: DEVICE_PRESENCE_STALE_AFTER_MS,
+      proofAlgs: [...DPOP_ALGORITHMS],
     });
     await this.scheduleAlarm(now);
     return new Response(null, {
@@ -2463,11 +2544,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
   }
 
-  /**
-   * A computer refreshes its sign-in on its open presence connection, so the 15-minute token never makes it hang up
-   * and redial (which showed it offline for a moment every quarter hour). A rejected token closes the connection,
-   * and the computer reconnects with a fresh ticket as before.
-   */
   private async reauthenticatePresence(
     socket: WebSocket,
     attachment: PresenceAttachment,
@@ -2528,7 +2604,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
     const attachment = this.attachment(socket);
     if (attachment?.phase === "connected") {
-      await this.markDisconnected(socket, attachment, now);
+      await this.markDisconnected(socket, attachment, now, {
+        code,
+        restarting: code === DEVICE_PRESENCE_RESTART_CLOSE_CODE,
+      });
     }
     if (attachment) {
       this.deviceRequestRelay().onDeviceGone(attachment.deviceId, socket);
@@ -2630,9 +2709,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       };
     }
     if (existing) {
-      const legacyJson = legacyDispatchPayloadJson(request.payload);
-      const legacy = legacyJson ? fingerprintOf(await sha256Hex(legacyJson)) : undefined;
-      if (existing.routing_fingerprint !== fingerprint && existing.routing_fingerprint !== legacy) {
+      // A replay matches the bytes first stored without the fields added since, and with or without the
+      // starter-debt mark, which follows the thread's ledger and may have changed between the two sends.
+      const marked = request.payload.owesStarter === true ? request.payload : { ...request.payload, owesStarter: true as const };
+      const legacy = await Promise.all(
+        [...new Set([...legacyDispatchPayloadJsons(request.payload), canonicalDispatchPayloadJson(marked), ...legacyDispatchPayloadJsons(marked)])].map(
+          async (json) => fingerprintOf(await sha256Hex(json)),
+        ),
+      );
+      if (existing.routing_fingerprint !== fingerprint && !legacy.includes(existing.routing_fingerprint)) {
         return fail(
           "conflict",
           "This idempotency key was already used for different execution bytes or routing metadata.",
@@ -2813,6 +2898,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     let errorMessage: string | null = null;
     let offerDeadlineAt: number | null = null;
     let leaseExpiresAt: number | null = null;
+    let preclaimedSingle: DevicePresenceState | null = null;
 
     if (decision.kind === "commit") {
       placement = decision.placement;
@@ -2837,15 +2923,30 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     } else {
       onNoEligibleComputer = decision.onNoEligibleComputer;
       if (candidates.length > 0) {
-        state = "offering";
         fallbackReason = failingOver
           ? `${FAILOVER_REASON_PREFIX}selected-device-unavailable`
           : decision.reason;
-        offerDeadlineAt =
-          now +
-          (awaitsReconnect
-            ? DISPATCH_RECONNECT_GRACE_MS
-            : DISPATCH_OFFER_WINDOW_MS);
+        offerDeadlineAt = awaitsReconnect
+          ? Math.max(now + DISPATCH_RECONNECT_GRACE_MS, presenceGraceEndsAt(candidates[0]) ?? 0)
+          : now + DISPATCH_OFFER_WINDOW_MS;
+        const single =
+          !awaitsReconnect &&
+          candidates.length === 1 &&
+          request.ingress !== "schedule" &&
+          candidates[0]?.presenceSessionId &&
+          this.connectedSocket(candidates[0].deviceId)
+            ? candidates[0]
+            : null;
+        if (single) {
+          // 1-RTT single-candidate pre-claim: older clients still sending `claim` hit the idempotent sameClaim branch.
+          state = "computer_claimed";
+          executorDeviceId = single.deviceId;
+          executorSessionId = single.presenceSessionId;
+          leaseExpiresAt = now + DISPATCH_CLAIM_LEASE_MS;
+          preclaimedSingle = single;
+        } else {
+          state = "offering";
+        }
       } else if (decision.onNoEligibleComputer === "cloud") {
         state = "cloud_committed";
         placement = "cloud";
@@ -2913,8 +3014,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(withdrawn), replayed: true },
       };
     }
-    // Another submit under this key may have landed while this one awaited: it answers for both, so a
-    // caller that resends after a lost answer never gets a refusal for work that was placed.
     const landed = this.ctx.storage.sql
       .exec<DispatchRow>(
         `SELECT * FROM dispatches WHERE idempotency_key = ?`,
@@ -3003,6 +3102,32 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       if (gateHeld) await this.release({ turnId: dispatchId });
     } else if (state === "computer_accepted" && executorDeviceId) {
       this.notifyExecutor(row);
+    } else if (
+      state === "computer_claimed" &&
+      preclaimedSingle &&
+      offerDeadlineAt !== null &&
+      leaseExpiresAt !== null
+    ) {
+      if (failingOver) {
+        log("info", "dispatch_failover_offered", {
+          dispatchId,
+          fromDeviceId: request.targetDeviceId,
+          deviceId: preclaimedSingle.deviceId,
+          reason: "selected-device-unavailable",
+        });
+      }
+      this.openOffer(dispatchId, preclaimedSingle, offerDeadlineAt, now);
+      this.ctx.storage.sql.exec(
+        `UPDATE dispatch_offers SET status = 'claimed', updated_at = ?
+          WHERE dispatch_id = ? AND device_id = ?`,
+        now,
+        dispatchId,
+        preclaimedSingle.deviceId,
+      );
+      this.pushOffer(row, preclaimedSingle.deviceId, offerDeadlineAt, {
+        preclaimedForDeviceId: preclaimedSingle.deviceId,
+        claimExpiresAt: leaseExpiresAt,
+      });
     } else if (state === "offering" && offerDeadlineAt !== null) {
       if (awaitsReconnect) {
         log("info", "dispatch_offer_awaits_reconnect", {
@@ -3073,7 +3198,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (dispatch) await this.dispatchStatus(dispatch.dispatch_id);
   }
 
-  /** The dispatch submitted under this idempotency key, if any (dispatches are kept for good). */
   async placementByKey(idempotencyKey: string): Promise<ReturnType<typeof dispatchSummary> | null> {
     this.ensureSchema();
     const row = this.ctx.storage.sql
@@ -3120,7 +3244,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       );
       row = ended.row;
       if (ended.applied) await this.releaseGate(row);
-      await this.scheduleAlarm(Date.now());
+      await this.flushScheduledJobs("cloud_dispatch_terminal", Date.now(), {
+        alwaysScheduleAlarm: true,
+      });
     }
     return {
       ok: true,
@@ -3247,10 +3373,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return await acknowledged;
   }
 
-  /**
-   * The dispatch stored under a send's idempotency key, or, when none is, a canceled record holding the key so a
-   * submit that arrives later replays as canceled instead of running.
-   */
   async withdrawDispatchKey(
     input: OwnerGateWithdrawKeyInput,
   ): Promise<OwnerGateStatusResult> {

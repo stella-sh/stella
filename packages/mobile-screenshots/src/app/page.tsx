@@ -3,7 +3,6 @@ import { SCENES } from "@/components/store/scenes";
 import { SetAura } from "@/components/store/SetAura";
 import "./store.css";
 
-/** Headline and device placement per device family, in canvas units (1320 wide). */
 const LAYOUT: Record<Frame, { copyTop: number; size: number; top: number; bottom: number }> = {
   iphone: { copyTop: 168, size: 176, top: 664, bottom: 150 },
   android: { copyTop: 96, size: 152, top: 478, bottom: 84 },

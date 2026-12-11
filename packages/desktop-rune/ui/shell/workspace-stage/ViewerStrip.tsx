@@ -3,14 +3,16 @@ import type { FileEntry } from "@/features/workspace-display/files-index";
 import type { DisplayTab } from "@/features/workspace-display/types";
 import { formatTimestampHeader } from "@/features/chat/lib/message-time-labels";
 import { translateNow, useLocale, useT } from "@/shared/i18n";
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { fileMenu } from "@/platform/context-menu";
 import { showSibling, useViewerSiblings, type StripEntry, type StripSet, type ViewerSiblingsState } from "@/shell/workspace-stage/viewer-siblings";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { Icon, Icons } from "../../kit";
-import { mixOklch, derive, useTokens, type Tokens } from "../../theme";
-import { addContextMenu } from "../../platform/context-menu/context-menu";
+import { mixOklch, derive, useTokens, type Tokens, fixed, radius as radiusScale, fontSize } from "../../theme";
+import { addContextMenu } from "@/chat/context-menu";
 import { registerSiblingNav } from "./sibling-nav";
 import { FLUSH_SET_GAP, FlushSheetEdge, FlushTileMarks, flushCorners, flushRadius, shortWhen, type Corners } from "./flush-cuts";
+import { useViewIcon } from "../../views/ViewRenderer";
 import { deferStripThumbnails, pngAspect, useDriveStripThumbnail, useLocalThumbnailRevision, useStripThumbnail } from "./strip-thumbnails";
 
 const stripLook = (t: Tokens) =>
@@ -55,14 +57,11 @@ function Thumb({ source, visible }: { source: ThumbSource; visible: boolean }) {
   const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
   const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath), source.owner);
   if (!source.drivePath && source.kind === "image" && /\.(?:jpe?g|png)$/i.test(source.filePath)) {
-    // The docked viewer keeps its hidden strip laid out for a fast return. Drop only this
-    // live binding while hidden so reopening checks the current revision even during the grace.
     return visible ? <LocalPhotoThumb key={source.filePath} path={source.filePath} /> : <ThumbImage url={null} />;
   }
   return <ThumbImage url={source.drivePath ? drive : local} />;
 }
 
-/** desktop-ui crops a page thumbnail to its top square. */
 function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
   const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
   const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath), source.owner);
@@ -70,26 +69,38 @@ function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
   if (!url) return null;
   const aspect = pngAspect(url);
   return (
-    <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill="#ffffff" clip={0}>
+    <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={fixed.page.light} clip={0}>
       {aspect && aspect > 1 ? <image src={url} w={size} h={size * aspect} /> : <image src={url} fit="cover" w="full" h="full" />}
     </box>
   );
 }
 
-/** desktop-ui's `useNearView` keeps off-screen items from making thumbnails; here, the items near the current one or scroll viewport. */
 const NEAR_ITEMS = 16;
-/** Virtualize the strip over its full logical extent with exact spacers when a workspace holds many items. */
 const STRIP_WINDOW_THRESHOLD = 96;
 const STRIP_OVERSCAN_TILES = 14;
 const STRIP_HYSTERESIS_TILES = 3;
 const STRIP_SHEET_SLICE_THRESHOLD = 48;
 
-const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, size, near, corners, cut, vertical, visible }: { entry: FileEntry; current: boolean; fromId: string; tooltip: string; size: number; near: boolean; corners: Corners; cut: boolean; vertical: boolean; visible: boolean }) {
+function ViewTileFace({ entry, current, vertical }: { entry: StripEntry; current: boolean; vertical: boolean }) {
+  const t = useTokens();
+  const icon = useViewIcon(entry.icon ?? null) ?? Icons.stella.AppWindowMac;
+  return (
+    <col w="full" minW={0} align="center" justify="center" gap={3} px={6}>
+      <Icon icon={icon} size={16} strokeWidth={1.7} color={current ? t.c.textStrong : t.c.textWeak} />
+      <text w="full" textAlign="center" size={fontSize["2xs"]} weight={500} lineHeight={12} color={current ? t.c.textStrong : t.c.textWeak} maxLines={vertical ? 2 : 1} truncate>
+        {entry.title}
+      </text>
+    </col>
+  );
+}
+
+const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, w, h, near, corners, cut, vertical, visible }: { entry: StripEntry; current: boolean; fromId: string; tooltip: string; w: number; h: number; near: boolean; corners: Corners; cut: boolean; vertical: boolean; visible: boolean }) {
   const t = useTokens();
   const l = stripLook(t);
-  const source = thumbSourceOf(entry);
+  const labeled = entry.group !== "file";
+  const source = labeled ? null : thumbSourceOf(entry);
   const drivePath = entry.payload.cloudDrivePath ?? null;
-  const ext = source && source.kind !== "pdf" ? null : extensionOf(entry);
+  const ext = labeled || (source && source.kind !== "pdf") ? null : extensionOf(entry);
   return (
     <box
       id={itemId(entry)}
@@ -98,40 +109,42 @@ const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, siz
       title={tooltip}
       selected={current}
       focusable
-      w={size}
-      h={size}
+      w={w}
+      h={h}
       shrink={false}
       center
       fill={l.item}
       clip={0}
       opacity={current ? 1 : 0.88}
       hoverFill={l.item}
-      focusRing={{ width: 2, offset: -2, color: t.c.ring, radius: 2 }}
+      focusRing={{ width: 2, offset: -2, color: t.c.ring, radius: radiusScale.xs }}
       motion={{ dur: 0.12 }}
       onPress={current ? undefined : () => showSibling(fromId, entry)}
       onContextMenu={(at) => addContextMenu(at, async () => {
         const open = () => showSibling(fromId, entry);
-        const path = drivePath ? null : (source?.filePath ?? entry.filePath);
+        const path = drivePath ? driveLinkTarget(drivePath) : (source?.filePath ?? entry.filePath);
         if (!path) return [[{ label: translateNow("contextMenu.open"), run: open }]];
         return await fileMenu(path, { open, image: source?.kind === "image" })();
       }, { claims: ["image"] })}
     >
-      {source && source.kind !== "pdf" ? (
+      {labeled ? (
+        <ViewTileFace entry={entry} current={current} vertical={vertical} />
+      ) : source && source.kind !== "pdf" ? (
         near ? <Thumb source={source} visible={visible} /> : <box w="full" h="full" fill={l.empty} />
       ) : (
         <col align="center" gap={2}>
           <DisplayTabIcon kind={entry.kind} size={16} color={t.c.textWeak} />
           {ext ? (
-            <text size={8.5} weight={600} tracking={0.34} lineHeight={8.5} color={t.c.textWeak}>
+            <text size={fontSize["2xs"]} weight={600} tracking={0.34} lineHeight={fontSize["2xs"]} color={t.c.textWeak}>
               {ext}
             </text>
           ) : null}
         </col>
       )}
-      {source?.kind === "pdf" && near ? <PageThumb source={source} size={size} /> : null}
+      {source?.kind === "pdf" && near ? <PageThumb source={source} size={w} /> : null}
       {source?.kind === "video" ? (
-        <box absolute={{ right: 3, bottom: 3 }} w={15} h={15} radius={8} center fill="#0000008c">
-          <Icon icon={Icons.stella.Play} size={9} color="#ffffff" />
+        <box absolute={{ right: 3, bottom: 3 }} w={15} h={15} radius={radiusScale.full} center fill={fixed.shade(0.55)}>
+          <Icon icon={Icons.stella.Play} size={9} color={fixed.white} />
         </box>
       ) : null}
       <FlushTileMarks t={t} current={current} corners={corners} cut={cut} vertical={vertical} />
@@ -139,7 +152,6 @@ const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, siz
   );
 });
 
-/** ⇧← / ⇧→: the first item of the current set (going back) or of the neighbouring set. */
 const setJumpTarget = (items: readonly StripEntry[], sets: readonly StripSet[], set: StripSet | null, index: number, backwards: boolean): StripEntry | null => {
   if (!set) return null;
   if (backwards && index !== set.start) return items[set.start] ?? null;
@@ -152,10 +164,14 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
   const t = useT();
   const tk = useTokens();
   const locale = useLocale();
-  const { items, index, sets, set } = siblings;
+  const { group, items, index, sets, set } = siblings;
   const show = index !== -1 && items.length > 1;
   const grouped = sets.length > 1;
-  const size = vertical ? 52 : 44;
+  const labeled = group !== "file";
+  const tileW = labeled ? (vertical ? 76 : 104) : vertical ? 52 : 44;
+  const tileH = vertical ? 52 : 44;
+  const size = vertical ? tileH : tileW;
+  const cross = vertical ? tileW : tileH;
 
   useLayoutEffect(() => {
     deferStripThumbnails();
@@ -242,9 +258,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     [size, vertical, virtualized],
   );
 
-  // Reveal the open item once: when it opens, when another takes its place, and when the strip turns.
-  // Keyed by the tile, not the entry: every chat event and file-index change rebuilds the entries, and
-  // revealing again on each would halt the user's scrolling and pull the strip back to the open item.
   const currentTile = show ? itemId(items[index]!) : null;
   const revealKey = currentTile ? `${currentTile}:${vertical ? "v" : "h"}` : null;
   const revealedKeyRef = useRef<string | null>(null);
@@ -279,7 +292,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     const viewMin = Math.max(0, clampedOffset - overscan);
     const viewMax = clampedOffset + scrollWindow.viewport + overscan;
 
-    // Binary search first set whose end > viewMin
     let lo = 0;
     let hi = sets.length - 1;
     let firstSet = sets.length - 1;
@@ -292,7 +304,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
         lo = mid + 1;
       }
     }
-    // Binary search last set whose start < viewMax
     lo = firstSet;
     hi = sets.length - 1;
     let lastSet = firstSet;
@@ -309,7 +320,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     const leadPx = firstSet > 0 ? Math.max(0, setLayout.starts[firstSet]! - FLUSH_SET_GAP) : 0;
     const trailPx = lastSet < sets.length - 1 ? Math.max(0, setLayout.totalPx - setLayout.ends[lastSet]! - FLUSH_SET_GAP) : 0;
 
-    // Approximate item index at viewport center for thumbnail preloading while scrolling
     const centerPx = clampedOffset + scrollWindow.viewport * 0.5;
     let cLo = firstSet;
     let cHi = lastSet;
@@ -348,6 +358,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
   if (!show) return null;
 
   const tooltipFor = (entry: StripEntry, run: StripSet, at: number) => {
+    if (group === "app") return entry.title;
     const count = run.end - run.start;
     const parts = [
       run.from === "user" ? t("shell.display.viewerStrip.fromYou") : run.from === "stella" ? t("shell.display.viewerStrip.fromStella") : null,
@@ -357,7 +368,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     return grouped || count > 1 ? `${entry.title}\n${parts.join(" · ")}` : entry.title;
   };
 
-  const radius = flushRadius(size);
+  const radius = flushRadius(Math.min(tileW, tileH));
   const caption = grouped && set ? shortWhen(set.at, locale) : null;
   const Outer = vertical ? "col" : "row";
   const List = vertical ? "col" : "row";
@@ -366,7 +377,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     <Outer
       id="viewer-strip"
       role="navigation"
-      label="Everything in this chat"
+      label={group === "app" ? t("app.apps.tabApps") : group === "view" ? t("app.apps.viewsHeading") : "Everything in this chat"}
       justify="center"
       align="center"
       gap={vertical ? 4 : 6}
@@ -391,13 +402,10 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
         scrollX={!vertical}
         scrollY={vertical}
         onScroll={virtualized ? onListScroll : undefined}
-        // Items joining or leaving (older history loading, a view opened from far back) land at once.
-        // On the viewer frame's spring, scroll anchoring would move the offset at once while the tiles
-        // slid from their old places: the whole strip lurched a tile's height and crept back each time.
         instant
       >
         {windowSlice.leadPx > 0 ? (
-          <box shrink={false} w={vertical ? size : windowSlice.leadPx} h={vertical ? windowSlice.leadPx : size} inert />
+          <box shrink={false} w={vertical ? cross : windowSlice.leadPx} h={vertical ? windowSlice.leadPx : cross} inert />
         ) : null}
         {sets.slice(windowSlice.firstSet, windowSlice.lastSet + 1).map((run, relSetIdx) => {
           const setIdx = windowSlice.firstSet + relSetIdx;
@@ -414,7 +422,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
           return (
             <Sheet key={run.key} role="group" label={shortWhen(run.at, locale)} shrink={false} radius={radius} clip={radius}>
               {innerLeadPx > 0 ? (
-                <box shrink={false} w={vertical ? size : innerLeadPx} h={vertical ? innerLeadPx : size} inert />
+                <box shrink={false} w={vertical ? cross : innerLeadPx} h={vertical ? innerLeadPx : cross} inert />
               ) : null}
               {items.slice(run.start + localStart, run.start + localEnd).map((entry, sliceOffset) => {
                 const offset = localStart + sliceOffset;
@@ -429,7 +437,8 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
                     current={entry.id === item.id}
                     fromId={item.id}
                     tooltip={tooltipFor(entry, run, itemIdx)}
-                    size={size}
+                    w={tileW}
+                    h={tileH}
                     near={isNear}
                     corners={flushCorners(radius, offset, count, vertical)}
                     cut={offset > 0}
@@ -439,19 +448,19 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
                 );
               })}
               {innerTrailPx > 0 ? (
-                <box shrink={false} w={vertical ? size : innerTrailPx} h={vertical ? innerTrailPx : size} inert />
+                <box shrink={false} w={vertical ? cross : innerTrailPx} h={vertical ? innerTrailPx : cross} inert />
               ) : null}
               <FlushSheetEdge t={tk} radius={radius} />
             </Sheet>
           );
         })}
         {windowSlice.trailPx > 0 ? (
-          <box shrink={false} w={vertical ? size : windowSlice.trailPx} h={vertical ? windowSlice.trailPx : size} inert />
+          <box shrink={false} w={vertical ? cross : windowSlice.trailPx} h={vertical ? windowSlice.trailPx : cross} inert />
         ) : null}
       </List>
       {caption ? (
         <row id="viewer-strip-when" shrink={false} minW={vertical ? undefined : 52} justify={vertical ? "center" : "start"} inert>
-          <text size={10} weight={500} lineHeight={12} color={tk.c.textWeak} nowrap>
+          <text size={fontSize["2xs"]} weight={500} lineHeight={12} color={tk.c.textWeak} nowrap>
             {caption}
           </text>
         </row>
@@ -465,7 +474,6 @@ function ViewerStripStandalone({ item, vertical, visible }: { item: DisplayTab; 
   return <ViewerStripInner item={item} vertical={vertical} visible={visible} siblings={siblings} />;
 }
 
-/** desktop-ui's `ViewerStrip`: everything of this kind in the chat, grouped by when it arrived; along the bottom, or up the left side when wide. */
 export const ViewerStrip = memo(function ViewerStrip({ item, vertical, visible, siblings }: { item: DisplayTab; vertical: boolean; visible: boolean; siblings?: ViewerSiblingsState }) {
   if (siblings) {
     return <ViewerStripInner item={item} vertical={vertical} visible={visible} siblings={siblings} />;

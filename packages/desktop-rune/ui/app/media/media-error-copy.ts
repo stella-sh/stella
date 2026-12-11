@@ -5,7 +5,6 @@ export type MediaJobErrorLike =
     }
   | undefined;
 
-/** Failures the same request can't get past by running again (a refusal, a malformed request, no service). */
 const UNRETRYABLE_FAILURES = new Set([
   "app.media.imageFailure.blocked",
   "app.media.imageFailure.invalidRequest",

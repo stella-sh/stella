@@ -143,7 +143,6 @@ export const toolLabel = (name: string): string => {
   const key = name.replace(/^mcp__.+?__/u, "").toLowerCase();
   if (key === "spawn_agent") return "Starting a background task";
   if (key === "send_message") return "Updating a task";
-  if (key === "agent_status") return "Checking on tasks";
   if (key === "stop_agent") return "Stopping a task";
   if (key === "web_fetch") return "Reading a page";
   if (key.includes("web")) return "Searching the web";

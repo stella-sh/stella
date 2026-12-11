@@ -382,8 +382,6 @@ impl CdpClient {
         self.event_tx.subscribe()
     }
 
-    /// Reports something the service did on the browser's behalf (a download
-    /// it saved) as the event Chrome would have sent.
     pub fn emit_event(&self, event: CdpEvent) {
         let _ = self.page_event_tx.send(event.clone());
         let _ = self.event_tx.send(event);

@@ -33,7 +33,22 @@ const CODE_VARIATIONS: readonly string[] = [
   "Just a sec",
 ];
 
+const IMAGE_STATUSES = [
+  "Sketching",
+  "Drawing",
+  "Sketching it out",
+  "Drawing it up",
+  "Mocking it up",
+  "Painting a picture",
+  "Whipping up a visual",
+  "Making an image",
+  "Heading over",
+] as const;
+
 const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
+  media_image: IMAGE_STATUSES,
+  media_generate: ["Making it", "Generating it", "Starting the render", "Cooking it up"],
+  x: ["Checking X", "Looking on X", "Searching X"],
   image_gen: [
     "Sketching",
     "Drawing",
@@ -74,7 +89,6 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Looking back",
     "Checking my notes",
     "Checking recent notes",
-    "Finding the thread",
     "Looking for the reference",
     "Checking recent activity",
     "Finding the background",
@@ -94,14 +108,6 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
   ],
   spawn_agent: AGENT_WORK_VARIATIONS,
   send_message: AGENT_WORK_VARIATIONS,
-  agent_status: [
-    "Checking on it",
-    "Seeing how it's going",
-    "Peeking at progress",
-    "Checking in",
-    "Taking a look",
-    "Getting a status read",
-  ],
   stop_agent: [
     "Stopping",
     "Calling a halt",
@@ -288,32 +294,6 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Making it happen",
   ],
 
-  schedule_add: [
-    "Scheduling it",
-    "Setting it up",
-    "Adding it",
-    "Penciling it in",
-    "Booking it",
-  ],
-  schedule_list: [
-    "Checking the schedule",
-    "Looking at what's planned",
-    "Reviewing the schedule",
-    "Pulling up the schedule",
-  ],
-  schedule_update: [
-    "Updating the schedule",
-    "Adjusting it",
-    "Rescheduling",
-    "Tweaking the timing",
-  ],
-  schedule_remove: [
-    "Clearing it",
-    "Removing it",
-    "Canceling it",
-    "Taking it off the schedule",
-  ],
-
   cron_add: [
     "Scheduling it",
     "Setting it up",
@@ -403,17 +383,6 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Picking it up elsewhere",
     "Heading over",
   ],
-  drive: ["Checking your Drive", "Working with files", "Pulling up files"],
-  drive_upload: [
-    "Saving to your Drive",
-    "Uploading it",
-    "Putting it in your Drive",
-  ],
-  drive_download: [
-    "Getting it from your Drive",
-    "Downloading it",
-    "Pulling it from your Drive",
-  ],
   map: ["Making a map", "Mapping it out", "Finding it on the map", "Plotting it"],
   connector_status: [
     "Checking your connections",
@@ -426,12 +395,9 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Rolling the camera",
     "Starting the render",
   ],
-  history: [
-    "Looking back",
-    "Checking our past chats",
-    "Finding the thread",
-    "Catching up",
-  ],
+  history: ["Looking back"],
+  task_history: ["Checking on a task"],
+  task_list: ["Checking tasks"],
   memory: [
     "Checking my notes",
     "Looking back",
@@ -468,16 +434,61 @@ const toToolStatusKey = (value: string): string => {
 
 const CODE_TOOL_KEYS = new Set(["code", "node_repl"]);
 
-const CODE_ACTIVITY_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+const HISTORY_CALL = /\bhistory\s*\.\s*(read|search|sql|threads)\s*\(/g;
+const THREAD_OPTION = /[{,]\s*(?:\\?["'])?thread(?:\\?["'])?\s*[:,}]/;
+const CALL_ARGS_MAX = 600;
+
+const callArgs = (source: string, from: number): string => {
+  let depth = 1;
+  const end = Math.min(source.length, from + CALL_ARGS_MAX);
+  for (let at = from; at < end; at += 1) {
+    const char = source[at];
+    if (char === "(") depth += 1;
+    else if (char === ")" && --depth === 0) return source.slice(from, at);
+  }
+  return source.slice(from, end);
+};
+
+export type HistoryActivity = "history" | "task_history" | "task_list";
+
+const BARE_ARGUMENT = /(?:^|,)\s*([A-Za-z_$][\w$]*)\s*(?=,|$)/g;
+
+const escapeRegExp = (text: string): string => text.replace(/[$\\^.*+?()[\]{}|]/g, "\\$&");
+
+const readsATask = (source: string, args: string): boolean => {
+  if (THREAD_OPTION.test(args)) return true;
+  for (const [, name] of args.matchAll(BARE_ARGUMENT)) {
+    const binding = new RegExp(`\\b(?:const|let|var)\\s+${escapeRegExp(name!)}\\s*=\\s*(\\{[^}]*\\})`).exec(source);
+    if (binding && THREAD_OPTION.test(binding[1]!)) return true;
+  }
+  return false;
+};
+
+export function historyActivity(source: string): HistoryActivity | undefined {
+  let own = false;
+  let task = false;
+  for (const call of source.matchAll(HISTORY_CALL)) {
+    if (call[1] === "threads") return "task_list";
+    if (readsATask(source, callArgs(source, call.index + call[0].length))) task = true;
+    else own = true;
+  }
+  if (task) return "task_history";
+  return own ? "history" : undefined;
+}
+
+type CodeActivity = readonly [RegExp, string] | ((source: string) => string | undefined);
+
+const CODE_ACTIVITY_PATTERNS: readonly CodeActivity[] = [
   [/\bmemory\s*\.\s*(?:write|edit|append|update|remove|delete)\s*\(/, "remember"],
   [/\bmemory\s*\.\s*(?:read|list|search)\s*\(/, "memory"],
-  [/\bhistory\s*\.\s*(?:search|read|sql)\s*\(/, "history"],
+  historyActivity,
+  [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_image\b/, "media_image"],
+  [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_(?:generate|job)\b/, "media_generate"],
+  [/\btools\s*(?:\.\s*|\[\s*\\?["'])x_[a-z]+\b/, "x"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])image_gen\b/, "image_gen"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])video_gen\b/, "video_gen"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])web\b/, "web"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])schedule_/, "schedule"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])drive_upload\b/, "drive_upload"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])drive_download\b/, "drive_download"],
   [/\bsky\s*\./, "computer_use"],
   [/\bbrowser\s*\./, "browser"],
 ];
@@ -487,7 +498,8 @@ export function workingToolName(name: string, args?: unknown): string {
     return name;
   }
   let source: string;
-  if (typeof args === "string") source = args;
+  if (typeof args === "string") source = args.replace(/\\[nrt]/g, " ");
+  else if (args && typeof args === "object" && typeof (args as { code?: unknown }).code === "string") source = (args as { code: string }).code;
   else {
     try {
       source = JSON.stringify(args) ?? "";
@@ -495,8 +507,9 @@ export function workingToolName(name: string, args?: unknown): string {
       return name;
     }
   }
-  for (const [pattern, activity] of CODE_ACTIVITY_PATTERNS) {
-    if (pattern.test(source)) return activity;
+  for (const entry of CODE_ACTIVITY_PATTERNS) {
+    const activity = typeof entry === "function" ? entry(source) : entry[0].test(source) ? entry[1] : undefined;
+    if (activity) return activity;
   }
   return name;
 }
@@ -633,6 +646,9 @@ const STILL_STATUS_BY_NAME: Record<string, string> = {
   grep: "Still searching",
   glob: "Still looking for files",
   image_gen: "Still drawing",
+  media_image: "Still drawing",
+  media_generate: "Still generating",
+  x: "Still on X",
   bash: "Still running it",
   exec_command: "Still running it",
   code: "Still working on it",
@@ -649,7 +665,6 @@ const STILL_STATUS_BY_NAME: Record<string, string> = {
   context: "Still looking back",
   remember: "Still making a note",
   schedule: "Still scheduling",
-  schedule_add: "Still scheduling",
   ask_user: "Still waiting on you",
   request_secure_input: "Still waiting on you",
   request_credential: "Still asking for access",
@@ -663,9 +678,9 @@ const STILL_STATUS_BY_NAME: Record<string, string> = {
   video_gen: "Still filming",
   map: "Still mapping it out",
   history: "Still looking back",
+  task_history: "Still checking on a task",
+  task_list: "Still checking tasks",
   memory: "Still checking my notes",
-  drive_upload: "Still uploading",
-  drive_download: "Still downloading",
   switch_to: "Still switching over",
   switch_destination: "Still moving over",
 };

@@ -8,10 +8,6 @@ export const orchestratorCliCompactThreadId = (conversationId: string): string =
 
 const CLI_AGENT_THREAD = /^[A-Za-z0-9._-]{1,128}$/u;
 
-/**
- * The CLI thread of one of Stella's agents whose turns run on pi (a Crew conversation's Claude Code agents): its CLI
- * runs with no built-ins in a container of its own, and every tool call comes back to the conversation.
- */
 export const orchestratorCliAgentThreadId = (conversationId: string, agentThreadId: string): string =>
   `orch:${conversationId}:agent:${agentThreadId}`;
 
@@ -52,6 +48,7 @@ export type CloudOrchestratorCliTurnSpec = {
   compact?: true;
   quiet?: boolean;
   webTools?: true;
+  offerModelSwitch?: true;
 };
 
 export const CLOUD_CLI_WEB_TOOLS: readonly string[] = ["WebSearch", "WebFetch"];
@@ -80,7 +77,6 @@ export type CloudCliTurnRoleInput =
   | {
       role: "agent";
       systemPrompt: string;
-      /** What changes between turns (online computers), sent with the prompt so the warm CLI process stays reusable. */
       turnContext?: string;
       toolCatalog?: never;
     }
@@ -156,6 +152,7 @@ export const parseCloudOrchestratorCliTurnSpec = (
     ...(compact ? { compact: true } : {}),
     ...(value.quiet === true ? { quiet: true } : {}),
     ...(value.webTools === true ? { webTools: true } : {}),
+    ...(value.offerModelSwitch === true ? { offerModelSwitch: true } : {}),
   };
 };
 
@@ -184,7 +181,6 @@ export type CloudOrchestratorToolCallRequest = {
   toolCallId: string;
   name: string;
   args: Record<string, unknown>;
-  /** Pending orchestrator events piggybacked on this tool call to avoid a serial flush round-trip. */
   eventsBatch?: CloudOrchestratorEventBatch;
 };
 
@@ -248,8 +244,9 @@ export type CloudCliAssistantMessage = {
 };
 
 export type CloudOrchestratorEvent =
+  | { type: "model_limit_offer"; accountKey: string; choice: import("./cloud-native-state.js").CloudModelSwitch; promptAccepted: boolean }
   | { type: "text_delta"; text: string }
-  | { type: "status"; state: "running" | "compacting"; text: string }
+  | { type: "status"; state: "running" | "compacting" | "model-fallback"; text: string }
   | { type: "compaction"; id: string; summary: string; preservedMessages?: number }
   | { type: "assistant_message"; message: CloudCliAssistantMessage }
   | { type: "models"; alias?: string; resolved?: string; windows?: Record<string, number> }

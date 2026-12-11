@@ -6,6 +6,8 @@ import {
   type LegacyCloudExecutionSelection,
 } from "@stella/contracts/agent-engine";
 import { isAccountProviderId, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
+import { CLAUDE_PROFILE_FRESH_MS, isClaudeBestModel, isClaudeFableModel, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
+import { chatGptPlanTypeOfIdToken, chatGptTierOfModels } from "@stella/contracts/always-on";
 import { CHATGPT_REPLACED_MODELS } from "@stella/contracts/engine-model-catalog";
 import {
   DEFAULT_REASONING_EFFORT,
@@ -56,13 +58,16 @@ import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot"
 import {
   cancelClaudeCloudLogin,
   claudeCloudAccountKey,
+  fetchClaudeCloudProfile,
   finishClaudeCloudLogin,
+  type ClaudeCloudProfile,
   newClaudeCloudLoginId,
   signOutClaudeCloudAccount,
   startClaudeCloudLogin,
 } from "../../claude-cloud-login.js";
 import {
   CLAUDE_CLOUD_LOGIN_FILES_MIGRATION,
+  claudeCloudAccessToken,
   claudeCloudLoginHealth,
   claudeCloudLoginsDebug,
   purgeClaudeCloudLogins,
@@ -71,6 +76,7 @@ import {
   takeClaudeCloudSignOut,
 } from "./claude-cloud-logins.js";
 import { TEST_CLAUDE_EMAIL } from "../../test-claude.js";
+import { parseCloudModelSwitch, type CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import { array, boolean, empty, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { ownerKekFor, ownerKeks, type OwnerKekTag } from "../../secret-rotation.js";
@@ -208,6 +214,15 @@ export const ENGINE_CLI_LOGINS_MIGRATION = {
   ],
 };
 
+export const ENGINE_CLAUDE_PROFILE_MIGRATION = {
+  id: "engines.14-claude-profile",
+  statements: [
+    "ALTER TABLE engine_accounts ADD COLUMN seat_tier TEXT",
+    "ALTER TABLE engine_accounts ADD COLUMN profile_at INTEGER",
+    "ALTER TABLE engine_accounts ADD COLUMN profile_tried_at INTEGER",
+  ],
+};
+
 export const ENGINE_PROVIDER_SELECTION_MIGRATION = {
   id: "engines.6-provider-selection",
   statements: [`ALTER TABLE engine_settings ADD COLUMN legacy_execution TEXT`],
@@ -273,7 +288,6 @@ export const ENGINE_PLAN_PICKS_MIGRATION = {
   ],
 };
 
-/** Moves saved ChatGPT picks to their GPT-6.2 successors once; a later pick of the older model sticks. */
 export const ENGINE_CHATGPT_GPT_6_2_MIGRATION = {
   id: "engines.11-chatgpt-gpt-6.2",
   statements: Object.entries(CHATGPT_REPLACED_MODELS).flatMap(([from, to]) =>
@@ -489,6 +503,8 @@ type AccountRow = {
   plan_usage: number | null;
   created_at: number;
   updated_at: number;
+  /** Read only by `accountMetasOf`. */
+  seat_tier?: string | null;
 };
 type ProviderSettingsRow = {
   provider: string;
@@ -563,7 +579,7 @@ const activeAccountOf = (
 };
 
 const ACCOUNT_META_COLUMNS =
-  "account_id, provider, '' AS payload, label, identity, email, plan, status, name, plan_usage, created_at, updated_at";
+  "account_id, provider, '' AS payload, label, identity, email, plan, status, name, plan_usage, created_at, updated_at, seat_tier";
 
 const accountMetasOf = (db: OwnerDbReader, provider: EngineProvider): AccountRow[] =>
   db.all<AccountRow>(
@@ -597,6 +613,7 @@ const readConnections = (db: OwnerDbReader): EngineConnection[] => {
       label: row.label,
       ...(row.email ? { email: row.email } : {}),
       ...(row.plan ? { plan: row.plan } : {}),
+      ...(provider === "anthropic" && row.seat_tier ? { seatTier: row.seat_tier } : {}),
       ...(row.name ? { name: row.name } : {}),
       ...(row.status === "signed_out" || row.status === "reauth_required"
         ? { status: row.status }
@@ -814,7 +831,7 @@ const claudeIdentity = (email: string): string => email.trim().toLowerCase();
 
 const ensureClaudeAccount = (
   ctx: OwnerContext,
-  login: { email: string; plan?: string },
+  login: { email: string; plan?: string; reportedByDevice?: true },
 ): string => {
   const identity = claudeIdentity(login.email);
   const existing = ctx.db.one<{ account_id: string }>(
@@ -825,11 +842,13 @@ const ensureClaudeAccount = (
   if (existing) {
     if (login.plan) {
       ctx.db.run(
-        "UPDATE engine_accounts SET plan = ?, updated_at = ? WHERE account_id = ? AND COALESCE(plan, '') <> ?",
+        `UPDATE engine_accounts SET plan = ?, updated_at = ? WHERE account_id = ? AND COALESCE(plan, '') <> ?
+         AND (? = 0 OR NOT EXISTS (SELECT 1 FROM engine_claude_places WHERE account_id = engine_accounts.account_id AND place = 'cloud'))`,
         login.plan,
         now,
         existing.account_id,
         login.plan,
+        login.reportedByDevice ? 1 : 0,
       );
     }
     return existing.account_id;
@@ -870,7 +889,6 @@ const loginEndOf = (row: { login_ends_at: number | null; login_ended: number }) 
   ...(row.login_ended === 1 ? { loginEnded: true } : {}),
 });
 
-/** The cloud place's login end, from the copies the owner's store keeps. */
 const noteClaudeCloudLogins = async (ctx: OwnerContext): Promise<void> => {
   const health = claudeCloudLoginHealth(ctx.db);
   if (health.size === 0) return;
@@ -893,6 +911,86 @@ const noteClaudeCloudLogins = async (ctx: OwnerContext): Promise<void> => {
       CLOUD_PLACE,
     );
   }
+};
+
+// Anthropic can change a login's seat tier at any time, so the profile is read again once a day.
+
+const CLAUDE_PROFILE_JOB = "engines.claudeCloudProfile";
+const CLAUDE_PROFILE_RETRY_MS = 10 * 60_000;
+
+type ProfileRow = {
+  account_id: string;
+  email: string | null;
+  profile_at: number | null;
+  profile_tried_at: number | null;
+};
+
+const cloudProfileRows = (db: OwnerDbReader): ProfileRow[] =>
+  db.all<ProfileRow>(
+    `SELECT a.account_id AS account_id, a.email AS email, a.profile_at AS profile_at,
+       a.profile_tried_at AS profile_tried_at
+       FROM engine_claude_places p JOIN engine_accounts a ON a.account_id = p.account_id
+       WHERE p.place = ? AND a.provider = 'anthropic'`,
+    CLOUD_PLACE,
+  );
+
+const profileDue = (row: ProfileRow, now: number): boolean =>
+  (row.profile_at === null || row.profile_at + CLAUDE_PROFILE_FRESH_MS <= now) &&
+  (row.profile_tried_at === null || row.profile_tried_at + CLAUDE_PROFILE_RETRY_MS <= now);
+
+const writeClaudeProfile = (ctx: OwnerContext, accountId: string, profile: ClaudeCloudProfile): void => {
+  const now = Date.now();
+  ctx.db.run(
+    `UPDATE engine_accounts SET plan = COALESCE(?, plan), seat_tier = ?, profile_at = ?, profile_tried_at = ?,
+       updated_at = ? WHERE account_id = ?`,
+    profile.plan ?? null,
+    profile.seatTier,
+    now,
+    now,
+    now,
+    accountId,
+  );
+};
+
+// A job and several turns may need the same account. Join before checking the retry stamp:
+// it may be the in-flight first read, not a failed read. A new sign-in invalidates it.
+const profileReadKey = (id: string) => `claude-profile-read:${id}`;
+const readClaudeCloudProfile = (ctx: OwnerContext, row: ProfileRow): Promise<void> => {
+  const slot = profileReadKey(row.account_id);
+  const memory = ctx.db.memory;
+  const pending = memory?.get(slot) as Promise<void> | undefined;
+  if (pending) return pending;
+  if (!row.email || !profileDue(row, Date.now())) return Promise.resolve();
+  const email = row.email;
+  ctx.db.run("UPDATE engine_accounts SET profile_tried_at = ? WHERE account_id = ?", Date.now(), row.account_id);
+  const read: Promise<void> = Promise.resolve().then(async () => {
+    const key = await claudeCloudAccountKey(email);
+    const token = await claudeCloudAccessToken(ctx, key);
+    if (!token) return;
+    const result = await fetchClaudeCloudProfile(token);
+    if (result.ok && (!memory || memory.get(slot) === read)) writeClaudeProfile(ctx, row.account_id, result.profile);
+    if (!result.ok) console.warn("[cloud-claude] Profile unavailable", { status: result.status });
+  }).catch(() => {
+    console.warn("[cloud-claude] Profile refresh unavailable");
+  }).finally(() => {
+    if (memory?.get(slot) === read) memory.delete(slot);
+  });
+  memory?.set(slot, read);
+  return read;
+};
+
+const readDueClaudeCloudProfiles = async (ctx: OwnerContext): Promise<void> => {
+  for (const candidate of cloudProfileRows(ctx.db)) {
+    // Earlier reads yielded: a concurrent turn may already have checked or removed this login.
+    const row = cloudProfileRows(ctx.db).find((entry) => entry.account_id === candidate.account_id);
+    if (row) await readClaudeCloudProfile(ctx, row);
+  }
+};
+
+const scheduleClaudeCloudProfiles = (ctx: OwnerContext): void => {
+  const now = Date.now();
+  if (!cloudProfileRows(ctx.db).some((row) => profileDue(row, now))) return;
+  ctx.jobs.schedule(CLAUDE_PROFILE_JOB, now, null, { id: CLAUDE_PROFILE_JOB });
 };
 
 const chosenClaudeAccount = (db: OwnerDbReader): string | null =>
@@ -927,6 +1025,27 @@ const resolveClaudePlace = (
   const first = rows[0];
   return first ? { accountId: first.account_id, reason: "other_login" } : null;
 };
+
+/** The plan of the Claude login the cloud runs, unless that login has ended. */
+export const cloudClaudeLoginPlan = (db: OwnerDbReader): ClaudeLoginPlan | null => {
+  const accountId = claudeActiveByPlace(db).get(CLOUD_PLACE);
+  if (!accountId) return null;
+  const row = db.one<{ plan: string | null; seat_tier: string | null; login_ended: number }>(
+    `SELECT a.plan AS plan, a.seat_tier AS seat_tier, p.login_ended AS login_ended
+       FROM engine_accounts a JOIN engine_claude_places p ON p.account_id = a.account_id AND p.place = ?
+       WHERE a.account_id = ?`,
+    CLOUD_PLACE,
+    accountId,
+  );
+  return row && row.login_ended !== 1 ? { plan: row.plan, seatTier: row.seat_tier } : null;
+};
+
+/**
+ * The plan of the cloud's active ChatGPT connection: `chatgpt_plan_type` from its latest id token, else "paid" or
+ * "free" as its model list last showed (`noteChatGptModelsTier`).
+ */
+export const cloudChatGptPlanType = (db: OwnerDbReader): string | null =>
+  activeAccountOf(accountsOf(db, "chatgpt"), providerSettings(db, "chatgpt"))?.plan ?? null;
 
 const claudeActiveByPlace = (db: OwnerDbReader): Map<string, string> => {
   const chosen = chosenClaudeAccount(db);
@@ -1075,6 +1194,7 @@ const reportClaudeLogins = (
     seen.add(claudeIdentity(email));
     const accountId = ensureClaudeAccount(ctx, {
       email,
+      reportedByDevice: true,
       ...(text(login.plan, 40) ? { plan: text(login.plan, 40)! } : {}),
     });
     const isDefault = login.isDefault === true ? 1 : 0;
@@ -1110,6 +1230,7 @@ const reportClaudeLogins = (
       );
     }
   }
+  scheduleClaudeCloudProfiles(ctx);
   return null;
 };
 
@@ -1161,6 +1282,9 @@ const finishClaudeCloud = async (
     email: finished.email,
     ...(finished.plan ? { plan: finished.plan } : {}),
   });
+  ctx.db.memory?.delete(profileReadKey(accountId));
+  if (!finished.profile) ctx.db.run("UPDATE engine_accounts SET plan = ?, seat_tier = NULL, profile_at = NULL, profile_tried_at = NULL WHERE account_id = ?", finished.plan ?? null, accountId);
+  if (finished.profile) writeClaudeProfile(ctx, accountId, finished.profile);
   ctx.db.run(
     `INSERT INTO engine_claude_places (account_id, place, device_name, updated_at) VALUES (?, ?, NULL, ?)
      ON CONFLICT (account_id, place) DO UPDATE SET updated_at = excluded.updated_at`,
@@ -1174,6 +1298,7 @@ const finishClaudeCloud = async (
     CLOUD_PLACE,
   );
   await noteClaudeCloudLogins(ctx);
+  scheduleClaudeCloudProfiles(ctx);
   return { accountId, email: finished.email };
 };
 
@@ -1215,6 +1340,7 @@ const claudeAccount = (db: OwnerDbReader, accountId: string): AccountRow | null 
   );
 
 const signOutClaudeCloudRow = async (ctx: OwnerContext, row: AccountRow): Promise<void> => {
+  ctx.db.memory?.delete(profileReadKey(row.account_id));
   if (row.email) {
     const credentials = await takeClaudeCloudSignOut(ctx, await claudeCloudAccountKey(row.email));
     if (credentials) {
@@ -1240,11 +1366,31 @@ const signOutClaudeCloud = async (
 
 export const claudeCloudAccount = async (
   ctx: OwnerContext,
-): Promise<{ key: string; email: string } | { missing: true; email?: string }> => {
+  model?: string,
+): Promise<CloudClaudeAccountRef | { missing: true; email?: string }> => {
   const accountId = claudeActiveByPlace(ctx.db).get(CLOUD_PLACE);
   const active = accountId ? claudeAccount(ctx.db, accountId) : null;
   if (!active?.email) return { missing: true };
-  return { key: await claudeCloudAccountKey(active.email), email: active.email };
+  const profile = cloudProfileRows(ctx.db).find((row) => row.account_id === active.account_id);
+  // Opus, Sonnet, Haiku and spare prewarming never need the provider profile on the turn's critical path.
+  if (profile && model && (isClaudeFableModel(model) || isClaudeBestModel(model) || model === "default")) {
+    await readClaudeCloudProfile(ctx, profile);
+  } else scheduleClaudeCloudProfiles(ctx);
+  const known = ctx.db.one<{ plan: string | null; seat_tier: string | null; profile_at: number | null }>(
+    "SELECT plan, seat_tier, profile_at FROM engine_accounts WHERE account_id = ?",
+    active.account_id,
+  );
+  const key = await claudeCloudAccountKey(active.email);
+  const switches = ctx.db.all<{ choice_json: string }>("SELECT choice_json FROM claude_model_switches WHERE account_key = ? AND until > ?", key, ctx.now)
+    .flatMap((row) => parseCloudModelSwitch(JSON.parse(row.choice_json)) ?? []);
+  return {
+    key,
+    ...(switches.length ? { switches } : {}),
+    email: active.email,
+    ...(known?.plan ? { plan: known.plan } : {}),
+    ...(known?.profile_at ? { profileAt: known.profile_at } : {}),
+    ...(known?.seat_tier ? { seatTier: known.seat_tier } : {}),
+  };
 };
 
 const shareRegistration = (
@@ -1513,6 +1659,7 @@ const finishConnect = async (
       identity: registration.clientId,
       ...(registration.email ? { email: registration.email } : {}),
       ...(registration.name ? { name: registration.name } : {}),
+      ...((plan) => (plan ? { plan } : {}))(chatGptPlanTypeOfIdToken(registration.idToken)),
     },
   );
   shareRegistration(ctx, {
@@ -1520,6 +1667,9 @@ const finishConnect = async (
     ...(registration.email ? { email: registration.email } : {}),
     ...(registration.name ? { name: registration.name } : {}),
   });
+  if (!chatGptPlanTypeOfIdToken(registration.idToken)) {
+    noteChatGptModelsTier(ctx, await listChatGptModels(registration.tokens.access).catch(() => []));
+  }
   return { accountId, planUsage: registration.planUsage };
 };
 
@@ -1537,7 +1687,9 @@ const listModels = async (
   const access = await sharedAccess(ctx);
   if (!access || "needsSignIn" in access) return null;
   try {
-    return { models: await listChatGptModels(access.accessToken) };
+    const models = await listChatGptModels(access.accessToken);
+    noteChatGptModelsTier(ctx, models);
+    return { models };
   } catch (error) {
     throw chatGptRpcError(error);
   }
@@ -1770,20 +1922,6 @@ const setExecutionIfUnpicked = (
   return { applied: !picked, selection: selectionUnreadable ? null : selection, selectedAt };
 };
 
-const setReasoningEffort = (
-  ctx: OwnerContext,
-  args: EngineCalls["engines.setReasoningEffort"]["args"],
-): EngineCalls["engines.setReasoningEffort"]["result"] => {
-  limitModelChanges(ctx);
-  const current = readSelection(ctx.db);
-  if (current.selectionUnreadable) {
-    throw new RpcError("CONFLICT", "This model was picked in a newer version of Stella. Pick a model here to change its effort.");
-  }
-  const selection = parseExecution({ ...current.selection, reasoningEffort: args.reasoningEffort });
-  writeSelection(ctx, selection);
-  return { selection };
-};
-
 /**
  * One resolution per owner at a time: a ChatGPT refresh can rotate and
  * invalidate its input token, so concurrent callers share it.
@@ -1877,12 +2015,14 @@ const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => 
   );
   if (current?.payload !== row.payload) return null;
   ctx.db.run(
-    "UPDATE engine_accounts SET payload = ?, plan_usage = ?, updated_at = ? WHERE account_id = ?",
+    "UPDATE engine_accounts SET payload = ?, plan_usage = ?, plan = COALESCE(?, plan), updated_at = ? WHERE account_id = ?",
     encrypted,
     hasChatGptPlanUsage(refreshed.scopes) ? 1 : 0,
+    chatGptPlanTypeOfIdToken(refreshed.idToken) ?? null,
     Date.now(),
     row.account_id,
   );
+  if (!row.plan) noteChatGptModelsTier(ctx, await listChatGptModels(next.access).catch(() => []));
   return toAccess(next, row.account_id);
 };
 
@@ -1893,6 +2033,26 @@ const sharedAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => {
   const run = resolveAccess(ctx).finally(() => resolving.delete(key));
   resolving.set(key, run);
   return await run;
+};
+
+const DERIVED_CHATGPT_TIERS: ReadonlySet<string> = new Set(["paid", "free"]);
+
+const noteChatGptModelsTier = (ctx: OwnerContext, listed: readonly { id: string }[]): void => {
+  const tier = chatGptTierOfModels(listed);
+  const account = activeAccountOf(accountsOf(ctx.db, "chatgpt"), providerSettings(ctx.db, "chatgpt"));
+  if (!tier || !account || (account.plan && !DERIVED_CHATGPT_TIERS.has(account.plan)) || account.plan === tier) return;
+  ctx.db.run("UPDATE engine_accounts SET plan = ? WHERE account_id = ?", tier, account.account_id);
+};
+
+export const chatGptPlanModels = async (ctx: OwnerContext): Promise<readonly { id: string }[]> => {
+  try {
+    const access = await sharedAccess(ctx);
+    const listed = access && !("needsSignIn" in access) ? await listChatGptModels(access.accessToken) : [];
+    noteChatGptModelsTier(ctx, listed);
+    return listed;
+  } catch {
+    return [];
+  }
 };
 
 const engineAccess = async (ctx: OwnerContext, raw: unknown): Promise<EngineAccessResult> => {
@@ -1915,6 +2075,7 @@ export const enginesDomain = {
     ENGINE_PLAN_PICKS_MIGRATION,
     ENGINE_CHATGPT_GPT_6_2_MIGRATION,
     CLAUDE_CLOUD_LOGIN_FILES_MIGRATION,
+    ENGINE_CLAUDE_PROFILE_MIGRATION,
   ],
   views: {
     "engines.get": {
@@ -2068,14 +2229,6 @@ export const enginesDomain = {
       parse: object({ execution: parseExecution }),
       handler: setExecutionIfUnpicked,
     },
-    "engines.setReasoningEffort": {
-      scope: "owner",
-      parse: object({
-        reasoningEffort: (value: unknown, path?: string) =>
-          normalizeExecutionEffort(literal(...REASONING_EFFORTS)(value, path)),
-      }),
-      handler: setReasoningEffort,
-    },
     "engines.listModels": {
       scope: "owner",
       parse: object({ provider: literal("chatgpt") }),
@@ -2088,21 +2241,65 @@ export const enginesDomain = {
       const answer = await serveClaudeCloudLogin(ctx, raw);
       const renewed = (raw as { action?: unknown }).action === "commit";
       if (renewed || (!answer.ok && answer.reason === "ended")) await noteClaudeCloudLogins(ctx);
+      if (renewed && answer.ok) scheduleClaudeCloudProfiles(ctx);
+      // The preclaimed account may have had a spent access token. Its container has now renewed
+      // the login, or picked up another container's renewal. Return the profile with that copy
+      // before an unresolved Team/Enterprise seat can start a Fable turn.
+      const { key, includeProfile } = raw as { key: string; includeProfile?: unknown };
+      if (answer.ok && "file" in answer && (answer.expiresAt ?? 0) > Date.now() + 60_000 &&
+        includeProfile === true) {
+        for (const row of cloudProfileRows(ctx.db)) {
+          if (!row.email || await claudeCloudAccountKey(row.email) !== key) continue;
+          const renewedAt = ctx.db.one<{ renewed_at: number | null }>("SELECT renewed_at FROM engine_claude_cloud_files WHERE key = ?", key)?.renewed_at;
+          // One new token is one new chance after a failed read, not one request per turn.
+          if (renewedAt && renewedAt > (row.profile_tried_at ?? 0)) row.profile_tried_at = null;
+          await readClaudeCloudProfile(ctx, row);
+          const known = ctx.db.one<{ plan: string | null; seat_tier: string | null; profile_at: number | null }>(
+            "SELECT plan, seat_tier, profile_at FROM engine_accounts WHERE account_id = ?", row.account_id,
+          );
+          if (known?.profile_at) return { ...answer, profile: { profileAt: known.profile_at, ...(known.plan ? { plan: known.plan } : {}), ...(known.seat_tier ? { seatTier: known.seat_tier } : {}) } };
+          break;
+        }
+      }
       return answer;
     },
   },
+  jobs: {
+    [CLAUDE_PROFILE_JOB]: { run: (ctx) => readDueClaudeCloudProfiles(ctx), maxAttempts: 1 },
+  },
   internal: {
-    "engines.claudeCloudAccount": (ctx) => claudeCloudAccount(ctx),
+    "engines.claudeCloudAccount": (ctx, raw) => {
+      const model = (raw as { model?: unknown } | undefined)?.model;
+      return claudeCloudAccount(ctx, typeof model === "string" ? model : undefined);
+    },
     "engines.claudeCloudLoginsDebug": async (ctx, raw) => {
-      const args = (raw && typeof raw === "object" ? raw : {}) as { action?: unknown; email?: unknown };
+      const args = (raw && typeof raw === "object" ? raw : {}) as {
+        action?: unknown;
+        email?: unknown;
+        plan?: unknown;
+        seatTier?: unknown;
+      };
+      if (args.action === "profiles") {
+        await readDueClaudeCloudProfiles(ctx);
+        const accounts = ctx.db.all(
+          `SELECT a.email AS email, a.plan AS plan, a.seat_tier AS seatTier, a.profile_at AS profileAt,
+             a.profile_tried_at AS profileTriedAt
+             FROM engine_claude_places p JOIN engine_accounts a ON a.account_id = p.account_id
+             WHERE p.place = ? AND a.provider = 'anthropic' ORDER BY a.created_at`,
+          CLOUD_PLACE,
+        );
+        return { accounts, turnAccount: await claudeCloudAccount(ctx) };
+      }
       if (args.action !== "plant") return await claudeCloudLoginsDebug(ctx, raw);
-      // A second cloud account with a stand-in login (no real token), so a
-      // test can sign it out and show the other logins untouched.
       const email = typeof args.email === "string" ? args.email.trim().toLowerCase() : "";
       if (!email.endsWith("@test.stella.local") || email === TEST_CLAUDE_EMAIL) {
         throw badRequest("Only a @test.stella.local stand-in can be planted.");
       }
-      const accountId = ensureClaudeAccount(ctx, { email, plan: "test" });
+      const field = (value: unknown) => (typeof value === "string" && /^[a-z0-9_]{1,64}$/u.test(value) ? value : undefined);
+      const plan = field(args.plan);
+      const seatTier = field(args.seatTier);
+      const accountId = ensureClaudeAccount(ctx, { email, plan: plan ?? "test" });
+      if (seatTier || plan) writeClaudeProfile(ctx, accountId, { ...(plan ? { plan } : {}), seatTier: seatTier ?? null });
       ctx.db.run(
         `INSERT INTO engine_claude_places (account_id, place, device_name, updated_at) VALUES (?, ?, NULL, ?)
          ON CONFLICT (account_id, place) DO UPDATE SET updated_at = excluded.updated_at`,

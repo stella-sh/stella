@@ -1,11 +1,9 @@
-// A view's `<Canvas>`: its draw commands become vector paths (transforms baked into the points),
-// with text and images laid over as Rune elements. Pointer input comes back in canvas points.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { isCompactCanvasCommands } from "@stella/views/canvas";
+import { CANVAS_OP, isCompactCanvasCommands } from "@stella/views/canvas";
 import { isContainedSource } from "@stella/views/call-policy";
 import type { ViewCanvasListener } from "@stella/views/session";
 import type { HostElement } from "../../host/reconciler";
-import { font, useTokens } from "../theme";
+import { font, mix, useTokens } from "../theme";
 import type { Paint } from "./ViewRenderer";
 import { useStill } from "./still";
 
@@ -56,7 +54,6 @@ function ellipsePath(m0: number, m1: number, m2: number, m3: number, m4: number,
     const ra2 = r1(2 * a);
     return `M${r1(x - a)} ${r1(y)}a${ra} ${rb} 0 1 0 ${ra2} 0a${ra} ${rb} 0 1 0 ${-ra2} 0Z`;
   }
-  // A circle under any orthogonal rotation + uniform scale stays an exact circle (2 arcs vs 40 trig segments).
   if (rx === ry && Math.abs(m0 * m2 + m1 * m3) < 1e-6) {
     const sx = Math.hypot(m0, m1);
     const sy = Math.hypot(m2, m3);
@@ -80,7 +77,6 @@ function ellipsePath(m0: number, m1: number, m2: number, m3: number, m4: number,
   return `${parts.join("")}Z`;
 }
 
-/** Applies affine matrix `(m0..m5)` to SVG path data (M L H V C S Q T A Z, upper or lower case). */
 function transformPath(d: string, m0: number, m1: number, m2: number, m3: number, m4: number, m5: number, ident: boolean): string {
   if (ident) return d;
   const tokens = tokenizePath(d);
@@ -215,7 +211,6 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
 
   const textColor = paint("text");
 
-  // Keep each shape as its own tight-bbox path so Rune's vector rasterizer culls per shape.
   const pushFill = (d: string, fill: string, opacity: number) => {
     paths.push(opacity < 1 ? { d, fill, opacity } : { d, fill });
   };
@@ -303,7 +298,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
     while (i < len) {
       const op = a[i++];
       switch (op) {
-        case 1 /* CIRCLE_FILL */: {
+        case CANVAS_OP.circleFill: {
           const cx = a[i++]! * 0.01, cy = a[i++]! * 0.01, rad = a[i++]! * 0.01;
           const fill = colorAt(a[i++]!);
           const pd = ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rad, rad);
@@ -311,7 +306,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(pd, null);
           break;
         }
-        case 2 /* CIRCLE */: {
+        case CANVAS_OP.circle: {
           const cx = a[i++]! * 0.01, cy = a[i++]! * 0.01, rad = a[i++]! * 0.01;
           const rs = resolvedAt(a[i++]!);
           const pd = ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rad, rad);
@@ -319,7 +314,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(pd, null);
           break;
         }
-        case 3 /* RECT_FILL */: {
+        case CANVAS_OP.rectFill: {
           const x = a[i++]! * 0.01, y = a[i++]! * 0.01, rw = a[i++]! * 0.01, rh = a[i++]! * 0.01;
           const fill = colorAt(a[i++]!);
           const pd = transformedRectPath(x, y, rw, rh, 0, m0, m1, m2, m3, m4, m5, ident);
@@ -327,7 +322,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(pd, null);
           break;
         }
-        case 4 /* RECT */: {
+        case CANVAS_OP.rect: {
           const x = a[i++]! * 0.01, y = a[i++]! * 0.01, rw = a[i++]! * 0.01, rh = a[i++]! * 0.01;
           const rs = resolvedAt(a[i++]!);
           const pd = transformedRectPath(x, y, rw, rh, rs ? rs.radius : 0, m0, m1, m2, m3, m4, m5, ident);
@@ -335,7 +330,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(pd, null);
           break;
         }
-        case 5 /* ELLIPSE_FILL */: {
+        case CANVAS_OP.ellipseFill: {
           const cx = a[i++]! * 0.01, cy = a[i++]! * 0.01, rx = a[i++]! * 0.01, ry = a[i++]! * 0.01;
           const fill = colorAt(a[i++]!);
           const pd = ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rx, ry);
@@ -343,7 +338,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(pd, null);
           break;
         }
-        case 6 /* ELLIPSE */: {
+        case CANVAS_OP.ellipse: {
           const cx = a[i++]! * 0.01, cy = a[i++]! * 0.01, rx = a[i++]! * 0.01, ry = a[i++]! * 0.01;
           const rs = resolvedAt(a[i++]!);
           const pd = ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rx, ry);
@@ -351,7 +346,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(pd, null);
           break;
         }
-        case 7 /* LINE */: {
+        case CANVAS_OP.line: {
           const x1 = a[i++]! * 0.01, y1 = a[i++]! * 0.01, x2 = a[i++]! * 0.01, y2 = a[i++]! * 0.01;
           const rs = resolvedAt(a[i++]!, textColor);
           const pd = `M${pt(x1, y1)}L${pt(x2, y2)}`;
@@ -359,7 +354,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(pd, null, textColor);
           break;
         }
-        case 8 /* PATH */: {
+        case CANVAS_OP.path: {
           const pd = strAt(a[i++]!);
           const rs = resolvedAt(a[i++]!);
           const tpd = transformPath(pd, m0, m1, m2, m3, m4, m5, ident);
@@ -367,7 +362,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           else emit(tpd, null);
           break;
         }
-        case 9 /* POLY */: {
+        case CANVAS_OP.poly: {
           const rs = resolvedAt(a[i++]!, textColor);
           const count = a[i++]!;
           let pd = "";
@@ -381,7 +376,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           }
           break;
         }
-        case 10 /* TEXT */: {
+        case CANVAS_OP.text: {
           const text = strAt(a[i++]!);
           const tx = a[i++]! * 0.01, ty = a[i++]! * 0.01;
           const style = (styleAt(a[i++]!) ?? {}) as Record<string, unknown>;
@@ -390,7 +385,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           overlays.push({ kind: "text", text, x, y, style, alpha });
           break;
         }
-        case 11 /* IMAGE */: {
+        case CANVAS_OP.image: {
           const src = strAt(a[i++]!);
           const ix = a[i++]! * 0.01, iy = a[i++]! * 0.01, iw = a[i++]! * 0.01, ih = a[i++]! * 0.01;
           const x = ident ? ix : m0 * ix + m2 * iy + m4;
@@ -399,10 +394,10 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
           overlays.push({ kind: "image", src, x, y, w: iw * s, h: ih * s, alpha });
           break;
         }
-        case 12 /* SAVE */:
+        case CANVAS_OP.save:
           stack.push(m0, m1, m2, m3, m4, m5, alpha);
           break;
-        case 13 /* RESTORE */:
+        case CANVAS_OP.restore:
           if (stack.length >= 7) {
             alpha = stack.pop()!;
             m5 = stack.pop()!;
@@ -414,23 +409,23 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
             ident = m0 === 1 && m1 === 0 && m2 === 0 && m3 === 1 && m4 === 0 && m5 === 0;
           }
           break;
-        case 14 /* TRANSLATE */:
+        case CANVAS_OP.translate:
           mul(1, 0, 0, 1, a[i++]! * 0.01, a[i++]! * 0.01);
           break;
-        case 15 /* ROTATE */: {
+        case CANVAS_OP.rotate: {
           const rad = a[i++]! * 0.001;
           const c = Math.cos(rad);
           const s = Math.sin(rad);
           mul(c, s, -s, c, 0, 0);
           break;
         }
-        case 16 /* SCALE */:
+        case CANVAS_OP.scale:
           mul(a[i++]! * 0.001, 0, 0, a[i++]! * 0.001, 0, 0);
           break;
-        case 17 /* ALPHA */:
+        case CANVAS_OP.alpha:
           alpha = Math.max(0, Math.min(1, a[i++]! * 0.001));
           break;
-        case 18 /* CLEAR */: {
+        case CANVAS_OP.clear: {
           paths.length = 0;
           overlays.length = 0;
           const idx = a[i++]!;
@@ -537,19 +532,22 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
 }
 
 export type SubscribeCanvas = (canvasId: number, listener: ViewCanvasListener) => () => void;
+export type CanvasBinding = { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean };
+export type BindCanvas = (canvasId: number, binding: CanvasBinding | null) => () => void;
 
 export function ViewCanvas({
   p,
   paint,
   onPointer,
   subscribeCanvas,
+  bindCanvas,
   sealed = false,
 }: {
   p: Record<string, unknown>;
   paint: Paint;
   onPointer?: (v: unknown) => void;
   subscribeCanvas?: SubscribeCanvas;
-  /** An inline view's canvas: it draws only images it carries (data: URIs). */
+  bindCanvas?: BindCanvas;
   sealed?: boolean;
 }) {
   const t = useTokens();
@@ -573,6 +571,29 @@ export function ViewCanvas({
   live.current = { paint, w, h, base: p.commands, overlaysLen: scene.overlays.length, background: scene.background };
 
   const cid = typeof p.$c === "number" ? p.$c : null;
+  const palette = useMemo(
+    () => ({
+      text: t.c.foreground,
+      muted: t.c.textWeak,
+      accent: t.c.interactive,
+      danger: t.c.destructive,
+      success: t.c.success,
+      warning: t.c.warning,
+      surface: t.c.card,
+      subtle: mix(t.c.foreground, 5, t.c.background),
+      border: t.c.border,
+      background: t.c.background,
+    }),
+    [t],
+  );
+  const hasOverlays = scene.overlays.length > 0;
+  const hasBg = Boolean(scene.background);
+  useLayoutEffect(() => {
+    if (!bindCanvas || cid === null || hasOverlays) return;
+    const vec = vecRef.current;
+    if (!vec) return;
+    return bindCanvas(cid, { nodeId: vec.id, w, h, palette, textColor: t.c.foreground, hasBg });
+  }, [bindCanvas, cid, w, h, palette, t.c.foreground, hasBg, hasOverlays]);
   useEffect(() => {
     if (!subscribeCanvas || cid === null) return;
     return subscribeCanvas(cid, (commands) => {
@@ -589,8 +610,6 @@ export function ViewCanvas({
     });
   }, [subscribeCanvas, cid]);
 
-  // Keep the host element's direct override synchronized whenever a React render updates paths
-  // (theme change, fallback after overlays/background change, hot swap).
   useLayoutEffect(() => {
     if (usedDirect.current && vecRef.current && lastDirectPaths.current !== scene.paths) {
       lastDirectPaths.current = scene.paths;
@@ -598,7 +617,6 @@ export function ViewCanvas({
     }
   }, [scene.paths]);
 
-  // Drag x/y are already in this element's own points.
   const toCanvas = (x: number, y: number) => ({ x: Math.round((x / scale) * 10) / 10, y: Math.round((y / scale) * 10) / 10 });
   return (
     <col

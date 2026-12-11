@@ -10,7 +10,6 @@ import { PAPER_DAY, PAPER_NIGHT } from "./palette";
 import { cast, inks, surfaces, tooth } from "./surfaces";
 import { FACE, voice } from "./text";
 
-/** Nothing in the garden hurries: a press sinks and comes back like a leaf settling. */
 const SETTLE = { down: { dur: 0.22, bounce: 0 }, up: { dur: 0.5, bounce: 0 } };
 
 function tokens(t: Tokens): Tokens {
@@ -27,7 +26,6 @@ function tokens(t: Tokens): Tokens {
 
 const headed = new WeakMap<object, object>();
 
-/** The reply's own style with its headings set in the display face. */
 function withHeadings(style: Record<string, unknown>): object {
   const kept = headed.get(style);
   if (kept) return kept;
@@ -38,7 +36,6 @@ function withHeadings(style: Record<string, unknown>): object {
 
 const APP_FACES = new Set(["sans", font.sans, font.display, systemFontFamily()]);
 
-/** From the stone lantern, Stella's progress opens upward, clear of the composer. */
 const RISES = { to: "shell-topbar-stella-bubble", side: "top", align: "start", gap: 10 };
 
 const styler = (t: Tokens): ElementStyler => (type, props) => {
@@ -60,7 +57,6 @@ const styler = (t: Tokens): ElementStyler => (type, props) => {
   if (props.pressMotion !== undefined || props.pressScale !== undefined) props.pressMotion = SETTLE;
 };
 
-/** Spirit Garden: a painted garden on a summer afternoon, and the same garden at night. */
 const look: LookDefinition = {
   id: "spirit-garden",
   modes: ["light", "dark"],

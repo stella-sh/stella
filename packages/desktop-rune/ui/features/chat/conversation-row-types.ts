@@ -39,9 +39,7 @@ export type UserRowViewModel = {
   sendFailed?: string;
   /** Sent here but not taken by Stella yet (still in this device's outbox). */
   sendPending?: boolean;
-  /** A dictation sent before its transcript is in (`voiceSends`): its bubble shows a waveform, or Retry once it failed. */
   voice?: VoiceRowState;
-  /** Text as long as that dictation's message is expected to be, to lay its bubble out at that size (`voiceSends`). */
   voiceShape?: string;
   channelEnvelope?: ChannelEnvelope;
   hidden?: boolean;
@@ -78,12 +76,10 @@ export type AssistantRowViewModel = {
   officePreviewRef?: OfficePreviewRef;
   linkedFiles?: ConversationFileEntry[];
   resourcePayload?: DisplayPayload;
-  /** Every Stella View the reply made or changed, one per file (`resourcePayload` is only the last thing it made). */
   viewPayloads?: DisplayPayload[];
   inlineImagePayloads?: DisplayPayload[];
   mapArtifacts?: TurnMapArtifact[];
   askRecords?: UserAskRecord[];
-  /** Buttons to connect a Claude, ChatGPT or Gemini plan, from the reply's `connect_plan`. */
   connectPlan?: TurnConnectPlan;
   sourceDiffPayloads?: DisplayPayload[];
   voiceSession?: VoiceSessionSummaryMetadata;

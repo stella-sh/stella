@@ -1,5 +1,6 @@
 import {
-  type BackendClient,
+  BackendClient,
+  BackendRequestError,
   backendTokenExpiryMs,
 } from "@stella/contracts/backend/client";
 import {
@@ -10,6 +11,8 @@ import type { OwnerIdentity } from "@stella/contracts/backend/conversations";
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
 
 const OWNER_IDENTITY_TIMEOUT_MS = 15_000;
+
+export const ACCOUNT_FENCE_REASON = "account_changed";
 
 type BackendSessionState = {
   backendUrl: string | null;
@@ -27,7 +30,7 @@ const sanitizeBackendUrl = (value: string | null | undefined): string | null => 
   }
 };
 
-const tokenSubject = (token: string | null): string | null => {
+export const tokenSubject = (token: string | null): string | null => {
   const payload = token?.split(".")[1];
   if (!payload) return null;
   try {
@@ -95,8 +98,40 @@ export const createBackendSession = (
     return lease.client;
   };
 
+  let fenced: { url: string; scope: string; client: BackendClient } | null = null;
+
+  const fencedClient = (
+    scope: string,
+    scopeOf: (token: string | null) => string | null,
+  ): BackendClient | null => {
+    const url = getState().backendUrl;
+    if (!url) return null;
+    if (fenced && fenced.url === url && fenced.scope === scope) return fenced.client;
+    fenced?.client.dispose();
+    const client = new BackendClient({
+      baseUrl: url,
+      getToken: async (options) => {
+        const token = options?.force
+          ? await forceToken().catch(() => cachedToken())
+          : cachedToken();
+        if (!token || scopeOf(token) !== scope) {
+          throw new BackendRequestError({
+            code: "UNAUTHENTICATED",
+            message: "Another Stella account is signed in now; this belongs to the one that made it.",
+            retryable: false,
+            reason: ACCOUNT_FENCE_REASON,
+          });
+        }
+        return token;
+      },
+    });
+    fenced = { url, scope, client };
+    return client;
+  };
+
   return {
     client: get,
+    fencedClient,
     require(): BackendClient {
       const current = get();
       if (!current) throw new Error("Stella's cloud is not configured on this device yet.");
@@ -132,6 +167,8 @@ export const createBackendSession = (
       identity = null;
     },
     dispose(): void {
+      fenced?.client.dispose();
+      fenced = null;
       lease?.release();
       lease = null;
       clientUrl = null;

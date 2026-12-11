@@ -7,6 +7,7 @@ import type * as Scope from "effect/Scope";
 import {
   ensureRuntimeIpcDir,
   resolveRuntimePaths,
+  runtimeIpcListenUrl,
   runtimeIpcPathUsesFilesystem,
   type RuntimePaths,
 } from "@stella/node-shared/worker/runtime-paths.js";
@@ -267,7 +268,7 @@ const discoverExistingWorker = (
       });
       yield* stopRunningWorkerForRestart(options.stellaAppDir);
       const survivors = yield* Effect.promise(() =>
-        findSameRootWorkerPids(options.workerEntryPath, options.stellaAppDir),
+        findSameRootWorkerPids(options.workerEntryPath, options.stellaAppDir, runtimeIpcListenUrl(paths.socketPath)),
       );
       if (survivors.length > 0) {
         yield* stopPids(survivors, "runtime worker failed the identity handshake");
@@ -312,7 +313,7 @@ const discoverExistingWorker = (
     // this Stella root. A pidfile can outlive the original worker, and
     // the OS may have reused that pid for an unrelated process.
     const orphanPids = yield* Effect.promise(() =>
-      findSameRootWorkerPids(options.workerEntryPath, options.stellaAppDir),
+      findSameRootWorkerPids(options.workerEntryPath, options.stellaAppDir, runtimeIpcListenUrl(paths.socketPath)),
     );
     if (!orphanPids.some((orphan) => orphan.pid === existingPid)) {
       console.warn(
@@ -355,9 +356,6 @@ export const startOrAttachWorkerEffect = (
     const spawned = yield* spawnAdoptedWorker(options, paths);
     const expectedIdentity = expectedIdentityFor(options, paths, undefined);
     let spawnedIdentity = null as LifecycleConnection["identity"];
-    // A worker that ends before it is ready fails the attach at once rather
-    // than when the poll times out (a broken AOT build is marked failed by
-    // then, for the caller to retry without it).
     const socket = yield* Effect.raceFirst(
       pollForWorkerReady(
         paths,

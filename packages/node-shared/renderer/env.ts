@@ -3,7 +3,7 @@ import path from "node:path";
 
 export const pairedAppsHosts = (
   backendUrl: string | undefined,
-): { appsHost: string; appsAuthHost: string } | null => {
+): { appsAuthHost: string } | null => {
   let url: URL;
   try {
     url = new URL(backendUrl?.trim() ?? "");
@@ -13,7 +13,7 @@ export const pairedAppsHosts = (
   const [label, ...rest] = url.hostname.split(".");
   if (url.protocol !== "https:" || !label?.includes("cloud-builder") || rest.length === 0) return null;
   const host = (name: string) => `https://${[label.replace("cloud-builder", name), ...rest].join(".")}`;
-  return { appsHost: host("apps-host"), appsAuthHost: host("apps-auth") };
+  return { appsAuthHost: host("apps-auth") };
 };
 
 const parseEnvFile =(source: string): Record<string, string> => {
@@ -74,7 +74,6 @@ export const loadRendererEnv = (uiRoot: string, mode: string): RendererEnv => {
   }
   const paired = pairedAppsHosts(merged.VITE_STELLA_BACKEND_URL);
   if (paired) {
-    merged.VITE_STELLA_APPS_HOST ||= paired.appsHost;
     merged.VITE_STELLA_APPS_AUTH_HOST ||= paired.appsAuthHost;
   }
   const env: RendererEnv = {};

@@ -12,12 +12,13 @@
       "signedOutBody": "Zaloguj się i poproś Stellę o aplikację. Otworzy się tutaj i na wszystkich twoich urządzeniach.",
       "loadErrorTitle": "Nie udało się wczytać twoich aplikacji",
       "loadErrorBody": "Stella nie może teraz połączyć się ze swoimi serwerami. Sprawdź połączenie i spróbuj ponownie.",
-      "refreshError": "Nie udało się odświeżyć twoich aplikacji.",
       "retry": "Spróbuj ponownie",
       "viewsHeading": "Widoki",
-      "cloudAppsHeading": "Aplikacje w chmurze",
       "removeView": "Usuń z aplikacji",
       "viewOpenFailed": "Nie udało się otworzyć tego widoku.",
+      "viewStopped": "Ten widok przestał działać.",
+      "viewFailedTitle": "Nie udało się wczytać tego widoku",
+      "viewFailedBody": "Spróbuj ponownie. Jeśli to się powtarza, poproś Stellę o naprawę.",
       "viewRemoveFailed": "Nie udało się usunąć tego widoku.",
       "helperNeedsComputer": "Wymaga komputera {computer}. Włącz go, aby korzystać z tej aplikacji.",
       "helperNeedsItsComputer": "Wymaga komputera, na którym powstała ta aplikacja. Włącz go, aby z niej korzystać.",
@@ -28,6 +29,7 @@
       "tabApps": "Aplikacje",
       "addToApps": "Dodaj do aplikacji",
       "hideView": "Ukryj",
+      "allAppsAndViews": "Wszystkie aplikacje i widoki",
       "addedToApps": "Dodano do aplikacji",
       "movedToViews": "Przeniesiono do widoków",
       "moveFailed": "Nie udało się przenieść tego widoku.",
@@ -177,7 +179,6 @@
         "label": "Upuść pliki tutaj"
       },
       "inlineView": {
-        "failed": "Nie udało się wyświetlić tego widżetu.",
         "unfinished": "Ten widżet nie został ukończony.",
         "unavailable": "Widżety nie są tu dostępne.",
         "untitled": "Widżet"
@@ -344,7 +345,8 @@
       },
       "attach": {
         "failedTitle": "Nie udało się dołączyć pliku",
-        "failedDescription": "Nie udało się dołączyć {names}. Zapisz go w folderze na tym komputerze i spróbuj ponownie."
+        "failedDescription": "Nie udało się dołączyć {names}. Zapisz go w folderze na tym komputerze i spróbuj ponownie.",
+        "folderDescription": "{names} to folder. Zamiast tego dołącz znajdujące się w nim pliki."
       },
       "attachmentStrip": {
         "showMore": "Pokaż jeszcze {count}",
@@ -369,6 +371,10 @@
         "look": {
           "label": "Zmień wygląd Stelli"
         }
+      },
+      "welcome": {
+        "intro": "Cześć, jestem Stella. W przeciwieństwie do zwykłego chatbota naprawdę potrafię robić za ciebie różne rzeczy na komputerze i w sieci, kiedy rozmawiamy.",
+        "ask": "Powiedz mi, co chcesz zrzucić z głowy. Oto próbka tego, co potrafię:"
       }
     },
     "media": {
@@ -576,6 +582,159 @@
       "keep": "Zachowaj",
       "default": "Domyślny",
       "kept": "Zachowano. Poproś Stellę o zmianę czegokolwiek innego."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Przejdź na koniec",
+      "replay": "Odtwórz ponownie",
+      "play": "Odtwórz",
+      "bookATableFor4": "Zarezerwuj stolik dla 4 osób w Osteria Mozza na ten piątek około 19:30 i dodaj to do mojego kalendarza.",
+      "openingResyCom": "Otwieram resy.com",
+      "friday730PmParty": "Piątek · 19:30 · 4 osoby",
+      "mainDiningAlexRivera": "Sala główna · Alex Rivera",
+      "reserved": "Zarezerwowano",
+      "confirming": "Potwierdzam…",
+      "bookedForFridayAt7": "Zarezerwowane na piątek na 19:30. Potwierdzenie nr 4819, a termin jest już w twoim kalendarzu.",
+      "dinnerAtOsteriaMozza": "Kolacja w Osteria Mozza",
+      "friday730PmOn": "Piątek · 19:30 · W twoim kalendarzu",
+      "findTheNikePegasus41": "Znajdź Nike Pegasus 41 w rozmiarze 10 i przejdź z nimi do kasy.",
+      "checkingPrices": "Sprawdzam ceny",
+      "theyRe13999With": "Kosztują 139,99 $ z darmową dostawą w czwartek. Jestem przy kasie.",
+      "placeThisOrderFor139": "Złożyć to zamówienie za 139,99 $?",
+      "pegasus41Size10Ships": "Pegasus 41 · Rozmiar 10 · Dostawa: Dom",
+      "yesPlaceTheOrder": "Tak, złóż zamówienie",
+      "holdOffForNow": "Na razie wstrzymaj",
+      "orderedConfirmationNk88421Is": "Zamówione. Potwierdzenie nr NK-88421 jest w twojej skrzynce.",
+      "okTheyReInYour": "OK. Czekają w koszyku, gdy tylko zechcesz.",
+      "stellaAlwaysAsksBeforeSpending": "Stella zawsze pyta, zanim wyda pieniądze.",
+      "s142RowsSortedByCategory": "142 wiersze, posortowane według kategorii",
+      "travelAndFlights": "Podróże i loty",
+      "softwareAndTools": "Oprogramowanie i narzędzia",
+      "duplicateCharges": "Podwójne obciążenia",
+      "s2Removed": "2 usunięte",
+      "onePageSummary": "Podsumowanie na jedną stronę",
+      "totalQ3Spend": "Łączne wydatki w Q3",
+      "underBudgetBy": "Poniżej budżetu o",
+      "pages": "Strony",
+      "fromYourDownloads": "Z folderu Pobrane",
+      "counterparty": "Druga strona",
+      "signatures": "Podpisy",
+      "bothVerified": "Oba zweryfikowane",
+      "onYourComputer": "Na twoim komputerze",
+      "sortMyQ3ExpensesWrite": "Posortuj moje wydatki z Q3, napisz podsumowanie dla klienta i znajdź podpisaną NDA.",
+      "readingYourDownloads": "Czytam folder Pobrane",
+      "doneISortedAll142": "Gotowe. Posortowałam wszystkie 142 wiersze i wyłapałam 2 podwójne obciążenia.",
+      "mon": "Pon.",
+      "upperBody": "Góra ciała",
+      "s40Min": "40 min",
+      "tue": "Wt.",
+      "easy5kRun": "Lekki bieg 5 km",
+      "s28Min": "28 min",
+      "sat": "Sob.",
+      "longWalk": "Długi spacer",
+      "s60Min": "60 min",
+      "yourApps": "Twoje aplikacje",
+      "buildMeAWorkoutTracker": "Zbuduj mi dziennik treningów, z którego mogę korzystać na komputerze i telefonie.",
+      "buildingYourApp": "Tworzę twoją aplikację",
+      "hereItIsItS": "Oto ona. Jest w twoich aplikacjach i synchronizuje się z telefonem.",
+      "thisWeek": "Ten tydzień",
+      "errands": "Sprawy",
+      "shopping": "Zakupy",
+      "work": "Praca",
+      "build": "Twórz",
+      "sendMeTheLeasePdf": "Wyślij mi PDF z umową najmu z biurka na moim Macu.",
+      "lookingOnYourMacbook": "Szukam na twoim MacBooku",
+      "hereItIsStraightFrom": "Proszę, prosto z twojego MacBooka.",
+      "apartmentLeasePdf": "Umowa najmu.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 stron",
+      "exportTheBirthdayMontageOn": "Wyeksportuj urodzinowy montaż na moim komputerze i wyślij go tutaj.",
+      "renderingOnYourMacbook": "Renderuję na twoim MacBooku",
+      "doneItSReadyTo": "Gotowe. Możesz go odtworzyć lub zapisać.",
+      "birthdayMontageMp4": "Montaż urodzinowy.mp4",
+      "onYourPhone": "Na twoim telefonie",
+      "textStellaFromAnywhere": "Pisz do Stelli z dowolnego miejsca",
+      "yourComputerDoesTheWork": "Twój komputer pracuje, gdy ciebie nie ma.",
+      "grabAFile": "Pobierz plik",
+      "runATask": "Zleć zadanie",
+      "tellMeIfNonstopFlights": "Daj znać, jeśli bezpośrednie loty z Denver do Tokio spadną poniżej 750 $.",
+      "denverToTokyoUnder750": "Denver–Tokio poniżej 750 $",
+      "checksEveryHour": "Sprawdza co godzinę",
+      "thursday614Am": "Czwartek, 6:14",
+      "itJustDroppedTo689": "Cena właśnie spadła do 689 $ za lot bezpośredni United. Zarezerwować?",
+      "tellMeTheSecondThe": "Daj znać, gdy tylko czarny młynek do espresso wróci do sprzedaży.",
+      "espressoGrinderRestock": "Dostępność młynka do espresso",
+      "checksEvery30Minutes": "Sprawdza co 30 minut",
+      "tuesday208Pm": "Wtorek, 14:08",
+      "itSBackAt199": "Znów jest dostępny za 199 $ i zostało tylko 6 sztuk. Kupić jeden?",
+      "pingMyPhoneWhenSarah": "Powiadom mnie na telefonie, gdy Sarah odpisze w sprawie umowy.",
+      "sarahSReplyOnThe": "Odpowiedź Sarah w sprawie umowy",
+      "watchesYourInbox": "Obserwuje twoją skrzynkę",
+      "today442Pm": "Dzisiaj, 16:42",
+      "sarahRepliedSheSFine": "Sarah odpisała. Harmonogram jej pasuje i przysłała ostateczny PDF.",
+      "runsInTheCloud": "Działa w chmurze",
+      "settingUpTheWatch": "Ustawiam obserwację",
+      "stellaKeepsWatch": "Stella czuwa",
+      "evenWithYourComputerOff": "Nawet gdy komputer jest wyłączony. Cisza, dopóki coś się nie zmieni.",
+      "flightPrice": "Cena lotu",
+      "restock": "Dostępność",
+      "email": "E-mail",
+      "monthsAgo": "Kilka miesięcy temu",
+      "lovedUncleNearUnionStation": "Uncle przy Union Station – rewelacja. Ostre miso, dodatkowy makaron.",
+      "notedILlRememberUncle": "Zapisane. Zapamiętam Uncle.",
+      "whatWasThatRamenPlace": "Jak się nazywała ta ramenownia, która tak mi się podobała?",
+      "searchingYourChat": "Przeszukuję twój czat",
+      "uncleYouHadTheSpicy": "Uncle. Twoje zamówienie: ostre miso z dodatkowym makaronem. Sprawdzić, ile się dziś wieczorem czeka?",
+      "s2MonthsAgo": "2 miesiące temu",
+      "whenIFlyIWant": "Gdy lecę samolotem, chcę miejsce przy oknie i nic przed 8 rano.",
+      "gotItWindowSeatsNothing": "Jasne. Miejsca przy oknie, nic przed 8.",
+      "findMeAFlightTo": "Znajdź mi lot do Austin na przyszły czwartek.",
+      "checkingFlights": "Sprawdzam loty",
+      "threeNonstopsAfter8Am": "Trzy loty bezpośrednie po 8 rano mają jeszcze miejsca przy oknie. Najlepszy to Delta o 9:40 za 218 $.",
+      "today": "Dzisiaj",
+      "oneChatThatRemembers": "Jeden czat, który pamięta",
+      "noThreadsNoStartingOver": "Bez wątków. Bez zaczynania od nowa.",
+      "fromMonthsAgo": "Sprzed miesięcy",
+      "yourPreferences": "Twoje preferencje",
+      "proOrMax": "Pro lub Max",
+      "useClaudeToRewriteThis": "Użyj Claude'a, żeby przepisać tego maila tak, by brzmiał ciepło, ale stanowczo.",
+      "hereSAWarmerDraft": "Oto cieplejsza wersja, która nadal stawia sprawę jasno.",
+      "plusOrPro": "Plus lub Pro",
+      "useChatgptToBrainstorm10": "Użyj ChatGPT, żeby wymyślić 10 nazw dla osiedlowej piekarni.",
+      "hereAre10GroupedBy": "Oto 10 propozycji, pogrupowanych według klimatu.",
+      "googleAiProOrUltra": "Google AI Pro lub Ultra",
+      "useGeminiToTurn40": "Użyj Gemini, żeby zamienić 40 stron notatek z wykładów w materiały do nauki.",
+      "doneSixMainThemesAnd": "Gotowe. Sześć głównych tematów i quiz próbny z 10 pytaniami.",
+      "inUse": "W użyciu",
+      "connected": "Połączono",
+      "useTheAiYouAlready": "Korzystaj z AI, za które już płacisz",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT lub Gemini, za 0 $ dopłaty.",
+      "chat": "Czat",
+      "apps": "Aplikacje",
+      "quickNotes": "Szybkie notatki",
+      "switchToAWarmPaper": "Przełącz na ciepły papierowy motyw i trochę powiększ tekst.",
+      "addAQuickNotesButton": "Dodaj przycisk Szybkie notatki na górnym pasku, obok Aplikacji.",
+      "changingStella": "Zmieniam Stellę",
+      "donePaperThemeOnText": "Gotowe. Papierowy motyw włączony, tekst o rozmiar większy.",
+      "addedItSInYour": "Dodane. Jest już na twoim górnym pasku.",
+      "paperThemeLargerText": "Papierowy motyw, większy tekst",
+      "quickNotesInTheTop": "Szybkie notatki na górnym pasku",
+      "undone": "Cofnięto",
+      "changedJustNow": "Zmieniono przed chwilą",
+      "undo": "Cofnij",
+      "reApply": "Zastosuj ponownie",
+      "changeStellaItself": "Zmieniaj samą Stellę",
+      "askInPlainWordsUndo": "Poproś własnymi słowami. Cofnij w każdej chwili.",
+      "changeTheLook": "Zmień wygląd",
+      "addAButton": "Dodaj przycisk",
+      "buildMeAHabitTracker": "Zbuduj mi tracker nawyków",
+      "findTheBestStandingDesk": "Znajdź najlepsze biurko do pracy na stojąco do 400 $",
+      "remindMeEveryWeekdayAt": "Przypominaj mi w dni robocze o 9, by zaplanować dzień",
+      "yourTurn": "Twoja kolej.",
+      "meetStella": "Poznaj Stellę",
+      "youAskStellaDoesIt": "Ty prosisz. Stella załatwia.",
+      "checkedTimes": "Sprawdzono {n} razy. Nic nowego.",
+      "countDone": "Gotowe: {count} z {total}",
+      "useName": "Użyj: {name}",
+      "workingIn": "{name} pracuje"
     }
   },
   "billing": {
@@ -758,6 +917,10 @@
       "description": "Nie potrzebujesz subskrypcji AI. Wiadomość zostanie wysłana, gdy tylko się zalogujesz.",
       "signIn": "Zaloguj się"
     },
+    "signedOutWeb": {
+      "lead": "Zacznij czat z darmowym kontem",
+      "desktopApp": "Lub użyj aplikacji na komputer bez logowania"
+    },
     "turnHold": {
       "signIn": "Czekamy, aż zalogujesz się do {provider} na komputerze {computer}",
       "signInNoComputer": "Czekamy, aż zalogujesz się do {provider}",
@@ -770,6 +933,9 @@
       "outTitle": "Wykorzystano darmowy limit",
       "outBody": "Korzystaj dalej za darmo z planem AI, który już masz.",
       "outBodyChatGpt": "Korzystaj dalej za darmo z planem ChatGPT, który już masz.",
+      "outComputerTitle": "Twój komputer wykorzystał już darmowy limit",
+      "outComputerBody": "Darmowy limit Stella przysługuje raz na komputer, a na twoim wykorzystało go już inne konto.",
+      "bubbleComputer": "Inne konto wykorzystało już darmowy limit Stella na twoim komputerze. Wybierz plan Stella, aby kontynuować, albo połącz swój plan ChatGPT, Claude lub Gemini.",
       "nearTitle": "Darmowy limit prawie się wyczerpał",
       "nearBody": "Potem korzystaj dalej za darmo z planem AI, który już masz.",
       "nearBodyChatGpt": "Potem korzystaj dalej za darmo z planem ChatGPT, który już masz.",
@@ -1071,6 +1237,7 @@
       "browserOpenFailed": "Stella nie może otworzyć przeglądarki.",
       "browserStale": "To logowanie wygasło lub zostało rozpoczęte gdzie indziej. Zaloguj się ponownie stąd.",
       "browserBadCode": "Ten kod nie zadziałał. Sprawdź go i spróbuj ponownie.",
+      "draftCopy": "Ta kopia robocza Stella nie może się zalogować.",
       "magicLinkFailed": "Nie udało się wysłać magicznego linku.",
       "magicLinkSentDesktop": "Wysłaliśmy link do logowania. Otwórz go na tym urządzeniu, aby zakończyć.",
       "nicknameDescription": "Wybierz imię, którego Stella będzie używać w całej aplikacji.",
@@ -1097,6 +1264,7 @@
       },
       "welcomeDescription": "Zaloguj się e-mailem, aby zacząć korzystać ze Stelli.",
       "welcomeSub": "Korzystaj ze Stelli na telefonie i miej wszystko zsynchronizowane na swoich urządzeniach.",
+      "welcomeSubWeb": "Za darmo, bez karty płatniczej.",
       "welcomeTitle": "Witamy w Stelli"
     },
     "integrations": {
@@ -1183,6 +1351,7 @@
         "one": "Zalogowano. Wysłano 1 oczekującą wiadomość.",
         "other": "Zalogowano. Wysłano oczekujące wiadomości: {count}."
       },
+      "signInToSend": "Zaloguj się, aby to wysłać. Na zalogowanie może czekać tylko tekst do 8000 znaków.",
       "title": "Wylogowano.",
       "waiting": "Zostanie wysłana po zalogowaniu"
     },
@@ -1238,6 +1407,65 @@
       "unlockBody": "Ten komputer otrzyma wszystkie Twoje zapisane loginy. Zezwól na {names}.",
       "unlockBodyFor": "Stella potrzebuje Twojego zapisanego loginu do {service}. Ten komputer otrzyma wszystkie Twoje zapisane loginy. Zezwól na {names}.",
       "cloudUsed": "Zadanie w chmurze użyło {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Udostępnij",
+      "body": "Wysyłaj anonimowe liczniki użycia i diagnostykę, aby pomóc ulepszać Stellę. Nigdy Twoich wiadomości ani plików. Możesz to zmienić w Ustawieniach.",
+      "decline": "Nie udostępniaj",
+      "title": "Udostępnić dane o użyciu?"
+    },
+    "upkeepOptIn": {
+      "body": "Będzie usuwać pliki tymczasowe z ukończonych zadań i dbać o porządek w notatkach pamięci. Możesz to zmienić w Ustawieniach › Prywatność.",
+      "notNow": "Nie teraz",
+      "title": "Pozwolić Stelli sprzątać automatycznie?",
+      "turnOn": "Włącz"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella będzie sama pilnować niezałatwionych spraw i przeglądać Twój tydzień, częściej, gdy dużo się dzieje. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie. Możesz to zmienić w Ustawienia › Prywatność.",
+      "notNow": "Nie teraz",
+      "title": "Włączyć Always-on Stella?",
+      "turnOn": "Włącz"
+    },
+    "multiPlanTip": {
+      "title": "Używaj swoich AI razem",
+      "body": "Poproś każdą po nazwie albo wpisz @ w polu czatu, żeby którąś wybrać.",
+      "ways": {
+        "ask": "Po prostu poproś",
+        "mention": "Wpisz @"
+      },
+      "demo": {
+        "ask": "Niech {list}",
+        "claude": "Claude Opus zaplanuje podróż",
+        "gemini": "Gemini Neon znajdzie hotele",
+        "chatgpt": "Sol przygotuje budżet",
+        "mentionTask": "zrób slajdy z moich notatek"
+      }
+    },
+    "selfModTip": {
+      "title": "Zmień Stellę, jak chcesz",
+      "body": "Wygląd to dopiero początek. Poproś Stellę, by zmieniła w sobie cokolwiek, bez ograniczeń.",
+      "note": "Dla najwyższej jakości polecamy plan Claude, ChatGPT lub Gemini.",
+      "sizes": {
+        "small": "Mała",
+        "moderate": "Średnia",
+        "large": "Duża"
+      },
+      "demo": {
+        "small": "spraw, żeby emoji naprawdę się ruszało",
+        "moderate": "zrób z tego karty do przesuwania",
+        "large": "pokaż moje zadania tu na górze jak tablicę odlotów",
+        "booked": "Zarezerwowano Casa Alfama na sobotę",
+        "places": "Trzy noclegi na sobotę:",
+        "perNight": "{price}/noc",
+        "board": {
+          "stay": "Lizbona",
+          "dinner": "Kolacja x6",
+          "flights": "Loty",
+          "shortlisted": "Wybrane",
+          "booked": "Zarezerw.",
+          "watching": "Obserwuję"
+        }
+      }
     }
   },
   "mobile": {
@@ -2203,13 +2431,15 @@
       },
       "microphoneDeviceFallback": "Mikrofon {index}",
       "recovery": {
-        "closing": "Zamykanie…",
+        "closing": "Ponowne uruchamianie…",
         "manageDescription": "Zresetuj uprawnienie mikrofonu, jeśli się zawiesi.",
         "manageLabel": "Zarządzaj dostępem do mikrofonu",
         "openSettings": "Otwórz Ustawienia",
-        "recoverDescription": "macOS nie zapyta ponownie. Zresetuj je i otwórz Stellę ponownie.",
+        "recoverDescription": "macOS nie zapyta ponownie, dopóki go nie zresetujesz.",
         "recoverLabel": "Przywróć dostęp do mikrofonu",
-        "reset": "Resetuj i uruchom ponownie"
+        "reset": "Resetuj i uruchom ponownie",
+        "confirmTitle": "Zresetować dostęp do mikrofonu?",
+        "confirmBody": "macOS zapomni uprawnienie Stelli do mikrofonu, a Stella uruchomi się ponownie i znów poprosi o mikrofon."
       },
       "speaker": {
         "empty": "Nie znaleziono głośników.",
@@ -2225,7 +2455,14 @@
       },
       "systemDefault": "Domyślny systemowy",
       "wakeWord": {
+        "action": {
+          "dictate": "Dyktowanie",
+          "dictateDescription": "Powiedz „{phrase}”, aby wysłać. W przeciwnym razie zostanie jako szkic.",
+          "label": "„Hey Stella” uruchamia",
+          "voice": "Rozmowę"
+        },
         "description": "Powiedz „Hey Stella”, aby rozpocząć rozmowę głosową.",
+        "descriptionDictate": "Powiedz „Hey Stella”, aby podyktować wiadomość bez użycia rąk.",
         "label": "Słowo aktywujące „Hey Stella”"
       }
     },
@@ -2251,7 +2488,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Usunąć ten klucz dostępu?",
+      "confirmBody": "Nie będzie można się już nim logować."
     },
     "sessions": {
       "current": "This device",
@@ -2259,7 +2498,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Wylogować {device}?",
+      "confirmBody": "To urządzenie będzie musiało zalogować się ponownie, aby korzystać z Twojego konta."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2281,7 +2522,7 @@
     },
     "telemetry": {
       "accountError": "Telemetria jest wyłączona na tym urządzeniu. Nie udało się jeszcze zaktualizować Twojego konta; Stella będzie próbować dalej.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Dane o użyciu i niezawodności. Nigdy Twoich wiadomości ani plików.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2301,6 +2542,7 @@
       "restrictedPlan": "Plan {plan} używa modelu wybranego przez Stellę.",
       "retry": "Ponów",
       "unavailable": "Niedostępny",
+      "fableOnCredits": "Działa na Opus: w Twoim planie Claude Fable zużywa płatne kredyty użycia.",
       "unavailableTitle": "Ten model nie jest już dostępny — wybierz inny.",
       "upgrade": "Ulepsz plan"
     },
@@ -2448,7 +2690,20 @@
       "antigravityHint": "Korzysta z Twojego planu Google",
       "antigravityOpened": "Strona logowania Google otworzyła się w przeglądarce. Zaloguj się tam, a potem wklej wyświetlony kod.",
       "antigravityCode": "Wklej kod wyświetlony przez Google",
-      "antigravityPreparing": "Przygotowywanie Gemini…"
+      "antigravityPreparing": "Przygotowywanie Gemini…",
+      "confirm": {
+        "signOutComputerTitle": "Wylogować z {name} na tym komputerze?",
+        "signOutComputerBody": "Stella na tym komputerze przestanie używać tego konta, dopóki nie zalogujesz się ponownie.",
+        "signOutCloudTitle": "Wylogować z {name} w chmurze?",
+        "signOutCloudBody": "Twoja chmura przestanie używać tego konta, dopóki nie zalogujesz się ponownie.",
+        "removeTitle": "Usunąć {name}?",
+        "removeBodyBoth": "Konto zostanie wylogowane i usunięte z tego komputera i z chmury.",
+        "removeBodyComputer": "Konto zostanie wylogowane i usunięte z tego komputera.",
+        "removeBodyCloud": "Konto zostanie wylogowane i usunięte z chmury.",
+        "removeClaudeBody": "Stella zapomni je na wszystkich Twoich komputerach. Claude Code pozostanie zalogowany na każdym komputerze.",
+        "removeClaudeBodyCloud": "Konto zostanie wylogowane z chmury, a Stella zapomni je na wszystkich Twoich komputerach. Claude Code pozostanie zalogowany na każdym komputerze.",
+        "removeSignedOutTitle": "Usunąć to wylogowane logowanie Claude Code?"
+      }
     },
     "engineModels": {
       "ariaLabel": "Modele {engine}",
@@ -2504,6 +2759,11 @@
     "memory": {
       "description": "Używaj zapisanych wspomnień w odpowiedziach. Wyłączenie ich nie usuwa.",
       "title": "Pamięć"
+    },
+    "upkeep": {
+      "description": "Usuwa pliki tymczasowe z ukończonych zadań i dba o porządek w notatkach pamięci Stelli.",
+      "error": "Nie udało się zapisać tego ustawienia.",
+      "title": "Sprzątanie w tle"
     },
     "modelPicker": {
       "accountKey": "Konto",
@@ -2574,8 +2834,9 @@
       "signInWith": "Zaloguj się przez {provider}",
       "signOut": {
         "ariaLabel": "Wyloguj się z {provider}",
-        "confirmAriaLabel": "Kliknij ponownie, aby wylogować się z {provider}",
-        "confirmTitle": "Kliknij ponownie, aby potwierdzić"
+        "dialogTitle": "Wylogować się z {provider}?",
+        "dialogBody": "Jego modele przestaną tu działać, dopóki nie połączysz go ponownie.",
+        "confirm": "Wyloguj się"
       },
       "use": "Użyj",
       "starterNote": "Na start",
@@ -2633,15 +2894,24 @@
       "resetting": "Resetowanie…",
       "restart": {
         "action": "Uruchom ponownie",
-        "closing": "Zamykanie…",
-        "description": "Otwórz Stellę ponownie, aby dokończyć włączanie nagrywania ekranu.",
+        "closing": "Ponowne uruchamianie…",
+        "description": "Uruchom Stellę ponownie, aby dokończyć włączanie nagrywania ekranu.",
         "label": "Uruchom Stellę ponownie"
       },
       "screen": {
         "description": "Pozwól Stelli widzieć, co jest na ekranie.",
         "label": "Przechwytywanie ekranu"
       },
-      "title": "Uprawnienia"
+      "title": "Uprawnienia",
+      "resetConfirm": {
+        "accessibilityTitle": "Zresetować Dostępność dla Stelli?",
+        "accessibilityBody": "macOS zapomni uprawnienie, a Stella uruchomi się ponownie. Potem znów włącz Dostępność.",
+        "screenTitle": "Zresetować Przechwytywanie ekranu dla Stelli?",
+        "screenBody": "macOS zapomni uprawnienie i zapyta ponownie, gdy Stella następnym razem będzie potrzebować widoku ekranu.",
+        "microphoneTitle": "Zresetować Mikrofon dla Stelli?",
+        "microphoneBody": "macOS zapomni uprawnienie i zapyta ponownie, gdy Stella następnym razem użyje mikrofonu.",
+        "resetAndRestart": "Zresetuj i uruchom ponownie"
+      }
     },
     "power": {
       "description": "Zapobiega usypianiu komputera, gdy Stella jest otwarta.",
@@ -2687,7 +2957,8 @@
       "done": "Przywrócono ustawienia domyślne. Twoje wcześniejsze modyfikacje przeniesiono do ~/.stella/.trash.",
       "error": "Nie udało się przywrócić ustawień domyślnych.",
       "none": "Już korzystasz z domyślnych ustawień Stelli.",
-      "title": "Użyj domyślnych ustawień Stelli"
+      "title": "Użyj domyślnych ustawień Stelli",
+      "confirmTitle": "Przywrócić ustawienia domyślne Stelli?"
     },
     "search": {
       "clear": "Wyczyść wyszukiwanie",
@@ -2698,7 +2969,7 @@
         "permissions": "Przyznaj dostęp do dostępności, przechwytywania ekranu i mikrofonu w macOS.",
         "shortcuts": "Zmień skróty dyktowania i głosu.",
         "speaker": "Wybierz głośnik lub słuchawki, przez które odtwarzany jest głos Stelli.",
-        "wakeWord": "Nasłuchuje „Hey Stella” i rozpoczyna rozmowę głosową."
+        "wakeWord": "Nasłuchuje „Hey Stella” i rozpoczyna rozmowę głosową lub dyktowanie."
       },
       "noResultsBody": "Spróbuj krótszego lub innego słowa.",
       "noResultsTitle": "Żadne ustawienie nie pasuje do „{query}”",
@@ -2766,7 +3037,8 @@
       "saved": "Prompt zapisany.",
       "title": "Prompt systemowy",
       "usingCustom": "Używasz zapisanego promptu.",
-      "usingDefault": "Używasz domyślnego promptu Stelli."
+      "usingDefault": "Używasz domyślnego promptu Stelli.",
+      "confirmDeleteTitle": "Usunąć ten prompt?"
     },
     "tabs": {
       "account": "Konto",
@@ -2849,7 +3121,12 @@
       "waitingFor": "Czekam na {name}…",
       "cloudUses": "Użyte przez zadania w chmurze",
       "refused": "Nie wydano",
-      "added": "Dodano {added}"
+      "added": "Dodano {added}",
+      "confirmDeleteTitle": "Usunąć {label}?",
+      "confirmDeleteAllTitle": "Usunąć wszystkie zapisane wartości?",
+      "confirmDeleteBody": "Stella nie będzie mogła jej używać, dopóki nie dodasz jej ponownie.",
+      "confirmRemoveDeviceTitle": "Usunąć {name}?",
+      "confirmRemoveDeviceBody": "Przestanie otrzymywać Twoje zapisane wartości."
     },
     "googleComposio": {
       "title": "Używaj Composio dla Google",
@@ -2860,7 +3137,7 @@
     },
     "anonymousCounts": {
       "title": "Wysyłaj anonimowe statystyki użycia",
-      "description": "Pozwala nam liczyć instalacje i codzienne użycie: że Stella została zainstalowana, jaki rodzaj AI wybrałeś, że odpowiedziała i że została dziś otwarta. Używa losowego identyfikatora utworzonego na tym komputerze, nigdy twoich wiadomości, plików ani konta. Działa niezależnie od tego, czy jesteś zalogowany.",
+      "description": "Liczy instalacje i codzienne użycie za pomocą losowego ID. Nigdy Twoich wiadomości ani plików.",
       "error": "Nie udało się zmienić tego ustawienia. Spróbuj ponownie."
     },
     "thisComputerWork": {
@@ -2879,6 +3156,16 @@
       "description": "Stella używa animowanych emotek zamiast emoji w wiadomościach i reakcjach. Emotki z 7TV i BetterTTV.",
       "error": "Nie udało się zmienić ustawienia emotek.",
       "title": "Emotki"
+    },
+    "alwaysOn": {
+      "aComputer": "komputerze",
+      "description": "Stella sama pilnuje niezałatwionych spraw i przegląda Twój tydzień, częściej, gdy dużo się dzieje. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie.",
+      "error": "Nie udało się zapisać tego ustawienia.",
+      "gated": "Wymaga Claude Max, płatnego planu ChatGPT lub Google AI Ultra połączonego ze Stellą.",
+      "planInCloud": "{plan} w chmurze",
+      "planOnComputer": "{plan} na {computer}",
+      "title": "Always-on Stella",
+      "uses": "Używa {plans}."
     }
   },
   "shell": {
@@ -2898,7 +3185,8 @@
         "wouldNotStart": "Stella nie uruchomiłaby się z tą zmianą, więc nie została zastosowana.",
         "takenBack": "Ta zmiana sprawiała, że Stella się nie wyświetlała, więc została cofnięta.",
         "takeBackIncomplete": "Ta zmiana sprawiła, że Stella przestała się wyświetlać, a jej cofnięcie nie zostało dokończone. Zamknij i ponownie otwórz Stellę, aby ją przywrócić.",
-        "unexpected": "Coś poszło nie tak podczas stosowania jej na tym komputerze. Spróbuj ponownie lub poproś Stellę, żeby to sprawdziła."
+        "unexpected": "Coś poszło nie tak podczas stosowania jej na tym komputerze. Spróbuj ponownie lub poproś Stellę, żeby to sprawdziła.",
+        "unsigned": "Ta wersja Stelli nie jest podpisana przez Stellę, więc nie została zainstalowana."
       },
       "files": {
         "few": "{count} pliki",
@@ -2938,7 +3226,9 @@
         "upToDateBody": "Nowe wersje Stelli pojawią się tutaj.",
         "notSharedConflict": "Zmiany wprowadzone tutaj jeszcze nie dotarły do Twoich innych komputerów: kolidują ze zmianą wprowadzoną na innym. Zostaną wysłane, gdy Stella scali obie.",
         "notSharedBuild": "Zmiany wprowadzone tutaj jeszcze nie dotarły do Twoich innych komputerów: razem ze zmianą z innego komputera Stella by się nie zbudowała. Zostaną wysłane, gdy Stella scali obie.",
-        "developerCheckout": "Stella działa tu z kopii deweloperskiej: aktualizacje jej nie zmieniają i nic nie jest udostępniane Twoim innym komputerom."
+        "developerCheckout": "Stella działa tu z kopii deweloperskiej: aktualizacje jej nie zmieniają i nic nie jest udostępniane Twoim innym komputerom.",
+        "releaseRefused": "Nowa wersja Stelli dotarła bez ważnego podpisu Stelli, więc nie została zainstalowana.",
+        "releaseRefusedTitle": "Aktualizacja nie została zainstalowana"
       },
       "updating": "Aktualizowanie…",
       "afterRecording": "Po nagraniu",
@@ -2997,6 +3287,8 @@
       "addAccount": "Dodaj kolejne konto",
       "setPrimary": "Ustaw jako główne",
       "primary": "Główne",
+      "removeAccountBody": "Stella przestanie używać tego konta w {connector}.",
+      "removeAccountTitle": "Usunąć {account}?",
       "removeAccount": "Usuń"
     },
     "display": {
@@ -3055,38 +3347,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopiuj link",
-        "empty": "Brak publicznych płócien. Upublicznij płótno, aby udostępnić jego link.",
-        "expires": "Wygasa {date}",
-        "links": "Linki",
-        "live": "Kanwa jest dostępna",
+        "empty": "Nic jeszcze nie udostępniono.",
         "loadFailed": "Nie udało się wczytać Twoich udostępnień.",
-        "makePrivate": "Ustaw jako prywatne",
-        "makePublic": "Upublicznij",
-        "noLink": "To płótno nie ma jeszcze linku. Upublicznij je, aby otrzymać link, który każdy może otworzyć.",
         "openInBrowser": "Otwórz w przeglądarce",
-        "privateHint": "Tylko Ty możesz otworzyć ten link.",
-        "privateLink": "Prywatny link",
-        "public": "Publiczne",
-        "publicHint": "Każdy, kto ma link, może go wyświetlić.",
-        "publicLink": "Publiczny link do kanwy",
         "publishFailed": "Nie udało się opublikować tej kanwy. Spróbuj ponownie.",
-        "publishing": "Publikowanie kanwy…",
-        "revoke": "Cofnij udostępnienie",
+        "revokeConfirmBody": "Link przestanie działać dla wszystkich, którzy go mają.",
+        "revokeConfirmTitle": "Przestać udostępniać ten link?",
         "share": "Udostępnij",
         "shared": "Udostępniono {date}",
-        "sharedLinks": "Udostępnione linki",
         "sharedWithExpiry": "Udostępniono {shared} · wygasa {expires}",
         "toasts": {
           "copyFailed": "Nie udało się skopiować linku",
-          "linkCopied": "Link do udostępnienia skopiowany",
-          "madePrivate": "Link jest teraz prywatny",
-          "madePublic": "Link jest teraz publiczny",
-          "openFailed": "Nie udało się otworzyć linku",
-          "revokeFailed": "Nie udało się cofnąć tego udostępnienia",
-          "revoked": "Udostępnienie cofnięte",
-          "visibilityFailed": "Nie udało się zmienić, kto może otworzyć ten link"
+          "linkCopied": "Skopiowano link",
+          "stoppedSharing": "Zakończono udostępnianie",
+          "stopFailed": "Nie udało się zakończyć udostępniania",
+          "shareFailed": "Nie udało się udostępnić",
+          "sharedCopyFailed": "Link jest publiczny, ale nie udało się go skopiować"
         },
-        "untitled": "Kanwa bez tytułu"
+        "untitled": "Kanwa bez tytułu",
+        "stopSharing": "Przestań udostępniać",
+        "allSharedLinks": "Wszystkie udostępnione linki"
       },
       "diff": {
         "changes": "Zmiany",
@@ -3186,6 +3466,9 @@
         "deleteNow": "Usuń teraz",
         "deleting": "Usuwanie…",
         "empty": "Nic tu teraz nie ma.",
+        "confirmBody": "Zostanie usunięte na zawsze i nie da się tego odzyskać.",
+        "deleteConfirmTitle": "Usunąć „{name}” teraz?",
+        "emptyConfirmTitle": "Opróżnić kosz?",
         "emptyTrash": "Opróżnij kosz",
         "emptying": "Opróżnianie…",
         "itemsAutoDeleted": {
@@ -3239,13 +3522,25 @@
       },
       "viewShare": {
         "notSynced": "Ten widok nie dotarł jeszcze do Twojego konta. Spróbuj ponownie za chwilę.",
-        "noLink": "Udostępnij link, który uruchamia ten widok w dowolnej przeglądarce. To, co zapiszą odwiedzający, zostaje w ich własnej przeglądarce.",
-        "makePrivateLink": "Link prywatny",
         "madeWithStella": "Stworzone w Stelli",
         "makeYourOwn": "Stwórz własny",
-        "makeYourOwnAsk": "Zrób mi własną kopię „{title}”: {url}",
-        "live": "Widok jest dostępny",
-        "publicLink": "Publiczny link do widoku"
+        "makeYourOwnAsk": "Zrób mi własną kopię „{title}”: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Usuń na zawsze",
+        "deleteForeverFor": "Usuń {name} na zawsze",
+        "deleteConfirmTitle": "Usunąć „{name}” na zawsze?",
+        "deleteConfirmBody": "Zostanie trwale usunięty ze Stella Drive i nie da się go przywrócić.",
+        "empty": "Opróżnij",
+        "emptying": "Opróżnianie…",
+        "emptyConfirmTitle": "Opróżnić Ostatnio usunięte?",
+        "emptyConfirmBody": "Wszystko tutaj zostanie trwale usunięte ze Stella Drive i nie da się tego przywrócić.",
+        "emptyConfirm": "Opróżnij na zawsze"
+      },
+      "viewer": {
+        "delete": "Usuń",
+        "deleteConfirmTitle": "Usunąć „{name}”?",
+        "deleteConfirmBodyDrive": "Trafi do Ostatnio usuniętych w Stella Drive, gdzie możesz go przywrócić przez {days} dni."
       }
     },
     "models": {
@@ -3358,6 +3653,19 @@
         "launcher": "Instalator",
         "backend": "Chmura"
       }
+    },
+    "dock": {
+      "label": "Miejsca i aplikacje",
+      "files": "Pliki",
+      "views": "Widoki",
+      "stella": "Stella",
+      "search": "Szukaj",
+      "browser": "Przeglądarka",
+      "more": "Więcej aplikacji",
+      "allApps": "Wszystkie aplikacje",
+      "searchApps": "Szukaj aplikacji i widoków",
+      "noMatches": "Brak wyników",
+      "browseAll": "Przeglądaj wszystko"
     }
   },
   "sidebar": {
@@ -3439,6 +3747,7 @@
   "schedule": {
     "upcoming": "Nadchodzące",
     "pausedHeading": "Wstrzymane",
+    "agentFollowUps": "Działania następcze agentów",
     "kind": {
       "reminder": "Przypomnienie",
       "task": "Zadanie",
@@ -3449,6 +3758,7 @@
     "runsInCloud": "Działa w chmurze",
     "runsOnComputer": "Działa na tym komputerze",
     "runsOnYourComputer": "Działa na Twoim komputerze",
+    "runsOnComputerOrCloud": "Działa na Twoim komputerze, a gdy jest wyłączony – w chmurze",
     "waiting": "Czeka na Twój komputer",
     "toAgent": "Uruchamia zadanie",
     "toStella": "Trafia do Stelli",
@@ -3457,7 +3767,8 @@
     "pause": "Wstrzymaj",
     "resume": "Wznów",
     "delete": "Usuń",
-    "deleteConfirm": "Usunąć?",
+    "deleteBody": "Przestanie się uruchamiać i nie da się tego cofnąć.",
+    "deleteTitle": "Usunąć „{name}”?",
     "emptyTitle": "Nic nie zaplanowano",
     "emptyBody": "Poproś Stellę, by ci o czymś przypomniała, coś obserwowała lub regularnie coś robiła.",
     "signedOutTitle": "Zaloguj się, aby zobaczyć harmonogram",
@@ -3704,6 +4015,7 @@
   },
   "contextMenu": {
     "open": "Otwórz",
+    "openInStellaBrowser": "Otwórz w przeglądarce Stella",
     "openInYourBrowser": "Otwórz w swojej przeglądarce",
     "openLinkInNewTab": "Otwórz link w nowej karcie",
     "copyLink": "Kopiuj link",
@@ -4138,10 +4450,9 @@
         "settingsTitle": "Reguły i ustawienia",
         "yours": "Twoje reguły",
         "hint": "Powiedz Stelli, co jest ważne, a co nie, a zapisze to tutaj jako regułę.",
-        "wake": "Daje znać od razu",
-        "act": "Stella działa od razu",
-        "ignore": "Nie trafia na tę stronę",
-        "remove": "Usuń regułę: {rule}"
+        "remove": "Usuń regułę: {rule}",
+        "removeConfirmTitle": "Usunąć tę regułę?",
+        "removeConfirmBody": "Stella przestanie stosować „{rule}”."
       },
       "tell": {
         "action": "Powiedz Stelli",
@@ -4160,17 +4471,6 @@
       "hideDetails": "Ukryj szczegóły",
       "onIt": "W toku…",
       "working": "Stella się tym zajmuje.",
-      "ignored": {
-        "eyebrow": "Odfiltrowane",
-        "count": {
-          "few": "{count} pominięte e-maile",
-          "many": "{count} pominiętych e-maili",
-          "one": "{count} pominięty e-mail",
-          "other": "{count} pominiętego e-maila"
-        },
-        "short": "Pominięte · {count}",
-        "hint": "Powiedz Stelli na czacie, jeśli coś od tych nadawców ma następnym razem trafić na tę stronę."
-      },
       "inboxes": {
         "title": "Skrzynki",
         "reading": "Czytana",
@@ -4416,6 +4716,8 @@
     "sourcesBoth": "Mikrofon i dźwięk komputera",
     "sourcesMic": "Tylko mikrofon",
     "sourcesSystem": "Tylko dźwięk komputera",
+    "micLost": "Mikrofon odłączony",
+    "systemLost": "Dźwięk komputera zatrzymany",
     "pause": "Wstrzymaj",
     "resume": "Wznów",
     "paused": "Wstrzymano",

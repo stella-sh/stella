@@ -1,6 +1,8 @@
 import { sha256BytesHex } from "../hash.js";
 import { serveAgentMoveRequest } from "./agent-move.js";
 import { serveAgentMessageRequest } from "./agent-message.js";
+import { serveAgentHelpersRequest } from "./agent-helpers.js";
+import { CLOUD_THREAD_HISTORY, type CloudAgentHelpersResponse } from "@stella/executor-cloud/cloud-agent-helpers-protocol";
 import { serveAgentViewRequest } from "./agent-view.js";
 import { serveAgentActivityRequest } from "./agent-activity.js";
 import { serveAgentCodeConnectRequest } from "./agent-connect.js";
@@ -14,6 +16,7 @@ import { answerOwnHistory, withoutThinking, type OwnHistoryRow } from "@stella/c
 
 const THREAD_HISTORY_QUERY_ROWS = 100_000;
 import type { ThreadMessageInput } from "../thread-transcript.js";
+import { writeLiveStepsToAgentLog } from "./agent-log-bridge.js";
 import {
   TurnBrokerBodyTooLargeError,
   claimTurnBrokerRequest,
@@ -46,6 +49,7 @@ import {
   issueWorldCapability,
   WORLD_CAPABILITY_TTL_MS,
 } from "../world-capability.js";
+import { serveNativeApiRequest, type NativeApiTurn } from "../native-api-route.js";
 import { builderServiceSecret } from "../secret-rotation.js";
 import type { CloudWorldCapabilityResponse } from "@stella/executor-cloud/cloud-world-capability-protocol";
 import type { BuildSessionInternals } from "./host.js";
@@ -384,6 +388,30 @@ export const abortUnpublishedTurnStateOperation = async (
   }
 };
 
+const BROKER_CALL_COUNTS_MAX_TURNS = 256;
+const brokerCallCounts = new Map<string, { since: number; kinds: Record<string, number> }>();
+
+const countBrokerCall = (turnId: string, kind: string): void => {
+  let counts = brokerCallCounts.get(turnId);
+  if (!counts) {
+    if (brokerCallCounts.size >= BROKER_CALL_COUNTS_MAX_TURNS) {
+      const oldest = brokerCallCounts.keys().next().value;
+      if (oldest !== undefined) brokerCallCounts.delete(oldest);
+    }
+    counts = { since: Date.now(), kinds: {} };
+    brokerCallCounts.set(turnId, counts);
+  }
+  counts.kinds[kind] = (counts.kinds[kind] ?? 0) + 1;
+};
+
+export const takeBrokerCallCounts = (
+  turnId: string,
+): { brokerCalls: Record<string, number>; brokerCallsForMs: number } | undefined => {
+  const counts = brokerCallCounts.get(turnId);
+  brokerCallCounts.delete(turnId);
+  return counts ? { brokerCalls: counts.kinds, brokerCallsForMs: Date.now() - counts.since } : undefined;
+};
+
 const brokerFailure = (status: number): Response => {
   return Response.json(
     { error: "Turn broker authority is unavailable." },
@@ -619,8 +647,6 @@ export const executeTurnStateCheckpoint = async (
     step("recorded");
     return receipt;
   } finally {
-    // Answered before the session is gone; the delete finishes in the
-    // background and a replay of this request waits for it.
     void releaseTurnStateArchiveSession({
       sandbox,
       sessionId: archiveSessionId,
@@ -659,17 +685,11 @@ export const serveTurnDriveRequest = async (
         ? { name: "drive.turnStage", args: { turnId: turn.turnId, files: body.files } }
         : path === TURN_BROKER_DRIVE_PATHS.delete
           ? { name: "drive.turnDelete", args: { turnId: turn.turnId, files: body.files } }
-          : path === TURN_BROKER_DRIVE_PATHS.sync
-            ? {
-                name: "drive.turnSync",
-                args: {
-                  turnId: turn.turnId,
-                  include: body.include,
-                  since: body.since,
-                  have: body.have,
-                },
-              }
-            : null;
+          : path === TURN_BROKER_DRIVE_PATHS.tree
+            ? { name: "drive.turnTree", args: { path: body.path, after: body.after, limit: body.limit, flat: body.flat } }
+            : path === TURN_BROKER_DRIVE_PATHS.locate
+              ? { name: "drive.turnLocate", args: { paths: body.paths } }
+              : null;
   if (!call) return brokerFailure(403);
   const crew = await crewScopeForConversation(env, turn.conversationId ?? turn.originConversationId);
   const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
@@ -1014,11 +1034,6 @@ const serveThreadHistoryRequest = (sql: SqlStorage, body: Record<string, unknown
 
 const LIVENESS_WRITE_SLACK_MS = 60_000;
 
-/**
- * Model output and tool activity reaching the broker are the turn's progress:
- * each moves its liveness deadline a full window out (written at most once a
- * minute). A Claude login renewal runs on a timer, so it is not progress.
- */
 const livenessWrite = (
   turn: TurnRequest,
   target: TurnBrokerTarget,
@@ -1035,6 +1050,13 @@ const livenessWrite = (
     : { [AGENT_WATCHDOG_DEADLINE_KEY]: next };
 };
 
+const nativeApiTurn = (turn: TurnRequest): NativeApiTurn => ({
+  ownerId: turn.ownerId,
+  ownerGeneration: turn.ownerGeneration,
+  turnId: turn.turnId,
+  conversationId: turn.conversationId ?? turn.originConversationId,
+});
+
 const handleBrokerLocalRequest = async (
   host: TurnBrokerHost,
   turn: TurnRequest,
@@ -1046,6 +1068,7 @@ const handleBrokerLocalRequest = async (
     return brokerFailure(400);
   }
   const body = decoded as Record<string, unknown>;
+  if (target.kind === "agent-tool") return brokerFailure(403);
   try {
     if (target.kind === "search") {
       return await serveTurnSearchRequest(host.env, turn, body);
@@ -1062,17 +1085,42 @@ const handleBrokerLocalRequest = async (
         signal,
       );
     }
+    if (target.kind === "thread-steps") {
+      if (
+        body.conversationId !== turn.threadId ||
+        (body.turnId !== undefined && body.turnId !== turn.turnId) ||
+        !Array.isArray(body.messages)
+      ) {
+        return brokerFailure(400);
+      }
+      await host.assertTurnWritable(turn);
+      signal.throwIfAborted();
+      const written = await writeLiveStepsToAgentLog(host, turn, body.messages as ThreadMessageInput[], signal);
+      return Response.json({ ok: written }, { status: written ? 200 : 503, headers: { "cache-control": "no-store" } });
+    }
     if (typeof body.turnId !== "string" || body.turnId !== turn.turnId) {
+      log("error", "turn_broker_body_turn_mismatch", {
+        turnId: turn.turnId,
+        threadId: turn.threadId,
+        targetKind: target.kind,
+        bodyTurnId: typeof body.turnId === "string" ? body.turnId.slice(0, 80) : typeof body.turnId,
+      });
       return brokerFailure(403);
     }
     if (target.kind === "user-ask") {
       return await serveTurnUserAskRequest(host.env, turn, body);
+    }
+    if (target.kind === "native-api") {
+      return await serveNativeApiRequest(host.env, nativeApiTurn(turn), body);
     }
     if (target.kind === "agent-move") {
       return await serveAgentMoveRequest(host.ctx.storage, host.env, turn, body);
     }
     if (target.kind === "agent-message") {
       return await serveAgentMessageRequest(host.env, turn, body);
+    }
+    if (target.kind === "agent-helpers") {
+      return await serveAgentHelpersRequest(host.env, turn, body);
     }
     if (target.kind === "view") {
       return await serveAgentViewRequest(host.env, turn, body);
@@ -1115,6 +1163,19 @@ const handleBrokerLocalRequest = async (
       );
     }
     if (target.kind === "thread-history") {
+      const query = isRecord(body.args) ? body.args : {};
+      if (query.op === "threads" || (typeof query.thread === "string" && query.thread.trim())) {
+        const answered = (await (
+          await serveAgentHelpersRequest(host.env, turn, {
+            name: CLOUD_THREAD_HISTORY,
+            callId: `history:${crypto.randomUUID()}`,
+            args: query,
+          })
+        ).json()) as CloudAgentHelpersResponse;
+        return Response.json(answered.ok ? { ok: true, result: JSON.parse(answered.text) as unknown } : answered, {
+          headers: { "cache-control": "no-store" },
+        });
+      }
       return serveThreadHistoryRequest(host.ctx.storage.sql, body);
     }
     if (target.kind === "drive") {
@@ -1301,6 +1362,7 @@ export const handleTurnBroker = async (
       bodySha256: requestFingerprint,
     });
     if (!claimed.ok) return { kind: "denied" as const, claimed };
+    countBrokerCall(turn.turnId, claimed.target.kind);
     const progress = livenessWrite(turn, claimed.target, livenessDeadline);
     if (claimed.disposition === "replay") {
       return {
@@ -1314,6 +1376,7 @@ export const handleTurnBroker = async (
     if (
       claimed.target.kind === "turn-event" ||
       claimed.target.kind === "thread-messages" ||
+      claimed.target.kind === "thread-steps" ||
       claimed.target.kind === "thread-history" ||
       claimed.target.kind === "drive" ||
       claimed.target.kind === "search" ||
@@ -1322,10 +1385,12 @@ export const handleTurnBroker = async (
       claimed.target.kind === "activity" ||
       claimed.target.kind === "agent-move" ||
       claimed.target.kind === "agent-message" ||
+      claimed.target.kind === "agent-helpers" ||
       claimed.target.kind === "code-connect" ||
       claimed.target.kind === "cloud-browser" ||
       claimed.target.kind === "claude-login" ||
       claimed.target.kind === "world-capability" ||
+      claimed.target.kind === "native-api" ||
       claimed.target.kind === "orchestrator-tool" ||
       claimed.target.kind === "orchestrator-events"
     ) {

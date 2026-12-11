@@ -10,6 +10,7 @@ export type AttachmentRef = {
   size?: number
   kind?: string
   path?: string
+  originalPath?: string
 }
 
 export type SendMessageArgs = {
@@ -24,12 +25,7 @@ export type SendMessageArgs = {
   onQueued?: (queued: QueuedSend | null) => void
   /** The sent message's id, when its bubble already shows under it (a dictation sent before its transcript, `voiceSends`). */
   clientMessageId?: string
-  /** When Send was pressed, when that was before this send (a dictation sent before its transcript). */
   sentAt?: number
-  /**
-   * The upload tray's files this message carries, taken from the tray when Send was pressed (none
-   * for a dictation sent before its transcript). Left out, the tray's unsent files when it goes.
-   */
   uploadIds?: readonly string[]
 }
 

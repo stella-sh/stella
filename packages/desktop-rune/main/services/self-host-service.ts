@@ -50,7 +50,6 @@ export type ServerFile = {
   urls?: {
     canvasShare?: string | null;
     sites?: string | null;
-    appsHost?: string | null;
     appsAuthHost?: string | null;
   };
 };
@@ -146,7 +145,6 @@ export const applySelfHostedServerEnv = () => {
     const origin = value ? normalizeServerOrigin(value) : null;
     if (origin && !process.env[key]?.trim()) process.env[key] = origin;
   };
-  set("VITE_STELLA_APPS_HOST", file.urls?.appsHost);
   set("VITE_STELLA_APPS_AUTH_HOST", file.urls?.appsAuthHost);
   if (file.urls?.canvasShare) {
     process.env.VITE_CANVAS_SHARE_BASE_URL = file.urls.canvasShare;
@@ -201,7 +199,6 @@ const serverFileFor = (origin: string, discovery: ServerDiscovery): ServerFile =
   urls: {
     canvasShare: discovery.urls.canvasShare,
     sites: discovery.urls.sites,
-    appsHost: discovery.urls.appsHost,
     appsAuthHost: discovery.urls.appsAuthHost,
   },
 });
@@ -233,8 +230,6 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export class SelfHostService {
   private pendingLink: string | null = null;
-  // One proof per pairing code, kept across tries and across Connect clicks: the server gives the
-  // same session again only to the device that shows the proof it first claimed with.
   private readonly claimProofs = new Map<string, { proof: string; at: number }>();
 
   private claimProof(pairingId: string): string {
@@ -373,7 +368,6 @@ export class SelfHostService {
       rememberServer(server);
       this.writeServerFile(server);
     } catch (error) {
-      // Leave no half-saved server behind; the kept proof lets Connect fetch the same session again.
       if (newServer) {
         try {
           forgetServerData(discovery.serverId);

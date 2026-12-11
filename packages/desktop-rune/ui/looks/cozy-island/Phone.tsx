@@ -80,7 +80,6 @@ const Unseen = memo(function Unseen({ p, small }: { p: Paper; small: boolean }) 
   );
 });
 
-/** What one of the phone's own apps shows on its tile, in place of the top-bar button's drawing. */
 export const TileFace = memo(function TileFace({ id }: { id: string }) {
   const { p } = kit(useTokens());
   const small = usePhoneMode() === "bar";
@@ -100,7 +99,6 @@ function AppLabel({ children, color }: { children: string; color: string }) {
   );
 }
 
-/** The places as the first apps on the phone's screen. They sit in the conversation's own layer, so they are pinned to the window at the phone's slots. */
 export function Places({ places }: { places: LookPlace[] }) {
   const t = useTokens();
   const { p, tileLips } = kit(t);
@@ -143,7 +141,6 @@ export function Places({ places }: { places: LookPlace[] }) {
   );
 }
 
-/** The day, the hour and the sky's own sun or moon across the top of the screen. */
 const Clock = memo(function Clock({ p, dark }: { p: Paper; dark: boolean }) {
   const locale = useLocale();
   const now = clock(locale, useMinute());
@@ -204,7 +201,6 @@ function StampSlot({ p, kind, slot }: { p: Paper; kind: Stamp; slot: number }) {
 
 type Day = { stamps: Stamp[]; lines: { key: string; text: string; meta?: string }[] };
 
-/** The day's stamp card: one stamp for each thing Stella finished, one being inked for each she is doing, and what comes next. */
 function useDay(): Day {
   const chat = useChatRuntime();
   const conversationId = useUiState().state.conversationId;
@@ -277,7 +273,6 @@ function useApps(controls: TopBarParts["controls"]): App[] {
 
 const noPress = () => {};
 
-/** The phone standing at the window's start edge: clock, the grid of apps, and the day's stamps. */
 function Standing({ controls }: { controls: TopBarParts["controls"] }) {
   const t = useTokens();
   const k = kit(t);
@@ -312,7 +307,6 @@ function Standing({ controls }: { controls: TopBarParts["controls"] }) {
   );
 }
 
-/** The phone folded flat along the top of a small window: its apps in one row, without their names. */
 function Folded({ controls }: { controls: TopBarParts["controls"] }) {
   const k = kit(useTokens());
   const apps = useApps(controls);
@@ -334,7 +328,6 @@ function Folded({ controls }: { controls: TopBarParts["controls"] }) {
   );
 }
 
-/** The top bar's controls as the phone's own apps, with the window's buttons alone in the far corner. */
 export function PhoneBar({ controls }: TopBarParts) {
   const mode = usePhoneMode();
   const mac = phoneTop() > 20;
@@ -350,7 +343,6 @@ export function PhoneBar({ controls }: TopBarParts) {
   );
 }
 
-/** The room the standing phone keeps beside the conversation. */
 export function PhoneRoom() {
   return usePhoneMode() === "phone" ? <box w={PHONE.room} h="full" shrink={false} inert /> : null;
 }

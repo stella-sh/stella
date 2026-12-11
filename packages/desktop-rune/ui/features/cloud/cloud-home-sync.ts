@@ -402,25 +402,23 @@ const safeIssue = (
 const skillIdempotencyKey = async (
   accountScope: string,
   skill: LocalCloudSkillPackage,
+  base: CloudSkillHead | null,
 ): Promise<string> =>
   `desktop-skill-${(
-    await sha256Text(`${accountScope}\0${skill.slug}\0${skill.treeSha256}`)
+    await sha256Text(
+      `${accountScope}\0${skill.slug}\0${skill.treeSha256}${
+        base ? `\0${base.revision}\0${base.versionId ?? ""}` : ""
+      }`,
+    )
   ).slice(0, 48)}`;
 
 const scanIsComplete = (scan: LocalCloudHomeScan): boolean =>
   scan.observedSlugs !== undefined &&
   !scan.warnings.some((warning) => SKILL_SCAN_INCOMPLETE_CODES.has(warning.code));
 
-/** Skills still on this computer, packaged or not: none of them was deleted here. */
 const presentSlugs = (scan: LocalCloudHomeScan): Set<string> =>
   new Set([...scan.skills.map((local) => local.slug), ...(scan.observedSlugs ?? [])]);
 
-/**
- * Only a skill this computer verifiably mirrored (its local tree equal to the cloud's at that
- * exact revision), and that is gone from the same skills folder now, was deleted here. A skill
- * another computer brought, one whose copies differed (a conflict this computer lost), or one
- * changed since, isn't this computer's to remove.
- */
 const mayDeleteMirror = (
   cursor: CloudHomeSyncCursor,
   cloud: CloudSkillHead,
@@ -432,6 +430,20 @@ const mayDeleteMirror = (
       known.localTreeSha256 === cloud.treeSha256 &&
       known.cloudRevision === cloud.revision &&
       known.cloudVersionId === cloud.versionId,
+  );
+};
+
+const cloudAtSyncedBase = (
+  cursor: CloudHomeSyncCursor,
+  cloud: CloudSkillHead,
+): boolean => {
+  const prior = cursor.skills[cloud.slug];
+  return Boolean(
+    prior &&
+      cloud.treeSha256 !== undefined &&
+      prior.localTreeSha256 === cloud.treeSha256 &&
+      prior.cloudRevision === cloud.revision &&
+      prior.cloudVersionId === cloud.versionId,
   );
 };
 
@@ -577,10 +589,6 @@ export const runCloudHomeSync = async (
     scan.skillsGeneration === undefined ||
     cursor.skillsGeneration !== scan.skillsGeneration
   ) {
-    // Observations made in another skills folder (or before folders were identified) grant
-    // nothing in this one, not even to an entry that only shares a name: an entry keeps its
-    // deletion grant only when this folder holds the very tree it recorded, and every other
-    // skill is granted again only after its contents are verified against the cloud copy.
     const packaged = new Map(scan.skills.map((local) => [local.slug, local.treeSha256]));
     for (const [slug, known] of Object.entries(cursor.skills)) {
       if (packaged.get(slug) !== known.localTreeSha256) delete cursor.skills[slug];
@@ -618,7 +626,8 @@ export const runCloudHomeSync = async (
       publishStatus();
       continue;
     }
-    if (cloud) {
+    const base = cloud && cloudAtSyncedBase(cursor, cloud) ? cloud : null;
+    if (cloud && !base) {
       if (cursorMatchesSkill(cursor, local, cloud)) {
         status = { ...status, skipped: status.skipped + 1 };
       } else {
@@ -659,13 +668,13 @@ export const runCloudHomeSync = async (
           description: local.description,
           source: local.source,
           availability: local.availability,
-          expectedRevision: 0,
+          expectedRevision: base?.revision ?? 0,
           files: local.files.map(({ path, contentType, base64 }) => ({
             path,
             contentType,
             base64,
           })),
-          idempotencyKey: await skillIdempotencyKey(accountScope, local),
+          idempotencyKey: await skillIdempotencyKey(accountScope, local, base),
         },
         signal: options.signal,
       });
@@ -688,6 +697,22 @@ export const runCloudHomeSync = async (
         };
         status = { ...status, skillsUploaded: status.skillsUploaded + 1 };
         persistCursor();
+      } else if (
+        base &&
+        verified?.revision === base.revision &&
+        verified.versionId === base.versionId
+      ) {
+        status = {
+          ...status,
+          issues: [
+            ...status.issues,
+            safeIssue(
+              "verification_failed",
+              local.slug,
+              "The edited skill could not be uploaded. It will be tried again.",
+            ),
+          ],
+        };
       } else if (verified) {
         status = {
           ...status,
@@ -739,8 +764,6 @@ export const runCloudHomeSync = async (
       )
     : [];
   if (deletable.length > 0) {
-    // Deleting acts on a scan taken before the uploads: the folder is read again so a skill
-    // that came back, or a folder moved or replaced meanwhile, never turns into a deletion.
     let recheck: LocalCloudHomeScan | null = null;
     try {
       recheck = await awaitBounded({

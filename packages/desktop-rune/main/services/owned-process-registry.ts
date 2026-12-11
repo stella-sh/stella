@@ -247,16 +247,9 @@ const registeredPids = (): Set<number> => {
 const LEGACY_DAEMON_PATTERN =
   /(?:^|\s)(\S*\/stella-browser(?:-[a-z0-9-]+)?)\s+service\s+run\s+--session\s+(stella-app-bridge|agent-[0-9a-f]{32})(?:\s|$)/;
 
-/** A Stella app that spawns browser daemons: Electron's main process, or the Rune host (bun running
- *  `packages/desktop-rune/host/` or its compiled `host-bundle`). A daemon under one is that
- *  instance's, whatever registry it wrote to: a test copy or preview with its own runtime dir
- *  can't see another install's registry. */
 const STELLA_APP_PARENT_PATTERN = /electron|\/packages\/desktop-rune\/host\/|host-bundle/i;
 const SUBREAPER_PARENT_PATTERN = /(^|\/)systemd(\s|$)/;
 
-/** Positive orphan check for a legacy daemon's parent: returns true ONLY when adopted by PID 1,
- *  the parent is confirmed dead, or the parent is positively read as a systemd subreaper (never
- *  when PPID or a live parent's command line is unreadable). */
 const isOrphanedParent = (
   ppid: number | null,
   readParentCmd: (pid: number) => string | null,
@@ -295,7 +288,6 @@ const parseLegacyDaemonsFromPs = (
   return found;
 };
 
-/** Fast Linux /proc scan: checks /proc/<pid>/stat comm first and only reads cmdline for stella-browser processes. */
 const findLegacyDaemonsLinux = (
   registered: ReadonlySet<number>,
 ): LegacyBrowserDaemon[] => {
@@ -357,7 +349,6 @@ export const findLegacyOrphanedBrowserDaemons = (): LegacyBrowserDaemon[] => {
 
 const PROC_SCAN_BATCH = 64;
 
-/** Non-blocking batched Linux /proc scan for async callers (`reapLegacyOrphanedBrowserDaemons`). */
 const findLegacyDaemonsLinuxAsync = async (
   registered: ReadonlySet<number>,
 ): Promise<LegacyBrowserDaemon[]> => {
@@ -423,9 +414,6 @@ const findLegacyOrphanedBrowserDaemonsAsync = async (): Promise<
   }
 };
 
-/** Targeted single-PID ownership check (avoids re-scanning the entire process table before each
- *  signal, and requires positive evidence of orphanhood — never signaling when PPID or a live
- *  parent's command line is unreadable). */
 const isStillLegacyOrphanedDaemon = (
   pid: number,
   identity: ProcessIdentity,

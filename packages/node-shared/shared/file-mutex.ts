@@ -25,12 +25,6 @@ const acquireAcrossProcesses = async (lockFile: string): Promise<LockOwner> => {
   }
 };
 
-/**
- * Runs `run` while holding `lockFile` exclusively: callers in this process
- * queue in order, and other processes wait on the same lock file. The
- * exclusivity is a kernel lock the operating system drops when its holder
- * exits or is killed, so a dead holder frees it without anyone recovering it.
- */
 export const withFileMutex = async <T>(
   lockFile: string,
   run: () => Promise<T>,

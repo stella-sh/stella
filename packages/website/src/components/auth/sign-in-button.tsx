@@ -1,14 +1,16 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { openSignInDialog } from "./sign-in-dialog-events";
 
 export function SignInButton({
-  label = "Sign In",
+  label,
   ariaLabel,
 }: {
   label?: string;
   ariaLabel?: string;
 }) {
+  const fallback = useMessages("common").account.signIn;
   return (
     <button
       type="button"
@@ -16,7 +18,7 @@ export function SignInButton({
       aria-label={ariaLabel}
       onClick={openSignInDialog}
     >
-      {label}
+      {label ?? fallback}
     </button>
   );
 }

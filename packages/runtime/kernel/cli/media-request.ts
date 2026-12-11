@@ -1,11 +1,12 @@
 import { fetchWithDeadline, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
+import { isStandInActive, standInRefusedMessage } from "@stella/contracts/stand-in";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-export type MediaOperation =
-  | { op: "models" }
-  | { op: "generate"; request: string; idempotencyKey?: string }
-  | { op: "job"; jobId: string };
+import type { MediaOperation } from "@stella/contracts/native-api-tools";
+
+export type { MediaOperation };
 
 export type MediaAuth = {
   baseUrl: string;
@@ -33,30 +34,33 @@ const MIME_TYPES: Record<string, string> = {
   flac: "audio/flac",
 };
 
+export type LocalFileReader = (filePath: string) => Promise<Uint8Array>;
+
 export const inlineLocalFiles = async (
   value: unknown,
+  read: LocalFileReader = readFile,
   cache = new Map<string, Promise<string>>(),
 ): Promise<unknown> => {
   if (typeof value === "string" && value.startsWith("file://")) {
     let pending = cache.get(value);
     if (!pending) {
       pending = (async () => {
-        const filePath = new URL(value).pathname;
+        const filePath = fileURLToPath(value);
         const extension = path.extname(filePath).slice(1).toLowerCase();
         const mimeType = MIME_TYPES[extension] ?? "application/octet-stream";
-        return `data:${mimeType};base64,${(await readFile(filePath)).toString("base64")}`;
+        return `data:${mimeType};base64,${Buffer.from(await read(filePath)).toString("base64")}`;
       })();
       cache.set(value, pending);
     }
     return await pending;
   }
   if (Array.isArray(value)) {
-    return await Promise.all(value.map((entry) => inlineLocalFiles(entry, cache)));
+    return await Promise.all(value.map((entry) => inlineLocalFiles(entry, read, cache)));
   }
   if (value && typeof value === "object") {
     const entries = Object.entries(value);
     const resolved = await Promise.all(
-      entries.map(async ([key, entry]) => [key, await inlineLocalFiles(entry, cache)] as const),
+      entries.map(async ([key, entry]) => [key, await inlineLocalFiles(entry, read, cache)] as const),
     );
     return Object.fromEntries(resolved);
   }
@@ -104,11 +108,18 @@ const readBody = async (response: Response): Promise<unknown> => {
   }
 };
 
+export const standInMediaRefusal = (operation: MediaOperation): MediaHttpResult | null =>
+  operation.op === "generate" && isStandInActive(process.env)
+    ? { status: 403, body: { error: standInRefusedMessage("media generation") } }
+    : null;
+
 export const sendMediaRequest = async (
   auth: MediaAuth,
   operation: MediaOperation,
   signal?: AbortSignal,
 ): Promise<MediaHttpResult> => {
+  const refused = standInMediaRefusal(operation);
+  if (refused) return refused;
   const headers: Record<string, string> = {
     Authorization: `Bearer ${auth.authToken}`,
     ...(auth.deviceId ? { "X-Device-ID": auth.deviceId } : {}),

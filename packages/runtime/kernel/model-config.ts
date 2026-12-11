@@ -531,11 +531,19 @@ export const getModelConfigCommandInvocation = (
   };
 };
 
+const MODEL_CONFIG_CMD_CACHE_TTL_MS = 60_000;
+const MODEL_CONFIG_CMD_CACHE_MAX = 64;
+const modelConfigCmdCache = new Map<string, { value: string | undefined; expiresAt: number }>();
+
 export const resolveModelConfigValue = (
   config: string | undefined,
 ): string | undefined => {
   if (!config) return undefined;
   if (config.startsWith("!")) {
+    const now = Date.now();
+    const cached = modelConfigCmdCache.get(config);
+    if (cached && cached.expiresAt > now) return cached.value;
+    let resolved: string | undefined;
     try {
       const invocation = getModelConfigCommandInvocation(config.slice(1));
       const value = execFileSync(invocation.executable, invocation.args, {
@@ -544,10 +552,15 @@ export const resolveModelConfigValue = (
         stdio: ["ignore", "pipe", "ignore"],
         windowsHide: true,
       }).trim();
-      return value || undefined;
+      resolved = value || undefined;
     } catch {
-      return undefined;
+      resolved = undefined;
     }
+    if (modelConfigCmdCache.size >= MODEL_CONFIG_CMD_CACHE_MAX) {
+      modelConfigCmdCache.delete(modelConfigCmdCache.keys().next().value!);
+    }
+    modelConfigCmdCache.set(config, { value: resolved, expiresAt: now + MODEL_CONFIG_CMD_CACHE_TTL_MS });
+    return resolved;
   }
 
   let missing = false;

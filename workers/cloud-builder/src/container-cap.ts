@@ -1,7 +1,6 @@
 import { cloudAgentCaps } from "./selfhost/owner-mode.js";
 
 const DEFAULT_IDLE_MS = 10 * 60_000;
-/** How often a running container renews its lease; a lease left unrenewed past the idle window is settled as stale. */
 export const CAP_RENEW_EVERY_MS = 60_000;
 
 export class CloudAgentCapError extends Error {
@@ -25,8 +24,6 @@ const nextMonthStart = (ms: number): number => {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
 };
 
-// Splits [startedAt, endedAt) at UTC month starts. Each piece's seconds are differences of the rounded running total,
-// so the pieces add up to exactly the run's rounded seconds.
 const secondsByMonth = (startedAt: number, endedAt: number): Array<{ month: string; seconds: number }> => {
   const elapsed = (at: number): number => Math.round((at - startedAt) / 1000);
   const pieces: Array<{ month: string; seconds: number }> = [];
@@ -49,10 +46,6 @@ const capsOf = (env: CapEnv) => {
   return caps.monthlyHours > 0 || caps.maxConcurrent > 0 ? caps : null;
 };
 
-// Every write for a run is conditioned on the same still-present row, so of two settlers that read the same run only
-// the first books anything. A stale settle also requires the heartbeat it read, so a run that was touched since is left
-// alone. Because `sandbox` is the primary key of `cloud_container_runs`, multiple distinct stale runs can settle inside
-// one D1 batch transaction without interfering with each other.
 const settleRowStatements = (
   db: D1Database,
   run: { sandbox: string; started_at: number },
@@ -91,11 +84,6 @@ const concurrencyRefusal = (maxConcurrent: number): CloudAgentCapError =>
     `This Stella server runs at most ${maxConcurrent} cloud containers at once, and that many are busy. Wait for one to finish, or run the agent on one of your computers. (The owner can raise STELLA_CLOUD_AGENT_MAX_CONCURRENT.)`,
   );
 
-/**
- * Books a slot for `sandbox` before its container starts and returns the lease it holds (its run's `started_at`), or
- * null when no caps apply. The capacity check and the booking are one conditional write, so two sandboxes starting at
- * once can't both take the last slot; a sandbox that already holds a row keeps it.
- */
 export const admitContainerStart = async (
   env: CapEnv,
   sandbox: string,
@@ -166,8 +154,6 @@ const readContainerCaps = async (
     const settleBatch = stale.flatMap((row) =>
       settleRowStatements(db, row, row.last_seen + idle, row.last_seen),
     );
-    // Read both live runs and settled month totals inside the same batch transaction so concurrency
-    // and monthly-hour checks evaluate one consistent DB snapshot after stale settlement.
     const runsIdx = settleBatch.length;
     settleBatch.push(
       db.prepare("SELECT sandbox, started_at FROM cloud_container_runs WHERE sandbox != ?").bind(sandbox),
@@ -213,11 +199,6 @@ const readContainerCaps = async (
 
 export const containerCapsEnabled = (env: CapEnv): boolean => capsOf(env) !== null && env.DB !== undefined;
 
-/**
- * Renews the exact lease `lease` names for a container that is still running and returns the lease it now holds. A
- * lease that is gone (settled as stale while the container ran on) is booked again from `now`, without a capacity
- * check: the container is running, so it occupies a slot whether or not one was free. Returns null when no caps apply.
- */
 export const renewContainerLease = async (
   env: CapEnv,
   sandbox: string,
@@ -244,7 +225,6 @@ export const renewContainerLease = async (
   return held?.started_at ?? null;
 };
 
-/** Books the run of `sandbox` and frees its slot; with `lease`, only that exact run. */
 export const settleContainer = async (
   env: CapEnv,
   sandbox: string,

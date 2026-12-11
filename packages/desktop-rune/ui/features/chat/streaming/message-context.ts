@@ -9,6 +9,7 @@ export type LocalAttachment = {
   size?: number;
   kind?: "file";
   path?: string;
+  originalPath?: string;
 };
 
 const buildLocalScreenshotAttachments = (
@@ -20,6 +21,7 @@ const buildLocalScreenshotAttachments = (
       const mimeType = contentTypeFromName(name);
       return {
         url: screenshot.filePath,
+        ...(screenshot.originalPath ? { originalPath: screenshot.originalPath } : {}),
         previewUrl: screenshot.previewUrl ?? screenshot.dataUrl,
         ...(name ? { name } : {}),
         ...(mimeType?.startsWith("image/") ? { mimeType } : {}),
@@ -44,6 +46,7 @@ const buildLocalFileAttachments = (
     size: file.size,
     kind: "file" as const,
     ...(file.path ? { path: file.path } : {}),
+    ...(file.path && file.originalPath ? { originalPath: file.originalPath } : {}),
   }));
 export const buildAllLocalAttachments = (
   chatContext: ChatContext | null | undefined,

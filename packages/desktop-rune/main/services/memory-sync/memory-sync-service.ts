@@ -24,11 +24,15 @@ import {
   MEMORY_MERGE_AGENT_PREFIX,
   MEMORY_SYNC_MAX_BYTES,
   isSyncedMemoryPath,
+  memoryFileMaxChars,
   memorySyncTooLargeMessage,
+  prepareMemorySync,
 } from "@stella/node-shared/memory/memory-client.js";
 import {
+  MAIN_MEMORY_RELATIVE_PATH,
   MEMORIES_DIR,
   PERSONALITY_FILE,
+  RULES_MEMORY_RELATIVE_PATH,
 } from "@stella/node-shared/memory/memory-layout.js";
 import { tokenSubject } from "../engine-account-access.js";
 import {
@@ -38,6 +42,7 @@ import {
   sha256Hex,
   type MemoriesRoot,
 } from "./local-memory-files.js";
+import { mergeLines } from "./memory-line-merge.js";
 import { memoryMergeBrief, type MemoryMerge } from "./memory-merge-brief.js";
 import {
   planMemorySync,
@@ -48,6 +53,7 @@ import {
 const STATE_DIR = "memory-sync";
 const STATE_FILE = "state.json";
 const CONFLICTS_DIR = "conflicts";
+const ANCESTORS_DIR = "ancestors";
 
 const PERIODIC_MS = 3 * 60_000;
 const FOCUS_MIN_GAP_MS = 30_000;
@@ -61,43 +67,167 @@ const ERROR_RETRY_MAX_MS = 30 * 60_000;
 const NOT_READY_RETRY_MS = 30_000;
 const MERGE_SHOWN_MS = 24 * 60 * 60_000;
 const MERGE_ATTEMPTS = 3;
-/** Saved copies no merge job lists are taken up again when this recent: what a crash could have left unlisted. */
 const UNLISTED_COPY_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 const STATE_BACKUP_FILE = "state.prev.json";
-/** Beside each saved copy, in its stamp folder: the account and memory epoch the copy was taken in. */
 const ORIGIN_FILE = ".origin.json";
-/** In a stamp folder: the merged file each agent writes, and the account's version it was given to merge with. */
 const MERGED_DIR = "merged";
 const BASE_DIR = "base";
-/** An ended job's agent is asked to stop after this long, until it is confirmed to have ended. */
 const RUNNER_SETTLE_MS = 60 * 60_000;
 const REFUSED_RETRY_MS = 6 * 60 * 60_000;
+const INPUT_DIR = "input";
+const EVIDENCE_DIR = "evidence";
+const ACCOUNT_DIR = "account";
+/** Written in a merge's folder before its result is put in place: the bytes about to be installed. */
+const INSTALL_FILE = ".installing.json";
+const RESOLVED_DIR = "resolved";
+const RESOLVED_KEEP_MS = 30 * 24 * 60 * 60_000;
+/** Prefix of a cloud base no listed sha ever equals: the cloud side always reads as changed. */
+const UNSETTLED_CLOUD = "unsettled:";
 
 type Refusal = { sha: string; at: number; reason: string };
 
-/**
- * The account and memory epoch a saved copy was taken in. An epoch ends when that account's memory is erased, so a copy
- * is merged only for its own account, and only in its own epoch unless this computer's memory is being imported.
- */
 type Origin = { owner: string | null; epoch: string | null };
 
 /**
- * One saved copy of an edit and the job of merging it. The copy is the job's identity and its receipt: the merge agent
- * writes the merged file beside it and then deletes it, and until then the job stays listed, dispatched again when an
- * attempt ends without merging. The app itself puts the merged file in place, only while the job's account and epoch
- * are current and the live file still holds the version the agent was given (`base`).
- *
- * `runners` names every agent dispatched for the job, chosen and saved before each dispatch, so each can be stopped.
+ * One merge agent run. It gets its own copy of the displaced version (`input/<runner>/`), the live file it
+ * started from (`base/<runner>/`, digest kept here), and writes `merged/<runner>/`; deleting its own input after
+ * writing the output in full is its completion receipt, so runs never share one.
  */
+type Generation = { base: string };
+
 type PendingMerge = MemoryMerge &
   Origin & {
     dispatchedAt: number | null;
     attempts?: number;
     runners: string[];
-    base?: string | null;
+    generations?: Record<string, Generation>;
+    /** Earlier versions of this computer's file, kept beside the copy when an upload couldn't be confirmed. */
+    evidence?: string[];
+    /** Finished, but its folder couldn't be archived yet: kept as is and archived on a later pass. */
+    archiving?: true;
   };
 
-/** An agent dispatched for a job that has ended, kept until it is known not to be running. */
+/**
+ * A cloud write that may have happened, journaled before it is sent. `mine` is the local file it was decided
+ * from (null: a delete), `wrote` the local bytes it sends (= mine for a plain push, the line merge for an
+ * automatic merge), `cloud` the sha the cloud will list for them, `expect` the CAS precondition, and `acked`
+ * whether the cloud confirmed it. Until a pass settles it, the file's sync pair can't be trusted on its own.
+ */
+type SentWrite = {
+  mine: string | null;
+  wrote: string | null;
+  cloud: string | null;
+  expect: string | null;
+  acked: boolean;
+  /** An acknowledged automatic merge this computer's file had moved on from before it could be put in place. */
+  skipped?: boolean;
+  /** The unsettled write this one was decided over: if this one didn't land, that one's lineage still holds. */
+  previous?: SentWrite;
+  /** The cloud memory epoch it was sent to (journaled with it, so a first sync's writes survive a restart). */
+  epoch?: string;
+};
+
+/** Past this many unsettled writes stacked on one file, it is settled as a conflict rather than reasoned about. */
+const MAX_SENT_DEPTH = 4;
+
+const sentDepth = (sent: SentWrite | undefined): number => (sent ? 1 + sentDepth(sent.previous) : 0);
+
+const parseSent = (value: unknown, depth = 0): SentWrite | null => {
+  const sent = value as Partial<SentWrite> | null;
+  if (
+    !sent ||
+    typeof sent !== "object" ||
+    !shaOrNull(sent.mine) ||
+    !shaOrNull(sent.wrote) ||
+    !shaOrNull(sent.cloud) ||
+    !shaOrNull(sent.expect) ||
+    typeof sent.acked !== "boolean"
+  ) {
+    return null;
+  }
+  const previous = depth < MAX_SENT_DEPTH && sent.previous ? parseSent(sent.previous, depth + 1) : null;
+  return {
+    mine: sent.mine,
+    wrote: sent.wrote,
+    cloud: sent.cloud,
+    expect: sent.expect,
+    acked: sent.acked,
+    ...(sent.skipped === true ? { skipped: true } : {}),
+    ...(previous ? { previous } : {}),
+    ...(typeof sent.epoch === "string" ? { epoch: sent.epoch } : {}),
+  };
+};
+
+/** A sync base: what both sides last agreed on, and the ancestor (by sha) a line merge starts from. */
+type SyncBasis = { local: string | null; cloud: string | null; ancestor: string | null };
+
+const NO_BASIS: SyncBasis = { local: null, cloud: null, ancestor: null };
+
+const basisOf = (pair: SyncedPair | undefined): SyncBasis =>
+  pair ? { local: pair.local, cloud: pair.cloud, ancestor: pair.local === pair.cloud ? pair.local : null } : NO_BASIS;
+
+/**
+ * The sync bases a journaled write leaves possible. One basis when it is known how the write ended; two when
+ * the cloud never confirmed it (it landed, or it didn't), or when an acknowledged automatic merge may or may not
+ * have been put in place on this computer before Stella stopped.
+ */
+const sentBases = (
+  sent: SentWrite,
+  pair: SyncedPair | undefined,
+  here: string | null,
+  there: string | null,
+): SyncBasis[] => {
+  const unique = (bases: SyncBasis[]) =>
+    bases.filter((basis, index) => bases.findIndex((other) => JSON.stringify(other) === JSON.stringify(basis)) === index);
+  return unique(sentBasesOf(sent, pair, here, there));
+};
+
+const sentBasesOf = (
+  sent: SentWrite,
+  pair: SyncedPair | undefined,
+  here: string | null,
+  there: string | null,
+): SyncBasis[] => {
+  const landed = sent.acked || there === sent.cloud;
+  const unlanded = (): SyncBasis[] =>
+    sent.previous ? sentBasesOf(sent.previous, pair, here, there) : [basisOf(pair)];
+  const committed: SyncBasis =
+    sent.wrote === null
+      ? NO_BASIS
+      : { local: sent.wrote, cloud: sent.cloud, ancestor: sent.wrote === sent.cloud ? sent.wrote : null };
+  if (sent.wrote === sent.mine) return landed ? [committed] : [...unlanded(), committed];
+  const uninstalled: SyncBasis = {
+    local: sent.mine,
+    cloud: `${UNSETTLED_CLOUD}${sent.cloud}`,
+    ancestor: sent.mine,
+  };
+  if (landed && here === sent.wrote) return [committed];
+  if (sent.acked && !sent.skipped) return [committed, uninstalled];
+  return landed ? [uninstalled] : [...unlanded(), uninstalled];
+};
+
+const shaOrNull = (value: unknown): value is string | null =>
+  typeof value === "string" || value === null;
+
+type Probe<T> = { kind: "present"; value: T } | { kind: "absent" } | { kind: "unknown"; error: unknown };
+
+/** Runs a file read, telling "definitely not there" (ENOENT) from every other failure. */
+const probe = async <T>(work: () => Promise<T>): Promise<Probe<T>> => {
+  try {
+    return { kind: "present", value: await work() };
+  } catch (error) {
+    return error && typeof error === "object" && (error as { code?: unknown }).code === "ENOENT"
+      ? { kind: "absent" }
+      : { kind: "unknown", error };
+  }
+};
+
+type Receipt =
+  | { kind: "live" }
+  | { kind: "held"; reason: string }
+  | { kind: "retire" }
+  | { kind: "done"; outputs: Array<{ bytes: Uint8Array; base: Uint8Array | null }> };
+
 type RunnerDebt = { id: string; at: number };
 
 type SyncState = {
@@ -105,16 +235,12 @@ type SyncState = {
   owner: string | null;
   epoch: string | null;
   files: Record<string, SyncedPair>;
-  /**
-   * The memories/ folder the memories/ pairs in `files` were verified against. Only that folder
-   * may turn a missing file into an account deletion; `undefined` (a state written before folders
-   * were identified) and `null` authorize none.
-   */
   memoriesRoot?: MemoriesRoot | null;
   refused: Record<string, string>;
   refusals?: Record<string, Omit<Refusal, "sha">>;
   merges: PendingMerge[];
   runnerDebt: RunnerDebt[];
+  sent: Record<string, SentWrite>;
   lastSyncedAt: number | null;
 };
 
@@ -128,6 +254,7 @@ const emptyState = (): SyncState => ({
   refusals: {},
   merges: [],
   runnerDebt: [],
+  sent: {},
   lastSyncedAt: null,
 });
 
@@ -180,7 +307,6 @@ const parseState = (raw: string): SyncState => {
         ).map((merge) => ({
           path: merge.path,
           copy: merge.copy,
-          // A job saved before jobs carried their origin belongs to the state it was saved in.
           owner:
             typeof merge.owner === "string"
               ? merge.owner
@@ -205,7 +331,19 @@ const parseState = (raw: string): SyncState => {
               ? [(merge as { runner?: string }).runner!]
               : []),
           ],
-          ...(typeof merge.base === "string" || merge.base === null ? { base: merge.base } : {}),
+          ...(typeof merge.generations === "object" && merge.generations !== null
+            ? {
+                generations: Object.fromEntries(
+                  Object.entries(merge.generations)
+                    .filter(([, generation]) => typeof generation?.base === "string")
+                    .map(([id, generation]) => [id, { base: generation.base }]),
+                ),
+              }
+            : {}),
+          ...(merge.archiving === true ? { archiving: true as const } : {}),
+          ...(Array.isArray(merge.evidence)
+            ? { evidence: merge.evidence.filter((file): file is string => typeof file === "string") }
+            : {}),
           dispatchedAt: typeof merge.dispatchedAt === "number" ? merge.dispatchedAt : null,
           attempts:
             typeof merge.attempts === "number"
@@ -220,6 +358,12 @@ const parseState = (raw: string): SyncState => {
           (debt): debt is RunnerDebt => typeof debt?.id === "string" && typeof debt.at === "number",
         )
       : [],
+    sent: Object.fromEntries(
+      Object.entries(value.sent ?? {}).flatMap(([file, entry]): Array<[string, SentWrite]> => {
+        const sent = parseSent(entry);
+        return sent ? [[file, sent]] : [];
+      }),
+    ),
     lastSyncedAt:
       typeof value.lastSyncedAt === "number" ? value.lastSyncedAt : null,
   };
@@ -263,6 +407,7 @@ const stepOf = (kind: MemorySyncAction["kind"]): MemorySyncFailure["step"] => {
       return "write";
     case "pull":
     case "conflict":
+    case "unresolved":
       return "read";
     case "deleteCloud":
       return "delete";
@@ -287,7 +432,6 @@ const failureOf = (
   message: error instanceof Error ? error.message : String(error),
 });
 
-/** Writes a new file, synced before it returns; with `replace`, through a temporary file renamed over the old one. */
 const writeDurably = async (
   file: string,
   bytes: Uint8Array | string,
@@ -310,6 +454,45 @@ const writeDurably = async (
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+const textOf = (bytes: Uint8Array): string | null => {
+  try {
+    return strictDecoder.decode(bytes);
+  } catch {
+    return null;
+  }
+};
+
+const mergedMemory = (
+  relative: string,
+  base: Uint8Array,
+  first: Uint8Array,
+  second: Uint8Array,
+): Uint8Array | null => {
+  const [original, left, right] = [base, first, second].map(textOf);
+  if (original == null || left == null || right == null) return null;
+  const merged = mergeLines(original, left, right);
+  if (merged === null) return null;
+  if (
+    (relative === MAIN_MEMORY_RELATIVE_PATH || relative === RULES_MEMORY_RELATIVE_PATH) &&
+    [...merged].length > memoryFileMaxChars(relative)
+  ) {
+    return null;
+  }
+  return encoder.encode(merged);
+};
+
+/** The sha the cloud will list for `content` (it stores the redacted text). */
+const cloudShaOf = async (relative: string, content: string): Promise<string> =>
+  (await prepareMemorySync(relative, content).catch(() => null))?.sha ?? sha256Hex(encoder.encode(content));
+
+/** Errors the backend raises before a write can take effect: the write certainly didn't happen. */
+const NOT_APPLIED_CODES = new Set(["UNAUTHENTICATED", "FORBIDDEN", "RATE_LIMITED", "BAD_REQUEST"]);
+
+const certainlyNotApplied = (error: unknown): boolean =>
+  error instanceof PassStopped ||
+  (error instanceof BackendRequestError && NOT_APPLIED_CODES.has(error.code));
 
 const refusedStatus = (
   refusals: Record<string, Omit<Refusal, "sha">>,
@@ -327,13 +510,11 @@ export type MemorySyncServiceOptions = {
   getBackendUrl: () => string | null;
   getAuthToken: () => Promise<string | null>;
   hasConnectedAccount: () => boolean;
-  /** Starts the agent as `threadId`, chosen and saved here first; starting the same id again starts nothing new. */
   dispatchAgentBrief: (brief: {
     threadId: string;
     description: string;
     prompt: string;
   }) => Promise<{ threadId: string } | void>;
-  /** Stops an agent this service dispatched; true once it is known not to be running. */
   stopAgent: (threadId: string) => Promise<boolean>;
   broadcast: (status: MemorySyncStatus) => void;
   log?: (event: string, data?: Record<string, unknown>) => void;
@@ -365,7 +546,6 @@ export class MemorySyncService {
   private disposed = false;
   private passSubject: string | null = null;
   private preserved: PendingMerge[] = [];
-  /** Whose memory, in which epoch, the running pass changes: the origin of a copy a local write displaces. */
   private passOrigin: Origin = { owner: null, epoch: null };
   private heldForChoice = true;
 
@@ -467,8 +647,6 @@ export class MemorySyncService {
     }
     const work = (async () => {
       const state = await this.loadState();
-      // Every merge agent ever dispatched and not known to have ended is stopped first: one left running could
-      // carry erased facts into a later merge.
       const runners = new Set([
         ...[...state.merges, ...this.preserved].flatMap((merge) => merge.runners),
         ...state.runnerDebt.map((debt) => debt.id),
@@ -483,6 +661,8 @@ export class MemorySyncService {
       }
       this.preserved = [];
       await fs.rm(path.join(this.stateDir, CONFLICTS_DIR), { recursive: true, force: true });
+      await fs.rm(path.join(this.stateDir, ANCESTORS_DIR), { recursive: true, force: true });
+      await fs.rm(path.join(this.stateDir, RESOLVED_DIR), { recursive: true, force: true });
       const files = await this.local.erase();
       await this.saveState({ ...emptyState(), owner: state.owner });
       this.log("memory_sync.erased_local", { files, merges: state.merges.length, runners: runners.size });
@@ -637,7 +817,6 @@ export class MemorySyncService {
     this.running = running;
   }
 
-  /** Ends the run that holds the slot, only if it is `running`, and starts a pass that asked to run meanwhile. */
   private release(running: Promise<void>): void {
     if (this.running !== running) return;
     this.running = null;
@@ -685,7 +864,7 @@ export class MemorySyncService {
       return;
     }
     this.passOrigin = { owner: subject, epoch: state.owner === subject ? state.epoch : null };
-    const recovered = await this.local.recover();
+    const { recovered, busy } = await this.local.recover();
     if (recovered > 0) this.log("memory_sync.recovered_interrupted", { files: recovered });
     let scanned;
     try {
@@ -727,19 +906,74 @@ export class MemorySyncService {
       return;
     }
     if (!inEpoch) {
-      // The saved jobs stay listed for handOffMerges, which keeps or retires each by its own origin.
+      // Writes already sent to this very epoch (a first sync's, before its epoch was recorded) still count, and so
+      // does the memories folder they were read from.
+      const sentHere = Object.fromEntries(
+        Object.entries(state.sent).filter(([, entry]) => entry.epoch === listing.memoryEpoch),
+      );
+      const keepRoot = Object.keys(sentHere).length > 0;
       state = {
         ...emptyState(),
         owner: subject,
         lastSyncedAt: state.lastSyncedAt,
         merges: state.merges,
         runnerDebt: state.runnerDebt,
+        sent: sentHere,
+        ...(keepRoot ? { memoriesRoot: state.memoriesRoot ?? null } : {}),
       };
     }
     this.passOrigin = { owner: subject, epoch: listing.memoryEpoch };
 
     const cloud = new Map(listing.files.map((file) => [file.path, file.sha]));
     const files: Record<string, SyncedPair> = { ...state.files };
+    const sent: Record<string, SentWrite> = Object.fromEntries(
+      Object.entries(state.sent).map(([file, entry]) => [file, { ...entry }]),
+    );
+    const overrides: Record<string, SyncBasis> = {};
+    const unresolved = new Set<string>();
+    // A file another process is writing right now (its intent is still young) waits for a later pass.
+    const skipped = new Set<string>(busy);
+    // What each unsettled file's decision was made on: an action that finds either side moved since does nothing.
+    const pinned: Record<string, { here: string | null; there: string | null }> = {};
+    for (const [file, entry] of Object.entries(sent)) {
+      const here = local.get(file) ?? null;
+      const there = cloud.get(file) ?? null;
+      pinned[file] = { here, there };
+      if (sentDepth(entry) > MAX_SENT_DEPTH - 1) {
+        unresolved.add(file);
+        this.log("memory_sync.write_unconfirmed", { path: file, depth: sentDepth(entry) });
+        continue;
+      }
+      const bases = sentBases(entry, files[file], here, there);
+      const only = bases.length === 1 ? bases[0]! : null;
+      if (only !== null && !only.cloud?.startsWith(UNSETTLED_CLOUD)) {
+        if (only.local === null) delete files[file];
+        else files[file] = { local: only.local, cloud: only.cloud ?? "" };
+        delete sent[file];
+        this.log("memory_sync.write_settled", { path: file, acked: entry.acked });
+        continue;
+      }
+      if (only !== null) {
+        overrides[file] = only;
+        continue;
+      }
+      try {
+        const outcomes = await this.reconcile(file, bases, here, there, backend, listing.memoryEpoch);
+        if (outcomes.every((outcome) => outcome === outcomes[0])) {
+          overrides[file] = bases[0]!;
+        } else {
+          unresolved.add(file);
+          this.log("memory_sync.write_unconfirmed", { path: file });
+        }
+      } catch (error) {
+        if (error instanceof PassStopped) throw error;
+        skipped.add(file);
+        this.log("memory_sync.write_unsettled", {
+          path: file,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     let root = scanned.root;
     const rootProven =
       root !== null &&
@@ -747,17 +981,12 @@ export class MemorySyncService {
       state.memoriesRoot != null &&
       sameMemoriesRoot(state.memoriesRoot, root);
     if (!rootProven) {
-      // Only the memories/ folder an earlier pass verified can turn a missing file into an account
-      // deletion. A folder that is gone, moved, replaced, or never identified (a state saved before
-      // folders were) proves nothing about files missing from it: their bases are forgotten, saved
-      // before anything is written, so they come back from the account instead of being deleted
-      // everywhere, and an interrupted restore never reads them as deletions.
       const forgotten = Object.keys(files).filter(
         (file) => file.startsWith(`${MEMORIES_DIR}/`) && !local.has(file),
       );
       for (const file of forgotten) delete files[file];
       if (forgotten.length > 0 || state.memoriesRoot !== null) {
-        state = { ...state, files: { ...files }, memoriesRoot: null };
+        state = { ...state, files: { ...files }, sent: { ...sent }, memoriesRoot: null };
         await this.saveState(state);
         this.log("memory_sync.memories_dir_unproven", {
           files: forgotten.length,
@@ -789,13 +1018,24 @@ export class MemorySyncService {
       refused[file] = sha;
       refusals[file] = state.refusals?.[file] ?? { at: 0, reason: "" };
     }
+    await this.keepAncestors(files, local);
     const merges = [...state.merges];
-    const actions = planMemorySync(files, local, cloud).filter(
-      (action) =>
-        action.kind !== "push" ||
-        refused[action.path] !== action.localSha ||
-        savedAgeMs(refusals[action.path]?.at ?? 0, now) >= REFUSED_RETRY_MS,
-    );
+    const planned: Record<string, SyncedPair> = { ...files };
+    for (const [file, basis] of Object.entries(overrides)) {
+      if (basis.local === null) delete planned[file];
+      else planned[file] = { local: basis.local, cloud: basis.cloud ?? UNSETTLED_CLOUD };
+    }
+    const actions: MemorySyncAction[] = [
+      ...planMemorySync(planned, local, cloud).filter(
+        (action) =>
+          !unresolved.has(action.path) &&
+          !skipped.has(action.path) &&
+          (action.kind !== "push" ||
+            refused[action.path] !== action.localSha ||
+            savedAgeMs(refusals[action.path]?.at ?? 0, now) >= REFUSED_RETRY_MS),
+      ),
+      ...[...unresolved].map((file): MemorySyncAction => ({ kind: "unresolved", path: file })),
+    ];
     if (actions.length > 0) this.publish({ phase: "syncing" });
     const context = {
       backend,
@@ -806,6 +1046,9 @@ export class MemorySyncService {
       refused,
       refusals,
       merges,
+      sent,
+      overrides,
+      pinned,
       journal: async () => {
         merges.push(...this.preserved.splice(0));
         await this.saveState({
@@ -815,10 +1058,11 @@ export class MemorySyncService {
           refused,
           refusals,
           merges,
+          sent,
         });
       },
     };
-    let settled = true;
+    let settled = skipped.size === 0;
     const failed: Array<{ path: string; error: unknown }> = [];
     let failedStep: MemorySyncFailure["step"] | null = null;
     try {
@@ -827,6 +1071,8 @@ export class MemorySyncService {
         if (this.heldForChoice) throw new PassStopped("HELD");
         try {
           if (!(await this.apply(action, context))) settled = false;
+          // Done: the file's pair is current again, so any earlier unsettled write is settled. A refused push wrote nothing.
+          else if (!(action.kind === "push" && refused[action.path] === action.localSha)) delete sent[action.path];
         } catch (error) {
           if (error instanceof PassStopped) throw error;
           const step = stepOf(action.kind);
@@ -859,12 +1105,12 @@ export class MemorySyncService {
     } catch (error) {
       const memoriesRoot = await verifiedRoot();
       if (error instanceof PassStopped) {
-        await this.saveState({ ...state, files, memoriesRoot, refused, refusals, merges });
+        await this.saveState({ ...state, files, memoriesRoot, refused, refusals, merges, sent });
         this.log("memory_sync.stopped", { reason: error.reason });
         this.request("full", UNSETTLED_RETRY_MS);
         return;
       }
-      await this.saveState({ ...state, files, memoriesRoot, refused, refusals, merges });
+      await this.saveState({ ...state, files, memoriesRoot, refused, refusals, merges, sent });
       throw error;
     }
 
@@ -881,6 +1127,7 @@ export class MemorySyncService {
       refused,
       refusals,
       merges,
+      sent,
       lastSyncedAt:
         settled && failed.length === 0 ? Date.now() : state.lastSyncedAt,
     };
@@ -890,6 +1137,7 @@ export class MemorySyncService {
       importing,
     });
     await this.saveState(state);
+    await this.pruneAncestors(state);
     if (failed.length > 0) {
       throw new PassFailed(
         failureOf(
@@ -904,7 +1152,7 @@ export class MemorySyncService {
     this.publish({
       phase: "synced",
       lastSyncedAt: state.lastSyncedAt,
-      merging: state.merges.length,
+      merging: state.merges.filter((merge) => !merge.archiving).length,
       ...refusedStatus(refusals),
     });
     if (settled) {
@@ -942,6 +1190,7 @@ export class MemorySyncService {
   }
 
   private matchesState(state: SyncState, local: Map<string, string>): boolean {
+    if (Object.keys(state.sent).length > 0) return false;
     if (Object.keys(state.files).some((file) => !local.has(file))) {
       return false;
     }
@@ -979,15 +1228,34 @@ export class MemorySyncService {
       refused: Record<string, string>;
       refusals: Record<string, Omit<Refusal, "sha">>;
       merges: PendingMerge[];
+      sent: Record<string, SentWrite>;
+      overrides: Record<string, SyncBasis>;
+      pinned: Record<string, { here: string | null; there: string | null }>;
       journal: () => Promise<void>;
     },
   ): Promise<boolean> {
-    const { backend, epoch, files } = context;
+    const { backend, epoch, files, sent } = context;
+    // A file whose last cloud write is unsettled was decided on exactly these versions; if the cloud moved on
+    // since, the decision is redone on the next pass rather than applied to versions it never weighed.
+    const pin = context.pinned[action.path];
+    const remoteMoved = (sha: string | null) => pin !== undefined && sha !== pin.there;
+    // A new cloud write on top of an unsettled one keeps that one's lineage until the new one is known to land.
+    const previous = sent[action.path];
+    const intend = (write: SentWrite) => {
+      sent[action.path] = { ...write, epoch, ...(previous ? { previous } : {}) };
+    };
+    const notLanded = () => {
+      if (previous) sent[action.path] = previous;
+      else delete sent[action.path];
+    };
     const fence = { expectedMemoryEpoch: epoch };
     switch (action.kind) {
-      case "record":
+      case "record": {
+        const bytes = await this.local.read(action.path);
+        if (bytes !== null && sha256Hex(bytes) === action.pair.local) await this.saveAncestor(bytes);
         files[action.path] = action.pair;
         return true;
+      }
       case "forget":
         delete files[action.path];
         return true;
@@ -1007,22 +1275,37 @@ export class MemorySyncService {
         if (bytes.byteLength > MEMORY_SYNC_MAX_BYTES) {
           return refuse(memorySyncTooLargeMessage(action.path, bytes.byteLength));
         }
+        const content = decoder.decode(bytes);
+        await this.saveAncestor(bytes);
+        intend({
+          mine: action.localSha,
+          wrote: action.localSha,
+          cloud: await cloudShaOf(action.path, content),
+          expect: action.expectCloud,
+          acked: false,
+        });
+        await context.journal();
         try {
           const outcome = await this.callCloud(() =>
             backend.call("memory.files.write", {
               ...fence,
               path: action.path,
-              content: decoder.decode(bytes),
+              content,
               expectSha: action.expectCloud,
               importing: context.importing,
             }),
           );
-          if (outcome.status === "conflict") return false;
+          if (outcome.status === "conflict") {
+            notLanded();
+            return false;
+          }
           files[action.path] = { local: action.localSha, cloud: outcome.sha };
+          delete sent[action.path];
           delete context.refused[action.path];
           delete context.refusals[action.path];
           return true;
         } catch (error) {
+          if (certainlyNotApplied(error)) notLanded();
           if (
             error instanceof BackendRequestError &&
             error.reason === "CLOUD_MEMORY_FILE_REFUSED"
@@ -1036,7 +1319,7 @@ export class MemorySyncService {
         const remote = await this.callCloud(() =>
           backend.call("memory.files.read", { ...fence, path: action.path }),
         );
-        if (remote === null) return false;
+        if (remote === null || remoteMoved(remote.sha)) return false;
         const bytes = encoder.encode(remote.content);
         const renamedTo =
           action.expectLocal === null && files[action.path] !== undefined
@@ -1047,6 +1330,7 @@ export class MemorySyncService {
         }
         const wrote = await this.local.write(action.path, bytes, action.expectLocal);
         if (wrote.status === "moved") return false;
+        await this.saveAncestor(bytes);
         files[action.path] = { local: sha256Hex(bytes), cloud: remote.sha };
         return true;
       }
@@ -1057,14 +1341,26 @@ export class MemorySyncService {
           const bytes = await this.local.read(renamedTo);
           if (bytes === null || files[renamedTo]?.local !== sha256Hex(bytes)) return false;
         }
-        const outcome = await this.callCloud(() =>
-          backend.call("memory.files.delete", {
-            ...fence,
-            path: action.path,
-            expectSha: action.expectCloud,
-          }),
-        );
-        if (outcome.status === "conflict") return false;
+        intend({ mine: null, wrote: null, cloud: null, expect: action.expectCloud, acked: false });
+        await context.journal();
+        let outcome;
+        try {
+          outcome = await this.callCloud(() =>
+            backend.call("memory.files.delete", {
+              ...fence,
+              path: action.path,
+              expectSha: action.expectCloud,
+            }),
+          );
+        } catch (error) {
+          if (certainlyNotApplied(error)) notLanded();
+          throw error;
+        }
+        if (outcome.status === "conflict") {
+          notLanded();
+          return false;
+        }
+        delete sent[action.path];
         delete files[action.path];
         return true;
       }
@@ -1079,12 +1375,70 @@ export class MemorySyncService {
           backend.call("memory.files.read", { ...fence, path: action.path }),
         );
         const mine = await this.local.read(action.path);
-        if (remote === null || mine === null || sha256Hex(mine) !== action.localSha) {
+        if (remote === null || mine === null || sha256Hex(mine) !== action.localSha || remoteMoved(remote.sha)) {
           return false;
         }
         if (remote.sha === action.localSha) {
+          await this.saveAncestor(mine);
           files[action.path] = { local: action.localSha, cloud: remote.sha };
           return true;
+        }
+        const remoteBytes = encoder.encode(remote.content);
+        const ancestor =
+          action.path in context.overrides
+            ? context.overrides[action.path]!.ancestor
+            : basisOf(files[action.path]).ancestor;
+        const merged =
+          ancestor === null ? null : await this.mergeLinesWith(action.path, ancestor, remoteBytes, remote.sha, mine);
+        if (merged !== null) {
+          if (this.heldForChoice) throw new PassStopped("HELD");
+          const content = decoder.decode(merged);
+          const mergedSha = sha256Hex(merged);
+          await this.saveAncestor(mine);
+          await this.saveAncestor(merged);
+          intend({
+            mine: action.localSha,
+            wrote: mergedSha,
+            cloud: await cloudShaOf(action.path, content),
+            expect: remote.sha,
+            acked: false,
+          });
+          const intent = sent[action.path]!;
+          await context.journal();
+          let outcome;
+          try {
+            outcome = await this.callCloud(() =>
+              backend.call("memory.files.write", {
+                ...fence,
+                path: action.path,
+                content,
+                expectSha: remote.sha,
+                importing: context.importing,
+              }),
+            );
+          } catch (error) {
+            if (certainlyNotApplied(error)) notLanded();
+            if (!(error instanceof BackendRequestError && error.reason === "CLOUD_MEMORY_FILE_REFUSED")) throw error;
+            outcome = null;
+          }
+          if (outcome?.status === "conflict") {
+            notLanded();
+            return false;
+          }
+          if (outcome) {
+            sent[action.path] = { ...intent, cloud: outcome.sha, acked: true };
+            await context.journal();
+            this.log("memory_sync.merged_lines", { path: action.path });
+            const installed = await this.local.write(action.path, merged, action.localSha);
+            if (installed.status === "moved") {
+              // Certainly not put in place: the next pass merges this computer's newer file into the cloud's.
+              sent[action.path] = { ...sent[action.path]!, skipped: true };
+              return false;
+            }
+            if (installed.status !== "done") return false;
+            files[action.path] = { local: mergedSha, cloud: outcome.sha };
+            return true;
+          }
         }
         const origin = { owner: this.passOrigin.owner, epoch: context.epoch };
         const copy = await this.saveConflictCopy(action.path, mine, origin);
@@ -1097,26 +1451,146 @@ export class MemorySyncService {
           runners: [],
         };
         context.merges.push(merge);
+        const unsettled = sent[action.path];
+        delete sent[action.path];
         await context.journal();
-        const bytes = encoder.encode(remote.content);
-        if ((await this.local.write(action.path, bytes, action.localSha)).status === "moved") {
+        if ((await this.local.write(action.path, remoteBytes, action.localSha)).status === "moved") {
           context.merges.splice(context.merges.indexOf(merge), 1);
+          if (unsettled) sent[action.path] = unsettled;
           await context.journal();
-          await fs.rm(copy, { force: true }).catch(() => undefined);
+          await this.removeStamp(merge);
           return false;
         }
-        files[action.path] = { local: sha256Hex(bytes), cloud: remote.sha };
+        await this.saveAncestor(remoteBytes);
+        files[action.path] = { local: sha256Hex(remoteBytes), cloud: remote.sha };
         this.log("memory_sync.conflict", { path: action.path });
         return true;
       }
+      case "unresolved":
+        return await this.settleUnconfirmed(action.path, context);
     }
   }
 
   /**
-   * The account changed a file this computer renamed by letter case only, on a volume where both spellings are one
-   * file. Its version is kept as a merge job into the new spelling, then the old account key is deleted if it still
-   * holds that version, so the rename finishes without dropping the other computer's edit.
+   * A journaled cloud write whose outcome can't be known, where landing and not landing would sync the file to
+   * different results. Nothing is decided for the user: this computer's version goes to a conflict copy (with the
+   * earlier versions the write was decided from, as evidence) for a merge agent, the account's version goes in
+   * place, and every input is archived when the merge finishes. With one side absent, the version that exists
+   * is kept.
    */
+  private async settleUnconfirmed(
+    relative: string,
+    context: {
+      backend: BackendClient;
+      epoch: string;
+      files: Record<string, SyncedPair>;
+      merges: PendingMerge[];
+      sent: Record<string, SentWrite>;
+      journal: () => Promise<void>;
+    },
+  ): Promise<boolean> {
+    const { files, sent } = context;
+    const entry = sent[relative];
+    if (!entry) return false;
+    const remote = await this.callCloud(() =>
+      context.backend.call("memory.files.read", { expectedMemoryEpoch: context.epoch, path: relative }),
+    );
+    const mine = await this.local.read(relative);
+    const here = mine === null ? null : sha256Hex(mine);
+    if (remote === null) {
+      delete files[relative];
+      this.log("memory_sync.unconfirmed_kept", { path: relative, side: mine === null ? "none" : "local" });
+      return true;
+    }
+    const remoteBytes = encoder.encode(remote.content);
+    if (mine !== null) {
+      const origin = { owner: this.passOrigin.owner, epoch: context.epoch };
+      const copy = await this.saveConflictCopy(relative, mine, origin);
+      const stamp = this.stampOf(copy)!;
+      const evidence: string[] = [];
+      // Only versions this computer itself held: a line in one of them that its current version lacks was removed
+      // here. (An automatic merge's result also held the account's lines, so it isn't one of them.)
+      const earlier = new Set([entry.mine, files[relative]?.local].filter((sha): sha is string => !!sha));
+      earlier.delete(here ?? "");
+      for (const sha of earlier) {
+        const bytes = await fs.readFile(this.ancestorFile(sha)).catch(() => null);
+        if (bytes === null || sha256Hex(bytes) !== sha) continue;
+        const file = path.join(stamp, EVIDENCE_DIR, String(evidence.length), ...relative.split("/"));
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await writeDurably(file, bytes);
+        evidence.push(file);
+      }
+      const account = path.join(stamp, ACCOUNT_DIR, ...relative.split("/"));
+      await fs.mkdir(path.dirname(account), { recursive: true });
+      await writeDurably(account, remoteBytes);
+      const merge: PendingMerge = {
+        path: relative,
+        copy,
+        ...origin,
+        dispatchedAt: null,
+        attempts: 0,
+        runners: [],
+        ...(evidence.length > 0 ? { evidence } : {}),
+      };
+      context.merges.push(merge);
+      delete sent[relative];
+      await context.journal();
+      if ((await this.local.write(relative, remoteBytes, here)).status === "moved") {
+        context.merges.splice(context.merges.indexOf(merge), 1);
+        sent[relative] = entry;
+        await context.journal();
+        await this.removeStamp(merge);
+        return false;
+      }
+    } else if ((await this.local.write(relative, remoteBytes, null)).status === "moved") {
+      return false;
+    }
+    await this.saveAncestor(remoteBytes);
+    files[relative] = { local: sha256Hex(remoteBytes), cloud: remote.sha };
+    this.log("memory_sync.unconfirmed_conflict", { path: relative, copied: mine !== null });
+    return true;
+  }
+
+  /**
+   * What syncing the file would end in from each basis (a sha, "absent", or a merge agent), as the planner and
+   * the line merge would do it. Reads both versions only when a line merge decides it.
+   */
+  private async reconcile(
+    relative: string,
+    bases: readonly SyncBasis[],
+    here: string | null,
+    there: string | null,
+    backend: BackendClient,
+    epoch: string,
+  ): Promise<string[]> {
+    let contents: Promise<{ mine: Uint8Array; remote: Uint8Array }> | null = null;
+    const load = () =>
+      (contents ??= (async () => {
+        const mine = await this.local.read(relative);
+        if (mine === null || sha256Hex(mine) !== here) throw new Error("The file changed on this computer meanwhile.");
+        const remote = await this.callCloud(() =>
+          backend.call("memory.files.read", { expectedMemoryEpoch: epoch, path: relative }),
+        );
+        if (remote === null || remote.sha !== there) throw new Error("The file changed in the cloud meanwhile.");
+        return { mine, remote: encoder.encode(remote.content) };
+      })());
+    const outcomes: string[] = [];
+    for (const [index, basis] of bases.entries()) {
+      const changedHere = here !== basis.local;
+      const changedThere = there !== basis.cloud;
+      if (!changedHere) outcomes.push((changedThere ? there : here) ?? "absent");
+      else if (!changedThere || there === null) outcomes.push(here ?? "absent");
+      else if (here === null || here === there) outcomes.push(there);
+      else {
+        const { mine, remote } = await load();
+        const merged =
+          basis.ancestor === null ? null : await this.mergeLinesWith(relative, basis.ancestor, remote, there, mine);
+        outcomes.push(merged === null ? `merge-agent:${index}` : sha256Hex(merged));
+      }
+    }
+    return outcomes;
+  }
+
   private async retireRenamedKey(
     oldPath: string,
     newPath: string,
@@ -1170,13 +1644,11 @@ export class MemorySyncService {
     );
     const copy = path.join(stamp, ...relative.split("/"));
     await fs.mkdir(path.dirname(copy), { recursive: true });
-    // The origin is durable before the copy exists, so no copy is ever found without one.
     await writeDurably(path.join(stamp, ORIGIN_FILE), `${JSON.stringify(origin)}\n`);
     await writeDurably(copy, bytes);
     return copy;
   }
 
-  /** The origin saved beside a copy; null for a copy saved before copies carried one, whose origin is unknown. */
   private async originOf(stampDir: string): Promise<Origin | null> {
     try {
       const value = JSON.parse(await fs.readFile(path.join(stampDir, ORIGIN_FILE), "utf8")) as Partial<Origin>;
@@ -1187,7 +1659,6 @@ export class MemorySyncService {
     }
   }
 
-  /** The stamp folder a copy was saved in, directly under conflicts/; null for a path that isn't one. */
   private stampOf(copy: string): string | null {
     const root = path.join(this.stateDir, CONFLICTS_DIR);
     const relative = path.relative(root, copy);
@@ -1201,34 +1672,187 @@ export class MemorySyncService {
     await fs.rm(stamp ?? merge.copy, { recursive: true, force: true }).catch(() => undefined);
   }
 
-  /** Where `runner` writes the merged file for `merge`, and where it reads the account's version it merges with. */
-  private mergeFiles(merge: PendingMerge, runner: string): { output: string; base: string } | null {
+  private mergeFiles(
+    merge: PendingMerge,
+    runner: string,
+  ): { input: string; output: string; base: string } | null {
     const stamp = this.stampOf(merge.copy);
     if (stamp === null) return null;
     const parts = merge.path.split("/");
     return {
+      input: path.join(stamp, INPUT_DIR, runner, ...parts),
       output: path.join(stamp, MERGED_DIR, runner, ...parts),
       base: path.join(stamp, BASE_DIR, runner, ...parts),
     };
   }
 
-  /** The merged file the newest of the job's agents wrote, if any: a plain file, never a link. */
-  private async mergedOutput(merge: PendingMerge): Promise<Uint8Array | null> {
-    for (const runner of [...merge.runners].reverse()) {
-      const files = this.mergeFiles(merge, runner);
-      if (files === null) return null;
-      const stat = await fs.lstat(files.output).catch(() => null);
-      if (!stat?.isFile()) continue;
-      return new Uint8Array(await fs.readFile(files.output));
+  /**
+   * Where a merge stands, read from its files. A run is complete only once its own input is gone and its output
+   * is there; the newest complete run wins, with the live file it started from. Runs from before each run had its
+   * own input shared the saved copy as their receipt: once it is gone, a single output is that run's, and several
+   * can't be told apart, so each goes back for merging rather than one being picked. Any read that fails other
+   * than "not there" leaves the merge untouched until a later pass.
+   */
+  private async receipt(merge: PendingMerge): Promise<Receipt> {
+    const generations = merge.generations ?? {};
+    const newestFirst = [...merge.runners].reverse();
+    let working = false;
+    for (const runner of newestFirst) {
+      const generation = generations[runner];
+      const files = generation ? this.mergeFiles(merge, runner) : null;
+      if (!generation || files === null) continue;
+      const input = await probe(() => fs.lstat(files.input));
+      if (input.kind === "unknown") return { kind: "held", reason: "input unreadable" };
+      if (input.kind === "present") {
+        working = true;
+        continue;
+      }
+      const output = await probe(() => fs.readFile(files.output));
+      if (output.kind === "unknown") return { kind: "held", reason: "output unreadable" };
+      if (output.kind === "absent") continue;
+      const base = await probe(() => fs.readFile(files.base));
+      if (base.kind === "unknown") return { kind: "held", reason: "base unreadable" };
+      const baseBytes =
+        base.kind === "present" && sha256Hex(base.value) === generation.base ? new Uint8Array(base.value) : null;
+      return { kind: "done", outputs: [{ bytes: new Uint8Array(output.value), base: baseBytes }] };
     }
-    return null;
+    const copy = await probe(() => fs.lstat(merge.copy));
+    if (copy.kind === "unknown") return { kind: "held", reason: "copy unreadable" };
+    if (copy.kind === "present" || working) return { kind: "live" };
+    const legacy: Array<{ bytes: Uint8Array; base: Uint8Array | null }> = [];
+    for (const runner of newestFirst) {
+      const files = generations[runner] ? null : this.mergeFiles(merge, runner);
+      if (files === null) continue;
+      const output = await probe(() => fs.readFile(files.output));
+      if (output.kind === "unknown") return { kind: "held", reason: "output unreadable" };
+      if (output.kind === "absent") continue;
+      const bytes = new Uint8Array(output.value);
+      if (legacy.some((seen) => sha256Hex(seen.bytes) === sha256Hex(bytes))) continue;
+      const base = await probe(() => fs.readFile(files.base));
+      if (base.kind === "unknown") return { kind: "held", reason: "base unreadable" };
+      legacy.push({ bytes, base: base.kind === "present" ? new Uint8Array(base.value) : null });
+    }
+    if (legacy.length === 0) return { kind: "retire" };
+    return {
+      kind: "done",
+      outputs: legacy.length === 1 ? legacy : legacy.map((output) => ({ bytes: output.bytes, base: null })),
+    };
+  }
+
+  private async install(relative: string, bytes: Uint8Array, expect: string | null): Promise<boolean> {
+    const wrote = await this.local.write(relative, bytes, expect);
+    if (wrote.status !== "displaced") return wrote.status === "done";
+    const live = await this.local.read(relative);
+    return live !== null && sha256Hex(live) === sha256Hex(bytes);
+  }
+
+  /** Puts a finished merge in place against the live file it started from, merging in what changed since. */
+  private async installMerged(
+    relative: string,
+    output: { bytes: Uint8Array; base: Uint8Array | null },
+    mark: (target: Uint8Array) => Promise<void>,
+  ): Promise<boolean> {
+    if (output.base === null) return false;
+    await mark(output.bytes);
+    if (await this.install(relative, output.bytes, sha256Hex(output.base))) return true;
+    const current = await this.local.read(relative);
+    if (current === null) return false;
+    const rebased = mergedMemory(relative, output.base, current, output.bytes);
+    if (rebased === null) return false;
+    await mark(rebased);
+    return await this.install(relative, rebased, sha256Hex(current));
   }
 
   /**
-   * Saved copies under conflicts/ that no merge job lists: a crash between saving a copy and recording its job left
-   * them there, so they become jobs again rather than an edit nobody looks for. Only this account's copies can be:
-   * another account's stay where they are, and a copy saved with no origin can't be shown to be this account's.
+   * Keeps a finished merge's folder (copy, runs, evidence) for RESOLVED_KEEP_MS instead of deleting it. False when
+   * it couldn't be moved: the folder then stays where it is, and the caller keeps the merge to try again.
    */
+  private async archiveStamp(merge: PendingMerge): Promise<boolean> {
+    const stamp = this.stampOf(merge.copy);
+    if (stamp === null) return true;
+    const archived = path.join(this.stateDir, RESOLVED_DIR, path.basename(stamp));
+    try {
+      await fs.mkdir(path.dirname(archived), { recursive: true });
+      await fs.rename(stamp, archived);
+    } catch (error) {
+      const gone = await probe(() => fs.lstat(stamp));
+      if (gone.kind === "absent" && (await probe(() => fs.lstat(archived))).kind === "present") return true;
+      this.log("memory_sync.merge_archive_failed", {
+        path: merge.path,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+    const now = new Date();
+    await fs.utimes(archived, now, now).catch(() => undefined);
+    return true;
+  }
+
+  private async pruneResolved(now: number): Promise<void> {
+    const dir = path.join(this.stateDir, RESOLVED_DIR);
+    for (const name of await fs.readdir(dir).catch(() => [])) {
+      const stat = await fs.stat(path.join(dir, name)).catch(() => null);
+      if (stat && now - stat.mtimeMs > RESOLVED_KEEP_MS) {
+        await fs.rm(path.join(dir, name), { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  }
+
+  private ancestorFile(sha: string): string {
+    return path.join(this.stateDir, ANCESTORS_DIR, sha);
+  }
+
+  private async mergeLinesWith(
+    relative: string,
+    ancestorSha: string,
+    remote: Uint8Array,
+    remoteSha: string,
+    mine: Uint8Array,
+  ): Promise<Uint8Array | null> {
+    if (sha256Hex(remote) !== remoteSha) return null;
+    const ancestor = await fs.readFile(this.ancestorFile(ancestorSha)).catch(() => null);
+    if (ancestor === null || sha256Hex(ancestor) !== ancestorSha) return null;
+    const merged = mergedMemory(relative, new Uint8Array(ancestor), remote, mine);
+    return merged !== null && merged.byteLength <= MEMORY_SYNC_MAX_BYTES ? merged : null;
+  }
+
+  private async saveAncestor(bytes: Uint8Array): Promise<void> {
+    if (bytes.byteLength > MEMORY_SYNC_MAX_BYTES) return;
+    const file = this.ancestorFile(sha256Hex(bytes));
+    try {
+      if (await fs.stat(file).then(() => true, () => false)) return;
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await writeDurably(file, bytes, true);
+    } catch (error) {
+      this.log("memory_sync.ancestor_failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private async keepAncestors(
+    files: Readonly<Record<string, SyncedPair>>,
+    local: ReadonlyMap<string, string>,
+  ): Promise<void> {
+    const kept = new Set(await fs.readdir(path.join(this.stateDir, ANCESTORS_DIR)).catch(() => []));
+    for (const [file, pair] of Object.entries(files)) {
+      if (kept.has(pair.local) || local.get(file) !== pair.local) continue;
+      const bytes = await this.local.read(file).catch(() => null);
+      if (bytes !== null && sha256Hex(bytes) === pair.local) await this.saveAncestor(bytes);
+    }
+  }
+
+  private async pruneAncestors(state: SyncState): Promise<void> {
+    const dir = path.join(this.stateDir, ANCESTORS_DIR);
+    const wanted = new Set([
+      ...Object.values(state.files).map((pair) => pair.local),
+      ...Object.values(state.sent).flatMap((sent) => [sent.mine, sent.wrote].filter((sha): sha is string => sha !== null)),
+    ]);
+    for (const name of await fs.readdir(dir).catch(() => [])) {
+      if (!wanted.has(name)) await fs.rm(path.join(dir, name), { force: true }).catch(() => undefined);
+    }
+  }
+
   private async unlistedCopies(
     merges: readonly PendingMerge[],
     owner: string,
@@ -1249,7 +1873,6 @@ export class MemorySyncService {
     return found;
   }
 
-  /** Every stamp folder under conflicts/, with its saved origin and the copies it holds. */
   private async stamps(): Promise<Array<{ stamp: string; origin: Origin | null; copies: string[] }>> {
     const root = path.join(this.stateDir, CONFLICTS_DIR);
     let entries;
@@ -1279,22 +1902,19 @@ export class MemorySyncService {
     return found;
   }
 
-  /** Stops agents best-effort, keeping each one not confirmed stopped as debt. */
-  private async stopRunners(runners: readonly string[], debt: RunnerDebt[], now: number): Promise<void> {
+  /** Stops each runner; true only when every one is confirmed stopped. The rest stay owed a stop. */
+  private async stopRunners(runners: readonly string[], debt: RunnerDebt[], now: number): Promise<boolean> {
+    let all = true;
     for (const id of runners) {
       const stopped = await this.options.stopAgent(id).catch(() => false);
       const owed = debt.findIndex((entry) => entry.id === id);
       if (stopped && owed !== -1) debt.splice(owed, 1);
       if (!stopped && owed === -1) debt.push({ id, at: now });
+      if (!stopped) all = false;
     }
+    return all;
   }
 
-  /**
-   * Settles the merge jobs after a pass: retires those that may no longer be merged, puts finished merges in place,
-   * and dispatches the rest. A job is merged only for its own account, in its own epoch unless this computer's memory
-   * is being imported into a new one; an erased epoch's copies go and their agents are stopped. The merged file is
-   * written by this service, never by the agent, so an agent that outlives its job or its epoch changes nothing.
-   */
   private async handOffMerges(
     state: SyncState,
     fence: { owner: string; epoch: string; importing: boolean },
@@ -1305,10 +1925,10 @@ export class MemorySyncService {
       for (const id of runners) if (!debt.some((entry) => entry.id === id)) debt.push({ id, at: now });
     };
     const live: PendingMerge[] = [];
+    const blocked = new Set<PendingMerge>();
     for (const candidate of [...state.merges, ...(await this.unlistedCopies(state.merges, fence.owner))]) {
       let merge = candidate;
       if (merge.owner !== fence.owner) {
-        // Another account's copy stays where it is, unmerged; its agents are stopped.
         await this.stopRunners(merge.runners, debt, now);
         this.log("memory_sync.merge_retired", { path: merge.path, reason: "other_account" });
         continue;
@@ -1320,7 +1940,6 @@ export class MemorySyncService {
           this.log("memory_sync.merge_retired", { path: merge.path, reason: "erased" });
           continue;
         }
-        // This computer's memory is being imported into the account's new epoch, and its unmerged edits with it.
         const origin = { owner: fence.owner, epoch: fence.epoch };
         const stamp = this.stampOf(merge.copy);
         try {
@@ -1335,49 +1954,104 @@ export class MemorySyncService {
         }
         merge = { ...merge, ...origin };
       }
-      const copyExists = await fs
-        .stat(merge.copy)
-        .then(() => true)
-        .catch(() => false);
-      if (copyExists) {
+      if (merge.archiving) {
+        if (!(await this.archiveStamp(merge))) {
+          live.push(merge);
+          blocked.add(merge);
+        }
+        continue;
+      }
+      const attempts = merge.attempts ?? (merge.dispatchedAt === null ? 0 : 1);
+      merge.attempts = attempts;
+      // A new run starts only after every earlier run is confirmed stopped, and the receipt is read after the
+      // stop, so a run that finished meanwhile is used instead of competing with a new one.
+      const overdue =
+        merge.dispatchedAt !== null &&
+        savedAgeMs(merge.dispatchedAt, now) > MERGE_SHOWN_MS &&
+        attempts < MERGE_ATTEMPTS;
+      const stopped =
+        overdue || (merge.dispatchedAt === null && merge.runners.length > 0)
+          ? await this.stopRunners(merge.runners, debt, now)
+          : true;
+      const receipt = await this.receipt(merge);
+      if (receipt.kind === "held") {
+        this.log("memory_sync.merge_held", { path: merge.path, reason: receipt.reason });
+        live.push(merge);
+        blocked.add(merge);
+        continue;
+      }
+      if (receipt.kind === "live") {
+        if (overdue && stopped) {
+          this.log("memory_sync.merge_unfinished", { path: merge.path, attempts });
+          merge.dispatchedAt = null;
+        }
+        if (!stopped) blocked.add(merge);
         live.push(merge);
         continue;
       }
-      // The agent's receipt: its copy is gone. A merged file it wrote goes in place only over the version it was given.
-      const merged = await this.mergedOutput(merge).catch(() => null);
-      owe(merge.runners);
-      if (merged !== null && merge.base !== undefined) {
-        const wrote = await this.local.write(merge.path, merged, merge.base);
-        if (wrote.status === "moved") {
-          // The live file changed while the agent merged: what it wrote is merged again with the new version.
-          const origin = { owner: fence.owner, epoch: fence.epoch };
-          const copy = await this.saveConflictCopy(merge.path, merged, origin);
-          live.push({ path: merge.path, copy, ...origin, dispatchedAt: null, attempts: 0, runners: [] });
-          this.log("memory_sync.merge_rebased", { path: merge.path });
-        } else {
-          this.log("memory_sync.merged", { path: merge.path });
-          this.request("local", 0);
+      if (receipt.kind === "done") {
+        // A result is put in place at most once. Its bytes are recorded in the merge's folder first; finding that
+        // record means Stella stopped mid-install, and the result is in place only if the file holds exactly those
+        // bytes. Anything else (never installed, or installed and edited since, even back to how it was) can't be
+        // told apart, so the result goes back for merging instead of being put in place a second time.
+        const stamp = this.stampOf(merge.copy);
+        const marker = stamp === null ? null : path.join(stamp, INSTALL_FILE);
+        const record = marker === null ? ({ kind: "absent" } as const) : await probe(() => fs.readFile(marker, "utf8"));
+        if (record.kind === "unknown") {
+          this.log("memory_sync.merge_held", { path: merge.path, reason: "install record unreadable" });
+          live.push(merge);
+          blocked.add(merge);
+          continue;
         }
+        owe(merge.runners);
+        const origin = { owner: fence.owner, epoch: fence.epoch };
+        const requeue = async (bytes: Uint8Array) => {
+          const copy = await this.saveConflictCopy(merge.path, bytes, origin);
+          live.push({ path: merge.path, copy, ...origin, dispatchedAt: null, attempts: 0, runners: [] });
+        };
+        if (record.kind === "present") {
+          const target = (() => {
+            try {
+              const value = JSON.parse(record.value) as { target?: unknown };
+              return typeof value.target === "string" ? value.target : null;
+            } catch {
+              return null;
+            }
+          })();
+          const installedNow = await this.local.read(merge.path);
+          if (target === null || installedNow === null || sha256Hex(installedNow) !== target) {
+            for (const output of receipt.outputs) await requeue(output.bytes);
+            this.log("memory_sync.merge_install_uncertain", { path: merge.path });
+          } else {
+            this.log("memory_sync.merged", { path: merge.path, recovered: true });
+          }
+        } else {
+          for (const output of receipt.outputs) {
+            const mark = async (target: Uint8Array) => {
+              if (marker !== null) {
+                await writeDurably(marker, `${JSON.stringify({ target: sha256Hex(target) })}\n`, true);
+              }
+            };
+            if (await this.installMerged(merge.path, output, mark)) {
+              this.log("memory_sync.merged", { path: merge.path });
+              this.request("local", 0);
+              continue;
+            }
+            await requeue(output.bytes);
+            this.log("memory_sync.merge_rebased", { path: merge.path });
+          }
+        }
+      } else {
+        owe(merge.runners);
+        this.log("memory_sync.merge_retired", { path: merge.path, reason: "copy_gone" });
       }
-      await this.removeStamp(merge);
+      if (!(await this.archiveStamp(merge))) {
+        const archiving: PendingMerge = { ...merge, archiving: true };
+        live.push(archiving);
+        blocked.add(archiving);
+      }
     }
 
-    for (const merge of live) {
-      const attempts = merge.attempts ?? (merge.dispatchedAt === null ? 0 : 1);
-      merge.attempts = attempts;
-      if (
-        merge.dispatchedAt !== null &&
-        savedAgeMs(merge.dispatchedAt, now) > MERGE_SHOWN_MS &&
-        attempts < MERGE_ATTEMPTS
-      ) {
-        this.log("memory_sync.merge_unfinished", { path: merge.path, attempts });
-        // The earlier attempt is stopped before another starts; one that won't confirm stays owed.
-        await this.stopRunners(merge.runners, debt, now);
-        merge.dispatchedAt = null;
-      }
-    }
-
-    // Agents of ended jobs that a stop hasn't confirmed: settled once they have had time to finish on their own.
     const due = debt.filter((entry) => savedAgeMs(entry.at, now) > RUNNER_SETTLE_MS).map((entry) => entry.id);
     if (due.length > 0) {
       const stillOwed = debt.filter((entry) => !due.includes(entry.id));
@@ -1388,14 +2062,15 @@ export class MemorySyncService {
 
     const referenced = new Set(live.flatMap((merge) => this.stampOf(merge.copy) ?? []));
     for (const { stamp, copies } of await this.stamps()) {
-      // A stamp whose copy was merged, or erased, holds nothing a job still needs.
       if (copies.length === 0 && !referenced.has(stamp)) {
         await fs.rm(stamp, { recursive: true, force: true }).catch(() => undefined);
       }
     }
 
+    await this.pruneResolved(now);
+
     let next: SyncState = { ...state, merges: live, runnerDebt: debt };
-    const waiting = live.filter((merge) => merge.dispatchedAt === null);
+    const waiting = live.filter((merge) => merge.dispatchedAt === null && !blocked.has(merge));
     if (waiting.length === 0) return next;
     const runner = `${MEMORY_MERGE_AGENT_PREFIX}${randomUUID()}`;
     const ready: Array<PendingMerge & { output: string; base: string }> = [];
@@ -1407,8 +2082,11 @@ export class MemorySyncService {
         continue;
       }
       try {
+        const copy = await fs.readFile(merge.copy);
         await fs.mkdir(path.dirname(files.base), { recursive: true });
         await writeDurably(files.base, current);
+        await fs.mkdir(path.dirname(files.input), { recursive: true });
+        await writeDurably(files.input, copy);
       } catch (error) {
         this.log("memory_sync.merge_base_failed", {
           path: merge.path,
@@ -1416,14 +2094,13 @@ export class MemorySyncService {
         });
         continue;
       }
-      merge.base = sha256Hex(current);
+      merge.generations = { ...merge.generations, [runner]: { base: sha256Hex(current) } };
       merge.runners = [...merge.runners, runner];
       merge.dispatchedAt = now;
       merge.attempts = (merge.attempts ?? 0) + 1;
-      ready.push({ ...merge, ...files });
+      ready.push({ ...merge, copy: files.input, output: files.output, base: files.base });
     }
     if (ready.length === 0) return next;
-    // The agent's identity is saved before it is started, so it can always be stopped.
     next = { ...next, merges: live };
     await this.saveState(next);
     try {
@@ -1442,7 +2119,13 @@ export class MemorySyncService {
         if (!merge.runners.includes(runner)) continue;
         merge.dispatchedAt = null;
         merge.attempts = Math.max(0, (merge.attempts ?? 1) - 1);
+        // The run never started: its input would otherwise read as a run still working.
+        const { [runner]: _unstarted, ...generations } = merge.generations ?? {};
+        merge.generations = generations;
+        const files = this.mergeFiles(merge, runner);
+        if (files) await fs.rm(files.input, { force: true }).catch(() => undefined);
       }
+      await this.saveState(next);
       this.log("memory_sync.merge_dispatch_failed", {
         message: error instanceof Error ? error.message : String(error),
       });
@@ -1450,10 +2133,6 @@ export class MemorySyncService {
     return next;
   }
 
-  /**
-   * The last saved state, or the one saved before it when the last is unreadable: an unreadable state must not read
-   * as a first sync, which would import instead of applying the deletions the previous one recorded.
-   */
   private async loadState(): Promise<SyncState> {
     for (const name of [STATE_FILE, STATE_BACKUP_FILE]) {
       let raw: string;
@@ -1473,7 +2152,6 @@ export class MemorySyncService {
 
   private saving: Promise<void> = Promise.resolve();
 
-  /** Saves one state at a time, each through its own temporary file, keeping the previous one as a fallback. */
   private saveState(state: SyncState): Promise<void> {
     const snapshot = `${JSON.stringify(state, null, 2)}\n`;
     const save = async () => {

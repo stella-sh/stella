@@ -8,7 +8,6 @@ import {
 } from "./safety.js";
 import type { ToolResult } from "./types.js";
 
-/** The text a model sees for a tool result and the details kept beside it; the result itself stands in for absent details unless `resultAsDetails` is off. */
 export const formatToolResult = (
   toolResult: ToolResult,
   resultAsDetails: boolean,
@@ -47,7 +46,6 @@ export const formatToolResult = (
   return { text, details };
 };
 
-/** A chat-shown call made inside `code`, recorded as the chat would have recorded it as a call of its own. */
 export const codeShownCall = (
   id: string,
   toolName: string,

@@ -1,11 +1,5 @@
-// How a view's numbers, money and dates read in `<Table>` cells and `<Chart>` axes, the same on
-// every platform: in the user's locale, and in the currency the view names (`currency: "EUR"`) or
-// else the one of the user's region. Pure JavaScript with Intl, which Bun, browsers and Hermes have;
-// every Intl call has a plain fallback for engines with a partial Intl.
-
 let locale: string | null = null;
 
-/** The device's locale ("en-GB", "pt-PT"), read once: a table formats every cell with it on every render, and building an Intl formatter to read it costs more than the formatting. */
 export const viewLocale = (): string => {
   if (locale !== null) return locale;
   try {
@@ -45,7 +39,6 @@ const readRegion = (locale: string): string | null => {
   return /[-_]([A-Za-z]{2})(?:[-_]|$)/u.exec(locale)?.[1]?.toUpperCase() ?? null;
 };
 
-/** The currency of the user's region (EUR in Portugal, GBP in the UK), USD when it isn't known. */
 export const localCurrency = (locale = viewLocale()): string => CURRENCY_OF_REGION[regionOf(locale) ?? ""] ?? "USD";
 
 const currencyCode = (currency: unknown, locale: string): string => {
@@ -91,7 +84,6 @@ const getCurFmt = (locale: string, code: string, narrow: boolean): Intl.NumberFo
   return made;
 };
 
-// Hot-slot single-entry caches for the most common default-locale formatters (zero string-key allocs per cell).
 let lastNum2Loc = "";
 let lastNum2Fmt: Intl.NumberFormat | null = null;
 let lastPctLoc = "";
@@ -121,7 +113,6 @@ const plain = (v: number, digits: number) => String(Math.round(v * 10 ** digits)
 
 const currencyPartsCache = new Map<string, { symbol: string; before: boolean }>();
 
-/** A currency's symbol in this locale ("€", "$", "£"), and whether it goes before the number. */
 function currencyParts(code: string, locale: string): { symbol: string; before: boolean } {
   const key = `${locale}|${code}`;
   const cached = currencyPartsCache.get(key);
@@ -162,12 +153,10 @@ function formatValueFast(v: unknown, format: string | undefined, currency: unkno
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
-/** A table cell's value, in full ("€1,234.50", "12.5%", "Mar 4, 2026"). */
 export function formatValue(v: unknown, format: string | undefined, options?: { currency?: unknown; locale?: string }): string {
   return formatValueFast(v, format, options?.currency, options?.locale ?? viewLocale());
 }
 
-// Format via a UTC formatter keyed by the date's live local Y/M/D so timezone or DST changes never serve stale text.
 const utcDateFormats = new Map<string, Intl.DateTimeFormat>();
 const dateDayCache = new Map<string, string>();
 
@@ -199,7 +188,6 @@ function formatDate(v: number | string, locale: string): string {
   return out;
 }
 
-/** An axis label, short ("€12k", "1.5M", "40%"). */
 export function formatAxis(v: number, format: string | undefined, options?: { currency?: unknown; locale?: string }): string {
   const locale = options?.locale ?? viewLocale();
   if (format === "percent") return `${fastPct(locale)?.format(v * 100) ?? plain(v * 100, 1)}%`;
@@ -216,20 +204,24 @@ for (let c = 0; c < 128; c++) {
   ASCII_EM[c] = /[0-9]/u.test(ch) ? 0.6 : /[\s.,:;'|!il()[\]]/u.test(ch) ? 0.3 : /[A-Z@%&#$mwMW]/u.test(ch) ? 0.7 : 0.55;
 }
 
+const EURO_SIGN = "€".charCodeAt(0);
+const POUND_SIGN = "£".charCodeAt(0);
+const YEN_SIGN = "¥".charCodeAt(0);
+const RUPEE_SIGN = "₹".charCodeAt(0);
+const NO_BREAK_SPACE = 0x00a0;
+const NARROW_NO_BREAK_SPACE = 0x202f;
+const HYPHEN = "-".charCodeAt(0);
+const SLASH = "/".charCodeAt(0);
+const EN_DASH = "–".charCodeAt(0);
+const EM_DASH = "—".charCodeAt(0);
+
 const charCodeEm = (code: number): number => {
   if (code < 128) return ASCII_EM[code]!;
-  // € £ ¥ ₹
-  if (code === 0x20ac || code === 0x00a3 || code === 0x00a5 || code === 0x20b9) return 0.7;
-  // Non-breaking space / whitespace
-  if (code === 0x00a0 || code === 0x202f) return 0.3;
+  if (code === EURO_SIGN || code === POUND_SIGN || code === YEN_SIGN || code === RUPEE_SIGN) return 0.7;
+  if (code === NO_BREAK_SPACE || code === NARROW_NO_BREAK_SPACE) return 0.3;
   return 0.55;
 };
 
-/**
- * About how wide `text` sets at `size` points in a UI sans, for sizing table columns before
- * layout: tabular digits and currency signs are wider than the average letter, punctuation and
- * spaces narrower, so a column of amounts isn't cut off by a per-character guess.
- */
 export function estimateTextWidth(text: string, size: number): number {
   let em = 0;
   const len = text.length;
@@ -245,15 +237,10 @@ export function estimateTextWidth(text: string, size: number): number {
   return em * size;
 }
 
-/** A `<Table>` column as the devices draw it. */
 export type TableColumnSpec = { key: string; title: string; align?: "start" | "center" | "end"; width?: number | string; format?: string; currency?: string; sortable?: boolean };
 
 const textOf = (v: unknown): string | null => (typeof v === "string" ? v : typeof v === "number" ? String(v) : null);
 
-/**
- * A `<Table>`'s `columns` prop made safe to draw: views are written by models and only linted,
- * so a column may name its header `label` or `header`, or leave it out (the key stands in).
- */
 export function tableColumns(value: unknown): TableColumnSpec[] {
   if (!Array.isArray(value)) return [];
   const columns: TableColumnSpec[] = [];
@@ -275,35 +262,23 @@ export function tableColumns(value: unknown): TableColumnSpec[] {
   return columns;
 }
 
-/** A `<Table>` cell's text as every platform draws it. */
 export function tableCellText(row: Record<string, unknown>, column: TableColumnSpec, compact = false): string {
   const text = formatValueFast(row[column.key], column.format, column.currency, viewLocale());
-  // A value and its unit are one thing: "480 ms" never ends a line after "480".
   if (!compact || text.indexOf(" ") < 0) return text;
   return text.replace(/(\d) (?=[^\s\d])/gu, "$1\u00a0");
 }
 
-/**
- * A `<Table>` column as laid out: `w` is its natural width in points (what its values need, or the
- * `width` the view gave), `min` how far it may narrow when the table is narrower than its columns,
- * `grow` its share of spare width (`fr` columns, or else the first text column), and `compact` whether
- * it holds short values (numbers, amounts, ranges with units) that read on one line.
- */
 export type TableColumnLayout = { w: number; min: number; grow: number; compact: boolean };
 
-/** Horizontal padding inside a cell (12 each side): what the renderers draw. */
 export const TABLE_CELL_PAD_X = 12;
 
 const SHARE_MIN = 48;
 const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && (v.length === 0 || /^[\s\-–—/.?]*$|^n\/?a$/iu.test(v.trim())));
-// A number with an optional sign or symbol before it and a short unit, range or suffix after it:
-// "3–39 s", "$1,204.50", "−4%", "~85 ms", "2026-11-30", "1.2k".
 const numericText = (v: string) => v.length <= 24 && /^[^\p{L}\d]{0,3}\d/u.test(v.trim()) && (v.match(/\p{L}/gu)?.length ?? 0) <= 6;
 
 const isAsciiAlnum = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 const isDigitCode = (c: number) => c >= 48 && c <= 57;
 
-/** Maximum width (in ems) of any single breakable piece in `text` (breaks after spaces, dashes, slashes). */
 function maxPieceEm(text: string): number {
   let maxEm = 0;
   let curEm = 0;
@@ -317,8 +292,7 @@ function maxPieceEm(text: string): number {
     }
     const em = code >= 0xd800 && code <= 0xdbff && i + 1 < len ? (i++, 0.55) : charCodeEm(code);
     curEm += em;
-    // '-', '–' (0x2013), '—' (0x2014), '/'
-    if (code === 45 || code === 47 || code === 0x2013 || code === 0x2014) {
+    if (code === HYPHEN || code === SLASH || code === EN_DASH || code === EM_DASH) {
       if (curEm > maxEm) maxEm = curEm;
       curEm = 0;
     }
@@ -326,12 +300,6 @@ function maxPieceEm(text: string): number {
   return curEm > maxEm ? curEm : maxEm;
 }
 
-/**
- * About the narrowest width (in ems) that sets `text` on at most two lines, breaking where text
- * renderers do: at a space (not the no-break space that keeps a value with its unit), after an en
- * or em dash, and after a hyphen or slash that isn't followed by a digit ("-20", "2026-11-30" and
- * "1/2" stay whole). With no such place, the whole text on one line.
- */
 function twoLineEm(text: string): number {
   const len = text.length;
   if (len === 0) return 0;
@@ -339,7 +307,7 @@ function twoLineEm(text: string): number {
   let hasBreak = false;
   for (let i = 0; i < len; i++) {
     const code = text.charCodeAt(i);
-    if (code === 32 || code === 45 || code === 47 || code === 0x2013 || code === 0x2014) hasBreak = true;
+    if (code === 32 || code === HYPHEN || code === SLASH || code === EN_DASH || code === EM_DASH) hasBreak = true;
     at[i + 1] = at[i]! + (code >= 0xd800 && code <= 0xdbff && i + 1 < len ? 0.55 : charCodeEm(code));
   }
   let trimStart = 0;
@@ -355,8 +323,8 @@ function twoLineEm(text: string): number {
   };
   for (let i = 1; i < len; i++) {
     const before = text.charCodeAt(i - 1);
-    let breaks = before === 32 || before === 0x2013 || before === 0x2014;
-    if (!breaks && (before === 45 || before === 47) && i >= 2) {
+    let breaks = before === 32 || before === EN_DASH || before === EM_DASH;
+    if (!breaks && (before === HYPHEN || before === SLASH) && i >= 2) {
       const prev = text.charCodeAt(i - 2);
       const next = text.charCodeAt(i);
       if (!isDigitCode(next) && (isAsciiAlnum(prev) || (prev >= 128 && /[\p{L}\d]/u.test(text[i - 2]!)))) breaks = true;
@@ -371,12 +339,6 @@ function twoLineEm(text: string): number {
   return best;
 }
 
-/**
- * Lays out a `<Table>`'s columns from their values, the same on every platform. Short values
- * (end- or center-aligned columns, numbers, amounts, ranges with units) get the width to sit on one
- * line, even past a `width` the view gave (a model's guess, usually too tight). Text columns keep a
- * given `width`. `head` and `body` are the header and cell font sizes in points.
- */
 export function tableLayout(columns: TableColumnSpec[], rows: Record<string, unknown>[], sizes: { head: number; body: number }): TableColumnLayout[] {
   const sampleLen = Math.min(rows.length, 200);
   const pad = TABLE_CELL_PAD_X * 2;
@@ -411,7 +373,6 @@ export function tableLayout(columns: TableColumnSpec[], rows: Record<string, unk
     const isCompact = compact[c]!;
     if (typeof column.width === "string" && column.width.endsWith("fr")) return { w: SHARE_MIN, min: SHARE_MIN, grow: Number.parseFloat(column.width) || 1, compact: isCompact };
     const given = typeof column.width === "number" && column.width > 0 ? column.width : undefined;
-    // A text column with an explicit numeric width keeps `given` for both `w` and `min`.
     if (given !== undefined && !isCompact) return { w: given, min: given, grow: grows(column, c), compact: false };
     const head = estimateTextWidth(column.title, sizes.head) + (column.sortable ? 18 : 0);
     let widest = head;
@@ -419,28 +380,18 @@ export function tableLayout(columns: TableColumnSpec[], rows: Record<string, unk
     const bodyMul = isCompact ? sizes.body * 1.1 : sizes.body;
     for (let r = 0; r < sampleLen; r++) {
       const value = tableCellText(rows[r]!, column, isCompact);
-      // A per-character guess runs up to a tenth narrower than the real font; a short value is set on one line, so give it that.
       const wVal = estimateTextWidth(value, bodyMul);
       if (wVal > widest) widest = wVal;
-      // A short value may take two lines when the table is narrow, never more: "-20 °C to 40 °C" breaks once, after "°C" or "to".
       const pVal = isCompact ? twoLineEm(value) * bodyMul : maxPieceEm(value) * sizes.body;
       if (pVal > piece) piece = pVal;
     }
     const fit = Math.min(320, Math.max(48, Math.ceil(widest) + pad));
     const w = given === undefined ? fit : Math.max(given, fit);
-    // A text column narrows to its longest word (88–200 points, so four columns fit a phone); a short value to
-    // where it still sets on two lines.
     const min = Math.min(w, isCompact ? Math.max(48, Math.ceil(piece) + pad) : Math.max(88, Math.min(200, Math.ceil(piece) + pad)));
     return { w, min, grow: grows(column, c), compact: isCompact };
   });
 }
 
-/**
- * Each column's width when the table has `room` points: spare width goes to the growing columns;
- * when there is too little, text columns narrow (wrapping) first and short values only after them,
- * so a value never breaks while a text column has room. Below every column's minimum the table
- * scrolls sideways. Without a measured `room` (0), columns keep their natural widths.
- */
 export function tableColumnWidths(layout: TableColumnLayout[], room: number): number[] {
   const widths = layout.map((column) => column.w);
   if (room <= 0) return widths;

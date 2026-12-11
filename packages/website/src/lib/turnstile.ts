@@ -60,10 +60,16 @@ const loadTurnstile = async (): Promise<TurnstileApi> => {
   return await scriptPromise;
 };
 
-/**
- * Cloudflare's human check, run in this page: it passes on its own in a real browser and draws
- * itself (centred over the page) only when it needs a click.
- */
+/** An open modal dialog makes the rest of the page inert, so the check goes inside the top one. */
+const challengeHost = (): HTMLElement => {
+  try {
+    const dialogs = document.querySelectorAll<HTMLDialogElement>("dialog:modal");
+    return dialogs[dialogs.length - 1] ?? document.body;
+  } catch {
+    return document.body;
+  }
+};
+
 export const getWebsiteChallengeToken = async (): Promise<
   string | undefined
 > => {
@@ -82,7 +88,7 @@ export const getWebsiteChallengeToken = async (): Promise<
   const container = document.createElement("div");
   container.style.pointerEvents = "auto";
   layer.appendChild(container);
-  document.body.appendChild(layer);
+  challengeHost().appendChild(layer);
 
   return await new Promise<string>((resolve, reject) => {
     let settled = false;

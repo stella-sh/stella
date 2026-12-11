@@ -1,11 +1,42 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { DownloadButton } from "@/components/download-button";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { DownloadButton, FreeNote, HeroAlso } from "@/components/download-button";
+import { useMessages } from "@/i18n/client";
 import { AuroraField } from "./aurora-field";
 import { prefersReducedMotion } from "./motion";
 import { StellaCharacter, useWanderingGaze, type StellaMarkHandle } from "./stella-character";
 import o from "./opening.module.css";
+
+/**
+ * Shrinks the hero headline when a translated line's longest word is wider
+ * than the column (e.g. Hungarian "asszisztensed." on a phone); English and
+ * most languages already fit, so they keep the designed size.
+ */
+function useFitTitle(ref: RefObject<HTMLHeadingElement | null>) {
+  useLayoutEffect(() => {
+    const title = ref.current;
+    if (!title) return;
+    const fit = () => {
+      title.style.removeProperty("--title-fit");
+      const available = title.clientWidth;
+      let widest = 0;
+      for (const line of Array.from(title.children)) {
+        const range = document.createRange();
+        range.selectNodeContents(line);
+        widest = Math.max(widest, range.getBoundingClientRect().width);
+      }
+      if (available > 0 && widest > available) {
+        title.style.setProperty("--title-fit", (Math.floor((available / widest) * 1000) / 1000).toString());
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(title);
+    document.fonts?.ready.then(fit).catch(() => {});
+    return () => ro.disconnect();
+  }, [ref]);
+}
 
 const HOP_MS = 6600;
 const HOP_FRAMES: Keyframe[] = [
@@ -32,7 +63,10 @@ const HOP_FRAMES: Keyframe[] = [
 const SPARKLE_AT = 0.83;
 
 export function Opening() {
+  const m = useMessages("landing").opening;
   const mascotRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useFitTitle(titleRef);
   const mascotHandle = useRef<StellaMarkHandle | null>(null);
   const mascotMoveRef = useRef<HTMLDivElement>(null);
 
@@ -95,15 +129,18 @@ export function Opening() {
       </div>
 
       <div className={o.copy}>
-        <h1 id="hero-title" className={o.title}>
-          <span className={o.titleLine}>Stella, your</span>
-          <span className={o.titleLine}>personal</span>
-          <span className={o.titleLine}>assistant.</span>
+        <h1 ref={titleRef} id="hero-title" className={o.title}>
+          {m.titleLines.map((line) => (
+            <span key={line} className={o.titleLine}>
+              {line}
+            </span>
+          ))}
         </h1>
-        <p className={o.sub}>The best way to use ChatGPT, Claude or Gemini. It works on your computer, in your browser and from your phone.</p>
+        <p className={o.sub}>{m.sub}</p>
         <div className={o.cta}>
           <DownloadButton />
-          <span className={o.free}>Free with the plan you already pay for, or try Stella’s own model first.</span>
+          <HeroAlso href="/pricing">{m.seePricing}</HeroAlso>
+          <FreeNote />
         </div>
       </div>
     </section>

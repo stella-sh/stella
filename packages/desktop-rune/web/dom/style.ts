@@ -153,7 +153,6 @@ export const presenceEffect = (p: Presence): Effect => (typeof p === "string" ? 
 
 export type BoxStyle = { className: string; style: Css };
 
-/** The CSS for the box props every element shares (host/ELEMENTS.md, "Common props"). */
 export function boxStyle(p: BoxProps, base: string): BoxStyle {
   let cls = base;
   const s: Css = {};
@@ -163,7 +162,6 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
   if (p.maxW !== undefined) s.maxWidth = size(p.maxW);
   if (p.minH !== undefined) s.minHeight = size(p.minH);
   if (p.maxH !== undefined) s.maxHeight = size(p.maxH);
-  // `grow` alone (`true`, past its number type) is a share of 1, as a View's `grow` is: CSS has no `flex: true 1 0%`.
   const grow = (p.grow as unknown) === true ? 1 : p.grow;
   if (typeof grow === "number") s.flex = `${grow} 1 0%`;
   if (p.basis !== undefined) s.flexBasis = typeof p.basis === "number" ? px(p.basis) : p.basis;
@@ -321,7 +319,6 @@ export const FAMILY = (p: Pick<TextProps, "mono" | "family">): string | undefine
   return `"${p.family.replace(/"/g, "")}", var(--rune-sans)`;
 };
 
-/** Font, colour and wrapping for `<text>` and `<input>` (`style_of` + `apply` in engine/src/text.rs). */
 export function textStyle(p: TextProps, s: Css): void {
   const sizePx = p.size ?? 13;
   s.fontSize = px(sizePx);

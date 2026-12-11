@@ -12,12 +12,13 @@
       "signedOutBody": "Log ind, og bed så Stella om en app. Den åbner her og på alle dine enheder.",
       "loadErrorTitle": "Dine apps kunne ikke indlæses",
       "loadErrorBody": "Stella kan ikke nå sine servere lige nu. Tjek din forbindelse, og prøv igen.",
-      "refreshError": "Dine apps kunne ikke opdateres.",
       "retry": "Prøv igen",
       "viewsHeading": "Visninger",
-      "cloudAppsHeading": "Cloud-apps",
       "removeView": "Fjern fra Apps",
       "viewOpenFailed": "Kunne ikke åbne denne visning.",
+      "viewStopped": "Denne visning holdt op med at virke.",
+      "viewFailedTitle": "Denne visning kunne ikke indlæses",
+      "viewFailedBody": "Prøv igen. Hvis det bliver ved, så bed Stella om at rette det.",
       "viewRemoveFailed": "Kunne ikke fjerne denne visning.",
       "helperNeedsComputer": "Kræver {computer}. Tænd den for at bruge denne app.",
       "helperNeedsItsComputer": "Kræver computeren, der lavede denne app. Tænd den for at bruge den.",
@@ -28,6 +29,7 @@
       "tabApps": "Apps",
       "addToApps": "Føj til Apps",
       "hideView": "Skjul",
+      "allAppsAndViews": "Alle apps og visninger",
       "addedToApps": "Føjet til Apps",
       "movedToViews": "Flyttet til Visninger",
       "moveFailed": "Kunne ikke flytte denne visning.",
@@ -169,7 +171,6 @@
         "label": "Slip filer her"
       },
       "inlineView": {
-        "failed": "Kunne ikke vise denne widget.",
         "unfinished": "Denne widget blev ikke færdig.",
         "unavailable": "Widgets er ikke tilgængelige her.",
         "untitled": "Widget"
@@ -332,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "Kunne ikke vedhæfte en fil",
-        "failedDescription": "{names} kunne ikke vedhæftes. Gem den i en mappe på denne computer, og prøv igen."
+        "failedDescription": "{names} kunne ikke vedhæftes. Gem den i en mappe på denne computer, og prøv igen.",
+        "folderDescription": "{names} er en mappe. Vedhæft filerne i den i stedet."
       },
       "attachmentStrip": {
         "showMore": "Vis {count} mere",
@@ -357,6 +359,10 @@
         "look": {
           "label": "Skift Stellas udseende"
         }
+      },
+      "welcome": {
+        "intro": "Hej, jeg er Stella. I modsætning til en almindelig chatbot kan jeg faktisk gøre ting på din computer og på nettet for dig, mens vi snakker.",
+        "ask": "Fortæl mig, hvad du gerne vil have fra hånden. Her er en smagsprøve på, hvad jeg kan:"
       }
     },
     "media": {
@@ -564,6 +570,159 @@
       "keep": "Behold",
       "default": "Standard",
       "kept": "Beholdt. Bed Stella om at ændre hvad som helst andet."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Spring til slutningen",
+      "replay": "Afspil igen",
+      "play": "Afspil",
+      "bookATableFor4": "Book et bord til 4 på Osteria Mozza på fredag omkring kl. 19.30, og sæt det i min kalender.",
+      "openingResyCom": "Åbner resy.com",
+      "friday730PmParty": "Fredag · kl. 19.30 · 4 personer",
+      "mainDiningAlexRivera": "Hovedsalen · Alex Rivera",
+      "reserved": "Reserveret",
+      "confirming": "Bekræfter…",
+      "bookedForFridayAt7": "Booket til fredag kl. 19.30. Bekræftelse #4819, og det står i din kalender.",
+      "dinnerAtOsteriaMozza": "Middag på Osteria Mozza",
+      "friday730PmOn": "Fredag · kl. 19.30 · I din kalender",
+      "findTheNikePegasus41": "Find Nike Pegasus 41 i størrelse 10, og gå til kassen med dem.",
+      "checkingPrices": "Tjekker priser",
+      "theyRe13999With": "De koster $139,99 med gratis levering på torsdag. Jeg er ved kassen.",
+      "placeThisOrderFor139": "Skal jeg afgive ordren på $139,99?",
+      "pegasus41Size10Ships": "Pegasus 41 · Størrelse 10 · Leveres til Hjem",
+      "yesPlaceTheOrder": "Ja, bestil",
+      "holdOffForNow": "Ikke lige nu",
+      "orderedConfirmationNk88421Is": "Bestilt. Bekræftelse #NK-88421 ligger i din indbakke.",
+      "okTheyReInYour": "OK. De ligger i din kurv, når du vil have dem.",
+      "stellaAlwaysAsksBeforeSpending": "Stella spørger altid, før hun bruger penge.",
+      "s142RowsSortedByCategory": "142 rækker, sorteret efter kategori",
+      "travelAndFlights": "Rejser og fly",
+      "softwareAndTools": "Software og værktøjer",
+      "duplicateCharges": "Dobbelte opkrævninger",
+      "s2Removed": "2 fjernet",
+      "onePageSummary": "Resumé på én side",
+      "totalQ3Spend": "Samlet forbrug i Q3",
+      "underBudgetBy": "Under budget med",
+      "pages": "Sider",
+      "fromYourDownloads": "Fra dine Overførsler",
+      "counterparty": "Modpart",
+      "signatures": "Underskrifter",
+      "bothVerified": "Begge bekræftet",
+      "onYourComputer": "På din computer",
+      "sortMyQ3ExpensesWrite": "Sortér mine udgifter for Q3, skriv et resumé til kunden, og find den underskrevne NDA.",
+      "readingYourDownloads": "Læser dine Overførsler",
+      "doneISortedAll142": "Færdig. Jeg har sorteret alle 142 rækker og fundet 2 dobbelte opkrævninger.",
+      "mon": "Man",
+      "upperBody": "Overkrop",
+      "s40Min": "40 min.",
+      "tue": "Tirs",
+      "easy5kRun": "Rolig løbetur på 5 km",
+      "s28Min": "28 min.",
+      "sat": "Lør",
+      "longWalk": "Lang gåtur",
+      "s60Min": "60 min.",
+      "yourApps": "Dine apps",
+      "buildMeAWorkoutTracker": "Byg en træningstracker til mig, som jeg kan bruge på både computeren og telefonen.",
+      "buildingYourApp": "Bygger din app",
+      "hereItIsItS": "Her er den. Den ligger i dine apps og synkroniserer med din telefon.",
+      "thisWeek": "Denne uge",
+      "errands": "Ærinder",
+      "shopping": "Shopping",
+      "work": "Arbejde",
+      "build": "Byg",
+      "sendMeTheLeasePdf": "Send mig lejekontrakten som PDF fra skrivebordet på min Mac.",
+      "lookingOnYourMacbook": "Leder på din MacBook",
+      "hereItIsStraightFrom": "Her er den, direkte fra din MacBook.",
+      "apartmentLeasePdf": "Lejekontrakt.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 sider",
+      "exportTheBirthdayMontageOn": "Eksportér fødselsdagsvideoen på min computer, og send den hertil.",
+      "renderingOnYourMacbook": "Renderer på din MacBook",
+      "doneItSReadyTo": "Færdig. Den er klar til at blive afspillet eller gemt.",
+      "birthdayMontageMp4": "Fødselsdagsvideo.mp4",
+      "onYourPhone": "På din telefon",
+      "textStellaFromAnywhere": "Skriv til Stella, uanset hvor du er",
+      "yourComputerDoesTheWork": "Din computer klarer arbejdet, mens du er ude.",
+      "grabAFile": "Hent en fil",
+      "runATask": "Kør en opgave",
+      "tellMeIfNonstopFlights": "Sig til, hvis direkte fly fra Denver til Tokyo kommer under $750.",
+      "denverToTokyoUnder750": "Denver til Tokyo under $750",
+      "checksEveryHour": "Tjekker hver time",
+      "thursday614Am": "Torsdag kl. 06.14",
+      "itJustDroppedTo689": "Prisen er lige faldet til $689 for et direkte fly med United. Skal jeg booke det?",
+      "tellMeTheSecondThe": "Sig til, så snart den sorte espressokværn er på lager igen.",
+      "espressoGrinderRestock": "Espressokværn på lager igen",
+      "checksEvery30Minutes": "Tjekker hvert 30. minut",
+      "tuesday208Pm": "Tirsdag kl. 14.08",
+      "itSBackAt199": "Den er på lager igen til $199, og der er kun 6 tilbage. Skal jeg købe en?",
+      "pingMyPhoneWhenSarah": "Giv mig besked på telefonen, når Sarah svarer om kontrakten.",
+      "sarahSReplyOnThe": "Sarahs svar om kontrakten",
+      "watchesYourInbox": "Holder øje med din indbakke",
+      "today442Pm": "I dag kl. 16.42",
+      "sarahRepliedSheSFine": "Sarah har svaret. Hun er okay med tidsplanen og har sendt den endelige PDF.",
+      "runsInTheCloud": "Kører i skyen",
+      "settingUpTheWatch": "Sætter overvågningen op",
+      "stellaKeepsWatch": "Stella holder øje",
+      "evenWithYourComputerOff": "Også når din computer er slukket. Stille, indtil noget ændrer sig.",
+      "flightPrice": "Flypris",
+      "restock": "På lager igen",
+      "email": "E-mail",
+      "monthsAgo": "For måneder siden",
+      "lovedUncleNearUnionStation": "Elskede Uncle ved Union Station. Spicy miso med ekstra nudler.",
+      "notedILlRememberUncle": "Noteret. Jeg husker Uncle.",
+      "whatWasThatRamenPlace": "Hvad hed det ramensted, jeg var så vild med?",
+      "searchingYourChat": "Søger i din chat",
+      "uncleYouHadTheSpicy": "Uncle. Du fik spicy miso med ekstra nudler. Skal jeg tjekke ventetiden i aften?",
+      "s2MonthsAgo": "For 2 måneder siden",
+      "whenIFlyIWant": "Når jeg flyver, vil jeg have en vinduesplads og ingen afgange før kl. 8.",
+      "gotItWindowSeatsNothing": "Forstået. Vinduesplads, intet før kl. 8.",
+      "findMeAFlightTo": "Find et fly til Austin til mig næste torsdag.",
+      "checkingFlights": "Tjekker fly",
+      "threeNonstopsAfter8Am": "Tre direkte fly efter kl. 8 har stadig vinduespladser. Det bedste er Delta kl. 09.40 til $218.",
+      "today": "I dag",
+      "oneChatThatRemembers": "Én chat, der husker",
+      "noThreadsNoStartingOver": "Ingen tråde. Aldrig forfra.",
+      "fromMonthsAgo": "Fra måneder tilbage",
+      "yourPreferences": "Dine præferencer",
+      "proOrMax": "Pro eller Max",
+      "useClaudeToRewriteThis": "Brug Claude til at omskrive den her mail, så den lyder varm, men bestemt.",
+      "hereSAWarmerDraft": "Her er et varmere udkast, der stadig står fast.",
+      "plusOrPro": "Plus eller Pro",
+      "useChatgptToBrainstorm10": "Brug ChatGPT til at brainstorme 10 navne til et lokalt bageri.",
+      "hereAre10GroupedBy": "Her er 10, grupperet efter stemning.",
+      "googleAiProOrUltra": "Google AI Pro eller Ultra",
+      "useGeminiToTurn40": "Brug Gemini til at lave 40 siders forelæsningsnoter om til en studieguide.",
+      "doneSixMainThemesAnd": "Færdig. Seks hovedtemaer og en øvequiz med 10 spørgsmål.",
+      "inUse": "I brug",
+      "connected": "Forbundet",
+      "useTheAiYouAlready": "Brug den AI, du allerede betaler for",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT eller Gemini, for $0 ekstra.",
+      "chat": "Chat",
+      "apps": "Apps",
+      "quickNotes": "Hurtige noter",
+      "switchToAWarmPaper": "Skift til et varmt papirtema, og gør teksten lidt større.",
+      "addAQuickNotesButton": "Tilføj en Hurtige noter-knap i topbjælken ved siden af Apps.",
+      "changingStella": "Ændrer Stella",
+      "donePaperThemeOnText": "Færdig. Papirtemaet er slået til, og teksten er én størrelse større.",
+      "addedItSInYour": "Tilføjet. Den er i din topbjælke nu.",
+      "paperThemeLargerText": "Papirtema, større tekst",
+      "quickNotesInTheTop": "Hurtige noter i topbjælken",
+      "undone": "Fortrudt",
+      "changedJustNow": "Ændret lige nu",
+      "undo": "Fortryd",
+      "reApply": "Anvend igen",
+      "changeStellaItself": "Lav om på Stella selv",
+      "askInPlainWordsUndo": "Sig det med dine egne ord. Fortryd når som helst.",
+      "changeTheLook": "Skift udseende",
+      "addAButton": "Tilføj en knap",
+      "buildMeAHabitTracker": "Byg en vanetracker til mig",
+      "findTheBestStandingDesk": "Find det bedste hæve-sænke-bord under $400",
+      "remindMeEveryWeekdayAt": "Mind mig hver hverdag kl. 9 om at planlægge min dag",
+      "yourTurn": "Din tur.",
+      "meetStella": "Mød Stella",
+      "youAskStellaDoesIt": "Du spørger. Stella ordner det.",
+      "checkedTimes": "Tjekket {n} gange. Intet at melde.",
+      "countDone": "{count} af {total} klaret",
+      "useName": "Brug {name}",
+      "workingIn": "Arbejder i {name}"
     }
   },
   "billing": {
@@ -746,6 +905,10 @@
       "description": "Du behøver ikke et AI-abonnement. Din besked sendes, så snart du er logget ind.",
       "signIn": "Log ind"
     },
+    "signedOutWeb": {
+      "lead": "Begynd at chatte med en gratis konto",
+      "desktopApp": "Eller brug computerappen uden at logge ind"
+    },
     "turnHold": {
       "signIn": "Venter på, at du logger ind på {provider} på {computer}",
       "signInNoComputer": "Venter på, at du logger ind på {provider}",
@@ -758,6 +921,9 @@
       "outTitle": "Du har brugt dit gratis forbrug",
       "outBody": "Fortsæt gratis med det AI-abonnement, du allerede har.",
       "outBodyChatGpt": "Fortsæt gratis med det ChatGPT-abonnement, du allerede har.",
+      "outComputerTitle": "Din computer har allerede brugt sit gratis forbrug",
+      "outComputerBody": "Stellas gratis forbrug er ét pr. computer, og en anden konto har allerede brugt det på din.",
+      "bubbleComputer": "En anden konto har allerede brugt Stellas gratis forbrug på din computer. Vælg et Stella-abonnement for at fortsætte, eller forbind dit ChatGPT-, Claude- eller Gemini-abonnement.",
       "nearTitle": "Dit gratis forbrug er næsten brugt",
       "nearBody": "Derefter kan du fortsætte gratis med det AI-abonnement, du allerede har.",
       "nearBodyChatGpt": "Derefter kan du fortsætte gratis med det ChatGPT-abonnement, du allerede har.",
@@ -1055,6 +1221,7 @@
       "browserOpenFailed": "Stella kunne ikke åbne din browser.",
       "browserStale": "Dette login er udløbet eller blev startet et andet sted. Log ind igen herfra.",
       "browserBadCode": "Koden virkede ikke. Tjek den, og prøv igen.",
+      "draftCopy": "Denne kladdekopi af Stella kan ikke logge ind.",
       "magicLinkFailed": "Kunne ikke sende magisk link.",
       "magicLinkSentDesktop": "Vi har sendt et loginlink. Åbn det på denne enhed for at fuldføre.",
       "nicknameDescription": "Vælg et navn, som Stella kan bruge i hele appen.",
@@ -1079,6 +1246,7 @@
       },
       "welcomeDescription": "Log ind med din e-mail for at komme i gang med Stella.",
       "welcomeSub": "Brug Stella på din telefon, og hold alt synkroniseret på tværs af dine enheder.",
+      "welcomeSubWeb": "Gratis, intet kort påkrævet.",
       "welcomeTitle": "Velkommen til Stella"
     },
     "integrations": {
@@ -1163,6 +1331,7 @@
         "one": "Logget ind. 1 ventende besked sendt.",
         "other": "Logget ind. {count} ventende beskeder sendt."
       },
+      "signInToSend": "Log ind for at sende dette. Kun tekst på op til 8.000 tegn kan vente på login.",
       "title": "Logget ud.",
       "waiting": "Sendes, når du logger ind"
     },
@@ -1218,6 +1387,65 @@
       "unlockBody": "Det giver denne computer alle dine gemte logins. Tillad den på {names}.",
       "unlockBodyFor": "Stella skal bruge dit gemte login til {service}. Det giver denne computer alle dine gemte logins. Tillad den på {names}.",
       "cloudUsed": "Cloudopgave brugte {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Del",
+      "body": "Send anonyme brugstællinger og diagnosticering for at hjælpe med at forbedre Stella. Aldrig dine beskeder eller filer. Du kan ændre det i Indstillinger.",
+      "decline": "Del ikke",
+      "title": "Del brugsdata?"
+    },
+    "upkeepOptIn": {
+      "body": "Hun fjerner midlertidige filer fra færdige opgaver og holder sine hukommelsesnoter organiseret. Du kan ændre det i Indstillinger › Privatliv.",
+      "notNow": "Ikke nu",
+      "title": "Skal Stella rydde op automatisk?",
+      "turnOn": "Slå til"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella følger så selv op på ting, der ikke er afsluttet, og ser din uge igennem, oftere når der sker meget. Hun sender, betaler eller booker aldrig noget uden dig. Du kan ændre det i Indstillinger › Privatliv.",
+      "notNow": "Ikke nu",
+      "title": "Slå Always-on Stella til?",
+      "turnOn": "Slå til"
+    },
+    "multiPlanTip": {
+      "title": "Brug dine AI'er sammen",
+      "body": "Bed om hver enkelt ved navn, eller skriv @ i chatfeltet for at vælge en.",
+      "ways": {
+        "ask": "Bare spørg",
+        "mention": "Skriv @"
+      },
+      "demo": {
+        "ask": "Lad {list}",
+        "claude": "Claude Opus planlægge rejsen",
+        "gemini": "Gemini Neon finde hoteller",
+        "chatgpt": "Sol lave budgettet",
+        "mentionTask": "lav mine noter om til slides"
+      }
+    },
+    "selfModTip": {
+      "title": "Lav Stella om, som du vil",
+      "body": "Udseender er kun begyndelsen. Bed Stella om at ændre alt ved sig selv, uden grænser.",
+      "note": "For den bedste kvalitet anbefaler vi et Claude-, ChatGPT- eller Gemini-abonnement.",
+      "sizes": {
+        "small": "Lille",
+        "moderate": "Mellem",
+        "large": "Stor"
+      },
+      "demo": {
+        "small": "få emojien til at bevæge sig",
+        "moderate": "lav dem om til kort, jeg kan swipe",
+        "large": "vis mine opgaver heroppe som en afgangstavle",
+        "booked": "Casa Alfama booket til lørdag",
+        "places": "Tre steder til lørdag:",
+        "perNight": "{price}/nat",
+        "board": {
+          "stay": "Lissabon",
+          "dinner": "Middag for 6",
+          "flights": "Fly",
+          "shortlisted": "Udvalgt",
+          "booked": "Booket",
+          "watching": "Overvåges"
+        }
+      }
     }
   },
   "mobile": {
@@ -2183,13 +2411,15 @@
       },
       "microphoneDeviceFallback": "Mikrofon {index}",
       "recovery": {
-        "closing": "Lukker…",
+        "closing": "Genstarter…",
         "manageDescription": "Nulstil mikrofontilladelsen, hvis den sidder fast.",
         "manageLabel": "Administrer mikrofonadgang",
         "openSettings": "Åbn Indstillinger",
-        "recoverDescription": "macOS spørger ikke igen. Nulstil den, og genåbn Stella.",
+        "recoverDescription": "macOS spørger ikke igen, før du nulstiller den.",
         "recoverLabel": "Gendan mikrofonadgang",
-        "reset": "Nulstil og genstart"
+        "reset": "Nulstil og genstart",
+        "confirmTitle": "Nulstil mikrofonadgang?",
+        "confirmBody": "macOS glemmer Stellas mikrofontilladelse, og Stella genstarter og beder om mikrofonen igen."
       },
       "speaker": {
         "empty": "Ingen højttalere fundet.",
@@ -2205,7 +2435,14 @@
       },
       "systemDefault": "Systemstandard",
       "wakeWord": {
+        "action": {
+          "dictate": "Diktering",
+          "dictateDescription": "Sig “{phrase}” for at sende den. Ellers gemmes den som kladde.",
+          "label": "“Hey Stella” starter",
+          "voice": "Samtale"
+        },
         "description": "Sig “Hey Stella” for at starte en stemmesamtale.",
+        "descriptionDictate": "Sig “Hey Stella” for at diktere en besked håndfrit.",
         "label": "Aktiveringsord “Hey Stella”"
       }
     },
@@ -2231,7 +2468,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Fjern denne adgangsnøgle?",
+      "confirmBody": "Du kan ikke længere logge ind med den."
     },
     "sessions": {
       "current": "This device",
@@ -2239,7 +2478,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Log {device} ud?",
+      "confirmBody": "Den enhed skal logge ind igen for at bruge din konto."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2261,7 +2502,7 @@
     },
     "telemetry": {
       "accountError": "Telemetri er slået fra på denne enhed. Din konto kunne ikke opdateres endnu; Stella bliver ved med at prøve.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Brugs- og pålidelighedsdata. Aldrig dine beskeder eller filer.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2281,6 +2522,7 @@
       "restrictedPlan": "{plan}-planen bruger Stellas valg.",
       "retry": "Prøv igen",
       "unavailable": "Ikke tilgængelig",
+      "fableOnCredits": "Kører på Opus: Fable bruger betalte forbrugskreditter på dit Claude-abonnement.",
       "unavailableTitle": "Denne model er ikke længere tilgængelig — vælg en anden.",
       "upgrade": "Opgrader"
     },
@@ -2428,7 +2670,20 @@
       "antigravityHint": "Bruger dit Google-abonnement",
       "antigravityOpened": "Googles loginside er åbnet i din browser. Log ind dér, og indsæt derefter den kode, den viser.",
       "antigravityCode": "Indsæt koden, som Google viser",
-      "antigravityPreparing": "Gør Gemini klar…"
+      "antigravityPreparing": "Gør Gemini klar…",
+      "confirm": {
+        "signOutComputerTitle": "Log ud af {name} på denne computer?",
+        "signOutComputerBody": "Stella på denne computer holder op med at bruge kontoen, indtil du logger ind igen.",
+        "signOutCloudTitle": "Log ud af {name} i skyen?",
+        "signOutCloudBody": "Din sky holder op med at bruge kontoen, indtil du logger ind igen.",
+        "removeTitle": "Fjern {name}?",
+        "removeBodyBoth": "Kontoen logges ud og fjernes fra denne computer og skyen.",
+        "removeBodyComputer": "Kontoen logges ud og fjernes fra denne computer.",
+        "removeBodyCloud": "Kontoen logges ud og fjernes fra skyen.",
+        "removeClaudeBody": "Stella glemmer kontoen på alle dine computere. Claude Code forbliver logget ind på hver computer.",
+        "removeClaudeBodyCloud": "Kontoen logges ud af skyen, og Stella glemmer den på alle dine computere. Claude Code forbliver logget ind på hver computer.",
+        "removeSignedOutTitle": "Fjern dette udloggede Claude Code-login?"
+      }
     },
     "engineModels": {
       "ariaLabel": "{engine}-modeller",
@@ -2484,6 +2739,11 @@
     "memory": {
       "description": "Brug gemte minder i svar. Slås det fra, slettes de ikke.",
       "title": "Hukommelse"
+    },
+    "upkeep": {
+      "description": "Fjerner midlertidige filer fra færdige opgaver og holder Stellas hukommelsesnoter organiseret.",
+      "error": "Indstillingen kunne ikke gemmes.",
+      "title": "Ryd op i baggrunden"
     },
     "modelPicker": {
       "accountKey": "Konto",
@@ -2554,8 +2814,9 @@
       "signInWith": "Log ind med {provider}",
       "signOut": {
         "ariaLabel": "Log ud af {provider}",
-        "confirmAriaLabel": "Klik igen for at logge ud af {provider}",
-        "confirmTitle": "Klik igen for at bekræfte"
+        "dialogTitle": "Log ud af {provider}?",
+        "dialogBody": "Dens modeller holder op med at virke her, indtil du forbinder den igen.",
+        "confirm": "Log ud"
       },
       "use": "Brug",
       "starterNote": "Start",
@@ -2613,15 +2874,24 @@
       "resetting": "Nulstiller…",
       "restart": {
         "action": "Genstart",
-        "closing": "Lukker…",
-        "description": "Genåbn Stella for at gøre skærmoptagelse færdig med at slå til.",
+        "closing": "Genstarter…",
+        "description": "Genstart Stella for at gøre skærmoptagelse færdig med at slå til.",
         "label": "Genstart Stella"
       },
       "screen": {
         "description": "Lad Stella se, hvad der er på din skærm.",
         "label": "Skærmoptagelse"
       },
-      "title": "Tilladelser"
+      "title": "Tilladelser",
+      "resetConfirm": {
+        "accessibilityTitle": "Nulstil Tilgængelighed for Stella?",
+        "accessibilityBody": "macOS glemmer tilladelsen, og Stella genstarter. Slå Tilgængelighed til igen bagefter.",
+        "screenTitle": "Nulstil Skærmoptagelse for Stella?",
+        "screenBody": "macOS glemmer tilladelsen og spørger igen, næste gang Stella skal se din skærm.",
+        "microphoneTitle": "Nulstil Mikrofon for Stella?",
+        "microphoneBody": "macOS glemmer tilladelsen og spørger igen, næste gang Stella bruger mikrofonen.",
+        "resetAndRestart": "Nulstil og genstart"
+      }
     },
     "power": {
       "description": "Forhindrer computeren i at gå i dvale, mens Stella er åben.",
@@ -2667,7 +2937,8 @@
       "done": "Standarder gendannet. Dine tidligere tilpasninger blev flyttet til ~/.stella/.trash.",
       "error": "Kunne ikke gendanne standarderne.",
       "none": "Du bruger allerede Stellas standardindstillinger.",
-      "title": "Brug Stellas standardindstillinger"
+      "title": "Brug Stellas standardindstillinger",
+      "confirmTitle": "Gendan Stellas standarder?"
     },
     "search": {
       "clear": "Ryd søgning",
@@ -2678,7 +2949,7 @@
         "permissions": "Giv adgang til tilgængelighed, skærmoptagelse og mikrofon på macOS.",
         "shortcuts": "Skift genveje til diktering og stemme.",
         "speaker": "Vælg den højttaler eller de hovedtelefoner, Stellas stemme afspilles gennem.",
-        "wakeWord": "Lytter efter “Hey Stella” og starter en stemmesamtale."
+        "wakeWord": "Lytter efter “Hey Stella” og starter en stemmesamtale eller en diktering."
       },
       "noResultsBody": "Prøv et kortere eller andet ord.",
       "noResultsTitle": "Ingen indstilling matcher “{query}”",
@@ -2746,7 +3017,8 @@
       "saved": "Prompten blev gemt.",
       "title": "Systemprompt",
       "usingCustom": "Bruger din gemte prompt.",
-      "usingDefault": "Bruger Stellas standardprompt."
+      "usingDefault": "Bruger Stellas standardprompt.",
+      "confirmDeleteTitle": "Slet denne prompt?"
     },
     "tabs": {
       "account": "Konto",
@@ -2829,7 +3101,12 @@
       "waitingFor": "Venter på {name}…",
       "cloudUses": "Brugt af cloudopgaver",
       "refused": "Ikke udleveret",
-      "added": "Tilføjet {added}"
+      "added": "Tilføjet {added}",
+      "confirmDeleteTitle": "Slet {label}?",
+      "confirmDeleteAllTitle": "Slet alle gemte værdier?",
+      "confirmDeleteBody": "Stella kan ikke bruge den igen, før du tilføjer den igen.",
+      "confirmRemoveDeviceTitle": "Fjern {name}?",
+      "confirmRemoveDeviceBody": "Den holder op med at få dine gemte værdier."
     },
     "googleComposio": {
       "title": "Brug Composio til Google",
@@ -2840,7 +3117,7 @@
     },
     "anonymousCounts": {
       "title": "Send anonyme brugstal",
-      "description": "Lader os tælle installationer og daglig brug: at Stella blev installeret, hvilken slags AI du valgte, at den svarede, og at den blev åbnet i dag. Bruger et tilfældigt ID lavet på denne computer, aldrig dine beskeder, filer eller din konto. Gælder, uanset om du er logget ind eller ej.",
+      "description": "Tæller installationer og daglig brug med et tilfældigt ID. Aldrig dine beskeder eller filer.",
       "error": "Indstillingen kunne ikke ændres. Prøv igen."
     },
     "thisComputerWork": {
@@ -2859,6 +3136,16 @@
       "description": "Stella bruger animerede emotes i stedet for emoji, i beskeder og reaktioner. Emotes fra 7TV og BetterTTV.",
       "error": "Kunne ikke opdatere indstillingen for emotes.",
       "title": "Emotes"
+    },
+    "alwaysOn": {
+      "aComputer": "en computer",
+      "description": "Stella følger selv op på ting, der ikke er afsluttet, og ser din uge igennem, oftere når der sker meget. Hun sender, betaler eller booker aldrig noget uden dig.",
+      "error": "Indstillingen kunne ikke gemmes.",
+      "gated": "Kræver Claude Max, et betalt ChatGPT-abonnement eller Google AI Ultra forbundet til Stella.",
+      "planInCloud": "{plan} i skyen",
+      "planOnComputer": "{plan} på {computer}",
+      "title": "Always-on Stella",
+      "uses": "Bruger {plans}."
     }
   },
   "shell": {
@@ -2878,7 +3165,8 @@
         "wouldNotStart": "Stella ville ikke starte med denne ændring, så den blev ikke anvendt.",
         "takenBack": "Denne ændring forhindrede Stella i at blive vist, så den blev trukket tilbage.",
         "takeBackIncomplete": "Denne ændring fik Stella til at holde op med at blive vist, og den kunne ikke fortrydes helt. Luk Stella, og åbn den igen for at gendanne.",
-        "unexpected": "Noget gik galt, da den skulle anvendes på denne computer. Prøv igen, eller bed Stella om at se på det."
+        "unexpected": "Noget gik galt, da den skulle anvendes på denne computer. Prøv igen, eller bed Stella om at se på det.",
+        "unsigned": "Denne version af Stella er ikke signeret af Stella, så den blev ikke installeret."
       },
       "files": {
         "one": "{count} fil",
@@ -2916,7 +3204,9 @@
         "upToDateBody": "Nye versioner af Stella vises her.",
         "notSharedConflict": "Ændringer foretaget her er endnu ikke nået frem til dine andre computere: De støder sammen med en ændring foretaget på en anden. De sendes ud, når Stella har flettet de to.",
         "notSharedBuild": "Ændringer foretaget her er endnu ikke nået frem til dine andre computere: Sammen med en ændring fra en anden computer ville Stella ikke kunne bygges. De sendes ud, når Stella har flettet de to.",
-        "developerCheckout": "Stella kører her fra en udviklerkopi: opdateringer ændrer den ikke, og intet deles med dine andre computere."
+        "developerCheckout": "Stella kører her fra en udviklerkopi: opdateringer ændrer den ikke, og intet deles med dine andre computere.",
+        "releaseRefused": "En ny version af Stella kom uden en gyldig signatur fra Stella, så den blev ikke installeret.",
+        "releaseRefusedTitle": "Opdateringen blev ikke installeret"
       },
       "updating": "Opdaterer…",
       "afterRecording": "Efter din optagelse",
@@ -2975,6 +3265,8 @@
       "addAccount": "Tilføj en anden konto",
       "setPrimary": "Gør til primær",
       "primary": "Primær",
+      "removeAccountBody": "Stella stopper med at bruge denne konto til {connector}.",
+      "removeAccountTitle": "Fjern {account}?",
       "removeAccount": "Fjern"
     },
     "display": {
@@ -3029,38 +3321,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopiér link",
-        "empty": "Ingen offentlige lærreder endnu. Gør et lærred offentligt for at dele dets link.",
-        "expires": "Udløber {date}",
-        "links": "Links",
-        "live": "Canvas er live",
+        "empty": "Intet er delt endnu.",
         "loadFailed": "Kunne ikke indlæse dine delinger.",
-        "makePrivate": "Gør privat",
-        "makePublic": "Gør offentlig",
-        "noLink": "Dette lærred har endnu ikke et link. Gør det offentligt for at få et link, som alle kan åbne.",
         "openInBrowser": "Åbn i browser",
-        "privateHint": "Kun du kan åbne dette link.",
-        "privateLink": "Privat link",
-        "public": "Offentlig",
-        "publicHint": "Alle med linket kan se det.",
-        "publicLink": "Offentligt canvas-link",
         "publishFailed": "Kunne ikke udgive dette canvas. Prøv igen.",
-        "publishing": "Udgiver canvas…",
-        "revoke": "Tilbagekald deling",
+        "revokeConfirmBody": "Linket holder op med at virke for alle, der har det.",
+        "revokeConfirmTitle": "Stop deling af dette link?",
         "share": "Del",
         "shared": "Delt {date}",
-        "sharedLinks": "Delte links",
         "sharedWithExpiry": "Delt {shared} · udløber {expires}",
         "toasts": {
           "copyFailed": "Kunne ikke kopiere linket",
-          "linkCopied": "Delingslink kopieret",
-          "madePrivate": "Linket er nu privat",
-          "madePublic": "Linket er nu offentligt",
-          "openFailed": "Linket kunne ikke åbnes",
-          "revokeFailed": "Kunne ikke tilbagekalde denne deling",
-          "revoked": "Deling tilbagekaldt",
-          "visibilityFailed": "Kunne ikke ændre, hvem der kan åbne dette link"
+          "linkCopied": "Link kopieret",
+          "stoppedSharing": "Deling stoppet",
+          "stopFailed": "Kunne ikke stoppe deling",
+          "shareFailed": "Kunne ikke dele",
+          "sharedCopyFailed": "Linket er offentligt, men kunne ikke kopieres"
         },
-        "untitled": "Canvas uden titel"
+        "untitled": "Canvas uden titel",
+        "stopSharing": "Stop deling",
+        "allSharedLinks": "Alle delte links"
       },
       "diff": {
         "changes": "Ændringer",
@@ -3156,6 +3436,9 @@
         "deleteNow": "Slet nu",
         "deleting": "Sletter…",
         "empty": "Der er ikke noget her lige nu.",
+        "confirmBody": "Det slettes for altid og kan ikke gendannes.",
+        "deleteConfirmTitle": "Slet “{name}” nu?",
+        "emptyConfirmTitle": "Tøm papirkurven?",
         "emptyTrash": "Tøm papirkurven",
         "emptying": "Tømmer…",
         "itemsAutoDeleted": {
@@ -3207,13 +3490,25 @@
       },
       "viewShare": {
         "notSynced": "Denne visning er ikke nået til din konto endnu. Prøv igen om et øjeblik.",
-        "noLink": "Del et link, der kører denne visning i enhver browser. Det, besøgende gemmer, bliver i deres egen browser.",
-        "makePrivateLink": "Privat link",
         "madeWithStella": "Lavet med Stella",
         "makeYourOwn": "Lav din egen",
-        "makeYourOwnAsk": "Lav min egen kopi af “{title}”: {url}",
-        "live": "Visningen er live",
-        "publicLink": "Offentligt link til visning"
+        "makeYourOwnAsk": "Lav min egen kopi af “{title}”: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Slet permanent",
+        "deleteForeverFor": "Slet {name} permanent",
+        "deleteConfirmTitle": "Slet “{name}” permanent?",
+        "deleteConfirmBody": "Den fjernes fra Stella Drive for altid og kan ikke gendannes.",
+        "empty": "Tøm",
+        "emptying": "Tømmer…",
+        "emptyConfirmTitle": "Tøm Nyligt slettet?",
+        "emptyConfirmBody": "Alt her fjernes fra Stella Drive for altid og kan ikke gendannes.",
+        "emptyConfirm": "Tøm permanent"
+      },
+      "viewer": {
+        "delete": "Slet",
+        "deleteConfirmTitle": "Slet “{name}”?",
+        "deleteConfirmBodyDrive": "Den flyttes til Nyligt slettet i Stella Drive, hvor du kan gendanne den i {days} dage."
       }
     },
     "models": {
@@ -3322,6 +3617,19 @@
         "launcher": "Installationsprogram",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Steder og apps",
+      "files": "Filer",
+      "views": "Visninger",
+      "stella": "Stella",
+      "search": "Søg",
+      "browser": "Browser",
+      "more": "Flere apps",
+      "allApps": "Alle apps",
+      "searchApps": "Søg i apps og visninger",
+      "noMatches": "Ingen resultater",
+      "browseAll": "Se alle"
     }
   },
   "sidebar": {
@@ -3403,6 +3711,7 @@
   "schedule": {
     "upcoming": "Kommende",
     "pausedHeading": "Sat på pause",
+    "agentFollowUps": "Agenters opfølgninger",
     "kind": {
       "reminder": "Påmindelse",
       "task": "Opgave",
@@ -3413,6 +3722,7 @@
     "runsInCloud": "Kører i skyen",
     "runsOnComputer": "Kører på denne computer",
     "runsOnYourComputer": "Kører på din computer",
+    "runsOnComputerOrCloud": "Kører på din computer, eller i skyen når den er slukket",
     "waiting": "Venter på din computer",
     "toAgent": "Starter en opgave",
     "toStella": "Går til Stella",
@@ -3421,7 +3731,8 @@
     "pause": "Sæt på pause",
     "resume": "Genoptag",
     "delete": "Slet",
-    "deleteConfirm": "Slet?",
+    "deleteBody": "Den stopper med at køre, og det kan ikke fortrydes.",
+    "deleteTitle": "Slet “{name}”?",
     "emptyTitle": "Intet planlagt",
     "emptyBody": "Bed Stella om at minde dig om noget, holde øje med noget eller gøre noget regelmæssigt.",
     "signedOutTitle": "Log ind for at se din tidsplan",
@@ -3640,6 +3951,7 @@
   },
   "contextMenu": {
     "open": "Åbn",
+    "openInStellaBrowser": "Åbn i Stellas browser",
     "openInYourBrowser": "Åbn i din browser",
     "openLinkInNewTab": "Åbn link i ny fane",
     "copyLink": "Kopiér link",
@@ -4030,10 +4342,9 @@
         "settingsTitle": "Regler og indstillinger",
         "yours": "Dine regler",
         "hint": "Fortæl Stella, hvad der er vigtigt, og hvad der ikke er, så gemmer hun det her som en regel.",
-        "wake": "Siger til med det samme",
-        "act": "Stella handler med det samme",
-        "ignore": "Vises ikke på denne side",
-        "remove": "Fjern reglen: {rule}"
+        "remove": "Fjern reglen: {rule}",
+        "removeConfirmTitle": "Fjern denne regel?",
+        "removeConfirmBody": "Stella holder op med at følge “{rule}”."
       },
       "tell": {
         "action": "Sig til Stella",
@@ -4052,15 +4363,6 @@
       "hideDetails": "Skjul detaljer",
       "onIt": "I gang…",
       "working": "Stella er i gang med det.",
-      "ignored": {
-        "eyebrow": "Sorteret fra",
-        "count": {
-          "one": "{count} ignoreret e-mail",
-          "other": "{count} ignorerede e-mails"
-        },
-        "short": "Ignoreret · {count}",
-        "hint": "Sig til Stella i chatten, hvis noget fra disse afsendere skal med på siden næste gang."
-      },
       "inboxes": {
         "title": "Indbakker",
         "reading": "Læses",
@@ -4298,6 +4600,8 @@
     "sourcesBoth": "Mikrofon og computerlyd",
     "sourcesMic": "Kun mikrofon",
     "sourcesSystem": "Kun computerlyd",
+    "micLost": "Mikrofonen blev afbrudt",
+    "systemLost": "Computerlyden stoppede",
     "pause": "Sæt på pause",
     "resume": "Genoptag",
     "paused": "Sat på pause",

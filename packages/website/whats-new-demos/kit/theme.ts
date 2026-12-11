@@ -1,6 +1,3 @@
-// The desktop app's colours (tokensFor("custom", mode) and chromeGlass in packages/desktop-rune/ui),
-// as CSS variables. A demo follows `?theme=light|dark`; dark is the app's default look.
-
 export type Mode = "dark" | "light";
 
 const DARK = {
@@ -16,13 +13,11 @@ const DARK = {
   "assistant-text": "#f5f5f7",
   user: "#2871c9",
   "user-text": "#f2fbff",
-  // Liquid Glass controls (tint #252527 under a 0.73 veil) and the composer (#2a2a2c).
   glass: "rgba(37, 37, 40, 0.84)",
   "glass-composer": "rgba(38, 38, 41, 0.88)",
   "glass-rim": "rgba(255, 255, 255, 0.075)",
   "glass-sheen": "rgba(255, 255, 255, 0.05)",
   "glass-shadow": "0 1px 3px rgba(0,0,0,0.22), 0 2px 7px -2px rgba(0,0,0,0.2)",
-  // The activity panels the Stella bubble and the Inbox open into.
   panel: "rgba(31, 31, 34, 0.94)",
   "panel-rim": "rgba(255, 255, 255, 0.085)",
   "panel-shadow": "0 18px 40px -12px rgba(0,0,0,0.55), 0 2px 8px rgba(0,0,0,0.25)",

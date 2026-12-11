@@ -2,13 +2,11 @@ import { cell, fill, get, hash, makeModel, Mat, put, type Model } from "./iso";
 
 export type Place = [i: number, j: number, k: number];
 
-/** The main island and where its living parts are. */
 export type Land = {
   model: Model;
   ground: number;
   chimney: Place;
   flag: Place;
-  /** The top of the falling water and how many blocks it drops. */
   fall: { at: Place[]; drop: number };
   pond: Place[];
 };
@@ -131,7 +129,6 @@ export function makeIsland(): Land {
   return { model: g, ground: G, chimney: [hi + 1, hj + 1, G + 8], flag: [ti, tj, tk + 6], fall: { at: fallAt, drop: 9 }, pond };
 }
 
-/** A small island far off: a mound of earth with a tree or two. */
 export function makeIslet(seed: number, reach: number, bare = false): Model {
   const n = Math.ceil(reach * 2) + 3;
   const g = makeModel(n, n, 14);
@@ -153,7 +150,6 @@ export function makeIslet(seed: number, reach: number, bare = false): Model {
   return g;
 }
 
-/** A cloud as a low slab with a rise on it. */
 export function makeCloud(seed: number): Model {
   const long = 5 + (seed % 4);
   const g = makeModel(long, 4, 2);

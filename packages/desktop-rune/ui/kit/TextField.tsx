@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { derive, font, fontSize, look, mix, radius, useTokens } from "../theme";
+import { useState, type ReactNode } from "react";
+import { derive, font, fontSize, look, mix, radius, useTokens, type Shadow, type Tokens } from "../theme";
+import { DISABLED_OPACITY } from "./Button";
+import { Icon, type IconData } from "./icons";
 
 export type TextFieldProps = {
   id: string;
@@ -9,75 +11,126 @@ export type TextFieldProps = {
   hideLabel?: boolean;
   description?: string;
   error?: string;
-  variant?: "normal" | "ghost";
+  variant?: "boxed" | "bare";
+  icon?: IconData;
+  trailing?: ReactNode;
   multiline?: boolean;
+  rows?: number;
+  width?: number;
   secure?: boolean;
   readOnly?: boolean;
   autoFocus?: boolean;
   disabled?: boolean;
   onValueChange?: (value: string) => void;
   onSubmit?: (value: string) => void;
+  onEscape?: () => void;
+  maxLength?: number;
+  spellcheck?: boolean;
+  code?: boolean;
 };
 
-/** desktop-ui's `TextField` (`[data-component="input"]`): label, a 32pt bordered field that trades its border for the focus ring, description, error. */
-export function TextField({ id, value, placeholder, label, hideLabel, description, error, variant = "normal", multiline, secure, readOnly, autoFocus, disabled, onValueChange, onSubmit }: TextFieldProps) {
+export const FIELD_TEXT = look(fontSize.base, font.sansWeight, { lh: 1.45 });
+export const FIELD_H = 32;
+const CODE_TEXT = { family: "mono", tracking: Math.round(fontSize.base * 0.14 * 1000) / 1000 } as const;
+const META_TEXT = look(fontSize.sm, font.sansWeight, { lh: 1.5 });
+const LABEL_TEXT = look(fontSize.sm, font.emphasisWeight, { lh: 1.5 });
+const MOTION_120 = { dur: 0.12 } as const;
+const ESCAPE = ["Escape"];
+
+export const FIELD_RADIUS = radius.lg;
+
+export function fieldLook(t: Tokens) {
+  return derive(t, "kit-field", (t) => ({
+    fill: t.c.background,
+    edge: t.c.border,
+    hoverEdge: t.c.borderStrong,
+    focusEdge: t.c.interactive,
+    focusHalo: t.shadow.fieldFocus,
+    errorEdge: mix(t.c.destructive, t.dark ? 60 : 50, t.c.background),
+    errorFocusEdge: t.c.destructive,
+    errorHalo: [{ x: 0, y: 0, blur: 0, spread: 3, color: mix(t.c.destructive, t.dark ? 26 : 16, "transparent") }] as Shadow[],
+  }));
+}
+
+export function fieldFocusRing(t: Tokens) {
+  return derive(t, "kit-field-focus-ring", (t) => ({ width: 3, offset: 0, color: mix(t.c.ring, t.dark ? 30 : 20, "transparent") }));
+}
+
+export function fieldEdge(t: Tokens, state: { focused?: boolean; error?: boolean; disabled?: boolean }) {
+  const f = fieldLook(t);
+  if (state.error) return { border: state.focused ? f.errorFocusEdge : f.errorEdge, shadows: state.focused ? f.errorHalo : undefined, hoverBorder: undefined };
+  if (state.focused) return { border: f.focusEdge, shadows: f.focusHalo, hoverBorder: undefined };
+  return { border: f.edge, shadows: undefined, hoverBorder: state.disabled ? undefined : f.hoverEdge };
+}
+
+export function TextField({ id, value, placeholder, label, hideLabel, description, error, variant = "boxed", icon, trailing, multiline, rows, width, secure, readOnly, autoFocus, disabled, onValueChange, onSubmit, onEscape, maxLength, spellcheck, code }: TextFieldProps) {
   const t = useTokens();
   const c = t.c;
+  const f = fieldLook(t);
   const [focused, setFocused] = useState(false);
-  const errorFill = derive(t, "field-error", (t) => mix(t.c.destructive, 10, t.c.background));
-  const meta = look(fontSize.sm, font.sansWeight, { lh: 1.5 });
+  const edge = fieldEdge(t, { focused, error: !!error, disabled });
   const input = (
     <input
       id={id}
       value={value}
       placeholder={placeholder}
-      placeholderColor={c.mutedForeground}
+      placeholderColor={c.textWeaker}
       multiline={multiline}
       secure={secure}
       readOnly={readOnly || disabled}
       autoFocus={autoFocus}
-      label={label}
-      {...look(fontSize.md, font.sansWeight, { lh: 1.43 })}
-      color={c.foreground}
+      label={label ?? placeholder}
+      {...FIELD_TEXT}
+      {...(code ? CODE_TEXT : null)}
+      spellcheck={spellcheck}
+      color={c.textStrong}
       w="full"
       grow={1}
-      minH={variant === "ghost" ? undefined : multiline ? 20 : undefined}
+      shrink
+      minW={0}
+      minH={multiline && rows ? rows * FIELD_TEXT.lineHeight : undefined}
       onFocus={setFocused}
-      onInput={onValueChange}
+      onInput={maxLength && onValueChange ? (next: string) => onValueChange(next.slice(0, maxLength)) : onValueChange}
       onSubmit={onSubmit}
+      keys={onEscape ? ESCAPE : undefined}
+      onKey={onEscape ? () => onEscape() : undefined}
     />
   );
-  if (variant === "ghost") return <col w="full">{input}</col>;
+  if (variant === "bare") return <col w={width ?? "full"} opacity={disabled ? DISABLED_OPACITY : undefined}>{input}</col>;
   return (
-    <col w="full" gap={8} align="start" opacity={disabled ? 0.5 : undefined}>
+    <col w={width ?? "full"} gap={6} align="start" opacity={disabled ? DISABLED_OPACITY : undefined}>
       {label && !hideLabel ? (
-        <text {...look(fontSize.sm, font.emphasisWeight, { lh: 1.5 })} color={c.mutedForeground}>
+        <text {...LABEL_TEXT} color={c.textWeak}>
           {label}
         </text>
       ) : null}
       <row
         id={`${id}-wrapper`}
         w="full"
-        minH={32 + 2}
-        pl={12 + 1}
-        pr={12 + 4 + 1}
-        py={multiline ? 6 + 1 : 0}
+        minH={FIELD_H}
+        pl={icon ? 10 : 12}
+        pr={12}
+        py={multiline ? 6 : 0}
+        gap={8}
         align={multiline ? "start" : "center"}
-        radius={radius.md}
-        fill={error ? errorFill : c.background}
-        border={error ? c.destructive : focused ? undefined : c.border}
-        shadows={focused && !error ? t.shadow.focusRing : undefined}
-        motion={{ dur: 0.12 }}
+        radius={FIELD_RADIUS}
+        fill={f.fill}
+        border={edge.border}
+        hoverBorder={edge.hoverBorder}
+        shadows={edge.shadows}
+        motion={MOTION_120}
       >
+        {icon ? <Icon icon={icon} size={16} color={c.textMuted} /> : null}
         {input}
+        {trailing}
       </row>
       {description ? (
-        <text {...meta} color={c.mutedForeground}>
+        <text {...META_TEXT} color={c.textWeak}>
           {description}
         </text>
       ) : null}
       {error ? (
-        <text {...look(fontSize.sm, font.emphasisWeight, { lh: 1.5 })} color={c.destructive}>
+        <text {...LABEL_TEXT} color={c.destructive}>
           {error}
         </text>
       ) : null}

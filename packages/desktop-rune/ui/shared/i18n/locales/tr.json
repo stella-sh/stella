@@ -12,12 +12,13 @@
       "signedOutBody": "Giriş yap, sonra Stella'dan bir uygulama iste. Burada ve tüm cihazlarında açılır.",
       "loadErrorTitle": "Uygulamaların yüklenemedi",
       "loadErrorBody": "Stella şu anda sunucularına ulaşamıyor. Bağlantını kontrol edip tekrar dene.",
-      "refreshError": "Uygulamaların yenilenemedi.",
       "retry": "Tekrar dene",
       "viewsHeading": "Görünümler",
-      "cloudAppsHeading": "Bulut uygulamaları",
       "removeView": "Uygulamalardan kaldır",
       "viewOpenFailed": "Bu görünüm açılamadı.",
+      "viewStopped": "Bu görünüm çalışmayı durdurdu.",
+      "viewFailedTitle": "Bu görünüm yüklenemedi",
+      "viewFailedBody": "Tekrar deneyin. Devam ederse Stella'dan düzeltmesini isteyin.",
       "viewRemoveFailed": "Bu görünüm kaldırılamadı.",
       "helperNeedsComputer": "{computer} gerekiyor. Bu uygulamayı kullanmak için onu açın.",
       "helperNeedsItsComputer": "Bu uygulamanın yapıldığı bilgisayar gerekiyor. Kullanmak için onu açın.",
@@ -28,6 +29,7 @@
       "tabApps": "Uygulamalar",
       "addToApps": "Uygulamalara ekle",
       "hideView": "Gizle",
+      "allAppsAndViews": "Tüm uygulamalar ve görünümler",
       "addedToApps": "Uygulamalara eklendi",
       "movedToViews": "Görünümlere taşındı",
       "moveFailed": "Bu görünüm taşınamadı.",
@@ -169,7 +171,6 @@
         "label": "Dosyaları buraya bırakın"
       },
       "inlineView": {
-        "failed": "Bu widget gösterilemedi.",
         "unfinished": "Bu widget tamamlanmadı.",
         "unavailable": "Widget'lar burada kullanılamıyor.",
         "untitled": "Widget"
@@ -332,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "Dosya eklenemedi",
-        "failedDescription": "{names} eklenemedi. Bu bilgisayardaki bir klasöre kaydedip tekrar deneyin."
+        "failedDescription": "{names} eklenemedi. Bu bilgisayardaki bir klasöre kaydedip tekrar deneyin.",
+        "folderDescription": "{names} bir klasör. Bunun yerine içindeki dosyaları ekleyin."
       },
       "attachmentStrip": {
         "showMore": "{count} tane daha göster",
@@ -357,6 +359,10 @@
         "look": {
           "label": "Stella'nın görünümünü değiştir"
         }
+      },
+      "welcome": {
+        "intro": "Merhaba, ben Stella. Sıradan bir sohbet botunun aksine, biz konuşurken bilgisayarında ve web'de senin için gerçekten işler yapabilirim.",
+        "ask": "Üzerinden ne almamı istiyorsan söyle. İşte neler yapabildiğimden bir tadımlık:"
       }
     },
     "media": {
@@ -564,6 +570,159 @@
       "keep": "Kalsın",
       "default": "Varsayılan",
       "kept": "Kaldı. Başka her şeyi değiştirmesini Stella'dan isteyin."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Sona atla",
+      "replay": "Tekrar oynat",
+      "play": "Oynat",
+      "bookATableFor4": "Bu cuma 19:30 gibi Osteria Mozza'da 4 kişilik masa ayırt ve takvimime ekle.",
+      "openingResyCom": "resy.com'u açıyorum",
+      "friday730PmParty": "Cuma · 19:30 · 4 kişi",
+      "mainDiningAlexRivera": "Ana salon · Alex Rivera",
+      "reserved": "Ayırtıldı",
+      "confirming": "Onaylanıyor…",
+      "bookedForFridayAt7": "Cuma 19:30'a ayırttım. Onay numarası #4819, takvimine de ekledim.",
+      "dinnerAtOsteriaMozza": "Osteria Mozza'da akşam yemeği",
+      "friday730PmOn": "Cuma · 19:30 · Takviminde",
+      "findTheNikePegasus41": "Nike Pegasus 41'in 10 numarasını bul ve ödeme adımına kadar getir.",
+      "checkingPrices": "Fiyatlara bakıyorum",
+      "theyRe13999With": "139,99 $, perşembe günü ücretsiz teslimatla. Ödeme adımındayım.",
+      "placeThisOrderFor139": "139,99 $ tutarındaki bu siparişi vereyim mi?",
+      "pegasus41Size10Ships": "Pegasus 41 · 10 numara · Ev adresine teslimat",
+      "yesPlaceTheOrder": "Evet, siparişi ver",
+      "holdOffForNow": "Şimdilik bekle",
+      "orderedConfirmationNk88421Is": "Sipariş verildi. #NK-88421 numaralı onay gelen kutunda.",
+      "okTheyReInYour": "Tamam. Ne zaman istersen sepetinde duruyor.",
+      "stellaAlwaysAsksBeforeSpending": "Stella para harcamadan önce her zaman sorar.",
+      "s142RowsSortedByCategory": "142 satır, kategoriye göre sınıflandırıldı",
+      "travelAndFlights": "Seyahat ve uçuşlar",
+      "softwareAndTools": "Yazılım ve araçlar",
+      "duplicateCharges": "Mükerrer ödemeler",
+      "s2Removed": "2 tanesi kaldırıldı",
+      "onePageSummary": "Tek sayfalık özet",
+      "totalQ3Spend": "3. çeyrek toplam harcama",
+      "underBudgetBy": "Bütçenin altında kalan",
+      "pages": "Sayfa",
+      "fromYourDownloads": "İndirilenler klasöründen",
+      "counterparty": "Karşı taraf",
+      "signatures": "İmzalar",
+      "bothVerified": "İkisi de doğrulandı",
+      "onYourComputer": "Bilgisayarında",
+      "sortMyQ3ExpensesWrite": "3. çeyrek harcamalarımı sınıflandır, müşteri için bir özet yaz ve imzalı NDA'yı bul.",
+      "readingYourDownloads": "İndirilenler klasörünü okuyorum",
+      "doneISortedAll142": "Tamam. 142 satırın hepsini sınıflandırdım ve 2 mükerrer ödeme yakaladım.",
+      "mon": "Pzt",
+      "upperBody": "Üst vücut",
+      "s40Min": "40 dk",
+      "tue": "Sal",
+      "easy5kRun": "Hafif 5K koşu",
+      "s28Min": "28 dk",
+      "sat": "Cmt",
+      "longWalk": "Uzun yürüyüş",
+      "s60Min": "60 dk",
+      "yourApps": "Uygulamaların",
+      "buildMeAWorkoutTracker": "Bana bilgisayarımda ve telefonumda kullanabileceğim bir antrenman takip uygulaması yap.",
+      "buildingYourApp": "Uygulamanı yapıyorum",
+      "hereItIsItS": "İşte burada. Uygulamalarında duruyor ve telefonunla eşitleniyor.",
+      "thisWeek": "Bu hafta",
+      "errands": "Ayak işleri",
+      "shopping": "Alışveriş",
+      "work": "İş",
+      "build": "Oluştur",
+      "sendMeTheLeasePdf": "Mac'imin masaüstündeki kira sözleşmesi PDF'ini bana gönder.",
+      "lookingOnYourMacbook": "MacBook'una bakıyorum",
+      "hereItIsStraightFrom": "İşte burada, doğrudan MacBook'undan.",
+      "apartmentLeasePdf": "Daire Kira Sözleşmesi.pdf",
+      "s14Mb12Pages": "1,4 MB · 12 sayfa",
+      "exportTheBirthdayMontageOn": "Bilgisayarımdaki doğum günü videosunu dışa aktar ve buraya gönder.",
+      "renderingOnYourMacbook": "MacBook'unda dışa aktarıyorum",
+      "doneItSReadyTo": "Tamam. Oynatmaya veya kaydetmeye hazır.",
+      "birthdayMontageMp4": "Doğum Günü Videosu.mp4",
+      "onYourPhone": "Telefonunda",
+      "textStellaFromAnywhere": "Stella'ya her yerden yaz",
+      "yourComputerDoesTheWork": "Sen dışarıdayken işi bilgisayarın yapar.",
+      "grabAFile": "Dosya al",
+      "runATask": "Görev çalıştır",
+      "tellMeIfNonstopFlights": "Denver'dan Tokyo'ya aktarmasız uçuşlar 750 $'ın altına düşerse bana haber ver.",
+      "denverToTokyoUnder750": "Denver – Tokyo, 750 $ altı",
+      "checksEveryHour": "Saatte bir kontrol eder",
+      "thursday614Am": "Perşembe, 06:14",
+      "itJustDroppedTo689": "United'ın aktarmasız uçuşu az önce 689 $'a düştü. Bileti alayım mı?",
+      "tellMeTheSecondThe": "Siyah espresso öğütücü stoğa girer girmez bana haber ver.",
+      "espressoGrinderRestock": "Espresso öğütücü stok takibi",
+      "checksEvery30Minutes": "30 dakikada bir kontrol eder",
+      "tuesday208Pm": "Salı, 14:08",
+      "itSBackAt199": "199 $'dan yeniden stokta ve yalnızca 6 tane kaldı. Bir tane alayım mı?",
+      "pingMyPhoneWhenSarah": "Sarah sözleşmeyle ilgili yanıt verince telefonuma bildirim gönder.",
+      "sarahSReplyOnThe": "Sarah'nın sözleşme yanıtı",
+      "watchesYourInbox": "Gelen kutunu izler",
+      "today442Pm": "Bugün, 16:42",
+      "sarahRepliedSheSFine": "Sarah yanıt verdi. Takvim ona uyuyor, son PDF'i de gönderdi.",
+      "runsInTheCloud": "Bulutta çalışır",
+      "settingUpTheWatch": "Takibi kuruyorum",
+      "stellaKeepsWatch": "Stella nöbette",
+      "evenWithYourComputerOff": "Bilgisayarın kapalıyken bile. Bir şey değişene kadar sessiz.",
+      "flightPrice": "Uçuş fiyatı",
+      "restock": "Stok",
+      "email": "E-posta",
+      "monthsAgo": "Aylar önce",
+      "lovedUncleNearUnionStation": "Union Station yakınındaki Uncle'a bayıldım. Acılı miso, ekstra erişte.",
+      "notedILlRememberUncle": "Not aldım. Uncle'ı unutmam.",
+      "whatWasThatRamenPlace": "Bayıldığım o ramenci neresiydi?",
+      "searchingYourChat": "Sohbetinde arıyorum",
+      "uncleYouHadTheSpicy": "Uncle. Ekstra erişteli acılı miso yemiştin. Bu akşamki bekleme süresine bakayım mı?",
+      "s2MonthsAgo": "2 ay önce",
+      "whenIFlyIWant": "Uçarken cam kenarı isterim, sabah 8'den önce de uçuş olmasın.",
+      "gotItWindowSeatsNothing": "Anlaştık. Cam kenarı, 8'den önce uçuş yok.",
+      "findMeAFlightTo": "Gelecek perşembe için bana Austin'e bir uçuş bul.",
+      "checkingFlights": "Uçuşlara bakıyorum",
+      "threeNonstopsAfter8Am": "Sabah 8'den sonraki üç aktarmasız uçuşta hâlâ cam kenarı var. En iyisi Delta: 09:40, 218 $.",
+      "today": "Bugün",
+      "oneChatThatRemembers": "Hatırlayan tek bir sohbet",
+      "noThreadsNoStartingOver": "Ayrı ayrı sohbetler yok. Baştan başlamak yok.",
+      "fromMonthsAgo": "Aylar öncesinden",
+      "yourPreferences": "Tercihlerin",
+      "proOrMax": "Pro veya Max",
+      "useClaudeToRewriteThis": "Claude'u kullanarak bu e-postayı sıcak ama net bir dille yeniden yaz.",
+      "hereSAWarmerDraft": "İşte daha sıcak ama yine de net bir taslak.",
+      "plusOrPro": "Plus veya Pro",
+      "useChatgptToBrainstorm10": "ChatGPT'yi kullanarak bir mahalle fırını için 10 isim öner.",
+      "hereAre10GroupedBy": "İşte 10 isim, havasına göre gruplandı.",
+      "googleAiProOrUltra": "Google AI Pro veya Ultra",
+      "useGeminiToTurn40": "Gemini'yi kullanarak 40 sayfalık ders notunu bir çalışma rehberine dönüştür.",
+      "doneSixMainThemesAnd": "Tamam. Altı ana tema ve 10 soruluk bir alıştırma testi.",
+      "inUse": "Kullanımda",
+      "connected": "Bağlı",
+      "useTheAiYouAlready": "Zaten parasını ödediğin yapay zekâyı kullan",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT veya Gemini, 0 $ ek ücretle.",
+      "chat": "Sohbet",
+      "apps": "Uygulamalar",
+      "quickNotes": "Hızlı Notlar",
+      "switchToAWarmPaper": "Sıcak bir kâğıt temasına geç ve yazıyı biraz büyüt.",
+      "addAQuickNotesButton": "Üst çubuğa, Uygulamalar'ın yanına bir Hızlı Notlar düğmesi ekle.",
+      "changingStella": "Stella'yı değiştiriyorum",
+      "donePaperThemeOnText": "Tamam. Kâğıt teması açık, yazı bir boy büyük.",
+      "addedItSInYour": "Eklendi. Artık üst çubuğunda.",
+      "paperThemeLargerText": "Kâğıt teması, daha büyük yazı",
+      "quickNotesInTheTop": "Üst çubukta Hızlı Notlar",
+      "undone": "Geri alındı",
+      "changedJustNow": "Az önce değişti",
+      "undo": "Geri al",
+      "reApply": "Yeniden uygula",
+      "changeStellaItself": "Stella'nın kendisini değiştir",
+      "askInPlainWordsUndo": "Düz cümlelerle iste. İstediğin zaman geri al.",
+      "changeTheLook": "Görünümü değiştir",
+      "addAButton": "Düğme ekle",
+      "buildMeAHabitTracker": "Bana bir alışkanlık takip uygulaması yap",
+      "findTheBestStandingDesk": "400 $ altındaki en iyi ayakta çalışma masasını bul",
+      "remindMeEveryWeekdayAt": "Hafta içi her gün 9'da günümü planlamamı hatırlat",
+      "yourTurn": "Sıra sende.",
+      "meetStella": "Stella ile tanış",
+      "youAskStellaDoesIt": "Sen iste. Stella yapsın.",
+      "checkedTimes": "{n} kez kontrol edildi. Bildirilecek bir şey yok.",
+      "countDone": "{count}/{total} tamamlandı",
+      "useName": "{name} kullan",
+      "workingIn": "{name} üzerinde çalışıyorum"
     }
   },
   "billing": {
@@ -746,6 +905,10 @@
       "description": "Yapay zekâ aboneliği gerekmez. Giriş yaptığın anda mesajın gönderilir.",
       "signIn": "Giriş yap"
     },
+    "signedOutWeb": {
+      "lead": "Ücretsiz bir hesapla sohbete başla",
+      "desktopApp": "Ya da masaüstü uygulamasını giriş yapmadan kullan"
+    },
     "turnHold": {
       "signIn": "{computer} üzerinde {provider} oturumu açmanız bekleniyor",
       "signInNoComputer": "{provider} oturumu açmanız bekleniyor",
@@ -758,6 +921,9 @@
       "outTitle": "Ücretsiz kullanımını bitirdin",
       "outBody": "Zaten sahip olduğun yapay zekâ planıyla ücretsiz devam et.",
       "outBodyChatGpt": "Zaten sahip olduğun ChatGPT planıyla ücretsiz devam et.",
+      "outComputerTitle": "Bilgisayarın ücretsiz kullanımını zaten kullandı",
+      "outComputerBody": "Stella'nın ücretsiz kullanımı bilgisayar başına birdir ve seninkinde başka bir hesap bunu zaten kullandı.",
+      "bubbleComputer": "Bilgisayarındaki Stella ücretsiz kullanımını başka bir hesap zaten kullandı. Devam etmek için bir Stella planı seç veya ChatGPT, Claude ya da Gemini planını bağla.",
       "nearTitle": "Ücretsiz kullanımın neredeyse bitti",
       "nearBody": "Sonrasında, zaten sahip olduğun yapay zekâ planıyla ücretsiz devam et.",
       "nearBodyChatGpt": "Sonrasında, zaten sahip olduğun ChatGPT planıyla ücretsiz devam et.",
@@ -1055,6 +1221,7 @@
       "browserOpenFailed": "Stella tarayıcını açamadı.",
       "browserStale": "Bu giriş süresi doldu veya başka bir yerde başlatıldı. Buradan tekrar giriş yap.",
       "browserBadCode": "Bu kod çalışmadı. Kontrol edip tekrar dene.",
+      "draftCopy": "Stella'nın bu taslak kopyası oturum açamaz.",
       "magicLinkFailed": "Sihirli bağlantı gönderilemedi.",
       "magicLinkSentDesktop": "Bir giriş bağlantısı gönderdik. Tamamlamak için bu cihazda açın.",
       "nicknameDescription": "Stella'nın uygulama genelinde kullanacağı bir ad seçin.",
@@ -1079,6 +1246,7 @@
       },
       "welcomeDescription": "Stella'yı kullanmaya başlamak için e-postanızla giriş yapın.",
       "welcomeSub": "Stella'yı telefonunda kullan ve her şeyi tüm cihazlarında eşitlenmiş tut.",
+      "welcomeSubWeb": "Ücretsiz, kart gerekmez.",
       "welcomeTitle": "Stella'ya hoş geldiniz"
     },
     "integrations": {
@@ -1163,6 +1331,7 @@
         "one": "Oturum açıldı. Bekleyen 1 mesaj gönderildi.",
         "other": "Oturum açıldı. Bekleyen {count} mesaj gönderildi."
       },
+      "signInToSend": "Bunu göndermek için oturum açın. Yalnızca 8.000 karaktere kadar metin oturum açmayı bekleyebilir.",
       "title": "Oturum kapatıldı.",
       "waiting": "Oturum açtığında gönderilecek"
     },
@@ -1218,6 +1387,65 @@
       "unlockBody": "Bu bilgisayar böylece kayıtlı girişlerinizin tamamını alır. {names} cihazında izin verin.",
       "unlockBodyFor": "Stella'nın {service} için kayıtlı girişinize ihtiyacı var. Bu bilgisayar böylece kayıtlı girişlerinizin tamamını alır. {names} cihazında izin verin.",
       "cloudUsed": "Bulut görevi {label} kullandı"
+    },
+    "telemetryOptIn": {
+      "allow": "Paylaş",
+      "body": "Stella'yı geliştirmeye yardımcı olmak için anonim kullanım sayıları ve tanılama verileri gönderin. Mesajlarınız veya dosyalarınız asla gönderilmez. Bunu Ayarlar'dan değiştirebilirsiniz.",
+      "decline": "Paylaşma",
+      "title": "Kullanım verileri paylaşılsın mı?"
+    },
+    "upkeepOptIn": {
+      "body": "Biten görevlerin geçici dosyalarını temizleyip hafıza notlarını düzenli tutacak. Bunu Ayarlar › Gizlilik bölümünden değiştirebilirsin.",
+      "notNow": "Şimdi değil",
+      "title": "Stella otomatik olarak toparlasın mı?",
+      "turnOn": "Aç"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella yarım kalan işleri kendi takip edecek ve haftana göz atacak, işler yoğunken daha sık. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz. Bunu Ayarlar › Gizlilik bölümünden değiştirebilirsin.",
+      "notNow": "Şimdi değil",
+      "title": "Always-on Stella açılsın mı?",
+      "turnOn": "Aç"
+    },
+    "multiPlanTip": {
+      "title": "Yapay zekâlarını birlikte kullan",
+      "body": "Her birini adıyla iste ya da birini seçmek için sohbet kutusuna @ yaz.",
+      "ways": {
+        "ask": "Sadece iste",
+        "mention": "@ yaz"
+      },
+      "demo": {
+        "ask": "{list}",
+        "claude": "Claude Opus geziyi planlasın",
+        "gemini": "Gemini Neon otel bulsun",
+        "chatgpt": "Sol bütçeyi çıkarsın",
+        "mentionTask": "notlarımı slayta dönüştür"
+      }
+    },
+    "selfModTip": {
+      "title": "Stella'yı istediğin gibi değiştir",
+      "body": "Görünümler sadece başlangıç. Stella'dan kendisinde her şeyi değiştirmesini iste, sınır yok.",
+      "note": "En yüksek kalite için Claude, ChatGPT veya Gemini planı öneririz.",
+      "sizes": {
+        "small": "Küçük",
+        "moderate": "Orta",
+        "large": "Büyük"
+      },
+      "demo": {
+        "small": "emoji gerçekten hareket etsin",
+        "moderate": "bunları kaydırabileceğim kartlara çevir",
+        "large": "görevlerimi burada üstte kalkış tablosu gibi göster",
+        "booked": "Casa Alfama cumartesi için ayrıldı",
+        "places": "Cumartesi için üç yer:",
+        "perNight": "{price}/gece",
+        "board": {
+          "stay": "Lizbon",
+          "dinner": "6 kişi yemek",
+          "flights": "Uçuşlar",
+          "shortlisted": "Seçildi",
+          "booked": "Ayrıldı",
+          "watching": "İzleniyor"
+        }
+      }
     }
   },
   "mobile": {
@@ -2183,13 +2411,15 @@
       },
       "microphoneDeviceFallback": "Mikrofon {index}",
       "recovery": {
-        "closing": "Kapatılıyor…",
+        "closing": "Yeniden başlatılıyor…",
         "manageDescription": "Mikrofon izni takılırsa sıfırla.",
         "manageLabel": "Mikrofon erişimini yönet",
         "openSettings": "Ayarları aç",
-        "recoverDescription": "macOS tekrar sormayacak. Sıfırla, sonra Stella'yı yeniden aç.",
+        "recoverDescription": "Sen sıfırlayana kadar macOS tekrar sormayacak.",
         "recoverLabel": "Mikrofon erişimini kurtar",
-        "reset": "Sıfırla ve yeniden başlat"
+        "reset": "Sıfırla ve yeniden başlat",
+        "confirmTitle": "Mikrofon erişimi sıfırlansın mı?",
+        "confirmBody": "macOS Stella'nın mikrofon iznini unutur, Stella yeniden başlar ve mikrofon iznini tekrar ister."
       },
       "speaker": {
         "empty": "Hoparlör bulunamadı.",
@@ -2205,7 +2435,14 @@
       },
       "systemDefault": "Sistem varsayılanı",
       "wakeWord": {
+        "action": {
+          "dictate": "Dikte",
+          "dictateDescription": "Göndermek için “{phrase}” de. Aksi halde taslak olarak kalır.",
+          "label": "“Hey Stella” başlatır",
+          "voice": "Konuşma"
+        },
         "description": "Sesli konuşma başlatmak için “Hey Stella” de.",
+        "descriptionDictate": "Eller serbest bir mesaj dikte etmek için “Hey Stella” de.",
         "label": "Uyandırma sözcüğü “Hey Stella”"
       }
     },
@@ -2231,7 +2468,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Bu geçiş anahtarı kaldırılsın mı?",
+      "confirmBody": "Artık bununla oturum açamayacaksın."
     },
     "sessions": {
       "current": "This device",
@@ -2239,7 +2478,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "{device} oturumu kapatılsın mı?",
+      "confirmBody": "Bu cihazın hesabını kullanmak için yeniden oturum açması gerekecek."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2261,7 +2502,7 @@
     },
     "telemetry": {
       "accountError": "Telemetri bu cihazda kapalı. Hesabınız henüz güncellenemedi; Stella denemeye devam edecek.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Kullanım ve güvenilirlik verileri. Mesajlarınız veya dosyalarınız asla dahil değildir.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2281,6 +2522,7 @@
       "restrictedPlan": "{plan} planı Stella'nın seçimini kullanır.",
       "retry": "Yeniden dene",
       "unavailable": "Kullanılamıyor",
+      "fableOnCredits": "Opus'ta çalışır: Fable, Claude planınızda ücretli kullanım kredisi harcar.",
       "unavailableTitle": "Bu model artık kullanılamıyor — başka birini seçin.",
       "upgrade": "Yükselt"
     },
@@ -2428,7 +2670,20 @@
       "antigravityHint": "Google planınızı kullanır",
       "antigravityOpened": "Google'ın oturum açma sayfası tarayıcınızda açıldı. Orada oturum açın, sonra gösterdiği kodu yapıştırın.",
       "antigravityCode": "Google'ın gösterdiği kodu yapıştırın",
-      "antigravityPreparing": "Gemini hazırlanıyor…"
+      "antigravityPreparing": "Gemini hazırlanıyor…",
+      "confirm": {
+        "signOutComputerTitle": "Bu bilgisayarda {name} hesabından çıkış yapılsın mı?",
+        "signOutComputerBody": "Bu bilgisayardaki Stella, yeniden giriş yapana kadar bu hesabı kullanmaz.",
+        "signOutCloudTitle": "Bulutta {name} hesabından çıkış yapılsın mı?",
+        "signOutCloudBody": "Bulutun, yeniden giriş yapana kadar bu hesabı kullanmaz.",
+        "removeTitle": "{name} kaldırılsın mı?",
+        "removeBodyBoth": "Hesaptan çıkış yapılır ve bu bilgisayardan ve buluttan kaldırılır.",
+        "removeBodyComputer": "Hesaptan çıkış yapılır ve bu bilgisayardan kaldırılır.",
+        "removeBodyCloud": "Hesaptan çıkış yapılır ve buluttan kaldırılır.",
+        "removeClaudeBody": "Stella onu tüm bilgisayarlarında unutur. Claude Code her bilgisayarda oturumu açık kalır.",
+        "removeClaudeBodyCloud": "Buluttan çıkış yapılır ve Stella onu tüm bilgisayarlarında unutur. Claude Code her bilgisayarda oturumu açık kalır.",
+        "removeSignedOutTitle": "Çıkış yapılmış bu Claude Code oturumu kaldırılsın mı?"
+      }
     },
     "engineModels": {
       "ariaLabel": "{engine} modelleri",
@@ -2484,6 +2739,11 @@
     "memory": {
       "description": "Kayıtlı anıları yanıtlarda kullan. Kapatmak onları silmez.",
       "title": "Bellek"
+    },
+    "upkeep": {
+      "description": "Biten görevlerin geçici dosyalarını temizler ve Stella'nın hafıza notlarını düzenli tutar.",
+      "error": "Bu ayar kaydedilemedi.",
+      "title": "Arka planda toparla"
     },
     "modelPicker": {
       "accountKey": "Hesap",
@@ -2554,8 +2814,9 @@
       "signInWith": "{provider} ile giriş yap",
       "signOut": {
         "ariaLabel": "{provider} oturumunu kapat",
-        "confirmAriaLabel": "{provider} oturumunu kapatmak için tekrar tıklayın",
-        "confirmTitle": "Onaylamak için tekrar tıklayın"
+        "dialogTitle": "{provider} oturumu kapatılsın mı?",
+        "dialogBody": "Yeniden bağlayana kadar modelleri burada çalışmaz.",
+        "confirm": "Oturumu kapat"
       },
       "use": "Kullan",
       "starterNote": "Başlangıç",
@@ -2613,15 +2874,24 @@
       "resetting": "Sıfırlanıyor…",
       "restart": {
         "action": "Yeniden başlat",
-        "closing": "Kapatılıyor…",
-        "description": "Ekran kaydını açmayı tamamlamak için Stella'yı yeniden aç.",
+        "closing": "Yeniden başlatılıyor…",
+        "description": "Ekran kaydını açmayı tamamlamak için Stella'yı yeniden başlat.",
         "label": "Stella'yı yeniden başlat"
       },
       "screen": {
         "description": "Stella'nın ekranında ne olduğunu görmesine izin ver.",
         "label": "Ekran kaydı"
       },
-      "title": "İzinler"
+      "title": "İzinler",
+      "resetConfirm": {
+        "accessibilityTitle": "Stella için Erişilebilirlik sıfırlansın mı?",
+        "accessibilityBody": "macOS izni unutur ve Stella yeniden başlar. Ardından Erişilebilirlik iznini tekrar aç.",
+        "screenTitle": "Stella için Ekran kaydı sıfırlansın mı?",
+        "screenBody": "macOS izni unutur ve Stella ekranını bir sonraki görmesi gerektiğinde yeniden sorar.",
+        "microphoneTitle": "Stella için Mikrofon sıfırlansın mı?",
+        "microphoneBody": "macOS izni unutur ve Stella mikrofonu bir sonraki kullandığında yeniden sorar.",
+        "resetAndRestart": "Sıfırla ve yeniden başlat"
+      }
     },
     "power": {
       "description": "Stella açıkken bilgisayarınızın uyku moduna geçmesini engeller.",
@@ -2667,7 +2937,8 @@
       "done": "Varsayılanlar geri yüklendi. Önceki özelleştirmeleriniz ~/.stella/.trash klasörüne taşındı.",
       "error": "Varsayılanlar geri yüklenemedi.",
       "none": "Zaten Stella'nın varsayılanlarını kullanıyorsunuz.",
-      "title": "Stella'nın varsayılanlarını kullan"
+      "title": "Stella'nın varsayılanlarını kullan",
+      "confirmTitle": "Stella varsayılanlarına dönülsün mü?"
     },
     "search": {
       "clear": "Aramayı temizle",
@@ -2678,7 +2949,7 @@
         "permissions": "macOS'te erişilebilirlik, ekran kaydı ve mikrofon erişimi verin.",
         "shortcuts": "Dikte ve ses kısayollarını değiştirin.",
         "speaker": "Stella'nın sesinin çalındığı hoparlörü veya kulaklığı seçin.",
-        "wakeWord": "“Hey Stella” ifadesini dinler ve sesli bir konuşma başlatır."
+        "wakeWord": "“Hey Stella” ifadesini dinler ve sesli bir konuşma ya da dikte başlatır."
       },
       "noResultsBody": "Daha kısa veya farklı bir sözcük deneyin.",
       "noResultsTitle": "“{query}” ile eşleşen ayar yok",
@@ -2746,7 +3017,8 @@
       "saved": "İstem kaydedildi.",
       "title": "Sistem istemi",
       "usingCustom": "Kaydettiğiniz istem kullanılıyor.",
-      "usingDefault": "Stella'nın varsayılan istemi kullanılıyor."
+      "usingDefault": "Stella'nın varsayılan istemi kullanılıyor.",
+      "confirmDeleteTitle": "Bu istem silinsin mi?"
     },
     "tabs": {
       "account": "Hesap",
@@ -2829,7 +3101,12 @@
       "waitingFor": "{name} bekleniyor…",
       "cloudUses": "Bulut görevleri kullandı",
       "refused": "Verilmedi",
-      "added": "Eklendi: {added}"
+      "added": "Eklendi: {added}",
+      "confirmDeleteTitle": "{label} silinsin mi?",
+      "confirmDeleteAllTitle": "Tüm kayıtlı değerler silinsin mi?",
+      "confirmDeleteBody": "Yeniden ekleyene kadar Stella bunu kullanamaz.",
+      "confirmRemoveDeviceTitle": "{name} kaldırılsın mı?",
+      "confirmRemoveDeviceBody": "Artık kayıtlı değerlerini almayacak."
     },
     "googleComposio": {
       "title": "Google için Composio kullan",
@@ -2840,7 +3117,7 @@
     },
     "anonymousCounts": {
       "title": "Anonim kullanım sayıları gönder",
-      "description": "Kurulumları ve günlük kullanımı saymamızı sağlar: Stella'nın kurulduğunu, hangi tür yapay zekâyı seçtiğini, yanıt verdiğini ve bugün açıldığını. Bu bilgisayarda oluşturulan rastgele bir kimlik kullanır; mesajların, dosyaların veya hesabın asla gönderilmez. Oturum açık olsun ya da olmasın geçerlidir.",
+      "description": "Kurulumları ve günlük kullanımı rastgele bir kimlikle sayar. Mesajlarınız veya dosyalarınız asla dahil değildir.",
       "error": "Bu ayar değiştirilemedi. Tekrar dene."
     },
     "thisComputerWork": {
@@ -2859,6 +3136,16 @@
       "description": "Stella mesajlarında ve tepkilerinde emoji yerine hareketli emote'lar kullanır. Emote'lar 7TV ve BetterTTV'den.",
       "error": "Emote ayarı güncellenemedi.",
       "title": "Emote'lar"
+    },
+    "alwaysOn": {
+      "aComputer": "bir bilgisayar",
+      "description": "Stella yarım kalan işleri kendi takip eder ve haftana göz atar, işler yoğunken daha sık. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz.",
+      "error": "Bu ayar kaydedilemedi.",
+      "gated": "Stella'ya bağlı Claude Max, ücretli bir ChatGPT planı veya Google AI Ultra gerekir.",
+      "planInCloud": "Bulutta {plan}",
+      "planOnComputer": "{computer} üzerinde {plan}",
+      "title": "Always-on Stella",
+      "uses": "{plans} kullanır."
     }
   },
   "shell": {
@@ -2878,7 +3165,8 @@
         "wouldNotStart": "Stella bu değişiklikle açılmayacaktı, bu yüzden uygulanmadı.",
         "takenBack": "Bu değişiklik Stella'nın görünmesini engelledi, bu yüzden geri alındı.",
         "takeBackIncomplete": "Bu değişiklik Stella’nın görünmesini engelledi ve geri alınması tamamlanamadı. Kurtarmak için Stella’dan çıkıp yeniden açın.",
-        "unexpected": "Bu bilgisayarda uygulanırken bir sorun oluştu. Tekrar dene ya da Stella'dan buna bakmasını iste."
+        "unexpected": "Bu bilgisayarda uygulanırken bir sorun oluştu. Tekrar dene ya da Stella'dan buna bakmasını iste.",
+        "unsigned": "Stella'nın bu sürümü Stella tarafından imzalanmamış, bu yüzden yüklenmedi."
       },
       "files": {
         "one": "{count} dosya",
@@ -2916,7 +3204,9 @@
         "upToDateBody": "Stella'nın yeni sürümleri burada görünür.",
         "notSharedConflict": "Burada yapılan değişiklikler henüz diğer bilgisayarlarına ulaşmadı: başka bir bilgisayarda yapılan bir değişiklikle çakışıyorlar. Stella ikisini birleştirdiğinde gönderilecekler.",
         "notSharedBuild": "Burada yapılan değişiklikler henüz diğer bilgisayarlarına ulaşmadı: başka bir bilgisayardaki bir değişiklikle birlikte Stella derlenmiyor. Stella ikisini birleştirdiğinde gönderilecekler.",
-        "developerCheckout": "Stella burada bir geliştirici kopyasından çalışıyor: güncellemeler onu değiştirmez ve diğer bilgisayarlarınızla hiçbir şey paylaşılmaz."
+        "developerCheckout": "Stella burada bir geliştirici kopyasından çalışıyor: güncellemeler onu değiştirmez ve diğer bilgisayarlarınızla hiçbir şey paylaşılmaz.",
+        "releaseRefused": "Stella'nın yeni bir sürümü Stella'dan geçerli bir imza olmadan geldi, bu yüzden yüklenmedi.",
+        "releaseRefusedTitle": "Güncelleme yüklenmedi"
       },
       "updating": "Güncelleniyor…",
       "afterRecording": "Kaydınızdan sonra",
@@ -2975,6 +3265,8 @@
       "addAccount": "Başka bir hesap ekle",
       "setPrimary": "Birincil yap",
       "primary": "Birincil",
+      "removeAccountBody": "Stella bu hesabı {connector} için artık kullanmaz.",
+      "removeAccountTitle": "{account} kaldırılsın mı?",
       "removeAccount": "Kaldır"
     },
     "display": {
@@ -3029,38 +3321,26 @@
       },
       "canvasShare": {
         "copyLink": "Bağlantıyı kopyala",
-        "empty": "Henüz herkese açık tuval yok. Bağlantısını paylaşmak için bir tuvali herkese açık yapın.",
-        "expires": "{date} tarihinde sona erer",
-        "links": "Bağlantılar",
-        "live": "Tuval yayında",
+        "empty": "Henüz paylaşılan bir şey yok.",
         "loadFailed": "Paylaşımlarınız yüklenemedi.",
-        "makePrivate": "Gizli yap",
-        "makePublic": "Herkese açık yap",
-        "noLink": "Bu tuvalin henüz bir bağlantısı yok. Herkesin açabileceği bir bağlantı almak için herkese açık yapın.",
         "openInBrowser": "Tarayıcıda aç",
-        "privateHint": "Bu bağlantıyı yalnızca siz açabilirsiniz.",
-        "privateLink": "Gizli bağlantı",
-        "public": "Herkese açık",
-        "publicHint": "Bağlantıya sahip olan herkes görüntüleyebilir.",
-        "publicLink": "Herkese açık tuval bağlantısı",
         "publishFailed": "Bu tuval yayımlanamadı. Lütfen tekrar deneyin.",
-        "publishing": "Tuval yayımlanıyor…",
-        "revoke": "Paylaşımı iptal et",
+        "revokeConfirmBody": "Bağlantı, sahip olan herkes için çalışmayı durdurur.",
+        "revokeConfirmTitle": "Bu bağlantının paylaşımı durdurulsun mu?",
         "share": "Paylaş",
         "shared": "{date} tarihinde paylaşıldı",
-        "sharedLinks": "Paylaşılan bağlantılar",
         "sharedWithExpiry": "{shared} tarihinde paylaşıldı · {expires} tarihinde sona erer",
         "toasts": {
           "copyFailed": "Bağlantı kopyalanamadı",
-          "linkCopied": "Paylaşım bağlantısı kopyalandı",
-          "madePrivate": "Bağlantı artık gizli",
-          "madePublic": "Bağlantı artık herkese açık",
-          "openFailed": "Bağlantı açılamadı",
-          "revokeFailed": "Bu paylaşım iptal edilemedi",
-          "revoked": "Paylaşım iptal edildi",
-          "visibilityFailed": "Bu bağlantıyı kimin açabileceği değiştirilemedi"
+          "linkCopied": "Bağlantı kopyalandı",
+          "stoppedSharing": "Paylaşım durduruldu",
+          "stopFailed": "Paylaşım durdurulamadı",
+          "shareFailed": "Paylaşılamadı",
+          "sharedCopyFailed": "Bağlantı herkese açık ancak kopyalanamadı"
         },
-        "untitled": "Adsız tuval"
+        "untitled": "Adsız tuval",
+        "stopSharing": "Paylaşımı durdur",
+        "allSharedLinks": "Tüm paylaşılan bağlantılar"
       },
       "diff": {
         "changes": "Değişiklikler",
@@ -3156,6 +3436,9 @@
         "deleteNow": "Şimdi sil",
         "deleting": "Siliniyor…",
         "empty": "Şu anda burada bir şey yok.",
+        "confirmBody": "Kalıcı olarak silinir ve geri getirilemez.",
+        "deleteConfirmTitle": "“{name}” şimdi silinsin mi?",
+        "emptyConfirmTitle": "Çöp boşaltılsın mı?",
         "emptyTrash": "Çöp kutusunu boşalt",
         "emptying": "Boşaltılıyor…",
         "itemsAutoDeleted": {
@@ -3207,13 +3490,25 @@
       },
       "viewShare": {
         "notSynced": "Bu görünüm henüz hesabına ulaşmadı. Birazdan tekrar dene.",
-        "noLink": "Bu görünümü herhangi bir tarayıcıda çalıştıran bir bağlantı paylaş. Ziyaretçilerin kaydettikleri kendi tarayıcılarında kalır.",
-        "makePrivateLink": "Özel bağlantı",
         "madeWithStella": "Stella ile yapıldı",
         "makeYourOwn": "Kendininkini yap",
-        "makeYourOwnAsk": "Bana “{title}” için kendi kopyamı yap: {url}",
-        "live": "Görünüm yayında",
-        "publicLink": "Görünümün herkese açık bağlantısı"
+        "makeYourOwnAsk": "Bana “{title}” için kendi kopyamı yap: {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Kalıcı olarak sil",
+        "deleteForeverFor": "{name} kalıcı olarak sil",
+        "deleteConfirmTitle": "“{name}” kalıcı olarak silinsin mi?",
+        "deleteConfirmBody": "Stella Drive'dan kalıcı olarak kaldırılır ve geri yüklenemez.",
+        "empty": "Boşalt",
+        "emptying": "Boşaltılıyor…",
+        "emptyConfirmTitle": "Son silinenler boşaltılsın mı?",
+        "emptyConfirmBody": "Buradaki her şey Stella Drive'dan kalıcı olarak kaldırılır ve geri yüklenemez.",
+        "emptyConfirm": "Kalıcı olarak boşalt"
+      },
+      "viewer": {
+        "delete": "Sil",
+        "deleteConfirmTitle": "“{name}” silinsin mi?",
+        "deleteConfirmBodyDrive": "Stella Drive'daki Son silinenler'e taşınır; orada {days} gün boyunca geri yükleyebilirsin."
       }
     },
     "models": {
@@ -3322,6 +3617,19 @@
         "launcher": "Yükleyici",
         "backend": "Bulut"
       }
+    },
+    "dock": {
+      "label": "Yerler ve uygulamalar",
+      "files": "Dosyalar",
+      "views": "Görünümler",
+      "stella": "Stella",
+      "search": "Ara",
+      "browser": "Tarayıcı",
+      "more": "Diğer uygulamalar",
+      "allApps": "Tüm uygulamalar",
+      "searchApps": "Uygulamalarda ve görünümlerde ara",
+      "noMatches": "Eşleşme yok",
+      "browseAll": "Tümüne göz at"
     }
   },
   "sidebar": {
@@ -3403,6 +3711,7 @@
   "schedule": {
     "upcoming": "Yaklaşan",
     "pausedHeading": "Duraklatılanlar",
+    "agentFollowUps": "Ajan takipleri",
     "kind": {
       "reminder": "Hatırlatıcı",
       "task": "Görev",
@@ -3413,6 +3722,7 @@
     "runsInCloud": "Bulutta çalışır",
     "runsOnComputer": "Bu bilgisayarda çalışır",
     "runsOnYourComputer": "Bilgisayarında çalışır",
+    "runsOnComputerOrCloud": "Bilgisayarında çalışır, kapalıyken bulutta çalışır",
     "waiting": "Bilgisayarın bekleniyor",
     "toAgent": "Bir görev başlatır",
     "toStella": "Stella'ya gider",
@@ -3421,7 +3731,8 @@
     "pause": "Duraklat",
     "resume": "Devam et",
     "delete": "Sil",
-    "deleteConfirm": "Silinsin mi?",
+    "deleteBody": "Artık çalışmaz ve bu geri alınamaz.",
+    "deleteTitle": "“{name}” silinsin mi?",
     "emptyTitle": "Planlanmış bir şey yok",
     "emptyBody": "Stella'dan size bir şey hatırlatmasını, bir şeyi takip etmesini ya da düzenli olarak bir şey yapmasını isteyin.",
     "signedOutTitle": "Zamanlamalarınızı görmek için giriş yapın",
@@ -3640,6 +3951,7 @@
   },
   "contextMenu": {
     "open": "Aç",
+    "openInStellaBrowser": "Stella’nın tarayıcısında aç",
     "openInYourBrowser": "Tarayıcında aç",
     "openLinkInNewTab": "Bağlantıyı yeni sekmede aç",
     "copyLink": "Bağlantıyı kopyala",
@@ -4030,10 +4342,9 @@
         "settingsTitle": "Kurallar ve ayarlar",
         "yours": "Kurallarınız",
         "hint": "Stella'ya neyin önemli olup neyin olmadığını söyleyin, burada kural olarak saklasın.",
-        "wake": "Hemen haber verir",
-        "act": "Stella hemen harekete geçer",
-        "ignore": "Bu sayfada yer almaz",
-        "remove": "Kuralı kaldır: {rule}"
+        "remove": "Kuralı kaldır: {rule}",
+        "removeConfirmTitle": "Bu kural kaldırılsın mı?",
+        "removeConfirmBody": "Stella artık “{rule}” kuralını uygulamaz."
       },
       "tell": {
         "action": "Stella'ya söyle",
@@ -4052,15 +4363,6 @@
       "hideDetails": "Ayrıntıları gizle",
       "onIt": "Yapılıyor…",
       "working": "Stella ilgileniyor.",
-      "ignored": {
-        "eyebrow": "Elenenler",
-        "count": {
-          "one": "{count} e-posta yok sayıldı",
-          "other": "{count} e-posta yok sayıldı"
-        },
-        "short": "Yok sayılan · {count}",
-        "hint": "Bu gönderenlerden gelenlerin bir dahaki sefere bu sayfada görünmesini isterseniz sohbette Stella'ya söyleyin."
-      },
       "inboxes": {
         "title": "Gelen kutuları",
         "reading": "Okunuyor",
@@ -4298,6 +4600,8 @@
     "sourcesBoth": "Mikrofon ve bilgisayar sesi",
     "sourcesMic": "Yalnızca mikrofon",
     "sourcesSystem": "Yalnızca bilgisayar sesi",
+    "micLost": "Mikrofon bağlantısı kesildi",
+    "systemLost": "Bilgisayar sesi durdu",
     "pause": "Duraklat",
     "resume": "Devam et",
     "paused": "Duraklatıldı",

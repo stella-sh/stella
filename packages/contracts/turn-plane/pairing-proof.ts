@@ -139,16 +139,6 @@ export const readMobileSessionPhone = (
   return { mobileDeviceId, ...(desktopDeviceId ? { desktopDeviceId } : {}) };
 };
 
-export const mobileSessionPhoneHeaders = (phone: {
-  mobileDeviceId: string;
-  desktopDeviceId?: string;
-}): Record<string, string> => ({
-  [MOBILE_PAIRING_HEADERS.mobileDeviceId]: phone.mobileDeviceId,
-  ...(phone.desktopDeviceId
-    ? { [MOBILE_PAIRING_HEADERS.desktopDeviceId]: phone.desktopDeviceId }
-    : {}),
-});
-
 export const readMobilePairingProofHeaders = (
   headers: Headers,
 ): MobilePairingProofFields | null => {
@@ -285,9 +275,12 @@ export const DISPATCH_PAYLOAD_WIRE_FIELDS = {
   threadId: true,
   model: true,
   handoff: true,
+  hidden: true,
   brainEpoch: true,
   scheduledAgent: true,
   lineage: true,
+  scheduled: true,
+  owesStarter: true,
 } as const satisfies Record<keyof DispatchPayload, boolean>;
 
 const wireLineage = (payload: DispatchPayload) => {
@@ -335,6 +328,7 @@ export const canonicalDispatchPayloadJson = (
     ...(payload.threadId ? { threadId: payload.threadId } : {}),
     ...(payload.model ? { model: payload.model } : {}),
     ...(payload.handoff === true ? { handoff: true } : {}),
+    ...(payload.hidden === true ? { hidden: true } : {}),
     ...(typeof payload.brainEpoch === "number" && Number.isSafeInteger(payload.brainEpoch)
       ? { brainEpoch: payload.brainEpoch }
       : {}),
@@ -343,16 +337,39 @@ export const canonicalDispatchPayloadJson = (
           scheduledAgent: {
             description: payload.scheduledAgent.description,
             ...(payload.scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
+            ...(payload.scheduledAgent.topTier === true ? { topTier: true } : {}),
           },
         }
       : {}),
     ...(lineage ? { lineage } : {}),
+    ...(payload.scheduled === true ? { scheduled: true } : {}),
+    ...(payload.owesStarter === true ? { owesStarter: true } : {}),
   });
 };
 
-export const legacyDispatchPayloadJson = (payload: DispatchPayload): string | undefined => {
-  if (!wireLineage(payload)) return undefined;
-  const { lineage: _lineage, ...rest } = payload;
-  return canonicalDispatchPayloadJson(rest);
+/** The canonical bytes the same payload had before the wire carried its lineage or its scheduled flag. */
+export const legacyDispatchPayloadJsons = (payload: DispatchPayload): string[] => {
+  // Every combination of the fields added since (lineage, scheduled, owesStarter) left out.
+  let forms: DispatchPayload[] = [payload];
+  for (const strip of [
+    (form: DispatchPayload): DispatchPayload | undefined => {
+      if (!wireLineage(form)) return undefined;
+      const { lineage: _lineage, ...rest } = form;
+      return rest;
+    },
+    (form: DispatchPayload): DispatchPayload | undefined => {
+      if (form.scheduled !== true) return undefined;
+      const { scheduled: _scheduled, ...rest } = form;
+      return rest;
+    },
+    (form: DispatchPayload): DispatchPayload | undefined => {
+      if (form.owesStarter !== true) return undefined;
+      const { owesStarter: _owesStarter, ...rest } = form;
+      return rest;
+    },
+  ]) {
+    forms = [...forms, ...forms.flatMap((form) => strip(form) ?? [])];
+  }
+  return [...new Set(forms.map(canonicalDispatchPayloadJson))].filter((json) => json !== canonicalDispatchPayloadJson(payload));
 };
 

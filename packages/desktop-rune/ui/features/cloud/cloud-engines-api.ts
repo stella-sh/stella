@@ -51,6 +51,4 @@ export const cloudEnginesApi = {
     backendClient.call("engines.setExecution", { execution }),
   setExecutionIfUnpicked: (execution: CloudExecutionSelection) =>
     backendClient.call("engines.setExecutionIfUnpicked", { execution }),
-  setReasoningEffort: (reasoningEffort: CloudExecutionSelection["reasoningEffort"]) =>
-    backendClient.call("engines.setReasoningEffort", { reasoningEffort }),
 };

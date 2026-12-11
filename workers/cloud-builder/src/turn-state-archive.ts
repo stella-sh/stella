@@ -794,8 +794,6 @@ export const uploadTurnStateArchive = async (args: {
             claimTargetScratchCommand(args.target, scratchId),
             prepareScratchCommand(args.target, scratchId),
             buildArchiveCommand(args.target, scratchId),
-            // Still under the creation lock: confirm the claim is ours and
-            // refresh it before the archive streams out, without another exec.
             heartbeatTargetScratchCommand(args.target, scratchId),
           ].join("\n"),
           "Turn state archive creation",
@@ -809,9 +807,6 @@ export const uploadTurnStateArchive = async (args: {
         sha256: digest.sha256,
         target: args.target,
       } as const;
-      // No head first: the create-only put below returns null when this key
-      // already holds an object, and that object is then checked against the
-      // expectation exactly as a reusable replay would be.
 
       // Cloud Builder pins Sandbox to RPC. `encoding: "none"` is the raw-byte
       // RPC path; unlike readFileStream(), it is not an SSE/base64 envelope.

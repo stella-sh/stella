@@ -122,7 +122,6 @@ export function I18nProviderBase({
     });
   }, []);
 
-  // Load initial non-en catalog on boot if not eagerly loaded.
   useEffect(() => {
     if (catalog !== undefined) return;
     const seq = ++loadSeqRef.current;

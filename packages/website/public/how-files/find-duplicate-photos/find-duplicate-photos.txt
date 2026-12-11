@@ -1,0 +1,14 @@
+Similar photo scan — native macOS 26.7.3 (Intel Mac), Czkawka 11.0.0 command-line tool (mac_czkawka_cli_x86_64), no files moved
+
+Sample folder (<folder>): source.jpg (2400x1800), exact.jpg (a copy of it), scaled.jpg (made 720 pixels wide with sips), distractor.jpg (a different photo)
+
+$ cd <folder>
+$ czkawka_cli image -d "$PWD" -T 4 -m 1 -H -W -z Lanczos3
+Results of searching ["<folder>"] with reference paths [], excluded paths [] and excluded items []
+(Before optimizations - included paths: ["<folder>"], excluded paths: [], reference paths: [])
+1 images which have similar friends
+
+Found 3 images which have similar friends
+"<folder>/exact.jpg" - 2400x1800 - 208.78 KiB - Original
+"<folder>/source.jpg" - 2400x1800 - 208.78 KiB - Original
+"<folder>/scaled.jpg" - 720x540 - 25.72 KiB - Very High

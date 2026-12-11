@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, NativeCheckbox, T, TextField, showToast } from "../../kit/compat";
+import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, TextField, showToast, Checkbox } from "../../kit";
 import { useAccountDialogs } from "./account-dialogs.styles";
 import { useCallback, useState } from "react";
 import {
@@ -77,51 +77,41 @@ const FeedbackForm = ({ onCancel, onSubmitted }: FeedbackFormProps) => {
     <>
       {accountEmail ? (
         <box w="full">
-          <T w="full" {...s.sidebarFeedbackDescription} hidden={describedLine !== tallLine}>
+          <text w="full" {...s.sidebarFeedbackDescription} hidden={describedLine !== tallLine}>
             {tallLine}
-          </T>
-          <T absolute={{ left: 0, top: 0, right: 0 }} {...s.sidebarFeedbackDescription} hidden={describedLine === tallLine}>
+          </text>
+          <text absolute={{ left: 0, top: 0, right: 0 }} {...s.sidebarFeedbackDescription} hidden={describedLine === tallLine}>
             {shortLine}
-          </T>
+          </text>
         </box>
       ) : (
-        <T w="full" {...s.sidebarFeedbackDescription}>
+        <text w="full" {...s.sidebarFeedbackDescription}>
           {t("shell.sidebar.feedback.descriptionSignedOut")}
-        </T>
+        </text>
       )}
       <col w="full" {...s.sidebarFeedbackBody}>
-        <TextField multiline hideLabel label={t("shell.sidebar.feedback.fieldLabel")} placeholder={t("shell.sidebar.feedback.placeholder")} rows={5} maxLength={FEEDBACK_MAX_LENGTH} value={text} onChange={(event) => setText(event.target.value)} autoFocus disabled={submitting} />
-        <row w="full" {...s.sidebarFeedbackFooter}>
+      <TextField id="feedback-text" multiline hideLabel label={t("shell.sidebar.feedback.fieldLabel")} placeholder={t("shell.sidebar.feedback.placeholder")} rows={5} maxLength={FEEDBACK_MAX_LENGTH} value={text} onValueChange={setText} autoFocus disabled={submitting} />
+      <row w="full" {...s.sidebarFeedbackFooter}>
           {accountEmail ? (
-            <row gap={8} align="center" opacity={submitting ? 0.5 : undefined}>
-              <NativeCheckbox id="feedback-anonymous" checked={anonymous} onChange={setAnonymous} disabled={submitting} label={t("shell.sidebar.feedback.anonymous")} />
-              <T {...s.sidebarFeedbackAnonymousLabel} onPress={submitting ? undefined : () => setAnonymous(!anonymous)}>
-                {t("shell.sidebar.feedback.anonymous")}
-              </T>
-            </row>
+            <Checkbox id="feedback-anonymous" checked={anonymous} onCheckedChange={setAnonymous} label={t("shell.sidebar.feedback.anonymous")} disabled={submitting} />
           ) : null}
-          <T grow={1} {...s.sidebarFeedbackCharacterCount}>
-            {text.length.toLocaleString()} /{" "}
-            {FEEDBACK_MAX_LENGTH.toLocaleString()}
-          </T>
+          <text grow={1} {...s.sidebarFeedbackCharacterCount}>
+            {`${text.length.toLocaleString()} / ${FEEDBACK_MAX_LENGTH.toLocaleString()}`}
+          </text>
         </row>
         {accountEmail ? null : (
-          <col w="full" {...s.sidebarFeedbackContact}>
-            <TextField type="email" autoComplete="email" label={t("shell.sidebar.feedback.contactLabel")} placeholder={t("shell.sidebar.feedback.contactPlaceholder")} maxLength={FEEDBACK_CONTACT_MAX_CHARS} value={contact} onChange={(event) => setContact(event.target.value)} disabled={submitting} />
-          </col>
-        )}
+      <col w="full" {...s.sidebarFeedbackContact}>
+        <TextField id="feedback-contact" label={t("shell.sidebar.feedback.contactLabel")} placeholder={t("shell.sidebar.feedback.contactPlaceholder")} maxLength={FEEDBACK_CONTACT_MAX_CHARS} value={contact} onValueChange={setContact} spellcheck={false} disabled={submitting} />
       </col>
+    )}
+    </col>
       <row {...s.sidebarConfirmActions}>
-        <Button variant="ghost" size="large" className="pill-btn pill-btn--lg" onClick={onCancel} disabled={submitting}>
-          {t("common.cancel")}
-        </Button>
-        <Button variant="primary" size="large" className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => {
+        <Button size="lg" onPress={onCancel} disabled={submitting}>{t("common.cancel")}</Button>
+        <Button variant="primary" size="lg" onPress={() => {
             void handleSubmit();
-          }} disabled={submitting || text.trim().length === 0}>
-          {submitting
+          }} disabled={submitting || text.trim().length === 0}>{submitting
             ? t("shell.sidebar.feedback.sending")
-            : t("shell.sidebar.feedback.send")}
-        </Button>
+            : t("shell.sidebar.feedback.send")}</Button>
       </row>
     </>
   );
@@ -132,19 +122,16 @@ export const FeedbackDialog = ({
   onOpenChange,
   onSubmitted,
 }: FeedbackDialogProps) => {
-  const s = useAccountDialogs();
   const t = useT();
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent fit {...s.sidebarFeedbackDialog}>
-        <DialogHeader {...s.sidebarFeedbackDialog_dialogHeader}>
-          <DialogTitle {...s.sidebarFeedbackDialog_dialogTitle}>{t("shell.sidebar.feedback.title")}</DialogTitle>
+    <Dialog id="feedback-dialog" open={open} onOpenChange={onOpenChange} fit>
+        <DialogHeader>
+          <DialogTitle>{t("shell.sidebar.feedback.title")}</DialogTitle>
           <DialogCloseButton />
         </DialogHeader>
         <FeedbackForm onCancel={handleClose} onSubmitted={onSubmitted} />
-      </DialogContent>
     </Dialog>
   );
 };

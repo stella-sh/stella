@@ -51,11 +51,6 @@ export type AttachedWorkspaceToolHost = Readonly<{
   shutdown: () => Promise<void>;
 }>;
 
-/**
- * Lightweight tool host for cloud attached workspaces (Pi agents): registers
- * only local workspace tools (Bash, write_stdin, Read, Write, Edit, Grep,
- * apply_patch) without loading desktop/browser/REPL/view/connector modules.
- */
 export const createAttachedToolHost = (
   options: AttachedToolHostOptions = {},
 ): AttachedWorkspaceToolHost => {

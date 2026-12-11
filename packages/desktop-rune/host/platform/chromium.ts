@@ -1,8 +1,3 @@
-// The on-demand browser behind web pages Electron would render offscreen or in a WebContentsView
-// (the in-app browser's tabs, agent browsing, page snapshots, media probes). One headless Chromium
-// per persistent profile, driven over --remote-debugging-pipe, started on first use and stopped
-// once it has had no pages for a while. Each page is a CDP target with its own flat session.
-
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -28,10 +23,6 @@ const CANDIDATES: Record<string, string[]> = {
   ],
 };
 
-/**
- * STELLA_RUNE_CHROMIUM (a path, or "managed" for Stella's own download only), else the Chrome
- * Stella downloaded, the stella-browser CLI's, or a Chrome/Chromium on the system.
- */
 export function resolveChromium(): string | null {
   const configured = process.env.STELLA_RUNE_CHROMIUM?.trim();
   if (configured === "managed") return managedChrome();
@@ -39,7 +30,6 @@ export function resolveChromium(): string | null {
   return managedChrome() ?? stellaBrowserChrome() ?? (CANDIDATES[process.platform] ?? []).find((p) => existsSync(p)) ?? null;
 }
 
-/** A Chromium to run, downloading Stella's Chrome when the computer has none (Electron brings its own). */
 export async function ensureChromium(): Promise<string> {
   const found = resolveChromium();
   if (found) return found;
@@ -50,7 +40,6 @@ export async function ensureChromium(): Promise<string> {
   return installed;
 }
 
-/** The newest Chrome for Testing the stella-browser CLI installed (`~/.stella-browser/browsers/chrome-<version>`). */
 function stellaBrowserChrome(): string | null {
   const root = path.join(os.homedir(), ".stella-browser", "browsers");
   let versions: string[];
@@ -98,7 +87,6 @@ const registry: ChromiumRegistry = (() => {
   return existing;
 })();
 
-/** The major version of the Chromium pages run in, read from the install without starting it. */
 export function chromiumMajorVersion(): string | null {
   if (registry.majorVersion !== undefined) return registry.majorVersion;
   registry.majorVersion = null;
@@ -164,7 +152,6 @@ export class CdpError extends Error {
   constructor(readonly method: string, readonly code: number, message: string) { super(`${method}: ${message}`); }
 }
 
-/** One Chromium process and its pipe connection. */
 const STDERR_TAIL = 4096;
 
 export class ChromiumProcess extends EventEmitter {
@@ -190,7 +177,6 @@ export class ChromiumProcess extends EventEmitter {
     this.initialTargetId = targetId;
   }
 
-  /** Claims the initial `about:blank` tab Chromium launched with, avoiding a second renderer. */
   claimInitialTarget(): string | null {
     const id = this.initialTargetId;
     this.initialTargetId = null;
@@ -268,7 +254,6 @@ export class ChromiumProcess extends EventEmitter {
     console.error(`[chromium] started pid ${this.child.pid} (${path.basename(binary)}, profile ${profileDir})`);
   }
 
-  /** The end of what Chromium wrote to stderr, for diagnosing a launch that went wrong. */
   stderrTail() {
     return this.stderr;
   }
@@ -301,7 +286,6 @@ export class ChromiumProcess extends EventEmitter {
     });
   }
 
-  /** Routes every message carrying `sessionId` (events of that session) to `listener`. */
   onSession(sessionId: string, listener: (m: CdpMessage) => void) {
     this.sessions.set(sessionId, listener);
     return () => { this.sessions.delete(sessionId); };
@@ -346,7 +330,6 @@ export function chromiumAvailable() {
   return resolveChromium() !== null || managedChromeAvailable();
 }
 
-/** True while any Chromium process is running, starting, or stopping on `profileDir`. */
 export function hasProfileProcess(profileDir: string): boolean {
   if (processes.has(profileDir) || starting.has(profileDir) || stoppingByProfile.has(profileDir)) {
     return true;
@@ -357,7 +340,6 @@ export function hasProfileProcess(profileDir: string): boolean {
   return false;
 }
 
-/** An already-running, active Chromium (preferring `preferredProfileDir`), or null. */
 export function runningChromium(preferredProfileDir?: string): ChromiumProcess | null {
   if (preferredProfileDir) {
     const preferred = processes.get(preferredProfileDir);
@@ -369,7 +351,6 @@ export function runningChromium(preferredProfileDir?: string): ChromiumProcess |
   return null;
 }
 
-/** The Chromium for `profileDir`, started if it isn't running. Serializes stop → exit → relaunch per profile. */
 export function chromiumFor(profileDir: string): Promise<ChromiumProcess> {
   const inflight = starting.get(profileDir);
   if (inflight) return inflight;
@@ -422,7 +403,6 @@ export function chromiumFor(profileDir: string): Promise<ChromiumProcess> {
   return launch;
 }
 
-/** Ends the Chromium running `profileDir`, if any, once it has exited. */
 export async function stopChromiumFor(profileDir: string) {
   const inflight = starting.get(profileDir);
   if (inflight) await inflight.catch(() => {});

@@ -54,6 +54,7 @@ const lazyRunsHandlers = lazyHandlerGroup(
     METHOD_NAMES.INTERNAL_WORKER_CREATE_BACKGROUND_AGENT,
     METHOD_NAMES.INTERNAL_WORKER_WEB_SEARCH,
     METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_COMPLETION,
+    METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_CANCEL,
   ],
   async () => (await import("./handlers/runs.js")).runsHandlers,
 );
@@ -86,6 +87,7 @@ const lazyMcpHandlers = lazyHandlerGroup(
 const lazyRunnerOpsHandlers = lazyHandlerGroup(
   [
     METHOD_NAMES.INTERNAL_WORKER_KILL_ALL_SHELLS,
+    METHOD_NAMES.INTERNAL_WORKER_UPKEEP_RESUME,
     METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_AUTH_STATUS,
     METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_CONNECT,
     METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_DISCONNECT,
@@ -110,10 +112,12 @@ const reclaimBunMemory = (): void => {
 
 export const createRuntimeWorkerServer = (
   peer: WorkerPeerLike,
+  options: { onActivity?: () => void } = {},
 ): {
   interruptWork: () => Promise<void>;
   resumeWork: () => void;
   holdsWorkerAlive: () => boolean;
+  hasWork: () => boolean;
   prefetchRunner: () => void;
   shutdown: () => Promise<void>;
 } => {
@@ -135,8 +139,6 @@ export const createRuntimeWorkerServer = (
   const runIdleTrim = (): void => {
     idleTrimTimer = null;
     if (shuttingDown) return;
-    // Never during a turn or a request: the full GC holds the worker's one thread. Tried again
-    // once the work settles rather than dropped.
     if (sessions.holdsWorkerAlive() || sessions.hasWork()) {
       scheduleIdleTrim();
       return;
@@ -150,7 +152,6 @@ export const createRuntimeWorkerServer = (
     reclaimBunMemory();
   };
 
-  /** At most one trim per IDLE_TRIM_MIN_INTERVAL_MS: one asked for sooner waits for the interval's end. */
   const scheduleIdleTrim = (delayMs = IDLE_TRIM_DELAY_MS, force = false): void => {
     if (shuttingDown) return;
     const wait =
@@ -174,7 +175,10 @@ export const createRuntimeWorkerServer = (
       ...lazyRunnerOpsHandlers,
       ...lazyPiChatHandlers,
     },
-    () => scheduleIdleTrim(),
+    () => {
+      scheduleIdleTrim();
+      options.onActivity?.();
+    },
   );
 
   const holdsWorkerAlive = (): boolean => sessions.holdsWorkerAlive();
@@ -201,5 +205,7 @@ export const createRuntimeWorkerServer = (
     await sessions.shutdown();
   };
 
-  return { interruptWork, resumeWork, holdsWorkerAlive, prefetchRunner, shutdown };
+  const hasWork = (): boolean => sessions.hasWork();
+
+  return { interruptWork, resumeWork, holdsWorkerAlive, hasWork, prefetchRunner, shutdown };
 };

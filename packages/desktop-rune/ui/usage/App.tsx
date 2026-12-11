@@ -1,5 +1,4 @@
-import { Ink, Press, RefreshCw, T, TextScope, tx, useTextBase } from "../kit/compat";
-import { EmptyState } from "../kit";
+import { Button, EmptyState, Icons } from "../kit";
 import { usageLayout, useUsage, type UsageLayout } from "./usage.styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LocalModelUsagePage, LocalModelUsageRecord } from "@stella/contracts/local-chat";
@@ -266,26 +265,29 @@ export function UsagePanel() {
     : undefined;
 
   const usage = usageLayout(width);
-  const base = useTextBase();
   const retry = (
-    <Press {...s.usageTextAction} onPress={() => void load(true)}>
-      <T {...tx(s.usageTextAction)}>{t("app.usage.tryAgain")}</T>
-    </Press>
+    <Button variant="ghost" size="sm" onPress={() => void load(true)}>
+      {t("app.usage.tryAgain")}
+    </Button>
   );
 
   return (
-    <TextScope base={{ ...base, family: s.usageScreenText.family, em: s.usageScreenText.em as number }}>
-      <Ink.Provider value={s.usageScreenText.color}>
         <col {...s.usageScreen} aria-busy={phase === "loading" || undefined} onSize={(r) => setWidth(r.w)}>
           {usage.narrow ? (
             <col {...s.usageHeader} {...s.usageHeaderNarrow}>
-              <T {...s.usageHeaderText}>{t("app.usage.intro")}</T>
-              <RefreshButton onPress={refresh} refreshing={refreshing} narrow />
+              <text {...s.usageHeaderText}>{t("app.usage.intro")}</text>
+              <box selfAlign="start">
+                <Button id="usage-refresh" variant="ghost" size="sm" icon={Icons.stella.RefreshCw} busy={refreshing} label={t("app.usage.refreshLabel")} title={t("app.usage.refreshLabel")} onPress={refresh}>
+                  {t("app.usage.refresh")}
+                </Button>
+              </box>
             </col>
           ) : (
             <row {...s.usageHeader}>
-              <T {...s.usageHeaderText}>{t("app.usage.intro")}</T>
-              <RefreshButton onPress={refresh} refreshing={refreshing} />
+              <text {...s.usageHeaderText}>{t("app.usage.intro")}</text>
+              <Button id="usage-refresh" variant="ghost" size="sm" icon={Icons.stella.RefreshCw} busy={refreshing} label={t("app.usage.refreshLabel")} title={t("app.usage.refreshLabel")} onPress={refresh}>
+                {t("app.usage.refresh")}
+              </Button>
             </row>
           )}
 
@@ -295,12 +297,12 @@ export function UsagePanel() {
 
           {phase === "loading" ? (
             <col {...s.usageState} role="status">
-              <T {...s.usageStateText}>{t("app.usage.loading")}</T>
+              <text {...s.usageStateText}>{t("app.usage.loading")}</text>
             </col>
           ) : phase === "error" ? (
             <col {...s.usageState} role="alert">
-              <T {...s.usageStateTitle}>{t("app.usage.loadError")}</T>
-              <T {...s.usageStateText}>{error}</T>
+              <text {...s.usageStateTitle}>{t("app.usage.loadError")}</text>
+              <text {...s.usageStateText}>{error}</text>
               {retry}
             </col>
           ) : records.length === 0 ? (
@@ -309,7 +311,7 @@ export function UsagePanel() {
             <>
               {activePage.truncated ? (
                 <row {...s.usageWarning} role="status">
-                  <T {...tx(s.usageWarning)}>{t("app.usage.truncatedWarning")}</T>
+                  <text {...s.usageWarningText}>{t("app.usage.truncatedWarning")}</text>
                 </row>
               ) : null}
 
@@ -320,19 +322,6 @@ export function UsagePanel() {
             </>
           )}
         </col>
-      </Ink.Provider>
-    </TextScope>
-  );
-}
-
-function RefreshButton({ onPress, refreshing, narrow = false }: { onPress: () => void; refreshing: boolean; narrow?: boolean }) {
-  const s = useUsage();
-  const t = useT();
-  return (
-    <Press {...s.usageTextAction} {...(refreshing ? s.usageRefreshing : null)} {...(narrow ? s.usageRefreshNarrow : null)} onPress={onPress} label={t("app.usage.refreshLabel")} title={t("app.usage.refreshLabel")}>
-      <RefreshCw size={14} color={s.usageTextAction.color} />
-      <T {...tx(s.usageTextAction)}>{t("app.usage.refresh")}</T>
-    </Press>
   );
 }
 
@@ -343,13 +332,13 @@ function UsageSelection({ layout, record, onViewAll }: { layout: UsageLayout; re
   return (
     <Box {...s.usageSelection} {...(layout.wide ? s.usageSelectionWide : null)} label={t("app.usage.selectedThread")}>
       <row {...s.usageSelectionInfo} {...(layout.wide ? s.usageSelectionInfoWide : null)}>
-        <T {...s.usageSelectionKind}>{executionLabel(record)}</T>
-        <T {...s.usageSelectionName}>{threadLabel(record)}</T>
-        <T {...s.usageSelectionId} {...(layout.wide ? s.usageSelectionIdWide : null)}>{record.threadId}</T>
+        <text {...s.usageSelectionKind}>{executionLabel(record)}</text>
+        <text {...s.usageSelectionName}>{threadLabel(record)}</text>
+        <text {...s.usageSelectionId} {...(layout.wide ? s.usageSelectionIdWide : null)}>{record.threadId}</text>
       </row>
-      <Press {...s.usageTextAction} onPress={onViewAll}>
-        <T {...tx(s.usageTextAction)}>{t("app.usage.viewAllThreads")}</T>
-      </Press>
+      <Button variant="ghost" size="sm" onPress={onViewAll}>
+        {t("app.usage.viewAllThreads")}
+      </Button>
     </Box>
   );
 }

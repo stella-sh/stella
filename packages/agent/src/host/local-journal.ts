@@ -1,7 +1,3 @@
-// The journal of a chat kept on this computer: the cloud journal's records, seqs and turns, in a file
-// here. journalMirror writes it exactly as it writes a cloud chat's journal, and a paired device reads
-// it over the device link with the cloud's conversation protocol, so both paths share one model.
-
 import { appendFileSync, mkdirSync, readFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -32,7 +28,6 @@ type Book = {
   activeTurnsByTurnId: Map<string, { localTurnId: string; turn: TurnEntry }>;
   live: Map<string, LiveTurnSnapshot>;
   fresh: boolean;
-  /** The file's length after its last whole line: a write that fails part-way is cut back to it. */
   bytes: number;
 };
 
@@ -91,9 +86,6 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
     try {
       raw = readFileSync(file);
     } catch {}
-    // Read whole lines in order, up to the first one that doesn't follow on. What comes after goes:
-    // a last line with no newline is a write cut short that nobody read, but whole lines after a
-    // damaged one may have reached paired devices, so their seqs start over under a new epoch.
     let kept = 0;
     let broken = false;
     for (let start = 0; start < raw.length; ) {
@@ -145,7 +137,6 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
       if (broken && opened.epoch) {
         opened.epoch = Math.max(Date.now(), opened.epoch + 1);
         writeLines(opened, [{ epoch: opened.epoch }]);
-        // With nothing left, the chat's history goes back in as it does for a new journal.
         opened.fresh = opened.records.length === 0;
       }
     }
@@ -250,9 +241,6 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
         const opened = book(conversationId);
         const known = opened.turns.get(turn.localTurnId);
         if (!known || known.ended || known.leaseToken !== turn.leaseToken) return;
-        // The answer and its terminal are written first; only then is the turn over here. A write
-        // that fails leaves it live and unended, so finishing it again writes it again (and a
-        // restart rebuilds it the same way from the file).
         append(conversationId, [
           ...turn.records.map((record) => ({
             kind: "message" as const,
@@ -355,7 +343,6 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
       const first = records[0]?.seq ?? 1;
       return records.slice(Math.max(0, fromSeq - first), Math.max(0, toSeq - first + 1)).slice(0, limit).map(publicRecord);
     },
-    /** The turn a device asked to stop, as this computer knows it. */
     turnOf(conversationId: string, turnId: string) {
       const active = book(conversationId).activeTurnsByTurnId.get(turnId);
       if (active && !active.turn.ended) return { ...active.turn, localTurnId: active.localTurnId };

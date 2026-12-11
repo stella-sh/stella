@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 unset NEXT_PUBLIC_GOOGLE_ADS_ID NEXT_PUBLIC_GOOGLE_ADS_DOWNLOAD_LABEL NEXT_PUBLIC_GOOGLE_ADS_SIGNUP_LABEL
-unset VITE_STELLA_APPS_HOST VITE_STELLA_APPS_AUTH_HOST NEXT_PUBLIC_STELLA_APPS_HOST
+unset VITE_STELLA_APPS_AUTH_HOST
 export NEXT_PUBLIC_TURNSTILE_SITE_KEY="0x4AAAAAAElT6LwLa_VHN9Qq"
 export NEXT_PUBLIC_STELLA_BACKEND_URL="https://stella-v2-cloud-builder-dev.fromyou.workers.dev"
 export NEXT_PUBLIC_STELLA_SITE_URL="https://stella-website-problem-preview.fromyou.workers.dev"

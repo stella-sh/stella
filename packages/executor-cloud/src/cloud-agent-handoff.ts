@@ -13,6 +13,8 @@ import {
 } from "@stella/contracts/context-handoff";
 import type { ToolMetadata, ToolResult } from "@stella/runtime/kernel/tools/types.js";
 
+const HANDOFF_CALL = `\`tools.${CONTEXT_HANDOFF_TOOL}({ notes })\` in \`code\``;
+
 export const cloudAgentHandoffTool: ToolMetadata = {
   name: CONTEXT_HANDOFF_TOOL,
   description: CONTEXT_HANDOFF_AGENT_DESCRIPTION,
@@ -71,10 +73,10 @@ export const createCloudAgentHandoff = (args: { model: string; atTokens?: string
         agent: true,
         ...(background.length > 0
           ? {
-              blocked: `your own background work has to finish or be stopped with TaskStop (${background.slice(0, 5).join("; ")}), since it can't follow you into a fresh context.`,
+              blocked: `your CLI's own background tasks have to finish or be stopped (${background.slice(0, 5).join("; ")}), since they can't follow you into a fresh context.`,
             }
           : {}),
-      });
+      }).replaceAll(`\`${CONTEXT_HANDOFF_TOOL}\``, HANDOFF_CALL);
       nudges.add(text);
       return text;
     },
@@ -83,15 +85,10 @@ export const createCloudAgentHandoff = (args: { model: string; atTokens?: string
       if (!written) return { error: "Write your handoff notes in `notes`." };
       if (written.length > CONTEXT_HANDOFF_NOTES_MAX_CHARS) {
         return {
-          error: `Your notes are ${written.length} characters; keep them under ${CONTEXT_HANDOFF_NOTES_MAX_CHARS}, the points the work still needs, and call ${CONTEXT_HANDOFF_TOOL} again.`,
+          error: `Your notes are ${written.length} characters; keep them under ${CONTEXT_HANDOFF_NOTES_MAX_CHARS}, the points the work still needs, and call ${HANDOFF_CALL} again.`,
         };
       }
       if (notes !== undefined) return { error: "You already handed off; end this turn now with no reply." };
-      if (background.length > 0) {
-        return {
-          error: `Your own background work is still running (${background.slice(0, 5).join("; ")}), and it can't follow you into a fresh context. Wait for it to finish, or stop what you no longer need with TaskStop, then call ${CONTEXT_HANDOFF_TOOL} again.`,
-        };
-      }
       notes = written;
       return {
         result:
@@ -101,7 +98,7 @@ export const createCloudAgentHandoff = (args: { model: string; atTokens?: string
     pending: () => notes !== undefined,
     take(context) {
       if (notes === undefined) return undefined;
-      const text = contextHandoffText({ notes, ...(context.task ? { task: context.task } : {}), turn: context.turn, running: [] });
+      const text = contextHandoffText({ notes, ...(context.task ? { task: context.task } : {}), turn: context.turn });
       notes = undefined;
       tokens = 0;
       nudgedAt = -1;

@@ -28,9 +28,8 @@ STELLA_LAUNCHER_READY_TIMEOUT_SECONDS, STELLA_LAUNCHER_UPDATE_URL (check this
 launcher/stable/ instead, even for a local build or a test root),
 STELLA_LAUNCHER_UPDATE_DELAY_SECONDS, STELLA_LAUNCHER_UPDATE_REQUIREMENT (with
 STELLA_LAUNCHER_UPDATE_URL only: the code requirement an update must meet),
-STELLA_LAUNCHER_ENGINE=rune|electron or the file <root>/rune-engine or
-<root>/electron-engine (the engine; by default Rune wherever the source pins a
-stella-engine build for this platform), STELLA_LAUNCHER_ENGINE_BIN (a local
+STELLA_LAUNCHER_ENGINE=rune|electron (the engine; by default Rune wherever this
+Mac can run it), STELLA_LAUNCHER_ENGINE_BIN (a local
 stella-engine binary; implies rune), STELLA_LAUNCHER_BUNDLE_MANIFEST (a URL or path
 of the app bundle a first install opens from, instead of the one the backend's
 bootstrap offers).
@@ -84,7 +83,6 @@ try? FileManager.default.createDirectory(at: paths.logs, withIntermediateDirecto
 for file in [paths.launcherLog, paths.electronLog, paths.installLog] { trimLog(file) }
 Logger.shared = Logger(url: paths.launcherLog)
 var options = parseOptions()
-// Holding Option while opening Stella opens the launcher's own window instead of starting it.
 if !options.selfTest, !options.startNow, NSEvent.modifierFlags.contains(.option) { options.recovery = true }
 
 LauncherTrial.adopt(lockFile: paths.lockFile)

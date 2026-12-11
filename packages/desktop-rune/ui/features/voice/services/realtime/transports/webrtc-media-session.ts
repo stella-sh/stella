@@ -1,7 +1,3 @@
-// desktop-ui's WebRTCMediaSession runs unchanged in the voice media page (host.voice);
-// this stand-in carries its calls there, its data-channel events back, the SDP exchange to the
-// transport's fetcher here, and its analysers as page analysers.
-
 import {
   abortReason,
   type WebRTCMediaSessionHandlers,

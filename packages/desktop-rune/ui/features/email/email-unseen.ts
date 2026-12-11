@@ -2,7 +2,6 @@ import { serverNow } from "@stella/contracts/server-clock";
 import { useMemo, useSyncExternalStore } from "react";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
-import { useEmailFeature } from "./email-feature";
 
 const KEY = "stella.email.seenAt";
 const listeners = new Set<() => void>();
@@ -30,8 +29,7 @@ const subscribe = (listener: () => void) => {
 
 export function useEmailPageView(enabled = true) {
   const { hasConnectedAccount } = useAuthSessionState();
-  const on = useEmailFeature();
-  return useBackendView("email.page", enabled && hasConnectedAccount && on ? {} : "skip");
+  return useBackendView("email.page", enabled && hasConnectedAccount ? {} : "skip");
 }
 
 export const useEmailSeenAt = (): number => useSyncExternalStore(subscribe, () => seenAt);

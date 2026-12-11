@@ -10,20 +10,9 @@ import { wakePromptOf } from "./agent-wake-prompt.js";
 import { EMAIL_CARD_TYPE } from "./email-card.js";
 import { REMINDER_CARD_TYPE } from "./reminders.js";
 import { WELCOME_CARD_TYPE } from "./welcome-message.js";
-import {
-  splitMessageReplyRefs,
-  toReplyPreview,
-  type MessageReaction,
-  type RawReplyRef,
-  type ReplyRef,
-} from "./reply-refs.js";
+import { splitMessageReplyRefs } from "./reply-refs.js";
 import { SAFEGUARD_CARD_TYPE } from "./safeguard-block.js";
 import { SCHEDULE_NOTICE_CARD_TYPE } from "./schedule-notice.js";
-
-const asRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
 
 const recordReactions = new WeakMap<
   JournalMessageRecord,
@@ -41,29 +30,6 @@ const reactionsOf = (
   if (!reactions) {
     reactions = splitMessageReplyRefs(record.payload).reactions;
     recordReactions.set(record, reactions);
-  }
-  return reactions;
-};
-
-export const journalUserReactions = (
-  records: readonly JournalRecord[],
-): Map<number, MessageReaction> => {
-  const userSeqs = new Set<number>();
-  const reactions = new Map<number, MessageReaction>();
-  for (const record of records) {
-    if (record.kind !== "message" || record.hidden) continue;
-    if (record.role === "user") {
-      userSeqs.add(record.seq);
-      continue;
-    }
-    if (record.role !== "assistant") continue;
-    for (const reaction of reactionsOf(record)) {
-      if (!userSeqs.has(reaction.sequence)) continue;
-      reactions.set(reaction.sequence, {
-        emoji: reaction.emoji,
-        at: journalMessageTimestamp(record),
-      });
-    }
   }
   return reactions;
 };
@@ -149,44 +115,31 @@ export const journalMirroredWake = (
   return wake;
 };
 
-export const hasIncompleteLeadingJournalTurn = (
-  records: readonly JournalRecord[],
-  hasOlder: boolean,
-  options: { dropCardOnly?: boolean } = {},
-): boolean => {
-  if (!hasOlder || records.length === 0) return false;
-  const leadingTurnId = records[0]!.turnId;
-  const leadingTurn = records.filter(
-    (record) => record.turnId === leadingTurnId,
-  );
-  const hasPrompt = leadingTurn.some(
-    (record) =>
-      (record.kind === "message" && record.role === "user") ||
-      (record.kind === "card" &&
-        (record.card.type === "reminder" ||
-          record.card.type === "schedule-notice" ||
-          record.card.type === "email")),
-  );
-  if (hasPrompt) return false;
-  if (options.dropCardOnly) return true;
-  return leadingTurn.some(
-    (record) =>
-      (record.kind === "message" && record.role !== "user") ||
-      record.kind === "turn",
-  );
-};
-
 export const completeJournalWindowRecords = (
   records: readonly JournalRecord[],
   hasOlder: boolean,
-  options: { dropCardOnly?: boolean } = {},
 ): JournalRecord[] => {
-  if (!hasIncompleteLeadingJournalTurn(records, hasOlder, options)) {
-    return [...records];
-  }
-  const incompleteTurnId = records[0]!.turnId;
-  return records.filter((record) => record.turnId !== incompleteTurnId);
+  const leadingTurnId = hasOlder ? records[0]?.turnId : undefined;
+  if (leadingTurnId === undefined) return [...records];
+  const leadingTurn = records.filter((record) => record.turnId === leadingTurnId);
+  return journalTurnLacksPrompt(leadingTurn)
+    ? records.filter((record) => record.turnId !== leadingTurnId)
+    : [...records];
 };
+
+const PROMPT_CARD_TYPES: ReadonlySet<string> = new Set([
+  REMINDER_CARD_TYPE,
+  SCHEDULE_NOTICE_CARD_TYPE,
+  EMAIL_CARD_TYPE,
+  WELCOME_CARD_TYPE,
+]);
+
+export const journalTurnLacksPrompt = (turnRecords: readonly JournalRecord[]): boolean =>
+  !turnRecords.some(
+    (record) =>
+      (record.kind === "message" && record.role === "user") ||
+      (record.kind === "card" && PROMPT_CARD_TYPES.has(record.card.type)),
+  ) && turnRecords.some((record) => (record.kind === "message" && record.role !== "user") || record.kind === "turn");
 
 export const journalTerminalNotice = (
   turnRecords: readonly JournalRecord[],
@@ -206,64 +159,36 @@ export const journalTerminalNotice = (
   return alreadyReplied ? null : { ...terminal, notice };
 };
 
-export const resolveJournalReplyRefs = (args: {
-  raw: readonly RawReplyRef[];
-  recordsBySeq: Pick<ReadonlyMap<number, JournalRecord>, "get">;
-  turnUserRecord: JournalMessageRecord | undefined;
-  agentTitles?: Pick<ReadonlyMap<string, string>, "get">;
-  messageId: (record: JournalMessageRecord) => string;
-}): ReplyRef[] => {
-  const refs: ReplyRef[] = [];
-  const seen = new Set<string>();
-  const push = (ref: ReplyRef) => {
-    const key = ref.kind === "message" ? `m:${ref.id}` : `a:${ref.threadId}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    refs.push(ref);
-  };
-  for (const ref of args.raw) {
-    if (ref.kind === "agent") {
-      push({
-        kind: "agent",
-        threadId: ref.threadId,
-        title: args.agentTitles?.get(ref.threadId) ?? "",
-      });
+export const journalEndsMidRun = (records: readonly JournalRecord[]): boolean => {
+  let midRun = false;
+  for (const record of records) {
+    if (record.kind === "turn") {
+      if (record.phase !== "started" && record.phase !== "completed") return false;
       continue;
     }
-    const record = args.recordsBySeq.get(ref.sequence);
-    if (!record || record.kind !== "message" || record.hidden) continue;
-    if (record.role !== "user" && record.role !== "assistant") continue;
-    if (args.turnUserRecord && record.seq === args.turnUserRecord.seq) continue;
-    const text = messageText(record.payload);
-    push({
-      kind: "message",
-      sequence: ref.sequence,
-      id: args.messageId(record),
-      role: record.role,
-      preview: toReplyPreview(
-        record.role === "assistant" ? splitMessageReplyRefs(record.payload).text : text,
-      ),
-    });
+    if (record.kind !== "message") continue;
+    if (record.role === "toolResult") midRun = true;
+    else if (record.role === "assistant") {
+      const content: unknown = record.payload.content;
+      midRun =
+        Array.isArray(content) &&
+        content.some((block) => (block as { type?: unknown } | null)?.type === "toolCall");
+    }
   }
-  const turnAgent = args.turnUserRecord ? journalTurnAgent(args.turnUserRecord) : null;
-  if (turnAgent) {
-    push({
-      kind: "agent",
-      threadId: turnAgent.threadId,
-      title: args.agentTitles?.get(turnAgent.threadId) ?? turnAgent.title ?? "",
-    });
-  }
-  return refs;
+  return midRun;
 };
+
+export const journalTurnOnlyPrompts = (records: readonly JournalRecord[]): boolean =>
+  records.every(
+    (record) =>
+      (record.kind !== "message" || record.role === "user") &&
+      (record.kind !== "turn" || record.phase === "started" || record.phase === "completed"),
+  );
 
 type TurnAgent = { threadId: string; title?: string } | null;
 
 const turnAgents = new WeakMap<object, TurnAgent>();
 
-/**
- * The agent whose report or message woke this turn. A reply on such a turn is
- * about that agent's work, so it links to the agent without the model citing it.
- */
 export const journalTurnAgent = (
   prompt: Pick<JournalMessageRecord, "payload" | "hidden" | "clientMsgId">,
 ): TurnAgent => {
@@ -280,41 +205,4 @@ const readTurnAgent = (
   if (wake) return { threadId: wake.threadId, ...(wake.description ? { title: wake.description } : {}) };
   const note = agentNoteSender(messageText(prompt.payload));
   return note ? { threadId: note.threadId, title: note.title } : null;
-};
-
-export const storedJournalReplyRefs = (
-  payload: Record<string, unknown>,
-): ReplyRef[] => {
-  const runtime = asRecord(asRecord(payload.metadata)?.runtime);
-  if (!runtime || !Array.isArray(runtime.replyRefs)) return [];
-  return runtime.replyRefs.flatMap((entry: unknown): ReplyRef[] => {
-    const ref = asRecord(entry);
-    if (!ref) return [];
-    if (ref.kind === "agent" && typeof ref.threadId === "string") {
-      return [
-        {
-          kind: "agent",
-          threadId: ref.threadId,
-          title: typeof ref.title === "string" ? ref.title : "",
-        },
-      ];
-    }
-    if (
-      ref.kind === "message" &&
-      typeof ref.id === "string" &&
-      typeof ref.sequence === "number" &&
-      (ref.role === "user" || ref.role === "assistant")
-    ) {
-      return [
-        {
-          kind: "message",
-          id: ref.id,
-          sequence: ref.sequence,
-          role: ref.role,
-          preview: typeof ref.preview === "string" ? ref.preview : "",
-        },
-      ];
-    }
-    return [];
-  });
 };

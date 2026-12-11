@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - "launcher/**"
+      - "packages/desktop-rune/engine/linux-build/**"
       - ".github/workflows/build-launchers.yml"
       - ".github/scripts/update-links-check.ps1"
       - "packages/desktop/scripts/check-update-links.mjs"
@@ -39,10 +40,9 @@ env:
   STELLA_APPLE_TEAM_ID: ${{ vars.STELLA_APPLE_TEAM_ID }}
   STELLA_UPDATE_SIGNER: ${{ vars.STELLA_UPDATE_SIGNER || 'FromYou, LLC' }}
   STELLA_LINUX_UPDATE_PUBLIC_KEY: ${{ vars.STELLA_LINUX_UPDATE_PUBLIC_KEY }}
+  STELLA_LAUNCHER_RELEASE_PUBLIC_KEY: ${{ vars.STELLA_LAUNCHER_RELEASE_PUBLIC_KEY }}
+  STELLA_APP_RELEASE_PUBLIC_KEY: ${{ vars.STELLA_APP_RELEASE_PUBLIC_KEY }}
   STELLA_DEV_BACKEND_URL: ${{ vars.STELLA_DEV_BACKEND_URL || 'https://stella-v2-cloud-builder-dev.fromyou.workers.dev' }}
-  # The self-tests mark the built launcher as downloaded from this stella.sh guide (the address a
-  # browser records on the file) and check that the launcher hands it to Stella, which names the
-  # guide in <root>/stella-home/state/install-source.json (install-source.ts).
   INSTALL_SOURCE_GUIDE: game-mods/gta-6-mods
 
 concurrency:
@@ -184,7 +184,6 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          # A re-run of failed jobs restores the build of whichever attempt made it.
           restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
@@ -267,7 +266,6 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          # A re-run of failed jobs restores the build of whichever attempt made it.
           restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
@@ -301,7 +299,6 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          # A re-run of failed jobs restores the build of whichever attempt made it.
           restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
@@ -382,17 +379,19 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Install build and engine runtime dependencies
+      - name: Install engine runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libssl-dev libsecret-1-dev \
+          sudo apt-get install -y --no-install-recommends \
             sway mesa-vulkan-drivers libvulkan1 libwebkit2gtk-4.1-0 libasound2t64 libsecret-1-0 unzip
 
+      # Built inside Ubuntu 22.04 so it starts on 22.04, Debian 12 and everything newer; a launcher
+      # built on this 24.04 runner needs glibc 2.38. The self-test below then runs it on 24.04.
       - name: Build stella-launcher
         env:
           STELLA_LAUNCHER_VERSION: ${{ github.run_number }}
           STELLA_LAUNCHER_PUBLISHED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && '1' || '0' }}
-        run: launcher/linux/build.sh
+        run: packages/desktop-rune/engine/linux-build/build.sh launcher
 
       - name: Self-test
         env:
@@ -400,7 +399,6 @@ jobs:
           STELLA_LAUNCHER_KEY_FILE: ${{ runner.temp }}/test-key/signing.pem
           STELLA_LAUNCHER_BACKEND_URL: ${{ env.STELLA_DEV_BACKEND_URL }}
           VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.json
-        # Stella's engine draws through Wayland only: a headless sway stands in for the desktop.
         run: |
           set -euo pipefail
           bin=launcher/linux/build/stella-launcher
@@ -501,9 +499,68 @@ jobs:
             -in "$RUNNER_TEMP/update-message" -sigfile "$RUNNER_TEMP/update.sig"
           base64 -w0 "$RUNNER_TEMP/update.sig" > SHA256SUMS.sig
 
-      # The launchers fetch Bun (and their other GitHub runtimes) from this mirror
-      # first, so every pin they ship is mirrored before they go out. A failure
-      # here only costs speed: the launchers fall back to GitHub.
+      - uses: actions/checkout@v4
+        with:
+          path: signer-source
+          sparse-checkout: |
+            packages/contracts/pq-hybrid.ts
+            packages/contracts/vendor/noble-post-quantum/
+            scripts/sign-launcher-release.ts
+            launcher/app-release-key-id
+          sparse-checkout-cone-mode: false
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Sign the launcher release (ed25519+mldsa65, every launcher)
+        env:
+          LAUNCHER_RELEASE_ED25519_KEY: ${{ secrets.LINUX_LAUNCHER_SIGNING_KEY }}
+          LAUNCHER_RELEASE_MLDSA65_SEED: ${{ secrets.LAUNCHER_RELEASE_MLDSA65_SEED }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" ] || [ -z "$LAUNCHER_RELEASE_MLDSA65_SEED" ]; then
+            echo "STELLA_LAUNCHER_RELEASE_PUBLIC_KEY and LAUNCHER_RELEASE_MLDSA65_SEED must both be set to publish launchers." >&2
+            exit 1
+          fi
+          for binary in stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella.exe; do
+            if ! grep -qaF "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" "launchers/$binary"; then
+              echo "$binary does not pin STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" >&2
+              exit 1
+            fi
+          done
+          if ! unzip -p launchers/Stella-macos.zip 'Stella.app/Contents/Info.plist' | grep -qaF "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY"; then
+            echo "Stella-macos.zip's Info.plist does not pin STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" >&2
+            exit 1
+          fi
+          app_key_id=
+          if [ -f signer-source/launcher/app-release-key-id ]; then
+            app_key_id=$(tr -d '[:space:]' < signer-source/launcher/app-release-key-id)
+          fi
+          if [ -n "$app_key_id" ] && [ "${STELLA_APP_RELEASE_PUBLIC_KEY%%:*}" != "$app_key_id" ]; then
+            echo "launcher/app-release-key-id requires STELLA_APP_RELEASE_PUBLIC_KEY to pin $app_key_id; it pins '${STELLA_APP_RELEASE_PUBLIC_KEY%%:*}'" >&2
+            exit 1
+          fi
+          if [ -n "$STELLA_APP_RELEASE_PUBLIC_KEY" ]; then
+            for binary in stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella.exe; do
+              if ! grep -qaF "$STELLA_APP_RELEASE_PUBLIC_KEY" "launchers/$binary"; then
+                echo "$binary does not pin STELLA_APP_RELEASE_PUBLIC_KEY" >&2
+                exit 1
+              fi
+            done
+            if ! unzip -p launchers/Stella-macos.zip 'Stella.app/Contents/Info.plist' | grep -qaF "$STELLA_APP_RELEASE_PUBLIC_KEY"; then
+              echo "Stella-macos.zip's Info.plist does not pin STELLA_APP_RELEASE_PUBLIC_KEY" >&2
+              exit 1
+            fi
+          fi
+          signer="$RUNNER_TEMP/release-signer"
+          mkdir -p "$signer/packages/contracts" "$signer/scripts"
+          cp signer-source/packages/contracts/pq-hybrid.ts "$signer/packages/contracts/"
+          # pq-hybrid.ts imports the vendored @noble/post-quantum next to it (#90.2).
+          cp -R signer-source/packages/contracts/vendor "$signer/packages/contracts/"
+          cp signer-source/scripts/sign-launcher-release.ts "$signer/scripts/"
+          (cd "$signer" && echo '{"private":true}' > package.json && bun add --exact @noble/curves@2.4.0 @noble/hashes@2.4.0 @noble/ciphers@2.4.0)
+          bun "$signer/scripts/sign-launcher-release.ts" --dir launchers --expect-public "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" \
+            --live "${STELLA_RELEASES_URL:-https://dl.stella.sh}/launcher/stable"
+          test -s launchers/SHA256SUMS.hybrid.sig
       - uses: actions/checkout@v4
         if: env.R2_ACCESS_KEY_ID != '' && env.R2_SECRET_ACCESS_KEY != '' && env.R2_BUCKET != '' && env.R2_ENDPOINT != ''
         with:
@@ -527,6 +584,7 @@ jobs:
           export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="auto"
           files="Stella-macos.dmg Stella-macos.zip Stella.exe stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella-linux-x64.deb Stella-linux-arm64.deb SHA256SUMS SHA256SUMS.sig VERSION"
+          files="${files/SHA256SUMS.sig/SHA256SUMS.sig SHA256SUMS.hybrid.sig}"
           # AUR stella-desktop-bin and winget FROMYOU.Stella pin these URLs and checksums.
           for file in $files; do
             aws s3 cp "launchers/$file" "s3://${R2_BUCKET}/launcher/releases/${{ github.run_number }}/$file" \

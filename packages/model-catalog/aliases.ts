@@ -44,6 +44,9 @@ export type StellaDefaultEntry = {
 
 const DISPLAY_NAMES: Record<string, string> = {
   "meta/muse-ember": "Muse Ember",
+  "meta/muse-ember-1.1": "Muse Ember 1.1",
+  "meta/muse-spark-1.3": "Muse Spark 1.3",
+  "meta/muse-spark-1.3-contributor": "Muse Spark 1.3",
   "openai/gpt-6-luna": "GPT-6 Luna",
   "openai/gpt-6.1-terra": "GPT-6.1 Terra",
   "deepseek/deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
@@ -58,7 +61,6 @@ const titleCase = (value: string): string =>
     .map((part) => part.slice(0, 1).toUpperCase() + part.slice(1))
     .join(" ");
 
-/** A managed model's name as users see it ("DeepSeek V4.1 Flash"), from its upstream id. */
 export const managedModelDisplayName = (upstreamModel: string): string => {
   const mapped = DISPLAY_NAMES[upstreamModel];
   if (mapped) return mapped;
@@ -81,12 +83,20 @@ const catalogRoutingModel = (config: ModelConfig): string =>
     ? `openrouter/${config.model}`
     : config.model;
 
-const listUpstreamManagedModels = (): string[] => {
-  return listManagedModelIds()
+// The catalog is constant: sorted once per process, each display name computed once and compared with one collator
+// (`localeCompare` builds its collation per call, which an interpreted VM pays for on every comparison of every list).
+let upstreamManagedModels: readonly string[] | undefined;
+const listUpstreamManagedModels = (): readonly string[] => {
+  if (upstreamManagedModels) return upstreamManagedModels;
+  const collator = new Intl.Collator();
+  upstreamManagedModels = listManagedModelIds()
     .filter((model) =>
       isStellaModelAllowedForAudience(toStellaModelId(model), "pro"),
     )
-    .sort((a, b) => managedModelDisplayName(a).localeCompare(managedModelDisplayName(b)));
+    .map((model) => ({ model, name: managedModelDisplayName(model) }))
+    .sort((a, b) => collator.compare(a.name, b.name))
+    .map(({ model }) => model);
+  return upstreamManagedModels;
 };
 
 const catalogApiForModel = (upstreamModel: string): ManagedProtocol => {
@@ -140,7 +150,6 @@ export const parseStellaModelSelection = (
   return { kind: "upstream", model: aliasOrUpstreamModel };
 };
 
-/** Stella picked the model (stella/default or a mode), not the user from the model list. */
 export const isStellaPickedModel = (selection: string | null | undefined): boolean => {
   const parsed = parseStellaModelSelection(selection);
   return parsed?.kind === "default" || parsed?.kind === "mode";

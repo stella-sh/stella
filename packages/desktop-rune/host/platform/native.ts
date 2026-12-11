@@ -1,7 +1,3 @@
-// shell, dialog, clipboard, nativeTheme, powerMonitor, powerSaveBlocker, globalShortcut, Menu,
-// MenuItem, Tray and Notification over the engine platform API. Message boxes have no native
-// engine path: they are queued in `hostDialogs` for the UI to draw and answer.
-
 import { EventEmitter } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
@@ -10,6 +6,8 @@ import { request } from "../bridge";
 import { portalShortcut } from "./portal-shortcut-ids";
 import { NativeImage, nativeImage } from "./native-image";
 import { app } from "./app";
+import { engineKeep, engineKept, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import type { BrowserWindow } from "./browser-window";
 import {
   hostDialogs,
@@ -145,7 +143,6 @@ export const clipboard = {
   read(format: string) { return format.startsWith("text/") ? clipboardText : ""; },
 };
 
-/** Electron's main-process ClipboardItem: MIME type → Blob (or a promise of one). */
 export class ClipboardItem {
   readonly types: string[];
   constructor(readonly items: Record<string, Blob | string | Promise<Blob | string>>) { this.types = Object.keys(items); }
@@ -168,13 +165,10 @@ const writeClipboardItems = async (items: ClipboardItem[]) => {
   }
 };
 
-/** A child that holds sleep off until it, or this process, exits. */
 const blockerChild = (type: string, reason: string): ChildProcess | null => {
   const cmd = process.platform === "darwin"
     ? ["caffeinate", type === "prevent-display-sleep" ? "-d" : "-i", "-w", String(process.pid)]
     : process.platform === "linux"
-      // Fallback only (no engine, or logind refused it over the bus): the wait loop ends the
-      // inhibitor once this process is gone, which `sleep infinity` never did after a crash.
       ? ["systemd-inhibit", `--what=${type === "prevent-display-sleep" ? "idle:sleep" : "sleep"}`, "--who=Stella", `--why=${reason}`, "--mode=block",
         "sh", "-c", `while kill -0 ${process.pid} 2>/dev/null; do sleep 5; done`]
       : null;
@@ -208,12 +202,22 @@ export const powerSaveBlocker = {
   },
   stop(id: number) { return powerBlockerVault.stop(id); },
   isStarted(id: number) { return powerBlockerVault.blockers.has(id); },
+  lease(name: string, type: "prevent-app-suspension" | "prevent-display-sleep", held: boolean) {
+    const id = powerBlockerVault.leases.get(name);
+    const current = id !== undefined && powerBlockerVault.blockers.get(id)?.type === type ? id : undefined;
+    if (id !== undefined && current === undefined) powerBlockerVault.stop(id);
+    if (!held) {
+      if (current !== undefined) powerBlockerVault.stop(current);
+      return;
+    }
+    if (current === undefined) powerBlockerVault.leases.set(name, this.start(type));
+  },
 };
 
 export const globalShortcut = {
-  register(accelerator: string, callback: () => void): boolean {
+  register(accelerator: string, callback: () => void, owner?: string): boolean {
     const named = process.platform === "linux" ? portalShortcut(accelerator) : null;
-    const registered = (e: EngineApi) => (named ? request<boolean>("shortcut.register", { accelerator, ...named }) : e.shortcut.register(accelerator));
+    const registered = () => request<boolean>("shortcut.register", { accelerator, owner, ...named });
     return shortcutVault.register(accelerator, callback, () => viaEngine("shortcut.register", registered, () => true));
   },
   registerAll(accelerators: string[], callback: () => void) { for (const a of accelerators) globalShortcut.register(a, callback); },
@@ -313,7 +317,6 @@ type Role = {
   accelerator?: string;
   submenu?(): MenuItemOptions[];
   run?(win: BrowserWindow | null): void;
-  /** False where the host has nothing behind the role: its item shows disabled. */
   available?: boolean;
 };
 
@@ -501,10 +504,18 @@ export class Tray extends EventEmitter {
 
 const notifications = new Map<string, Notification>();
 let nextNotification = 1;
+const NOTIFICATION_RUN_KEY = "notification-run";
+const notificationRun = (() => {
+  const kept = engineKept(NOTIFICATION_RUN_KEY);
+  if (kept) return kept;
+  const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36)}`;
+  engineKeep(NOTIFICATION_RUN_KEY, run);
+  return run;
+})();
 
 export class Notification extends EventEmitter {
   static isSupported() { return true; }
-  readonly id = `n${nextNotification++}`;
+  readonly id = `n${notificationRun}.${engineVmGeneration()}.${nextNotification++}`;
   title: string;
   subtitle: string;
   body: string;
@@ -520,7 +531,9 @@ export class Notification extends EventEmitter {
     this.urgency = options.urgency ?? "normal";
     this.icon = typeof options.icon === "string" ? options.icon : undefined;
   }
+  shownAt = 0;
   show() {
+    this.shownAt = Date.now();
     notifications.set(this.id, this);
     void viaEngine("notify", (e) => e.notify({ id: this.id, title: this.title, body: this.body, icon: this.icon, silent: this.silent, urgency: this.urgency }), () => {
       console.error(`[notification] ${this.title}: ${this.body}`);
@@ -536,4 +549,21 @@ export class Notification extends EventEmitter {
   }
 }
 
-onEngine("notification", (event) => notifications.get(event.id)?.handleEngineEvent(event.action));
+const CLICK_HOLD_MS = 10 * 60_000;
+registerHibernateHold({
+  key: "notifications",
+  blocker: () => {
+    const now = Date.now();
+    for (const n of notifications.values()) if (n.listenerCount("click") > 0 && now - n.shownAt < CLICK_HOLD_MS) return "notification awaiting click";
+    return null;
+  },
+});
+
+onEngine("notification", (event) => {
+  const n = notifications.get(event.id);
+  if (n) {
+    n.handleEngineEvent(event.action);
+    return;
+  }
+  if (event.action === "click") app.emit("activate", {}, true);
+});

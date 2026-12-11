@@ -22,7 +22,7 @@ const finishPhoneApp = () => {
 };
 
 const openPhoneDialog = () => {
-  void import("@/router").then(({ router }) => {
+  void import("@/app/route-store").then(({ router }) => {
     void router.navigate({
       to: ".",
       search: (prev) => ({ ...prev, dialog: "connect" }),

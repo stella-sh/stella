@@ -3,15 +3,19 @@ import { injectCanvasActionBridge } from "@stella/contracts/canvas-actions";
 import { injectCanvasBridge } from "@stella/contracts/canvas-bridge";
 import { dispatchComposeText } from "@/shared/lib/stella-orb-chat";
 import { useViewerWindow } from "@/shell/workspace-stage/viewer-item-context";
-import type { Layout, WebviewMessage, WebviewRequest } from "../../../../host/rune-jsx/props";
+import type { HtmlPageState, Layout, WebviewMessage, WebviewRequest } from "../../../../host/rune-jsx/props";
 import { useRetainedSurfaceActive } from "../../../kit";
-import { useTokens } from "../../../theme";
+import { useTokens, fixed } from "../../../theme";
 import { useViewerInsets } from "../../phone";
 import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
+import { openExternalUrl } from "@/platform/desktop/open-external";
+import { useTheme } from "@/context/theme-context";
+
+/** Local HTML documents open in the engine's own renderer unless STELLA_NATIVE_HTML=0. */
+const nativeHtmlPages = () => process.env.STELLA_NATIVE_HTML !== "0";
 
 export type CanvasFrameSource = { src: string } | { html: string };
 
-/** What the canvas page posts to its host; everything else a page posts to itself stays in the page. */
 const OUTGOING = ["stella:canvas-link", "stella:canvas-open-external", "stella:canvas-compose", "stella:canvas-selection", "stella:canvas-scrolled", "stella:rune-canvas-port-out"];
 
 /**
@@ -111,19 +115,12 @@ const CANVAS_PRELOAD = `(() => {
   window.addEventListener("load", reportScheme);
 })();`;
 
-/**
- * Chromium's backdrop for an iframe: transparent when the page's used color scheme is the
- * embedder's, otherwise opaque in the page's canvas colour (white for a page that sets none).
- * Until the page reports (`null`), nothing: as in Chromium, a document that hasn't committed
- * paints no canvas, so a dark app shows no white sheet while a slow page loads (the phone's
- * WKWebView takes a second or more to report a dark page as dark).
- */
 const pageBackdrop = (scheme: string | null, appDark: boolean): string | undefined => {
   if (scheme === null) return undefined;
   const offered = scheme.split(/\s+/).filter((s) => s === "light" || s === "dark");
   const used = offered.includes(appDark ? "dark" : "light") ? (appDark ? "dark" : "light") : (offered[0] ?? "light");
   if ((used === "dark") === appDark) return undefined;
-  return used === "dark" ? "#121212" : "#ffffff";
+  return used === "dark" ? fixed.page.dark : fixed.page.light;
 };
 
 const scrollMemory = new Map<string, { x: number; y: number }>();
@@ -158,7 +155,6 @@ const canvasSelection = (data: { [key: string]: unknown }, frame: Layout | null,
  */
 export type CanvasFrameListener = (data: unknown, activated: boolean | undefined) => void;
 
-/** The page side of a canvas frame: post to it, or hand it the action port. */
 export type CanvasFrameHost = {
   post: (data: unknown) => void;
   openPort: (onMessage: CanvasFrameListener) => { post: (data: unknown) => void; close: () => void };
@@ -178,7 +174,6 @@ const frameHost = (id: string, portListener: { current: CanvasFrameListener | nu
   },
 });
 
-/** desktop-ui's `CanvasFrame` as a lazy OS WebView: the canvas URL (served by main's canvas protocol) or bridged HTML. */
 export function CanvasFrame({
   id,
   source,
@@ -186,9 +181,12 @@ export function CanvasFrame({
   onDocument,
   onNavigatedAway,
   onMessage,
+  native,
 }: {
   id: string;
   source: CanvasFrameSource;
+  /** The page as a document the engine can draw itself (a local file); it opens natively and falls back to the WebView when the engine refuses it. */
+  native?: { url: string } | null;
   title: string;
   onDocument?: (host: CanvasFrameHost) => void;
   onNavigatedAway?: () => void;
@@ -217,10 +215,13 @@ export function CanvasFrame({
   appDarkRef.current = appDark;
   const insetsRef = useRef(viewerInsets);
   insetsRef.current = viewerInsets;
+  const [nativeRefused, setNativeRefused] = useState(false);
+  const mountedAt = useRef(performance.now());
+  const darkPage = useTheme().resolvedColorMode === "dark";
 
   useEffect(() => {
-    host.post({ type: "stella:canvas-visibility", active });
-  }, [active, host]);
+  host.post({ type: "stella:canvas-visibility", active });
+}, [active, host]);
 
   useEffect(() => {
     if (viewerInsets.top > 0 || viewerInsets.bottom > 0) {
@@ -241,6 +242,7 @@ export function CanvasFrame({
       if (insetsRef.current.top > 0 || insetsRef.current.bottom > 0) {
         host.post({ type: "stella:web-insets", top: insetsRef.current.top, bottom: insetsRef.current.bottom, safeTop: insetsRef.current.safeTop });
       }
+      if (loads.current === 0) console.info(`[html-page] ${id} WebView loaded ${Math.round(performance.now() - mountedAt.current)} ms after mount`);
       const saved = scrollMemory.get(id);
       if (loads.current === 0 && saved) host.post({ type: "stella:canvas-scroll", ...saved });
       if (!activeRef.current) host.post({ type: "stella:canvas-visibility", active: false });
@@ -287,6 +289,28 @@ export function CanvasFrame({
     [host, id, isMain],
   );
 
+  if (native && !nativeRefused && nativeHtmlPages()) {
+    return (
+      <htmlpage
+        id={`${id}-native`}
+        grow={1}
+        minH={0}
+        w="full"
+        url={native.url}
+        dark={darkPage}
+        onPageState={(e: HtmlPageState) => {
+          if (e.state === "fallback") {
+            console.info(`[html-page] ${native.url} opens in the WebView: ${e.reason}`);
+            setNativeRefused(true);
+          } else if (e.state === "navigate") {
+            openExternalUrl(e.url);
+          } else if (e.state === "painted") {
+            console.info(`[html-page] ${native.url} painted natively ${Math.round(performance.now() - mountedAt.current)} ms after mount (page ${Math.round(e.ms)} ms)`);
+          }
+        }}
+      />
+    );
+  }
   return (
     <webview
       id={id}
@@ -309,7 +333,6 @@ export function CanvasFrame({
   );
 }
 
-/** desktop-ui's `useHtmlCanvasSource`: HTML registered with main's canvas protocol, or bridged inline when there is none. */
 export function useHtmlCanvasSource(html: string): { source: CanvasFrameSource | null; error: string | null } {
   const display = window.desktop?.display;
   const register = typeof display?.canvasHtmlUrl === "function" ? display.canvasHtmlUrl : null;

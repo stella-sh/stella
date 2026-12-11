@@ -20,6 +20,7 @@ const NOISE_FACTOR = 3;
 const MIN_LEVEL = 100;
 const CONCURRENCY = 3;
 const SEGMENT_PAUSE_MS = 700;
+const UNTRANSCRIBED = "[speech here couldn't be transcribed]";
 
 type Run = { start: number; end: number };
 type Clip = { start: number; end: number; speech: Run[] };
@@ -252,14 +253,18 @@ export const transcribeCapture = async (wav: ArrayBuffer | null): Promise<ShowSt
     const spread = spreadWords(result.text, whole);
     return { source: "on-device", text: result.text, segments: segmentsOf(spread), words: spread, estimated: true };
   }
-  const texts = await mapLimit(clips, CONCURRENCY, async (clip) => {
+  const ownKey = route === "openrouter";
+  const texts = await mapLimit(clips, ownKey ? 1 : CONCURRENCY, async (clip) => {
     const from = Math.floor((clip.start * SAMPLE_RATE) / 1000);
     const to = Math.min(pcm.length, Math.ceil((clip.end * SAMPLE_RATE) / 1000));
-    try {
-      return (await transcribeDictation(wavOf(pcm.subarray(from, to)))).trim();
-    } catch (error) {
-      console.warn("[show-stella] a stretch of speech wasn't transcribed:", (error as Error)?.message);
-      return null;
+    const wav = wavOf(pcm.subarray(from, to));
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return (await transcribeDictation(wav)).trim();
+      } catch (error) {
+        console.warn("[show-stella] a stretch of speech wasn't transcribed:", (error as Error)?.message);
+        if (!ownKey || attempt >= 1) return null;
+      }
     }
   });
   if (texts.every((text) => text === null)) {
@@ -269,9 +274,14 @@ export const transcribeCapture = async (wav: ArrayBuffer | null): Promise<ShowSt
   const segments: ShowStellaTranscript["segments"] = [];
   clips.forEach((clip, i) => {
     const text = texts[i];
-    if (!text) return;
     const speechStart = clip.speech[0]!.start;
     const speechEnd = clip.speech[clip.speech.length - 1]!.end;
+    if (text === null) {
+      segments.push({ t0: speechStart, t1: speechEnd, text: UNTRANSCRIBED });
+      words.push({ t0: speechStart, t1: speechEnd, text: UNTRANSCRIBED });
+      return;
+    }
+    if (!text) return;
     segments.push({ t0: speechStart, t1: speechEnd, text });
     words.push(...spreadWords(text, clip));
   });

@@ -10,7 +10,6 @@ import type { OpenSession } from "./sessions.js";
 type DesktopChats = import("@stella/agent/host/desktop-chats").DesktopChats;
 
 const bySession = new WeakMap<OpenSession, LocalJournals>();
-/** The devices' open streams of each chat, by conversation. */
 const watchersBySession = new WeakMap<OpenSession, Map<string, Set<string>>>();
 
 const watchersOf = (session: OpenSession): Map<string, Set<string>> => {
@@ -19,15 +18,9 @@ const watchersOf = (session: OpenSession): Map<string, Set<string>> => {
   return known;
 };
 
-/**
- * This computer's own chats as journals. A change goes out with the chat's events only while a
- * device has that chat open: nothing else reads them.
- */
 type AgentsHeard = { heard: string; timer: WorkerTimerHandle | null };
-/** What each watched chat's devices last heard of its running tasks. */
 const agentsBySession = new WeakMap<OpenSession, Map<string, AgentsHeard>>();
 const AGENTS_SETTLE_MS = 300;
-/** Task states that change without a chat event (a task's own turns) still reach a watching device. */
 const AGENTS_POLL_MS = 3_000;
 
 const agentsOf = (session: OpenSession): Map<string, AgentsHeard> => {
@@ -36,7 +29,6 @@ const agentsOf = (session: OpenSession): Map<string, AgentsHeard> => {
   return known;
 };
 
-/** The chat's tasks still going, as the cloud's conversation hub lists them for a device. */
 const runningAgents = async (chats: DesktopChats, conversationId: string): Promise<AgentActivityEntry[]> => {
   const { agents } = (await chats.request({ op: "agents", conversationId })) as PiChatAgentsResult;
   return agents
@@ -78,7 +70,6 @@ const refreshAgents = async (session: OpenSession, hostBus: HostBus.Interface, c
   }
 };
 
-/** A chat's events may change its tasks: devices watching it hear the new running set. Unwatched chats cost nothing. */
 export const noteLocalChatEvents = (
   session: OpenSession,
   hostBus: HostBus.Interface,
@@ -141,7 +132,6 @@ export const localJournalRequest = async (
       return { ok: true };
     }
     case "journal.head": {
-      // Opening the chat starts its mirror, which writes (or catches up) its journal.
       await chats.request({ op: "follow", conversationId: request.conversationId });
       const head = journals.head(request.conversationId);
       const agents = await runningAgents(chats, request.conversationId).catch(() => []);

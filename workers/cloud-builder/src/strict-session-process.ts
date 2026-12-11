@@ -186,7 +186,6 @@ const trustedProcessCommand = (argv: readonly string[]): string => {
   return argv.map(quoteShellArg).join(" ");
 };
 
-/** A null timeoutMs runs the process with no command deadline; its caller bounds it. */
 export const capturedSessionExec = async (
   session: CapturedSession,
   argv: readonly string[],
@@ -347,7 +346,6 @@ export const capturedSessionExec = async (
       : Promise.reject(
           new Error("Durable process status observation is unavailable."),
         );
-    // Without a command deadline the exit stream may give up first; status polling still observes the exit.
     const exitStreamObservation = process
       .waitForExit(commandTimeoutMs ?? undefined)
       .then<TerminalObservation>((exit) => ({

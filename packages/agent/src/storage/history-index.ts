@@ -1,14 +1,5 @@
-/**
- * One rebuildable index per thread. A short read on an unindexed thread needs only its durable
- * message range and the IDs removed by safeguards. Indexed queries catch up before answering.
- * `history_terms` holds each record's search stems as one `ascii` token each, so a phrase query finds exactly the
- * records `searchHistoryRecords` would match, and `history_records` keeps the token counts its ranking needs.
- *
- * All SQLite/FTS5 indexing and search work runs on a dedicated unref'd worker thread with an LRU
- * cache of open index handles, in-memory corpus totals, and `fts5vocab` top-K ranking across both
- * single-term and multi-term/phrase queries so the main runtime loop stays unstalled.
- */
 import { Database, type SQLQueryBindings } from "bun:sqlite";
+import * as fs from "node:fs";
 import { link, mkdir, open, readdir, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -19,6 +10,7 @@ import {
   answerOwnHistoryWith,
   historyMessageText,
   historyQueryStatement,
+  historyQuotedPhrases,
   historyRecordTokens,
   historySearchPlan,
   historyTermIdf,
@@ -26,6 +18,7 @@ import {
   OWN_READ_RECORDS_MAX,
   pageHistoryStems,
   rankHistoryMatches,
+  type HistoryCorpus,
   type HistoryRecord,
   type HistorySearchKind,
   type HistorySearchPlan,
@@ -33,15 +26,21 @@ import {
   type OwnHistoryRow,
 } from "@stella/contracts/history-search";
 import { historyEntryEffect, removedHistoryTargets, type HistoryEntriesAfter, type OwnHistoryIndex } from "../stella/own-history.ts";
+import { getAdditiveRuntime, HISTORY_ADDITIVE_SOURCE } from "./history-additive.ts";
 
 const FORMAT = 1;
+const ADDITIVE_SIDECAR_SUFFIX = ".additive.v1";
+const sidecarPathOf = (file: string): string => `${file}${ADDITIVE_SIDECAR_SUFFIX}`;
 const RESULT_MAX_BYTES = 1024 * 1024;
 const UNUSED_FOR_MS = 30 * 24 * 60 * 60_000;
 const SWEEP_EVERY_MS = 24 * 60 * 60_000;
 const UTIMES_THROTTLE_MS = 60_000;
 const MAX_OPEN_INDEXES = 16;
 const IDLE_INDEX_CLOSE_MS = 60_000;
-/** Holds the place of a word that normalizes to nothing; no search stem can equal it. */
+// The relevance layer holds RAM per index (about 80 MB for 30k messages); only the most recently
+// searched indexes keep one, and none past this many messages (those rank on FTS5 alone).
+const MAX_ADDITIVE_INDEXES = 2;
+const ADDITIVE_MAX_DOCUMENTS = 250_000;
 const EMPTY_STEM = "";
 
 const SCHEMA = [
@@ -69,7 +68,8 @@ const rebuildable = (error: unknown): boolean =>
   error instanceof Error && (error.name === "SQLiteError" || error.message.startsWith("history index format"));
 
 const removeIndexFile = async (file: string): Promise<void> => {
-  await Promise.all(["", "-wal", "-shm"].map((suffix) => rm(`${file}${suffix}`, { force: true })));
+  closeFastHandle(file);
+  await Promise.all(["", "-wal", "-shm", ADDITIVE_SIDECAR_SUFFIX].map((suffix) => rm(`${file}${suffix}`, { force: true })));
 };
 
 type ExtractedEntry = {
@@ -88,6 +88,8 @@ type ExtractedEntry = {
 };
 
 type SerializedSearchPlan = {
+  text: string;
+  phrases: string[][];
   terms: string[][];
   kinds: HistorySearchKind[];
   limit: number;
@@ -97,7 +99,24 @@ type SerializedSearchPlan = {
 
 type WorkerSearchResult = {
   winners: HistoryRecord[];
-  corpus: { documents: number; tokens: number; matching?: number };
+  corpus: HistoryCorpus;
+  /** Set when the relevance layer ranked the winners: their order is final. */
+  ranked?: boolean;
+  /** The lowercased words the relevance layer matched for the query (synonyms, compound parts). */
+  words?: string[];
+  /** The winners' seqs that lack some query word (found through other words). */
+  related?: number[];
+};
+
+const ASCII_WS = /\s+/g;
+const UNICODE_WS = /\s+/gu;
+const NON_ASCII = /[^\x00-\x7f]/;
+
+const normalizeSpaces = (raw: string): string => {
+  if (!NON_ASCII.test(raw)) {
+    return raw.replace(ASCII_WS, " ").trim();
+  }
+  return raw.replace(UNICODE_WS, " ").trim();
 };
 
 const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
@@ -114,7 +133,7 @@ const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
     let text: string | undefined;
     let searchKind: HistorySearchKind | undefined;
     if (row.role !== "toolResult") {
-      const normalized = historyMessageText(row.payload).replace(/\s+/gu, " ").trim();
+      const normalized = normalizeSpaces(historyMessageText(row.payload));
       const kind = agentHistoryKind(row.role, normalized);
       if (kind && normalized) {
         text = normalized;
@@ -141,45 +160,75 @@ const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { Database } = require("bun:sqlite");
-const { format, resultMaxBytes, emptyStem, maxOpenIndexes, idleCloseMs, schema, ownReadMax } = workerData;
+const fs = require("node:fs");
+const { format, resultMaxBytes, emptyStem, maxOpenIndexes, idleCloseMs, schema, ownReadMax, maxAdditiveIndexes, additiveMaxDocuments } = workerData;
+${HISTORY_ADDITIVE_SOURCE}
 
 const HISTORY_WORDS = /[\\p{L}\\p{N}]+/gu;
+const HISTORY_ASCII_WORDS = /[a-z0-9]+/g;
+const HISTORY_NON_ASCII = /[^\\x00-\\x7f]/;
 const COMBINING_MARKS = /\\p{M}/gu;
-const STEM_SUFFIXES = ["ations", "ation", "ingly", "ings", "ing", "edly", "ies", "ied", "ed", "es", "ly", "s"];
 
 const stem = (token) => {
-  if (token.length <= 3) return token;
-  for (let i = 0; i < STEM_SUFFIXES.length; i += 1) {
-    const suffix = STEM_SUFFIXES[i];
-    if (token.endsWith(suffix) && token.length - suffix.length >= 3) {
-      const base = token.slice(0, -suffix.length);
-      return suffix === "ies" || suffix === "ied" ? base + "y" : base;
-    }
+  const len = token.length;
+  if (len <= 3) return token;
+  const last = token.charCodeAt(len - 1);
+  if (last === 115) {
+    if (len >= 9 && token.endsWith("ations")) return token.slice(0, -6);
+    if (len >= 7 && token.endsWith("ings")) return token.slice(0, -4);
+    if (len >= 6 && token.endsWith("ies")) return token.slice(0, -3) + "y";
+    if (len >= 5 && token.endsWith("es")) return token.slice(0, -2);
+    return token.slice(0, -1);
+  }
+  if (last === 110) return len >= 8 && token.endsWith("ation") ? token.slice(0, -5) : token;
+  if (last === 121) {
+    if (len >= 8 && token.endsWith("ingly")) return token.slice(0, -5);
+    if (len >= 7 && token.endsWith("edly")) return token.slice(0, -4);
+    if (len >= 5 && token.endsWith("ly")) return token.slice(0, -2);
+    return token;
+  }
+  if (last === 103) return len >= 6 && token.endsWith("ing") ? token.slice(0, -3) : token;
+  if (last === 100) {
+    if (len >= 6 && token.endsWith("ied")) return token.slice(0, -3) + "y";
+    if (len >= 5 && token.endsWith("ed")) return token.slice(0, -2);
+    return token;
   }
   return token;
 };
 
 const historyWordStem = (word) => {
+  if (!HISTORY_NON_ASCII.test(word)) return stem(word.toLowerCase());
   const m = word.normalize("NFKD").replace(COMBINING_MARKS, "").toLowerCase().match(HISTORY_WORDS);
   return stem(m ? m[0] : "");
 };
 
 const makeStemCache = () => {
-  const cache = new Map();
+  const unicodeCache = new Map();
   return (text) => {
+    if (!HISTORY_NON_ASCII.test(text)) {
+      const matches = text.toLowerCase().match(HISTORY_ASCII_WORDS);
+      if (!matches) return { count: 0, joined: "" };
+      for (let i = 0; i < matches.length; i += 1) {
+        matches[i] = stem(matches[i]);
+      }
+      return { count: matches.length, joined: matches.join(" ") };
+    }
     const matches = text.match(HISTORY_WORDS);
-    if (!matches) return [];
-    const out = new Array(matches.length);
+    if (!matches) return { count: 0, joined: "" };
     for (let i = 0; i < matches.length; i += 1) {
       const word = matches[i];
-      let value = cache.get(word);
-      if (value === undefined) {
-        value = historyWordStem(word);
-        if (cache.size < 4096) cache.set(word, value);
+      if (!HISTORY_NON_ASCII.test(word)) {
+        matches[i] = stem(word.toLowerCase()) || emptyStem;
+      } else {
+        let value = unicodeCache.get(word);
+        if (value === undefined) {
+          value = historyWordStem(word);
+          if (unicodeCache.size < 4096) unicodeCache.set(word, value);
+        }
+        matches[i] = value || emptyStem;
       }
-      out[i] = value;
     }
-    return out;
+    return { count: matches.length, joined: matches.join(" ") };
   };
 };
 
@@ -209,26 +258,21 @@ const openDb = (file, privateBuild) => {
   }
 };
 
-const prepareHandle = (db, isStage) => {
-  if (!isStage) {
-    db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.word_positions USING fts5vocab(main, history_terms, instance)");
-    db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.word_stats USING fts5vocab(main, history_terms, row)");
-  }
+const prepareHandle = (db, isStage, file) => {
   const removed = new Set();
   for (const row of db.query("SELECT seq FROM history_removed").all()) removed.add(row.seq);
   const corpusByKind = new Map();
-  if (!isStage) {
-    for (const row of db.query("SELECT kind, COUNT(*) AS documents, COALESCE(SUM(token_count), 0) AS tokens FROM history_records GROUP BY kind").all()) {
-      corpusByKind.set(row.kind, { documents: row.documents, tokens: row.tokens });
-    }
-  }
   const after = db.query("SELECT after FROM history_state WHERE singleton = 1").get().after;
   return {
     db,
+    file: file || null,
     isStage,
     after,
     removed,
     corpusByKind,
+    corpusLoaded: false,
+    vocabReady: false,
+    additive: null,
     lastUsedAt: Date.now(),
     stemsOf: isStage ? makeStemCache() : null,
     stmts: {
@@ -246,18 +290,120 @@ const prepareHandle = (db, isStage) => {
       insertStems: db.query("INSERT INTO history_terms (rowid, stems) VALUES (?, ?)"),
       setAfter: db.query("UPDATE history_state SET after = ? WHERE singleton = 1"),
       readRange: db.query("SELECT seq, kind, turn_id, created_at, role, payload_json FROM journal WHERE seq >= ? AND seq <= ? ORDER BY seq LIMIT ?"),
-      termDocCount: isStage ? null : db.query("SELECT doc FROM word_stats WHERE term = ?"),
-      termFreqs: isStage ? null : db.query("SELECT v.doc AS seq, COUNT(*) AS frequency FROM word_positions v WHERE v.term = ? GROUP BY v.doc"),
-      termWithLen: isStage ? null : db.query("SELECT v.doc AS seq, r.token_count AS length, COUNT(*) AS frequency FROM word_positions v JOIN history_records r ON r.seq = v.doc WHERE v.term = ? GROUP BY v.doc"),
-      termOffsets: isStage ? null : db.query("SELECT v.doc AS seq, v.offset AS pos FROM word_positions v WHERE v.term = ?"),
+      termDocCount: null,
+      termFreqs: null,
+      termWithLen: null,
+      termOffsets: null,
+      matchSeqs: isStage ? null : db.query("SELECT rowid AS seq FROM history_terms WHERE history_terms MATCH ?"),
+      matchCount: isStage ? null : db.query("SELECT COUNT(*) AS n FROM history_terms WHERE history_terms MATCH ?"),
+      additiveRows: isStage ? null : db.query("SELECT rowid AS seq, role AS kind, text FROM journal_fts ORDER BY rowid"),
+      additiveRowsAfter: isStage ? null : db.query("SELECT rowid AS seq, role AS kind, text FROM journal_fts WHERE rowid > ? ORDER BY rowid"),
     },
   };
+};
+
+const ensureVocab = (handle) => {
+  if (handle.vocabReady || handle.isStage) return;
+  const db = handle.db;
+  db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.word_positions USING fts5vocab(main, history_terms, instance)");
+  db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.word_stats USING fts5vocab(main, history_terms, row)");
+  handle.stmts.termDocCount = db.query("SELECT doc FROM word_stats WHERE term = ?");
+  handle.stmts.termFreqs = db.query("SELECT v.doc AS seq, COUNT(*) AS frequency FROM word_positions v WHERE v.term = ? GROUP BY v.doc");
+  handle.stmts.termWithLen = db.query("SELECT v.doc AS seq, r.token_count AS length, COUNT(*) AS frequency FROM word_positions v JOIN history_records r ON r.seq = v.doc WHERE v.term = ? GROUP BY v.doc");
+  handle.stmts.termOffsets = db.query("SELECT v.doc AS seq, v.offset AS pos FROM word_positions v WHERE v.term = ?");
+  handle.vocabReady = true;
+};
+
+const ensureCorpusByKind = (handle) => {
+  if (handle.corpusLoaded || handle.isStage) return;
+  handle.corpusByKind.clear();
+  for (const row of handle.db.query("SELECT kind, COUNT(*) AS documents, COALESCE(SUM(token_count), 0) AS tokens FROM history_records GROUP BY kind").all()) {
+    handle.corpusByKind.set(row.kind, { documents: row.documents, tokens: row.tokens });
+  }
+  handle.corpusLoaded = true;
 };
 
 const openHandles = new Map();
 const stageHandles = new Map();
 
+const additiveHandles = new Set();
+
+const dropAdditive = (handle) => {
+  handle.additive = null;
+  additiveHandles.delete(handle);
+};
+
+// The relevance layer for an open index, loaded via zero-copy mmap sidecar when present (or built
+// on first relevance search and persisted to <file>.additive.v1), kept until the index closes, the
+// delta outgrows it, or a more recently searched index needs the room.
+const ensureAdditive = (handle) => {
+  if (handle.additive) {
+    additiveHandles.delete(handle);
+    additiveHandles.add(handle);
+    return handle.additive;
+  }
+  const sidecarPath = handle.file ? handle.file + ".additive.v1" : null;
+  let A = null;
+  if (sidecarPath && fs.existsSync(sidecarPath)) {
+    const loaded = additiveLoadSidecar(fs, sidecarPath);
+    if (loaded && loaded.afterSeq <= handle.after) {
+      let ok = true;
+      if (loaded.afterSeq < handle.after) {
+        if (handle.removed.size > 0) {
+          for (const seq of handle.removed) {
+            if (!additiveRemove(loaded.A, seq)) {
+              ok = false;
+              break;
+            }
+          }
+        }
+        if (ok) {
+          const deltaRows = handle.stmts.additiveRowsAfter.all(loaded.afterSeq);
+          if (deltaRows.length > Math.max(2000, Math.floor(loaded.A.baseN * 0.25))) {
+            ok = false;
+          } else {
+            for (let i = 0; i < deltaRows.length; i += 1) {
+              const r = deltaRows[i];
+              if (handle.removed.has(r.seq)) continue;
+              if (!additiveAppend(loaded.A, r.seq, r.kind, r.text)) {
+                ok = false;
+                break;
+              }
+            }
+          }
+        }
+      } else if (!handle.corpusLoaded) {
+        handle.corpusByKind.clear();
+        for (const [k, v] of loaded.corpusByKind) {
+          handle.corpusByKind.set(k, { documents: v.documents, tokens: v.tokens });
+        }
+        handle.corpusLoaded = true;
+      }
+      if (ok) A = loaded.A;
+    }
+  }
+  if (!A) {
+    ensureCorpusByKind(handle);
+    let documents = 0;
+    for (const bucket of handle.corpusByKind.values()) documents += bucket.documents;
+    if (documents === 0 || documents > additiveMaxDocuments) return null;
+    A = additiveBuild(handle.stmts.additiveRows.all());
+    if (sidecarPath && A.N > 0) {
+      additiveWriteSidecar(fs, A, sidecarPath, handle.after, handle.corpusByKind);
+    }
+  }
+  handle.additive = A;
+  additiveHandles.add(handle);
+  while (additiveHandles.size > maxAdditiveIndexes) {
+    const oldest = additiveHandles.values().next().value;
+    if (oldest === undefined) break;
+    dropAdditive(oldest);
+  }
+  return handle.additive;
+};
+
 const closeHandle = (handle) => {
+  dropAdditive(handle);
   try {
     handle.db.close();
   } catch {}
@@ -281,7 +427,7 @@ const getHandle = (file) => {
   }
   const db = openDb(file, false);
   try {
-    handle = prepareHandle(db, false);
+    handle = prepareHandle(db, false, file);
   } catch (error) {
     db.close();
     throw error;
@@ -308,7 +454,7 @@ setInterval(() => {
 }, Math.max(5000, Math.floor(idleCloseMs / 2))).unref();
 
 const adjustCorpus = (handle, kind, docDelta, tokenDelta) => {
-  if (handle.isStage) return;
+  if (handle.isStage || !handle.corpusLoaded) return;
   let bucket = handle.corpusByKind.get(kind);
   if (!bucket) {
     if (docDelta <= 0) return;
@@ -336,6 +482,7 @@ const applyBatch = (handle, entries, inOuterTx) => {
           if (!handle.isStage) {
             const prev = stmts.getRecordMeta.get(target);
             if (prev) adjustCorpus(handle, prev.kind, -1, -prev.token_count);
+            if (handle.additive && !additiveRemove(handle.additive, target)) dropAdditive(handle);
           }
           for (let d = 0; d < stmts.drops.length; d += 1) stmts.drops[d].run(target);
         }
@@ -345,22 +492,26 @@ const applyBatch = (handle, entries, inOuterTx) => {
       stmts.insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, row.payloadJson);
       if (!row.searchKind || !row.text) continue;
       stmts.insertText.run(row.seq, row.text, row.turnId, row.searchKind, row.createdAtMs);
-      const tokens = stemsOf(row.text);
-      stmts.insertRecord.run(row.seq, row.searchKind, tokens.length);
-      adjustCorpus(handle, row.searchKind, 1, tokens.length);
-      let joined = "";
-      for (let t = 0; t < tokens.length; t += 1) {
-        if (t > 0) joined += " ";
-        joined += tokens[t] || emptyStem;
-      }
-      stmts.insertStems.run(row.seq, joined);
+      const stemmed = stemsOf(row.text);
+      stmts.insertRecord.run(row.seq, row.searchKind, stemmed.count);
+      adjustCorpus(handle, row.searchKind, 1, stemmed.count);
+      if (handle.additive && !additiveAppend(handle.additive, row.seq, row.searchKind, row.text)) dropAdditive(handle);
+      stmts.insertStems.run(row.seq, stemmed.joined);
     }
     const lastId = entries[entries.length - 1].id;
     handle.after = lastId;
     if (!inOuterTx) stmts.setAfter.run(lastId);
   };
   if (inOuterTx) run();
-  else handle.db.transaction(run)();
+  else {
+    try {
+      handle.db.transaction(run)();
+    } catch (error) {
+      // The relevance layer may hold rows SQLite just rolled back.
+      if (handle.additive) dropAdditive(handle);
+      throw error;
+    }
+  }
   return handle.after;
 };
 
@@ -381,6 +532,7 @@ const kindFilter = (plan) => {
 const computeCorpus = (handle, plan, filter) => {
   if (plan.order === "newest") return { documents: 0, tokens: 0 };
   if (plan.beforeSeq === undefined) {
+    ensureCorpusByKind(handle);
     let documents = 0;
     let tokens = 0;
     if (plan.kinds.length === 0) {
@@ -464,10 +616,10 @@ const runSearch = (handle, plan) => {
   const stmts = handle.stmts;
   const filter = kindFilter(plan);
   const newest = plan.order === "newest";
-  const corpus = computeCorpus(handle, plan, filter);
   const columns = "r.seq AS seq, r.kind AS kind, f.text AS text, f.turn_id AS turnId, f.created_at AS createdAtMs";
 
   if (newest) {
+    const corpus = { documents: 0, tokens: 0 };
     const phrases = plan.terms.map((phrase) => '"' + phrase.join(" ") + '"').join(" AND ");
     const winners = db.query(
       "SELECT " + columns + " FROM history_terms t " +
@@ -477,6 +629,17 @@ const runSearch = (handle, plan) => {
     return { winners, corpus };
   }
 
+  let additive = null;
+  try {
+    additive = ensureAdditive(handle);
+  } catch {
+    dropAdditive(handle);
+  }
+  const corpus = computeCorpus(handle, plan, filter);
+  if (additive) return runAdditiveSearch(handle, additive, plan, corpus);
+
+  // FTS5 alone: every term required, BM25 with each term's own IDF.
+  ensureVocab(handle);
   const allSingleWord = plan.terms.every((phrase) => phrase.length === 1);
   if (allSingleWord) {
     const uniqueIndex = new Map();
@@ -505,6 +668,7 @@ const runSearch = (handle, plan) => {
         ).all(uniqueTerms[0].word, ...filter.params);
     if (firstRows.length === 0) return { winners: [], corpus };
 
+    const termDocuments = plan.terms.map((phrase) => uniqueTerms[wordToSortedIdx.get(phrase[0])].docCount);
     if (uniqueTerms.length === 1) {
       const matching = firstRows.length;
       const idf = historyTermIdf(corpus.documents, matching);
@@ -520,7 +684,7 @@ const runSearch = (handle, plan) => {
       }
       scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
       const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
-      return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+      return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching, termDocuments: plan.terms.map(() => matching) } };
     }
 
     let candidates = new Map();
@@ -543,20 +707,21 @@ const runSearch = (handle, plan) => {
     }
 
     const matching = candidates.size;
-    const idf = historyTermIdf(corpus.documents, matching);
+    const idfs = termDocuments.map((containing) =>
+      historyTermIdf(corpus.documents, Math.min(Math.max(1, corpus.documents), containing)));
     const average = corpus.tokens / Math.max(1, corpus.documents);
     const scored = new Array(matching);
     let idx = 0;
     for (const [seq, info] of candidates) {
       let score = 0;
       for (let j = 0; j < planTermSortedIdx.length; j += 1) {
-        score += historyTermScore(idf, info.freqs[planTermSortedIdx[j]], info.length, average);
+        score += historyTermScore(idfs[j], info.freqs[planTermSortedIdx[j]], info.length, average);
       }
       scored[idx++] = { seq, score };
     }
     scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
     const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
-    return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+    return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching, termDocuments } };
   }
 
   // Phrase or mixed phrase + word relevance query: get exact matching seqs without reading texts first.
@@ -568,8 +733,9 @@ const runSearch = (handle, plan) => {
   ).all(phrases, ...filter.params);
   const matching = matched.length;
   if (matching === 0) return { winners: [], corpus };
+  const termDocuments = plan.terms.map((phrase) => stmts.matchCount.get('"' + phrase.join(" ") + '"').n);
   if (matching <= plan.limit * 2) {
-    return { winners: fetchWinners(db, matched.map((m) => m.seq)), corpus: { ...corpus, matching } };
+    return { winners: fetchWinners(db, matched.map((m) => m.seq)), corpus: { ...corpus, matching, termDocuments } };
   }
 
   const matchedSet = new Set();
@@ -599,7 +765,8 @@ const runSearch = (handle, plan) => {
     termCounts[i] = counts;
   }
 
-  const idf = historyTermIdf(corpus.documents, matching);
+  const idfs = termDocuments.map((containing) =>
+    historyTermIdf(corpus.documents, Math.min(Math.max(1, corpus.documents), containing)));
   const average = corpus.tokens / Math.max(1, corpus.documents);
   const scored = new Array(matching);
   for (let i = 0; i < matching; i += 1) {
@@ -608,13 +775,60 @@ const runSearch = (handle, plan) => {
     let score = 0;
     for (let t = 0; t < termCounts.length; t += 1) {
       const freq = termCounts[t].get(seq) || 0;
-      if (freq > 0) score += historyTermScore(idf, freq, len, average);
+      if (freq > 0) score += historyTermScore(idfs[t], freq, len, average);
     }
     scored[i] = { seq, score };
   }
   scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
   const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
-  return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+  return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching, termDocuments } };
+};
+
+const ftsExpression = (phrases) => phrases.map((phrase) => '"' + phrase.join(" ") + '"').join(" AND ");
+
+// Relevance through the additive layer. SQLite FTS5 still decides the exact tier: messages with
+// every term (and every quoted phrase), the whole query as one phrase above those, and with quoted
+// phrases nothing outside them. The layer ranks inside that tier and fills below it.
+const runAdditiveSearch = (handle, additive, plan, corpus) => {
+  const { db, stmts } = handle;
+  const seqsOf = (expression) => {
+    const rows = stmts.matchSeqs.all(expression);
+    const seqs = new Array(rows.length);
+    for (let i = 0; i < rows.length; i += 1) seqs[i] = rows[i].seq;
+    return seqs;
+  };
+  const exact = seqsOf(ftsExpression(plan.terms));
+  const words = plan.terms.flat();
+  // The whole query as one phrase can only be among the exact matches.
+  const contiguous = words.length > 1 && exact.length > 0
+    ? (plan.terms.length === 1 ? exact : seqsOf(ftsExpression([words])))
+    : null;
+  const pool = plan.phrases && plan.phrases.length > 0 ? seqsOf(ftsExpression(plan.phrases)) : null;
+  const { seqs, related, highlight } = additiveSearch(additive, {
+    text: plan.text,
+    limit: plan.limit,
+    kindMask: additiveKindMask(plan.kinds),
+    beforeSeq: plan.beforeSeq,
+    exact,
+    contiguous,
+    pool,
+    exactTier: true,
+  });
+  if (seqs.length === 0) return { winners: [], corpus: { ...corpus, matching: exact.length } };
+  const bySeq = new Map();
+  for (const row of fetchWinners(db, seqs)) bySeq.set(row.seq, row);
+  const winners = [];
+  for (let i = 0; i < seqs.length; i += 1) {
+    const row = bySeq.get(seqs[i]);
+    if (row) winners.push(row);
+  }
+  return {
+    winners,
+    corpus: { ...corpus, matching: exact.length },
+    ranked: true,
+    words: additiveMarks(additive, highlight),
+    ...(related.length ? { related } : {}),
+  };
 };
 
 const runRead = (handle, fromSeq, toSeq) => {
@@ -662,9 +876,11 @@ const handleRequest = (req) => {
     case "stageOpen": {
       const db = openDb(req.stage, true);
       try {
-        db.run("PRAGMA cache_size = -8192");
+        db.run("PRAGMA cache_size = -32768");
+        db.run("PRAGMA temp_store = MEMORY");
+        db.run("PRAGMA locking_mode = EXCLUSIVE");
         db.run("BEGIN");
-        stageHandles.set(req.stage, prepareHandle(db, true));
+        stageHandles.set(req.stage, prepareHandle(db, true, req.stage));
       } catch (error) {
         db.close();
         throw error;
@@ -773,6 +989,8 @@ class HistoryIndexWorkerClient {
         idleCloseMs: IDLE_INDEX_CLOSE_MS,
         schema: SCHEMA,
         ownReadMax: OWN_READ_RECORDS_MAX,
+        maxAdditiveIndexes: MAX_ADDITIVE_INDEXES,
+        additiveMaxDocuments: ADDITIVE_MAX_DOCUMENTS,
       },
     });
     worker.unref();
@@ -823,8 +1041,6 @@ const getIndexWorker = (): HistoryIndexWorkerClient | null => {
   }
   return sharedWorker;
 };
-
-// --- Synchronous fallback (used only when worker threads are unavailable) ---
 
 const openIndexSync = (file: string, privateBuild = false): Database => {
   const db = new Database(file, { create: true });
@@ -949,7 +1165,15 @@ const indexEngineSync = (db: Database): OwnHistoryEngine => ({
       ).all(phrases, ...filter.params, ...(newest ? [plan.limit] : []));
     }
     const tokenized = found.map((record) => ({ record, ...historyRecordTokens(record.text) }));
-    return rankHistoryMatches(plan, tokenized, { ...corpus, matching });
+    const termDocuments = newest
+      ? undefined
+      : plan.terms.map(
+          (phrase) =>
+            db
+              .query<{ n: number }, [string]>("SELECT COUNT(*) AS n FROM history_terms WHERE history_terms MATCH ?")
+              .get(`"${phrase.join(" ")}"`)!.n,
+        );
+    return rankHistoryMatches(plan, tokenized, { ...corpus, matching, ...(termDocuments ? { termDocuments } : {}) });
   },
   read: (fromSeq, toSeq) => {
     const rows = db
@@ -997,82 +1221,535 @@ const indexEngineSync = (db: Database): OwnHistoryEngine => ({
   },
 });
 
+const FAST_HISTORY_WORDS = /[\p{L}\p{N}]+/gu;
+const FAST_HISTORY_ASCII_WORDS = /[a-z0-9]+/g;
+const FAST_COMBINING_MARKS = /\p{M}/gu;
+
+const fastStem = (token: string): string => {
+  const len = token.length;
+  if (len <= 3) return token;
+  const last = token.charCodeAt(len - 1);
+  if (last === 115) {
+    if (len >= 9 && token.endsWith("ations")) return token.slice(0, -6);
+    if (len >= 7 && token.endsWith("ings")) return token.slice(0, -4);
+    if (len >= 6 && token.endsWith("ies")) return `${token.slice(0, -3)}y`;
+    if (len >= 5 && token.endsWith("es")) return token.slice(0, -2);
+    return token.slice(0, -1);
+  }
+  if (last === 110) return len >= 8 && token.endsWith("ation") ? token.slice(0, -5) : token;
+  if (last === 121) {
+    if (len >= 8 && token.endsWith("ingly")) return token.slice(0, -5);
+    if (len >= 7 && token.endsWith("edly")) return token.slice(0, -4);
+    if (len >= 5 && token.endsWith("ly")) return token.slice(0, -2);
+    return token;
+  }
+  if (last === 103) return len >= 6 && token.endsWith("ing") ? token.slice(0, -3) : token;
+  if (last === 100) {
+    if (len >= 6 && token.endsWith("ied")) return `${token.slice(0, -3)}y`;
+    if (len >= 5 && token.endsWith("ed")) return token.slice(0, -2);
+    return token;
+  }
+  return token;
+};
+
+const fastWordStem = (word: string): string => {
+  if (!NON_ASCII.test(word)) return fastStem(word.toLowerCase());
+  const m = word.normalize("NFKD").replace(FAST_COMBINING_MARKS, "").toLowerCase().match(FAST_HISTORY_WORDS);
+  return fastStem(m ? m[0]! : "");
+};
+
+const makeFastStemCache = (): ((text: string) => { count: number; joined: string }) => {
+  const unicodeCache = new Map<string, string>();
+  return (text: string) => {
+    if (!NON_ASCII.test(text)) {
+      const matches = text.toLowerCase().match(FAST_HISTORY_ASCII_WORDS);
+      if (!matches) return { count: 0, joined: "" };
+      for (let i = 0; i < matches.length; i += 1) {
+        matches[i] = fastStem(matches[i]!);
+      }
+      return { count: matches.length, joined: matches.join(" ") };
+    }
+    const matches = text.match(FAST_HISTORY_WORDS);
+    if (!matches) return { count: 0, joined: "" };
+    for (let i = 0; i < matches.length; i += 1) {
+      const word = matches[i]!;
+      if (!NON_ASCII.test(word)) {
+        matches[i] = fastStem(word.toLowerCase()) || EMPTY_STEM;
+      } else {
+        let value = unicodeCache.get(word);
+        if (value === undefined) {
+          value = fastWordStem(word);
+          if (unicodeCache.size < 4096) unicodeCache.set(word, value);
+        }
+        matches[i] = value || EMPTY_STEM;
+      }
+    }
+    return { count: matches.length, joined: matches.join(" ") };
+  };
+};
+
+type FastCorpusBucket = { documents: number; tokens: number };
+
+type FastSearchHandle = {
+  file: string;
+  db: Database;
+  after: number;
+  removed: Set<number>;
+  corpusByKind: Map<string, FastCorpusBucket>;
+  corpusLoaded: boolean;
+  additive: unknown;
+  lastUsedAt: number;
+  matchSeqs: ReturnType<Database["query"]>;
+  additiveRowsAfter: ReturnType<Database["query"]>;
+};
+
+const MAX_FAST_HANDLES = 4;
+const fastHandles = new Map<string, FastSearchHandle>();
+let fastSweepTimer: ReturnType<typeof setInterval> | null = null;
+
+const closeFastHandle = (file: string): void => {
+  const handle = fastHandles.get(file);
+  if (!handle) return;
+  fastHandles.delete(file);
+  handle.additive = null;
+  try {
+    handle.db.close();
+  } catch {}
+};
+
+const ensureFastSweepTimer = (): void => {
+  if (fastSweepTimer) return;
+  fastSweepTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [file, handle] of fastHandles) {
+      if (now - handle.lastUsedAt >= IDLE_INDEX_CLOSE_MS) {
+        fastHandles.delete(file);
+        handle.additive = null;
+        try {
+          handle.db.close();
+        } catch {}
+      }
+    }
+    if (fastHandles.size === 0 && fastSweepTimer) {
+      clearInterval(fastSweepTimer);
+      fastSweepTimer = null;
+    }
+  }, Math.max(5000, Math.floor(IDLE_INDEX_CLOSE_MS / 2)));
+  fastSweepTimer.unref();
+};
+
+const seedFastHandle = (
+  file: string,
+  after: number,
+  additive: unknown,
+  corpusByKind: Map<string, FastCorpusBucket>,
+  removed: Set<number>,
+): FastSearchHandle | null => {
+  closeFastHandle(file);
+  let db: Database;
+  try {
+    db = new Database(file, { create: false });
+    db.run("PRAGMA busy_timeout = 5000");
+    db.run("PRAGMA cache_size = -4096");
+  } catch {
+    return null;
+  }
+  const handle: FastSearchHandle = {
+    file,
+    db,
+    after,
+    removed: new Set(removed),
+    corpusByKind: new Map(corpusByKind),
+    corpusLoaded: true,
+    additive,
+    lastUsedAt: Date.now(),
+    matchSeqs: db.query("SELECT rowid AS seq FROM history_terms WHERE history_terms MATCH ?"),
+    additiveRowsAfter: db.query("SELECT rowid AS seq, role AS kind, text FROM journal_fts WHERE rowid > ? ORDER BY rowid"),
+  };
+  fastHandles.set(file, handle);
+  while (fastHandles.size > MAX_FAST_HANDLES) {
+    const oldest = fastHandles.keys().next().value;
+    if (oldest === undefined) break;
+    closeFastHandle(oldest);
+  }
+  ensureFastSweepTimer();
+  return handle;
+};
+
+const getFastHandle = (file: string): FastSearchHandle | null => {
+  const existing = fastHandles.get(file);
+  if (existing) {
+    fastHandles.delete(file);
+    fastHandles.set(file, existing);
+    existing.lastUsedAt = Date.now();
+    return existing;
+  }
+  const sidecarPath = sidecarPathOf(file);
+  if (!fs.existsSync(sidecarPath)) return null;
+  let db: Database;
+  try {
+    db = new Database(file, { create: false });
+  } catch {
+    return null;
+  }
+  try {
+    db.run("PRAGMA busy_timeout = 5000");
+    db.run("PRAGMA cache_size = -4096");
+    const version = (db.query("PRAGMA user_version").get() as { user_version: number } | null)?.user_version;
+    if (version !== FORMAT) {
+      db.close();
+      return null;
+    }
+    const stateRow = db.query("SELECT after FROM history_state WHERE singleton = 1").get() as { after: number } | null;
+    if (!stateRow) {
+      db.close();
+      return null;
+    }
+    const after = stateRow.after;
+    const rt = getAdditiveRuntime();
+    const loaded = rt.additiveLoadSidecar(fs, sidecarPath);
+    if (!loaded || loaded.afterSeq > after) {
+      db.close();
+      return null;
+    }
+    const removed = new Set<number>();
+    for (const row of db.query("SELECT seq FROM history_removed").all() as Array<{ seq: number }>) {
+      removed.add(row.seq);
+    }
+    const additiveRowsAfter = db.query("SELECT rowid AS seq, role AS kind, text FROM journal_fts WHERE rowid > ? ORDER BY rowid");
+    let corpusLoaded = false;
+    const corpusByKind = new Map<string, FastCorpusBucket>();
+    if (loaded.afterSeq < after) {
+      for (const seq of removed) {
+        if (!rt.additiveRemove(loaded.A, seq)) {
+          db.close();
+          return null;
+        }
+      }
+      const deltaRows = additiveRowsAfter.all(loaded.afterSeq) as Array<{ seq: number; kind: string; text: string }>;
+      if (deltaRows.length > 2000) {
+        db.close();
+        return null;
+      }
+      for (let i = 0; i < deltaRows.length; i += 1) {
+        const r = deltaRows[i]!;
+        if (removed.has(r.seq)) continue;
+        if (!rt.additiveAppend(loaded.A, r.seq, r.kind, r.text)) {
+          db.close();
+          return null;
+        }
+      }
+    } else {
+      for (const [k, v] of loaded.corpusByKind) {
+        corpusByKind.set(k, { documents: v.documents, tokens: v.tokens });
+      }
+      corpusLoaded = true;
+    }
+    const handle: FastSearchHandle = {
+      file,
+      db,
+      after,
+      removed,
+      corpusByKind,
+      corpusLoaded,
+      additive: loaded.A,
+      lastUsedAt: Date.now(),
+      matchSeqs: db.query("SELECT rowid AS seq FROM history_terms WHERE history_terms MATCH ?"),
+      additiveRowsAfter,
+    };
+    fastHandles.set(file, handle);
+    while (fastHandles.size > MAX_FAST_HANDLES) {
+      const oldest = fastHandles.keys().next().value;
+      if (oldest === undefined) break;
+      closeFastHandle(oldest);
+    }
+    ensureFastSweepTimer();
+    return handle;
+  } catch {
+    try {
+      db.close();
+    } catch {}
+    return null;
+  }
+};
+
+const fastFtsExpression = (phrases: readonly (readonly string[])[]): string =>
+  phrases.map((phrase) => `"${phrase.join(" ")}"`).join(" AND ");
+
+const fastFetchWinners = (db: Database, seqs: readonly number[]): HistoryRecord[] => {
+  if (seqs.length === 0) return [];
+  return db
+    .query<HistoryRecord, number[]>(
+      "SELECT r.seq AS seq, r.kind AS kind, f.text AS text, f.turn_id AS turnId, f.created_at AS createdAtMs " +
+        "FROM history_records r JOIN journal_fts f ON f.rowid = r.seq " +
+        `WHERE r.seq IN (${seqs.map(() => "?").join(", ")})`,
+    )
+    .all(...seqs);
+};
+
+const runFastSearch = (handle: FastSearchHandle, args: Record<string, unknown>): unknown =>
+  answerOwnHistoryWith(
+    {
+      search: (text, options) => {
+        const plan = historySearchPlan(text, options);
+        if (!plan.limit) return [];
+        const filter = kindFilterSync(plan);
+        const newest = plan.order === "newest";
+        if (newest) {
+          const columns = "r.seq AS seq, r.kind AS kind, f.text AS text, f.turn_id AS turnId, f.created_at AS createdAtMs";
+          const phrases = fastFtsExpression(plan.terms);
+          const winners = handle.db
+            .query<HistoryRecord, SQLQueryBindings[]>(
+              `SELECT ${columns} FROM history_terms t ` +
+                "JOIN history_records r ON r.seq = t.rowid JOIN journal_fts f ON f.rowid = t.rowid " +
+                `WHERE history_terms MATCH ?${filter.sql} ORDER BY t.rowid DESC LIMIT ?`,
+            )
+            .all(phrases, ...filter.params, plan.limit);
+          if (winners.length === 0) return [];
+          const tokenized = winners.map((record) => ({ record, ...historyRecordTokens(record.text) }));
+          return rankHistoryMatches(plan, tokenized, { documents: 0, tokens: 0 });
+        }
+
+        let corpus: { documents: number; tokens: number };
+        if (plan.beforeSeq === undefined) {
+          if (!handle.corpusLoaded) {
+            handle.corpusByKind.clear();
+            for (const row of handle.db
+              .query("SELECT kind, COUNT(*) AS documents, COALESCE(SUM(token_count), 0) AS tokens FROM history_records GROUP BY kind")
+              .all() as Array<{ kind: string; documents: number; tokens: number }>) {
+              handle.corpusByKind.set(row.kind, { documents: row.documents, tokens: row.tokens });
+            }
+            handle.corpusLoaded = true;
+          }
+          let documents = 0;
+          let tokens = 0;
+          if (plan.kinds.size === 0) {
+            for (const bucket of handle.corpusByKind.values()) {
+              documents += bucket.documents;
+              tokens += bucket.tokens;
+            }
+          } else {
+            for (const kind of plan.kinds) {
+              const bucket = handle.corpusByKind.get(kind);
+              if (bucket) {
+                documents += bucket.documents;
+                tokens += bucket.tokens;
+              }
+            }
+          }
+          corpus = { documents, tokens };
+        } else {
+          corpus = handle.db
+            .query<{ documents: number; tokens: number }, SQLQueryBindings[]>(
+              `SELECT COUNT(*) AS documents, COALESCE(SUM(r.token_count), 0) AS tokens FROM history_records r WHERE 1${filter.sql}`,
+            )
+            .get(...filter.params)!;
+        }
+
+        const rt = getAdditiveRuntime();
+        const seqsOf = (expression: string): number[] => {
+          const rows = handle.matchSeqs.all(expression) as Array<{ seq: number }>;
+          const seqs = new Array<number>(rows.length);
+          for (let i = 0; i < rows.length; i += 1) seqs[i] = rows[i]!.seq;
+          return seqs;
+        };
+        const phrases = historyQuotedPhrases(text);
+        const exact = seqsOf(fastFtsExpression(plan.terms));
+        const words = plan.terms.flat();
+        const contiguous =
+          words.length > 1 && exact.length > 0
+            ? plan.terms.length === 1
+              ? exact
+              : seqsOf(fastFtsExpression([words]))
+            : null;
+        const pool = phrases.length > 0 ? seqsOf(fastFtsExpression(phrases)) : null;
+        const { seqs, related, highlight } = rt.additiveSearch(handle.additive, {
+          text,
+          limit: plan.limit,
+          kindMask: rt.additiveKindMask([...plan.kinds]),
+          beforeSeq: plan.beforeSeq,
+          exact,
+          contiguous,
+          pool,
+          exactTier: true,
+        });
+        if (seqs.length === 0) return [];
+        const bySeq = new Map<number, HistoryRecord>();
+        for (const row of fastFetchWinners(handle.db, seqs)) bySeq.set(row.seq, row);
+        const winners: HistoryRecord[] = [];
+        for (let i = 0; i < seqs.length; i += 1) {
+          const row = bySeq.get(seqs[i]!);
+          if (row) winners.push(row);
+        }
+        if (winners.length === 0) return [];
+        const tokenized = winners.map((record) => ({ record, ...historyRecordTokens(record.text) }));
+        const wordsList = rt.additiveMarks(handle.additive, highlight);
+        return rankHistoryMatches(plan, tokenized, { ...corpus, matching: exact.length }, {
+          ranked: true,
+          words: wordsList,
+          ...(related.length ? { related } : {}),
+        });
+      },
+      read: () => {
+        throw new Error("unreachable");
+      },
+      sql: () => {
+        throw new Error("unreachable");
+      },
+    },
+    args,
+  );
+
+type FirstBuildResult = {
+  after: number;
+  additive: unknown;
+  corpusByKind: Map<string, FastCorpusBucket>;
+  removed: Set<number>;
+};
+
 const linkUnavailable = (error: unknown): boolean =>
   error instanceof Error &&
   ["EPERM", "EACCES", "EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EINVAL"].includes((error as NodeJS.ErrnoException).code ?? "");
 
-/** A first build is private: no WAL checkpoints, no shared write lock across page reads. Publish a closed,
- * fsynced database without replacing anyone else's. A crash can only leave an unused file for the sweep. */
 const buildFirstIndex = async (
   file: string,
   entriesAfter: HistoryEntriesAfter,
-  worker: HistoryIndexWorkerClient | null,
-): Promise<void> => {
+): Promise<FirstBuildResult | undefined> => {
   const stage = `${file}.building-${randomUUID()}.sqlite`;
   const probe = `${stage}.probe.sqlite`;
   const fd = await open(stage, "wx+", 0o600);
   try {
-    // Filesystems without hard links take the ordinary WAL path *before* doing any indexing work.
     try {
       await link(stage, probe);
     } catch (error) {
-      if (linkUnavailable(error)) return;
+      if (linkUnavailable(error)) return undefined;
       throw error;
     }
     await rm(probe);
-    if (worker) {
-      await worker.request<void>({ op: "stageOpen", stage });
-      try {
-        // Double-buffer: overlap fetching page N+1 from pi-durable with indexing page N in the worker.
-        let after = 0;
-        let inFlight: Promise<void> = Promise.resolve();
-        for (;;) {
-          const page = await entriesAfter(after);
-          const extracted = extractEntries(page.entries);
-          await inFlight;
-          if (extracted.length > 0) {
-            inFlight = worker.request<void>({ op: "stageBatch", stage, entries: extracted });
+    let lastStaged = 0;
+    const removed = new Set<number>();
+    const corpusByKind = new Map<string, FastCorpusBucket>();
+    const stageAdditiveRows: Array<{ seq: number; kind: string; text: string }> = [];
+    let removedInStage = false;
+    const db = new Database(stage, { create: true });
+    try {
+      db.run("PRAGMA page_size = 16384");
+      db.run("PRAGMA busy_timeout = 5000");
+      db.run("PRAGMA journal_mode = OFF");
+      db.run("PRAGMA synchronous = OFF");
+      db.run("PRAGMA temp_store = MEMORY");
+      db.run("PRAGMA cache_size = -131072");
+      db.run("PRAGMA locking_mode = EXCLUSIVE");
+      db.transaction(() => {
+        for (const sql of SCHEMA) db.run(sql);
+      })();
+      const markRemoved = db.query("INSERT OR IGNORE INTO history_removed (seq) VALUES (?)");
+      const getRecordMeta = db.query<{ kind: string; token_count: number }, [number]>(
+        "SELECT kind, token_count FROM history_records WHERE seq = ?",
+      );
+      const drops = [
+        db.query("DELETE FROM journal WHERE seq = ?"),
+        db.query("DELETE FROM journal_fts WHERE rowid = ?"),
+        db.query("DELETE FROM history_records WHERE seq = ?"),
+        db.query("DELETE FROM history_terms WHERE rowid = ?"),
+      ];
+      const insertRow = db.query(
+        "INSERT OR REPLACE INTO journal (seq, kind, turn_id, created_at, role, payload_json) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      const insertText = db.query(
+        "INSERT INTO journal_fts (rowid, text, turn_id, role, created_at) VALUES (?, ?, ?, ?, ?)",
+      );
+      const insertRecord = db.query("INSERT OR REPLACE INTO history_records (seq, kind, token_count) VALUES (?, ?, ?)");
+      const insertStems = db.query("INSERT INTO history_terms (rowid, stems) VALUES (?, ?)");
+      const setAfter = db.query("UPDATE history_state SET after = ? WHERE singleton = 1");
+      const stemsOf = makeFastStemCache();
+
+      db.run("BEGIN");
+      let after = 0;
+      for (;;) {
+        const page = await entriesAfter(after);
+        const entries = page.entries;
+        for (let i = 0; i < entries.length; i += 1) {
+          const entry = entries[i]!;
+          const effect = historyEntryEffect(entry);
+          if (effect.removes && effect.removes.length > 0) {
+            for (let j = 0; j < effect.removes.length; j += 1) {
+              const target = effect.removes[j]!;
+              if (!removed.has(target)) {
+                removed.add(target);
+                markRemoved.run(target);
+              }
+              const prev = getRecordMeta.get(target);
+              if (prev) {
+                const bucket = corpusByKind.get(prev.kind);
+                if (bucket) {
+                  bucket.documents -= 1;
+                  bucket.tokens -= prev.token_count;
+                }
+                removedInStage = true;
+              }
+              for (let d = 0; d < drops.length; d += 1) drops[d]!.run(target);
+            }
           }
-          if (page.done) break;
-          after = Number(page.entries.at(-1)!.id);
+          const row = effect.row;
+          if (!row || removed.has(row.seq)) continue;
+          insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, JSON.stringify(row.payload));
+          if (row.role === "toolResult") continue;
+          const normalized = normalizeSpaces(historyMessageText(row.payload));
+          const kind = agentHistoryKind(row.role, normalized);
+          if (!kind || !normalized) continue;
+          insertText.run(row.seq, normalized, row.turnId, kind, row.createdAtMs);
+          const stemmed = stemsOf(normalized);
+          insertRecord.run(row.seq, kind, stemmed.count);
+          insertStems.run(row.seq, stemmed.joined);
+          let bucket = corpusByKind.get(kind);
+          if (!bucket) {
+            bucket = { documents: 0, tokens: 0 };
+            corpusByKind.set(kind, bucket);
+          }
+          bucket.documents += 1;
+          bucket.tokens += stemmed.count;
+          if (stageAdditiveRows.length <= ADDITIVE_MAX_DOCUMENTS) {
+            stageAdditiveRows.push({ seq: row.seq, kind, text: normalized });
+          }
         }
-        await inFlight;
-        await worker.request<void>({ op: "stageCommit", stage });
-      } catch (error) {
-        await worker.request<void>({ op: "stageAbort", stage }).catch(() => undefined);
-        throw error;
+        if (entries.length > 0) lastStaged = Number(entries[entries.length - 1]!.id);
+        if (page.done) break;
+        after = lastStaged;
       }
-    } else {
-      const db = openIndexSync(stage, true);
-      try {
-        db.run("PRAGMA cache_size = -8192");
-        db.run("BEGIN");
-        let after = 0;
-        for (;;) {
-          const page = await entriesAfter(after);
-          addEntriesSync(db, page.entries);
-          if (page.done) break;
-          after = Number(page.entries.at(-1)!.id);
-        }
-        db.run("COMMIT");
-        db.run("PRAGMA journal_mode = WAL");
-      } finally {
-        db.close();
-      }
+      setAfter.run(lastStaged);
+      db.run("COMMIT");
+      db.run("PRAGMA locking_mode = NORMAL");
+      db.run("PRAGMA journal_mode = WAL");
+    } finally {
+      db.close();
     }
-    await fd.sync();
     try {
       await link(stage, file);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST" && !linkUnavailable(error)) throw error;
+      return undefined;
     }
+    let additive: unknown = null;
+    const finalRows = removedInStage
+      ? stageAdditiveRows.filter((row) => !removed.has(row.seq))
+      : stageAdditiveRows;
+    if (finalRows.length > 0 && finalRows.length <= ADDITIVE_MAX_DOCUMENTS) {
+      try {
+        const rt = getAdditiveRuntime();
+        additive = rt.additiveBuild(finalRows);
+        rt.additiveWriteSidecar(fs, additive, sidecarPathOf(file), lastStaged, corpusByKind);
+      } catch {
+        additive = null;
+      }
+    }
+    return { after: lastStaged, additive, corpusByKind, removed };
   } finally {
     await fd.close();
     await removeIndexFile(stage);
   }
 };
 
-/** Brings the worker-cached index up to the thread's last entry. */
 const catchUpWorker = async (
   worker: HistoryIndexWorkerClient,
   file: string,
@@ -1132,7 +1809,6 @@ const catchUpSync = async (file: string, entriesAfter: HistoryEntriesAfter): Pro
   }
 };
 
-/** Only exclusion IDs, never message bodies. Dropped when its store closes or search builds the real index. */
 type ReadGuard = { through: number; removed: Set<number> };
 const MAX_GUARD_THREADS = 256;
 const MAX_GUARD_TARGETS = 4096;
@@ -1145,7 +1821,7 @@ const readWithoutIndex = async (
   to: number,
 ): Promise<{ records: OwnHistoryRow[]; complete: boolean } | undefined> => {
   let guard = guards.get(file);
-  guards.delete(file); // Don't retain a partial scan on cancellation, reset or overflow.
+  guards.delete(file);
   let page = await entriesAfter(guard?.through ? guard.through - 1 : 0);
   if (guard && guard.through > 0 && Number(page.entries[0]?.id) !== guard.through) {
     guard = undefined;
@@ -1165,7 +1841,6 @@ const readWithoutIndex = async (
   }
   if (guards.size >= MAX_GUARD_THREADS) guards.delete(guards.keys().next().value!);
   guards.set(file, guard);
-  // Restrict the range to the same visible tail whose safeguard entries were scanned.
   const records: OwnHistoryRow[] = [];
   const through = Math.min(to, guard.through);
   let after = Math.max(0, from - 1);
@@ -1183,7 +1858,6 @@ const readWithoutIndex = async (
 };
 
 export type HistoryIndexes = {
-  /** The index of the threads stored in one conversation store, named by that store's file name. */
   forStore(storeFile: string): OwnHistoryIndex;
 };
 
@@ -1207,14 +1881,13 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
     const now = Date.now();
     if (now - sweptAt < SWEEP_EVERY_MS) return;
     sweptAt = now;
-    const worker = getIndexWorker();
     for (const name of await readdir(directory).catch(() => [] as string[])) {
       if (!name.endsWith(".sqlite")) continue;
       const file = path.join(directory, name);
       if (queues.has(file)) continue;
       const info = await stat(file).catch(() => undefined);
       if (info && now - info.mtimeMs > UNUSED_FOR_MS) {
-        if (worker) await worker.request<void>({ op: "evict", file }).catch(() => undefined);
+        if (sharedWorker) await sharedWorker.request<void>({ op: "evict", file }).catch(() => undefined);
         lastTouched.delete(file);
         knownAfter.delete(file);
         await removeIndexFile(file);
@@ -1227,7 +1900,6 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
     file: string,
     args: Record<string, unknown>,
   ): Promise<unknown> => {
-    // Validate arguments synchronously via answerOwnHistoryWith so error messages stay identical.
     let action: Promise<unknown> | undefined;
     const syncResult = answerOwnHistoryWith(
       {
@@ -1235,6 +1907,8 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
           const plan = historySearchPlan(text, options);
           if (!plan.limit) return [];
           const serialized: SerializedSearchPlan = {
+            text,
+            phrases: historyQuotedPhrases(text),
             terms: plan.terms,
             kinds: [...plan.kinds],
             limit: plan.limit,
@@ -1243,10 +1917,15 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
           };
           action = worker
             .request<WorkerSearchResult>({ op: "search", file, plan: serialized })
-            .then(({ winners, corpus }) => {
+            .then(({ winners, corpus, ranked, words, related }) => {
               if (winners.length === 0) return [];
               const tokenized = winners.map((record) => ({ record, ...historyRecordTokens(record.text) }));
-              return rankHistoryMatches(plan, tokenized, corpus);
+              return rankHistoryMatches(
+                plan,
+                tokenized,
+                corpus,
+                ranked ? { ranked: true, ...(words ? { words } : {}), ...(related ? { related } : {}) } : undefined,
+              );
             });
           return undefined;
         },
@@ -1268,7 +1947,6 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
   const answer = async (file: string, entriesAfter: HistoryEntriesAfter, args: Record<string, unknown>, source: object) => {
     const exists = await Bun.file(file).exists();
     const { fromSeq: from, toSeq: to } = args;
-    // This many distinct IDs cannot overflow the public read limit, even before filtering.
     if (
       !exists && args.op === "read" && typeof from === "number" && typeof to === "number" &&
       Number.isSafeInteger(from) && Number.isSafeInteger(to) && to >= from && to - from < OWN_READ_RECORDS_MAX
@@ -1282,13 +1960,53 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
       if (result) return result;
     }
     readGuards.get(source)?.delete(file);
-    await mkdir(directory, { recursive: true });
-    const worker = getIndexWorker();
-    if (!exists) {
-      knownAfter.delete(file);
-      await buildFirstIndex(file, entriesAfter, worker);
+
+    // Zero-worker in-process mmap fast path for read-only searches when the sidecar exists and no
+    // worker thread has been spawned yet (eliminates ~18 ms worker boot on cold processes).
+    if (exists && args.op === "search" && sharedWorker === undefined && process.versions.bun) {
+      const fast = getFastHandle(file);
+      if (fast) {
+        try {
+          const page = await entriesAfter(fast.after > 0 ? fast.after - 1 : 0);
+          const aligned = fast.after === 0 || Number(page.entries[0]?.id) === fast.after;
+          const hasFresh = !page.done || page.entries.some((entry) => Number(entry.id) > fast.after);
+          if (aligned && !hasFresh) {
+            knownAfter.set(file, fast.after);
+            try {
+              return runFastSearch(fast, args);
+            } finally {
+              await touchMtime(file);
+            }
+          }
+        } catch {
+          // Fall through to worker path for rebuild/error handling.
+        }
+        closeFastHandle(file);
+      }
     }
 
+    if (!exists) {
+      await mkdir(directory, { recursive: true });
+      knownAfter.delete(file);
+      closeFastHandle(file);
+      const built = await buildFirstIndex(file, entriesAfter);
+      if (built) {
+        if (built.after > 0) knownAfter.set(file, built.after);
+        if (args.op === "search" && sharedWorker === undefined && built.additive && process.versions.bun) {
+          const fast = seedFastHandle(file, built.after, built.additive, built.corpusByKind, built.removed);
+          if (fast) {
+            try {
+              return runFastSearch(fast, args);
+            } finally {
+              await touchMtime(file);
+            }
+          }
+        }
+      }
+    }
+
+    closeFastHandle(file);
+    const worker = getIndexWorker();
     if (worker) {
       try {
         await catchUpWorker(worker, file, entriesAfter, knownAfter);

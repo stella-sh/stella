@@ -163,7 +163,6 @@ export const appendAgentEvent = (
       ? null
       : (agentStatusOf(input.status) ?? input.status);
   const eventScopes = [
-    "recent",
     ...(input.threadId ? [`thread:${input.threadId}`] : []),
     ...(input.kind === "views_told" ? ["views_told"] : []),
   ];
@@ -262,7 +261,6 @@ export const endedKind = (applied: AgentChangeApplied): AgentEventKind => {
 export const startedKind = (applied: AgentChangeApplied): AgentEventKind =>
   applied.threadBefore?.status === "canceled" || applied.threadBefore?.status === "paused" ? "resumed" : "attempt_started";
 
-/** Run in the change's transaction, after it is recorded; `applied` has the thread's row before and after. */
 export const agentChangeHooks: Array<
   (db: OwnerDb, threadId: string, now: number, applied: AgentChangeApplied) => void
 > = [];
@@ -405,28 +403,6 @@ export const threadEvents = (
   };
 };
 
-export const recentEvents = (
-  db: OwnerDbReader,
-  args: { before?: number; limit?: number },
-): { events: AgentEventRecord[]; hasMore: boolean } => {
-  const limit = pageLimit(args.limit, 50);
-  const rows =
-    args.before !== undefined
-      ? db.all<EventRow>(
-          "SELECT * FROM agent_events WHERE seq < ? ORDER BY seq DESC LIMIT ?",
-          args.before,
-          limit + 1,
-        )
-      : db.all<EventRow>(
-          "SELECT * FROM agent_events ORDER BY seq DESC LIMIT ?",
-          limit + 1,
-        );
-  return {
-    events: rows.slice(0, limit).map(record),
-    hasMore: rows.length > limit,
-  };
-};
-
 export const deleteConversationAgentEvents = (
   db: OwnerDb,
   conversationId: string,
@@ -444,10 +420,6 @@ const seq = number({ int: true, min: 0 });
 const forThreadParser = object({
   threadId: id(),
   after: optional(seq),
-  limit: optional(number({ int: true, min: 1, max: AGENT_EVENTS_PAGE_MAX })),
-});
-const recentParser = object({
-  before: optional(seq),
   limit: optional(number({ int: true, min: 1, max: AGENT_EVENTS_PAGE_MAX })),
 });
 const appendParser = object({
@@ -473,17 +445,10 @@ export const agentEventsDomain = {
       scopes: (args) => [{ table: "agent_events", key: `thread:${args.threadId}` }],
       read: (ctx, args) => threadEvents(ctx.db, args),
     },
-    "agentEvents.recent": {
-      parse: recentParser,
-      tables: ["agent_events"],
-      scopes: () => [{ table: "agent_events", key: "recent" }],
-      read: (ctx, args) => recentEvents(ctx.db, args),
-    },
   },
   internal: {
     "agentEvents.forThread": (ctx, raw) =>
       threadEvents(ctx.db, forThreadParser(raw)),
-    "agentEvents.recent": (ctx, raw) => recentEvents(ctx.db, recentParser(raw)),
     "agentEvents.append": (ctx, raw) => {
       const args = appendParser(raw);
       const detail = args.detail;

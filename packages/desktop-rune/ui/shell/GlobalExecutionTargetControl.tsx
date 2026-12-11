@@ -10,17 +10,18 @@ import { executionDeviceBlocker, isExecutionDeviceSelectable, type DeviceExecuti
 import { openConnectDialog } from "@/global/integrations/connect-action";
 import { getDeviceIdOrNull } from "@/platform/desktop/device";
 import { platformCapabilities } from "@/platform/capabilities";
-import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { useUiState } from "@/context/ui-state";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { chosenBrainPlace, conversationBrainAvailable, useConversationBrain } from "@/features/execution-placement/conversation-brain";
 import { useCloudConversationBrain } from "@/features/execution-placement/cloud-conversation-brain";
-import { DropdownMenu, Icon, Icons, MenuItem, type IconData } from "../kit";
-import { fontSize, look, mix, radius, useTokens, derive } from "../theme";
-import { GroupIcon } from "./topbar/chrome";
+import { Button, DropdownMenu, Icon, Icons, MenuItem, type IconData } from "../kit";
+import { fontSize, look, mix, useTokens } from "../theme";
 
 const BLOCKER_LABELS: Record<DeviceExecutionBlocker, string> = {
   offline: "Offline",
+  updating: "Updating",
+  reconnecting: "Reconnecting",
   notEnabled: "Not enabled",
   asking: "Waiting for approval",
   declined: "Declined",
@@ -29,7 +30,6 @@ const BLOCKER_LABELS: Record<DeviceExecutionBlocker, string> = {
 
 const TRIGGER_LABEL = "Where Stella works";
 
-/** The cloud mark for the Cloud row of the Engine popover. */
 export const CLOUD_ICON: IconData = {
   name: "topbar-models/cloud",
   view: 24,
@@ -39,37 +39,24 @@ export const CLOUD_ICON: IconData = {
 const moveErrorMessage = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/u, "");
 
-const TRIGGER_MOTION = { dur: 0.12 } as const;
 const FOOTER_LABEL = look(fontSize.sm, 400, { lh: 1.4 });
-const TRIGGER_TEXT = look(fontSize.sm, 500, { lh: 1.4, em: 0 });
 const NOTE_TEXT = look(fontSize.xs, 400);
 
-/** Lucide's `chevron-up`: the device trigger opens upward. */
 const CHEVRON_UP: IconData = {
   name: "execution-target/chevron-up",
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 14.75 5.5-5.5 5.5 5.5"/></g>`,
 };
 
-/** A menu row's trailing mark: the chosen place's check, or a small note (Offline, Sign in…). */
 function Trailing({ mark }: { mark?: { check: true } | { note: string } }) {
   const t = useTokens();
   if (!mark) return null;
   return "check" in mark ? <Icon icon={Icons.stella.Check} size={14} color={t.c.textBase} /> : <text {...NOTE_TEXT} color={t.c.textWeak} shrink={false} pl={8}>{mark.note}</text>;
 }
 
-/**
- * The Models popover's sticky footer: "Where Stella works" and, to its right, a drop-up of places
- * (this computer, Cloud, other computers). Choosing a place closes only the drop-up, so the model can
- * be switched right after; sign-in and "Enable a computer…" close the popover too via `onClose`.
- */
 export function ExecutionTargetFooter({ active, onClose }: { active: boolean; onClose: () => void }) {
   const isPrivate = useChatStorageMode() === "local";
   const palette = useTokens();
-  const triggerLook = derive(palette, "exec-target:trigger", (t) => ({
-    hover: mix(t.c.foreground, t.dark ? 8 : 5.5, "transparent"),
-    open: mix(t.c.foreground, t.dark ? 13 : 9.5, "transparent"),
-  }));
   const { isCloudConversationReady: authCloudReady } = useCloudConversationSession();
   const isCloudConversationReady = !isPrivate && authCloudReady;
   const { hasConnectedAccount } = useAuthSessionState();
@@ -81,8 +68,6 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
   const { brain, moving, move } = useConversationBrain(brainConversationId);
   const brainTarget: DesktopExecutionTarget = !brain || brain.here ? AUTOMATIC_EXECUTION_TARGET : brain.target;
   const httpOrigin = isCloudConversationReady && hasConnectedAccount && backendUrl ? backendUrl : null;
-  // Without the desktop runtime (phone, web) the chat's place is read and moved in the cloud and kept
-  // in the execution target store, which is what this app's sends use, so the picker shows the store.
   const cloudBrain = useCloudConversationBrain(uiState.conversationId, movesBrain ? null : httpOrigin);
   const running = !hasConnectedAccount ? AUTOMATIC_EXECUTION_TARGET : movesBrain ? brainTarget : storedTarget;
   const [destinations, setDestinations] = useState<DeviceDestination[] | undefined>(undefined);
@@ -134,7 +119,6 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
 
   if (isPrivate) return null;
 
-  // The device list may still be loading (or failed): the chat's own record of the place still names it.
   const knownDeviceLabel = (deviceId: string): string | undefined =>
     destinations?.find((device) => device.deviceId === deviceId)?.label ??
     (brain?.away?.deviceId === deviceId ? brain.away.label : undefined) ??
@@ -163,33 +147,9 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
           maxW={300}
           maxH={320}
           trigger={(trig) => (
-            <row
-              id={trig.id}
-              role="button"
-              label={`${TRIGGER_LABEL}: ${chosenLabel}`}
-              expanded={trig.open}
-              focusable
-              focusRing={{ width: 2, offset: 0, color: palette.c.ring, radius: radius.md }}
-              h={28}
-              pl={8}
-              pr={6}
-              gap={6}
-              align="center"
-              radius={radius.md}
-              maxW={200}
-              fill={trig.open ? triggerLook.open : undefined}
-              hover={trig.open ? triggerLook.open : triggerLook.hover}
-              hoverGroup
-              opacity={busy ? 0.7 : undefined}
-              motion={TRIGGER_MOTION}
-              onPress={trig.toggle}
-            >
-              <GroupIcon icon={chosenIcon} size={14} color={palette.c.textBase} hoverColor={palette.c.textStrong} />
-              <text {...TRIGGER_TEXT} color={palette.c.textBase} hoverColor={palette.c.textStrong} shrink minW={0} truncate nowrap>
-                {chosenLabel}
-              </text>
-              <GroupIcon icon={CHEVRON_UP} size={13} color={palette.c.textWeak} hoverColor={palette.c.textStrong} />
-            </row>
+            <Button id={trig.id} variant="ghost" size="sm" icon={chosenIcon} iconRight={CHEVRON_UP} label={`${TRIGGER_LABEL}: ${chosenLabel}`} expanded={trig.open} selected={trig.open} busy={busy} maxW={200} onPress={trig.toggle}>
+              {chosenLabel}
+            </Button>
           )}
         >
           <MenuItem id="execution-target-automatic" icon={automaticIcon} trailing={<Trailing mark={target.mode === "automatic" ? { check: true } : undefined} />} onSelect={() => choose({ mode: "automatic" })}>
@@ -206,7 +166,7 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
                 return;
               }
               onClose();
-              SIGN_IN_TOAST_ACTION.onClick();
+              openSignInDialogFrom("capability");
             }}
           >
             Cloud

@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { fixed } from "../../theme";
 import {
   CHAT_ATTACHMENT_FOLDERS,
   chatAttachmentDrivePath,
@@ -375,7 +376,7 @@ export const fitBrowserChatImage = async (file: File): Promise<File> => {
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Image resizing isn’t available.");
       if (output === "image/jpeg") {
-        context.fillStyle = "#fff";
+        context.fillStyle = fixed.white;
         context.fillRect(0, 0, canvas.width, canvas.height);
       }
       context.imageSmoothingQuality = "high";

@@ -1,14 +1,14 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { EmailPageState, EmailRuleKind } from "@stella/contracts/backend/email";
+import type { EmailPageState } from "@stella/contracts/backend/email";
 import type { CanvasActionEvent } from "@stella/contracts/canvas-actions";
-import { EMAIL_PAGE_CANVAS, EMAIL_PAGE_CHECK_ACTION, gmailThreadUrl, type EmailPageIgnored, type EmailPageItem, type EmailPageSection } from "@stella/contracts/email-page";
+import { EMAIL_PAGE_CANVAS, EMAIL_PAGE_CHECK_ACTION, emailNoteLines, gmailThreadUrl, type EmailPageItem, type EmailPageSection } from "@stella/contracts/email-page";
 import { backendClient } from "@/platform/backend/backend-client";
 import { getPlatform } from "@/platform/desktop/platform";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useI18n } from "@/shared/i18n";
 import { sendCanvasActionToChat } from "@/shell/display/canvas-tab/use-canvas-actions";
-import { EmptyState, Icon, Icons, type IconData } from "../../kit";
-import { derive, look, mixOklch, useTokens, type Tokens } from "../../theme";
+import { Button, ConfirmDialog, EmptyState, Icon, Icons } from "../../kit";
+import { derive, look, mixOklch, useTokens, type Tokens, radius, fontSize } from "../../theme";
 import type { Run } from "../../../host/rune-jsx/props";
 
 const SECTION_ORDER: readonly { key: EmailPageSection; titleKey: string }[] = [
@@ -16,12 +16,6 @@ const SECTION_ORDER: readonly { key: EmailPageSection; titleKey: string }[] = [
   { key: "waiting", titleKey: "email.workspace.sections.waiting" },
   { key: "handled", titleKey: "email.workspace.sections.handled" },
 ];
-
-const RULE_KIND_LABEL_KEY: Record<EmailRuleKind, string> = {
-  wake: "email.workspace.rules.wake",
-  act: "email.workspace.rules.act",
-  ignore: "email.workspace.rules.ignore",
-};
 
 type PendingKind = "working" | "sent";
 
@@ -32,7 +26,7 @@ const PENDING_LABEL_KEY: Record<PendingKind, string> = {
 
 const TypingContext = createContext<(typing: boolean) => void>(() => {});
 
-type Selection = { kind: "item"; id: string } | { kind: "ignored" } | { kind: "settings" };
+type Selection = { kind: "item"; id: string } | { kind: "settings" };
 
 const COMPACT_BELOW = 820;
 const STACKED_SUMMARY_AT = 560;
@@ -40,7 +34,6 @@ const TNUM = "'tnum' 1";
 const LH = 1.45;
 const SPIN = 0.9;
 
-/** Manrope's ascent (1.066 em) and descent (0.3 em): where a line's baseline sits, for CSS `align-items: baseline`. */
 const baseline = (size: number, lh = LH) => size * (lh / 2 + 0.383);
 const toBaseline = (size: number, of: number, lh = LH, ofLh = LH) => baseline(of, ofLh) - baseline(size, lh);
 
@@ -56,9 +49,6 @@ const emailLook = (t: Tokens) =>
   derive(t, "email-workspace", (k) => ({
     rowSelectedFill: mixOklch(k.c.foreground, 7, "transparent"),
     rowHoverFill: mixOklch(k.c.foreground, 3.8, "transparent"),
-    ignoredActiveFill: mixOklch(k.c.foreground, 7.5, "transparent"),
-    ignoredHoverFill: mixOklch(k.c.foreground, 5, "transparent"),
-    gmailHoverFill: mixOklch(k.c.foreground, 5, "transparent"),
   }));
 
 type EmailDayContext = { year: number; month: number; date: number; tzKey: string };
@@ -122,6 +112,8 @@ const findEmailOffsetIndex = (offsets: readonly number[], target: number): numbe
 const sortItems = (items: readonly EmailPageItem[], section: EmailPageSection): EmailPageItem[] =>
   items.filter((item) => item.section === section).sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || b.at - a.at);
 
+const threadCount = (item: EmailPageItem): number => item.threads?.length ?? 0;
+
 const quiet = (section: EmailPageSection) => section === "handled" || section === "waiting";
 
 const line = (t: Tokens) => t.c.borderWeak;
@@ -137,85 +129,7 @@ function Sep({ size = 12, mt = 0 }: { size?: number; mt?: number }) {
 
 function UrgentDot({ mt, label }: { mt: number; label?: string }) {
   const t = useTokens();
-  return <box w={6} h={6} mt={mt} radius={3} shrink={false} fill={t.c.primary} label={label} role={label ? "img" : undefined} />;
-}
-
-type EmailBtnVariant = "primary" | "tonal" | "secondary" | "ghost" | "danger" | "plain";
-
-/** `.email-btn` with its `--primary`, `--tonal`, `--secondary`, `--ghost`, `--danger` and `--compact` forms. */
-function EmailBtn({ id, variant, compact = false, disabled = false, expanded, icon, iconSize, iconStroke = 1.9, label, ml, sendDisabled = false, onPress }: { id?: string; variant: EmailBtnVariant; compact?: boolean; disabled?: boolean; expanded?: boolean; icon?: IconData; iconSize?: number; iconStroke?: number; label: string; ml?: number; sendDisabled?: boolean; onPress: () => void }) {
-  const t = useTokens();
-  const ghost = variant === "ghost";
-  const small = compact || ghost;
-  const weight = variant === "primary" || variant === "tonal" || variant === "danger" ? 600 : 500;
-  const muted = sendDisabled && disabled;
-  const fill = muted
-    ? mixOklch(t.c.foreground, 7.5, "transparent")
-    : variant === "primary"
-      ? t.c.primary
-      : variant === "tonal"
-        ? mixOklch(t.c.foreground, 4.5, "transparent")
-        : variant === "danger"
-          ? mixOklch(t.c.destructive, 10, "transparent")
-          : undefined;
-  const border = variant === "tonal" || variant === "secondary" ? t.c.border : variant === "danger" ? mixOklch(t.c.destructive, 35, "transparent") : undefined;
-  const color = muted
-    ? t.c.textWeaker
-    : variant === "primary"
-      ? t.c.primaryForeground
-      : variant === "tonal"
-        ? t.c.textStrong
-        : variant === "danger"
-          ? t.c.destructive
-          : ghost
-            ? t.c.textWeak
-            : t.c.textBase;
-  const hover = disabled
-    ? undefined
-    : variant === "primary"
-      ? mixOklch(t.c.foreground, 10, t.c.primary)
-      : variant === "tonal"
-        ? mixOklch(t.c.foreground, 8, "transparent")
-        : variant === "secondary"
-          ? mixOklch(t.c.foreground, 4.5, "transparent")
-          : ghost
-            ? mixOklch(t.c.foreground, 5, "transparent")
-            : variant === "danger"
-              ? mixOklch(t.c.destructive, 16, "transparent")
-              : undefined;
-  const hoverColor = disabled || !(variant === "secondary" || ghost) ? undefined : t.c.textStrong;
-  const size = small ? 12.5 : 13;
-  return (
-    <row
-      id={id}
-      role="button"
-      label={label}
-      expanded={expanded}
-      focusable={!disabled}
-      disabled={disabled}
-      h={small ? 30 : 34}
-      px={compact ? 12 : ghost ? 9 : 14}
-      ml={ml}
-      gap={6}
-      align="center"
-      justify="center"
-      shrink={false}
-      radius={8}
-      fill={fill}
-      border={border}
-      hover={hover}
-      hoverGroup
-      opacity={disabled && !muted ? 0.45 : 1}
-      motion={{ dur: 0.12 }}
-      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: 8 }}
-      onPress={disabled ? undefined : onPress}
-    >
-      {icon ? <Icon icon={icon} size={iconSize ?? (compact ? 12 : 13)} strokeWidth={iconStroke} color={color} /> : null}
-      <text {...look(size, weight)} color={color} hoverColor={hoverColor} nowrap>
-        {label}
-      </text>
-    </row>
-  );
+  return <box w={6} h={6} mt={mt} radius={radius.full} shrink={false} fill={t.c.primary} label={label} role={label ? "img" : undefined} />;
 }
 
 const inlineRuns = (text: string, strong: { c: string; w: number }): Run[] =>
@@ -224,10 +138,9 @@ const inlineRuns = (text: string, strong: { c: string; w: number }): Run[] =>
     .filter((part) => part.length > 0)
     .map((part) => (/^\*\*[^*]+\*\*$/.test(part) ? { t: part.slice(2, -2), w: strong.w, c: strong.c } : { t: part }));
 
-/** `.email-richtext`: paragraphs, `-`/`•` lists and `**bold**`. */
 function EmailRichText({ text }: { text: string }) {
   const t = useTokens();
-  const body = look(13.5, 400, { lh: 1.6 });
+  const body = look(fontSize.base, 400, { lh: 1.6 });
   const strong = { c: t.c.textStrong, w: 600 };
   const chunks = text.split(/\n{2,}/);
   return (
@@ -239,7 +152,7 @@ function EmailRichText({ text }: { text: string }) {
             <col key={chunkIndex} gap={4} pl={18}>
               {lines.map((entry, lineIndex) => (
                 <row key={lineIndex}>
-                  <box w={5} h={5} radius={2.5} fill={t.c.textWeaker} absolute={{ left: -13, top: 9.1 }} inert />
+                  <box w={5} h={5} radius={radius.full} fill={t.c.textWeaker} absolute={{ left: -13, top: 9.1 }} inert />
                   <text {...body} grow={1} minW={0} color={t.c.textWeak} spans={inlineRuns(entry.replace(/^\s*[-•]\s+/, ""), strong)} />
                 </row>
               ))}
@@ -264,7 +177,7 @@ function TellStellaComposer({ item, value, submitting, canCancel, autoFocus, onC
   const empty = value.trim().length === 0;
   const sendKeys = getPlatform() === "darwin" ? "⌘↵" : "Ctrl+↵";
   return (
-    <col id={`email-tell-${item.id}`} mt={14} pad={1} radius={10} border={focused ? tk.c.ring : tk.c.border} fill={mixOklch(tk.c.foreground, 1.6, "transparent")} motion={{ dur: 0.12 }} >
+    <col id={`email-tell-${item.id}`} mt={14} pad={1} radius={radius.lg} border={focused ? tk.c.ring : tk.c.border} fill={mixOklch(tk.c.foreground, 1.6, "transparent")} motion={{ dur: 0.12 }} >
       <input
         key={item.id}
         id={inputId}
@@ -274,7 +187,7 @@ function TellStellaComposer({ item, value, submitting, canCancel, autoFocus, onC
         placeholderColor={tk.c.textWeaker}
         readOnly={submitting}
         label={t("email.workspace.tell.placeholder")}
-        {...look(13.5, 400, { lh: 1.5 })}
+        {...look(fontSize.base, 400, { lh: 1.5 })}
         color={tk.c.textStrong}
         minH={60}
         maxH={220}
@@ -293,22 +206,18 @@ function TellStellaComposer({ item, value, submitting, canCancel, autoFocus, onC
         onInput={onChange}
       />
       <row align="center" justify="between" gap={10} pt={6} pr={8} pb={8} pl={13}>
-        <text {...look(11.5, 400)} color={tk.c.textWeaker} nowrap>
+        <text {...look(fontSize.xs, 400)} color={tk.c.textWeaker} nowrap>
           {t("email.workspace.tell.sendHint", { keys: sendKeys })}
         </text>
         <row align="center" gap={6}>
-          {canCancel ? <EmailBtn variant="ghost" disabled={submitting} label={t("common.cancel")} onPress={onCancel} /> : null}
-          <EmailBtn
-            id={`email-tell-send-${item.id}`}
-            variant="primary"
-            compact
-            sendDisabled
-            disabled={empty || submitting}
-            label={submitting ? t("userAsk.question.sending") : t("email.digest.send")}
-            onPress={() => {
+          {canCancel ? <Button variant="ghost" size="sm" disabled={submitting} onPress={onCancel}>
+            {t("common.cancel")}
+          </Button> : null}
+          <Button id={`email-tell-send-${item.id}`} variant="primary" size="sm" disabled={empty || submitting} onPress={() => {
               if (!empty && !submitting) onSubmit();
-            }}
-          />
+            }}>
+  {submitting ? t("userAsk.question.sending") : t("email.digest.send")}
+</Button>
         </row>
       </row>
     </col>
@@ -319,21 +228,21 @@ function DraftCard({ item, children }: { item: EmailPageItem; children?: ReactNo
   const { t } = useI18n();
   const tk = useTokens();
   return (
-    <col id={`email-draft-${item.id}`} mt={22} pad={1} radius={11} border={line(tk)} fill={mixOklch(tk.c.foreground, 2.2, "transparent")} clip={10}>
+    <col id={`email-draft-${item.id}`} mt={22} pad={1} radius={radius.lg} border={line(tk)} fill={mixOklch(tk.c.foreground, 2.2, "transparent")} clip={radius.lg}>
       <row align="center" justify="between" gap={10} py={9} px={15} pb={10} borderSides={[0, 0, 1, 0]} border={line(tk)}>
         <row align="center" gap={6} shrink={false}>
-          <Icon icon={Icons.stella.Reply} size={13} strokeWidth={1.9} color={tk.c.textWeak} />
-          <text {...look(12, 500)} color={tk.c.textWeak} nowrap>
+          <Icon icon={Icons.stella.Reply} size={13} strokeWidth={1.9} color={tk.c.textMuted} />
+          <text {...look(fontSize.sm, 500)} color={tk.c.textWeak} nowrap>
             {t("email.workspace.draft.label")}
           </text>
         </row>
         {item.from ? (
-          <text {...look(12, 400)} minW={0} color={tk.c.textWeaker} nowrap truncate>
+          <text {...look(fontSize.sm, 400)} minW={0} color={tk.c.textWeaker} nowrap truncate>
             {t("email.reply.to", { to: item.from })}
           </text>
         ) : null}
       </row>
-      <text {...look(13.5, 400, { lh: 1.62 })} py={15} px={16} color={tk.c.textStrong}>
+      <text {...look(fontSize.base, 400, { lh: 1.62 })} py={15} px={16} color={tk.c.textStrong}>
         {item.draft}
       </text>
       {children ? (
@@ -350,8 +259,8 @@ function Pending({ kind }: { kind: PendingKind }) {
   const tk = useTokens();
   return (
     <row role="status" align="center" gap={8} mt={20}>
-      <Icon icon={Icons.stella.RefreshCw} size={13} strokeWidth={2} spin={SPIN} color={tk.c.textWeak} />
-      <text {...look(13, 500)} color={tk.c.textWeak} nowrap>
+      <Icon icon={Icons.stella.RefreshCw} size={13} strokeWidth={2} spin={SPIN} color={tk.c.textMuted} />
+      <text {...look(fontSize.base, 500)} color={tk.c.textWeak} nowrap>
         {t(PENDING_LABEL_KEY[kind])}
       </text>
     </row>
@@ -377,34 +286,22 @@ function EmailDetailView({ item, accountsCount, locale, pending, tellOpen, tellD
   const metaParts: { key: string; text: string; strong?: boolean }[] = [];
   if (item.from) metaParts.push({ key: "from", text: item.from, strong: true });
   if (accountsCount > 1 && thread?.account) metaParts.push({ key: "account", text: thread.account });
-  if (item.count && item.count > 1) metaParts.push({ key: "count", text: tPlural("email.brief.emails", item.count) });
+  if (threadCount(item) > 1) metaParts.push({ key: "count", text: tPlural("email.brief.emails", threadCount(item)) });
   if (time) metaParts.push({ key: "time", text: time });
   const handled = item.section === "handled";
-  const context = look(12.5, 500);
+  const context = look(fontSize.sm, 500);
 
   const actionButtons = (compact: boolean) => (
     <>
       {item.action ? (
-        <EmailBtn
-          id={`email-action-${item.id}`}
-          variant={handled ? "secondary" : "primary"}
-          compact={compact}
-          icon={handled ? Icons.stella.RotateCcw : undefined}
-          iconStroke={2}
-          label={item.action}
-          onPress={() => onPrimaryAction(item)}
-        />
+        <Button id={`email-action-${item.id}`} variant={handled ? "secondary" : "primary"} size={compact ? "sm" : "md"} icon={handled ? Icons.stella.RotateCcw : undefined} onPress={() => onPrimaryAction(item)}>
+          {item.action}
+        </Button>
       ) : null}
       {!inlineTell ? (
-        <EmailBtn
-          id={`email-tell-toggle-${item.id}`}
-          variant="secondary"
-          compact={compact}
-          expanded={tellOpen}
-          icon={Icons.stella.MessageSquare}
-          label={t("email.workspace.tell.action")}
-          onPress={() => onToggleTell(item.id, !tellOpen)}
-        />
+        <Button id={`email-tell-toggle-${item.id}`} variant="secondary" size={compact ? "sm" : "md"} icon={Icons.stella.MessageSquare} expanded={tellOpen} onPress={() => onToggleTell(item.id, !tellOpen)}>
+          {t("email.workspace.tell.action")}
+        </Button>
       ) : null}
     </>
   );
@@ -427,16 +324,15 @@ function EmailDetailView({ item, accountsCount, locale, pending, tellOpen, tellD
           </text>
         </row>
         {thread ? (
-          <row role="button" label={t("email.section.openInGmail")} focusable align="center" gap={5} py={4} px={8} mr={-8} radius={6} hover={mixOklch(tk.c.foreground, 5, "transparent")} hoverGroup motion={{ dur: 0.12 }} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 6 }} onPress={() => openExternalUrl(gmailThreadUrl(thread))}>
-            <text {...context} color={tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap>
+          <box mr={-12} shrink={false}>
+            <Button variant="ghost" size="sm" iconRight={Icons.stella.ExternalLink} onPress={() => openExternalUrl(gmailThreadUrl(thread))}>
               {t("email.section.openInGmail")}
-            </text>
-            <Icon icon={Icons.stella.ExternalLink} size={12} strokeWidth={1.9} color={tk.c.textWeak} />
-          </row>
+            </Button>
+          </box>
         ) : null}
       </row>
 
-      <text {...look(21, 600, { lh: 1.28, em: -0.022 })} mt={10} color={tk.c.textStrong} role="heading">
+      <text {...look(fontSize["2xl"], 600, { lh: 1.28, em: -0.022 })} mt={10} color={tk.c.textStrong} role="heading">
         {item.title}
       </text>
 
@@ -445,7 +341,7 @@ function EmailDetailView({ item, accountsCount, locale, pending, tellOpen, tellD
           {metaParts.map((part, index) => (
             <row key={part.key} gap={7}>
               {index > 0 ? <Sep mt={toBaseline(12, 13)} /> : null}
-              <text {...look(13, part.strong ? 500 : 400)} features={TNUM} color={part.strong ? tk.c.textBase : tk.c.textWeak} nowrap>
+              <text {...look(fontSize.base, part.strong ? 500 : 400)} features={TNUM} color={part.strong ? tk.c.textBase : tk.c.textWeak} nowrap>
                 {part.text}
               </text>
             </row>
@@ -455,7 +351,7 @@ function EmailDetailView({ item, accountsCount, locale, pending, tellOpen, tellD
 
       <box h={1} my={16} fill={line(tk)} />
 
-      <text {...look(14.5, 400, { lh: 1.62 })} color={tk.c.textBase}>
+      <text {...look(fontSize.md, 400, { lh: 1.62 })} color={tk.c.textBase}>
         {item.gist}
       </text>
       {item.detail ? <EmailRichText text={item.detail} /> : null}
@@ -489,53 +385,12 @@ function EmailDetailView({ item, accountsCount, locale, pending, tellOpen, tellD
   );
 }
 
-function Senders({ senders }: { senders: NonNullable<EmailPageIgnored["senders"]> }) {
-  const tk = useTokens();
-  return (
-    <col role="list" mt={22} pt={1} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-      {senders.map((sender) => (
-        <row key={sender.name} role="listitem" justify="between" gap={12} pt={11} pb={12} borderSides={[0, 0, 1, 0]} border={line(tk)}>
-          <text {...look(13.5, 500)} minW={0} color={tk.c.textStrong}>
-            {sender.name}
-          </text>
-          <text {...look(13, 400)} mt={1} features={TNUM} color={tk.c.textWeak} shrink={false}>
-            {String(sender.count)}
-          </text>
-        </row>
-      ))}
-    </col>
-  );
-}
-
 function Footnote({ children }: { children: string }) {
   const tk = useTokens();
   return (
-    <text {...look(12.5, 400, { lh: 1.5 })} mt={18} color={tk.c.textWeaker}>
+    <text {...look(fontSize.sm, 400, { lh: 1.5 })} mt={18} color={tk.c.textWeaker}>
       {children}
     </text>
-  );
-}
-
-function EmailIgnoredView({ ignored }: { ignored: EmailPageIgnored }) {
-  const { t, tPlural } = useI18n();
-  const tk = useTokens();
-  const senders = ignored.senders ?? [];
-  return (
-    <StageInner id="email-ignored-view">
-      <text {...look(12.5, 500)} color={tk.c.textWeak}>
-        {t("email.workspace.ignored.eyebrow")}
-      </text>
-      <text {...look(21, 600, { lh: 1.28, em: -0.022 })} mt={10} color={tk.c.textStrong} role="heading">
-        {tPlural("email.workspace.ignored.count", ignored.count)}
-      </text>
-      {ignored.gist ? (
-        <text {...look(13, 400)} mt={9} features={TNUM} color={tk.c.textWeak}>
-          {ignored.gist}
-        </text>
-      ) : null}
-      {senders.length > 0 ? <Senders senders={senders} /> : null}
-      <Footnote>{t("email.workspace.ignored.hint")}</Footnote>
-    </StageInner>
   );
 }
 
@@ -543,7 +398,7 @@ function SettingsGroup({ title, first = false, children }: { title: string; firs
   const tk = useTokens();
   return (
     <col mt={first ? 0 : 26}>
-      <text {...look(12, 500)} mb={8} color={tk.c.textWeak} role="heading">
+      <text {...look(fontSize.sm, 500)} mb={8} color={tk.c.textWeak} role="heading">
         {title}
       </text>
       {children}
@@ -573,12 +428,14 @@ function RowCopy({ main, sub }: { main: string; sub: string }) {
   const tk = useTokens();
   return (
     <col gap={2} minW={0} shrink>
-      <text {...look(13.5, 500, { lh: 1.4 })} color={tk.c.textStrong}>
+      <text {...look(fontSize.base, 500, { lh: 1.4 })} color={tk.c.textStrong}>
         {main}
       </text>
-      <text {...look(12, 400)} color={tk.c.textWeak}>
-        {sub}
-      </text>
+      {sub ? (
+        <text {...look(fontSize.sm, 400)} color={tk.c.textWeak}>
+          {sub}
+        </text>
+      ) : null}
     </col>
   );
 }
@@ -586,42 +443,50 @@ function RowCopy({ main, sub }: { main: string; sub: string }) {
 function RowValue({ children }: { children: string }) {
   const tk = useTokens();
   return (
-    <text {...look(12.5, 400)} features={TNUM} color={tk.c.textWeak} shrink={false} nowrap>
+    <text {...look(fontSize.sm, 400)} features={TNUM} color={tk.c.textWeak} shrink={false} nowrap>
       {children}
     </text>
   );
 }
 
-function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff, onBack, onRemoveRule, onTurnOff }: { state: EmailPageState; locale: string; showBack: boolean; removingRuleId: string | null; turningOff: boolean; onBack: () => void; onRemoveRule: (ruleId: string) => void; onTurnOff: () => void }) {
+function EmailSettingsView({ state, locale, showBack, removingRule, turningOff, onBack, onRemoveRule, onTurnOff }: { state: EmailPageState; locale: string; showBack: boolean; removingRule: number | null; turningOff: boolean; onBack: () => void; onRemoveRule: (index: number, rule: string) => Promise<unknown>; onTurnOff: () => Promise<unknown> }) {
   const { t } = useI18n();
   const tk = useTokens();
   const [confirmOff, setConfirmOff] = useState(false);
-  const rules = state.rules ?? [];
+  const [pendingRule, setPendingRule] = useState<{ index: number; text: string; open: boolean } | null>(null);
+  const rules = emailNoteLines(state.note ?? "");
 
   return (
     <col id="email-settings-view">
       <row align="center" justify="between" gap={12} mb={24}>
-        <text {...look(18, 600, { em: -0.02 })} color={tk.c.textStrong} role="heading">
+        <text {...look(fontSize.xl, 600, { em: -0.02 })} color={tk.c.textStrong} role="heading">
           {t("email.workspace.rules.settingsTitle")}
         </text>
-        {showBack ? <EmailBtn id="email-settings-back" variant="ghost" icon={Icons.stella.ArrowLeft} iconSize={13} iconStroke={2} label={t("common.back")} onPress={onBack} /> : null}
+        {showBack ? <Button id="email-settings-back" variant="ghost" size="sm" icon={Icons.stella.ArrowLeft} onPress={onBack}>
+          {t("common.back")}
+        </Button> : null}
       </row>
 
       <SettingsGroup first title={t("email.workspace.rules.yours")}>
         {rules.length > 0 ? (
           <SettingsList>
-            {rules.map((rule) => {
-              const removing = removingRuleId === rule.ruleId;
+            {rules.map((rule, index) => {
+              const removing = removingRule === index;
               return (
-                <SettingsRow key={rule.ruleId}>
-                  <RowCopy main={rule.text} sub={RULE_KIND_LABEL_KEY[rule.kind] ? t(RULE_KIND_LABEL_KEY[rule.kind]) : ""} />
-                  <EmailBtn variant="ghost" disabled={removing} label={removing ? t("global.schedule.removing") : t("email.section.remove")} onPress={() => onRemoveRule(rule.ruleId)} />
+                <SettingsRow key={`${index}:${rule}`}>
+                  <RowCopy main={rule} sub="" />
+                  <Button variant="danger" size="sm" disabled={removingRule !== null} onPress={() => setPendingRule({ index, text: rule, open: true })}>
+                    {removing ? t("global.schedule.removing") : t("email.section.remove")}
+                  </Button>
                 </SettingsRow>
               );
             })}
           </SettingsList>
         ) : null}
         <Footnote>{t("email.workspace.rules.hint")}</Footnote>
+        {pendingRule ? (
+          <ConfirmDialog id="email-rule-remove-confirm" open={pendingRule.open} onOpenChange={(open) => setPendingRule((current) => (current ? { ...current, open } : null))} title={t("email.workspace.rules.removeConfirmTitle")} body={t("email.workspace.rules.removeConfirmBody", { rule: pendingRule.text })} confirmLabel={t("email.section.remove")} onConfirm={() => onRemoveRule(pendingRule.index, pendingRule.text)} />
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup title={t("email.workspace.inboxes.title")}>
@@ -630,7 +495,7 @@ function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff
             <SettingsRow key={account}>
               <row align="center" gap={8} minW={0}>
                 <Icon icon={Icons.stella.Mail} size={14} strokeWidth={1.85} color={tk.c.textWeaker} />
-                <text {...look(13.5, 500)} color={tk.c.textStrong} nowrap truncate>
+                <text {...look(fontSize.base, 500)} color={tk.c.textStrong} nowrap truncate>
                   {account}
                 </text>
               </row>
@@ -650,80 +515,14 @@ function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff
         <SettingsList>
           <SettingsRow>
             <RowCopy main={t("email.workspace.off.title")} sub={t("email.workspace.off.body")} />
-            {confirmOff ? (
-              <row align="center" gap={6} shrink={false}>
-                <EmailBtn variant="ghost" disabled={turningOff} label={t("common.cancel")} onPress={() => setConfirmOff(false)} />
-                <EmailBtn id="email-turn-off-confirm" variant="danger" compact disabled={turningOff} label={turningOff ? t("email.workspace.off.working") : t("email.section.turnOff")} onPress={onTurnOff} />
-              </row>
-            ) : (
-              <EmailBtn id="email-turn-off" variant="secondary" compact label={t("email.section.turnOff")} onPress={() => setConfirmOff(true)} />
-            )}
+            <Button id="email-turn-off" variant="danger" size="sm" disabled={turningOff} onPress={() => setConfirmOff(true)}>
+              {turningOff ? t("email.workspace.off.working") : t("email.section.turnOff")}
+            </Button>
+            <ConfirmDialog id="email-turn-off-confirm" open={confirmOff} onOpenChange={setConfirmOff} title={t("email.workspace.off.confirm")} body={t("email.workspace.off.body")} confirmLabel={t("email.section.turnOff")} onConfirm={onTurnOff} />
           </SettingsRow>
         </SettingsList>
       </SettingsGroup>
     </col>
-  );
-}
-
-function IgnoredToggle({ ignored, open, onToggle }: { ignored: EmailPageIgnored; open: boolean; onToggle: () => void }) {
-  const { tPlural } = useI18n();
-  const tk = useTokens();
-  return (
-    <>
-      <row id="email-ignored-toggle" role="button" label={tPlural("email.workspace.ignored.count", ignored.count)} expanded={open} focusable w="full" align="center" justify="between" gap={10} py={6} hoverGroup focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 4 }} onPress={onToggle}>
-        <text {...look(13, 500)} color={tk.c.textWeak} hoverColor={tk.c.textStrong}>
-          {tPlural("email.workspace.ignored.count", ignored.count)}
-        </text>
-        <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} strokeWidth={1.9} color={tk.c.textWeak} />
-      </row>
-      {open ? (
-        <>
-          {ignored.gist ? (
-            <text {...look(12.5, 400)} mt={3} color={tk.c.textWeak}>
-              {ignored.gist}
-            </text>
-          ) : null}
-          {ignored.senders?.length ? <Senders senders={ignored.senders} /> : null}
-        </>
-      ) : null}
-    </>
-  );
-}
-
-function BarButton({ id, icon, label, count, pressed, disabled = false, spinning = false, onPress }: { id: string; icon: IconData; label: string; count?: number; pressed?: boolean; disabled?: boolean; spinning?: boolean; onPress: () => void }) {
-  const tk = useTokens();
-  const text = look(12.5, 500);
-  return (
-    <row
-      id={id}
-      role="button"
-      label={label}
-      checked={pressed}
-      focusable={!disabled}
-      disabled={disabled}
-      h={28}
-      px={10}
-      gap={6}
-      align="center"
-      radius={7}
-      fill={pressed ? mixOklch(tk.c.foreground, 7, "transparent") : undefined}
-      hover={disabled || pressed ? undefined : mixOklch(tk.c.foreground, 5, "transparent")}
-      hoverGroup
-      opacity={disabled ? 0.55 : 1}
-      motion={{ dur: 0.12 }}
-      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 7 }}
-      onPress={disabled ? undefined : onPress}
-    >
-      <Icon icon={icon} size={13} strokeWidth={1.9} spin={spinning ? SPIN : undefined} color={pressed ? tk.c.textStrong : tk.c.textWeak} />
-      <text {...text} color={pressed ? tk.c.textStrong : tk.c.textWeak} hoverColor={disabled ? undefined : tk.c.textStrong} nowrap>
-        {label}
-      </text>
-      {count !== undefined ? (
-        <text {...text} features={TNUM} color={tk.c.textWeaker} nowrap>
-          {String(count)}
-        </text>
-      ) : null}
-    </row>
   );
 }
 
@@ -748,8 +547,9 @@ const RailRow = memo(function RailRow({
   const tk = useTokens();
   const l = emailLook(tk);
   const time = formatWhen(item.mailAt ?? item.at, locale, dayCtx);
-  const fromLabel = item.from ? (item.count && item.count > 1 ? `${item.from} · ${item.count}` : item.from) : item.count && item.count > 1 ? tPlural("email.brief.emails", item.count) : "";
-  const titleLook = look(13.5, quiet(item.section) ? 500 : 600, { lh: 1.35, em: -0.014 });
+  const count = threadCount(item);
+  const fromLabel = item.from ? (count > 1 ? `${item.from} · ${count}` : item.from) : count > 1 ? tPlural("email.brief.emails", count) : "";
+  const titleLook = look(fontSize.base, quiet(item.section) ? 500 : 600, { lh: 1.35, em: -0.014 });
   return (
     <col
       id={`email-row-${item.id}`}
@@ -761,11 +561,11 @@ const RailRow = memo(function RailRow({
       gap={2.5}
       py={9}
       px={11}
-      radius={9}
+      radius={radius.md}
       fill={selected ? l.rowSelectedFill : undefined}
       hover={selected ? undefined : l.rowHoverFill}
       motion={{ dur: 0.1 }}
-      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 9 }}
+      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }}
       onLayout={onMeasure ? (r) => onMeasure(item.id, r.h) : undefined}
       onPress={() => onSelectId(item.id)}
     >
@@ -775,29 +575,29 @@ const RailRow = memo(function RailRow({
           {item.title}
         </text>
         {time ? (
-          <text {...look(11.5, 400)} mt={toBaseline(11.5, 13.5, LH, 1.35)} features={TNUM} color={tk.c.textWeaker} shrink={false} nowrap>
+          <text {...look(fontSize.xs, 400)} mt={toBaseline(11.5, 13.5, LH, 1.35)} features={TNUM} color={tk.c.textWeaker} shrink={false} nowrap>
             {time}
           </text>
         ) : null}
       </row>
       <row align="center" justify="between" gap={8} minW={0}>
-        <text {...look(12, 500)} minW={0} color={tk.c.textWeak} nowrap truncate>
+        <text {...look(fontSize.sm, 500)} minW={0} color={tk.c.textWeak} nowrap truncate>
           {fromLabel}
         </text>
         {pending ? (
-          <text {...look(11.5, 500)} color={tk.c.primary} shrink={false} nowrap>
+          <text {...look(fontSize.xs, 500)} color={tk.c.primary} shrink={false} nowrap>
             {t("email.workspace.onIt")}
           </text>
         ) : item.draft ? (
           <row align="center" gap={4} shrink={false}>
             <Icon icon={Icons.stella.Reply} size={11} strokeWidth={1.9} color={tk.c.textWeaker} />
-            <text {...look(11.5, 400)} color={tk.c.textWeaker} nowrap>
+            <text {...look(fontSize.xs, 400)} color={tk.c.textWeaker} nowrap>
               {t("email.brief.draft")}
             </text>
           </row>
         ) : null}
       </row>
-      <text {...look(12.5, 400, { lh: 1.4 })} mt={1} color={selected ? tk.c.textWeak : tk.c.textWeaker} nowrap truncate>
+      <text {...look(fontSize.sm, 400, { lh: 1.4 })} mt={1} color={selected ? tk.c.textWeak : tk.c.textWeaker} nowrap truncate>
         {item.gist}
       </text>
     </col>
@@ -841,13 +641,12 @@ const CompactItem = memo(function CompactItem({
 }) {
   const { t, tPlural } = useI18n();
   const tk = useTokens();
-  const l = emailLook(tk);
   const hasMore = Boolean(item.detail || item.draft);
   const thread = item.threads?.[0];
   const time = formatWhen(item.mailAt ?? item.at, locale, dayCtx);
   const meta: string[] = [];
   if (item.from) meta.push(item.from);
-  if (item.count && item.count > 1) meta.push(tPlural("email.brief.emails", item.count));
+  if (threadCount(item) > 1) meta.push(tPlural("email.brief.emails", threadCount(item)));
   if (accountsCount > 1 && thread?.account) meta.push(thread.account);
   const emphasizeAction = Boolean(item.urgent || (open && item.draft));
   const handled = item.section === "handled";
@@ -856,21 +655,21 @@ const CompactItem = memo(function CompactItem({
     <col id={`email-item-${item.id}`} role="article" pt={15} pb={last ? 15 : 16} borderSides={last ? undefined : [0, 0, 1, 0]} border={last ? undefined : line(tk)} onLayout={onMeasure ? (r) => onMeasure(item.id, r.h) : undefined}>
       <row gap={7}>
         {item.urgent ? <UrgentDot mt={baseline(15, 1.35) - 7.5} label={t("email.section.urgent")} /> : null}
-        <text {...look(15, quiet(item.section) ? 500 : 600, { lh: 1.35, em: -0.015 })} grow={1} minW={0} color={quiet(item.section) ? tk.c.textBase : tk.c.textStrong} role="heading">
+        <text {...look(fontSize.lg, quiet(item.section) ? 500 : 600, { lh: 1.35, em: -0.015 })} grow={1} minW={0} color={quiet(item.section) ? tk.c.textBase : tk.c.textStrong} role="heading">
           {item.title}
         </text>
         {time ? (
-          <text {...look(12, 400)} mt={toBaseline(12, 15, LH, 1.35)} features={TNUM} color={tk.c.textWeaker} shrink={false} nowrap>
+          <text {...look(fontSize.sm, 400)} mt={toBaseline(12, 15, LH, 1.35)} features={TNUM} color={tk.c.textWeaker} shrink={false} nowrap>
             {time}
           </text>
         ) : null}
       </row>
       {meta.length > 0 ? (
-        <text {...look(12.5, 400)} mt={3} color={tk.c.textWeak}>
+        <text {...look(fontSize.sm, 400)} mt={3} color={tk.c.textWeak}>
           {meta.join(" · ")}
         </text>
       ) : null}
-      <text {...look(13.5, 400, { lh: 1.55 })} mt={7} color={quiet(item.section) ? tk.c.textWeak : tk.c.textBase}>
+      <text {...look(fontSize.base, 400, { lh: 1.55 })} mt={7} color={quiet(item.section) ? tk.c.textWeak : tk.c.textBase}>
         {item.gist}
       </text>
 
@@ -887,26 +686,21 @@ const CompactItem = memo(function CompactItem({
         <>
           <row wrap align="center" gap={6} rowGap={6} mt={12}>
             {item.action ? (
-              <EmailBtn
-                id={`email-action-${item.id}`}
-                variant={handled ? "secondary" : emphasizeAction ? "primary" : "tonal"}
-                compact
-                icon={handled ? Icons.stella.RotateCcw : undefined}
-                iconStroke={2}
-                label={item.action}
-                onPress={() => onPrimaryAction(item)}
-              />
+              <Button id={`email-action-${item.id}`} variant={handled ? "secondary" : emphasizeAction ? "primary" : "secondary"} size="sm" icon={handled ? Icons.stella.RotateCcw : undefined} onPress={() => onPrimaryAction(item)}>
+                {item.action}
+              </Button>
             ) : null}
-            {hasMore ? <EmailBtn id={`email-more-${item.id}`} variant="ghost" expanded={open} label={open ? t("email.brief.hide") : item.draft ? t("email.workspace.draft.read") : t("email.workspace.details")} onPress={() => onToggleOpen(item.id)} /> : null}
-            <EmailBtn id={`email-tell-toggle-${item.id}`} variant="ghost" expanded={tellOpen} label={t("email.workspace.tell.action")} onPress={() => onToggleTell(item.id, !tellOpen)} />
+            {hasMore ? <Button id={`email-more-${item.id}`} variant="ghost" size="sm" expanded={open} onPress={() => onToggleOpen(item.id)}>
+              {open ? t("email.brief.hide") : item.draft ? t("email.workspace.draft.read") : t("email.workspace.details")}
+            </Button> : null}
+            <Button id={`email-tell-toggle-${item.id}`} variant="ghost" size="sm" expanded={tellOpen} onPress={() => onToggleTell(item.id, !tellOpen)}>
+              {t("email.workspace.tell.action")}
+            </Button>
             {thread ? <box grow={1} /> : null}
             {thread ? (
-              <row role="button" label="Gmail" focusable h={30} px={9} gap={6} align="center" radius={8} hover={l.gmailHoverFill} hoverGroup motion={{ dur: 0.12 }} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 8 }} onPress={() => openExternalUrl(gmailThreadUrl(thread))}>
-                <text {...look(12.5, 500)} color={tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap>
-                  Gmail
-                </text>
-                <Icon icon={Icons.stella.ExternalLink} size={11} strokeWidth={1.9} color={tk.c.textWeak} />
-              </row>
+              <Button variant="ghost" size="sm" iconRight={Icons.stella.ExternalLink} onPress={() => openExternalUrl(gmailThreadUrl(thread))}>
+                Gmail
+              </Button>
             ) : null}
           </row>
           {tellOpen ? <TellStellaComposer item={item} value={tellDraft} submitting={tellSending} canCancel autoFocus onChange={(v) => onTellChange(item.id, v)} onSubmit={() => onTellSubmit(item)} onCancel={() => onToggleTell(item.id, false)} /> : null}
@@ -921,11 +715,9 @@ type EmailVirtualEntry =
   | { kind: "empty"; key: string }
   | { kind: "item"; key: string; item: EmailPageItem; lastInGroup: boolean };
 
-/** desktop-ui's `EmailWorkspace`: the summary bar, then the rail and stage (or, under 820pt, the compact list). */
 export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const { locale, t, tPlural } = useI18n();
   const tk = useTokens();
-  const l = emailLook(tk);
   const [width, setWidth] = useState(0);
   const [dayCtx, setDayCtx] = useState<EmailDayContext>(readDayContext);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -935,14 +727,12 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const [tellSending, setTellSending] = useState<Record<string, boolean>>({});
   const [pendingById, setPendingById] = useState<Record<string, PendingKind>>({});
   const [checking, setChecking] = useState(false);
-  const [compactIgnoredOpen, setCompactIgnoredOpen] = useState(false);
-  const [removingRuleId, setRemovingRuleId] = useState<string | null>(null);
+  const [removingRule, setRemovingRule] = useState<number | null>(null);
   const [turningOff, setTurningOff] = useState(false);
   const lastReadAtRef = useRef<number | undefined>(state.page.readAt);
   const lastItemAtRef = useRef<Map<string, number>>(new Map());
   const checkTimerRef = useRef<number | null>(null);
 
-  // Keep date/time formatting fresh across timezone, DST, and local-calendar midnight boundaries.
   useEffect(() => {
     let midnightTimer: number | null = null;
     const isVisible = () => typeof document === "undefined" || document.visibilityState === "visible";
@@ -1006,7 +796,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
     return { flatItems: flat, itemById: byId, indexById: idxById };
   }, [grouped]);
   const needsYouCount = grouped[0]?.items.length ?? 0;
-  const hasIgnored = state.page.ignored.count > 0;
 
   useEffect(() => {
     if (state.page.readAt !== lastReadAtRef.current) {
@@ -1041,12 +830,10 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
 
   const activeSelection = useMemo<Selection | null>(() => {
     if (selection?.kind === "settings") return selection;
-    if (selection?.kind === "ignored") return hasIgnored ? selection : null;
     if (selection?.kind === "item" && itemById.has(selection.id)) return selection;
     if (flatItems.length > 0) return { kind: "item", id: flatItems[0]!.id };
-    if (hasIgnored) return { kind: "ignored" };
     return null;
-  }, [selection, flatItems, itemById, hasIgnored]);
+  }, [selection, flatItems, itemById]);
 
   const selectedItem = activeSelection?.kind === "item" ? (itemById.get(activeSelection.id) ?? null) : null;
 
@@ -1117,12 +904,17 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const handleToggleTell = useCallback((id: string, open: boolean) => setTellingOpen((prev) => ({ ...prev, [id]: open })), []);
   const handleTellChange = useCallback((id: string, value: string) => setTellDrafts((prev) => ({ ...prev, [id]: value })), []);
 
-  const handleRemoveRule = useCallback(async (ruleId: string) => {
-    setRemovingRuleId(ruleId);
+  const noteRef = useRef(state.note);
+  noteRef.current = state.note;
+  const handleRemoveRule = useCallback(async (index: number, rule: string) => {
+    const lines = emailNoteLines(noteRef.current ?? "");
+    const at = lines.indexOf(rule);
+    if (at < 0) return;
+    setRemovingRule(index);
     try {
-      await backendClient.call("email.tool", { action: "rules", op: "remove", rule: ruleId });
+      await backendClient.call("email.tool", { action: "page", note: lines.filter((_line, line) => line !== at).join("\n") });
     } finally {
-      setRemovingRuleId((current) => (current === ruleId ? null : current));
+      setRemovingRule(null);
     }
   }, []);
 
@@ -1146,7 +938,7 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const settingsOpen = activeSelection?.kind === "settings";
   const summaryLabel = needsYouCount > 0 ? tPlural("email.card.needYou", needsYouCount) : state.page.readAt ? t("email.workspace.summary.caughtUp") : t("email.workspace.summary.waitingFirstRead");
   const readLabel = state.page.readAt ? t("email.workspace.summary.readAt", { time: formatWhen(state.page.readAt, locale, dayCtx) }) : t("email.workspace.summary.notRead");
-  const rulesCount = state.rules.length;
+  const rulesCount = emailNoteLines(state.note ?? "").length;
   const measured = width > 0;
   const compact = measured && width < COMPACT_BELOW;
   const stacked = measured && width <= STACKED_SUMMARY_AT;
@@ -1282,7 +1074,7 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
     [activeSelection, flatItems, indexById, windowed, virtualIndexByItemId, estRowH, syncEmailWindow, compact],
   );
 
-  const metaText = look(12.5, 400);
+  const metaText = look(fontSize.sm, 400);
   const metaMt = toBaseline(12.5, 13.5);
   const sepMt = toBaseline(12, 13.5);
   const subLine = (
@@ -1309,10 +1101,10 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
     </row>
   );
 
-  const checkButton = (id: string) => <BarButton id={id} icon={Icons.stella.RefreshCw} spinning={checking} disabled={checking} label={checking ? t("email.section.checking") : t("email.section.checkNow")} onPress={() => void handleCheckNow()} />;
+  const checkButton = (id: string) => <Button id={id} size="sm" variant="ghost" icon={Icons.stella.RefreshCw} busy={checking} onPress={() => void handleCheckNow()}>{checking ? t("email.section.checking") : t("email.section.checkNow")}</Button>;
 
   const settings = (showBack: boolean) => (
-    <EmailSettingsView state={state} locale={locale} showBack={showBack} removingRuleId={removingRuleId} turningOff={turningOff} onBack={toggleSettings} onRemoveRule={(ruleId) => void handleRemoveRule(ruleId)} onTurnOff={() => void handleTurnOff()} />
+    <EmailSettingsView state={state} locale={locale} showBack={showBack} removingRule={removingRule} turningOff={turningOff} onBack={toggleSettings} onRemoveRule={handleRemoveRule} onTurnOff={handleTurnOff} />
   );
 
   const renderWindowedList = (isCompact: boolean) => {
@@ -1337,22 +1129,22 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
           if (entry.kind === "heading") {
             return isCompact ? (
               <row key={entry.key} gap={7} mt={entry.first ? 2 : 26} mb={4}>
-                <text {...look(12, 500)} color={tk.c.textWeak} role="heading">
+                <text {...look(fontSize.sm, 500)} color={tk.c.textWeak} role="heading">
                   {t(entry.titleKey)}
                 </text>
                 {entry.count > 0 ? (
-                  <text {...look(12, 500)} features={TNUM} color={tk.c.textWeaker}>
+                  <text {...look(fontSize.sm, 500)} features={TNUM} color={tk.c.textWeaker}>
                     {String(entry.count)}
                   </text>
                 ) : null}
               </row>
             ) : (
               <row key={entry.key} justify="between" gap={8} mt={entry.first ? 2 : 14} pt={4} px={10} pb={6}>
-                <text {...look(11.5, 500, { em: 0.005 })} color={tk.c.textWeak} role="heading">
+                <text {...look(fontSize.xs, 500, { em: 0.005 })} color={tk.c.textWeak} role="heading">
                   {t(entry.titleKey)}
                 </text>
                 {entry.count > 0 ? (
-                  <text {...look(11.5, 500, { em: 0.005 })} features={TNUM} color={tk.c.textWeaker}>
+                  <text {...look(fontSize.xs, 500, { em: 0.005 })} features={TNUM} color={tk.c.textWeaker}>
                     {String(entry.count)}
                   </text>
                 ) : null}
@@ -1361,7 +1153,7 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
           }
           if (entry.kind === "empty") {
             return (
-              <text key={entry.key} {...look(12.5, 400)} pt={isCompact ? 3 : 6} px={isCompact ? 0 : 10} pb={isCompact ? 0 : 10} color={isCompact ? tk.c.textWeak : tk.c.textWeaker}>
+              <text key={entry.key} {...look(fontSize.sm, 400)} pt={isCompact ? 3 : 6} px={isCompact ? 0 : 10} pb={isCompact ? 0 : 10} color={isCompact ? tk.c.textWeak : tk.c.textWeaker}>
                 {t("email.workspace.empty.caughtUpTitle")}
               </text>
             );
@@ -1419,14 +1211,14 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
       <row id="email-bar" align="center" justify="between" gap={12} shrink={false} minH={46} px={compact ? 16 : 20} pt={compact ? 8 : 0} pb={compact ? 9 : 1} borderSides={[0, 0, 1, 0]} border={line(tk)}>
         {stacked ? (
           <col gap={1} minW={0}>
-            <text {...look(13.5, 600, { em: -0.015 })} features={TNUM} color={tk.c.textStrong}>
+            <text {...look(fontSize.base, 600, { em: -0.015 })} features={TNUM} color={tk.c.textStrong}>
               {summaryLabel}
             </text>
             {subLine}
           </col>
         ) : (
           <row wrap gap={8} rowGap={0} minW={0}>
-            <text {...look(13.5, 600, { em: -0.015 })} features={TNUM} color={tk.c.textStrong} nowrap>
+            <text {...look(fontSize.base, 600, { em: -0.015 })} features={TNUM} color={tk.c.textStrong} nowrap>
               {summaryLabel}
             </text>
             <Sep mt={sepMt} />
@@ -1435,7 +1227,7 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
         )}
         <row align="center" gap={4} shrink={false}>
           {checkButton("email-check-now")}
-          <BarButton id="email-rules" icon={Icons.stella.SlidersHorizontal} pressed={settingsOpen} label={t("email.workspace.rules.title")} count={rulesCount > 0 ? rulesCount : undefined} onPress={toggleSettings} />
+          <Button id="email-rules" size="sm" variant={settingsOpen ? "secondary" : "ghost"} icon={Icons.stella.SlidersHorizontal} selected={settingsOpen} onPress={toggleSettings}>{rulesCount > 0 ? `${t("email.workspace.rules.title")} ${rulesCount}` : t("email.workspace.rules.title")}</Button>
         </row>
       </row>
 
@@ -1455,11 +1247,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                 },
               }}
             />
-            {hasIgnored ? (
-              <col w="full" mt={12} pt={17} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-                <IgnoredToggle ignored={state.page.ignored} open={compactIgnoredOpen} onToggle={() => setCompactIgnoredOpen((open) => !open)} />
-              </col>
-            ) : null}
           </col>
         </col>
       ) : compact ? (
@@ -1491,17 +1278,17 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                       return (
                         <col key={group.key} mt={groupIndex === 0 ? 2 : 26}>
                           <row gap={7} mb={4}>
-                            <text {...look(12, 500)} color={tk.c.textWeak} role="heading">
+                            <text {...look(fontSize.sm, 500)} color={tk.c.textWeak} role="heading">
                               {t(group.titleKey)}
                             </text>
                             {group.items.length > 0 ? (
-                              <text {...look(12, 500)} features={TNUM} color={tk.c.textWeaker}>
+                              <text {...look(fontSize.sm, 500)} features={TNUM} color={tk.c.textWeaker}>
                                 {String(group.items.length)}
                               </text>
                             ) : null}
                           </row>
                           {group.items.length === 0 ? (
-                            <text {...look(12.5, 400)} mt={3} color={tk.c.textWeak}>
+                            <text {...look(fontSize.sm, 400)} mt={3} color={tk.c.textWeak}>
                               {t("email.workspace.empty.caughtUpTitle")}
                             </text>
                           ) : (
@@ -1529,13 +1316,8 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                         </col>
                       );
                     })}
-                {hasIgnored ? (
-                  <col mt={26} pt={15} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-                    <IgnoredToggle ignored={state.page.ignored} open={compactIgnoredOpen} onToggle={() => setCompactIgnoredOpen((open) => !open)} />
-                  </col>
-                ) : null}
                 {state.nextReadAt ? (
-                  <text {...look(12, 400)} mt={24} pt={15} borderSides={[1, 0, 0, 0]} border={line(tk)} color={tk.c.textWeaker}>
+                  <text {...look(fontSize.sm, 400)} mt={24} pt={15} borderSides={[1, 0, 0, 0]} border={line(tk)} color={tk.c.textWeaker}>
                     {t("email.workspace.nextCheck.at", { time: formatWhen(state.nextReadAt, locale, dayCtx) })}
                   </text>
                 ) : null}
@@ -1574,17 +1356,17 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                     return (
                       <col key={group.key} mt={groupIndex === 0 ? 2 : 14}>
                         <row justify="between" gap={8} pt={4} px={10} pb={6}>
-                          <text {...look(11.5, 500, { em: 0.005 })} color={tk.c.textWeak} role="heading">
+                          <text {...look(fontSize.xs, 500, { em: 0.005 })} color={tk.c.textWeak} role="heading">
                             {t(group.titleKey)}
                           </text>
                           {group.items.length > 0 ? (
-                            <text {...look(11.5, 500, { em: 0.005 })} features={TNUM} color={tk.c.textWeaker}>
+                            <text {...look(fontSize.xs, 500, { em: 0.005 })} features={TNUM} color={tk.c.textWeaker}>
                               {String(group.items.length)}
                             </text>
                           ) : null}
                         </row>
                         {group.items.length === 0 ? (
-                          <text {...look(12.5, 400)} pt={6} px={10} pb={10} color={tk.c.textWeaker}>
+                          <text {...look(fontSize.sm, 400)} pt={6} px={10} pb={10} color={tk.c.textWeaker}>
                             {t("email.workspace.empty.caughtUpTitle")}
                           </text>
                         ) : (
@@ -1607,40 +1389,14 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                   })}
             </col>
 
-            {hasIgnored || state.nextReadAt ? (
-              <row id="email-rail-foot" align="center" justify={hasIgnored ? "between" : "end"} gap={8} shrink={false} minH={40} pt={7} pb={6} px={10} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-                {hasIgnored ? (
-                  <row
-                    id="email-ignored-trigger"
-                    role="button"
-                    label={t("email.workspace.ignored.short", { count: state.page.ignored.count })}
-                    focusable
-                    h={26}
-                    px={8}
-                    gap={4}
-                    align="center"
-                    radius={7}
-                    fill={activeSelection?.kind === "ignored" ? l.ignoredActiveFill : undefined}
-                    hover={activeSelection?.kind === "ignored" ? undefined : l.ignoredHoverFill}
-                    hoverGroup
-                    motion={{ dur: 0.12 }}
-                    focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 7 }}
-                    onPress={() => setSelection({ kind: "ignored" })}
-                  >
-                    <text {...look(12, 500)} features={TNUM} color={activeSelection?.kind === "ignored" ? tk.c.textStrong : tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap>
-                      {t("email.workspace.ignored.short", { count: state.page.ignored.count })}
-                    </text>
-                    <Icon icon={Icons.stella.ChevronRight} size={12} strokeWidth={2} color={activeSelection?.kind === "ignored" ? tk.c.textStrong : tk.c.textWeak} />
-                  </row>
-                ) : null}
-                {state.nextReadAt ? (
-                  <row align="center" gap={5} px={6} shrink={false}>
-                    <Icon icon={Icons.stella.Clock} size={11.5} strokeWidth={1.85} color={tk.c.textWeaker} />
-                    <text {...look(11.5, 400)} features={TNUM} color={tk.c.textWeaker} nowrap>
-                      {t("email.workspace.nextCheck.short", { time: formatWhen(state.nextReadAt, locale, dayCtx) })}
-                    </text>
-                  </row>
-                ) : null}
+            {state.nextReadAt ? (
+              <row id="email-rail-foot" align="center" justify="end" gap={8} shrink={false} minH={40} pt={7} pb={6} px={10} borderSides={[1, 0, 0, 0]} border={line(tk)}>
+                <row align="center" gap={5} px={6} shrink={false}>
+                  <Icon icon={Icons.stella.Clock} size={11.5} strokeWidth={1.85} color={tk.c.textWeaker} />
+                  <text {...look(fontSize.xs, 400)} features={TNUM} color={tk.c.textWeaker} nowrap>
+                    {t("email.workspace.nextCheck.short", { time: formatWhen(state.nextReadAt, locale, dayCtx) })}
+                  </text>
+                </row>
               </row>
             ) : null}
           </col>
@@ -1648,8 +1404,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
           <col id="email-stage" grow={1} minW={0} minH={0} scrollY>
             {settingsOpen ? (
               <StageInner id="email-settings-stage">{settings(flatItems.length > 0)}</StageInner>
-            ) : activeSelection?.kind === "ignored" ? (
-              <EmailIgnoredView ignored={state.page.ignored} />
             ) : selectedItem ? (
               <EmailDetailView
                 key={selectedItem.id}

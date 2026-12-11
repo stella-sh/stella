@@ -1,5 +1,3 @@
-// Elements drawn over live webviews: a pill over a page (like the canvas Share bar) and webviews
-// partly scrolled out of a scroll view. Run with STELLA_RUNE_APP=demo/gallery/WebOver.tsx.
 import { useState } from "react";
 
 const PAGE = `<body style="margin:0;height:100vh;background:linear-gradient(135deg,#1d4ed8,#9333ea);color:#fff;font:14px sans-serif">

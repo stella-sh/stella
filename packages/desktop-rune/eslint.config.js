@@ -1,5 +1,5 @@
-// Lint for the desktop app's interface code (ui/). Run with `bun run lint` from the repo root.
 import tseslint from "typescript-eslint";
+import stella from "./eslint/theme-tokens.js";
 
 export default tseslint.config(
   { ignores: ["**/dist/**", "**/*.gen.ts", "**/*.generated.ts", "demo/**", "engine/**"] },
@@ -50,5 +50,12 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
     },
+  },
+  {
+    files: ["ui/**/*.{ts,tsx,js,jsx}"],
+    ignores: ["ui/theme/**", "ui/kit/**", "ui/looks/**", "ui/gallery/**"],
+    languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
+    plugins: { stella },
+    rules: { "stella/theme-tokens": "error" },
   },
 );

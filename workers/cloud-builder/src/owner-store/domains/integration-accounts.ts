@@ -38,7 +38,6 @@ export const INTEGRATION_ACCOUNTS_MIGRATION = {
   ],
 };
 
-/** The mailbox the user wants default actions to use lives apart from its connections, which come and go as Composio reconnects. */
 export const INTEGRATION_ACCOUNT_PREFERENCE_MIGRATION = {
   id: "integrations.5-account-preference",
   statements: [
@@ -197,7 +196,6 @@ type DefaultAccount =
   | { kind: "account"; row: AccountRow; index: number }
   | { kind: "unavailable"; label: string; email: string | null; row?: AccountRow };
 
-/** Replacements for the preferred mailbox: other usable connections signed in as that same identity. */
 const replacementsOf = (rows: AccountRow[], preference: Preference): AccountRow[] =>
   preference.email
     ? rows.filter(
@@ -205,10 +203,6 @@ const replacementsOf = (rows: AccountRow[], preference: Preference): AccountRow[
       )
     : [];
 
-/**
- * Default actions go to the mailbox the user prefers. When that mailbox isn't usable right now, nothing
- * stands in for it: another account would silently act as the wrong person.
- */
 const defaultAccountOf = (db: OwnerDbReader, integrationId: string): DefaultAccount => {
   const rows = accountRowsOf(db, integrationId);
   if (rows.length === 0) return { kind: "none" };
@@ -231,11 +225,6 @@ const defaultAccountOf = (db: OwnerDbReader, integrationId: string): DefaultAcco
   };
 };
 
-/**
- * Keeps the preference on the user's mailbox as its connection changes: it learns the mailbox's address once known,
- * moves to the one usable reconnection of that mailbox, and starts on the first usable account when none was chosen.
- * A fallback never becomes the preference.
- */
 const settlePreference = (ctx: OwnerContext, integrationId: string): void => {
   const rows = accountRowsOf(ctx.db, integrationId);
   const preference = preferenceOf(ctx.db, integrationId);
@@ -254,7 +243,6 @@ const settlePreference = (ctx: OwnerContext, integrationId: string): void => {
   mirrorPrimaryFlag(ctx, integrationId);
 };
 
-/** `is_primary` mirrors the preference so an older Worker rolled back onto this store keeps the same default. */
 const mirrorPrimaryFlag = (ctx: OwnerContext, integrationId: string): void => {
   const current = defaultAccountOf(ctx.db, integrationId);
   const primaryId =
@@ -475,7 +463,6 @@ export type IntegrationDefault =
   | { kind: "account"; id: string; label: string; email?: string }
   | { kind: "unavailable"; label: string; email?: string };
 
-/** The account unqualified actions use, after a sync; `unavailable` means the preferred mailbox can't be used now. */
 export const defaultIntegrationAccount = (db: OwnerDbReader, integrationId: string): IntegrationDefault => {
   const current = defaultAccountOf(db, integrationId);
   if (current.kind === "account") {
@@ -540,7 +527,6 @@ type Lookup =
   | { kind: "missing" }
   | { kind: "none" };
 
-/** Names resolve to a usable connection first, so a stale connection to the same mailbox never shadows a live one. */
 const lookup = (db: OwnerDbReader, integrationId: string, requested: string | undefined, usableOnly: boolean): Lookup => {
   const rows = accountRowsOf(db, integrationId);
   if (rows.length === 0) return { kind: "none" };
@@ -600,7 +586,6 @@ const lookupAfterSync = async (
   }
 };
 
-/** Resolves the connection an action runs through: always one that is signed in right now. */
 export const resolveIntegrationAccount = async (
   ctx: OwnerContext,
   config: ComposioConfig,

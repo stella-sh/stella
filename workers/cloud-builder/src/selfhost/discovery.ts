@@ -126,7 +126,6 @@ export const serverDiscovery = async (env: Cloudflare.Env): Promise<ServerDiscov
       auth: authUrl(env),
       canvasShare: origin(read(env, "CANVAS_SHARE_BASE_URL")),
       sites: sitesUrl(env),
-      appsHost: origin(read(env, "APPS_HOST_BASE_URL")),
       appsAuthHost: null,
     },
   };

@@ -30,7 +30,6 @@ import {
 
 const MAX_VISIBLE_MESSAGE_WINDOW = 500;
 const BATCH_TOOL_GAP_MAX_SPAN = 48;
-/** Fallback chunk size when the SQLite driver does not expose `.iterate()`. */
 const BATCH_TOOL_FALLBACK_CHUNK = 8;
 
 export type ChatMessageRecord = LocalChatEventRecord & {
@@ -64,14 +63,22 @@ function cursorFromRow(row: {
     : null;
 }
 
+const continuesRun = (row: LocalChatEventRecord): boolean =>
+  row.type === "user_message" && (row.payload as { continuesRun?: unknown } | undefined)?.continuesRun === true;
+
 export function assembleMessageWindow(rows: LocalChatEventRecord[]): {
   messages: ChatMessageRecord[];
   visibleMessageCount: number;
 } {
-  return groupChatTurns(rows, (row): ChatMessageRecord => ({
-    ...row,
-    toolEvents: [],
-  }));
+  return groupChatTurns(
+    rows,
+    (row): ChatMessageRecord => ({
+      ...row,
+      toolEvents: [],
+    }),
+    undefined,
+    continuesRun,
+  );
 }
 
 function trimMessageWindow(
@@ -300,6 +307,7 @@ export class MessageWindowReader {
            AND entry.type = 'user_message'
            AND entry.visible = 1
            AND ${keyset.clause}
+           AND CASE WHEN json_valid(entry.payload) THEN coalesce(json_extract(entry.payload, '$.continuesRun'), 0) ELSE 0 END != 1
          ORDER BY entry.seq DESC
          LIMIT 1`,
       )
@@ -741,7 +749,7 @@ export class MessageWindowReader {
       });
     };
     for (const message of window.messages) {
-      if (message.type === "user_message" && turn.length > 0) {
+      if (message.type === "user_message" && turn.length > 0 && !continuesRun(message)) {
         collectTurn(turn, cursorFor(message));
         turn = [];
       }

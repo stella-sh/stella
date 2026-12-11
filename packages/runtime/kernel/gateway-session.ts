@@ -20,10 +20,13 @@ import {
   GATEWAY_DPOP_TS_HEADER,
   base64UrlEncode,
   deviceExchangeSigningInput,
+  devicePqKeyHash,
   dpopSigningInput,
+  serverAcceptsHybridDeviceProofs,
   type GatewayDeviceKeyProof,
 } from "@stella/contracts/gateway/dpop";
 import { normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
+import { GATEWAY_BUDGET_UNLIMITED } from "@stella/contracts/gateway/capability";
 import {
   ANON_TRIAL_CAPABILITY_PATH,
   ANON_TRIAL_DEVICE_OWNER,
@@ -34,6 +37,7 @@ import {
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
 import { sleep } from "@stella/node-shared/shared/effect-timers.js";
 import { trialMachineId } from "./trial-machine.js";
+import { isLentAi, LENT_AI_CAPABILITY } from "./lent-ai.js";
 
 export const GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS = 60_000;
 const GATEWAY_SESSION_EXCHANGE_TIMEOUT_MS = 15_000;
@@ -150,6 +154,44 @@ type CapabilityCacheEntry = {
 
 const capabilityCache = new Map<string, CapabilityCacheEntry>();
 const inFlightExchanges = new Map<string, Promise<CapabilityCacheEntry>>();
+const refreshDemand = new Map<string, Map<symbol, number>>();
+
+const REFRESH_JOIN_ROUNDS = 3;
+
+export const CAPABILITY_RETRY_DELAYS_MS = [750, 2_000, 4_000] as const;
+
+const gatewayErrorCode = async (response: Response): Promise<unknown> => {
+  try {
+    const payload = (await response.clone().json()) as { error?: { code?: unknown } } | null;
+    return payload?.error?.code;
+  } catch {
+    return undefined;
+  }
+};
+
+export const capabilityRefusalRetryable = async (response: Response): Promise<boolean> => {
+  if (response.status !== 402 && response.status !== 429) return false;
+  const code = await gatewayErrorCode(response);
+  return (response.status === 402 && code === "budget_exhausted") || (response.status === 429 && code === "request_limit");
+};
+
+const capabilityCovers = (entry: CapabilityCacheEntry, minimumMicroCents: number | undefined): boolean => {
+  if (minimumMicroCents === undefined) return true;
+  const budget = decodeJwtPayload(entry.capability)?.budgetMicroCents;
+  return typeof budget !== "number" || budget === GATEWAY_BUDGET_UNLIMITED || budget >= minimumMicroCents;
+};
+
+const pendingDemandOf = (key: string): number | undefined => {
+  const demand = refreshDemand.get(key);
+  if (!demand || demand.size === 0) return undefined;
+  let total = 0;
+  for (const minimum of demand.values()) total += minimum;
+  return total > 0 ? total : undefined;
+};
+
+export const forgetGatewaySessionCapabilities = (): void => {
+  capabilityCache.clear();
+};
 
 export const decodeJwtPayload = (
   token: string,
@@ -182,13 +224,11 @@ export const ownerIdFromBetterAuthToken = (token: string): string | null => {
   return jwtStringClaim(payload, "sub") || null;
 };
 
-/** Whether a session capability is a signed-out device's trial. */
 export const isTrialSessionCapability = (capability: string): boolean => {
   const payload = decodeJwtPayload(capability);
   return payload ? isAnonTrialSubject(jwtStringClaim(payload, "sub")) : false;
 };
 
-/** What a relay answers once a trial is used up: the chat shows the sign-in prompt for it. */
 export const trialSignInRequiredResponse = (): Response =>
   new Response(
     JSON.stringify({
@@ -203,23 +243,52 @@ export const sessionCapabilityJti = (capability: string): string | null => {
   return jwtStringClaim(payload, "jti") || null;
 };
 
+const CLASSICAL_PROOF_SERVER_RECHECK_MS = 60 * 60_000;
+const classicalProofServers = new Map<string, number>();
+
+export const hybridDeviceProofsFor = (signer: DeviceSigner, server: string): boolean =>
+  Boolean(signer.hybrid) && (classicalProofServers.get(clockKey(server)) ?? 0) <= steadyNow();
+
+/** Only a server that does not advertise hybrid device proofs ever gets a classical fallback. */
+export const noteHybridProofRefused = (server: string, response: Response): boolean => {
+  if (serverAcceptsHybridDeviceProofs(response.headers)) return false;
+  classicalProofServers.set(clockKey(server), steadyNow() + CLASSICAL_PROOF_SERVER_RECHECK_MS);
+  return true;
+};
+
+export const noteClassicalProofRefused = (signer: DeviceSigner, server: string, response: Response): boolean => {
+  if (!signer.hybrid || !serverAcceptsHybridDeviceProofs(response.headers)) return false;
+  classicalProofServers.delete(clockKey(server));
+  return true;
+};
+
 export const deviceKeyProofForSigner = async (args: {
   signer: DeviceSigner;
   ownerId: string;
   gatewayOrigin: string;
   now: number;
-}): Promise<GatewayDeviceKeyProof> => ({
-  alg: args.signer.alg,
-  publicKey: base64UrlEncode(args.signer.rawPublicKey),
-  signature: await args.signer.sign(
-    deviceExchangeSigningInput({
-      ownerId: args.ownerId,
-      gatewayOrigin: args.gatewayOrigin,
-      timestamp: args.now,
-    }),
-  ),
-  timestamp: args.now,
-});
+  hybrid: boolean;
+}): Promise<GatewayDeviceKeyProof> => {
+  const input = deviceExchangeSigningInput({
+    ownerId: args.ownerId,
+    gatewayOrigin: args.gatewayOrigin,
+    timestamp: args.now,
+  });
+  const hybrid = args.hybrid ? args.signer.hybrid : undefined;
+  return hybrid
+    ? {
+        alg: hybrid.alg,
+        publicKey: base64UrlEncode(hybrid.publicKey),
+        signature: await hybrid.sign(input),
+        timestamp: args.now,
+      }
+    : {
+        alg: args.signer.alg,
+        publicKey: base64UrlEncode(args.signer.rawPublicKey),
+        signature: await args.signer.sign(input),
+        timestamp: args.now,
+      };
+};
 
 export const dpopHeadersForSessionCapability = async (args: {
   signer: DeviceSigner;
@@ -229,21 +298,35 @@ export const dpopHeadersForSessionCapability = async (args: {
   requestId: string;
   now: number;
 }): Promise<Record<string, string>> => {
-  const jti = sessionCapabilityJti(args.capability);
-  if (!jti) {
+  if (args.capability === LENT_AI_CAPABILITY) return {};
+  const payload = decodeJwtPayload(args.capability);
+  const jti = payload ? jwtStringClaim(payload, "jti") : "";
+  if (!payload || !jti) {
     throw new Error("Stella model gateway returned an invalid session capability.");
   }
   const timestamp = args.now;
+  const input = dpopSigningInput({
+    method: args.method,
+    pathname: args.pathname,
+    jti,
+    requestId: args.requestId,
+    timestamp,
+  });
+  const pqKeyHash = jwtStringClaim(payload, "dpq");
+  if (pqKeyHash) {
+    const hybrid = args.signer.hybrid;
+    if (!hybrid || devicePqKeyHash(hybrid.publicKey) !== pqKeyHash) {
+      throw new Error("Stella model gateway bound the session to a different device key.");
+    }
+    return {
+      [GATEWAY_DPOP_HEADER]: await hybrid.sign(input),
+      [GATEWAY_DPOP_KEY_HEADER]: base64UrlEncode(hybrid.publicKey),
+      [GATEWAY_DPOP_TS_HEADER]: String(timestamp),
+      [GATEWAY_DPOP_ALG_HEADER]: hybrid.alg,
+    };
+  }
   return {
-    [GATEWAY_DPOP_HEADER]: await args.signer.sign(
-      dpopSigningInput({
-        method: args.method,
-        pathname: args.pathname,
-        jti,
-        requestId: args.requestId,
-        timestamp,
-      }),
-    ),
+    [GATEWAY_DPOP_HEADER]: await args.signer.sign(input),
     [GATEWAY_DPOP_KEY_HEADER]: base64UrlEncode(args.signer.rawPublicKey),
     [GATEWAY_DPOP_TS_HEADER]: String(timestamp),
     [GATEWAY_DPOP_ALG_HEADER]: args.signer.alg,
@@ -268,7 +351,6 @@ const authIdentity = (token: string): string => {
   ].join(":");
 };
 
-/** A signed-in owner's token, or a signed-out device's trial from a Stella backend. */
 type SessionCredential =
   | { kind: "account"; authToken: string }
   | { kind: "trial"; backendUrl: string };
@@ -308,7 +390,11 @@ const ACCOUNT_RESET_RETRY_MS = 2_000;
 const ACCOUNT_RESET_WAIT_MS = 120_000;
 
 class GatewayDeviceProofRefused extends Error {
-  constructor(readonly clockMoved: boolean) {
+  constructor(
+    readonly clockMoved: boolean,
+    readonly hybridUnsupported = false,
+    readonly hybridAdvertised = false,
+  ) {
     super(STELLA_GATEWAY_DEVICE_VERIFICATION_MESSAGE);
     this.name = "GatewayDeviceProofRefused";
   }
@@ -319,7 +405,6 @@ export class GatewaySessionExchangeError extends Error {
   readonly code?: string;
 
   constructor(status: number, code?: string, message?: string) {
-    // A Stella plan limit refused here is marked as one (the only way it is ever recognised).
     const reason =
       code && STELLA_GATEWAY_LIMIT_CODES.has(code)
         ? code === "tier_paused"
@@ -364,14 +449,18 @@ const exchangeOnce = async (args: {
   if (!ownerId) {
     throw new Error("Stella sign-in token is missing its owner identity.");
   }
+  const hybrid = hybridDeviceProofsFor(args.signer, args.gatewayOrigin);
   const deviceKey = await deviceKeyProofForSigner({
     signer: args.signer,
     ownerId,
     gatewayOrigin: new URL(args.gatewayOrigin).origin,
     now: args.now(),
+    hybrid,
   });
+  const machine = await trialMachineId();
   const body: GatewaySessionCapabilityRequest = {
     deviceKey,
+    ...(machine ? { machine } : {}),
     ...(args.minimumMicroCents !== undefined
       ? { minimumMicroCents: args.minimumMicroCents }
       : {}),
@@ -404,7 +493,11 @@ const exchangeOnce = async (args: {
       (response.status === 400 || response.status === 401) &&
       code === "dpop_invalid"
     ) {
-      throw new GatewayDeviceProofRefused(clockMoved);
+      throw new GatewayDeviceProofRefused(
+        clockMoved,
+        hybrid && noteHybridProofRefused(args.gatewayOrigin, response),
+        !hybrid && noteClassicalProofRefused(args.signer, args.gatewayOrigin, response),
+      );
     }
     throw new GatewaySessionExchangeError(response.status, code, message);
   }
@@ -417,11 +510,6 @@ const exchangeOnce = async (args: {
   return { capability: payload.capability, expiresAt: payload.expiresAt };
 };
 
-/**
- * A signed-out device asks the Stella backend (not the gateway) for its trial
- * capability. A refusal is HTTP 403 `sign_in_required`, which the chat shows
- * as the sign-in prompt.
- */
 const trialExchangeOnce = async (args: {
   gatewayOrigin: string;
   backendUrl: string;
@@ -430,12 +518,14 @@ const trialExchangeOnce = async (args: {
   now: () => number;
 }): Promise<CapabilityCacheEntry> => {
   const machine = await trialMachineId();
+  const hybrid = hybridDeviceProofsFor(args.signer, args.backendUrl);
   const body: AnonTrialCapabilityRequest = {
     deviceKey: await deviceKeyProofForSigner({
       signer: args.signer,
       ownerId: ANON_TRIAL_DEVICE_OWNER,
       gatewayOrigin: new URL(args.gatewayOrigin).origin,
       now: args.now(),
+      hybrid,
     }),
     ...(machine ? { machine } : {}),
   };
@@ -453,7 +543,11 @@ const trialExchangeOnce = async (args: {
   if (!response.ok) {
     const { code, message } = await readGatewayError(response);
     if (response.status === 400 && code === "dpop_invalid") {
-      throw new GatewayDeviceProofRefused(clockMoved);
+      throw new GatewayDeviceProofRefused(
+        clockMoved,
+        hybrid && noteHybridProofRefused(args.backendUrl, response),
+        !hybrid && noteClassicalProofRefused(args.signer, args.backendUrl, response),
+      );
     }
     throw new GatewaySessionExchangeError(response.status, code, message);
   }
@@ -470,7 +564,6 @@ export type GatewaySessionClientArgs = {
   refreshAuthToken?: () => Promise<string | undefined> | string | undefined;
   getChallengeToken?: () => Promise<string | undefined>;
   getDeviceSigner: () => Promise<DeviceSigner> | DeviceSigner;
-  /** While signed out: the Stella backend that gives this device a trial capability. */
   trialBackendUrl?: () => string | null | undefined;
   fetch?: typeof fetch;
   now?: () => number;
@@ -478,10 +571,6 @@ export type GatewaySessionClientArgs = {
 
 export type GatewaySessionClient = {
   getCapability(): Promise<string | undefined>;
-  /**
-   * `minimumMicroCents`: a request was refused because it alone needs more
-   * held than the capability had; the next one is minted to fit it.
-   */
   refreshCapability(
     rejected?: string,
     options?: { minimumMicroCents?: number },
@@ -493,6 +582,15 @@ export type GatewaySessionClient = {
 export const createGatewaySessionClient = (
   args: GatewaySessionClientArgs,
 ): GatewaySessionClient => {
+  if (isLentAi()) {
+    let lentSigner: Promise<DeviceSigner> | null = null;
+    return {
+      getCapability: async () => LENT_AI_CAPABILITY,
+      refreshCapability: async () => undefined,
+      invalidate: async () => {},
+      getDeviceSigner: () => (lentSigner ??= Promise.resolve(args.getDeviceSigner())),
+    };
+  }
   const clock = (gatewayOrigin: string): number =>
     args.now ? args.now() : gatewayNow(gatewayOrigin);
   const fetchImpl = args.fetch ?? globalThis.fetch;
@@ -517,7 +615,7 @@ export const createGatewaySessionClient = (
   const exchange = async (
     gatewayOrigin: string,
     credential: SessionCredential,
-    minimumMicroCents?: number,
+    wanted?: { rejected: string; minimumMicroCents?: number },
   ): Promise<CapabilityCacheEntry> => {
     const signer = await getDeviceSigner();
     const key = cacheKey({
@@ -526,12 +624,31 @@ export const createGatewaySessionClient = (
       signer,
     });
     const inFlight = inFlightExchanges.get(key);
-    if (inFlight) return inFlight;
+    if (inFlight) {
+      const joined = await inFlight;
+      if (!wanted || (joined.capability !== wanted.rejected && capabilityCovers(joined, wanted.minimumMicroCents))) return joined;
+    }
+    const landed = wanted ? capabilityCache.get(key) : undefined;
+    if (
+      wanted &&
+      landed &&
+      landed.capability !== wanted.rejected &&
+      landed.expiresAt - GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS > clock(gatewayOrigin) &&
+      capabilityCovers(landed, wanted.minimumMicroCents)
+    ) {
+      return landed;
+    }
+    const demand = pendingDemandOf(key);
+    const minimumMicroCents =
+      demand === undefined
+        ? wanted?.minimumMicroCents
+        : Math.max(demand, wanted?.minimumMicroCents ?? 0);
     const work = (async () => {
       let currentAuthToken = credential.kind === "account" ? credential.authToken : "";
       let refreshedAuth = false;
       let challenged = false;
       let clockRetried = false;
+      let hybridFallenBack = false;
       let turnstileToken: string | undefined;
       const resetWaitUntil = steadyNow() + ACCOUNT_RESET_WAIT_MS;
       while (true) {
@@ -556,6 +673,10 @@ export const createGatewaySessionClient = (
           });
         } catch (error) {
           if (error instanceof GatewayDeviceProofRefused) {
+            if ((error.hybridUnsupported || error.hybridAdvertised) && !hybridFallenBack) {
+              hybridFallenBack = true;
+              continue;
+            }
             if (error.clockMoved && !clockRetried) {
               clockRetried = true;
               continue;
@@ -583,7 +704,6 @@ export const createGatewaySessionClient = (
               continue;
             }
           }
-          // Right after Delete data the account is unusable until its old data is gone; wait it out.
           if (
             error instanceof GatewaySessionExchangeError &&
             error.code === "account_resetting" &&
@@ -644,17 +764,32 @@ export const createGatewaySessionClient = (
       credential,
       signer,
     });
-    const replaced = rejected ? capabilityCache.get(key) : undefined;
-    if (
-      replaced &&
-      replaced.capability !== rejected &&
-      replaced.expiresAt - GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS > clock(gatewayOrigin)
-    ) {
-      return replaced.capability;
-    }
     if (rejected) {
-      const inFlight = inFlightExchanges.get(key);
-      if (inFlight) return (await inFlight).capability;
+      const usable = (entry: CapabilityCacheEntry | undefined): entry is CapabilityCacheEntry =>
+        entry !== undefined &&
+        entry.capability !== rejected &&
+        entry.expiresAt - GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS > clock(gatewayOrigin) &&
+        capabilityCovers(entry, minimumMicroCents);
+      const demandId = Symbol("refresh");
+      const demand = refreshDemand.get(key) ?? new Map<symbol, number>();
+      demand.set(demandId, minimumMicroCents ?? 0);
+      refreshDemand.set(key, demand);
+      try {
+        for (let round = 0; round < REFRESH_JOIN_ROUNDS; round += 1) {
+          const cached = capabilityCache.get(key);
+          if (usable(cached)) return cached.capability;
+          const inFlight = inFlightExchanges.get(key);
+          if (!inFlight) break;
+          const joined = await inFlight;
+          if (usable(joined)) return joined.capability;
+        }
+        if (capabilityCache.get(key)?.capability === rejected) capabilityCache.delete(key);
+        return (await exchange(gatewayOrigin, credential, { rejected, ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}) }))
+          .capability;
+      } finally {
+        demand.delete(demandId);
+        if (demand.size === 0 && refreshDemand.get(key) === demand) refreshDemand.delete(key);
+      }
     }
     if (forceRefresh) {
       capabilityCache.delete(key);
@@ -668,7 +803,7 @@ export const createGatewaySessionClient = (
       }
       capabilityCache.delete(key);
     }
-    return (await exchange(gatewayOrigin, credential, minimumMicroCents)).capability;
+    return (await exchange(gatewayOrigin, credential)).capability;
   };
 
   return {

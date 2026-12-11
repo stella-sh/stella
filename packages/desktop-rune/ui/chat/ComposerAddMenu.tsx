@@ -4,7 +4,7 @@ import { getDesktopApi } from "@/platform/desktop/api";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icons, MenuItem, withStroke } from "../kit";
-import { useTokens } from "../theme";
+import { useTokens, fontSize } from "../theme";
 import { COMPOSER_INSET_ADD_SIZE, COMPOSER_OUTER_ADD_SIZE, ComposerAddButton } from "./ComposerPrimitives";
 import { attachPathsToContext } from "./attach-paths";
 import { rune } from "./engine";
@@ -95,7 +95,7 @@ export const ComposerAddMenu = memo(function ComposerAddMenu({ setChatContext, c
             onSelect={() => void toggleShowStella()}
             trailing={
               recordScreen.shortcut ? (
-                <text pl={16} size={12} tracking={12 * 0.04} color={tokens.c.textWeak} shrink={false}>
+                <text pl={16} size={fontSize.sm} tracking={12 * 0.04} color={tokens.c.textWeak} shrink={false}>
                   {formatShortcut(recordScreen.shortcut)}
                 </text>
               ) : undefined

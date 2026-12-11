@@ -134,10 +134,6 @@ subscribeBackendAccount(() => {
   lastLocalModelRediscoveryAt = 0;
 });
 
-/**
- * Asks this computer's runtime to look again for local model servers (Ollama, LM Studio…), so a
- * server started or a model pulled since shows in Models; what it finds arrives as a catalog update.
- */
 export const rediscoverLocalModels = (options?: { force?: boolean }): void => {
   if (typeof window === "undefined" || isWebsiteHost()) return;
   const now = steadyNow();
@@ -160,6 +156,39 @@ if (typeof window !== "undefined") {
     managedGatewayStore.push("default", normalizeRuntimeCatalogSnapshot(snapshot));
   });
 }
+
+const PROVIDER_LIST_ASK_COOLDOWN_MS = 60_000;
+const providerListAskedAt = new Map<string, number>();
+
+export const loadProviderModelLists = async (
+  providers: readonly string[],
+  options?: { force?: boolean },
+): Promise<void> => {
+  if (typeof window === "undefined" || isWebsiteHost()) return;
+  const now = steadyNow();
+  const due = [...new Set(providers)].filter(
+    (provider) =>
+      provider &&
+      provider !== "stella" &&
+      (options?.force ||
+        now - (providerListAskedAt.get(provider) ?? Number.NEGATIVE_INFINITY) >=
+          PROVIDER_LIST_ASK_COOLDOWN_MS),
+  );
+  const listLlmModels = window.desktop?.system?.listLlmModels;
+  if (due.length === 0 || !listLlmModels) return;
+  for (const provider of due) providerListAskedAt.set(provider, now);
+  try {
+    const snapshot = await listLlmModels({
+      providers: due,
+      ...(options?.force ? { forceRefresh: true } : {}),
+    });
+    if (shouldNormalizeManagedSnapshot(snapshot)) {
+      managedGatewayStore.push("default", normalizeRuntimeCatalogSnapshot(snapshot));
+    }
+  } catch {
+    for (const provider of due) providerListAskedAt.delete(provider);
+  }
+};
 
 function getBillingAudienceKey(
   billingStatus: BillingStatus | undefined,
@@ -255,8 +284,6 @@ export function useModelCatalog(options?: { includeGroups?: boolean }) {
   }, [accountProviders, sessionCacheScope]);
   const accountQuery = useResourceStore(accountModelsStore, accountModelsKey);
 
-  // In another computer's chat, the models are that computer's: the providers it is signed in to
-  // and their models, never this computer's or Stella's (it runs no Stella models signed out).
   const onComputer = useChatComputerLabel() !== null;
   const computer = useChatComputerModels();
 

@@ -1,7 +1,6 @@
 import { SettingsCard, SettingsCardDesc, SettingsRow, SettingsTabContent } from "../parts";
-import { Button, Keybind, T, showToast } from "../../kit/compat";
+import { Button, Keybind, showToast } from "../../kit";
 import { useSettings } from "../settings.styles";
-import { usePill } from "../../global/shared/pill.styles";
 import { SettingsTabHeader } from "../AiryControls";
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
@@ -40,7 +39,6 @@ type ShortcutAction = "dictation" | "voice";
 
 export function ShortcutsTab() {
   const s = useSettings();
-  const sPill = usePill();
   const t = useT();
   const voiceVisible = useRealtimeVoiceOffered();
   const actionLabel = useCallback(
@@ -167,7 +165,6 @@ export function ShortcutsTab() {
     [],
   );
 
-  // The shortcuts being replaced mustn't fire while their keys are pressed here.
   useEffect(() => {
     if (!capturingShortcut) return;
     void setShortcutCaptureSuspended(true);
@@ -188,8 +185,8 @@ export function ShortcutsTab() {
   const renderShortcutRow = (action: ShortcutAction, description: string) => (
     <SettingsRow>
       <col {...s.settingsRowInfo}>
-        <T w="full" {...s.settingsRowLabel}>{actionLabel(action)}</T>
-        <T w="full" {...s.settingsRowSublabel}>{description}</T>
+        <text w="full" {...s.settingsRowLabel}>{actionLabel(action)}</text>
+        <text w="full" {...s.settingsRowSublabel}>{description}</text>
       </col>
       <row {...s.settingsRowControl}>
         <Keybind keys={formatShortcutForDisplay(
@@ -198,26 +195,21 @@ export function ShortcutsTab() {
           )} />
         {capturingShortcut === action ? (
           <row {...shortcutRecorderProps(recordShortcut, () => setCapturingShortcut(null), {
-            // A lone ⌥ tap is dictation's default on macOS; elsewhere the host turns it into Ctrl+M.
             modifierTap: action === "dictation" && window.desktop?.platform === "darwin" ? "Alt" : undefined,
           })}>
-            <Button variant="ghost" className="pill-btn" disabled>
-              {t("settings.shortcuts.capturing")}
-            </Button>
+            <Button size="sm" disabled>{t("settings.shortcuts.capturing")}</Button>
           </row>
         ) : (
-          <Button variant="ghost" className="pill-btn" disabled={
+          <Button size="sm" disabled={
               !loaded || savingShortcut !== null || capturingShortcut !== null
-            } onClick={() => setCapturingShortcut(action)}>
-            {t("settings.shortcuts.change")}
-          </Button>
+            } onPress={() => setCapturingShortcut(action)}>{t("settings.shortcuts.change")}</Button>
         )}
-        <Button variant="ghost" className="pill-btn" ml={sPill.pillBtnAfterPill.ml} disabled={
+        <Button size="sm" disabled={
             !loaded ||
             savingShortcut !== null ||
             capturingShortcut !== null ||
             !shortcuts[action]
-          } onClick={() => void saveShortcut(action, "")}>
+          } onPress={() => void saveShortcut(action, "")}>
           {t("settings.shortcuts.clear")}
         </Button>
       </row>

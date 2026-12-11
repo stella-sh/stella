@@ -1,4 +1,3 @@
--- Who sent each in-app feedback message and whether it reached the team's inbox.
 ALTER TABLE feedback ADD COLUMN owner_id TEXT;
 ALTER TABLE feedback ADD COLUMN account_email TEXT;
 ALTER TABLE feedback ADD COLUMN contact TEXT;

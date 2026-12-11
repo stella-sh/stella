@@ -9,10 +9,11 @@ import {
   ACTIVITY_INDICATOR_SETTLE_SPRING,
   ACTIVITY_INDICATOR_SPAWN_BEAT_MS,
 } from "@stella/contracts/activity-indicator";
-import { WORKING_INDICATOR_THINKING_LABEL_MS, WORKING_INDICATOR_THINKING_TEXT } from "@stella/contracts/working-status";
+import { WORKING_INDICATOR_THINKING_LABEL_MS } from "@stella/contracts/working-status";
 import type { StellaMarkHandle } from "@/components/landing/stella-character";
-import type { DemoStep } from "@/lib/demo";
-import { APP_COMPOSER_PLACEHOLDER as PLACEHOLDER, APP_TIMING } from "./app-timing.generated";
+import { fmt } from "@/i18n/format";
+import { DEMO_UI, type DemoStep, type DemoUi } from "@/lib/demo";
+import { APP_TIMING } from "./app-timing.generated";
 
 export type DemoParts = {
   root: HTMLElement;
@@ -47,7 +48,6 @@ type Status = "idle" | "playing" | "paused" | "done";
 const SWAP_MS = 240;
 const SWAP_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const POP_EASE = "cubic-bezier(0.33, 1, 0.68, 1)";
-const WORK_STATUS = "Working on it";
 
 const PACE = {
   lead: 700,
@@ -97,9 +97,18 @@ function springFrames(from: number, to: number, { damping, stiffness }: { dampin
   return { frames, durationMs: frames.length * 2 * (1000 / 120) };
 }
 
-const fmtTime = (date: Date) => `Today ${date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+/** "Today 3:42 PM" in the page's language (`locale`), or the browser's when there is none. */
+const fmtTime = (date: Date, ui: DemoUi, locale?: string) =>
+  fmt(ui.todayAt, { time: date.toLocaleTimeString(locale ? [locale] : [], { hour: "numeric", minute: "2-digit" }) });
 
-export function playDemo(steps: DemoStep[], parts: DemoParts, onStatus: (status: Status) => void, startVisible: boolean): DemoPlayer {
+export function playDemo(
+  steps: DemoStep[],
+  parts: DemoParts,
+  onStatus: (status: Status) => void,
+  startVisible: boolean,
+  ui: DemoUi = DEMO_UI,
+  locale?: string,
+): DemoPlayer {
   const p = parts;
   type Action = { at: number; run: () => void };
   const actions: Action[] = [];
@@ -231,7 +240,7 @@ export function playDemo(steps: DemoStep[], parts: DemoParts, onStatus: (status:
     if (!text) {
       const ph = document.createElement("span");
       ph.className = "sd-placeholder";
-      ph.textContent = PLACEHOLDER;
+      ph.textContent = ui.placeholder;
       field.append(ph);
     }
     (submit as HTMLButtonElement).disabled = !text;
@@ -390,7 +399,7 @@ export function playDemo(steps: DemoStep[], parts: DemoParts, onStatus: (status:
       row.classList.remove("event-row--user--just-sent", "event-row--assistant--just-arrived");
     }
     const now = new Date();
-    p.divider.textContent = fmtTime(now);
+    p.divider.textContent = fmtTime(now, ui, locale);
     (p.divider.parentElement as HTMLElement).hidden = true;
     setIndicator("vacated");
     setField(p.dockField, p.dockForm, p.dockSubmit, "", false);
@@ -455,10 +464,10 @@ export function playDemo(steps: DemoStep[], parts: DemoParts, onStatus: (status:
       }
       const thinkingFrom = afterTask ? t + 200 : lastSend;
       if (!afterTask && reply - thinkingFrom > WORKING_INDICATOR_THINKING_LABEL_MS) {
-        at(thinkingFrom + WORKING_INDICATOR_THINKING_LABEL_MS, () => setStatus(WORKING_INDICATOR_THINKING_TEXT));
+        at(thinkingFrom + WORKING_INDICATOR_THINKING_LABEL_MS, () => setStatus(ui.thinking));
       }
       if (taskNext) {
-        at(reply - PACE.taskBeforeAck - 900, () => setStatus(WORK_STATUS));
+        at(reply - PACE.taskBeforeAck - 900, () => setStatus(ui.working));
         at(reply - PACE.taskBeforeAck, () => showTask(taskNext.task));
         taskShown = true;
       }

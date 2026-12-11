@@ -6,7 +6,7 @@ import { voiceSends } from "@/features/dictation/services/voice-sends";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons } from "../kit";
 import { APP_TRACKING } from "../kit/compat";
-import { useTokens } from "../theme";
+import { useTokens, fontSize } from "../theme";
 import { useChatSurfaceLook } from "./chat-text";
 import { UserMessageBody } from "./UserMessageBody";
 
@@ -136,7 +136,7 @@ export function VoiceRetry({ id }: { id: string }) {
   );
 }
 
-const MARK_TEXT = { size: 12, lineHeight: 17.4, tracking: APP_TRACKING };
+const MARK_TEXT = { size: fontSize.sm, lineHeight: 17.4, tracking: APP_TRACKING };
 
 /** Under a failed dictation's bubble: what happened, and the way to let it go. */
 export function VoiceFailedMark({ id }: { id: string }) {

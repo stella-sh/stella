@@ -14,10 +14,6 @@ type TurnStateArchiveSessionFactory<TSession> = {
   }) => Promise<TSession>;
 };
 
-// A finished checkpoint deletes its archive session after it has answered, so
-// the reply does not wait on that round trip. A replay of the same request
-// reuses the session id, so it first waits for that deletion to land; otherwise
-// the late delete could remove the replay's new session.
 const releasingArchiveSessions = new Map<string, Promise<void>>();
 
 export const releaseTurnStateArchiveSession = (args: {

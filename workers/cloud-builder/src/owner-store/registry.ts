@@ -26,6 +26,7 @@ export type OwnerHost = {
   snapshot(): Promise<OwnerSnapshot>;
   dispatchAgentTurn(input: AgentTurnDispatch): Promise<void>;
   deviceDestinations(): Promise<import("@stella/contracts/turn-plane/placement").DeviceDestination[]>;
+  waitForDeviceSettle?(deviceId: string, maxWaitMs: number): Promise<void>;
   dispatchDeviceAgentTurn(input: DeviceAgentTurnDispatch): Promise<{ dispatchId: string }>;
   steerAgentTurn(input: {
     threadId: string;
@@ -33,11 +34,9 @@ export type OwnerHost = {
     ownerGeneration: string;
     messageId: string;
     text: string;
-    /** The attempt the message is offered to: a container running any other refuses it. */
     expected?: { turnId: string; attemptGeneration: number };
   }): Promise<null | {
     attemptGeneration: number;
-    /** It reached a container's attempt inbox, not the model: delivered only on that attempt's receipt. */
     awaitsAdmission: boolean;
   }>;
   steerDeviceAgentTurn(input: {
@@ -59,6 +58,7 @@ export type OwnerHost = {
         ok: false;
         code: import("@stella/contracts/turn-plane/device-requests").DeviceRequestErrorCode;
         message: string;
+        notSent?: true;
       }
   >;
   stopLocalAgent(input: LocalAgentStop): Promise<{
@@ -66,7 +66,7 @@ export type OwnerHost = {
     receipt?: import("@stella/contracts/turn-plane/placement").AgentStopDeviceReceipt;
   }>;
   controlHarnessAgent(input: HarnessAgentControl): Promise<{
-    outcome: "steered" | "resumed" | "stopped" | "not_running" | "not_found";
+    outcome: "steered" | "resumed" | "stopped" | "pending" | "not_running" | "not_found";
   }>;
   cancelDeviceAgentTurn(input: {
     dispatchId: string;
@@ -75,6 +75,7 @@ export type OwnerHost = {
   }): Promise<void>;
   deliverAgentCompletion(input: AgentCompletionDelivery): Promise<void>;
   agentReportTarget(input: { conversationId: string; ownerGeneration: string }): Promise<AgentReportTarget>;
+  settleCloudAgentLog(input: { threadId: string }): Promise<{ pending: number }>;
   cancelAgentTurn(input: {
     threadId: string;
     conversationId: string;
@@ -82,7 +83,7 @@ export type OwnerHost = {
     attemptGeneration: number;
     ownerGeneration: string;
     cancelRequestId: string;
-  }): Promise<"canceled" | "changed">;
+  }): Promise<"canceled" | "changed" | "pending">;
   agentAttemptState(input: {
     threadId: string;
     conversationId: string;
@@ -97,7 +98,6 @@ export type OwnerHost = {
     ownerGeneration: string;
     sourceTurnId: string;
     card: unknown;
-    /** Post only while the journal is still empty; true (nothing posted) once it isn't. */
     onlyFirst?: boolean;
   }): Promise<boolean>;
   resolveSafeguard(input: {
@@ -117,13 +117,13 @@ export type OwnerHost = {
     noteId: string;
     text: string;
   }): Promise<void>;
-  /** The conversation's turns between `since` and `until` that the user didn't start, and how many of them posted something the user sees. */
   conversationBackgroundTurns(input: {
     conversationId: string;
     ownerGeneration: string;
     since: number;
     until: number;
-  }): Promise<{ background: number; posted: number }>;
+    clientMsgIds?: readonly string[];
+  }): Promise<{ background: number; posted: number; running: number }>;
   startAgentMessageTurn(input: {
     ownerGeneration: string;
     conversationId: string;
@@ -168,8 +168,10 @@ export type ScheduledTurnStart = {
   title: string;
   targetDeviceId?: string;
   computerOnly?: { ownDevice: boolean };
-  /** `ownPlan`: a built-in upkeep task; a computer runs it only on the user's own plan. */
-  agent?: { description: string; ownPlan?: true };
+  requiredCapabilities?: import("@stella/contracts/turn-plane/placement").ExecutionCapability[];
+  execution?: import("@stella/contracts/agent-engine").CloudExecutionSelection;
+  agent?: { description: string; ownPlan?: true; topTier?: true; cloudModel?: string };
+  reservation?: import("@stella/contracts/turn-plane/turn-start").CloudPiAgentReservation;
 };
 
 export type ScheduledTurnStarted = {
@@ -192,6 +194,7 @@ export type AgentTurnDispatch = {
   originConversationId?: string;
   workspace?: import("@stella/contracts/turn-plane/turn-start").AgentWorkspaceSize;
   lineage: AgentLineage;
+  scheduled?: true;
 };
 
 export type DeviceAgentTurnDispatch = {
@@ -207,6 +210,8 @@ export type DeviceAgentTurnDispatch = {
   lineage: AgentLineage;
   attachments?: readonly string[];
   requeue?: number;
+  scheduled?: true;
+  owesStarter?: true;
 };
 
 export type AgentCompletionDelivery = {
@@ -218,7 +223,6 @@ export type AgentCompletionDelivery = {
   status: "completed" | "failed" | "canceled";
   resultJson?: string;
   errorMessage?: string;
-  /** Views the task wrote since its last message to Stella (`withAgentViews`). */
   views?: string[];
   threadUpdatedAt: number;
   clientMsgId: string;
@@ -247,7 +251,6 @@ export type OwnerContext = {
   host: OwnerHost;
   caller: OwnerCaller | null;
   crew?: OwnerCrewScope;
-  /** What the calling HTTP client said it understands; absent for internal callers. See `requireClientCapability`. */
   client?: import("./writer-floor.js").OwnerClient;
   db: OwnerDb;
   jobs: OwnerJobs;
@@ -302,21 +305,9 @@ export type ViewScope = { table: string; key: string };
 
 export type ViewDef<K extends ViewName> = {
   parse: Parser<ViewArgs<K>>;
-  /** For a view whose value is a list of rows: the field naming each row, so changes go out as patches. */
   key?: string;
-  /**
-   * Complete set of SQLite tables this view may read, used on a cold wake (before the view has run
-   * in this isolate) to avoid re-evaluating unrelated views. `trackingReader` still records every
-   * table read at runtime and replaces this set once evaluated.
-   */
   tables?: readonly string[];
-  /** True when the view's output depends on wall clock (`ctx.now`) and must refresh on clock ticks. */
   clock?: boolean;
-  /**
-   * Optional fine-grained invalidation scopes for tables that support scoped writes: when a flush
-   * knows the exact scope keys written for a table, a view whose scope keys do not intersect can be
-   * skipped safely. Any unscoped write to that table falls back to invalidating all views on it.
-   */
   scopes?: (args: ViewArgs<K>) => readonly ViewScope[];
   read: (ctx: OwnerViewContext, args: ViewArgs<K>) => ViewResult<K>;
 };

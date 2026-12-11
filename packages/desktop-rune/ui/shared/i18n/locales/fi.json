@@ -12,12 +12,13 @@
       "signedOutBody": "Kirjaudu sisään ja pyydä Stellalta sovellus. Se avautuu täällä ja kaikilla laitteillasi.",
       "loadErrorTitle": "Sovellusten lataus epäonnistui",
       "loadErrorBody": "Stella ei juuri nyt saa yhteyttä palvelimiinsa. Tarkista yhteys ja yritä uudelleen.",
-      "refreshError": "Sovellusten päivitys epäonnistui.",
       "retry": "Yritä uudelleen",
       "viewsHeading": "Näkymät",
-      "cloudAppsHeading": "Pilvisovellukset",
       "removeView": "Poista sovelluksista",
       "viewOpenFailed": "Tätä näkymää ei voitu avata.",
+      "viewStopped": "Tämä näkymä lakkasi toimimasta.",
+      "viewFailedTitle": "Tätä näkymää ei voitu ladata",
+      "viewFailedBody": "Yritä uudelleen. Jos ongelma jatkuu, pyydä Stellaa korjaamaan se.",
       "viewRemoveFailed": "Tätä näkymää ei voitu poistaa.",
       "helperNeedsComputer": "Tarvitsee laitteen {computer}. Käynnistä se käyttääksesi tätä sovellusta.",
       "helperNeedsItsComputer": "Tarvitsee tietokoneen, jolla tämä sovellus tehtiin. Käynnistä se käyttääksesi sovellusta.",
@@ -28,6 +29,7 @@
       "tabApps": "Sovellukset",
       "addToApps": "Lisää sovelluksiin",
       "hideView": "Piilota",
+      "allAppsAndViews": "Kaikki sovellukset ja näkymät",
       "addedToApps": "Lisätty sovelluksiin",
       "movedToViews": "Siirretty näkymiin",
       "moveFailed": "Tätä näkymää ei voitu siirtää.",
@@ -169,7 +171,6 @@
         "label": "Pudota tiedostot tähän"
       },
       "inlineView": {
-        "failed": "Tätä widgetiä ei voitu näyttää.",
         "unfinished": "Tämä widget ei valmistunut.",
         "unavailable": "Widgetit eivät ole käytettävissä täällä.",
         "untitled": "Widget"
@@ -332,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "Tiedostoa ei voitu liittää",
-        "failedDescription": "Tiedostoa {names} ei voitu liittää. Tallenna se tämän tietokoneen kansioon ja yritä uudelleen."
+        "failedDescription": "Tiedostoa {names} ei voitu liittää. Tallenna se tämän tietokoneen kansioon ja yritä uudelleen.",
+        "folderDescription": "{names} on kansio. Liitä sen sijaan sen sisältämät tiedostot."
       },
       "attachmentStrip": {
         "showMore": "Näytä {count} lisää",
@@ -357,6 +359,10 @@
         "look": {
           "label": "Muuta Stellan ulkoasua"
         }
+      },
+      "welcome": {
+        "intro": "Hei, olen Stella. Toisin kuin tavallinen chatbot, voin oikeasti tehdä asioita puolestasi tietokoneellasi ja verkossa samalla kun juttelemme.",
+        "ask": "Kerro, mitä haluat pois harteiltasi. Tässä maistiainen siitä, mitä osaan:"
       }
     },
     "media": {
@@ -564,6 +570,159 @@
       "keep": "Säilytä",
       "default": "Oletus",
       "kept": "Säilytetty. Pyydä Stellaa muuttamaan mitä tahansa muuta."
+    },
+    "meetStella": {
+      "skipToTheEnd": "Siirry loppuun",
+      "replay": "Toista uudelleen",
+      "play": "Toista",
+      "bookATableFor4": "Varaa pöytä neljälle Osteria Mozzasta perjantaiksi noin klo 19.30 ja lisää se kalenteriini.",
+      "openingResyCom": "Avataan resy.com",
+      "friday730PmParty": "Perjantai · klo 19.30 · 4 henkeä",
+      "mainDiningAlexRivera": "Pääsali · Alex Rivera",
+      "reserved": "Varattu",
+      "confirming": "Vahvistetaan…",
+      "bookedForFridayAt7": "Varattu perjantaiksi klo 19.30. Vahvistus #4819, ja varaus on kalenterissasi.",
+      "dinnerAtOsteriaMozza": "Illallinen Osteria Mozzassa",
+      "friday730PmOn": "Perjantai · klo 19.30 · Kalenterissasi",
+      "findTheNikePegasus41": "Etsi Nike Pegasus 41 koossa 10 ja vie ne kassalle asti.",
+      "checkingPrices": "Tarkistetaan hintoja",
+      "theyRe13999With": "Ne maksavat 139,99 $, ja ilmainen toimitus tulee torstaina. Olen kassalla.",
+      "placeThisOrderFor139": "Tehdäänkö tämä 139,99 $:n tilaus?",
+      "pegasus41Size10Ships": "Pegasus 41 · Koko 10 · Toimitus: Koti",
+      "yesPlaceTheOrder": "Kyllä, tee tilaus",
+      "holdOffForNow": "Ei vielä",
+      "orderedConfirmationNk88421Is": "Tilattu. Vahvistus #NK-88421 on sähköpostissasi.",
+      "okTheyReInYour": "OK. Ne odottavat ostoskorissasi, kun haluat ne.",
+      "stellaAlwaysAsksBeforeSpending": "Stella kysyy aina ennen kuin käyttää rahaa.",
+      "s142RowsSortedByCategory": "142 riviä luokittain järjestettynä",
+      "travelAndFlights": "Matkat ja lennot",
+      "softwareAndTools": "Ohjelmistot ja työkalut",
+      "duplicateCharges": "Kaksoisveloitukset",
+      "s2Removed": "2 poistettu",
+      "onePageSummary": "Yhden sivun yhteenveto",
+      "totalQ3Spend": "Q3:n kulut yhteensä",
+      "underBudgetBy": "Budjetin alitus",
+      "pages": "Sivuja",
+      "fromYourDownloads": "Lataukset-kansiostasi",
+      "counterparty": "Vastapuoli",
+      "signatures": "Allekirjoitukset",
+      "bothVerified": "Molemmat vahvistettu",
+      "onYourComputer": "Tietokoneellasi",
+      "sortMyQ3ExpensesWrite": "Järjestä Q3:n kuluni, kirjoita asiakkaalle yhteenveto ja hae allekirjoitettu NDA.",
+      "readingYourDownloads": "Luetaan Lataukset-kansiotasi",
+      "doneISortedAll142": "Valmis. Järjestin kaikki 142 riviä ja löysin 2 kaksoisveloitusta.",
+      "mon": "Ma",
+      "upperBody": "Ylävartalo",
+      "s40Min": "40 min",
+      "tue": "Ti",
+      "easy5kRun": "Kevyt 5 km:n lenkki",
+      "s28Min": "28 min",
+      "sat": "La",
+      "longWalk": "Pitkä kävely",
+      "s60Min": "60 min",
+      "yourApps": "Sovelluksesi",
+      "buildMeAWorkoutTracker": "Tee minulle treeniseuranta, jota voin käyttää tietokoneella ja puhelimella.",
+      "buildingYourApp": "Rakennetaan sovellustasi",
+      "hereItIsItS": "Tässä se on. Se löytyy sovelluksistasi ja synkronoituu puhelimeesi.",
+      "thisWeek": "Tämä viikko",
+      "errands": "Asiointi",
+      "shopping": "Ostokset",
+      "work": "Työ",
+      "build": "Rakenna",
+      "sendMeTheLeasePdf": "Lähetä minulle vuokrasopimuksen PDF Macini työpöydältä.",
+      "lookingOnYourMacbook": "Etsitään MacBookiltasi",
+      "hereItIsStraightFrom": "Tässä se on, suoraan MacBookiltasi.",
+      "apartmentLeasePdf": "Vuokrasopimus.pdf",
+      "s14Mb12Pages": "1,4 Mt · 12 sivua",
+      "exportTheBirthdayMontageOn": "Vie syntymäpäivävideo tietokoneellani ja lähetä se tänne.",
+      "renderingOnYourMacbook": "Renderöidään MacBookillasi",
+      "doneItSReadyTo": "Valmis. Voit toistaa tai tallentaa sen.",
+      "birthdayMontageMp4": "Syntymäpäivävideo.mp4",
+      "onYourPhone": "Puhelimellasi",
+      "textStellaFromAnywhere": "Viestitä Stellalle mistä vain",
+      "yourComputerDoesTheWork": "Tietokoneesi hoitaa työt, kun olet muualla.",
+      "grabAFile": "Hae tiedosto",
+      "runATask": "Suorita tehtävä",
+      "tellMeIfNonstopFlights": "Kerro, jos suorat lennot Denveristä Tokioon laskevat alle 750 $:n.",
+      "denverToTokyoUnder750": "Denver–Tokio alle 750 $",
+      "checksEveryHour": "Tarkistaa tunnin välein",
+      "thursday614Am": "Torstai klo 6.14",
+      "itJustDroppedTo689": "Hinta laski juuri 689 $:iin Unitedin suoralla lennolla. Varaanko sen?",
+      "tellMeTheSecondThe": "Kerro heti, kun mustaa espressomyllyä on taas varastossa.",
+      "espressoGrinderRestock": "Espressomyllyn saatavuus",
+      "checksEvery30Minutes": "Tarkistaa 30 minuutin välein",
+      "tuesday208Pm": "Tiistai klo 14.08",
+      "itSBackAt199": "Sitä on taas saatavilla hintaan 199 $, ja vain 6 on jäljellä. Ostanko yhden?",
+      "pingMyPhoneWhenSarah": "Ilmoita puhelimeeni, kun Sarah vastaa sopimuksesta.",
+      "sarahSReplyOnThe": "Sarahin vastaus sopimuksesta",
+      "watchesYourInbox": "Seuraa sähköpostiasi",
+      "today442Pm": "Tänään klo 16.42",
+      "sarahRepliedSheSFine": "Sarah vastasi. Aikataulu sopii hänelle, ja hän lähetti lopullisen PDF:n.",
+      "runsInTheCloud": "Toimii pilvessä",
+      "settingUpTheWatch": "Määritetään seurantaa",
+      "stellaKeepsWatch": "Stella pitää vahtia",
+      "evenWithYourComputerOff": "Vaikka tietokoneesi olisi pois päältä. Hiljaa, kunnes jokin muuttuu.",
+      "flightPrice": "Lennon hinta",
+      "restock": "Saatavuus",
+      "email": "Sähköposti",
+      "monthsAgo": "Kuukausia sitten",
+      "lovedUncleNearUnionStation": "Uncle Union Stationin lähellä oli ihana. Tulinen miso, lisänuudelit.",
+      "notedILlRememberUncle": "Selvä. Muistan Unclen.",
+      "whatWasThatRamenPlace": "Mikä se ramenpaikka olikaan, josta pidin niin paljon?",
+      "searchingYourChat": "Haetaan keskustelustasi",
+      "uncleYouHadTheSpicy": "Uncle. Söit tulisen mison lisänuudeleilla. Tarkistanko tämän illan jonotusajan?",
+      "s2MonthsAgo": "2 kuukautta sitten",
+      "whenIFlyIWant": "Kun lennän, haluan ikkunapaikan enkä mitään ennen kello kahdeksaa aamulla.",
+      "gotItWindowSeatsNothing": "Selvä. Ikkunapaikka, ei mitään ennen kahdeksaa.",
+      "findMeAFlightTo": "Etsi minulle lento Austiniin ensi torstaiksi.",
+      "checkingFlights": "Tarkistetaan lentoja",
+      "threeNonstopsAfter8Am": "Kolmella suoralla lennolla kello 8:n jälkeen on vielä ikkunapaikkoja. Paras on Delta klo 9.40 hintaan 218 $.",
+      "today": "Tänään",
+      "oneChatThatRemembers": "Yksi keskustelu, joka muistaa",
+      "noThreadsNoStartingOver": "Ei ketjuja. Ei alusta aloittamista.",
+      "fromMonthsAgo": "Kuukausien takaa",
+      "yourPreferences": "Mieltymyksesi",
+      "proOrMax": "Pro tai Max",
+      "useClaudeToRewriteThis": "Käytä Claudea ja kirjoita tämä sähköposti uudelleen niin, että se kuulostaa lämpimältä mutta jämäkältä.",
+      "hereSAWarmerDraft": "Tässä lämpimämpi luonnos, joka pitää silti pintansa.",
+      "plusOrPro": "Plus tai Pro",
+      "useChatgptToBrainstorm10": "Käytä ChatGPT:tä ja ideoi 10 nimeä korttelileipomolle.",
+      "hereAre10GroupedBy": "Tässä 10 nimeä tunnelman mukaan ryhmiteltyinä.",
+      "googleAiProOrUltra": "Google AI Pro tai Ultra",
+      "useGeminiToTurn40": "Käytä Geminiä ja tee 40 sivun luentomuistiinpanoista opiskeluopas.",
+      "doneSixMainThemesAnd": "Valmis. Kuusi pääteemaa ja 10 kysymyksen harjoitusvisa.",
+      "inUse": "Käytössä",
+      "connected": "Yhdistetty",
+      "useTheAiYouAlready": "Käytä tekoälyä, josta jo maksat",
+      "claudeChatgptOrGeminiAt": "Claude, ChatGPT tai Gemini – 0 $ lisää.",
+      "chat": "Keskustelu",
+      "apps": "Sovellukset",
+      "quickNotes": "Pikamuistiot",
+      "switchToAWarmPaper": "Vaihda lämpimään paperiteemaan ja suurenna tekstiä hieman.",
+      "addAQuickNotesButton": "Lisää yläpalkkiin Pikamuistiot-painike Sovellusten viereen.",
+      "changingStella": "Muokataan Stellaa",
+      "donePaperThemeOnText": "Valmis. Paperiteema on käytössä ja teksti pykälän suurempaa.",
+      "addedItSInYour": "Lisätty. Se on nyt yläpalkissasi.",
+      "paperThemeLargerText": "Paperiteema, suurempi teksti",
+      "quickNotesInTheTop": "Pikamuistiot yläpalkissa",
+      "undone": "Kumottu",
+      "changedJustNow": "Muutettu juuri äsken",
+      "undo": "Kumoa",
+      "reApply": "Tee uudelleen",
+      "changeStellaItself": "Muokkaa itse Stellaa",
+      "askInPlainWordsUndo": "Pyydä omin sanoin. Kumoa milloin vain.",
+      "changeTheLook": "Vaihda ulkoasua",
+      "addAButton": "Lisää painike",
+      "buildMeAHabitTracker": "Tee minulle tapojen seurantasovellus",
+      "findTheBestStandingDesk": "Etsi paras alle 400 $:n seisomapöytä",
+      "remindMeEveryWeekdayAt": "Muistuta minua joka arkipäivä klo 9 suunnittelemaan päiväni",
+      "yourTurn": "Sinun vuorosi.",
+      "meetStella": "Tutustu Stellaan",
+      "youAskStellaDoesIt": "Sinä pyydät. Stella hoitaa.",
+      "checkedTimes": "Tarkistettu {n} kertaa. Ei raportoitavaa.",
+      "countDone": "{count}/{total} tehty",
+      "useName": "Ota {name} käyttöön",
+      "workingIn": "{name} työskentelee"
     }
   },
   "billing": {
@@ -746,6 +905,10 @@
       "description": "Et tarvitse tekoälytilausta. Viestisi lähtee heti, kun olet kirjautunut.",
       "signIn": "Kirjaudu"
     },
+    "signedOutWeb": {
+      "lead": "Aloita keskustelu ilmaisella tilillä",
+      "desktopApp": "Tai käytä tietokonesovellusta kirjautumatta"
+    },
     "turnHold": {
       "signIn": "Odotetaan, että kirjaudut palveluun {provider} laitteella {computer}",
       "signInNoComputer": "Odotetaan, että kirjaudut palveluun {provider}",
@@ -758,6 +921,9 @@
       "outTitle": "Ilmainen käyttösi on käytetty",
       "outBody": "Jatka ilmaiseksi tekoälytilauksella, joka sinulla jo on.",
       "outBodyChatGpt": "Jatka ilmaiseksi ChatGPT-tilauksella, joka sinulla jo on.",
+      "outComputerTitle": "Tietokoneesi on jo käyttänyt ilmaisen käyttönsä",
+      "outComputerBody": "Stellan ilmainen käyttö on yksi tietokonetta kohden, ja toinen tili on jo käyttänyt sen sinun koneellasi.",
+      "bubbleComputer": "Toinen tili on jo käyttänyt Stellan ilmaisen käytön tietokoneellasi. Valitse Stella-tilaus jatkaaksesi tai yhdistä ChatGPT-, Claude- tai Gemini-tilauksesi.",
       "nearTitle": "Ilmainen käyttösi on melkein käytetty",
       "nearBody": "Sen jälkeen jatka ilmaiseksi tekoälytilauksella, joka sinulla jo on.",
       "nearBodyChatGpt": "Sen jälkeen jatka ilmaiseksi ChatGPT-tilauksella, joka sinulla jo on.",
@@ -1055,6 +1221,7 @@
       "browserOpenFailed": "Stella ei voinut avata selaintasi.",
       "browserStale": "Tämä kirjautuminen on vanhentunut tai aloitettu muualla. Kirjaudu uudelleen täältä.",
       "browserBadCode": "Koodi ei toiminut. Tarkista se ja yritä uudelleen.",
+      "draftCopy": "Tämä Stellan luonnoskopio ei voi kirjautua sisään.",
       "magicLinkFailed": "Taikalinkin lähetys epäonnistui.",
       "magicLinkSentDesktop": "Lähetimme kirjautumislinkin. Avaa se tällä laitteella viimeistelläksesi.",
       "nicknameDescription": "Valitse nimi, jota Stella käyttää kaikkialla sovelluksessa.",
@@ -1079,6 +1246,7 @@
       },
       "welcomeDescription": "Kirjaudu sisään sähköpostillasi aloittaaksesi Stellan käytön.",
       "welcomeSub": "Käytä Stellaa puhelimellasi ja pidä kaikki ajan tasalla kaikilla laitteillasi.",
+      "welcomeSubWeb": "Ilmainen, eikä korttia tarvita.",
       "welcomeTitle": "Tervetuloa Stellaan"
     },
     "integrations": {
@@ -1163,6 +1331,7 @@
         "one": "Kirjauduttu sisään. 1 odottava viesti lähetetty.",
         "other": "Kirjauduttu sisään. {count} odottavaa viestiä lähetetty."
       },
+      "signInToSend": "Kirjaudu sisään lähettääksesi tämän. Vain enintään 8 000 merkin teksti voi odottaa kirjautumista.",
       "title": "Kirjauduttu ulos.",
       "waiting": "Lähetetään, kun kirjaudut sisään"
     },
@@ -1218,6 +1387,65 @@
       "unlockBody": "Tämä tietokone saa näin kaikki tallennetut kirjautumisesi. Salli se laitteella {names}.",
       "unlockBodyFor": "Stella tarvitsee tallennetun kirjautumisesi palveluun {service}. Tämä tietokone saa näin kaikki tallennetut kirjautumisesi. Salli se laitteella {names}.",
       "cloudUsed": "Pilvitehtävä käytti: {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Jaa",
+      "body": "Lähetä nimettömiä käyttömääriä ja diagnostiikkaa Stellan parantamiseksi. Ei koskaan viestejäsi tai tiedostojasi. Voit muuttaa tämän asetuksissa.",
+      "decline": "Älä jaa",
+      "title": "Jaetaanko käyttötietoja?"
+    },
+    "upkeepOptIn": {
+      "body": "Hän poistaa valmiiden tehtävien väliaikaiset tiedostot ja pitää muistiinpanonsa järjestyksessä. Voit muuttaa tätä kohdassa Asetukset › Yksityisyys.",
+      "notNow": "Ei nyt",
+      "title": "Saako Stella siivota automaattisesti?",
+      "turnOn": "Ota käyttöön"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella hoitaa silloin itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi, useammin kun paljon on meneillään. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua. Voit muuttaa tätä kohdassa Asetukset › Tietosuoja.",
+      "notNow": "Ei nyt",
+      "title": "Otetaanko Always-on Stella käyttöön?",
+      "turnOn": "Ota käyttöön"
+    },
+    "multiPlanTip": {
+      "title": "Käytä tekoälyjäsi yhdessä",
+      "body": "Pyydä kutakin nimeltä tai valitse yksi kirjoittamalla @ chat-kenttään.",
+      "ways": {
+        "ask": "Pyydä vain",
+        "mention": "Kirjoita @"
+      },
+      "demo": {
+        "ask": "Anna {list}",
+        "claude": "Claude Opuksen suunnitella matka",
+        "gemini": "Gemini Neonin etsiä hotellit",
+        "chatgpt": "Solin laatia budjetti",
+        "mentionTask": "tee muistiinpanoistani diat"
+      }
+    },
+    "selfModTip": {
+      "title": "Muuta Stellaa miten haluat",
+      "body": "Ulkoasut ovat vasta alkua. Pyydä Stellaa muuttamaan itsessään mitä tahansa, ilman rajoja.",
+      "note": "Parhaan laadun saat Claude-, ChatGPT- tai Gemini-tilauksella.",
+      "sizes": {
+        "small": "Pieni",
+        "moderate": "Keskisuuri",
+        "large": "Suuri"
+      },
+      "demo": {
+        "small": "saa emoji oikeasti liikkumaan",
+        "moderate": "tee näistä pyyhkäistäviä kortteja",
+        "large": "näytä tehtäväni täällä ylhäällä kuin lähtötaulu",
+        "booked": "Casa Alfama varattu lauantaiksi",
+        "places": "Kolme majoitusta lauantaiksi:",
+        "perNight": "{price}/yö",
+        "board": {
+          "stay": "Lissabon",
+          "dinner": "Illallinen 6",
+          "flights": "Lennot",
+          "shortlisted": "Valittu",
+          "booked": "Varattu",
+          "watching": "Seurataan"
+        }
+      }
     }
   },
   "mobile": {
@@ -2183,13 +2411,15 @@
       },
       "microphoneDeviceFallback": "Mikrofoni {index}",
       "recovery": {
-        "closing": "Suljetaan…",
+        "closing": "Käynnistetään uudelleen…",
         "manageDescription": "Nollaa mikrofonin käyttöoikeus, jos se jumittaa.",
         "manageLabel": "Hallitse mikrofonin käyttöoikeutta",
         "openSettings": "Avaa Asetukset",
-        "recoverDescription": "macOS ei kysy uudelleen. Nollaa se ja avaa Stella uudelleen.",
+        "recoverDescription": "macOS ei kysy uudelleen ennen kuin nollaat sen.",
         "recoverLabel": "Palauta mikrofonin käyttöoikeus",
-        "reset": "Nollaa ja käynnistä uudelleen"
+        "reset": "Nollaa ja käynnistä uudelleen",
+        "confirmTitle": "Nollataanko mikrofonin käyttöoikeus?",
+        "confirmBody": "macOS unohtaa Stellan mikrofoniluvan ja Stella käynnistyy uudelleen ja pyytää mikrofonia taas."
       },
       "speaker": {
         "empty": "Kaiuttimia ei löytynyt.",
@@ -2205,7 +2435,14 @@
       },
       "systemDefault": "Järjestelmän oletus",
       "wakeWord": {
+        "action": {
+          "dictate": "Sanelun",
+          "dictateDescription": "Sano ”{phrase}”, niin viesti lähtee. Muuten se jää luonnokseksi.",
+          "label": "”Hey Stella” aloittaa",
+          "voice": "Keskustelun"
+        },
         "description": "Sano ”Hey Stella” aloittaaksesi puhekeskustelun.",
+        "descriptionDictate": "Sano ”Hey Stella” sanellaksesi viestin käsiä käyttämättä.",
         "label": "Herätyssana ”Hey Stella”"
       }
     },
@@ -2231,7 +2468,9 @@
       "loadError": "Couldn't load or change passkeys. Try again.",
       "remove": "Remove",
       "title": "Passkeys",
-      "unnamed": "Passkey"
+      "unnamed": "Passkey",
+      "confirmTitle": "Poistetaanko tämä pääsyavain?",
+      "confirmBody": "Et voi enää kirjautua sillä."
     },
     "sessions": {
       "current": "This device",
@@ -2239,7 +2478,9 @@
       "loadError": "Couldn't load or change sessions. Try again.",
       "revoke": "Sign out",
       "revoking": "Signing out…",
-      "title": "Signed-in devices"
+      "title": "Signed-in devices",
+      "confirmTitle": "Kirjataanko {device} ulos?",
+      "confirmBody": "Laitteen täytyy kirjautua uudelleen käyttääkseen tiliäsi."
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -2261,7 +2502,7 @@
     },
     "telemetry": {
       "accountError": "Telemetria on pois päältä tällä laitteella. Tiliäsi ei vielä voitu päivittää; Stella yrittää edelleen.",
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Käyttö- ja luotettavuustiedot. Ei koskaan viestejäsi tai tiedostojasi.",
       "error": "Couldn’t change telemetry. Try again.",
       "title": "Share anonymous usage metrics"
     },
@@ -2281,6 +2522,7 @@
       "restrictedPlan": "Tilaus {plan} käyttää Stellan valintaa.",
       "retry": "Yritä uudelleen",
       "unavailable": "Ei käytettävissä",
+      "fableOnCredits": "Toimii Opuksella: Fable käyttää Claude-tilauksessasi maksullisia käyttökrediittejä.",
       "unavailableTitle": "Tämä malli ei ole enää käytettävissä — valitse toinen.",
       "upgrade": "Päivitä tilaus"
     },
@@ -2428,7 +2670,20 @@
       "antigravityHint": "Käyttää Google-tilaustasi",
       "antigravityOpened": "Googlen kirjautumissivu avautui selaimeesi. Kirjaudu siellä sisään ja liitä sitten sen näyttämä koodi.",
       "antigravityCode": "Liitä Googlen näyttämä koodi",
-      "antigravityPreparing": "Gemini valmistellaan…"
+      "antigravityPreparing": "Gemini valmistellaan…",
+      "confirm": {
+        "signOutComputerTitle": "Kirjaudutaanko ulos tilistä {name} tällä tietokoneella?",
+        "signOutComputerBody": "Stella tällä tietokoneella lakkaa käyttämästä tiliä, kunnes kirjaudut uudelleen.",
+        "signOutCloudTitle": "Kirjaudutaanko ulos tilistä {name} pilvessä?",
+        "signOutCloudBody": "Pilvesi lakkaa käyttämästä tiliä, kunnes kirjaudut uudelleen.",
+        "removeTitle": "Poistetaanko {name}?",
+        "removeBodyBoth": "Tili kirjataan ulos ja poistetaan tältä tietokoneelta ja pilvestä.",
+        "removeBodyComputer": "Tili kirjataan ulos ja poistetaan tältä tietokoneelta.",
+        "removeBodyCloud": "Tili kirjataan ulos ja poistetaan pilvestä.",
+        "removeClaudeBody": "Stella unohtaa tilin kaikilla tietokoneillasi. Claude Code pysyy kirjautuneena jokaisella tietokoneella.",
+        "removeClaudeBodyCloud": "Tili kirjataan ulos pilvestä, ja Stella unohtaa sen kaikilla tietokoneillasi. Claude Code pysyy kirjautuneena jokaisella tietokoneella.",
+        "removeSignedOutTitle": "Poistetaanko tämä uloskirjattu Claude Code -kirjautuminen?"
+      }
     },
     "engineModels": {
       "ariaLabel": "Mallit: {engine}",
@@ -2484,6 +2739,11 @@
     "memory": {
       "description": "Käytä tallennettuja muistoja vastauksissa. Poistaminen käytöstä ei poista niitä.",
       "title": "Muisti"
+    },
+    "upkeep": {
+      "description": "Poistaa valmiiden tehtävien väliaikaiset tiedostot ja pitää Stellan muistiinpanot järjestyksessä.",
+      "error": "Asetusta ei voitu tallentaa.",
+      "title": "Siivoa taustalla"
     },
     "modelPicker": {
       "accountKey": "Tili",
@@ -2554,8 +2814,9 @@
       "signInWith": "Kirjaudu sisään: {provider}",
       "signOut": {
         "ariaLabel": "Kirjaudu ulos: {provider}",
-        "confirmAriaLabel": "Napsauta uudelleen kirjautuaksesi ulos: {provider}",
-        "confirmTitle": "Napsauta uudelleen vahvistaaksesi"
+        "dialogTitle": "Kirjaudutaanko ulos palvelusta {provider}?",
+        "dialogBody": "Sen mallit lakkaavat toimimasta täällä, kunnes yhdistät sen uudelleen.",
+        "confirm": "Kirjaudu ulos"
       },
       "use": "Käytä",
       "starterNote": "Aloitus",
@@ -2613,15 +2874,24 @@
       "resetting": "Nollataan…",
       "restart": {
         "action": "Käynnistä uudelleen",
-        "closing": "Suljetaan…",
-        "description": "Avaa Stella uudelleen viimeistelläksesi näytön tallennuksen käyttöönoton.",
+        "closing": "Käynnistetään uudelleen…",
+        "description": "Käynnistä Stella uudelleen viimeistelläksesi näytön tallennuksen käyttöönoton.",
         "label": "Käynnistä Stella uudelleen"
       },
       "screen": {
         "description": "Anna Stellan nähdä, mitä näytölläsi on.",
         "label": "Näytön tallennus"
       },
-      "title": "Käyttöoikeudet"
+      "title": "Käyttöoikeudet",
+      "resetConfirm": {
+        "accessibilityTitle": "Nollataanko Saavutettavuus Stellalle?",
+        "accessibilityBody": "macOS unohtaa luvan ja Stella käynnistyy uudelleen. Ota Saavutettavuus sen jälkeen taas käyttöön.",
+        "screenTitle": "Nollataanko Näytön tallennus Stellalle?",
+        "screenBody": "macOS unohtaa luvan ja kysyy sitä uudelleen, kun Stella seuraavan kerran tarvitsee nähdä näyttösi.",
+        "microphoneTitle": "Nollataanko Mikrofoni Stellalle?",
+        "microphoneBody": "macOS unohtaa luvan ja kysyy sitä uudelleen, kun Stella seuraavan kerran käyttää mikrofonia.",
+        "resetAndRestart": "Nollaa ja käynnistä uudelleen"
+      }
     },
     "power": {
       "description": "Estää tietokonetta siirtymästä lepotilaan, kun Stella on auki.",
@@ -2667,7 +2937,8 @@
       "done": "Oletukset palautettu. Aiemmat muokkauksesi siirrettiin kansioon ~/.stella/.trash.",
       "error": "Oletuksia ei voitu palauttaa.",
       "none": "Käytät jo Stellan oletuksia.",
-      "title": "Käytä Stellan oletuksia"
+      "title": "Käytä Stellan oletuksia",
+      "confirmTitle": "Palautetaanko Stellan oletukset?"
     },
     "search": {
       "clear": "Tyhjennä haku",
@@ -2678,7 +2949,7 @@
         "permissions": "Myönnä macOS:ssä käyttöoikeudet saavutettavuuteen, näytön tallennukseen ja mikrofoniin.",
         "shortcuts": "Muuta sanelun ja puheen pikanäppäimiä.",
         "speaker": "Valitse kaiutin tai kuulokkeet, joiden kautta Stellan ääni toistetaan.",
-        "wakeWord": "Kuuntelee ”Hey Stella” -sanaa ja aloittaa puhekeskustelun."
+        "wakeWord": "Kuuntelee ”Hey Stella” -sanaa ja aloittaa puhekeskustelun tai sanelun."
       },
       "noResultsBody": "Kokeile lyhyempää tai toista sanaa.",
       "noResultsTitle": "Mikään asetus ei vastaa hakua ”{query}”",
@@ -2746,7 +3017,8 @@
       "saved": "Kehote tallennettu.",
       "title": "Järjestelmäkehote",
       "usingCustom": "Käytössä on tallentamasi kehote.",
-      "usingDefault": "Käytössä on Stellan oletuskehote."
+      "usingDefault": "Käytössä on Stellan oletuskehote.",
+      "confirmDeleteTitle": "Poistetaanko tämä kehote?"
     },
     "tabs": {
       "account": "Tili",
@@ -2829,7 +3101,12 @@
       "waitingFor": "Odotetaan: {name}…",
       "cloudUses": "Pilvitehtävien käyttämät",
       "refused": "Ei annettu",
-      "added": "Lisätty {added}"
+      "added": "Lisätty {added}",
+      "confirmDeleteTitle": "Poistetaanko {label}?",
+      "confirmDeleteAllTitle": "Poistetaanko kaikki tallennetut arvot?",
+      "confirmDeleteBody": "Stella ei voi käyttää sitä, ennen kuin lisäät sen uudelleen.",
+      "confirmRemoveDeviceTitle": "Poistetaanko {name}?",
+      "confirmRemoveDeviceBody": "Se ei enää saa tallennettuja arvojasi."
     },
     "googleComposio": {
       "title": "Käytä Composiota Googlelle",
@@ -2840,7 +3117,7 @@
     },
     "anonymousCounts": {
       "title": "Lähetä anonyymejä käyttömääriä",
-      "description": "Auttaa meitä laskemaan asennukset ja päivittäisen käytön: että Stella asennettiin, minkä tekoälyn valitsit, että se vastasi ja että se avattiin tänään. Käyttää tällä tietokoneella luotua satunnaista tunnusta, ei koskaan viestejäsi, tiedostojasi tai tiliäsi. Pätee, olitpa kirjautunut tai et.",
+      "description": "Laskee asennukset ja päivittäisen käytön satunnaisella tunnisteella. Ei koskaan viestejäsi tai tiedostojasi.",
       "error": "Asetusta ei voitu muuttaa. Yritä uudelleen."
     },
     "thisComputerWork": {
@@ -2859,6 +3136,16 @@
       "description": "Stella käyttää animoituja emoteja emojien sijaan viesteissä ja reaktioissa. Emotet palveluista 7TV ja BetterTTV.",
       "error": "Emote-asetusta ei voitu päivittää.",
       "title": "Emotet"
+    },
+    "alwaysOn": {
+      "aComputer": "tietokone",
+      "description": "Stella hoitaa itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi, useammin kun paljon on meneillään. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua.",
+      "error": "Asetusta ei voitu tallentaa.",
+      "gated": "Edellyttää Stellaan yhdistettyä Claude Maxia, maksullista ChatGPT-tilausta tai Google AI Ultraa.",
+      "planInCloud": "{plan} pilvessä",
+      "planOnComputer": "{plan} laitteessa {computer}",
+      "title": "Always-on Stella",
+      "uses": "Käyttää: {plans}."
     }
   },
   "shell": {
@@ -2878,7 +3165,8 @@
         "wouldNotStart": "Stella ei käynnistyisi tämän muutoksen kanssa, joten sitä ei otettu käyttöön.",
         "takenBack": "Tämä muutos esti Stellaa näkymästä, joten se peruttiin.",
         "takeBackIncomplete": "Tämä muutos esti Stellaa näkymästä, eikä sen peruminen valmistunut. Sulje Stella ja avaa se uudelleen palauttaaksesi sen.",
-        "unexpected": "Jokin meni pieleen, kun muutosta otettiin käyttöön tällä tietokoneella. Yritä uudelleen tai pyydä Stellaa selvittämään asia."
+        "unexpected": "Jokin meni pieleen, kun muutosta otettiin käyttöön tällä tietokoneella. Yritä uudelleen tai pyydä Stellaa selvittämään asia.",
+        "unsigned": "Tätä Stellan versiota ei ole allekirjoittanut Stella, joten sitä ei asennettu."
       },
       "files": {
         "one": "{count} tiedosto",
@@ -2916,7 +3204,9 @@
         "upToDateBody": "Stellan uudet versiot näkyvät tässä.",
         "notSharedConflict": "Täällä tehdyt muutokset eivät ole vielä päässeet muille tietokoneillesi: ne ovat ristiriidassa toisella tietokoneella tehdyn muutoksen kanssa. Ne lähtevät, kun Stella on yhdistänyt ne.",
         "notSharedBuild": "Täällä tehdyt muutokset eivät ole vielä päässeet muille tietokoneillesi: yhdessä toisella tietokoneella tehdyn muutoksen kanssa Stellaa ei voisi koota. Ne lähtevät, kun Stella on yhdistänyt ne.",
-        "developerCheckout": "Stella toimii täällä kehittäjän työkopiosta: päivitykset eivät muuta sitä, eikä mitään jaeta muille tietokoneillesi."
+        "developerCheckout": "Stella toimii täällä kehittäjän työkopiosta: päivitykset eivät muuta sitä, eikä mitään jaeta muille tietokoneillesi.",
+        "releaseRefused": "Uusi Stellan versio saapui ilman Stellan kelvollista allekirjoitusta, joten sitä ei asennettu.",
+        "releaseRefusedTitle": "Päivitystä ei asennettu"
       },
       "updating": "Päivitetään…",
       "afterRecording": "Tallenteesi jälkeen",
@@ -2975,6 +3265,8 @@
       "addAccount": "Lisää toinen tili",
       "setPrimary": "Aseta ensisijaiseksi",
       "primary": "Ensisijainen",
+      "removeAccountBody": "Stella lopettaa tämän tilin käytön palvelussa {connector}.",
+      "removeAccountTitle": "Poistetaanko {account}?",
       "removeAccount": "Poista"
     },
     "display": {
@@ -3029,38 +3321,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopioi linkki",
-        "empty": "Ei vielä julkisia kankaita. Tee kankaasta julkinen jakaaksesi sen linkin.",
-        "expires": "Vanhenee {date}",
-        "links": "Linkit",
-        "live": "Kanvas on julkaistu",
+        "empty": "Mitään ei ole vielä jaettu.",
         "loadFailed": "Jakojasi ei voitu ladata.",
-        "makePrivate": "Tee yksityiseksi",
-        "makePublic": "Tee julkiseksi",
-        "noLink": "Tällä kankaalla ei ole vielä linkkiä. Tee siitä julkinen, niin saat linkin, jonka kuka tahansa voi avata.",
         "openInBrowser": "Avaa selaimessa",
-        "privateHint": "Vain sinä voit avata tämän linkin.",
-        "privateLink": "Yksityinen linkki",
-        "public": "Julkinen",
-        "publicHint": "Kuka tahansa, jolla on linkki, voi katsoa sitä.",
-        "publicLink": "Julkinen kanvaslinkki",
         "publishFailed": "Tätä kanvasta ei voitu julkaista. Yritä uudelleen.",
-        "publishing": "Julkaistaan kanvasta…",
-        "revoke": "Peruuta jako",
+        "revokeConfirmBody": "Linkki lakkaa toimimasta kaikille, joilla se on.",
+        "revokeConfirmTitle": "Lopetetaanko tämän linkin jakaminen?",
         "share": "Jaa",
         "shared": "Jaettu {date}",
-        "sharedLinks": "Jaetut linkit",
         "sharedWithExpiry": "Jaettu {shared} · vanhenee {expires}",
         "toasts": {
           "copyFailed": "Linkkiä ei voitu kopioida",
-          "linkCopied": "Jakolinkki kopioitu",
-          "madePrivate": "Linkki on nyt yksityinen",
-          "madePublic": "Linkki on nyt julkinen",
-          "openFailed": "Linkkiä ei voitu avata",
-          "revokeFailed": "Tätä jakoa ei voitu peruuttaa",
-          "revoked": "Jako peruutettu",
-          "visibilityFailed": "Linkin avausoikeutta ei voitu muuttaa"
+          "linkCopied": "Linkki kopioitu",
+          "stoppedSharing": "Jakaminen lopetettu",
+          "stopFailed": "Jakamista ei voitu lopettaa",
+          "shareFailed": "Jakaminen epäonnistui",
+          "sharedCopyFailed": "Linkki on julkinen, mutta sitä ei voitu kopioida"
         },
-        "untitled": "Nimetön kanvas"
+        "untitled": "Nimetön kanvas",
+        "stopSharing": "Lopeta jakaminen",
+        "allSharedLinks": "Kaikki jaetut linkit"
       },
       "diff": {
         "changes": "Muutokset",
@@ -3156,6 +3436,9 @@
         "deleteNow": "Poista nyt",
         "deleting": "Poistetaan…",
         "empty": "Täällä ei ole nyt mitään.",
+        "confirmBody": "Se poistetaan pysyvästi, eikä sitä voi palauttaa.",
+        "deleteConfirmTitle": "Poistetaanko ”{name}” nyt?",
+        "emptyConfirmTitle": "Tyhjennetäänkö roskakori?",
         "emptyTrash": "Tyhjennä roskakori",
         "emptying": "Tyhjennetään…",
         "itemsAutoDeleted": {
@@ -3207,13 +3490,25 @@
       },
       "viewShare": {
         "notSynced": "Tämä näkymä ei ole vielä tullut tilillesi. Yritä hetken kuluttua uudelleen.",
-        "noLink": "Jaa linkki, joka avaa tämän näkymän missä tahansa selaimessa. Vierailijoiden tallentamat tiedot pysyvät heidän omassa selaimessaan.",
-        "makePrivateLink": "Yksityinen linkki",
         "madeWithStella": "Tehty Stellalla",
         "makeYourOwn": "Tee oma",
-        "makeYourOwnAsk": "Tee minulle oma kopio: ”{title}” {url}",
-        "live": "Näkymä on julkaistu",
-        "publicLink": "Näkymän julkinen linkki"
+        "makeYourOwnAsk": "Tee minulle oma kopio: ”{title}” {url}"
+      },
+      "driveTrash": {
+        "deleteForever": "Poista pysyvästi",
+        "deleteForeverFor": "Poista {name} pysyvästi",
+        "deleteConfirmTitle": "Poistetaanko ”{name}” pysyvästi?",
+        "deleteConfirmBody": "Se poistetaan Stella Drivesta lopullisesti, eikä sitä voi palauttaa.",
+        "empty": "Tyhjennä",
+        "emptying": "Tyhjennetään…",
+        "emptyConfirmTitle": "Tyhjennetäänkö Äskettäin poistetut?",
+        "emptyConfirmBody": "Kaikki täällä poistetaan Stella Drivesta lopullisesti, eikä niitä voi palauttaa.",
+        "emptyConfirm": "Tyhjennä pysyvästi"
+      },
+      "viewer": {
+        "delete": "Poista",
+        "deleteConfirmTitle": "Poistetaanko ”{name}”?",
+        "deleteConfirmBodyDrive": "Se siirtyy Stella Driven Äskettäin poistetut -kansioon, josta voit palauttaa sen {days} päivän ajan."
       }
     },
     "models": {
@@ -3322,6 +3617,19 @@
         "launcher": "Asennusohjelma",
         "backend": "Pilvi"
       }
+    },
+    "dock": {
+      "label": "Paikat ja sovellukset",
+      "files": "Tiedostot",
+      "views": "Näkymät",
+      "stella": "Stella",
+      "search": "Haku",
+      "browser": "Selain",
+      "more": "Lisää sovelluksia",
+      "allApps": "Kaikki sovellukset",
+      "searchApps": "Hae sovelluksista ja näkymistä",
+      "noMatches": "Ei osumia",
+      "browseAll": "Näytä kaikki"
     }
   },
   "sidebar": {
@@ -3403,6 +3711,7 @@
   "schedule": {
     "upcoming": "Tulossa",
     "pausedHeading": "Keskeytetyt",
+    "agentFollowUps": "Agenttien jatkotoimet",
     "kind": {
       "reminder": "Muistutus",
       "task": "Tehtävä",
@@ -3413,6 +3722,7 @@
     "runsInCloud": "Toimii pilvessä",
     "runsOnComputer": "Toimii tällä tietokoneella",
     "runsOnYourComputer": "Suoritetaan tietokoneellasi",
+    "runsOnComputerOrCloud": "Toimii tietokoneellasi, tai pilvessä kun se on sammuksissa",
     "waiting": "Odottaa tietokonettasi",
     "toAgent": "Aloittaa tehtävän",
     "toStella": "Menee Stellalle",
@@ -3421,7 +3731,8 @@
     "pause": "Keskeytä",
     "resume": "Jatka",
     "delete": "Poista",
-    "deleteConfirm": "Poistetaanko?",
+    "deleteBody": "Se lakkaa toimimasta, eikä poistoa voi perua.",
+    "deleteTitle": "Poistetaanko ”{name}”?",
     "emptyTitle": "Ei ajastuksia",
     "emptyBody": "Pyydä Stellaa muistuttamaan, seuraamaan jotain tai tekemään jotain säännöllisesti.",
     "signedOutTitle": "Kirjaudu sisään nähdäksesi ajastuksesi",
@@ -3640,6 +3951,7 @@
   },
   "contextMenu": {
     "open": "Avaa",
+    "openInStellaBrowser": "Avaa Stellan selaimessa",
     "openInYourBrowser": "Avaa omassa selaimessa",
     "openLinkInNewTab": "Avaa linkki uudessa välilehdessä",
     "copyLink": "Kopioi linkki",
@@ -4030,10 +4342,9 @@
         "settingsTitle": "Säännöt ja asetukset",
         "yours": "Omat sääntösi",
         "hint": "Kerro Stellalle, mikä on tärkeää ja mikä ei, niin hän pitää sen tässä sääntönä.",
-        "wake": "Kertoo heti",
-        "act": "Stella toimii heti",
-        "ignore": "Ei näy tällä sivulla",
-        "remove": "Poista sääntö: {rule}"
+        "remove": "Poista sääntö: {rule}",
+        "removeConfirmTitle": "Poistetaanko tämä sääntö?",
+        "removeConfirmBody": "Stella lakkaa noudattamasta sääntöä ”{rule}”."
       },
       "tell": {
         "action": "Kerro Stellalle",
@@ -4052,15 +4363,6 @@
       "hideDetails": "Piilota tiedot",
       "onIt": "Työn alla…",
       "working": "Stella hoitaa asiaa.",
-      "ignored": {
-        "eyebrow": "Suodatettu pois",
-        "count": {
-          "one": "{count} ohitettu sähköposti",
-          "other": "{count} ohitettua sähköpostia"
-        },
-        "short": "Ohitetut · {count}",
-        "hint": "Kerro Stellalle keskustelussa, jos jonkin näiden lähettäjien viestin pitäisi ensi kerralla näkyä tällä sivulla."
-      },
       "inboxes": {
         "title": "Postilaatikot",
         "reading": "Luetaan",
@@ -4298,6 +4600,8 @@
     "sourcesBoth": "Mikrofoni ja tietokoneen ääni",
     "sourcesMic": "Vain mikrofoni",
     "sourcesSystem": "Vain tietokoneen ääni",
+    "micLost": "Mikrofoni irrotettiin",
+    "systemLost": "Tietokoneen ääni pysähtyi",
     "pause": "Keskeytä",
     "resume": "Jatka",
     "paused": "Keskeytetty",

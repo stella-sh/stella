@@ -16,6 +16,9 @@ export const INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS = 2000;
 
 export const INLINE_WORKING_INDICATOR_SHOW_DELAY_MS = 300;
 
+/** How long the model must think with nothing to say before the dots replace a label: a beat between two tool calls keeps it. */
+export const WORKING_INDICATOR_DOTS_SETTLE_MS = 400;
+
 export const WORKING_INDICATOR_HANDOFF_MS = 240;
 
 export const WORKING_INDICATOR_COMPACTING_TEXT = "Compacting";
@@ -32,11 +35,6 @@ export type InlineWorkingIndicatorProps = {
 
 export type InlineWorkingIndicatorMountProps = InlineWorkingIndicatorProps & {
   active: boolean;
-  /**
-   * The running turn started after the newest reply landed. A landed reply takes the indicator's place for
-   * the rest of its own turn only: when the next turn starts without the chat going idle in between (a
-   * message sent while that reply was being written), the indicator stays for it.
-   */
   turnAfterReply?: boolean;
   exitImmediately?: boolean;
   handoff?: boolean;

@@ -1,3 +1,4 @@
+import type { ChoreGuide } from "@/lib/chores/types";
 import type { Niche, ProblemPage } from "./types";
 
 export const MAX_OVERLAP = 0.25;
@@ -7,7 +8,7 @@ export const MAX_AGE_DAYS = 365;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-const BANNED: { pattern: RegExp; why: string; except?: string[] }[] = [
+export const BANNED: { pattern: RegExp; why: string; except?: string[] }[] = [
   { pattern: /(?<!\b(?:letting|estate|literary) )\bagents?\b/i, why: "say “tasks”, not “agents”" },
   { pattern: /\bra\x68ul\b/i, why: "no personal names" },
   { pattern: /\b(flights?|restaurants?)\b/i, why: "demo tasks are never flights or restaurants", except: ["watches"] },
@@ -90,9 +91,10 @@ export function checkProblemPages(
   pages: ProblemPage[],
   niches: Niche[],
   today = new Date(),
+  chores: ChoreGuide[] = [],
 ): { reports: GateReport[]; errors: string[] } {
   const live = pages.filter((page) => !page.draft);
-  const ids = new Set(live.map((page) => `${page.niche}/${page.slug}`));
+  const ids = new Set([...live, ...chores].map((page) => `${page.niche}/${page.slug}`));
   const nicheSlugs = new Set(niches.map((niche) => niche.slug));
   const global: string[] = [];
 
@@ -112,7 +114,13 @@ export function checkProblemPages(
     }
   }
 
-  global.push(...checkSearchOwnership(live));
+  global.push(
+    ...checkSearchOwnership(
+      live,
+      chores.map((chore) => ({ url: `/how/${chore.niche}/${chore.slug}`, queries: chore.searchPhrases })),
+    ),
+  );
+  global.push(...checkChoreGuides(chores, live, niches, today));
 
   for (const niche of niches) {
     for (const section of niche.sections ?? []) {
@@ -223,8 +231,54 @@ export function checkProblemPages(
   return { reports, errors: global };
 }
 
-export function assertProblemPages(pages: ProblemPage[], niches: Niche[]) {
-  const { reports, errors } = checkProblemPages(pages, niches);
+const ONE_SENTENCE = /[.!?]\s+[A-Z]/;
+
+/** Step-by-step chore guides: a direct answer, steps for Mac and Windows, a real sample output, one Stella sentence. */
+export function checkChoreGuides(chores: ChoreGuide[], pages: ProblemPage[], niches: Niche[], today = new Date()): string[] {
+  const errors: string[] = [];
+  const nicheSlugs = new Set(niches.map((niche) => niche.slug));
+  const pageIds = new Set(pages.map((page) => `${page.niche}/${page.slug}`));
+  const choreIds = new Set<string>();
+  for (const chore of chores) {
+    const id = `${chore.niche}/${chore.slug}`;
+    const need = (ok: unknown, message: string) => {
+      if (!ok) errors.push(`${id}: ${message}`);
+    };
+    need(!choreIds.has(id), "listed twice");
+    choreIds.add(id);
+    need(!pageIds.has(id), "a chat guide already uses this address");
+    need(SLUG.test(chore.slug), "slug must be lowercase-hyphenated");
+    need(nicheSlugs.has(chore.niche), `unknown niche “${chore.niche}”`);
+    need(chore.title.length <= 65, `title is ${chore.title.length} characters (max 65)`);
+    need(chore.description.length >= 70 && chore.description.length <= 170, `description is ${chore.description.length} characters (70–170)`);
+    const answerWords = words(chore.answer).length;
+    need(answerWords >= 12 && answerWords <= 60, `answer is ${answerWords} words (12–60)`);
+    need(chore.mac.length + chore.common.length > 0 && chore.windows.length + chore.common.length > 0, "steps for both Mac and Windows");
+    for (const step of [...chore.mac, ...chore.windows, ...chore.common]) need(step.text.trim().length > 0, "empty step");
+    need(words(chore.prompt).length >= 8 && !ONE_SENTENCE.test(chore.prompt), "the Stella prompt is one specific sentence");
+    need(chore.proof.text.length > 0 && chore.proof.files.length > 0, "a real sample output to download");
+    for (const file of chore.proof.files) need(file.href.startsWith(`/how-files/${chore.slug}/`), `sample file ${file.name} lives outside /how-files/${chore.slug}/`);
+    need(chore.related.length >= 2, "link at least 2 related guides");
+    need(chore.sources.length > 0 && chore.sources.every((href) => href.startsWith("https://")), "https sources");
+    need(chore.searchPhrases.length > 0, "at least 1 search phrase");
+    need(ISO_DATE.test(chore.lastChecked) && Date.parse(chore.lastChecked) <= today.getTime() + 86_400_000, "lastChecked must be a past YYYY-MM-DD");
+    const text = [chore.title, chore.description, chore.answer, chore.prompt, chore.proof.text].join(" ");
+    for (const rule of BANNED) {
+      if (rule.except?.includes(chore.niche)) continue;
+      const match = text.match(rule.pattern);
+      if (match) errors.push(`${id}: “${match[0]}”: ${rule.why}`);
+    }
+  }
+  for (const chore of chores) {
+    for (const rel of chore.related) {
+      if (!pageIds.has(rel) && !choreIds.has(rel)) errors.push(`${chore.niche}/${chore.slug}: related page “${rel}” doesn't exist`);
+    }
+  }
+  return errors;
+}
+
+export function assertProblemPages(pages: ProblemPage[], niches: Niche[], chores: ChoreGuide[] = []) {
+  const { reports, errors } = checkProblemPages(pages, niches, new Date(), chores);
   const lines = [
     ...errors,
     ...reports.flatMap((report) => report.errors.map((error) => `${report.page}: ${error}`)),

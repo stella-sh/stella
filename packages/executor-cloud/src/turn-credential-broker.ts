@@ -421,12 +421,23 @@ const readBoundedCheckpointReceipt = async (
   }
 };
 
+const MAX_IN_FLIGHT_BROKER_REQUESTS = 16;
+
+const isTelemetryTargetPath = (pathValue: string): boolean =>
+  pathValue.includes("/events") ||
+  pathValue.includes("/activity") ||
+  pathValue.includes("/steps");
+
 export class TurnCredentialBrokerClient {
   readonly identity: Omit<TurnBrokerHandoff, "capability">;
   #capability: string;
   #nextSequence: number;
   #fetch: TurnBrokerFetch;
-  #tail: Promise<void> = Promise.resolve();
+  #inFlight = 0;
+  #fenceActive = false;
+  #fenceWaiters: Array<() => void> = [];
+  #highWaiters: Array<() => void> = [];
+  #telemetryWaiters: Array<() => void> = [];
   #closedReason: Error | undefined;
   #closedLatch = Deferred.makeUnsafe<void>();
   #requestSignal: AbortSignal;
@@ -506,6 +517,59 @@ export class TurnCredentialBrokerClient {
     });
   }
 
+  #pumpWaiters(): void {
+    if (this.#fenceActive) return;
+    if (this.#fenceWaiters.length > 0) {
+      if (this.#inFlight === 0) {
+        this.#fenceActive = true;
+        const wake = this.#fenceWaiters.shift()!;
+        wake();
+      }
+      return;
+    }
+    while (this.#inFlight < MAX_IN_FLIGHT_BROKER_REQUESTS) {
+      const wake = this.#highWaiters.shift() ?? this.#telemetryWaiters.shift();
+      if (!wake) break;
+      this.#inFlight += 1;
+      wake();
+    }
+  }
+
+  async #acquireSlot(fenced: boolean, highPriority: boolean): Promise<void> {
+    if (fenced) {
+      if (!this.#fenceActive && this.#inFlight === 0 && this.#fenceWaiters.length === 0) {
+        this.#fenceActive = true;
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        this.#fenceWaiters.push(resolve);
+      });
+      return;
+    }
+    if (
+      !this.#fenceActive &&
+      this.#fenceWaiters.length === 0 &&
+      this.#inFlight < MAX_IN_FLIGHT_BROKER_REQUESTS &&
+      (highPriority || this.#highWaiters.length === 0)
+    ) {
+      this.#inFlight += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      if (highPriority) this.#highWaiters.push(resolve);
+      else this.#telemetryWaiters.push(resolve);
+    });
+  }
+
+  #releaseSlot(fenced: boolean): void {
+    if (fenced) {
+      this.#fenceActive = false;
+    } else {
+      this.#inFlight = Math.max(0, this.#inFlight - 1);
+    }
+    this.#pumpWaiters();
+  }
+
   async #enqueueRequest<T>(
     target: string,
     init: RequestInit & { method: "POST" | "GET" | "DELETE" },
@@ -515,12 +579,17 @@ export class TurnCredentialBrokerClient {
       consumeResponse?: (response: Response) => Promise<T>;
     },
   ): Promise<T> {
-    const run = this.#tail.then(async () => {
+    const pathValue = targetPath(target);
+    const fenced = options.replaySafe;
+    const highPriority = !isTelemetryTargetPath(pathValue);
+    await this.#acquireSlot(fenced, highPriority);
+    try {
       if (this.#closedReason) throw this.#closedReason;
 
       const method = init.method;
-      const pathValue = targetPath(target);
-      const sequence = this.#nextSequence;
+      let sequence = this.#nextSequence;
+      this.#nextSequence += 1;
+      let resyncs = 0;
       const onCallerAbort = () =>
         this.close(
           init.signal?.reason ?? new Error("Turn broker request aborted."),
@@ -568,6 +637,20 @@ export class TurnCredentialBrokerClient {
                 "Turn credential broker refused an HTTP redirect.",
               );
             }
+            // A 5xx the broker didn't mark as its own refusal comes from the platform (the
+            // broker's session reset mid-call): whether the call was taken is unknown. A
+            // replay-safe call is resent unchanged; the broker answers the exact replay with its
+            // receipt, or takes it now.
+            if (
+              options.replaySafe &&
+              response.status >= 500 &&
+              !response.headers.has(TURN_BROKER_RESPONSE_HEADERS.denial)
+            ) {
+              await response.body?.cancel().catch(() => undefined);
+              throw new Error(
+                `Turn credential broker answered ${response.status} without a decision.`,
+              );
+            }
             if (
               options.replaySafe &&
               response.headers.has(TURN_BROKER_RESPONSE_HEADERS.replayPending)
@@ -587,10 +670,43 @@ export class TurnCredentialBrokerClient {
               delayMs = Math.min(delayMs * 2, 1_000);
               continue;
             }
+            const expected = Number(
+              response.headers.get(TURN_BROKER_RESPONSE_HEADERS.nextSequence) ?? "",
+            );
+            if (
+              response.status === 409 &&
+              response.headers.has(TURN_BROKER_RESPONSE_HEADERS.denial) &&
+              Number.isSafeInteger(expected) &&
+              expected >= 1 &&
+              expected !== sequence &&
+              resyncs < 2
+            ) {
+              await response.body?.cancel().catch(() => undefined);
+              resyncs += 1;
+              if (fenced) {
+                sequence = expected;
+                this.#nextSequence = Math.max(this.#nextSequence, expected + 1);
+              } else if (expected < sequence) {
+                // The broker still waits on a lower sequence: a call that ended before the broker
+                // took it (network error, platform 5xx, refused before its claim) left a hole the
+                // window can't slide past. Fill it; if its first owner was only slow, that call is
+                // answered as a replay and moves on to a fresh sequence. Hand the sequence this call
+                // drops back when nothing was allocated after it, so filling one hole opens no other.
+                if (this.#nextSequence === sequence + 1) this.#nextSequence = sequence;
+                sequence = expected;
+              } else {
+                sequence = Math.max(expected, this.#nextSequence);
+                this.#nextSequence = sequence + 1;
+              }
+              headers.set(TURN_BROKER_HEADERS.sequence, String(sequence));
+              continue;
+            }
             const consumed = options.consumeResponse
               ? await options.consumeResponse(response)
               : (response as T);
-            this.#nextSequence = sequence + 1;
+            if (fenced) {
+              this.#nextSequence = Math.max(this.#nextSequence, sequence + 1);
+            }
             if (response.headers.has(TURN_BROKER_RESPONSE_HEADERS.denial)) {
               const denied = new Error(
                 `Turn credential broker denied request (${response.status}).`,
@@ -619,20 +735,19 @@ export class TurnCredentialBrokerClient {
           }
         }
         const ambiguous = new Error(
-          "Turn credential broker response was ambiguous; refusing to reuse its sequence.",
+          "Turn credential broker response was ambiguous.",
           { cause: lastError },
         );
-        this.close(ambiguous);
+        if (this.#requestSignal.aborted || lastError instanceof TerminalBrokerResponseError) {
+          this.close(ambiguous);
+        }
         throw ambiguous;
       } finally {
         init.signal?.removeEventListener("abort", onCallerAbort);
       }
-    });
-    this.#tail = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return await run;
+    } finally {
+      this.#releaseSlot(fenced);
+    }
   }
 
   postJson(

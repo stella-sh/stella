@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogBody, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle, T } from "../../kit/compat";
+import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle } from "../../kit";
 import { useRemoteExecutionConsent } from "./remote-execution-consent.styles";
 import { useCallback, useEffect, useState } from "react";
 import { getDesktopApi } from "@/platform/desktop/api";
@@ -62,36 +62,30 @@ export const RemoteExecutionConsentLayer = () => {
     : t("global.remoteExecutionConsent.body");
 
   return (
-    <Dialog open onOpenChange={(next) => {
+    <Dialog id="remote-execution-consent-layer" open onOpenChange={(next) => {
         if (!next && !answering) setPending(null);
-      }}>
-      <DialogContent fit {...s.remoteExecutionConsent}>
+      }} size="sm" fit>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogCloseButton aria-label={t("common.close")} />
+          <DialogCloseButton />
         </DialogHeader>
-        <DialogBody {...s.remoteExecutionConsentBody}>
-          <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+        <DialogBody><col w="full" {...s.remoteExecutionConsentBody}>
+          <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
             {body}
-          </DialogDescription>
-          <T w="full" {...s.remoteExecutionConsentNote}>
+          </text>
+          <text w="full" {...s.remoteExecutionConsentNote}>
             {t("global.remoteExecutionConsent.note")}
-          </T>
+          </text>
           {failed ? (
-            <T w="full" {...s.remoteExecutionConsentError}>
+            <text w="full" {...s.remoteExecutionConsentError}>
               {t("global.remoteExecutionConsent.failed")}
-            </T>
+            </text>
           ) : null}
           <row {...s.remoteExecutionConsentActions}>
-            <Button variant="ghost" disabled={answering} className="pill-btn pill-btn--lg" data-consent-action="decline" onClick={() => void answer(false)}>
-              {t("global.remoteExecutionConsent.decline")}
-            </Button>
-            <Button variant="primary" disabled={answering} className="pill-btn pill-btn--primary pill-btn--lg" data-consent-action="allow" onClick={() => void answer(true)}>
-              {t("global.remoteExecutionConsent.allow")}
-            </Button>
+            <Button size="lg" disabled={answering} onPress={() => void answer(false)}>{t("global.remoteExecutionConsent.decline")}</Button>
+            <Button variant="primary" size="lg" disabled={answering} onPress={() => void answer(true)}>{t("global.remoteExecutionConsent.allow")}</Button>
           </row>
-        </DialogBody>
-      </DialogContent>
+        </col></DialogBody>
     </Dialog>
   );
 };

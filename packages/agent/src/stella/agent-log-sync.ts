@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import {
+  AgentDoc,
   defineDoc,
   defineExtension,
   GenerationTask,
@@ -19,6 +20,7 @@ import {
   AGENT_LOG_MOVED_REASON,
   AGENT_LOG_RECORD_MAX_BYTES,
   agentLogCheckpointJson,
+  agentLogFirstProvisional,
   agentLogMessageJson,
   agentLogWireBytes,
   type AgentLogCalls,
@@ -48,7 +50,7 @@ export const AgentLogDoc = defineDoc<AgentLogState>({
 export type AgentLogTransport = {
   holder: string;
   conversationId: string;
-  append(args: { threadId: string; records: AgentLogRecordDraft[] }): Promise<AgentLogCalls["agentLogs.append"]["result"]>;
+  append(args: { threadId: string; records: AgentLogRecordDraft[]; cwd?: string }): Promise<AgentLogCalls["agentLogs.append"]["result"]>;
   read(args: { threadId: string; afterSeq: number }): Promise<AgentLogCalls["agentLogs.read"]["result"]>;
 };
 
@@ -61,21 +63,14 @@ const ROLE_OF_KIND: Record<string, "user" | "assistant" | "toolResult" | undefin
 };
 
 const PAGE = 100;
-/** Escaped UTF-8 bytes of records per append; a record bigger than this goes alone. */
 const APPEND_BATCH_BYTES = 768 * 1024;
 const RETRY_MS = [1_000, 5_000, 15_000, 60_000];
-/** A refusal the server says won't change on retry waits this long, not the transient backoff. */
 const REFUSED_RETRY_MS = 10 * 60_000;
-/** How long a server that refused a large record is taken to keep the old cap. */
 const LARGE_REFUSED_MS = 60 * 60_000;
 const KICK_DEBOUNCE_MS = 5_000;
 
 const recordKey = (syncId: string, entry: EntryId | number) => `${syncId}:${entry}`;
 
-/**
- * A record ready to send. `fallback` is the same record within the inline cap, for a server
- * from before large records, which refuses the large one.
- */
 type Pending = { draft: AgentLogRecordDraft; bytes: number; fallback?: () => AgentLogRecordDraft };
 
 const pendingOf = (draft: AgentLogRecordDraft, fallback?: () => AgentLogRecordDraft): Pending => ({
@@ -84,7 +79,6 @@ const pendingOf = (draft: AgentLogRecordDraft, fallback?: () => AgentLogRecordDr
   ...(fallback && draft.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES ? { fallback } : {}),
 });
 
-/** The server refused the request itself; the same request will be refused again. */
 const refusedAsInvalid = (error: unknown): boolean =>
   (error as { code?: unknown } | null)?.code === "BAD_REQUEST";
 
@@ -106,13 +100,12 @@ export function agentLogSync(options: {
 }) {
   const { context } = options;
   let stopped = false;
-  const running = new Map<number, Promise<void>>();
-  const again = new Set<number>();
-  const retries = new Map<number, number>();
-  const pendingTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  // One backoff per log: while it waits, new entries wait with it (the retry sends them), so a
-  // busy backend gets one retry of a batch at a time, not one per failure plus one per kick.
-  const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const running = new Map<ConversationId, Promise<void>>();
+  const again = new Set<ConversationId>();
+  const retries = new Map<ConversationId, number>();
+  const lastFlushAt = new Map<ConversationId, number>();
+  const pendingTimers = new Map<ConversationId, ReturnType<typeof setTimeout>>();
+  const retryTimers = new Map<ConversationId, ReturnType<typeof setTimeout>>();
   const cancelRetry = (conversationId: ConversationId) => {
     const timer = retryTimers.get(conversationId);
     if (timer === undefined) return;
@@ -140,16 +133,16 @@ export function agentLogSync(options: {
         if (acked !== undefined) doc.ackedSeq = Math.max(doc.ackedSeq ?? -1, acked);
         return undefined;
       }, context);
-    // Keys are made from the sync id: keep it before anything is sent, so a first append whose
-    // answer is lost is sent again under the same keys rather than written twice.
     if (!state.syncId) await save();
+    const cwd = (await harness.snapshot(AgentDoc, conversationId, context).catch(() => undefined))?.cwd ?? undefined;
+    const send = (records: AgentLogRecordDraft[]) => transport.append({ threadId, records, ...(cwd ? { cwd } : {}) });
     const appended = (result: AgentLogCalls["agentLogs.append"]["result"]) => {
       acked = Math.max(acked ?? -1, result.throughSeq);
     };
     const appendOne = async (record: Pending, refused?: unknown): Promise<void> => {
       if (refused === undefined && (!record.fallback || largeAccepted())) {
         try {
-          appended(await transport.append({ threadId, records: [record.draft] }));
+          appended(await send([record.draft]));
           return;
         } catch (error) {
           if (!refusedAsInvalid(error)) throw error;
@@ -157,19 +150,16 @@ export function agentLogSync(options: {
         }
       }
       if (!record.fallback) throw refused;
-      // A server from before large records: send this one within the old cap, under the same key.
       if (refused !== undefined) largeRefusedAt = Date.now();
-      appended(await transport.append({ threadId, records: [record.fallback()] }));
+      appended(await send([record.fallback()]));
     };
     const appendBatch = async (batch: Pending[]): Promise<void> => {
       try {
         const records = batch.map((record) => (record.fallback && !largeAccepted() ? record.fallback() : record.draft));
-        appended(await transport.append({ threadId, records }));
+        appended(await send(records));
         return;
       } catch (error) {
         if (!refusedAsInvalid(error)) throw error;
-        // A refused append writes nothing. Send its records one at a time, in order, so only
-        // the refused one is sent another way and every record before it still lands.
         if (batch.length === 1) return await appendOne(batch[0]!, error);
       }
       for (const record of batch) await appendOne(record);
@@ -224,6 +214,7 @@ export function agentLogSync(options: {
           const transport = options.transport();
           if (!harness || !transport) return;
           try {
+            lastFlushAt.set(conversationId, Date.now());
             await syncOnce(harness, transport, conversationId);
             retries.delete(conversationId);
           } catch (error) {
@@ -266,14 +257,53 @@ export function agentLogSync(options: {
     }
   };
 
-  const kick = (conversationId: ConversationId) => {
+  const isTerminalAssistantMessage = (message: unknown): boolean => {
+    if (!message || typeof message !== "object") return false;
+    const record = message as { role?: unknown; content?: unknown };
+    if (record.role !== "assistant") return false;
+    if (!Array.isArray(record.content)) return true;
+    return !record.content.some(
+      (part) =>
+        part !== null &&
+        typeof part === "object" &&
+        ((part as { type?: unknown }).type === "toolCall" || (part as { type?: unknown }).type === "tool_use"),
+    );
+  };
+
+  const kick = (conversationId: ConversationId, kickOptions?: { immediate?: boolean }) => {
     if (stopped || conversationId === ROOT_CONVERSATION_ID) return;
+    if (kickOptions?.immediate) {
+      cancelPending(conversationId);
+      cancelRetry(conversationId);
+      const timer = setTimeout(() => {
+        pendingTimers.delete(conversationId);
+        if (stopped) return;
+        lastFlushAt.set(conversationId, Date.now());
+        void run(conversationId).catch(options.report);
+      }, 0);
+      if (typeof timer === "object" && "unref" in timer && typeof timer.unref === "function") {
+        timer.unref();
+      }
+      pendingTimers.set(conversationId, timer);
+      return;
+    }
     if (pendingTimers.has(conversationId) || retryTimers.has(conversationId)) return;
+    const now = Date.now();
+    const last = lastFlushAt.get(conversationId) ?? 0;
+    const elapsed = now - last;
+    // Leading-edge flush: sync first/idle step immediately while keeping the 5s steady-state ceiling.
+    if (elapsed >= KICK_DEBOUNCE_MS && !running.has(conversationId)) {
+      lastFlushAt.set(conversationId, now);
+      void run(conversationId).catch(options.report);
+      return;
+    }
+    const delay = Math.max(50, KICK_DEBOUNCE_MS - elapsed);
     const timer = setTimeout(() => {
       pendingTimers.delete(conversationId);
       if (stopped || retryTimers.has(conversationId)) return;
+      lastFlushAt.set(conversationId, Date.now());
       void run(conversationId).catch(options.report);
-    }, KICK_DEBOUNCE_MS);
+    }, delay);
     if (typeof timer === "object" && "unref" in timer && typeof timer.unref === "function") {
       timer.unref();
     }
@@ -292,6 +322,16 @@ export function agentLogSync(options: {
     }
   };
 
+  const flushAll = async (): Promise<void> => {
+    const ids = new Set<ConversationId>([
+      ...running.keys(),
+      ...again.values(),
+      ...pendingTimers.keys(),
+      ...retryTimers.keys(),
+    ]);
+    await Promise.all([...ids].map((id) => flush(id).catch(() => undefined)));
+  };
+
   const hasPendingWork = (): boolean =>
     !stopped && (running.size > 0 || again.size > 0 || pendingTimers.size > 0 || retryTimers.size > 0);
 
@@ -301,6 +341,7 @@ export function agentLogSync(options: {
     pendingTimers.clear();
     for (const timer of retryTimers.values()) clearTimeout(timer);
     retryTimers.clear();
+    lastFlushAt.clear();
     again.clear();
   };
 
@@ -313,6 +354,9 @@ export function agentLogSync(options: {
             kick(api.conversationId);
             return undefined;
           },
+          afterResponse: (message, api) => {
+            kick(api.conversationId, isTerminalAssistantMessage(message) ? { immediate: true } : undefined);
+          },
           afterTools: (_assistant, _results, api) => {
             kick(api.conversationId);
           },
@@ -320,7 +364,7 @@ export function agentLogSync(options: {
       ],
     });
 
-  return { kick, flush, hasPendingWork, stop, extension };
+  return { kick, flush, flushAll, hasPendingWork, stop, extension };
 }
 
 const draftOf = async (
@@ -351,7 +395,6 @@ const draftOf = async (
   return pendingOf({
     key,
     role: "checkpoint",
-    // Servers keep a checkpoint in its row, so it is always within the inline cap.
     payloadJson: agentLogCheckpointJson({
       summary,
       ...(keptSeq !== undefined ? { firstKeptSeq: keptSeq } : { firstKeptKey: recordKey(syncId, entry.head) }),
@@ -386,7 +429,9 @@ export async function importAgentLog(
       };
     }
     const messages: JournalMessage[] = [];
-    for (const record of page.records) {
+    const unsealed = agentLogFirstProvisional(page.records);
+    const sealed = unsealed === undefined ? page.records : page.records.filter((record) => record.seq < unsealed);
+    for (const record of sealed) {
       if (record.role === "checkpoint" || (own && record.key.startsWith(own))) continue;
       let message: Message;
       try {
@@ -396,11 +441,15 @@ export async function importAgentLog(
       }
       messages.push({ seq: record.seq, turnId: "", role: record.role, hidden: false, message });
     }
-    const through = page.records.at(-1)?.seq ?? (seed ? seed.fromSeq - 1 : after);
+    const through = unsealed !== undefined ? Math.max(after, unsealed - 1) : (page.records.at(-1)?.seq ?? (seed ? seed.fromSeq - 1 : after));
     if (messages.length > 0 || seed || through > after) {
       imported += await importJournal(harness, conversation, messages, through, context, seed);
     }
     seed = undefined;
+    if (unsealed !== undefined) {
+      console.info(`[agent-log] import of ${threadId} stops before provisional record ${unsealed}`);
+      break;
+    }
     if (page.complete || through <= after) break;
     after = through;
   }

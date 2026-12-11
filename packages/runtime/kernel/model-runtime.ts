@@ -36,9 +36,8 @@ import {
 } from "@stella/node-shared/shared/private-fs.js";
 
 const DEFAULT_CATALOG_BASE_URL = "https://pi.dev";
-const REMOTE_CATALOG_REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1_000;
+const PROVIDER_LIST_FRESH_MS = 4 * 60 * 60 * 1_000;
 const REMOTE_CATALOG_TIMEOUT_MS = 15_000;
-const REMOTE_CATALOG_CONCURRENCY = 6;
 
 class CatalogRefreshCancelledError extends Error {
   constructor(providerId: string) {
@@ -379,19 +378,17 @@ export class ModelRuntime {
   private storePath?: string;
   private livePath?: string;
   private stellaDataDir?: string;
-  private refreshPromise?: Promise<void>;
-  private refreshIsForce = false;
+  private readonly liveRefreshes = new Map<string, Promise<void>>();
+  private readonly providerListFailures = new Map<string, string>();
   private readonly providerRefreshes = new Map<
     string,
     { promise: Promise<boolean>; force: boolean }
   >();
   private refreshedAt: number | null = null;
-  /** The chat models installed in the model servers running on this computer, as last asked. */
   private localServerModels: Model<Api>[] = [];
   private localServerProbe?: Promise<void>;
   private compositionErrors: string[] = [];
   private compositionFailedProviders = new Set<string>();
-  private catalogError?: string;
   private catalogBaseUrl = DEFAULT_CATALOG_BASE_URL;
   private catalogRequestTimeoutMs = REMOTE_CATALOG_TIMEOUT_MS;
   private revision = Date.now() * 1_000;
@@ -412,7 +409,6 @@ export class ModelRuntime {
 
   async initialize(options: {
     stellaDataDir: string;
-    allowNetwork?: boolean;
     catalogBaseUrl?: string;
     catalogRequestTimeoutMs?: number;
   }): Promise<void> {
@@ -428,7 +424,6 @@ export class ModelRuntime {
     await this.readStoredCatalogs();
     this.readLiveCatalogs();
     await this.reloadConfig();
-    await this.refresh({ allowNetwork: options.allowNetwork ?? true });
     if (this.revision === revisionBeforeInitialization) {
       this.publishCatalogSnapshot();
     }
@@ -507,49 +502,41 @@ export class ModelRuntime {
     }
   }
 
-  private async refreshLiveCatalogs(options: {
-    force?: boolean;
-    signal?: AbortSignal;
-  }): Promise<void> {
-    let changed = false;
-    await Promise.all(
-      [...this.builtins.keys()]
-        .filter(hasLiveProviderModelList)
-        .map(async (providerId) => {
-          const checkedAt = this.liveCatalogs.get(providerId)?.checkedAt;
-          if (
-            !options.force &&
-            checkedAt !== undefined &&
-            steadyNow() - checkedAt < REMOTE_CATALOG_REFRESH_INTERVAL_MS
-          ) {
-            return;
-          }
-          if (this.config.getProvider(providerId)?.baseUrl) return;
-          try {
-            const models = await fetchLiveProviderModels(providerId, {
-              apiKey: await this.liveListApiKey(providerId),
-              signal: options.signal,
-            });
-            if (!models || options.signal?.aborted) return;
-            this.liveCatalogs.set(providerId, { models, checkedAt: steadyNow() });
-            changed = true;
-          } catch (error) {
-            console.warn(
-              `[stella:model-runtime] ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
-        }),
-    );
-    if (changed) this.writeLiveCatalogs();
+  private refreshLiveCatalog(
+    providerId: string,
+    options: { force?: boolean; signal?: AbortSignal },
+  ): Promise<void> {
+    if (!hasLiveProviderModelList(providerId) || !this.builtins.has(providerId)) {
+      return Promise.resolve();
+    }
+    const checkedAt = this.liveCatalogs.get(providerId)?.checkedAt;
+    if (
+      !options.force &&
+      checkedAt !== undefined &&
+      steadyNow() - checkedAt < PROVIDER_LIST_FRESH_MS
+    ) {
+      return Promise.resolve();
+    }
+    if (this.config.getProvider(providerId)?.baseUrl) return Promise.resolve();
+    const existing = this.liveRefreshes.get(providerId);
+    if (existing) return existing;
+    const promise = (async () => {
+      const models = await fetchLiveProviderModels(providerId, {
+        apiKey: await this.liveListApiKey(providerId),
+        signal: options.signal,
+      });
+      if (!models || options.signal?.aborted) return;
+      this.liveCatalogs.set(providerId, { models, checkedAt: steadyNow() });
+      this.writeLiveCatalogs();
+    })().finally(() => {
+      if (this.liveRefreshes.get(providerId) === promise) {
+        this.liveRefreshes.delete(providerId);
+      }
+    });
+    this.liveRefreshes.set(providerId, promise);
+    return promise;
   }
 
-  /**
-   * Asks the model servers on this computer which models they have, so Models lists what is
-   * really installed. Asked only when Models opens or refreshes, or when an agent's model or
-   * models.json is a local one, never at start: most people have no local server, and a refused
-   * connection to a closed port is slow on Windows. A local turn doesn't need the answer; its
-   * model is built from its id.
-   */
   private refreshLocalServers(): Promise<void> {
     this.localServerProbe ??= discoverLocalModels()
       .then((models) => {
@@ -798,7 +785,7 @@ export class ModelRuntime {
     if (
       !options.force &&
       stored?.checkedAt !== undefined &&
-      savedAgeMs(stored.checkedAt) < REMOTE_CATALOG_REFRESH_INTERVAL_MS
+      savedAgeMs(stored.checkedAt) < PROVIDER_LIST_FRESH_MS
     ) {
       return false;
     }
@@ -923,113 +910,82 @@ export class ModelRuntime {
     return findCandidate();
   }
 
-  private async refreshProviders(
+  async refreshProviderLists(
     providerIds: readonly string[],
-    options: { force?: boolean; signal?: AbortSignal },
-  ): Promise<{ failures: string[]; fetchedCount: number }> {
-    const failures: string[] = [];
-    let fetchedCount = 0;
-    let cursor = 0;
-    const runWorker = async (): Promise<void> => {
-      while (cursor < providerIds.length && !options.signal?.aborted) {
-        const providerId = providerIds[cursor++];
-        try {
-          const fetched = await this.refreshProvider(providerId, {
-            force: options.force,
-            lifecycleSignal: options.signal,
-          });
-          if (fetched) fetchedCount += 1;
-        } catch (error) {
-          if (error instanceof CatalogRefreshCancelledError) continue;
-          failures.push(
-            `${providerId}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-    };
-    await Promise.all(
-      Array.from(
-        { length: Math.min(REMOTE_CATALOG_CONCURRENCY, providerIds.length) },
-        runWorker,
-      ),
-    );
-    return { failures, fetchedCount };
-  }
-
-  async refresh(
-    options: {
-      allowNetwork?: boolean;
-      force?: boolean;
-      signal?: AbortSignal;
-    } = {},
+    options: { force?: boolean; signal?: AbortSignal } = {},
   ): Promise<void> {
     this.ensureBuiltinsLoaded();
-    if (this.refreshPromise) {
-      const activeRefresh = this.refreshPromise;
-      if (options.force && !this.refreshIsForce) {
-        return activeRefresh.then(
-          () => this.refresh(options),
-          () => this.refresh(options),
-        );
-      }
-      return activeRefresh;
-    }
-    this.refreshIsForce = options.force === true;
-    this.refreshPromise = (async () => {
-      if (options.allowNetwork !== false) {
-        const providerIds = Array.from(
-          new Set([...this.builtins.keys(), ...STELLA_RELAY_PROVIDERS]),
-        ).filter((providerId) => providerId !== "local");
-        const [{ failures, fetchedCount }] = await Promise.all([
-          this.refreshProviders(providerIds, options),
-          this.refreshLiveCatalogs(options),
+    const requested = [...new Set(providerIds.map((id) => id.trim()))].filter(
+      (providerId) =>
+        providerId &&
+        providerId !== LOCAL_MODEL_PROVIDER_ID &&
+        !isRetiredAssistantProvider(providerId) &&
+        (this.builtins.has(providerId) ||
+          (STELLA_RELAY_PROVIDERS as readonly string[]).includes(providerId)),
+    );
+    if (requested.length === 0) return;
+    this.providerListFailures.clear();
+    let fetched = false;
+    await Promise.all(
+      requested.map(async (providerId) => {
+        const [published, live] = await Promise.allSettled([
+          this.refreshProvider(providerId, {
+            force: options.force,
+            lifecycleSignal: options.signal,
+          }),
+          this.refreshLiveCatalog(providerId, options),
         ]);
-        if (options.signal?.aborted) return;
-        const successCount = providerIds.length - failures.length;
-        this.catalogError =
-          failures.length > 0
-            ? `Model catalog refresh failed for ${failures.join("; ")}`
-            : undefined;
-        if (successCount === 0 && failures.length > 0) {
-          this.recompose();
-          throw new Error(this.catalogError);
+        if (published.status === "fulfilled" && published.value) fetched = true;
+        const failure = [published, live].flatMap((result) =>
+          result.status === "rejected" &&
+          !(result.reason instanceof CatalogRefreshCancelledError)
+            ? [result.reason instanceof Error ? result.reason.message : String(result.reason)]
+            : [],
+        );
+        if (failure.length > 0) {
+          console.warn(`[stella:model-runtime] ${failure.join("; ")}`);
+          this.providerListFailures.set(providerId, failure.join("; "));
+        } else {
+          this.providerListFailures.delete(providerId);
         }
-        if (successCount > 0 && fetchedCount > 0) {
-          this.refreshedAt = Date.now();
-          this.writeStoredCatalogs();
-        }
-      }
-      this.recompose();
-    })().finally(() => {
-      this.refreshPromise = undefined;
-      this.refreshIsForce = false;
-    });
-    return this.refreshPromise;
+      }),
+    );
+    if (options.signal?.aborted) return;
+    if (fetched) {
+      this.refreshedAt = Date.now();
+      this.writeStoredCatalogs();
+    }
+    this.recompose();
   }
 
   async getSnapshotForListing(
     options: {
       forceRefresh?: boolean;
-      /** Models is open: look for local model servers even when no agent uses one. */
       discoverLocalModels?: boolean;
+      providers?: readonly string[];
     } = {},
   ): Promise<ModelRuntimeSnapshot> {
     await this.reloadConfig();
-    if (options.forceRefresh) {
-      await Promise.all([
-        this.refresh({ allowNetwork: true, force: true }),
-        this.refreshLocalServers(),
-      ]);
-    } else {
-      if (options.discoverLocalModels || this.usesLocalModel()) {
-        void this.refreshLocalServers();
-      }
-      void this.refresh({ allowNetwork: true }).catch(() => undefined);
-    }
+    const lookForLocal =
+      options.discoverLocalModels ||
+      options.providers?.includes(LOCAL_MODEL_PROVIDER_ID) ||
+      this.usesLocalModel();
+    const local = options.forceRefresh
+      ? this.refreshLocalServers()
+      : lookForLocal
+        ? (void this.refreshLocalServers(), undefined)
+        : undefined;
+    await Promise.all([
+      local,
+      options.providers?.length
+        ? this.refreshProviderLists(options.providers, {
+            force: options.forceRefresh,
+          })
+        : undefined,
+    ]);
     return this.getSnapshot();
   }
 
-  /** Whether an agent's chosen model is on a local server, or models.json sets one up. */
   private usesLocalModel(): boolean {
     if (this.config.getProvider(LOCAL_MODEL_PROVIDER_ID)) return true;
     if (!this.stellaDataDir) return false;
@@ -1254,7 +1210,12 @@ export class ModelRuntime {
         [this.config.getError(), ...this.compositionErrors]
           .filter((error): error is string => Boolean(error))
           .join("\n") || undefined,
-      catalogError: this.catalogError,
+      catalogError:
+        this.providerListFailures.size > 0
+          ? `Model catalog refresh failed for ${[...this.providerListFailures]
+              .map(([providerId, error]) => `${providerId}: ${error}`)
+              .join("; ")}`
+          : undefined,
     };
   }
 }

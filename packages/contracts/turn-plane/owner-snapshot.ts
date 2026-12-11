@@ -7,6 +7,7 @@ import type { CloudSandboxAccess } from "../backend/billing.js";
 import type { ExecutionCapability } from "./placement.js";
 import type { StellaUsageLimit } from "../stella-usage-limit.js";
 import type { PairingHmacKey } from "./pairing-proof.js";
+import type { AccountStanding } from "../account-standing.js";
 
 export const OWNER_SNAPSHOT_VERSION = 1 as const;
 
@@ -17,24 +18,22 @@ export type OwnerSnapshot = {
   ownerId: string;
   ownerGeneration: string;
   writable: boolean;
-  /** Set while `account.reset` is still deleting the account's data; it isn't writable until that ends. */
   resetting?: true;
   isAnonymous: boolean;
   identityLevel: IdentityLevel;
   enforcement?: OwnerEnforcement;
   plan: CloudPlanId;
+  standing?: AccountStanding;
   cloudSandbox?: CloudSandboxAccess;
   allowance: {
     audience: ManagedModelAudience;
     budgetMicroCents: number;
     maxRequests?: number;
-    /** Near a paid limit: new conversations use the lighter model until then (ms). */
     lighterUntil?: number;
   };
   usageLimit?: StellaUsageLimit;
   billingUnavailable?: true;
   execution: CloudExecutionSelection;
-  /** The account's own model pick, when the cloud can't run it and `execution` stands in for it there. */
   picked?: CloudExecutionSelection;
   timeZone?: string;
   pairedDevices?: Array<{
@@ -53,7 +52,6 @@ export type OwnerSnapshot = {
       | "declined";
     remoteExecutionAskedAt?: number;
     brainHome?: true;
-    /** When the user last picked it for Stella. */
     selectedAt?: number;
     label?: string;
     capabilities?: ExecutionCapability[];

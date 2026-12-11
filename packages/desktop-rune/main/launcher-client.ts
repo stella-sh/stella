@@ -1,20 +1,23 @@
 import { app, type BrowserWindow } from "../host/platform/index.ts";
 import { launcherVault } from "../host/kernel/platform-vault.ts";
 import { runAsKernel } from "../host/kernel/host-scope.ts";
+import { openFdSocket } from "../host/platform/fd-socket.ts";
 import type { RestoreOutcome } from "./services/auth-service.js";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
-import { fstatSync } from "node:fs";
+import { fstatSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import net from "node:net";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
-import {
-  findStagedLauncher,
-  startStagedLauncher,
-  type StagedLauncher,
-} from "./launcher-handover.js";
+import { hybridVerify } from "@stella/contracts/pq-hybrid";
+import { getMainLogger } from "./observability/main-logger.js";
 
 export const LAUNCHER_RELAUNCH_EXIT_CODE = 75;
 const SIGNED_NOTES_REF = "stella-signed";
+const HYBRID_NOTES_REF = "stella-signed-hybrid";
+const HYBRID_TREE_LABEL = "stella-launcher-tree";
 const SIGN_TIMEOUT_MS = 30_000;
+const PAINTED_READY_GRACE_MS = 10_000;
 
 type PendingSign = {
   resolve: () => void;
@@ -22,16 +25,19 @@ type PendingSign = {
   timer: NodeJS.Timeout;
 };
 
+/** The launcher serves one connection per run: the in-engine host keeps it across VM generations (and hibernation) by this name. */
+const LAUNCHER_CHANNEL = "launcher";
+type KeepingSocket = typeof net.Socket & { kept?: (name: string) => net.Socket | null };
+
 let nextSignId = 1;
 const pendingSigns = new Map<number, PendingSign>();
-// The relaunch moves onto a newer staged launcher (launcher-handover.ts), looked up once per relaunch.
-let handover: { plan: StagedLauncher | null; at: number } | null = null;
-const HANDOVER_LOOKUP_FRESH_MS = 60_000;
+
+const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || null;
 
 const detectLauncher = (): boolean => {
   if (process.env.STELLA_LAUNCHER !== "1") return false;
-  if (process.platform === "win32") {
-    return Boolean(process.env.STELLA_LAUNCHER_PIPE?.trim());
+  if (launcherPipe() || process.platform === "win32") {
+    return Boolean(launcherPipe());
   }
   try {
     return fstatSync(3).isSocket();
@@ -49,7 +55,6 @@ const send = (message: Record<string, unknown>): boolean => {
   return true;
 };
 
-// New launchers opt in; these milestones never substitute for the existing ready signal.
 const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
   if (process.env.STELLA_LAUNCHER_STARTUP_INFO === "1") send({ op: "startup", phase });
 };
@@ -73,11 +78,6 @@ const handleMessage = (message: Record<string, unknown>) => {
     return;
   }
   if (message.op === "focus") {
-    // Stella was opened again while it runs: the same path as a second instance (the stella://
-    // link it was opened with, then the primary window). Answered once the window manager has
-    // given the window focus, or with focused:false when it declined (the window asked for
-    // attention instead), never before: the launcher shows its own window only for a Stella that
-    // doesn't answer at all. `token`: the later launch's activation token (Linux).
     const url = typeof message.url === "string" && message.url ? message.url : null;
     const activationToken = typeof message.token === "string" && message.token ? message.token : undefined;
     let answered = false;
@@ -85,7 +85,6 @@ const handleMessage = (message: Record<string, unknown>) => {
       if (answered) return;
       answered = true;
       if (outcome !== "focused") console.warn(`[launcher] reopened, but the window wasn't focused (${outcome})`);
-      // `pending`: the window is still being drawn and takes focus once it shows.
       send({ op: "focused", focused: outcome === "focused", ...(outcome === "pending" ? { pending: true } : {}) });
     };
     app.emit("second-instance", { preventDefault() {} }, url ? [url] : [], process.cwd(), { activationToken, onRestored });
@@ -113,10 +112,13 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
   launcherVault.setHandler(handleMessage);
   if (!launcherVault.channel) {
     runAsKernel(() => {
+      const kept = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
       const socket =
-        process.platform === "win32"
-          ? net.connect(process.env.STELLA_LAUNCHER_PIPE!.trim())
-          : new net.Socket({ fd: 3, readable: true, writable: true });
+        kept ??
+        (launcherPipe()
+          ? net.connect(launcherPipe()!)
+          : openFdSocket(3));
+      if (!kept) (socket as net.Socket & { keep?: (name: string) => boolean }).keep?.(LAUNCHER_CHANNEL);
       launcherVault.channel = socket;
       socket.setEncoding("utf8");
       socket.on("data", (chunk: string) => {
@@ -151,31 +153,65 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
     runAsKernel(() => {
       app.on("browser-window-created", (_event, window: BrowserWindow) => {
         if (launcherVault.readySent) return;
-        const ready = () => {
-          if (launcherVault.readySent || window.isDestroyed() || (!window.isVisible() && !launcherVault.readyWhileHidden)) return;
-          launcherVault.readySent = true;
-          launcherVault.paintedHidden = null;
-          send({ op: "ready" });
+        let grace: NodeJS.Timeout | null = null;
+        const onShown = () => {
+          if (window.isVisible()) ready("visible");
         };
-        // The full window is shown only once its page has painted, right after this fires.
-        window.once("ready-to-show", () => {
-          if (!launcherVault.readySent) reportStartupPhase("window-painted");
-          if (window.isVisible() || launcherVault.readyWhileHidden) ready();
-          else {
-            launcherVault.paintedHidden = ready;
-            window.once("show", ready);
+        const stopWaiting = () => {
+          if (grace) clearTimeout(grace);
+          grace = null;
+          window.off("show", onShown);
+          window.off("restore", onShown);
+          if (launcherVault.paintedAwaitingPresentation.get(window.id) === onPresented) {
+            launcherVault.paintedAwaitingPresentation.delete(window.id);
           }
+        };
+        const ready = (via: "visible" | "presented" | "painted-grace") => {
+          stopWaiting();
+          if (launcherVault.readySent || window.isDestroyed()) return;
+          launcherVault.readySent = true;
+          launcherVault.paintedAwaitingPresentation.clear();
+          const written = send({ op: "ready" });
+          getMainLogger()?.process("startup.launcher-ready", {
+            written,
+            via,
+            visible: window.isVisible(),
+            minimized: window.isMinimized(),
+            presented: launcherVault.presentedWindowId === window.id,
+            elapsedMs: Math.round(process.uptime() * 1000),
+          });
+        };
+        const onPresented = () => ready("presented");
+        window.once("ready-to-show", () => {
+          if (launcherVault.readySent) return;
+          reportStartupPhase("window-painted");
+          getMainLogger()?.process("startup.launcher-window-painted", {
+            visible: window.isVisible(),
+            minimized: window.isMinimized(),
+            presented: launcherVault.presentedWindowId === window.id,
+            elapsedMs: Math.round(process.uptime() * 1000),
+          });
+          queueMicrotask(() => {
+            if (launcherVault.readySent || window.isDestroyed()) return;
+            if (window.isVisible()) return ready("visible");
+            if (launcherVault.presentedWindowId === window.id) return ready("presented");
+            window.on("show", onShown);
+            window.on("restore", onShown);
+            launcherVault.paintedAwaitingPresentation.set(window.id, onPresented);
+            grace = setTimeout(() => ready("painted-grace"), PAINTED_READY_GRACE_MS);
+            grace.unref?.();
+          });
         });
+        window.once("closed", stopWaiting);
       });
     });
   }
 };
 
-export const reportReadyWhileHidden = () => {
-  launcherVault.readyWhileHidden = true;
-  const ready = launcherVault.paintedHidden;
-  launcherVault.paintedHidden = null;
-  ready?.();
+export const reportWindowPresented = (window: BrowserWindow | null | undefined) => {
+  if (!window || window.isDestroyed()) return;
+  launcherVault.presentedWindowId = window.id;
+  launcherVault.paintedAwaitingPresentation.get(window.id)?.();
 };
 
 export const holdForRelaunch = (hold: {
@@ -186,11 +222,6 @@ export const holdForRelaunch = (hold: {
   dark: boolean;
   frame: { x: number; y: number; width: number; height: number };
 }) => {
-  // The macOS launcher that takes over shows the hold instead of the one that is leaving.
-  if (process.platform === "darwin" && relaunchHandover()) {
-    launcherVault.heldForHandover = { op: "hold", ...hold };
-    return;
-  }
   send({ op: "hold", ...hold });
 };
 
@@ -203,8 +234,6 @@ export const reportFailed = (reason: string) => {
   send({ op: "failed", reason: reason.slice(0, 4_000) });
 };
 
-// Connects if it hasn't yet (an exit before main got that far) and resolves once the line is
-// written, or after 2 s.
 const sendNow = (message: Record<string, unknown>): Promise<void> => {
   connectLauncher();
   const socket = launcherVault.channel;
@@ -218,25 +247,9 @@ const sendNow = (message: Record<string, unknown>): Promise<void> => {
   });
 };
 
-/**
- * Stella can't start: tells the launcher why before it exits. Under Rune the engine exits 0 whatever
- * code main exits with, and launchers took an exit 0 before ready for a quit, so without this a
- * Stella that failed at startup vanished without a word. The launcher shows the reason (and Stella's
- * last output) with its recovery choices.
- */
 export const reportStartupFailure = (reason: string): Promise<void> =>
   sendNow({ op: "failed", reason: reason.slice(0, 4_000) });
 
-/**
- * Another Stella holds the single-instance lock. One that answered has taken this launch and shows
- * itself: this one quits, telling the launcher that this quit before ready is expected. One that
- * never answered (Rune on Windows: stuck, or left behind by an earlier run) holds this same profile,
- * so this one can't start, but nothing about this version or engine is wrong: the launcher is told
- * "profile-in-use", which it shows without going back to another version, switching engine or
- * marking this version as one it went back from. A launcher that doesn't know that answer
- * (STELLA_LAUNCHER_PROFILE_IN_USE unset) would take any failure as a broken version and roll back,
- * so it gets an expected quit instead.
- */
 export const quitAsSecondInstance = async () => {
   const holder = (app as { singleInstanceHolder?: "answered" | "silent" | null }).singleInstanceHolder;
   if (holder === "silent") {
@@ -280,12 +293,6 @@ export const signHead = async (cwd: string): Promise<void> => {
   await requestSignature("sign", await git(cwd, ["rev-parse", "HEAD"]));
 };
 
-/**
- * Before a move of the checkout onto `commit` (app-source moveHead): the launcher signs it first, so HEAD is signed
- * the moment the move lands, and a move cut short runs between two signed versions, which the launcher settles at
- * its next start before it looks for changes made outside Stella. Only launchers that announce it
- * (STELLA_LAUNCHER_SIGN_COMMIT) know the request; under older ones the move is signed after it lands, as before.
- */
 export const signCommit = async (_cwd: string, commit: string): Promise<void> => {
   if (!isLauncherPresent() || process.env.STELLA_LAUNCHER_SIGN_COMMIT !== "1") return;
   await requestSignature("sign-commit", commit);
@@ -293,20 +300,50 @@ export const signCommit = async (_cwd: string, commit: string): Promise<void> =>
 
 let cachedSigningKey: { encoded: string; key: ReturnType<typeof createPublicKey> } | null = null;
 
+const TREE_RECORD_FILE = "tree-signing-hybrid";
+const TREE_ALG = "p256+mldsa44";
+const TREE_PUBLIC_KEY_BYTES = 65 + 1312;
+
+const readTreeRecord = async (cwd: string, unsigned: Error): Promise<Buffer | null> => {
+  const dir = await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  let text: string;
+  try {
+    text = await readFile(path.join(dir, TREE_RECORD_FILE), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw unsigned;
+  }
+  const [alg, encoded] = text.split("\n");
+  const key = Buffer.from(encoded ?? "", "base64");
+  if (alg !== TREE_ALG || key.length !== TREE_PUBLIC_KEY_BYTES) throw unsigned;
+  return key;
+};
+
 export const assertHeadSigned = async (cwd: string): Promise<void> => {
   if (!isLauncherPresent()) return;
   const encodedKey = process.env.STELLA_LAUNCHER_PUBKEY?.trim();
   if (!encodedKey) {
     throw new Error("The launcher did not provide its signing key.");
   }
-  const [tree, note] = await Promise.all([
-    git(cwd, ["rev-parse", "HEAD^{tree}"]),
-    gitRaw(cwd, ["notes", "--ref", SIGNED_NOTES_REF, "show", "HEAD"]),
-  ]);
   const unsigned = new Error(
     "This version of Stella was changed outside of Stella's updates, so Stella won't build on it.",
   );
-  if (note.code !== 0) throw unsigned;
+  const recordedKey = await readTreeRecord(cwd, unsigned);
+  const treeKey = recordedKey ?? (process.env.STELLA_LAUNCHER_TREE_KEY?.trim() ? Buffer.from(process.env.STELLA_LAUNCHER_TREE_KEY.trim(), "base64") : null);
+  const [tree, note, hybridNote] = await Promise.all([
+    git(cwd, ["rev-parse", "HEAD^{tree}"]),
+    gitRaw(cwd, ["notes", "--ref", SIGNED_NOTES_REF, "show", "HEAD"]),
+    treeKey ? gitRaw(cwd, ["notes", "--ref", HYBRID_NOTES_REF, "show", "HEAD"]) : null,
+  ]);
+  const message = Buffer.from(`stella-tree-v1\n${tree}\n`);
+  if (
+    treeKey &&
+    hybridNote?.code === 0 &&
+    hybridVerify(TREE_ALG, treeKey, HYBRID_TREE_LABEL, message, Buffer.from(hybridNote.stdout.trim(), "base64"))
+  ) {
+    return;
+  }
+  if (recordedKey || note.code !== 0) throw unsigned;
   let key: ReturnType<typeof createPublicKey>;
   if (cachedSigningKey && cachedSigningKey.encoded === encodedKey) {
     key = cachedSigningKey.key;
@@ -320,26 +357,17 @@ export const assertHeadSigned = async (cwd: string): Promise<void> => {
   }
   const valid = verifySignature(
     "sha256",
-    Buffer.from(`stella-tree-v1\n${tree}\n`),
+    message,
     key,
     Buffer.from(note.stdout.trim(), "base64"),
   );
   if (!valid) throw unsigned;
 };
 
-const relaunchHandover = (): StagedLauncher | null => {
-  if (!isLauncherPresent()) return null;
-  if (!handover || Date.now() - handover.at > HANDOVER_LOOKUP_FRESH_MS) {
-    handover = { plan: findStagedLauncher(launcherVault.appDir), at: Date.now() };
-  }
-  return handover.plan;
-};
-
 export const relaunchApp = () => {
   launcherVault.relaunching = true;
   if (isLauncherPresent()) {
     launcherVault.relaunchRequested = true;
-    relaunchHandover();
     app.quit();
     return;
   }
@@ -347,34 +375,24 @@ export const relaunchApp = () => {
   app.quit();
 };
 
-export const isRelaunching = () => launcherVault.relaunching;
-
-/** A relaunch onto a launcher that may start the other engine leaves the runtime to quit with Stella. */
-export const relaunchKeepsRuntime = () => !(handover?.plan?.mayChangeEngine ?? false);
-
-/**
- * At start: Stella runs under a launcher too old to move onto the newer one staged beside it (it was
- * started by a handover or a crash restart, or something else staged it). The staged launcher takes
- * over now, before any window shows; the caller exits with 0.
- */
-export const handOverToStagedLauncherAtStart = (): boolean => {
-  if (!isLauncherPresent()) return false;
-  const plan = findStagedLauncher(launcherVault.appDir);
-  if (!plan || !startStagedLauncher(plan)) return false;
-  send({ op: "exiting", code: 0, expected: true });
-  return true;
+export const restartApp = () => {
+  const devRestartRequestFile = process.env.STELLA_DEV_RESTART_REQUEST_FILE;
+  if (process.env.NODE_ENV === "development" && devRestartRequestFile) {
+    try {
+      writeFileSync(devRestartRequestFile, String(Date.now()), "utf8");
+    } catch (error) {
+      console.error("Failed to request dev relaunch:", error);
+    }
+    app.quit();
+    return;
+  }
+  relaunchApp();
 };
 
+export const isRelaunching = () => launcherVault.relaunching;
+
 export const launcherExitCode = () => {
-  let code =
-    launcherVault.relaunchRequested && isLauncherPresent() ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
-  if (code === LAUNCHER_RELAUNCH_EXIT_CODE) {
-    const plan = relaunchHandover();
-    // Exit 0 is "Stella quit" to every launcher: it exits without a window instead of
-    // starting Stella again, and the staged launcher takes over once it has.
-    if (plan && startStagedLauncher(plan, { hold: launcherVault.heldForHandover })) code = 0;
-    else if (launcherVault.heldForHandover) send(launcherVault.heldForHandover);
-  }
+  const code = launcherVault.relaunchRequested && isLauncherPresent() ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
   send({ op: "exiting", code });
   return code;
 };

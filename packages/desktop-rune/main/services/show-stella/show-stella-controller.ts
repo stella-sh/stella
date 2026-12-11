@@ -466,7 +466,6 @@ export class ShowStellaController {
       await fs.rm(recording.dir, { recursive: true, force: true }).catch(() => undefined);
       return;
     }
-    // Verify the complete MP4 on disk before publishing; remove any partial or failed video file.
     if (recording.videoName) {
       const videoPath = path.join(recording.dir, recording.videoName);
       const videoComplete =
@@ -1083,7 +1082,6 @@ export class ShowStellaController {
       this.resolveVideoDrain(recording);
       this.resolveFrameWriteDrain(recording);
       const overlay = this.options.getOverlay();
-      // Explicitly stop the owned native recorder before hiding the overlay so capture cannot outlive disposal.
       overlay?.stopShowStellaRecorder(recording.id);
       overlay?.endShowStella();
       recording.stopped?.(null);

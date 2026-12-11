@@ -11,9 +11,8 @@ import { copyText } from "@/platform/context-menu";
 import { normalizedHttpUrl } from "@/features/chat/lib/stella-web-links";
 import agentCursor from "../../../public/stella-agent-cursor.png";
 import { contextMenu } from "../../chat/context-menu";
-import { EmptyState, Icon, Icons, MANROPE_CH, type IconData } from "../../kit";
-import { Button } from "../../kit/compat";
-import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
+import { Button, EmptyState, FIELD_RADIUS, Icon, IconButton, Icons, MANROPE_CH, Notice, type IconData } from "../../kit";
+import { fontSize, look, mixOklch, useTokens, radius } from "../../theme";
 
 const MANUAL_OWNER_ID = "stella:manual";
 const SIGN_IN_HINT_DISMISSED_KEY = "stella-browser-sign-in-hint-dismissed";
@@ -74,45 +73,6 @@ const loginActionFor = (state: BrowserViewState): LoginAction => {
 
 const SM = look(fontSize.sm, 400);
 
-/** `.browser-section__chrome-button`. */
-function ChromeButton({ id, label, title, icon, iconSize = 14, disabled = false, spin, onPress }: { id: string; label: string; title?: string; icon: IconData; iconSize?: number; disabled?: boolean; spin?: number; onPress: () => void }) {
-  const t = useTokens();
-  return (
-    <box
-      id={id}
-      role="button"
-      label={label}
-      title={title ?? label}
-      focusable={!disabled}
-      disabled={disabled}
-      w={27}
-      h={27}
-      shrink={false}
-      center
-      radius={radius.sm}
-      opacity={disabled ? 0.35 : 1}
-      hover={disabled ? undefined : mixOklch(t.c.foreground, 7, "transparent")}
-      hoverColor={disabled ? undefined : t.c.textStrong}
-      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.sm }}
-      onPress={disabled ? undefined : onPress}
-    >
-      <Icon icon={icon} size={iconSize} strokeWidth={1.8} color={t.c.textWeak} spin={spin} />
-    </box>
-  );
-}
-
-/** `.browser-section__login-banner-link` / `__status-link`: an underlined text button. */
-function TextLink({ id, label, title, disabled, weak = false, onPress }: { id: string; label: string; title?: string; disabled: boolean; weak?: boolean; onPress: () => void }) {
-  const t = useTokens();
-  return (
-    <box id={id} role="button" label={label} title={title} focusable={!disabled} disabled={disabled} shrink={false} py={2} px={4} radius={6} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: 6 }} onPress={disabled ? undefined : onPress}>
-      <text {...SM} underline color={disabled || weak ? t.c.textWeak : t.c.textBase} nowrap>
-        {label}
-      </text>
-    </box>
-  );
-}
-
 function BrowserLoginBanner({ state, busy, onConnect, onReconnect, onDismiss }: { state: BrowserViewState; busy: boolean; onConnect: () => void; onReconnect: () => void; onDismiss: () => void }) {
   const t = useT();
   const tk = useTokens();
@@ -120,13 +80,17 @@ function BrowserLoginBanner({ state, busy, onConnect, onReconnect, onDismiss }: 
   const bridgeMissing = state.unavailableReason === "bridge_missing";
   const action = loginActionFor(state);
   return (
-    <row id="browser-section-login-banner" role="status" title={state.connectionError} shrink={false} align="center" gap={8} minW={0} pt={5} pb={5} pl={12} pr={6} border={tk.c.borderWeak} borderSides={[0, 0, 1, 0]} fill={mixOklch(tk.c.background, 96, tk.c.foreground)}>
-      <Icon icon={bridgeMissing ? Icons.stella.AlertCircle : Icons.stella.KeyRound} size={13} strokeWidth={1.75} color={tk.c.textWeak} />
-      <text {...look(fontSize.sm, 400, { lh: 1.35 })} grow={1} minW={0} color={tk.c.textWeak} nowrap truncate>
+    <row title={state.connectionError} shrink={false} minW={0} pt={2} pb={2} pl={12} pr={6} border={tk.c.borderWeak} borderSides={[0, 0, 1, 0]}>
+      <Notice
+        id="browser-section-login-banner"
+        icon={bridgeMissing ? Icons.stella.AlertCircle : Icons.stella.KeyRound}
+        size="sm"
+        actions={action ? [{ id: "browser-section-login-link", label: action === "install" ? t("shell.browser.useMyLogins") : t("shell.browser.reconnectExtension"), busy, onPress: action === "install" ? onConnect : onReconnect }] : undefined}
+        dismissLabel={t("shell.browser.dismiss")}
+        onDismiss={onDismiss}
+      >
         {bridgeMissing ? t("shell.browser.serviceMissing") : t("shell.browser.signInHint")}
-      </text>
-      {action ? <TextLink id="browser-section-login-link" label={busy ? t("shell.browser.connecting") : action === "install" ? t("shell.browser.useMyLogins") : t("shell.browser.reconnectExtension")} disabled={busy} onPress={action === "install" ? onConnect : onReconnect} /> : null}
-      <ChromeButton id="browser-section-login-dismiss" label={t("shell.browser.dismiss")} icon={Icons.stella.X} iconSize={12} onPress={onDismiss} />
+      </Notice>
     </row>
   );
 }
@@ -136,11 +100,11 @@ function StatusBlock({ role, icon, boxedIcon = false, title, body, children }: {
   return (
     <col role={role} grow={1} minH={0} align="center" justify="center" gap={10} py={28} px={22}>
       {boxedIcon ? (
-        <box w={38} h={38} center radius={12} border={tk.c.borderWeak} fill={mixOklch(tk.c.foreground, 3, "transparent")}>
+        <box w={38} h={38} center radius={radius.xl} border={tk.c.borderWeak} fill={mixOklch(tk.c.foreground, 3, "transparent")}>
           <Icon icon={icon} size={21} strokeWidth={1.75} color={tk.c.textBase} />
         </box>
       ) : (
-        <Icon icon={icon} size={22} strokeWidth={1.75} color={tk.c.textWeak} />
+        <Icon icon={icon} size={22} strokeWidth={1.75} color={tk.c.textMuted} />
       )}
       <text {...look(fontSize.base, 600, { em: -0.01 })} color={tk.c.textStrong} textAlign="center" balance>
         {title}
@@ -184,7 +148,7 @@ function BrowserPageError({ error, onRetry }: { error: string; onRetry: () => vo
   return (
     <StatusBlock role="alert" icon={Icons.stella.AlertCircle} title={t("shell.browser.pageErrorTitle")} body={error}>
       <box mt={2}>
-        <Button className="pill-btn pill-btn--primary" minW={118} onClick={onRetry}>
+        <Button variant="primary" onPress={onRetry}>
           {t("common.tryAgain")}
         </Button>
       </box>
@@ -234,7 +198,7 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
         ];
       })}
     >
-      <row role="tab" label={title} selected={active} title={tab.title || tab.url || "New tab"} focusable grow={1} minW={0} align="center" gap={6} pl={8} pr={25} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 7 }} onPress={() => void browserViewApi()?.selectTab({ tabId: tab.id, ownerId: tab.ownerId, activate: true })}>
+      <row role="tab" label={title} selected={active} title={tab.title || tab.url || "New tab"} focusable grow={1} minW={0} align="center" gap={6} pl={8} pr={25} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void browserViewApi()?.selectTab({ tabId: tab.id, ownerId: tab.ownerId, activate: true })}>
         {tab.faviconUrl ? <image src={tab.faviconUrl} label="" w={13} h={13} fit="contain" shrink={false} /> : <Icon icon={Icons.stella.Globe} size={13} strokeWidth={1.75} color={active ? tk.c.textStrong : tk.c.textWeak} />}
         <text {...SM} minW={0} shrink color={active ? tk.c.textStrong : tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap truncate>
           {title}
@@ -253,11 +217,11 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
         w={17}
         h={17}
         center
-        radius={4}
+        radius={radius.xs}
         opacity={active ? 1 : undefined}
         hoverOpacity={active ? undefined : [0, 1]}
         hover={mixOklch(tk.c.foreground, 8, "transparent")}
-        focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 4 }}
+        focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.xs }}
         onPress={() => onClose(tab)}
       >
         <Icon icon={Icons.stella.X} size={12} strokeWidth={1.8} color={active ? tk.c.textStrong : tk.c.textWeak} />
@@ -268,7 +232,6 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
 
 const LOADING_BAR = 0.38;
 
-/** desktop-ui's `BrowserSection`: Stella's browser tabs for this chat, with the page drawn by the host's browser view. */
 export function BrowserSection() {
   const tk = useTokens();
   const chat = useChatRuntime();
@@ -283,8 +246,6 @@ export function BrowserSection() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   const [addressFocused, setAddressFocused] = useState(false);
-  // Where the native page goes: read from layout, never rendered, so a live resize (or this section
-  // laid out while hidden) places the page without rendering the section again.
   const surfaceRect = useRef<Rect | null>(null);
   const pageRect = useRef<Rect | null>(null);
   const showPage = useRef(false);
@@ -488,13 +449,13 @@ export function BrowserSection() {
                 <BrowserTabShell key={tab.id} tab={tab} active={tab.id === activeTab.id} frozenWidth={frozenWidths?.get(tab.id) ?? null} others={state.tabs.filter((entry) => entry.id !== tab.id)} onLayout={(id, w) => tabWidths.current.set(id, w)} onClose={closeTab} />
               ))}
               <box selfAlign="center" mx={2} mb={1}>
-                <ChromeButton id="browser-section-new-tab" label="New tab" icon={Icons.stella.Plus} onPress={createConversationTab} />
+                <IconButton id="browser-section-new-tab" label="New tab" icon={Icons.stella.Plus} onPress={createConversationTab} />
               </box>
             </row>
             <row id="browser-section-navigation" align="center" gap={2} h={36} pt={4} px={6} pb={5}>
-              <ChromeButton id="browser-section-back" label="Go back" title="Back" icon={Icons.stella.ArrowLeft} disabled={!activeTab.canGoBack} onPress={() => runTabAction((api, tabId, ownerId) => api.goBack({ tabId, ownerId }))} />
-              <ChromeButton id="browser-section-forward" label="Go forward" title="Forward" icon={Icons.stella.ArrowRight} disabled={!activeTab.canGoForward} onPress={() => runTabAction((api, tabId, ownerId) => api.goForward({ tabId, ownerId }))} />
-              <ChromeButton id="browser-section-reload" label="Reload page" title="Reload" icon={Icons.stella.RefreshCw} spin={activeTab.loading ? 1.1 : undefined} onPress={() => runTabAction((api, tabId, ownerId) => api.reload({ tabId, ownerId }))} />
+              <IconButton id="browser-section-back" label="Go back" title="Back" icon={Icons.stella.ArrowLeft} disabled={!activeTab.canGoBack} onPress={() => runTabAction((api, tabId, ownerId) => api.goBack({ tabId, ownerId }))} />
+              <IconButton id="browser-section-forward" label="Go forward" title="Forward" icon={Icons.stella.ArrowRight} disabled={!activeTab.canGoForward} onPress={() => runTabAction((api, tabId, ownerId) => api.goForward({ tabId, ownerId }))} />
+              <IconButton id="browser-section-reload" label="Reload page" title="Reload" icon={Icons.stella.RefreshCw} busy={activeTab.loading} onPress={() => runTabAction((api, tabId, ownerId) => api.reload({ tabId, ownerId }))} />
               <row
                 id="browser-section-address"
                 grow={1}
@@ -504,10 +465,10 @@ export function BrowserSection() {
                 h={27}
                 ml={3}
                 px={9}
-                radius={8}
-                border={addressFocused ? mixOklch(tk.c.primary, 38, tk.c.borderWeak) : tk.c.borderWeak}
+                radius={FIELD_RADIUS}
+                border={addressFocused ? tk.c.interactive : tk.c.borderWeak}
                 fill={addressFocused ? tk.c.background : mixOklch(tk.c.foreground, 3.5, "transparent")}
-                shadows={addressFocused ? [{ x: 0, y: 0, blur: 0, spread: 2, color: tk.c.ring }] : undefined}
+                shadows={addressFocused ? tk.shadow.fieldFocus : undefined}
                 motion={{ dur: 0.12 }}
               >
                 <Icon icon={Icons.stella.Globe} size={13} strokeWidth={1.7} color={addressFocused ? tk.c.textBase : tk.c.textWeak} />
@@ -516,7 +477,7 @@ export function BrowserSection() {
             </row>
             {activeTab.loading && barWidth > 0 ? (
               <box absolute={{ left: 0, right: 0, bottom: -1 }} h={2} clip={0} inert>
-                <box w={barWidth} h="full" radius={999} fill={tk.c.primary} loop={{ kind: "slide", essential: true, period: 1.15, from: [-1.1 * barWidth, 0], to: [3.65 * barWidth, 0] }} />
+                <box w={barWidth} h="full" radius={radius.full} fill={tk.c.primary} loop={{ kind: "slide", essential: true, period: 1.15, from: [-1.1 * barWidth, 0], to: [3.65 * barWidth, 0] }} />
               </box>
             ) : null}
           </col>

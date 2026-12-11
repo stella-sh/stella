@@ -5,6 +5,7 @@ import {
   type ManagedProtocol,
 } from "./managed-gateway";
 import {
+  MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS,
   MANAGED_MODEL_OPENROUTER_ROUTING,
   META_NATIVE_MODEL_IDS,
   OPENROUTER_NATIVE_MODEL_IDS,
@@ -28,10 +29,6 @@ export type RelayRequestShape = NativeRelayRequest & {
   resolvedModel: string;
   serviceTier?: string;
   managedReasoningEffort?: string;
-  /**
-   * The plan's own model (stella/default): its catalog effort wins over the one
-   * the client sends, since the plan sets the effort per role.
-   */
   planEffort?: boolean;
   openRouterRouting?: OpenRouterProviderRouting;
   maxOutputTokens?: number;
@@ -508,7 +505,7 @@ const applyManagedReasoningEffort = (
   const requested =
     maxOutputTokens === undefined
       ? asked
-      : reasoningEffortForOutputCeiling(asked, maxOutputTokens);
+      : reasoningEffortForOutputCeiling(asked, maxOutputTokens, MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS[model]);
   if (provider === "deepseek") {
     body.reasoning_effort = requested;
     body.reasoning = { effort: requested };
@@ -680,13 +677,28 @@ const dropForeignReasoning = (
   });
 };
 
-export const bodyForUpstream = (
+const extractReasoningEffort = (json: Record<string, unknown>): string => {
+  const nested = (key: string): unknown => {
+    const value = json[key];
+    return value && typeof value === "object"
+      ? (value as Record<string, unknown>).effort
+      : undefined;
+  };
+  const effort =
+    json.reasoning_effort ?? nested("reasoning") ?? nested("output_config");
+  return typeof effort === "string" && effort ? effort : "none";
+};
+
+export const bodyForUpstreamWithMeta = (
   authorized: RelayRequestShape,
   provider: ManagedGatewayProvider,
   request: Request,
-): string => {
+): { body: string; reasoningEffort: string } => {
   if (authorized.userCredential) {
-    return nativeCredentialBody(authorized);
+    return {
+      body: nativeCredentialBody(authorized),
+      reasoningEffort: extractReasoningEffort(authorized.requestJson),
+    };
   }
   const requestJson = downgradeUnsupportedRequestImages(
     authorized.requestJson,
@@ -710,6 +722,10 @@ export const bodyForUpstream = (
   }
   delete (body as Record<string, unknown>).agentType;
   delete body.service_tier;
+  // The gateway alone picks the model and its fallbacks: OpenRouter would otherwise try a
+  // caller's `models` list (or `route: "fallback"`) itself, past Stella's routing rules and price.
+  delete body.models;
+  delete body.route;
   if (provider === "google") {
     delete body.model;
   }
@@ -778,5 +794,14 @@ export const bodyForUpstream = (
     };
   }
 
-  return JSON.stringify(body);
+  return {
+    body: JSON.stringify(body),
+    reasoningEffort: extractReasoningEffort(body),
+  };
 };
+
+export const bodyForUpstream = (
+  authorized: RelayRequestShape,
+  provider: ManagedGatewayProvider,
+  request: Request,
+): string => bodyForUpstreamWithMeta(authorized, provider, request).body;

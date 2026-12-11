@@ -29,10 +29,6 @@ const SEGMENT_MAX_BYTES = 8 * 1024 * 1024;
 const SEGMENTS_PER_PASS = 4;
 const CUT_BOUNDARY_CANDIDATES = 64;
 const ARCHIVE_READ_ROWS = 500;
-/**
- * Archived segments a history read keeps after reading them: reading back pages through one
- * segment many times, and each read would otherwise fetch and unpack all of it from R2 again.
- */
 const SEGMENT_CACHE_ENTRIES = 2;
 const SEGMENT_CACHE_BYTES = 12 * 1024 * 1024;
 const PURGE_BATCH = 200;
@@ -71,7 +67,6 @@ export type SegmentHeader = {
 
 export class ConversationArchive {
   private ownerHashCache: { ownerId: string; hash: string } | null = null;
-  /** Segments read for history, newest use last. Committed segments never change. */
   private readonly segmentCache = new Map<string, { bytes: number; rows: JournalRow[] }>();
 
   private readonly inFlight = new Set<Promise<unknown>>();

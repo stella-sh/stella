@@ -27,13 +27,8 @@ export const webBuildEnv = (
     (typeof base[`VITE_${name}`] === "string" ? (base[`VITE_${name}`] as string) : "");
   const backendUrl = pick("STELLA_BACKEND_URL").trim().replace(/\/+$/, "");
   const paired = pairedAppsHosts(backendUrl);
-  const appsHost =
-    processEnv.VITE_STELLA_APPS_HOST ||
-    processEnv.NEXT_PUBLIC_STELLA_APPS_HOST ||
-    paired?.appsHost ||
-    pick("STELLA_APPS_HOST");
-  if (!backendUrl || !appsHost) {
-    throw new Error("Configure the Stella backend and Apps host origins.");
+  if (!backendUrl) {
+    throw new Error("Configure the Stella backend origin.");
   }
   const webUrl = (pick("STELLA_WEB_URL") || processEnv.NEXT_PUBLIC_STELLA_SITE_URL || "").trim();
   const webVersion = pick("STELLA_WEB_VERSION") || sourceCommit(uiRoot);
@@ -45,7 +40,6 @@ export const webBuildEnv = (
     VITE_STELLA_BACKEND_URL: backendUrl,
     VITE_STELLA_AUTH_URL: pick("STELLA_AUTH_URL").trim().replace(/\/+$/, ""),
     VITE_TURNSTILE_SITE_KEY: pick("TURNSTILE_SITE_KEY"),
-    VITE_STELLA_APPS_HOST: appsHost,
     VITE_STELLA_APPS_AUTH_HOST: paired?.appsAuthHost || pick("STELLA_APPS_AUTH_HOST"),
     BASE_URL: "./",
   };

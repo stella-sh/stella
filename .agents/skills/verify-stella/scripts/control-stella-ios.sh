@@ -5,13 +5,13 @@ skill_dir="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_root="$(cd -P "$skill_dir/../../.." && pwd)"
 run_dir="$skill_dir/.run"
 sim_state="$run_dir/ios-simulator"
-source_state="$run_dir/ios-source"
 xcodebuildmcp_version="${STELLA_XCODEBUILDMCP_VERSION:-2.7.0}"
 system_path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 mac_repo="${STELLA_IOS_MAC_REPO:-$repo_root}"
 mac_path="$HOME/.bun/bin:$system_path"
 sim_profile_source="$skill_dir/scripts/ios-sim-profile.json"
 max_booted="${STELLA_IOS_MAX_BOOTED:-4}"
+rune_bundle_id="${STELLA_IOS_BUNDLE_ID:-com.stella.rune.dev}"
 
 usage() {
   cat <<'EOF'
@@ -23,28 +23,25 @@ Commands:
   doctor
   mcp-doctor
   devices
-  stage
-  source
-  clean-source
   boot [udid] [--except <categories>] [--stock]
                       slims the device with simslim (ios-sim-profile.json) before booting it
-  build [--no-bundler] [--metro-only] [--port <port>]
-  sign-in [--plan pro|plus|max|free] [--email <name>@test.stella.local]
+  sign-in [--plan pro|plus|max|free] [--email <name>@test.stella.local] [--bundle <id>]
+                      mints a dev test account and relaunches the installed Rune dev app (com.stella.rune.dev) with STELLA_OTT;
+                      the app signs in after launch, so check the screen before relying on it
+  logs                the Rune app's system log and its Documents/engine.log (tokens redacted)
   info
   app-status [bundle-id]
   uninstall [bundle-id]
-  derived-data [--remove]
   frame --path <local-png>
   screen --path <local-png>
   windows
   click <screen-x> <screen-y>
   type <text>
   key <key-name>
-  open-url <url>
-  launch [bundle-id] [--metro-port <port>]
-  logs
+  open-url <stella-rune://… | stella://…>
+                      only while the app is closed: on a running app iOS asks "Open in …?" and blocks input
+  launch [bundle-id]
   shutdown
-  teardown            stop Metro/DevTools, remove the staged source, shut down the simulator
 EOF
 }
 
@@ -94,31 +91,6 @@ validate_udid() {
     printf 'Invalid simulator UDID: %s\n' "$1" >&2
     exit 2
   }
-}
-
-validate_scratch_path() {
-  [[ "$1" =~ ^/tmp/stella-ios-verify\.[A-Za-z0-9]+$ ]] || {
-    printf 'Refusing unexpected staged path: %s\n' "$1" >&2
-    exit 2
-  }
-}
-
-require_free_disk() {
-  local min_free_gb="$1"
-  local free_gb
-  free_gb="$(run_zsh <<'REMOTE'
-set -eu
-/bin/df -g / | /usr/bin/awk 'NR == 2 { print $4 }'
-REMOTE
-)"
-  [[ "$free_gb" =~ ^[0-9]+$ ]] || {
-    printf 'Could not read free disk space on the Mac.\n' >&2
-    exit 3
-  }
-  if (( free_gb < min_free_gb )); then
-    printf 'Only %s GB free on the Mac; a native build needs about %s GB and filling the disk breaks every tool on it.\nUse `build --metro-only` against the already-installed development build, or free space first (STELLA_IOS_MIN_FREE_GB overrides this floor).\n' "$free_gb" "$min_free_gb" >&2
-    exit 3
-  fi
 }
 
 require_screen_input() {
@@ -213,68 +185,6 @@ set -eu
 /usr/bin/xcrun simctl list devices available
 REMOTE
     ;;
-  stage)
-    local_root="$(require_repo_root)"
-    mkdir -p "$run_dir"
-    node "$skill_dir/scripts/reap-staged-processes.mjs" --orphans >/dev/null || true
-    if [[ -f "$source_state" ]]; then
-      printf 'A staged source already exists. Run clean-source first.\n' >&2
-      exit 2
-    fi
-    remote_source="$(run_zsh <<'REMOTE'
-set -eu
-mktemp -d /tmp/stella-ios-verify.XXXXXX
-REMOTE
-)"
-    validate_scratch_path "$remote_source"
-    if ! while IFS= read -r -d '' tracked_path; do
-      if [[ -e "$local_root/$tracked_path" || -L "$local_root/$tracked_path" ]]; then
-        printf '%s\0' "$tracked_path"
-      fi
-    done < <(git -C "$local_root" ls-files -co --exclude-standard -z) \
-      | tar -C "$local_root" --null -T - -czf - \
-      | /usr/bin/tar -xzf - -C "$remote_source"; then
-      run_zsh "$remote_source" <<'REMOTE' || true
-path="$1"
-case "$path" in
-  /tmp/stella-ios-verify.*) /bin/rm -rf -- "$path" ;;
-esac
-REMOTE
-      exit 1
-    fi
-    printf 'PATH=%s\n' "$remote_source" >"$source_state"
-    printf '%s\n' "$remote_source"
-    ;;
-  source)
-    test -f "$source_state" || {
-      printf 'No staged source. Run stage first.\n' >&2
-      exit 2
-    }
-    remote_source="$(read_state_value "$source_state" PATH)"
-    validate_scratch_path "$remote_source"
-    printf '%s\n' "$remote_source"
-    ;;
-  clean-source)
-    if [[ ! -f "$source_state" ]]; then
-      printf 'No staged source recorded.\n'
-      exit 0
-    fi
-    remote_source="$(read_state_value "$source_state" PATH)"
-    validate_scratch_path "$remote_source"
-    # Metro and the React Native DevTools it opens outlive the build command;
-    # stop them before their folder goes away.
-    node "$skill_dir/scripts/reap-staged-processes.mjs" "$remote_source" || true
-    run_zsh "$remote_source" <<'REMOTE'
-set -eu
-path="$1"
-case "$path" in
-  /tmp/stella-ios-verify.*) /bin/rm -rf -- "$path" ;;
-  *) printf 'Refusing unexpected path: %s\n' "$path" >&2; exit 2 ;;
-esac
-REMOTE
-    rm -f -- "$source_state"
-    printf 'Removed staged source %s\n' "$remote_source"
-    ;;
   boot)
     requested_udid=""
     sim_stock="${STELLA_IOS_SIM_STOCK:-0}"
@@ -302,9 +212,6 @@ REMOTE
       shift
     done
     mkdir -p "$run_dir"
-    # Every simulator this helper boots is slimmed with simslim first (see
-    # features/ios.md, "Slim simulators"): the repo profile plus any --except
-    # categories, or stock with --stock.
     slim_profile=""
     if [[ "$sim_stock" != "1" ]]; then
       slim_profile="$run_dir/ios-sim-profile.json"
@@ -336,7 +243,6 @@ fi
 if /usr/bin/xcrun simctl list devices booted | /usr/bin/grep -Fq "$udid"; then
   started=0
   if test -n "$profile"; then
-    # Never reboot a device that is already up: it may be another run.
     if simslim verify "$udid" --profile "$profile" >/dev/null 2>&1; then
       slim="$(/usr/bin/sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$profile")"
     else
@@ -347,8 +253,6 @@ if /usr/bin/xcrun simctl list devices booted | /usr/bin/grep -Fq "$udid"; then
     slim=unchanged
   fi
 else
-  # Agents boot stock-named devices (iPhone …, iPad …); custom-named ones
-  # (for example the Muse devices) belong to the user and do not count.
   booted="$(/usr/bin/xcrun simctl list devices booted | /usr/bin/grep -E '\(Booted\)' | /usr/bin/sed -E 's/^ *//' || true)"
   count="$(printf '%s\n' "$booted" | /usr/bin/grep -cE '^(iPhone|iPad)' || true)"
   if test "$count" -ge "$max_booted"; then
@@ -360,13 +264,9 @@ else
     exit 3
   fi
   if test -n "$profile"; then
-    # Writes the profile launchd disable overrides while the device is off
-    # (no-op when they already match), so its first boot starts none of them.
     simslim on "$udid" --profile "$profile" --preserve-boot-state >&2
     slim="$(/usr/bin/sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$profile")"
   else
-    # --stock: clear any slim overrides (no-op on a stock device). The next
-    # ordinary boot through this helper slims it again.
     if command -v simslim >/dev/null; then
       simslim off "$udid" --preserve-boot-state >&2
     fi
@@ -393,83 +293,38 @@ REMOTE
     printf 'UDID=%s\nSTARTED=%s\nSLIM=%s\n' "$boot_udid" "$boot_started" "$boot_slim" >"$sim_state"
     printf 'udid=%s\nstarted_by_helper=%s\nslim=%s\n' "$boot_udid" "$boot_started" "$boot_slim"
     ;;
-  build)
-    no_bundler=""
-    metro_only=""
-    metro_port="8081"
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        --no-bundler) no_bundler="--no-bundler" ;;
-        --metro-only) metro_only="1" ;;
-        --port)
-          metro_port="${2:-}"
-          [[ "$metro_port" =~ ^[0-9]{2,5}$ ]] || {
-            printf '--port requires a port number\n' >&2
-            exit 2
-          }
-          shift
-          ;;
-        *)
-          printf 'Unknown build option: %s\n' "$1" >&2
-          exit 2
-          ;;
-      esac
-      shift
-    done
-    test -f "$source_state" || {
-      printf 'No staged source. Run stage first.\n' >&2
-      exit 2
-    }
-    test -f "$sim_state" || {
-      printf 'No simulator recorded. Run boot first.\n' >&2
-      exit 2
-    }
-    remote_source="$(read_state_value "$source_state" PATH)"
-    validate_scratch_path "$remote_source"
-    boot_udid="$(read_state_value "$sim_state" UDID)"
-    validate_udid "$boot_udid"
-    backend_url="${STELLA_BACKEND_URL:-https://stella-v2-cloud-builder-dev.fromyou.workers.dev}"
-    if [[ -z "$metro_only" ]]; then
-      require_free_disk "${STELLA_IOS_MIN_FREE_GB:-30}"
-    fi
-    run_zsh "$mac_repo" "$remote_source" "$boot_udid" "$backend_url" "$no_bundler" "$metro_only" "$metro_port" <<'REMOTE'
-set -eu
-export LANG=en_US.UTF-8
-export LC_ALL=en_US.UTF-8
-repo="$1"
-staged="$2"
-udid="$3"
-backend="$4"
-no_bundler="$5"
-metro_only="$6"
-metro_port="$7"
-env_file="$repo/packages/mobile/.env.local"
-if test -f "$env_file"; then
-  set -a
-  . "$env_file"
-  set +a
-fi
-export EXPO_PUBLIC_STELLA_BACKEND_URL="$backend"
-cd "$staged"
-bun install --frozen-lockfile
-cd packages/mobile
-bun run i18n:sync
-if test -n "$metro_only"; then
-  exec bunx expo start --dev-client --port "$metro_port"
-fi
-bunx expo prebuild -p ios --no-install
-exec bunx expo run:ios --device "$udid" ${no_bundler:+--no-bundler}
-REMOTE
-    ;;
   sign-in)
-    minted="$(node "$skill_dir/scripts/mobile-test-session.mjs" "$@")"
-    url="$(printf '%s' "$minted" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).url)')"
-    [[ "$url" == stella-mobile://dev-test-session\?ott=* ]] || {
-      printf 'Unexpected sign-in link.\n' >&2
+    bundle_id="$rune_bundle_id"
+    mint_args=()
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == --bundle ]]; then
+        bundle_id="${2:-}"
+        shift 2 || shift
+      else
+        mint_args+=("$1")
+        shift
+      fi
+    done
+    [[ "$bundle_id" =~ ^[A-Za-z0-9.-]+$ ]] || {
+      printf 'Invalid bundle identifier\n' >&2
       exit 2
     }
-    open_url "$url"
-    printf '%s' "$minted" | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); process.stdout.write(`email=${p.email}\nowner_id=${p.ownerId}\nplan=${p.plan}\n`)'
+    minted="$(node "$skill_dir/scripts/mobile-test-session.mjs" ${mint_args[@]+"${mint_args[@]}"})"
+    ott="$(printf '%s' "$minted" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).ott ?? "")')"
+    [[ -n "$ott" ]] || {
+      printf 'No one-time token minted.\n' >&2
+      exit 2
+    }
+    run_zsh "$bundle_id" "$(target_udid)" "$ott" <<'REMOTE'
+set -eu
+/usr/bin/xcrun simctl get_app_container "$2" "$1" >/dev/null 2>&1 || {
+  printf '%s is not installed on %s: build-ios.sh --install <udid> first.\n' "$1" "$2" >&2
+  exit 2
+}
+/usr/bin/xcrun simctl terminate "$2" "$1" >/dev/null 2>&1 || true
+SIMCTL_CHILD_STELLA_OTT="$3" /usr/bin/xcrun simctl launch "$2" "$1" >/dev/null
+REMOTE
+    printf '%s' "$minted" | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); process.stdout.write(`launched_with_token=yes\nsigned_in=unverified\nemail=${p.email}\nowner_id=${p.ownerId}\nplan=${p.plan}\n`)'
     ;;
   info)
     printf 'mac_repo=%s\n' "$mac_repo"
@@ -478,14 +333,9 @@ REMOTE
     else
       printf 'simulator=not-recorded\n'
     fi
-    if [[ -f "$source_state" ]]; then
-      cat "$source_state"
-    else
-      printf 'source=not-staged\n'
-    fi
     ;;
   app-status)
-    bundle_id="${1:-com.stella.mobile}"
+    bundle_id="${1:-$rune_bundle_id}"
     [[ "$bundle_id" =~ ^[A-Za-z0-9.-]+$ ]] || {
       printf 'Invalid bundle identifier\n' >&2
       exit 2
@@ -508,7 +358,7 @@ fi
 REMOTE
     ;;
   uninstall)
-    bundle_id="${1:-com.stella.mobile}"
+    bundle_id="${1:-$rune_bundle_id}"
     [[ "$bundle_id" =~ ^[A-Za-z0-9.-]+$ ]] || {
       printf 'Invalid bundle identifier\n' >&2
       exit 2
@@ -524,49 +374,6 @@ set -eu
 /usr/bin/xcrun simctl uninstall "$2" "$1"
 REMOTE
     printf 'uninstalled=%s\nudid=%s\n' "$bundle_id" "$boot_udid"
-    ;;
-  derived-data)
-    remove=""
-    if [[ "${1:-}" == "--remove" ]]; then
-      remove="1"
-    elif [[ -n "${1:-}" ]]; then
-      printf 'Unknown derived-data option: %s\n' "$1" >&2
-      exit 2
-    fi
-    test -f "$source_state" || {
-      printf 'No staged source recorded; the staged path is how owned DerivedData is identified.\n' >&2
-      exit 2
-    }
-    remote_source="$(read_state_value "$source_state" PATH)"
-    validate_scratch_path "$remote_source"
-    run_zsh "$remote_source" "$remove" <<'REMOTE'
-set -eu
-setopt null_glob
-staged="$1"
-remove="$2"
-root="$HOME/Library/Developer/Xcode/DerivedData"
-if ! test -d "$root"; then
-  printf 'derived_data=none\n'
-  exit 0
-fi
-found=0
-for dir in "$root"/*/; do
-  plist="${dir}info.plist"
-  test -f "$plist" || continue
-  workspace="$(/usr/bin/plutil -extract WorkspacePath raw -o - "$plist" 2>/dev/null || true)"
-  case "$workspace" in
-    "$staged"/*)
-      found=1
-      printf 'derived_data=%s\nsize=%s\nworkspace=%s\n' "${dir%/}" "$(/usr/bin/du -sh "$dir" | /usr/bin/awk '{ print $1 }')" "$workspace"
-      if test -n "$remove"; then
-        /bin/rm -rf -- "${dir%/}"
-        printf 'removed=%s\n' "${dir%/}"
-      fi
-      ;;
-  esac
-done
-test "$found" = 1 || printf 'derived_data=none\n'
-REMOTE
     ;;
   frame|screen)
     [[ "${1:-}" == "--path" && -n "${2:-}" ]] || {
@@ -688,46 +495,34 @@ REMOTE
     ;;
   open-url)
     url="${1:-}"
-    [[ "$url" == stella-mobile://* \
-      || "$url" == exp+stella-mobile://* \
-      || "$url" == com.stella.mobile://expo-development-client/?url=* ]] || {
+    [[ "$url" == stella-rune://* || "$url" == stella://* ]] || {
       printf 'Refusing unsupported URL scheme: %s\n' "$url" >&2
       exit 2
     }
     open_url "$url"
     ;;
   launch)
-    bundle_id="com.stella.mobile"
-    metro_port=""
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        --metro-port) metro_port="${2:-}"; shift 2 ;;
-        *) bundle_id="$1"; shift ;;
-      esac
-    done
+    bundle_id="${1:-$rune_bundle_id}"
     [[ "$bundle_id" =~ ^[A-Za-z0-9.-]+$ ]] || {
       printf 'Invalid bundle identifier\n' >&2
       exit 2
     }
-    if [[ -n "$metro_port" && ! "$metro_port" =~ ^[0-9]{2,5}$ ]]; then
-      printf 'Invalid --metro-port\n' >&2
-      exit 2
-    fi
-    run_zsh "$bundle_id" "$(target_udid)" "$metro_port" <<'REMOTE'
+    run_zsh "$bundle_id" "$(target_udid)" <<'REMOTE'
 set -eu
-if test -n "$3"; then
-  /usr/bin/xcrun simctl terminate "$2" "$1" >/dev/null 2>&1 || true
-  /usr/bin/xcrun simctl launch "$2" "$1" -RCT_jsLocation "localhost:$3"
-else
-  /usr/bin/xcrun simctl launch "$2" "$1"
-fi
+/usr/bin/xcrun simctl launch "$2" "$1"
 REMOTE
     ;;
   logs)
-    run_zsh "$(target_udid)" <<'REMOTE'
+    run_zsh "$(target_udid)" "$rune_bundle_id" <<'REMOTE'
 set -eu
-/usr/bin/xcrun simctl spawn "$1" log show --last 5m --style compact --predicate 'process == "Stella"' \
-  | /usr/bin/tail -n 300 \
+{
+  /usr/bin/xcrun simctl spawn "$1" log show --last 5m --style compact --predicate 'process == "StellaRune"' | /usr/bin/tail -n 200
+  data="$(/usr/bin/xcrun simctl get_app_container "$1" "$2" data 2>/dev/null || true)"
+  if test -n "$data" && test -f "$data/Documents/engine.log"; then
+    printf -- '--- %s Documents/engine.log ---\n' "$2"
+    /usr/bin/tail -n 200 "$data/Documents/engine.log"
+  fi
+} \
   | /usr/bin/sed -E 's/(ott=)[^[:space:]"<>]+/\1[REDACTED]/g; s/([Bb]earer )[A-Za-z0-9._~+/-]+=*/\1[REDACTED]/g; s/("?(oneTimeToken|token|accessToken|refreshToken|sessionToken)"?[=:] ?"?)[A-Za-z0-9._~+/-]{8,}/\1[REDACTED]/g'
 REMOTE
     ;;
@@ -749,15 +544,6 @@ REMOTE
       printf 'Left pre-existing simulator %s running.\n' "$boot_udid"
     fi
     rm -f -- "$sim_state"
-    ;;
-  teardown)
-    # Always runs every step: processes of this and of deleted staging
-    # folders, the staged source, then the simulator this helper booted.
-    status=0
-    "${BASH_SOURCE[0]}" clean-source || status=1
-    node "$skill_dir/scripts/reap-staged-processes.mjs" --orphans || status=1
-    "${BASH_SOURCE[0]}" shutdown || status=1
-    exit "$status"
     ;;
   *)
     usage >&2

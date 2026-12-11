@@ -35,9 +35,6 @@ export type TabsToRetire = Readonly<{
   report?: string;
 }>;
 
-// Tabs a retire released to the user. Stella's own browser keeps a released tab under the task, and the task's
-// next browser session adopts it again, so the ledger remembers them: later retires release them again instead of
-// closing them, and a resume doesn't take them for the task's own open tabs.
 type HandedOffTabs = { tabIds: number[]; at: number };
 
 const isBackend = (value: unknown): value is Backend =>
@@ -121,7 +118,6 @@ export class TaskTabs {
   private readonly owners: Record<string, OwnerRecord>;
   private readonly running = new Set<string>();
   private readonly persistedUsedAt = new Map<string, number>();
-  // Bumped whenever an owner starts or uses its tabs; a sweep picked at one epoch retires nothing after another.
   private readonly activity = new Map<string, number>();
 
   constructor(private readonly file?: string) {
@@ -142,7 +138,6 @@ export class TaskTabs {
     this.activity.set(owner, this.epoch(owner) + 1);
   }
 
-  /** Whether the owner is still idle at the epoch a sweep selected it at. */
   idleSince(owner: string, epoch: number): boolean {
     return !this.running.has(owner) && this.epoch(owner) === epoch;
   }

@@ -11,7 +11,6 @@ const holdTime = (locale: string, at: number): string => {
   }).format(at);
 };
 
-/** What a turn running on another computer waits on, in this app's words; null while it's working. */
 export const useTurnHoldStatus = (hold: TurnHold | null | undefined): string | null => {
   const t = useT();
   const locale = useLocale();

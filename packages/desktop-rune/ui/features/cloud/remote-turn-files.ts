@@ -9,11 +9,6 @@ import {
 import type { RemoteTurnFile } from "@stella/contracts/remote-conversations";
 import type { SendMessageArgs } from "@/features/chat/streaming/chat-types";
 
-/**
- * Pasted images a message to a paired computer carries. A paste arrives as bytes (its only file is
- * the engine's temporary one), and the message may wait in the outbox across a restart before it
- * goes, so its bytes are kept here until then; a week on, they go.
- */
 const STAGING_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 const stagingRoot = () =>
@@ -47,10 +42,6 @@ const stagePaste = async (folder: string, dataUrl: string, index: number): Promi
   return { path, name, mimeType };
 };
 
-/**
- * This device's files attached to a send, which go to the other computer with it: each named and
- * typed as it is. Throws when a pasted image couldn't be kept, so the composer keeps the message.
- */
 export const remoteTurnFiles = async (args: SendMessageArgs): Promise<RemoteTurnFile[]> => {
   const files: RemoteTurnFile[] = [];
   for (const file of args.chatContext?.files ?? []) {

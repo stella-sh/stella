@@ -4,7 +4,7 @@ import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
 import { isPaidBillingPlan, PAID_BILLING_PLANS, PLAN_CATALOG, type PaidBillingPlan } from "@stella/contracts/billing-plans";
 import { DEFAULT_REASONING_EFFORT } from "@stella/contracts/reasoning-effort";
 import type { MessageRecord } from "@stella/contracts/local-chat";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { useLocale, useT } from "@/shared/i18n";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
@@ -15,7 +15,7 @@ import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import type { ComposerNotice } from "@/features/chat/composer-notice-store";
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
-import { announceChatGptPlanUse, announceChatGptPlanUseOff } from "@/features/chatgpt/ChatGptBrand";
+import { announceChatGptPlanUse, announceChatGptPlanUseOff } from "@/global/chatgpt/ChatGptBrand";
 import { useChatGptProfiles } from "@/features/chatgpt/use-chatgpt-profiles";
 import { useClaudeInstallThenSignIn } from "@/features/claude/use-claude-cli-install";
 import { useClaudeLocalAccounts } from "@/features/claude/use-claude-local-accounts";
@@ -30,6 +30,7 @@ import { connectPlanChatGptOnly, openOtherModels, openPlans } from "./connect-pl
 import { geminiAssistantModel, routeAssistantToModel } from "./route-assistant";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import type { ConnectPlanOptionId } from "./connect-plan-types";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 
 const K = "chat.connectPlan";
 
@@ -82,10 +83,6 @@ const lastOwnMessage = (messages: readonly MessageRecord[] | null): KeptMessage 
 
 const OPTION_LABELS: Record<ConnectPlanOptionId, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
 
-/**
- * Sends on the message the limit stopped. One that never went out goes again as it was. One that is
- * already in the chat isn't sent a second time (it would show twice): Stella is told to go ahead.
- */
 const sendKept = (kept: KeptMessage, goAhead: string | null): void => {
   if (kept.kind === "unsent") cloudSendRecovery()?.dismiss(kept.clientMsgId);
   const text = kept.kind === "text" && goAhead ? goAhead : kept.text;
@@ -292,7 +289,6 @@ export function useConnectPlan({
     ],
   );
 
-  // A plan picked from a button under a message starts signing in at once.
   const autoRan = useRef(false);
   const autoRun = state.autoRun;
   const autoReady =
@@ -414,12 +410,7 @@ export function useConnectPlan({
               openPlans();
               return;
             }
-            void import("@/router").then(({ router }) => {
-              void router.navigate({
-                to: ".",
-                search: (prev: { dialog?: "auth" | "connect" }) => ({ ...prev, dialog: "auth" as const }),
-              });
-            });
+            openSignInDialogFrom("connect_plan");
           },
         }
       : null;

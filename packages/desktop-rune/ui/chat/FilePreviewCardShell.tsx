@@ -1,8 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import { ViewerItemContext } from "@/shell/workspace-stage/viewer-item-context";
 import { useT } from "@/shared/i18n";
-import { derive, fontSize, look, mix, radius, useTokens } from "../theme";
-import { APP_TRACKING } from "../kit/compat";
+import { APP_TRACKING, derive, fontSize, look, mix, radius, useTokens } from "../theme";
 import { panelSurface } from "./surfaces";
 
 type FilePreviewCardShellProps = {

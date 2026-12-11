@@ -1,11 +1,13 @@
 import { CLOUD_AGENT_MOVE_PATH } from "@stella/executor-cloud/cloud-agent-move-protocol";
 import { CLOUD_AGENT_MESSAGE_PATH } from "@stella/executor-cloud/cloud-agent-message-protocol";
+import { CLOUD_AGENT_HELPERS_PATH } from "@stella/executor-cloud/cloud-agent-helpers-protocol";
 import { CLOUD_VIEW_PATH } from "@stella/executor-cloud/cloud-view-protocol";
-import { CLOUD_ACTIVITY_PATH } from "@stella/executor-cloud/cloud-activity-protocol";
+import { CLOUD_ACTIVITY_PATH, CLOUD_STEPS_PATH } from "@stella/executor-cloud/cloud-activity-protocol";
 import { CLOUD_WORLD_CAPABILITY_PATH } from "@stella/executor-cloud/cloud-world-capability-protocol";
 import { CLOUD_CODE_CONNECT_PATH } from "@stella/executor-cloud/cloud-code-connect-protocol";
 import { CLOUD_BROWSER_BROKER_PATH } from "@stella/executor-cloud/cloud-browser-broker-protocol";
 import { CLOUD_CLAUDE_LOGIN_BROKER_PATH } from "@stella/executor-cloud/claude-login-protocol";
+import { PI_AGENT_TOOL_PATH } from "@stella/executor-cloud/attached-tool-protocol";
 import {
   TURN_BROKER_AUTH_SCHEME,
   TURN_BROKER_HEADERS,
@@ -20,10 +22,33 @@ import {
   CLOUD_ORCHESTRATOR_EVENTS_REQUEST_MAX_BYTES,
   CLOUD_ORCHESTRATOR_TOOL_REQUEST_MAX_BYTES,
 } from "@stella/contracts/cloud-orchestrator-cli";
+import { NATIVE_API_PATH } from "@stella/contracts/native-api-tools";
 import { sha256Hex } from "./hash.js";
 
 export const TURN_BROKER_MAX_TTL_MS = 30 * 60_000;
 export const TURN_BROKER_MAX_REQUESTS = 16_384;
+export const TURN_BROKER_REPLAY_WINDOW = 64;
+
+const SEEN_BITMAP_PATTERN = /^[0-9a-f]{1,16}$/;
+
+const parseSeenBitmap = (raw: string | undefined): bigint | null => {
+  if (raw === undefined) return 0n;
+  if (!SEEN_BITMAP_PATTERN.test(raw)) return null;
+  const value = BigInt(`0x${raw}`);
+  // Bit 0 represents nextSequence (which by definition is the lowest UNSEEN sequence).
+  if ((value & 1n) !== 0n) return null;
+  return value;
+};
+
+const popcountBigInt = (value: bigint): number => {
+  let count = 0;
+  let v = value;
+  while (v > 0n) {
+    v &= v - 1n;
+    count += 1;
+  }
+  return count;
+};
 
 const CAPABILITY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const UUID_PATTERN =
@@ -38,7 +63,8 @@ export const TURN_BROKER_DRIVE_PATHS = {
   files: "/api/cloud/drive/files",
   stage: "/api/cloud/drive/stage",
   delete: "/api/cloud/drive/delete",
-  sync: "/api/cloud/drive/sync",
+  tree: "/api/cloud/drive/tree",
+  locate: "/api/cloud/drive/locate",
 } as const;
 const DRIVE_PATHS = new Set<string>(Object.values(TURN_BROKER_DRIVE_PATHS));
 
@@ -51,10 +77,13 @@ export const TURN_BROKER_USER_ASK_PATH = "/api/cloud/user-ask";
 export const TURN_BROKER_VIEW_PATH = CLOUD_VIEW_PATH;
 
 export const TURN_BROKER_ACTIVITY_PATH = CLOUD_ACTIVITY_PATH;
+export const TURN_BROKER_STEPS_PATH = CLOUD_STEPS_PATH;
 
 export const TURN_BROKER_AGENT_MOVE_PATH = CLOUD_AGENT_MOVE_PATH;
 
 export const TURN_BROKER_AGENT_MESSAGE_PATH = CLOUD_AGENT_MESSAGE_PATH;
+
+export const TURN_BROKER_AGENT_HELPERS_PATH = CLOUD_AGENT_HELPERS_PATH;
 
 export const TURN_BROKER_CODE_CONNECT_PATH = CLOUD_CODE_CONNECT_PATH;
 
@@ -68,12 +97,11 @@ export type TurnBrokerRecord = TurnBrokerIdentity & {
   version: typeof TURN_BROKER_VERSION;
   capabilityHash: string;
   createdAt: number;
-  /** The last renewal; the TTL bound runs from here. */
   renewedAt?: number;
   expiresAt: number;
   nextSequence: number;
+  seenBitmap?: string;
   requestCount: number;
-  /** requestCount at the last renewal: the request limit applies per renewal window. */
   windowRequestBase?: number;
   state: "active" | "revoked";
   revokedAt?: number;
@@ -99,18 +127,22 @@ export type TurnBrokerTarget = {
     | "search"
     | "turn-event"
     | "thread-messages"
+    | "thread-steps"
     | "thread-history"
     | "user-ask"
     | "view"
     | "activity"
     | "agent-move"
     | "agent-message"
+    | "agent-helpers"
     | "code-connect"
     | "cloud-browser"
+    | "agent-tool"
     | "orchestrator-tool"
     | "orchestrator-events"
     | "claude-login"
-    | "world-capability";
+    | "world-capability"
+    | "native-api";
   method: "POST";
   path: string;
   maxBodyBytes: number;
@@ -137,6 +169,7 @@ export type TurnBrokerClaimFailure = {
     | "limit_exceeded"
     | "target_denied"
     | "body_too_large";
+  nextSequence?: number;
 };
 
 export type TurnBrokerClaimResult =
@@ -162,6 +195,11 @@ const failure = (
   code: TurnBrokerClaimFailure["code"],
 ): TurnBrokerClaimFailure => ({ ok: false, status, code });
 
+const sequenceFailure = (
+  code: "replay" | "out_of_order",
+  record: Pick<TurnBrokerRecord, "nextSequence">,
+): TurnBrokerClaimFailure => ({ ...failure(409, code), nextSequence: record.nextSequence });
+
 const boundedIdentityPart = (value: unknown, max = 512): value is string =>
   typeof value === "string" &&
   value.length > 0 &&
@@ -178,11 +216,16 @@ const validIdentity = (identity: TurnBrokerIdentity): boolean =>
   identity.attemptGeneration > 0;
 
 const validRecord = (record: TurnBrokerRecord): boolean => {
+  const bitmap = parseSeenBitmap(record.seenBitmap);
+  if (bitmap === null) return false;
+  const seenAhead = popcountBigInt(bitmap);
   const validLastClaim =
     record.requestCount === 0
       ? record.lastClaim === undefined
       : record.lastClaim !== undefined &&
-        record.lastClaim.sequence === record.nextSequence - 1 &&
+        Number.isSafeInteger(record.lastClaim.sequence) &&
+        record.lastClaim.sequence >= 1 &&
+        record.lastClaim.sequence < record.nextSequence + TURN_BROKER_REPLAY_WINDOW &&
         UUID_PATTERN.test(record.lastClaim.requestId) &&
         record.lastClaim.method === "POST" &&
         boundedIdentityPart(record.lastClaim.targetPath, 2_048) &&
@@ -204,7 +247,7 @@ const validRecord = (record: TurnBrokerRecord): boolean => {
     record.nextSequence > 0 &&
     Number.isSafeInteger(record.requestCount) &&
     record.requestCount >= 0 &&
-    record.nextSequence === record.requestCount + 1 &&
+    record.nextSequence - 1 + seenAhead === record.requestCount &&
     (record.windowRequestBase === undefined ||
       (Number.isSafeInteger(record.windowRequestBase) &&
         record.windowRequestBase >= 0 &&
@@ -335,10 +378,6 @@ export const revokeTurnBrokerCredential = (
   };
 };
 
-/**
- * Extends a live credential by a fresh bounded window instead of issuing one long
- * lifetime. An expired or revoked credential is never revived.
- */
 export const renewTurnBrokerCredential = (
   record: TurnBrokerRecord,
   now: number,
@@ -430,6 +469,14 @@ export const validateTurnBrokerTarget = (
       maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
     };
   }
+  if (parsed.pathname === TURN_BROKER_STEPS_PATH) {
+    return {
+      kind: "thread-steps",
+      method: "POST",
+      path: parsed.pathname,
+      maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
+    };
+  }
   if (parsed.pathname === TURN_BROKER_MESSAGES_PATH) {
     return {
       kind: "thread-messages",
@@ -486,6 +533,22 @@ export const validateTurnBrokerTarget = (
       maxBodyBytes: MAX_CONTROL_BODY_BYTES,
     };
   }
+  if (parsed.pathname === TURN_BROKER_AGENT_HELPERS_PATH) {
+    return {
+      kind: "agent-helpers",
+      method: "POST",
+      path: parsed.pathname,
+      maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
+    };
+  }
+  if (parsed.pathname === PI_AGENT_TOOL_PATH) {
+    return {
+      kind: "agent-tool",
+      method: "POST",
+      path: parsed.pathname,
+      maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
+    };
+  }
   if (parsed.pathname === TURN_BROKER_CLOUD_BROWSER_PATH) {
     return {
       kind: "cloud-browser",
@@ -508,6 +571,14 @@ export const validateTurnBrokerTarget = (
       method: "POST",
       path: parsed.pathname,
       maxBodyBytes: MAX_CONTROL_BODY_BYTES,
+    };
+  }
+  if (parsed.pathname === NATIVE_API_PATH) {
+    return {
+      kind: "native-api",
+      method: "POST",
+      path: parsed.pathname,
+      maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
     };
   }
   if (parsed.pathname === TURN_BROKER_CODE_CONNECT_PATH) {
@@ -556,6 +627,7 @@ export const turnBrokerTargetMatchesEngine = (
   ) {
     return engine === "anthropic";
   }
+  if (target.kind === "agent-tool") return engine !== "anthropic";
   return true;
 };
 
@@ -609,19 +681,24 @@ export const preflightTurnBrokerRequest = async (args: {
     headers.get(TURN_BROKER_HEADERS.targetPath),
   );
   if (!target) return failure(403, "target_denied");
-  if (sequence > record.nextSequence) return failure(409, "out_of_order");
+  if (sequence >= record.nextSequence + TURN_BROKER_REPLAY_WINDOW) {
+    return sequenceFailure("out_of_order", record);
+  }
+  const bitmap = parseSeenBitmap(record.seenBitmap) ?? 0n;
+  const alreadySeen =
+    sequence < record.nextSequence ||
+    ((bitmap >> BigInt(sequence - record.nextSequence)) & 1n) !== 0n;
   if (
-    sequence < record.nextSequence &&
+    alreadySeen &&
     !(
       target.kind === "builder-callback" &&
-      sequence === record.nextSequence - 1 &&
       record.lastClaim?.sequence === sequence &&
       record.lastClaim.requestId === requestId &&
       record.lastClaim.method === target.method &&
       record.lastClaim.targetPath === target.path
     )
   ) {
-    return failure(409, "replay");
+    return sequenceFailure("replay", record);
   }
   return { ok: true, target, sequence, requestId };
 };
@@ -688,10 +765,15 @@ export const claimTurnBrokerRequest = async (args: {
   if (args.bodyBytes > target.maxBodyBytes) {
     return failure(413, "body_too_large");
   }
-  if (sequence < record.nextSequence) {
+  if (sequence >= record.nextSequence + TURN_BROKER_REPLAY_WINDOW) {
+    return sequenceFailure("out_of_order", record);
+  }
+  const bitmap = parseSeenBitmap(record.seenBitmap) ?? 0n;
+  const offset = sequence >= record.nextSequence ? BigInt(sequence - record.nextSequence) : -1n;
+  const alreadySeen = offset < 0n || ((bitmap >> offset) & 1n) !== 0n;
+  if (alreadySeen) {
     const exactReplay =
       target.kind === "builder-callback" &&
-      sequence === record.nextSequence - 1 &&
       record.lastClaim?.sequence === sequence &&
       record.lastClaim.requestId === requestId &&
       record.lastClaim.method === target.method &&
@@ -699,9 +781,8 @@ export const claimTurnBrokerRequest = async (args: {
       record.lastClaim.bodySha256 === args.bodySha256;
     return exactReplay
       ? { ok: true, disposition: "replay", record, target }
-      : failure(409, "replay");
+      : sequenceFailure("replay", record);
   }
-  if (sequence > record.nextSequence) return failure(409, "out_of_order");
   if (
     record.requestCount - (record.windowRequestBase ?? 0) >=
     TURN_BROKER_MAX_REQUESTS
@@ -709,13 +790,21 @@ export const claimTurnBrokerRequest = async (args: {
     return failure(429, "limit_exceeded");
   }
 
+  let nextBitmap = bitmap | (1n << offset);
+  let nextSequence = record.nextSequence;
+  while ((nextBitmap & 1n) === 1n) {
+    nextBitmap >>= 1n;
+    nextSequence += 1;
+  }
+  const { seenBitmap: _oldBitmap, ...baseRecord } = record;
   return {
     ok: true,
     disposition: "claim",
     target,
     record: {
-      ...record,
-      nextSequence: record.nextSequence + 1,
+      ...baseRecord,
+      nextSequence,
+      ...(nextBitmap !== 0n ? { seenBitmap: nextBitmap.toString(16) } : {}),
       requestCount: record.requestCount + 1,
       lastClaim: {
         sequence,
@@ -786,6 +875,9 @@ export const turnBrokerDenialResponse = (
       headers: {
         "cache-control": "no-store",
         [TURN_BROKER_RESPONSE_HEADERS.denial]: "1",
+        ...(denied.status === 409 && Number.isSafeInteger(denied.nextSequence)
+          ? { [TURN_BROKER_RESPONSE_HEADERS.nextSequence]: String(denied.nextSequence) }
+          : {}),
       },
     },
   );

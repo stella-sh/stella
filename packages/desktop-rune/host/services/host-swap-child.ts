@@ -1,11 +1,7 @@
-// Isolated Bun child process that builds the reloadable Host+Main generation (`host-runtime.ts`)
-// as a CommonJS factory string. Running `Bun.build` in a short-lived, recycled child keeps native
-// bundler allocations completely out of the long-lived host process.
-
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { hostRuntimeBundlePlugin } from "./host-bundle-plugin";
-import { HOST_HANDOVER_SCHEMA } from "../kernel/handover";
+import { detectTargetHandoverSchema, HOST_HANDOVER_SCHEMA, REQUIRED_HOST_RUNTIME_EXPORTS } from "../kernel/handover";
 
 export type HostSwapBuildRequest = {
   id: number;
@@ -33,23 +29,8 @@ export type HostSwapBuildReply =
 
 const rssMb = () => Math.round((process.memoryUsage().rss / 1048576) * 10) / 10;
 
-const REQUIRED_HOST_RUNTIME_EXPORTS = [
-  "HANDOVER_SCHEMA",
-  "canAdoptHandover",
-  "getZodNamespace",
-  "start",
-  "teardown",
-  "healthCheck",
-  "checkCanTeardown",
-  "commitHandover",
-  "commitRollback",
-  "finishHotSwappedApply",
-  "handleControl",
-] as const;
-
 const tsTranspiler = new Bun.Transpiler({ loader: "ts" });
 
-/** Statically checks that the target `host-runtime.ts` exports the required lifecycle contract before Gen N is ever torn down. */
 function missingRequiredExports(entryFile: string): string[] {
   try {
     const src = readFileSync(entryFile, "utf8");
@@ -60,26 +41,9 @@ function missingRequiredExports(entryFile: string): string[] {
   }
 }
 
-/** Reads the target tree's declared `HANDOVER_SCHEMA` / `HOST_HANDOVER_SCHEMA` before touching live Gen N. */
-function detectTargetHandoverSchema(repoRoot: string, entryFile: string): number {
-  try {
-    const runtimeSrc = readFileSync(entryFile, "utf8");
-    const m = /export\s+const\s+HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(runtimeSrc);
-    if (m) return Number(m[1]);
-  } catch {}
-  const handoverFile = path.join(repoRoot, "packages", "desktop-rune", "host", "kernel", "handover.ts");
-  try {
-    const src = readFileSync(handoverFile, "utf8");
-    const m = /export\s+const\s+HOST_HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(src);
-    if (m) return Number(m[1]);
-  } catch {}
-  return HOST_HANDOVER_SCHEMA;
-}
-
 const BUN_CJS_WRAPPER =
   /^(?:\/\/[^\n]*\n)*\s*\(function\s*\(\s*exports\s*,\s*require\s*,\s*module\s*,\s*__filename\s*,\s*__dirname\s*\)\s*\{/;
 
-/** Rewrites Bun's CJS bundle output into a 10-arg lexical factory scoped to a HostGenerationScope. */
 export function wrapHostRuntimeFactory(cjsBody: string): string {
   if (BUN_CJS_WRAPPER.test(cjsBody)) {
     return cjsBody.replace(
@@ -162,5 +126,4 @@ process.on("message", (req: HostSwapBuildRequest) => {
   });
 });
 
-// Signal readiness to parent `host-swapper.ts`.
 process.send?.({ id: 0, ok: true, code: "", handoverSchema: HOST_HANDOVER_SCHEMA, buildMs: 0, inputsCount: 0, rssMb: rssMb() } satisfies HostSwapBuildReply);

@@ -44,6 +44,9 @@ import { useComputerModelKnown } from "../settings/model-preferences";
 
 import { estimateTextWidth } from "@stella/views/format";
 import { CHAT_GLIDE } from "./glide";
+
+/** A mention mark's corner in the phone composer (tighter than any radius token). */
+const MENTION_MARK_RADIUS = 3;
 const MemoComposerMicButton = memo(ComposerMicButton);
 const MemoComposerSubmitButton = memo(ComposerSubmitButton);
 
@@ -146,7 +149,7 @@ const useMentionMarks = (message: string, tokens: ReturnType<typeof useTokens>) 
     if (!message || !message.includes("@")) return EMPTY_MARKS;
     const mentions = findDelegatedModelMentions(message);
     if (mentions.length === 0) return EMPTY_MARKS;
-    return mentions.map((mention) => ({ start: mention.start, end: mention.end, color: look.color, bg: look.bg, radius: 3, pad: 0, vpad: 0 }));
+    return mentions.map((mention) => ({ start: mention.start, end: mention.end, color: look.color, bg: look.bg, radius: MENTION_MARK_RADIUS, pad: 0, vpad: 0 }));
   }, [look.bg, look.color, message]);
 };
 

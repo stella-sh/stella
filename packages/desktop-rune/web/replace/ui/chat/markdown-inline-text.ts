@@ -1,6 +1,3 @@
-// The web build's ui/chat/markdown-inline-text.ts: uses the shared mdast parser once `<markdown>`
-// has loaded it, with a CommonMark/GFM-faithful zero-dependency extractor before that so empty chat
-// boot never downloads micromark/mdast just to strip link labels.
 import { getLoadedMarkdownParser } from "../../../dom/markdown";
 
 type Node = { type: string; value?: string; children?: Node[] };

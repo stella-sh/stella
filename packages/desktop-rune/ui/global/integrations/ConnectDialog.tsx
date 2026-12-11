@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogBody, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, T } from "../../kit/compat";
+import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle } from "../../kit";
 import { useConnectDialog } from "./ConnectDialog.styles";
 import { useCallback } from "react";
 import { useNavigate } from "../../app/route-store";
@@ -6,6 +6,7 @@ import { ExecutionDevicesCard } from "../../settings/ExecutionDevicesCard";
 import { GetTheApp } from "./GetTheApp";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useT } from "@/shared/i18n";
+import { noteSignInFrom } from "@/global/auth/sign-in-from";
 
 interface ConnectDialogProps {
   open: boolean;
@@ -19,6 +20,7 @@ export const ConnectDialog = ({ open, onOpenChange }: ConnectDialogProps) => {
   const { hasConnectedAccount } = useAuthSessionState();
 
   const handleSignIn = useCallback(() => {
+    noteSignInFrom("connect");
     void navigate({
       to: ".",
       search: (prev: Record<string, unknown> | undefined) => ({
@@ -29,36 +31,32 @@ export const ConnectDialog = ({ open, onOpenChange }: ConnectDialogProps) => {
   }, [navigate]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent fit frame={{ w: 440 }} maxH={720}>
+    <Dialog id="connect-dialog" open={open} onOpenChange={onOpenChange} size="sm" fit>
         <DialogHeader>
           <DialogTitle>{t("global.integrations.connectStellaApp")}</DialogTitle>
           <DialogCloseButton />
         </DialogHeader>
-        <DialogBody {...s.connectDialog_dialogBody}>
+        <DialogBody><col w="full" {...s.connectDialog_dialogBody}>
           <col {...s.connectSection}>
-            <T role="heading" {...s.connectSectionTitle}>
+            <text role="heading" {...s.connectSectionTitle}>
               {t("global.integrations.getApp.title")}
-            </T>
+            </text>
             <row {...s.connectPanel}>
               <GetTheApp />
             </row>
           </col>
 
           <col {...s.connectSection}>
-            <T role="heading" {...s.connectSectionTitle}>
+            <text role="heading" {...s.connectSectionTitle}>
               {t("settings.executionDevices.title")}
-            </T>
+            </text>
             {hasConnectedAccount ? (
               <ExecutionDevicesCard />
             ) : (
-              <Button variant="secondary" onClick={handleSignIn}>
-                {t("global.integrations.signInToConnect")}
-              </Button>
+              <Button onPress={handleSignIn}>{t("global.integrations.signInToConnect")}</Button>
             )}
           </col>
-        </DialogBody>
-      </DialogContent>
+        </col></DialogBody>
     </Dialog>
   );
 };
