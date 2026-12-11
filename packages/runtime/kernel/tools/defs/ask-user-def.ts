@@ -12,6 +12,13 @@ import {
   type UserAskResolution,
   type UserAskSavedValueNote,
 } from "@stella/contracts/user-ask";
+import {
+  actionCardQuestion,
+  actionCardResultOf,
+  normalizeActionCard,
+  type ActionCard,
+  type ActionCardResult,
+} from "@stella/contracts/action-cards";
 
 export const ASK_USER_TOOL_NAME = "ask_user";
 
@@ -23,7 +30,7 @@ export const ASK_USER_TOOL_LABEL = "Ask the user";
 export const ASK_USER_TOOL_WORKING_TEXT = "Asking";
 
 export const ASK_USER_TOOL_DESCRIPTION =
-  "Show the user a card with up to four multiple-choice questions. It interrupts them and can push to their phone, so it is for go-aheads (spending money, deleting their data when they didn't ask for that, sending or posting as them, deploying or releasing), things that need their hands or consent (sign-in, 2FA, an approval), and real forks where a wrong guess is costly to redo; otherwise decide and say what you chose. A request that asks for the outcome (“get rid of the duplicates”) is the go-ahead, and a go-ahead already given covers the rest of that task. Open-ended questions go in plain prose, not a card. Questions appear one at a time on every device; the user picks, types an answer, or skips. Without blocking, each question proceeds with its default_choice when the timeout passes, and a later answer still reaches you; keep working on what doesn't depend on it. The chat shows the user's answers, so don't repeat them back.";
+  "Show the user a card with up to four multiple-choice questions. It interrupts them and can push to their phone, so it is for go-aheads (spending money, deleting their data when they didn't ask for that, sending or posting as them, deploying or releasing), things that need their hands or consent (sign-in, 2FA, an approval), and real forks where a wrong guess is costly to redo; otherwise decide and say what you chose. A request that asks for the outcome (“get rid of the duplicates”) is the go-ahead, and a go-ahead already given covers the rest of that task. Open-ended questions go in plain prose, not a card. Questions appear one at a time on every device; the user picks, types an answer, or skips. Without blocking, each question proceeds with its default_choice when the timeout passes, and a later answer still reaches you; keep working on what doesn't depend on it. The chat shows the user's answers, so don't repeat them back.\n\nFor paying, sending as the user, or an action they may want to allow for longer, pass `card` instead of questions: it draws the exact thing (the order with its total on the Pay button, the message as it will go out, the action with Allow once / for this task / Always), waits with no default, and goes straight to the user. Paying always needs this tap; a send or action the user allowed for this task or always comes back allowed at once (allowedByRule names the rule) with no card. A takeover card shows a page that needs their hands (CAPTCHA, passkey, bank check) with I'm done / Skip; call tab.show() first so Take over lands on it. Once you act on an approved card, call again with card_result {card_id, status: paid|sent|done|failed, confirmation?, note?}: the card in the chat becomes the receipt.";
 
 
 export const ASK_USER_TOOL_PARAMETERS: Record<string, unknown> = {
@@ -92,8 +99,17 @@ export const ASK_USER_TOOL_PARAMETERS: Record<string, unknown> = {
       type: "boolean",
       description: AT_COMPUTER_DESCRIPTION,
     },
+    card: {
+      type: "object",
+      description:
+        "Instead of questions. One of: {type:\"payment\", merchant, site?, items:[{name, detail?, amount?, quantity?}], lines?:[{label, amount}] (shipping, tax), total, currency? (ISO, default USD), pay_with? (\"Visa ••4242\"), ship_to?, valid_until? (ISO time the price holds; default 15 min)}; {type:\"send\", channel: email|post|message, app (\"Gmail\", \"X\"), account?, to:[…], cc?, subject?, body (exactly what goes out), attachments?:[file names]}; {type:\"action\", title (\"Create an issue in stella-sh/stella\"), app?, account?, summary?, details?, warning? (\"Can't be undone\"), rule? (what Always allow covers, in plain words)}; {type:\"takeover\", site, url?, instruction (\"Solve the CAPTCHA, then press I'm done\"), screenshot? (path to a PNG/JPEG of the page), browser? in-app|external|cloud}.",
+    },
+    card_result: {
+      type: "object",
+      description: "After acting on an approved card: {card_id (from its answer), status: paid|sent|done|failed, confirmation? (order or booking number), note?}. Shows no card.",
+    },
   },
-  required: ["questions"],
+  required: [],
 };
 
 export type PreparedAskUser =
@@ -104,13 +120,40 @@ export type PreparedAskUser =
       timeoutMs?: number;
       /** The caller's at_computer, when it gave one. */
       atComputer?: boolean;
+      card?: ActionCard;
     }
+  | { ok: true; cardResult: { cardId: string; result: ActionCardResult } }
   | { ok: false; error: string };
+
+const prepareCard = (args: Record<string, unknown>, options: { orchestrator: boolean }): PreparedAskUser | null => {
+  if (args.card_result !== undefined) {
+    const raw = (args.card_result ?? {}) as Record<string, unknown>;
+    const cardId = typeof raw.card_id === "string" ? raw.card_id.trim().slice(0, 160) : typeof raw.cardId === "string" ? raw.cardId.trim().slice(0, 160) : "";
+    const result = actionCardResultOf(raw);
+    if (!cardId || !result) return { ok: false, error: "card_result needs card_id (from the card's answer) and status: paid, sent, done or failed." };
+    return { ok: true, cardResult: { cardId, result } };
+  }
+  if (args.card === undefined) return null;
+  const card = normalizeActionCard(args.card);
+  if (!card) {
+    return {
+      ok: false,
+      error:
+        "That card is missing what it needs: payment needs merchant and a total above zero; send needs body (and to, for email); action needs title; takeover needs site (or url) and instruction.",
+    };
+  }
+  if (options.orchestrator) {
+    return { ok: false, error: "Cards wait for the user with no default, so the task doing the paying, sending or action shows them; have that task call ask_user with this card." };
+  }
+  return { ok: true, questions: [actionCardQuestion(card)], blocking: true, card, ...(typeof args.at_computer === "boolean" ? { atComputer: args.at_computer } : {}) };
+};
 
 export const prepareAskUser = (
   args: Record<string, unknown>,
   options: { orchestrator: boolean },
 ): PreparedAskUser => {
+  const card = prepareCard(args, options);
+  if (card) return card;
   const questions = normalizeUserAskQuestions(args);
   if (questions.length === 0) return { ok: false, error: "questions is required." };
   const thin = questions.find(

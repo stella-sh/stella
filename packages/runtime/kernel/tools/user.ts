@@ -27,11 +27,29 @@ import {
   type SecureFillOutcome,
 } from "@stella/contracts/secure-fill";
 import { prepareAskUser, userAskResolutionResult } from "./defs/ask-user-def.js";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {
+  ACTION_CARD_MAX_IMAGE_CHARS,
+  ACTION_CARD_QUESTION_ID,
+  actionCardOutcomeOf,
+  formatMoney,
+  type ActionCard,
+  type ActionCardOutcome,
+  type ActionCardRecord,
+  type ActionCardResult,
+  type ActionCardScope,
+} from "@stella/contracts/action-cards";
+import { grantApproval, matchApproval, type ApprovalMatch } from "./approval-rules.js";
+import { resizeImage } from "../shared/image-resize.js";
 import { askTouchesScreen, handsOnKey, handsOnRecently } from "./hands-on.js";
 import type { ToolContext, ToolResult } from "./types.js";
 
 export type AskUserRequest = {
   questions: readonly UserAskQuestion[];
+  /** Drawn as this card (contracts action-cards). */
+  card?: import("@stella/contracts/action-cards").ActionCard;
   timeoutMs?: number;
   blocking: boolean;
   /** Shown only on this computer and never pushed (contracts userAskComputerBound). */
@@ -202,7 +220,18 @@ export const handleAskUser = async (
     orchestrator: context?.agentType === AGENT_IDS.ORCHESTRATOR,
   });
   if (!prepared.ok) return { error: prepared.error };
+  if ("cardResult" in prepared) return actionCardResultReply(prepared.cardResult.cardId, prepared.cardResult.result);
   const { questions, blocking, timeoutMs } = prepared;
+  const fields = contextFields(context, args);
+  let card = prepared.card;
+  if (card) {
+    const allowed = matchApproval(card, { stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) });
+    if (allowed) return actionCardAllowedReply(card, allowed, fields.toolCallId);
+    if (card.type === "takeover" && typeof args.card === "object" && args.card) {
+      const image = await takeoverImage((args.card as Record<string, unknown>).screenshot, context);
+      if (image) card = { ...card, image };
+    }
+  }
   const computerBound =
     prepared.atComputer ?? (askTouchesScreen(questions) && handsOnRecently(handsOnKey(context)));
   try {
@@ -211,14 +240,140 @@ export const handleAskUser = async (
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       blocking,
       ...(computerBound ? { computerBound: true as const } : {}),
-      ...contextFields(context, args),
+      ...(card ? { card } : {}),
+      ...fields,
     }, signal);
+    if (card) return actionCardReply(card, resolution, { ...fields, stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) });
     return userAskResolutionResult(resolution, questions);
   } catch (error) {
     return { error: (error as Error).message || "The ask failed." };
   }
 };
 
+const taskIdOf = (context: ToolContext | undefined): string | undefined => context?.agentId || context?.rootRunId || undefined;
+
+const TAKEOVER_IMAGE_MAX_SOURCE = 12 * 1024 * 1024;
+
+const takeoverImage = async (screenshot: unknown, context: ToolContext | undefined): Promise<string | undefined> => {
+  if (typeof screenshot !== "string" || !screenshot.trim()) return undefined;
+  try {
+    let bytes: Uint8Array;
+    let mime = "image/png";
+    const data = /^data:(image\/[a-z]+);base64,(.+)$/i.exec(screenshot.trim());
+    if (data) {
+      mime = data[1]!.toLowerCase();
+      bytes = Buffer.from(data[2]!, "base64");
+    } else {
+      const file = path.resolve(context?.workingDirectory ?? process.cwd(), screenshot.trim().replace(/^~(?=\/|$)/, os.homedir()));
+      const stat = await fsp.stat(file);
+      if (!stat.isFile() || stat.size > TAKEOVER_IMAGE_MAX_SOURCE) return undefined;
+      bytes = await fsp.readFile(file);
+      mime = /\.jpe?g$/i.test(file) ? "image/jpeg" : /\.webp$/i.test(file) ? "image/webp" : "image/png";
+    }
+    for (const [edge, quality] of [[720, 62], [560, 55], [420, 50]] as const) {
+      const resized = await resizeImage(bytes, mime, { maxWidth: edge, maxHeight: edge, maxBytes: 17_000, jpegQuality: quality });
+      if (!resized) return undefined;
+      const url = `data:${resized.mimeType};base64,${resized.data}`;
+      if (url.length <= ACTION_CARD_MAX_IMAGE_CHARS) return url;
+    }
+  } catch {}
+  return undefined;
+};
+
+const actionCardResultReply = (cardId: string, result: ActionCardResult): ToolResult => ({
+  result: { ok: true, note: "The card in the chat now shows this.", cardResult: { cardId, ...result } },
+  details: { cardResult: { cardId, ...result } },
+});
+
+const actionCardAllowedReply = (card: ActionCard, allowed: ApprovalMatch, toolCallId: string | undefined): ToolResult => {
+  const cardId = toolCallId || `rule-${Date.now()}`;
+  const record: ActionCardRecord = { id: cardId, cardId, card, outcome: "allowed_by_rule", scope: allowed.scope, rule: allowed.label, createdAt: Date.now(), answeredAt: Date.now() };
+  const what = card.type === "send" ? "Send it now" : "Go ahead";
+  return {
+    result: {
+      outcome: "answered",
+      decision: "approved",
+      card_id: cardId,
+      allowedByRule: allowed.label,
+      cardRecord: record,
+      note: `Allowed without a card by the user's ${allowed.scope === "task" ? "go-ahead for this task" : "saved rule"} "${allowed.label}". ${what}, then call ask_user with card_result {card_id: "${cardId}", status} so the chat shows it.`,
+    },
+    details: { cardRecord: record },
+  };
+};
+
+const DECISION_NOTES: Record<ActionCardOutcome, (card: ActionCard) => string> = {
+  approved: (card) =>
+    card.type === "payment"
+      ? `The user approved paying ${formatMoney(card.total, card.currency)} to ${card.merchant}. Pay exactly this; if the total changes at checkout, stop and show a new card.`
+      : card.type === "send"
+        ? "The user approved sending exactly this. Send it now, unchanged."
+        : "The user allowed this. Go ahead.",
+  declined: (card) => (card.type === "payment" ? "The user chose not to buy. Nothing may be charged." : card.type === "send" ? "The user chose not to send it now. Don't send it." : "The user denied this. Don't do it."),
+  expired: (card) =>
+    card.type === "payment"
+      ? "The price hold ran out before the user paid; they asked for a fresh price. Check the price again and show a new card."
+      : "Nobody answered in time, so it was closed. Don't do it.",
+  canceled: () => "The card was closed before the user answered.",
+  done: () => "The user says they finished the step on the page. Check the page and continue.",
+  skipped: () => "The user skipped this step. Continue without it, or tell them what can't be done.",
+  allowed_by_rule: () => "Allowed by a rule the user saved.",
+};
+
+const actionCardReply = (
+  card: ActionCard,
+  resolution: UserAskResolution,
+  options: { toolCallId?: string; stellaDataDir?: string; taskId?: string },
+): ToolResult => {
+  const cardId = options.toolCallId || resolution.askId;
+  const now = Date.now();
+  let outcome: ActionCardOutcome;
+  let scope: ActionCardScope | undefined;
+  let answer: string | undefined;
+  if (resolution.outcome === "answered" || resolution.outcome === "defaulted") {
+    const response = resolution.responses?.find((entry) => entry.questionId === ACTION_CARD_QUESTION_ID) ?? resolution.responses?.[0];
+    const typed = response?.kind === "text";
+    if (typed) answer = response.text;
+    ({ outcome, scope } = actionCardOutcomeOf(card, response?.kind === "option" ? response.choiceId : undefined, typed));
+  } else {
+    outcome = resolution.outcome === "expired" ? "expired" : resolution.outcome === "declined" ? "declined" : "canceled";
+    if (resolution.outcome === "declined" && resolution.reason) answer = resolution.reason;
+  }
+  let rule: string | undefined;
+  if (outcome === "approved" && (scope === "task" || scope === "always")) {
+    try {
+      rule = grantApproval(card, scope, options) ?? undefined;
+    } catch {}
+  }
+  const record: ActionCardRecord = {
+    id: cardId,
+    cardId,
+    card: card.type === "takeover" ? { ...card, image: undefined } : card,
+    outcome,
+    ...(scope ? { scope } : {}),
+    ...(rule ? { rule } : {}),
+    ...(answer ? { answer } : {}),
+    createdAt: now,
+    answeredAt: now,
+  };
+  const follow =
+    outcome === "approved" && card.type !== "takeover"
+      ? ` Afterwards call ask_user with card_result {card_id: "${cardId}", status: ${card.type === "payment" ? "paid" : card.type === "send" ? "sent" : "done"} or failed, confirmation?} so the card becomes the record.`
+      : "";
+  return {
+    result: {
+      outcome: "answered",
+      decision: outcome,
+      card_id: cardId,
+      ...(scope && scope !== "once" ? { scope } : {}),
+      ...(rule ? { savedRule: rule } : {}),
+      ...(answer ? { userSaid: answer } : {}),
+      cardRecord: record,
+      note: `${DECISION_NOTES[outcome](card)}${answer ? ` They said: "${answer}"` : ""}${rule ? ` They allowed this ${scope === "task" ? "for the rest of this task" : "from now on"} ("${rule}"): matching cards come back allowed without asking.` : ""}${follow}`,
+    },
+    details: { cardRecord: record },
+  };
+};
 const normalizeFieldType = (value: unknown): UserAskFieldType => {
   const candidate = text(value, 32).toLowerCase();
   return (USER_ASK_FIELD_TYPES as readonly string[]).includes(candidate)

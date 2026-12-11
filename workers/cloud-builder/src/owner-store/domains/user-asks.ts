@@ -48,6 +48,7 @@ import {
   USER_ASK_CLOUD_ORIGIN_DEVICE_ID,
   userAskComputerBound,
 } from "@stella/contracts/user-ask";
+import { normalizeActionCard } from "@stella/contracts/action-cards";
 import { expoPushEnabled } from "../../push-expo.js";
 import {
   USER_ASK_NOTIFICATION_THREAD,
@@ -290,13 +291,14 @@ const requireAccountCaller = (caller: OwnerCaller | null): OwnerCaller => {
 
 const parseDetail = (row: AskRow): UserAskDetail => {
   const stored = JSON.parse(row.detail) as UserAskDetail;
-  return stored.kind === "question"
-    ? {
-        kind: "question",
-        questions: normalizeUserAskQuestions(stored),
-        ...(stored.computerBound === true ? { computerBound: true as const } : {}),
-      }
-    : stored;
+  if (stored.kind !== "question") return stored;
+  const card = stored.card ? normalizeActionCard(stored.card, 0) : null;
+  return {
+    kind: "question",
+    questions: normalizeUserAskQuestions(stored),
+    ...(stored.computerBound === true ? { computerBound: true as const } : {}),
+    ...(card ? { card } : {}),
+  };
 };
 
 const legacyChoiceResponses = (
@@ -437,6 +439,7 @@ const questionDetailParser = object({
   kind: literal("question"),
   questions: array(questionParser, { max: USER_ASK_MAX_QUESTIONS }),
   computerBound: optional(boolean()),
+  card: optional(json({ maxBytes: 28 * 1024 })),
 });
 
 const legacyQuestionDetailParser = object({
@@ -608,7 +611,11 @@ const validateDetail = (
   recipientKey: UserAskRecipientKey | undefined,
 ): UserAskDetail => {
   if (kind === "question") {
-    const detail = parseQuestionDetail(raw);
+    const parsed = parseQuestionDetail(raw);
+    const { card: rawCard, ...plain } = parsed as typeof parsed & { card?: unknown };
+    const card = rawCard === undefined ? null : normalizeActionCard(rawCard);
+    if (rawCard !== undefined && !card) throw new RpcError("BAD_REQUEST", "That card is not one Stella can show.");
+    const detail = card ? { ...plain, card } : plain;
     if (detail.questions.length === 0) {
       throw new RpcError("BAD_REQUEST", "A question ask needs at least one question.");
     }

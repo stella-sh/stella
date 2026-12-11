@@ -6,7 +6,7 @@ import {
   deriveConversationFiles,
   type ConversationFileEntry,
 } from "@/features/workspace-display/derive-conversation-files";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { parseReplyRefs } from "@/features/chat/lib/reply-refs";
 import { readMessageReaction } from "@stella/contracts/reply-refs";
 import type { EventRecord } from "@/features/chat/lib/event-transforms";
@@ -39,7 +39,8 @@ import {
 import type { AgentCompletionSection } from "@/features/chat/lib/agent-completion";
 import { deriveTurnMapArtifacts } from "@/features/chat/lib/derive-turn-map-artifacts";
 import { deriveTurnConnectPlan } from "@/features/chat/lib/derive-turn-connect-plan";
-import { deriveTurnAskRecords } from "@/features/chat/lib/derive-turn-ask-records";
+import { deriveActionCardResults, deriveTurnAskRecords } from "@/features/chat/lib/derive-turn-ask-records";
+import { noteActionCardResults } from "@/features/user-ask/card-results-store";
 import { filterMessagesForUiDisplay } from "@/features/chat/lib/message-display";
 import {
   stabilizeTurnRows,
@@ -651,6 +652,10 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
     [messages],
   );
   const runs = useMemo(() => promptRuns(messages), [messages]);
+  useEffect(() => {
+    const found = messages.flatMap((message) => deriveActionCardResults(message.toolEvents));
+    if (found.length > 0) noteActionCardResults(found);
+  }, [messages]);
 
   const lifecycleCacheRef = useRef<{
     lifecycleEvents: EventRecord[];

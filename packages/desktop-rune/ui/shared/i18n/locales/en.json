@@ -5521,6 +5521,87 @@
       "needsValue": "{who} needs a value"
     }
   },
+  "actionCards": {
+    "payment": {
+      "title": "Pay {amount} to {merchant}?",
+      "total": "Total",
+      "payWith": "Pay with",
+      "shipTo": "Ship to",
+      "pay": "Pay {amount}",
+      "cancel": "Don't buy",
+      "recheck": "Check price again",
+      "holds": "Price holds {time}",
+      "expired": "The price may have changed"
+    },
+    "send": {
+      "to": "To",
+      "cc": "Cc",
+      "subject": "Subject",
+      "showAll": "Show all",
+      "showLess": "Show less",
+      "many": "{first} +{count}",
+      "send": "Send",
+      "post": "Post",
+      "notNow": "Not now",
+      "title": {
+        "emailTo": "Send this email to {who}?",
+        "email": "Send this email?",
+        "postTo": "Post this to {who}?",
+        "post": "Post this?",
+        "messageTo": "Send this message to {who}?",
+        "message": "Send this message?"
+      }
+    },
+    "action": {
+      "allow": "Allow",
+      "deny": "Deny"
+    },
+    "scope": {
+      "label": "How long to allow",
+      "once": "Once",
+      "task": "This task",
+      "always": "Always"
+    },
+    "change": {
+      "open": "Change…",
+      "placeholder": "What should change?",
+      "send": "Send"
+    },
+    "takeover": {
+      "takeOver": "Take over",
+      "done": "I'm done",
+      "skip": "Skip",
+      "elsewhere": "Needs you at the computer that asked"
+    },
+    "record": {
+      "paid": "Paid {amount} · {merchant}",
+      "payFailed": "Payment didn't go through · {amount} at {merchant}",
+      "payApproved": "Approved {amount} · {merchant}",
+      "priceExpired": "Price hold ended · {amount} at {merchant}",
+      "notBought": "Didn't buy · {amount} at {merchant}",
+      "confirmation": "Order {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Post",
+        "message": "Message"
+      },
+      "sent": "Sent · {what} to {who}",
+      "sendFailed": "Not sent · {what} to {who} failed",
+      "sendApproved": "Approved · {what} to {who}",
+      "notSent": "Not sent · {what} to {who}",
+      "allowedOnce": "Allowed once",
+      "allowedLonger": "Allowed",
+      "denied": "Denied",
+      "failed": "It didn't go through",
+      "done": "Done",
+      "handedBack": "Handed back · {site}",
+      "skipped": "Skipped · {site}",
+      "byRule": "Allowed by your rule: {rule}",
+      "byTaskGrant": "Allowed for this task",
+      "ruleSaved": "Saved rule: {rule}",
+      "forTask": "For this task"
+    }
+  },
   "schedule": {
     "upcoming": "Upcoming",
     "pausedHeading": "Paused",

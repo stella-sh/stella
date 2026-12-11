@@ -1,10 +1,12 @@
 import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
 import { useT } from "@/shared/i18n";
 import { fontSize, radius, useTokens } from "../theme";
+import { ActionCardRecordView } from "./user-ask/ActionCardRecord";
 
 export function UserAskRecordCard({ record }: { record: UserAskRecord }) {
   const t = useT();
   const tokens = useTokens();
+  if (record.card) return <ActionCardRecordView record={record.card} />;
   return (
     <col w="fit" maxW="85%" minW={0} py={4} px={16} radius={radius["3xl"]} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble}>
       {record.answers.map((answer, index) => {

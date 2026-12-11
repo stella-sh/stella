@@ -155,6 +155,12 @@ export const createCloudAskUserTool = (
       orchestrator: true,
     });
     if (!prepared.ok) return failure(prepared.error);
+    if ("cardResult" in prepared) {
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({ ok: true }) }],
+        details: { cardResult: { cardId: prepared.cardResult.cardId, ...prepared.cardResult.result } },
+      };
+    }
     let resolution: UserAskResolution;
     try {
       resolution = await askOnOwner(context, prepared, toolCallId, signal);

@@ -1,3 +1,5 @@
+import type { ActionCard } from "./action-cards.js";
+
 export const USER_ASK_SCHEMA_VERSION = 1 as const;
 
 export const USER_ASK_KINDS = ["question", "secure_input"] as const;
@@ -287,6 +289,8 @@ export type UserAskQuestionDetail = Readonly<{
   kind: "question";
   questions: readonly UserAskQuestion[];
   computerBound?: true;
+  /** Drawn as this card (contracts action-cards); the questions are what an app that doesn't know it shows. */
+  card?: ActionCard;
 }>;
 
 export type UserAskSecureInputDetail = Readonly<{
@@ -318,10 +322,15 @@ export const userAskComputerBound = (detail: UserAskDetail | null | undefined): 
 
 /** A card's detail as an older backend accepts it (its detail parser refuses fields it doesn't know). */
 export const userAskDetailForOlderBackend = (detail: UserAskDetail): UserAskDetail => {
-  if (detail.computerBound !== true) return detail;
-  const { computerBound: _bound, ...rest } = detail;
-  return rest as UserAskDetail;
+  if (detail.computerBound !== true && !(detail.kind === "question" && detail.card)) return detail;
+  const { computerBound: _bound, ...rest } = detail as UserAskQuestionDetail;
+  if (rest.kind !== "question") return rest as UserAskDetail;
+  const { card: _card, ...plain } = rest;
+  return plain;
 };
+
+export const userAskCardOf = (detail: UserAskDetail | null | undefined): ActionCard | undefined =>
+  detail?.kind === "question" ? detail.card : undefined;
 
 /** Whether a card from `originDeviceId` shows on `deviceId` (undefined: a phone or the web, which hold no asks). */
 export const userAskShowsOn = (ask: Pick<UserAsk, "detail" | "originDeviceId">, deviceId: string | undefined): boolean =>

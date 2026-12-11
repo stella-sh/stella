@@ -5,6 +5,7 @@ import type {
   UserAskQuestionResponse,
 } from "./user-ask.js";
 import { USER_ASK_MAX_RESPONSE_TEXT } from "./user-ask.js";
+import { actionCardResultOf, isActionCardRecord, type ActionCardRecord, type ActionCardResult } from "./action-cards.js";
 
 export type UserAskDeckEntry = Readonly<{
   key: string;
@@ -29,7 +30,7 @@ export const userAskDeckEntries = (
   asks: readonly UserAsk[],
 ): readonly UserAskDeckEntry[] =>
   asks.flatMap((ask) =>
-    ask.detail.kind === "question"
+    ask.detail.kind === "question" && !ask.detail.card
       ? ask.detail.questions.map((question) => ({
           key: userAskDeckKey(ask.askId, question.id),
           ask,
@@ -121,7 +122,43 @@ export type UserAskRecord = Readonly<{
   createdAt: number;
   defaulted: boolean;
   answers: readonly UserAskRecordAnswer[];
+  /** An answered card (pay, send, approval, takeover), drawn as its folded record instead of the answers. */
+  card?: ActionCardRecord;
 }>;
+
+const toolResultObject = (input: unknown): Record<string, unknown> | null => {
+  let value: unknown = input;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const start = trimmed.indexOf("{");
+    if (start < 0) return null;
+    try {
+      value = JSON.parse(trimmed.slice(start));
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object") return null;
+  const source = value as Record<string, unknown>;
+  return source.result && typeof source.result === "object" && !("cardRecord" in source) && !("cardResult" in source)
+    ? toolResultObject(source.result)
+    : source;
+};
+
+/** The card record an ask_user tool result carries, when it was a card. */
+export const parseActionCardToolResult = (input: unknown): ActionCardRecord | null => {
+  const source = toolResultObject(input);
+  return source && isActionCardRecord(source.cardRecord) ? source.cardRecord : null;
+};
+
+/** A card_result an ask_user call reported (paid, sent, done, failed), keyed by its card id. */
+export const parseActionCardResultToolResult = (input: unknown): readonly [string, ActionCardResult] | null => {
+  const source = toolResultObject(input);
+  const raw = source?.cardResult as Record<string, unknown> | undefined;
+  if (!raw || typeof raw !== "object" || typeof raw.cardId !== "string") return null;
+  const result = actionCardResultOf(raw);
+  return result ? [raw.cardId, result] : null;
+};
 
 const recordAnswerOf = (input: unknown): UserAskRecordAnswer | null => {
   if (!input || typeof input !== "object") return null;

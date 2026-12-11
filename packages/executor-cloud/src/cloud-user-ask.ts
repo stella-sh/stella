@@ -331,6 +331,7 @@ export const createCloudUserAskHost = (args: {
       questions: blocking
         ? askRequest.questions.map(({ defaultChoiceId: _default, ...question }) => question)
         : askRequest.questions,
+      ...(askRequest.card ? { card: askRequest.card } : {}),
     };
     const askId = await register({
       kind: "question",

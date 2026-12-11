@@ -1,3 +1,4 @@
+import { normalizeActionCard } from "@stella/contracts/action-cards";
 import { savedAgeMs, serverNow } from "@stella/contracts/server-clock";
 import { randomInt, randomUUID } from "crypto";
 import fs from "fs";
@@ -45,6 +46,7 @@ import {
   validateUserAskResponses,
   userAskComputerBound,
   userAskDetailForOlderBackend,
+  userAskCardOf,
   userAskShowsOn,
 } from "@stella/contracts/user-ask";
 import { protectValue } from "@stella/node-shared/shared/protected-storage";
@@ -731,12 +733,18 @@ export class UserAskService {
         if (questions.length === 0) {
             throw new Error("An ask needs at least one question.");
         }
+        const card = request.card ? normalizeActionCard(request.card) : null;
         return await this.open({
             request,
             blocking,
             timeoutMs,
             kind: "question",
-            detail: { kind: "question", questions, ...(request.computerBound === true ? { computerBound: true } : {}) },
+            detail: {
+                kind: "question",
+                questions,
+                ...(request.computerBound === true ? { computerBound: true } : {}),
+                ...(card ? { card } : {}),
+            },
         });
     }
     async requestSecureInput(request) {
@@ -2101,7 +2109,7 @@ export class UserAskService {
             this.options.log?.("user_ask_push", { askId: ask.askId, reason: "open", outcome: "computer_bound" });
         }
         let response = await this.postAskOpen(ask, present);
-        if (bound && response?.status === 400) {
+        if ((bound || userAskCardOf(ask.detail)) && response?.status === 400) {
             response = await this.postAskOpen({ ...ask, detail: userAskDetailForOlderBackend(ask.detail) }, present);
         }
         if (present && !bound && response?.status === 400) {
