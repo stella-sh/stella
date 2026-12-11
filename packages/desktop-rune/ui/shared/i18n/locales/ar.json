@@ -4478,6 +4478,25 @@
       "description": "السماح لـ Stella على هاتفك أو أجهزة الكمبيوتر الأخرى ببدء مهام على هذا الكمبيوتر.",
       "title": "العمل من أجهزتك الأخرى"
     },
+    "approvalRules": {
+      "title": "مسموح دون سؤال",
+      "description": "محفوظة على هذا الكمبيوتر. الدفع يتطلب موافقتك دائمًا.",
+      "empty": "لا شيء بعد. اختر «دائمًا» عندما تسأل Stella.",
+      "used": {
+        "zero": "استُخدمت {count} مرة · آخرها {when}",
+        "one": "استُخدمت مرة واحدة · آخرها {when}",
+        "two": "استُخدمت مرتين · آخرها {when}",
+        "few": "استُخدمت {count} مرات · آخرها {when}",
+        "many": "استُخدمت {count} مرة · آخرها {when}",
+        "other": "استُخدمت {count} مرة · آخرها {when}"
+      },
+      "notUsed": "لم تُستخدم بعد",
+      "remove": "إزالة {rule}",
+      "errors": {
+        "load": "تعذّر التحميل.",
+        "remove": "تعذّرت الإزالة."
+      }
+    },
     "modelPlace": {
       "signInThere": "سجّل الدخول على ذلك الكمبيوتر، في {settings}.",
       "computersOnly": "يعمل على أجهزة الكمبيوتر الخاصة بك فقط، وليس في السحابة.",
@@ -5695,6 +5714,87 @@
     "notification": {
       "needsAnswer": "{who} بحاجة إلى إجابة",
       "needsValue": "{who} بحاجة إلى قيمة"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "هل تدفع {amount} إلى {merchant}؟",
+      "total": "الإجمالي",
+      "payWith": "الدفع باستخدام",
+      "shipTo": "الشحن إلى",
+      "pay": "ادفع {amount}",
+      "cancel": "لا تشترِ",
+      "recheck": "تحقق من السعر مجددًا",
+      "holds": "السعر ثابت لمدة {time}",
+      "expired": "ربما تغيّر السعر"
+    },
+    "send": {
+      "to": "إلى",
+      "cc": "نسخة",
+      "subject": "الموضوع",
+      "showAll": "عرض الكل",
+      "showLess": "عرض أقل",
+      "many": "{first} +{count}",
+      "send": "إرسال",
+      "post": "نشر",
+      "notNow": "ليس الآن",
+      "title": {
+        "emailTo": "هل تُرسل هذه الرسالة الإلكترونية إلى {who}؟",
+        "email": "هل تُرسل هذه الرسالة الإلكترونية؟",
+        "postTo": "هل تنشر هذا على {who}؟",
+        "post": "هل تنشر هذا؟",
+        "messageTo": "هل تُرسل هذه الرسالة إلى {who}؟",
+        "message": "هل تُرسل هذه الرسالة؟"
+      }
+    },
+    "action": {
+      "allow": "سماح",
+      "deny": "رفض"
+    },
+    "scope": {
+      "label": "مدة السماح",
+      "once": "مرة واحدة",
+      "task": "هذه المهمة",
+      "always": "دائمًا"
+    },
+    "change": {
+      "open": "تغيير…",
+      "placeholder": "ما الذي يجب تغييره؟",
+      "send": "إرسال"
+    },
+    "takeover": {
+      "takeOver": "تولَّ الأمر",
+      "done": "انتهيت",
+      "skip": "تخطٍّ",
+      "elsewhere": "يحتاج إليك على الكمبيوتر الذي طلب"
+    },
+    "record": {
+      "paid": "تم دفع {amount} · {merchant}",
+      "payFailed": "لم يتم الدفع · {amount} لدى {merchant}",
+      "payApproved": "تمت الموافقة على {amount} · {merchant}",
+      "priceExpired": "انتهى تثبيت السعر · {amount} لدى {merchant}",
+      "notBought": "لم يتم الشراء · {amount} لدى {merchant}",
+      "confirmation": "الطلب {code}",
+      "channel": {
+        "email": "بريد إلكتروني",
+        "post": "منشور",
+        "message": "رسالة"
+      },
+      "sent": "تم الإرسال · {what} إلى {who}",
+      "sendFailed": "لم يُرسل · فشل {what} إلى {who}",
+      "sendApproved": "تمت الموافقة · {what} إلى {who}",
+      "notSent": "لم يُرسل · {what} إلى {who}",
+      "allowedOnce": "مسموح مرة واحدة",
+      "allowedLonger": "مسموح",
+      "denied": "مرفوض",
+      "failed": "لم يتم ذلك",
+      "done": "تم",
+      "handedBack": "أُعيد · {site}",
+      "skipped": "تم التخطي · {site}",
+      "byRule": "مسموح وفق قاعدتك: {rule}",
+      "byTaskGrant": "مسموح لهذه المهمة",
+      "ruleSaved": "تم حفظ القاعدة: {rule}",
+      "forTask": "لهذه المهمة"
     }
   },
   "schedule": {

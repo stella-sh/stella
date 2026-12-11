@@ -4415,6 +4415,22 @@
       "description": "לאפשר ל-Stella בטלפון או במחשבים אחרים להתחיל משימות במחשב הזה.",
       "title": "עבודה מהמכשירים האחרים שלך"
     },
+    "approvalRules": {
+      "title": "מותר בלי לשאול",
+      "description": "נשמר במחשב הזה. תשלומים תמיד דורשים אישור.",
+      "empty": "עדיין אין. כש-Stella שואלת, בחרו „תמיד”.",
+      "used": {
+        "one": "שימוש אחד · לאחרונה {when}",
+        "two": "{count} שימושים · לאחרונה {when}",
+        "other": "{count} שימושים · לאחרונה {when}"
+      },
+      "notUsed": "עדיין לא בשימוש",
+      "remove": "הסרת {rule}",
+      "errors": {
+        "load": "הטעינה נכשלה.",
+        "remove": "ההסרה נכשלה."
+      }
+    },
     "modelPlace": {
       "signInThere": "יש להתחבר במחשב ההוא, ב-{settings}.",
       "computersOnly": "פועל רק במחשבים שלך, לא בענן.",
@@ -5563,6 +5579,87 @@
     "notification": {
       "needsAnswer": "{who} מחכה לתשובה",
       "needsValue": "{who} מחכה לערך"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "לשלם {amount} ל{merchant}?",
+      "total": "סה״כ",
+      "payWith": "תשלום באמצעות",
+      "shipTo": "משלוח אל",
+      "pay": "תשלום {amount}",
+      "cancel": "לא לקנות",
+      "recheck": "לבדוק שוב את המחיר",
+      "holds": "המחיר בתוקף עוד {time}",
+      "expired": "ייתכן שהמחיר השתנה"
+    },
+    "send": {
+      "to": "אל",
+      "cc": "עותק",
+      "subject": "נושא",
+      "showAll": "הצגת הכול",
+      "showLess": "הצגת פחות",
+      "many": "{first} +{count}",
+      "send": "שליחה",
+      "post": "פרסום",
+      "notNow": "לא עכשיו",
+      "title": {
+        "emailTo": "לשלוח את המייל הזה אל {who}?",
+        "email": "לשלוח את המייל הזה?",
+        "postTo": "לפרסם את זה ב-{who}?",
+        "post": "לפרסם את זה?",
+        "messageTo": "לשלוח את ההודעה הזו אל {who}?",
+        "message": "לשלוח את ההודעה הזו?"
+      }
+    },
+    "action": {
+      "allow": "לאפשר",
+      "deny": "לדחות"
+    },
+    "scope": {
+      "label": "לכמה זמן לאפשר",
+      "once": "פעם אחת",
+      "task": "המשימה הזו",
+      "always": "תמיד"
+    },
+    "change": {
+      "open": "שינוי…",
+      "placeholder": "מה צריך לשנות?",
+      "send": "שליחה"
+    },
+    "takeover": {
+      "takeOver": "השתלטות",
+      "done": "סיימתי",
+      "skip": "דילוג",
+      "elsewhere": "צריך אותך במחשב ששאל"
+    },
+    "record": {
+      "paid": "שולם {amount} · {merchant}",
+      "payFailed": "התשלום לא עבר · {amount} ב{merchant}",
+      "payApproved": "אושר {amount} · {merchant}",
+      "priceExpired": "שמירת המחיר הסתיימה · {amount} ב{merchant}",
+      "notBought": "לא נקנה · {amount} ב{merchant}",
+      "confirmation": "הזמנה {code}",
+      "channel": {
+        "email": "מייל",
+        "post": "פוסט",
+        "message": "הודעה"
+      },
+      "sent": "נשלח · {what} אל {who}",
+      "sendFailed": "לא נשלח · {what} אל {who} נכשל",
+      "sendApproved": "אושר · {what} אל {who}",
+      "notSent": "לא נשלח · {what} אל {who}",
+      "allowedOnce": "אושר פעם אחת",
+      "allowedLonger": "אושר",
+      "denied": "נדחה",
+      "failed": "זה לא עבר",
+      "done": "בוצע",
+      "handedBack": "הוחזר · {site}",
+      "skipped": "דולג · {site}",
+      "byRule": "אושר לפי הכלל שלך: {rule}",
+      "byTaskGrant": "אושר למשימה הזו",
+      "ruleSaved": "הכלל נשמר: {rule}",
+      "forTask": "למשימה הזו"
     }
   },
   "schedule": {

@@ -4373,6 +4373,20 @@
       "description": "スマートフォンやほかのコンピュータの Stella が、このコンピュータでタスクを始められるようにします。",
       "title": "ほかのデバイスからの作業"
     },
+    "approvalRules": {
+      "title": "確認なしで許可",
+      "description": "このコンピュータに保存されます。支払いは常に確認します。",
+      "empty": "まだありません。Stella が尋ねたときに「常に」を選んでください。",
+      "used": {
+        "other": "{count} 回使用 · 最終 {when}"
+      },
+      "notUsed": "未使用",
+      "remove": "{rule} を削除",
+      "errors": {
+        "load": "読み込めませんでした。",
+        "remove": "削除できませんでした。"
+      }
+    },
     "modelPlace": {
       "signInThere": "そのコンピュータの{settings}でサインインしてください。",
       "computersOnly": "お使いのコンピュータでのみ動作し、クラウドでは動作しません。",
@@ -5475,6 +5489,87 @@
     "notification": {
       "needsAnswer": "{who} が回答を待っています",
       "needsValue": "{who} が値の入力を待っています"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{merchant} に {amount} を支払いますか？",
+      "total": "合計",
+      "payWith": "支払い方法",
+      "shipTo": "配送先",
+      "pay": "{amount} を支払う",
+      "cancel": "購入しない",
+      "recheck": "価格を再確認",
+      "holds": "価格はあと {time} 有効",
+      "expired": "価格が変わっている可能性があります"
+    },
+    "send": {
+      "to": "宛先",
+      "cc": "Cc",
+      "subject": "件名",
+      "showAll": "すべて表示",
+      "showLess": "表示を減らす",
+      "many": "{first} +{count}",
+      "send": "送信",
+      "post": "投稿",
+      "notNow": "今はしない",
+      "title": {
+        "emailTo": "このメールを {who} に送信しますか？",
+        "email": "このメールを送信しますか？",
+        "postTo": "これを {who} に投稿しますか？",
+        "post": "これを投稿しますか？",
+        "messageTo": "このメッセージを {who} に送信しますか？",
+        "message": "このメッセージを送信しますか？"
+      }
+    },
+    "action": {
+      "allow": "許可",
+      "deny": "拒否"
+    },
+    "scope": {
+      "label": "許可する期間",
+      "once": "1回だけ",
+      "task": "このタスク",
+      "always": "常に"
+    },
+    "change": {
+      "open": "変更…",
+      "placeholder": "何を変えますか？",
+      "send": "送信"
+    },
+    "takeover": {
+      "takeOver": "操作を代わる",
+      "done": "完了",
+      "skip": "スキップ",
+      "elsewhere": "依頼したコンピュータでの操作が必要です"
+    },
+    "record": {
+      "paid": "{amount} を支払い済み · {merchant}",
+      "payFailed": "支払いができませんでした · {merchant} で {amount}",
+      "payApproved": "{amount} を承認 · {merchant}",
+      "priceExpired": "価格の保持期間が終了 · {merchant} で {amount}",
+      "notBought": "購入せず · {merchant} で {amount}",
+      "confirmation": "注文 {code}",
+      "channel": {
+        "email": "メール",
+        "post": "投稿",
+        "message": "メッセージ"
+      },
+      "sent": "送信済み · {who} への{what}",
+      "sendFailed": "未送信 · {who} への{what}が失敗",
+      "sendApproved": "承認済み · {who} への{what}",
+      "notSent": "未送信 · {who} への{what}",
+      "allowedOnce": "1回だけ許可",
+      "allowedLonger": "許可済み",
+      "denied": "拒否済み",
+      "failed": "うまくいきませんでした",
+      "done": "完了",
+      "handedBack": "戻しました · {site}",
+      "skipped": "スキップ · {site}",
+      "byRule": "あなたのルールで許可: {rule}",
+      "byTaskGrant": "このタスクで許可済み",
+      "ruleSaved": "ルールを保存: {rule}",
+      "forTask": "このタスクのみ"
     }
   },
   "schedule": {

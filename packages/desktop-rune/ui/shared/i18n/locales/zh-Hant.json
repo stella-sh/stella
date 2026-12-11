@@ -4373,6 +4373,20 @@
       "description": "允許手機或其他電腦上的 Stella 在這台電腦上開始任務。",
       "title": "來自其他裝置的工作"
     },
+    "approvalRules": {
+      "title": "無需詢問即可執行",
+      "description": "儲存在這台電腦上。付款一律需要確認。",
+      "empty": "目前沒有。Stella 詢問時選擇「一律」即可新增。",
+      "used": {
+        "other": "已使用 {count} 次 · 最近 {when}"
+      },
+      "notUsed": "尚未使用",
+      "remove": "移除 {rule}",
+      "errors": {
+        "load": "無法載入。",
+        "remove": "無法移除。"
+      }
+    },
     "modelPlace": {
       "signInThere": "請在那台電腦的{settings}中登入。",
       "computersOnly": "只能在你的電腦上執行，無法在雲端執行。",
@@ -5475,6 +5489,87 @@
     "notification": {
       "needsAnswer": "{who} 需要你的回答",
       "needsValue": "{who} 需要一個值"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "向 {merchant} 支付 {amount}？",
+      "total": "總計",
+      "payWith": "付款方式",
+      "shipTo": "寄送至",
+      "pay": "支付 {amount}",
+      "cancel": "不要購買",
+      "recheck": "重新確認價格",
+      "holds": "價格還保留 {time}",
+      "expired": "價格可能已變動"
+    },
+    "send": {
+      "to": "收件者",
+      "cc": "副本",
+      "subject": "主旨",
+      "showAll": "顯示全部",
+      "showLess": "收合",
+      "many": "{first} +{count}",
+      "send": "傳送",
+      "post": "發佈",
+      "notNow": "暫不",
+      "title": {
+        "emailTo": "將這封郵件寄給 {who}？",
+        "email": "寄出這封郵件？",
+        "postTo": "發佈到 {who}？",
+        "post": "發佈這則內容？",
+        "messageTo": "將這則訊息傳給 {who}？",
+        "message": "傳送這則訊息？"
+      }
+    },
+    "action": {
+      "allow": "允許",
+      "deny": "拒絕"
+    },
+    "scope": {
+      "label": "允許多久",
+      "once": "僅一次",
+      "task": "這項任務",
+      "always": "一律"
+    },
+    "change": {
+      "open": "修改…",
+      "placeholder": "需要改什麼？",
+      "send": "傳送"
+    },
+    "takeover": {
+      "takeOver": "接手",
+      "done": "我完成了",
+      "skip": "略過",
+      "elsewhere": "需要你在提出要求的電腦上操作"
+    },
+    "record": {
+      "paid": "已支付 {amount} · {merchant}",
+      "payFailed": "付款未成功 · {merchant} {amount}",
+      "payApproved": "已核准 {amount} · {merchant}",
+      "priceExpired": "價格保留已結束 · {merchant} {amount}",
+      "notBought": "未購買 · {merchant} {amount}",
+      "confirmation": "訂單 {code}",
+      "channel": {
+        "email": "郵件",
+        "post": "貼文",
+        "message": "訊息"
+      },
+      "sent": "已傳送 · {what}給 {who}",
+      "sendFailed": "未傳送 · {what}給 {who} 失敗",
+      "sendApproved": "已核准 · {what}給 {who}",
+      "notSent": "未傳送 · {what}給 {who}",
+      "allowedOnce": "已允許一次",
+      "allowedLonger": "已允許",
+      "denied": "已拒絕",
+      "failed": "沒有成功",
+      "done": "完成",
+      "handedBack": "已交還 · {site}",
+      "skipped": "已略過 · {site}",
+      "byRule": "依你的規則允許：{rule}",
+      "byTaskGrant": "這項任務已允許",
+      "ruleSaved": "已儲存規則：{rule}",
+      "forTask": "僅限這項任務"
     }
   },
   "schedule": {

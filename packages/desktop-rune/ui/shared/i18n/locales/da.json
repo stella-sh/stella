@@ -4394,6 +4394,21 @@
       "description": "Lad Stella på din telefon eller andre computere starte opgaver på denne computer.",
       "title": "Arbejde fra dine andre enheder"
     },
+    "approvalRules": {
+      "title": "Tilladt uden at spørge",
+      "description": "Gemt på denne computer. Betalinger spørger altid.",
+      "empty": "Intet endnu. Vælg »Altid«, når Stella spørger.",
+      "used": {
+        "one": "Brugt {count} gang · senest {when}",
+        "other": "Brugt {count} gange · senest {when}"
+      },
+      "notUsed": "Ikke brugt endnu",
+      "remove": "Fjern {rule}",
+      "errors": {
+        "load": "Kunne ikke indlæses.",
+        "remove": "Kunne ikke fjernes."
+      }
+    },
     "modelPlace": {
       "signInThere": "Log ind på den computer i {settings}.",
       "computersOnly": "Kører kun på dine computere, ikke i skyen.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} har brug for et svar",
       "needsValue": "{who} har brug for en værdi"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Betal {amount} til {merchant}?",
+      "total": "I alt",
+      "payWith": "Betal med",
+      "shipTo": "Lever til",
+      "pay": "Betal {amount}",
+      "cancel": "Køb ikke",
+      "recheck": "Tjek prisen igen",
+      "holds": "Prisen gælder {time} endnu",
+      "expired": "Prisen kan have ændret sig"
+    },
+    "send": {
+      "to": "Til",
+      "cc": "Cc",
+      "subject": "Emne",
+      "showAll": "Vis alle",
+      "showLess": "Vis færre",
+      "many": "{first} +{count}",
+      "send": "Send",
+      "post": "Slå op",
+      "notNow": "Ikke nu",
+      "title": {
+        "emailTo": "Send denne mail til {who}?",
+        "email": "Send denne mail?",
+        "postTo": "Slå dette op på {who}?",
+        "post": "Slå dette op?",
+        "messageTo": "Send denne besked til {who}?",
+        "message": "Send denne besked?"
+      }
+    },
+    "action": {
+      "allow": "Tillad",
+      "deny": "Afvis"
+    },
+    "scope": {
+      "label": "Hvor længe det skal tillades",
+      "once": "Én gang",
+      "task": "Denne opgave",
+      "always": "Altid"
+    },
+    "change": {
+      "open": "Ændr…",
+      "placeholder": "Hvad skal ændres?",
+      "send": "Send"
+    },
+    "takeover": {
+      "takeOver": "Overtag",
+      "done": "Jeg er færdig",
+      "skip": "Spring over",
+      "elsewhere": "Har brug for dig ved computeren, der spurgte"
+    },
+    "record": {
+      "paid": "Betalte {amount} · {merchant}",
+      "payFailed": "Betalingen gik ikke igennem · {amount} hos {merchant}",
+      "payApproved": "Godkendte {amount} · {merchant}",
+      "priceExpired": "Prisgarantien er udløbet · {amount} hos {merchant}",
+      "notBought": "Ikke købt · {amount} hos {merchant}",
+      "confirmation": "Ordre {code}",
+      "channel": {
+        "email": "Mail",
+        "post": "Opslag",
+        "message": "Besked"
+      },
+      "sent": "Sendt · {what} til {who}",
+      "sendFailed": "Ikke sendt · {what} til {who} mislykkedes",
+      "sendApproved": "Godkendt · {what} til {who}",
+      "notSent": "Ikke sendt · {what} til {who}",
+      "allowedOnce": "Tilladt én gang",
+      "allowedLonger": "Tilladt",
+      "denied": "Afvist",
+      "failed": "Det gik ikke igennem",
+      "done": "Færdig",
+      "handedBack": "Givet tilbage · {site}",
+      "skipped": "Sprunget over · {site}",
+      "byRule": "Tilladt af din regel: {rule}",
+      "byTaskGrant": "Tilladt for denne opgave",
+      "ruleSaved": "Regel gemt: {rule}",
+      "forTask": "For denne opgave"
     }
   },
   "schedule": {

@@ -4410,6 +4410,22 @@
       "description": "Autoriser Stella sur votre téléphone ou vos autres ordinateurs à lancer des tâches sur cet ordinateur.",
       "title": "Travail depuis vos autres appareils"
     },
+    "approvalRules": {
+      "title": "Autorisé sans demander",
+      "description": "Enregistré sur cet ordinateur. Les paiements demandent toujours.",
+      "empty": "Rien pour l’instant. Choisissez « Toujours » quand Stella demande.",
+      "used": {
+        "one": "Utilisé {count} fois · dernière fois {when}",
+        "many": "Utilisé {count} fois · dernière fois {when}",
+        "other": "Utilisé {count} fois · dernière fois {when}"
+      },
+      "notUsed": "Pas encore utilisé",
+      "remove": "Retirer {rule}",
+      "errors": {
+        "load": "Chargement impossible.",
+        "remove": "Suppression impossible."
+      }
+    },
     "modelPlace": {
       "signInThere": "Connectez-vous sur cet ordinateur, dans {settings}.",
       "computersOnly": "Fonctionne uniquement sur vos ordinateurs, pas dans le cloud.",
@@ -5558,6 +5574,87 @@
     "notification": {
       "needsAnswer": "{who} attend une réponse",
       "needsValue": "{who} a besoin d’une valeur"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Payer {amount} à {merchant} ?",
+      "total": "Total",
+      "payWith": "Payer avec",
+      "shipTo": "Livrer à",
+      "pay": "Payer {amount}",
+      "cancel": "Ne pas acheter",
+      "recheck": "Revérifier le prix",
+      "holds": "Prix garanti encore {time}",
+      "expired": "Le prix a peut-être changé"
+    },
+    "send": {
+      "to": "À",
+      "cc": "Cc",
+      "subject": "Objet",
+      "showAll": "Tout afficher",
+      "showLess": "Afficher moins",
+      "many": "{first} +{count}",
+      "send": "Envoyer",
+      "post": "Publier",
+      "notNow": "Pas maintenant",
+      "title": {
+        "emailTo": "Envoyer cet e-mail à {who} ?",
+        "email": "Envoyer cet e-mail ?",
+        "postTo": "Publier ceci sur {who} ?",
+        "post": "Publier ceci ?",
+        "messageTo": "Envoyer ce message à {who} ?",
+        "message": "Envoyer ce message ?"
+      }
+    },
+    "action": {
+      "allow": "Autoriser",
+      "deny": "Refuser"
+    },
+    "scope": {
+      "label": "Durée de l’autorisation",
+      "once": "Une fois",
+      "task": "Cette tâche",
+      "always": "Toujours"
+    },
+    "change": {
+      "open": "Modifier…",
+      "placeholder": "Que faut-il changer ?",
+      "send": "Envoyer"
+    },
+    "takeover": {
+      "takeOver": "Prendre la main",
+      "done": "J’ai fini",
+      "skip": "Passer",
+      "elsewhere": "Vous êtes attendu sur l’ordinateur qui a demandé"
+    },
+    "record": {
+      "paid": "{amount} payé · {merchant}",
+      "payFailed": "Le paiement n’a pas abouti · {amount} chez {merchant}",
+      "payApproved": "{amount} approuvé · {merchant}",
+      "priceExpired": "Garantie de prix terminée · {amount} chez {merchant}",
+      "notBought": "Pas acheté · {amount} chez {merchant}",
+      "confirmation": "Commande {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Publication",
+        "message": "Message"
+      },
+      "sent": "Envoyé · {what} à {who}",
+      "sendFailed": "Non envoyé · échec de {what} à {who}",
+      "sendApproved": "Approuvé · {what} à {who}",
+      "notSent": "Non envoyé · {what} à {who}",
+      "allowedOnce": "Autorisé une fois",
+      "allowedLonger": "Autorisé",
+      "denied": "Refusé",
+      "failed": "Ça n’a pas abouti",
+      "done": "Terminé",
+      "handedBack": "Rendu · {site}",
+      "skipped": "Passé · {site}",
+      "byRule": "Autorisé par votre règle : {rule}",
+      "byTaskGrant": "Autorisé pour cette tâche",
+      "ruleSaved": "Règle enregistrée : {rule}",
+      "forTask": "Pour cette tâche"
     }
   },
   "schedule": {

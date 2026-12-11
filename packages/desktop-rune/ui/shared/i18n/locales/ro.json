@@ -4415,6 +4415,22 @@
       "description": "Permite ca Stella de pe telefon sau de pe alte computere să pornească sarcini pe acest computer.",
       "title": "Lucru de pe celelalte dispozitive"
     },
+    "approvalRules": {
+      "title": "Permis fără întrebare",
+      "description": "Salvat pe acest computer. Plățile întreabă mereu.",
+      "empty": "Nimic încă. Alege „Mereu” când întreabă Stella.",
+      "used": {
+        "one": "Folosit de {count} dată · ultima dată {when}",
+        "few": "Folosit de {count} ori · ultima dată {when}",
+        "other": "Folosit de {count} de ori · ultima dată {when}"
+      },
+      "notUsed": "Nefolosit încă",
+      "remove": "Elimină {rule}",
+      "errors": {
+        "load": "Nu s-a putut încărca.",
+        "remove": "Nu s-a putut elimina."
+      }
+    },
     "modelPlace": {
       "signInThere": "Conectează-te pe acel computer, în {settings}.",
       "computersOnly": "Rulează doar pe computerele tale, nu în cloud.",
@@ -5563,6 +5579,87 @@
     "notification": {
       "needsAnswer": "{who} așteaptă un răspuns",
       "needsValue": "{who} are nevoie de o valoare"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Plătești {amount} către {merchant}?",
+      "total": "Total",
+      "payWith": "Plătește cu",
+      "shipTo": "Livrează la",
+      "pay": "Plătește {amount}",
+      "cancel": "Nu cumpăra",
+      "recheck": "Verifică din nou prețul",
+      "holds": "Prețul mai e valabil {time}",
+      "expired": "Prețul s-ar putea să se fi schimbat"
+    },
+    "send": {
+      "to": "Către",
+      "cc": "Cc",
+      "subject": "Subiect",
+      "showAll": "Arată tot",
+      "showLess": "Arată mai puțin",
+      "many": "{first} +{count}",
+      "send": "Trimite",
+      "post": "Publică",
+      "notNow": "Nu acum",
+      "title": {
+        "emailTo": "Trimiți acest e-mail către {who}?",
+        "email": "Trimiți acest e-mail?",
+        "postTo": "Publici asta pe {who}?",
+        "post": "Publici asta?",
+        "messageTo": "Trimiți acest mesaj către {who}?",
+        "message": "Trimiți acest mesaj?"
+      }
+    },
+    "action": {
+      "allow": "Permite",
+      "deny": "Refuză"
+    },
+    "scope": {
+      "label": "Cât timp să fie permis",
+      "once": "O dată",
+      "task": "Această sarcină",
+      "always": "Mereu"
+    },
+    "change": {
+      "open": "Modifică…",
+      "placeholder": "Ce ar trebui schimbat?",
+      "send": "Trimite"
+    },
+    "takeover": {
+      "takeOver": "Preia controlul",
+      "done": "Am terminat",
+      "skip": "Omite",
+      "elsewhere": "Are nevoie de tine la computerul care a cerut"
+    },
+    "record": {
+      "paid": "Plătit {amount} · {merchant}",
+      "payFailed": "Plata nu a reușit · {amount} la {merchant}",
+      "payApproved": "Aprobat {amount} · {merchant}",
+      "priceExpired": "Garanția prețului a expirat · {amount} la {merchant}",
+      "notBought": "Necumpărat · {amount} la {merchant}",
+      "confirmation": "Comanda {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Postare",
+        "message": "Mesaj"
+      },
+      "sent": "Trimis · {what} către {who}",
+      "sendFailed": "Netrimis · {what} către {who} a eșuat",
+      "sendApproved": "Aprobat · {what} către {who}",
+      "notSent": "Netrimis · {what} către {who}",
+      "allowedOnce": "Permis o dată",
+      "allowedLonger": "Permis",
+      "denied": "Refuzat",
+      "failed": "Nu a reușit",
+      "done": "Gata",
+      "handedBack": "Predat înapoi · {site}",
+      "skipped": "Omis · {site}",
+      "byRule": "Permis de regula ta: {rule}",
+      "byTaskGrant": "Permis pentru această sarcină",
+      "ruleSaved": "Regulă salvată: {rule}",
+      "forTask": "Pentru această sarcină"
     }
   },
   "schedule": {

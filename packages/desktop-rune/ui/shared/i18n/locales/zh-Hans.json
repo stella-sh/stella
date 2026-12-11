@@ -4373,6 +4373,20 @@
       "description": "允许手机或其他电脑上的 Stella 在这台电脑上开始任务。",
       "title": "来自其他设备的工作"
     },
+    "approvalRules": {
+      "title": "无需询问即可执行",
+      "description": "保存在这台电脑上。付款始终需要确认。",
+      "empty": "还没有。Stella 询问时选择“始终”即可添加。",
+      "used": {
+        "other": "已使用 {count} 次 · 最近 {when}"
+      },
+      "notUsed": "尚未使用",
+      "remove": "移除 {rule}",
+      "errors": {
+        "load": "无法加载。",
+        "remove": "无法移除。"
+      }
+    },
     "modelPlace": {
       "signInThere": "请在那台电脑的{settings}中登录。",
       "computersOnly": "只能在你的电脑上运行，不能在云端运行。",
@@ -5475,6 +5489,87 @@
     "notification": {
       "needsAnswer": "{who} 需要你的回答",
       "needsValue": "{who} 需要一个值"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "向 {merchant} 支付 {amount}？",
+      "total": "合计",
+      "payWith": "支付方式",
+      "shipTo": "配送至",
+      "pay": "支付 {amount}",
+      "cancel": "不买了",
+      "recheck": "重新核对价格",
+      "holds": "价格还保留 {time}",
+      "expired": "价格可能已变动"
+    },
+    "send": {
+      "to": "收件人",
+      "cc": "抄送",
+      "subject": "主题",
+      "showAll": "显示全部",
+      "showLess": "收起",
+      "many": "{first} +{count}",
+      "send": "发送",
+      "post": "发布",
+      "notNow": "暂不",
+      "title": {
+        "emailTo": "把这封邮件发给 {who}？",
+        "email": "发送这封邮件？",
+        "postTo": "发布到 {who}？",
+        "post": "发布这条内容？",
+        "messageTo": "把这条消息发给 {who}？",
+        "message": "发送这条消息？"
+      }
+    },
+    "action": {
+      "allow": "允许",
+      "deny": "拒绝"
+    },
+    "scope": {
+      "label": "允许多久",
+      "once": "仅一次",
+      "task": "本任务",
+      "always": "始终"
+    },
+    "change": {
+      "open": "修改…",
+      "placeholder": "需要改什么？",
+      "send": "发送"
+    },
+    "takeover": {
+      "takeOver": "接管",
+      "done": "我完成了",
+      "skip": "跳过",
+      "elsewhere": "需要你在发起请求的电脑上操作"
+    },
+    "record": {
+      "paid": "已支付 {amount} · {merchant}",
+      "payFailed": "支付未成功 · {merchant} {amount}",
+      "payApproved": "已批准 {amount} · {merchant}",
+      "priceExpired": "价格保留已结束 · {merchant} {amount}",
+      "notBought": "未购买 · {merchant} {amount}",
+      "confirmation": "订单 {code}",
+      "channel": {
+        "email": "邮件",
+        "post": "帖子",
+        "message": "消息"
+      },
+      "sent": "已发送 · {what}给 {who}",
+      "sendFailed": "未发送 · {what}给 {who} 失败",
+      "sendApproved": "已批准 · {what}给 {who}",
+      "notSent": "未发送 · {what}给 {who}",
+      "allowedOnce": "已允许一次",
+      "allowedLonger": "已允许",
+      "denied": "已拒绝",
+      "failed": "没有成功",
+      "done": "完成",
+      "handedBack": "已交还 · {site}",
+      "skipped": "已跳过 · {site}",
+      "byRule": "按你的规则允许：{rule}",
+      "byTaskGrant": "本任务已允许",
+      "ruleSaved": "已保存规则：{rule}",
+      "forTask": "仅本任务"
     }
   },
   "schedule": {

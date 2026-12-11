@@ -4373,6 +4373,20 @@
       "description": "Izinkan Stella di ponsel atau komputer lain memulai tugas di komputer ini.",
       "title": "Pekerjaan dari perangkat Anda yang lain"
     },
+    "approvalRules": {
+      "title": "Diizinkan tanpa bertanya",
+      "description": "Disimpan di komputer ini. Pembayaran selalu bertanya.",
+      "empty": "Belum ada. Pilih “Selalu” saat Stella bertanya.",
+      "used": {
+        "other": "Dipakai {count} kali · terakhir {when}"
+      },
+      "notUsed": "Belum dipakai",
+      "remove": "Hapus {rule}",
+      "errors": {
+        "load": "Gagal memuat.",
+        "remove": "Gagal menghapus."
+      }
+    },
     "modelPlace": {
       "signInThere": "Masuk di komputer tersebut, di {settings}.",
       "computersOnly": "Hanya berjalan di komputer Anda, tidak di cloud.",
@@ -5475,6 +5489,87 @@
     "notification": {
       "needsAnswer": "{who} memerlukan jawaban",
       "needsValue": "{who} memerlukan sebuah nilai"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Bayar {amount} ke {merchant}?",
+      "total": "Total",
+      "payWith": "Bayar dengan",
+      "shipTo": "Kirim ke",
+      "pay": "Bayar {amount}",
+      "cancel": "Jangan beli",
+      "recheck": "Cek harga lagi",
+      "holds": "Harga berlaku {time} lagi",
+      "expired": "Harganya mungkin sudah berubah"
+    },
+    "send": {
+      "to": "Kepada",
+      "cc": "Cc",
+      "subject": "Subjek",
+      "showAll": "Tampilkan semua",
+      "showLess": "Tampilkan lebih sedikit",
+      "many": "{first} +{count}",
+      "send": "Kirim",
+      "post": "Posting",
+      "notNow": "Nanti saja",
+      "title": {
+        "emailTo": "Kirim email ini ke {who}?",
+        "email": "Kirim email ini?",
+        "postTo": "Posting ini ke {who}?",
+        "post": "Posting ini?",
+        "messageTo": "Kirim pesan ini ke {who}?",
+        "message": "Kirim pesan ini?"
+      }
+    },
+    "action": {
+      "allow": "Izinkan",
+      "deny": "Tolak"
+    },
+    "scope": {
+      "label": "Berapa lama diizinkan",
+      "once": "Sekali",
+      "task": "Tugas ini",
+      "always": "Selalu"
+    },
+    "change": {
+      "open": "Ubah…",
+      "placeholder": "Apa yang perlu diubah?",
+      "send": "Kirim"
+    },
+    "takeover": {
+      "takeOver": "Ambil alih",
+      "done": "Sudah selesai",
+      "skip": "Lewati",
+      "elsewhere": "Butuh kamu di komputer yang meminta"
+    },
+    "record": {
+      "paid": "Dibayar {amount} · {merchant}",
+      "payFailed": "Pembayaran gagal · {amount} di {merchant}",
+      "payApproved": "Disetujui {amount} · {merchant}",
+      "priceExpired": "Masa harga berakhir · {amount} di {merchant}",
+      "notBought": "Tidak dibeli · {amount} di {merchant}",
+      "confirmation": "Pesanan {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Postingan",
+        "message": "Pesan"
+      },
+      "sent": "Terkirim · {what} ke {who}",
+      "sendFailed": "Tidak terkirim · {what} ke {who} gagal",
+      "sendApproved": "Disetujui · {what} ke {who}",
+      "notSent": "Tidak terkirim · {what} ke {who}",
+      "allowedOnce": "Diizinkan sekali",
+      "allowedLonger": "Diizinkan",
+      "denied": "Ditolak",
+      "failed": "Tidak berhasil",
+      "done": "Selesai",
+      "handedBack": "Dikembalikan · {site}",
+      "skipped": "Dilewati · {site}",
+      "byRule": "Diizinkan oleh aturanmu: {rule}",
+      "byTaskGrant": "Diizinkan untuk tugas ini",
+      "ruleSaved": "Aturan disimpan: {rule}",
+      "forTask": "Untuk tugas ini"
     }
   },
   "schedule": {

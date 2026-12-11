@@ -4394,6 +4394,21 @@
       "description": "Laat Stella op je telefoon of andere computers taken starten op deze computer.",
       "title": "Werk vanaf je andere apparaten"
     },
+    "approvalRules": {
+      "title": "Toegestaan zonder te vragen",
+      "description": "Opgeslagen op deze computer. Betalingen vragen altijd.",
+      "empty": "Nog niets. Kies ‘Altijd’ als Stella het vraagt.",
+      "used": {
+        "one": "{count} keer gebruikt · laatst {when}",
+        "other": "{count} keer gebruikt · laatst {when}"
+      },
+      "notUsed": "Nog niet gebruikt",
+      "remove": "{rule} verwijderen",
+      "errors": {
+        "load": "Laden lukte niet.",
+        "remove": "Verwijderen lukte niet."
+      }
+    },
     "modelPlace": {
       "signInThere": "Log in op die computer, in {settings}.",
       "computersOnly": "Werkt alleen op je computers, niet in de cloud.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} heeft een antwoord nodig",
       "needsValue": "{who} heeft een waarde nodig"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{amount} betalen aan {merchant}?",
+      "total": "Totaal",
+      "payWith": "Betalen met",
+      "shipTo": "Verzenden naar",
+      "pay": "{amount} betalen",
+      "cancel": "Niet kopen",
+      "recheck": "Prijs opnieuw controleren",
+      "holds": "Prijs geldt nog {time}",
+      "expired": "De prijs is misschien veranderd"
+    },
+    "send": {
+      "to": "Aan",
+      "cc": "Cc",
+      "subject": "Onderwerp",
+      "showAll": "Alles tonen",
+      "showLess": "Minder tonen",
+      "many": "{first} +{count}",
+      "send": "Versturen",
+      "post": "Plaatsen",
+      "notNow": "Niet nu",
+      "title": {
+        "emailTo": "Deze e-mail naar {who} sturen?",
+        "email": "Deze e-mail versturen?",
+        "postTo": "Dit op {who} plaatsen?",
+        "post": "Dit plaatsen?",
+        "messageTo": "Dit bericht naar {who} sturen?",
+        "message": "Dit bericht versturen?"
+      }
+    },
+    "action": {
+      "allow": "Toestaan",
+      "deny": "Weigeren"
+    },
+    "scope": {
+      "label": "Hoe lang toestaan",
+      "once": "Eén keer",
+      "task": "Deze taak",
+      "always": "Altijd"
+    },
+    "change": {
+      "open": "Wijzigen…",
+      "placeholder": "Wat moet er anders?",
+      "send": "Versturen"
+    },
+    "takeover": {
+      "takeOver": "Overnemen",
+      "done": "Ik ben klaar",
+      "skip": "Overslaan",
+      "elsewhere": "Je bent nodig op de computer die het vroeg"
+    },
+    "record": {
+      "paid": "{amount} betaald · {merchant}",
+      "payFailed": "Betaling mislukt · {amount} bij {merchant}",
+      "payApproved": "{amount} goedgekeurd · {merchant}",
+      "priceExpired": "Prijsgarantie verlopen · {amount} bij {merchant}",
+      "notBought": "Niet gekocht · {amount} bij {merchant}",
+      "confirmation": "Bestelling {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Bericht",
+        "message": "Bericht"
+      },
+      "sent": "Verstuurd · {what} naar {who}",
+      "sendFailed": "Niet verstuurd · {what} naar {who} mislukt",
+      "sendApproved": "Goedgekeurd · {what} naar {who}",
+      "notSent": "Niet verstuurd · {what} naar {who}",
+      "allowedOnce": "Eén keer toegestaan",
+      "allowedLonger": "Toegestaan",
+      "denied": "Geweigerd",
+      "failed": "Dat is niet gelukt",
+      "done": "Klaar",
+      "handedBack": "Teruggegeven · {site}",
+      "skipped": "Overgeslagen · {site}",
+      "byRule": "Toegestaan door je regel: {rule}",
+      "byTaskGrant": "Toegestaan voor deze taak",
+      "ruleSaved": "Regel opgeslagen: {rule}",
+      "forTask": "Voor deze taak"
     }
   },
   "schedule": {

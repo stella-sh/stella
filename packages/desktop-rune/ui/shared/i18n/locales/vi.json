@@ -4373,6 +4373,20 @@
       "description": "Cho phép Stella trên điện thoại hoặc máy tính khác bắt đầu tác vụ trên máy tính này.",
       "title": "Công việc từ các thiết bị khác"
     },
+    "approvalRules": {
+      "title": "Cho phép không cần hỏi",
+      "description": "Lưu trên máy tính này. Thanh toán luôn hỏi lại.",
+      "empty": "Chưa có gì. Chọn “Luôn luôn” khi Stella hỏi.",
+      "used": {
+        "other": "Đã dùng {count} lần · gần nhất {when}"
+      },
+      "notUsed": "Chưa dùng",
+      "remove": "Xóa {rule}",
+      "errors": {
+        "load": "Không tải được.",
+        "remove": "Không xóa được."
+      }
+    },
     "modelPlace": {
       "signInThere": "Đăng nhập trên máy tính đó, trong {settings}.",
       "computersOnly": "Chỉ chạy trên máy tính của bạn, không chạy trên đám mây.",
@@ -5475,6 +5489,87 @@
     "notification": {
       "needsAnswer": "{who} cần câu trả lời",
       "needsValue": "{who} cần một giá trị"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Thanh toán {amount} cho {merchant}?",
+      "total": "Tổng cộng",
+      "payWith": "Thanh toán bằng",
+      "shipTo": "Giao đến",
+      "pay": "Thanh toán {amount}",
+      "cancel": "Không mua",
+      "recheck": "Kiểm tra lại giá",
+      "holds": "Giá giữ thêm {time}",
+      "expired": "Giá có thể đã thay đổi"
+    },
+    "send": {
+      "to": "Đến",
+      "cc": "Cc",
+      "subject": "Chủ đề",
+      "showAll": "Hiện tất cả",
+      "showLess": "Thu gọn",
+      "many": "{first} +{count}",
+      "send": "Gửi",
+      "post": "Đăng",
+      "notNow": "Để sau",
+      "title": {
+        "emailTo": "Gửi email này đến {who}?",
+        "email": "Gửi email này?",
+        "postTo": "Đăng nội dung này lên {who}?",
+        "post": "Đăng nội dung này?",
+        "messageTo": "Gửi tin nhắn này đến {who}?",
+        "message": "Gửi tin nhắn này?"
+      }
+    },
+    "action": {
+      "allow": "Cho phép",
+      "deny": "Từ chối"
+    },
+    "scope": {
+      "label": "Cho phép trong bao lâu",
+      "once": "Một lần",
+      "task": "Tác vụ này",
+      "always": "Luôn luôn"
+    },
+    "change": {
+      "open": "Thay đổi…",
+      "placeholder": "Cần thay đổi gì?",
+      "send": "Gửi"
+    },
+    "takeover": {
+      "takeOver": "Tiếp quản",
+      "done": "Tôi xong rồi",
+      "skip": "Bỏ qua",
+      "elsewhere": "Cần bạn ở máy tính đã hỏi"
+    },
+    "record": {
+      "paid": "Đã thanh toán {amount} · {merchant}",
+      "payFailed": "Thanh toán không thành công · {amount} tại {merchant}",
+      "payApproved": "Đã duyệt {amount} · {merchant}",
+      "priceExpired": "Hết thời gian giữ giá · {amount} tại {merchant}",
+      "notBought": "Không mua · {amount} tại {merchant}",
+      "confirmation": "Đơn hàng {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Bài đăng",
+        "message": "Tin nhắn"
+      },
+      "sent": "Đã gửi · {what} đến {who}",
+      "sendFailed": "Chưa gửi · {what} đến {who} thất bại",
+      "sendApproved": "Đã duyệt · {what} đến {who}",
+      "notSent": "Chưa gửi · {what} đến {who}",
+      "allowedOnce": "Đã cho phép một lần",
+      "allowedLonger": "Đã cho phép",
+      "denied": "Đã từ chối",
+      "failed": "Không thành công",
+      "done": "Xong",
+      "handedBack": "Đã trả lại · {site}",
+      "skipped": "Đã bỏ qua · {site}",
+      "byRule": "Được phép theo quy tắc của bạn: {rule}",
+      "byTaskGrant": "Được phép cho tác vụ này",
+      "ruleSaved": "Đã lưu quy tắc: {rule}",
+      "forTask": "Cho tác vụ này"
     }
   },
   "schedule": {

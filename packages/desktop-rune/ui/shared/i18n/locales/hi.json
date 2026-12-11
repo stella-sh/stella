@@ -4394,6 +4394,21 @@
       "description": "अपने फ़ोन या दूसरे कंप्यूटर पर Stella को इस कंप्यूटर पर टास्क शुरू करने दें।",
       "title": "आपके दूसरे डिवाइस से काम"
     },
+    "approvalRules": {
+      "title": "बिना पूछे अनुमति",
+      "description": "इस कंप्यूटर पर सहेजा गया। भुगतान हमेशा पूछते हैं।",
+      "empty": "अभी कुछ नहीं। जब Stella पूछे, “हमेशा” चुनें।",
+      "used": {
+        "one": "{count} बार इस्तेमाल · आखिरी बार {when}",
+        "other": "{count} बार इस्तेमाल · आखिरी बार {when}"
+      },
+      "notUsed": "अभी इस्तेमाल नहीं हुआ",
+      "remove": "{rule} हटाएँ",
+      "errors": {
+        "load": "लोड नहीं हो सका।",
+        "remove": "हटाया नहीं जा सका।"
+      }
+    },
     "modelPlace": {
       "signInThere": "उस कंप्यूटर पर {settings} में साइन इन करें।",
       "computersOnly": "केवल आपके कंप्यूटर पर चलता है, क्लाउड में नहीं।",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} को जवाब चाहिए",
       "needsValue": "{who} को एक वैल्यू चाहिए"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{merchant} को {amount} का भुगतान करें?",
+      "total": "कुल",
+      "payWith": "इससे भुगतान करें",
+      "shipTo": "यहाँ भेजें",
+      "pay": "{amount} चुकाएँ",
+      "cancel": "न खरीदें",
+      "recheck": "कीमत फिर से जाँचें",
+      "holds": "कीमत {time} और मान्य है",
+      "expired": "कीमत बदल गई हो सकती है"
+    },
+    "send": {
+      "to": "प्रति",
+      "cc": "Cc",
+      "subject": "विषय",
+      "showAll": "सभी दिखाएँ",
+      "showLess": "कम दिखाएँ",
+      "many": "{first} +{count}",
+      "send": "भेजें",
+      "post": "पोस्ट करें",
+      "notNow": "अभी नहीं",
+      "title": {
+        "emailTo": "यह ईमेल {who} को भेजें?",
+        "email": "यह ईमेल भेजें?",
+        "postTo": "इसे {who} पर पोस्ट करें?",
+        "post": "इसे पोस्ट करें?",
+        "messageTo": "यह संदेश {who} को भेजें?",
+        "message": "यह संदेश भेजें?"
+      }
+    },
+    "action": {
+      "allow": "अनुमति दें",
+      "deny": "मना करें"
+    },
+    "scope": {
+      "label": "कितनी देर अनुमति दें",
+      "once": "एक बार",
+      "task": "यह टास्क",
+      "always": "हमेशा"
+    },
+    "change": {
+      "open": "बदलें…",
+      "placeholder": "क्या बदलना है?",
+      "send": "भेजें"
+    },
+    "takeover": {
+      "takeOver": "कंट्रोल लें",
+      "done": "हो गया",
+      "skip": "छोड़ें",
+      "elsewhere": "पूछने वाले कंप्यूटर पर आपकी ज़रूरत है"
+    },
+    "record": {
+      "paid": "{amount} चुकाए · {merchant}",
+      "payFailed": "भुगतान नहीं हुआ · {merchant} पर {amount}",
+      "payApproved": "{amount} मंज़ूर · {merchant}",
+      "priceExpired": "कीमत की अवधि खत्म · {merchant} पर {amount}",
+      "notBought": "नहीं खरीदा · {merchant} पर {amount}",
+      "confirmation": "ऑर्डर {code}",
+      "channel": {
+        "email": "ईमेल",
+        "post": "पोस्ट",
+        "message": "संदेश"
+      },
+      "sent": "भेजा गया · {who} को {what}",
+      "sendFailed": "नहीं भेजा गया · {who} को {what} विफल",
+      "sendApproved": "मंज़ूर · {who} को {what}",
+      "notSent": "नहीं भेजा गया · {who} को {what}",
+      "allowedOnce": "एक बार अनुमति दी",
+      "allowedLonger": "अनुमति दी",
+      "denied": "मना किया",
+      "failed": "यह नहीं हो पाया",
+      "done": "हो गया",
+      "handedBack": "वापस सौंपा · {site}",
+      "skipped": "छोड़ा · {site}",
+      "byRule": "आपके नियम से अनुमति: {rule}",
+      "byTaskGrant": "इस टास्क के लिए अनुमति",
+      "ruleSaved": "नियम सहेजा: {rule}",
+      "forTask": "इस टास्क के लिए"
     }
   },
   "schedule": {

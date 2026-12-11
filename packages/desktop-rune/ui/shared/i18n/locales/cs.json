@@ -4436,6 +4436,23 @@
       "description": "Povolit Stelle na telefonu nebo jiných počítačích spouštět úkoly na tomto počítači.",
       "title": "Práce z vašich dalších zařízení"
     },
+    "approvalRules": {
+      "title": "Povoleno bez ptaní",
+      "description": "Uloženo v tomto počítači. Platby se ptají vždy.",
+      "empty": "Zatím nic. Až se Stella zeptá, zvolte „Vždy“.",
+      "used": {
+        "one": "Použito {count}× · naposledy {when}",
+        "few": "Použito {count}× · naposledy {when}",
+        "many": "Použito {count}× · naposledy {when}",
+        "other": "Použito {count}× · naposledy {when}"
+      },
+      "notUsed": "Zatím nepoužito",
+      "remove": "Odebrat {rule}",
+      "errors": {
+        "load": "Nepodařilo se načíst.",
+        "remove": "Nepodařilo se odebrat."
+      }
+    },
     "modelPlace": {
       "signInThere": "Přihlaste se na tom počítači, v {settings}.",
       "computersOnly": "Běží jen na vašich počítačích, ne v cloudu.",
@@ -5607,6 +5624,87 @@
     "notification": {
       "needsAnswer": "{who} potřebuje odpověď",
       "needsValue": "{who} potřebuje hodnotu"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Zaplatit {amount} obchodníkovi {merchant}?",
+      "total": "Celkem",
+      "payWith": "Platit přes",
+      "shipTo": "Doručit na",
+      "pay": "Zaplatit {amount}",
+      "cancel": "Nekupovat",
+      "recheck": "Znovu ověřit cenu",
+      "holds": "Cena platí ještě {time}",
+      "expired": "Cena se mohla změnit"
+    },
+    "send": {
+      "to": "Komu",
+      "cc": "Kopie",
+      "subject": "Předmět",
+      "showAll": "Zobrazit vše",
+      "showLess": "Zobrazit méně",
+      "many": "{first} +{count}",
+      "send": "Odeslat",
+      "post": "Zveřejnit",
+      "notNow": "Teď ne",
+      "title": {
+        "emailTo": "Odeslat tento e-mail na {who}?",
+        "email": "Odeslat tento e-mail?",
+        "postTo": "Zveřejnit to na {who}?",
+        "post": "Zveřejnit to?",
+        "messageTo": "Poslat tuto zprávu na {who}?",
+        "message": "Poslat tuto zprávu?"
+      }
+    },
+    "action": {
+      "allow": "Povolit",
+      "deny": "Zamítnout"
+    },
+    "scope": {
+      "label": "Jak dlouho povolit",
+      "once": "Jednou",
+      "task": "Tento úkol",
+      "always": "Vždy"
+    },
+    "change": {
+      "open": "Změnit…",
+      "placeholder": "Co se má změnit?",
+      "send": "Odeslat"
+    },
+    "takeover": {
+      "takeOver": "Převzít",
+      "done": "Hotovo",
+      "skip": "Přeskočit",
+      "elsewhere": "Potřebuje vás u počítače, který se ptal"
+    },
+    "record": {
+      "paid": "Zaplaceno {amount} · {merchant}",
+      "payFailed": "Platba neprošla · {amount} u {merchant}",
+      "payApproved": "Schváleno {amount} · {merchant}",
+      "priceExpired": "Záruka ceny skončila · {amount} u {merchant}",
+      "notBought": "Nekoupeno · {amount} u {merchant}",
+      "confirmation": "Objednávka {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Příspěvek",
+        "message": "Zpráva"
+      },
+      "sent": "Odesláno · {what} pro {who}",
+      "sendFailed": "Neodesláno · {what} pro {who} selhalo",
+      "sendApproved": "Schváleno · {what} pro {who}",
+      "notSent": "Neodesláno · {what} pro {who}",
+      "allowedOnce": "Povoleno jednou",
+      "allowedLonger": "Povoleno",
+      "denied": "Zamítnuto",
+      "failed": "Nepovedlo se to",
+      "done": "Hotovo",
+      "handedBack": "Vráceno · {site}",
+      "skipped": "Přeskočeno · {site}",
+      "byRule": "Povoleno vaším pravidlem: {rule}",
+      "byTaskGrant": "Povoleno pro tento úkol",
+      "ruleSaved": "Pravidlo uloženo: {rule}",
+      "forTask": "Pro tento úkol"
     }
   },
   "schedule": {

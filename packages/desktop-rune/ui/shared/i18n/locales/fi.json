@@ -4394,6 +4394,21 @@
       "description": "Salli Stellan puhelimessasi tai muilla tietokoneilla aloittaa tehtäviä tällä tietokoneella.",
       "title": "Työt muilta laitteiltasi"
     },
+    "approvalRules": {
+      "title": "Sallittu kysymättä",
+      "description": "Tallennettu tälle tietokoneelle. Maksut kysyvät aina.",
+      "empty": "Ei vielä mitään. Valitse ”Aina”, kun Stella kysyy.",
+      "used": {
+        "one": "Käytetty {count} kerran · viimeksi {when}",
+        "other": "Käytetty {count} kertaa · viimeksi {when}"
+      },
+      "notUsed": "Ei vielä käytetty",
+      "remove": "Poista {rule}",
+      "errors": {
+        "load": "Lataus epäonnistui.",
+        "remove": "Poisto epäonnistui."
+      }
+    },
     "modelPlace": {
       "signInThere": "Kirjaudu sisään siinä tietokoneessa kohdassa {settings}.",
       "computersOnly": "Toimii vain tietokoneillasi, ei pilvessä.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} tarvitsee vastauksen",
       "needsValue": "{who} tarvitsee arvon"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Maksetaanko {amount} kauppiaalle {merchant}?",
+      "total": "Yhteensä",
+      "payWith": "Maksutapa",
+      "shipTo": "Toimitusosoite",
+      "pay": "Maksa {amount}",
+      "cancel": "Älä osta",
+      "recheck": "Tarkista hinta uudelleen",
+      "holds": "Hinta voimassa vielä {time}",
+      "expired": "Hinta on voinut muuttua"
+    },
+    "send": {
+      "to": "Vastaanottaja",
+      "cc": "Kopio",
+      "subject": "Aihe",
+      "showAll": "Näytä kaikki",
+      "showLess": "Näytä vähemmän",
+      "many": "{first} +{count}",
+      "send": "Lähetä",
+      "post": "Julkaise",
+      "notNow": "Ei nyt",
+      "title": {
+        "emailTo": "Lähetetäänkö tämä sähköposti: {who}?",
+        "email": "Lähetetäänkö tämä sähköposti?",
+        "postTo": "Julkaistaanko tämä: {who}?",
+        "post": "Julkaistaanko tämä?",
+        "messageTo": "Lähetetäänkö tämä viesti: {who}?",
+        "message": "Lähetetäänkö tämä viesti?"
+      }
+    },
+    "action": {
+      "allow": "Salli",
+      "deny": "Estä"
+    },
+    "scope": {
+      "label": "Kuinka kauan sallitaan",
+      "once": "Kerran",
+      "task": "Tämä tehtävä",
+      "always": "Aina"
+    },
+    "change": {
+      "open": "Muuta…",
+      "placeholder": "Mitä pitäisi muuttaa?",
+      "send": "Lähetä"
+    },
+    "takeover": {
+      "takeOver": "Ota ohjat",
+      "done": "Valmis",
+      "skip": "Ohita",
+      "elsewhere": "Tarvitsee sinua kysyneellä tietokoneella"
+    },
+    "record": {
+      "paid": "Maksettu {amount} · {merchant}",
+      "payFailed": "Maksu ei mennyt läpi · {amount}, {merchant}",
+      "payApproved": "Hyväksytty {amount} · {merchant}",
+      "priceExpired": "Hintatakuu päättyi · {amount}, {merchant}",
+      "notBought": "Ei ostettu · {amount}, {merchant}",
+      "confirmation": "Tilaus {code}",
+      "channel": {
+        "email": "Sähköposti",
+        "post": "Julkaisu",
+        "message": "Viesti"
+      },
+      "sent": "Lähetetty · {what}: {who}",
+      "sendFailed": "Ei lähetetty · {what}: {who} epäonnistui",
+      "sendApproved": "Hyväksytty · {what}: {who}",
+      "notSent": "Ei lähetetty · {what}: {who}",
+      "allowedOnce": "Sallittu kerran",
+      "allowedLonger": "Sallittu",
+      "denied": "Estetty",
+      "failed": "Se ei mennyt läpi",
+      "done": "Valmis",
+      "handedBack": "Palautettu · {site}",
+      "skipped": "Ohitettu · {site}",
+      "byRule": "Sallittu säännölläsi: {rule}",
+      "byTaskGrant": "Sallittu tälle tehtävälle",
+      "ruleSaved": "Sääntö tallennettu: {rule}",
+      "forTask": "Tälle tehtävälle"
     }
   },
   "schedule": {

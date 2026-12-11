@@ -4394,6 +4394,21 @@
       "description": "Stella auf deinem Handy oder anderen Computern darf Aufgaben auf diesem Computer starten.",
       "title": "Arbeit von deinen anderen Geräten"
     },
+    "approvalRules": {
+      "title": "Ohne Nachfrage erlaubt",
+      "description": "Auf diesem Computer gespeichert. Zahlungen fragen immer nach.",
+      "empty": "Noch nichts. Wähle „Immer“, wenn Stella fragt.",
+      "used": {
+        "one": "{count}-mal genutzt · zuletzt {when}",
+        "other": "{count}-mal genutzt · zuletzt {when}"
+      },
+      "notUsed": "Noch nicht genutzt",
+      "remove": "{rule} entfernen",
+      "errors": {
+        "load": "Konnte nicht geladen werden.",
+        "remove": "Konnte nicht entfernt werden."
+      }
+    },
     "modelPlace": {
       "signInThere": "Melde dich auf dem Computer an, unter {settings}.",
       "computersOnly": "Läuft nur auf deinen Computern, nicht in der Cloud.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} braucht eine Antwort",
       "needsValue": "{who} braucht einen Wert"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{amount} an {merchant} zahlen?",
+      "total": "Gesamt",
+      "payWith": "Zahlen mit",
+      "shipTo": "Lieferung an",
+      "pay": "{amount} zahlen",
+      "cancel": "Nicht kaufen",
+      "recheck": "Preis erneut prüfen",
+      "holds": "Preis gilt noch {time}",
+      "expired": "Der Preis hat sich vielleicht geändert"
+    },
+    "send": {
+      "to": "An",
+      "cc": "Cc",
+      "subject": "Betreff",
+      "showAll": "Alle anzeigen",
+      "showLess": "Weniger anzeigen",
+      "many": "{first} +{count}",
+      "send": "Senden",
+      "post": "Posten",
+      "notNow": "Nicht jetzt",
+      "title": {
+        "emailTo": "Diese E-Mail an {who} senden?",
+        "email": "Diese E-Mail senden?",
+        "postTo": "Das an {who} posten?",
+        "post": "Das posten?",
+        "messageTo": "Diese Nachricht an {who} senden?",
+        "message": "Diese Nachricht senden?"
+      }
+    },
+    "action": {
+      "allow": "Erlauben",
+      "deny": "Ablehnen"
+    },
+    "scope": {
+      "label": "Wie lange erlauben",
+      "once": "Einmal",
+      "task": "Diese Aufgabe",
+      "always": "Immer"
+    },
+    "change": {
+      "open": "Ändern…",
+      "placeholder": "Was soll sich ändern?",
+      "send": "Senden"
+    },
+    "takeover": {
+      "takeOver": "Übernehmen",
+      "done": "Fertig",
+      "skip": "Überspringen",
+      "elsewhere": "Braucht dich am Computer, der gefragt hat"
+    },
+    "record": {
+      "paid": "{amount} bezahlt · {merchant}",
+      "payFailed": "Zahlung fehlgeschlagen · {amount} bei {merchant}",
+      "payApproved": "{amount} freigegeben · {merchant}",
+      "priceExpired": "Preisgarantie abgelaufen · {amount} bei {merchant}",
+      "notBought": "Nicht gekauft · {amount} bei {merchant}",
+      "confirmation": "Bestellung {code}",
+      "channel": {
+        "email": "E-Mail",
+        "post": "Beitrag",
+        "message": "Nachricht"
+      },
+      "sent": "Gesendet · {what} an {who}",
+      "sendFailed": "Nicht gesendet · {what} an {who} fehlgeschlagen",
+      "sendApproved": "Freigegeben · {what} an {who}",
+      "notSent": "Nicht gesendet · {what} an {who}",
+      "allowedOnce": "Einmal erlaubt",
+      "allowedLonger": "Erlaubt",
+      "denied": "Abgelehnt",
+      "failed": "Das hat nicht geklappt",
+      "done": "Erledigt",
+      "handedBack": "Zurückgegeben · {site}",
+      "skipped": "Übersprungen · {site}",
+      "byRule": "Erlaubt durch deine Regel: {rule}",
+      "byTaskGrant": "Für diese Aufgabe erlaubt",
+      "ruleSaved": "Regel gespeichert: {rule}",
+      "forTask": "Für diese Aufgabe"
     }
   },
   "schedule": {

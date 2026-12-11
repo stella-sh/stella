@@ -4373,6 +4373,20 @@
       "description": "휴대폰이나 다른 컴퓨터의 Stella가 이 컴퓨터에서 작업을 시작할 수 있게 합니다.",
       "title": "다른 기기에서 보낸 작업"
     },
+    "approvalRules": {
+      "title": "묻지 않고 허용",
+      "description": "이 컴퓨터에 저장돼요. 결제는 항상 물어봐요.",
+      "empty": "아직 없어요. Stella가 물어볼 때 ‘항상’을 선택하세요.",
+      "used": {
+        "other": "{count}회 사용 · 최근 {when}"
+      },
+      "notUsed": "아직 사용 안 함",
+      "remove": "{rule} 삭제",
+      "errors": {
+        "load": "불러오지 못했어요.",
+        "remove": "삭제하지 못했어요."
+      }
+    },
     "modelPlace": {
       "signInThere": "해당 컴퓨터의 {settings}에서 로그인하세요.",
       "computersOnly": "클라우드가 아닌 내 컴퓨터에서만 실행됩니다.",
@@ -5475,6 +5489,87 @@
     "notification": {
       "needsAnswer": "{who}에게 답변이 필요합니다",
       "needsValue": "{who}에게 값이 필요합니다"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{merchant}에 {amount}을(를) 결제할까요?",
+      "total": "합계",
+      "payWith": "결제 수단",
+      "shipTo": "배송지",
+      "pay": "{amount} 결제",
+      "cancel": "구매 안 함",
+      "recheck": "가격 다시 확인",
+      "holds": "가격 유지 {time} 남음",
+      "expired": "가격이 바뀌었을 수 있어요"
+    },
+    "send": {
+      "to": "받는 사람",
+      "cc": "참조",
+      "subject": "제목",
+      "showAll": "모두 보기",
+      "showLess": "간단히 보기",
+      "many": "{first} +{count}",
+      "send": "보내기",
+      "post": "게시",
+      "notNow": "나중에",
+      "title": {
+        "emailTo": "이 이메일을 {who}에게 보낼까요?",
+        "email": "이 이메일을 보낼까요?",
+        "postTo": "이 글을 {who}에 게시할까요?",
+        "post": "이 글을 게시할까요?",
+        "messageTo": "이 메시지를 {who}에게 보낼까요?",
+        "message": "이 메시지를 보낼까요?"
+      }
+    },
+    "action": {
+      "allow": "허용",
+      "deny": "거부"
+    },
+    "scope": {
+      "label": "허용 기간",
+      "once": "한 번만",
+      "task": "이 작업",
+      "always": "항상"
+    },
+    "change": {
+      "open": "변경…",
+      "placeholder": "무엇을 바꿀까요?",
+      "send": "보내기"
+    },
+    "takeover": {
+      "takeOver": "직접 하기",
+      "done": "끝났어요",
+      "skip": "건너뛰기",
+      "elsewhere": "요청한 컴퓨터에서 직접 해야 해요"
+    },
+    "record": {
+      "paid": "{amount} 결제됨 · {merchant}",
+      "payFailed": "결제되지 않음 · {merchant}에서 {amount}",
+      "payApproved": "{amount} 승인됨 · {merchant}",
+      "priceExpired": "가격 유지 종료 · {merchant}에서 {amount}",
+      "notBought": "구매 안 함 · {merchant}에서 {amount}",
+      "confirmation": "주문 {code}",
+      "channel": {
+        "email": "이메일",
+        "post": "게시물",
+        "message": "메시지"
+      },
+      "sent": "보냄 · {who}에게 {what}",
+      "sendFailed": "보내지 못함 · {who}에게 {what} 실패",
+      "sendApproved": "승인됨 · {who}에게 {what}",
+      "notSent": "보내지 않음 · {who}에게 {what}",
+      "allowedOnce": "한 번 허용됨",
+      "allowedLonger": "허용됨",
+      "denied": "거부됨",
+      "failed": "처리되지 않았어요",
+      "done": "완료",
+      "handedBack": "다시 넘겨줌 · {site}",
+      "skipped": "건너뜀 · {site}",
+      "byRule": "내 규칙으로 허용됨: {rule}",
+      "byTaskGrant": "이 작업에 허용됨",
+      "ruleSaved": "규칙 저장됨: {rule}",
+      "forTask": "이 작업에만"
     }
   },
   "schedule": {

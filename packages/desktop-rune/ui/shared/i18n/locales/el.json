@@ -4394,6 +4394,21 @@
       "description": "Η Stella στο τηλέφωνο ή σε άλλους υπολογιστές μπορεί να ξεκινά εργασίες σε αυτόν τον υπολογιστή.",
       "title": "Εργασίες από τις άλλες συσκευές σας"
     },
+    "approvalRules": {
+      "title": "Επιτρέπεται χωρίς ερώτηση",
+      "description": "Αποθηκεύεται σε αυτόν τον υπολογιστή. Οι πληρωμές ρωτούν πάντα.",
+      "empty": "Τίποτα ακόμη. Διάλεξε «Πάντα» όταν ρωτήσει η Stella.",
+      "used": {
+        "one": "Χρησιμοποιήθηκε {count} φορά · τελευταία {when}",
+        "other": "Χρησιμοποιήθηκε {count} φορές · τελευταία {when}"
+      },
+      "notUsed": "Δεν έχει χρησιμοποιηθεί",
+      "remove": "Αφαίρεση {rule}",
+      "errors": {
+        "load": "Δεν ήταν δυνατή η φόρτωση.",
+        "remove": "Δεν ήταν δυνατή η αφαίρεση."
+      }
+    },
     "modelPlace": {
       "signInThere": "Συνδεθείτε σε εκείνον τον υπολογιστή, στο {settings}.",
       "computersOnly": "Εκτελείται μόνο στους υπολογιστές σας, όχι στο cloud.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who}: περιμένει απάντηση",
       "needsValue": "{who}: χρειάζεται μια τιμή"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Πληρωμή {amount} στο {merchant};",
+      "total": "Σύνολο",
+      "payWith": "Πληρωμή με",
+      "shipTo": "Αποστολή σε",
+      "pay": "Πληρωμή {amount}",
+      "cancel": "Να μην αγοραστεί",
+      "recheck": "Νέος έλεγχος τιμής",
+      "holds": "Η τιμή ισχύει για {time} ακόμη",
+      "expired": "Η τιμή μπορεί να έχει αλλάξει"
+    },
+    "send": {
+      "to": "Προς",
+      "cc": "Κοιν.",
+      "subject": "Θέμα",
+      "showAll": "Εμφάνιση όλων",
+      "showLess": "Λιγότερα",
+      "many": "{first} +{count}",
+      "send": "Αποστολή",
+      "post": "Δημοσίευση",
+      "notNow": "Όχι τώρα",
+      "title": {
+        "emailTo": "Αποστολή αυτού του email σε {who};",
+        "email": "Αποστολή αυτού του email;",
+        "postTo": "Δημοσίευση στο {who};",
+        "post": "Δημοσίευση;",
+        "messageTo": "Αποστολή αυτού του μηνύματος σε {who};",
+        "message": "Αποστολή αυτού του μηνύματος;"
+      }
+    },
+    "action": {
+      "allow": "Να επιτρέπεται",
+      "deny": "Άρνηση"
+    },
+    "scope": {
+      "label": "Για πόσο να επιτρέπεται",
+      "once": "Μία φορά",
+      "task": "Αυτή την εργασία",
+      "always": "Πάντα"
+    },
+    "change": {
+      "open": "Αλλαγή…",
+      "placeholder": "Τι να αλλάξει;",
+      "send": "Αποστολή"
+    },
+    "takeover": {
+      "takeOver": "Ανάληψη",
+      "done": "Τελείωσα",
+      "skip": "Παράλειψη",
+      "elsewhere": "Χρειάζεται εσένα στον υπολογιστή που ρώτησε"
+    },
+    "record": {
+      "paid": "Πληρώθηκαν {amount} · {merchant}",
+      "payFailed": "Η πληρωμή δεν ολοκληρώθηκε · {amount} στο {merchant}",
+      "payApproved": "Εγκρίθηκαν {amount} · {merchant}",
+      "priceExpired": "Η εγγύηση τιμής έληξε · {amount} στο {merchant}",
+      "notBought": "Δεν αγοράστηκε · {amount} στο {merchant}",
+      "confirmation": "Παραγγελία {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Ανάρτηση",
+        "message": "Μήνυμα"
+      },
+      "sent": "Στάλθηκε · {what} σε {who}",
+      "sendFailed": "Δεν στάλθηκε · {what} σε {who} απέτυχε",
+      "sendApproved": "Εγκρίθηκε · {what} σε {who}",
+      "notSent": "Δεν στάλθηκε · {what} σε {who}",
+      "allowedOnce": "Επιτράπηκε μία φορά",
+      "allowedLonger": "Επιτράπηκε",
+      "denied": "Απορρίφθηκε",
+      "failed": "Δεν ολοκληρώθηκε",
+      "done": "Έγινε",
+      "handedBack": "Επιστράφηκε · {site}",
+      "skipped": "Παραλείφθηκε · {site}",
+      "byRule": "Επιτράπηκε από τον κανόνα σου: {rule}",
+      "byTaskGrant": "Επιτράπηκε για αυτή την εργασία",
+      "ruleSaved": "Ο κανόνας αποθηκεύτηκε: {rule}",
+      "forTask": "Για αυτή την εργασία"
     }
   },
   "schedule": {

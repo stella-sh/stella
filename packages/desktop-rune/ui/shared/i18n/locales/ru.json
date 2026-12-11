@@ -4436,6 +4436,23 @@
       "description": "Разрешить Stella на телефоне или других компьютерах запускать задачи на этом компьютере.",
       "title": "Работа с других устройств"
     },
+    "approvalRules": {
+      "title": "Разрешено без вопросов",
+      "description": "Хранится на этом компьютере. Оплата всегда требует подтверждения.",
+      "empty": "Пока ничего. Выберите «Всегда», когда Stella спросит.",
+      "used": {
+        "one": "Использовано {count} раз · последний {when}",
+        "few": "Использовано {count} раза · последний {when}",
+        "many": "Использовано {count} раз · последний {when}",
+        "other": "Использовано {count} раза · последний {when}"
+      },
+      "notUsed": "Ещё не использовалось",
+      "remove": "Удалить {rule}",
+      "errors": {
+        "load": "Не удалось загрузить.",
+        "remove": "Не удалось удалить."
+      }
+    },
     "modelPlace": {
       "signInThere": "Войдите на том компьютере в разделе {settings}.",
       "computersOnly": "Работает только на ваших компьютерах, не в облаке.",
@@ -5607,6 +5624,87 @@
     "notification": {
       "needsAnswer": "{who}: нужен ответ",
       "needsValue": "{who}: нужно значение"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Оплатить {amount} в {merchant}?",
+      "total": "Итого",
+      "payWith": "Оплата",
+      "shipTo": "Доставка",
+      "pay": "Оплатить {amount}",
+      "cancel": "Не покупать",
+      "recheck": "Проверить цену снова",
+      "holds": "Цена действует ещё {time}",
+      "expired": "Цена могла измениться"
+    },
+    "send": {
+      "to": "Кому",
+      "cc": "Копия",
+      "subject": "Тема",
+      "showAll": "Показать все",
+      "showLess": "Свернуть",
+      "many": "{first} +{count}",
+      "send": "Отправить",
+      "post": "Опубликовать",
+      "notNow": "Не сейчас",
+      "title": {
+        "emailTo": "Отправить это письмо {who}?",
+        "email": "Отправить это письмо?",
+        "postTo": "Опубликовать это в {who}?",
+        "post": "Опубликовать это?",
+        "messageTo": "Отправить это сообщение {who}?",
+        "message": "Отправить это сообщение?"
+      }
+    },
+    "action": {
+      "allow": "Разрешить",
+      "deny": "Запретить"
+    },
+    "scope": {
+      "label": "На какой срок разрешить",
+      "once": "Один раз",
+      "task": "Эта задача",
+      "always": "Всегда"
+    },
+    "change": {
+      "open": "Изменить…",
+      "placeholder": "Что изменить?",
+      "send": "Отправить"
+    },
+    "takeover": {
+      "takeOver": "Взять управление",
+      "done": "Готово",
+      "skip": "Пропустить",
+      "elsewhere": "Нужно ваше участие на компьютере, который спросил"
+    },
+    "record": {
+      "paid": "Оплачено {amount} · {merchant}",
+      "payFailed": "Оплата не прошла · {amount} в {merchant}",
+      "payApproved": "Одобрено {amount} · {merchant}",
+      "priceExpired": "Срок цены истёк · {amount} в {merchant}",
+      "notBought": "Не куплено · {amount} в {merchant}",
+      "confirmation": "Заказ {code}",
+      "channel": {
+        "email": "Письмо",
+        "post": "Публикация",
+        "message": "Сообщение"
+      },
+      "sent": "Отправлено · {what} для {who}",
+      "sendFailed": "Не отправлено · {what} для {who}: ошибка",
+      "sendApproved": "Одобрено · {what} для {who}",
+      "notSent": "Не отправлено · {what} для {who}",
+      "allowedOnce": "Разрешено один раз",
+      "allowedLonger": "Разрешено",
+      "denied": "Запрещено",
+      "failed": "Не получилось",
+      "done": "Готово",
+      "handedBack": "Возвращено · {site}",
+      "skipped": "Пропущено · {site}",
+      "byRule": "Разрешено вашим правилом: {rule}",
+      "byTaskGrant": "Разрешено для этой задачи",
+      "ruleSaved": "Правило сохранено: {rule}",
+      "forTask": "Для этой задачи"
     }
   },
   "schedule": {

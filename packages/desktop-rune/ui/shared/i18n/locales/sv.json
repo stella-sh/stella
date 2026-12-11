@@ -4394,6 +4394,21 @@
       "description": "Låt Stella på telefonen eller andra datorer starta uppgifter på den här datorn.",
       "title": "Arbete från dina andra enheter"
     },
+    "approvalRules": {
+      "title": "Tillåtet utan att fråga",
+      "description": "Sparat på den här datorn. Betalningar frågar alltid.",
+      "empty": "Inget än. Välj ”Alltid” när Stella frågar.",
+      "used": {
+        "one": "Använd {count} gång · senast {when}",
+        "other": "Använd {count} gånger · senast {when}"
+      },
+      "notUsed": "Inte använd än",
+      "remove": "Ta bort {rule}",
+      "errors": {
+        "load": "Kunde inte läsas in.",
+        "remove": "Kunde inte tas bort."
+      }
+    },
     "modelPlace": {
       "signInThere": "Logga in på den datorn, i {settings}.",
       "computersOnly": "Körs bara på dina datorer, inte i molnet.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} behöver ett svar",
       "needsValue": "{who} behöver ett värde"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Betala {amount} till {merchant}?",
+      "total": "Totalt",
+      "payWith": "Betala med",
+      "shipTo": "Leverera till",
+      "pay": "Betala {amount}",
+      "cancel": "Köp inte",
+      "recheck": "Kontrollera priset igen",
+      "holds": "Priset gäller {time} till",
+      "expired": "Priset kan ha ändrats"
+    },
+    "send": {
+      "to": "Till",
+      "cc": "Kopia",
+      "subject": "Ämne",
+      "showAll": "Visa alla",
+      "showLess": "Visa färre",
+      "many": "{first} +{count}",
+      "send": "Skicka",
+      "post": "Publicera",
+      "notNow": "Inte nu",
+      "title": {
+        "emailTo": "Skicka det här mejlet till {who}?",
+        "email": "Skicka det här mejlet?",
+        "postTo": "Publicera det här på {who}?",
+        "post": "Publicera det här?",
+        "messageTo": "Skicka det här meddelandet till {who}?",
+        "message": "Skicka det här meddelandet?"
+      }
+    },
+    "action": {
+      "allow": "Tillåt",
+      "deny": "Neka"
+    },
+    "scope": {
+      "label": "Hur länge det ska tillåtas",
+      "once": "En gång",
+      "task": "Den här uppgiften",
+      "always": "Alltid"
+    },
+    "change": {
+      "open": "Ändra…",
+      "placeholder": "Vad ska ändras?",
+      "send": "Skicka"
+    },
+    "takeover": {
+      "takeOver": "Ta över",
+      "done": "Jag är klar",
+      "skip": "Hoppa över",
+      "elsewhere": "Behöver dig vid datorn som frågade"
+    },
+    "record": {
+      "paid": "Betalade {amount} · {merchant}",
+      "payFailed": "Betalningen gick inte igenom · {amount} hos {merchant}",
+      "payApproved": "Godkände {amount} · {merchant}",
+      "priceExpired": "Prisgarantin har gått ut · {amount} hos {merchant}",
+      "notBought": "Köptes inte · {amount} hos {merchant}",
+      "confirmation": "Order {code}",
+      "channel": {
+        "email": "Mejl",
+        "post": "Inlägg",
+        "message": "Meddelande"
+      },
+      "sent": "Skickat · {what} till {who}",
+      "sendFailed": "Inte skickat · {what} till {who} misslyckades",
+      "sendApproved": "Godkänt · {what} till {who}",
+      "notSent": "Inte skickat · {what} till {who}",
+      "allowedOnce": "Tillåtet en gång",
+      "allowedLonger": "Tillåtet",
+      "denied": "Nekat",
+      "failed": "Det gick inte igenom",
+      "done": "Klart",
+      "handedBack": "Lämnat tillbaka · {site}",
+      "skipped": "Hoppade över · {site}",
+      "byRule": "Tillåtet av din regel: {rule}",
+      "byTaskGrant": "Tillåtet för den här uppgiften",
+      "ruleSaved": "Regel sparad: {rule}",
+      "forTask": "För den här uppgiften"
     }
   },
   "schedule": {

@@ -4406,6 +4406,22 @@
       "description": "Consenti a Stella sul telefono o su altri computer di avviare attività su questo computer.",
       "title": "Lavoro dagli altri tuoi dispositivi"
     },
+    "approvalRules": {
+      "title": "Consentito senza chiedere",
+      "description": "Salvato su questo computer. I pagamenti chiedono sempre.",
+      "empty": "Ancora niente. Scegli «Sempre» quando Stella chiede.",
+      "used": {
+        "one": "Usato {count} volta · ultima {when}",
+        "many": "Usato {count} volte · ultima {when}",
+        "other": "Usato {count} volte · ultima {when}"
+      },
+      "notUsed": "Non ancora usato",
+      "remove": "Rimuovi {rule}",
+      "errors": {
+        "load": "Impossibile caricare.",
+        "remove": "Impossibile rimuovere."
+      }
+    },
     "modelPlace": {
       "signInThere": "Accedi su quel computer, in {settings}.",
       "computersOnly": "Funziona solo sui tuoi computer, non nel cloud.",
@@ -5539,6 +5555,87 @@
     "notification": {
       "needsAnswer": "{who} ha bisogno di una risposta",
       "needsValue": "{who} ha bisogno di un valore"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Pagare {amount} a {merchant}?",
+      "total": "Totale",
+      "payWith": "Paga con",
+      "shipTo": "Spedisci a",
+      "pay": "Paga {amount}",
+      "cancel": "Non comprare",
+      "recheck": "Ricontrolla il prezzo",
+      "holds": "Prezzo valido ancora {time}",
+      "expired": "Il prezzo potrebbe essere cambiato"
+    },
+    "send": {
+      "to": "A",
+      "cc": "Cc",
+      "subject": "Oggetto",
+      "showAll": "Mostra tutto",
+      "showLess": "Mostra meno",
+      "many": "{first} +{count}",
+      "send": "Invia",
+      "post": "Pubblica",
+      "notNow": "Non ora",
+      "title": {
+        "emailTo": "Inviare questa email a {who}?",
+        "email": "Inviare questa email?",
+        "postTo": "Pubblicare su {who}?",
+        "post": "Pubblicare?",
+        "messageTo": "Inviare questo messaggio a {who}?",
+        "message": "Inviare questo messaggio?"
+      }
+    },
+    "action": {
+      "allow": "Consenti",
+      "deny": "Nega"
+    },
+    "scope": {
+      "label": "Per quanto consentire",
+      "once": "Una volta",
+      "task": "Questa attività",
+      "always": "Sempre"
+    },
+    "change": {
+      "open": "Modifica…",
+      "placeholder": "Cosa va cambiato?",
+      "send": "Invia"
+    },
+    "takeover": {
+      "takeOver": "Prendi il controllo",
+      "done": "Ho finito",
+      "skip": "Salta",
+      "elsewhere": "Serve la tua presenza sul computer che l’ha chiesto"
+    },
+    "record": {
+      "paid": "Pagati {amount} · {merchant}",
+      "payFailed": "Pagamento non riuscito · {amount} da {merchant}",
+      "payApproved": "Approvati {amount} · {merchant}",
+      "priceExpired": "Blocco del prezzo scaduto · {amount} da {merchant}",
+      "notBought": "Non acquistato · {amount} da {merchant}",
+      "confirmation": "Ordine {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Post",
+        "message": "Messaggio"
+      },
+      "sent": "Inviato · {what} a {who}",
+      "sendFailed": "Non inviato · {what} a {who} non riuscito",
+      "sendApproved": "Approvato · {what} a {who}",
+      "notSent": "Non inviato · {what} a {who}",
+      "allowedOnce": "Consentito una volta",
+      "allowedLonger": "Consentito",
+      "denied": "Negato",
+      "failed": "Non è andato a buon fine",
+      "done": "Fatto",
+      "handedBack": "Restituito · {site}",
+      "skipped": "Saltato · {site}",
+      "byRule": "Consentito dalla tua regola: {rule}",
+      "byTaskGrant": "Consentito per questa attività",
+      "ruleSaved": "Regola salvata: {rule}",
+      "forTask": "Per questa attività"
     }
   },
   "schedule": {

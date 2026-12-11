@@ -4394,6 +4394,21 @@
       "description": "A telefonodon vagy más számítógépeken futó Stella feladatokat indíthat ezen a számítógépen.",
       "title": "Munka a többi eszközödről"
     },
+    "approvalRules": {
+      "title": "Kérdés nélkül engedélyezve",
+      "description": "Ezen a számítógépen tárolva. Fizetésnél mindig kérdez.",
+      "empty": "Még semmi. Válaszd a „Mindig” lehetőséget, amikor Stella kérdez.",
+      "used": {
+        "one": "{count} alkalommal használva · utoljára {when}",
+        "other": "{count} alkalommal használva · utoljára {when}"
+      },
+      "notUsed": "Még nem használt",
+      "remove": "{rule} eltávolítása",
+      "errors": {
+        "load": "Nem sikerült betölteni.",
+        "remove": "Nem sikerült eltávolítani."
+      }
+    },
     "modelPlace": {
       "signInThere": "Jelentkezz be azon a számítógépen, itt: {settings}.",
       "computersOnly": "Csak a számítógépeiden fut, a felhőben nem.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} választ vár",
       "needsValue": "{who} egy értéket kér"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Fizetsz {amount} összeget ennek: {merchant}?",
+      "total": "Összesen",
+      "payWith": "Fizetés ezzel",
+      "shipTo": "Szállítás ide",
+      "pay": "{amount} fizetése",
+      "cancel": "Ne vegye meg",
+      "recheck": "Ár újraellenőrzése",
+      "holds": "Az ár még {time} érvényes",
+      "expired": "Lehet, hogy változott az ár"
+    },
+    "send": {
+      "to": "Címzett",
+      "cc": "Másolat",
+      "subject": "Tárgy",
+      "showAll": "Összes mutatása",
+      "showLess": "Kevesebb",
+      "many": "{first} +{count}",
+      "send": "Küldés",
+      "post": "Közzététel",
+      "notNow": "Most nem",
+      "title": {
+        "emailTo": "Elküldöd ezt az e-mailt neki: {who}?",
+        "email": "Elküldöd ezt az e-mailt?",
+        "postTo": "Közzéteszed itt: {who}?",
+        "post": "Közzéteszed?",
+        "messageTo": "Elküldöd ezt az üzenetet neki: {who}?",
+        "message": "Elküldöd ezt az üzenetet?"
+      }
+    },
+    "action": {
+      "allow": "Engedélyezés",
+      "deny": "Elutasítás"
+    },
+    "scope": {
+      "label": "Meddig legyen engedélyezve",
+      "once": "Egyszer",
+      "task": "Ez a feladat",
+      "always": "Mindig"
+    },
+    "change": {
+      "open": "Módosítás…",
+      "placeholder": "Min változtassunk?",
+      "send": "Küldés"
+    },
+    "takeover": {
+      "takeOver": "Átveszem",
+      "done": "Kész vagyok",
+      "skip": "Kihagyás",
+      "elsewhere": "A kérdező számítógépnél van rád szükség"
+    },
+    "record": {
+      "paid": "Kifizetve {amount} · {merchant}",
+      "payFailed": "A fizetés nem sikerült · {amount}, {merchant}",
+      "payApproved": "Jóváhagyva {amount} · {merchant}",
+      "priceExpired": "Lejárt az árgarancia · {amount}, {merchant}",
+      "notBought": "Nem vásárolt · {amount}, {merchant}",
+      "confirmation": "Rendelés: {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Bejegyzés",
+        "message": "Üzenet"
+      },
+      "sent": "Elküldve · {what} neki: {who}",
+      "sendFailed": "Nem ment el · {what} neki: {who} sikertelen",
+      "sendApproved": "Jóváhagyva · {what} neki: {who}",
+      "notSent": "Nem ment el · {what} neki: {who}",
+      "allowedOnce": "Egyszer engedélyezve",
+      "allowedLonger": "Engedélyezve",
+      "denied": "Elutasítva",
+      "failed": "Nem sikerült",
+      "done": "Kész",
+      "handedBack": "Visszaadva · {site}",
+      "skipped": "Kihagyva · {site}",
+      "byRule": "A szabályod engedélyezte: {rule}",
+      "byTaskGrant": "Ehhez a feladathoz engedélyezve",
+      "ruleSaved": "Szabály mentve: {rule}",
+      "forTask": "Ehhez a feladathoz"
     }
   },
   "schedule": {

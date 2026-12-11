@@ -4394,6 +4394,21 @@
       "description": "Telefonunuzdaki veya diğer bilgisayarlardaki Stella bu bilgisayarda görev başlatabilsin.",
       "title": "Diğer cihazlarınızdan gelen işler"
     },
+    "approvalRules": {
+      "title": "Sormadan izin verilenler",
+      "description": "Bu bilgisayarda kayıtlı. Ödemeler her zaman sorar.",
+      "empty": "Henüz yok. Stella sorduğunda “Her zaman”ı seç.",
+      "used": {
+        "one": "{count} kez kullanıldı · son {when}",
+        "other": "{count} kez kullanıldı · son {when}"
+      },
+      "notUsed": "Henüz kullanılmadı",
+      "remove": "{rule} kaldır",
+      "errors": {
+        "load": "Yüklenemedi.",
+        "remove": "Kaldırılamadı."
+      }
+    },
     "modelPlace": {
       "signInThere": "O bilgisayarda {settings} bölümünden oturum açın.",
       "computersOnly": "Yalnızca bilgisayarlarınızda çalışır, bulutta çalışmaz.",
@@ -5519,6 +5534,87 @@
     "notification": {
       "needsAnswer": "{who} bir yanıt bekliyor",
       "needsValue": "{who} bir değer bekliyor"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{merchant} için {amount} ödensin mi?",
+      "total": "Toplam",
+      "payWith": "Ödeme yöntemi",
+      "shipTo": "Teslimat adresi",
+      "pay": "{amount} öde",
+      "cancel": "Satın alma",
+      "recheck": "Fiyatı yeniden kontrol et",
+      "holds": "Fiyat {time} daha geçerli",
+      "expired": "Fiyat değişmiş olabilir"
+    },
+    "send": {
+      "to": "Kime",
+      "cc": "Bilgi",
+      "subject": "Konu",
+      "showAll": "Tümünü göster",
+      "showLess": "Daha az göster",
+      "many": "{first} +{count}",
+      "send": "Gönder",
+      "post": "Paylaş",
+      "notNow": "Şimdi değil",
+      "title": {
+        "emailTo": "Bu e-posta {who} adresine gönderilsin mi?",
+        "email": "Bu e-posta gönderilsin mi?",
+        "postTo": "Bu {who} üzerinde paylaşılsın mı?",
+        "post": "Bu paylaşılsın mı?",
+        "messageTo": "Bu mesaj {who} kişisine gönderilsin mi?",
+        "message": "Bu mesaj gönderilsin mi?"
+      }
+    },
+    "action": {
+      "allow": "İzin ver",
+      "deny": "Reddet"
+    },
+    "scope": {
+      "label": "Ne kadar süre izin verilsin",
+      "once": "Bir kez",
+      "task": "Bu görev",
+      "always": "Her zaman"
+    },
+    "change": {
+      "open": "Değiştir…",
+      "placeholder": "Ne değişmeli?",
+      "send": "Gönder"
+    },
+    "takeover": {
+      "takeOver": "Devral",
+      "done": "Bitirdim",
+      "skip": "Atla",
+      "elsewhere": "Soran bilgisayarda sana ihtiyaç var"
+    },
+    "record": {
+      "paid": "{amount} ödendi · {merchant}",
+      "payFailed": "Ödeme gerçekleşmedi · {merchant}, {amount}",
+      "payApproved": "{amount} onaylandı · {merchant}",
+      "priceExpired": "Fiyat garantisi sona erdi · {merchant}, {amount}",
+      "notBought": "Satın alınmadı · {merchant}, {amount}",
+      "confirmation": "Sipariş {code}",
+      "channel": {
+        "email": "E-posta",
+        "post": "Gönderi",
+        "message": "Mesaj"
+      },
+      "sent": "Gönderildi · {who} için {what}",
+      "sendFailed": "Gönderilmedi · {who} için {what} başarısız oldu",
+      "sendApproved": "Onaylandı · {who} için {what}",
+      "notSent": "Gönderilmedi · {who} için {what}",
+      "allowedOnce": "Bir kez izin verildi",
+      "allowedLonger": "İzin verildi",
+      "denied": "Reddedildi",
+      "failed": "Gerçekleşmedi",
+      "done": "Tamam",
+      "handedBack": "Geri verildi · {site}",
+      "skipped": "Atlandı · {site}",
+      "byRule": "Kuralın izin verdi: {rule}",
+      "byTaskGrant": "Bu görev için izin verildi",
+      "ruleSaved": "Kural kaydedildi: {rule}",
+      "forTask": "Bu görev için"
     }
   },
   "schedule": {
