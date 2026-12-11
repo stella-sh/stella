@@ -506,25 +506,28 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             getMainLogger()?.process("app-source.relaunch-window", { shown, ...(carried ? { carried } : {}), ...(stacking?.above ? { above: true } : {}) });
             relaunchApp({ quiet: shown === "focused" ? null : shown });
         };
-        // What keeps an automatic restart from coming back exactly as Stella's window is now; null when nothing does.
+        // What keeps an automatic restart from coming back exactly as Stella's window is now; null when nothing does. `focus`: the
+        // restarted window would only take the focus (it goes in once nobody is at the computer); `moves`: it would come back
+        // elsewhere (it waits a day, then goes in once nobody is at the computer).
+        /** @returns {Promise<{ why: "focus" | "moves"; detail: string } | null>} */
         const restartWouldMoveWindow = async () => {
             const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed() && (window.isVisible() || window.isMinimized()));
             if (windows.length === 0)
                 return null;
             // Wayland has no way to map a window without the compositor focusing and placing it (and X11 leaves it to the
-            // window manager), so on Linux an open Stella window waits for the Update button, or for being closed.
+            // window manager), so on Linux an open Stella window waits for the Update button, for being closed, or for nobody at the computer.
             if (process.platform === "linux")
-                return "A Stella window is open, and on Linux a restarted window can't be kept from taking the focus, so this waits for Update or for Stella's window to close.";
+                return { why: "focus", detail: "A Stella window is open, and on Linux a restarted window can't be kept from taking the focus, so this waits for Update, for Stella's window to close, or for nobody at the computer." };
             const full = state.windowManager?.getFullWindow() ?? null;
             if (!full || full.isDestroyed() || !(full.isVisible() || full.isMinimized()))
                 return null;
             if (full.isFullScreen())
-                return "Stella's window is in full screen; a restart would take over the screen to bring it back there.";
+                return { why: "moves", detail: "Stella's window is in full screen; a restart would take over the screen to bring it back there." };
             const stacking = await full.getStacking().catch(() => null);
             if (stacking?.fullscreen)
-                return "Stella's window is in full screen; a restart would take over the screen to bring it back there.";
+                return { why: "moves", detail: "Stella's window is in full screen; a restart would take over the screen to bring it back there." };
             if (stacking?.onActiveDesktop === false)
-                return "Stella's window is on another desktop; a restart would bring it back on this one.";
+                return { why: "moves", detail: "Stella's window is on another desktop; a restart would bring it back on this one." };
             return null;
         };
         const userOccupied = createUserOccupied((event, data) => getMainLogger()?.process(event, data), {
