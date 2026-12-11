@@ -1,19 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
-import { HTML_VIEW_DRIVE_OPEN, htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { HTML_VIEW_DRIVE_OPEN, HTML_VIEW_PICTURE_SCHEME, htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
 import { viewDriveHrefPath } from "@stella/views/links";
-import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
+import type { HtmlPageRequest, HtmlPageState, WebviewMessage, WebviewRequest } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import { MONA_SANS_FILE } from "../theme/fonts";
-import { htmlViewDrive } from "./html-view-drive";
-import type { OpenViewDrive } from "./ViewRenderer";
+import { htmlViewDrive, type PictureResponse } from "./html-view-drive";
+import type { ViewDriveGrant } from "./view-drive-access";
 
 type Theme = HtmlViewInit["theme"];
 
+type HtmlPageEngine = {
+  htmlpage?: {
+    post(id: string, data: unknown): Promise<void>;
+    respond?(id: string, rid: number, r: { status?: number; headers?: Record<string, string>; body?: string | Uint8Array }): Promise<void>;
+  };
+};
+
 /** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) when it confines pages, unless STELLA_NATIVE_HTML=0. */
 export const nativeHtmlViews = (): boolean => nativeHtmlAllowed(["html-page-bridge"]);
+
+/** The engine serves a native page the picture links the frame answers (`protocols`, `pageRequest`); without it a natively drawn page shows no Drive pictures. */
+const nativePictures = (): boolean => nativeHtmlAllowed(["html-page-bridge", "html-page-schemes"]);
+
+const PICTURE_PROTOCOLS = [HTML_VIEW_PICTURE_SCHEME];
 
 /** A local file path as a `file:` URL (POSIX or Windows), or null for anything else (a web asset URL). */
 const fileUrl = (file: string): string | null => {
@@ -69,10 +81,11 @@ export type HtmlViewFrameProps = {
   /** The page is on screen: painted by the engine, or written into the WebView. */
   onShown?: () => void;
   /**
-   * Opens a `stella://drive/<path>` file of this account's Drive, given only on the owner's own surfaces (as `ViewRoot`'s):
-   * the page's Drive links open and its Drive pictures load. Without it (a shared page) they do neither.
+   * This View's reach into the account's Drive (`ownViewDrive`), given only on the owner's own surfaces (as `ViewRoot`'s
+   * `openDrive`): the page's Drive links open and its Drive pictures show, unless the View was taken from a shared link.
+   * Without it (a shared page) they do neither.
    */
-  openDrive?: OpenViewDrive;
+  drive?: ViewDriveGrant;
 };
 
 /**
@@ -81,7 +94,7 @@ export type HtmlViewFrameProps = {
  * view's session (`stella.views.call`), presses the renderer saw grant the session its gesture,
  * and saved values, data and the theme reach the page as messages.
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, onShown, openDrive }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, onShown, drive: driveGrant }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
   const native = !refused && nativeHtmlViews();
@@ -94,9 +107,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
   onPaintedRef.current = onPainted;
   const onShownRef = useRef(onShown);
   onShownRef.current = onShown;
-  const openDriveRef = useRef(openDrive);
-  openDriveRef.current = openDrive;
-  const drive = useMemo(() => htmlViewDrive(() => openDriveRef.current), []);
+  const driveGrantRef = useRef(driveGrant);
+  driveGrantRef.current = driveGrant;
+  const drive = useMemo(() => htmlViewDrive(() => driveGrantRef.current), []);
 
   const html = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
@@ -167,7 +180,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
         // Pictures draw in stills too (a card, the tool's picture), as a TSX view's do.
         const pictureId = m.id;
         if (typeof pictureId !== "number") return;
-        void drive.pictureUrl(m.src).then(
+        const picture = native && !nativePictures() ? Promise.resolve(null) : drive.pictureUrl(m.src, native);
+        void picture.then(
           (url) => post({ type: "stella:view-drive-src", id: pictureId, url }),
           () => post({ type: "stella:view-drive-src", id: pictureId, url: null }),
         );
@@ -214,7 +228,17 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still, drive],
+    [views, filePath, post, still, drive, native],
+  );
+
+  const servePicture = useCallback(
+    (url: string, headers: Record<string, string>, respond: (r: PictureResponse) => Promise<unknown> | undefined) => {
+      void drive
+        .serve(url, headers)
+        .catch((): PictureResponse => ({ status: 404, headers: {}, body: "" }))
+        .then((r) => respond(r)?.catch(() => undefined));
+    },
+    [drive],
   );
 
   if (native) {
@@ -250,6 +274,13 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           }
         }}
         onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
+        {...(nativePictures()
+          ? {
+              protocols: PICTURE_PROTOCOLS,
+              onPageRequest: (r: HtmlPageRequest) =>
+                servePicture(r.url, {}, (res) => (stella.engine as unknown as HtmlPageEngine).htmlpage?.respond?.(`${id}-native`, r.rid, res)),
+            }
+          : {})}
         onPagePress={() => {
           if (still) return;
           drive.pressed();
@@ -268,6 +299,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       label={title ?? translateNow("shell.display.viewKit.view")}
       transparent
       html={html}
+      protocols={PICTURE_PROTOCOLS}
+      onRequest={(r: WebviewRequest) => servePicture(r.url, r.headers, (res) => stella.engine.webview.respond(r.rid, res))}
       onMessage={(m: WebviewMessage) => onPage(m.data, true)}
       onLoad={(e: { phase: string }) => {
         if (e.phase === "finished") onShownRef.current?.();

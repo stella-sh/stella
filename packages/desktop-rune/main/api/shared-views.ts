@@ -13,6 +13,8 @@ export const createSharedViewsApi = (options: { sharedViewTake: SharedViewTake }
     confirm: (share: string) => options.sharedViewTake.confirm(String(share)),
     /** The person pressed Cancel: nothing of the offer is kept. */
     decline: (share: string) => options.sharedViewTake.decline(String(share)),
+    /** The files of the Views and Apps taken from links on this computer: their pages get no Drive files or pictures. */
+    taken: () => options.sharedViewTake.takenFiles(),
     onPending: subscribe(sharedViewPending),
   },
 });

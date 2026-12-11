@@ -11,7 +11,7 @@ import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
 import type { ViewSnapshot } from "@stella/views/session";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDrive, useOwnViewDriveOpener } from "./view-drive-access";
 
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
 const DESIGN_W = 400;
@@ -198,16 +198,17 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const hover = derive(tk, "view-preview-card", (k) => ({ hover: mixOklch(k.c.foreground, 6, "transparent") }));
   const scope = useMemo(() => `view-still-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const open = useCallback(() => onOpen(), [onOpen]);
+  const openDrive = useOwnViewDriveOpener(filePath);
   return (
     <col w={VIEW_TILE_W} gap={5}>
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
         {page && onScreen && nativeHtmlViews() ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still openDrive={openOwnViewDriveLink} />
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still drive={ownViewDrive(filePath)} />
           </col>
         ) : still ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
+            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openDrive} />
           </col>
         ) : (
           <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>

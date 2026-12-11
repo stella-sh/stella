@@ -12,7 +12,9 @@
  * Drive files: a `stella://drive/<path>` link the person presses (or `stella.openDrive(path)` from a
  * press) is the `drive.open` call, and an `<img src="stella://drive/<path>">` (in the document or
  * added later) asks the host for a link it can load (`stella:view-drive-src`). The frame answers
- * both only on the owner's own surfaces; elsewhere links do nothing and pictures stay unloaded.
+ * both only on the owner's own surfaces, and never for a View taken from a shared link; elsewhere
+ * links do nothing and pictures stay unloaded. The link is never a Drive URL: it is an opaque
+ * {@link HTML_VIEW_PICTURE_SCHEME} link only that frame serves, which the page can show but not read.
  */
 
 import { viewDrivePicturePath, viewHrefProblem } from "./links";
@@ -54,6 +56,9 @@ export type HtmlViewHostMessage =
   | { type: "stella:view-theme"; theme: HtmlViewInit["theme"] }
   | { type: "stella:view-insets"; insets: HtmlViewInsets }
   | { type: "stella:view-drive-src"; id: number; url: string | null };
+
+/** The scheme of the links a frame gives its page for Drive pictures (WebView2: `https://<scheme>.localhost/…`). */
+export const HTML_VIEW_PICTURE_SCHEME = "stella-view-picture";
 
 /** The page's call that opens a Drive file in Stella's file preview; the frame answers it, never the session. */
 export const HTML_VIEW_DRIVE_OPEN = "drive.open";
@@ -288,7 +293,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         if (!asked) return true;
         delete driveAsked[m.id];
         delete drivePending[asked.src];
-        if (typeof m.url !== "string" || !/^(https?|blob|data|file):/i.test(m.url)) return true;
+        if (typeof m.url !== "string" || !/^(?:stella-view-picture:\/\/localhost\/|https:\/\/stella-view-picture\.localhost\/)[0-9a-f]+$/i.test(m.url)) return true;
         driveUrls[asked.src] = m.url;
         for (var n = 0; n < asked.imgs.length; n++) showDriveImage(asked.imgs[n], asked.src);
         return true;

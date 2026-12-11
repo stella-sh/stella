@@ -115,6 +115,12 @@ export class SharedViewTake {
     return running;
   }
 
+  /** The files of every View and App taken from a link here: they never reach the person's Drive. */
+  async takenFiles(): Promise<string[]> {
+    const saved = await this.load();
+    return Object.values(saved.taken).map((entry) => path.join(this.viewsDir, `${entry.slug}.view.tsx`));
+  }
+
   /** The person said no: nothing of it is kept. */
   decline(share: string): void {
     this.offers.delete(share);

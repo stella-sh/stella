@@ -362,6 +362,7 @@ export const webEngine: Engine = {
   htmlpage: {
     // The browser build has no <htmlpage> (it is drawn by the native engine).
     post: () => unsupported("htmlpage.post"),
+    respond: () => unsupported("htmlpage.respond"),
   },
   webview: {
     post: async (id, data, origin) => { frameOf(id)?.contentWindow?.postMessage(data, origin ?? "*"); },
