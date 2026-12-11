@@ -1,18 +1,26 @@
 /**
- * What background update preparation has cost from the running version, kept on disk so neither a restart nor a newer
- * release arriving can wipe it (TLA/guard 3: installs sat in `waiting:preparing` for days because the in-memory
- * 3-strike counter reset on every restart and every new tip, and no run had a wall-clock cap).
+ * What background update preparation has cost from the running version, kept on disk so a restart can't wipe it
+ * (TLA/guard 3: installs sat in `waiting:preparing` for days because the in-memory 3-strike counter reset on every
+ * restart and no run had a wall-clock cap).
  *
- * One entry per lane from a head: the head is the version this install runs (HEAD), the lane the line of updates being
- * prepared from it ("version" for Stella's releases, `draft:<name>` or "fork" for the others). A newer release is a new
- * tip on the same lane, so it inherits the lane's failures, backoff and spent time; only moving HEAD (taking any
- * version) starts a fresh entry. Per entry:
- * - every run is charged its wall time (`spentMs`), also a run its process never finished (a crash or kill shows as a
- *   `running` marker from a dead process at the next load; one that ran a minute or more counts as a failure,
- *   `interrupted`);
+ * File `<userData>/update-merge-prepared-ledger.json`, `{v: 2, lanes: {"<head>|<lane>": LaneEntry}}`. The head is the
+ * version this install runs (HEAD), the lane the line of updates being prepared from it ("version" for Stella's
+ * releases, `draft:<name>` or "fork" for the others). Moving HEAD (taking any version) starts fresh entries.
+ *
+ * Backoff and give-up belong to the lane's current target (`target`, the tip being prepared), not to the lane, so a
+ * newer release arriving while an older one is given up is tried at once with a fresh, bounded budget (a hotfix for a
+ * release that can't be prepared must not wait out the broken release's day). Per target:
  * - a failure waits `retryMinMs·2^(n-1)` (capped at `retryMaxMs`) before the next run, persisted as `nextAt`;
- * - after `giveUpFailures` failures or `laneMs` of runs the lane is exhausted: one more run a day (`dailyMs`), each
- *   still under the run budget, so a fixed condition can still heal without anything ever running unbounded.
+ * - after `giveUpFailures` failures or `targetMs` of failed runs the target is exhausted: one more run a day
+ *   (`dailyMs`), each still under the run budget, so a fixed condition can still heal without anything running
+ *   unbounded. Every failed run is charged its wall time, also a run its process never finished (a crash or kill shows
+ *   as a `running` marker from a dead process at the next load; one that ran a minute or more counts as a failure,
+ *   `interrupted`).
+ * Across targets, the failed-run time from one head (all its lanes) is capped per day (`dayCapMs` within a `dailyMs`
+ * window), so releases arriving quickly can't add up to hours of failing work: past it, nothing from that head runs
+ * until the window ends, and its updates are offered without a prepared record (Update builds them itself).
+ * A successful run clears the lane: its target, the day's failed time and (for a local run) its local failures.
+ * Runs stopped for reasons not their own (paused for an apply, a newer tip, Stella quitting) are never charged.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -29,14 +37,16 @@ export type { UpdatePrepareError as PrepareErrorClass, UpdatePrepareStep as Prep
 export type PreparePolicy = {
   /** Wall-clock cap on one run, by how it prepares. */
   runMs: Record<PrepareHow, number>;
-  /** Total run time from one head on one lane before the lane is exhausted. */
-  laneMs: number;
+  /** Failed-run time on one target before it is exhausted. */
+  targetMs: number;
+  /** Failed-run time from one head, across lanes and targets, per `dailyMs` window. */
+  dayCapMs: number;
   giveUpFailures: number;
   /** Failures after which the update is offered without a prepared record (Update then builds it itself). */
   showAfterFailures: number;
   retryMinMs: number;
   retryMaxMs: number;
-  /** How often an exhausted lane may run once more. */
+  /** How often an exhausted target may run once more; also the day cap's window. */
   dailyMs: number;
   /** A run whose process ended without finishing counts as a failure once it had run this long. */
   interruptedAfterMs: number;
@@ -44,7 +54,8 @@ export type PreparePolicy = {
 
 export const DEFAULT_PREPARE_POLICY: PreparePolicy = {
   runMs: { local: 20 * 60_000, bundle: 15 * 60_000 },
-  laneMs: 90 * 60_000,
+  targetMs: 60 * 60_000,
+  dayCapMs: 120 * 60_000,
   giveUpFailures: 6,
   showAfterFailures: 3,
   retryMinMs: 30_000,
@@ -57,8 +68,11 @@ const ENV_POLICY: Record<string, (policy: PreparePolicy, ms: number) => void> = 
   STELLA_UPDATE_PREPARE_RUN_MS: (p, ms) => {
     p.runMs = { local: ms, bundle: ms };
   },
-  STELLA_UPDATE_PREPARE_LANE_MS: (p, ms) => {
-    p.laneMs = ms;
+  STELLA_UPDATE_PREPARE_TARGET_MS: (p, ms) => {
+    p.targetMs = ms;
+  },
+  STELLA_UPDATE_PREPARE_DAY_CAP_MS: (p, ms) => {
+    p.dayCapMs = ms;
   },
   STELLA_UPDATE_PREPARE_RETRY_MS: (p, ms) => {
     p.retryMinMs = ms;
@@ -93,29 +107,42 @@ export type LaneFailure = {
 
 type Running = { tip: string; how: PrepareHow; step: UpdatePrepareStep; startedAt: number; at: number; pid: number; tag: string };
 
+/** The tip a lane is preparing, with what it has cost: a newer tip replaces it with a fresh one. */
+export type PrepareTarget = {
+  tip: string;
+  since: number;
+  failures: number;
+  timeouts: number;
+  /** Wall time of this target's failed runs. */
+  failMs: number;
+  nextAt: number;
+  exhaustedAt?: number;
+};
+
 export type LaneEntry = {
   head: string;
   lane: string;
   since: number;
+  /** Wall time of every run from this head on this lane (information only; caps use failed time). */
   spentMs: number;
   runs: number;
-  failures: number;
-  timeouts: number;
   /** Failures of local (git/bun/build) runs from this head: a clean install takes the signed bundle after one. */
   localFailures: number;
-  nextAt: number;
-  exhaustedAt?: number;
+  target?: PrepareTarget;
+  /** Failed-run time in the current day window (counted with the head's other lanes against `dayCapMs`). */
+  day?: { from: number; failMs: number };
   last?: LaneFailure;
   /** A tip whose signed bundle isn't there (or was refused): it prepares locally. */
   bundleNo?: { tip: string; why: "absent" | "refused" };
   running?: Running;
 };
 
-type LedgerFile = { v: 1; lanes: Record<string, LaneEntry> };
+type LedgerFile = { v: 2; lanes: Record<string, LaneEntry> };
 
 const KEEP_MS = 14 * 24 * 60 * 60_000;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const laneKey = (head: string, lane: string) => `${head}|${lane}`;
+const num = (value: unknown) => Math.max(0, Number(value) || 0);
 
 const alive = (pid: number) => {
   try {
@@ -128,7 +155,7 @@ const alive = (pid: number) => {
 
 type Log = (event: string, data: Record<string, unknown>) => void;
 
-export type Due = { ok: true } | { ok: false; at: number; why: "backoff" | "exhausted" };
+export type Due = { ok: true } | { ok: false; at: number; why: "backoff" | "exhausted" | "day-cap" };
 
 export class PrepareLedger {
   private lanes: Record<string, LaneEntry> = {};
@@ -144,28 +171,41 @@ export class PrepareLedger {
   }
 
   private read() {
-    let parsed: LedgerFile | null = null;
+    let parsed: { v?: unknown; lanes?: unknown } | null = null;
     try {
-      if (existsSync(this.file)) parsed = JSON.parse(readFileSync(this.file, "utf8")) as LedgerFile;
+      if (existsSync(this.file)) parsed = JSON.parse(readFileSync(this.file, "utf8")) as { v?: unknown; lanes?: unknown };
     } catch (error) {
       this.log("app-source.prepare-ledger-unreadable", { message: error instanceof Error ? error.message : String(error) });
     }
     const now = Date.now();
-    let changed = false;
-    for (const [key, entry] of Object.entries(parsed?.v === 1 && parsed.lanes && typeof parsed.lanes === "object" ? parsed.lanes : {})) {
+    // v1 (never released) kept counters per lane; its entries come back without them.
+    let changed = parsed?.v === 1;
+    const lanes = (parsed?.v === 1 || parsed?.v === 2) && parsed.lanes && typeof parsed.lanes === "object" ? (parsed.lanes as Record<string, LaneEntry>) : {};
+    for (const [key, entry] of Object.entries(lanes)) {
       if (!entry || typeof entry !== "object" || !SHA.test(entry.head ?? "") || typeof entry.lane !== "string") continue;
       if (key !== laneKey(entry.head, entry.lane)) continue;
+      const target = entry.target && typeof entry.target === "object" && SHA.test(entry.target.tip ?? "") ? entry.target : null;
       const clean: LaneEntry = {
         head: entry.head,
         lane: entry.lane,
         since: Number(entry.since) || now,
-        spentMs: Math.max(0, Number(entry.spentMs) || 0),
-        runs: Math.max(0, Number(entry.runs) || 0),
-        failures: Math.max(0, Number(entry.failures) || 0),
-        timeouts: Math.max(0, Number(entry.timeouts) || 0),
-        localFailures: Math.max(0, Number(entry.localFailures) || 0),
-        nextAt: Number(entry.nextAt) || 0,
-        ...(Number(entry.exhaustedAt) ? { exhaustedAt: Number(entry.exhaustedAt) } : {}),
+        spentMs: num(entry.spentMs),
+        runs: num(entry.runs),
+        localFailures: num(entry.localFailures),
+        ...(target
+          ? {
+              target: {
+                tip: target.tip,
+                since: Number(target.since) || now,
+                failures: num(target.failures),
+                timeouts: num(target.timeouts),
+                failMs: num(target.failMs),
+                nextAt: Number(target.nextAt) || 0,
+                ...(Number(target.exhaustedAt) ? { exhaustedAt: Number(target.exhaustedAt) } : {}),
+              },
+            }
+          : {}),
+        ...(entry.day && typeof entry.day === "object" ? { day: { from: Number(entry.day.from) || now, failMs: num(entry.day.failMs) } } : {}),
         ...(entry.last && typeof entry.last === "object" ? { last: entry.last } : {}),
         ...(entry.bundleNo && typeof entry.bundleNo === "object" ? { bundleNo: entry.bundleNo } : {}),
         ...(entry.running && typeof entry.running === "object" ? { running: entry.running } : {}),
@@ -178,16 +218,16 @@ export class PrepareLedger {
         delete clean.running;
         changed = true;
         clean.spentMs += ms;
-        if (!alive(running.pid) && ms >= this.policy.interruptedAfterMs) {
-          this.charge(clean, { tip: running.tip, how: running.how, step: running.step, error: "interrupted", message: "Stella ended during this run.", at: now, ms }, false);
-          this.log("app-source.prepare-interrupted", { tip: String(running.tip).slice(0, 12), lane: clean.lane, step: running.step, ms, failures: clean.failures });
+        if (!alive(running.pid) && ms >= this.policy.interruptedAfterMs && SHA.test(running.tip ?? "")) {
+          const charged = this.charge(clean, { tip: running.tip, how: running.how, step: running.step, error: "interrupted", message: "Stella ended during this run.", at: now, ms }, false);
+          this.log("app-source.prepare-interrupted", { tip: String(running.tip).slice(0, 12), lane: clean.lane, step: running.step, ms, failures: charged.failures });
         }
       } else if (running) {
         // Left by an earlier host generation of this same process: it was stopped, not failed.
         delete clean.running;
         changed = true;
       }
-      if (now - Math.max(clean.since, clean.last?.at ?? 0, clean.nextAt) > KEEP_MS) {
+      if (now - Math.max(clean.since, clean.last?.at ?? 0, clean.target?.nextAt ?? 0) > KEEP_MS) {
         changed = true;
         continue;
       }
@@ -201,7 +241,7 @@ export class PrepareLedger {
     const temporary = `${this.file}.${process.pid}.tmp`;
     try {
       mkdirSync(path.dirname(this.file), { recursive: true });
-      writeFileSync(temporary, JSON.stringify({ v: 1, lanes: this.lanes } satisfies LedgerFile));
+      writeFileSync(temporary, JSON.stringify({ v: 2, lanes: this.lanes } satisfies LedgerFile));
       renameSync(temporary, this.file);
     } catch (error) {
       rmSync(temporary, { force: true });
@@ -218,7 +258,7 @@ export class PrepareLedger {
     const key = laneKey(head, lane);
     let entry = this.lanes[key];
     if (!entry) {
-      entry = { head, lane, since: Date.now(), spentMs: 0, runs: 0, failures: 0, timeouts: 0, localFailures: 0, nextAt: 0 };
+      entry = { head, lane, since: Date.now(), spentMs: 0, runs: 0, localFailures: 0 };
       this.lanes[key] = entry;
     }
     return entry;
@@ -228,21 +268,65 @@ export class PrepareLedger {
     return this.lanes[laneKey(head, lane)] ?? null;
   }
 
-  due(head: string, lane: string, now = Date.now()): Due {
-    const entry = this.peek(head, lane);
-    if (!entry || entry.nextAt <= now) return { ok: true };
-    return { ok: false, at: entry.nextAt, why: entry.exhaustedAt ? "exhausted" : "backoff" };
+  /** The lane's record for `tip`, if `tip` is what it is preparing (any other tip starts fresh). */
+  targetOf(head: string, lane: string, tip: string): PrepareTarget | null {
+    const target = this.peek(head, lane)?.target;
+    return target?.tip === tip ? target : null;
   }
 
-  /** Offered without a prepared record: failed often enough, or exhausted. */
-  givenUp(head: string, lane: string): boolean {
-    const entry = this.peek(head, lane);
-    return Boolean(entry && (entry.failures >= this.policy.showAfterFailures || entry.exhaustedAt));
+  /** Makes `tip` the lane's target, replacing an older one with a fresh record. */
+  private aim(entry: LaneEntry, tip: string): PrepareTarget {
+    if (entry.target?.tip === tip) return entry.target;
+    const replaced = entry.target;
+    if (replaced && (replaced.failures > 0 || replaced.exhaustedAt)) {
+      this.log("app-source.prepare-target-replaced", {
+        lane: entry.lane,
+        from: replaced.tip.slice(0, 12),
+        to: tip.slice(0, 12),
+        failures: replaced.failures,
+        failMs: replaced.failMs,
+        ...(replaced.exhaustedAt ? { exhausted: true } : {}),
+      });
+    }
+    entry.target = { tip, since: Date.now(), failures: 0, timeouts: 0, failMs: 0, nextAt: 0 };
+    return entry.target;
+  }
+
+  /** Failed-run time from `head` in its open day windows, and when the last of them closes. */
+  private dayOf(head: string, now: number) {
+    let failMs = 0;
+    let until = 0;
+    for (const entry of Object.values(this.lanes)) {
+      if (entry.head !== head || !entry.day || now - entry.day.from >= this.policy.dailyMs) continue;
+      failMs += entry.day.failMs;
+      until = Math.max(until, entry.day.from + this.policy.dailyMs);
+    }
+    return { failMs, until, capped: failMs >= this.policy.dayCapMs };
+  }
+
+  due(head: string, lane: string, tip: string, now = Date.now()): Due {
+    const target = this.targetOf(head, lane, tip);
+    const day = this.dayOf(head, now);
+    let verdict: Due = { ok: true };
+    const hold = (at: number, why: "backoff" | "exhausted" | "day-cap") => {
+      if (at > now && (verdict.ok || at > verdict.at)) verdict = { ok: false, at, why };
+    };
+    if (target) hold(target.nextAt, target.exhaustedAt ? "exhausted" : "backoff");
+    if (day.capped) hold(day.until, "day-cap");
+    return verdict;
+  }
+
+  /** Offered without a prepared record: this tip failed often enough or is exhausted, or the head is over its day cap. */
+  givenUp(head: string, lane: string, tip: string, now = Date.now()): boolean {
+    const target = this.targetOf(head, lane, tip);
+    if (target && (target.failures >= this.policy.showAfterFailures || target.exhaustedAt)) return true;
+    return this.dayOf(head, now).capped;
   }
 
   begin(head: string, lane: string, tip: string, how: PrepareHow, tag: string) {
     const entry = this.entry(head, lane);
     const now = Date.now();
+    this.aim(entry, tip);
     entry.runs += 1;
     entry.running = { tip, how, step: "plan", startedAt: now, at: now, pid: process.pid, tag };
     this.save();
@@ -269,13 +353,19 @@ export class PrepareLedger {
     }
   }
 
-  succeeded(head: string, lane: string, ms: number) {
+  /** A prepared update: the lane starts clean (its target, the day's failed time and, for a local run, local failures). */
+  succeeded(head: string, lane: string, tip: string, how: PrepareHow, ms: number) {
     const entry = this.entry(head, lane);
+    const had = entry.target?.tip === tip ? entry.target : undefined;
     delete entry.running;
     entry.spentMs += ms;
-    entry.failures = 0;
-    entry.nextAt = 0;
-    delete entry.exhaustedAt;
+    if (had && (had.failures > 0 || entry.day)) {
+      this.log("app-source.prepare-lane-reset", { lane, tip: tip.slice(0, 12), how, failures: had.failures, failMs: had.failMs, dayFailMs: entry.day?.failMs ?? 0 });
+    }
+    delete entry.target;
+    delete entry.day;
+    delete entry.last;
+    if (how === "local") entry.localFailures = 0;
     this.save();
   }
 
@@ -289,27 +379,32 @@ export class PrepareLedger {
   }
 
   /** Records a failed run; `retryNow` lets the next run start at once (a clean install going on to its bundle). */
-  failed(head: string, lane: string, failure: LaneFailure, retryNow = false): LaneEntry {
+  failed(head: string, lane: string, failure: LaneFailure, retryNow = false): { entry: LaneEntry; target: PrepareTarget; dayFailMs: number } {
     const entry = this.entry(head, lane);
     delete entry.running;
     entry.spentMs += failure.ms;
-    this.charge(entry, failure, retryNow);
+    const target = this.charge(entry, failure, retryNow);
     this.save();
-    return entry;
+    return { entry, target, dayFailMs: this.dayOf(head, Date.now()).failMs };
   }
 
-  private charge(entry: LaneEntry, failure: LaneFailure, retryNow: boolean) {
+  private charge(entry: LaneEntry, failure: LaneFailure, retryNow: boolean): PrepareTarget {
     const now = Date.now();
-    entry.failures += 1;
-    if (failure.error === "timeout") entry.timeouts += 1;
+    const target = this.aim(entry, failure.tip);
+    target.failures += 1;
+    target.failMs += failure.ms;
+    if (failure.error === "timeout") target.timeouts += 1;
     if (failure.how === "local") entry.localFailures += 1;
+    if (!entry.day || now - entry.day.from >= this.policy.dailyMs) entry.day = { from: now, failMs: 0 };
+    entry.day.failMs += failure.ms;
     entry.last = { ...failure, message: failure.message.slice(0, 2_000) };
-    if (entry.failures >= this.policy.giveUpFailures || entry.spentMs >= this.policy.laneMs) {
-      entry.exhaustedAt ??= now;
-      entry.nextAt = now + this.policy.dailyMs;
+    if (target.failures >= this.policy.giveUpFailures || target.failMs >= this.policy.targetMs) {
+      target.exhaustedAt ??= now;
+      target.nextAt = now + this.policy.dailyMs;
     } else {
-      entry.nextAt = retryNow ? now : now + Math.min(this.policy.retryMinMs * 2 ** (entry.failures - 1), this.policy.retryMaxMs);
+      target.nextAt = retryNow ? now : now + Math.min(this.policy.retryMinMs * 2 ** (target.failures - 1), this.policy.retryMaxMs);
     }
+    return target;
   }
 
   bundleUnavailable(head: string, lane: string, tip: string, why: "absent" | "refused") {
@@ -318,12 +413,13 @@ export class PrepareLedger {
     this.save();
   }
 
-  /** The last failure from `head` on `lane`, for telemetry: no text, paths or ids, only enums and a count. */
+  /** The current target's last failure from `head` on `lane`, for telemetry: no text, paths or ids, only enums and a count. */
   telemetry(head: string, lane: string): UpdatePrepareFailure | undefined {
     const entry = this.peek(head, lane);
     const last = entry?.last;
-    if (!entry || !last || entry.failures === 0) return undefined;
-    return { how: last.how, step: last.step, error: last.error, failures: Math.min(entry.failures, UPDATE_PREPARE_MAX_FAILURES) };
+    const target = entry?.target;
+    if (!last || !target || target.tip !== last.tip || target.failures === 0) return undefined;
+    return { how: last.how, step: last.step, error: last.error, failures: Math.min(target.failures, UPDATE_PREPARE_MAX_FAILURES) };
   }
 }
 
