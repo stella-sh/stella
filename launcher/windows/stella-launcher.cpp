@@ -998,7 +998,7 @@ static void drainPipe(HANDLE h, string *into) {
 }
 
 static bool createProcess(const wstring &exe, wstring cmdline, const wstring &cwd, const Env &env, HANDLE in, HANDLE out,
-                          HANDLE err, DWORD flags, PROCESS_INFORMATION *pi) {
+                          HANDLE err, DWORD flags, PROCESS_INFORMATION *pi, int showWindow = -1) {
     vector<HANDLE> handles;
     for (HANDLE h : {in, out, err})
         if (h && std::find(handles.begin(), handles.end(), h) == handles.end()) handles.push_back(h);
@@ -1013,6 +1013,11 @@ static bool createProcess(const wstring &exe, wstring cmdline, const wstring &cw
     ZeroMemory(&si, sizeof(si));
     si.StartupInfo.cb = sizeof(si);
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    if (showWindow >= 0) {
+        // The child's first ShowWindow takes this instead of what it asks for (SW_SHOWNORMAL/SW_SHOWDEFAULT).
+        si.StartupInfo.dwFlags |= STARTF_USESHOWWINDOW;
+        si.StartupInfo.wShowWindow = (WORD)showWindow;
+    }
     si.StartupInfo.hStdInput = in;
     si.StartupInfo.hStdOutput = out;
     si.StartupInfo.hStdError = err;
@@ -1959,6 +1964,55 @@ static string readGitHead(const wstring &app) {
 static wstring gBunBin;
 static string gBunVersion;
 
+// An unattended restart (an update, a change from another computer, going back) that Stella asked to keep in the
+// background (exiting {"quiet":…}). Every start until one is ready gets STELLA_LAUNCH_QUIET and a STARTUPINFO show that
+// doesn't activate, a launcher it hands over to gets kQuietEnv, and this launcher's window doesn't come forward
+// meanwhile: no progress, and a failure shows minimized without taking the foreground. 0: not quiet.
+static const wchar_t *kQuietEnv = L"STELLA_LAUNCHER_QUIET";
+static const char *const kQuietKinds[] = {nullptr, "behind", "minimized", "hidden"};
+static std::atomic<int> gQuiet{0};
+static std::atomic<bool> gQuietUnshown{false};
+
+// Anything else non-empty Stella sends is still a background restart.
+static int quietKind(const char *value) {
+    if (!value || !*value) return 0;
+    for (int i = 1; i < 4; i++)
+        if (!strcmp(value, kQuietKinds[i])) return i;
+    return 1;
+}
+
+static const char *quietNow() {
+    int kind = gQuiet.load();
+    return kind > 0 && kind < 4 ? kQuietKinds[kind] : nullptr;
+}
+
+static void quietSet(int kind, const char *why) {
+    if (kind < 1 || kind > 3) return;
+    gQuietUnshown = false;
+    gQuiet = kind;
+    LOG("launcher: %s; it stays in the background (%s) until Stella is ready", why, kQuietKinds[kind]);
+}
+
+static void quietEnd(const char *why) {
+    const char *was = quietNow();
+    if (!was) return;
+    gQuiet = 0;
+    LOG("launcher: quiet restart (%s) over: %s", was, why);
+}
+
+// True (logged once a restart) when a quiet restart keeps the launcher's window from showing for `what`.
+static bool quietKeepsWindow(const char *what) {
+    const char *quiet = quietNow();
+    if (!quiet) return false;
+    if (!gQuietUnshown.exchange(true)) LOG("ui: quiet restart (%s): the window doesn't come forward for %s", quiet, what);
+    return true;
+}
+
+// Sets (or, given nullptr, clears) kQuietEnv in this process's environment for a launcher it starts.
+static void quietForChild(const char *quiet) {
+    SetEnvironmentVariableW(kQuietEnv, quiet ? wide(quiet).c_str() : nullptr);
+}
+
 static Env baseEnvironment() {
     Env env = currentEnvironment();
     bool usesTestKey = !trim(utf8(envVar(L"STELLA_LAUNCHER_KEY_FILE"))).empty();
@@ -1967,7 +2021,8 @@ static Env baseEnvironment() {
           L"STELLA_APP_DIR", L"STELLA_RUNTIME_STATE_DIR", L"STELLA_DEV_RESTART_REQUEST_FILE",
           L"STELLA_DEV_USER_QUIT_REQUEST_FILE", L"STELLA_ELECTRON_DEV_RUNNER_PID", L"STELLA_ELECTRON_READY_FILE",
           L"NODE_OPTIONS", L"STELLA_LAUNCHER_PIPE", L"STELLA_LAUNCHER_STATUS_FILE", L"STELLA_LAUNCHER_ENGINE", L"STELLA_LAUNCHER_ENGINE_BIN",
-          L"STELLA_RUNE_ROOT", L"STELLA_RUNE_BUN", L"STELLA_RUNE_SERVICES", L"STELLA_LAUNCHER_TRIAL_JOB"})
+          L"STELLA_RUNE_ROOT", L"STELLA_RUNE_BUN", L"STELLA_RUNE_SERVICES", L"STELLA_LAUNCHER_TRIAL_JOB",
+          L"STELLA_LAUNCH_QUIET", kQuietEnv})
         env.erase(key);
     if (!(P.isolated && usesTestKey))
         for (const wchar_t *key : {L"STELLA_DEV_HARNESS", L"STELLA_DEV_HARNESS_STORAGE_KEY", L"STELLA_V2_DEV_USER_DATA_DIR",
@@ -2034,6 +2089,7 @@ static Env electronEnvironment(const wstring &pipeName) {
         env[L"STELLA_DATA_DIR"] = P.isolatedHome();
         env[L"STELLA_V2_DEV_DATA_DIR"] = P.isolatedHome();
     }
+    if (const char *quiet = quietNow()) env[L"STELLA_LAUNCH_QUIET"] = wide(quiet);
     return env;
 }
 
@@ -2203,7 +2259,8 @@ struct RecoveryDialog {
         auto self = (RecoveryDialog *)ref;
         const Recovery &r = self->recovery;
         if (msg == TDN_CREATED) {
-            SetForegroundWindow(hwnd);
+            if (quietKeepsWindow("a failure")) ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+            else SetForegroundWindow(hwnd);
         } else if (msg == TDN_TIMER && !self->clicked && r.automation != Choice::None && wParam > r.automationDelay * 1000) {
             self->clicked = true;
             int id = r.undoBesideRetry && r.hasKnownGood && r.automation == Choice::Return ? kReturn
@@ -2273,10 +2330,11 @@ public:
     Choice idle() override { return Choice::Retry; }
     void starting(const string &status, double, double, bool show) override {
         status_ = status;
-        if (show) gProgress.show(status);
+        if (show && !quietKeepsWindow("progress")) gProgress.show(status);
     }
     void running() override { gProgress.hide(); }
     void setupWait(SetupWait waiting) override {
+        if (quietKeepsWindow("a setup wait")) return;
         gProgress.show(waiting == SetupWait::None ? status_ : setupWaitText(waiting));
     }
 private:
@@ -2317,6 +2375,10 @@ public:
         config.cButtons = 2;
         config.nDefaultButton = kAccept;
         config.cxWidth = 320;
+        config.pfCallback = [](HWND hwnd, UINT msg, WPARAM, LPARAM, LONG_PTR) -> HRESULT {
+            if (msg == TDN_CREATED && quietKeepsWindow("changed files")) ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+            return S_OK;
+        };
         int pressed = IDCANCEL;
         if (O.selfTest || FAILED(TaskDialogIndirect(&config, &pressed, nullptr, nullptr))) pressed = IDCANCEL;
         if (pressed == kAccept) return Choice::Accept;
@@ -2798,7 +2860,7 @@ public:
             progress_ = from;
             progressTo_ = to;
         });
-        if (show) setVisible(true);
+        if (show && !quietKeepsWindow("progress")) setVisible(true);
         bool captureNow;
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -2826,7 +2888,7 @@ public:
 
     void setupWait(SetupWait waiting) override {
         update([&] { setupWait_ = waiting; });
-        if (waiting != SetupWait::None) setVisible(true);
+        if (waiting != SetupWait::None && !quietKeepsWindow("a setup wait")) setVisible(true);
     }
 
     void running() override {
@@ -2907,7 +2969,8 @@ public:
         });
     }
 
-    void reveal() override { PostMessageW(hwnd_, WM_UI_ACTIVATE, 0, 0); }
+    // 2: the launcher's own reveal (Stella didn't come forward), which a quiet restart skips.
+    void reveal() override { PostMessageW(hwnd_, WM_UI_ACTIVATE, 2, 0); }
 
     void standBy(bool on) override {
         if (on) {
@@ -3156,6 +3219,11 @@ private:
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 running = phase_ == "running";
+            }
+            if (wParam == 2) {
+                if (quietKeepsWindow("Stella not coming forward")) return 0;
+            } else {
+                quietEnd("Stella was opened");
             }
             if (gFinishingSetup) {
                 LOG("ui: Stella was opened again while its setup finishes");
@@ -3611,7 +3679,11 @@ private:
             std::lock_guard<std::mutex> lock(mutex_);
             want = wantVisible_;
         }
-        if (want) {
+        if (want && quietKeepsWindow("a failure")) {
+            // Minimized and not activated: on the taskbar without covering the app in front or taking its focus.
+            if (!IsWindowVisible(hwnd_)) ShowWindow(hwnd_, SW_SHOWMINNOACTIVE);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        } else if (want) {
             ShowWindow(hwnd_, IsIconic(hwnd_) ? SW_RESTORE : SW_SHOW);
             SetForegroundWindow(hwnd_);
             SetFocus(hwnd_);
@@ -5389,6 +5461,7 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
     }
     vector<wstring> links = takeOpenUrls();
     argv.insert(argv.end(), links.begin(), links.end());
+    quietForChild(quietNow());
     // Stella's job goes along (inherited), so the run this one ended can't leave a runtime outside any live job.
     HANDLE jobForChild = nullptr;
     if (HANDLE own = stellaJob()) {
@@ -5435,6 +5508,7 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
         }
     }
     DeleteProcThreadAttributeList(attrs);
+    quietForChild(nullptr);
     CloseHandle(lockForChild);
     CloseHandle(writeEnd);
     if (jobForChild) {
@@ -5457,7 +5531,7 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
     CloseHandle(pi.hThread);
     LOG("update: %llu is on trial (pid %lu); it becomes the installed launcher once Stella is ready under it", version,
         pi.dwProcessId);
-    AllowSetForegroundWindow(pi.dwProcessId);
+    if (!quietNow()) AllowSetForegroundWindow(pi.dwProcessId);
     gUi->standBy(true);
     double timeout = envSeconds(L"STELLA_LAUNCHER_TRIAL_TIMEOUT_SECONDS", 20 * 60);
     ULONGLONG deadline = GetTickCount64() + (ULONGLONG)(timeout * 1000);
@@ -5562,13 +5636,17 @@ static bool handOverToUpdate(bool show = false) {
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi;
     ZeroMemory(&pi, sizeof(pi));
-    if (!CreateProcessW(exe.c_str(), &cmdline[0], nullptr, nullptr, FALSE, 0, nullptr, cwd.c_str(), &si, &pi)) {
-        LOG("update: could not start %s (error %lu); relaunching Stella here", utf8(exe).c_str(), GetLastError());
+    quietForChild(quietNow());
+    BOOL handed = CreateProcessW(exe.c_str(), &cmdline[0], nullptr, nullptr, FALSE, 0, nullptr, cwd.c_str(), &si, &pi);
+    DWORD handError = GetLastError();
+    quietForChild(nullptr);
+    if (!handed) {
+        LOG("update: could not start %s (error %lu); relaunching Stella here", utf8(exe).c_str(), handError);
         requeueOpenUrls(links);
         return false;
     }
     LOG("update: handing over to %llu (pid %lu)", version, pi.dwProcessId);
-    AllowSetForegroundWindow(pi.dwProcessId);
+    if (!quietNow()) AllowSetForegroundWindow(pi.dwProcessId);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return true;
@@ -6653,9 +6731,17 @@ public:
         wstring url = takeOpenUrl();
         vector<wstring> args = engine_ ? vector<wstring>{exe} : vector<wstring>{exe, app};
         if (!url.empty()) args.push_back(url);
+        // A quiet restart's window never activates: shown without activation (minimized for "minimized"), whatever
+        // the engine's first ShowWindow asks for.
+        int showWindow = -1;
+        if (const char *quiet = quietNow()) {
+            showWindow = !strcmp(quiet, "minimized") ? SW_SHOWMINNOACTIVE : SW_SHOWNOACTIVATE;
+            LOG("launcher: quiet restart (%s)", quiet);
+        }
         // Stella and everything it starts run in Stella's job (stellaJob), killed with this launcher while it runs.
         job_ = stellaJob();
-        bool ok = createProcess(exe, commandLine(args), app, env, nul, outWrite, outWrite, job_ ? CREATE_SUSPENDED : 0, &pi);
+        bool ok = createProcess(exe, commandLine(args), app, env, nul, outWrite, outWrite, job_ ? CREATE_SUSPENDED : 0, &pi,
+                                showWindow);
         DWORD error = GetLastError();
         CloseHandle(outWrite);
         CloseHandle(nul);
@@ -7079,6 +7165,7 @@ struct Outcome {
     string detail;
     string reason;
     vector<string> output;
+    int quiet = 0; // Relaunch: Stella asked for a background restart (a quiet kind)
 };
 
 static void handlePrepared(const mj_value *message) {
@@ -7245,6 +7332,7 @@ static Outcome superviseRun(const wstring &electron) {
     bool profileInUse = false;
     bool waitedLonger = false;
     DWORD announcedCode = 0;
+    int announcedQuiet = 0;
     const string dropChannelOn = P.isolated ? trim(utf8(envVar(L"STELLA_LAUNCHER_TEST_DROP_CHANNEL"))) : string();
     bool channelDropped = false;
     auto takeReady = [&]() {
@@ -7252,6 +7340,7 @@ static Outcome superviseRun(const wstring &electron) {
         readyAt = GetTickCount64();
         gSetupStartup.ready = 1;
         LOG("supervisor: ready");
+        quietEnd("Stella is ready");
         gUi->hideHold(true);
         trialConfirm();
         if (openUrlWaiting()) process->events.post({Event::Timer, "focus"});
@@ -7326,7 +7415,9 @@ static Outcome superviseRun(const wstring &electron) {
                 if (expected && expected->type == MJ_BOOL && expected->boolean) expectedExit = true;
                 announced = true;
                 announcedCode = (DWORD)code;
-                LOG("supervisor: %s is exiting with %lu", child, announcedCode);
+                announcedQuiet = quietKind(mj_get_string(message, "quiet"));
+                LOG("supervisor: %s is exiting with %lu%s%s%s", child, announcedCode, announcedQuiet ? " (quiet: " : "",
+                    announcedQuiet ? kQuietKinds[announcedQuiet] : "", announcedQuiet ? ")" : "");
                 process->events.after(10, "exit-grace");
                 if (expectedExit || announcedCode == kRelaunchExitCode) setupEnd(SetupStart, nullptr, string());
             } else if (op && !strcmp(op, "profile-in-use")) {
@@ -7453,7 +7544,11 @@ static Outcome superviseRun(const wstring &electron) {
             DWORD code = announced ? announcedCode : event.code;
             if (announced) setup_startup_progress(&gSetupStartup, "host-connected");
             gSetupStartup.termination = setup_startup_exit_code(code);
-            if (code == kRelaunchExitCode) return {OutcomeKind::Relaunch, 0, detail, string(), output};
+            if (code == kRelaunchExitCode) {
+                Outcome relaunch{OutcomeKind::Relaunch, 0, detail, string(), output};
+                relaunch.quiet = announced ? announcedQuiet : 0;
+                return relaunch;
+            }
             if (quitRequested && code != 0)
                 return {OutcomeKind::Failed, 0, detail, "Stella didn't quit cleanly when asked (" + detail + ").", output};
             if (code == 0) {
@@ -7786,6 +7881,7 @@ static Choice recover(const string &reason, const vector<string> &output, const 
     refreshInstallInfo();
     recovery.hasKnownGood = (offerRecovery || undoBesideRetry) && hasKnownGood();
     Choice choice = gUi->failed(recovery);
+    quietEnd("a choice in the window");
     if (forcedExit) LOG("launcher: self-test failed: %s", reason.c_str());
     if (!offerRecovery && choice != Choice::Quit && choice != Choice::None &&
         !(undoBesideRetry && recovery.hasKnownGood && choice == Choice::Return))
@@ -9374,6 +9470,8 @@ static int run() {
                 return 0;
             case OutcomeKind::Relaunch:
                 LOG("launcher: relaunch requested");
+                if (outcome.quiet) quietSet(outcome.quiet, "Stella restarts by itself");
+                else quietEnd("Stella restarts as asked");
                 continue;
             case OutcomeKind::Crashed: {
                 string tree;
@@ -9430,6 +9528,7 @@ static int run() {
             trialGiveUp("Stella's files were changed outside Stella");
             refreshInstallInfo();
             next = gUi->changed(gOutside, hasKnownGood());
+            quietEnd("a choice in the window");
             LOG("outside: chose %s", choiceName(next));
             if (next == Choice::Quit || next == Choice::None) return O.selfTest ? 1 : 0;
             checkUpdate = false;
@@ -9526,6 +9625,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (const wstring &log : {P.launcherLog(), P.electronLog(), P.installLog()}) trimLog(log);
     gLogFile = CreateFileW(P.launcherLog().c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
+    {
+        // A launcher handing over in a quiet restart's chain (a trial, a newer launcher).
+        string quiet = trim(utf8(envVar(kQuietEnv)));
+        if (!quiet.empty()) quietSet(quietKind(quiet.c_str()), "handed a restart Stella asked to keep in the background");
+        quietForChild(nullptr);
+    }
     if (!O.selfTest && !O.start && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) O.recovery = true;
     HANDLE lock = INVALID_HANDLE_VALUE;
     if (O.trial) {

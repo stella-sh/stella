@@ -3,6 +3,53 @@ import Darwin
 import Foundation
 import LauncherUI
 
+/// An unattended restart (an update, a change from another computer, going back) that Stella asked to keep in the
+/// background (`exiting {"quiet": …}`). Every start until one is ready gets STELLA_LAUNCH_QUIET, a launcher it hands over
+/// to gets `environment`, and this launcher neither activates nor orders its window in front meanwhile: no progress,
+/// and a failure or outside change goes behind the app in front until someone opens Stella.
+enum QuietRestart {
+    static let environment = "STELLA_LAUNCHER_QUIET"
+    static let kinds = ["behind", "minimized", "hidden"]
+    private static let lock = NSLock()
+    private static var value: String?
+    private static var unshown = false
+
+    /// Anything else non-empty Stella sends is still a background restart.
+    static func kind(_ raw: Any?) -> String? {
+        guard let text = raw as? String, !text.isEmpty else { return nil }
+        return kinds.contains(text) ? text : "behind"
+    }
+
+    static var current: String? {
+        lock.lock(); defer { lock.unlock() }
+        return value
+    }
+
+    static func set(_ kind: String, why: String) {
+        lock.lock(); value = kind; unshown = false; lock.unlock()
+        log("launcher: \(why); it stays in the background (\(kind)) until Stella is ready")
+    }
+
+    static func end(_ why: String) {
+        lock.lock()
+        let was = value
+        value = nil
+        lock.unlock()
+        if let was { log("launcher: quiet restart (\(was)) over: \(why)") }
+    }
+
+    /// True (logged once a restart) while a quiet restart keeps the launcher's window back for `what`.
+    static func keepsWindow(_ what: String) -> Bool {
+        lock.lock()
+        let quiet = value
+        let first = quiet != nil && !unshown
+        if first { unshown = true }
+        lock.unlock()
+        if let quiet, first { log("ui: quiet restart (\(quiet)): the window doesn't come forward for \(what)") }
+        return quiet != nil
+    }
+}
+
 struct Options {
     var selfTest = false
     var startNow = false
@@ -58,6 +105,7 @@ final class Launcher {
     private var lastHold: [String: Any]?
     private var handedOverStart = false
     private var restartHold: [String: Any]?
+    private var relaunchQuiet: String?
     private let state: StateStore
     private let toolsLock = NSLock()
     private var _git: GitTool?
@@ -129,7 +177,10 @@ final class Launcher {
             }
             try? FileManager.default.removeItem(at: file)
         }
-        ui.onCommand = { [commands] in commands.post($0) }
+        ui.onCommand = { [commands] in
+            QuietRestart.end("a choice in the window")
+            commands.post($0)
+        }
         ui.onShutdown = { [weak self] in self?.current?.events.post(.timer("shutdown")) }
         ui.onStopWaiting = { [weak self] in self?.stopSetupWait() }
         updater.start()
@@ -248,6 +299,7 @@ final class Launcher {
     }
 
     func linkWaiting() {
+        QuietRestart.end("Stella was opened with a link")
         guard let process = current else { return }
         process.events.post(.timer("focus"))
         if let app = NSRunningApplication(processIdentifier: process.pid) {
@@ -268,6 +320,7 @@ final class Launcher {
             return
         }
         finishLock.unlock()
+        QuietRestart.end("Stella was opened")
         let process = current
         ui.reopen {
             guard !NSEvent.modifierFlags.contains(.option),
@@ -435,7 +488,14 @@ final class Launcher {
                     sk_early_crashes_reset(&earlyCrashes)
                 case .relaunch:
                     log("launcher: relaunch requested")
-                    restartHold = lastHold
+                    if let quiet = relaunchQuiet {
+                        QuietRestart.set(quiet, why: "Stella restarts by itself")
+                        // Its window stays where it is, behind the app in front: no hold over it.
+                        restartHold = nil
+                    } else {
+                        QuietRestart.end("Stella restarts as asked")
+                        restartHold = lastHold
+                    }
                 case let .crashed(sinceReady, detail, output):
                     let tree = sinceReady < options.stableSeconds
                         ? ((try? git?.run(["rev-parse", "HEAD^{tree}"], cwd: paths.app)) ?? nil) : nil
@@ -1200,7 +1260,7 @@ final class Launcher {
                         "STELLA_ELECTRON_DEV_RUNNER_PID", "STELLA_ELECTRON_READY_FILE", "NODE_OPTIONS",
                         "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN", "STELLA_RUNE_ROOT", "STELLA_RUNE_BUN",
                         "STELLA_RUNE_SERVICES", "STELLA_APP_HYDRATION", "STELLA_LAUNCHER_STATUS_FILE", "STELLA_LAUNCHER_SOCKET",
-                        ElectronProcess.earlierSessionsVariable]
+                        ElectronProcess.earlierSessionsVariable, "STELLA_LAUNCH_QUIET", QuietRestart.environment]
         let harness = ["STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY", "STELLA_V2_DEV_USER_DATA_DIR",
                        "STELLA_REMOTE_DEBUG_PORT", "STELLA_DEV_HARNESS_SESSION_TOKEN",
                        "STELLA_DRAFT_COPY", "STELLA_DRAFT_AI", "STELLA_STAND_IN_SCRIPT", "STELLA_LENT_AI_FILE"]
@@ -1243,6 +1303,7 @@ final class Launcher {
             env["STELLA_LAUNCHER_SERVER_NAME"] = server.name
         }
         if let bin = runtimes?.bunBin ?? bun?.bin { env["STELLA_BUN_PATH"] = bin.path }
+        if let quiet = QuietRestart.current { env["STELLA_LAUNCH_QUIET"] = quiet }
         if let runtimes {
             for (key, value) in runtimes.git.runtimeEnv { env[key] = value }
         } else if bundleStage {
@@ -1385,6 +1446,7 @@ final class Launcher {
             if countsStart { setup.beginStart(version: startVersion, readyFile: paths.startReadyFile) }
             return .failed("Stella could not be started: \(error)", [])
         }
+        if let quiet = QuietRestart.current { log("launcher: quiet restart (\(quiet))") }
         setupStartup?.spawned()
         if countsStart {
             setup.beginStart(version: startVersion, readyFile: paths.startReadyFile)
@@ -1403,6 +1465,8 @@ final class Launcher {
         var quitRequested = false
         var shutdownRequested = false
         var announcedExit: Int32?
+        var announcedQuiet: String?
+        relaunchQuiet = nil
         var expectedExit = false
         var teardownForced = false
         var focusAsked = 0
@@ -1420,6 +1484,7 @@ final class Launcher {
             readyAt = Date()
             setupStartup?.ready = true
             log("supervisor: ready")
+            QuietRestart.end("Stella is ready")
             if OpenLinks.waiting { process.events.post(.timer("focus")) }
             if setup.active(.install) {
                 setup.end(.install, "done")
@@ -1490,9 +1555,10 @@ final class Launcher {
                 case "exiting":
                     let code = (message["code"] as? NSNumber)?.int32Value ?? 0
                     announcedExit = code
+                    announcedQuiet = QuietRestart.kind(message["quiet"])
                     process.exitAnnounced = true
                     if (message["expected"] as? Bool) == true { expectedExit = true }
-                    log("supervisor: \(child) is exiting with \(code)")
+                    log("supervisor: \(child) is exiting with \(code)\(announcedQuiet.map { " (quiet: \($0))" } ?? "")")
                     process.after(10, "exit-grace")
                     if expectedExit || code == Launcher.relaunchExitCode { setup.end(.start, nil) }
                 case "failed":
@@ -1607,7 +1673,10 @@ final class Launcher {
                 let signal = announcedExit != nil ? 0 : signal
                 if announcedExit != nil { setupStartup?.advance("host-connected") }
                 setupStartup?.termination = SetupStartup.exitBucket(code: code, signal: signal)
-                if signal == 0 && code == Launcher.relaunchExitCode { return .relaunch }
+                if signal == 0 && code == Launcher.relaunchExitCode {
+                    relaunchQuiet = announcedExit != nil ? announcedQuiet : nil
+                    return .relaunch
+                }
                 if quitRequested && !(signal == 0 && code == 0) {
                     return .failed("Stella didn't quit cleanly when asked (\(detail)).", output)
                 }

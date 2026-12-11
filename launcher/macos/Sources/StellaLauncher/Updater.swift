@@ -543,6 +543,7 @@ final class LauncherUpdater {
         config.addsToRecentItems = false
         config.arguments = args
         config.environment = ProcessInfo.processInfo.environment.filter { Self.handoverEnvironment.contains($0.key) }
+        if let quiet = QuietRestart.current { config.environment[QuietRestart.environment] = quiet }
 
         InstanceLock.release()
         let opened = DispatchSemaphore(value: 0)
@@ -683,6 +684,7 @@ final class LauncherUpdater {
         env[LauncherTrial.lockVariable] = "3"
         env[LauncherTrial.socketVariable] = "4"
         env[LauncherTrial.installedVariable] = installed.path
+        env[QuietRestart.environment] = QuietRestart.current
         let sessions = ElectronProcess.sessionsValue()
         if !sessions.isEmpty { env[ElectronProcess.earlierSessionsVariable] = sessions }
         let argv = ([executable.path] + args).map { strdup($0) } + [nil]
