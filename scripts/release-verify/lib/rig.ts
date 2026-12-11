@@ -125,6 +125,9 @@ export class Install {
   readonly run: string;
   readonly ctl: string;
   private starts = 0;
+  /** Start <root>/bin/stella-launcher (the launcher the install itself keeps, as a person's desktop entry does) once it
+   *  is there, instead of the binary the install was made with: after a launcher update or handover they differ. */
+  useInstalled = false;
   constructor(readonly o: InstallOptions) {
     this.dir = o.dir;
     this.root = path.join(o.dir, "root");
@@ -139,6 +142,9 @@ export class Install {
   /** The app's data dir: a launcher root set by STELLA_LAUNCHER_ROOT keeps it at <root>/stella-home (a real install's is ~/.stella). */
   get data() { return path.join(this.root, "stella-home"); }
   get launcherLog() { return path.join(this.root, "logs", "launcher.log"); }
+  get installedLauncher() { return path.join(this.root, "bin", "stella-launcher"); }
+  /** The binary start() runs. */
+  get binary() { return this.useInstalled && existsSync(this.installedLauncher) ? this.installedLauncher : this.o.launcher; }
 
   /** Starts the launcher the way a person opens Stella: a fresh launcher process on this root. */
   start(extra: Record<string, string> = {}) {
@@ -166,7 +172,7 @@ export class Install {
     const inner = path.join(this.run, "inner.sh");
     copyFileSync(path.join(HERE, "inner.sh"), inner);
     const jail = ["--dev-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/run/user", "--die-with-parent"];
-    const child = spawn("/usr/bin/bwrap", [...jail, "/usr/bin/dbus-run-session", "--", "bash", inner, this.o.launcher, this.run], { detached: true, stdio: ["ignore", fd, fd], env });
+    const child = spawn("/usr/bin/bwrap", [...jail, "/usr/bin/dbus-run-session", "--", "bash", inner, this.binary, this.run], { detached: true, stdio: ["ignore", fd, fd], env });
     child.unref();
     writeFileSync(path.join(this.run, "session.pid"), String(child.pid));
     return child.pid!;
@@ -175,21 +181,34 @@ export class Install {
   launcherPid() {
     try { return Number(readFileSync(path.join(this.run, "launcher.pid"), "utf8")); } catch { return 0; }
   }
-  launcherAlive() { const p = this.launcherPid(); return p > 0 && alive(p) && !existsSync(path.join(this.run, "launcher.exit")); }
+  /** Running: the launcher started is alive, or (after it handed over to a launcher on trial and exited) a launcher
+   *  still holds this install's lock; inner.sh keeps the session up for as long. */
+  launcherAlive() {
+    if (existsSync(path.join(this.run, "launcher.exit"))) return false;
+    const p = this.launcherPid();
+    return (p > 0 && alive(p)) || this.lockHeld();
+  }
+  /** Whether a process holds <root>/launcher.lock (read from /proc/locks, so looking never takes the lock itself). */
+  lockHeld() {
+    let ino: number;
+    try { ino = statSync(path.join(this.root, "launcher.lock")).ino; } catch { return false; }
+    try { return readFileSync("/proc/locks", "utf8").split("\n").some((l) => / FLOCK /.test(l) && l.includes(`:${ino} `)); } catch { return false; }
+  }
   exitCode() { try { return Number(readFileSync(path.join(this.run, "launcher.exit"), "utf8")); } catch { return null; } }
 
   /** Every process of this install still running (found by its private HOME). */
   pids() { return pidsWithEnv("HOME", this.home); }
 
-  /** The engine the launcher supervises (its direct child named stella-engine). */
+  /** The engine the launcher supervises: a stella-engine whose parent is a stella-launcher of this install (the one
+   *  started, or the one it handed over to). */
   enginePid(): number {
-    const lp = this.launcherPid();
     for (const pid of this.pids()) {
       try {
         const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
         const ppid = Number(stat.split(") ")[1]!.split(" ")[1]);
         const exe = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0")[0] ?? "";
-        if (ppid === lp && /stella-engine/.test(exe)) return pid;
+        const parent = readFileSync(`/proc/${ppid}/cmdline`, "utf8").split("\0")[0] ?? "";
+        if (/stella-engine/.test(exe) && /stella-launcher/.test(parent)) return pid;
       } catch {}
     }
     return 0;
@@ -317,6 +336,12 @@ export class Install {
     return sh("git", ["-C", this.app, ...args], { env: { ...process.env, ...opts.env } });
   }
   head() { return this.git(["rev-parse", "HEAD"]).stdout.trim(); }
+  /** <root>/slots.json (#105: which finished build the supervisor starts), or null. */
+  slots(): { mode: string; active: string; activePath: string; knownGood: string | null; knownGoodPath: string | null; baseRelease: string | null; baseReleasePath: string | null; customFallbackFrom?: string | null } | null {
+    try { return JSON.parse(readFileSync(path.join(this.root, "slots.json"), "utf8")); } catch { return null; }
+  }
+  /** The version this install starts: slots.json's active one when it has slots.json, else its checkout's HEAD. */
+  running() { return this.slots()?.active ?? this.head(); }
   knownGood() { return this.git(["rev-parse", "--verify", "--quiet", "refs/stella/known-good^{commit}"]).stdout.trim(); }
 }
 

@@ -12,6 +12,14 @@ lp=$!
 echo "$lp" > "$RUN/launcher.pid"
 wait "$lp"; rc=$?
 echo "rig: launcher exited rc=$rc"
+# A launcher that put a newer one on trial exits once Stella is ready under it; the new launcher keeps the install's
+# lock (<root>/launcher.lock) and Stella. The session (bus, keyring) stays up for as long as any process holds it.
+lock="${STELLA_LAUNCHER_ROOT:-}/launcher.lock"
+if [ -n "${STELLA_LAUNCHER_ROOT:-}" ] && [ -f "$lock" ]; then
+  ino=$(stat -c %i "$lock")
+  while grep -q " FLOCK .*:$ino " /proc/locks; do sleep 1; done
+  echo "rig: no launcher holds the install's lock any more"
+fi
 echo "$rc" > "$RUN/launcher.exit"
 kill "$kp" 2>/dev/null; wait "$kp" 2>/dev/null
 exit "$rc"

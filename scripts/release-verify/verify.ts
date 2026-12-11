@@ -24,6 +24,22 @@
 //              install's .git, exactly as installs on the previous code and on the candidate's code do.
 //   old-reader G1's storage check (scripts/storage-formats/old-reader-check.ts in the candidate's source): releases the
 //              launcher may roll back to must read every store the candidate writes.
+//   (#105 and later, with --launcher <the Rust supervisor>; skipped otherwise)
+//   aged-transition  an aged install (real .git + data copies, plus a 0-byte packed-refs.lock, a dirty tracked edit and
+//              a stray) on the last C launcher and the live release takes the candidate by git, gets the candidate
+//              launcher by a launcher publish (staging launcher/stable, live --trial handover, slots.json migrated),
+//              goes back to the live release when the candidate fails before known-good, comes forward on a fixed
+//              release, then takes two finished-bundle updates (one swapped in, one restart: no bun install, no
+//              build) and its checkout heals behind them; Starter answers in the aged conversation at every step.
+//   custom-fallback  a fresh #105 install (finished bundle, slot) applies a modify-stella draft that breaks the start:
+//              the supervisor tries it once more, then starts the clean release it sits on (draft kept).
+//   skip-five  an install five releases back takes the candidate at once, then the candidate launcher.
+//
+// Also: --candidate local (publish this checkout's --candidate-source, default HEAD, as --release <n> on a local copy
+// of the real upstream with the release's own publish-app-source.mjs), --old-launcher build[:<ref>]|stable|<file>
+// (the launcher pre-#105 installs run when --launcher is the supervisor; default: the last C source built with the
+// rehearsal launcher key), --rehearsal-keys <dir>, --unpinned (local bundle builds of a tree whose engine pin isn't
+// built yet; a published bundle always keeps the pin check), --skip-back <k> (default 5).
 //
 // Linux only (this host, omarchy by default). Everything runs on copies in --work (default /var/tmp/stella-rv/<id>):
 // installs are jailed (bwrap: /home and /run/user hidden), so the user's own Stella, ~/.stella, session and keyring
@@ -31,7 +47,8 @@
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { copyAgedData, storesIn, swapInAgedGit } from "./lib/aged.ts";
+import { copyAgedData, SCHEDULE_STATE, storesIn, swapInAgedGit } from "./lib/aged.ts";
+import { buildCLauncher, buildSignedBundle, isSupervisor, lastCSource, launcherVersion, localReleaseLine, makeUntidy, publishChannel, rehearsalEnv, rehearsalKeys, stageLauncherRelease, type Keys, type LocalRelease } from "./lib/rehearsal.ts";
 import { Install, must, sh, sleep, startDisplay, stopDisplay, type Display } from "./lib/rig.ts";
 import { startStandIn, type StandIn } from "./lib/standin.ts";
 import { authEnv, bootstrap, makeServed, NOTES, refOf, releaseBack, releases, resolveRelease, routeInstall, serveRune, syncMirror, type Release, type Served } from "./lib/upstream.ts";
@@ -53,7 +70,7 @@ if (process.platform !== "linux") {
   process.exit(2);
 }
 
-const ALL_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader"] as const;
+const ALL_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "custom-fallback", "skip-five"] as const;
 type LegName = (typeof ALL_LEGS)[number];
 const legs = (opt("legs", ALL_LEGS.join(",")).split(",").map((s) => s.trim()).filter(Boolean)) as LegName[];
 for (const l of legs) if (!ALL_LEGS.includes(l)) { console.log(`unknown leg ${l}`); process.exit(2); }
@@ -251,7 +268,7 @@ async function takeCandidate(run: LegRun, inst: Install, s: Served, c: Candidate
   // a relaunch; a launcher that moved HEAD before starting Stella starts the candidate directly. Give a relaunch time to
   // show, then count readiness from the last relaunch (or from the launch).
   await sleep(45_000);
-  return { from, readyFrom: offsetOfLast(inst, from, /relaunch requested/) ?? from };
+  return { from, readyFrom: offsetOfLast(inst, from, /relaunch requested|asked to be started again \(exit 75\)/) ?? from };
 }
 
 /** Byte offset in the launcher log of the last line after `from` matching `re`. */
@@ -301,14 +318,25 @@ function keepLogs(run: LegRun, inst: Install, tag: string) {
 
 async function legFresh(c: Candidate, launcher: string) {
   const run = new LegRun("fresh");
-  const inst = newInstall("fresh", launcher);
+  // #105 on the supervisor: the finished bundle unpacks into releases/<commit> and starts there (no hydration).
+  const slot = supervisor && is105(c);
+  if (slot) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+  const inst = slot ? newRehearsalInstall("fresh", launcher) : newInstall("fresh", launcher);
   try {
     const s = served("fresh", c.commit, c);
     routeInstall(inst.home, ARTIFACTS_PROD, s);
-    standin!.setManifest(await candidateManifest(c, run));
+    if (!slot) standin!.setManifest(await candidateManifest(c, run));
+    const t0 = Date.now();
     inst.start();
-    await bootAndTurn(run, inst, "first boot", "Reply with exactly the word ok and nothing else. (rv-a1)", { hydrate: true, firstRun: true });
-    run.check(inst.head() === c.commit, "first boot: version", `HEAD = candidate ${c.commit.slice(0, 12)}`, `HEAD = ${inst.head().slice(0, 12)}`);
+    await bootAndTurn(run, inst, "first boot", "Reply with exactly the word ok and nothing else. (rv-a1)", { hydrate: !slot, firstRun: true });
+    if (slot) {
+      const sl = inst.slots();
+      const unpacked = inst.logSince(0).split("\n").find((l) => /install: release .* unpacked at releases\//.test(l));
+      const ready = inst.logSince(0).split("\n").find((l) => /supervisor: ready/.test(l));
+      run.check(sl?.mode === "slot" && sl.active === c.commit && sl.activePath === `releases/${c.commit}`, "first boot: version", `slots.json starts releases/${c.commit.slice(0, 12)} (${unpacked?.slice(25, 120) ?? "unpacked"}; ready ${ready ? ((timeOf(ready) - t0) / 1000).toFixed(1) : "?"}s after the launch)`, `slots.json ${JSON.stringify(sl)}`);
+      const hydration = inst.logSince(0).split("\n").filter((l) => /hydrat|bun install|install-deps/.test(l));
+      run.check(!hydration.length, "first boot: nothing to hydrate", "0 hydration, 0 bun install: the finished bundle runs as unpacked", hydration.slice(0, 3).join(" | "));
+    } else run.check(inst.head() === c.commit, "first boot: version", `HEAD = candidate ${c.commit.slice(0, 12)}`, `HEAD = ${inst.head().slice(0, 12)}`);
     // Since #100: the first window must come from the bundle's UI boot file, not a build (a miss is a long blank window).
     const boot = appLogLines(inst, /\[ui\] boot |\[ui\] first load failed/, 3);
     run.check(boot.length && /\(boot file\)/.test(boot[0]!), "first boot: UI from the boot file", boot[0]?.slice(0, 160) ?? "", boot.length ? boot.join(" | ").slice(0, 400) : "no [ui] boot line in the app's logs");
@@ -336,7 +364,9 @@ async function freshInstallOf(run: LegRun, inst: Install, rel: Release, c: Candi
 
 async function legJump(c: Candidate, launcher: string, list: Release[]) {
   const run = new LegRun("jump");
-  const inst = newInstall("jump", launcher);
+  // A release three back runs on the launcher it shipped with: with the supervisor as --launcher, the last C launcher.
+  if (supervisor && is105(c)) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+  const inst = supervisor && is105(c) ? newRehearsalInstall("jump", await preLauncher(run, launcher)) : newInstall("jump", await preLauncher(run, launcher));
   try {
     const back = Number(opt("jump-back", "3"));
     const from = opt("jump-from") ? resolveRelease(list, opt("jump-from")) : releaseBack(list, c.major, back);
@@ -359,7 +389,8 @@ async function legJump(c: Candidate, launcher: string, list: Release[]) {
 
 async function legRollback(c: Candidate, launcher: string, list: Release[]) {
   const run = new LegRun("rollback");
-  const inst = newInstall("rollback", launcher);
+  if (supervisor && is105(c)) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+  const inst = supervisor && is105(c) ? newRehearsalInstall("rollback", await preLauncher(run, launcher)) : newInstall("rollback", await preLauncher(run, launcher));
   try {
     const kg = opt("known-good") ? resolveRelease(list, opt("known-good")) : list.find((r) => r.commit !== c.commit && sh("git", ["--git-dir", c.git, "merge-base", "--is-ancestor", r.commit, c.commit]).code === 0);
     if (!kg) run.fail("known-good release", "none found before the candidate");
@@ -389,7 +420,7 @@ async function legRollback(c: Candidate, launcher: string, list: Release[]) {
     if (probation.length) run.note("candidate: storage probation", probation.map((l) => l.slice(0, 160)).join(" | "));
     // Killed before it is known-good, twice: the launcher's early-crash rule takes it back to the known-good release.
     for (let k = 1; k <= 2; k++) {
-      const spawned = [...inst.logSince(readyFrom).matchAll(/spawned stella-engine pid (\d+)/g)].pop();
+      const spawned = [...inst.logSince(readyFrom).matchAll(/spawned stella-engine (?:\S+ )?pid (\d+)/g)].pop();
       const pid = Number(spawned?.[1] ?? inst.enginePid());
       if (!pid || !inst.pids().includes(pid)) run.fail(`kill ${k}`, "no running engine of this install to stop");
       const at = inst.logSize();
@@ -509,6 +540,409 @@ async function legOldReader(c: Candidate, list: Release[]) {
   }
 }
 
+// ── #105 legs (Pillar 5): finished release slots, the Rust supervisor, and the way installs move onto it ──
+// They run when the candidate is #105 or later (its tree has release-slots.ts) and --launcher is the Rust supervisor
+// (launcher/supervisor); otherwise they are reported as skipped. Their releases after the candidate (105.1 .. 105.3)
+// are made from the candidate's source on a local release line (lib/rehearsal.ts), every bundle signed with the
+// rehearsal key, served by the stand-in; the launcher a pre-#105 install runs is the last C source built with the
+// rehearsal launcher key, so a launcher/stable signed with it hands over to the candidate launcher exactly as a
+// launcher publish does (never prod R2).
+
+type Line = { git: string; releases: LocalRelease[]; byName: Record<string, LocalRelease> };
+let line: Line | undefined;
+let keys: Keys | undefined;
+let supervisor = false;
+let oldLauncherFile = "";
+
+const editFile = (file: string, from: string, to: string) => (tree: string) => {
+  const f = path.join(tree, file);
+  const s = readFileSync(f, "utf8");
+  if (!s.includes(from)) throw new Error(`${file} has no ${from}`);
+  writeFileSync(f, s.replace(from, to));
+};
+const appendFile = (file: string, text: string) => (tree: string) => appendFileSync(path.join(tree, file), text);
+
+function is105(c: Candidate) {
+  return sh("git", ["--git-dir", c.git, "cat-file", "-e", `${c.commit}:packages/desktop-rune/main/services/app-source/release-slots.ts`]).code === 0;
+}
+
+async function rehearsalKeysOnce() {
+  keys ??= await rehearsalKeys(path.resolve(opt("rehearsal-keys", path.join(BASE, "rehearsal-keys"))));
+  return keys;
+}
+
+/** The release line after the candidate, with every release's signed finished bundle (built once per run). */
+async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
+  if (line) return line;
+  const k = await rehearsalKeysOnce();
+  const t0 = Date.now();
+  const major = c.major;
+  const made = localReleaseLine({
+    mirror: MIRROR,
+    work: path.join(WORK, "line"),
+    sourceRef: trailer(c.git, c.commit, "Stella-Source") || opt("candidate-source", "HEAD"),
+    candidateCommit: c.commit,
+    candidateGit: c.git,
+    release: c.release,
+    keys: k,
+    log,
+    next: [
+      // a fixed release after one that was pulled (the aged install comes back to the line on it)
+      { name: `${c.release}.1`, n: String(major + 1), edit: editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything"`, `"default": "Do anything (rv ${c.release}.1)"`) },
+      // interface only: swapped into the open window
+      { name: `${c.release}.2`, n: String(major + 2), edit: editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything (rv ${c.release}.1)"`, `"default": "Do anything (rv ${c.release}.2)"`) },
+      // main and runtime: a restart into the release's slot
+      { name: `${c.release}.3`, n: String(major + 3), edit: (tree) => {
+        appendFile("packages/desktop-rune/main/app-paths.ts", `\nexport const RV_REHEARSAL_MAIN_MARK = "${c.release}.3";\n`)(tree);
+        appendFile("packages/runtime/kernel/shared/runtime-bytecode.ts", `\nexport const RV_REHEARSAL_RUNTIME_MARK = "${c.release}.3";\n`)(tree);
+      } },
+    ],
+  });
+  let generation = Date.now();
+  for (const r of made.releases) {
+    buildSignedBundle({ commit: r.commit, git: made.git, work: path.join(WORK, "line"), files: standin!.files, keys: k, generation: generation++, unpinned: has("unpinned"), log, logFile: path.join(run.dir, `bundle-${r.name}.log`) });
+  }
+  run.pass("release line", `${made.releases.map((r) => `${r.name} ${r.commit.slice(0, 12)}`).join(", ")}: finished bundles signed with the rehearsal key${has("unpinned") ? " (--unpinned: launcher.json's engine pin isn't built for this engine source; the pinned engine runs)" : ""} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  line = { ...made, byName: Object.fromEntries(made.releases.map((r) => [r.name, r])) };
+  return line;
+}
+
+async function oldLauncher(run: LegRun) {
+  if (oldLauncherFile) return oldLauncherFile;
+  const want = opt("old-launcher", "build");
+  if (want === "stable") {
+    oldLauncherFile = path.join(WORK, "stella-launcher-stable");
+    must("curl", ["-fsSL", "--retry", "3", "-o", oldLauncherFile, "https://dl.stella.sh/launcher/stable/stella-launcher-linux-x64"]);
+    must("chmod", ["+x", oldLauncherFile]);
+    run.note("pre-#105 launcher", `published stable ${launcherVersion(oldLauncherFile)} (pins the release launcher key: a rehearsal launcher publish can't hand it over)`);
+  } else if (want.startsWith("build")) {
+    const ref = want.includes(":") ? want.slice(want.indexOf(":") + 1) : lastCSource();
+    oldLauncherFile = buildCLauncher(ref, path.join(WORK, "stella-launcher-c"), await rehearsalKeysOnce(), Number(opt("old-launcher-version", "302")), log);
+    run.note("pre-#105 launcher", `C ${launcherVersion(oldLauncherFile)} from ${ref.slice(0, 12)} (the last launcher/linux/stella-launcher.c; the published 301 is this code minus #104's liveness fixes) with the rehearsal launcher key`);
+  } else {
+    oldLauncherFile = path.resolve(want);
+    run.note("pre-#105 launcher", `${oldLauncherFile} (${launcherVersion(oldLauncherFile)})`);
+  }
+  return oldLauncherFile;
+}
+
+/** The launcher a release before #105 runs under in this run: the candidate launcher, unless that is the Rust supervisor. */
+async function preLauncher(run: LegRun, launcher: string) {
+  return supervisor ? oldLauncher(run) : launcher;
+}
+
+function rvEnv(extra: Record<string, string> = {}) {
+  return { ...rehearsalEnv(keys!, standin!.url), ...extra };
+}
+
+/** Only for the installs of this run that run #105: test settings that point them at the rehearsal's releases. */
+function newRehearsalInstall(name: string, launcher: string, extra: Record<string, string> = {}) {
+  return newInstall(name, launcher, rvEnv(extra));
+}
+
+function skipLeg(leg: LegName, why: string): Leg {
+  const l: Leg = { leg, ok: true, skipped: why, secs: 0, steps: [], proof: [] };
+  results.push(l);
+  log(`[${leg}] skipped — ${why}`);
+  return l;
+}
+
+/** Why a #105 leg can't run here, or null. */
+function cant105(c: Candidate) {
+  if (!is105(c)) return `the candidate ${c.commit.slice(0, 12)} is from before #105 (no release-slots.ts): nothing of #105's update path to prove`;
+  if (!supervisor) return "needs --launcher <the #105 Rust supervisor build> (launcher/linux/build.sh)";
+  return null;
+}
+
+function timeOf(line: string) {
+  const t = Date.parse(line.slice(0, 24));
+  return Number.isFinite(t) ? t : 0;
+}
+
+/** App log lines after `since` (ms) matching `re`. */
+function appLogSince(inst: Install, since: number, re: RegExp, limit = 40) {
+  return appLogLines(inst, re, 100_000).filter((l) => timeOf(l) >= since).slice(-limit);
+}
+
+/**
+ * The launcher publish: a staging launcher/stable with the candidate launcher (signed by sign-launcher-release.ts) is
+ * what the install's launcher checks; the next start downloads and verifies it, the one after puts it on --trial, and
+ * the install runs the candidate launcher with the same Stella once it is ready.
+ */
+async function launcherPublish(run: LegRun, inst: Install, launcher: string, label: string, env: Record<string, string>) {
+  const version = launcherVersion(launcher);
+  const signed = stageLauncherRelease(path.join(standin!.files, "launcher", "stable"), launcher, version, keys!);
+  run.pass(`${label}: launcher ${version} published (staging)`, `${signed}; served at ${standin!.url}/rv/files/launcher/stable`);
+  const before = launcherVersion(inst.installedLauncher) || launcherVersion(inst.o.launcher);
+  inst.useInstalled = true;
+  let from = inst.logSize();
+  inst.start(env);
+  const staged = await inst.waitLog(new RegExp(`update: (verified ${version}|${version} (is )?staged|staged ${version})`), 5 * 60_000, from, [/update: .*(refus|isn't|doesn't verify|invalid)/]);
+  if (!staged.ok) run.fail(`${label}: launcher ${before} takes ${version}`, staged.why ?? "");
+  run.pass(`${label}: launcher ${before} downloads and verifies ${version}`, staged.line!.slice(25, 160));
+  await bootAndTurn(run, inst, `${label}: Stella while ${version} is staged`, `Reply with exactly the word ok and nothing else. (rv-${label}-s)`, { from });
+  await inst.stop();
+  from = inst.logSize();
+  const t0 = Date.now();
+  inst.start(env);
+  const handed = await inst.waitLog(new RegExp(`${version} is the installed launcher|becomes the installed launcher`), 5 * 60_000, from, [/failed its trial|trial: .*refus/]);
+  if (!handed.ok) run.fail(`${label}: --trial handover to ${version}`, `${handed.why}; ${inst.logSince(from).split("\n").filter((l) => /update:|trial/.test(l)).slice(-4).join(" | ")}`);
+  const lines = inst.logSince(from).split("\n").filter((l) => /update: (trying|.* is on trial|Stella is ready|the launcher that started)|rust supervisor|slots: /.test(l));
+  writeFileSync(path.join(run.dir, `${label}-handover.txt`), inst.logSince(from));
+  run.pass(`${label}: --trial handover ${before} → ${version}`, `${((Date.now() - t0) / 1000).toFixed(1)}s: ${lines.map((l) => l.slice(25, 140)).join(" | ")}`);
+  const trial = (() => { try { return JSON.parse(readFileSync(path.join(inst.root, "launcher-trial.json"), "utf8")) as { refused?: number }; } catch { return null; } })();
+  const installed = await waitFor(() => launcherVersion(inst.installedLauncher) === version, 60_000);
+  run.check(installed && (trial?.refused ?? 0) === 0, `${label}: ${version} is the installed launcher`, `bin/stella-launcher --version = ${version}, launcher-trial.json refused ${trial?.refused ?? 0}`, `bin/stella-launcher --version = ${launcherVersion(inst.installedLauncher)}, launcher-trial.json ${JSON.stringify(trial)}`);
+  return { from };
+}
+
+/** Waits until the install runs `commit` (slots.json, or the checkout's HEAD before it has one). */
+async function waitRunning(inst: Install, commit: string, timeoutMs: number) {
+  return waitFor(() => inst.running() === commit, timeoutMs);
+}
+
+/** Kills the engine before it is known-good, twice: the supervisor's ladder (rung 1 retry, then down) takes over. */
+async function killTwice(run: LegRun, inst: Install, from: number, label: string) {
+  for (let k = 1; k <= 2; k++) {
+    const spawned = [...inst.logSince(from).matchAll(/spawned stella-engine (?:\S+ )?pid (\d+)/g)].pop();
+    let pid = Number(spawned?.[1] ?? 0);
+    if (!pid || !inst.pids().includes(pid)) pid = inst.enginePid();
+    if (!pid) run.fail(`${label}: kill ${k}`, "no running engine of this install to stop");
+    const at = inst.logSize();
+    process.kill(pid, "SIGKILL");
+    run.pass(`${label}: kill ${k}`, `SIGKILL engine pid ${pid} before it is known-good (slots.json knownGood ${inst.slots()?.knownGood?.slice(0, 12) ?? "-"})`);
+    if (k === 1) {
+      const back = await inst.waitLog(/supervisor: ready/, 5 * 60_000, at, [/recovery: rung 6/]);
+      if (!back.ok) run.fail(`${label}: kill 1: started again`, back.why ?? "");
+      await sleep(5000);
+    }
+  }
+}
+
+/** A plain automatic update the running #105 takes by itself: waits for slots.json to name `commit`. Taps the Update
+ *  button only if the app is still waiting for its moment after 4 minutes (a headless window is never "unfocused"). */
+async function waitPlain(run: LegRun, inst: Install, commit: string, label: string) {
+  const t0 = Date.now();
+  let tapped = "";
+  const ok = await waitFor(() => {
+    if (!tapped && Date.now() - t0 > 4 * 60_000) {
+      void inst.els().then((e) => {
+        const b = e.find((x) => x.role === "button" && /^(Update|Restart to update|Update now|Restart)$/i.test(x.label ?? ""));
+        if (b && !tapped) { tapped = b.label!; void inst.post("/control/input", { events: [{ type: "tap", key: b.key }] }); }
+      });
+    }
+    return inst.slots()?.active === commit;
+  }, 10 * 60_000);
+  const waits = appLogSince(inst, t0, /app-source\.(plain-|update-wait|auto-update)/, 8);
+  writeFileSync(path.join(run.dir, `${label.replace(/[^a-z0-9.]+/gi, "-")}-app.txt`), waits.join("\n"));
+  if (!ok) run.fail(`${label}: taken`, `slots.json stayed ${inst.slots()?.active?.slice(0, 12)}; app: ${waits.map((l) => l.slice(25, 200)).join(" | ")}`);
+  return { secs: (Date.now() - t0) / 1000, tapped, waits };
+}
+
+async function legAgedTransition(c: Candidate, launcher: string, list: Release[]) {
+  const why = cant105(c);
+  if (why) return skipLeg("aged-transition", why);
+  const run = new LegRun("aged-transition");
+  let inst: Install | undefined;
+  try {
+    const l = await prepareLine(c, run);
+    const [r1, r2, r3] = [l.byName[`${c.release}.1`]!, l.byName[`${c.release}.2`]!, l.byName[`${c.release}.3`]!];
+    const kg = opt("known-good") ? resolveRelease(list, opt("known-good")) : list.find((r) => r.commit !== c.commit && sh("git", ["--git-dir", c.git, "merge-base", "--is-ancestor", r.commit, c.commit]).code === 0);
+    if (!kg) run.fail("live release", "none found before the candidate");
+    const agedGit = path.resolve(opt("aged-git", path.join(os.homedir(), ".local/share/stella/app/.git")));
+    const agedData = path.resolve(opt("aged-data", path.join(os.homedir(), ".stella")));
+    if (!existsSync(agedGit) || !existsSync(agedData)) run.fail("aged install", `missing ${agedGit} or ${agedData}`);
+    const old = await oldLauncher(run);
+    run.note("route", `aged install on C ${launcherVersion(old)} + #${kg!.n} → #${c.release} (git, under C) → launcher publish ${launcherVersion(launcher)} (--trial) → #${c.release} fails before known-good → back to #${kg!.n} → ${r1.name} (git, under the supervisor) → ${r2.name} (finished bundle, swapped in) → ${r3.name} (finished bundle, restart) → the checkout follows`);
+    inst = newRehearsalInstall("aged-transition", old);
+    const hold = { STELLA_LAUNCHER_STABLE_SECONDS: "900" };
+    const s = served("aged-transition", kg!.commit, c);
+    await freshInstallOf(run, inst, kg!, c, `#${kg!.n} install`, s, "Reply with exactly the word ok and nothing else. (rv-t0)");
+    await inst.stop();
+    const aged = swapInAgedGit(inst.app, agedGit, kg!.commit, log);
+    run.check(!aged.dirty, "aged install: checkout", `${aged.refs} refs, ${aged.commits} commits, ${aged.ownCommits} own commit(s) beyond #${kg!.n} kept in history`, `not clean on #${kg!.n}: ${aged.dirty.slice(0, 300)}`);
+    copyAgedData(agedData, inst.data, log);
+    const stores = storesIn(inst.data);
+    run.pass("aged install: data", `${stores.length} agent store(s), no schedules or watches copied (${SCHEDULE_STATE.join(", ")})`);
+    const untidy = makeUntidy(inst.app);
+    run.pass("aged install: untidy", `0-byte ${untidy.lock}, a dirty edit to ${untidy.edited}, an untracked ${untidy.stray}`);
+    let from = inst.logSize();
+    inst.start(hold);
+    await bootAndTurn(run, inst, `#${kg!.n} on aged data`, "Reply with exactly the word ok and nothing else. (rv-t1)", { from });
+    await inst.stop();
+    // #105.0 arrives through the release's own update path on the field launcher (git, prepare, apply).
+    publishChannel(standin!.files, c.commit);
+    const t105 = await takeCandidate(run, inst, s, c, `#${c.release} arrives`, hold);
+    await bootAndTurn(run, inst, `#${c.release} under C`, "Reply with exactly the word ok and nothing else. (rv-t2)", { from: t105.readyFrom });
+    run.check(await inst.shows("rv-t1"), `#${c.release} under C: chat kept`, "the aged conversation is open with its turn");
+    await inst.stop();
+    // The launcher publish: C → Rust supervisor, live, by --trial.
+    const pub = await launcherPublish(run, inst, launcher, "handover", hold);
+    const sl = inst.slots();
+    run.check(sl && sl.mode === "slot" && sl.activePath === "app" && sl.active === c.commit && sl.knownGood === kg!.commit, "handover: slots.json", `migrated from the checkout: ${JSON.stringify(sl)}`, `slots.json ${JSON.stringify(sl)}`);
+    await bootAndTurn(run, inst, `#${c.release} under the supervisor`, "Reply with exactly the word ok and nothing else. (rv-t3)", { from: pub.from });
+    // Going back: the new release fails before it is known-good; the ladder returns to #kg, the data made readable for it.
+    await killTwice(run, inst, pub.from, `#${c.release}`);
+    const back = await waitFor(() => inst!.slots()?.active === kg!.commit && inst!.head() === kg!.commit, 5 * 60_000);
+    const ladder = inst.logSince(pub.from).split("\n").filter((l) => /recovery:/.test(l));
+    writeFileSync(path.join(run.dir, "recovery-lines.txt"), ladder.join("\n"));
+    if (!back) run.fail("back to the live release", `slots.json ${JSON.stringify(inst.slots())}, HEAD ${inst.head().slice(0, 12)}; ${ladder.slice(-3).join(" | ")}`);
+    run.pass(`back to #${kg!.n}`, ladder.map((x) => x.slice(25, 170)).join(" | "));
+    run.check(inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() === c.commit, "back: returned-from", `refs/stella/returned-from = ${c.commit.slice(0, 12)}`, `refs/stella/returned-from = ${inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim().slice(0, 12) || "unset"}`);
+    from = offsetOfLast(inst, pub.from, /recovery: rung 4/) ?? pub.from;
+    await bootAndTurn(run, inst, `#${kg!.n} after going back`, "Reply with exactly the word ok and nothing else. (rv-t4)", { from });
+    run.check(await inst.shows("rv-t3"), `#${kg!.n} after going back: opens #${c.release}'s chat`, `the conversation #${c.release} answered in is open, its turns shown`);
+    const restored = appLogLines(inst, /\[storage-formats\]|step-back|format-snapshots/, 4).concat(ladder.filter((x) => /restored|store/.test(x)));
+    if (restored.length) run.note("back: storage", restored.map((x) => x.slice(0, 180)).join(" | "));
+    await inst.stop();
+    // Forward again on a fixed release: #kg (code from before #105) takes it by git under the supervisor; slots.json
+    // follows the checkout it moved.
+    publishChannel(standin!.files, r1.commit);
+    const t1 = await takeCandidate(run, inst, s, { ...c, commit: r1.commit }, `${r1.name} arrives (git, under the supervisor)`);
+    const followed = await waitRunning(inst, r1.commit, 3 * 60_000);
+    const followLine = inst.logSince(t1.from).split("\n").find((x) => /slots\.json follows it/.test(x));
+    run.check(followed, `${r1.name}: slots.json follows the checkout`, followLine?.slice(25, 200) ?? `slots.json active = ${r1.commit.slice(0, 12)}`, `slots.json ${JSON.stringify(inst.slots())} while HEAD = ${inst.head().slice(0, 12)}`);
+    await bootAndTurn(run, inst, `${r1.name} running`, "Reply with exactly the word ok and nothing else. (rv-t5)", { from: t1.readyFrom });
+    const kg1 = await waitFor(() => inst!.slots()?.knownGood === r1.commit, 3 * 60_000);
+    run.check(kg1 && inst.knownGood() === r1.commit, `${r1.name}: known-good`, `slots.json knownGood and refs/stella/known-good = ${r1.commit.slice(0, 12)}`, `slots.json knownGood ${inst.slots()?.knownGood?.slice(0, 12)}, refs/stella/known-good ${inst.knownGood().slice(0, 12)}`);
+    await inst.stop();
+    // A plain update, interface only: the finished bundle is swapped into the open window.
+    serveRune(s, r2.commit);
+    publishChannel(standin!.files, r2.commit);
+    from = inst.logSize();
+    const at2 = Date.now();
+    inst.start();
+    const r2Ready = await inst.waitLog(/supervisor: ready/, 5 * 60_000, from, START_FAIL);
+    if (!r2Ready.ok) run.fail(`${r2.name}: start`, r2Ready.why ?? "");
+    const p2 = await waitPlain(run, inst, r2.commit, r2.name);
+    const applied2 = appLogSince(inst, at2, /app-source\.plain-applied/, 2);
+    const relaunched2 = /asked to be started again/.test(inst.logSince(from));
+    run.check(/ui-swap/.test(applied2.join(" ")) && !relaunched2 && inst.slots()?.activePath === `releases/${r2.commit}`, `${r2.name}: swapped in`, `${p2.secs.toFixed(0)}s after the start${p2.tapped ? ` (tapped ${p2.tapped})` : ""}: ${applied2.map((x) => x.slice(25, 220)).join(" | ")}; no restart; slots.json releases/${r2.commit.slice(0, 12)}`, `applied: ${applied2.join(" | ") || "none"}; restart: ${relaunched2}; slots.json ${JSON.stringify(inst.slots())}`);
+    await sleep(3000);
+    run.check(await inst.shows(`rv ${c.release}.2`), `${r2.name}: the window shows it`, `"Do anything (rv ${c.release}.2)" on screen without a restart`);
+    await bootAndTurn(run, inst, `${r2.name} swapped in`, "Reply with exactly the word ok and nothing else. (rv-t6)", { from });
+    const local2 = appLogSince(inst, at2, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
+    run.check(!local2.length, `${r2.name}: nothing built here`, "0 bun install, 0 scratch builds (the finished bundle only)", local2.join(" | "));
+    const kg2 = await waitFor(() => inst!.slots()?.knownGood === r2.commit, 3 * 60_000);
+    run.check(kg2, `${r2.name}: known-good`, `slots.json knownGood = ${r2.commit.slice(0, 12)} (releases/)`, `knownGood ${inst.slots()?.knownGood?.slice(0, 12)}`);
+    // A plain update that needs a restart: exit 75, the supervisor starts the new slot.
+    serveRune(s, r3.commit);
+    publishChannel(standin!.files, r3.commit);
+    await inst.stop();
+    from = inst.logSize();
+    const at3 = Date.now();
+    inst.start();
+    const p3 = await waitPlain(run, inst, r3.commit, r3.name);
+    const rl = inst.logSince(from).split("\n");
+    const exit75 = rl.find((x) => /asked to be started again/.test(x));
+    const readyAfter = exit75 ? rl.slice(rl.indexOf(exit75)).find((x) => /supervisor: ready/.test(x)) : undefined;
+    const applied3 = appLogSince(inst, at3, /app-source\.plain-applied/, 2);
+    run.check(exit75 && readyAfter && inst.slots()?.activePath === `releases/${r3.commit}`, `${r3.name}: restart into its slot`, `${p3.secs.toFixed(0)}s after the start${p3.tapped ? ` (tapped ${p3.tapped})` : ""}; exit 75 → ready in ${exit75 && readyAfter ? timeOf(readyAfter) - timeOf(exit75) : "?"} ms; ${applied3.map((x) => x.slice(25, 200)).join(" | ")}`, `exit 75: ${Boolean(exit75)}, ready after: ${Boolean(readyAfter)}, slots.json ${JSON.stringify(inst.slots())}`);
+    const r3From = offsetOfLast(inst, from, /asked to be started again/) ?? from;
+    await bootAndTurn(run, inst, `${r3.name} after the restart`, "Reply with exactly the word ok and nothing else. (rv-t7)", { from: r3From });
+    run.check(await inst.shows("rv-t6"), `${r3.name}: chat kept`, "the conversation is open with its earlier turns");
+    const local3 = appLogSince(inst, at3, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
+    run.check(!local3.length, `${r3.name}: nothing built here`, "0 bun install, 0 scratch builds", local3.join(" | "));
+    // The checkout follows the running release in the background (once known-good has left it).
+    const synced = await waitFor(() => inst!.head() === r3.commit, 6 * 60_000, 5000);
+    const sync = appLogLines(inst, /app-source\.(source-sync|sync-set-aside|dead-locks|source-synced)/, 8);
+    writeFileSync(path.join(run.dir, "source-sync.txt"), sync.join("\n"));
+    const status = inst.git(["status", "--porcelain"]).stdout.trim();
+    const lockGone = !existsSync(path.join(inst.app, untidy.lock));
+    const strayGone = !existsSync(path.join(inst.app, untidy.stray));
+    const aside = sh("bash", ["-c", `ls -R "$1/.git/stella-set-aside" 2>/dev/null | head -20`, "_", inst.app]).stdout.trim();
+    run.check(synced && lockGone && !/README\.md/.test(status), "the checkout heals", `HEAD = ${r3.commit.slice(0, 12)}; the 0-byte lock ${lockGone ? "cleared" : "still there"}; stray ${strayGone ? "set aside" : "still there"}; README edit ${/README/.test(status) ? "still dirty" : "set aside"}; set aside: ${aside.split("\n").slice(0, 6).join(" ")}; ${sync.slice(-2).map((x) => x.slice(25, 160)).join(" | ")}`, `HEAD ${inst.head().slice(0, 12)}, lock gone ${lockGone}, status: ${status.slice(0, 200)}; ${sync.slice(-3).join(" | ")}`);
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst, e);
+  }
+}
+
+async function legCustomFallback(c: Candidate, launcher: string) {
+  const why = cant105(c);
+  if (why) return skipLeg("custom-fallback", why);
+  const run = new LegRun("custom-fallback");
+  let inst: Install | undefined;
+  try {
+    await prepareLine(c, run);
+    publishChannel(standin!.files, c.commit);
+    inst = newRehearsalInstall("custom-fallback", launcher);
+    routeInstall(inst.home, ARTIFACTS_PROD, served("custom-fallback", c.commit, c));
+    inst.start();
+    await bootAndTurn(run, inst, "fresh #105 install", "Reply with exactly the word ok and nothing else. (rv-d1)", { firstRun: true });
+    const sl = inst.slots();
+    run.check(sl?.mode === "slot" && sl.activePath === `releases/${c.commit}`, "fresh: release slot", `slots.json ${JSON.stringify(sl)}`);
+    const madeCheckout = await waitFor(() => inst!.head() === c.commit, 6 * 60_000, 5000);
+    run.check(madeCheckout, "fresh: the checkout", `the source syncer made app/ at ${c.commit.slice(0, 12)} behind the open window`, `app/ HEAD ${inst.head().slice(0, 12) || "none"}`);
+    const kgOk = await waitFor(() => inst!.slots()?.knownGood === c.commit, 3 * 60_000);
+    run.check(kgOk, "fresh: known-good", `slots.json knownGood = ${c.commit.slice(0, 12)}`);
+    await inst.stop();
+    // A modify-stella draft that breaks the start, applied the way Stella applies one (the checkout moves to it, the
+    // install records its change and runs the checkout: mode custom on its base release).
+    const id = ["-c", "user.name=Stella", "-c", "user.email=draft@stella.sh"];
+    must("git", ["-C", inst.app, "checkout", "-q", "-b", "draft/rv-broken-start"]);
+    const mainTsx = path.join(inst.app, "packages/desktop-rune/host/main.tsx");
+    writeFileSync(mainTsx, `throw new Error("release-verify: a draft that breaks the start");\n${readFileSync(mainTsx, "utf8")}`);
+    must("git", ["-C", inst.app, ...id, "commit", "-qam", "draft: a change that breaks the start (release-verify)"]);
+    const draft = inst.head();
+    const rec = sh("bun", ["-e", `const c = await import(${JSON.stringify(path.join(REPO, "packages/desktop-rune/main/services/app-source/customization-classifier.ts"))}); const s = await import(${JSON.stringify(path.join(REPO, "packages/desktop-rune/main/services/app-source/release-slots.ts"))});
+await c.recordCustomizationApplied({ installRoot: ${JSON.stringify(inst.root)}, customHead: ${JSON.stringify(draft)}, baseRelease: ${JSON.stringify(c.commit)}, reason: "draft" });
+const st = await s.enterCustomMode({ installRoot: ${JSON.stringify(inst.root)}, customHead: ${JSON.stringify(draft)}, baseRelease: ${JSON.stringify(c.commit)} });
+const k = await c.classifyInstallCustomization({ installRoot: ${JSON.stringify(inst.root)}, sourceAppDir: ${JSON.stringify(inst.app)}, upstreamBranch: "rune" });
+console.log(JSON.stringify({ slots: st, customized: k.customized, reason: k.reason }));`], { cwd: REPO });
+    if (rec.code !== 0) run.fail("custom draft", rec.stderr.slice(-400));
+    run.pass("custom draft applied", `draft/rv-broken-start ${draft.slice(0, 12)} on ${c.commit.slice(0, 12)}: ${rec.stdout.trim().slice(0, 400)}`);
+    const from = inst.logSize();
+    inst.start();
+    const fell = await waitFor(() => inst!.slots()?.mode === "slot" && inst!.slots()?.active === c.commit, 10 * 60_000);
+    const ladder = inst.logSince(from).split("\n").filter((x) => /recovery:|supervisor: .*(stopped|failed|didn't)/.test(x));
+    writeFileSync(path.join(run.dir, "recovery-lines.txt"), ladder.join("\n"));
+    if (!fell) run.fail("fallback to the clean release", `slots.json ${JSON.stringify(inst.slots())}; ${ladder.slice(-3).join(" | ")}`);
+    const s2 = inst.slots()!;
+    run.check(/rung 1/.test(ladder.join("\n")) && /rung 2/.test(ladder.join("\n")) && s2.customFallbackFrom === draft && s2.activePath === `releases/${c.commit}`, "fallback to the clean release", `${ladder.filter((x) => /rung/.test(x)).map((x) => x.slice(25, 170)).join(" | ")}; slots.json mode slot, customFallbackFrom ${s2.customFallbackFrom?.slice(0, 12)}`, `slots.json ${JSON.stringify(s2)}; ${ladder.join(" | ").slice(0, 400)}`);
+    run.check(inst.git(["rev-parse", "--verify", "--quiet", "refs/heads/draft/rv-broken-start"]).stdout.trim() === draft && inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() === draft, "the draft is kept", `refs/heads/draft/rv-broken-start and refs/stella/returned-from = ${draft.slice(0, 12)}`);
+    const readyFrom = offsetOfLast(inst, from, /recovery: rung 2/) ?? from;
+    await bootAndTurn(run, inst, "clean release after the fallback", "Reply with exactly the word ok and nothing else. (rv-d2)", { from: readyFrom });
+    run.check(await inst.shows("rv-d1"), "after the fallback: chat kept", "the conversation from before the draft is open");
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst, e);
+  }
+}
+
+/** An install that skipped releases: N-5 (its own published bundle, under the field launcher) takes the candidate
+ *  straight away, then the launcher publish puts it on the supervisor (slots.json, mode slot). */
+async function legSkipFive(c: Candidate, launcher: string, list: Release[]) {
+  const run = new LegRun("skip-five");
+  const inst0 = { v: undefined as Install | undefined };
+  try {
+    const back = Number(opt("skip-back", "5"));
+    const from = releaseBack(list, c.major, back);
+    if (!from) run.fail(`release ${back} back`, `no published release ${c.major - back} on rune`);
+    const pre = await preLauncher(run, launcher);
+    run.note("route", `#${from!.n} (${from!.commit.slice(0, 12)}, ${from!.date.slice(0, 10)}) → candidate #${c.release} ${c.commit.slice(0, 12)}, ${back} releases at once${supervisor ? `, then launcher ${launcherVersion(launcher)}` : ""}`);
+    if (supervisor) { await rehearsalKeysOnce(); await prepareLine(c, run); publishChannel(standin!.files, c.commit); }
+    const inst = supervisor ? newRehearsalInstall("skip-five", pre) : newInstall("skip-five", pre);
+    inst0.v = inst;
+    const s = served("skip-five", from!.commit, c);
+    await freshInstallOf(run, inst, from!, c, `#${from!.n} install`, s, "Reply with exactly the word ok and nothing else. (rv-f1)");
+    await inst.stop();
+    const { readyFrom } = await takeCandidate(run, inst, s, c, `${back} releases at once`);
+    await bootAndTurn(run, inst, "candidate after the skip", "Reply with exactly the word ok and nothing else. (rv-f2)", { from: readyFrom });
+    run.check(await inst.shows("rv-f1"), "candidate after the skip: chat kept", `the chat from #${from!.n} is open with its turn`);
+    if (supervisor && is105(c)) {
+      await inst.stop();
+      const pub = await launcherPublish(run, inst, launcher, "launcher", {});
+      const sl = inst.slots();
+      run.check(sl?.mode === "slot" && sl.active === c.commit, "on the supervisor: slots.json", JSON.stringify(sl));
+      await bootAndTurn(run, inst, "candidate on the supervisor", "Reply with exactly the word ok and nothing else. (rv-f3)", { from: pub.from });
+      run.check(await inst.shows("rv-f1"), "on the supervisor: chat kept", `the chat from #${from!.n} is still open`);
+    }
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst0.v, e);
+  }
+}
 async function finish(run: LegRun, inst?: Install, error?: unknown): Promise<Leg> {
   if (inst) {
     try { await inst.stop(); } catch {}
@@ -540,8 +974,16 @@ try {
   log(`release-verify: out ${OUT}, work ${WORK}, legs ${legs.join(",")}`);
   mkdirSync(BASE, { recursive: true });
   await syncMirror(MIRROR, log);
-  const want = opt("candidate", "staged");
-  const candGit = path.resolve(opt("candidate-git", MIRROR));
+  let want = opt("candidate", "staged");
+  let candGit = path.resolve(opt("candidate-git", MIRROR));
+  if (want === "local") {
+    // This checkout's source published as the candidate on a local copy of the real upstream (never Artifacts).
+    if (!opt("release")) throw new Error("--candidate local needs --release <n>");
+    const made = localReleaseLine({ mirror: MIRROR, work: path.join(WORK, "local"), sourceRef: opt("candidate-source", "HEAD"), release: opt("release"), keys: await rehearsalKeysOnce(), next: [], log });
+    candGit = made.git;
+    want = made.releases[0]!.commit;
+    if (!args.includes("--unsigned")) args.push("--unsigned");
+  }
   const staged = want === "staged";
   const commit = staged ? refOf(MIRROR, "refs/stella/staged/rune") : refOf(candGit, want) || refOf(MIRROR, want);
   if (!commit) throw new Error(staged ? "nothing is staged on real Artifacts (refs/stella/staged/rune)" : `candidate ${want} not found in ${candGit}`);
@@ -555,16 +997,20 @@ try {
   liveTip = refOf(MIRROR, "refs/heads/rune");
   log(`candidate #${release} ${commit} (${candidate.source}, ${signed ? "signed" : "unsigned"}); live rune = #${list[0]?.n} ${list[0]?.commit.slice(0, 12)}`);
   const launcher = await launcherBinary();
-  log(`launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"}`);
+  supervisor = isSupervisor(launcher);
+  log(`launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherVersion(launcher)})`);
   standin = await startStandIn({ port: port(), files: path.join(WORK, "files"), log: path.join(OUT, "standin.log") });
   mkdirSync(path.join(WORK, "files"), { recursive: true });
-  if (legs.some((l) => ["fresh", "jump", "rollback"].includes(l))) display = await startDisplay(WORK);
+  if (legs.some((l) => ["fresh", "jump", "rollback", "aged-transition", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
   for (const leg of legs) {
     if (leg === "fresh") await legFresh(candidate, launcher);
     if (leg === "jump") await legJump(candidate, launcher, list);
     if (leg === "rollback") await legRollback(candidate, launcher, list);
     if (leg === "fetch") await legFetch(candidate, list);
     if (leg === "old-reader") await legOldReader(candidate, list);
+    if (leg === "aged-transition") await legAgedTransition(candidate, launcher, list);
+    if (leg === "custom-fallback") await legCustomFallback(candidate, launcher);
+    if (leg === "skip-five") await legSkipFive(candidate, launcher, list);
   }
   exitCode = results.every((r) => r.ok) ? 0 : 1;
 } catch (e) {

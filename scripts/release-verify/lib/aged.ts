@@ -12,8 +12,12 @@ import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, renameSy
 import path from "node:path";
 import { must, sh } from "./rig.ts";
 
-/** Never copied from the aged data dir: sign-ins, tokens, device identity, and bulky folders the app doesn't open at start. */
+/** Schedules, watches and work a restart would resume: copied, they would fire (run scripts, start tasks) in the jail. */
+export const SCHEDULE_STATE = ["local-scheduler.json", "local-scheduler.json.last-good", "local-scheduler-watch-checkpoints", "schedule-scripts", "watches", "restart-continuation.json"];
+
+/** Never copied from the aged data dir: sign-ins, tokens, device identity, schedules, and bulky folders the app doesn't open at start. */
 export const DATA_LEFT_OUT = [
+  ...SCHEDULE_STATE,
   // credentials and identity
   "secrets", "private", "shared-logins", "claude-accounts", "llm_oauth_credentials.json", "account-pool.json", "account-pool-remote.json",
   "device-subscription-pool", "saved-values-sync.json", "saved-values-pq-keys.json", "saved-value-releases.json", "chatgpt_profiles.json",
