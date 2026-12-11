@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, open, readFile, readdir, rename, stat, unlink } from "node:fs/promises";
 import os from "node:os";
@@ -18,6 +18,8 @@ import {
   TURN_ERRORS_PER_DAY,
   isAnonymousCountsInstallId,
   isInstallSourcePlan,
+  isMessageOutcome,
+  type MessageOutcome,
   isSetupStep,
   isTurnErrorCause,
   isTurnErrorKind,
@@ -64,7 +66,17 @@ import { ensureInstallIdentity } from "./install-identity.js";
 import type { TelemetryEligibility } from "./telemetry-eligibility.js";
 import { readHardware } from "./hardware-reading.js";
 
+const terminalOutcome = (value: unknown): value is Exclude<MessageOutcome, "pending"> =>
+  value !== "pending" && isMessageOutcome(value);
+
+const validSendId = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 256;
+// A local replay key only. The wire id is a fresh random count id, unrelated to the request.
+const sendKey = (id: string): string => createHash("sha256").update(id).digest("hex");
+
+type CountedSend = { key: string; alias?: string; id: string; atMs: number; engine: AnonymousCountEngine; done?: true };
+
 type CountsState = {
+  sends?: CountedSend[];
   installId: string;
   recorded: Record<string, true>;
   lastActiveDay: string | null;
@@ -93,6 +105,8 @@ type IntentRule =
       startedAtMs?: number;
     }
   | { kind: "new-install-once"; event: AnonymousCountEvent }
+  | { kind: "message"; key: string; alias?: string; engine: AnonymousCountEngine }
+  | { kind: "result"; key: string; outcome: Exclude<MessageOutcome, "pending"> }
   | { kind: "day1"; engine: AnonymousCountEngine }
   | { kind: "first-day-once"; event: AnonymousCountEvent }
   | { kind: "next-step"; action: NextStepAction }
@@ -305,6 +319,36 @@ const applyIntent = (state: CountsState, intent: Intent): boolean => {
       push(intent.id, rule.event);
       return true;
     }
+    case "message": {
+      const recent = (state.sends ?? []).filter((send) => send.atMs >= Date.now() - MAX_EVENT_AGE_MS);
+      const previous = recent.find((send) => send.key === rule.key);
+      if (previous) {
+        if (rule.alias && !previous.done) previous.alias = rule.alias;
+        return false;
+      }
+      const send: CountedSend = { key: rule.key, alias: rule.alias, atMs: intent.atMs, id: intent.id, engine: rule.engine };
+      state.sends = [...recent, send].slice(-MAX_APPLIED);
+      push(send.id, { type: "message_outcome", outcome: "pending", engine: send.engine === "none" ? "stella" : send.engine });
+      if (intent.causeId) applyIntent(state, { ...intent, id: intent.causeId, rule: { kind: "day1", engine: send.engine } });
+      return true;
+    }
+    case "result": {
+      const send = state.sends?.find((item) => item.key === rule.key || item.alias === rule.key);
+      if (!send || send.done || send.atMs < Date.now() - MAX_EVENT_AGE_MS) return false;
+      send.done = true;
+      delete send.alias;
+      state.queue = state.queue.filter((item) => item.eventId !== send.id);
+      state.queue.push({
+        eventId: send.id,
+        occurredAtMs: send.atMs,
+        event: { type: "message_outcome", outcome: rule.outcome, engine: send.engine === "none" ? "stella" : send.engine },
+      });
+      if (rule.outcome === "answered" && !state.recorded.first_reply) {
+        state.recorded.first_reply = true;
+        push(intent.id, { type: "first_reply", engine: send.engine });
+      }
+      return true;
+    }
     case "day1": {
       const firstRunAt = state.firstRunAtMs;
       if (firstRunAt === undefined || intent.atMs - firstRunAt > DAY_MS) return false;
@@ -470,6 +514,7 @@ export class AnonymousCounts {
   private stopped = false;
   private retries = 0;
   private sending = false;
+  private recordingFirstReply = false;
   private inFlight: AbortController | null = null;
   private unspooled: Intent[] = [];
   private pendingGen: string | null = null;
@@ -551,7 +596,7 @@ export class AnonymousCounts {
   }
 
   private async closeCutoffIfSent(): Promise<void> {
-    if (this.stopped || this.options.eligibility.cutoff() !== "closing") return;
+    if (this.stopped || this.recordingFirstReply || this.options.eligibility.cutoff() !== "closing") return;
     if (this.consent() === "unknown") return;
     if (this.active()) {
       const state = await this.serial(() => this.load()).catch(() => null);
@@ -605,6 +650,17 @@ export class AnonymousCounts {
 
   allowed(): boolean {
     return !this.stopped && this.active() && this.mayCount();
+  }
+
+  async pendingSendKeys(): Promise<string[]> {
+    if (!this.allowed()) return [];
+    const gen = this.activeGeneration();
+    const state = await this.serial(() => this.load());
+    if (gen === null || gen !== (state.gen ?? "") || gen !== this.activeGeneration()) return [];
+    return (state.sends ?? []).flatMap((send) => {
+      if (send.done || send.atMs < Date.now() - MAX_EVENT_AGE_MS) return [];
+      return send.alias ? [send.key, send.alias] : [send.key];
+    });
   }
 
   async modelChanged(): Promise<void> {
@@ -707,7 +763,8 @@ export class AnonymousCounts {
 
   async record(request: AnonymousCountRequest): Promise<void> {
     if (this.stopped) return;
-    const firstReply = request?.type === "first_reply" && this.options.eligibility.cutoff() === "open";
+    const firstReply = (request?.type === "first_reply" || (request?.type === "message_result" && request.outcome === "answered"))
+      && this.options.eligibility.cutoff() === "open";
     const mayCount = this.mayCount();
     if (firstReply) {
       this.options.eligibility.beginCutoff();
@@ -719,12 +776,20 @@ export class AnonymousCounts {
       if (gen === null) await this.discardIfOff();
       return void this.closeCutoffIfSent();
     }
-    const queued = await this.note(async () => [
-      ...this.firstRunIntents(),
-      ...this.planIntents(),
-      ...this.signedInIntents(),
-      ...(await this.requestIntents(request)),
-    ], gen, firstReply);
+    // A pending send's in-flight acknowledgement must not seal the signed-out
+    // cutoff before its answer and first_reply have both reached the spool.
+    if (firstReply) this.recordingFirstReply = true;
+    let queued: boolean;
+    try {
+      queued = await this.note(async () => [
+        ...this.firstRunIntents(),
+        ...this.planIntents(),
+        ...this.signedInIntents(),
+        ...(await this.requestIntents(request)),
+      ], gen, firstReply);
+    } finally {
+      if (firstReply) this.recordingFirstReply = false;
+    }
     if (queued) void this.flush();
     else void this.closeCutoffIfSent();
   }
@@ -865,9 +930,15 @@ export class AnonymousCounts {
           ? [this.intent({ kind: "next-step", action: request.action })]
           : [];
       case "message_sent": {
-        const state = this.state;
-        if (state && (state.firstRunAtMs === undefined || Date.now() - state.firstRunAtMs > DAY_MS)) return [];
-        return [this.intent({ kind: "day1", engine: await this.engine() })];
+        if (!validSendId(request.sendId)) return [];
+        const key = sendKey(request.sendId);
+        const alias = validSendId(request.alias) && request.alias !== request.sendId ? sendKey(request.alias) : undefined;
+        const atMs = Date.now();
+        return [{ ...this.intent({ kind: "message", key, alias, engine: await this.engine() }, true), atMs }];
+      }
+      case "message_result": {
+        if (!validSendId(request.sendId) || !terminalOutcome(request.outcome)) return [];
+        return [this.intent({ kind: "result", key: sendKey(request.sendId), outcome: request.outcome })];
       }
       case "turn_error": {
         if (!isTurnErrorKind(request.kind)) return [];
@@ -966,8 +1037,8 @@ export class AnonymousCounts {
         await Promise.all(names.map((name) => unlink(path.join(this.spoolDir, name)).catch(() => undefined)));
         if (!this.state && !(await stat(this.statePath).catch(() => null))) return false;
         const held = await this.load().catch(() => null);
-        if (held && (held.queue.length > 0 || (gen !== null && (held.gen ?? "") !== gen))) {
-          await this.save({ ...cloneState(held), queue: [], ...(gen !== null ? { gen } : {}) }).catch(() => undefined);
+        if (held && (held.queue.length > 0 || held.sends?.length || (gen !== null && (held.gen ?? "") !== gen))) {
+          await this.save({ ...cloneState(held), queue: [], sends: [], ...(gen !== null ? { gen } : {}) }).catch(() => undefined);
         }
         return false;
       }
@@ -1005,6 +1076,7 @@ export class AnonymousCounts {
       const next = cloneState(state);
       if (stale) {
         next.queue = [];
+        delete next.sends;
         next.gen = gen;
       }
       const applied = new Set(next.applied ?? []);
@@ -1080,7 +1152,13 @@ export class AnonymousCounts {
         if (done.size > 0) {
           await this.serial(async () => {
             const latest = await this.load();
-            await this.save({ ...cloneState(latest), queue: latest.queue.filter((item) => !done.has(item.eventId)) });
+            const queue = latest.queue.filter((item) => {
+              if (!done.has(item.eventId)) return true;
+              // The result may have replaced a pending row while its POST was in flight.
+              const sent = events.find((candidate) => candidate.eventId === item.eventId)?.event;
+              return item.event.type === "message_outcome" && sent?.type === "message_outcome" && item.event.outcome !== sent.outcome;
+            });
+            await this.save({ ...cloneState(latest), queue });
           });
         }
       }
@@ -1255,6 +1333,9 @@ export class AnonymousCounts {
       ...(typeof parsed?.gen === "string" ? { gen: parsed.gen } : {}),
       ...(Array.isArray(parsed?.billingUnpaidAccounts)
         ? { billingUnpaidAccounts: parsed.billingUnpaidAccounts.filter(isBillingAccountHash).slice(-MAX_UNPAID_ACCOUNTS) }
+        : {}),
+      ...(Array.isArray(parsed?.sends)
+        ? { sends: parsed.sends.filter((send) => isAnonymousCountsInstallId(send?.id) && send.atMs >= Date.now() - MAX_EVENT_AGE_MS).slice(-MAX_APPLIED) }
         : {}),
       ...(Array.isArray(parsed?.applied)
         ? { applied: parsed.applied.filter((id): id is string => typeof id === "string").slice(-MAX_APPLIED) }

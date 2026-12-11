@@ -1,6 +1,6 @@
 import { stellaRefusalText } from "@stella/contracts/stella-usage-limit";
 import { isSafeguardBlockText } from "@stella/contracts/safeguard-block";
-import { notePairedSendAccepted } from "@/features/anonymous-counts/answered-sends";
+import { submitFromHere } from "@/features/anonymous-counts/answered-sends";
 import { useChatStorageMode } from "@/features/chat/services/chat-storage-preference";
 
 import type { CloudTurnContext } from "@stella/contracts/turn-plane/turn-start";
@@ -1156,7 +1156,7 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
     if (!target || !link) {
       throw new SendFailure("rejected", translateNow("cloudPlacement.errors.computerUnpaired"));
     }
-    await link.startTurn(target, {
+    await submitFromHere(target, clientMsgId, () => link.startTurn(target, {
       clientMsgId,
       prompt: entry.submission.prompt,
       files: entry.submission.attachments.map((file) => ({
@@ -1169,8 +1169,7 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }, stop.signal, () => {
       remotePendingPrompts.transition(sendAuthority, clientMsgId, { type: "offered" });
-    });
-    notePairedSendAccepted(clientMsgId);
+    }));
     remotePendingPrompts.transition(
       sendAuthority,
       clientMsgId,

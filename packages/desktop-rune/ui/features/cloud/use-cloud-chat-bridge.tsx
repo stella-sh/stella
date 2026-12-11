@@ -385,7 +385,7 @@ export function useCloudChatBridge({
   useEffect(() => {
     if (!enabled || !journalConversationId) return;
     publishJournalAgents(journalConversationId, journalAgents(completeRecords));
-    if (remote) noteJournalRecords(completeRecords);
+    if (!webShell) void noteJournalRecords(journalConversationId, completeRecords);
     presentLatestTurnUsageLimit(journalConversationId, completeRecords);
     if (webShell) presentUsageLimitPauses(journalConversationId, completeRecords);
     if (webShell) presentSafeguardBlocks(journalConversationId, completeRecords);

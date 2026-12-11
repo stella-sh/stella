@@ -78,7 +78,13 @@ const doublesOf = (item: AnonymousCountItem): number[] => {
 const LEDGER_INSERT = `INSERT INTO count_events (
   install, event_id, type, detail, engine, platform, release, occurred_at_ms, received_at_ms,
   value, attempt, once_key, startup_app_release, startup_engine, startup_termination, startup_phase
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`;
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(install, event_id) DO UPDATE SET
+  detail = excluded.detail, received_at_ms = excluded.received_at_ms
+WHERE count_events.type = 'message_outcome' AND count_events.detail = 'pending'
+  AND excluded.type = 'message_outcome' AND excluded.detail <> 'pending'
+  AND excluded.occurred_at_ms = count_events.occurred_at_ms
+ON CONFLICT DO NOTHING`;
 
 const toLedger = async (
   db: D1Database,
@@ -196,7 +202,8 @@ export const handleCounts = async (
   // points of one install at once), so it is the quick view, not the count:
   // the ledger is. Only counts the ledger just added are written here.
   for (const item of fresh) {
-    if (!added.has(item.eventId)) continue;
+    // An append-only sample can't represent the ledger's pending → terminal transition.
+    if (!added.has(item.eventId) || item.event.type === "message_outcome") continue;
     const startup = item.event.type === "setup_outcome" ? item.event.startup : undefined;
     env.COUNTS.writeDataPoint({
       indexes: [install],

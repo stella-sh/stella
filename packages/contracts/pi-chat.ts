@@ -107,7 +107,12 @@ export type PiSubmission = {
   reason?: string;
 };
 
+export type PiSendResult =
+  | { status: "answered" | "cancelled" | "no_reply" }
+  | { status: "unanswered"; reason: string; detail?: string };
+
 export type PiChatEvent =
+  | { type: "send_settled"; requestId: string; result: PiSendResult }
   | {
       type: "snapshot";
       entries: PiEntry[];
@@ -210,6 +215,7 @@ export type PiChatRequest =
   | { op: "sendFailed"; conversationId: string; requestId: string; message: string }
   | { op: "sendMoved"; conversationId: string; requestId: string; userMessageId: string }
   | { op: "journaled"; conversationId: string; requestId: string }
+  | { op: "sendResult"; conversationId: string; requestId: string }
   | { op: "sendStatus"; conversationId: string; requestId: string; dispatchId?: string; wake?: boolean }
   | { op: "sendFence"; conversationId: string; requestId: string; dispatchId?: string }
   | { op: "files"; conversationId: string }

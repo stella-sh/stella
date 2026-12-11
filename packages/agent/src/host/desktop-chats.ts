@@ -64,6 +64,7 @@ import {
   type PiChatOlderResult,
   type PiChatRequest,
   type PiChatSendStatus,
+  type PiSendResult,
   type PiChatWatchResult,
   PI_CHAT_UNCONFIRMED_SEND,
   type PiEntry,
@@ -3212,7 +3213,10 @@ export function desktopChats(options: DesktopChatsOptions) {
         if (sent.tellUnplaced) tellUnplaced(conversationId, requestId, known);
         return { submissionId: null, withdrawn: true as const };
       }
-      if (known) return { submissionId: known.id, replayed: true as const };
+      if (known) {
+        void tellSendResult(conversationId, chat, known).catch(options.report);
+        return { submissionId: known.id, replayed: true as const };
+      }
       const input = await withQueuedPlace(chat, await withClockStamp(chat.root, content, sent.timezone));
       // A Stop (or any abort) of the run this message waits behind keeps it queued, and the run after answers it:
       // the default ("withdraw") settled it unanswered without a word, so the sender saw it as sent forever.
@@ -3232,6 +3236,28 @@ export function desktopChats(options: DesktopChatsOptions) {
   // A person's own send (a window's `local-<uuid>`, a device's message id); Stella's own inputs (agent-msg:…,
   // agent-report:…, schedule:…, journal:…) all carry a scheme.
   const userSend = (requestId: string | undefined): requestId is string => requestId !== undefined && !requestId.includes(":");
+
+  const tellSendResult = async (conversationId: string, chat: Chat, record: SubmissionRecord): Promise<void> => {
+    if (record.type !== "input" || !userSend(record.requestId)) return;
+    const requestId = record.requestId;
+    const tell = (result: PiSendResult) => options.emit({ conversationId, events: [{ type: "send_settled", requestId, result }] });
+    if (record.status === "done") {
+      const page = await chat.root.entries({ minEntryId: record.answer, maxEntryId: record.answer }, 1, undefined, context);
+      const message = (page.items[0] as unknown as PiEntry | undefined)?.model?.[0];
+      if (message?.role !== "assistant") return;
+      if (message.stopReason !== "stop" && message.stopReason !== "length") return;
+      tell({ status: !message.stella?.hidden && splitMessageReplyRefs(message).text ? "answered" : "no_reply" });
+    } else if (record.status === "unanswered" && !chat.mirror?.handedOn(requestId)) {
+      if (record.reason === "aborted" || record.reason === "withdrawn") tell({ status: "cancelled" });
+      else if (record.entry !== undefined) {
+        tell({
+          status: "unanswered",
+          reason: record.reason,
+          ...(typeof record.detail === "string" ? { detail: record.detail } : {}),
+        });
+      }
+    }
+  };
 
   const unplacedMessage = (record: SubmissionRecord): string => {
     if (record.status !== "unanswered") return "It was taken back before Stella read it.";
@@ -3350,6 +3376,9 @@ export function desktopChats(options: DesktopChatsOptions) {
           for (const change of publication.changes) {
             if (change.type === "submission") {
               const record = change.value;
+              if (record.conversationId === rootId && (record.status === "done" || record.status === "unanswered")) {
+                void tellSendResult(conversationId, chat, record).catch(options.report);
+              }
               if (
                 record.conversationId === rootId &&
                 record.type === "input" &&
@@ -4518,6 +4547,13 @@ export function desktopChats(options: DesktopChatsOptions) {
           const settled = await caughtUp(chat);
           const journaled = await transcriptHasPrompt(chat, request.requestId);
           return { journaled, settled: journaled || settled };
+        }
+        case "sendResult": {
+          const chat = await chats.get(request.conversationId);
+          if (!chat) return;
+          const record = await submissionOf(chat, request.requestId);
+          if (record) await tellSendResult(request.conversationId, chat, record);
+          return { ok: true };
         }
         case "sendStatus":
           return await sendStatus(request.conversationId, request.requestId);

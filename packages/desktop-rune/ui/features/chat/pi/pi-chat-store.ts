@@ -20,7 +20,7 @@ import {
   turnErrorCause,
 } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
-import { noteChatEvents, noteSendAccepted } from "@/features/anonymous-counts/answered-sends";
+import { noteChatEvents, resumeLocalSends, submitFromHere } from "@/features/anonymous-counts/answered-sends";
 import { noteStellaReply } from "@/features/nudges/usage-nudges-store";
 import { noteFirstAnswer } from "@/features/welcome/first-run";
 import { isSafeguardBlock, type SafeguardAction } from "@stella/contracts/safeguard-block";
@@ -133,6 +133,7 @@ const attach = (conversationId: string, entry: Watched) => {
       entry.held = undefined;
       entry.retry = undefined;
       entry.state = state;
+      void resumeLocalSends(conversationId, state.entries);
       publish(entry);
     },
     (error: unknown) => {
@@ -289,7 +290,7 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
   }
 };
 
-const changesWhatShows = (event: PiChatEvent) => event.type !== "message_update" && event.type !== "agents_changed";
+const changesWhatShows = (event: PiChatEvent) => event.type !== "message_update" && event.type !== "agents_changed" && event.type !== "send_settled";
 
 let runtimeReady = true;
 
@@ -317,6 +318,7 @@ const holderOf = (result: unknown): SendHolder => {
 const listen = () => {
   if (unsubscribeEvents) return;
   unsubscribeEvents = api()?.onEvents(({ conversationId, events }) => {
+    noteChatEvents(conversationId, events);
     for (const event of events) {
       if (event.type === "send_failed") desktopSendOutbox.failedLater(event.requestId, event.message);
     }
@@ -326,11 +328,9 @@ const listen = () => {
     presentEvents(conversationId, events, entry.state.retry !== undefined);
     if (entry.held) {
       entry.held.push(events);
-      noteChatEvents(conversationId, events, entry.state.entries);
       return;
     }
     entry.state = reducePiChat(entry.state, events);
-    noteChatEvents(conversationId, events, entry.state.entries);
     if (events.some(changesWhatShows)) publish(entry);
   });
   window.desktop?.agent?.onAvailability?.((snapshot) => {
@@ -413,8 +413,10 @@ export const submitPiChat = async (
   desktopSendOutbox.claim(requestId);
   let parked = false;
   try {
-    const result = await chat.request({ op: "submit", conversationId, requestId, text, ...(send ? { send } : {}) });
-    noteSendAccepted(requestId);
+    listen();
+    const result = await submitFromHere(conversationId, requestId, () =>
+      chat.request({ op: "submit", conversationId, requestId, text, ...(send ? { send } : {}) }),
+    );
     desktopSendOutbox.taken(requestId, holderOf(result));
     return (result as Partial<PiChatPlacedResult> | undefined)?.placed;
   } catch (error) {
@@ -465,14 +467,14 @@ desktopSendOutbox.setFence(async (entry) => await askSend("sendFence", entry));
 desktopSendOutbox.setDeliver(async (entry) => {
   const chat = api();
   if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
-  const result = await chat.request({
+  listen();
+  const result = await submitFromHere(entry.conversationId, entry.requestId, () => chat.request({
     op: "submit",
     conversationId: entry.conversationId,
     requestId: entry.requestId,
     text: entry.text,
     ...(entry.send ? { send: entry.send } : {}),
-  });
-  noteSendAccepted(entry.requestId);
+  }), entry.predecessors?.[0]);
   return holderOf(result);
 });
 
