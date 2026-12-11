@@ -1967,7 +1967,7 @@ static Env baseEnvironment() {
           L"STELLA_APP_DIR", L"STELLA_RUNTIME_STATE_DIR", L"STELLA_DEV_RESTART_REQUEST_FILE",
           L"STELLA_DEV_USER_QUIT_REQUEST_FILE", L"STELLA_ELECTRON_DEV_RUNNER_PID", L"STELLA_ELECTRON_READY_FILE",
           L"NODE_OPTIONS", L"STELLA_LAUNCHER_PIPE", L"STELLA_LAUNCHER_STATUS_FILE", L"STELLA_LAUNCHER_ENGINE", L"STELLA_LAUNCHER_ENGINE_BIN",
-          L"STELLA_RUNE_ROOT", L"STELLA_RUNE_BUN", L"STELLA_RUNE_SERVICES"})
+          L"STELLA_RUNE_ROOT", L"STELLA_RUNE_BUN", L"STELLA_RUNE_SERVICES", L"STELLA_LAUNCHER_TRIAL_JOB"})
         env.erase(key);
     if (!(P.isolated && usesTestKey))
         for (const wchar_t *key : {L"STELLA_DEV_HARNESS", L"STELLA_DEV_HARNESS_STORAGE_KEY", L"STELLA_V2_DEV_USER_DATA_DIR",
@@ -5265,6 +5265,67 @@ static unsigned long long stagedLauncherVersion(wstring *where) {
 
 static unsigned long long stagedLauncherVersion() { return stagedLauncherVersion(nullptr); }
 
+// Stella's job: every process Stella starts runs in it, for this launcher's whole life (across relaunches, so a
+// runtime the next start reuses stays in it). While an engine runs it kills what is in it when it closes
+// (KILL_ON_JOB_CLOSE): a launcher that is killed or crashes takes the whole tree along. Between runs and once Stella
+// has ended, it doesn't, so what Stella let go (git finishing, an app it opened that didn't break away) lives on.
+// Processes started to outlive Stella break away (BREAKAWAY_OK; the engine spawns detached children with
+// CREATE_BREAKAWAY_FROM_JOB). A launcher on trial also holds the job of the launcher that started it
+// (STELLA_LAUNCHER_TRIAL_JOB, inherited), where the previous run's runtimes are, and arms and lets it go with its own.
+static HANDLE gStellaJob = nullptr, gEarlierJob = nullptr;
+static std::mutex gStellaJobLock;
+
+static void armJob(HANDLE job, bool kill) {
+    if (!job) return;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+    ZeroMemory(&limits, sizeof(limits));
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK | (kill ? JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE : 0);
+    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+}
+
+static HANDLE stellaJob() {
+    std::lock_guard<std::mutex> lock(gStellaJobLock);
+    if (gStellaJob) return gStellaJob;
+    gStellaJob = CreateJobObjectW(nullptr, nullptr);
+    if (!gStellaJob) {
+        LOG("supervisor: could not make a job for Stella (error %lu); its processes are followed one by one", GetLastError());
+        return nullptr;
+    }
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+    ZeroMemory(&limits, sizeof(limits));
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+    if (!SetInformationJobObject(gStellaJob, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+        LOG("supervisor: could not set up Stella's job (error %lu); its processes are followed one by one", GetLastError());
+        CloseHandle(gStellaJob);
+        gStellaJob = nullptr;
+    }
+    return gStellaJob;
+}
+
+// An engine started (kill = true) or ended (false): Stella's job, and the earlier launcher's, kill on close only while
+// one runs.
+static void armStellaJobs(bool kill) {
+    std::lock_guard<std::mutex> lock(gStellaJobLock);
+    armJob(gStellaJob, kill);
+    armJob(gEarlierJob, kill);
+}
+
+// The job handed over by the launcher that started this one on trial: kept, so that what its last run left (a
+// runtime this start reuses) ends with this launcher too.
+static void adoptEarlierJob() {
+    wstring value = envVar(L"STELLA_LAUNCHER_TRIAL_JOB");
+    SetEnvironmentVariableW(L"STELLA_LAUNCHER_TRIAL_JOB", nullptr);
+    if (value.empty()) return;
+    HANDLE job = (HANDLE)(ULONG_PTR)_wcstoui64(value.c_str(), nullptr, 10);
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION info;
+    if (!job || !QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &info, sizeof(info), nullptr)) {
+        LOG("launcher: the job handed over isn't one; not using it");
+        return;
+    }
+    SetHandleInformation(job, HANDLE_FLAG_INHERIT, 0);
+    gEarlierJob = job;
+    LOG("launcher: holding the job of the launcher that started this one (%lu process(es) in it)", info.ActiveProcesses);
+}
 static bool trialRun(const wstring &exe, unsigned long long version, bool show) {
     if (gLockHandle == INVALID_HANDLE_VALUE) return false;
     // Claim the staged launcher under the lock stageUpdate takes and check it again: from here until the trial
@@ -5328,13 +5389,22 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
     }
     vector<wstring> links = takeOpenUrls();
     argv.insert(argv.end(), links.begin(), links.end());
-    HANDLE handles[2] = {lockForChild, writeEnd};
+    // Stella's job goes along (inherited), so the run this one ended can't leave a runtime outside any live job.
+    HANDLE jobForChild = nullptr;
+    if (HANDLE own = stellaJob()) {
+        if (DuplicateHandle(GetCurrentProcess(), own, GetCurrentProcess(), &jobForChild, 0, TRUE, DUPLICATE_SAME_ACCESS))
+            SetEnvironmentVariableW(L"STELLA_LAUNCHER_TRIAL_JOB", std::to_wstring((unsigned long long)(ULONG_PTR)jobForChild).c_str());
+        else
+            jobForChild = nullptr;
+    }
+    HANDLE handles[3] = {lockForChild, writeEnd, jobForChild};
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
     vector<char> attrBuf(size);
     auto attrs = (LPPROC_THREAD_ATTRIBUTE_LIST)attrBuf.data();
     InitializeProcThreadAttributeList(attrs, 1, 0, &size);
-    UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles), nullptr, nullptr);
+    UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, (jobForChild ? 3 : 2) * sizeof(HANDLE), nullptr,
+                              nullptr);
     STARTUPINFOEXW si;
     ZeroMemory(&si, sizeof(si));
     si.StartupInfo.cb = sizeof(si);
@@ -5367,6 +5437,10 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
     DeleteProcThreadAttributeList(attrs);
     CloseHandle(lockForChild);
     CloseHandle(writeEnd);
+    if (jobForChild) {
+        SetEnvironmentVariableW(L"STELLA_LAUNCHER_TRIAL_JOB", nullptr);
+        CloseHandle(jobForChild);
+    }
     if (!started) {
         LOG("update: could not start %s (error %lu); starting Stella here", utf8(exe).c_str(), startError);
         CloseHandle(readEnd);
@@ -6567,6 +6641,7 @@ public:
             env[L"STELLA_LAUNCHER_PIPE"] = pipeName_ + L"-lost";
         }
         if (engine_) {
+            sweepTmpPacks(app);
             env[L"STELLA_LAUNCHER_ENGINE"] = L"rune";
             env[L"STELLA_RUNE_SERVICES"] = L"1";
             env[L"STELLA_RUNE_ROOT"] = app + L"\\packages\\desktop-rune";
@@ -6578,19 +6653,28 @@ public:
         wstring url = takeOpenUrl();
         vector<wstring> args = engine_ ? vector<wstring>{exe} : vector<wstring>{exe, app};
         if (!url.empty()) args.push_back(url);
-        bool ok = createProcess(exe, commandLine(args), app, env, nul, outWrite, outWrite, 0, &pi);
+        // Stella and everything it starts run in Stella's job (stellaJob), killed with this launcher while it runs.
+        job_ = stellaJob();
+        bool ok = createProcess(exe, commandLine(args), app, env, nul, outWrite, outWrite, job_ ? CREATE_SUSPENDED : 0, &pi);
         DWORD error = GetLastError();
         CloseHandle(outWrite);
         CloseHandle(nul);
         if (!ok) {
             CloseHandle(outRead);
             CloseHandle(pipe_);
+            job_ = nullptr;
             fail(format("could not start %s (error %lu)", utf8(exe).c_str(), error));
         }
+        if (job_ && !AssignProcessToJobObject(job_, pi.hProcess)) {
+            LOG("supervisor: could not put Stella in its job (error %lu); its processes are followed one by one", GetLastError());
+            job_ = nullptr;
+        }
+        if (job_) armStellaJobs(true);
+        if (job_) ResumeThread(pi.hThread);
         CloseHandle(pi.hThread);
         process_ = pi.hProcess;
         pid_ = pi.dwProcessId;
-        LOG("supervisor: spawned %s pid %lu", engine_ ? "stella-engine" : "Electron", pid_);
+        LOG("supervisor: spawned %s pid %lu%s", engine_ ? "stella-engine" : "Electron", pid_, job_ ? " in its job" : "");
 
         std::thread([capture = output, outRead]() {
             char buf[16384];
@@ -6604,7 +6688,9 @@ public:
         });
         threads_.emplace_back([this]() {
             WaitForSingleObject(process_, INFINITE);
-            endLeftHosts();
+            endedAt_ = GetTickCount64();
+            if (job_) endJob();
+            else endLeftHosts();
             WaitForSingleObject(channelDone_, 1000);
             DWORD code = 0;
             GetExitCodeProcess(process_, &code);
@@ -6655,7 +6741,8 @@ public:
                 return TRUE;
             },
             (LPARAM)pid_);
-        holdHosts();
+        ended_ = true;
+        if (!job_) holdHosts();
         HANDLE process = nullptr;
         DuplicateHandle(GetCurrentProcess(), process_, GetCurrentProcess(), &process, 0, FALSE, DUPLICATE_SAME_ACCESS);
         std::thread([process]() {
@@ -6665,20 +6752,36 @@ public:
     }
 
     void forceKill() {
-        holdHosts();
+        ended_ = true;
+        if (!job_) holdHosts();
         TerminateProcess(process_, 1);
     }
     DWORD pid() const { return pid_; }
+    ULONGLONG endedAt() const { return endedAt_; }
+    // This launcher is ending it, or it has ended.
+    bool ending() const { return ended_ || endedAt_; }
 
-    // What Stella's host last wrote to its status file (main/launcher-client.ts): its furthest startup phase and
-    // the state of its end of the pipe. Empty phase when it wrote nothing.
-    void readStatus(string &phase, string &channel) const {
+    // What Stella's host last wrote to its status file (main/launcher-client.ts): its furthest startup phase, the
+    // state of its end of the pipe, and whether a reply was running when it last looked (fresh only while the host
+    // keeps rewriting the file, every few seconds while it is true). Empty phase when it wrote nothing.
+    void readStatus(string &phase, string &channel, bool &turn) const {
         string data;
+        turn = false;
         if (!readFile(statusFile_, data)) return;
         mj_value *status = mj_parse(data.data(), data.size());
         const char *p = mj_get_string(status, "phase"), *ch = mj_get_string(status, "channel");
+        const mj_value *running = mj_get(status, "turn");
         if (p) phase = p;
         if (ch) channel = ch;
+        WIN32_FILE_ATTRIBUTE_DATA attrs;
+        if (running && running->type == MJ_BOOL && running->boolean &&
+            GetFileAttributesExW(statusFile_.c_str(), GetFileExInfoStandard, &attrs)) {
+            FILETIME now;
+            GetSystemTimeAsFileTime(&now);
+            ULONGLONG at = ((ULONGLONG)attrs.ftLastWriteTime.dwHighDateTime << 32) | attrs.ftLastWriteTime.dwLowDateTime;
+            ULONGLONG nowAt = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime;
+            turn = nowAt < at || nowAt - at <= 30ULL * 10000000ULL;
+        }
         mj_free(status);
     }
 
@@ -6707,7 +6810,65 @@ private:
     string lastRefused_;
     std::mutex hostsLock_;
     vector<HANDLE> hosts_;
+    HANDLE job_ = nullptr;
+    std::atomic<bool> ended_{false};
+    // When the process ended (GetTickCount64), 0 while it runs: set before what it left is ended and its exit reported.
+    std::atomic<ULONGLONG> endedAt_{0};
 
+    DWORD jobActive() {
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION info;
+        ZeroMemory(&info, sizeof(info));
+        return QueryInformationJobObject(job_, JobObjectBasicAccountingInformation, &info, sizeof(info), nullptr)
+                   ? info.ActiveProcesses : 0;
+    }
+
+    vector<DWORD> jobPids() {
+        vector<char> buf(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) + 1024 * sizeof(ULONG_PTR));
+        auto list = (JOBOBJECT_BASIC_PROCESS_ID_LIST *)buf.data();
+        vector<DWORD> pids;
+        if (!QueryInformationJobObject(job_, JobObjectBasicProcessIdList, list, (DWORD)buf.size(), nullptr) &&
+            GetLastError() != ERROR_MORE_DATA)
+            return pids;
+        for (DWORD i = 0; i < list->NumberOfProcessIdsInList; i++) pids.push_back((DWORD)list->ProcessIdList[i]);
+        return pids;
+    }
+
+    // git and its helpers (git.exe, git-remote-https.exe, ...): killed mid-write they leave 0-byte lock files in .git
+    // that wedge every later sync, so they are never ended here.
+    static bool isGitImage(const wstring &image) {
+        size_t slash = image.find_last_of(L"\\/");
+        return !_wcsnicmp(image.c_str() + (slash == wstring::npos ? 0 : slash + 1), L"git", 3);
+    }
+
+    // After the engine ends. When this launcher ended Stella (a start that never got ready, a quit or teardown that
+    // never finished), what its job still runs 3 s later (a hung host, a runtime-aot worker) would keep Stella's
+    // single-instance lock from the next start, so it is ended, except git, which is left to finish. When Stella
+    // ended by itself (quit, relaunch, crash), nothing it left is ended. Either way the job then stops ending its
+    // processes when it is closed, so what is let go (git, an app Stella opened that didn't break away) lives on.
+    void endJob() {
+        if (ended_) {
+            ULONGLONG until = GetTickCount64() + 3000;
+            while (jobActive() > 0 && GetTickCount64() < until) Sleep(100);
+            int git = 0;
+            for (DWORD pid : jobPids()) {
+                HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+                if (!h) continue;
+                wstring image = processImage(h);
+                if (WaitForSingleObject(h, 0) != WAIT_TIMEOUT) {
+                } else if (isGitImage(image)) {
+                    git++;
+                } else {
+                    LOG("supervisor: pid %lu (%s) Stella left running in its job outlived the engine; ending it", pid,
+                        utf8(image).c_str());
+                    TerminateProcess(h, 1);
+                    WaitForSingleObject(h, 5000);
+                }
+                CloseHandle(h);
+            }
+            if (git) LOG("supervisor: leaving %d git process(es) Stella left running in its job to finish", git);
+        }
+        armStellaJobs(false);
+    }
     // Stella's host under the engine (the shapes engineHost accepts) doesn't end with the engine. One Stella ends is
     // held here and ended after the engine, so it can't keep the single-instance lock from the next start.
     void holdHosts() {
@@ -6760,6 +6921,36 @@ private:
         hosts_.clear();
     }
     vector<std::thread> threads_;
+
+    // Temp packs a fetch ended mid-transfer leaves in the checkout (a git ended with its job, or by Stella's quit),
+    // once nothing can still be writing them: before a start, older than a minute. Git for Windows makes them read-only
+    // (as every object file), and DeleteFileW refuses a read-only file, so the attribute comes off first.
+    static void sweepTmpPacks(const wstring &app) {
+        wstring dir = app + L"\\.git\\objects\\pack\\";
+        WIN32_FIND_DATAW found;
+        HANDLE find = FindFirstFileW((dir + L"tmp_*").c_str(), &found);
+        if (find == INVALID_HANDLE_VALUE) return;
+        FILETIME now;
+        GetSystemTimeAsFileTime(&now);
+        ULONGLONG nowAt = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime, bytes = 0;
+        int count = 0;
+        do {
+            ULONGLONG at = ((ULONGLONG)found.ftLastWriteTime.dwHighDateTime << 32) | found.ftLastWriteTime.dwLowDateTime;
+            if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY || nowAt <= at || nowAt - at <= 600000000ULL) continue;
+            wstring path = dir + found.cFileName;
+            if (found.dwFileAttributes & FILE_ATTRIBUTE_READONLY)
+                SetFileAttributesW(path.c_str(), found.dwFileAttributes & ~(DWORD)FILE_ATTRIBUTE_READONLY);
+            if (DeleteFileW(path.c_str())) {
+                bytes += ((ULONGLONG)found.nFileSizeHigh << 32) | found.nFileSizeLow;
+                count++;
+            } else {
+                DWORD error = GetLastError();
+                LOG("supervisor: could not remove temp pack %s (error %lu)", utf8(path).c_str(), error);
+            }
+        } while (FindNextFileW(find, &found));
+        FindClose(find);
+        if (count) LOG("supervisor: removed %d temp pack file(s) (%llu MB) an ended fetch left", count, bytes >> 20);
+    }
 
     static void pruneStatusFiles() {
         WIN32_FIND_DATAW found;
@@ -7170,10 +7361,12 @@ static Outcome superviseRun(const wstring &electron) {
                 process->events.after(SETUP_START_TOUCH_SECONDS, "start-touch");
             } else if (name == "ready-timeout" && !ready && !pending && !announced) {
                 string phase, channel;
-                process->readStatus(phase, channel);
-                LOG("supervisor: no ready within %ds; pipe: %s; status file: %s (channel %s)", (int)O.readyTimeout * (waitedLonger ? 2 : 1),
-                    process->channelSummary().c_str(), phase.empty() ? "none" : phase.c_str(), channel.empty() ? "none" : channel.c_str());
-                if (phase == "ready" || phase == "window-painted") {
+                bool turn = false;
+                process->readStatus(phase, channel, turn);
+                LOG("supervisor: no ready within %ds; pipe: %s; status file: %s (channel %s%s)", (int)O.readyTimeout * (waitedLonger ? 2 : 1),
+                    process->channelSummary().c_str(), phase.empty() ? "none" : phase.c_str(), channel.empty() ? "none" : channel.c_str(),
+                    turn ? ", a reply running" : "");
+                if (phase == "ready" || phase == "window-painted" || turn) {
                     LOG("supervisor: Stella started but nothing arrived on its pipe (%s); taking its status file", channel.c_str());
                     setup_startup_progress(&gSetupStartup, "host-connected");
                     setup_startup_progress(&gSetupStartup, "window-painted");
@@ -7190,6 +7383,10 @@ static Outcome superviseRun(const wstring &electron) {
                     pendingReason = format("Stella didn't finish starting within %d seconds.", (int)O.readyTimeout * (waitedLonger ? 2 : 1));
                     process->terminate();
                 }
+            } else if (name == "stable" && process->ending()) {
+                // Not for a start that has died (its exit is reported once what it left is ended) or that this
+                // launcher is ending: neither is proof it works.
+                process->events.after(0.2, "stable");
             } else if (name == "stable" && !pending && !spawnedHead.empty()) {
                 try {
                     gGit->run({"update-ref", kKnownGoodRef, spawnedHead}, P.app());
@@ -7268,7 +7465,8 @@ static Outcome superviseRun(const wstring &electron) {
             }
             if (!ready)
                 return {OutcomeKind::Failed, 0, detail, "Stella stopped before it finished starting (" + detail + ").", output};
-            return {OutcomeKind::Crashed, (GetTickCount64() - readyAt) / 1000.0, detail, string(), output};
+            return {OutcomeKind::Crashed, ((process->endedAt() ? process->endedAt() : GetTickCount64()) - readyAt) / 1000.0, detail,
+                    string(), output};
         }
     }
 }
@@ -9296,6 +9494,7 @@ static HANDLE trialAdopt() {
         return INVALID_HANDLE_VALUE;
     }
     LOG("launcher: started on trial (version %llu); holding the lock handed over", kLauncherVersion);
+    adoptEarlierJob();
     return lock;
 }
 

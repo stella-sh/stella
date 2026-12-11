@@ -683,6 +683,8 @@ final class LauncherUpdater {
         env[LauncherTrial.lockVariable] = "3"
         env[LauncherTrial.socketVariable] = "4"
         env[LauncherTrial.installedVariable] = installed.path
+        let sessions = ElectronProcess.sessionsValue()
+        if !sessions.isEmpty { env[ElectronProcess.earlierSessionsVariable] = sessions }
         let argv = ([executable.path] + args).map { strdup($0) } + [nil]
         let envp = env.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer {

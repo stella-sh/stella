@@ -9,6 +9,7 @@ const RUNTIME_EXIT_TIMEOUT_MS = 3_000;
 const GIT_WRITE_GRACE_MS = 2_500;
 const GIT_WRITE_STOP_MS = 1_000;
 const QUIT_GIT_HOLD = Symbol.for("stella.quit.gitWriteHold");
+const QUIT_GIT_SETTLED_BY_MAIN = Symbol.for("stella.quit.gitWritesSettledByMain");
 
 /**
  * A git killed mid ref write leaves its lock file, and every later write to that ref fails (an install quitting for
@@ -16,17 +17,32 @@ const QUIT_GIT_HOLD = Symbol.for("stella.quit.gitWriteHold");
  * git write starts, and the quit waits for the ones in flight: up to GIT_WRITE_GRACE_MS, then SIGTERM, which git
  * catches to remove its own locks. A quit that someone else prevents lifts the fence again. Hold state is on
  * globalThis because every host generation installs this listener.
+ *
+ * With main's process runtime (main/bootstrap/lifecycle.js), the quit is main's: it prevents this one, runs every
+ * before-quit cleanup (up to its deadline) and then exits without another before-quit. Holding here would not
+ * hold that exit (an idle runtime's cleanups take ~20 ms, and a background fetch outlived the quit), so the wait
+ * is one of those cleanups instead (settleForQuit) and this listener only fences.
  */
+const quitOwnedByMain = () => (mainContext()?.state as { isQuitting?: boolean } | undefined)?.isQuitting === true;
+
+const settleForQuit = async () => {
+  fenceGitWrites();
+  if (gitWritesInFlight() === 0) return;
+  const started = Date.now();
+  const { waited, stopped, left } = await settleGitWrites(GIT_WRITE_GRACE_MS, GIT_WRITE_STOP_MS);
+  console.log(`[quit] waited ${Date.now() - started} ms for ${waited} git write(s) to finish${stopped ? `, stopped ${stopped}` : ""}${left ? `, ${left} still running` : ""}`);
+};
+
 const holdQuitForGitWrites = (event: PreventableEvent) => {
   const g = globalThis as Record<symbol, unknown>;
   fenceGitWrites();
   const afterQuitTry = () =>
     setImmediate(() => {
-      if (app.isQuitting()) return;
+      if (app.isQuitting() || quitOwnedByMain()) return;
       g[QUIT_GIT_HOLD] = undefined;
       liftGitWriteFence();
     });
-  if (g[QUIT_GIT_HOLD] === "done" || gitWritesInFlight() === 0) {
+  if (g[QUIT_GIT_SETTLED_BY_MAIN] === true || g[QUIT_GIT_HOLD] === "done" || gitWritesInFlight() === 0) {
     afterQuitTry();
     return;
   }
@@ -55,6 +71,10 @@ export function installQuitHandling() {
     if (isRelaunching()) return;
     await state.stellaHostRunner?.stop({ shutdownRuntime: true, quit: true, exitTimeoutMs: RUNTIME_EXIT_TIMEOUT_MS });
   });
+  if (state?.processRuntime) {
+    state.processRuntime.registerCleanup("before-quit", "git-writes", settleForQuit);
+    (globalThis as Record<symbol, unknown>)[QUIT_GIT_SETTLED_BY_MAIN] = true;
+  }
 
   app.on("before-quit", holdQuitForGitWrites);
   app.on("will-quit", () => stopAllChromium());

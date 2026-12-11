@@ -22,6 +22,7 @@ const SIGN_TIMEOUT_MS = 30_000;
 const PAINTED_READY_GRACE_MS = 10_000;
 const RECONNECT_FIRST_MS = 250;
 const RECONNECT_MAX_MS = 5_000;
+const TURN_CHECK_MS = 5_000;
 const STARTUP_PHASES: LauncherStartupPhase[] = ["host-connected", "window-painted", "ready"];
 
 type PendingSign = {
@@ -39,6 +40,9 @@ const pendingSigns = new Map<number, PendingSign>();
 
 const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || null;
 const statusFile = (): string | null => process.env.STELLA_LAUNCHER_STATUS_FILE?.trim() || null;
+/** macOS and Linux: where the launcher listens for the host again after the fd-3 channel is lost. */
+const launcherSocket = (): string | null =>
+  process.platform === "win32" ? null : process.env.STELLA_LAUNCHER_SOCKET?.trim() || null;
 
 const detectLauncher = (): boolean => {
   if (process.env.STELLA_LAUNCHER !== "1") return false;
@@ -65,15 +69,64 @@ const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
   if (process.env.STELLA_LAUNCHER_STARTUP_INFO === "1") send({ op: "startup", phase });
 };
 
-/** The launcher reads this when no ready came over the pipe in time, so a Stella that started is never ended for a silent pipe. */
+/**
+ * Launcher status file: the contract every launcher (Windows, macOS, Linux) reads at its ready timeout, so a Stella
+ * that started is never ended for a silent channel. Path: STELLA_LAUNCHER_STATUS_FILE (the launcher's
+ * `<root>/run/start-<launcher pid>-…json`, one per start, removed when that start ends). Written whole by rename:
+ *   { "pid": number,          // the host process that wrote it
+ *     "phase": "host-connected" | "window-painted" | "ready",   // furthest startup phase, never goes back
+ *     "channel": string,      // "connecting" | "connected" | "closed" | "<errno code>: <message>"
+ *     "turn": boolean,        // a reply was running at the last look (checked every 5 s until the window painted)
+ *     "at": string }          // ISO time of this write; the file's mtime is what launchers check for freshness
+ * Launchers: ready or window-painted = started (taken as ready); turn true with an mtime under 30 s old = started;
+ * host-connected = one more ready timeout; nothing = not started (restart the same version once, then go back).
+ * Fields may be added; existing ones keep their meaning.
+ */
 const writeStatus = () => {
   const file = statusFile();
   if (!file || !launcherVault.phase) return;
   const temp = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(temp, JSON.stringify({ pid: process.pid, phase: launcherVault.phase, channel: launcherVault.channelState, at: new Date().toISOString() }));
+    writeFileSync(
+      temp,
+      JSON.stringify({
+        pid: process.pid,
+        phase: launcherVault.phase,
+        channel: launcherVault.channelState,
+        turn: launcherVault.turn,
+        at: new Date().toISOString(),
+      }),
+    );
     renameSync(temp, file);
   } catch {}
+};
+
+/** Until the window has painted (which already counts as started), the status file says whether a reply is running. */
+const watchTurns = () => {
+  if (launcherVault.turnTimer || !launcherVault.turnProbe || !statusFile()) return;
+  if (rank(launcherVault.phase) >= rank("window-painted") && !launcherVault.turn) return;
+  launcherVault.turnTimer = runAsKernel(() =>
+    nativeSetTimeout(() => {
+      const probe = launcherVault.turnProbe;
+      void (probe ? probe() : Promise.resolve(false))
+        .catch(() => false)
+        .then((turn) => {
+          launcherVault.turnTimer = null;
+          if (turn || turn !== launcherVault.turn) {
+            launcherVault.turn = turn;
+            writeStatus();
+          }
+          watchTurns();
+        });
+    }, TURN_CHECK_MS),
+  );
+  launcherVault.turnTimer.unref?.();
+};
+
+/** Tells the launcher's status file when a reply is running (main/bootstrap/ipc.js hands in the runtime's answer). */
+export const setLauncherTurnProbe = (probe: () => Promise<boolean>) => {
+  launcherVault.turnProbe = probe;
+  if (isLauncherPresent()) watchTurns();
 };
 
 const rank = (phase: LauncherStartupPhase | null) => (phase ? STARTUP_PHASES.indexOf(phase) : -1);
@@ -150,7 +203,7 @@ export const detachLauncherGeneration = () => {
 };
 
 const reconnectWanted = () =>
-  Boolean(launcherPipe()) && isLauncherPresent() && !launcherVault.exiting && !launcherVault.relaunching;
+  Boolean(launcherPipe() || launcherSocket()) && isLauncherPresent() && !launcherVault.exiting && !launcherVault.relaunching;
 
 const scheduleReconnect = () => {
   if (launcherVault.reconnectTimer || !reconnectWanted()) return;
@@ -178,8 +231,16 @@ const openChannel = () => {
   if (launcherVault.reconnectTimer) nativeClearTimeout(launcherVault.reconnectTimer);
   launcherVault.reconnectTimer = null;
   runAsKernel(() => {
-    const kept = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
-    const pipe = launcherPipe();
+    const held = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
+    const kept = held && !held.destroyed ? held : null;
+    // Windows: the launcher's named pipe, every time. macOS/Linux: the inherited fd-3 socket the first time, then the
+    // launcher's reconnect socket (an fd can't be opened again once its stream ended).
+    const pipe = launcherPipe() ?? (launcherVault.fdChannelTaken ? launcherSocket() : null);
+    if (!kept && !pipe && launcherVault.fdChannelTaken) {
+      scheduleReconnect();
+      return;
+    }
+    if (!kept && !pipe) launcherVault.fdChannelTaken = true;
     const socket = kept ?? (pipe ? net.connect(pipe) : openFdSocket(3));
     if (!kept) (socket as net.Socket & { keep?: (name: string) => boolean }).keep?.(LAUNCHER_CHANNEL);
     launcherVault.channel = socket;
@@ -236,6 +297,7 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
   launcherVault.setHandler(handleMessage);
   notePhase("host-connected");
   if (!launcherVault.channel) openChannel();
+  watchTurns();
 
   if (!launcherVault.windowReadyHookInstalled) {
     launcherVault.windowReadyHookInstalled = true;

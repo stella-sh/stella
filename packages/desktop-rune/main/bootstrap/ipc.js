@@ -81,7 +81,7 @@ import { startupAppPainted } from "../observability/app-paint.js";
 import { buildBrowserExtensionClientsState, readBrowserExtensionRouting, saveBrowserExtensionRouting, } from "../services/browser-extension-routing-store.js";
 import { openDraftPreview } from "../../host/services/draft-preview.ts";
 import { isInstalledProduct } from "../app-identity.js";
-import { holdForRelaunch, isLauncherPresent, relaunchApp, reportPrepared, } from "../launcher-client.js";
+import { holdForRelaunch, isLauncherPresent, relaunchApp, reportPrepared, setLauncherTurnProbe, } from "../launcher-client.js";
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
 const POST_READY_NATIVE_DELAY_MS = 4_000;
 const EXTENSION_STATUS_SETTLE_MS = 30_000;
@@ -490,6 +490,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         }
     };
     state.isMeetingCaptureActive = isMeetingCaptureActive;
+    setLauncherTurnProbe(async () => (await state.stellaHostRunner?.replying?.()) === true);
     if (!state.appSourceService) {
         const stellaWindowFocused = () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && window.isFocused());
         const updateTransition = state.updateTransition ?? new UpdateTransition({

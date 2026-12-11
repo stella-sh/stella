@@ -139,6 +139,7 @@ enum LauncherTrial {
         unsetenv(lockVariable)
         unsetenv(socketVariable)
         unsetenv(installedVariable)
+        ElectronProcess.adoptEarlierSessions()
         guard let lockRaw, let socketRaw, let installedRaw, !installedRaw.isEmpty else { return }
         guard let lockFd = Int32(lockRaw), let trialFd = Int32(socketRaw), lockFd >= 0, trialFd >= 0 else {
             log("launcher: \(lockVariable)/\(socketVariable) aren't descriptors; not on trial")
