@@ -8,6 +8,7 @@ import {
   getModelOverride,
 } from "@stella/node-shared/preferences/local-preferences.js";
 import { resolveAgentWorkingDirectory } from "./shared.js";
+import { antigravityOneShotModel, runAntigravityOneShot } from "./antigravity-one-shot.js";
 import {
   runClaudeCodeAgentTextCompletion,
   shouldUseClaudeCodeAgentRuntime,
@@ -134,6 +135,24 @@ export const runOneShotCompletion = async (args: {
     request.agentType,
     request.fallbackAgentTypes,
   );
+  // Gemini (Antigravity) is reached only through its CLI, never by a model route.
+  const geminiModel = antigravityOneShotModel(explicitModel ?? fallbackModelName);
+  if (geminiModel) {
+    const images = (request.images ?? []).filter(
+      (image) => typeof image?.data === "string" && image.data && typeof image.mimeType === "string",
+    );
+    const text = await runAntigravityOneShot({
+      stellaDataDir: runtime.stellaDataDir,
+      model: geminiModel,
+      ...(request.systemPrompt ? { systemPrompt: request.systemPrompt } : {}),
+      userText,
+      ...(images.length ? { images: images.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType })) } : {}),
+      ...(request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
+      ...(signal ? { signal } : {}),
+    });
+    if (text) onDelta?.(text);
+    return { text };
+  }
   const trialSiteBaseUrl =
     request.allowTrial && runtime.getDeviceSigner ? runtime.siteBaseUrl?.trim() || null : null;
   const site = {
