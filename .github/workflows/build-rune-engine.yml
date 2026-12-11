@@ -679,13 +679,14 @@ jobs:
             packages/desktop-rune/engine/linux-build
 
       # Built inside Ubuntu 22.04 like the published launcher (launcher/linux/build-compat.sh), so this artifact
-      # starts on 22.04 and Debian 12 too; the 24.04 host only needs GTK to run --help.
+      # starts on 22.04 and Debian 12 too; the 24.04 host only needs GTK to run --help. A tree from before the Rust
+      # supervisor (a gate dispatch of a branch cut earlier) builds its C launcher the way it did then.
       - name: Linux
         if: matrix.os == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libsecret-1-0
-          launcher/linux/build-compat.sh
+          if [ -f launcher/linux/build-compat.sh ]; then launcher/linux/build-compat.sh; else packages/desktop-rune/engine/linux-build/build.sh launcher; fi
           launcher/linux/build/stella-launcher --help | grep -- --engine
 
       - name: Windows (MinGW-w64)
