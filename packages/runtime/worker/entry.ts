@@ -373,7 +373,13 @@ const main = async () => {
           return blockers;
         },
         ticket: () => {
-          const ticket = clientServer.sleepTicket();
+          const hostTicket = clientServer.sleepTicket();
+          // Work held in this worker (a Drive retry) can want it back sooner than the host's own timers.
+          const holdWake = sleepHoldsMod.sleepHoldWakeAt();
+          const ticket =
+            holdWake !== null && (hostTicket.wakeAt === null || holdWake < hostTicket.wakeAt)
+              ? { ...hostTicket, wakeAt: holdWake }
+              : hostTicket;
           const carry = sleepHoldsMod.collectSleepCarry();
           return carry ? { ...ticket, resume: { ...ticket.resume, carry } } : ticket;
         },
