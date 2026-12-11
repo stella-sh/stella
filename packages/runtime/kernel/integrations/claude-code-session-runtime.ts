@@ -272,6 +272,8 @@ type PendingStep = {
   injections: Map<string, ClaudeCodeInjection>;
   hasOutput?: boolean;
   idleTimer?: ReturnType<typeof setTimeout>;
+  /** Claude Code is retrying a request it can't get through, and the model hasn't answered since: when that began. */
+  unreachable?: { timer: ReturnType<typeof setTimeout>; last: ClaudeApiRetry };
   abortListener?: () => void;
   detachTurnControl?: () => void;
   intermediateResult?: ClaudeCodeStepResult;
@@ -570,6 +572,9 @@ const DEFAULT_STEP_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 // Claude Code offers no way to cancel one native tool, so a silent native
 // tool is bounded only by restarting the CLI process after this long.
 const DEFAULT_STEP_TOOL_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+// Claude Code retries a request it can't get through ten times over about three minutes, printing only `api_retry`
+// lines: to a new user that's a send that never answers. Past this the turn ends with an error that says why.
+const DEFAULT_UNREACHABLE_TIMEOUT_MS = 90 * 1000;
 const DEFAULT_TOOL_CATALOG_TIMEOUT_MS = 40 * 1000;
 const MAX_ADRIFT_LINES = 50_000;
 const ADRIFT_REWAKE_INTERVAL_MS = 30 * 1000;
@@ -1948,6 +1953,35 @@ export const createClaudeCodeStreamEmitter = (
     onStream?.(out);
   };
 };
+type ClaudeApiRetry = { attempt: number | null; max: number | null; status: number | null };
+
+const claudeApiRetryOf = (event: ClaudeStreamEvent): ClaudeApiRetry | null => {
+  if (event.type !== "system" || event.subtype !== "api_retry") return null;
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+  return { attempt: count(event.attempt), max: count(event.max_retries), status: count(event.error_status) };
+};
+
+/** The model said something: a streamed part or a whole message (not Claude Code's own stand-in for a failed request). */
+const isModelProgress = (event: ClaudeStreamEvent): boolean =>
+  event.type === "stream_event" ||
+  (event.type === "assistant" && asObject(event.message)?.model !== "<synthetic>");
+
+const claudeUnreachableStatusText = (retry: ClaudeApiRetry): string => {
+  const attempt = retry.attempt !== null ? (retry.max !== null ? ` (try ${retry.attempt} of ${retry.max})` : ` (try ${retry.attempt})`) : "";
+  return retry.status !== null && retry.status >= 500
+    ? `Claude isn't answering right now. Trying again${attempt}`
+    : `Can't reach Claude from this computer. Trying again${attempt}`;
+};
+
+// Worded so the harness doesn't take it for a passing provider failure and run the turn again: Claude Code has
+// already retried for the whole limit.
+const claudeUnreachableFailureText = (retry: ClaudeApiRetry, limitMs: number): string => {
+  const seconds = Math.round(limitMs / 1000);
+  return retry.status !== null && retry.status >= 500
+    ? `Claude isn't answering right now: Claude Code kept trying for ${seconds}s and got no answer from Anthropic. Send your message again in a few minutes.`
+    : `Couldn't reach Claude from this computer: Claude Code kept trying for ${seconds}s and never got through. Check the internet connection, and any proxy, VPN or antivirus web protection, then send your message again.`;
+};
+
 export const getClaudeCodeStatusChangeFromStreamEvent = (
   event: ClaudeStreamEvent,
 ): ClaudeCodeStatusChange | null => {
@@ -3785,6 +3819,7 @@ class ClaudeCodeSessionRuntime {
         const tokens = claudeCodeContextTokensOf(parsedLine);
         if (session.gauge && tokens > 0) session.gauge.tokens = tokens;
       }
+      if (processState.pending[0]) this.noteRequestProgress(processState, processState.pending[0], parsedLine);
       const status = getClaudeCodeStatusChangeFromStreamEvent(parsedLine);
       if (status) {
         if (status.state === "compacting" && !processState.compacting) {
@@ -4399,6 +4434,10 @@ class ClaudeCodeSessionRuntime {
       clearTimeout(pending.idleTimer);
       pending.idleTimer = undefined;
     }
+    if (pending.unreachable) {
+      clearTimeout(pending.unreachable.timer);
+      pending.unreachable = undefined;
+    }
     if (pending.abortListener && pending.request.abortSignal) {
       pending.request.abortSignal.removeEventListener(
         "abort",
@@ -4517,6 +4556,47 @@ class ClaudeCodeSessionRuntime {
     try {
       pending.request.onIntermediateResult?.(stepResult);
     } catch {}
+  }
+  /**
+   * Claude Code's own retries of a request it can't get through (no connection, a proxy or antivirus in the way,
+   * Anthropic down) show as a status, and end the step once they've gone on with no answer for a while.
+   */
+  noteRequestProgress(
+    processState: ClaudeCodeProcessState,
+    pending: PendingStep,
+    event: ClaudeStreamEvent,
+  ) {
+    const retry = claudeApiRetryOf(event);
+    if (retry) {
+      if (retry.status === 401 || retry.status === 403 || retry.status === 429) return;
+      pending.request.onStatusChange?.({ state: "running", text: claudeUnreachableStatusText(retry) });
+      if (pending.unreachable) {
+        pending.unreachable.last = retry;
+        return;
+      }
+      const limitMs = configuredTimeoutMs("STELLA_CLAUDE_CODE_UNREACHABLE_TIMEOUT_MS", DEFAULT_UNREACHABLE_TIMEOUT_MS);
+      const timer = setTimeout(() => {
+        const index = processState.pending.indexOf(pending);
+        if (index < 0 || !pending.unreachable) return;
+        processState.pending.splice(index, 1);
+        const last = pending.unreachable.last;
+        console.warn("[claude-code] Claude Code got no answer while retrying; ending the step", { status: last.status, attempt: last.attempt });
+        this.detachAbortListener(pending);
+        abortProcess(processState.child);
+        const failure: ClaudeCodeError = new Error(claudeUnreachableFailureText(last, limitMs));
+        failure.code = "CLAUDE_CODE_UNREACHABLE";
+        if (last.status !== null) failure.status = last.status;
+        pending.reject(failure);
+      }, limitMs);
+      timer.unref?.();
+      pending.unreachable = { timer, last: retry };
+      console.warn("[claude-code] Claude Code can't get a request through; it is retrying", { status: retry.status, max: retry.max, giveUpAfterMs: limitMs });
+      return;
+    }
+    if (!pending.unreachable || !isModelProgress(event)) return;
+    clearTimeout(pending.unreachable.timer);
+    pending.unreachable = undefined;
+    pending.request.onStatusChange?.({ state: "running", text: CLAUDE_CODE_RUNNING_TEXT });
   }
   refreshPendingIdleTimer(
     processState: ClaudeCodeProcessState,
