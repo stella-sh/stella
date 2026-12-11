@@ -5,6 +5,7 @@ import {
 } from "@stella/contracts/protocol";
 import { setLocalLlmCredentialAccessBroker } from "../../../kernel/storage/local-llm-credential-access.js";
 import { isLentAi, lentLlmCredentials } from "../../../kernel/lent-ai.js";
+import { steadyNow } from "@stella/contracts/server-clock";
 import type * as HostBus from "../host-bus.js";
 import type { SessionFinalizer } from "./storage.js";
 
@@ -13,6 +14,10 @@ export interface Interface {
 }
 
 let activeLlmBrokerOwner: symbol | null = null;
+
+// A provider missing from the last list may have been added since by something that doesn't tell the worker (another
+// process writing the sign-in files, a login arriving from another computer): ask again, at most this often.
+const MISS_RELIST_MS = 5_000;
 
 export const make = async (args: {
   hostBus: HostBus.Interface;
@@ -30,7 +35,21 @@ export const make = async (args: {
           retryOnDisconnect: true,
         });
 
-  const refreshLocalLlmCredentialAccess = async (): Promise<void> => {
+  let listedAt = 0;
+  let relisting: Promise<void> | null = null;
+  const relistOnMiss = (): Promise<void> => {
+    if (relisting) return relisting;
+    if (steadyNow() - listedAt < MISS_RELIST_MS) return Promise.resolve();
+    listedAt = steadyNow();
+    relisting = listCredentials({ claim: false })
+      .catch(() => undefined)
+      .finally(() => {
+        relisting = null;
+      });
+    return relisting;
+  };
+
+  const listCredentials = async (options: { claim: boolean }): Promise<void> => {
     const result = await requestHostLlmCredentials({ operation: "list" });
     if (
       !result.ok ||
@@ -47,10 +66,19 @@ export const make = async (args: {
     const oauthProviders = new Set(
       result.oauthProviders.map((provider) => provider.trim().toLowerCase()),
     );
+    listedAt = steadyNow();
+    // Only a session's own refresh takes the broker over; a re-list on a miss never takes it back from a newer session.
+    if (!options.claim && activeLlmBrokerOwner !== owner) return;
     activeLlmBrokerOwner = owner;
+    const has = (providers: Set<string>, provider: string): boolean => {
+      if (providers.has(provider)) return true;
+      void relistOnMiss();
+      return false;
+    };
     setLocalLlmCredentialAccessBroker({
-      hasApiKey: (provider) => apiKeyProviders.has(provider),
-      hasOAuth: (provider) => oauthProviders.has(provider),
+      hasApiKey: (provider) => has(apiKeyProviders, provider),
+      hasOAuth: (provider) => has(oauthProviders, provider),
+      relistOnMiss,
       getApiKey: async (provider) => {
         const value = await requestHostLlmCredentials({
           operation: "get",
@@ -92,6 +120,8 @@ export const make = async (args: {
       },
     });
   };
+
+  const refreshLocalLlmCredentialAccess = (): Promise<void> => listCredentials({ claim: true });
 
   addFinalizer(() => {
     if (activeLlmBrokerOwner === owner) {
