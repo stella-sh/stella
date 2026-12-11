@@ -596,10 +596,12 @@ export const historyReadView = (result: unknown, options: HistoryReadOptions = {
   if (Array.isArray(result)) return records;
   const rest = result as { complete?: unknown; missingBelowSeq?: unknown; status?: unknown; copy?: unknown };
   const omitted = read.length - kept.length;
+  const readThrough = read.reduce((max, { entry }) => Math.max(max, entry.seq), -1);
   return {
     records,
     ...(omitted > 0 ? { omitted } : {}),
     ...(rest.complete === false ? { complete: false } : {}),
+    ...(rest.complete === false && readThrough >= 0 ? { nextSeq: readThrough + 1 } : {}),
     ...(typeof rest.missingBelowSeq === "number" ? { missingBelowSeq: rest.missingBelowSeq } : {}),
     ...(typeof rest.status === "string" ? { status: rest.status } : {}),
     ...(typeof rest.copy === "string" ? { copy: rest.copy } : {}),
