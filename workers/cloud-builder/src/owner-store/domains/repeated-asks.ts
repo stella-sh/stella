@@ -8,7 +8,7 @@ import { agentChangeHooks } from "./agent-events.js";
 import { alwaysOnActive } from "./always-on-eligibility.js";
 import { readMainConversationId } from "./conversations.js";
 import { memoryIsOpen } from "./home.js";
-import { cloudUpkeepModel, placeUpkeep } from "./memory-upkeep.js";
+import { cloudUpkeepModel, placeUpkeep, upkeepTarget } from "./memory-upkeep.js";
 import { accountBackgroundUpkeep, backgroundUpkeepTurnedOnHooks } from "./preferences.js";
 import { userTurnSurface } from "./presence.js";
 import { ownerZone } from "./schedules.js";
@@ -240,7 +240,7 @@ export const runRepeatedAsksCheck = async (ctx: OwnerContext, options: { force?:
       clientMsgId,
       prompt: renderRepeatedAsksBrief(ctx.db, ctx.now),
       title: REPEATED_ASKS_DESCRIPTION,
-      ...(place.kind === "device" ? { targetDeviceId: place.deviceId } : {}),
+      ...upkeepTarget(place),
       agent: { description: REPEATED_ASKS_DESCRIPTION, ownPlan: true, ...(cloudModel ? { cloudModel } : {}) },
     });
   } catch (error) {

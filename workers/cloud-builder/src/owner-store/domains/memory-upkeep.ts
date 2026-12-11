@@ -240,6 +240,14 @@ export const placeUpkeep = async (
   return { skipped: target?.kind === "device" ? "stella_computer_not_on_own_plan" : "not_on_own_plan" };
 };
 
+/**
+ * How an upkeep task is sent where placeUpkeep put it. On the chat's own computer it is that computer's own
+ * scheduled work, like a schedule there: it needs no "allow work from your other devices" answer and never
+ * moves to the cloud on its own (placeUpkeep alone decides when the cloud, on the user's own plan, runs it).
+ */
+export const upkeepTarget = (place: UpkeepPlace): { targetDeviceId?: string; computerOnly?: { ownDevice: true } } =>
+  place.kind === "device" ? { targetDeviceId: place.deviceId, computerOnly: { ownDevice: true } } : {};
+
 export const cloudUpkeepModel = async (ctx: OwnerContext, execution: CloudExecutionSelection): Promise<string | undefined> => {
   if (execution.engine === "anthropic") return `claude-code/${UPKEEP_MODELS["claude-code"]}:${UPKEEP_REASONING}`;
   if (execution.engine !== "chatgpt") return undefined;
@@ -312,7 +320,7 @@ export const runMemoryUpkeepCheck = async (
       clientMsgId,
       prompt: memoryUpkeepBrief(changed),
       title: MEMORY_UPKEEP_DESCRIPTION,
-      ...(place.kind === "device" ? { targetDeviceId: place.deviceId } : {}),
+      ...upkeepTarget(place),
       agent: {
         description: MEMORY_UPKEEP_DESCRIPTION,
         ownPlan: true,
