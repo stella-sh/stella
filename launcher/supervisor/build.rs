@@ -67,6 +67,7 @@ fn main() {
         .file(common.join("pq/stella_pq.c"))
         .file(common.join("pq/monocypher/monocypher.c"))
         .file(common.join("pq/monocypher/monocypher-ed25519.c"))
+        .file(native.join("setup_shim.c"))
         .flag_if_supported("-Wno-unused-parameter")
         .flag_if_supported("-Wno-sign-compare")
         .flag_if_supported("-Wno-unused-function")

@@ -196,6 +196,7 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
         set(&mut env, "STELLA_PREBUILT_RELEASE", "1");
     }
     set(&mut env, "STELLA_LAUNCHER_SPAWN_GEN", gen.to_string());
+    crate::quiet::apply_env(&mut env);
     set(&mut env, "STELLA_LAUNCHER_STATUS_FILE", status.display().to_string());
     if cfg!(windows) {
         set(&mut env, "STELLA_LAUNCHER_PIPE", channel_name);
@@ -275,6 +276,12 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
     }
     let spec = SpawnSpec { program: launch.engine.clone(), args, env, cwd: launch.dir.clone(), channel_name: channel_name.clone() };
     let mut out = Outcome { kind: Kind::Failed, reason: String::new(), detail: String::new(), termination: String::new(), phase: "spawned".into(), ready: false, stable: false, since_ready: 0.0, output: vec![], shutdown: false };
+    // The setup counts: what this start runs, and (unless the first install is still going) its start stage.
+    let published = ctx.opts.source.is_none() && ctx.opts.backend.is_none() && launch.rel != "app";
+    crate::setup::startup_begin(published.then_some(launch.commit.as_str()), &launch.engine_version);
+    let counts_start = !crate::setup::active(crate::setup::Stage::Install);
+    let start_version = crate::setup::start_version(&launch.commit, &launch.engine_version);
+    crate::setup::step("start");
     let (acc_tx, acc_rx) = channel::<Conn>();
     let spawned = platform::spawn(&spec, acc_tx);
     let (mut child, first) = match spawned {
@@ -282,9 +289,19 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
         Err(e) => {
             out.reason = format!("Stella could not be started: {} ({})", e, launch.engine.display());
             out.termination = "spawn-failed".into();
+            crate::setup::startup_termination("spawn-failed");
+            if counts_start {
+                crate::setup::start_begin(&start_version);
+                crate::setup::start_unready(false, false, &out.reason);
+            }
             return out;
         }
     };
+    crate::setup::startup_phase("spawned");
+    crate::reopen::set_running(true);
+    if counts_start {
+        crate::setup::start_begin(&start_version);
+    }
     log!("supervisor: spawned stella-engine {} pid {} for {} ({}), gen {gen}", launch.engine_version, child.pid, short(&launch.commit), launch.rel);
     ctx.ui_running(false);
 
@@ -362,6 +379,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
         *ready_at = Some(now);
         *stable_at = Some(now + ctx.opts.stable_seconds);
         log!("supervisor: ready ({via}) {:.1}s after spawn", now - t0);
+        if crate::setup::active(crate::setup::Stage::Install) {
+            crate::setup::end(crate::setup::Stage::Install, Some("done"), None);
+        }
+        crate::setup::start_ready(&start_version);
+        crate::quiet::set(None);
         crate::trial::confirm(ctx);
         ctx.ui_running(true);
         if ctx.opts.self_test {
@@ -376,7 +398,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
             if peer.map(|p| child.owns_pid(p)).unwrap_or(cfg!(windows)) {
                 reconnects += 1;
                 let id = add_conn(c, &mut writers, &mut next_id);
-                log!("channel: Stella's host connected again (pid {}, connection {id})", peer.unwrap_or(0));
+                log!("channel: Stella's host connected{} (pid {}, connection {id})", if reconnects > 1 { " again" } else { "" }, peer.unwrap_or(0));
             } else {
                 log!("channel: refused a connection from pid {:?}, which isn't part of this start", peer);
                 platform::shutdown_conn(&c);
@@ -405,6 +427,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
                         let p = msg.get("phase").and_then(|p| p.as_str()).unwrap_or("");
                         if rank(p) > rank(&channel_phase) {
                             channel_phase = p.to_string();
+                            crate::setup::startup_phase(p);
                             log!("supervisor: startup {p}");
                             if p == "window-painted" {
                                 if let Some(h) = hold_pid.take() {
@@ -443,13 +466,27 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
                     "prepared" => log!("supervisor: Stella prepared {}", msg.get("head").and_then(|h| h.as_str()).map(short).unwrap_or("-")),
                     "focused" => {}
                     "hold" => {
-                        hold_pid = platform::start_hold(&msg, &ctx.paths);
+                        let quiet = crate::quiet::get().or_else(|| msg.get("quiet").and_then(|q| q.as_str()).map(str::to_string));
+                        if let Some(q) = quiet {
+                            log!("supervisor: quiet relaunch ({q}); no hold window");
+                        } else {
+                            hold_pid = platform::start_hold(&msg, &ctx.paths);
+                        }
                     }
                     "exiting" => {
                         let code = msg.get("code").and_then(|c| c.as_i64()).unwrap_or(0) as i32;
                         let expected = msg.get("expected").and_then(|e| e.as_bool()).unwrap_or(false);
                         announced = Some((code, expected));
                         log!("supervisor: stella-engine is exiting with {code}");
+                        if let Some(q) = msg.get("quiet").and_then(|q| q.as_str()) {
+                            crate::quiet::set(Some(q));
+                            // A hold window already up for this restart goes: nothing stays over the user's work.
+                            if crate::quiet::get().is_some() {
+                                if let Some(h) = hold_pid.take() {
+                                    platform::end_hold(h);
+                                }
+                            }
+                        }
                         exit_grace = Some(monotonic() + 10.0);
                     }
                     "failed" => {
@@ -476,6 +513,17 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
             out.shutdown = true;
             log!("supervisor: the window asks Stella to quit");
         }
+        // Stella opened again: bring it forward (once it's ready), with links when they're due.
+        platform::poll_reopen();
+        let links_due = ready_at.is_some() && pending.is_none() && announced.is_none() && !quit_sent && !out.shutdown;
+        if let Some((token, link)) = crate::reopen::take(links_due) {
+            let sent = writers.send(None, &crate::reopen::focus_message(&token, link.as_deref()));
+            match link {
+                Some(l) if !sent => crate::reopen::requeue(l),
+                Some(_) => log!("supervisor: a stella:// link goes to Stella"),
+                None => {}
+            }
+        }
         if out.shutdown && !quit_sent {
             quit_sent = true;
             writers.send(None, "{\"op\":\"quit\"}\n");
@@ -488,10 +536,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
                 if st.phase != status_phase {
                     log!("supervisor: status file: {} (pid {})", st.phase, st.pid);
                     status_phase = st.phase.clone();
+                    crate::setup::startup_phase(&st.phase);
                 }
                 if st.phase == "failed" && pending.is_none() && stable_at.map(|s| now < s).unwrap_or(true) && announced.is_none() {
                     pending = Some("Stella's runtime failed before it was stable.".into());
-                    out.termination = "status-failed".into();
+                    out.termination = "reported-failure".into();
                     child.end_tree("the status file says failed");
                 } else if st.phase == "ready" && ready_at.is_none() && pending.is_none() && announced.is_none() {
                     note_ready("status file", ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
@@ -600,7 +649,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
         respawn_possible = false;
     } else if announced.is_some() && code == crate::config::RELAUNCH_EXIT_CODE || sig == 0 && code == crate::config::RELAUNCH_EXIT_CODE {
         out.kind = Kind::Relaunch;
-        out.termination = "exit-75".into();
+        out.termination = crate::setup::exit_name(code as i64);
         respawn_possible = true;
     } else if sig == 0 && code == 0 && (announced.is_some() || ready_at.is_some()) {
         if ready_at.is_none() && ctx.opts.self_test {
@@ -624,11 +673,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
     } else if ready_at.is_none() || !out.stable {
         out.kind = Kind::Failed;
         out.reason = format!("Stella stopped before it {} ({detail}).", if ready_at.is_none() { "finished starting" } else { "was stable" });
-        out.termination = if sig != 0 { format!("signal-{sig}") } else { format!("exit-{code}") };
+        out.termination = if sig != 0 { crate::setup::signal_name(sig) } else { crate::setup::exit_name(code as i64) };
         respawn_possible = true;
     } else {
         out.kind = Kind::Crashed;
-        out.termination = if sig != 0 { format!("signal-{sig}") } else { format!("exit-{code}") };
+        out.termination = if sig != 0 { crate::setup::signal_name(sig) } else { crate::setup::exit_name(code as i64) };
         respawn_possible = true;
     }
     if respawn_possible {
@@ -638,6 +687,14 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
     }
     child.close_channel();
     let _ = std::fs::remove_file(&status_file);
+    crate::reopen::set_running(false);
+    if !out.termination.is_empty() {
+        crate::setup::startup_termination(&out.termination);
+    }
+    if crate::setup::active(crate::setup::Stage::Start) {
+        let plain = out.kind == Kind::Relaunch || (out.kind == Kind::Quit && !out.shutdown && out.reason.is_empty());
+        crate::setup::start_unready(plain, out.shutdown, &out.reason);
+    }
     if let Some(h) = hold_pid {
         if out.kind != Kind::Relaunch {
             platform::end_hold(h);

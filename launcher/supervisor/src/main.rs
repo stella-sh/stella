@@ -6,6 +6,11 @@ mod config;
 mod ffi;
 mod install;
 mod log;
+mod git_runtime;
+mod packages;
+mod quiet;
+mod reopen;
+mod setup;
 mod paths;
 mod platform;
 mod recovery;
@@ -15,6 +20,7 @@ mod storage_restore;
 mod supervise;
 mod trial;
 mod ui;
+mod updater;
 mod util;
 
 use paths::Paths;
@@ -108,11 +114,15 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
         return slots::migrate_existing(&ctx.paths, ctx.git.as_deref());
     }
     ctx.ui.progress("Getting things ready…", 0.0, 0.2);
+    setup::begin(setup::Stage::Install, "bootstrap");
     if let Some(src) = ctx.opts.source.clone() {
+        setup::step("git");
         let git = ctx.git.clone().ok_or("--source needs git")?;
+        setup::step("source");
         let head = install::install_from_source(ctx, &src, &git)?;
         return write_slots_fresh(&ctx.paths, &head, "app");
     }
+    setup::step("bundle");
     let p = install::published(&ctx.paths)?;
     install::stage_release(ctx, &p)?;
     write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))
@@ -123,9 +133,31 @@ fn prepare_launch(ctx: &mut Ctx, s: &Slots) -> Result<Launch, String> {
     if !slots::slot_ok(&dir) {
         return Err(format!("{} holds no startable Stella", s.active_path));
     }
+    setup::step("bun");
     let bun = install::ensure_bun(ctx, &dir)?;
+    // The checkout slot changes under Stella's own updates; published release slots arrive installed.
+    if s.active_path == "app" {
+        setup::step("packages");
+        packages::prepare_checkout(ctx, &dir, &bun)?;
+    }
+    setup::step("engine");
     let (engine, engine_version) = install::ensure_engine(ctx, &dir)?;
     Ok(Launch { dir, rel: s.active_path.clone(), commit: s.active.clone(), engine, engine_version, bun })
+}
+
+/// <git dir>/stella-returned-from.json: how the version the ladder left behind last started (Stella's
+/// update-outcomes.ts reads it after the return).
+fn note_returned_from(ctx: &Ctx, commit: &str) {
+    let Some(git) = &ctx.git else { return };
+    let dir = std::process::Command::new(git).args(["rev-parse", "--absolute-git-dir"]).current_dir(ctx.paths.app()).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let Some(dir) = dir.filter(|d| std::path::Path::new(d).is_absolute()) else {
+        log!("recovery: could not find the git dir for {}", setup::RETURNED_FROM_NOTE);
+        return;
+    };
+    let path = std::path::Path::new(&dir).join(setup::RETURNED_FROM_NOTE);
+    if util::durable_write(&path, setup::returned_from_note(commit).as_bytes()).is_err() {
+        log!("recovery: could not write {}", path.display());
+    }
 }
 
 fn git_in_app(ctx: &Ctx, args: &[&str]) -> bool {
@@ -167,6 +199,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
                 if git_in_app(ctx, &["update-ref", "refs/stella/returned-from", &c]) {
                     log!("recovery: refs/stella/returned-from = {}", short(&c));
                 }
+                note_returned_from(ctx, &c);
                 log!("recovery: rung 2: this install's own version {} doesn't start; starting the clean release {} it sits on", short(&c), short(&b));
                 return Ok(());
             }
@@ -230,6 +263,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
                 if git_in_app(ctx, &["update-ref", "refs/stella/returned-from", &c]) {
                     log!("recovery: refs/stella/returned-from = {}", short(&c));
                 }
+                note_returned_from(ctx, &c);
                 log!("recovery: rung 4: going back to the last working version {} ({kp})", short(&k));
                 return Ok(());
             }
@@ -254,11 +288,14 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
 
 fn launcher_run(ctx: &mut Ctx) -> i32 {
     hand_over_download_source(&ctx.paths);
-    trial::hand_over_if_updated(ctx, ctx.opts.show);
+    updater::start(ctx);
+    updater::before_start(ctx);
+    ctx.git = git_runtime::ensure(ctx);
     let mut s = match current_slots(ctx) {
         Ok(s) => s,
         Err(e) => {
             log!("install: {e}");
+            setup::end(setup::Stage::Install, Some("failed"), Some(&e));
             if ctx.opts.self_test || !ctx.ui.available {
                 return 1;
             }
@@ -281,6 +318,12 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
                 }
                 Err(e) => log!("signing: {e}"),
             }
+        }
+    }
+    #[cfg(unix)]
+    if let Some(candidate) = ctx.adopt_from.take() {
+        if adopt(ctx, candidate) {
+            return 0;
         }
     }
     let mut final_ready = false;
@@ -306,6 +349,13 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
         match out.kind {
             Kind::Quit => {
                 log!("supervisor: Stella quit{}", if out.reason.is_empty() { String::new() } else { format!(" ({})", out.reason) });
+                if setup::active(setup::Stage::Install) {
+                    if out.reason.is_empty() {
+                        setup::end(setup::Stage::Install, Some("abandoned"), None);
+                    } else {
+                        setup::end(setup::Stage::Install, Some("failed"), Some(&out.reason));
+                    }
+                }
                 return if ctx.opts.self_test && !final_ready { 1 } else { 0 };
             }
             Kind::Relaunch => {
@@ -314,6 +364,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
                 rec.save(&ctx.paths);
                 if !storm {
                     log!("supervisor: Stella asked to be started again (exit 75)");
+                    updater::before_restart(ctx, &launch.dir);
                     continue;
                 }
                 log!("supervisor: more than {} restarts (exit 75) of {} within 60s without becoming stable", recovery::EXIT75_STORM, short(&launch.commit));
@@ -340,6 +391,9 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
 /// Rung 6: the recovery window (or, in a self-test or without a display, --recovery-choice / exit 1).
 fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
     log!("recovery: rung 6: {why}");
+    if setup::active(setup::Stage::Install) {
+        setup::end(setup::Stage::Install, Some("failed"), Some(if out.reason.is_empty() { why } else { &out.reason }));
+    }
     let s = match slots::read(&ctx.paths) {
         slots::Read::Ok(s) => Some(s),
         _ => None,
@@ -404,6 +458,7 @@ fn main() {
     let paths = Paths::resolve();
     let _ = std::fs::create_dir_all(paths.logs());
     log::open(&paths.launcher_log());
+    quiet::init_from_env();
     let opts = cli::parse(&args);
     if let Some(h) = &opts.hold_window {
         std::process::exit(platform::hold_window_main(h));
@@ -425,6 +480,7 @@ fn main() {
         log!("launcher: started on trial (version {}); holding the lock handed over", config::get().version);
     }
     platform::become_subreaper();
+    platform::listen_reopen(&paths);
     platform::install_signal_handlers();
     if opts.recovery && trial.is_none() {
         let mut t = trial::read(&paths);
@@ -435,14 +491,68 @@ fn main() {
         }
     }
     log!("launcher: Stella launcher {} (rust supervisor) at {}", config::get().version, paths.root.display());
-    let git = install::find_git(&paths);
+    let git = git_runtime::existing(&paths);
     let links = opts.links.clone();
     let instance = format!("{}-{}", std::process::id(), util::wall_ms());
     let worker = move || {
+        setup::note_abandoned();
+        // macOS: the stella:// links Stella was opened with arrive as Apple Events, not arguments.
+        #[cfg(target_os = "macos")]
+        let links = {
+            let mut l = links;
+            l.extend(platform::opened_links());
+            l.truncate(16);
+            l
+        };
         let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, hold_pid: None, adopt_from: None, ui: ui::Ui::new(), _lock: lock };
+        if let Some(file) = ctx.opts.start_hold.clone() {
+            // The hold the launcher before this one left up while it handed over (a Swift launcher's trial).
+            match util::read_json(std::path::Path::new(&file)) {
+                Some(_) if quiet::get().is_some() => log!("launcher: quiet relaunch; the handed-over hold isn't shown"),
+                Some(msg) => ctx.hold_pid = platform::start_hold(&msg, &ctx.paths),
+                None => log!("launcher: --hold-window {file}: nothing to show"),
+            }
+        }
         let code = launcher_run(&mut ctx);
+        if setup::active(setup::Stage::Install) {
+            setup::end(setup::Stage::Install, Some("abandoned"), None);
+        }
+        setup::flush();
         log!("launcher: exit {code}");
         std::process::exit(code);
     };
     platform::window::run_with(worker);
+}
+/// M9: a launcher on trial stopped while the Stella it started was working. That Stella (re-parented to this
+/// launcher, the subreaper) is left running and watched here until it quits, rather than ended or started a
+/// second time. true = it ran and quit; false = nothing to adopt.
+#[cfg(unix)]
+fn adopt(ctx: &mut Ctx, candidate: u32) -> bool {
+    let prefix = format!("start-{candidate}-");
+    let Ok(dir) = std::fs::read_dir(ctx.paths.run_dir()) else { return false };
+    let host = dir
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.file_name().to_string_lossy().ends_with(".json"))
+        .filter_map(|e| util::read_json(&e.path()).and_then(|v| v.get("pid").and_then(|p| p.as_u64())).map(|p| (p as u32, e.path())))
+        .find(|(pid, _)| platform::pid_alive(*pid));
+    let Some((host, status)) = host else { return false };
+    log!("update: the launcher on trial stopped, but Stella (pid {host}) is working under it; this launcher keeps it running");
+    ctx.ui.running();
+    let mut asked = false;
+    loop {
+        // Its runtime is this launcher's child now: reap it when it ends.
+        while unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) } > 0 {}
+        if !platform::pid_alive(host) {
+            break;
+        }
+        if !asked && (platform::quit_requested() || ctx.ui_take_shutdown()) {
+            asked = true;
+            log!("supervisor: a quit signal asks the adopted Stella to quit");
+            unsafe { libc::kill(host as i32, libc::SIGTERM) };
+        }
+        util::sleep_ms(500);
+    }
+    let _ = std::fs::remove_file(status);
+    log!("supervisor: the adopted Stella quit");
+    true
 }

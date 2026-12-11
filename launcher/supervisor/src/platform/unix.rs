@@ -9,7 +9,7 @@ use std::os::unix::io::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
@@ -118,31 +118,44 @@ pub fn spawn(spec: &SpawnSpec, accepted: Sender<Conn>) -> io::Result<(Child, Con
         }
         unsafe { (File::from_raw_fd(fds[0]), File::from_raw_fd(fds[1])) }
     };
-    let mut cmd = Command::new(&spec.program);
-    cmd.args(&spec.args).current_dir(&spec.cwd).env_clear().envs(spec.env.iter().map(|(k, v)| (k, v)));
-    cmd.stdin(Stdio::null()).stdout(Stdio::from(out_w.try_clone()?)).stderr(Stdio::from(out_w));
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::setpgid(0, 0) != 0 {
-                return Err(io::Error::last_os_error());
-            }
-            if libc::dup2(child_fd, 3) < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let mut none: libc::sigset_t = std::mem::zeroed();
-            libc::sigemptyset(&mut none);
-            libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
-            for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGPIPE, libc::SIGCHLD] {
-                libc::signal(s, libc::SIG_DFL);
-            }
-            Ok(())
-        });
-    }
-    let child = cmd.spawn();
-    unsafe { libc::close(child_fd) };
-    let child = child?;
-    let pid = child.id();
-    std::mem::forget(child); // reaped by Child::try_wait / reap_orphans with waitpid
+    // macOS: posix_spawn with responsibility disclaimed, so Stella's permission prompts are Stella's.
+    #[cfg(target_os = "macos")]
+    let pid = {
+        let r = super::spawn_disclaimed(spec, child_fd, out_w.as_raw_fd());
+        drop(out_w);
+        unsafe { libc::close(child_fd) };
+        r?
+    };
+    #[cfg(not(target_os = "macos"))]
+    let pid = {
+        let mut cmd = Command::new(&spec.program);
+        cmd.args(&spec.args).current_dir(&spec.cwd).env_clear().envs(spec.env.iter().map(|(k, v)| (k, v)));
+        use std::process::Stdio;
+        cmd.stdin(Stdio::null()).stdout(Stdio::from(out_w.try_clone()?)).stderr(Stdio::from(out_w));
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::dup2(child_fd, 3) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                let mut none: libc::sigset_t = std::mem::zeroed();
+                libc::sigemptyset(&mut none);
+                libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
+                for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGPIPE, libc::SIGCHLD] {
+                    libc::signal(s, libc::SIG_DFL);
+                }
+                Ok(())
+            });
+        }
+        let child = cmd.spawn();
+        unsafe { libc::close(child_fd) };
+        let child = child?;
+        let pid = child.id();
+        std::mem::forget(child); // reaped by Child::try_wait / reap_orphans with waitpid
+        pid
+    };
     let stop = Arc::new(AtomicBool::new(false));
     let mut socket_path = None;
     if !spec.channel_name.is_empty() {
@@ -408,9 +421,12 @@ pub fn wait_peer_gone(fd: RawFd) {
         }
         // A socket that sent us something: read and drop it (macOS sends "reopen"/"link" lines).
         let mut buf = [0u8; 4096];
-        if unsafe { libc::read(fd, buf.as_mut_ptr() as *mut _, buf.len()) } <= 0 {
+        let n = unsafe { libc::read(fd, buf.as_mut_ptr() as *mut _, buf.len()) };
+        if n <= 0 {
             break;
         }
+        #[cfg(target_os = "macos")]
+        super::trial_parent_said(&buf[..n as usize]);
     }
 }
 // ---- Shared Unix pieces of the trial, hold window and channel naming ----
@@ -432,6 +448,8 @@ pub fn wait_for_pid_exit(pid: u32, seconds: f64) {
 
 /// A launcher started on trial: the parent's lock (fd 3) and trial channel (fd 4).
 pub fn trial_adopt(paths: &crate::paths::Paths, _o: &crate::cli::Options) -> (Option<TrialHandle>, Option<RawFd>) {
+    #[cfg(target_os = "macos")]
+    let installed = super::trial_installed_take();
     let (lock, trial) = take_trial_fds();
     let lock = match lock {
         Some(fd) if fd_is_file(fd, &paths.lock_file()) => Some(fd),
@@ -441,7 +459,10 @@ pub fn trial_adopt(paths: &crate::paths::Paths, _o: &crate::cli::Options) -> (Op
         }
         None => None,
     };
-    (if lock.is_some() { trial } else { None }, lock)
+    let trial = if lock.is_some() { trial } else { None };
+    #[cfg(target_os = "macos")]
+    super::trial_adopted(trial.is_some(), installed, _o);
+    (trial, lock)
 }
 
 pub fn trial_send_ready(fd: &TrialHandle) -> bool {
@@ -476,8 +497,10 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
     if show {
         cmd.arg("--show");
     }
+    cmd.args(crate::cli::trial_args(&ctx.opts));
     cmd.env_remove("STELLA_LAUNCHER_LOCK_FD").env("STELLA_LAUNCHER_LOCK_FD", "3").env("STELLA_LAUNCHER_TRIAL_FD", "4");
     super::trial_env(&mut cmd, &ctx.paths);
+    crate::quiet::pass_to(&mut cmd);
     for (i, l) in ctx.links.iter().enumerate() {
         cmd.env(format!("{}{i}", crate::cli::OPEN_URL_ENV), l);
     }
@@ -533,6 +556,7 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
     TrialEnd::Failed(status, Some(pid))
 }
 
+#[cfg(not(target_os = "linux"))]
 pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String]) {
     if let Ok(mut s) = UnixStream::connect(paths.run_dir().join("launcher.sock")) {
         use std::io::Write;

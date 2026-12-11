@@ -54,6 +54,8 @@ pub struct Options {
     /// Windows: the handles and parent a launcher on trial was given.
     pub trial: Option<(u64, u64, u32, bool)>,
     pub hold_window: Option<HoldWindow>,
+    /// --start … --hold-window <hold.json>: the hold shown while this launcher starts Stella.
+    pub start_hold: Option<String>,
     pub links: Vec<String>,
 }
 
@@ -87,6 +89,7 @@ pub fn parse(args: &[String]) -> Options {
         after: 0,
         trial: None,
         hold_window: None,
+        start_hold: None,
         links: Vec::new(),
     };
     for i in 0..16 {
@@ -137,6 +140,13 @@ pub fn parse(args: &[String]) -> Options {
             }
             "--hold-window" => {
                 let shot = value(&mut i, a);
+                // A Swift launcher hands its trial over as --start [--show] --hold-window <hold.json>: one value,
+                // the hold to show while this launcher starts Stella.
+                if args.get(i + 1).map(|n| n.parse::<i32>().is_err()).unwrap_or(true) {
+                    o.start_hold = Some(shot);
+                    i += 1;
+                    continue;
+                }
                 let mut rect = [0i32; 4];
                 for r in rect.iter_mut() {
                     *r = value(&mut i, a).parse().unwrap_or(0);
@@ -171,4 +181,15 @@ pub fn parse(args: &[String]) -> Options {
     }
     o.links.truncate(16);
     o
+}
+/// The options a launcher on trial must start Stella with too (what runs and against which backend).
+pub fn trial_args(o: &Options) -> Vec<String> {
+    let mut a = vec![];
+    for (flag, v) in [("--bun", &o.local_bun), ("--engine", &o.engine), ("--engine-bin", &o.engine_bin), ("--backend", &o.backend)] {
+        if let Some(v) = v {
+            a.push(flag.to_string());
+            a.push(v.clone());
+        }
+    }
+    a
 }

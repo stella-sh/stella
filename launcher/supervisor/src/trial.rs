@@ -61,15 +61,35 @@ pub fn give_up(ctx: &Ctx, why: &str) {
         return;
     }
     log!("update: on trial, Stella didn't get ready ({why}); leaving it to the installed launcher");
+    crate::setup::flush();
     std::process::exit(3);
 }
 
+/// What `<bin> --version` prints (-1 when it doesn't answer within 30 s or doesn't run).
 pub fn probe_version(bin: &std::path::Path) -> i64 {
+    use std::io::Read;
     let mut cmd = std::process::Command::new(bin);
-    cmd.arg("--version");
+    cmd.arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
     crate::platform::hide_window(&mut cmd);
-    match cmd.output() {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(-1),
+    let Ok(mut child) = cmd.spawn() else { return -1 };
+    let deadline = util::monotonic() + 30.0;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break Some(s),
+            Ok(None) if util::monotonic() < deadline => util::sleep_ms(20),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let mut out = String::new();
+    if let Some(mut o) = child.stdout.take() {
+        let _ = o.read_to_string(&mut out);
+    }
+    match status {
+        Some(s) if s.success() => out.trim().parse().unwrap_or(-1),
         _ => -1,
     }
 }
@@ -83,6 +103,11 @@ pub fn hand_over_if_updated(ctx: &mut Ctx, show: bool) {
     }
     let candidate = crate::platform::candidate_launcher(&ctx.paths);
     if !candidate.exists() {
+        return;
+    }
+    // From the last check through the spawn, nothing is staged over the candidate.
+    let stage = crate::updater::STAGE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if !crate::updater::candidate_trusted(&ctx.paths) {
         return;
     }
     let version = probe_version(&crate::platform::launcher_executable(&candidate));
@@ -103,9 +128,14 @@ pub fn hand_over_if_updated(ctx: &mut Ctx, show: bool) {
     write(&ctx.paths, t);
     let timeout = util::env_seconds(&["STELLA_LAUNCHER_TRIAL_TIMEOUT_SECONDS"], 20.0 * 60.0);
     log!("update: {version} is on trial; it becomes the installed launcher once Stella is ready under it");
-    match crate::platform::run_trial(ctx, &candidate, show, timeout) {
+    crate::updater::TRIAL_RUNNING.store(true, std::sync::atomic::Ordering::SeqCst);
+    drop(stage);
+    let end = crate::platform::run_trial(ctx, &candidate, show, timeout);
+    crate::updater::TRIAL_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+    match end {
         crate::platform::TrialEnd::Promoted => {
             log!("update: Stella is ready under {version}; this launcher ({own}) exits so it becomes the installed launcher");
+            crate::setup::flush();
             std::process::exit(0);
         }
         crate::platform::TrialEnd::Failed(why, cand_pid) => {

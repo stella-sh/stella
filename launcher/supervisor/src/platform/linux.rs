@@ -280,6 +280,8 @@ pub mod window {
         fn sw_unlock();
         fn sw_begin_drag();
         fn sw_copy_text(text: *const std::os::raw::c_char);
+        fn sw_take_close() -> i32;
+        fn sw_set_quiet(mode: i32);
     }
     #[cfg(not(sup_no_native))]
     mod imp {
@@ -291,6 +293,12 @@ pub mod window {
         pub fn lock() { unsafe { sw_lock() } }
         pub fn unlock() { unsafe { sw_unlock() } }
         pub fn drag() { unsafe { sw_begin_drag() } }
+        /// The compositor closed (hid) the window since the last call.
+        pub fn take_close() -> bool { unsafe { sw_take_close() != 0 } }
+        /// A quiet relaunch's mode ("" none): the window maps without focus, minimized, or not at all.
+        pub fn set_quiet(mode: &str) {
+            unsafe { sw_set_quiet(match mode { "behind" => 1, "minimized" => 2, "hidden" => 3, _ => 0 }) }
+        }
         pub fn copy_text(t: &str) {
             let c = std::ffi::CString::new(t.replace('\0', "")).unwrap();
             unsafe { sw_copy_text(c.as_ptr()) }
@@ -317,8 +325,144 @@ pub mod window {
         pub fn lock() {}
         pub fn unlock() {}
         pub fn drag() {}
+        pub fn take_close() -> bool { false }
+        pub fn set_quiet(_mode: &str) {}
         pub fn copy_text(_t: &str) {}
         pub fn run_with(worker: impl FnOnce() + Send + 'static) { worker() }
     }
     pub use imp::*;
+}
+// ---- Stella opened again: the running launcher's socket (the C launcher's protocol, so either answers) ----
+
+/// In the runtime dir, named for the install root (a root's own path can be longer than a socket path may be).
+fn reopen_socket(paths: &crate::paths::Paths) -> std::path::PathBuf {
+    match std::env::var("XDG_RUNTIME_DIR") {
+        Ok(r) if !r.is_empty() => {
+            let h = crate::util::hex(&<sha2::Sha256 as sha2::Digest>::digest(paths.root.display().to_string().as_bytes()));
+            std::path::Path::new(&r).join(format!("stella-launcher-{}.sock", &h[..16]))
+        }
+        _ => paths.root.join("launcher.sock"),
+    }
+}
+
+/// Listens for another launch of Stella ('f': bring it forward, then its activation token and stella:// links,
+/// one per line; 'w': show the window) and hands each ask to crate::reopen.
+pub fn listen_reopen(paths: &crate::paths::Paths) {
+    use std::io::Read;
+    use std::os::unix::net::UnixListener;
+    let path = reopen_socket(paths);
+    if path.as_os_str().len() >= 108 {
+        log!("ui: could not listen on {} (the path is too long)", path.display());
+        return;
+    }
+    let _ = std::fs::remove_file(&path);
+    let listener = match UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(e) => {
+            log!("ui: could not listen on {}: {e}", path.display());
+            return;
+        }
+    };
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let _ = conn.set_read_timeout(Some(std::time::Duration::from_millis(1000)));
+            let mut buf = Vec::new();
+            let mut conn = conn;
+            let mut chunk = [0u8; 4096];
+            while buf.len() < 64 * 1024 {
+                match conn.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                }
+            }
+            let Some((&ask, rest)) = buf.split_first() else { continue };
+            let text = String::from_utf8_lossy(rest);
+            let mut lines = text.split('\n');
+            let (token, links) = if ask == b'f' {
+                let token = lines.next().map(str::to_string).filter(|t| crate::reopen::valid_token(t));
+                (token, lines.filter(|l| !l.is_empty()).take(crate::reopen::LINK_LIMIT).map(str::to_string).collect())
+            } else {
+                (None, vec![])
+            };
+            crate::reopen::ask(ask == b'f', token, links);
+        }
+    });
+}
+
+/// This launch found another launcher running: ask it to bring Stella forward, with this launch's activation
+/// token (Wayland gives the focus only to the process the user started) and its stella:// links.
+pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String]) {
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    let path = reopen_socket(paths);
+    let deadline = crate::util::monotonic() + if links.is_empty() { 0.0 } else { 5.0 };
+    let mut s = loop {
+        match UnixStream::connect(&path) {
+            Ok(s) => break s,
+            Err(_) if crate::util::monotonic() < deadline => crate::util::sleep_ms(100),
+            Err(_) => {
+                if !links.is_empty() {
+                    log!("launcher: no running launcher answered; the stella:// link is dropped");
+                }
+                return;
+            }
+        }
+    };
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty()).or_else(|| std::env::var("DESKTOP_STARTUP_ID").ok()).filter(|t| crate::reopen::valid_token(t));
+    let mut msg = String::from("f");
+    msg.push_str(token.as_deref().unwrap_or(""));
+    msg.push('\n');
+    for l in links {
+        msg.push_str(l);
+        msg.push('\n');
+    }
+    if s.write_all(msg.as_bytes()).is_err() {
+        log!("launcher: could not ask the running launcher");
+        return;
+    }
+    if !links.is_empty() {
+        log!("launcher: handed {} stella:// link{} to the running launcher", links.len(), if links.len() == 1 { "" } else { "s" });
+    }
+    log!("launcher: asked the running launcher to bring Stella forward");
+}
+// ---- The launcher's own updates (crate::updater): Linux's asset, its classical signature, its staging ----
+
+pub fn update_asset() -> &'static str {
+    if cfg!(target_arch = "aarch64") { "stella-launcher-linux-arm64" } else { "stella-launcher-linux-x64" }
+}
+
+/// SHA256SUMS.sig: Ed25519 (the pinned STELLA_LINUX_UPDATE_PUBLIC_KEY) over
+/// "stella-launcher-update\n<VERSION>\n" + the exact SHA256SUMS bytes.
+pub fn classical_update_check(version: i64, sums: &str, base: &str) -> Result<(), String> {
+    use base64::Engine;
+    extern "C" {
+        fn crypto_ed25519_check(signature: *const u8, public_key: *const u8, message: *const u8, len: usize) -> i32;
+    }
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let key = b64.decode(crate::config::get().linux_update_public_key.trim()).ok().filter(|k| k.len() == 32).ok_or("this launcher pins no update key; updates are refused")?;
+    let sig_text = std::process::Command::new("curl").args(["-fsSL", "--max-time", "60", &format!("{base}/SHA256SUMS.sig")]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let sig = sig_text.and_then(|t| b64.decode(t.as_bytes()).ok()).filter(|s| s.len() == 64).ok_or("SHA256SUMS.sig is missing or malformed")?;
+    let message = format!("stella-launcher-update\n{version}\n{sums}");
+    if unsafe { crypto_ed25519_check(sig.as_ptr(), key.as_ptr(), message.as_ptr(), message.len()) } != 0 {
+        return Err("SHA256SUMS.sig does not verify against the pinned key".into());
+    }
+    Ok(())
+}
+
+/// The verified download becomes bin/stella-launcher.candidate once it reports the published version.
+pub fn stage_update(paths: &crate::paths::Paths, download: &Path, version: i64) -> Result<PathBuf, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(download, std::fs::Permissions::from_mode(0o755));
+    if let Ok(f) = std::fs::File::open(download) {
+        let _ = f.sync_all();
+    }
+    let probed = crate::trial::probe_version(download);
+    if probed != version {
+        return Err(format!("the download reports version {probed}, not {version}; discarded"));
+    }
+    log!("update: verified {version}");
+    let candidate = candidate_launcher(paths);
+    std::fs::rename(download, &candidate).map_err(|e| format!("could not stage {}: {e}", candidate.display()))?;
+    crate::util::fsync_dir(&paths.bin_dir());
+    Ok(candidate)
 }

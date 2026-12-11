@@ -173,7 +173,7 @@ pub fn ensure_engine(ctx: &Ctx, slot: &Path) -> Result<(PathBuf, String), String
         let had = util::read_string(&mark).unwrap_or_default();
         let mut it = had.lines();
         let ok = it.next().map(|s| s.eq_ignore_ascii_case(sha)).unwrap_or(false)
-            && it.next().map(|b| app.is_some() || util::sha256_file(&bin).map(|x| x.eq_ignore_ascii_case(b.trim())).unwrap_or(false)).unwrap_or(false);
+            && it.next().map(|b| util::sha256_file(&bin).map(|x| x.eq_ignore_ascii_case(b.trim())).unwrap_or(false)).unwrap_or(false);
         if ok {
             return Ok((bin, version));
         }
@@ -194,7 +194,9 @@ pub fn ensure_engine(ctx: &Ctx, slot: &Path) -> Result<(PathBuf, String), String
         util::remove_tree(&dir);
         return Err(e);
     }
-    let record = format!("{sha}\n{}\n", if app.is_some() { "app".into() } else { util::sha256_file(&bin).unwrap_or_default() });
+    // "<archive sha256>\n<engine binary sha256>\n" (for an app engine, its Contents/MacOS/stella-engine), as every
+    // launcher and release-bundle-fetcher.ts write and check it.
+    let record = format!("{sha}\n{}\n", util::sha256_file(&bin).unwrap_or_default());
     util::durable_write(&mark, record.as_bytes()).map_err(|e| e.to_string())?;
     log!("install: stella-engine {version} ready");
     Ok((bin, version))
@@ -339,27 +341,7 @@ pub fn install_from_source(ctx: &Ctx, source: &str, git: &Path) -> Result<String
     let bun = ensure_bun(ctx, &staging)?;
     bun_install(&bun, &staging)?;
     fs::rename(&staging, &app).map_err(|e| e.to_string())?;
+    crate::packages::installed(&app);
     log!("install: app is {} from {source}", short(&head));
     Ok(head)
-}
-
-/// The git the install uses: STELLA_GIT_BIN, the launcher's own runtime, or the system's.
-pub fn find_git(paths: &Paths) -> Option<PathBuf> {
-    if let Ok(g) = std::env::var("STELLA_GIT_BIN") {
-        if Path::new(&g).is_file() {
-            return Some(PathBuf::from(g));
-        }
-    }
-    if let Ok(dir) = fs::read_dir(paths.runtimes()) {
-        let mut found: Vec<PathBuf> = dir.flatten().map(|e| e.path()).filter(|p| p.file_name().map(|n| n.to_string_lossy().starts_with("git-")).unwrap_or(false)).collect();
-        found.sort();
-        for d in found.iter().rev() {
-            for c in [d.join("bin/git"), d.join("cmd/git.exe"), d.join("bin/git.exe")] {
-                if c.is_file() {
-                    return Some(c);
-                }
-            }
-        }
-    }
-    util::which("git")
 }

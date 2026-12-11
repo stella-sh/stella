@@ -1,1 +1,0 @@
-../../../common/app_release.c

@@ -6,6 +6,7 @@ use crate::log;
 use std::ffi::CString;
 use std::os::raw::{c_char, c_double, c_int};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 extern "C" {
     fn lui_new(platform: c_int) -> *mut Lui;
@@ -42,8 +43,12 @@ impl Ui {
         #[cfg(not(sup_no_native))]
         let lui = unsafe { lui_new(platform) };
         #[cfg(sup_no_native)]
-        let lui = { let _ = platform; std::ptr::null_mut() };
+        let lui: *mut Lui = { let _ = platform; std::ptr::null_mut() };
         let available = !lui.is_null() && crate::platform::window::init(lui);
+        if available {
+            let p = lui as usize;
+            std::thread::spawn(move || poll_actions(p));
+        }
         Ui { lui, shown: false, available }
     }
     fn set(&mut self, phase: c_int, status: &str, reason: &str, title: &str, progress: (f64, f64), output: &[String], known_good: bool) {
@@ -85,85 +90,103 @@ impl Ui {
         self.hide();
     }
     pub fn show(&mut self, focus: bool) {
-        if self.available && !self.shown {
-            self.shown = true;
+        if self.available && !SHOWN.swap(true, Ordering::SeqCst) {
             crate::platform::window::show(focus);
         }
     }
     pub fn hide(&mut self) {
-        if self.available && self.shown {
-            self.shown = false;
+        if self.available && SHOWN.swap(false, Ordering::SeqCst) {
             crate::platform::window::hide();
         }
     }
     pub fn take_shutdown(&mut self) -> bool {
-        self.poll_actions(None);
         SHUTDOWN.swap(false, Ordering::SeqCst)
-    }
-    /// Handles every action the window asked for; with a failure shown, returns the user's answer.
-    fn poll_actions(&mut self, mut answer: Option<&mut Option<Answer>>) {
-        if !self.available {
-            return;
-        }
-        loop {
-            let mut a = LuiAction::default();
-            crate::platform::window::lock();
-            let got = unsafe { lui_next_action(self.lui, &mut a) };
-            crate::platform::window::unlock();
-            if got == 0 {
-                break;
-            }
-            let pick = |x: Answer, answer: &mut Option<&mut Option<Answer>>| {
-                if let Some(slot) = answer.as_deref_mut() {
-                    *slot = Some(x);
-                }
-            };
-            match a.kind {
-                LUI_ACT_START => pick(Answer::Start, &mut answer),
-                LUI_ACT_REPAIR => pick(Answer::Repair, &mut answer),
-                LUI_ACT_RETURN => pick(Answer::Return, &mut answer),
-                LUI_ACT_REINSTALL => pick(Answer::Reinstall, &mut answer),
-                LUI_ACT_ACCEPT => pick(Answer::Accept, &mut answer),
-                LUI_ACT_SHUTDOWN => {
-                    SHUTDOWN.store(true, Ordering::SeqCst);
-                    pick(Answer::Quit, &mut answer);
-                }
-                LUI_ACT_OPEN_LOGS => crate::platform::open_path(&crate::paths::Paths::resolve().logs()),
-                LUI_ACT_CLOSE => {
-                    if answer.is_some() {
-                        pick(Answer::Quit, &mut answer);
-                    } else {
-                        self.hide();
-                    }
-                }
-                LUI_ACT_REVEAL => crate::platform::window::show(true),
-                LUI_ACT_DRAG => crate::platform::window::drag(),
-                LUI_ACT_COPY => {
-                    let text = borrow_c(unsafe { lui_log_text(self.lui) });
-                    crate::platform::window::copy_text(&text);
-                }
-                other => log!("launcher: window action {other} has no handler"),
-            }
-        }
     }
     /// The failure window: Start again, go back, reinstall, or shut down.
     pub fn fail(&mut self, title: &str, reason: &str, output: &[String], known_good: bool) -> Answer {
         if !self.available {
             return Answer::Quit;
         }
+        *ANSWER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        WAITING.store(true, Ordering::SeqCst);
         self.set(LUI_FAILED, "", reason, title, (0.0, 0.0), output, known_good);
-        self.shown = false;
+        SHOWN.store(false, Ordering::SeqCst);
         self.show(true);
-        loop {
-            let mut answer = None;
-            self.poll_actions(Some(&mut answer));
-            if let Some(a) = answer {
-                return a;
+        let answer = loop {
+            if let Some(a) = ANSWER.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                break a;
             }
             if crate::platform::quit_requested() {
-                return Answer::Quit;
+                break Answer::Quit;
             }
-            crate::util::sleep_ms(50);
+            crate::util::sleep_ms(30);
+        };
+        WAITING.store(false, Ordering::SeqCst);
+        answer
+    }
+}
+
+static SHOWN: AtomicBool = AtomicBool::new(false);
+/// A failure is shown and waits for the user's answer.
+static WAITING: AtomicBool = AtomicBool::new(false);
+static ANSWER: Mutex<Option<Answer>> = Mutex::new(None);
+
+fn answer(a: Answer) {
+    if WAITING.load(Ordering::SeqCst) {
+        *ANSWER.lock().unwrap_or_else(|e| e.into_inner()) = Some(a);
+    }
+}
+
+/// Every action the window asks for, taken as it happens (a drag needs the button still held), on its own
+/// thread: the launcher's worker may be deep in a download or a start.
+fn poll_actions(lui: usize) {
+    let lui = lui as *mut Lui;
+    loop {
+        if crate::platform::window::take_close() {
+            // The compositor's (or Cmd+W's) close already hid the window; it answers like the window's close.
+            SHOWN.store(false, Ordering::SeqCst);
+            answer(Answer::Quit);
         }
+        loop {
+            let mut a = LuiAction::default();
+            crate::platform::window::lock();
+            let got = unsafe { lui_next_action(lui, &mut a) };
+            crate::platform::window::unlock();
+            if got == 0 {
+                break;
+            }
+            match a.kind {
+                LUI_ACT_START => answer(Answer::Start),
+                LUI_ACT_REPAIR => answer(Answer::Repair),
+                LUI_ACT_RETURN => answer(Answer::Return),
+                LUI_ACT_REINSTALL => answer(Answer::Reinstall),
+                LUI_ACT_ACCEPT => answer(Answer::Accept),
+                LUI_ACT_SHUTDOWN => {
+                    SHUTDOWN.store(true, Ordering::SeqCst);
+                    answer(Answer::Quit);
+                }
+                LUI_ACT_OPEN_LOGS => crate::platform::open_path(&crate::paths::Paths::resolve().logs()),
+                LUI_ACT_CLOSE => {
+                    if WAITING.load(Ordering::SeqCst) {
+                        answer(Answer::Quit);
+                    } else if SHOWN.swap(false, Ordering::SeqCst) {
+                        crate::platform::window::hide();
+                    }
+                }
+                LUI_ACT_REVEAL => {
+                    SHOWN.store(true, Ordering::SeqCst);
+                    crate::platform::window::show(true);
+                }
+                LUI_ACT_DRAG => crate::platform::window::drag(),
+                LUI_ACT_COPY => {
+                    crate::platform::window::lock();
+                    let text = borrow_c(unsafe { lui_log_text(lui) });
+                    crate::platform::window::unlock();
+                    crate::platform::window::copy_text(&text);
+                }
+                other => log!("launcher: window action {other} has no handler"),
+            }
+        }
+        crate::util::sleep_ms(16);
     }
 }

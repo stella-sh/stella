@@ -127,7 +127,7 @@ you don't use (no website, no mobile app) can be skipped.
 | | source runs | `STELLA_RELEASES_URL` for `bun run native:download` / `stella-browser:download` (or one manifest with `STELLA_NATIVE_HELPERS_MANIFEST_URL` / `STELLA_BROWSER_MANIFEST_URL`) | 〃 | 〃 |
 | **Apple team** (desktop) | macOS launcher, `build-launchers.yml`, `publish-rune-engine.yml` | `STELLA_APPLE_TEAM_ID` (build env / repository variable); notarization uses the `APPLE_TEAM_ID` secret | `7UVYHQ763X` | your Developer ID team |
 | **Windows signer** | Windows launcher, `build-launchers.yml` | `STELLA_UPDATE_SIGNER` (build env / repository variable) | `FromYou, LLC` | your Authenticode certificate's subject name |
-| **Linux update key** | Linux launcher, `build-launchers.yml` | `STELLA_LINUX_UPDATE_PUBLIC_KEY` (build env / repository variable); the publish signs with the `LINUX_LAUNCHER_SIGNING_KEY` secret | Stella's key, `UPDATE_PUBLIC_KEY` in `launcher/linux/stella-launcher.c` | the public half of your own Ed25519 key (see "With a launcher") |
+| **Linux update key** | Linux launcher, `build-launchers.yml` | `STELLA_LINUX_UPDATE_PUBLIC_KEY` (build env / repository variable); the publish signs with the `LINUX_LAUNCHER_SIGNING_KEY` secret | none built in: the release build passes Stella's (read at build time by `launcher/supervisor/build.rs`) | the public half of your own Ed25519 key (see "With a launcher") |
 | **Native OAuth clients** (desktop connectors) | desktop | `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID` lines in `packages/desktop-rune/.env`, `<ID>` the upper-cased provider id; Google Workspace (and YouTube) use `WORKSPACE_CLIENT_ID`. Main adopts these into the runtime's environment | Stella's apps, in `packages/runtime/kernel/connectors/native-oauth-provider-config.ts` | your OAuth app's client id (see below) |
 | | cloud-builder | secret `NATIVE_OAUTH_CLIENTS_JSON` (Part 2) | (unset) | the same client ids with their secrets |
 | **Mobile app** | cloud-builder | `STELLA_MOBILE_SCHEME`, `APPLE_APP_BUNDLE_IDENTIFIER`, `APPLE_APP_ATTEST_TEAM_ID` | `stella-mobile`, (unset), (unset) | your scheme, bundle id and team |
@@ -538,7 +538,7 @@ variables (`STELLA_BACKEND_URL`, `STELLA_DEV_BACKEND_URL`, `STELLA_RELEASES_URL`
 repository secrets; unset, they keep Stella's values. Signing needs your own
 Apple Developer ID, Windows code-signing certificate and Linux update key. The git runtime
 objects are content-addressed and pinned by sha256 in
-`launcher/macos/Sources/StellaLauncher/Support.swift`; copy the two objects from
+`launcher/supervisor/src/git_runtime.rs`; copy the macOS and Linux objects from
 `https://dl.stella.sh/git-runtime/objects/` into
 your bucket. Run `build-native-helpers.yml` and `build-stella-browser.yml` once
 to fill `native-helpers/` and `stella-browser/`.
