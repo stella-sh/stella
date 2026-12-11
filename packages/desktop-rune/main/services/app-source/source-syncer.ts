@@ -6,7 +6,7 @@ import { noteChild } from "@stella/node-shared/app-source/child-scope.js";
 import { gitRaw, isDraftName } from "@stella/node-shared/app-source/git.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { installSetArgs } from "../../../../desktop/scripts/lib/install-set.mjs";
-import { classifyInstallCustomization } from "./customization-classifier.js";
+import { classifyInstallCustomization, type InstallCustomization } from "./customization-classifier.js";
 import { readReleaseSlots, APP_CHECKOUT_PATH } from "./release-slots.js";
 import { durableWrite } from "./release-signature.js";
 import {
@@ -15,6 +15,7 @@ import {
   isTrustedReleaseUrl,
   setAsideRoot,
   setFilesAside,
+  setUntrackedAside,
   sweepDeadGitLocks,
   type SyncLog,
 } from "./source-hygiene.js";
@@ -53,6 +54,8 @@ export type SourceSyncResult = {
   preservedRefs: number;
   refsChanged: string[];
   deps: "unchanged" | "warmed" | "failed" | "skipped";
+  /** Whether running it again later can help: once the release is known-good, or after a while. */
+  retry?: "known-good" | "later";
 };
 
 export type SourceSyncOptions = {
@@ -78,7 +81,11 @@ export type SourceSyncOptions = {
 };
 
 class SyncStop extends Error {
-  constructor(readonly status: "skipped" | "failed", readonly reason: string) {
+  constructor(
+    readonly status: "skipped" | "failed",
+    readonly reason: string,
+    readonly retry?: "known-good" | "later",
+  ) {
     super(reason);
   }
 }
@@ -243,7 +250,7 @@ export const ensureCommitPresent = async (options: SourceSyncOptions): Promise<"
     if (fetched.code === 0 && (await hasCommit(sourceAppDir, targetCommit))) return "upstream";
     problems.push(`fetch: ${fetched.stderr.trim().slice(-200)}`);
   }
-  throw new SyncStop("failed", `${targetCommit.slice(0, 12)} isn't here and couldn't be fetched (${problems.join("; ") || "no history source"})`);
+  throw new SyncStop("failed", `${targetCommit.slice(0, 12)} isn't here and couldn't be fetched (${problems.join("; ") || "no history source"})`, "later");
 };
 
 /**
@@ -338,8 +345,12 @@ const quarantine = async (options: SourceSyncOptions): Promise<{ dir: string; fi
   const edited = entries.filter((entry) => entry.code !== "??" && entry.code !== "!!" && !entry.code.includes("D")).map((entry) => entry.file);
   const strays = entries.filter((entry) => entry.code === "??").map((entry) => entry.file);
   if (edited.length === 0 && strays.length === 0) return null;
-  const dir = await setAsideRoot(sourceAppDir);
-  const files = [...(await setFilesAside(sourceAppDir, dir, edited, "copy")), ...(await setFilesAside(sourceAppDir, dir, strays, "move"))];
+  let dir: string | null = null;
+  const target = async () => (dir ??= await setAsideRoot(sourceAppDir));
+  const files = edited.length > 0 ? await setFilesAside(sourceAppDir, await target(), edited, "copy") : [];
+  // Strays move aside; a folder that is a repository of its own stays where it is (excluded instead).
+  if (strays.length > 0) files.push(...((await setUntrackedAside(sourceAppDir, target, options.log))?.files ?? []));
+  if (!dir) return null;
   options.log?.("app-source.sync-set-aside", { files: files.length, shown: files.slice(0, 5).join(", "), to: dir });
   return { dir, files };
 };
@@ -421,12 +432,21 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
       const state = slots.state;
       if (state.mode === "custom" || state.activePath === APP_CHECKOUT_PATH) throw new SyncStop("skipped", "the install runs this checkout");
       if (state.knownGoodPath === APP_CHECKOUT_PATH && state.knownGood !== targetCommit) {
-        throw new SyncStop("skipped", "this checkout is still the version a failed start goes back to");
+        throw new SyncStop("skipped", "this checkout is still the version a failed start goes back to", "known-good");
       }
     }
-    if (hadCheckout) {
-      const customization = await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch });
+    // A branch is moved to the release only when the install is plain by proof (customization-classifier.ts). A .git
+    // nothing can read is rebuilt only when that is what git said and the files show none of the person's commits.
+    let provablyPlain = !hadCheckout;
+    let rebuildAllowed = !hadCheckout;
+    const judge = (customization: InstallCustomization) => {
       if (customization.customized) throw new SyncStop("skipped", `the install carries its own changes (${customization.reason})`);
+      provablyPlain = customization.provablyPlain;
+      rebuildAllowed = provablyPlain || (customization.reason === "git-unreadable" && !customization.evidence);
+      if (!rebuildAllowed) throw new SyncStop("skipped", `whether the install carries its own changes can't be told yet (${customization.reason})`, "later");
+    };
+    if (hadCheckout) {
+      judge(await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch }));
     } else {
       await fs.mkdir(sourceAppDir, { recursive: true });
       log?.("app-source.sync-checkout-new", { to: targetCommit.slice(0, 12) });
@@ -440,9 +460,15 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
     if (!hasGit || !(await readable(sourceAppDir, signal))) {
       if (hasGit) result.repairedHead = await repairHeadFile(sourceAppDir, upstreamBranch, log).catch(() => false);
       if (!(result.repairedHead && (await readable(sourceAppDir, signal)))) {
+        if (!rebuildAllowed) throw new SyncStop("skipped", "the checkout's git can't be read and may hold the person's commits", "later");
         await rebuildGit(options);
         result.rebuiltGit = true;
       }
+    }
+    // Readable now (a repaired HEAD, or it always was while the history walk failed): git says what's on it first.
+    if (!provablyPlain && !result.rebuiltGit) {
+      judge(await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch }));
+      if (!provablyPlain) throw new SyncStop("skipped", "whether the install carries its own changes can't be told yet", "later");
     }
     result.fetched = await ensureCommitPresent(options);
     const refsBefore = await preservedRefs(sourceAppDir);
@@ -512,6 +538,8 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
   } catch (error) {
     result.status = error instanceof SyncStop ? error.status : "failed";
     result.reason = errorMessage(error);
+    const retry = error instanceof SyncStop ? error.retry : "later";
+    if (retry) result.retry = retry;
     log?.("app-source.source-sync-stopped", { status: result.status, reason: result.reason, ms: Date.now() - started });
     return result;
   }

@@ -6,7 +6,14 @@ import { isPrebuiltReleaseDir, PREBUILT_RELEASE_MARKER, readPrebuiltRelease } fr
 import { readerOfDir } from "@stella/node-shared/storage-formats/probation";
 import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
 import type { RendererApplyOutcome } from "../../source/renderer-protocol.js";
-import { classifyInstallCustomization, recordCustomizationApplied, recordCustomizationCleared } from "./customization-classifier.js";
+import {
+  classifyInstallCustomization,
+  recordCustomizationApplied,
+  recordCustomizationCleared,
+  releaseFromFiles,
+  settleCustomizationRecord,
+} from "./customization-classifier.js";
+import { classifyPrepareError, DEFAULT_PREPARE_POLICY, PrepareLedger, type PreparePolicy, type PrepareStep } from "./prepare-ledger.js";
 import {
   discoverPrebuiltRelease,
   fetchAndStagePrebuiltRelease,
@@ -103,7 +110,38 @@ export type ReleaseUpdaterOptions = {
   onChange: () => void;
   /** After the checkout was brought to a release (the launcher signs its HEAD, so actions on it pass assertHeadSigned). */
   afterSourceSync?: (sourceAppDir: string) => Promise<void> | void;
+  /** Before the checkout moves to a commit: the launcher signs it (launcher IPC sign-commit; nothing without one). */
+  signCommit?: (sourceAppDir: string, commit: string) => Promise<void> | void;
+  /** After the checkout moved: the launcher signs its HEAD (launcher IPC sign; nothing without one). */
+  signHead?: (sourceAppDir: string) => Promise<void> | void;
+  /** Where the finished-release downloads' failures are kept across restarts (prepare-ledger.ts), and their policy. */
+  ledgerFile?: string;
+  policy?: PreparePolicy;
 };
+
+/** The prepare ledger's lane for finished releases (prepare-ledger.ts: "<running>|plain", per target commit). */
+const PLAIN_LANE = "plain";
+/** A full disk holds downloads until this much more is free than when it filled (or a day passed). */
+const DISK_FREE_MARGIN = 512 * 1024 * 1024;
+const RETRY_MIN_MS = 30_000;
+const RETRY_MAX_MS = 30 * 60_000;
+const KNOWN_GOOD_POLL_MS = 10_000;
+
+const freeBytes = async (dir: string): Promise<number | null> => {
+  try {
+    const stat = await fs.statfs(dir);
+    return Number(stat.bavail) * Number(stat.bsize);
+  } catch {
+    return null;
+  }
+};
+
+const prepareStepOf = (why: string): PrepareStep =>
+  why === "unpack" || why === "incomplete"
+    ? "bundle_unpack"
+    : ["unsigned", "no-key", "invalid", "mismatch", "rollback", "digest", "unreadable"].includes(why)
+      ? "bundle_verify"
+      : "bundle_fetch";
 
 export class PlainUpdateRefused extends Error {
   constructor(
@@ -168,10 +206,24 @@ export class ReleaseUpdater {
   private syncing: Promise<SourceSyncResult | null> = Promise.resolve(null);
   private namespaceFound: string | null | undefined;
   private readonly life = new AbortController();
+  private readonly ledger: PrepareLedger | null;
+  private diskHold: { at: number; free: number } | null = null;
+  private heldLogged: string | null = null;
+  private syncRetry: { timer: ReturnType<typeof setTimeout> | null; attempts: number } = { timer: null, attempts: 0 };
 
   constructor(private readonly options: ReleaseUpdaterOptions) {
     this.current = options.layout.runningCommit;
     this.currentDir = options.layout.runningAppDir;
+    this.ledger = options.ledgerFile ? new PrepareLedger(options.ledgerFile, options.policy ?? DEFAULT_PREPARE_POLICY, options.log) : null;
+  }
+
+  private later(ms: number, run: () => void) {
+    if (this.life.signal.aborted) return null;
+    const timer = setTimeout(() => {
+      if (!this.life.signal.aborted) run();
+    }, ms);
+    timer.unref?.();
+    return timer;
   }
 
   get installRoot() {
@@ -197,14 +249,47 @@ export class ReleaseUpdater {
 
   dispose() {
     this.life.abort();
+    if (this.syncRetry.timer) clearTimeout(this.syncRetry.timer);
+    this.ledger?.close();
   }
 
-  /** Whether the install has none of its own changes: only then do its updates take this path. */
+  /**
+   * Whether the install has none of its own changes: only then do its updates take this path. One that can't be told
+   * yet (no record, git slow or unreadable) isn't switched off the checkout it runs, nor written over: it waits until
+   * it can be told (the record settles in the background, settleRecord). From a release slot it goes on taking releases:
+   * that moves nothing of the checkout's.
+   */
   async plain(): Promise<boolean> {
     const root = this.installRoot;
     if (!root) return false;
     const found = await classifyInstallCustomization({ installRoot: root, sourceAppDir: this.options.layout.sourceAppDir, upstreamBranch: this.options.branch() });
-    return !found.customized;
+    if (found.customized) return false;
+    if (found.unknown && !this.runsFromSlot) {
+      this.options.log("app-source.plain-undecided", { reason: found.reason, evidence: found.evidence });
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * An install with no customization record yet gets one as soon as git can say (with a longer look than an update
+   * check's), so a later slow or broken git never leaves it undecided. Tries again with a backoff until it is written.
+   */
+  private async settleRecord(attempt = 0): Promise<void> {
+    const root = this.installRoot;
+    if (!root || this.life.signal.aborted) return;
+    const { settled, found } = await settleCustomizationRecord({
+      installRoot: root,
+      sourceAppDir: this.options.layout.sourceAppDir,
+      upstreamBranch: this.options.branch(),
+      timeoutMs: 30_000,
+    }).catch(() => ({ settled: false, found: null }));
+    if (found) this.options.log(settled ? "app-source.customization-recorded" : "app-source.customization-undecided", { customized: found.customized, reason: found.reason, attempt });
+    if (settled) {
+      if (found) this.options.onChange();
+      return;
+    }
+    this.later(Math.min(RETRY_MIN_MS * 2 ** attempt, RETRY_MAX_MS), () => void this.settleRecord(attempt + 1));
   }
 
   /** What the UI shows: the release on offer, or null. */
@@ -290,6 +375,7 @@ export class ReleaseUpdater {
     if (layout.slot && this.current) this.syncSource(this.current, layout.runningAppDir);
     if (layout.slot && this.current) void this.settleFloor(this.current);
     void this.prune();
+    void this.settleRecord();
   }
 
   /**
@@ -353,9 +439,68 @@ export class ReleaseUpdater {
         await Promise.resolve(this.options.afterSourceSync?.(this.options.layout.sourceAppDir)).catch((error: unknown) =>
           this.options.log("app-source.source-sync-sign-failed", { message: errorText(error) }),
         );
+        this.syncRetry.attempts = 0;
+        // A change held until the checkout caught up (sourceAtRunning) can go now.
+        this.options.onChange();
+      } else {
+        this.retrySync(commit, slotDir, result);
       }
       return result;
     });
+  }
+
+  /**
+   * A sync that couldn't run yet runs again: once the release is known-good (the supervisor promotes it after it has
+   * run a while, and until then the checkout is what a failed start goes back to), or after a backoff when it failed or
+   * couldn't tell whether the checkout is the person's. Only for the release this Stella runs.
+   */
+  private retrySync(commit: string, slotDir: string | null, result: SourceSyncResult) {
+    if (!result.retry || !this.runsFromSlot || this.current !== commit || this.syncRetry.timer) return;
+    const again = () => {
+      this.syncRetry.timer = null;
+      if (this.current === commit) this.syncSource(commit, slotDir);
+    };
+    if (result.retry === "known-good") {
+      const root = this.installRoot;
+      const watch = () => {
+        this.syncRetry.timer = this.later(KNOWN_GOOD_POLL_MS, () => {
+          void (async () => {
+            const read = root ? await readReleaseSlots(root) : null;
+            if (read?.kind === "ok" && read.state.knownGoodPath === APP_CHECKOUT_PATH && read.state.knownGood !== commit) watch();
+            else again();
+          })();
+        });
+      };
+      watch();
+      return;
+    }
+    const wait = Math.min(RETRY_MIN_MS * 2 ** this.syncRetry.attempts, RETRY_MAX_MS);
+    this.syncRetry.attempts += 1;
+    this.options.log("app-source.source-sync-retry", { to: commit.slice(0, 12), inMs: wait, why: result.reason ?? null });
+    this.syncRetry.timer = this.later(wait, again);
+  }
+
+  /**
+   * From a release slot, a change of the person's goes onto the checkout only when that checkout is the release running
+   * (or builds on it): one the syncer hasn't brought along yet would put an older Stella under the change. Brings it
+   * along first; says why not when it still can't be.
+   */
+  async sourceAtRunning(): Promise<{ ok: true } | { ok: false; why: string }> {
+    const running = this.current;
+    if (!this.runsFromSlot || !running) return { ok: true };
+    const source = this.options.layout.sourceAppDir;
+    const onIt = async () => {
+      const head = (await gitRaw(source, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutMs: 10_000 }).catch(() => null))?.stdout.trim();
+      return Boolean(head) && (head === running || (await this.isAncestor(running, head!)));
+    };
+    await this.syncedSource();
+    if (await onIt()) return { ok: true };
+    this.syncSource(running, this.currentDir);
+    const result = await this.syncedSource();
+    if (await onIt()) return { ok: true };
+    const why = result?.reason ?? "the checkout isn't at the running version yet";
+    this.options.log("app-source.source-behind-running", { running: running.slice(0, 12), why });
+    return { ok: false, why };
   }
 
   /** Waits for the background sync (a draft about to be applied needs the checkout on the running release). */
@@ -425,25 +570,81 @@ export class ReleaseUpdater {
     return result?.code === 0;
   }
 
-  /** Downloads, verifies and unpacks the offered release into its slot (once; reused when already there). */
-  prepare(): Promise<StagedPrebuiltRelease | null> {
+  /**
+   * Whether a download of `commit` may start now: not while the ledger holds it (backoff after a failure, given up for a
+   * day, the day's cap) unless the person asked, nor while the disk that filled up hasn't got room again.
+   */
+  private async prepareHeld(head: string, commit: string, asked: boolean): Promise<string | null> {
+    if (this.diskHold) {
+      const root = this.installRoot;
+      const free = root ? await freeBytes(path.join(root, "releases")).catch(() => null) ?? (await freeBytes(root)) : null;
+      const roomAgain = free !== null && free >= this.diskHold.free + DISK_FREE_MARGIN;
+      if (roomAgain || Date.now() - this.diskHold.at > 24 * 60 * 60_000) this.diskHold = null;
+      else return "disk";
+    }
+    if (asked || !this.ledger) return null;
+    const due = this.ledger.due(head, PLAIN_LANE, commit);
+    return due.ok ? null : due.why;
+  }
+
+  /**
+   * Downloads, verifies and unpacks the offered release into its slot (once; reused when already there). Failures are
+   * kept in the prepare ledger across restarts (backoff, a day's give-up, the day cap; a newer release starts fresh), a
+   * full disk waits for room, and a cut-off download is resumed by the next try. `asked`: the person pressed Update.
+   */
+  prepare(options: { asked?: boolean } = {}): Promise<StagedPrebuiltRelease | null> {
     const offer = this.offer;
     if (!offer) return Promise.resolve(null);
     if (this.staged?.commit === offer.commit) return Promise.resolve(this.staged);
     if (this.preparing) return this.preparing;
     const startedAt = Date.now();
     const run = (async () => {
-      const options = await this.fetchOptions(offer.commit);
-      if (!options) return null;
+      const options_ = await this.fetchOptions(offer.commit);
+      if (!options_) return null;
+      const head = (await this.runningCommit()) ?? offer.commit;
+      const held = await this.prepareHeld(head, offer.commit, options.asked === true);
+      if (held) {
+        if (this.heldLogged !== `${offer.commit}:${held}`) {
+          this.heldLogged = `${offer.commit}:${held}`;
+          this.options.log("app-source.plain-prepare-held", { commit: offer.commit.slice(0, 12), why: held });
+        }
+        return null;
+      }
+      this.ledger?.begin(head, PLAIN_LANE, offer.commit, "bundle", `plain-${process.pid}`);
       try {
-        const staged = await fetchAndStagePrebuiltRelease({ ...options, expectedGeneration: offer.generation });
+        const staged = await fetchAndStagePrebuiltRelease({ ...options_, expectedGeneration: offer.generation });
         this.staged = staged;
         this.lastError = null;
-        this.options.log("app-source.plain-prepared", { commit: staged.commit.slice(0, 12), reused: staged.reused, ms: Date.now() - startedAt, how: "bundle" });
+        this.ledger?.succeeded(head, PLAIN_LANE, offer.commit, "bundle", Date.now() - startedAt);
+        this.options.log("app-source.plain-prepared", { commit: staged.commit.slice(0, 12), reused: staged.reused, resumed: staged.resumed, ms: Date.now() - startedAt, how: "bundle" });
         return staged;
       } catch (error) {
         this.lastError = errorText(error);
-        this.options.log("app-source.plain-prepare-failed", { commit: offer.commit.slice(0, 12), why: error instanceof PrebuiltReleaseError ? error.why : "unexpected", message: this.lastError });
+        const why = error instanceof PrebuiltReleaseError ? error.why : "unexpected";
+        if (this.life.signal.aborted) {
+          this.ledger?.stopped(head, PLAIN_LANE, Date.now() - startedAt);
+          return null;
+        }
+        if (why === "disk") {
+          const root = this.installRoot!;
+          this.diskHold = { at: Date.now(), free: (await freeBytes(path.join(root, "releases"))) ?? (await freeBytes(root)) ?? 0 };
+        }
+        const step = prepareStepOf(why);
+        const failed = this.ledger?.failed(head, PLAIN_LANE, {
+          tip: offer.commit,
+          how: "bundle",
+          step,
+          error: why === "disk" ? "disk_full" : step === "bundle_verify" ? "signature" : classifyPrepareError(this.lastError, step),
+          message: this.lastError,
+          at: Date.now(),
+          ms: Date.now() - startedAt,
+        });
+        this.options.log("app-source.plain-prepare-failed", {
+          commit: offer.commit.slice(0, 12),
+          why,
+          message: this.lastError,
+          ...(failed ? { failures: failed.target.failures, nextInMs: Math.max(0, failed.target.nextAt - Date.now()), givenUp: Boolean(failed.target.exhaustedAt) } : {}),
+        });
         return null;
       }
     })().finally(() => {
@@ -519,7 +720,7 @@ export class ReleaseUpdater {
     const root = this.installRoot;
     if (!root) throw new PlainUpdateRefused("nothing", "No update is available.");
     if (!(await this.plain())) throw new PlainUpdateRefused("customized", "This install carries its own changes.");
-    const staged = (await this.prepare()) ?? null;
+    const staged = (await this.prepare({ asked: !options.auto })) ?? null;
     if (!staged) throw new PlainUpdateRefused("nothing", this.lastError ?? "No update is available.");
     const to = staged.commit;
     if (options.auto && (await this.fled()).has(to)) {
@@ -572,20 +773,41 @@ export class ReleaseUpdater {
       return { mode: "restart", to, from, files: paths.length, ...(swap ? { reason: "the window can't take this release in place" } : {}) };
     }
 
-    // A launcher from before #105 starts <installRoot>/app: the release's files go there (no install, no build).
+    // A launcher from before #105 starts <installRoot>/app: the release's files go there (no install, no build). That
+    // launcher refuses to start a checkout it didn't sign ("changed outside Stella"), so it signs the release before the
+    // files move and the HEAD after; when it can't, the checkout goes back to the signed version it had and nothing
+    // restarts.
+    const source = this.options.layout.sourceAppDir;
     const mirrored = await mirrorPrebuiltSlotToAppCheckout({
       installRoot: root,
       slotDir: staged.slotDir,
-      sourceAppDir: this.options.layout.sourceAppDir,
+      sourceAppDir: source,
       commit: to,
       upstreamBranch: this.options.branch(),
       historyJsonUrl: staged.historyJsonUrl,
       historySha256: staged.historySha256,
       allowLocalBaseUrl: this.options.allowLocal,
+      beforeWrite: async () => {
+        try {
+          await this.options.signCommit?.(source, to);
+        } catch (error) {
+          throw new Error(`The launcher didn't sign this release: ${errorText(error)}`);
+        }
+      },
       signal: this.life.signal,
       log: (event, data) => this.options.log(event, data ?? {}),
     });
     if (mirrored.status !== "mirrored") throw new PlainUpdateRefused("mirror", mirrored.reason ?? "The release couldn't be put in place.");
+    try {
+      if (!mirrored.gitAligned) throw new Error("the checkout couldn't be brought to the release with nothing uncommitted");
+      const signHead = this.options.signHead ?? this.options.afterSourceSync;
+      await signHead?.(source);
+    } catch (error) {
+      const whole = (await mirrored.restore?.().catch(() => false)) ?? false;
+      this.options.log("app-source.mirror-refused", { to: to.slice(0, 12), back: mirrored.from?.slice(0, 12) ?? null, whole, message: errorText(error) });
+      throw new PlainUpdateRefused("mirror", `This version couldn't be signed for the launcher, so it wasn't put in: ${errorText(error)}`);
+    }
+    await mirrored.finish?.();
     await staged.raiseFloor();
     await updateReleaseSlots(root, (current) => (current && current.mode === "slot" && current.activePath === APP_CHECKOUT_PATH ? { ...current, active: to } : current)).catch(() => undefined);
     if (swap && paths.length > 0) {
@@ -639,13 +861,29 @@ export class ReleaseUpdater {
     const source = this.options.layout.sourceAppDir;
     const read = await readReleaseSlots(root);
     const slots = read.kind === "ok" ? read.state : null;
-    const customization = await classifyInstallCustomization({ installRoot: root, sourceAppDir: source, upstreamBranch: this.options.branch() });
-    if (customization.customized) {
-      const base = slots?.mode === "custom" ? slots.baseRelease : (slots?.active ?? customization.baseRelease);
-      await recordCustomizationApplied({ installRoot: root, customHead: to, baseRelease: base, reason: how === "fork" ? "fork" : "draft" });
+    const custom = async (base: string | null, record: "draft" | "fork" | null) => {
+      if (record) await recordCustomizationApplied({ installRoot: root, customHead: to, baseRelease: base, reason: record });
       const state = await enterCustomMode({ installRoot: root, customHead: to, baseRelease: base });
-      this.options.log("app-source.slots-custom", { head: to.slice(0, 12), base: base?.slice(0, 12) ?? null, basePath: state.baseReleasePath });
-      return { restart: this.runsFromSlot, mode: "custom" };
+      this.options.log("app-source.slots-custom", { head: to.slice(0, 12), base: base?.slice(0, 12) ?? null, basePath: state.baseReleasePath, how });
+      return { restart: this.runsFromSlot, mode: "custom" as const };
+    };
+    // A draft or another computer's change that went in is the person's own change: no git has to say so (a slow one
+    // would otherwise start the release again without it).
+    if (how === "draft" || how === "fork") {
+      const base = slots?.mode === "custom" ? slots.baseRelease : (slots?.active ?? (await releaseFromFiles(source)));
+      return custom(base, how);
+    }
+    const customization = await classifyInstallCustomization({ installRoot: root, sourceAppDir: source, upstreamBranch: this.options.branch() });
+    if (customization.unknown && !customization.customized && !this.runsFromSlot && slots && slots.mode !== "custom" && slots.activePath === APP_CHECKOUT_PATH) {
+      // Can't be told yet while the checkout is what runs: it keeps running, at its new HEAD.
+      await updateReleaseSlots(root, (current) => (current ? { ...current, active: to } : current));
+      this.options.log("app-source.slots-undecided", { head: to.slice(0, 12), how, reason: customization.reason });
+      return { restart: false, mode: "slot" };
+    }
+    if (customization.customized || customization.unknown) {
+      // Can't be told yet from a release slot: the checkout runs, as it is now (never a release slot without what it holds).
+      const base = slots?.mode === "custom" ? slots.baseRelease : (slots?.active ?? customization.baseRelease);
+      return custom(base, customization.customized ? "draft" : null);
     }
     const base = customization.baseRelease;
     await recordCustomizationCleared({ installRoot: root, baseRelease: base });

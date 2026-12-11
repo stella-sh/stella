@@ -3,6 +3,7 @@ import path from "node:path";
 import { RUNE_UPSTREAM_BRANCH, upstreamBranchFromEnv } from "@stella/contracts/app-source-channel";
 import { nonInteractiveGitEnv, run } from "@stella/node-shared/app-source/git.js";
 import { durableWrite } from "./release-signature.js";
+import { gitDirsOf } from "./source-hygiene.js";
 
 /**
  * "Has this person changed Stella?" decides how an install updates: a plain install takes the signed
@@ -32,6 +33,19 @@ export type CustomizationState = {
 
 export type InstallCustomization = {
   customized: boolean;
+  /**
+   * Nothing recorded and nothing proves the install plain (git timed out or couldn't be read with a .git there), or
+   * git couldn't answer over signs of the person's own commits. Every path that switches off or overwrites the checkout
+   * treats this as "not plain" and tries again later; it is never a customization either.
+   */
+  unknown: boolean;
+  /**
+   * Plain by proof, not by default: there is no checkout, its HEAD is a release (read from the files), or a healthy git
+   * finds nothing of the person's own on it. Only then may a branch in the checkout be moved to a release.
+   */
+  provablyPlain: boolean;
+  /** Signs of the person's own commits readable without git: .git/stella-commits entries or stella-change tags. */
+  evidence: boolean;
   /**
    * Why: "none" (nothing of the person's own), a recorded reason ("draft", "fork", "migrated-commits"),
    * "undone" (the record said customized, git shows it's back on the release, the record was cleared),
@@ -220,6 +234,75 @@ const probeHistory = async (sourceAppDir: string, branch: string, timeoutMs: num
   }
 };
 
+type FileFacts =
+  | { checkout: "none" }
+  | { checkout: "present"; head: string | null; upstreams: string[]; evidence: boolean };
+
+const readText = (file: string) => fs.readFile(file, "utf8").catch(() => null);
+
+/** A ref read from the files (loose, then packed-refs), without git. */
+const refFromFiles = async (commonDir: string, packed: string, ref: string): Promise<string | null> => {
+  const loose = (await readText(path.join(commonDir, ...ref.split("/"))))?.trim() ?? "";
+  if (isCommit(loose)) return loose;
+  for (const line of packed.split("\n")) {
+    const [sha, name] = line.trim().split(" ");
+    if (name === ref && isCommit(sha)) return sha;
+  }
+  return null;
+};
+
+/** Loose refs under prefix (a folder in the common git dir) and packed ones, read from the files. */
+const refsUnder = async (commonDir: string, packed: string, prefix: string): Promise<Map<string, string>> => {
+  const found = new Map<string, string>();
+  for (const line of packed.split("\n")) {
+    const [sha, name] = line.trim().split(" ");
+    if (name?.startsWith(prefix) && isCommit(sha)) found.set(name, sha);
+  }
+  const walk = async (relative: string) => {
+    const entries = await fs.readdir(path.join(commonDir, ...relative.split("/")), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const name = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) await walk(name);
+      else if (entry.isFile() && !entry.name.endsWith(".lock")) {
+        const sha = (await readText(path.join(commonDir, ...name.split("/"))))?.trim() ?? "";
+        if (isCommit(sha)) found.set(name, sha);
+      }
+    }
+  };
+  await walk(prefix.replace(/\/$/, ""));
+  return found;
+};
+
+/**
+ * What the checkout's files say without running git (a git that would time out, or a broken repository, still has
+ * them): whether there is a checkout at all, HEAD, the release refs, and signs of the person's own commits.
+ */
+const readFileFacts = async (sourceAppDir: string): Promise<FileFacts> => {
+  const dotGit = await fs.lstat(path.join(sourceAppDir, ".git")).catch(() => null);
+  if (!dotGit) return { checkout: "none" };
+  const dirs = await gitDirsOf(sourceAppDir).catch(() => null);
+  if (!dirs) return { checkout: "present", head: null, upstreams: [], evidence: false };
+  const packed = (await readText(path.join(dirs.commonDir, "packed-refs"))) ?? "";
+  const headText = ((await readText(path.join(dirs.gitDir, "HEAD"))) ?? "").trim();
+  const symbolic = /^ref: (refs\/\S+)$/.exec(headText)?.[1];
+  const head = symbolic ? await refFromFiles(dirs.commonDir, packed, symbolic) : isCommit(headText) ? headText : null;
+  const upstreams = [...(await refsUnder(dirs.commonDir, packed, UPSTREAM_REF_PREFIX)).values()];
+  const recorded = await fs.readdir(path.join(dirs.commonDir, COMMIT_AGENTS_DIR)).catch(() => [] as string[]);
+  const tags = await refsUnder(dirs.commonDir, packed, CHANGE_TAG_PREFIX);
+  return { checkout: "present", head, upstreams, evidence: recorded.some((name) => isCommit(name)) || tags.size > 0 };
+};
+
+/** The release the checkout's files name (stella-upstream/main first), for a base when git isn't asked. */
+export const releaseFromFiles = async (sourceAppDir: string): Promise<string | null> => {
+  const dirs = await gitDirsOf(sourceAppDir).catch(() => null);
+  if (!dirs) return null;
+  const packed = (await readText(path.join(dirs.commonDir, "packed-refs"))) ?? "";
+  return refFromFiles(dirs.commonDir, packed, `${UPSTREAM_REF_PREFIX}main`);
+};
+
+/** Whether updates may switch the install off its checkout or write over it: never while it carries or may carry changes. */
+export const isPlain = (found: InstallCustomization) => !found.customized && !found.unknown;
+
 /**
  * Whether installRoot carries the person's own changes. The recorded decision wins while git can't confirm it
  * (locked, broken, timing out); git clears it once HEAD is back on the release (Undo). With no record, or one
@@ -235,32 +318,68 @@ export const classifyInstallCustomization = async (options: {
   const { installRoot, sourceAppDir } = options;
   const branch = options.upstreamBranch ?? upstreamBranchFromEnv(process.env, RUNE_UPSTREAM_BRANCH);
   const timeoutMs = options.timeoutMs ?? 3000;
+  const answer = (
+    value: Partial<InstallCustomization> & Pick<InstallCustomization, "customized" | "reason" | "gitHealthy">,
+  ): InstallCustomization => ({ unknown: false, provablyPlain: false, evidence: false, customCommits: [], baseRelease: null, ...value });
   try {
-    const [state, probe] = await Promise.all([readCustomizationState(installRoot), probeHistory(sourceAppDir, branch, timeoutMs)]);
+    const [state, facts] = await Promise.all([readCustomizationState(installRoot), readFileFacts(sourceAppDir)]);
+    if (facts.checkout === "none") {
+      // Nothing to carry changes (a fresh install starting from a release slot): plain, unless the record says otherwise.
+      if (state?.customized) return answer({ customized: true, reason: state.reason, baseRelease: state.baseRelease, gitHealthy: false });
+      return answer({ customized: false, provablyPlain: true, reason: "no-checkout", baseRelease: state?.baseRelease ?? null, gitHealthy: false });
+    }
+    const evidence = facts.evidence;
+    if (facts.head && facts.upstreams.includes(facts.head)) {
+      // HEAD is a release: nothing of the person's is on it, whatever git would take to say so.
+      if (state?.customized) await recordCustomizationCleared({ installRoot, baseRelease: facts.head }).catch(() => undefined);
+      return answer({ customized: false, provablyPlain: true, evidence, reason: state?.customized ? "undone" : "none", baseRelease: facts.head, gitHealthy: true });
+    }
+    const probe = await probeHistory(sourceAppDir, branch, timeoutMs);
     if (state?.customized) {
       if (!probe.healthy) {
-        return { customized: true, reason: state.reason, customCommits: [], baseRelease: state.baseRelease, gitHealthy: false };
+        return answer({ customized: true, evidence, reason: state.reason, baseRelease: state.baseRelease, gitHealthy: false });
       }
       if (probe.own.length === 0 || probe.netEmpty) {
         await recordCustomizationCleared({ installRoot, baseRelease: probe.upstream }).catch(() => undefined);
-        return { customized: false, reason: "undone", customCommits: [], baseRelease: probe.upstream, gitHealthy: true };
+        return answer({ customized: false, provablyPlain: true, evidence, reason: "undone", baseRelease: probe.upstream, gitHealthy: true });
       }
-      return { customized: true, reason: state.reason, customCommits: probe.own, baseRelease: state.baseRelease ?? probe.upstream, gitHealthy: true };
+      return answer({ customized: true, evidence, reason: state.reason, customCommits: probe.own, baseRelease: state.baseRelease ?? probe.upstream, gitHealthy: true });
     }
     if (!probe.healthy) {
-      return { customized: false, reason: probe.why, customCommits: [], baseRelease: state?.baseRelease ?? null, gitHealthy: false };
+      // A record that says plain stands while git can't confirm it (a locked or broken .git never keeps an install off
+      // the plain path), unless the files show commits of the person's own. With no record, nothing is known yet.
+      const unknown = evidence || !state;
+      return answer({ customized: false, unknown, evidence, reason: probe.why, baseRelease: state?.baseRelease ?? null, gitHealthy: false });
     }
     if (probe.own.length === 0) {
-      return { customized: false, reason: probe.ahead > 0 ? "launcher-only" : "none", customCommits: [], baseRelease: probe.upstream, gitHealthy: true };
+      return answer({ customized: false, provablyPlain: true, evidence, reason: probe.ahead > 0 ? "launcher-only" : "none", baseRelease: probe.upstream, gitHealthy: true });
     }
     if (probe.netEmpty) {
-      return { customized: false, reason: "net-empty", customCommits: probe.own, baseRelease: probe.upstream, gitHealthy: true };
+      return answer({ customized: false, provablyPlain: true, evidence, reason: "net-empty", customCommits: probe.own, baseRelease: probe.upstream, gitHealthy: true });
     }
     // Commits nobody recorded (an install from before the record, or someone's own git commit): from now on the
     // record keeps them, so a later broken .git can't make this install look plain.
     await recordCustomizationApplied({ installRoot, customHead: probe.head, baseRelease: probe.upstream, reason: "migrated-commits" }).catch(() => undefined);
-    return { customized: true, reason: "migrated-commits", customCommits: probe.own, baseRelease: probe.upstream, gitHealthy: true };
+    return answer({ customized: true, evidence, reason: "migrated-commits", customCommits: probe.own, baseRelease: probe.upstream, gitHealthy: true });
   } catch {
-    return { customized: false, reason: "git-unreadable", customCommits: [], baseRelease: null, gitHealthy: false };
+    return answer({ customized: false, unknown: true, reason: "git-unreadable", gitHealthy: false });
   }
+};
+
+/**
+ * Writes the record on an install that has none yet, once git can say (a longer look than an update check's): from then
+ * on a slow or broken git can't leave it undecided. Returns what was found; `settled` is false when git couldn't say.
+ */
+export const settleCustomizationRecord = async (options: {
+  installRoot: string;
+  sourceAppDir: string;
+  upstreamBranch?: string;
+  timeoutMs?: number;
+}): Promise<{ settled: boolean; found: InstallCustomization | null }> => {
+  if (await readCustomizationState(options.installRoot)) return { settled: true, found: null };
+  const found = await classifyInstallCustomization({ ...options, timeoutMs: options.timeoutMs ?? 30_000 });
+  if (found.customized) return { settled: true, found };
+  if (!found.provablyPlain) return { settled: false, found };
+  await recordCustomizationCleared({ installRoot: options.installRoot, baseRelease: found.baseRelease });
+  return { settled: true, found };
 };

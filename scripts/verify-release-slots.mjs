@@ -465,6 +465,11 @@ try {
     write(path.join(bridge.app, "packages", "desktop-rune", "node_modules", "undici", "package.json"), '{"name":"undici","version":"6.0.0"}\n');
     write(path.join(bridge.app, "packages", "desktop-rune", "node_modules", "undici", "old-only.js"), "module.exports = 6;\n");
     write(path.join(bridge.app, "notes.txt"), "stray\n");
+    // Someone's own project inside the checkout, with history of its own: never moved.
+    write(path.join(bridge.app, "my-project", "work.md"), "months of work\n");
+    git(path.join(bridge.app, "my-project"), "init", "-q");
+    git(path.join(bridge.app, "my-project"), "add", "-A");
+    git(path.join(bridge.app, "my-project"), "-c", "user.name=x", "-c", "user.email=x@y", "commit", "-q", "-m", "work");
     fs.writeFileSync(path.join(bridge.app, ".git", "index.lock"), "");
     ago(path.join(bridge.app, ".git", "index.lock"), 30);
     const staged = await fetcher.fetchAndStagePrebuiltRelease({ ...fetchOpts(), installRoot: bridge.installRoot, releaseStateFile: path.join(bridge.installRoot, "app-release-state"), commit: v2, stageEngine: false });
@@ -487,8 +492,18 @@ try {
     check("4.3b a package the release upgrades is replaced whole", JSON.parse(fs.readFileSync(path.join(mods, "undici/package.json"), "utf8")).version === "7.0.0" && !exists(path.join(mods, "undici/old-only.js")) && exists(path.join(mods, "undici/index.js")) && mirrored.replacedPackages === 1);
     const aside = mirrored.setAside?.dir ?? "";
     check("4.4 the dirty edit is set aside, the file is v2's", aside !== "" && fs.readFileSync(path.join(aside, "packages/desktop-rune/host/main.tsx"), "utf8").includes("mine") && fs.readFileSync(path.join(bridge.app, "packages/desktop-rune/host/main.tsx"), "utf8").includes("version = 2"));
-    check("4.5 files v2 deleted are gone, the dead lock cleared, the checkout clean", !exists(path.join(bridge.app, "src/old.txt")) && mirrored.locksCleared.includes("index.lock") && gitTry(bridge.app, "status", "--porcelain").stdout.trim() === "?? notes.txt");
+    check("4.5 files v2 deleted are gone, the dead lock cleared, the checkout clean (the launcher can sign it)", !exists(path.join(bridge.app, "src/old.txt")) && mirrored.locksCleared.includes("index.lock") && gitTry(bridge.app, "status", "--porcelain", "--untracked-files=all").stdout.trim() === "");
+    check("4.5b the stray is set aside; a repository of someone's own stays where it is", exists(path.join(aside, "notes.txt")) && exists(path.join(bridge.app, "my-project", ".git")) && fs.readFileSync(path.join(bridge.app, "my-project", "work.md"), "utf8") === "months of work\n");
     check("4.6 the slot's own mark isn't copied into app", !exists(path.join(bridge.app, fetcher.SLOT_MARK)));
+    // The launcher wouldn't sign it: the checkout goes back to the signed version it had, as it was.
+    const whole = await mirrored.restore();
+    check(
+      "4.7 restore: HEAD, the person's edit, the old package and the stray are back",
+      whole && git(bridge.app, "rev-parse", "HEAD") === v0 && fs.readFileSync(path.join(bridge.app, "packages/desktop-rune/host/main.tsx"), "utf8").includes("mine") &&
+        JSON.parse(fs.readFileSync(path.join(mods, "undici/package.json"), "utf8")).version === "6.0.0" && exists(path.join(mods, "undici/old-only.js")) &&
+        fs.readFileSync(path.join(bridge.app, "notes.txt"), "utf8") === "stray\n" && exists(path.join(bridge.app, "my-project", ".git")) && exists(path.join(bridge.app, "src/old.txt")),
+      gitTry(bridge.app, "status", "--porcelain").stdout.trim().slice(0, 200),
+    );
   }
 
   // ==== 5. a macOS-style engine (a zip of Stella.app, launcher.json's "app") staged through the plain path

@@ -352,6 +352,24 @@ const KEPT_DRAFTS_PREFIX = "refs/stella/kept-drafts/";
 const KEPT_DRAFT_FOLDERS = ".kept";
 const KEPT_DRAFT_KEEP_MS = 30 * 24 * 60 * 60_000;
 const SET_ASIDE_DIR = "stella-set-aside";
+
+/**
+ * Whether a set-aside folder holds a git repository anywhere in it (a .git, or a whole broken .git kept as broken-git):
+ * someone's work with history of its own, or the only copy of their commits.
+ */
+const holdsRepository = async (dir: string): Promise<boolean> => {
+  let budget = 20_000;
+  const walk = async (current: string, depth: number): Promise<boolean> => {
+    const entries = await fs.readdir(current, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (--budget < 0) return true;
+      if (entry.name === ".git" || (entry.name === "broken-git" && entry.isDirectory())) return true;
+      if (entry.isDirectory() && !entry.isSymbolicLink() && depth < 8 && (await walk(path.join(current, entry.name), depth + 1))) return true;
+    }
+    return false;
+  };
+  return walk(dir, 0);
+};
 const UPSTREAM_MERGE_SUBJECT = "Merge the published Stella update";
 const REMOTE_MERGE_SUBJECT = "Merge the changes from another computer";
 const CATCH_UP_SUBJECT = "Catch up with Stella on your other computers";
@@ -803,7 +821,10 @@ export class AppSourceService {
             relaunch: () => options.relaunch(),
             holdStateForRelaunch: () => this.holdStateForRelaunch(),
             onChange: () => void this.refresh(),
-            ...(options.afterApply ? { afterSourceSync: options.afterApply } : {}),
+            ...(options.afterApply ? { afterSourceSync: options.afterApply, signHead: options.afterApply } : {}),
+            ...(options.beforeMove ? { signCommit: options.beforeMove } : {}),
+            ledgerFile: `${options.updateScratchDir}-plain-ledger.json`,
+            policy: preparePolicy(this.testOverrides),
           })
         : null;
     this.releases = new ReleaseChannel({
@@ -1121,6 +1142,12 @@ export class AppSourceService {
     automatic?: Wanted,
   ) {
     if (!isDraftName(name)) throw new PlainFailure("gone", "Unknown draft.");
+    // From a release slot, a draft goes only onto the checkout of the release running (or one built on it): on an older
+    // checkout it would put that older Stella under the change. Held until the syncer has brought it along.
+    const along = (await this.plainUpdater?.sourceAtRunning()) ?? { ok: true as const };
+    if (!along.ok) {
+      throw new PlainFailure("in-progress", `Stella is still bringing its source up to the version running (${along.why}); the change goes in once it has.`);
+    }
     const ref = `${DRAFT_REF_PREFIX}${name}`;
     const [worktrees, found] = await Promise.all([
       this.listWorktreesFast(cwd),
@@ -2155,7 +2182,8 @@ export class AppSourceService {
     });
     for (const entry of await fs.readdir(root).catch(() => [] as string[])) {
       const at = Number(entry);
-      if (Number.isFinite(at) && now - at > KEPT_DRAFT_KEEP_MS) {
+      // A folder holding a repository (someone's own, or a whole .git set aside) is never deleted by age.
+      if (Number.isFinite(at) && now - at > KEPT_DRAFT_KEEP_MS && !(await holdsRepository(path.join(root, entry)))) {
         await fs.rm(path.join(root, entry), { recursive: true, force: true }).catch(() => undefined);
       }
     }
@@ -2543,6 +2571,14 @@ export class AppSourceService {
                 .update(await fs.readFile(path.join(cwd, "bun.lock")))
                 .digest("hex")
             : undefined;
+        // Stella starts from another folder after this restart (a release slot → the checkout, or back): slots.json must
+        // name it first, or the restart would start the old folder without this change. Failing that, the move is taken
+        // back (phase moved/installing) and nothing restarts.
+        let slotsFollowed = false;
+        if (slotsMove && leavesFolder) {
+          await this.noteSlotsMoved(to, slotsMove, true);
+          slotsFollowed = true;
+        }
         phase = "kept";
         await this.journalPhase(cwd, "kept");
         if (install) await this.dischargeDeps(cwd, "kept");
@@ -2579,7 +2615,7 @@ export class AppSourceService {
           });
         }
         await settling;
-        if (slotsMove) await this.noteSlotsMoved(to, slotsMove);
+        if (slotsMove && !slotsFollowed) await this.noteSlotsMoved(to, slotsMove);
         // The next version's engine may still be downloading (an unfocused automatic update gets here ~60 ms after
         // it was prepared); relaunching now would leave the launcher to download it again.
         const stageWaitMs = await engineStagesSettled(30_000);
@@ -2649,14 +2685,18 @@ export class AppSourceService {
     }
   }
 
-  /** slots.json follows a move of the checkout (#105); a failure is logged, never undoes the move. */
-  private async noteSlotsMoved(to: string, move: SlotsMove) {
+  /**
+   * slots.json follows a move of the checkout (#105). A failure is logged and leaves the move as it is, unless `must`
+   * (Stella is about to start from the folder slots.json names): then it throws, so the move is taken back.
+   */
+  private async noteSlotsMoved(to: string, move: SlotsMove, must = false) {
     try {
       const noted = await this.plainUpdater?.noteCheckoutMoved(to, move);
       this.plainVerdict = null;
       if (noted) this.options.log("app-source.slots-followed", { to: to.slice(0, 12), move, mode: noted.mode, restart: noted.restart });
     } catch (error) {
-      this.options.log("app-source.slots-follow-failed", { to: to.slice(0, 12), move, message: errorMessage(error) });
+      this.options.log("app-source.slots-follow-failed", { to: to.slice(0, 12), move, must, message: errorMessage(error) });
+      if (must) throw new Error(`Stella couldn't record which version to start (${errorMessage(error)}), so the change wasn't put in.`);
     }
   }
 

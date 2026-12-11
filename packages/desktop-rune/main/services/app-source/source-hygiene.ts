@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { clearStaleGitLocks, longestRunningGitMs, STALE_GIT_LOCK_MS, type GitLock } from "@stella/node-shared/app-source/git-locks.js";
@@ -195,13 +196,22 @@ export const downloadVerified = async (options: {
   bytes?: number | null;
   allowLocal?: boolean;
   attempts?: number;
+  /**
+   * Where the bytes collect, named by what they must hash to: kept when a try fails for a reason that isn't its bytes
+   * (a dropped connection, Stella quitting), so the next try resumes it with a Range request. Removed only once it is
+   * whole (renamed to file), when its bytes are wrong (digest or size), or on a full disk. Without it, a temp file is
+   * used and always removed.
+   */
+  partialFile?: string;
   signal?: AbortSignal;
   log?: SyncLog;
 }): Promise<{ bytes: number; resumed: boolean }> => {
   const { url, file, signal, log } = options;
   const want = options.sha256.toLowerCase();
   if (!isTrustedReleaseUrl(url, options.allowLocal)) throw new DownloadError("untrusted-url", `${url} is not on a Stella release origin`);
-  const partial = `${file}.${process.pid}-${randomBytes(4).toString("hex")}.partial`;
+  const keep = Boolean(options.partialFile);
+  const partial = options.partialFile ?? `${file}.${process.pid}-${randomBytes(4).toString("hex")}.partial`;
+  let dropPartial = !keep;
   const attempts = options.attempts ?? 4;
   let resumed = false;
   let lastProblem = "";
@@ -236,19 +246,27 @@ export const downloadVerified = async (options: {
           : null;
       };
       const handle = await fs.open(partial, appending ? "a" : "w").catch((error: unknown) => {
-        throw diskError(error) ?? error;
+        const disk = diskError(error);
+        if (disk) dropPartial = true;
+        throw disk ?? error;
       });
       let written = appending ? have : 0;
       try {
         for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
           await handle.write(chunk);
           written += chunk.length;
-          if (options.bytes && written > options.bytes) throw new DownloadError("size", `${url} is longer than ${options.bytes} bytes`);
+          if (options.bytes && written > options.bytes) {
+            dropPartial = true;
+            throw new DownloadError("size", `${url} is longer than ${options.bytes} bytes`);
+          }
         }
       } catch (error) {
         if (error instanceof DownloadError) throw error;
         const disk = diskError(error);
-        if (disk) throw disk;
+        if (disk) {
+          dropPartial = true;
+          throw disk;
+        }
         lastProblem = error instanceof Error ? error.message : String(error);
         log?.("app-source.download-interrupted", { url, at: written, attempt });
         continue;
@@ -260,12 +278,61 @@ export const downloadVerified = async (options: {
     }
     const size = await fs.stat(partial).then((stat) => stat.size, () => -1);
     if (size < 0) throw new DownloadError("http", `${url} could not be downloaded (${lastProblem || "no answer"})`);
+    // Short: a try that will resume it (kept). Longer than it can be: wrong bytes.
+    if (options.bytes && size > options.bytes) dropPartial = true;
     if (options.bytes && size !== options.bytes) throw new DownloadError("size", `${url} is ${size} bytes, not ${options.bytes} (${lastProblem})`);
     const got = await sha256OfFile(partial);
-    if (got !== want) throw new DownloadError("digest", `${url} has sha256 ${got.slice(0, 16)}…, not ${want.slice(0, 16)}…`);
+    if (got !== want) {
+      dropPartial = true;
+      throw new DownloadError("digest", `${url} has sha256 ${got.slice(0, 16)}…, not ${want.slice(0, 16)}…`);
+    }
     await fs.rename(partial, file);
     return { bytes: size, resumed };
   } finally {
-    await fs.rm(partial, { force: true }).catch(() => undefined);
+    if (dropPartial) await fs.rm(partial, { force: true }).catch(() => undefined);
   }
+};
+/** Whether dir holds a git repository of its own (a .git file or folder at its top). */
+export const isOwnRepository = async (dir: string): Promise<boolean> =>
+  Boolean(await fs.lstat(path.join(dir, ".git")).catch(() => null));
+
+/** Adds paths (relative to the checkout, POSIX) to the repository's info/exclude, once each. */
+export const excludeInRepository = async (sourceAppDir: string, relativeDirs: readonly string[]): Promise<void> => {
+  if (relativeDirs.length === 0) return;
+  const dirs = await gitDirsOf(sourceAppDir);
+  if (!dirs) return;
+  const file = path.join(dirs.commonDir, "info", "exclude");
+  const had = await fs.readFile(file, "utf8").catch(() => "");
+  const lines = new Set(had.split("\n").map((line) => line.trim()));
+  const add = relativeDirs.map((dir) => `/${dir.replace(/\/+$/, "")}/`).filter((line) => !lines.has(line));
+  if (add.length === 0) return;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, `${had}${had && !had.endsWith("\n") ? "\n" : ""}# Someone's own repository inside Stella's checkout: kept where it is.\n${add.join("\n")}\n`);
+};
+
+/**
+ * Every untracked (not ignored) file in the checkout, moved under target so nothing uncommitted is left for the launcher
+ * to refuse to sign over. A folder that is a repository of its own (someone's work with history of its own) is never
+ * moved: it stays where it is and is listed in .git/info/exclude instead, so it doesn't count as uncommitted either.
+ */
+export const setUntrackedAside = async (
+  sourceAppDir: string,
+  target: () => Promise<string>,
+  log?: SyncLog,
+): Promise<{ dir: string | null; files: string[]; repositories: string[] } | null> => {
+  const status = await gitRaw(sourceAppDir, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], { timeoutMs: 120_000 });
+  if (status.code !== 0) return null;
+  const untracked = status.stdout.split("\0").filter((token) => token.startsWith("?? ")).map((token) => token.slice(3));
+  const repositories: string[] = [];
+  const strays: string[] = [];
+  for (const file of untracked) {
+    if (file.endsWith("/") && (await isOwnRepository(path.join(sourceAppDir, file)))) repositories.push(file.replace(/\/+$/, ""));
+    else strays.push(file.replace(/\/+$/, ""));
+  }
+  await excludeInRepository(sourceAppDir, repositories);
+  if (repositories.length > 0) log?.("app-source.repositories-left", { repos: repositories.slice(0, 3).join(", "), count: repositories.length });
+  if (strays.length === 0) return { dir: null, files: [], repositories };
+  const dir = await target();
+  const files = await setFilesAside(sourceAppDir, dir, strays, "move");
+  return { dir, files, repositories };
 };
