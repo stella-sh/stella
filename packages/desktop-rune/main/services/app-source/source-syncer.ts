@@ -1,0 +1,515 @@
+import { spawn } from "node:child_process";
+import { createReadStream, promises as fs } from "node:fs";
+import { constants, setPriority } from "node:os";
+import path from "node:path";
+import { gitRaw, isDraftName } from "@stella/node-shared/app-source/git.js";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { installSetArgs } from "../../../../desktop/scripts/lib/install-set.mjs";
+import { classifyInstallCustomization } from "./customization-classifier.js";
+import { readReleaseSlots, APP_CHECKOUT_PATH } from "./release-slots.js";
+import { durableWrite } from "./release-signature.js";
+import {
+  downloadVerified,
+  gitDirsOf,
+  isTrustedReleaseUrl,
+  setAsideRoot,
+  setFilesAside,
+  sweepDeadGitLocks,
+  type SyncLog,
+} from "./source-hygiene.js";
+
+/**
+ * Keeps <installRoot>/app, the checkout every install keeps, at the release the install runs (release-slots.ts),
+ * in the background, so changing Stella (modify-stella) starts from exactly the running code at once. The person's
+ * things are never lost on the way: drafts (refs/heads/draft/*), change tags, fork refs and Stella's own refs stay
+ * as they are, edited or stray files in the way are set aside under .git/stella-set-aside/<time>/, and a .git
+ * that can't be read is set aside whole before a clean one is built from the release's history pack. An install
+ * that carries its own changes is never synced (customization-classifier.ts).
+ */
+
+const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const UPSTREAM_REF_PREFIX = "refs/remotes/stella-upstream/";
+/** Refs a sync never moves; it checks they are all still where they were afterwards. */
+export const PRESERVED_REF_PREFIXES = ["refs/heads/draft/", "refs/tags/stella-change/", "refs/remotes/stella-fork/", "refs/stella/"] as const;
+const SYNC_RECORD = "stella-source-sync.json";
+const STELLA_GIT_RECORDS = /^(?:stella-|app-release-)/;
+const GIT_STEP_MS = 120_000;
+const DEPS_INSTALL_MS = 20 * 60_000;
+
+export type SourceSyncResult = {
+  status: "synced" | "already" | "skipped" | "failed";
+  reason?: string;
+  head: string | null;
+  locksCleared: string[];
+  setAside: { dir: string; files: string[] } | null;
+  repairedHead: boolean;
+  rebuiltGit: boolean;
+  fetched: "present" | "history" | "upstream" | null;
+  preservedRefs: number;
+  refsChanged: string[];
+  deps: "unchanged" | "warmed" | "failed" | "skipped";
+};
+
+export type SourceSyncOptions = {
+  installRoot: string;
+  sourceAppDir: string;
+  targetCommit: string;
+  /** The slot the install runs targetCommit from (checked to hold it; the sync itself reads git). */
+  releaseSlotDir?: string | null;
+  /** The release's history.json (app-bundles/<ns>/<commit>/history.json): its pack holds targetCommit's history. */
+  historyJsonUrl?: string | null;
+  /** The pack's sha256 from the signed bundle statement; when given the pack must match it. */
+  historySha256?: string | null;
+  upstreamUrl?: string | null;
+  upstreamBranch: string;
+  /** Environment for git talking to upstreamUrl (its token header). */
+  gitEnv?: NodeJS.ProcessEnv;
+  installDepsInBackground?: boolean;
+  /** The Bun that installs node_modules (default: the one Stella's tools use). */
+  bunPath?: string;
+  allowLocalBaseUrl?: boolean;
+  signal?: AbortSignal;
+  log?: SyncLog;
+};
+
+class SyncStop extends Error {
+  constructor(readonly status: "skipped" | "failed", readonly reason: string) {
+    super(reason);
+  }
+}
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const gitOk = async (cwd: string, args: string[], options: { signal?: AbortSignal; env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}) => {
+  const result = await gitRaw(cwd, args, { timeoutMs: options.timeoutMs ?? GIT_STEP_MS, signal: options.signal, env: options.env });
+  if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${(result.stderr || result.stdout).trim().slice(-300)}`);
+  return result.stdout;
+};
+
+const readable = async (sourceAppDir: string, signal?: AbortSignal) => {
+  const head = await gitRaw(sourceAppDir, ["--no-optional-locks", "rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutMs: 30_000, signal });
+  const status = await gitRaw(sourceAppDir, ["--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=no"], { timeoutMs: 60_000, signal });
+  return head.code === 0 && COMMIT.test(head.stdout.trim()) && status.code === 0;
+};
+
+/** Every ref under the preserved prefixes and its value, read by git. */
+const preservedRefs = async (sourceAppDir: string): Promise<Map<string, string>> => {
+  const listed = await gitRaw(sourceAppDir, ["for-each-ref", "--format=%(refname) %(objectname)", ...PRESERVED_REF_PREFIXES], { timeoutMs: 30_000 });
+  const refs = new Map<string, string>();
+  if (listed.code !== 0) return refs;
+  for (const line of listed.stdout.split("\n")) {
+    const [name, sha] = line.trim().split(" ");
+    if (name && sha) refs.set(name, sha);
+  }
+  return refs;
+};
+
+/** Refs readable straight from a broken repository's files (loose refs, then packed-refs). */
+const readRefsFromFiles = async (commonDir: string): Promise<Map<string, string>> => {
+  const refs = new Map<string, string>();
+  const packed = await fs.readFile(path.join(commonDir, "packed-refs"), "utf8").catch(() => "");
+  for (const line of packed.split("\n")) {
+    const match = /^([0-9a-f]{40}(?:[0-9a-f]{24})?) (refs\/\S+)$/.exec(line.trim());
+    if (match && PRESERVED_REF_PREFIXES.some((prefix) => match[2]!.startsWith(prefix))) refs.set(match[2]!, match[1]!);
+  }
+  const walk = async (relative: string) => {
+    const entries = await fs.readdir(path.join(commonDir, relative), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const name = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) await walk(name);
+      else if (entry.isFile() && !entry.name.endsWith(".lock")) {
+        const sha = (await fs.readFile(path.join(commonDir, name), "utf8").catch(() => "")).trim();
+        if (COMMIT.test(sha)) refs.set(name, sha);
+      }
+    }
+  };
+  for (const prefix of PRESERVED_REF_PREFIXES) await walk(prefix.replace(/\/$/, ""));
+  return refs;
+};
+
+/** A HEAD file git can't read (empty, garbage) rewritten to point at a branch the repository has. */
+const repairHeadFile = async (sourceAppDir: string, branch: string, log?: SyncLog): Promise<boolean> => {
+  const dirs = await gitDirsOf(sourceAppDir);
+  if (!dirs) return false;
+  const file = path.join(dirs.gitDir, "HEAD");
+  const text = await fs.readFile(file, "utf8").catch(() => null);
+  if (text !== null && (/^ref: refs\/heads\/\S+\n?$/.test(text) || /^[0-9a-f]{40}(?:[0-9a-f]{24})?\n?$/.test(text))) return false;
+  const has = async (name: string) =>
+    (await fs.stat(path.join(dirs.commonDir, "refs", "heads", name)).then(() => true, () => false)) ||
+    (await fs.readFile(path.join(dirs.commonDir, "packed-refs"), "utf8").catch(() => "")).includes(` refs/heads/${name}\n`);
+  const named = (await has(branch)) ? branch : (await has("main")) ? "main" : branch;
+  await durableWrite(file, `ref: refs/heads/${named}\n`);
+  log?.("app-source.sync-head-repaired", { branch: named, was: (text ?? "").slice(0, 40) });
+  return true;
+};
+
+type HistoryEntry = { url: string; sha256: string; bytes?: number };
+
+const historyEntryOf = async (options: SourceSyncOptions): Promise<HistoryEntry | null> => {
+  const url = options.historyJsonUrl;
+  if (!url) return null;
+  if (!isTrustedReleaseUrl(url, options.allowLocalBaseUrl)) throw new Error(`${url} is not on a Stella release origin`);
+  const response = await fetch(url, { signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const entry = (await response.json()) as Partial<HistoryEntry> & { file?: string };
+  const sha256 = typeof entry.sha256 === "string" ? entry.sha256.toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`${url} names no sha256`);
+  if (options.historySha256 && options.historySha256.toLowerCase() !== sha256) throw new Error(`${url} isn't the history the release signs`);
+  const packUrl = typeof entry.url === "string" ? entry.url : typeof entry.file === "string" ? new URL(entry.file, url).href : "";
+  if (!packUrl) throw new Error(`${url} names no pack`);
+  return { url: packUrl, sha256, bytes: typeof entry.bytes === "number" ? entry.bytes : undefined };
+};
+
+/** Indexes a verified history pack into sourceAppDir's repository, at low priority. */
+const indexPack = async (sourceAppDir: string, pack: string, signal?: AbortSignal) => {
+  const child = spawn(process.env.STELLA_GIT_BIN?.trim() || "git", ["index-pack", "--stdin"], {
+    cwd: sourceAppDir,
+    stdio: ["pipe", "ignore", "pipe"],
+    windowsHide: true,
+    ...(signal ? { signal } : {}),
+  });
+  if (child.pid) {
+    try {
+      setPriority(child.pid, constants.priority.PRIORITY_LOW);
+    } catch {}
+  }
+  let stderr = "";
+  child.stderr?.on("data", (chunk) => {
+    stderr += String(chunk);
+  });
+  child.stdin?.on("error", () => undefined);
+  createReadStream(pack).pipe(child.stdin!);
+  const code = await new Promise<number>((resolve) => {
+    child.once("error", () => resolve(-1));
+    child.once("close", (exit) => resolve(exit ?? -1));
+  });
+  if (code !== 0) throw new Error(`git index-pack exited ${code}: ${stderr.trim().slice(-300)}`);
+};
+
+const fetchHistoryPack = async (options: SourceSyncOptions, entry: HistoryEntry) => {
+  const dirs = await gitDirsOf(options.sourceAppDir);
+  if (!dirs) throw new Error("no .git to put the history in");
+  const pack = path.join(dirs.commonDir, `stella-history-${process.pid}.pack`);
+  try {
+    await downloadVerified({
+      url: entry.url,
+      file: pack,
+      sha256: entry.sha256,
+      bytes: entry.bytes ?? null,
+      allowLocal: options.allowLocalBaseUrl,
+      signal: options.signal,
+      log: options.log,
+    });
+    await indexPack(options.sourceAppDir, pack, options.signal);
+  } finally {
+    await fs.rm(pack, { force: true }).catch(() => undefined);
+  }
+};
+
+const hasCommit = async (sourceAppDir: string, commit: string) =>
+  (await gitRaw(sourceAppDir, ["cat-file", "-e", `${commit}^{commit}`], { timeoutMs: 30_000 })).code === 0;
+
+/**
+ * Makes sure targetCommit (with its history) is in sourceAppDir's repository: already there, from the release's
+ * history pack, or fetched from upstreamUrl.
+ */
+export const ensureCommitPresent = async (options: SourceSyncOptions): Promise<"present" | "history" | "upstream"> => {
+  const { sourceAppDir, targetCommit } = options;
+  if (await hasCommit(sourceAppDir, targetCommit)) return "present";
+  const problems: string[] = [];
+  try {
+    const entry = await historyEntryOf(options);
+    if (entry) {
+      await fetchHistoryPack(options, entry);
+      if (await hasCommit(sourceAppDir, targetCommit)) return "history";
+      problems.push("the history pack doesn't hold it");
+    }
+  } catch (error) {
+    problems.push(errorMessage(error));
+  }
+  if (options.upstreamUrl) {
+    const fetched = await gitRaw(sourceAppDir, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", options.upstreamUrl, targetCommit], {
+      timeoutMs: 10 * 60_000,
+      signal: options.signal,
+      env: options.gitEnv,
+      background: true,
+    });
+    if (fetched.code === 0 && (await hasCommit(sourceAppDir, targetCommit))) return "upstream";
+    problems.push(`fetch: ${fetched.stderr.trim().slice(-200)}`);
+  }
+  throw new SyncStop("failed", `${targetCommit.slice(0, 12)} isn't here and couldn't be fetched (${problems.join("; ") || "no history source"})`);
+};
+
+/**
+ * Replaces a .git nothing can read with a clean one holding the release's history: Stella's records in it
+ * (stella-*, app-release-*) and every readable draft, change tag, fork and Stella ref move over, and the old
+ * folder is kept whole under the new .git/stella-set-aside/<time>/broken-git.
+ */
+const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
+  const { sourceAppDir, upstreamBranch, log } = options;
+  const dirs = await gitDirsOf(sourceAppDir);
+  const oldDotGit = path.join(sourceAppDir, ".git");
+  const isFolder = await fs.stat(oldDotGit).then((stat) => stat.isDirectory(), () => false);
+  if (dirs && dirs.gitDir !== oldDotGit) throw new SyncStop("skipped", "the checkout is a worktree of another repository");
+  const saved = isFolder ? await readRefsFromFiles(oldDotGit) : new Map<string, string>();
+  const broken = path.join(sourceAppDir, `.git-broken-${Date.now()}-${process.pid}`);
+  if (await fs.stat(oldDotGit).then(() => true, () => false)) await fs.rename(oldDotGit, broken);
+  try {
+    await gitOk(sourceAppDir, ["init", "-q", `--initial-branch=${upstreamBranch}`]);
+    const records = isFolder ? await fs.readdir(broken).catch(() => [] as string[]) : [];
+    for (const name of records) {
+      if (STELLA_GIT_RECORDS.test(name)) await fs.rename(path.join(broken, name), path.join(oldDotGit, name)).catch(() => undefined);
+    }
+    const oldConfig = path.join(broken, "config");
+    const configReadable = isFolder && (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--list"], { timeoutMs: 10_000 })).code === 0;
+    if (configReadable) {
+      const remote = (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--get", "remote.stella-upstream.url"])).stdout.trim();
+      if (remote) await gitOk(sourceAppDir, ["remote", "add", "stella-upstream", remote]);
+    } else if (options.upstreamUrl) {
+      await gitOk(sourceAppDir, ["remote", "add", "stella-upstream", options.upstreamUrl]);
+    }
+    await ensureCommitPresent(options);
+    const missing: string[] = [];
+    for (const [ref, sha] of saved) {
+      if (!(await hasCommit(sourceAppDir, sha))) missing.push(ref);
+    }
+    if (missing.length > 0 && isFolder) {
+      // Commits only the old repository had (a draft's own work): borrowed through an alternate, then copied in.
+      const alternates = path.join(oldDotGit, "objects", "info", "alternates");
+      await fs.mkdir(path.dirname(alternates), { recursive: true });
+      await fs.writeFile(alternates, `${path.join(broken, "objects")}\n`);
+      try {
+        for (const [ref, sha] of saved) {
+          if ((await gitRaw(sourceAppDir, ["cat-file", "-e", `${sha}^{commit}`])).code === 0) {
+            await gitRaw(sourceAppDir, ["update-ref", ref, sha]);
+          }
+        }
+        await gitRaw(sourceAppDir, ["repack", "-a", "-d", "-q"], { timeoutMs: 10 * 60_000, background: true });
+      } finally {
+        await fs.rm(alternates, { force: true }).catch(() => undefined);
+      }
+    }
+    let restored = 0;
+    for (const [ref, sha] of saved) {
+      if (await hasCommit(sourceAppDir, sha)) {
+        if ((await gitRaw(sourceAppDir, ["update-ref", ref, sha])).code === 0) restored += 1;
+      }
+    }
+    const aside = await setAsideRoot(sourceAppDir);
+    await fs.rename(broken, path.join(aside, "broken-git")).catch(async () => {
+      await fs.cp(broken, path.join(aside, "broken-git"), { recursive: true }).catch(() => undefined);
+      await fs.rm(broken, { recursive: true, force: true }).catch(() => undefined);
+    });
+    log?.("app-source.sync-git-rebuilt", { refs: saved.size, restored, keptAt: aside });
+  } catch (error) {
+    // Nothing usable came of it: the old folder goes back as it was.
+    if (await fs.stat(broken).then(() => true, () => false)) {
+      await fs.rm(oldDotGit, { recursive: true, force: true }).catch(() => undefined);
+      await fs.rename(broken, oldDotGit).catch(() => undefined);
+    }
+    throw error;
+  }
+};
+
+type StatusEntry = { code: string; file: string };
+
+const statusEntries = async (sourceAppDir: string, signal?: AbortSignal): Promise<StatusEntry[]> => {
+  const out = await gitOk(sourceAppDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], { signal });
+  const tokens = out.split("\0").filter(Boolean);
+  return tokens.map((token) => ({ code: token.slice(0, 2), file: token.slice(3) }));
+};
+
+/** Whether file (or a folder above it, or a file below it) is a path in commit's tree. */
+const collides = (file: string, paths: Set<string>, folders: Set<string>) => {
+  if (paths.has(file) || folders.has(file)) return true;
+  const parts = file.split("/");
+  for (let at = 1; at < parts.length; at++) if (paths.has(parts.slice(0, at).join("/"))) return true;
+  return false;
+};
+
+const treePaths = async (sourceAppDir: string, commit: string, signal?: AbortSignal) => {
+  const out = await gitOk(sourceAppDir, ["ls-tree", "-r", "-z", "--name-only", commit], { signal });
+  const paths = new Set(out.split("\0").filter(Boolean));
+  const folders = new Set<string>();
+  for (const file of paths) {
+    const parts = file.split("/");
+    for (let at = 1; at < parts.length; at++) folders.add(parts.slice(0, at).join("/"));
+  }
+  return { paths, folders };
+};
+
+/**
+ * The person's edits to tracked files, and untracked files where targetCommit puts something, kept under set-aside.
+ * After a rebuilt .git nobody knows which untracked files the old version had, so every one (not ignored) goes aside.
+ */
+const quarantine = async (options: SourceSyncOptions, allStrays: boolean): Promise<{ dir: string; files: string[] } | null> => {
+  const { sourceAppDir, targetCommit, signal } = options;
+  const entries = await statusEntries(sourceAppDir, signal);
+  if (entries.length === 0) return null;
+  const { paths, folders } = await treePaths(sourceAppDir, targetCommit, signal);
+  const edited = entries.filter((entry) => entry.code !== "??" && entry.code !== "!!" && !entry.code.includes("D")).map((entry) => entry.file);
+  const strays = entries.filter((entry) => entry.code === "??" && (allStrays || collides(entry.file, paths, folders))).map((entry) => entry.file);
+  if (edited.length === 0 && strays.length === 0) return null;
+  const dir = await setAsideRoot(sourceAppDir);
+  const files = [...(await setFilesAside(sourceAppDir, dir, edited, "copy")), ...(await setFilesAside(sourceAppDir, dir, strays, "move"))];
+  options.log?.("app-source.sync-set-aside", { files: files.length, shown: files.slice(0, 5).join(", "), to: dir });
+  return { dir, files };
+};
+
+const runBun = async (bun: string, args: string[], cwd: string, signal?: AbortSignal): Promise<number> => {
+  const child = spawn(bun, args, { cwd, stdio: "ignore", windowsHide: true, ...(signal ? { signal } : {}) });
+  if (child.pid) {
+    try {
+      setPriority(child.pid, constants.priority.PRIORITY_LOW);
+    } catch {}
+  }
+  const timer = setTimeout(() => child.kill(), DEPS_INSTALL_MS);
+  try {
+    return await new Promise<number>((resolve) => {
+      child.once("error", () => resolve(-1));
+      child.once("close", (code) => resolve(code ?? -1));
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+type SyncRecord = { commit: string; bunLock: string | null; at: number };
+
+const readRecord = async (commonDir: string): Promise<SyncRecord | null> => {
+  try {
+    const value = JSON.parse(await fs.readFile(path.join(commonDir, SYNC_RECORD), "utf8")) as SyncRecord;
+    return typeof value?.commit === "string" ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+const syncing = new Map<string, Promise<SourceSyncResult>>();
+
+/**
+ * Brings sourceAppDir to targetCommit (see the top of the file). Runs one at a time per checkout and never
+ * throws: what stopped it is the result's reason.
+ */
+export const syncLocalSourceToRelease = (options: SourceSyncOptions): Promise<SourceSyncResult> => {
+  const key = path.resolve(options.sourceAppDir);
+  const before = syncing.get(key) ?? Promise.resolve(null);
+  const next = before.catch(() => null).then(() => syncOnce(options));
+  syncing.set(key, next);
+  void next.finally(() => {
+    if (syncing.get(key) === next) syncing.delete(key);
+  });
+  return next;
+};
+
+const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> => {
+  const { installRoot, sourceAppDir, targetCommit, upstreamBranch, signal, log } = options;
+  const result: SourceSyncResult = {
+    status: "failed",
+    head: null,
+    locksCleared: [],
+    setAside: null,
+    repairedHead: false,
+    rebuiltGit: false,
+    fetched: null,
+    preservedRefs: 0,
+    refsChanged: [],
+    deps: "skipped",
+  };
+  const started = Date.now();
+  try {
+    if (!COMMIT.test(targetCommit)) throw new SyncStop("failed", `${targetCommit} is not a commit sha`);
+    if (!/^[a-z][a-z0-9-]*$/.test(upstreamBranch)) throw new SyncStop("failed", `bad upstream branch ${upstreamBranch}`);
+    if (!(await fs.stat(sourceAppDir).then((stat) => stat.isDirectory(), () => false))) throw new SyncStop("skipped", "no checkout");
+    if (options.releaseSlotDir && !(await fs.stat(path.join(options.releaseSlotDir, "packages", "desktop-rune", "host", "main.tsx")).then(() => true, () => false))) {
+      throw new SyncStop("skipped", "the release slot isn't unpacked");
+    }
+    const slots = await readReleaseSlots(installRoot);
+    if (slots.kind === "ok") {
+      const state = slots.state;
+      if (state.mode === "custom" || state.activePath === APP_CHECKOUT_PATH) throw new SyncStop("skipped", "the install runs this checkout");
+      if (state.knownGoodPath === APP_CHECKOUT_PATH && state.knownGood !== targetCommit) {
+        throw new SyncStop("skipped", "this checkout is still the version a failed start goes back to");
+      }
+    }
+    const customization = await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch });
+    if (customization.customized) throw new SyncStop("skipped", `the install carries its own changes (${customization.reason})`);
+    if (signal?.aborted) throw new SyncStop("skipped", "aborted");
+
+    result.locksCleared = (await sweepDeadGitLocks(sourceAppDir, log)).removed;
+    if (!(await readable(sourceAppDir, signal))) {
+      result.repairedHead = await repairHeadFile(sourceAppDir, upstreamBranch, log).catch(() => false);
+      if (!(result.repairedHead && (await readable(sourceAppDir, signal)))) {
+        await rebuildGit(options);
+        result.rebuiltGit = true;
+      }
+    }
+    result.fetched = await ensureCommitPresent(options);
+    const refsBefore = await preservedRefs(sourceAppDir);
+    const dirs = await gitDirsOf(sourceAppDir);
+    if (!dirs) throw new SyncStop("failed", "the checkout has no .git");
+
+    if (result.rebuiltGit) {
+      // A new repository has no index: read targetCommit's tree into it, so what differs from it reads as edits.
+      await gitOk(sourceAppDir, ["reset", "-q", "--mixed", targetCommit], { signal });
+    }
+    result.setAside = await quarantine(options, result.rebuiltGit);
+
+    const upstreamRef = `${UPSTREAM_REF_PREFIX}${upstreamBranch}`;
+    const upstreamNow = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", `${upstreamRef}^{commit}`])).stdout.trim();
+    const upstreamAhead = COMMIT.test(upstreamNow) && upstreamNow !== targetCommit &&
+      (await gitRaw(sourceAppDir, ["merge-base", "--is-ancestor", targetCommit, upstreamNow])).code === 0;
+    if (!upstreamAhead) await gitOk(sourceAppDir, ["update-ref", "-m", "stella: the release this install runs", upstreamRef, targetCommit]);
+
+    // The checkout's branch follows the release; a draft checked out here stays where it is and the release branch
+    // is checked out instead.
+    const current = (await gitRaw(sourceAppDir, ["symbolic-ref", "-q", "HEAD"])).stdout.trim();
+    const onDraft = current.startsWith("refs/heads/draft/") && isDraftName(current.slice("refs/heads/draft/".length));
+    if (!current || onDraft || !current.startsWith("refs/heads/")) {
+      const branchRef = `refs/heads/${upstreamBranch}`;
+      await gitOk(sourceAppDir, ["update-ref", "-m", "stella: the release this install runs", branchRef, targetCommit]);
+      await gitOk(sourceAppDir, ["symbolic-ref", "HEAD", branchRef]);
+    }
+    const headBefore = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])).stdout.trim();
+    await gitOk(sourceAppDir, ["reset", "-q", "--hard", targetCommit], { signal });
+    const head = (await gitOk(sourceAppDir, ["rev-parse", "HEAD"])).trim();
+    if (head !== targetCommit) throw new SyncStop("failed", `HEAD is ${head.slice(0, 12)} after the reset`);
+    result.head = head;
+
+    const refsAfter = await preservedRefs(sourceAppDir);
+    result.preservedRefs = refsBefore.size;
+    result.refsChanged = [...refsBefore].filter(([ref, sha]) => refsAfter.get(ref) !== sha).map(([ref]) => ref);
+    if (result.refsChanged.length) log?.("app-source.sync-refs-changed", { refs: result.refsChanged.join(", ") });
+
+    const record = await readRecord(dirs.commonDir);
+    const lock = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", `${targetCommit}:bun.lock`])).stdout.trim() || null;
+    const modulesThere = await fs.stat(path.join(sourceAppDir, "node_modules")).then(() => true, () => false);
+    const depsChanged = !modulesThere || !record || record.bunLock !== lock;
+    if (!depsChanged) result.deps = "unchanged";
+    else if (options.installDepsInBackground && lock) {
+      const code = await runBun(options.bunPath ?? bunExecutable(), ["install", "--frozen-lockfile", ...installSetArgs(sourceAppDir)], sourceAppDir, signal).catch(() => -1);
+      result.deps = code === 0 ? "warmed" : "failed";
+      log?.("app-source.sync-deps", { code, ms: Date.now() - started });
+    }
+    const settledLock = result.deps === "failed" || result.deps === "skipped" ? (record?.bunLock ?? null) : lock;
+    await durableWrite(path.join(dirs.commonDir, SYNC_RECORD), `${JSON.stringify({ commit: targetCommit, bunLock: settledLock, at: Date.now() } satisfies SyncRecord)}\n`);
+
+    const moved = headBefore !== targetCommit || result.setAside !== null || result.rebuiltGit || result.repairedHead;
+    result.status = moved ? "synced" : "already";
+    log?.("app-source.source-synced", {
+      status: result.status,
+      to: targetCommit.slice(0, 12),
+      from: headBefore.slice(0, 12),
+      setAside: result.setAside?.files.length ?? 0,
+      locks: result.locksCleared.length,
+      rebuilt: result.rebuiltGit,
+      ms: Date.now() - started,
+    });
+    return result;
+  } catch (error) {
+    result.status = error instanceof SyncStop ? error.status : "failed";
+    result.reason = errorMessage(error);
+    log?.("app-source.source-sync-stopped", { status: result.status, reason: result.reason, ms: Date.now() - started });
+    return result;
+  }
+};
