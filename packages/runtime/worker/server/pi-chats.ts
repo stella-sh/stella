@@ -476,9 +476,12 @@ const addPausedShells = (
 ): void => {
   if (shells.length === 0 && ended.length === 0) return;
   const paused = pausedShellsFile(session);
-  const earlier = existsSync(paused)
-    ? (JSON.parse(readFileSync(paused, "utf8")) as { stoppedAt?: number; shells?: unknown[]; ended?: unknown[] })
-    : undefined;
+  let earlier: { stoppedAt?: number; shells?: unknown[]; ended?: unknown[] } | undefined;
+  try {
+    earlier = existsSync(paused) ? (JSON.parse(readFileSync(paused, "utf8")) as typeof earlier) : undefined;
+  } catch (error) {
+    console.warn("[pi-chat] the stopped commands record could not be read; starting it over", error);
+  }
   mkdirSync(path.dirname(paused), { recursive: true });
   const tmp = `${paused}.${process.pid}.tmp`;
   const fresh = (before: readonly unknown[] | undefined, next: readonly unknown[]) => {
@@ -1145,11 +1148,18 @@ const tellTasksOfStoppedShells = async (
 ): Promise<void> => {
   const file = pausedShellsFile(session);
   if (!existsSync(file)) return;
-  const saved = JSON.parse(readFileSync(file, "utf8")) as {
+  let saved: {
     stoppedAt?: number;
     shells?: Array<{ sessionId: string; command: string; cwd: string; startedAt: number; agentId: string }>;
     ended?: EndedUntold[];
   };
+  try {
+    saved = JSON.parse(readFileSync(file, "utf8")) as typeof saved;
+  } catch (error) {
+    console.warn("[pi-chat] the stopped commands record could not be read; dropping it", error);
+    rmSync(file, { force: true });
+    return;
+  }
   const ending = crashEndings.get(session);
   crashEndings.delete(session);
   const stillRunning = (await ending?.catch(() => new Set<string>())) ?? new Set<string>();
