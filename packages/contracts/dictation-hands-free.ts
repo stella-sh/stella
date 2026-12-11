@@ -17,12 +17,12 @@ const words = (text: string): string[] =>
     .filter(Boolean);
 
 const PHRASE_WORDS = words(HANDS_FREE_CLOSING_PHRASE);
-const SEPARATOR = String.raw`[\s,.;:!?…'"“”‘’()\-–—]`;
+const SEPARATOR = String.raw`[\s,.;:!?\u2026'"\u201c\u201d\u2018\u2019()\-\u2013\u2014]`;
 const phraseAtEnd = new RegExp(
-  String.raw`(^|[.,;:!?…\-–—]["'”’)]*)\s*` + PHRASE_WORDS.join(String.raw`${SEPARATOR}+`) + String.raw`${SEPARATOR}*$`,
+  String.raw`(^|[.,;:!?\u2026\-\u2013\u2014]["'\u201d\u2019)]*)\s*` + PHRASE_WORDS.join(String.raw`${SEPARATOR}+`) + String.raw`${SEPARATOR}*$`,
   "iu",
 );
-const leadingWake = new RegExp(String.raw`^${SEPARATOR}*(?:(?:um+|uh+|erm?|hmm+|oh|ah|hey|hi|okay|ok)${SEPARATOR}+)*stella(?![\p{L}\p{N}]|['’]\p{L})${SEPARATOR}*`, "iu");
+const leadingWake = new RegExp(String.raw`^${SEPARATOR}*(?:(?:um+|uh+|erm?|hmm+|oh|ah|hey|hi|okay|ok)${SEPARATOR}+)*stella(?![\p{L}\p{N}]|['\u2019]\p{L})${SEPARATOR}*`, "iu");
 
 export function endsWithClosingPhrase(text: string): boolean {
   return phraseAtEnd.test(withoutWake(text.trim()));

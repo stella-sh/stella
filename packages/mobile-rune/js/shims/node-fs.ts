@@ -48,9 +48,19 @@ export const promises = {
         buf.set(part, off);
         return { bytesRead: part.length, buffer: buf };
       },
+      stat: async () => statSync(path),
       close: async () => undefined,
     };
   },
+  /**
+   * No copies on the phone: desktop snapshots an attached file into its cache so a later edit can't change what
+   * sends, and falls back to the file itself when the copy fails, which is what the phone always did.
+   */
+  copyFile: async (src: string, _dest: string): Promise<void> => {
+    const e: any = new Error(`ENOTSUP: copyFile '${src}'`);
+    e.code = "ENOTSUP";
+    throw e;
+  },
 };
-export const { mkdtemp, readdir, readFile, rm, writeFile, stat, mkdir, unlink, open } = promises;
+export const { mkdtemp, readdir, readFile, rm, writeFile, stat, mkdir, unlink, open, copyFile } = promises;
 export default { writeSync, existsSync, mkdirSync, rmSync, unlinkSync, readFileSync, writeFileSync, statSync, readdirSync, watch, promises };

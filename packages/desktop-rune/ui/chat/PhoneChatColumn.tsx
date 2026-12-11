@@ -8,7 +8,7 @@ import { CloudBrowserInterventionCard } from "@/chat/CloudBrowserInterventionCar
 import { UserAskList } from "@/features/user-ask/UserAskList";
 import { ConversationEvents } from "@/app/chat/ConversationEvents";
 import { MessageReplyContext } from "@/app/chat/message-reply-context";
-import { ConversationFocusOverlay } from "@/chat/ConversationFocusOverlay";
+import { ConversationFocusOverlay } from "@/app/chat/ConversationFocusOverlay";
 import { useConversationFocus } from "@/features/chat/services/conversation-focus-store";
 import { useChatMessages } from "@/context/use-chat-messages";
 import { PhoneComposer as Composer } from "./PhoneComposer";

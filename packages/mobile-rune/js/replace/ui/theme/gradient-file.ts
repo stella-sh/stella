@@ -3,6 +3,9 @@
 // flat theme fill there, and nothing here touches the file system.
 import type { GradientFrameInput } from "@stella/theme/gradient";
 
+/** The 1.2.0 phone engine has no native gradient rasteriser (desktop's `__stellaNative.image.renderGradientAsync`). */
+export const nativeGradient: ((...args: never[]) => Promise<{ path: string }>) | undefined = undefined;
+
 export type GradientRequest = { id: number; input: GradientFrameInput; width: number; height: number; scale: number };
 export type GradientReply = { id: number; path: string; width: number; height: number; error?: string };
 
