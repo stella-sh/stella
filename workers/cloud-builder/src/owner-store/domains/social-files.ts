@@ -60,6 +60,40 @@ export const SOCIAL_FILES_MIGRATION = {
   ],
 };
 
+/** What this account sent into Messages, by size, so its sent files have a ceiling. */
+export const SOCIAL_SENT_BYTES_MIGRATION = {
+  id: "social.10-sent-bytes",
+  statements: [`CREATE TABLE social_sent_bytes (at INTEGER NOT NULL, bytes INTEGER NOT NULL)`, `CREATE INDEX social_sent_bytes_at ON social_sent_bytes (at)`],
+};
+
+/**
+ * Sent files stay with their conversations, so how much an account may send is bounded: far above anyone sharing
+ * photos and documents with friends, well below using Messages as free bulk storage.
+ */
+export const SENT_BYTES_BUDGETS = [
+  { windowMs: 24 * HOUR, bytes: 10 * 1024 ** 3, label: "today" },
+  { windowMs: 30 * 24 * HOUR, bytes: 50 * 1024 ** 3, label: "this month" },
+] as const;
+
+const sentWithin = (ctx: Pick<OwnerContext, "db">, since: number): number =>
+  ctx.db.one<{ n: number }>("SELECT COALESCE(SUM(bytes), 0) AS n FROM social_sent_bytes WHERE at > ?", since)?.n ?? 0;
+
+/** Refuses a file that would take this account past a sent-files budget. */
+const guardSentBytes = (ctx: Pick<OwnerContext, "db" | "now">, adding: number): void => {
+  for (const budget of SENT_BYTES_BUDGETS) {
+    if (sentWithin(ctx, ctx.now - budget.windowMs) + adding > budget.bytes) {
+      throw new RpcError("RATE_LIMITED", `You've sent ${Math.round(budget.bytes / 1024 ** 3)} GB of files in Messages ${budget.label}, the most an account can. Try again later.`, {
+        reason: "social_sent_bytes",
+      });
+    }
+  }
+};
+
+const recordSentBytes = (ctx: Pick<OwnerContext, "db" | "now">, bytes: number): void => {
+  ctx.db.run("DELETE FROM social_sent_bytes WHERE at <= ?", ctx.now - SENT_BYTES_BUDGETS[SENT_BYTES_BUDGETS.length - 1]!.windowMs);
+  ctx.db.run("INSERT INTO social_sent_bytes (at, bytes) VALUES (?, ?)", ctx.now, bytes);
+};
+
 type FileState = "pending" | "sealing" | "sealed" | "picture";
 
 type FileRow = {
@@ -148,7 +182,10 @@ const attachmentOf = (row: Pick<FileRow, "attachment_id" | "name" | "content_typ
 const tooBig = (): RpcError =>
   new RpcError("BAD_REQUEST", `Files in Messages can be up to ${Math.round(SOCIAL_LIMITS.attachmentMaxBytes / (1024 * 1024))} MB.`);
 
-const armSweep = (ctx: Pick<OwnerContext, "jobs">, at: number): void => {
+/** Keeps the sweep at the earliest time something is due, so a busy account's new uploads don't keep pushing it back. */
+const armSweep = (ctx: Pick<OwnerContext, "jobs" | "db">, at: number): void => {
+  const queued = ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", SWEEP_JOB);
+  if (queued && queued.run_at > Date.now() && queued.run_at <= at) return;
   ctx.jobs.schedule(SWEEP_JOB, at, {}, { id: SWEEP_JOB });
 };
 
@@ -190,6 +227,7 @@ export const attach = async (ctx: OwnerContext, args: Args<"social.attach">): Pr
     if (args.bytes > PICTURE_MAX_SOURCE_BYTES) throw new RpcError("BAD_REQUEST", "A picture can be up to 10 MB.");
   }
   guardPending(ctx, args.bytes);
+  if (hubId) guardSentBytes(ctx, args.bytes);
   const attachmentId = newAttachmentId();
   const key = stagingKey(attachmentId);
   const contentType = inlineDeclared(args.contentType) ? args.contentType.split(";")[0]!.trim().toLowerCase() : declaredType(args.contentType);
@@ -284,11 +322,10 @@ const sealedOf = (row: FileRow): SealedAttachment | null => {
 
 const notReady = (): RpcError => new RpcError("BAD_REQUEST", "One of the files isn't ready to send here. Attach it again.");
 
+/** Whether the file went into a message in the hub; true when the hub can't say, so nothing posted is ever dropped. */
 const postedInHub = async (ctx: OwnerContext, hubId: string, attachmentId: string): Promise<boolean> => {
-  const me = readMe(ctx.db);
-  if (!me) return true;
-  const found = await hubStub(ctx.env, hubId).attachment({ personId: me.person_id, attachmentId }).catch(() => null);
-  return !found || found.ok || found.code !== "NOT_FOUND";
+  const found = await hubStub(ctx.env, hubId).holdsAttachment({ attachmentId }).catch(() => null);
+  return !found || !found.ok || found.value;
 };
 
 const claim = async (ctx: OwnerContext, attachmentId: string, hubId: string, clientId: string): Promise<{ row: FileRow; done: SealedAttachment | null }> => {
@@ -326,6 +363,7 @@ const finish = (ctx: OwnerContext, attachmentId: string, sealed: SealedAttachmen
     Date.now() + SEALED_KEEP_MS,
     attachmentId,
   );
+  armSweep(ctx, Date.now() + SEALED_KEEP_MS);
 };
 
 const sealUpload = async (ctx: OwnerContext, hubId: string, attachmentId: string, clientId: string): Promise<SealedAttachment> => {
@@ -337,8 +375,10 @@ const sealUpload = async (ctx: OwnerContext, hubId: string, attachmentId: string
     const typed = await fileTyping(bucket, staging, row.content_type, row);
     if (!typed) throw new RpcError("BAD_REQUEST", `${row.name} hasn't finished uploading.`);
     if (typed.bytes > SOCIAL_LIMITS.attachmentMaxBytes || typed.bytes !== row.bytes) await dropMisfit(ctx, bucket, attachmentId, staging, row.name);
+    guardSentBytes(ctx, typed.bytes);
     const key = socialAttachmentKey(hubId, attachmentId);
     await copyR2Object(signerOf(ctx), { from: staging, to: key, contentType: typed.contentType });
+    recordSentBytes(ctx, typed.bytes);
     const sealed: SealedAttachment = {
       id: attachmentId,
       name: row.name,
@@ -368,8 +408,10 @@ const sealDrive = async (ctx: OwnerContext, hubId: string, rawPath: string, clie
   const typed = await fileTyping(bucket, file.r2_key, file.content_type, {});
   if (!typed) throw new RpcError("NOT_FOUND", `${path} isn't stored in the cloud.`);
   if (typed.bytes > SOCIAL_LIMITS.attachmentMaxBytes) throw tooBig();
+  guardSentBytes(ctx, typed.bytes);
   const key = socialAttachmentKey(hubId, attachmentId);
   await copyR2Object(signerOf(ctx), { from: file.r2_key, to: key, contentType: typed.contentType });
+  recordSentBytes(ctx, typed.bytes);
   const sealed: SealedAttachment = {
     id: attachmentId,
     name: cleanName(file.name || path.split("/").pop() || "file"),
@@ -575,11 +617,18 @@ const runLinkPreview = async (ctx: OwnerContext, payload: unknown): Promise<void
 const runSweep = async (ctx: OwnerContext): Promise<void> => {
   const now = Date.now();
   const bucket = ctx.env.DRIVE;
-  const expired = ctx.db.all<{ attachment_id: string; staging_key: string | null; state: FileState }>(
-    "SELECT attachment_id, staging_key, state FROM social_files WHERE expires_at <= ? AND state <> 'sealing' ORDER BY expires_at LIMIT 500",
+  const expired = ctx.db.all<{ attachment_id: string; staging_key: string | null; state: FileState; hub_id: string | null }>(
+    "SELECT attachment_id, staging_key, state, hub_id FROM social_files WHERE expires_at <= ? AND state <> 'sealing' ORDER BY expires_at LIMIT 500",
     now,
   );
   const keys = expired.filter((row) => row.state === "pending" && row.staging_key).map((row) => row.staging_key!);
+  // A file is copied into its conversation before the message goes to the hub; when that send failed and was never
+  // retried, the copy belongs to no message. The hub is asked rather than trusted from here (a retry may have landed).
+  for (const row of expired.filter((entry) => entry.state === "sealed" && entry.hub_id)) {
+    if (await postedInHub(ctx, row.hub_id!, row.attachment_id)) continue;
+    const key = socialAttachmentKey(row.hub_id!, row.attachment_id);
+    keys.push(key, `${key}${SOCIAL_THUMB_SUFFIX}`, `${key}${SOCIAL_NO_THUMB_SUFFIX}`);
+  }
   if (keys.length && bucket) await bucket.delete(keys);
   for (const row of expired) ctx.db.run("DELETE FROM social_files WHERE attachment_id = ?", row.attachment_id);
   const stuck = ctx.db.all<{ attachment_id: string }>("SELECT attachment_id FROM social_files WHERE state = 'sealing' AND expires_at <= ?", now);

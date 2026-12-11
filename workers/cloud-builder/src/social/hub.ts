@@ -463,7 +463,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   private async armAlarm(): Promise<void> {
     const delivery =
       this.one<{ at: number | null }>(
-        "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures UNION ALL SELECT MIN(until) FROM activity UNION ALL SELECT MIN(due_at) FROM heads)",
+        "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures UNION ALL SELECT MIN(until) FROM activity UNION ALL SELECT MIN(due_at) FROM heads UNION ALL SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'erase_due')",
       )?.at ?? null;
     const calls = this.calls.nextAt();
     const next = delivery === null ? calls : calls === null ? delivery : Math.min(delivery, calls);
@@ -1232,6 +1232,11 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       this.hubId();
       if (!this.member(input.personId)) fail("NOT_FOUND", "You're not in this conversation.");
       this.departMember(input.personId, "left", this.kind() === "dm" ? null : { event: "left", actorId: input.personId });
+      // A team nobody is on any more can't be read by anyone (a team's history is for its members), so it goes, files and all.
+      if (this.kind() === "community" && this.activeCount() === 0 && !this.deleted()) {
+        this.wipe();
+        this.ctx.waitUntil(this.eraseNow());
+      }
       return null;
     });
   }
@@ -1450,18 +1455,37 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.requireRole(input.personId, "owner");
       }
       if (this.deleted()) return null;
-      const now = Date.now();
+      await this.calls.drop(null).catch(() => undefined);
+      this.wipe();
+      await this.eraseNow();
+      return null;
+    });
+  }
+
+  /** Deletes the conversation for good: its text, reactions and file records now, its files through eraseNow (retried by the alarm until done). */
+  private wipe(): void {
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
       const rev = this.nextRev();
       this.setMeta("deleted", "1");
-      await this.calls.drop(null).catch(() => undefined);
+      this.setMeta("erase_due", String(now));
       this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE gone = 0 AND state = 'active'", rev, now);
       this.run("DELETE FROM reactions");
       this.run("DELETE FROM reaction_emotes");
       this.run("DELETE FROM attachments");
-      this.run("UPDATE messages SET text = '', attachments = '[]', deleted = 1");
-      await this.eraseFiles().catch(() => undefined);
-      return null;
+      this.run("DELETE FROM messages_fts");
+      this.run("UPDATE messages SET text = '', attachments = '[]', emotes = NULL, link_preview = NULL, deleted = 1");
     });
+  }
+
+  private async eraseNow(): Promise<void> {
+    try {
+      await this.eraseFiles();
+      this.run("DELETE FROM meta WHERE k = 'erase_due'");
+    } catch (error) {
+      this.setMeta("erase_due", String(Date.now() + 10 * 60_000));
+      console.error(JSON.stringify({ event: "social_hub_erase_failed", message: error instanceof Error ? error.message : String(error) }));
+    }
   }
 
   async updateProfile(input: { person: SocialPerson }): Promise<HubResult<null>> {
@@ -1506,10 +1530,16 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       this.ctx.waitUntil(this.kind() === "dm" ? this.calls.drop(null) : this.calls.drop(input.personId));
       if (this.activeCount() === 0 && !this.deleted()) {
         this.setMeta("deleted", "1");
-        this.ctx.waitUntil(this.eraseFiles().catch(() => undefined));
+        this.setMeta("erase_due", String(Date.now()));
+        this.ctx.waitUntil(this.eraseNow());
       }
       return null;
     });
+  }
+
+  /** Whether a file is in a message here, whoever can see it now (for its sender's cleanup, not for reading it). */
+  async holdsAttachment(input: { attachmentId: string }): Promise<HubResult<boolean>> {
+    return await this.guard(() => this.one<{ n: number }>("SELECT 1 AS n FROM attachments WHERE attachment_id = ?", input.attachmentId) !== null);
   }
 
   async attachment(input: { personId: string; attachmentId: string }): Promise<HubResult<{ key: string; name: string; contentType: string; bytes: number }>> {
@@ -1825,6 +1855,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   override async alarm(): Promise<void> {
     await this.dropReplacedPictures(false).catch(() => undefined);
     const now = Date.now();
+    const eraseDue = this.meta("erase_due");
+    if (eraseDue !== null && Number(eraseDue) <= now) await this.eraseNow();
     await this.expireActivity(now);
     await this.calls.alarm(now).catch((error: unknown) =>
       console.error(JSON.stringify({ event: "social_call_alarm_failed", message: error instanceof Error ? error.message : String(error) })),
