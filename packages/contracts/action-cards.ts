@@ -296,7 +296,9 @@ const recipientsLabel = (to: readonly string[]): string =>
 export const actionCardAlwaysLabel = (card: ActionCard): string | null => {
   if (card.type === "send") {
     const who = recipientsLabel(card.to);
-    return who ? `Always send to ${who}` : null;
+    if (who) return `Always send to ${who}`;
+    // A post has no recipient: the rule is posting from that account.
+    return card.channel === "post" ? `Always post ${card.account ? `as ${card.account} ` : ""}on ${card.app}` : null;
   }
   if (card.type === "action") return card.rule ? `Always: ${card.rule}` : `Always allow ${card.app ? `in ${card.app}` : "this"}`;
   return null;
@@ -341,7 +343,7 @@ export const actionCardQuestion = (card: ActionCard): UserAskQuestion => {
   const base = { id: ACTION_CARD_QUESTION_ID, question: actionCardTitle(card) };
   switch (card.type) {
     case "payment":
-      return { ...base, detail: paymentDetail(card), options: [option(C.pay, `Pay ${formatMoney(card.total, card.currency)}`), option(C.cancel, "Don't buy")] };
+      return { ...base, detail: paymentDetail(card), options: [option(C.pay, `Pay ${formatMoney(card.total, card.currency)}`), option(C.cancel, "Don't buy"), option(C.recheck, "Check the price again")] };
     case "send": {
       const always = actionCardAlwaysLabel(card);
       return {
@@ -367,7 +369,7 @@ export const actionCardQuestion = (card: ActionCard): UserAskQuestion => {
 export const actionCardRuleKey = (card: ActionCard): string | null => {
   const norm = (value: string | undefined) => (value ?? "").trim().toLowerCase();
   if (card.type === "send") {
-    if (card.to.length === 0) return null;
+    if (card.to.length === 0 && card.channel !== "post") return null;
     return ["send", card.channel, norm(card.app), norm(card.account), [...card.to].map(norm).sort().join(",")].join("|");
   }
   if (card.type === "action") return ["action", norm(card.app), norm(card.account), norm(card.rule || card.title)].join("|");
@@ -401,7 +403,7 @@ export const approvalRuleOf = (card: ActionCard, id: string, now: number): Appro
   return {
     id,
     key,
-    label: label.replace(/^Always:?\s*/, "").replace(/^allow\s+/i, "").replace(/^send to/i, "Send to"),
+    label: label.replace(/^Always:?\s*/, "").replace(/^allow\s+/i, "").replace(/^send to/i, "Send to").replace(/^post /i, "Post "),
     cardType: card.type,
     ...(card.app ? { app: card.app } : {}),
     ...(card.account ? { account: card.account } : {}),

@@ -391,7 +391,7 @@ export const recordUserAskAnswer = (
   const next = new Map(recordsByConversation);
   next.set(
     conversationId,
-    [...current.filter((entry) => entry.id !== record.id), record]
+    [...current.filter((entry) => entry.id !== record.id && !(record.card && entry.card?.cardId === record.card.cardId)), record]
       .sort((left, right) => left.createdAt - right.createdAt)
       .slice(-MAX_RECORDS_PER_CONVERSATION),
   );

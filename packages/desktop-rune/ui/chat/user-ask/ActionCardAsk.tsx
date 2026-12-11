@@ -218,8 +218,8 @@ export function TakeoverShot({ card, maxH = 260 }: { card: TakeoverCard; maxH?: 
   const look = useActionCardLook();
   if (!card.image) return null;
   return (
-    <box w="full" radius={radius["2xl"]} border={look.shot} clip={radius["2xl"]}>
-      <image src={card.image} w="full" maxH={maxH} fit="cover" />
+    <box w="full" h={maxH} radius={radius["2xl"]} border={look.shot} clip={radius["2xl"]} fill={look.tile} center>
+      <image src={card.image} w="full" h={maxH} fit="contain" />
     </box>
   );
 }
@@ -386,7 +386,7 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
       {error ? <UserAskError>{error}</UserAskError> : null}
       {changing && card.type !== "takeover" ? (
         <row w="full" align="end" gap={8} py={4} px={10} radius={radius.xl} fill={tokens.c.selectFill}>
-          <AskTextArea value={change} placeholder={t("actionCards.change.placeholder")} disabled={Boolean(busy)} onChange={setChange} onEnter={() => change.trim() && void submit(null, change.trim())} onFocus={() => undefined} />
+          <AskTextArea autoFocus value={change} placeholder={t("actionCards.change.placeholder")} disabled={Boolean(busy)} onChange={setChange} onEnter={() => change.trim() && void submit(null, change.trim())} onFocus={() => undefined} />
           <Button variant="primary" size="sm" disabled={!change.trim()} busy={busy === "text"} onPress={() => void submit(null, change.trim())}>
             {t("actionCards.change.send")}
           </Button>

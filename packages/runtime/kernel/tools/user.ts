@@ -361,6 +361,8 @@ const actionCardReply = (
     outcome = resolution.outcome === "expired" ? "expired" : resolution.outcome === "declined" ? "declined" : "canceled";
     if (resolution.outcome === "declined" && resolution.reason) answer = resolution.reason;
   }
+  // A Pay tap after the price hold (an older app that doesn't grey it out) is a recheck, never a yes to a stale price.
+  if (outcome === "approved" && card.type === "payment" && card.validUntil < now) outcome = "expired";
   let rule: string | undefined;
   if (outcome === "approved" && (scope === "task" || scope === "always")) {
     try {
