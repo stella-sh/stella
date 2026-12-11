@@ -1,44 +1,18 @@
-import fs from "node:fs";
-import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
   actionCardRuleKey,
   actionCardTaskKey,
   approvalRuleOf,
   type ActionCard,
-  type ApprovalRule,
 } from "@stella/contracts/action-cards";
+import { readApprovalRules, writeApprovalRules } from "@stella/node-shared/preferences/approval-rules.js";
 
 /**
- * Approval rules the user saved from a card ("Always send to Ana", "Always: create issues in stella-sh/stella"), kept
- * on the computer whose tasks asked, plus this-task grants held in memory until the task ends. A matching card is
- * allowed without asking and the chat names the rule. Payments never match: paying always takes the user's tap.
+ * Matches send/action cards against the user's saved "Always" rules (stored by @stella/node-shared) and this-task
+ * grants held in memory until the task ends. A matching card is allowed without asking and the chat names the rule.
+ * Payments never match: paying always takes the user's tap.
  */
-export const APPROVAL_RULES_FILE = "approval-rules.json";
-const MAX_RULES = 200;
 const MAX_TASK_GRANTS = 500;
-
-export const approvalRulesPath = (stellaDataDir: string): string => path.join(stellaDataDir, "state", APPROVAL_RULES_FILE);
-
-export const readApprovalRules = (stellaDataDir: string | undefined): ApprovalRule[] => {
-  if (!stellaDataDir) return [];
-  try {
-    const parsed = JSON.parse(fs.readFileSync(approvalRulesPath(stellaDataDir), "utf8")) as { rules?: unknown };
-    return Array.isArray(parsed.rules)
-      ? parsed.rules.filter((rule): rule is ApprovalRule => !!rule && typeof rule === "object" && typeof (rule as ApprovalRule).key === "string" && typeof (rule as ApprovalRule).id === "string")
-      : [];
-  } catch {
-    return [];
-  }
-};
-
-export const writeApprovalRules = (stellaDataDir: string, rules: readonly ApprovalRule[]): void => {
-  const file = approvalRulesPath(stellaDataDir);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, JSON.stringify({ version: 1, rules: rules.slice(-MAX_RULES) }, null, 2), { mode: 0o600 });
-  fs.renameSync(temp, file);
-};
 
 const taskGrants = (): Map<string, string> => {
   const holder = globalThis as { __stellaTaskGrants?: Map<string, string> };
