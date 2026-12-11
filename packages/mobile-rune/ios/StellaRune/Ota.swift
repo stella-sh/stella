@@ -125,6 +125,9 @@ final class Ota {
   /// Which app.js this launch runs: the folder it is in, what the JS hears about it (`env.ota`),
   /// and (for an OTA bundle already read for SHA-256 verification) its verified `app.js` bytes so
   /// `JSRuntime` doesn't read it from disk a second time.
+  // Not optimized: Xcode 16.4's Swift 6.1 optimizer broke this function's SIL (verification crash on a
+  // load_borrow of Optional<Entry>). It runs once per launch, so the speed doesn't matter.
+  @_optimize(none)
   func launchBundle() -> (dir: URL, info: [String: Any], appJsData: Data?) {
     let baked = Bundle.main.resourceURL!
     guard let base = readBase() else {
@@ -142,7 +145,8 @@ final class Ota {
     lock.lock()
     defer { lock.unlock() }
     var (s, dirty) = loadState(base)
-    if let f = s.inFlight {
+    let inFlight0 = s.inFlight
+    if let f = inFlight0 {
       // The last run of it died on screen before its UI was up for long.
       AppLog.shared.write("error", "ota: bundle \(f.prefix(12)) didn't survive its last launch; setting it aside")
       s.bad.append(f)
@@ -150,40 +154,45 @@ final class Ota {
       if s.current?.bundleId == f { s.current = nil }
       dirty = true
     }
-    if let n = s.next {
+    let next0 = s.next
+    if let n = next0 {
       s.next = nil
       s.current = n.bundleId == nil ? nil : n
       if n.bundleId == nil { s.rollback = max(s.rollback ?? 0, n.jsVersion) }
       dirty = true
     }
     let rolledBack = s.rollback ?? 0
-    if let c = s.current, let id = c.bundleId, s.bad.contains(id) || c.jsVersion <= base.jsVersion || c.jsVersion <= rolledBack {
+    // The checks read copies of `s`'s entries, not `s`'s own fields, while they change `s` (see above).
+    let bad = s.bad
+    let current0 = s.current
+    if let c = current0, let id = c.bundleId, bad.contains(id) || c.jsVersion <= base.jsVersion || c.jsVersion <= rolledBack {
       s.current = nil
       dirty = true
     }
-    // Decided on copies before `s` changes: Swift 6.1 (Xcode 16.4) crashed verifying SIL for a force
-    // unwrap of a borrowed Optional<Entry> field inside the condition list that then mutated `s`.
-    let bad = s.bad
     let outdated: (Entry?) -> Bool = { entry in
       guard let entry else { return false }
       guard let id = entry.bundleId else { return true }
       return bad.contains(id) || entry.jsVersion <= base.jsVersion || entry.jsVersion <= rolledBack
     }
-    if outdated(s.goodBefore) {
+    let goodBefore0 = s.goodBefore
+    if outdated(goodBefore0) {
       s.goodBefore = nil
       dirty = true
     }
-    if outdated(s.good) {
+    let good0 = s.good
+    if outdated(good0) {
       s.good = s.goodBefore
       s.goodBefore = nil
       dirty = true
     }
-    if let c = s.current, let id = c.bundleId, OtaRatchet.state(base.channel) != false, !Self.hybridProven(c, base: base) {
+    let current1 = s.current
+    if let c = current1, let id = c.bundleId, OtaRatchet.state(base.channel) != false, !Self.hybridProven(c, base: base) {
       AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) has no hybrid signature that verifies and the \(base.channel) channel is (or may be) hybrid-signed; running the baked bundle")
       s.current = nil
       dirty = true
     }
-    if let c = s.current, let id = c.bundleId {
+    let current2 = s.current
+    if let c = current2, let id = c.bundleId {
       let dir = bundlesURL.appendingPathComponent(id, isDirectory: true)
       let check = verifyAndReadAppJs(c.files, in: dir)
       if let problem = check.problem {
