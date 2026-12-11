@@ -277,8 +277,12 @@ export const makeReleaseLinks = async (slotDir: string, into: string = slotDir, 
     const target = path.resolve(path.dirname(fullLink), ...entry.target.split("/"));
     if (!inside(fullLink) || !inside(target) || fullLink === root) throw new PrebuiltReleaseError("incomplete", `the link ${entry.path} leaves the release`);
     const there = await fs.lstat(fullLink).catch(() => null);
-    if (there?.isSymbolicLink()) await fs.rm(fullLink, { force: true });
-    else if (there) continue;
+    if (there?.isSymbolicLink()) {
+      // Already a junction to its target: left alone (this also runs on a slot that is reused).
+      const now = await fs.readlink(fullLink).then((to) => path.resolve(to.replace(/^\\\\\?\\/, "")), () => null);
+      if (now?.toLowerCase() === target.toLowerCase() && (await fs.stat(target).then((stat) => stat.isDirectory(), () => false))) continue;
+      await fs.rm(fullLink, { force: true });
+    } else if (there) continue;
     await fs.mkdir(path.dirname(fullLink), { recursive: true });
     await fs.symlink(target, fullLink, "junction");
     made += 1;
@@ -517,6 +521,8 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
   let resumed = false;
   if (markMatches(await readMark(slotDir), commit, platform, sha256) && !(await slotProblem(slotDir))) {
     reused = true;
+    // A slot staged before the links were made in place holds junctions into a staging folder that is gone.
+    await makeReleaseLinks(slotDir);
   } else {
     const archiveUrl = resolveUrl(entry.url, entry.file, manifestUrl);
     if (!archiveUrl) throw new PrebuiltReleaseError("manifest", `the ${platform} entry names no archive`);
@@ -537,8 +543,6 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
       await fs.mkdir(staging, { recursive: true });
       const unpacked = await runQuiet(tarBinary(), ["-xzf", archive, "-C", staging], undefined, signal);
       if (unpacked.code !== 0) throw new PrebuiltReleaseError("unpack", `tar exited ${unpacked.code}: ${unpacked.stderr.trim().slice(-300)}`);
-      const linked = await makeReleaseLinks(staging);
-      if (linked > 0) log?.("app-source.prebuilt-links", { commit: commit.slice(0, 12), links: linked });
       const problem = (await slotProblem(staging)) ?? (await escapingLink(staging));
       if (problem) throw new PrebuiltReleaseError("incomplete", `the ${platform} build of ${commit.slice(0, 12)}: ${problem}`);
       const mark: SlotMark = { commit, platform, sha256, bytes: entry.bytes, tree: statement.tree, generation, at: Date.now() };
@@ -556,6 +560,10 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
           await fs.rename(staging, slotDir);
         }
       }
+      // Windows: the workspace links are junctions, which hold absolute targets, so they are made where the slot
+      // stays; made in the staging folder they would point into the folder the rename just took away.
+      const linked = await makeReleaseLinks(slotDir);
+      if (linked > 0) log?.("app-source.prebuilt-links", { commit: commit.slice(0, 12), links: linked });
     } finally {
       await fs.rm(archive, { force: true }).catch(() => undefined);
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);

@@ -193,6 +193,11 @@ fn prepare_launch(ctx: &mut Ctx, s: &Slots) -> Result<Launch, String> {
     if !slots::slot_ok(&dir) {
         return Err(format!("{} holds no startable Stella", s.active_path));
     }
+    // A release slot's workspace links (Windows junctions) are mended before it starts: a slot staged by an
+    // earlier build could hold links into its staging folder.
+    if s.active_path != "app" {
+        install::link_release(&dir)?;
+    }
     setup::step("bun");
     let bun = install::ensure_bun(ctx, &dir)?;
     // The checkout slot changes under Stella's own updates; published release slots arrive installed.

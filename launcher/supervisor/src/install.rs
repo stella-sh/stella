@@ -327,6 +327,7 @@ pub fn published(paths: &Paths, backend: &str) -> Result<Published, String> {
 pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
     let dest = ctx.paths.releases().join(&p.commit);
     if crate::slots::slot_ok(&dest) {
+        link_release(&dest)?;
         return Ok(dest);
     }
     fs::create_dir_all(ctx.paths.releases()).map_err(|e| e.to_string())?;
@@ -338,9 +339,6 @@ pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
     let r = extract_tar_gz(&archive, &staging);
     let _ = fs::remove_file(&archive);
     r?;
-    if let Some(marker) = util::read_json(&staging.join(".stella-prebuilt-release.json")) {
-        crate::platform::make_links(&staging, &marker)?;
-    }
     if !crate::slots::slot_ok(&staging) {
         util::remove_tree(&staging);
         return Err("the bundle holds no packages/desktop-rune/host/main.tsx".into());
@@ -348,6 +346,10 @@ pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
     util::remove_tree(&dest);
     fs::rename(&staging, &dest).map_err(|e| e.to_string())?;
     util::fsync_dir(&ctx.paths.releases());
+    if let Err(e) = link_release(&dest) {
+        util::remove_tree(&dest);
+        return Err(e);
+    }
     if !p.complete {
         log!("install: release {} is a first-stage bundle (not complete); its packages are installed now", short(&p.commit));
         let bun = ensure_bun(ctx, &dest)?;
@@ -355,6 +357,17 @@ pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
     }
     log!("install: release {} unpacked at releases/{}", short(&p.commit), p.commit);
     Ok(dest)
+}
+
+/// The workspace links a Windows bundle names in its release marker, made in the slot where it stays. They are
+/// junctions, which hold an absolute target: made in the staging folder, they would point into the folder the
+/// rename to releases/<commit> just took away. Links already right are left alone, so this also mends a slot an
+/// earlier start (or Stella's own release fetcher) left with links into a staging folder that is gone.
+pub fn link_release(dir: &Path) -> Result<(), String> {
+    match util::read_json(&dir.join(".stella-prebuilt-release.json")) {
+        Some(marker) => crate::platform::make_links(dir, &marker),
+        None => Ok(()),
+    }
 }
 
 pub fn bun_install(bun: &Path, dir: &Path) -> Result<(), String> {
@@ -389,8 +402,11 @@ pub fn install_from_source(ctx: &Ctx, source: &str, git: &Path) -> Result<String
     }
     let head = crate::slots::git_head(git, &staging).ok_or("the clone has no HEAD")?;
     let bun = ensure_bun(ctx, &staging)?;
-    bun_install(&bun, &staging)?;
+    // Packages are installed in app itself, not before the rename: on Windows bun links them as junctions, which
+    // hold absolute targets and would point into app.partial. A start cut short here leaves app with no
+    // bunLockHash, and the next start's prepare_checkout installs them.
     fs::rename(&staging, &app).map_err(|e| e.to_string())?;
+    bun_install(&bun, &app)?;
     crate::packages::installed(&app);
     log!("install: app is {} from {source}", short(&head));
     Ok(head)

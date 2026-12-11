@@ -366,6 +366,10 @@ pub fn make_links(dir: &Path, marker: &serde_json::Value) -> Result<(), String> 
         }
         if std::fs::symlink_metadata(&link).is_ok() {
             if is_link(&link) {
+                let now = std::fs::read_link(&link).map(|t| normalize(&plain_path(t)));
+                if now.map(|t| t.to_string_lossy().eq_ignore_ascii_case(&to.to_string_lossy())).unwrap_or(false) && to.is_dir() {
+                    continue; // already a junction to its target
+                }
                 let _ = std::fs::remove_dir(&link).or_else(|_| std::fs::remove_file(&link));
             } else {
                 continue; // something real is there already
