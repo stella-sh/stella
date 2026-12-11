@@ -233,6 +233,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
         if (r.type === "attributes") driveImage(r.target);
+        else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
     }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
