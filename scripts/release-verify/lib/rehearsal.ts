@@ -142,6 +142,8 @@ export function localReleaseLine(opts: {
   keys: Keys;
   /** Releases after the candidate: a name, its release number and an edit made on top of the previous source. */
   next: { name: string; n: string; edit: (tree: string) => void }[];
+  /** A local engine build this line pins (launcher.json), committed on top of the source before anything publishes. */
+  enginePin?: { version: string; edit: (launcherJson: Record<string, any>) => void };
   log: (s: string) => void;
 }): { git: string; releases: LocalRelease[] } {
   const git = path.join(opts.work, "cand.git");
@@ -156,6 +158,13 @@ export function localReleaseLine(opts: {
   must("git", ["clone", "-q", "--no-checkout", REPO, src]);
   must("git", ["-C", src, "checkout", "-q", "-B", "rv-release", opts.sourceRef]);
   const id = ["-c", "user.name=Stella", "-c", "user.email=release@stella.sh"];
+  if (opts.enginePin) {
+    const file = path.join(src, "packages", "desktop", "launcher.json");
+    const json = JSON.parse(readFileSync(file, "utf8"));
+    opts.enginePin.edit(json);
+    writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
+    must("git", ["-C", src, ...id, "commit", "-qam", `rehearsal: pin stella-engine ${opts.enginePin.version} (a local build)`]);
+  }
   const out: LocalRelease[] = [];
   const publish = (name: string, n: string) => {
     const ref = must("git", ["-C", src, "rev-parse", "HEAD"]).trim();

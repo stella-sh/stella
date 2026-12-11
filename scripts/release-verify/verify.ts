@@ -605,6 +605,34 @@ async function rehearsalKeysOnce() {
   return keys;
 }
 
+/**
+ * --engine <dir>: a local stella-engine build (a CI artifact: stella-engine-linux-x64 and its .json) served by the
+ * stand-in and pinned in every local release's launcher.json, so the bundles build pinned (no --unpinned).
+ */
+let enginePin: { version: string; edit: (launcherJson: Record<string, any>) => void } | undefined;
+function enginePinOnce() {
+  const dir = opt("engine");
+  if (!dir || enginePin) return enginePin;
+  const meta = JSON.parse(readFileSync(path.join(dir, "stella-engine-linux-x64.json"), "utf8")) as { engineVersion: string };
+  const version = meta.engineVersion;
+  const served = path.join(standin!.files, "runtimes", "stella-engine", version);
+  const zip = path.join(served, "stella-engine-linux-x64.zip");
+  if (!existsSync(zip)) {
+    const stage = path.join(WORK, "engine-zip");
+    mkdirSync(stage, { recursive: true });
+    mkdirSync(served, { recursive: true });
+    copyFileSync(path.join(dir, "stella-engine-linux-x64"), path.join(stage, "stella-engine"));
+    const z = sh("zip", ["-q", "-X", "-j", zip, path.join(stage, "stella-engine")]);
+    if (z.code !== 0) throw new Error(`zip of the engine failed: ${z.stderr}`);
+    rmSync(stage, { recursive: true, force: true });
+  }
+  const sha256 = new Bun.CryptoHasher("sha256").update(readFileSync(zip)).digest("hex");
+  const url = `${standin!.url}/rv/files/runtimes/stella-engine/${version}/stella-engine-linux-x64.zip`;
+  log(`engine: stella-engine ${version} (${dir}) served at ${url}, pinned in the local release line`);
+  enginePin = { version, edit: (j) => { j.stellaEngine = { version, assets: { "linux-x64": { url, sha256, member: "stella-engine" } } }; } };
+  return enginePin;
+}
+
 /** The release line after the candidate, with every release's signed finished bundle (built once per run). */
 async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
   if (line) return line;
@@ -614,7 +642,10 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
   const made = localReleaseLine({
     mirror: MIRROR,
     work: path.join(WORK, "line"),
-    sourceRef: trailer(c.git, c.commit, "Stella-Source") || opt("candidate-source", "HEAD"),
+    // With --engine the candidate's source is this checkout plus the pin commit made in its own line: start from the
+    // checkout again and pin the same build (the same tree).
+    sourceRef: (opt("engine") ? "" : trailer(c.git, c.commit, "Stella-Source")) || opt("candidate-source", "HEAD"),
+    enginePin: enginePinOnce(),
     candidateCommit: c.commit,
     candidateGit: c.git,
     release: c.release,
@@ -636,7 +667,7 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
   for (const r of made.releases) {
     buildSignedBundle({ commit: r.commit, git: made.git, work: path.join(WORK, "line"), files: standin!.files, filesUrl: `${standin!.url}/rv/files`, keys: k, generation: generation++, unpinned: has("unpinned"), log, logFile: path.join(run.dir, `bundle-${r.name}.log`) });
   }
-  run.pass("release line", `${made.releases.map((r) => `${r.name} ${r.commit.slice(0, 12)}`).join(", ")}: finished bundles signed with the rehearsal key${has("unpinned") ? " (--unpinned: launcher.json's engine pin isn't built for this engine source; the pinned engine runs)" : ""} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  run.pass("release line", `${made.releases.map((r) => `${r.name} ${r.commit.slice(0, 12)}`).join(", ")}: finished bundles signed with the rehearsal key${has("unpinned") ? " (--unpinned: launcher.json's engine pin isn't built for this engine source; the pinned engine runs)" : enginePin ? `, pinned to the local stella-engine ${enginePin.version}` : ""} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   line = { ...made, byName: Object.fromEntries(made.releases.map((r) => [r.name, r])) };
   return line;
 }
@@ -1041,12 +1072,14 @@ try {
   log(`release-verify: out ${OUT}, work ${WORK}, legs ${legs.join(",")}`);
   mkdirSync(BASE, { recursive: true });
   await syncMirror(MIRROR, log);
+  standin = await startStandIn({ port: port(), files: path.join(WORK, "files"), log: path.join(OUT, "standin.log") });
+  mkdirSync(path.join(WORK, "files"), { recursive: true });
   let want = opt("candidate", "staged");
   let candGit = path.resolve(opt("candidate-git", MIRROR));
   if (want === "local") {
     // This checkout's source published as the candidate on a local copy of the real upstream (never Artifacts).
     if (!opt("release")) throw new Error("--candidate local needs --release <n>");
-    const made = localReleaseLine({ mirror: MIRROR, work: path.join(WORK, "local"), sourceRef: opt("candidate-source", "HEAD"), release: opt("release"), keys: await rehearsalKeysOnce(), next: [], log });
+    const made = localReleaseLine({ mirror: MIRROR, work: path.join(WORK, "local"), sourceRef: opt("candidate-source", "HEAD"), release: opt("release"), keys: await rehearsalKeysOnce(), next: [], enginePin: enginePinOnce(), log });
     candGit = made.git;
     want = made.releases[0]!.commit;
     if (!args.includes("--unsigned")) args.push("--unsigned");
@@ -1066,8 +1099,6 @@ try {
   const launcher = await launcherBinary();
   supervisor = isSupervisor(launcher);
   log(`launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherVersion(launcher)})`);
-  standin = await startStandIn({ port: port(), files: path.join(WORK, "files"), log: path.join(OUT, "standin.log") });
-  mkdirSync(path.join(WORK, "files"), { recursive: true });
   if (legs.some((l) => ["fresh", "jump", "rollback", "aged-transition", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
   for (const leg of legs) {
     // A launcher one leg published (aged-transition, skip-five) is not on the stand-in for the next: each leg's
