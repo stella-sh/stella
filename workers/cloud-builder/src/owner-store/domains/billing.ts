@@ -320,6 +320,14 @@ const monthBounds = (now: number, anchor: number) => {
   return { start, end: at(endYear, endMonth) };
 };
 
+// A Free account's month runs on the calendar (UTC) until a paid plan anchors it at its billing
+// period. Derived from the month, not from "now", so billing.status (a live view re-read on every
+// owner write and every 30 s) reports the same reset time before and after the row is first written.
+const calendarMonthStart = (now: number): number => {
+  const date = new Date(now);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+};
+
 const defaultAccount = (now: number): AccountRow => ({
   plan: "free",
   usage_mode: "default",
@@ -331,13 +339,14 @@ const defaultAccount = (now: number): AccountRow => ({
   cancel_at_period_end: 0,
   payment_method_brand: null,
   payment_method_last4: null,
-  monthly_anchor_at: now,
+  monthly_anchor_at: calendarMonthStart(now),
   rolling_used: 0,
-  rolling_started_at: now,
+  // Idle: the 5-hour window starts with the first metered use.
+  rolling_started_at: 0,
   weekly_used: 0,
   weekly_started_at: weekBounds(now).start,
   monthly_used: 0,
-  monthly_started_at: monthBounds(now, now).start,
+  monthly_started_at: monthBounds(now, calendarMonthStart(now)).start,
   total_used: 0,
   total_requests: 0,
   credit_balance: 0,
@@ -391,6 +400,12 @@ type Window = { used: number; limit: number; resetAt: number; exceeded: boolean 
 
 type UsageSnapshot = {
   rolling: Window;
+  /**
+   * What billing.status reports as the rolling reset: the running window's end, or while the
+   * window is idle (it starts with the next use) the end of the last one (0 if it never ran).
+   * Never "now + 5 h": that changed the live value on every re-evaluation.
+   */
+  rollingReportedResetAt: number;
   weekly: Window;
   monthly: Window;
   lifetime: Window | null;
@@ -418,7 +433,8 @@ const usageSnapshot = (config: BillingConfig, row: AccountRow, now: number, with
   const weeklyActive = row.weekly_started_at >= week.start;
   const weeklyUsed = weeklyActive ? row.weekly_used : 0;
 
-  const month = monthBounds(now, row.monthly_anchor_at > 0 ? row.monthly_anchor_at : now);
+  // No anchor (0) means calendar months, never "now" (which made the month restart on every read).
+  const month = monthBounds(now, Math.max(0, row.monthly_anchor_at));
   const monthlyActive = row.monthly_started_at >= month.start;
   const monthlyUsed = monthlyActive ? row.monthly_used : 0;
 
@@ -430,6 +446,11 @@ const usageSnapshot = (config: BillingConfig, row: AccountRow, now: number, with
   });
   return {
     rolling: window(rollingUsed, limit(planConfig.rollingLimitUsd), rollingStart + rollingMs),
+    rollingReportedResetAt: rollingActive
+      ? rollingStart + rollingMs
+      : row.rolling_started_at > 0
+        ? row.rolling_started_at + rollingMs
+        : 0,
     weekly: window(weeklyUsed, limit(planConfig.weeklyLimitUsd), week.end),
     monthly: window(monthlyUsed, limit(planConfig.monthlyLimitUsd), month.end),
     lifetime:
@@ -2364,6 +2385,8 @@ export const closeStripeCustomer = async (ctx: OwnerContext): Promise<void> => {
   }
 };
 
+const withoutRetryAfter = ({ retryAfterMs: _retryAfterMs, ...limit }: StellaUsageLimit): StellaUsageLimit => limit;
+
 const usd = (microCents: number) => Number((microCents / MICRO_CENTS_PER_USD).toFixed(4));
 
 const status = (ctx: {
@@ -2384,7 +2407,8 @@ const status = (ctx: {
     plan: config.enabled ? plan(row) : "max",
     ...(standing ? { standing } : {}),
     cloudSandbox: cloudSandboxAccess(ctx),
-    ...(access.usageLimit ? { usageLimit: access.usageLimit } : {}),
+    // retryAfterMs counts down from now; the live value carries the windows' fixed reset times instead.
+    ...(access.usageLimit ? { usageLimit: withoutRetryAfter(access.usageLimit) } : {}),
     subscriptionStatus: row.subscription_status,
     cancelAtPeriodEnd: row.cancel_at_period_end === 1,
     currentPeriodEnd: row.current_period_end > 0 ? row.current_period_end : null,
@@ -2397,7 +2421,7 @@ const status = (ctx: {
       monthlyLimitUsd: usd(snapshot.monthly.limit),
       lifetimeUsedUsd: usd(snapshot.lifetime?.used ?? includedLifetimeUsed(row)),
       lifetimeLimitUsd: snapshot.lifetime ? usd(snapshot.lifetime.limit) : null,
-      rollingResetsAt: snapshot.rolling.resetAt,
+      rollingResetsAt: snapshot.rollingReportedResetAt,
       weeklyResetsAt: snapshot.weekly.resetAt,
       monthlyResetsAt: snapshot.monthly.resetAt,
       reservedUsd: usd(access.reservedMicroCents),

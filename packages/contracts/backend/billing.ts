@@ -35,8 +35,14 @@ export type BillingUsage = {
   monthlyLimitUsd: number;
   lifetimeUsedUsd: number;
   lifetimeLimitUsd: number | null;
+  /**
+   * The 5-hour window's end while it runs. While it is idle (it starts with the next use) this is
+   * the end of the last window, in the past, or 0 if it never ran. Stable between re-reads: the
+   * live value only changes when usage or the account does.
+   */
   rollingResetsAt: number;
   weeklyResetsAt: number;
+  /** End of the current billing month: a paid plan's period, else the UTC calendar month. */
   monthlyResetsAt: number;
   reservedUsd: number;
   availableUsd: number | null;
