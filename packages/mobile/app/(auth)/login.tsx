@@ -167,9 +167,16 @@ export default function LoginScreen() {
               {
                 method: "POST",
                 headers: buildMagicLinkHeaders(proof),
-                body: JSON.stringify({ email: trimmed, claimHash, attemptId: newAttemptId }),
+                body: JSON.stringify({
+                  email: trimmed,
+                  claimHash,
+                  attemptId: newAttemptId,
+                }),
               },
-              { label: "Sending your sign-in link", timeoutMs: REQUEST_BUDGET_MS.call },
+              {
+                label: "Sending your sign-in link",
+                timeoutMs: REQUEST_BUDGET_MS.call,
+              },
             );
             return {
               response,
@@ -182,7 +189,9 @@ export default function LoginScreen() {
       const started = readSignInHandoffStart(body);
       if (!response.ok || !started) {
         dropAttempt(newAttemptId);
-        throw new Error(readMagicLinkSendError(body) || t("mobile.login.sendFailed"));
+        throw new Error(
+          readMagicLinkSendError(body) || t("mobile.login.sendFailed"),
+        );
       }
       const deadline = signInAttemptDeadline(started, steadyNow());
       attemptsRef.current = attemptsRef.current.map((tracked) =>
@@ -344,7 +353,10 @@ export default function LoginScreen() {
         try {
           await authClient.adoptSessionToken(outcome.token);
         } catch {
-          setSubmitState({ type: "error", message: t("mobile.login.finishFailed") });
+          setSubmitState({
+            type: "error",
+            message: t("mobile.login.finishFailed"),
+          });
         }
         return;
       }
@@ -420,14 +432,21 @@ export default function LoginScreen() {
                 style={({ pressed }) => [
                   styles.socialButton,
                   styles.appleButton,
+                  // On a dark screen Sign in with Apple is the white button (Apple's guidelines); black would vanish.
+                  isDark ? styles.appleButtonOnDark : null,
                   pressed ? styles.socialButtonPressed : null,
                   submitState.type === "apple"
                     ? styles.primaryButtonDisabled
                     : null,
                 ]}
               >
-                <AppleIcon />
-                <Text style={styles.appleButtonText}>
+                <AppleIcon color={isDark ? "#000000" : "#FFFFFF"} />
+                <Text
+                  style={[
+                    styles.appleButtonText,
+                    isDark ? styles.appleButtonTextOnDark : null,
+                  ]}
+                >
                   {submitState.type === "apple"
                     ? t("mobile.login.openingApple")
                     : t("mobile.login.continueWithApple")}
@@ -611,7 +630,6 @@ export default function LoginScreen() {
                 </Text>
               </Pressable>
             ) : null}
-
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -641,11 +659,11 @@ export default function LoginScreen() {
   );
 }
 
-function AppleIcon() {
+function AppleIcon({ color }: { color: string }) {
   return (
     <Svg width={18} height={18} viewBox="0 0 18 18">
       <Path
-        fill="#FFFFFF"
+        fill={color}
         d="M14.38 9.55c-.02-2.08 1.7-3.09 1.78-3.14-.97-1.42-2.48-1.61-3.01-1.63-1.27-.13-2.5.75-3.14.75-.65 0-1.64-.73-2.7-.71-1.38.02-2.67.82-3.38 2.08-1.46 2.53-.37 6.25 1.03 8.3.7 1 1.52 2.12 2.6 2.08 1.05-.04 1.44-.67 2.7-.67s1.62.67 2.72.65c1.13-.02 1.85-1.01 2.52-2.03.8-1.15 1.13-2.28 1.14-2.34-.03-.01-2.24-.86-2.26-3.34ZM12.32 3.43c.56-.7.94-1.65.84-2.61-.82.04-1.85.57-2.43 1.25-.52.61-.99 1.6-.87 2.52.93.07 1.88-.47 2.46-1.16Z"
       />
     </Svg>
@@ -733,6 +751,13 @@ const makeStyles = (colors: Colors) =>
     appleButton: {
       backgroundColor: "#000000",
       borderColor: "#000000",
+    },
+    appleButtonOnDark: {
+      backgroundColor: "#FFFFFF",
+      borderColor: "#FFFFFF",
+    },
+    appleButtonTextOnDark: {
+      color: "#000000",
     },
     appleButtonText: {
       color: "#FFFFFF",
