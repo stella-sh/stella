@@ -40,9 +40,10 @@ export function pidsWithEnv(key: string, value: string): number[] {
 
 /** This process's environment without Stella's own settings (STELLA_*, VITE_*): run from inside a Stella (an agent's
  *  shell), they are that Stella's (STELLA_LAUNCHER_PUBLISHED=1, its backend, its data dir) and would shape the
- *  launchers and bundles built here. */
+ *  launchers and bundles built here. Where its tools are (the node/bun/git shims there need them) stays. */
+const TOOL_PATHS = /^STELLA_(NODE_BIN|NODE_SHIM_DIR|BUN_PATH|GIT_BIN|REAL_GIT_BIN)$/;
 export const hostFreeEnv = (): Record<string, string> =>
-  Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && !/^(STELLA_|VITE_)/.test(e[0])));
+  Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && (TOOL_PATHS.test(e[0]) || !/^(STELLA_|VITE_)/.test(e[0]))));
 
 export const alive = (pid: number) => {
   try {
