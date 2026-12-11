@@ -15,6 +15,7 @@ import { Button, errorText, Field, GlassCircle, Hairline, Note, PRESS, rt, Secti
 import { firstName, messagesPage, newClientId, openConversation, openStella, shownName } from "./state";
 import { jumpTo } from "./jump";
 import { pickNotify, pickPicture, SearchHitRow, shareTeamInvite, tellNotAdded } from "./ConversationsPanel";
+import { useCallsAvailable } from "./calls-available";
 import { blockPerson, report } from "./safety";
 
 // The top bar's middle over a conversation with people (as Stella's status pill is over her chat):
@@ -68,6 +69,7 @@ export function useSubtitle(conversation: SocialConversation | null | undefined)
 }
 
 export const PeopleTitle = memo(function PeopleTitle({ conversationId, maxWidth }: { conversationId: string; maxWidth: number }) {
+  const callsOn = useCallsAvailable();
   const t = useT();
   const tk = useTokens();
   const c = useRn();
@@ -89,7 +91,7 @@ export const PeopleTitle = memo(function PeopleTitle({ conversationId, maxWidth 
           </text>
         ) : null}
       </col>
-      {conversation.call ? <Icon icon={glyph("phone-call")} size={14} color={c.ok} /> : null}
+      {callsOn && conversation.call ? <Icon icon={glyph("phone-call")} size={14} color={c.ok} /> : null}
     </row>
   );
 });
@@ -197,6 +199,7 @@ function Row({ id, icon, label, detail, danger, onPress }: { id: string; icon?: 
 const fail = (t: ReturnType<typeof useT>) => (e: unknown) => void phoneSheet({ title: t("messages.phone.failed"), message: errorText(e), actions: [], cancel: t("common.gotIt"), alert: true });
 
 function MainPage({ conversation, go }: { conversation: SocialConversation; go: (p: SheetPage) => void }) {
+  const callsOn = useCallsAvailable();
   const t = useT();
   const tPlural = useTPlural();
   const c = useRn();
@@ -238,7 +241,7 @@ function MainPage({ conversation, go }: { conversation: SocialConversation; go: 
         {conversation.kind === "dm" ? null : <ActionTile id="phone-people-sheet-members" icon="people" label={t("messages.header.members")} onPress={() => go("members")} />}
         <ActionTile id="phone-people-sheet-notify" icon={conversation.notify === "none" ? "bell-slash" : "bell"} label={notifyLabel} onPress={() => void pickNotify({ conversationId: conversation.id }, conversation.notify, t)} />
       </row>
-      {conversation.call ? (
+      {callsOn && conversation.call ? (
         <row w="full" mt={12} px={14} h={52} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)}>
           <Icon icon={glyph("phone-call")} size={16} color={c.ok} />
           <text {...TEXT.listDetail} color={c.text} grow={1}>

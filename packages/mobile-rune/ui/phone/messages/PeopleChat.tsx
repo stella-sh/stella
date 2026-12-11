@@ -41,6 +41,7 @@ import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
 import { firstName, newClientId, shownName, traceMark } from "./state";
 import { takeJump, useJumpTarget } from "./jump";
+import { useCallsAvailable } from "./calls-available";
 import { report, reportMessage, blockPerson } from "./safety";
 
 // A conversation with people on the phone, in the chat's place under the same top bar and over the
@@ -609,6 +610,7 @@ function CallLine({ participants }: { participants: number }) {
 
 /** The conversation's messages: what is live (`social.thread`), what was read back before it (`social.history`), or the stretch around a message jumped to. */
 export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, topPad, bottomInset }: { conversationId: string; topPad: number; bottomInset: number }) {
+  const callsOn = useCallsAvailable();
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -745,7 +747,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     return <col w="full" h="full" />;
   }
   const showNames = conversation.kind !== "dm";
-  const call = conversation.call;
+  const call = callsOn ? conversation.call : null;
   return (
     <box w="full" h="full">
     <col

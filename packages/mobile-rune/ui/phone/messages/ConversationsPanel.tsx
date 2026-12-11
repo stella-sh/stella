@@ -23,6 +23,7 @@ import { useDrawerBack, useDrawerSubpage } from "../nav";
 import { countLabel, UnreadBadge } from "./unread";
 import { firstName, messagesPage, newClientId, openConversation, openStella, shownName, useActionId, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
+import { useCallsAvailable } from "./calls-available";
 import { answerPendingInvite, inviteCodeOf, inviteEventKind, recordInviteStep } from "./invite";
 import { systemLine, upload } from "./PeopleChat";
 import { peoplePlainText } from "../../../../desktop-rune/ui/features/messages/people-text";
@@ -358,6 +359,7 @@ function preview(conversation: SocialConversation, meId: string | undefined, t: 
 }
 
 function ConversationRow({ conversation, selected, meId }: { conversation: SocialConversation; selected: boolean; meId: string | undefined }) {
+  const callsOn = useCallsAvailable();
   const t = useT();
   const tPlural = useTPlural();
   const c = useRn();
@@ -399,7 +401,7 @@ function ConversationRow({ conversation, selected, meId }: { conversation: Socia
           ) : null}
         </row>
         <row gap={8} align="center">
-          {conversation.call ? (
+          {callsOn && conversation.call ? (
             <row gap={4} align="center" shrink={false}>
               <Icon icon={glyph("phone-call")} size={13} color={c.ok} />
               <text {...TEXT.listDetail} size={14} color={c.ok} nowrap>
@@ -514,6 +516,7 @@ function TeamBlock({ team, selected }: { team: SocialCommunity; selected: string
 }
 
 function ChannelRow({ channel, selected }: { channel: SocialConversation; selected: boolean }) {
+  const callsOn = useCallsAvailable();
   const c = useRn();
   const bold = channel.unread > 0 || channel.mentioned;
   return (
@@ -538,7 +541,7 @@ function ChannelRow({ channel, selected }: { channel: SocialConversation; select
       <text {...TEXT.listDetail} size={16} weight={bold ? 700 : 500} color={bold || selected ? c.text : c.textMuted} maxLines={1} grow={1} shrink>
         {channel.title}
       </text>
-      {channel.call ? <Icon icon={glyph("phone-call")} size={13} color={c.ok} /> : null}
+      {callsOn && channel.call ? <Icon icon={glyph("phone-call")} size={13} color={c.ok} /> : null}
       <Unread conversation={channel} />
     </row>
   );
