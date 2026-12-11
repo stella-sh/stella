@@ -13,7 +13,7 @@ import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame } from "./HtmlViewFrame";
 import { onPhone, phoneViewerKeyboardPad, usePhoneFieldIn, useViewerInsets } from "../shell/phone";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDriveOpener } from "./view-drive-access";
 import { flushViewScreen, noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 import { ViewHelperAwayNote, useHelperAway } from "./ViewHelperAway";
@@ -191,7 +191,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     const page = snapshot as ViewSnapshot & { html: string };
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} openDrive={openOwnViewDriveLink} />
+        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
       </col>,
     );
   }
@@ -210,7 +210,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
       <col grow={1} minH={0} w="full" pad={20}>
         {/* Solid background lets edge gradients replace scroller `scrollFade` with zero offscreen `Rgba16Float` layer passes while scrolling. */}
-        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} openDrive={openOwnViewDriveLink} />
+        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} openDrive={ownViewDriveOpener(filePath)} />
         <box absolute={{ left: 20, top: 20, right: 20 }} h={20} gradient={topFeather} inert />
         {typingHere ? null : <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />}
       </col>

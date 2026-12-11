@@ -4,7 +4,7 @@ import { VIEW_SHOT_HEIGHT, VIEW_SHOT_PAD, VIEW_SHOT_SETTLE_MAX_MS, VIEW_SHOT_SET
 import type { DrawnViewShot, ViewShotJob } from "../../host/views/view-shots";
 import { useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDriveOpener } from "./view-drive-access";
 import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 
@@ -113,11 +113,11 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background}>
         {page ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full">
-            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} openDrive={openOwnViewDriveLink} />
+            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} openDrive={ownViewDriveOpener(job.filePath)} />
           </col>
         ) : tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>
-            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
+            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={ownViewDriveOpener(job.filePath)} />
           </col>
         ) : problem ? (
           <col id={`${windowId}:room`} grow={1} center pad={24} gap={12}>

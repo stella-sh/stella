@@ -1,11 +1,10 @@
 import { GESTURE_MS } from "@stella/views/call-policy";
-import { viewDrivePicturePath, viewDriveTargetPath } from "@stella/views/links";
-import { viewDriveUrls } from "./view-drive";
+import { viewDriveTargetPath } from "@stella/views/links";
 
 /**
- * Drive files for one HTML view's page (`stella://drive/<path>`), with TSX views' rules: they open and load only where the
- * frame was given `openDrive` (the owner's own surfaces; a shared page has none, so its links do nothing and its
- * pictures are never fetched), only from this account's Drive, and only paths `viewDriveHrefPath` accepts.
+ * Drive files for one HTML view's page (`stella://drive/<path>`): pressed links open only where the frame was given
+ * `openDrive` (the owner's own surfaces, and not for a View taken from a shared link), only from this account's Drive,
+ * and only paths `viewDriveTargetPath` accepts. The phone gives pages no Drive pictures.
  */
 export function htmlViewDrive(openDrive: () => ((drivePath: string) => void) | undefined) {
   let pressAt: number | null = null;
@@ -24,11 +23,13 @@ export function htmlViewDrive(openDrive: () => ((drivePath: string) => void) | u
       pressAt = null;
       open(path);
     },
-    /** A link the page can load for its `<img src="stella://drive/<picture>">`, or null where it gets none. */
-    async pictureUrl(src: unknown): Promise<string | null> {
-      if (!openDrive()) return null;
-      const path = viewDrivePicturePath(src);
-      return path ? viewDriveUrls.resolve(path) : null;
+    /**
+     * A link the page can load for its `<img src="stella://drive/<picture>">`: none on the phone. A page must never hold a
+     * Drive link it could read back and send anywhere, and the phone has no per-frame picture links (desktop's
+     * stella-view-picture), so HTML Views here show no Drive pictures.
+     */
+    async pictureUrl(_src: unknown): Promise<string | null> {
+      return null;
     },
   };
 }

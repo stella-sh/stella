@@ -11,7 +11,7 @@ import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
 import type { ViewSnapshot } from "@stella/views/session";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDriveOpener } from "./view-drive-access";
 import { onPhone, usePhoneSafeTop } from "../shell/phone";
 import { PHONE_TOPBAR_H } from "../shell/metrics";
 import { useComposerAreaTop } from "../shell/workspace-stage/viewer-geometry";
@@ -287,16 +287,16 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background} {...(phonePage ? { border: tk.c.panelSurfaceBorder, onLayout: onTileLayout } : {})}>
         {phonePage ? (
           <col absolute={PAGE_IN_BORDER} inert hidden={!pageClear} motion={PAGE_SHOW}>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} openDrive={openOwnViewDriveLink} />
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} openDrive={ownViewDriveOpener(filePath)} />
           </col>
         ) : page && onScreen && nativeHtmlViews() ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still openDrive={openOwnViewDriveLink} />
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still openDrive={ownViewDriveOpener(filePath)} />
           </col>
         ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>
             <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
+              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={ownViewDriveOpener(filePath)} />
             </col>
           </box>
         ) : (
