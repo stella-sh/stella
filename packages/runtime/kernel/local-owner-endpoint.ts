@@ -1,6 +1,3 @@
-// This computer's own owner store (no account), as the desktop host publishes it
-// (`@stella/contracts/local-owner`): read again whenever the file changes, so a host restart's new
-// port and token reach the runtime without restarting it.
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
@@ -32,7 +29,6 @@ export const readLocalOwnerEndpoint = (stellaDataDir: string | null | undefined)
   return alive(endpoint);
 };
 
-/** A file left by a host that has since quit (or the Electron fallback, which keeps no store) names no store. */
 const alive = (endpoint: LocalOwnerEndpoint | null): LocalOwnerEndpoint | null => {
   if (!endpoint?.pid) return endpoint;
   try {

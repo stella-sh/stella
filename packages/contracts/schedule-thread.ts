@@ -4,7 +4,6 @@ export const SCHEDULE_THREAD_ID_MAX_CHARS = 128;
 
 export type ScheduledThreadFire =
   | { kind: "task"; prompt: string; note?: string }
-  /** `listening`: the watch runs on events, not on a clock. */
   | { kind: "finding"; found: string; instructions: string; once: boolean; listening?: boolean }
   | { kind: "failure"; error: string; instructions: string; repair: string };
 

@@ -45,6 +45,7 @@ export const resolveRunnerLlmRouteWithMetadata = async (
   agentType: string,
   modelName: string | undefined,
   reasoningEffort?: string,
+  options: { fetchUnknownModel?: boolean } = {},
 ): Promise<ResolvedLlmRoute> => {
   const site = createRunnerSiteConfig(context);
   const route = resolveLlmRouteForCatalogEnrichment({
@@ -62,6 +63,7 @@ export const resolveRunnerLlmRouteWithMetadata = async (
     backendUrl: context.state.backendUrl,
     stellaDataDir: context.stellaDataDir,
     reasoningEffort,
+    ...(options.fetchUnknownModel === false ? { fetchUnknownModel: false } : {}),
   });
 };
 

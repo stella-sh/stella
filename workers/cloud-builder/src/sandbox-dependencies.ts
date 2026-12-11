@@ -121,7 +121,7 @@ export const dependencyAdoptionLines = (indexPath: string): string[] => [
   'chown -R 42424:42424 -- "$adopt/world"',
   'chgrp 42424 -- "$adopt"',
   'chmod 0750 -- "$adopt"',
-  `if ${IN_TOOL_TREE} /usr/bin/find "$root" -type d -name node_modules -prune -printf '%P\\0%T@\\0%m\\0' | jq -cRs 'split("\\u0000") as $f | {complete: false, entries: ([range(0; ($f | length) - 2; 3) | {key: $f[.], value: {kind: "dir", mode: ($f[. + 2] | explode | reduce .[] as $digit (0; . * 8 + $digit - 48)), size: 0, mtime: (($f[. + 1] | tonumber) * 1000 | floor)}}] | from_entries)}' >"${indexPath}.tmp" && mv -f -- "${indexPath}.tmp" "${indexPath}"; then`,
+  `if ${IN_TOOL_TREE} /usr/bin/find "$root" -path "$root/drive" -prune -o -type d -name node_modules -prune -printf '%P\\0%T@\\0%m\\0' | jq -cRs 'split("\\u0000") as $f | {complete: false, entries: ([range(0; ($f | length) - 2; 3) | {key: $f[.], value: {kind: "dir", mode: ($f[. + 2] | explode | reduce .[] as $digit (0; . * 8 + $digit - 48)), size: 0, mtime: (($f[. + 1] | tonumber) * 1000 | floor)}}] | from_entries)}' >"${indexPath}.tmp" && mv -f -- "${indexPath}.tmp" "${indexPath}"; then`,
   `${IN_TOOL_TREE} /bin/bash -c ${shellQuote(ADOPT_NODE_MODULES_SCRIPT)} adopt-node-modules "$root" "$adopt/world" || true`,
   "fi",
   `${IN_TOOL_TREE} /bin/rm -rf -- "$adopt/world" || true`,

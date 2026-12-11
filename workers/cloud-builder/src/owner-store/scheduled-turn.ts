@@ -12,11 +12,6 @@ import { HEADER_TURN_AUTH_KIND } from "../turn-start-request.js";
 import type { GateHostDependencies } from "./gate-host.js";
 import type { ScheduledTurnStart, ScheduledTurnStarted } from "./registry.js";
 
-/**
- * What a failed start proves about its idempotency key: `never` — that key's run was not placed and never will be;
- * `ended` — that key's run is over (it may have run first); `refused` — this request was answered with a refusal, which
- * says nothing about an earlier try under the same key; `unknown` — no authoritative answer (5xx, lost response).
- */
 export type ScheduledTurnAdmission = "never" | "ended" | "refused" | "unknown";
 
 export class ScheduledTurnError extends Error {
@@ -57,7 +52,7 @@ const startOnDesktop = async (
       targetDeviceId: input.targetDeviceId,
       ...(input.computerOnly?.ownDevice ? { requestingDeviceId: input.targetDeviceId } : {}),
       conversationId: input.conversationId,
-      requiredCapabilities: ["chat"],
+      requiredCapabilities: ["chat", ...(input.requiredCapabilities ?? [])],
       payload: {
         schemaVersion: 1,
         prompt: input.prompt,
@@ -68,6 +63,7 @@ const startOnDesktop = async (
               scheduledAgent: {
                 description: input.agent.description,
                 ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
+                ...(input.agent.topTier ? { topTier: true as const } : {}),
               },
             }
           : {}),
@@ -83,7 +79,6 @@ const startOnDesktop = async (
     throw new ScheduledTurnError(dispatch.errorMessage ?? "The scheduled run could not be placed.", {
       retryable: true,
       computerAway: Boolean(input.computerOnly) && dispatch.state === "blocked",
-      // A blocked dispatch was never placed; a failed one is terminal but may have run first.
       admission: dispatch.state === "blocked" ? "never" : "ended",
     });
   }
@@ -102,6 +97,7 @@ const startInCloud = async (
     lane: "schedule",
     source: "schedule",
     hiddenMessage: true,
+    ...(input.execution ? { execution: input.execution } : {}),
     ...(input.title.trim() ? { title: input.title.trim().slice(0, TURN_TITLE_MAX_CHARS) } : {}),
     ...(input.agent && agentThreadId
       ? {
@@ -110,6 +106,8 @@ const startInCloud = async (
             threadId: agentThreadId,
             description: input.agent.description.slice(0, 1_000),
             ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
+            ...(input.agent.cloudModel ? { model: input.agent.cloudModel } : {}),
+            ...(input.reservation ? { reservation: input.reservation } : {}),
           },
         }
       : {}),
@@ -146,7 +144,6 @@ const startInCloud = async (
       : `The scheduled run was refused (${response.status}).`,
     {
       retryable: body?.error?.retryable === true || response.status >= 500,
-      // A 5xx is not an answer: the admission receipt for this clientMsgId may exist, so only a replay can tell.
       admission: response.status >= 500 ? "unknown" : "refused",
       conversationGone:
         code === "owner_mismatch" ||

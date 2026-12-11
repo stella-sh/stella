@@ -33,12 +33,13 @@ import {
   evidenceSourceKind,
   formatByteSize,
   formatDuration,
-  humanTitleFor,
+  humanTitleText,
   plainKindLabel,
   playbackMimeTypeFor,
-  stackTitleFor,
+  stackTitleText,
   type EvidenceSourceKind,
 } from "@stella/contracts/chat-evidence-naming";
+import { t } from "./i18n-service.js";
 import {
   cloudWorldDrivePath,
   driveLinkPath,
@@ -211,10 +212,6 @@ const cardIdForPlan = (plan: CardPlan, contentKey: string): string => {
   return `${CACHE_SCHEMA}:${digest}`;
 };
 
-/**
- * Rebinds a cached or coalesced content card to the exact requested path(s), title, and id so
- * two distinct files sharing identical bytes never return each other's filename or open the wrong path.
- */
 const rebindCardToPlan = (
   card: EvidenceCard,
   plan: CardPlan,
@@ -223,7 +220,7 @@ const rebindCardToPlan = (
   const id = cardIdForPlan(plan, contentKey);
   if (plan.kind === "single") {
     const entry = plan.entry;
-    const title = humanTitleFor(entry.filePath, entry.kind);
+    const title = humanTitleText(entry.filePath, entry.kind, t);
     const samePath = card.sourcePaths.length === 1 && card.sourcePaths[0] === entry.filePath;
     if (samePath && card.id === id && card.title === title && card.byteSize === entry.byteSize) {
       return card;
@@ -249,13 +246,13 @@ const rebindCardToPlan = (
   }
 
   const sourcePaths = plan.entries.map((entry) => entry.filePath);
-  const title = stackTitleFor(sourcePaths, plan.sourceKind);
+  const title = stackTitleText(sourcePaths, plan.sourceKind, t);
   const frames = card.frames?.map((frame, index) => {
     const target = plan.entries[index];
     return target
       ? {
           ...frame,
-          title: humanTitleFor(target.filePath, target.kind),
+          title: humanTitleText(target.filePath, target.kind, t),
           sourcePath: target.filePath,
         }
       : frame;
@@ -273,7 +270,7 @@ const rebindCardToPlan = (
 const plainCard = (id: string, entry: SourceEntry): EvidenceCard => ({
   id,
   kind: "plain",
-  title: humanTitleFor(entry.filePath, entry.kind),
+  title: humanTitleText(entry.filePath, entry.kind, t),
   subtitle: `${plainKindLabel(entry.filePath)} · ${formatByteSize(entry.byteSize)}`,
   sourcePaths: [entry.filePath],
   byteSize: entry.byteSize,
@@ -288,7 +285,7 @@ const elsewhereCard = (entry: SourceEntry): EvidenceCard => ({
       : entry.kind === "bundle" || entry.kind === "folder"
         ? "bundle"
         : "plain",
-  title: humanTitleFor(entry.filePath, entry.kind),
+  title: humanTitleText(entry.filePath, entry.kind, t),
   subtitle: plainKindLabel(entry.filePath),
   sourcePaths: [entry.filePath],
   extensionLabel: plainKindLabel(entry.filePath),
@@ -302,7 +299,7 @@ const buildSingleCard = async (
   const box = boxFor(cardKind);
   const base = {
     id,
-    title: humanTitleFor(entry.filePath, entry.kind),
+    title: humanTitleText(entry.filePath, entry.kind, t),
     sourcePaths: [entry.filePath],
     byteSize: entry.byteSize,
   };
@@ -420,7 +417,7 @@ const buildStackCard = async (
           ? await rasterizeImageFile(entry.filePath, box.width, box.height)
           : await videoPosterRaster(entry.filePath, box.width, box.height);
       return {
-        title: humanTitleFor(entry.filePath, entry.kind),
+        title: humanTitleText(entry.filePath, entry.kind, t),
         sourcePath: entry.filePath,
         ...(thumbnail ? { thumbnail } : {}),
       };
@@ -429,9 +426,10 @@ const buildStackCard = async (
   return {
     id,
     kind: "stack",
-    title: stackTitleFor(
+    title: stackTitleText(
       entries.map((entry) => entry.filePath),
       sourceKind,
+      t,
     ),
     subtitle: `${entries.length} items · click to flip through`,
     sourcePaths: entries.map((entry) => entry.filePath),
@@ -509,7 +507,7 @@ const buildDriveCard = async (
   const kind = evidenceSourceKind(file.drivePath, false);
   const base = {
     id,
-    title: humanTitleFor(file.drivePath, kind),
+    title: humanTitleText(file.drivePath, kind, t),
     sourcePaths: [driveLinkTarget(file.drivePath)],
     byteSize: file.sizeBytes,
   };
@@ -706,7 +704,7 @@ export const createChatEvidenceService = (options: {
       const card: EvidenceCard = {
         id: `peer:${digest.slice(0, 32)}`,
         kind: "page",
-        title: humanTitleFor(entry.filePath, entry.kind),
+        title: humanTitleText(entry.filePath, entry.kind, t),
         subtitle: formatByteSize(entry.byteSize),
         sourcePaths: [entry.filePath],
         byteSize: entry.byteSize,
@@ -732,7 +730,7 @@ export const createChatEvidenceService = (options: {
       if (card.kind === "plain") return null;
       const placed: EvidenceCard = {
         ...card,
-        title: humanTitleFor(entry.filePath, entry.kind),
+        title: humanTitleText(entry.filePath, entry.kind, t),
         sourcePaths: [entry.filePath],
         byteSize: entry.byteSize,
       };
@@ -751,7 +749,6 @@ export const createChatEvidenceService = (options: {
     try {
       cacheKey = await planCacheKey(plan);
     } catch {
-      // Unreadable / permission-denied or vanished after stat: return clean fallback card without failing the batch.
       if (plan.kind === "single") {
         statHashes.delete(plan.entry.filePath);
         const fallbackId = `unreadable:${createHash("sha1").update(plan.entry.filePath).digest("hex").slice(0, 32)}`;

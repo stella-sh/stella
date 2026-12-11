@@ -11,44 +11,80 @@
 // a shared temp root holds other people's and other tools' folders, and an `sr-*` name alone proves nothing.
 // Folders from before the marker (sr-* directly in /var/tmp or /tmp) are never swept; remove them by hand.
 
-import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, constants } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, constants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { installedAppSharingGit } from "./isolation.mjs";
 import { releaseRunSink, type RunSink } from "./run-sink";
 
 const LINUX = process.platform === "linux";
 const WIN = process.platform === "win32";
 
-/** A stopped run nobody restarted within this long is gone; one stopped with --keep-data lasts a day. */
 const DEAD_RUN_MS = 2 * 60 * 60 * 1000;
 const KEPT_RUN_MS = 24 * 60 * 60 * 1000;
 
-/** The file in every run folder that says session.ts made it, for which run, for which user. */
 const MARKER = ".stella-rune-run";
 const MARKER_KIND = "stella-rune-run/1";
 const RUN_NAME = /^sr-[a-z0-9-]{1,22}$/i;
 
 const uid = () => process.getuid?.();
 
-const tempRoot = () => (WIN ? os.tmpdir() : LINUX && existsSync("/var/tmp") ? "/var/tmp" : "/tmp");
+const tempRoot = () => (LINUX && existsSync("/var/tmp") ? "/var/tmp" : "/tmp");
 
-/** STELLA_RUNE_RUNS_DIR, or this user's private folder in the temp root. */
+/**
+ * STELLA_RUNE_RUNS_DIR, or this user's private folder in the temp root. On Windows it is outside the user's profile
+ * (the temporary folder is inside it): a copy runs as another account there (win-jail.ts), which must reach its own
+ * run folder and nothing of the profile.
+ */
 export const runsRoot = () => {
   const configured = process.env.STELLA_RUNE_RUNS_DIR?.trim();
   if (configured) return configured;
-  return path.join(tempRoot(), WIN ? "srr" : `srr-${uid() ?? "u"}`);
+  if (WIN) return path.join(process.env.ProgramData || "C:\\ProgramData", "stella-test-copies", os.userInfo().username);
+  return path.join(tempRoot(), `srr-${uid() ?? "u"}`);
+};
+
+/**
+ * Windows: the runs folder is this user's and SYSTEM's alone (ProgramData lets every account read the folders made in
+ * it); win-jail.ts `grant` then opens each run folder to the test account, and only it.
+ */
+const closeToOthers = (root: string) => {
+  const me = os.userInfo().username.toLowerCase();
+  // Entries other than this user's and SYSTEM's (Administrators may hold one too), or inherited ones. A listing that
+  // fails or shows no entry at all is not a private folder: it refuses.
+  const strangers = () => {
+    const r = spawnSync("icacls", [root], { encoding: "utf8" });
+    const listed = (r.stdout ?? "").split(/\r?\n/).map((line) => line.replace(root, "").trim()).filter((line) => line.includes(":("));
+    if (r.status !== 0 || !listed.length) fail(`Could not read who may use the runs folder ${root}: ${(r.stdout + r.stderr).trim() || r.error?.message || `icacls exit ${r.status}`}`);
+    return listed.filter((line) => line.includes("(I)") || (!/^(NT AUTHORITY\\SYSTEM|BUILTIN\\Administrators):/i.test(line) && !line.toLowerCase().includes(`\\${me}:`)));
+  };
+  if (!strangers().length) return;
+  const r = spawnSync("icacls", [root, "/inheritance:r", "/grant:r", `${os.userInfo().username}:(OI)(CI)F`, "*S-1-5-18:(OI)(CI)F", "/Q"], { encoding: "utf8" });
+  if (r.status !== 0) fail(`Could not make the runs folder ${root} private: ${(r.stdout + r.stderr).trim()}`);
+  const left = strangers();
+  if (left.length) fail(`The runs folder ${root} is still open to others: ${left.join("; ")}`);
 };
 
 export const runDirFor = (name: string) => path.join(runsRoot(), `sr-${name}`);
+
+const isDraftCheckout = (repo: string): boolean => {
+  const installed = installedAppSharingGit(repo);
+  if (!installed) return false;
+  const gitPath = (which: string) => {
+    const out = spawnSync("git", ["rev-parse", "--path-format=absolute", which], { cwd: repo, encoding: "utf8" }).stdout?.trim() ?? "";
+    try { return realpathSync(out); } catch { return out; }
+  };
+  const real = (entry: string) => { try { return realpathSync(entry); } catch { return path.resolve(entry); } };
+  return gitPath("--absolute-git-dir") !== gitPath("--git-common-dir") && real(installed) !== real(repo);
+};
+
+export const defaultRunName = (repo: string) => `${isDraftCheckout(repo) ? "d" : "c"}${createHash("sha256").update(repo).digest("hex").slice(0, 7)}`;
 
 const fail = (message: string): never => {
   throw new Error(message);
 };
 
-/**
- * Creates the runs root if needed and checks it is a real folder (not a link) of this user's that no one else
- * can write to: another user who could plant or swap entries there could point a run, or the sweep, elsewhere.
- */
 export function ensureRunsRoot(): string {
   const root = runsRoot();
   try { mkdirSync(root, { recursive: true, mode: 0o700 }); } catch {}
@@ -58,10 +94,10 @@ export function ensureRunsRoot(): string {
   const me = uid();
   if (me !== undefined && info.uid !== me) fail(`The runs folder ${root} belongs to another user; set STELLA_RUNE_RUNS_DIR to a folder of yours.`);
   if (!WIN && (info.mode & 0o022) !== 0) fail(`Others can write to the runs folder ${root}; make it 0700 or set STELLA_RUNE_RUNS_DIR.`);
+  if (WIN && !process.env.STELLA_RUNE_RUNS_DIR?.trim()) closeToOthers(root);
   return root;
 }
 
-/** Makes `dir` (a fresh run folder, see runDirFor) and marks it as a run, so a later sweep may remove it. */
 export function markRunDir(dir: string) {
   ensureRunsRoot();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -70,7 +106,6 @@ export function markRunDir(dir: string) {
   writeFileSync(path.join(dir, MARKER), JSON.stringify({ kind: MARKER_KIND, name: path.basename(dir), uid: uid() ?? null, at: new Date().toISOString() }) + "\n", { mode: 0o600 });
 }
 
-/** Whether `dir` carries a marker markRunDir wrote for this folder and this user (read without following links). */
 function markedRun(dir: string): boolean {
   const file = path.join(dir, MARKER);
   let fd: number | undefined;
@@ -97,12 +132,6 @@ const readRecord = (file: string): { pids?: Record<string, number>; keptData?: b
 
 const mtime = (file: string) => { try { return statSync(file).mtimeMs; } catch { return 0; } };
 
-/**
- * Delete run folders whose processes are all gone and that nobody touched for a while: runs an agent never
- * stopped (it died, or its Stella did), and stopped runs kept with --keep-data that were never restarted.
- * Only marked run folders (markRunDir) of this user's in the runs root, never `keep` (the run being started),
- * never one with a live recorded process, never a link. Nothing outside the runs root is looked at.
- */
 export function sweepDeadRuns(keep: string): string[] {
   const root = ensureRunsRoot();
   const me = uid();
@@ -122,14 +151,12 @@ export function sweepDeadRuns(keep: string): string[] {
     if (Object.values({ ...last?.pids, ...pointer?.pids }).some((pid) => typeof pid === "number" && pid > 0 && alive(pid))) continue;
     const touched = Math.max(info.mtimeMs, ...[MARKER, "run.json", "last-run.json", "host.log", "metrics.jsonl", "desktop.log"].map((f) => mtime(path.join(dir, f))));
     if (now - touched < (last?.keptData ? KEPT_RUN_MS : DEAD_RUN_MS)) continue;
-    // Its private audio sink (run-sink.ts) goes first, by its own record; a folder whose sink can't go yet stays.
     if (!releaseRunSink(dir, pointer?.sink ?? last?.sink)) continue;
     try { forceRemove(dir); swept.push(dir); } catch {}
   }
   return swept;
 }
 
-/** Gives this user rwx on every folder under `dir` (symlinks never followed), so a recursive removal can get in. */
 const unlockFolders = (dir: string): void => {
   let info;
   try { info = lstatSync(dir); } catch { return; }

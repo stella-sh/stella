@@ -44,18 +44,24 @@ const execText = (
   timeoutMs: number,
 ): Promise<{ ok: boolean; stdout: string }> =>
   new Promise((resolve) => {
-    execFile(
-      file,
-      args,
-      {
-        timeout: timeoutMs,
-        windowsHide: true,
-        maxBuffer: 32 * 1024 * 1024,
-      },
-      (error, stdout) => {
-        resolve({ ok: !error, stdout: String(stdout ?? "") });
-      },
-    );
+    // Bun throws a failed posix_spawn (EPERM in a sandbox, EAGAIN at the process limit) instead of
+    // reporting it to the callback.
+    try {
+      execFile(
+        file,
+        args,
+        {
+          timeout: timeoutMs,
+          windowsHide: true,
+          maxBuffer: 32 * 1024 * 1024,
+        },
+        (error, stdout) => {
+          resolve({ ok: !error, stdout: String(stdout ?? "") });
+        },
+      );
+    } catch {
+      resolve({ ok: false, stdout: "" });
+    }
   });
 
 const parseRows = (stdout: string, columns: number): number[][] =>

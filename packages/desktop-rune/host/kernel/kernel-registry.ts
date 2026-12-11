@@ -1,12 +1,9 @@
-// Maps canonical `@stella-kernel/<rel>` module IDs to the process-lifetime Kernel module instances.
-// Every reloadable host+main generation requires Kernel modules through this table so source boots
-// and bytecode `.cache/host/app.js` boots share the exact same live Kernel singletons, with
-// subscription APIs automatically bound to the requiring generation's HostGenerationScope.
-
 import * as bridgeIo from "./bridge-io";
+import * as checkoutMove from "./checkout-move";
 import * as hostScope from "./host-scope";
 import * as handover from "./handover";
 import * as kernelFiles from "./kernel-files";
+import * as nativeTimers from "./native-timers";
 import * as platformVault from "./platform-vault";
 import * as reconciler from "../reconciler";
 import * as store from "../store";
@@ -17,12 +14,14 @@ import * as domMediaElement from "../dom/media-element";
 import * as domStorage from "../dom/storage";
 import * as domIntl from "../dom/intl";
 import * as domWebsocket from "../dom/websocket";
+import * as domIdle from "../dom/idle";
 import * as bootTrace from "../services/boot-trace";
 import * as uiMode from "../services/ui-mode";
 import * as sourceStamps from "../services/source-stamps";
 import * as memoryTrim from "../services/memory-trim";
 import * as hostModules from "../services/host-modules";
 import * as uiScope from "../services/ui-scope";
+import * as transparentFrames from "../services/transparent-frames";
 import * as uiLoader from "../services/ui-loader";
 import * as uiRegistry from "../services/ui-registry";
 import * as uiCache from "../services/ui-cache";
@@ -35,6 +34,8 @@ import * as trace from "../services/trace";
 import * as drawnMenus from "../services/drawn-menus";
 import * as updateTransitionScene from "../services/update-transition-scene";
 import * as hostBundle from "../services/host-bundle";
+import * as sharedExe from "../services/shared-exe";
+import * as hermesModules from "../services/hermes-modules";
 import * as platformEngine from "../platform/engine";
 import * as platformUiEvents from "../platform/ui-events";
 import * as platformClone from "../platform/clone";
@@ -57,7 +58,9 @@ import type { HostGenerationScope } from "./host-scope";
 
 const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/kernel/bridge-io": bridgeIo,
+  "@stella-kernel/host/kernel/checkout-move": checkoutMove,
   "@stella-kernel/host/kernel/host-scope": hostScope,
+  "@stella-kernel/host/kernel/native-timers": nativeTimers,
   "@stella-kernel/host/kernel/handover": handover,
   "@stella-kernel/host/kernel/kernel-files": kernelFiles,
   "@stella-kernel/host/kernel/platform-vault": platformVault,
@@ -65,6 +68,7 @@ const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/reconciler": reconciler,
   "@stella-kernel/host/store": store,
   "@stella-kernel/host/dom/index": domIndex,
+  "@stella-kernel/host/dom/idle": domIdle,
   "@stella-kernel/host/dom/document": domDocument,
   "@stella-kernel/host/dom/media": domMedia,
   "@stella-kernel/host/dom/media-element": domMediaElement,
@@ -77,6 +81,7 @@ const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/services/memory-trim": memoryTrim,
   "@stella-kernel/host/services/host-modules": hostModules,
   "@stella-kernel/host/services/ui-scope": uiScope,
+  "@stella-kernel/host/services/transparent-frames": transparentFrames,
   "@stella-kernel/host/services/ui-loader": uiLoader,
   "@stella-kernel/host/services/ui-registry": uiRegistry,
   "@stella-kernel/host/services/ui-cache": uiCache,
@@ -89,6 +94,8 @@ const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/services/drawn-menus": drawnMenus,
   "@stella-kernel/host/services/update-transition-scene": updateTransitionScene,
   "@stella-kernel/host/services/host-bundle": hostBundle,
+  "@stella-kernel/host/services/shared-exe": sharedExe,
+  "@stella-kernel/host/services/hermes-modules": hermesModules,
   "@stella-kernel/host/platform/engine": platformEngine,
   "@stella-kernel/host/platform/ui-events": platformUiEvents,
   "@stella-kernel/host/platform/clone": platformClone,
@@ -111,11 +118,13 @@ const BASE_MODULES: Record<string, unknown> = {
 
 const KERNEL_PREFIX = "@stella-kernel/";
 
+/** A kernel module by its `@stella-kernel/…` id, unscoped (the kernel's own view of it). */
+export const kernelModule = (id: string): unknown => BASE_MODULES[id];
+
 export function isKernelModuleId(id: string): boolean {
   return id.startsWith(KERNEL_PREFIX);
 }
 
-/** Creates a generation-scoped resolver for `@stella-kernel/*` modules + `node:fs`/`node:net`/`node:http`. */
 export function createGenerationModuleResolver(scope: HostGenerationScope) {
   const cache = new Map<string, unknown>();
 
@@ -128,7 +137,6 @@ export function createGenerationModuleResolver(scope: HostGenerationScope) {
     return scope.disposed ? null : scope;
   };
 
-  /** Wraps a Kernel EventEmitter singleton so listeners registered from Gen N always enter Gen N's scope. */
   const REG_METHODS = new Set<string | symbol>(["on", "once", "addListener", "prependListener", "prependOnceListener"]);
   const scopeEmitterProxy = <T extends object>(emitter: T): T => {
     const cachedMethods = new Map<PropertyKey, { raw: Function; wrapped: Function }>();

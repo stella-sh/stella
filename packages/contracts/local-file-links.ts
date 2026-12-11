@@ -107,26 +107,6 @@ export const dropAttachmentOnlyLines = (
       )
     : markdown;
 
-export const unlinkLocalFileLinks = (
-  markdown: string,
-  filePaths: readonly string[],
-): string => {
-  if (!markdown || filePaths.length === 0) return markdown;
-  const attached = new Set(filePaths);
-  const isAttached = (filePath: string) => attached.has(filePath);
-  return rewriteProseLines(markdown, (line) =>
-    isAttachmentOnlyLine(line, isAttached)
-      ? null
-      : line.replace(
-          MARKDOWN_LINK_PARTS_RE,
-          (match, bang: string, _label: string, angled?: string, bare?: string) => {
-            const filePath = parseFileLinkTarget(angled ?? bare ?? "");
-            return bang && filePath && attached.has(filePath) ? "" : match;
-          },
-        ),
-  );
-};
-
 export const extractMarkdownLinkTargets = (markdown: string): string[] =>
   markdown
     ? Array.from(
@@ -162,10 +142,6 @@ export const extractFileLinkTargets = (markdown: string): string[] =>
 export const extractDriveLinkPaths = (markdown: string): string[] =>
   uniqueParsed(markdown, driveLinkPath);
 
-/**
- * The Drive paths a reply links as text (`[label](stella://drive/…)`), outside code: the links a
- * reader can press where they were written. An image (`![…](…)`) is a picture, not a link.
- */
 export const extractDriveTextLinkPaths = (markdown: string): string[] => {
   if (!markdown) return [];
   const out = new Set<string>();

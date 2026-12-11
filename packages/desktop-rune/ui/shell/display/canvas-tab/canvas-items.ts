@@ -3,6 +3,7 @@ import {
   type FileEntry,
 } from "@/features/workspace-display/files-index";
 import { uiState } from "@/platform/ui-state";
+import { translateNow } from "@/shared/i18n";
 import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
 
 
@@ -14,7 +15,6 @@ export type CanvasHtmlItem = {
   createdAt: number;
   driveBacked?: boolean;
   cloudDrivePath?: string;
-  /** A page in a paired computer's own Drive: that computer's chat (as this device names it). */
   driveOwner?: string;
 };
 
@@ -106,7 +106,7 @@ const titleFromPayload = (
   payload: Extract<DisplayPayload, { kind: "canvas-html" }>,
 ): string => {
   if (payload.title && payload.title.trim().length > 0) return payload.title;
-  return payload.filePath.split(/[\\/]/).pop() ?? "Canvas";
+  return payload.filePath.split(/[\\/]/).pop() ?? translateNow("shell.display.canvas.untitled");
 };
 
 export const addCanvasHtmlItem = (

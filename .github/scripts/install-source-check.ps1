@@ -1,10 +1,6 @@
-# After a launcher self-test on a launcher marked as downloaded from a stella.sh guide: the
-# launcher handed the download's addresses over in <root>/download-source (exactly those, nothing
-# else), and Stella read them and named the guide in <root>/stella-home/state/install-source.json.
 param(
     [Parameter(Mandatory)] [string] $Root,
     [Parameter(Mandatory)] [string] $Guide,
-    # The addresses the browser recorded on the download, as separate arguments.
     [Parameter(Mandatory, ValueFromRemainingArguments)] [string[]] $Urls
 )
 $ErrorActionPreference = 'Stop'

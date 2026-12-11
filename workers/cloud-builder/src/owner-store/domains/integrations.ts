@@ -95,6 +95,7 @@ import {
   withStellaGoogleFetcher,
 } from "./google-accounts.js";
 import { clientHas, clientUpgradeRequired } from "../writer-floor.js";
+import { ownerMigrationAppliedAt } from "../owner-schema.js";
 import { signOAuthState } from "../../oauth-state.js";
 import { issueOAuthClaim, redeemOAuthClaim } from "../oauth-claims.js";
 import {
@@ -114,13 +115,10 @@ import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../regis
 
 const CONNECT_REQUEST_TTL_MS = 5 * 60_000;
 const MAX_PENDING_REQUESTS = 8;
-/** How long a receipt keeps the full result; after that it stays as a compact spent/uncertain record. */
 const RECEIPT_RESULT_RETENTION_MS = 24 * 60 * 60_000;
-/** Pre-receipt servers kept Composio receipts this long and none for Stella's Google route. */
 const PRE_RECEIPT_REPLAY_WINDOW_MS = 24 * 60 * 60_000;
 const RECEIPT_RESULT_MAX_CHARS = 256 * 1024;
 const RECEIPT_DISPATCH_LEASE_MS = 2 * 60_000;
-/** An unknown outcome is checked with the provider only once its try has had time to show up there. */
 const RECONCILE_SETTLE_MS = RECEIPT_DISPATCH_LEASE_MS;
 const X_REFRESH_SKEW_MS = 60_000;
 const PURGE_BATCH = 4;
@@ -133,7 +131,6 @@ export const INTEGRATION_RECEIPT_RESULTS_MIGRATION = {
   statements: ["ALTER TABLE integration_call_receipts ADD COLUMN result_json TEXT"],
 };
 
-/** Receipts become compact tombstones pinned to the account they went to, with checkpoints for multi-step actions. */
 export const INTEGRATION_RECEIPT_TOMBSTONES_MIGRATION = {
   id: "integrations.8-receipt-tombstones",
   writerFloor: 1,
@@ -146,11 +143,6 @@ export const INTEGRATION_RECEIPT_TOMBSTONES_MIGRATION = {
   ],
 };
 
-/**
- * Single-account integrations run through a session locked to the connected account a receipt is pinned to.
- * Receipts written before targets were pinned, or pinned without an account, can't prove where a retry would
- * go, so they are marked unproven and refused instead of sent to whichever account is linked now.
- */
 export const INTEGRATION_ACCOUNT_PINS_MIGRATION = {
   id: "integrations.10-account-pins",
   writerFloor: 1,
@@ -167,11 +159,6 @@ export const INTEGRATION_ACCOUNT_PINS_MIGRATION = {
   ],
 };
 
-/**
- * A receipt says when its next change-making request has provably not left yet; a retry of a try that stopped there
- * runs again, while one that may have reached the provider is settled only by finding its effect. Receipts written
- * before this (or by older writers) leave it unset, which counts as possibly sent.
- */
 export const INTEGRATION_RECEIPT_UNDISPATCHED_MIGRATION = {
   id: "integrations.11-receipt-undispatched",
   statements: ["ALTER TABLE integration_call_receipts ADD COLUMN undispatched INTEGER"],
@@ -601,10 +588,6 @@ type ReceiptRow = {
   undispatched: number | null;
 };
 
-/**
- * Where a request goes, fixed by its first try: a retry never follows a default account or provider that
- * changed in between. `ref` is how the account is looked up again; `account` is what it must still be.
- */
 type Target =
   | { p: "stella"; email: string }
   | { p: "composio-google"; account: string; ref: string }
@@ -631,7 +614,6 @@ const decodeTarget = (raw: string | null): Target | null => {
   return null;
 };
 
-/** A provider request that changed something, kept so a resumed try replays it instead of repeating it. */
 type Step = { k: string; r?: unknown; big?: true };
 
 const decodeSteps = (raw: string | null): Step[] => {
@@ -649,11 +631,8 @@ type Run = {
   marker: string;
   pinned: Target | null;
   steps: Step[];
-  /** A request that changes something left and hasn't come back: its outcome is the provider's to tell. */
   mutationInFlight: boolean;
-  /** An earlier try's checkpoints don't match what this one does: what happened can't be told apart. */
   unresumable: boolean;
-  /** Another try took this request over while this one waited: it neither sends nor settles anything. */
   superseded: boolean;
 };
 
@@ -675,10 +654,6 @@ const outcomeUnknown = (retryAfterMs?: number): RpcError =>
     },
   );
 
-/**
- * Receipts outlive their results: a full result is kept for a day, then the row stays as a compact
- * spent/uncertain record until the request id's horizon, so an old key can't act twice.
- */
 const pruneReceipts = (db: OwnerDb, now: number): void => {
   db.run("DELETE FROM integration_call_receipts WHERE updated_at < ?", now - INTEGRATION_REQUEST_ID_HORIZON_MS);
   db.run(
@@ -706,20 +681,12 @@ const settleReceipt = (db: OwnerDb, requestId: string, state: "succeeded" | "fai
   );
 };
 
-/**
- * Before receipts, Stella's own Google route kept none, so a key first sent to an older server can't be told
- * from a new one. For a day after this owner's cutover (the old receipts' horizon) a change-making Google
- * request is accepted only from a client that minted its id for this request; older clients are asked to update.
- */
 const guardPreReceiptReplay = (ctx: OwnerContext, args: IntegrationCalls["integrations.run"]["args"]): void => {
   if (!isStellaGoogleIntegration(args.id)) return;
   const action = googleAction(args.id, args.action);
   if (!action || action.annotations?.readOnlyHint === true) return;
   if (clientHas(ctx.client, CLIENT_CAPABILITY.freshConnectorRequestId)) return;
-  const cutover = ctx.db.one<{ applied_at: number }>(
-    "SELECT applied_at FROM _owner_migrations WHERE id = ?",
-    INTEGRATION_RECEIPT_RESULTS_MIGRATION.id,
-  )?.applied_at;
+  const cutover = ownerMigrationAppliedAt(ctx.db, INTEGRATION_RECEIPT_RESULTS_MIGRATION.id);
   if (cutover === undefined || ctx.now - cutover >= PRE_RECEIPT_REPLAY_WINDOW_MS) return;
   throw clientUpgradeRequired("run Google actions that change things");
 };
@@ -728,12 +695,6 @@ type Claim =
   | { kind: "claimed"; run: Run; reconcileSince: number | null }
   | { kind: "replay"; result: unknown };
 
-/**
- * One effect per request id, whichever provider serves it: a repeat gets the recorded result (or "already
- * completed" once that is no longer kept), a request still running is refused, and a try that may have reached
- * the provider is settled only by finding its effect there: it is never sent again, because a missing copy proves
- * nothing. A definite rejection, or a try that stopped before its request left, resumes from its checkpoints.
- */
 const claimReceipt = (
   ctx: OwnerContext,
   args: IntegrationCalls["integrations.run"]["args"],
@@ -839,10 +800,6 @@ const targetGone = (label: string): RpcError =>
     { reason: "target_unavailable" },
   );
 
-/**
- * Marks the next change-making request as possibly sent, in the same step as it leaves. Only the try whose
- * checkpoints match the receipt and whose request has provably not left yet may send it.
- */
 const leaveUndispatched = (ctx: OwnerContext, run: Run): void => {
   const row = ctx.db.one<{ state: string; steps_json: string | null; undispatched: number | null }>(
     "SELECT state, steps_json, undispatched FROM integration_call_receipts WHERE request_id = ?",
@@ -860,10 +817,6 @@ const leaveUndispatched = (ctx: OwnerContext, run: Run): void => {
   run.mutationInFlight = true;
 };
 
-/**
- * Records each change-making provider request as it completes and replays recorded ones in order, so a
- * retry of a multi-step action (create a document, then fill it) continues instead of repeating step one.
- */
 const checkpointed = (ctx: OwnerContext, run: Run, get: Fetcher): Fetcher => {
   let position = 0;
   return async (url, init = {}) => {
@@ -894,7 +847,6 @@ const checkpointed = (ctx: OwnerContext, run: Run, get: Fetcher): Fetcher => {
   };
 };
 
-/** Whether the provider definitely did not carry out the request now failing. A 408, a 5xx or a lost answer may have. */
 const definitelyNotRun = (error: unknown, run: Run): boolean => {
   if (run.unresumable) return false;
   if (!run.mutationInFlight) return true;
@@ -1033,7 +985,6 @@ const resolveGoogleTarget = async (
   return { p: "composio-google", account: account.accountId, ref: account.email ?? route.ref };
 };
 
-/** Asks the provider whether an earlier try of this request took effect, through the account it was pinned to. */
 const reconcilePinned = async (
   ctx: OwnerContext,
   args: IntegrationCalls["integrations.run"]["args"],
@@ -1577,7 +1528,7 @@ const xRefreshing = new Map<string, Promise<string>>();
 
 const readXTokens = (ctx: OwnerContext): XTokenRow => {
   const row = ctx.db.one<XTokenRow>("SELECT * FROM x_tokens WHERE id = 1");
-  if (!row) throw new RpcError("FORBIDDEN", "X is not connected. Run `stella-x-api connect` first.");
+  if (!row) throw new RpcError("FORBIDDEN", "X is not connected.");
   return row;
 };
 
@@ -1628,6 +1579,7 @@ const refreshXAccess = async (ctx: OwnerContext, row: XTokenRow): Promise<string
 };
 
 const X_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+
 
 const xRequest = async (
   ctx: OwnerContext,
@@ -1739,6 +1691,15 @@ const parseRun = object({
   input: jsonObject(512 * 1024),
   requestId: string({ min: 8, max: 128, pattern: SAFE_REQUEST_ID }),
   account: optional(string({ min: 1, max: 320 })),
+});
+
+const parseXFinishConnect = object({ connectCode: string({ min: 1, max: 64 }) });
+
+const parseXRequest = object({
+  method: optional(string({ max: 10 })),
+  path: string({ min: 1, max: 2_048 }),
+  query: optional(jsonObject(64 * 1024)),
+  body: optional(json({ maxBytes: 512 * 1024 })),
 });
 
 const parseAccountChange = object({
@@ -1905,7 +1866,7 @@ export const integrationsDomain = {
     },
     "x.finishConnect": {
       scope: "owner",
-      parse: object({ connectCode: string({ min: 1, max: 64 }) }),
+      parse: parseXFinishConnect,
       handler: xFinishConnect,
     },
     "slack.redeemInstallClaim": {
@@ -1920,12 +1881,7 @@ export const integrationsDomain = {
     },
     "x.request": {
       scope: "owner",
-      parse: object({
-        method: optional(string({ max: 10 })),
-        path: string({ min: 1, max: 2_048 }),
-        query: optional(jsonObject(64 * 1024)),
-        body: optional(json({ maxBytes: 512 * 1024 })),
-      }),
+      parse: parseXRequest,
       handler: xRequest,
     },
   },
@@ -1950,6 +1906,10 @@ export const integrationsDomain = {
     "integrations.connections": (ctx) => listConnections(ctx),
     "integrations.run": (ctx, raw) => runAction(ctx, parseRun(raw)),
     "x.completeOAuth": completeXOAuth,
+    "x.connectUrl": (ctx) => xConnectUrl(ctx),
+    "x.finishConnect": (ctx, raw) => xFinishConnect(ctx, parseXFinishConnect(raw)),
+    "x.connections": (ctx) => xConnections(ctx.db),
+    "x.request": (ctx, raw) => xRequest(ctx, parseXRequest(raw)),
     "google.completeOAuth": completeStellaGoogleOAuth,
     "integrations.finishConnect": (ctx, raw) =>
       finishStellaGoogleConnect(ctx, object({ connectCode: string({ min: 1, max: 64 }) })(raw).connectCode),

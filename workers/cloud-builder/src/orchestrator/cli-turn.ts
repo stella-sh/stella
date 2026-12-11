@@ -6,6 +6,7 @@ import {
   usageLimitHoldsCloudReply,
   type ClaudeUsageLimit,
   type ClaudeUsageLimitCard,
+  claudeModelLimitOffer,
 } from "@stella/contracts/claude-usage-limit";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import { runToolEffect, sleepWithAbortEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
@@ -75,6 +76,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
           ...(binding.authority.lighterUntil !== undefined
             ? { lighterUntil: binding.authority.lighterUntil }
             : {}),
+          offerModelSwitch: this.current?.turnId === binding.turnId && this.current.offerModelSwitch === true,
           execution,
         };
       },
@@ -210,9 +212,6 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
     const ownerId = this.journal.ownerId();
     const conversationId = this.conversationId();
     if (!ownerId || !conversationId) return;
-    if (request.execution && request.execution.engine !== "anthropic" && !this.agentSpareMayBeEligible()) {
-      return;
-    }
     this.composerPrewarmCheckedAt = now;
     this.ctx.waitUntil(
       this.composerPrewarmPlan(ownerId, request)
@@ -231,7 +230,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
             ...(plan.kind === "agent_spare" ? { agentSpareOnly: true } : {}),
           });
           if (plan.kind === "agent_spare") {
-            this.prepareAgentSpareFor(ownerId, conversationId, "pi_composer");
+            this.prepareAgentSpareFor(ownerId, "typing");
           } else {
             this.prewarmCliContainer(ownerId, conversationId);
           }
@@ -240,10 +239,6 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
     );
   }
 
-  /**
-   * What typing in this chat should wake: a Claude Code orchestrator's container (which also boots the owner's
-   * spare), only the owner's spare for an orchestrator that runs here (pi), or nothing.
-   */
   private async composerPrewarmPlan(
     ownerId: string,
     request: ComposerPrewarmRequest,
@@ -387,6 +382,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
   protected async holdForClaudeUsageLimit(
     turn: ChatTurnRequest,
     limit: ClaudeUsageLimit,
+    offer?: { accountKey: string; choice: import("@stella/contracts/cloud-native-state").CloudModelSwitch },
   ): Promise<boolean> {
     try {
       const response = (await ownerGateStub(this.env.OWNER_GATES, turn.ownerId).ownerInternal({
@@ -396,6 +392,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
           ownerGeneration: turn.ownerGeneration,
           ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
           ...(limit.monthly ? { monthly: true } : {}),
+          ...(offer && !limit.monthly ? { accountKey: offer.accountKey, choice: offer.choice } : {}),
         },
         ownerGeneration: turn.ownerGeneration,
       })) as RpcResponse;
@@ -417,6 +414,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
       state: "held",
       ...(limit.resetsAt !== undefined ? { until: limit.resetsAt } : {}),
       ...(limit.monthly ? { monthly: true as const } : {}),
+      ...(offer && !limit.monthly ? { offer: claudeModelLimitOffer(offer.choice.limited, offer.choice.switchTo) } : {}),
     };
     const appended = this.journal.appendCard({
       turnId: turn.turnId,

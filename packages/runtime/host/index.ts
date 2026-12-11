@@ -1,3 +1,7 @@
+import { claudeFableUsesCredits, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
+import { ALWAYS_ON_CAPABILITY, type AlwaysOnChoice } from "@stella/contracts/always-on";
+import { topTierPlansFrom } from "@stella/contracts/always-on-status";
+import type { BackendClient } from "@stella/contracts/backend/client";
 import { deviceEngineOfModel } from "@stella/contracts/execution-context";
 import { getAgentRuntimeEngine, getModelOverride } from "@stella/node-shared/preferences/local-preferences.js";
 import { steadyNow } from "@stella/contracts/server-clock";
@@ -22,7 +26,7 @@ import {
 import { resolveRuntimeWorkerEntry } from "../kernel/shared/runtime-paths.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import type { LocalSchedulerService } from "../kernel/local-scheduler-service.js";
-import { isExecutionPlacementEligible } from "./execution-placement-eligibility.js";
+import { executionPlacementMissing, isExecutionPlacementEligible } from "./execution-placement-eligibility.js";
 import {
   ConversationPlacements,
   isCloudHandedOff,
@@ -64,7 +68,7 @@ import {
   MAX_DEVICE_SIGNING_INPUT_LENGTH,
 } from "./device-signing-method.js";
 import { isDelegatedDeviceSigningInput } from "@stella/contracts/gateway/dpop";
-import { piBrainHandoffPrompt } from "@stella/contracts/turn-plane/pi-brain";
+import { PI_BRAIN_ELSEWHERE_CODE, piBrainHandoffPrompt } from "@stella/contracts/turn-plane/pi-brain";
 import type {
   HostDeviceIdentity,
   RuntimeAttachmentRef,
@@ -74,7 +78,15 @@ import type {
   RuntimeLocalAgentRequest,
 } from "@stella/contracts/protocol";
 import type { JsonRpcPeer } from "@stella/contracts/protocol/rpc-peer";
-import type { RuntimeClientAttachParams } from "@stella/contracts/protocol/runtime-client";
+import type {
+  HeldSocketEvent,
+  RuntimeClientAttachParams,
+  RuntimeSleepResume,
+  RuntimeSleepTicket,
+} from "@stella/contracts/protocol/runtime-client";
+import { HeldPresenceSockets } from "./held-presence-sockets.js";
+import { tokenSubject } from "../kernel/runner/backend-session.js";
+import type { PlacementSleepResume } from "./execution-placement-bridge.js";
 import type {
   LocalCronJobCreateInput,
   LocalCronJobRecord,
@@ -96,6 +108,7 @@ import type {
 import { SqliteConnection, type SqliteDatabase } from "@stella/node-shared/storage/shared.js";
 import { checkpointConnectionOffThread } from "@stella/node-shared/storage/wal-checkpoints.js";
 import type { CloudSchedules } from "./cloud-schedules.js";
+import type { ScheduleCheckAnswer } from "@stella/contracts/backend/schedules";
 import type { RuntimeHostHandler } from "./client-protocol.js";
 import type {
   DispatchWatchHandle,
@@ -107,11 +120,14 @@ import type {
   PiChatRequest,
   PiJournalRequest,
   PiChatSend,
+  PiChatSendStatus,
 } from "@stella/contracts/pi-chat";
 import type { InprocWorkerAttach } from "./inproc-connection.js";
 import { appServiceCalls } from "./app-services/index.js";
+import { republishLentAi, setLentAiFront } from "../kernel/shared/lent-ai-endpoint.js";
 import {
   restartReason,
+  restartsNow,
   staleRecordOf,
   transitionWorkerPhase,
   WORKER_CURRENT,
@@ -123,6 +139,16 @@ import type {
   WorkerHealthSnapshot,
 } from "./worker-lifecycle.js";
 type HostHandler = (...args: any[]) => any;
+
+const placementPrincipal = (backendUrl: string | null, authToken: string | null): string | null => {
+  const subject = tokenSubject(authToken);
+  if (!backendUrl || !subject) return null;
+  try {
+    return `${new URL(backendUrl).origin}|${subject}`;
+  } catch {
+    return null;
+  }
+};
 export type StellaRuntimeHostHandlers = Partial<
   Record<RuntimeHostHandler, HostHandler>
 > &
@@ -137,6 +163,9 @@ export type StellaRuntimeHostHandlers = Partial<
 export type StellaRuntimeHostOptions = {
   initializeParams: RuntimeClientAttachParams["initializeParams"];
   hostHandlers: StellaRuntimeHostHandlers;
+  initialConfig?: RuntimeConfigureParams;
+  sleepResume?: RuntimeSleepResume;
+  hostHeldPresence?: boolean;
   workerMode?: "child" | "inproc";
   workerEntryPath?: string;
   disableLocalScheduler?: boolean;
@@ -169,6 +198,14 @@ type PlacedChatPayload = RuntimeChatPayload & {
 type PlacedChatTarget =
   | { mode: "cloud" }
   | { mode: "device"; deviceId: string };
+const STOPPED_BEFORE_READ = "It was stopped before Stella read it.";
+const movedSendKey = (requestId: string) => `${requestId}:cloud`.slice(0, 128);
+// A send the UI marks hidden (a note from the chat itself) stays hidden wherever Stella answers it.
+const hiddenSend = (payload: RuntimeChatPayload): boolean =>
+  (payload.messageMetadata as { ui?: { visibility?: unknown } } | undefined)?.ui?.visibility === "hidden";
+const untakenReason = (status: DispatchSummary) =>
+  status.errorMessage?.trim() ||
+  (status.state === "blocked" ? "It was not accepted where Stella runs." : "It failed where Stella runs.");
 type PlacedDispatch = {
   dispatchId: string;
   runId: string;
@@ -208,6 +245,10 @@ const parseDisplayUpdateParams = (params: unknown) => {
   }
   throw new Error("Invalid host display update payload.");
 };
+const NOW_RESTART_RETRY_MS = 1_000;
+export const isWorkerReplyingForRestart = (
+  health: WorkerHealthSnapshot | null | undefined,
+) => health != null && health.piReplying === true;
 export const isWorkerBusyForRestart = (
   health: WorkerHealthSnapshot | null | undefined,
 ) => health != null && health.piBusy === true;
@@ -270,14 +311,40 @@ export class StellaRuntimeHost {
   hostExecutionPlacementSyncQueue: Promise<void> = Promise.resolve();
   hostExecutionPlacementRetryTimer: HostTimerHandle | null = null;
   hostExecutionPlacementRetryAttempt = 0;
+  hostExecutionPlacementOffReason: string | null = null;
   placedDispatchByRunId = new Map<string, PlacedDispatch>();
   placements = new ConversationPlacements();
-  claudeCodeLogin: { signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
-  planLogins: { providers: string[]; at: number; pending?: Promise<void> } = { providers: [], at: 0 };
+  untakenAnswers = new Set<string>();
+  claudeCodeLogin: { fableUsesCredits?: boolean; plan?: ClaudeLoginPlan; signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
+  planLogins: { providers: string[]; chatGptPlanType?: string; at: number; pending?: Promise<void> } = { providers: [], at: 0 };
+  alwaysOnChoice: { client: BackendClient; choice: AlwaysOnChoice | null; stop(): void } | null = null;
   pendingDestinationHandoffs = new Map<string, { canceled: boolean }>();
   hostDatabase: SqliteConnection | null = null;
+  heldPresenceSockets: HeldPresenceSockets | null = null;
+  placementResume: PlacementSleepResume | undefined;
+  hostExecutionPlacementSyncing = 0;
   constructor(options: StellaRuntimeHostOptions) {
     this.options = options;
+    if (options.initialConfig) this.configCache = { ...options.initialConfig };
+    this.placementResume = options.sleepResume?.placement as PlacementSleepResume | undefined;
+    if (options.hostHeldPresence !== undefined) {
+      this.heldPresenceSockets = new HeldPresenceSockets(async (op) => {
+        const handler = this.options.hostHandlers.presenceSocket;
+        if (!handler) throw new Error("This app cannot hold presence sockets.");
+        await handler(op);
+      }, options.hostHeldPresence);
+      this.heldPresenceSockets.onHolderChanged = (hostHolds) => {
+        if (hostHolds) this.hostExecutionPlacementBridge?.rehomeSocket();
+      };
+    }
+    if (options.workerMode === "inproc") {
+      setLentAiFront(async (registration) => {
+        const handler = this.options.hostHandlers.lentAiFront;
+        if (!handler) return false;
+        const fronted = await handler(registration);
+        return Boolean(fronted && typeof fronted === "object" && "url" in fronted);
+      });
+    }
     for (const [name, call] of Object.entries(appServiceCalls)) {
       (this as unknown as Record<string, unknown>)[name] = (...args: unknown[]) =>
         call({ ...this.options, host: this as never }, ...args);
@@ -389,18 +456,14 @@ export class StellaRuntimeHost {
     this.workerPhase = next;
     return true;
   }
-  async requestRuntimeRestart() {
-    this.transitionWorker({ type: "requested" });
+  async requestRuntimeRestart(options?: unknown) {
+    const now = Boolean(options && typeof options === "object" && (options as { now?: unknown }).now === true);
+    this.transitionWorker({ type: "requested", now });
+    getFileLogger()?.process("host.worker-restart-requested", { now });
     void this.flushWorkerRestart();
-    return { ok: true };
+    return { ok: true, now };
   }
-  /**
-   * Applies changed runtime files (paths relative to the app root): edits to
-   * built-in tools swap into the running worker in place, keeping its
-   * database, runtimes, shells, `code` state and running tasks; anything else
-   * restarts the worker as `requestRuntimeRestart` does.
-   */
-  async applyRuntimeChanges(paths: unknown) {
+  async applyRuntimeChanges(paths: unknown, options?: unknown) {
     const changed = Array.isArray(paths)
       ? paths.filter((entry): entry is string => typeof entry === "string")
       : [];
@@ -418,8 +481,6 @@ export class StellaRuntimeHost {
       result = { swapped: false, reason: error instanceof Error ? error.message : String(error) };
     }
     if (result.swapped) {
-      // The worker now runs the tree on disk: a host that attaches later must
-      // not take it for stale and restart it.
       const entry = resolveDefaultWorkerEntryPath(this.options);
       const { computeRuntimeBuildStamp, RUNTIME_BUILD_STAMP_UNAVAILABLE } = await import(
         "../worker/runtime-build-stamp.js"
@@ -430,7 +491,6 @@ export class StellaRuntimeHost {
           .writeFile(this.getRuntimeControlPaths().buildStampFile, `${stamp}\n`, "utf-8")
           .catch(() => undefined);
       }
-      // A new AOT (or bytecode) build of this tree, for the next start.
       const bunBinaryPath = process.env.STELLA_BUN_PATH?.trim();
       if (bunBinaryPath) {
         const { requestRuntimeBytecodeBuild } = await import("./runtime-bytecode-build.js");
@@ -449,8 +509,8 @@ export class StellaRuntimeHost {
       return { mode: "swap" as const, reloaded: result.reloaded, ms: Date.now() - startedAt };
     }
     getFileLogger()?.process("host.runtime-hot-swap-declined", { reason: result.reason });
-    await this.requestRuntimeRestart();
-    return { mode: "restart" as const, reason: result.reason };
+    const { now } = await this.requestRuntimeRestart(options);
+    return { mode: "restart" as const, reason: result.reason, now };
   }
   getRuntimeControlPaths() {
     return resolveRuntimePaths(this.options.initializeParams.stellaAppDir);
@@ -544,15 +604,21 @@ export class StellaRuntimeHost {
     if (!this.transitionWorker({ type: "check_started" })) return;
     let idle = false;
     try {
-      const health = await this.getWorkerHealth({ ensureWorker: false }).catch(
-        () => null,
-      );
-      idle = this.canRestartWorkerNow(health);
+      const health = await this.getWorkerHealth({ ensureWorker: false }).catch(() => null);
+      idle = restartsNow(this.workerPhase)
+        ? !isWorkerReplyingForRestart(health)
+        : this.canRestartWorkerNow(health);
     } finally {
       this.transitionWorker({ type: "check_finished" });
     }
     if (!idle) {
-      this.startStaleWorkerQuiescencePoll();
+      if (restartsNow(this.workerPhase)) {
+        forkDelayed(NOW_RESTART_RETRY_MS, () => {
+          void this.flushWorkerRestart();
+        });
+      } else {
+        this.startStaleWorkerQuiescencePoll();
+      }
       return;
     }
     this.executeWorkerRestart();
@@ -562,15 +628,16 @@ export class StellaRuntimeHost {
     const phase = this.workerPhase;
     if (phase.kind !== "restarting") return;
     const reason = restartReason(phase.intent);
+    const now = phase.intent.now;
     this.reloadQueue = this.reloadQueue
       .catch(() => undefined)
       .then(async () => {
         let restarted = false;
         try {
           if (!this.started) return;
-          getFileLogger()?.process("host.worker-restart", { reason });
+          getFileLogger()?.process("host.worker-restart", { reason, now });
           console.warn(`[runtime-host] Restarting runtime worker (${reason}).`);
-          restarted = (await this.restartWorker(reason)).ok;
+          restarted = (await this.restartWorker(reason, { now })).ok;
         } finally {
           this.transitionWorker({
             type: restarted ? "restart_finished" : "restart_deferred",
@@ -578,6 +645,10 @@ export class StellaRuntimeHost {
           if (this.workerPhase.kind === "wanted") {
             if (restarted) {
               forkDelayed(0, () => {
+                void this.flushWorkerRestart();
+              });
+            } else if (restartsNow(this.workerPhase)) {
+              forkDelayed(NOW_RESTART_RETRY_MS, () => {
                 void this.flushWorkerRestart();
               });
             } else {
@@ -606,6 +677,8 @@ export class StellaRuntimeHost {
     return /^https?:\/\//.test(value) ? value : null;
   }
   disposeHostBackendClient() {
+    this.alwaysOnChoice?.stop();
+    this.alwaysOnChoice = null;
     this.hostBackendClient?.release();
     this.hostBackendClient = null;
     this.hostBackendClientUrl = null;
@@ -736,6 +809,7 @@ export class StellaRuntimeHost {
     }
   }
   async syncHostExecutionPlacement() {
+    this.hostExecutionPlacementSyncing += 1;
     const operation = this.hostExecutionPlacementSyncQueue.then(() =>
       this.syncHostExecutionPlacementNow(),
     );
@@ -743,7 +817,11 @@ export class StellaRuntimeHost {
       () => undefined,
       () => undefined,
     );
-    return await operation;
+    try {
+      return await operation;
+    } finally {
+      this.hostExecutionPlacementSyncing -= 1;
+    }
   }
   scheduleHostExecutionPlacementRetry() {
     if (this.hostExecutionPlacementRetryTimer) return;
@@ -765,7 +843,7 @@ export class StellaRuntimeHost {
   }
   async syncHostExecutionPlacementNow() {
     this.cancelHostExecutionPlacementRetry();
-    const eligible = isExecutionPlacementEligible({
+    const eligibility = {
       started: this.started,
       hostReady: this.hostReady,
       deviceIdentity: this.deviceIdentity,
@@ -776,7 +854,24 @@ export class StellaRuntimeHost {
       backendUrl: this.getConfiguredHostBackendUrl(),
       canSignDeviceInput:
         typeof this.options.hostHandlers.signDeviceInput === "function",
-    });
+    };
+    const eligible = isExecutionPlacementEligible(eligibility);
+    if (!eligible && this.placementResume) {
+      const stale = this.placementResume;
+      this.placementResume = undefined;
+      if (stale.socket) this.heldPresenceSockets?.discard(stale.socket.id, "presence_ineligible");
+      getFileLogger()?.process("placement.resume-discarded", { reason: "ineligible" });
+    }
+    if (!eligible) {
+      const missing = executionPlacementMissing(eligibility).join(",");
+      if (this.hostExecutionPlacementBridge || this.hostExecutionPlacementOffReason !== missing) {
+        getFileLogger()?.process("placement.bridge-off", {
+          missing,
+          wasRunning: Boolean(this.hostExecutionPlacementBridge?.isRunning),
+        });
+      }
+      this.hostExecutionPlacementOffReason = missing;
+    }
     const client = eligible ? this.ensureHostBackendClient() : null;
     if (
       this.hostExecutionPlacementBridge &&
@@ -810,21 +905,37 @@ export class StellaRuntimeHost {
       placementAttachmentPaths,
       resolvePlacementAttachments,
     } = await import("./placement-attachments.js");
+    this.hostExecutionPlacementOffReason = null;
+    getFileLogger()?.process("placement.bridge-start", {
+      replacing: Boolean(previous),
+    });
+    const placementResume = this.placementResume;
+    this.placementResume = undefined;
     const bridge = createExecutionPlacementBridge({
+      ...(this.heldPresenceSockets ? { socketHolder: this.heldPresenceSockets } : {}),
+      ...(placementResume ? { resume: placementResume } : {}),
+      principal: placementPrincipal(this.getConfiguredHostBackendUrl(), this.getConfiguredHostAuthToken()),
       client,
       database: this.hostDatabase,
       deviceIdentity: this.deviceIdentity!,
-      signPresenceProof: async (message) => {
-        const signed =
-          await this.options.hostHandlers.signDeviceInput!(message);
+      signPresenceProof: async (message, hybrid) => {
+        const signed = await this.options.hostHandlers.signDeviceInput!(
+          message,
+          hybrid ? { hybrid: true } : undefined,
+        );
         if (
           !signed ||
           typeof signed.signature !== "string" ||
-          !signed.signature
+          !signed.signature ||
+          typeof signed.alg !== "string"
         ) {
           throw new Error("Stella device signing returned no signature.");
         }
-        return signed.signature;
+        return {
+          alg: signed.alg,
+          signature: signed.signature,
+          ...(typeof signed.publicKey === "string" ? { publicKey: signed.publicKey } : {}),
+        };
       },
       appVersion: "stella-desktop-v2",
       deviceName: hostname().trim().slice(0, 96) || undefined,
@@ -877,6 +988,17 @@ export class StellaRuntimeHost {
             };
           }
         }
+        if (request.method === "schedules.check") {
+          if (request.mobileDeviceId !== DEVICE_REQUEST_CLOUD_ASKER) {
+            return { ok: false, code: "forbidden", message: "Only Stella's cloud runs a watch's check on this computer." };
+          }
+          const answer = await this.runCloudWatchCheck(request.params);
+          return {
+            ok: true,
+            contentType: "application/json",
+            bodyBase64: Buffer.from(JSON.stringify(answer), "utf8").toString("base64"),
+          };
+        }
         if (
           request.method === "savedValues.release" &&
           request.mobileDeviceId !== DEVICE_REQUEST_CLOUD_ASKER
@@ -917,6 +1039,12 @@ export class StellaRuntimeHost {
           this.chatGptSignedIn(),
           this.antigravityHere(),
         ]);
+        const topTierPlans = topTierPlansFrom({
+          claude: claudeCode ? this.claudeCodeLogin.plan : null,
+          chatGptPlanType: chatGpt ? this.planLogins.chatGptPlanType : null,
+          googleTier: antigravity?.tier,
+        });
+        const alwaysOn = topTierPlans.length > 0 && this.accountAlwaysOnChoice() === "on";
         return {
           ready: Boolean(
             this.started &&
@@ -936,13 +1064,16 @@ export class StellaRuntimeHost {
             "agent-model-switch",
             ...(this.stellaOnOwnPlan({ claudeCode, chatGpt, antigravity: Boolean(antigravity) }) ? (["upkeep"] as const) : []),
             ...(claudeCode ? (["claude-code"] as const) : []),
+            ...(claudeCode && this.claudeCodeLogin.fableUsesCredits ? (["claude-fable-on-credits"] as const) : []),
             ...(chatGpt ? (["chatgpt"] as const) : []),
             ...(antigravity ? (["antigravity"] as const) : []),
+            ...(alwaysOn ? ([ALWAYS_ON_CAPABILITY] as const) : []),
           ],
           ...(antigravity && antigravity.models.length > 0 ? { antigravityModels: antigravity.models } : {}),
+          ...(topTierPlans.length > 0 ? { topTierPlans } : {}),
         };
       },
-      runExecution: async ({ dispatch, payload, ownerGeneration }) => {
+      runExecution: async ({ dispatch, payload, ownerGeneration, returnable }) => {
         const prompt =
           typeof payload.prompt === "string" ? payload.prompt.trim() : "";
         const contextOnly =
@@ -967,6 +1098,7 @@ export class StellaRuntimeHost {
             : dispatch.dispatchId;
         const attachments = await resolvePlacementAttachments({
           paths: placementAttachmentPaths(payload),
+          resolveBatch: async (paths) => (await client.call("drive.fileUrls", { paths: [...paths] })).files,
           resolve: async (path) => await client.call("drive.fileUrl", { path }),
           onSkipped: (path, error) =>
             console.warn(
@@ -995,6 +1127,9 @@ export class StellaRuntimeHost {
             error?: string;
             stopped?: boolean;
             waitingFor?: string;
+            wakers?: string[];
+            finished?: true;
+            starterAnswered?: string[];
           }>(
             METHOD_NAMES.INTERNAL_WORKER_RUN_BLOCKING_AGENT,
             {
@@ -1016,6 +1151,8 @@ export class StellaRuntimeHost {
                     threadId: placementLocalAgentThreadId(dispatch.dispatchId),
                   }),
               ...(attachments.length > 0 ? { attachments } : {}),
+              ...(payload.scheduled === true ? { scheduled: true as const } : {}),
+              ...(payload.owesStarter === true ? { owesStarter: true as const } : {}),
               ...(typeof payload.clientMsgId === "string" &&
               payload.clientMsgId.trim()
                 ? { inputId: payload.clientMsgId.trim() }
@@ -1033,6 +1170,11 @@ export class StellaRuntimeHost {
               status: "ok",
               finalText: result.finalText,
               ...(result.waitingFor ? { waitingFor: result.waitingFor } : {}),
+              ...(result.waitingFor && result.wakers?.length ? { wakers: result.wakers } : {}),
+              ...(result.finished ? { finished: true as const } : {}),
+              ...(Array.isArray(result.starterAnswered) && result.starterAnswered.length > 0
+                ? { starterAnswered: result.starterAnswered.filter((id) => typeof id === "string").slice(-200) }
+                : {}),
             };
           }
           if (result.status === "canceled") {
@@ -1058,7 +1200,7 @@ export class StellaRuntimeHost {
           payload.scheduledAgent &&
           typeof payload.scheduledAgent === "object" &&
           typeof (payload.scheduledAgent as { description?: unknown }).description === "string"
-            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown })
+            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown })
             : null;
         if (scheduledAgent) {
           try {
@@ -1067,7 +1209,9 @@ export class StellaRuntimeHost {
               threadId: dispatch.dispatchId,
               description: scheduledAgent.description.trim() || prompt.slice(0, 160),
               prompt,
+              scheduled: true,
               ...(scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
+              ...(scheduledAgent.ownPlan === true && scheduledAgent.topTier === true ? { topTier: true } : {}),
             });
           } catch (error) {
             if (scheduledAgent.ownPlan !== true) throw error;
@@ -1089,6 +1233,7 @@ export class StellaRuntimeHost {
             userAuthoredPrompt: userAuthored,
             ...(scheduled ? { scheduled: true } : {}),
             ...(handoff ? { handoff: true } : {}),
+            ...(payload.hidden === true ? { hidden: true } : {}),
             ...(handoffModel ? { model: handoffModel } : {}),
             ...(failover ? { failover: true } : {}),
             ...(failover &&
@@ -1105,6 +1250,9 @@ export class StellaRuntimeHost {
             ...(userAuthored && payload.context !== undefined
               ? { context: payload.context }
               : {}),
+            ...(userAuthored && typeof payload.locale === "string" && payload.locale.trim()
+              ? { locale: payload.locale.trim() }
+              : {}),
           },
           {
             ensureWorker: true,
@@ -1115,6 +1263,20 @@ export class StellaRuntimeHost {
         );
         if (result.status === "ok") {
           return { status: "ok", finalText: result.finalText };
+        }
+        if (failover && result.status === "error" && result.code === PI_BRAIN_ELSEWHERE_CODE) {
+          if (returnable) return { status: "returned", error: result.error };
+          const client = this.getConfiguredHostAuthToken() ? this.ensureHostBackendClient() : null;
+          if (client) {
+            await client.call("schedules.tellStella", {
+              conversationId: dispatch.conversationId,
+              noteId: `failover-refused:${dispatch.dispatchId}`,
+              text: userAuthored
+                ? `[The user sent this while the chat was briefly moving between computers; it was not answered yet:]\n${prompt}`
+                : prompt,
+            });
+            return { status: "ok", finalText: "" };
+          }
         }
         return {
           status: "error",
@@ -1223,6 +1385,7 @@ export class StellaRuntimeHost {
           );
         }
       },
+      event: (name, data) => getFileLogger()?.process(name, data),
       log: (level, message, error) => {
         const logger = level === "error" ? console.error : console.warn;
         if (error === undefined) {
@@ -1316,11 +1479,71 @@ export class StellaRuntimeHost {
       this.initializeHostServices(),
     ]);
     this.syncHostAccountServices();
-    await this.syncHostExecutionPlacement();
+    if (this.options.sleepResume) {
+      void this.syncHostExecutionPlacement().catch((error) => {
+        console.warn(
+          "[runtime-host] Execution placement failed to resume after sleep:",
+          error instanceof Error ? error.message : String(error),
+        );
+      });
+    } else {
+      await this.syncHostExecutionPlacement();
+    }
     this.events.emit("runtime-connected", undefined);
     this.events.emit("runtime-ready", await this.buildHealthSnapshot(null));
   }
-  async stop(options?: { killWorker?: boolean }) {
+  sleepState(): { blockers: string[]; ticket: RuntimeSleepTicket } {
+    const blockers: string[] = [];
+    if (!this.started || !this.hostReady) blockers.push("host-starting");
+    if (this.hasPendingWorkerRestartIntent()) blockers.push("pending-restart");
+    if (this.placedDispatchByRunId.size > 0) blockers.push("placed-dispatch");
+    if (this.pendingDestinationHandoffs.size > 0) blockers.push("destination-handoff");
+    if (this.schedulerInitPromise || this.schedulerStartTimer) blockers.push("scheduler-starting");
+    if (this.hostAuthTokenForcePromise || this.deviceSuccessionClaimPromise) blockers.push("account");
+    if (this.hostExecutionPlacementSyncing > 0 || this.hostExecutionPlacementRetryTimer) {
+      blockers.push("placement-sync");
+    }
+    let wakeAt: number | null = null;
+    let zoneSensitive = false;
+    const scheduler = this.schedulerService?.sleepState();
+    if (scheduler) {
+      if (scheduler.busy) blockers.push("scheduler-running");
+      if (scheduler.liveEventSources > 0) blockers.push("event-sources");
+      wakeAt = scheduler.wakeAt;
+      zoneSensitive = scheduler.zoneSensitive;
+    }
+    let resume: RuntimeSleepResume | undefined;
+    const bridge = this.hostExecutionPlacementBridge;
+    if (bridge) {
+      const placement = bridge.sleepState();
+      if (!placement.quiescent) {
+        blockers.push(`placement:${placement.reason}`);
+      } else {
+        if (placement.wakeAt !== null) {
+          wakeAt = wakeAt === null ? placement.wakeAt : Math.min(wakeAt, placement.wakeAt);
+        }
+        resume = { placement: placement.resume };
+      }
+    }
+    return {
+      blockers,
+      ticket: {
+        wakeAt,
+        ...(zoneSensitive ? { zoneSensitive: true } : {}),
+        ...(resume ? { resume } : {}),
+      },
+    };
+  }
+  presenceSocketEvents(events: unknown) {
+    if (!Array.isArray(events)) return { ok: false };
+    this.heldPresenceSockets?.receive(events as HeldSocketEvent[]);
+    return { ok: true };
+  }
+  noteClientsChanged(clients: { count: number; held: readonly string[] | null; holdsPresence?: boolean }) {
+    this.heldPresenceSockets?.noteClientsChanged(clients);
+    if (clients.count > 0 && this.options.workerMode === "inproc") republishLentAi();
+  }
+  async stop(options?: { killWorker?: boolean; restarting?: boolean; sleeping?: boolean }) {
     this.started = false;
     this.hostReady = false;
     this.workerHealthCache = null;
@@ -1330,13 +1553,38 @@ export class StellaRuntimeHost {
     await this.workerController.stop(
       options?.killWorker ? "restart" : "stopped",
     );
-    await this.stopHostServices();
+    await this.stopHostServices(
+      options?.sleeping
+        ? { sleeping: true }
+        : options?.restarting
+          ? { restarting: true }
+          : undefined,
+    );
+    if (!options?.sleeping) this.heldPresenceSockets?.closeAll("runtime_stopped");
     this.deviceIdentity = null;
     this.configCache = {};
     this.events.emit("runtime-disconnected", { reason: "stopped" });
   }
   async configure(params: RuntimeConfigureParams) {
+    const before = this.configCache;
     this.configCache = { ...this.configCache, ...params };
+    const after = this.configCache;
+    const signedInBefore = Boolean(before.authToken?.trim());
+    const signedInAfter = Boolean(after.authToken?.trim());
+    if (
+      before.hasConnectedAccount !== after.hasConnectedAccount ||
+      signedInBefore !== signedInAfter ||
+      before.backendUrl !== after.backendUrl ||
+      before.cloudSyncEnabled !== after.cloudSyncEnabled
+    ) {
+      getFileLogger()?.process("host.account-config", {
+        hasConnectedAccount: after.hasConnectedAccount ?? null,
+        token: signedInAfter,
+        tokenChanged: before.authToken !== after.authToken,
+        backendUrl: after.backendUrl ? "set" : null,
+        cloudSync: after.cloudSyncEnabled ?? null,
+      });
+    }
     this.syncHostAccountServices();
     await this.syncHostExecutionPlacement();
     const connection = this.workerController.getConnection();
@@ -1353,16 +1601,17 @@ export class StellaRuntimeHost {
   }
   async restartWorker(
     reason = "runtime-reload",
+    options: { now?: boolean } = {},
   ): Promise<{ ok: boolean }> {
     const startedAt = Date.now();
     const inproc = this.workerMode === "inproc";
     const stopped = await this.workerController.stop("restart", {
       retire: inproc,
       deferWhileAdmitting: true,
-      stillIdle: async () =>
-        this.canRestartWorkerNow(
-          await this.getWorkerHealth({ ensureWorker: false }),
-        ),
+      stillIdle: async () => {
+        const health = await this.getWorkerHealth({ ensureWorker: false });
+        return options.now ? !isWorkerReplyingForRestart(health) : this.canRestartWorkerNow(health);
+      },
     });
     if (!stopped) return { ok: false };
     this.events.emit("runtime-reloading", { reason: "worker-restart" });
@@ -1451,7 +1700,6 @@ export class StellaRuntimeHost {
     for (let index = 0; index < attachments.length; index += 1) {
       const attachment = await this.readPlacedAttachment(attachments[index]!);
       const rawExtension = path.extname(attachment.name).toLowerCase();
-      // A pasted image has no name: its type names it, so Stella's tools there know it is one.
       const extension = /^\.[a-z0-9]{1,10}$/.test(rawExtension)
         ? rawExtension
         : extensionForContentType(
@@ -1461,7 +1709,6 @@ export class StellaRuntimeHost {
             }),
           );
       const drivePath = `execution-attachments/${scope}/${String(index + 1).padStart(2, "0")}${extension}`;
-      // The path is this dispatch's attachment slot: a retry of the dispatch publishes it again there.
       const record = await uploadDriveFile(
         drive,
         {
@@ -1502,7 +1749,6 @@ export class StellaRuntimeHost {
       this.placements.submitted(submitting);
     }
   }
-  /** Whether Stella runs here on the user's own Claude, ChatGPT or Gemini plan, which built-in upkeep tasks need. */
   private stellaOnOwnPlan(signedIn: { claudeCode: boolean; chatGpt: boolean; antigravity: boolean }): boolean {
     const dataDir = this.options.initializeParams.stellaDataDirPath;
     const pick =
@@ -1519,12 +1765,41 @@ export class StellaRuntimeHost {
     return await this.oauthSignedIn("chatgpt");
   }
 
-  private async antigravityHere(): Promise<{ models: string[] } | null> {
-    const { antigravityHomeFor, knownAntigravityModels, knownAntigravitySignIn } = await import(
-      "../kernel/integrations/antigravity-cli-status.js"
-    );
+  private async antigravityHere(): Promise<{ models: string[]; tier?: string } | null> {
+    const { antigravityHomeFor, knownAntigravityModels, knownAntigravitySignIn, knownAntigravityTier, revalidateAntigravityTier } =
+      await import("../kernel/integrations/antigravity-cli-status.js");
     const home = antigravityHomeFor(this.options.initializeParams.stellaDataDirPath);
-    return knownAntigravitySignIn(home) ? { models: knownAntigravityModels(home) } : null;
+    if (!knownAntigravitySignIn(home)) return null;
+    const { antigravityCliExecutable } = await import("../kernel/integrations/antigravity-cli-install.js");
+    revalidateAntigravityTier(home, antigravityCliExecutable);
+    const tier = knownAntigravityTier(home);
+    return { models: knownAntigravityModels(home), ...(tier ? { tier } : {}) };
+  }
+
+  /** The account's Always-on choice, held live from the backend so a change reaches this computer's capabilities at once. */
+  private accountAlwaysOnChoice(): AlwaysOnChoice | null {
+    const client = this.ensureHostBackendClient();
+    if (!client) return null;
+    if (this.alwaysOnChoice?.client === client) return this.alwaysOnChoice.choice;
+    this.alwaysOnChoice?.stop();
+    const held: NonNullable<typeof this.alwaysOnChoice> = { client, choice: null, stop: () => {} };
+    this.alwaysOnChoice = held;
+    held.stop = client.watch(
+      "preferences.get",
+      {},
+      (value) => {
+        const choice = value.alwaysOn ?? null;
+        if (choice === held.choice) return;
+        held.choice = choice;
+        this.hostExecutionPlacementBridge?.availabilityChanged();
+      },
+      () => {
+        if (held.choice === null) return;
+        held.choice = null;
+        this.hostExecutionPlacementBridge?.availabilityChanged();
+      },
+    );
+    return held.choice;
   }
 
   private async oauthSignedIn(provider: string): Promise<boolean> {
@@ -1533,12 +1808,13 @@ export class StellaRuntimeHost {
       known.pending = (async () => {
         const answer = (await this.options.hostHandlers
           .requestLlmCredentials?.({ operation: "list" })
-          .catch(() => undefined)) as { ok?: boolean; oauthProviders?: unknown } | undefined;
+          .catch(() => undefined)) as { ok?: boolean; oauthProviders?: unknown; chatGptPlanType?: unknown } | undefined;
         this.planLogins = {
           providers:
             answer?.ok === true && Array.isArray(answer.oauthProviders)
               ? answer.oauthProviders.filter((entry): entry is string => typeof entry === "string")
               : [],
+          ...(answer?.ok === true && typeof answer.chatGptPlanType === "string" ? { chatGptPlanType: answer.chatGptPlanType } : {}),
           at: steadyNow(),
         };
       })();
@@ -1553,8 +1829,13 @@ export class StellaRuntimeHost {
       known.pending = (async () => {
         const answer = (await this.options.hostHandlers
           .requestLlmCredentials?.({ operation: "claude-config", cached: true })
-          .catch(() => undefined)) as { ok?: boolean; signedIn?: boolean } | undefined;
-        this.claudeCodeLogin = { signedIn: answer?.ok === true && answer.signedIn === true, at: steadyNow() };
+          .catch(() => undefined)) as ({ ok?: boolean; signedIn?: boolean } & ClaudeLoginPlan) | undefined;
+        this.claudeCodeLogin = {
+          fableUsesCredits: claudeFableUsesCredits(answer),
+          ...(answer ? { plan: { plan: answer.plan ?? null, seatTier: answer.seatTier ?? null } } : {}),
+          signedIn: answer?.ok === true && answer.signedIn === true,
+          at: steadyNow(),
+        };
       })();
       if (known.at === 0) await known.pending;
     }
@@ -1611,6 +1892,7 @@ export class StellaRuntimeHost {
       ...(context ? { context } : {}),
       ...(payload.handoff === true ? { handoff: true } : {}),
       ...(payload.handoff === true && payload.handoffModel ? { model: payload.handoffModel } : {}),
+      ...(hiddenSend(payload) ? { hidden: true } : {}),
     };
     const payloadBytes = Buffer.byteLength(canonicalDispatchPayloadJson(dispatchPayload), "utf8");
     if (payloadBytes > DISPATCH_PAYLOAD_MAX_BYTES) {
@@ -1676,7 +1958,7 @@ export class StellaRuntimeHost {
       if (isDispatchEnded(status)) {
         this.placements.ended(status.dispatchId);
         finish();
-        if (status.state === "failed" || status.state === "blocked") {
+        if (status.state === "failed" || status.state === "blocked" || status.state === "canceled") {
           onUntaken?.(status);
         }
         return;
@@ -1688,7 +1970,7 @@ export class StellaRuntimeHost {
       }
       if (isCloudHandedOff(status)) finish();
     };
-    placed.subscription = bridge.watchDispatch(dispatch.dispatchId, onStatus);
+    placed.subscription = bridge.watchDispatch(dispatch.dispatchId, onStatus, dispatch);
     onStatus(dispatch);
     return { runId, userMessageId };
   }
@@ -1886,11 +2168,81 @@ export class StellaRuntimeHost {
     target: PlacedChatTarget,
     status: DispatchSummary,
   ): Promise<void> {
-    const reason =
-      status.errorMessage?.trim() ||
-      (status.state === "blocked"
-        ? "It was not accepted where Stella runs."
-        : "It failed where Stella runs.");
+    this.untakenAnswers.add(request.requestId);
+    try {
+      await this.answerUntakenSendOnce(request, send, target, status);
+    } finally {
+      this.untakenAnswers.delete(request.requestId);
+    }
+  }
+  private async piSendStatus(request: Extract<PiChatRequest, { op: "sendStatus" }>): Promise<PiChatSendStatus> {
+    const ensureWorker = request.wake !== false;
+    const ask = async () =>
+      ((await this.requestWorker(
+        METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+        { op: "sendStatus", conversationId: request.conversationId, requestId: request.requestId },
+        { ensureWorker, recordActivity: false },
+      ).catch(() => undefined)) as PiChatSendStatus | undefined) ?? { status: "unknown" };
+    const here = await ask();
+    if (here.status !== "unknown" || !request.dispatchId) return here;
+    const unknown: PiChatSendStatus = { status: "unknown", ...(here.settled === true ? { settled: true } : {}) };
+    const answering = () =>
+      this.untakenAnswers.has(request.requestId) ||
+      [...this.placedDispatchByRunId.values()].some((placed) => placed.requestId === request.requestId);
+    if (answering()) return { status: "pending" };
+    const keys = await Promise.all(
+      [movedSendKey(request.requestId), request.dispatchId].map((key) =>
+        this.piSendJournaled(request.conversationId, key, ensureWorker),
+      ),
+    );
+    if (keys.includes(true)) return { status: "journaled" };
+    const moved = keys.every((journaled) => journaled === false) ? false : undefined;
+    const status = await this.hostExecutionPlacementBridge?.getDispatchStatus(request.dispatchId).catch(() => undefined);
+    if (!status) return unknown;
+    if (status.state === "completed") return { status: "journaled" };
+    if (!isDispatchEnded(status)) return status.state === "reconciliation_required" ? unknown : { status: "pending" };
+    if (answering()) return { status: "pending" };
+    if (here.settled !== true || moved !== false) return unknown;
+    await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+      {
+        op: "sendFailed",
+        conversationId: request.conversationId,
+        requestId: request.requestId,
+        message: status.state === "canceled" ? STOPPED_BEFORE_READ : `Your message wasn't delivered: ${untakenReason(status)}`,
+      },
+      { ensureWorker: true, recordActivity: false },
+    ).catch(() => undefined);
+    return await ask();
+  }
+  private async piSendFence(request: Extract<PiChatRequest, { op: "sendFence" }>): Promise<PiChatSendStatus> {
+    const status = () => this.piSendStatus({ ...request, op: "sendStatus" });
+    const fence = async () =>
+      ((await this.requestWorker(
+        METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+        { op: "sendFence", conversationId: request.conversationId, requestId: request.requestId },
+        { ensureWorker: true, recordActivity: false },
+      ).catch(() => undefined)) as PiChatSendStatus | undefined) ?? { status: "unknown" };
+    const known = await status();
+    if (known.status !== "unknown") return known;
+    if (!request.dispatchId) return await fence();
+    const dispatchId = request.dispatchId;
+    const ended = await this.hostExecutionPlacementBridge
+      ?.cancelDispatch({ dispatchId, cancelRequestId: `cancel:${dispatchId}`, reason: "Canceled by the user." })
+      .catch(() => undefined);
+    if (!ended || !isDispatchEnded(ended)) return known;
+    this.placements.ended(dispatchId);
+    if (ended.state === "completed") return { status: "journaled" };
+    const after = await status();
+    return after.status === "unknown" ? await fence() : after;
+  }
+  private async answerUntakenSendOnce(
+    request: Extract<PiChatRequest, { op: "submit" }>,
+    send: PiChatSend,
+    target: PlacedChatTarget,
+    status: DispatchSummary,
+  ): Promise<void> {
+    const reason = untakenReason(status);
     getFileLogger()?.process("chat.placed-untaken", {
       requestId: request.requestId,
       dispatchId: status.dispatchId,
@@ -1911,6 +2263,10 @@ export class StellaRuntimeHost {
         message,
       }).catch(() => undefined);
     };
+    if (status.state === "canceled") {
+      if ((await this.piSendJournaled(request.conversationId, request.requestId)) === false) await tell(STOPPED_BEFORE_READ);
+      return;
+    }
     if (status.state === "reconciliation_required") {
       await tell(
         "Your message reached the computer Stella runs on, but it went offline before answering. It answers once that computer is back; send it again to have it answered now.",
@@ -1918,12 +2274,7 @@ export class StellaRuntimeHost {
       return;
     }
     try {
-      const known = (await pi({
-        op: "journaled",
-        conversationId: request.conversationId,
-        requestId: request.requestId,
-      }).catch(() => undefined)) as { journaled?: boolean } | undefined;
-      if (known?.journaled) return;
+      if ((await this.piSendJournaled(request.conversationId, request.requestId)) === true) return;
       const here = await this.brainTarget(request.conversationId, send.storageMode);
       if (!here) {
         await this.requestWorker(
@@ -1953,7 +2304,8 @@ export class StellaRuntimeHost {
           userPrompt: request.text,
           requestId: request.requestId,
           userMessageEventId: request.requestId,
-          idempotencyKey: `${request.requestId}:cloud`.slice(0, 128),
+          idempotencyKey: movedSendKey(request.requestId),
+          ...(send.messageMetadata ? { messageMetadata: send.messageMetadata } : {}),
           ...(typeof send.selectedText === "string" ? { selectedText: send.selectedText } : {}),
           ...(send.chatContext && typeof send.chatContext === "object"
             ? { chatContext: send.chatContext }
@@ -1965,9 +2317,13 @@ export class StellaRuntimeHost {
         },
         { mode: "cloud" },
         (ended) =>
-          void tell(
-            `Your message wasn't delivered: ${reason} Stella's cloud couldn't answer it either (${ended.errorMessage?.trim() || ended.state}).`,
-          ),
+          void (ended.state === "canceled"
+            ? this.piSendJournaled(request.conversationId, request.requestId).then((journaled) => {
+                if (journaled === false) return tell(STOPPED_BEFORE_READ);
+              })
+            : tell(
+                `Your message wasn't delivered: ${reason} Stella's cloud couldn't answer it either (${ended.errorMessage?.trim() || ended.state}).`,
+              )),
       );
       await pi({
         op: "sendMoved",
@@ -2011,6 +2367,7 @@ export class StellaRuntimeHost {
             userPrompt: request.text,
             requestId: request.requestId,
             userMessageEventId: request.requestId,
+            ...(send.messageMetadata ? { messageMetadata: send.messageMetadata } : {}),
             ...(typeof send.selectedText === "string"
               ? { selectedText: send.selectedText }
               : {}),
@@ -2045,13 +2402,13 @@ export class StellaRuntimeHost {
         request = { ...request, send: { ...send, followSender: true } };
       }
     }
+    if (request?.op === "sendStatus") return await this.piSendStatus(request);
+    if (request?.op === "sendFence") return await this.piSendFence(request);
     if (request?.op === "abort")
       await this.cancelPiPlacements(
         request.conversationId,
         request.dispatchIds,
       );
-    // A paired device's message (journal.turn) prepares its attachments before its turn shows as
-    // busy, exactly as a submit does, so both hold off a planned restart until they're taken.
     const admitsTurn = request?.op === "submit" || request?.op === "journal.turn";
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
@@ -2063,20 +2420,54 @@ export class StellaRuntimeHost {
       },
     );
   }
-  async cancelPiPlacements(conversationId: string, dispatchIds: unknown) {
-    const ids = new Set(
-      Array.isArray(dispatchIds)
-        ? dispatchIds.filter(
-            (id): id is string =>
-              typeof id === "string" && /^(dsp|exec):/.test(id),
-          )
+  async cancelPiPlacements(conversationId: string, remoteTurnIds: unknown) {
+    const running = new Set(
+      Array.isArray(remoteTurnIds)
+        ? remoteTurnIds.filter((id): id is string => typeof id === "string" && id.length > 0)
         : [],
     );
-    for (const id of this.placements.stop(conversationId)) ids.add(id);
-    for (const placed of this.placedDispatchByRunId.values()) {
-      if (placed.conversationId === conversationId) ids.add(placed.dispatchId);
+    const ids = new Set([...running].filter((id) => /^(dsp|exec):/.test(id)));
+    const placedHere = [...this.placedDispatchByRunId.values()].filter(
+      (placed) => placed.conversationId === conversationId,
+    );
+    const placedAtStop = this.placements.stop(conversationId);
+    const queuedBehindRun = new Set<string>();
+    if (running.size > 0) {
+      await Promise.all(
+        placedHere.map(async (placed) => {
+          if (
+            running.has(placed.dispatchId) ||
+            running.has(placed.userMessageId) ||
+            (placed.requestId !== undefined && running.has(placed.requestId))
+          ) {
+            return;
+          }
+          if (placed.requestId && (await this.piSendJournaled(conversationId, placed.requestId)) === true) return;
+          queuedBehindRun.add(placed.dispatchId);
+        }),
+      );
+    }
+    for (const id of placedAtStop) {
+      if (!queuedBehindRun.has(id)) ids.add(id);
+    }
+    for (const placed of placedHere) {
+      if (!queuedBehindRun.has(placed.dispatchId)) ids.add(placed.dispatchId);
     }
     await this.stopPlacedDispatches([...ids]);
+  }
+  private async piSendJournaled(
+    conversationId: string,
+    requestId: string | undefined,
+    ensureWorker = true,
+  ): Promise<boolean | undefined> {
+    if (!requestId) return false;
+    const known = (await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+      { op: "journaled", conversationId, requestId },
+      { ensureWorker, recordActivity: false },
+    ).catch(() => undefined)) as { journaled?: boolean; settled?: boolean } | undefined;
+    if (known?.journaled === true) return true;
+    return known?.journaled === false && known.settled !== false ? false : undefined;
   }
   private async stopPlacedDispatches(dispatchIds: readonly string[]) {
     const bridge = this.hostExecutionPlacementBridge;
@@ -2117,16 +2508,13 @@ export class StellaRuntimeHost {
       },
     );
   }
-  /** Runs one agent in this computer's worker until it finishes, with no orchestrator turn around it. */
   async runBlockingLocalAgent(payload: RuntimeLocalAgentRequest) {
     return await this.requestWorker<{
       status: string;
       finalText?: string;
       error?: string;
       threadId?: string;
-      /** It stopped to wait (a background command, a reply) rather than finishing. */
       waitingFor?: string;
-      /** It went on on another computer. */
       moved?: true;
     }>(METHOD_NAMES.INTERNAL_WORKER_RUN_BLOCKING_AGENT, payload, {
       ensureWorker: true,
@@ -2214,6 +2602,16 @@ export class StellaRuntimeHost {
       },
     );
   }
+  async cancelOneShotCompletion(payload: unknown) {
+    return await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_CANCEL,
+      payload,
+      {
+        ensureWorker: false,
+        recordActivity: false,
+      },
+    );
+  }
   async persistVoiceTranscript(payload: unknown) {
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_VOICE_PERSIST_TRANSCRIPT,
@@ -2268,6 +2666,23 @@ export class StellaRuntimeHost {
       { ensureWorker: true, recordActivity: false },
     );
   }
+  private async runCloudWatchCheck(params: Record<string, unknown>): Promise<ScheduleCheckAnswer> {
+    const script = typeof params.script === "string" ? params.script : "";
+    if (!script.trim()) return { ok: false, error: "The check came without its script.", notRun: true };
+    const { runModuleCheck } = await import("../kernel/shared/schedule-scripts.js");
+    try {
+      return await runModuleCheck(
+        {
+          script,
+          stateJson: typeof params.stateJson === "string" ? params.stateJson : null,
+          ...(params.event !== undefined ? { event: params.event } : {}),
+        },
+        path.join(this.options.initializeParams.stellaDataDirPath, "tmp", "watch-checks"),
+      );
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error), notRun: true };
+    }
+  }
   async getCloudSchedulesAsync(): Promise<CloudSchedules> {
     if (!this.cloudSchedules) {
       const { createCloudSchedules } = await import("./cloud-schedules.js");
@@ -2281,7 +2696,6 @@ export class StellaRuntimeHost {
     }
     return this.cloudSchedules;
   }
-  /** `jobId`: one cloud schedule that already ran is listed too, so it can be looked up by id. */
   async listCronJobs(options?: { jobId?: string }) {
     const scheduler = this.options.disableLocalScheduler
       ? null
@@ -2326,11 +2740,26 @@ export class StellaRuntimeHost {
       if (signedIn && this.configCache.cloudSyncEnabled !== false) {
         return await (await this.getCloudSchedulesAsync()).add(input);
       }
+      if (input.payload.kind === "watch" && input.payload.runsOn === "either" && !input.payload.on && input.payload.script) {
+        const { writeModuleCheckScript, scheduleScriptsDir } = await import("../kernel/shared/schedule-scripts.js");
+        const { script, runsOn: _either, ...payload } = input.payload;
+        const scriptPath = writeModuleCheckScript(
+          scheduleScriptsDir(this.options.initializeParams.stellaDataDirPath),
+          input.name,
+          script,
+        );
+        try {
+          return await (await this.ensureSchedulerAsync()).addCronJob({ ...input, payload: { ...payload, scriptPath } });
+        } catch (error) {
+          await fs.rm(scriptPath, { force: true }).catch(() => undefined);
+          throw error;
+        }
+      }
       if (input.payload.kind === "watch") {
         throw new Error(
           input.payload.on
             ? `${signedIn ? "Chats are kept only on this computer" : "Stella is signed out"}, and a watch on a ${input.payload.on.source === "gmail" ? "Gmail inbox" : "webhook"} runs in Stella's cloud. On this computer a watch can run on a command, a file, a stream or an MCP server (runsOn "computer").`
-            : `${signedIn ? "Chats are kept only on this computer" : "Stella is signed out"}, so schedules live only on this computer: write the check with ScriptDraft and add the watch with runsOn "computer".`,
+            : `${signedIn ? "Chats are kept only on this computer" : "Stella is signed out"}, so schedules live only on this computer: add the watch with runsOn "computer".`,
         );
       }
     }
@@ -2401,6 +2830,13 @@ export class StellaRuntimeHost {
       METHOD_NAMES.INTERNAL_WORKER_KILL_ALL_SHELLS,
       undefined,
       { ensureWorker: false, recordActivity: true },
+    );
+  }
+  async resumeUpkeep() {
+    return await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_UPKEEP_RESUME,
+      undefined,
+      { ensureWorker: true, recordActivity: false },
     );
   }
   ensureScheduler() {
@@ -2519,6 +2955,7 @@ export class StellaRuntimeHost {
                   threadId: key,
                   description,
                   prompt,
+                  scheduled: true,
                 }),
               messageAgent: (message) => this.messageAgent(message),
             }),
@@ -2577,7 +3014,6 @@ export class StellaRuntimeHost {
     );
     const hostDatabase = new SqliteConnection(new HostDatabase(hostDatabasePath));
     const dbInit = initializeDesktopDatabase(hostDatabase);
-    // Claims and schedules commit here on the host's only thread; a checkpoint's fsync must not.
     checkpointConnectionOffThread(hostDatabase, hostDatabasePath);
     getFileLogger()?.process("host.services-init.timing", {
       deviceIdentityMs: Math.round(dbStartedAt - identityStartedAt),
@@ -2591,11 +3027,13 @@ export class StellaRuntimeHost {
     if (this.options.disableLocalScheduler) {
       return;
     }
-    // Start the local scheduler just off the cold-boot critical path (or immediately
-    // on demand via ensureSchedulerAsync if any schedule RPC arrives sooner).
     this.scheduleLocalSchedulerStart(this.schedulerGeneration, LOCAL_SCHEDULER_DEFER_MS);
   }
-  async stopHostServices() {
+  noteRestarting(): void {
+    this.hostExecutionPlacementBridge?.noteRestarting();
+  }
+
+  async stopHostServices(options?: { restarting?: boolean; sleeping?: boolean }) {
     this.schedulerGeneration += 1;
     this.schedulerRetryAttempt = 0;
     if (this.schedulerStartTimer) {
@@ -2610,7 +3048,13 @@ export class StellaRuntimeHost {
     this.placements.clear();
     this.cancelHostExecutionPlacementRetry();
     await this.hostExecutionPlacementSyncQueue;
-    await this.hostExecutionPlacementBridge?.stop();
+    await this.hostExecutionPlacementBridge?.stop(
+      options?.sleeping
+        ? { sleeping: true }
+        : options?.restarting
+          ? { restarting: true }
+          : undefined,
+    );
     this.hostExecutionPlacementBridge = null;
     this.hostDatabase?.close();
     this.hostDatabase = null;
@@ -2711,6 +3155,7 @@ export class StellaRuntimeHost {
         : {}),
       busy: workerHealth?.piBusy === true,
       replying: workerHealth?.piReplying === true,
+      answering: workerHealth?.piAnswering === true,
     };
   }
   fenceWorkerPeer(peer: JsonRpcPeer): WorkerPeerRegistrar {
@@ -2791,7 +3236,10 @@ export class StellaRuntimeHost {
       if (!this.options.hostHandlers.signDeviceInput) {
         throw new Error("Stella device signing is not available.");
       }
-      return await this.options.hostHandlers.signDeviceInput(input);
+      return await this.options.hostHandlers.signDeviceInput(
+        input,
+        params?.hybrid === true ? { hybrid: true } : undefined,
+      );
     });
     peer.registerRequestHandler(
       METHOD_NAMES.HOST_ASK_USER_REQUEST,
@@ -3052,6 +3500,12 @@ export class StellaRuntimeHost {
       (params) => {
         const payload = params;
         this.events.emit("local-chat-updated", payload);
+      },
+    );
+    peer.registerNotificationHandler(
+      NOTIFICATION_NAMES.UPKEEP_CHOICE_CHANGED,
+      () => {
+        this.events.emit("upkeep-choice-changed", undefined);
       },
     );
     peer.registerNotificationHandler(

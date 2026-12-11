@@ -23,7 +23,6 @@ export const useReportTimeZone = (): void => {
       void backendClient
         .call("schedules.reportZone", { timeZone, source: "computer" })
         .then((owner) => {
-          // A phone's fresher report won: this computer's zone decides once that report goes stale.
           if (reported !== timeZone || owner.zone === timeZone || owner.phoneReportedAt === undefined) return;
           const phoneStaleAt = owner.phoneReportedAt + PHONE_ZONE_STALE_MS + RECHECK_MS;
           reportAgainAt = Math.min(reportAgainAt, Math.max(now + RECHECK_MS, phoneStaleAt));
@@ -32,8 +31,6 @@ export const useReportTimeZone = (): void => {
           reported = null;
         });
     };
-    // The first time zone lookup loads the zone data (tens of ms on a slow machine), so the
-    // first report waits until the app is idle instead of holding up its first screen.
     const first =
       typeof window.requestIdleCallback === "function"
         ? window.requestIdleCallback(report, { timeout: FIRST_REPORT_WAIT_MS })

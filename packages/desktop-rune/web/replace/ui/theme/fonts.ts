@@ -1,8 +1,10 @@
 import { engine } from "../../../../ui/kit/engine";
 import { font } from "../../../../ui/theme/scale";
 
-/** The faces come from ui/shared/styles/fonts.css, loaded by the page; only the families are named here. */
 export const FONT_FILES: string[] = [];
+
+/** No font file the page can read on the web: HTML views there keep their own fallback fonts. */
+export const MONA_SANS_FILE = "";
 
 let loaded = false;
 

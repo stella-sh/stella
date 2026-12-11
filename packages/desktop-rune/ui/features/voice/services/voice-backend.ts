@@ -1,4 +1,5 @@
 import { requestAiConsent } from "@/global/ai-consent/ai-consent-gate";
+import { translateNow } from "@/shared/i18n";
 import { getAuthToken } from "@/global/auth/services/auth-token";
 import { backendUrl } from "@/platform/backend/backend-client";
 import {
@@ -15,7 +16,7 @@ export const voiceBackendFetch = async (
   // to an AI service, so none leaves before they've agreed to AI data sharing (the phone asks).
   if (!(await requestAiConsent())) throw new Error("AI data sharing wasn't agreed to, so nothing was sent.");
   const token = await getAuthToken();
-  if (!token) throw new Error("Sign in to Stella to use voice.");
+  if (!token) throw new Error(translateNow("features.voice.errors.signInRequired"));
   const response = await fetchWithInactivity(
     fetch,
     `${backendUrl}${path}`,
@@ -37,7 +38,7 @@ export const voiceBackendFetch = async (
       const parsed = JSON.parse(detail) as { error?: { message?: unknown } };
       if (typeof parsed.error?.message === "string") message = parsed.error.message;
     } catch {}
-    throw new Error(`Voice request failed (${response.status})${message ? `: ${message}` : ""}`);
+    throw new Error(message ? translateNow("features.voice.errors.requestFailedDetail", { status: response.status, message }) : translateNow("features.voice.errors.requestFailed", { status: response.status }));
   }
   return response;
 };

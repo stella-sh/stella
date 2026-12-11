@@ -1,4 +1,4 @@
-import { Switch, T } from "../kit/compat";
+import { Switch } from "../kit";
 import { useConnectDialog } from "../global/integrations/ConnectDialog.styles";
 import type { DeviceRemoteExecution } from "@stella/contracts/turn-plane/placement";
 import {
@@ -22,9 +22,9 @@ export function ExecutionDevicesCard() {
 
   if (devices === null) {
     return error === "load" ? (
-      <T w="full" {...s.connectNote} {...s.connectNoteError}>
+      <text w="full" {...s.connectNote} {...s.connectNoteError}>
         {t("settings.executionDevices.errors.load")}
-      </T>
+      </text>
     ) : (
       <col w="full" {...s.connectList} {...s.connectListLoading} aria-busy="true" />
     );
@@ -32,7 +32,7 @@ export function ExecutionDevicesCard() {
 
   if (devices.length === 0) {
     return (
-      <T w="full" {...s.connectNote}>{t("settings.executionDevices.empty")}</T>
+      <text w="full" {...s.connectNote}>{t("settings.executionDevices.empty")}</text>
     );
   }
 
@@ -48,33 +48,31 @@ export function ExecutionDevicesCard() {
             <row {...s.connectDeviceDot} {...(device.online ? s.connectDeviceDotDevicePresenceOnline : null)} />
             <col {...s.connectDeviceText}>
               <row {...s.connectDeviceName}>
-                <T {...s.connectDeviceLabel}>{label(device)}</T>
+                <text {...s.connectDeviceLabel}>{label(device)}</text>
                 {device.isCurrent ? (
-                  <T {...s.connectDeviceTag}>
+                  <text {...s.connectDeviceTag}>
                     {t("settings.executionDevices.thisComputer")}
-                  </T>
+                  </text>
                 ) : null}
               </row>
-              <T {...s.connectDeviceMeta}>
+              <text {...s.connectDeviceMeta}>
                 {`${t(
                   device.online
                     ? "settings.executionDevices.online"
                     : "settings.executionDevices.offline",
                 )} · ${t(CONSENT_KEYS[device.remoteExecution])}`}
-              </T>
+              </text>
             </col>
-            <Switch checked={device.remoteExecutionEnabled} disabled={pendingDeviceId !== null} data-device-action={
-                device.remoteExecutionEnabled ? "disable" : "enable"
-              } aria-label={label(device)} onCheckedChange={(next) =>
+            <Switch id={`execution-device-${device.deviceId}`} checked={device.remoteExecutionEnabled} disabled={pendingDeviceId !== null} label={label(device)} hideLabel onCheckedChange={(next) =>
                 void setRemoteExecution(device.deviceId, next)
               } />
           </row>
         ))}
       </col>
       {error === "update" ? (
-        <T w="full" {...s.connectNote} {...s.connectNoteError}>
+        <text w="full" {...s.connectNote} {...s.connectNoteError}>
           {t("settings.executionDevices.errors.update")}
-        </T>
+        </text>
       ) : null}
     </>
   );

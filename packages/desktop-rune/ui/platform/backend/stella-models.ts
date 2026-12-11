@@ -1,6 +1,6 @@
 import { getAuthHeaders } from "@/global/auth/services/auth-token";
 import type { CatalogApiResponse } from "@/global/settings/lib/model-catalog";
-import { STELLA_MODELS_PATH } from "@/shared/stella-api";
+import { STELLA_MODELS_PATH } from "@stella/contracts/stella-api";
 import { backendUrl } from "./backend-client";
 import {
   fetchWithDeadline,

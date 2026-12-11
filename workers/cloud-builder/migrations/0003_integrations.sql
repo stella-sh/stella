@@ -1,6 +1,3 @@
--- `json` is the integration record: id, name, provider, category, auth,
--- catalogToolCount, actionCount, description, sourceUrl, iconUrl, connector
--- ({type:"composio", toolkit, provider}), enabled, usagePolicy.
 CREATE TABLE integration_catalog (
   slug TEXT PRIMARY KEY,
   json TEXT NOT NULL,

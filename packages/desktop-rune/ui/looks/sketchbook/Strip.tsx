@@ -5,7 +5,6 @@ import { useNarrowFoot } from "./measures";
 import type { Page } from "./page";
 import { area, draw, hatch, nib, noise, rng, type Pt } from "./rough";
 
-/** Room above the composer for the torn edge, and below it down past the foot of the window. */
 const ABOVE = 13;
 const BELOW = 44;
 const SHADE = 7;
@@ -47,7 +46,6 @@ function setFoot(next: Foot | null) {
   for (const watcher of watchers) watcher();
 }
 
-/** Under the composer's own surface: it tells the strip how large the composer is, and rules the line to write on. */
 export function WritingLine({ p }: { p: Page }) {
   const [size, setSize] = useSize();
   useEffect(() => {
@@ -66,11 +64,6 @@ export function WritingLine({ p }: { p: Page }) {
   );
 }
 
-/**
- * The composer as a strip of lighter paper torn across its top and running off the foot of the
- * page, laid under the composer's own surface. In a narrow window it runs from the binding to the
- * far edge.
- */
 export function Strip({ p }: { p: Page }) {
   const size = useSyncExternalStore(watch, () => foot);
   const narrow = useNarrowFoot();

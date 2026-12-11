@@ -3,7 +3,7 @@ import type { ChatContext, ChatContextFile } from "@/shared/types/desktop";
 import { platformCapabilities } from "@/platform/capabilities";
 import { browserAttachmentUploads } from "@/features/cloud/browser-chat-attachments";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { translateNow } from "@/shared/i18n";
 
 type AttachedScreenshot = {
@@ -12,6 +12,7 @@ type AttachedScreenshot = {
   height: number;
   previewUrl?: string;
   filePath?: string;
+  originalPath?: string;
 };
 
 type AttachedFile = ChatContextFile;
@@ -37,12 +38,15 @@ type SetChatContext = Dispatch<SetStateAction<ChatContext | null>>;
 const pathForFile = (file: File): string | undefined =>
   window.desktop?.files?.getPathForFile?.(file) || undefined;
 
+const originalPathForFile = (file: File): string | undefined =>
+  (file as { originalPath?: string }).originalPath || undefined;
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () =>
-      reject(new Error(`Failed to read file: ${file.name}`));
+      reject(new Error(translateNow("app.chat.attach.readFailed", { name: file.name })));
     reader.readAsDataURL(file);
   });
 }
@@ -104,7 +108,8 @@ async function processPathBackedImage(
     const previewUrl = encodePreview(bitmap, width, height);
     bitmap.close();
     if (!previewUrl) return null;
-    return { dataUrl: previewUrl, previewUrl, filePath, width, height };
+    const originalPath = originalPathForFile(file);
+    return { dataUrl: previewUrl, previewUrl, filePath, ...(originalPath ? { originalPath } : {}), width, height };
   } catch {
     return null;
   }
@@ -144,12 +149,14 @@ async function processInputFiles(
 
   const asFile = async (file: File): Promise<AttachedFile> => {
     const path = pathForFile(file);
+    const originalPath = path ? originalPathForFile(file) : undefined;
     return {
       name: file.name,
       size: file.size,
       mimeType: effectiveFileType(file),
       dataUrl: path ? "" : await readFileAsDataUrl(file),
       ...(path ? { path } : {}),
+      ...(originalPath ? { originalPath } : {}),
     };
   };
 

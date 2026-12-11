@@ -9,6 +9,7 @@ import {
   type RuntimeLocalAgentStopRequest,
   type RuntimeLocalAgentSteerRequest,
   type RuntimeLocalAgentRequest,
+  type RuntimeOneShotCancelRequest,
   type RuntimeOneShotCompletionRequest,
   type RuntimePlacementAutomationCancellationRequest,
 } from "@stella/contracts/protocol";
@@ -27,6 +28,7 @@ import {
   piPlacedChat,
 } from "../pi-chats.js";
 import { requireSession, type OpenSession } from "../sessions.js";
+import { droppedAttachmentsNotice, type DroppedAttachment } from "../dropped-attachments.js";
 import type { WorkerRpcHandlers } from "../rpc.js";
 import {
   isPlacementThreadId,
@@ -41,14 +43,23 @@ const piPlacedAgentKey = (agentId: string): string =>
 
 const withAttachedFiles = (
   prompt: string,
-  attachments: readonly RuntimeAttachmentRef[],
+  attachments: { files: readonly RuntimeAttachmentRef[]; dropped: readonly DroppedAttachment[] },
 ): string => {
-  const paths = attachments.flatMap((attachment) =>
-    attachment.sourcePath ? [JSON.stringify(attachment.sourcePath)] : [],
+  const paths = attachments.files.flatMap((attachment) =>
+    attachment.sourcePath
+      ? [
+          attachment.originalPath && attachment.originalPath !== attachment.sourcePath
+            ? `${JSON.stringify(attachment.sourcePath)} (a copy of ${JSON.stringify(attachment.originalPath)})`
+            : JSON.stringify(attachment.sourcePath),
+        ]
+      : [],
   );
-  return paths.length === 0
-    ? prompt
-    : `${prompt}\n\nThe user attached these files; they are on this computer at: ${paths.join(", ")}.`;
+  const dropped = droppedAttachmentsNotice(attachments.dropped);
+  return [
+    prompt,
+    ...(paths.length > 0 ? [`The user attached these files; they are on this computer at: ${paths.join(", ")}.`] : []),
+    ...(dropped ? [dropped] : []),
+  ].join("\n\n");
 };
 
 export const runsHandlers: WorkerRpcHandlers = {
@@ -66,11 +77,13 @@ export const runsHandlers: WorkerRpcHandlers = {
       userAuthoredPrompt?: boolean;
       scheduled?: boolean;
       handoff?: boolean;
+      hidden?: boolean;
       model?: string;
       failover?: boolean;
       brainEpoch?: number;
       attachments?: RuntimeAttachmentRef[];
       context?: unknown;
+      locale?: string;
     };
     if (automation.executionPlacementRunId) {
       const placementRunId = automation.executionPlacementRunId;
@@ -89,11 +102,13 @@ export const runsHandlers: WorkerRpcHandlers = {
           : {}),
         ...(automation.scheduled ? { scheduled: true } : {}),
         ...(automation.handoff ? { handoff: true } : {}),
+        ...(automation.hidden ? { hidden: true } : {}),
         ...(automation.handoff && automation.model ? { model: automation.model } : {}),
         ...(automation.failover ? { failover: true } : {}),
         ...(automation.failover && Number.isSafeInteger(automation.brainEpoch)
           ? { brainEpoch: automation.brainEpoch }
           : {}),
+        ...(typeof automation.locale === "string" && automation.locale ? { locale: automation.locale } : {}),
       });
     }
     return await (await piChatsFor(session, ctx.hostBus)).automation(
@@ -168,6 +183,8 @@ export const runsHandlers: WorkerRpcHandlers = {
       ...(payload.remoteThreadId ? { threadId: payload.remoteThreadId } : {}),
       ...(payload.lineage ? { lineage: payload.lineage } : {}),
       ...(payload.inputId ? { inputId: payload.inputId } : {}),
+      ...(payload.scheduled ? { scheduled: true as const } : {}),
+      ...(payload.owesStarter ? { owesStarter: true as const } : {}),
       description: payload.description,
       prompt: withAttachedFiles(payload.prompt, attachments),
       ...(pickedModel ? { model: pickedModel } : {}),
@@ -187,6 +204,9 @@ export const runsHandlers: WorkerRpcHandlers = {
           finalText: result.finalText,
           threadId: result.threadId,
           ...(result.waitingFor ? { waitingFor: result.waitingFor } : {}),
+          ...(result.waitingFor && result.wakers?.length ? { wakers: result.wakers } : {}),
+          ...(result.finished ? { finished: true as const } : {}),
+          ...(result.starterAnswered?.length ? { starterAnswered: result.starterAnswered } : {}),
         }
       : {
           status: result.status,
@@ -239,8 +259,6 @@ export const runsHandlers: WorkerRpcHandlers = {
       !payload.ownerGeneration &&
       message.messageId.startsWith("schedule:")
     ) {
-      // Only the cloud's definite answer settles it; no answer throws, so the scheduler retries this same
-      // occurrence instead of waking a second recipient for a message that may already have arrived.
       return { outcome: await scheduleFireThroughCloud(session, message) };
     }
     return { outcome };
@@ -257,9 +275,6 @@ export const runsHandlers: WorkerRpcHandlers = {
     const commandId = typeof payload.commandId === "string" && payload.commandId ? payload.commandId : undefined;
     const stopped = await piStopAgent(session, ctx.hostBus, threadId, commandId ? `device-stop:${commandId}` : undefined);
     if (stopped === "not_found") return { outcome: "not_found" };
-    // Its own root receipt: stopped here, the answer of where it had moved, or refused when that answer never came
-    // (so it is reported as not known to have stopped, never as stopped). The receipt carries the rest exactly: a root
-    // held where it moved, and every agent below it, stopped or not known to have stopped.
     const { root, local, elsewhere, missed } = stopped;
     const rootReceipt = "receipt" in root ? root.receipt : undefined;
     const receipt: AgentStopDeviceReceipt = {
@@ -331,6 +346,8 @@ export const runsHandlers: WorkerRpcHandlers = {
         description: payload.description,
         prompt: payload.prompt,
         ...(payload.ownPlan ? { ownPlan: true as const } : {}),
+        ...(payload.ownPlan && payload.topTier ? { topTier: true as const } : {}),
+        ...(payload.scheduled ? { scheduled: true as const } : {}),
       },
     );
   },
@@ -359,22 +376,25 @@ export const runsHandlers: WorkerRpcHandlers = {
       params as RuntimeOneShotCompletionRequest,
     );
   },
+
+  [METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_CANCEL]: async (params, ctx) => {
+    const session = requireSession(
+      ctx.sessions,
+      () => new WorkerNotInitializedError(),
+    );
+    return await session.agentRuns.cancelOneShotCompletion(
+      params as RuntimeOneShotCancelRequest,
+    );
+  },
 };
 
-/** Refusals the cloud repeats for this message whatever happens next: the thread is absent or won't take it. */
 const DEFINITE_REFUSALS = new Set(["BAD_REQUEST", "FORBIDDEN", "CONFLICT"]);
 
-/**
- * A schedule's fire for a thread this computer doesn't have, sent on through Stella's cloud under the same
- * message id. Accepted, absent everywhere (`not_found`) and refused are definite; anything else (a timeout, a
- * dropped connection, an outage) leaves it unknown whether the thread got it, so it throws for a retry.
- */
 const scheduleFireThroughCloud = async (
   session: OpenSession,
   message: { threadId: string; text: string; messageId: string },
 ): Promise<"steered" | "resumed" | "queued" | "not_found" | "refused"> => {
   const runner = session.runnerCell.get();
-  // Without a Stella sign-in this computer has no cloud to route through, so the thread is absent from here.
   if (!runner?.getStellaSiteAuth()) return "not_found";
   const scheduleId = /^schedule:(.+):\d+$/u.exec(message.messageId)?.[1];
   const { isFramedAgentMessage } = await import("@stella/contracts/agent-directory");

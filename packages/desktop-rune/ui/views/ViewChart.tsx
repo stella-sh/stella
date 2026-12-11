@@ -1,23 +1,21 @@
-// A view's `<Chart>`: line, area, bar (upright or horizontal), pie and scatter, drawn as vector
-// paths sized to the space it has, with axis labels as text and a legend for several series.
-// Pointing at the plot (or dragging across it) shows the exact values at that point. Also the
-// axis-free `<Sparkline>`.
+
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { chartAxis, chartKind, nearestIndex, sparkShapes, sparkValues } from "@stella/views/chart";
 import { estimateTextWidth, formatAxis, formatValue } from "@stella/views/format";
 import { fontSize, look, mix, radius as radii, useTokens, type Tokens } from "../theme";
 import type { SurfacePointer } from "../rune";
-import type { Paint } from "./ViewRenderer";
+import { useT } from "@/shared/i18n";
+import { useViewViewportWidth, type Paint } from "./ViewRenderer";
 import { onPhone } from "../shell/phone";
 import { useStill } from "./still";
 
 const LABEL = look(fontSize.xs, 400, { lh: 1.3 });
 const TITLE = look(fontSize.md, 600, { lh: 1.4 });
 const TIP = look(fontSize.xs, 500, { lh: 1.35 });
-/** The box an axis label under the plot is centred in. */
 const TICK_W = 60;
+/** Keys are small squares, as in Stella's graphics. */
+const SWATCH_RADIUS = 1.5;
 type LabelAlign = "start" | "center" | "end";
-/** An axis label's box, centred on its tick unless that would cut it off at either edge of the chart. */
 const labelBox = (centre: number, width: number): { left: number; align: LabelAlign } => {
   const left = Math.max(0, Math.min(width - TICK_W, centre - TICK_W / 2));
   return { left, align: left > centre - TICK_W / 2 ? "start" : left < centre - TICK_W / 2 ? "end" : "center" };
@@ -34,7 +32,6 @@ function palette(p: Record<string, unknown>, paint: Paint, t: Tokens): string[] 
   return [...base, ...base.map((c) => mix(c, 55, t.c.background))];
 }
 
-/** The scrub point: which row the pointer is over, or null. */
 function useScrub() {
   const [at, setAt] = useState<number | null>(null);
   const phone = onPhone();
@@ -86,10 +83,6 @@ function useScrub() {
   return { at, handle };
 }
 
-/**
- * The value card at the scrubbed row: its x label, then each series' value. It sits right of `x`
- * (`x[1]`), or left of `x[0]` when the right has no room, so it never covers what it describes.
- */
 function Tip({ t, title, rows, x, y, width }: { t: Tokens; title: string; rows: { color: string; name: string; value: string }[]; x: [number, number]; y: number; width: number }) {
   const left = width - x[1] < 150 && x[0] > 150;
   return (
@@ -109,7 +102,7 @@ function Tip({ t, title, rows, x, y, width }: { t: Tokens; title: string; rows: 
       <text {...TIP} weight={600} color={t.c.foreground} nowrap>{title}</text>
       {rows.map((r) => (
         <row key={r.name} gap={6} align="center">
-          <box w={7} h={7} radius={4} fill={r.color} />
+          <box w={8} h={8} radius={SWATCH_RADIUS} fill={r.color} />
           {rows.length > 1 ? <text {...TIP} weight={400} color={t.c.textWeak} nowrap>{r.name}</text> : null}
           <text {...TIP} color={t.c.foreground} nowrap>{r.value}</text>
         </row>
@@ -159,7 +152,8 @@ const StaticVertPlot = memo(function StaticVertPlot({
 
 export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Paint }) {
   const t = useTokens();
-  const [width, setWidth] = useState(360);
+  const viewportWidth = useViewViewportWidth();
+  const [width, setWidth] = useState(() => (viewportWidth > 0 ? Math.max(160, Math.round(viewportWidth)) : 360));
   const scrub = useScrub();
   const still = useStill(p.data);
   const { type, horizontal } = chartKind(p);
@@ -186,7 +180,7 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
           <row gap={12} wrap>
             {series.map((s, i) => (
               <row key={s} gap={6} align="center">
-                <box w={8} h={8} radius={4} fill={colors[i % colors.length]} />
+                <box w={9} h={9} radius={SWATCH_RADIUS} fill={colors[i % colors.length]} />
                 <text {...LABEL} color={t.c.textWeak}>{s}</text>
               </row>
             ))}
@@ -197,18 +191,16 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
     [title, legend, series, colors, t],
   );
   const frame = (min: number, children: ReactNode) => (
-    <col w="full" gap={8} onSize={(l: { w: number }) => setWidth(Math.max(min, l.w))}>
+    <col w="full" gap={8} onSize={(l: { w: number }) => setWidth((prev) => { const next = Math.max(min, Math.round(l.w)); return prev === next ? prev : next; })}>
       {header}
       {children}
     </col>
   );
 
-  // No data: the plot's floor alone, with no axis to read (ticks of nothing would be made up).
   const height0 = typeof p.height === "number" ? p.height : 200;
   const empty = data.length === 0 || series.length === 0 || (type === "pie" && data.every((row) => !(num(row[series[0]!]) > 0)));
   const stacked = Boolean(p.stacked) && (type === "bar" || type === "area");
 
-  // Memoize pie geometry independently of unrelated renders.
   const pieGeom = useMemo(() => {
     if (empty || type !== "pie") return null;
     const height = height0;
@@ -233,7 +225,6 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
     return { height, key, total, cx, paths };
   }, [empty, type, height0, series, data, width, colors, t.c.background]);
 
-  // Memoize horizontal bar static geometry independently of scrub pointer movement.
   const horizGeom = useMemo(() => {
     if (empty || type === "pie" || !horizontal) return null;
     const values: number[] = [];
@@ -288,7 +279,6 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
     return { axisH, height, bandH, labelW, paths, tickLabels, tipEndX };
   }, [empty, type, horizontal, data, series, stacked, p.height, xKey, width, colors, t.c.border, fmt, format]);
 
-  // Memoize vertical bar / line / area / scatter static geometry independently of scrub pointer movement.
   const vertGeom = useMemo(() => {
     if (empty || type === "pie" || horizontal) return null;
     const values: number[] = [];
@@ -404,7 +394,7 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
         <col gap={6} grow={1}>
           {data.map((row, i) => (
             <row key={i} gap={8} align="center">
-              <box w={8} h={8} radius={4} fill={colors[i % colors.length]} />
+              <box w={9} h={9} radius={SWATCH_RADIUS} fill={colors[i % colors.length]} />
               <text {...LABEL} size={fontSize.sm} color={t.c.foreground} grow={1}>{String(row[xKey] ?? "")}</text>
               <text {...LABEL} size={fontSize.sm} color={t.c.textWeak}>{`${Math.round((Math.max(0, num(row[key])) / total) * 100)}%`}</text>
             </row>
@@ -472,9 +462,9 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
   );
 }
 
-/** `<Sparkline>`: a trend with no axes, 80 × 24 unless sized. */
 export function ViewSparkline({ p, paint }: { p: Record<string, unknown>; paint: Paint }) {
   const t = useTokens();
+  const tr = useT();
   const fixed = typeof p.width === "number" ? p.width : null;
   const [measured, setMeasured] = useState(80);
   const w = fixed ?? (p.width === undefined ? 80 : measured);
@@ -494,7 +484,7 @@ export function ViewSparkline({ p, paint }: { p: Record<string, unknown>; paint:
   }, [p, w, h, color]);
   const box = fixed !== null || p.width === undefined ? { w } : { w: (p.width === "full" || typeof p.width === "string" ? p.width : "full") as "full", onSize: (r: { w: number }) => setMeasured(Math.max(8, r.w)) };
   return (
-    <col {...box} h={h} label={values.length ? `Trend from ${values[0]} to ${values[values.length - 1]}` : "Trend"}>
+    <col {...box} h={h} label={values.length ? tr("shell.display.viewKit.trendFromTo", { from: String(values[0]), to: String(values[values.length - 1]) }) : tr("shell.display.viewKit.trend")}>
       <vector w={w} h={h} viewBox={[w, h]} paths={paths} />
     </col>
   );

@@ -42,7 +42,7 @@ export const stripeRequest = async <T>(
   method: "GET" | "POST" | "DELETE",
   path: string,
   params: Record<string, FormValue> = {},
-  options: { idempotencyKey?: string } = {},
+  options: { idempotencyKey?: string; timeoutMs?: number } = {},
 ): Promise<T> => {
   const form = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) appendForm(form, key, value);
@@ -56,7 +56,7 @@ export const stripeRequest = async <T>(
       ...(options.idempotencyKey ? { "idempotency-key": options.idempotencyKey } : {}),
     },
     ...(method === "POST" ? { body: form.toString() } : {}),
-    signal: AbortSignal.timeout(STRIPE_TIMEOUT_MS),
+    signal: AbortSignal.timeout(options.timeoutMs ?? STRIPE_TIMEOUT_MS),
   });
   const body = (await response.json().catch(() => null)) as
     | (T & { error?: { message?: string; code?: string } })

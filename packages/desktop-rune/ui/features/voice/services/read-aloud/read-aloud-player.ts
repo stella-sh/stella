@@ -20,16 +20,9 @@ const endedCallbacks = new Map<number, () => void>();
 const playingListeners = new Set<() => void>();
 let listening = false;
 
-/** The stream the engine plays (Linux), with the reader feeding it. */
 let engineStream: { playback: AudioStreamPlayback; stop: () => void } | null = null;
 
-/**
- * Each request to play owns a generation; a newer request or a stop takes it over. Anything a request
- * does after an await (holding the page, playing, falling back to the bytes it kept) first checks it
- * still owns the current one, so a stopped or replaced request never sounds or stops its successor.
- */
 let generation = 0;
-/** Cancels the bytes the current request is still collecting for its fallback. */
 let dropKept: (() => void) | null = null;
 
 const claim = () => {
@@ -98,7 +91,6 @@ const stopPage = () => {
   setPagePlaying(false);
 };
 
-/** The page, held for this playback; a new playback stops the one before, as in the page. Null once `g` was replaced. */
 const start = async (options: PlayOptions, g: number) => {
   const { media, release } = await useMediaPage();
   if (!owns(g)) {
@@ -152,7 +144,6 @@ async function playOnPage(encoded: ArrayBuffer, options: PlayOptions, g: number)
   }
 }
 
-// Linux only: the engine must have advertised `audio-stream` (an older engine pinned with a newer host can't).
 const enginePlaysStreams = () => process.platform === "linux" && globalThis.stella?.host?.canPlayAudioStream?.() === true;
 
 export function canStreamReadAloud(): boolean {
@@ -161,11 +152,6 @@ export function canStreamReadAloud(): boolean {
   return Boolean(media) && (media!.caps?.mpegStream ?? true);
 }
 
-/**
- * Plays `body` through the engine as it arrives; resolves once sound starts ("playing"), when another
- * playback or a stop replaced it first ("stopped"), or "failed" when this engine can't stream or the
- * bytes didn't start playing (nothing is left playing then).
- */
 async function playOnEngine(
   body: ReadableStream<Uint8Array>,
   options: PlayOptions,
@@ -203,7 +189,6 @@ async function playOnEngine(
         const { done, value } = await reader.read();
         if (done || stopped) break;
         if (value?.length && !(await playback.write(value))) {
-          // The playback is gone: the response isn't needed any more.
           release();
           break;
         }
@@ -215,12 +200,10 @@ async function playOnEngine(
   })();
   void playback.playing.then((ok) => { started = ok; });
   void playback.finished.then((end) => {
-    // However it ended, nothing more of the response is wanted.
     release();
     if (engineStream !== stream) return;
     engineStream = null;
     publish();
-    // Only a playback that started has ended; one that never started falls back below instead.
     if (started && end !== "stopped" && owns(g)) options.onEnded?.();
   });
   if (await playback.playing) {
@@ -237,10 +220,6 @@ async function playOnEngine(
   return "failed";
 }
 
-/**
- * Reads all of `kept` for request `g`; null once `g` was replaced or stopped, which cancels the read
- * at once rather than downloading the rest of a clip nobody will hear.
- */
 async function collect(kept: ReadableStream<Uint8Array>, g: number): Promise<ArrayBuffer | null> {
   const reader = kept.getReader();
   const cancel = () => void reader.cancel().catch(() => undefined);
@@ -276,13 +255,11 @@ async function collect(kept: ReadableStream<Uint8Array>, g: number): Promise<Arr
   return bytes.buffer;
 }
 
-/** Plays what request `g` kept, unless a stop or a newer request replaced it meanwhile. */
 async function playKept(kept: ReadableStream<Uint8Array>, options: PlayOptions, g: number): Promise<void> {
   const encoded = await collect(kept, g);
   if (encoded && owns(g)) await playOnPage(encoded, options, g);
 }
 
-/** Plays a streamed read-aloud response; it never needs the text synthesized again, even when streaming fails. */
 export async function playReadAloudStream(response: Response, options: PlayOptions = {}): Promise<void> {
   if (!canStreamReadAloud()) {
     throw new Error("read-aloud streaming is not supported");
@@ -292,8 +269,6 @@ export async function playReadAloudStream(response: Response, options: PlayOptio
     throw new Error("read-aloud stream response has no body");
   }
   const g = claim();
-  // The audio is paid for once it streams: keep a copy, so a player that can't take the stream plays the bytes
-  // already received instead of asking the server to synthesize (and charge for) the same text again.
   const [live, kept] = body.tee();
   const dropKeptCopy = () => void kept.cancel().catch(() => undefined);
   if (enginePlaysStreams()) {

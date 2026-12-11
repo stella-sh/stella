@@ -268,9 +268,6 @@ export class SqliteProfileStore implements ProfileStore {
     if (!Array.isArray(allowedOrigins)) {
       throw new GatewayError("internal_error", 500);
     }
-    // Only trust a persisted content MAC that is atomically bound to this exact snapshot_object_sha256,
-    // so rolling back to older code (which updates snapshot_object_sha256 without touching snapshot_content_mac)
-    // and rolling forward can never confuse a stale MAC for the new snapshot.
     const boundPrefix = row.snapshot_object_sha256
       ? `${row.snapshot_object_sha256}:`
       : "";

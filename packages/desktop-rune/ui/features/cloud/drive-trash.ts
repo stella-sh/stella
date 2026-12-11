@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { DRIVE_TRASH_MAX_ITEMS, type DriveTrashEntry } from "@stella/contracts/backend/drive";
 import {
   createAccountBoundClient,
@@ -6,8 +7,9 @@ import {
 } from "@/platform/backend/backend-client";
 import { forgetArtifactFileEntriesByDrive } from "@/features/workspace-display/files-index";
 import { displayTabs } from "@/features/workspace-display/tab-store";
+import { showInViewer } from "@/features/workspace-display/open-payload";
 import { translateNow } from "@/shared/i18n";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { driveFor, forgetDrivePathKinds } from "./drive-folder";
 
 /**
@@ -331,4 +333,16 @@ export const deleteFromDriveForever = async (ids: readonly string[], target?: Dr
   } finally {
     resolved.dispose();
   }
+};
+
+export const DRIVE_TRASH_TAB_ID = "drive-trash";
+
+/** Opens Recently deleted in the viewer (desktop Files sidebar). */
+export const openDriveTrashTab = async (): Promise<void> => {
+  const { DriveTrashTabContent } = await import("@/shell/display/DriveTrashTabContent");
+  displayTabs.openTab(
+    { id: DRIVE_TRASH_TAB_ID, kind: "trash", title: translateNow("cloudDrive.trash.title"), render: () => createElement(DriveTrashTabContent) },
+    { activate: true, openPanel: displayTabs.getLayoutSnapshot().panelOpen },
+  );
+  showInViewer(DRIVE_TRASH_TAB_ID);
 };

@@ -1,14 +1,5 @@
 name: Publish Rune Engine
 
-# Builds stella-engine for every desktop platform, signs it (macOS: inside a Developer ID signed
-# Stella.app, the identity Electron Stella had; Windows: Authenticode with the launcher's
-# certificate) and, with publish on, uploads it to R2 runtimes/stella-engine/<version>/ with a
-# manifest.json. <version> is the engine key (scripts/engine-version.mjs: the git trees of
-# packages/desktop-rune/engine and the ../p2p crate it links), so a build is only published once,
-# a p2p change is a new version, and nothing installed changes until `node scripts/pin-rune-engine.mjs` copies
-# the manifest into packages/desktop/launcher.json and that source is released.
-# Rune is private: the build reads it with RUNE_DEPLOY_KEY and only binaries leave CI.
-
 on:
   workflow_dispatch:
     inputs:
@@ -59,7 +50,7 @@ jobs:
     if: needs.version.outputs.published != 'true'
     name: build (${{ matrix.platform }})
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - platform: linux-x64
@@ -94,25 +85,48 @@ jobs:
           fetch-depth: 1
           sparse-checkout: packages/desktop-rune
 
-      - name: Rune access
+      # Rune and the Hermes fork are private, each readable with its own deploy key: one SSH host alias per key.
+      - name: Rune and Hermes access
         env:
           RUNE_DEPLOY_KEY: ${{ secrets.RUNE_DEPLOY_KEY }}
+          HERMES_DEPLOY_KEY: ${{ secrets.HERMES_DEPLOY_KEY }}
         run: |
           set -euo pipefail
           temp="${RUNNER_TEMP//\\//}"
-          key="$temp/rune_deploy_key"
-          (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$key")
-          echo "GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" >> "$GITHUB_ENV"
-          git config --global url."ssh://git@github.com/1missthesun/rune".insteadOf "https://github.com/1missthesun/rune"
+          mkdir -p ~/.ssh
+          (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$temp/rune_deploy_key" && printf '%s\n' "$HERMES_DEPLOY_KEY" > "$temp/hermes_deploy_key")
+          for repo in rune hermes; do
+            printf 'Host %s.github.com\n  HostName github.com\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' "$repo" "$temp/${repo}_deploy_key" >> ~/.ssh/config
+          done
+          git config --global url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/1missthesun/rune"
+          git config --global --add url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
+          git config --global url."ssh://git@hermes.github.com/1missthesun/hermes".insteadOf "https://github.com/1missthesun/hermes"
 
-      - name: Linux build dependencies
-        if: runner.os == 'Linux'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      # The engine links the Hermes VM (cargo feature `hermes`; STELLA_JS_HOST=hermes runs the host in it). Linux builds
+      # it inside linux-build/build.sh's Ubuntu 22.04 container; macOS and Windows here, with CMake and Ninja.
+      - name: Hermes build tools (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ startsWith(matrix.target, 'aarch64') && 'arm64' || 'x64' }}
+
+      - name: Hermes
+        if: runner.os != 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
-            libfontconfig-dev libxkbcommon-dev libwayland-dev libasound2-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          set -euo pipefail
+          if [ "$RUNNER_OS" = macOS ]; then
+            command -v ninja >/dev/null || brew install ninja
+          else
+            command -v ninja >/dev/null || choco install -y ninja
+            export CC=clang-cl CXX=clang-cl
+            # The runner's MSVC STL (14.52+) asserts Clang 22 or newer; its clang-cl is 20, which compiles Hermes fine.
+            export CFLAGS="${CFLAGS:-} -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" CXXFLAGS="${CXXFLAGS:-} -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+          fi
+          bun jsvm/hermes/build-hermes.ts --target ${{ matrix.target }} --jobs 4
 
       - name: Rust toolchain
         run: |
@@ -120,7 +134,20 @@ jobs:
           rustup target add ${{ matrix.target }}
 
       - name: Build
-        run: cargo build --locked --profile dist --target ${{ matrix.target }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            ENGINE_FEATURES=hermes ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine dist ${{ matrix.target }}
+          else
+            if [ "$RUNNER_OS" = Windows ]; then
+              # msvc-dev-cmd's environment makes rustc run link.exe from PATH, where Git's /usr/bin/link comes first.
+              msvc_link=$(which -a link.exe | grep -i '/msvc/' | head -1)
+              [ -n "$msvc_link" ] || { echo "no MSVC link.exe on PATH"; exit 1; }
+              triple=$(echo '${{ matrix.target }}' | tr 'a-z-' 'A-Z_')
+              export "CARGO_TARGET_${triple}_LINKER=$(cygpath -w "$msvc_link")"
+              echo "linker: $msvc_link"
+            fi
+            cargo build --locked --profile dist --target ${{ matrix.target }} --features hermes
+          fi
 
       # The launcher installs only stella-engine.exe, and Windows refuses to start a program whose
       # imports name a missing DLL: no Visual C++ redistributable, no Media Foundation (Windows N).
@@ -143,9 +170,9 @@ jobs:
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
 
-      - name: Remove the Rune key
+      - name: Remove the Rune and Hermes keys
         if: always()
-        run: rm -f "${RUNNER_TEMP//\\//}/rune_deploy_key"
+        run: rm -f "${RUNNER_TEMP//\\//}/rune_deploy_key" "${RUNNER_TEMP//\\//}/hermes_deploy_key"
 
   # Stella.app/Contents/MacOS/stella-engine, signed like the Electron identity (Developer ID, no
   # hardened runtime), so privacy grants already given to Stella carry over (DISTRIBUTION.md).
@@ -219,9 +246,9 @@ jobs:
           PLIST
             plutil -lint "$app/Contents/Info.plist"
             if [[ "$identity" == "-" ]]; then
-              codesign --force --deep --sign - "$app"
+              codesign --force --deep --entitlements packages/desktop/build/engine.entitlements.plist --sign - "$app"
             else
-              codesign --force --deep --timestamp --keychain "$keychain_path" --sign "$identity" "$app"
+              codesign --force --deep --timestamp --entitlements packages/desktop/build/engine.entitlements.plist --keychain "$keychain_path" --sign "$identity" "$app"
               codesign --verify --deep --strict --verbose=2 -R="$requirement" "$app"
             fi
             ditto -c -k --keepParent "$app" "out/stella-engine-$platform.zip"
@@ -234,11 +261,15 @@ jobs:
           path: out/
           if-no-files-found: error
 
-  # Signed last: DigiCert KeyLocker meters every signature, so the two stella-engine.exe signatures
+  # Signed last: Azure Artifact Signing meters every signature, so the two stella-engine.exe signatures
   # are spent only once the macOS bundle has signed and notarized too.
   windows:
     needs: [version, build, macos]
     runs-on: windows-latest
+    environment: windows-signing
+    permissions:
+      contents: read
+      id-token: write
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
@@ -246,63 +277,47 @@ jobs:
           pattern: raw-win-*
           path: raw
 
-      # DigiCert's certsync can return more than one certificate.
-      - name: Reconstruct DigiCert client authentication certificate
+      - name: Azure login (GitHub OIDC)
         if: inputs.publish
-        env:
-          SM_CLIENT_CERT_FILE_B64: ${{ secrets.SM_CLIENT_CERT_FILE_B64 }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $certificatePath = Join-Path $env:RUNNER_TEMP "stella-digicert-client-auth.p12"
-          [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:SM_CLIENT_CERT_FILE_B64))
-          "SM_CLIENT_CERT_FILE=$certificatePath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Install DigiCert Software Trust Manager tools
-        if: inputs.publish
-        uses: digicert/code-signing-software-trust-action@fae23a455ba4bde62b64fd7cb2f81ade788f5a95
-        env:
-          SM_HOST: ${{ vars.SM_HOST }}
-          SM_API_KEY: ${{ secrets.SM_API_KEY }}
-          SM_CLIENT_CERT_FILE: ${{ env.SM_CLIENT_CERT_FILE }}
-          SM_CLIENT_CERT_PASSWORD: ${{ secrets.SM_CLIENT_CERT_PASSWORD }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          allow-no-subscriptions: true
 
       - name: Sign stella-engine.exe
         if: inputs.publish
+        uses: azure/artifact-signing-action@v2.0.0
+        with:
+          azure-tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          azure-client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\raw\raw-win-x64\stella-engine.exe,${{ github.workspace }}\raw\raw-win-arm64\stella-engine.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Stella
+          description-url: https://stella.sh
+
+      - name: Check the signatures
+        if: inputs.publish
         env:
-          SM_HOST: ${{ vars.SM_HOST }}
-          SM_API_KEY: ${{ secrets.SM_API_KEY }}
-          SM_CLIENT_CERT_FILE: ${{ env.SM_CLIENT_CERT_FILE }}
-          SM_CLIENT_CERT_PASSWORD: ${{ secrets.SM_CLIENT_CERT_PASSWORD }}
-          SM_KEYPAIR_ALIAS: ${{ vars.SM_KEYPAIR_ALIAS }}
-          EXPECTED_THUMBPRINT: ${{ vars.STELLA_WINDOWS_CERT_SHA1 }}
-          EXPECTED_SERIAL: ${{ vars.STELLA_WINDOWS_CERT_SERIAL }}
           STELLA_UPDATE_SIGNER: ${{ vars.STELLA_UPDATE_SIGNER }}
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $PSNativeCommandUseErrorActionPreference = $false
-          Write-Output "::add-mask::$env:SM_KEYPAIR_ALIAS"
-          & smctl windows certsync --keypair-alias $env:SM_KEYPAIR_ALIAS 2>&1 | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "DigiCert certificate synchronization failed" }
-          $hex = { param($v) ($v -replace "[^0-9A-Fa-f]", "").ToUpperInvariant() }
-          $certificates = @(Get-ChildItem Cert:\CurrentUser\My | Where-Object { (& $hex $_.Thumbprint) -eq (& $hex $env:EXPECTED_THUMBPRINT) })
-          if ($certificates.Count -ne 1) { throw "Exactly one approved Windows signing certificate must be synchronized" }
-          $certificate = $certificates[0]
-          if ((& $hex $certificate.SerialNumber) -ne (& $hex $env:EXPECTED_SERIAL)) { throw "Wrong certificate serial" }
-          if ($env:STELLA_UPDATE_SIGNER -and $certificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -ne $env:STELLA_UPDATE_SIGNER) { throw "Wrong certificate publisher" }
-          $publicCertificatePath = Join-Path $env:RUNNER_TEMP "stella-windows-signing-public.cer"
-          Export-Certificate -Cert $certificate -FilePath $publicCertificatePath -Type CERT | Out-Null
-          $signTool = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin") -Filter signtool.exe -Recurse -File |
-            Where-Object { $_.FullName -match "\\x64\\signtool\.exe$" } | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $signTool) { throw "Microsoft SignTool was not found" }
-          foreach ($platform in @("win-x64", "win-arm64")) {
-            $exe = "raw\raw-$platform\stella-engine.exe"
-            & $signTool.FullName sign /csp "DigiCert Signing Manager KSP" /kc $env:SM_KEYPAIR_ALIAS /f $publicCertificatePath `
-              /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 /d Stella /du https://stella.sh $exe
-            if ($LASTEXITCODE -ne 0) { throw "SignTool failed for $platform" }
+          if (-not $env:STELLA_UPDATE_SIGNER) { $env:STELLA_UPDATE_SIGNER = "FromYou, LLC" }
+          $normalize = { param($v) (($v -replace "[,.]", "") -replace "\s+", " ").Trim().ToUpperInvariant() }
+          $files = @("raw\raw-win-x64\stella-engine.exe", "raw\raw-win-arm64\stella-engine.exe")
+          foreach ($exe in $files) {
             $signature = Get-AuthenticodeSignature $exe
-            if ($signature.Status -ne "Valid") { throw "$platform stella-engine.exe signature is $($signature.Status)" }
+            if ($signature.Status -ne "Valid") { throw "$exe signature is $($signature.Status)" }
+            $publisher = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ((& $normalize $publisher) -ne (& $normalize $env:STELLA_UPDATE_SIGNER)) { throw "$exe is signed by '$publisher'" }
+            if (-not $signature.TimeStamperCertificate) { throw "$exe has no timestamp" }
+            Write-Output "$exe signed by $($signature.SignerCertificate.Subject), timestamped by $($signature.TimeStamperCertificate.Subject)"
           }
 
       - name: Zip
@@ -375,7 +390,6 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
         run: |
           set -euo pipefail
-          # The manifest goes last: its presence means every file it names is there.
           for file in out/*.zip; do
             aws s3 cp "$file" "s3://${R2_BUCKET}/runtimes/stella-engine/$VERSION/$(basename "$file")" \
               --cache-control "public, max-age=31536000, immutable" --endpoint-url "$R2_ENDPOINT"

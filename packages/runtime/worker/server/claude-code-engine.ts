@@ -43,7 +43,6 @@ import { noteClaudeCodeBackground } from "./claude-code-background.js";
 import { latestPromptSeq } from "./pi-journal.js";
 import type { OpenSession } from "./sessions.js";
 
-/** A task's Claude Code process closes after this long idle (waiting on a helper or a schedule); its next turn resumes it. */
 const TASK_PROCESS_IDLE_CLOSE_MS = 10 * 60_000;
 const SESSION_ENGINE = "claude_code_local" as const;
 const IMAGE_TYPES = new Set<AuthorizedToolImage["mimeType"]>(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -211,8 +210,13 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     return await sink.restoreForResume({ threadId: ref.sessionKey, configDir, cwd, atJournalSeq });
   };
 
+  const turnOwners = new Map<string, string | null>();
+
   return {
     forks: true,
+    preflight: async (ref) => {
+      if (syncs(ref)) turnOwners.set(ref.sessionKey, claudeSessionSyncSink()?.accountScope() ?? null);
+    },
     resume: async (ref, { held, lastReply }) => {
       const cwd = cwdOf(ref);
       const live = claudeCodeResumableSessionId(ref.sessionKey, cwd);
@@ -239,6 +243,11 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
       const effortLevel = getClaudeCodeRuntimeEffortLevel(dataDir(), effort);
       const cliBridgeSocketPath = runner()?.piTools.cliBridgeSocketPath;
       const compaction = createClaudeCodeCompactionDetector();
+      const sessionOwner = syncs(ref)
+        ? turnOwners.has(ref.sessionKey)
+          ? (turnOwners.get(ref.sessionKey) ?? null)
+          : (claudeSessionSyncSink()?.accountScope() ?? null)
+        : null;
       const result = await runClaudeCodeTurn({
         sessionKey: ref.sessionKey,
         ...(spec.resumeSessionId ? { persistedSessionId: spec.resumeSessionId } : {}),
@@ -268,7 +277,8 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
         autoCompactWindowTokens: claudeCodeAutoCompactWindow(ref.role),
         ...(ref.role === "worker" ? { idleCloseMs: TASK_PROCESS_IDLE_CLOSE_MS, contextGauge: true } : {}),
         abortSignal: spec.signal,
-        holdOnUsageLimit: true,
+        holdOnUsageLimit: !ref.ephemeral,
+        ...(ref.role === "orchestrator" && !ref.ephemeral && !spec.backgroundWake && !spec.quiet ? { offerModelSwitch: true } : {}),
         holdOnLoginRequired: true,
         executeTool: async (toolCallId, toolName, toolArgs, signal) =>
           toToolResult(await spec.executeTool(toolCallId, toolName, toolArgs, signal)),
@@ -300,7 +310,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
           noteClaudeCodeBackground(session.config.get().stellaDataDirPath, ref, tasks);
         },
         ...(spec.backgroundWake ? { backgroundWake: true } : {}),
-        ...(syncs(ref)
+        ...(sessionOwner
           ? {
               onSessionCheckpoint: (checkpoint: { sessionId: string; configDir: string | null; cwd: string; final: boolean }) => {
                 const journalSeq = latestPromptSeq(ref.conversationId);
@@ -312,6 +322,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
                   engine: SESSION_ENGINE,
                   configDir: checkpoint.configDir,
                   cwd: checkpoint.cwd,
+                  ownerScope: sessionOwner,
                   final: checkpoint.final,
                   ...(journalSeq !== undefined ? { journalSeq } : {}),
                   ...(epoch !== null ? { leaseEpoch: epoch } : {}),
@@ -343,7 +354,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     },
     close: (ref) => closeClaudeCodeSessionWhenIdle(ref.sessionKey),
     release: (ref) => releaseClaudeCodeSession(ref.sessionKey),
-    wakeUsageLimitHolds: (sessionKeys) => wakeClaudeCodeUsageLimitHolds((sessionKey) => sessionKeys.has(sessionKey)),
+    wakeUsageLimitHolds: (sessionKeys, choice) => wakeClaudeCodeUsageLimitHolds((sessionKey) => sessionKeys.has(sessionKey), choice),
   };
 };
 

@@ -17,6 +17,7 @@ import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { chatGptAccountForCallback, chatGptCodeRefused, isChatGptCallback } from "@/features/cloud/chatgpt-connect-retry";
 import { rune } from "../../../../desktop-rune/ui/chat/engine";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { phoneAlert, phoneMenu, phoneSheet, usePhoneMenuSource, type PhoneMenuItem } from "../ask";
@@ -219,16 +220,20 @@ function useEngineConnect(provider: EngineProvider) {
         void announceClaudeSync();
       } catch (error) {
         if (!live(mine)) return;
+        const message = errorText(error, t(`${M}.errorBody`));
+        // ChatGPT registered Stella and then refused the code: start again on that registration.
+        const registered = provider === "chatgpt" ? await chatGptAccountForCallback(value) : null;
+        if (!live(mine)) return;
         setBusy(false);
         const picked = await phoneSheet({
           title: t(`${M}.errorTitle`),
-          message: errorText(error, t(`${M}.errorBody`)),
+          message: provider === "chatgpt" && chatGptCodeRefused(message) ? t(`${M}.chatgptNotAccepted`) : message,
           actions: [{ id: "again", label: t(`${M}.startAgain`) }],
           cancel: t("mobile.common.cancel"),
           alert: true,
         });
         if (!live(mine) || attemptRef.current !== current) return;
-        if (picked === "again") start(current.options);
+        if (picked === "again") start(registered ? { accountId: registered } : current.options);
         else if (provider !== "chatgpt") {
           // A Claude login takes one code: a wrong one ends the attempt.
           abandon(current);
@@ -248,7 +253,10 @@ function useEngineConnect(provider: EngineProvider) {
 
   const paste = async () => {
     const clip = (await rune().clipboard.readText().catch(() => "")).trim();
-    if (clip && mounted.current) setPasted(clip);
+    if (!clip || !mounted.current) return;
+    setPasted(clip);
+    // ChatGPT's callback address is all a ChatGPT sign-in needs: connect without another tap.
+    if (provider === "chatgpt" && isChatGptCallback(clip)) finish(clip);
   };
 
   // Leaving the page drops an unfinished sign-in, as packages/mobile does.

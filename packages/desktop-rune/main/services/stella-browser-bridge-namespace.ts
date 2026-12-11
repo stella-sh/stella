@@ -90,14 +90,15 @@ export const resolveBrowserBridgeNamespace = (options: {
     (mode === "isolated"
       ? path.join(defaultSocketDir(env), isolatedSocketDirName(dataDir))
       : defaultSocketDir(env));
+  const draftCopy = env.STELLA_DRAFT_COPY === "1";
   return Object.freeze({
     mode,
     socketDir,
-    claim: !product && requested === "shared",
+    claim: !product && !draftCopy && requested === "shared",
     packaged: product,
     extPort:
-      mode === "isolated" ? isolatedExtensionPort(env) : SHARED_EXTENSION_PORT,
-    ownsExtensionChannel: mode === "shared",
+      mode === "isolated" || draftCopy ? isolatedExtensionPort(env) : SHARED_EXTENSION_PORT,
+    ownsExtensionChannel: mode === "shared" && !draftCopy,
     dataDir,
   });
 };

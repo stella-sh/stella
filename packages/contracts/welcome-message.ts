@@ -1,31 +1,26 @@
-// Stella's first message in a new chat. Stored as a mark (a journal card in
-// the cloud, a marked assistant row on a computer-only chat), so every client
-// draws the current wording with the Meet Stella guide under it, and the
-// model reads the text below as Stella's opening turn.
-
 import { parseInstallGuide, type InstallGuide, type InstallSourcePlan } from "./install-source.js";
 
 export const WELCOME_CARD_TYPE = "welcome";
 export const WELCOME_VERSION = 1;
 
-// `guide`: the stella.sh guide this install was downloaded from. The welcome
-// then names that task, says which AI it goes best on, and offers to start it
-// (clients without guide support draw the plain welcome).
 export type WelcomeCard = { type: typeof WELCOME_CARD_TYPE; version: number; guide?: InstallGuide };
 export type WelcomeMark = { version: number; guide?: InstallGuide };
 
-// The guide under the welcome: a built-in Stella View every Rune desktop, web
-// and mobile client carries with it (./meet-stella-guide-view), with an HTML
-// fallback for Electron (./meet-stella-guide).
 export const MEET_STELLA_GUIDE_SLUG = "meet-stella";
 export const MEET_STELLA_GUIDE_TITLE = "Meet Stella";
-// Where a client that opens files by path (the phone) finds the guide.
-export const MEET_STELLA_GUIDE_PATH = "stella-guide:meet-stella";
+export const MEET_STELLA_GUIDE_VIEW_PATH = "stella-guide/meet-stella.view.tsx";
 
-export const WELCOME_TEXT = [
+const WELCOME_TEXT = [
   "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",
   "Tell me whatever you want off your plate, or open the guide below to see what I can do.",
 ].join("\n\n");
+
+export const WELCOME_TEXT_WEB = [
+  "Hey, I'm Stella. Unlike a normal chatbot, I can actually get things done for you while we talk, from research and plans to documents and small apps.",
+  "Tell me whatever you want off your plate, or open the guide below to see what I can do.",
+].join("\n\n");
+
+export type WelcomeSurface = "computer" | "web";
 
 export const PLAN_NAMES: Record<InstallSourcePlan, string> = {
   claude: "Claude",
@@ -33,10 +28,12 @@ export const PLAN_NAMES: Record<InstallSourcePlan, string> = {
   gemini: "Gemini",
 };
 
-/** What Stella opens with: the guide's task when the install came from one, else the plain welcome. */
-export const welcomeText = (mark?: WelcomeMark | null): string => {
+export const welcomeText = (mark?: WelcomeMark | null, surface: WelcomeSurface = "computer"): string => {
   const guide = mark?.guide;
-  if (!guide) return WELCOME_TEXT;
+  if (!guide) return surface === "web" ? WELCOME_TEXT_WEB : WELCOME_TEXT;
+  if (guide.app) {
+    return `Hey, I'm Stella. **${guide.title}** is open and ready to use, right here on your computer. No account needed.\n\nWant it to work differently, or run by itself? Tell me and I'll change it for you.`;
+  }
   if (guide.ask) {
     return "Hey, I'm Stella. Here's what you asked me on stella.sh. Tap it and I'll get started, or tell me more first.";
   }
@@ -83,11 +80,24 @@ export const welcomeMarkOf = (card: WelcomeCard): WelcomeMark => ({
   ...(card.guide ? { guide: card.guide } : {}),
 });
 
-// The model's copy: a plain assistant message carrying the mark, like a fired
-// reminder, so it knows what it opened with when the user answers.
+/**
+ * What the model reads for the welcome: the words the person sees (the window draws them from the mark),
+ * and for a catalog App, where that App's source is, so a request to change it starts from that source.
+ */
+const welcomeModelText = (mark: WelcomeMark): string => {
+  const app = mark.guide?.app;
+  if (!app) return welcomeText(mark);
+  return [
+    welcomeText(mark),
+    `[Not shown to the user: "${mark.guide!.title}" is an App that comes with Stella, open in the panel beside this chat. Its source is ${app.file}` +
+      ` (and a .helper.ts beside it when it has one). That copy is part of Stella and must not be edited. To change the App, read that source,` +
+      ` save the user's own copy with the view tool (kind "app", slug "${app.id}", the helper too when there is one) with the change made, and open that copy.]`,
+  ].join("\n\n");
+};
+
 export const welcomeAssistantMessage = (createdAtMs: number, mark: WelcomeMark = { version: WELCOME_VERSION }) => ({
   role: "assistant" as const,
-  content: [{ type: "text" as const, text: welcomeText(mark) }],
+  content: [{ type: "text" as const, text: welcomeModelText(mark) }],
   api: "stella-welcome",
   provider: "stella",
   model: "welcome",

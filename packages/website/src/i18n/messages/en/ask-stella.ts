@@ -1,0 +1,28 @@
+/** The "Ask about Stella" chat on every page (components/ask-stella). */
+export const askStella = {
+  launcher: "Ask about Stella",
+  title: "Ask about Stella",
+  newChat: "New chat",
+  close: "Close",
+  greeting:
+    "Hi, I can answer your questions about Stella: what it can do, how it works with your AI plan, pricing, privacy and devices.",
+  suggestions: ["What can Stella do?", "Does it work with my ChatGPT plan?", "How much does Stella cost?"],
+  failed: "I can't answer questions right now. Try again later, or download Stella and ask it there.",
+  jumpToLatest: "Jump to latest",
+  placeholder: "Ask about Stella",
+  fieldLabel: "Your question about Stella",
+  send: "Send",
+  fine: "Chats are kept to improve Stella. <link>Privacy</link>",
+  handoffLabel: "Ask Stella in the app",
+  haveStella: "I have Stella",
+  readyOnOpen: "Stella will have it ready when it first opens.",
+  copiedPaste: "It's copied. Paste it as your first message when Stella opens.",
+  didntOpenCopied: "If Stella didn't open, paste it there as your first message. It's copied.",
+  didntOpen: "If Stella didn't open, start it and ask there.",
+  searching: ["Looking it up", "Checking the docs", "Finding out", "Looking that up", "Hunting it down"],
+  stillSearching: "Still looking",
+  reading: ["Reading", "Reading through", "Looking it over", "Taking a look", "Having a read"],
+  stillReading: "Still reading",
+  working: ["Working on it", "One moment", "Just a sec"],
+  stillWorking: "Still working on it",
+};

@@ -8,6 +8,8 @@ export const shutdownBootstrapRuntime = async (context, options = {}) => {
     state.localChatUpdateUnsubscribe = null;
     state.scheduleUpdateUnsubscribe?.();
     state.scheduleUpdateUnsubscribe = null;
+    state.upkeepChoiceUnsubscribe?.();
+    state.upkeepChoiceUnsubscribe = null;
     if (state.stellaHostRunner) {
         const runner = state.stellaHostRunner;
         if (lifecycle) {

@@ -1,15 +1,13 @@
-// Browser globals for the UI's logic modules running in the Bun host: window, document
-// (documentElement with classList/dataset/style), matchMedia, storage, animation frames,
-// navigator.clipboard, location/history, observers. Nothing here renders; the engine draws.
-
 import { createDomDocument, DomCanvasElement, DomElement, type DomDocument } from "./document";
 import { createMatchMedia, type MediaEnvironment } from "./media";
 import { MemoryStorage, UiStateStorage, type UiStateBackend } from "./storage";
 import { audioHooks } from "../kernel/platform-vault";
+import { nativeClearTimeout, nativeSetTimeout } from "../kernel/native-timers";
 import { installIntlGlue } from "./intl";
 import { installMediaElements } from "./media-element";
 import { scopeCallbackScheduler } from "../services/ui-scope";
 import { installTaskWebSocket } from "./websocket";
+import { installIdleCallbacks } from "./idle";
 
 export type DomAppearance = { dark: boolean; reducedMotion?: boolean; highContrast?: boolean };
 export type DomViewport = { width: number; height: number; devicePixelRatio: number; x?: number; y?: number };
@@ -21,7 +19,6 @@ export type DomHostOptions = {
   uiState?: UiStateBackend;
   clipboard?: DomClipboard;
   openExternal?: (url: string) => void;
-  /** window.open; returns null like a blocked popup when absent or refused. */
   open?: (url: string, target: string, features: string) => unknown;
   reload?: () => void;
 };
@@ -96,6 +93,7 @@ export function installDom(options: DomHostOptions): DomHost {
   defineViewport(g, env);
 
   installAnimationFrames(g);
+  installIdleCallbacks(g);
   scopeCallbackScheduler(g, "requestAnimationFrame", "cancelAnimationFrame");
   scopeCallbackScheduler(g, "requestIdleCallback", "cancelIdleCallback");
   installObservers(g);
@@ -165,10 +163,6 @@ function defineViewport(g: Record<string, any>, env: MediaEnvironment) {
 }
 
 const FRAME_MS = 1000 / 60;
-// Captured before ui-scope patches globalThis.setTimeout so rAF/rIC (already scoped by
-// scopeCallbackScheduler) don't run a redundant second callerGeneration() stack walk per frame.
-const nativeSetTimeout = globalThis.setTimeout;
-const nativeClearTimeout = globalThis.clearTimeout;
 
 function installAnimationFrames(g: Record<string, any>) {
   let nextHandle = 1;
@@ -200,21 +194,6 @@ function installAnimationFrames(g: Record<string, any>) {
     }
   };
 
-  const idle = new Map<number, ReturnType<typeof setTimeout>>();
-  g.requestIdleCallback = (cb: (deadline: { didTimeout: boolean; timeRemaining(): number }) => void, opts?: { timeout?: number }) => {
-    const handle = nextHandle++;
-    const start = performance.now();
-    idle.set(handle, nativeSetTimeout(() => {
-      idle.delete(handle);
-      cb({ didTimeout: false, timeRemaining: () => Math.max(0, 50 - (performance.now() - start)) });
-    }, Math.min(opts?.timeout ?? 1, 50)));
-    return handle;
-  };
-  g.cancelIdleCallback = (handle: number) => {
-    const timer = idle.get(handle);
-    if (timer) nativeClearTimeout(timer);
-    idle.delete(handle);
-  };
 }
 
 function installObservers(g: Record<string, any>) {

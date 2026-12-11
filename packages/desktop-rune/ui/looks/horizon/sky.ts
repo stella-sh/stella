@@ -1,23 +1,14 @@
 import { moonAt, sunAt, type Place } from "./astro";
 import { bound, clamp, hex, keyed, lab, lerp, mix, smooth, type Lab } from "./colour";
 
-/**
- * The sky for one instant: every colour and position the scene and the interface need, worked out
- * from where the sun and moon are. The colours are painted by eye as a table over the sun's
- * altitude (clear air scatters blue overhead and pales toward the horizon; a low sun reddens the
- * haze round it and leaves a rose band over the Earth's blue shadow opposite; ozone keeps the
- * zenith blue through twilight), and everything between two rows is mixed in OKLab.
- */
 const DEG = 180 / Math.PI;
 const L = (...list: string[]) => list.map(lab);
 
-/** Where each of a sky ramp's six colours sits between the top of the window and the horizon. */
 const AT = [0, 0.26, 0.5, 0.71, 0.88, 1] as const;
 
 type Row6 = readonly [number, Lab, Lab, Lab, Lab, Lab, Lab];
 const ramp = (alt: number, ...c: string[]) => [alt, ...L(...c)] as unknown as Row6;
 
-/** Zenith to horizon, by the sun's altitude in degrees. */
 const AIR: readonly Row6[] = [
   ramp(-18, "#03050d", "#060a18", "#0a1024", "#0e1730", "#131e3b", "#182544"),
   ramp(-12, "#050916", "#0a1126", "#101b3a", "#18284e", "#22365f", "#2e466f"),
@@ -32,13 +23,11 @@ const AIR: readonly Row6[] = [
   ramp(70, "#1456b6", "#2974d0", "#4a93e2", "#7cb5ee", "#aed2f5", "#d2e6f8"),
 ];
 
-/** Under a bright moon the night is blue, not black. */
 const MOONLIT = L("#0a1230", "#101c44", "#182a5a", "#22396e", "#2d497f", "#3a5a8e");
 
 type Glow = readonly [number, number, Lab, Lab, Lab, number, number];
 const glow = (alt: number, strength: number, core: string, body: string, edge: string, rx: number, ry: number) => [alt, strength, lab(core), lab(body), lab(edge), rx, ry] as unknown as Glow;
 
-/** The haze round a low sun: strength, three colours from the sun outward, and its reach across and up the window. */
 const DUSK: readonly Glow[] = [
   glow(-16, 0, "#6a3038", "#3a2444", "#1c1c3c", 0.5, 0.1),
   glow(-12, 0.3, "#b04a38", "#6a3050", "#2a2450", 0.55, 0.13),
@@ -50,7 +39,6 @@ const DUSK: readonly Glow[] = [
   glow(10, 0.36, "#fff2d0", "#ffe2b0", "#f6d0b0", 0.72, 0.4),
   glow(20, 0, "#fff8e8", "#fff0d0", "#f8e8d8", 0.6, 0.36),
 ];
-/** Dawn is cleaner and rosier than dusk: the night has let the dust settle. */
 const DAWN: readonly Glow[] = [
   glow(-16, 0, "#5a3048", "#34244a", "#1c1c3c", 0.5, 0.1),
   glow(-12, 0.28, "#a04a5a", "#5a3460", "#28264f", 0.55, 0.13),
@@ -68,45 +56,29 @@ type Row1 = readonly [number, Lab];
 const two = (alt: number, a: string, b: string) => [alt, lab(a), lab(b)] as unknown as Row2;
 const one = (alt: number, a: string) => [alt, lab(a)] as unknown as Row1;
 
-/** A cloud's sunlit and shaded sides. */
 const CLOUD: readonly Row2[] = [two(-18, "#222b46", "#0d1222"), two(-9, "#4d5484", "#1f2646"), two(-5, "#b06e88", "#40426c"), two(-1.5, "#ff9a6c", "#6a587e"), two(2, "#ffc48c", "#8c7c98"), two(8, "#fff0d8", "#a9b2ca"), two(22, "#ffffff", "#b4c6de")];
-/** The sun's disc and the light immediately round it. */
 const SUN: readonly Row2[] = [two(-2, "#ff6a34", "#ff5a30"), two(0, "#ff8438", "#ff7a3a"), two(3, "#ffb04e", "#ffa050"), two(8, "#ffdc8c", "#ffd088"), two(16, "#fff3cc", "#fff0c8"), two(30, "#fffcf0", "#ffffff")];
-/** The nearest ground, before the air between tints it toward the horizon. */
 const GROUND: readonly Row1[] = [one(-18, "#03050c"), one(-8, "#0c1024"), one(-3, "#1c1830"), one(0, "#2a1f36"), one(4, "#30304e"), one(12, "#27436e"), one(40, "#1f4478")];
 
-/** How far the eye sees into the dark, as the faintest magnitude showing, by the sun's altitude. */
 const DEPTH: readonly (readonly [number, number])[] = [[-18, 6.5], [-15, 5.8], [-12, 4.8], [-9, 3.3], [-6.5, 1.6], [-4.5, 0.2], [-3, -1.2], [-1, -3], [0, -6]];
 
 export type Sky = {
   ms: number;
   dark: boolean;
-  /** The sun's altitude in degrees. */
   alt: number;
-  /** Morning: the sun is still climbing toward the meridian. */
   dawn: boolean;
-  /** 0 at night to 1 in full daylight. */
   day: number;
-  /** On a dome seen from the side: `x` -1..1 across the window (east and west at its edges), `y` 0 at the horizon to 1 overhead. */
   sun: { x: number; y: number; hour: number; dec: number; disc: string; halo: string; show: number };
   moon: { x: number; y: number; hour: number; dec: number; alt: number; lit: number; age: number; show: number; glow: number };
-  /** Top of the window to the horizon. */
   air: [number, string][];
-  /** The low sun's haze: stops from the sun outward, and its reach as fractions of the window's width and height. */
   glow: { stops: [number, string][]; rx: number; ry: number } | null;
-  /** The rose band over the Earth's shadow, opposite a sun on the horizon. */
   belt: [number, string][] | null;
-  /** The glare round a sun that is up. */
   glare: [number, string][] | null;
-  /** The faintest star magnitude showing. */
   depth: number;
   cloud: { lit: string; shade: string; alpha: number };
-  /** Ridges from the farthest to the nearest, and the mist lying between them. */
   land: string[];
   mist: string;
-  /** The near rise the strip stands on: deep at every hour, so light ink reads on it. */
   ground: string;
-  /** What the interface is tinted from. */
   tone: { zenith: Lab; mid: Lab; horizon: Lab; warm: Lab; warmth: number };
 };
 
@@ -126,8 +98,6 @@ export function skyAt(ms: number, place: Place, wantsDark: boolean): Sky {
 
   let air = keyed(AIR, alt) as unknown as Lab[];
   if (moonlight > 0) air = air.map((c, i) => mix(c, MOONLIT[i]!, moonlight * 0.6));
-  // Text over the sky has to read, so the sky stays on its mode's side of the light: deep by
-  // dark, luminous by light. Night is already deep; this only reaches a dark-mode day.
   air = air.map((c, i) => (dark ? bound(c, DEEP[i]!, "under") : bound(c, AIRY[i]!, "over")));
 
   const [strength, core, body, edge, rx, ry] = keyed(dawn ? DAWN : DUSK, alt) as unknown as [number, Lab, Lab, Lab, number, number];
@@ -148,7 +118,6 @@ export function skyAt(ms: number, place: Place, wantsDark: boolean): Sky {
       : null;
 
   const [whiteDisc, whiteHalo] = keyed(SUN, alt) as unknown as [Lab, Lab];
-  // A white disc in a deep sky is a moon: where the day is kept dark the high sun stays gold.
   const gold = dark ? smooth(4, 14, alt) : 0;
   const disc = mix(whiteDisc, lab("#ffd27c"), gold * 0.85);
   const halo = mix(whiteHalo, lab("#ffa94a"), gold * 0.9);
@@ -190,10 +159,7 @@ export function skyAt(ms: number, place: Place, wantsDark: boolean): Sky {
   return sky;
 }
 
-/** The sun's altitude, in degrees, under which the interface is dark whatever the user's mode. */
 export const DARK_BELOW = -1;
 
-/** The most light each of a deep sky's six colours may carry, so light text reads over all of it. */
 const DEEP = [0.075, 0.085, 0.1, 0.11, 0.122, 0.14];
-/** The least light each of an airy sky's colours carries, so dark text does. */
 const AIRY = [0.42, 0.45, 0.5, 0.55, 0.6, 0.6];

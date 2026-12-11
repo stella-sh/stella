@@ -17,7 +17,6 @@ export const configureRuntimeAppServices = (value: RunnerSource): void => {
   source = value;
 };
 
-/** Calls one of the runtime's app services. Their results are untyped over RPC; TypeScript callers name `T`. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const callRuntimeAppService = async <T = any>(
   method: string,

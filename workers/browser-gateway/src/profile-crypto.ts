@@ -120,10 +120,6 @@ const cachedMacKey = (kekV1: string): Promise<CryptoKey> => {
   return imported;
 };
 
-/**
- * Keyed HMAC-SHA256 over canonical storage state so unchanged profile snapshots
- * can be skipped without leaking plaintext structure to SQLite.
- */
 export const snapshotContentMac = async (args: {
   storageState: unknown;
   ownerDigest: string;

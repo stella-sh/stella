@@ -1,11 +1,12 @@
 import AppKit
 import Darwin
 import Foundation
+import LauncherUI
+import Security
 
 enum InstanceLock {
     private static var fd: Int32 = -1
 
-    /// The lock's descriptor, for a launcher on trial to inherit (LauncherTrial).
     static var descriptor: Int32 { fd }
 
     /// A launcher on trial holds the lock its parent handed it: flock on that same open file
@@ -36,7 +37,6 @@ final class LauncherUpdater {
     static let requirement =
         "anchor apple generic and certificate leaf[subject.OU] = \"\(Deployment.appleTeamID)\" and identifier \"com.stella.launcher\""
     static let interval: TimeInterval = 6 * 60 * 60
-    /// After a check that failed.
     static let retryInterval: TimeInterval = 60 * 60
 
     static var ownVersion: Int {
@@ -57,13 +57,14 @@ final class LauncherUpdater {
     private var firstOutcome: CheckOutcome?
     private var progressHandler: ((String, Double, Double) -> Void)?
     private var lastProgress: (String, Double, Double)?
-    /// The installed bundle: this one, or for a launcher on trial the one it takes over from.
     private let installed: URL
     private var trialSocket: Int32 = -1
-    /// The links passed to the launcher on trial.
+    /// Set (under lock) from the moment trial() picks the candidate until it has started it or let it go,
+    /// so stage() can't put another bundle in its place while it is checked and started.
+    private var trialClaimed = false
+    private var onTrialLocked: Bool { trialSocket >= 0 || trialClaimed }
     private var forwardedLinks: [String] = []
     private var deferredStart = false
-    /// Hides the launcher's window while a launcher on trial shows its own.
     var standBy: (() -> Void)?
     static let trialAttempts = 2
 
@@ -104,8 +105,6 @@ final class LauncherUpdater {
 
     var updatesOn: Bool { base != nil && !stopped }
 
-    /// The candidate bundle beside the installed one (same folder, so the swap at its first
-    /// ready is one rename): a verified update waits here until it has started Stella.
     private var candidateBundle: URL {
         installed.deletingLastPathComponent()
             .appendingPathComponent(".\(installed.deletingPathExtension().lastPathComponent)-candidate.app")
@@ -117,10 +116,6 @@ final class LauncherUpdater {
             .flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
     }
 
-    /// The newest launcher waiting to take over when it is newer than this one: a candidate
-    /// this launcher's updater (or an earlier one) staged, which runs on trial first, or a newer
-    /// launcher already at the installed path, put there by the user or a launcher from before
-    /// trials. A candidate that is refused or no newer than what is installed goes.
     var stagedOnDisk: Int? { pending()?.version }
 
     private func pending() -> (version: Int, candidate: Bool)? {
@@ -128,8 +123,11 @@ final class LauncherUpdater {
         lock.lock()
         defer { lock.unlock() }
         let onDisk = Self.bundleVersion(installed)
-        let candidate = Self.bundleVersion(candidateBundle)
-        if candidate > 0, trialSocket < 0,
+        // A candidate that fails the provenance check is never offered, whether or not removing it worked;
+        // one claimed for a trial isn't offered again (or cleaned up) until the trial has let it go.
+        let trusted = !onTrialLocked && candidateTrustedLocked()
+        let candidate = trusted ? Self.bundleVersion(candidateBundle) : 0
+        if candidate > 0, !onTrialLocked,
            candidate <= max(Self.ownVersion, onDisk) || candidate == TrialRecord.read(paths.root).refused {
             try? FileManager.default.removeItem(at: candidateBundle)
             log("update: removed launcher \(candidate) waiting beside \(installed.lastPathComponent): refused here or no newer")
@@ -140,7 +138,6 @@ final class LauncherUpdater {
         return onDisk > Self.ownVersion ? (onDisk, false) : nil
     }
 
-    /// Checks now (on the update queue, after any check already running) and waits for it.
     func checkNow(timeout: TimeInterval, progress: @escaping (String, Double, Double) -> Void) -> CheckOutcome {
         guard base != nil, !LauncherTrial.pending else { return .off }
         lock.lock()
@@ -211,11 +208,8 @@ final class LauncherUpdater {
         handler?(status, from, to)
     }
 
-    /// The previous launcher in launcher-previous stays: it is the one this launcher replaced.
     func startedSuccessfully() {
         queue.async { [self] in
-            // Launchers from before trials swapped updates in from a hidden bundle beside the
-            // installed one; one stopped part way leaves it behind.
             let prefix = ".\(installed.deletingPathExtension().lastPathComponent)-update-"
             let folder = installed.deletingLastPathComponent()
             for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
@@ -236,7 +230,6 @@ final class LauncherUpdater {
             lastProgress = nil
             lock.unlock()
             if first { firstCheck.leave() }
-            // Wall-clock time: a Mac that sleeps still checks when it's awake.
             if case .failed = outcome {
                 if !stopped { schedule(after: min(checkInterval, Self.retryInterval)) }
             } else if !stopped {
@@ -271,6 +264,10 @@ final class LauncherUpdater {
             let current = max(Self.ownVersion, stagedVersion ?? 0, stagedOnDisk ?? 0)
             guard latest > current else {
                 log("update: up to date (latest \(latest), have \(current))")
+                if !Deployment.releasePublicKey.isEmpty, !releaseRatcheted,
+                   let (status, sums) = try? fetchRaw("\(base)/SHA256SUMS"), status == 200 {
+                    try? checkReleaseSignature(base, version: latest, sums: sums, enforcing: false)
+                }
                 return .current
             }
             if latest == TrialRecord.read(paths.root).refused {
@@ -283,7 +280,10 @@ final class LauncherUpdater {
             try fm.createDirectory(at: work, withIntermediateDirectories: true)
             defer { try? fm.removeItem(at: work) }
 
-            let sha = try expectedSHA(base)
+            let (sumsStatus, sums) = try fetchRaw("\(base)/SHA256SUMS")
+            guard sumsStatus == 200 else { throw LauncherError("HTTP \(sumsStatus) for SHA256SUMS") }
+            try checkReleaseSignature(base, version: latest, sums: sums, enforcing: true)
+            let sha = try expectedSHA(String(decoding: sums, as: UTF8.self))
             guard let zipURL = URL(string: "\(base)/\(Self.asset)") else { throw LauncherError("bad update URL") }
             let zip = work.appendingPathComponent(Self.asset)
             try Net.download(zipURL, to: zip, sha256: sha)
@@ -313,14 +313,104 @@ final class LauncherUpdater {
 
     private func fetchVersion(_ base: String) throws -> Int {
         let text = try fetchText("\(base)/VERSION")
-        guard let version = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw LauncherError("VERSION is not a number: \(text.prefix(40))")
+        guard let version = Self.releaseVersion(text) else {
+            throw LauncherError("VERSION is not a build number: \(text.prefix(40))")
         }
         return version
     }
 
-    private func expectedSHA(_ base: String) throws -> String {
-        let sums = try fetchText("\(base)/SHA256SUMS")
+    /// A published VERSION as scripts/sign-launcher-release.ts writes and signs it: a decimal build number
+    /// from 1 to 2147483647 with no sign or leading zero (every launcher reads it as a 32-bit build number),
+    /// around which only whitespace may sit.
+    static func releaseVersion(_ text: String) -> Int? {
+        let digits = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...10).contains(digits.utf8.count), digits.utf8.first != UInt8(ascii: "0"),
+              digits.utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
+              let version = Int(digits), version <= Int(Int32.max)
+        else { return nil }
+        return version
+    }
+
+    private var releaseRatchet: URL { paths.root.appendingPathComponent(SPQ_RELEASE_RATCHET_FILE) }
+    /// A record that can't be read counts as ratcheted.
+    private var releaseRatcheted: Bool {
+        var info = stat()
+        if stat(releaseRatchet.path, &info) == 0 { return true }
+        return errno != ENOENT
+    }
+    private var candidateProvenance: URL { paths.root.appendingPathComponent("launcher-candidate-hybrid") }
+    private var stagingHybrid = false
+
+    /// The release's hybrid signature (pq/stella_pq.h) on top of the Apple signature check. Once one
+    /// verifies here this install records it; from then on (enforcing) a release without a valid one is
+    /// refused, and before that a release that doesn't publish one is left to the Apple check alone.
+    private func checkReleaseSignature(_ base: String, version: Int, sums: Data, enforcing: Bool) throws {
+        stagingHybrid = false
+        guard let key = Data(base64Encoded: Deployment.releasePublicKey), !Deployment.releasePublicKey.isEmpty else {
+            if !Deployment.releasePublicKey.isEmpty { throw LauncherError("the pinned release key is malformed") }
+            if enforcing && releaseRatcheted {
+                throw LauncherError("this launcher pins no post-quantum release key, which every release must be checked with here now")
+            }
+            return
+        }
+        let (status, body) = try fetchRaw("\(base)/\(SPQ_RELEASE_SIGNATURE_FILE)")
+        if status == 404 || status == 410 {
+            if enforcing && releaseRatcheted {
+                throw LauncherError("\(version) has no post-quantum signature, which every release must have here now")
+            }
+            return
+        }
+        guard status == 200 else {
+            if enforcing { throw LauncherError("HTTP \(status) for \(SPQ_RELEASE_SIGNATURE_FILE)") }
+            return
+        }
+        let text = String(decoding: body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let signature = Data(base64Encoded: text) ?? Data()
+        guard version > 0, let signedVersion = UInt64(exactly: version) else {
+            throw LauncherError("\(version) is not a release build number")
+        }
+        let valid = key.withUnsafeBytes { k in
+            sums.withUnsafeBytes { s in
+                signature.withUnsafeBytes { g in
+                    spq_release_verify(k.bindMemory(to: UInt8.self).baseAddress, k.count, signedVersion, s.baseAddress, s.count,
+                                       g.bindMemory(to: UInt8.self).baseAddress, g.count) == 1
+                }
+            }
+        }
+        guard valid else {
+            if enforcing { throw LauncherError("\(SPQ_RELEASE_SIGNATURE_FILE) does not verify against the pinned key") }
+            log("update: \(SPQ_RELEASE_SIGNATURE_FILE) does not verify against the pinned key")
+            return
+        }
+        if !releaseRatcheted {
+            // Published under the lock a trial holds from its final check through posix_spawn, so the candidate
+            // starts under the policy from either before or after this, never a mix. A candidate claimed for a
+            // trial is cleaned up once the trial lets it go.
+            lock.lock()
+            do {
+                try Data("\(SPQ_RELEASE_ALG)\n".utf8).write(to: releaseRatchet, options: .atomic)
+            } catch {
+                lock.unlock()
+                if enforcing { throw LauncherError("could not record that releases need a post-quantum signature here: \(error.localizedDescription)") }
+                log("update: could not record that releases need a post-quantum signature here: \(error.localizedDescription)")
+                return
+            }
+            if !onTrialLocked { _ = candidateTrustedLocked() }
+            lock.unlock()
+            log("update: \(version) carries a valid post-quantum signature; releases without one are refused from now on")
+        }
+        stagingHybrid = true
+    }
+
+    private func fetchRaw(_ address: String) throws -> (Int, Data) {
+        guard let url = URL(string: address) else { throw LauncherError("bad URL \(address)") }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try Net.fetch(request)
+        return (response.statusCode, data)
+    }
+
+    private func expectedSHA(_ sums: String) throws -> String {
         for line in sums.split(whereSeparator: \.isNewline) {
             let fields = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
             guard fields.count == 2 else { continue }
@@ -361,29 +451,76 @@ final class LauncherUpdater {
     private var trialRunning: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return trialSocket >= 0
+        return onTrialLocked
     }
 
-    /// Puts the verified update beside the installed bundle; the installed bundle stays as it is
-    /// until the update has started Stella on trial (trial, confirmTrial).
     private func stage(_ app: URL, version: Int) throws {
         let fm = FileManager.default
         lock.lock()
         defer { lock.unlock() }
-        guard trialSocket < 0 else { throw LauncherError("a launcher is on trial") }
+        guard !onTrialLocked else { throw LauncherError("a launcher is on trial") }
         let candidate = candidateBundle
+        // The receipt goes first and comes back only once the verified bundle is in place, naming that
+        // bundle's code identity: no receipt ever outlives or predates the bundle it vouches for.
+        staged = nil
+        if (try? fm.removeItem(at: candidateProvenance)) == nil, fm.fileExists(atPath: candidateProvenance.path) {
+            throw StageRefused(description: "could not clear the record of how the last update was verified")
+        }
         try? fm.removeItem(at: candidate)
         do {
             try fm.moveItem(at: app, to: candidate)
         } catch {
             throw StageRefused(description: "could not put the update beside \(installed.path): \(error.localizedDescription)")
         }
+        if stagingHybrid {
+            do {
+                guard let identity = Self.codeIdentity(candidate) else { throw LauncherError("its code identity can't be read") }
+                try Data("\(version) \(identity)\n".utf8).write(to: candidateProvenance, options: .atomic)
+            } catch {
+                try? fm.removeItem(at: candidate)
+                throw StageRefused(description: "could not record how the update was verified: \(error.localizedDescription)")
+            }
+        }
         syncFolder(candidate.deletingLastPathComponent())
         staged = version
     }
 
-    /// Starts the launcher waiting to take over: a candidate on trial, or a newer installed
-    /// launcher through Launch Services. True when it has Stella now (this launcher exits).
+    /// Once ratcheted, a launcher waiting beside the installed one runs only when it was staged from a
+    /// release whose hybrid signature verified: launcher-candidate-hybrid holds its version and the code
+    /// identity (CodeDirectory hash) of the bundle that was put in place. A record that names only a version
+    /// (written before identities were kept) doesn't vouch for anything; that release is staged again.
+    private func candidateTrustedLocked() -> Bool {
+        let fm = FileManager.default
+        if candidateVouchedLocked() { return true }
+        try? fm.removeItem(at: candidateBundle)
+        try? fm.removeItem(at: candidateProvenance)
+        staged = nil
+        log("update: removed the launcher waiting beside \(installed.lastPathComponent): it wasn't staged from a release with a valid post-quantum signature")
+        return false
+    }
+
+    /// The check alone, removing nothing.
+    private func candidateVouchedLocked() -> Bool {
+        guard releaseRatcheted, FileManager.default.fileExists(atPath: candidateBundle.path) else { return true }
+        let recorded = ((try? String(contentsOf: candidateProvenance, encoding: .utf8)) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
+        guard recorded.count == 2, Int(recorded[0]) == Self.bundleVersion(candidateBundle),
+              let identity = Self.codeIdentity(candidateBundle)
+        else { return false }
+        return recorded[1] == Substring(identity)
+    }
+
+    /// The bundle's CodeDirectory hash (its signature's unique identity), as hex.
+    static func codeIdentity(_ bundle: URL) -> String? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: 0), &info) == errSecSuccess,
+              let unique = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data, !unique.isEmpty
+        else { return nil }
+        return unique.map { String(format: "%02x", $0) }.joined()
+    }
+
     func handOver(to version: Int, hold: [String: Any]?, showWindow: Bool = false) -> Bool {
         guard let next = pending() else {
             log("update: launcher \(version) isn't waiting any more")
@@ -410,7 +547,6 @@ final class LauncherUpdater {
         InstanceLock.release()
         let opened = DispatchSemaphore(value: 0)
         var failure: Error?
-        // The links waiting here go with it, as the links it was opened with.
         let links = OpenLinks.takeAll()
         let urls = links.compactMap(URL.init(string:))
         DispatchQueue.main.async {
@@ -445,15 +581,29 @@ final class LauncherUpdater {
         return true
     }
 
-    /// Starts the candidate as this launcher's child, on trial: it gets this launcher's instance
-    /// lock (fd 3) and a socket back (fd 4), starts Stella, and at Stella's first ready says
-    /// "ready"; this launcher exits, and then it takes the installed bundle's place. If it stops or
-    /// doesn't get there in time, it is stopped with what it started before the socket closes, its
-    /// version is refused, and this launcher starts Stella itself. The installed bundle isn't
-    /// touched before this launcher has exited.
     private func trial(version: Int, hold: [String: Any]?, showWindow: Bool) -> Bool {
         let fm = FileManager.default
         let candidate = candidateBundle
+        // Claim the candidate and check it again under the lock stage() takes: from here until it has been
+        // started or let go, no update replaces it, so what runs is what passed the provenance check.
+        lock.lock()
+        guard !onTrialLocked else {
+            lock.unlock()
+            log("update: launcher \(version) is already being started")
+            return false
+        }
+        guard candidateTrustedLocked(), Self.bundleVersion(candidate) == version else {
+            lock.unlock()
+            log("update: launcher \(version) isn't waiting beside \(installed.lastPathComponent) any more")
+            return false
+        }
+        trialClaimed = true
+        lock.unlock()
+        defer {
+            lock.lock()
+            trialClaimed = false
+            lock.unlock()
+        }
         var record = TrialRecord.read(paths.root)
         if record.candidate != version {
             record.candidate = version
@@ -525,7 +675,6 @@ final class LauncherUpdater {
         var allSignals = sigset_t()
         sigfillset(&allSignals)
         posix_spawnattr_setsigdefault(&attr, &allSignals)
-        // Its own process group: what it started can be stopped with it if it fails.
         posix_spawnattr_setpgroup(&attr, 0)
         posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETPGROUP))
         ElectronProcess.disclaimResponsibility(&attr)
@@ -542,6 +691,15 @@ final class LauncherUpdater {
         }
         var child: pid_t = 0
         lock.lock()
+        // The release policy as it stands when the candidate starts: a ratchet that took effect after the
+        // claim applies here; its cleanup waits until the trial has let the candidate go.
+        guard candidateVouchedLocked(), Self.bundleVersion(candidate) == version else {
+            lock.unlock()
+            log("update: launcher \(version) no longer passes the release checks here; starting the current version")
+            close(mine)
+            try? fm.removeItem(at: holdFile)
+            return false
+        }
         let status = posix_spawn(&child, executable.path, &actions, &attr, argv, envp)
         if status == 0 {
             trialSocket = mine
@@ -555,7 +713,6 @@ final class LauncherUpdater {
             return false
         }
         log("update: launcher \(version) started on trial as pid \(child); it replaces \(installed.lastPathComponent) once Stella is ready")
-        // The links waiting here go with it: it starts Stella.
         for link in OpenLinks.takeAll() { _ = forwardLink(link) }
         standBy?()
 
@@ -620,7 +777,6 @@ final class LauncherUpdater {
                 usleep(100_000)
             }
         }
-        // What it started (Stella's processes) is in its process group.
         if kill(-child, SIGTERM) == 0 {
             let stopBy = Date().addingTimeInterval(8)
             while kill(-child, 0) == 0 && Date() < stopBy { usleep(100_000) }
@@ -675,8 +831,6 @@ final class LauncherUpdater {
         if status != noErr { log("launcher: could not register \(bundle.path) for stella:// links (\(status))") }
     }
 
-    /// A link while a launcher is on trial: that launcher has Stella, so it gets the link. Kept
-    /// here too, to go to Stella from this launcher if the trial fails.
     func forwardLink(_ link: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -687,7 +841,6 @@ final class LauncherUpdater {
         return true
     }
 
-    /// Opening Stella while a launcher is on trial: that launcher has Stella, so it is told.
     func forwardReopen() -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -697,9 +850,6 @@ final class LauncherUpdater {
         return true
     }
 
-    /// At Stella's first ready, a launcher on trial tells the launcher that started it, which
-    /// exits when it accepts that ready within its trial time; then this one takes the installed
-    /// bundle's place (promoteTrial).
     func confirmTrial() {
         guard LauncherTrial.pending else { return }
         log("update: Stella is ready; \(Self.ownVersion) becomes the installed launcher once the launcher that started it exits")
@@ -754,8 +904,6 @@ final class LauncherUpdater {
     /// override, a data folder, a test root's harness and browser bridge). Nothing else named
     /// STELLA_* goes along: what a launcher sets for Stella is set again by the next one, and
     /// whatever started this launcher (Stella, an agent's shell) may have left its own behind.
-    /// packages/desktop-rune/main/launcher-handover.ts keeps the same list
-    /// (scripts/invariants/native-launcher-handover-env.mjs).
     static let handoverEnvironment: Set<String> = [
         "STELLA_LAUNCHER_ROOT", "STELLA_LAUNCHER_KEY_FILE", "STELLA_LAUNCHER_BACKEND_URL",
         "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN", "STELLA_LAUNCHER_BUNDLE_MANIFEST",

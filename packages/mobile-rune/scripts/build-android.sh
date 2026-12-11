@@ -87,6 +87,9 @@ for abi in "${abis[@]}"; do
     # thread-local touched after they ran out aborted the app ("out of TLS keys"). The app needs
     # API 30 (bionic has ELF TLS from 29), so std is built here with native ELF TLS (none of those
     # keys): RUSTC_BOOTSTRAP for -Z on the pinned stable toolchain, which needs its rust-src.
+    # Native HTML pages run their scripts in Hermes, linked from static libraries built per target (the first time
+    # only: a later run finds them in ~/.cache/stella-hermes), as build-ios.sh does.
+    bun "$repo/packages/desktop-rune/engine/jsvm/hermes/build-hermes.ts" --target "$t" >/dev/null
     rustup component add rust-src --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' "$here/engine/rust-toolchain.toml")" >/dev/null 2>&1 || true
     (cd "$here/engine" && CARGO_TARGET_DIR="$target_dir" RUSTC_BOOTSTRAP=1 cargo rustc -Zbuild-std \
       --config "target.$t.rustflags=[\"-Zhas-thread-local\", \"-Ztls-model=global-dynamic\"]" \

@@ -71,7 +71,6 @@ export class BillingControl extends WorkerEntrypoint<Env> implements BillingCont
     };
   }
 
-  /** The gateway's operator alerts (a managed model that stays unavailable), mailed to the alerts inbox. */
   async operatorAlert(alert: GatewayOperatorAlert): Promise<{ sent: boolean }> {
     const kind = typeof alert?.kind === "string" ? alert.kind.slice(0, 80) : "";
     const subject = typeof alert?.subject === "string" ? alert.subject.replace(/\s+/g, " ").trim().slice(0, 200) : "";

@@ -2,16 +2,15 @@ import { useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { invalidateDictationRoute } from "@/features/dictation/services/dictation-transcriber";
 import { invalidateOnDeviceDictation, onDeviceDictationStatus, openSystemDictationSettings } from "@/features/dictation/services/on-device-dictation";
-import { BODY_TEXT, Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../kit/compat";
-import { Icon, Icons } from "../kit";
-import { derive, font, fontSize, mixOklch, radius, useTokens } from "../theme";
+import { Button, Dialog, DialogBody, DialogTitle, Icons, TextField } from "../kit";
+import { font, fontSize, look as textLook, useTokens } from "../theme";
 
 export const DICTATION_KEY_NEEDED_EVENT = "stella:dictation-key-needed";
 export const DICTATION_KEY_SAVED_EVENT = "stella:dictation-key-saved";
 
 const OPENROUTER_KEYS_URL = "https://openrouter.ai/keys";
 const PAD_X = 24;
-const DIALOG_MAX_W = 420;
+const DESCRIPTION_TEXT = textLook(fontSize.base, font.sansWeight, { lh: 1.55 });
 
 let mountedHosts = 0;
 
@@ -21,22 +20,10 @@ export const requestDictationKey = (): boolean => {
   return true;
 };
 
-function LinkButton({ label, color, onPress }: { label: string; color: string; onPress: () => void }) {
-  return (
-    <box role="link" label={label} focusable cursor="pointer" selfAlign="start" onPress={onPress}>
-      <text family={BODY_TEXT.family} size={fontSize.sm} lineHeight={fontSize.sm * 1.5} tracking={0} underline color={color}>
-        {label}
-      </text>
-    </box>
-  );
-}
-
-/** desktop-ui's `DictationKeyDialog`: asks for an OpenRouter key when dictation has no route, or points at the system's dictation setting. */
 export function DictationKeyDialog() {
   const t = useT();
   const tokens = useTokens();
   const c = tokens.c;
-  const look = derive(tokens, "chat:dictation-key-dialog", (k) => ({ field: mixOklch(k.c.foreground, 5, "transparent"), error: mixOklch(k.c.destructive, 10, "transparent") }));
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -99,63 +86,57 @@ export function DictationKeyDialog() {
 
   if (!open) return null;
   return (
-    <Dialog open onOpenChange={(next) => (next ? null : setOpen(false))}>
-      <DialogContent fit maxW={DIALOG_MAX_W} fill={c.glassTop} gradient={tokens.gradient.glass} border={c.borderWeak}>
-        <DialogHeader align="start" justify="start" pt={20} pr={PAD_X} pb={14} pl={PAD_X} borderSides={[0, 0, 1, 0]} border={c.borderWeak}>
-          <col w="full" align="start">
-            <DialogTitle size={19.2} grow={0}>
-              {t("features.dictation.keyDialog.title")}
-            </DialogTitle>
-            <DialogDescription size={fontSize.base} lh={1.55} color={c.textBase} pr={0} pb={0} pl={0} mt={6}>
-              {t("features.dictation.keyDialog.description")}
-            </DialogDescription>
-          </col>
-        </DialogHeader>
-        <DialogBody pt={14} px={PAD_X} pb={20} gap={10} align="stretch">
+    <Dialog id="dictation-key-dialog" open fit label={t("features.dictation.keyDialog.title")} onOpenChange={(next) => (next ? null : setOpen(false))}>
+      <col w="full" align="start" pt={20} pr={PAD_X} pb={14} pl={PAD_X} borderSides={[0, 0, 1, 0]} border={c.borderWeak} shrink={false}>
+        <DialogTitle>{t("features.dictation.keyDialog.title")}</DialogTitle>
+        <text {...DESCRIPTION_TEXT} color={c.textBase} w="full" mt={6}>
+          {t("features.dictation.keyDialog.description")}
+        </text>
+      </col>
+      <DialogBody>
+        <col w="full" pt={14} px={PAD_X} pb={20} gap={10} align="stretch">
           {systemDictationOff ? (
             <row wrap align="end" gap={8} rowGap={4} mb={4}>
               <text size={fontSize.sm} lineHeight={fontSize.sm * 1.5} color={c.textBase}>
                 {t("features.dictation.keyDialog.systemDictationOff")}
               </text>
-              <LinkButton label={t("features.dictation.keyDialog.openSystemSettings")} color={c.textStrong} onPress={openSystemDictationSettings} />
+              <box selfAlign="start">
+                <Button variant="secondary" size="sm" onPress={openSystemDictationSettings}>
+                  {t("features.dictation.keyDialog.openSystemSettings")}
+                </Button>
+              </box>
             </row>
           ) : null}
-          <row w="full" align="center" gap={8} minH={34} py={3} px={12} radius={radius.full} fill={look.field}>
-            <Icon icon={Icons.stella.KeyRound} size={13} strokeWidth={1.75} color={c.textWeak} />
-            <input
-              grow={1}
-              minW={0}
-              secure
-              spellcheck={false}
-              autoFocus
-              disabled={saving}
-              value={draft}
-              placeholder="sk-or-…"
-              placeholderColor={c.mutedForeground}
-              label={t("features.dictation.keyDialog.inputLabel")}
-              size={fontSize.base}
-              family={font.sans}
-              color={c.textStrong}
-              onInput={setDraft}
-              onSubmit={() => void save()}
-            />
-          </row>
-          <LinkButton label={t("features.dictation.keyDialog.getKey")} color={c.textWeak} onPress={() => window.desktop?.system?.openExternal?.(OPENROUTER_KEYS_URL)} />
-          {error ? (
-            <text role="alert" w="full" py={8} px={12} radius={8} fill={look.error} size={fontSize.sm} color={c.destructive}>
-              {error}
-            </text>
-          ) : null}
+          <TextField
+            id="dictation-key-field"
+            icon={Icons.stella.KeyRound}
+            secure
+            spellcheck={false}
+            autoFocus
+            disabled={saving}
+            value={draft}
+            placeholder="sk-or-…"
+            label={t("features.dictation.keyDialog.inputLabel")}
+            hideLabel
+            onValueChange={setDraft}
+            error={error ?? undefined}
+            onSubmit={() => void save()}
+          />
+          <box selfAlign="start">
+            <Button variant="ghost" size="sm" iconRight={Icons.stella.ExternalLink} onPress={() => window.desktop?.system?.openExternal?.(OPENROUTER_KEYS_URL)}>
+              {t("features.dictation.keyDialog.getKey")}
+            </Button>
+          </box>
           <row w="full" justify="end" gap={10} mt={6}>
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
+            <Button onPress={() => setOpen(false)} disabled={saving}>
               {t("common.cancel")}
             </Button>
-            <Button variant="primary" onClick={() => void save()} disabled={!draft.trim() || saving}>
+            <Button variant="primary" onPress={() => void save()} busy={saving} disabled={!draft.trim()}>
               {saving ? t("features.dictation.keyDialog.saving") : t("features.dictation.keyDialog.save")}
             </Button>
           </row>
-        </DialogBody>
-      </DialogContent>
+        </col>
+      </DialogBody>
     </Dialog>
   );
 }

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { Worker } from "node:worker_threads";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -32,7 +32,9 @@ import {
 } from "@stella/contracts/map-artifact";
 import {
   nestedToolCallId,
+  TOOL_CONTEXT_CODE_SHELL,
   TOOL_RESULT_AUTHORIZED_IMAGES,
+  TOOL_RESULT_SHELL_CHANNELS,
   type AuthorizedToolImage,
   type CloudBrowserBridge,
   type ToolContext,
@@ -41,9 +43,16 @@ import {
   type ToolUpdateCallback,
 } from "../tools/types.js";
 import { isolateToolProcessLaunch } from "../tools/process-isolation.js";
+import { recordTaskProcess, TASK_PROCESS_OWNER_ENV, taskProcessOwnerName } from "../shared/task-processes.js";
 import { resolveToolProcessIdentity } from "../tools/shell.js";
 import { toolStateEnvironment } from "@stella/contracts/cloud-tool-home";
 import { acquireAbortLatch } from "../agent-core/abort-bridge.js";
+import {
+  CODE_RUNTIME_PROCESS_ARG,
+  noteCodeRuntimeProcess,
+  registerSleepHold,
+  takeSleepCarry,
+} from "../shared/sleep-holds.js";
 import {
   agentBrowserOwnerId,
   getStellaBrowserSessionId,
@@ -70,11 +79,11 @@ import {
   type SkyClient,
 } from "./client.js";
 import { createNodeReplWorkerSource } from "./kernel-worker.js";
+import { resolveNodeReplWorkerAssetPath } from "./worker-asset.js";
 import {
   CODE_POSITIONAL_ARG_KEY,
   codeRuntimeErrorHint,
   directCodeToolMessage,
-  logCodeWrongCall,
   repairCodeToolArgs,
   resolveCodeToolName,
   teachArgumentError,
@@ -118,6 +127,7 @@ import {
   NODE_REPL_TOOL_HISTORY_NAME,
   NODE_REPL_TOOL_MEMORY_NAME,
   NODE_REPL_TOOL_SEARCH_NAME,
+  type CodeShellQuoting,
   type ConnectMethod,
   type NodeReplContentItem,
   type NodeReplResetReason,
@@ -135,12 +145,21 @@ import {
 import type { ReplConnectClient } from "../connectors/connect-service.js";
 import { resolveToolFallbackCwd } from "../tools/cwd.js";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
+import {
+  CODE_AGENT_TOOLS,
+  codeAgentToolBridge,
+  orchestratorBridgeThread,
+  codeModeEnv,
+  workerCodeMode,
+} from "@stella/contracts/worker-code-mode";
+import { sanitizeToolError, sanitizeToolVisibleText } from "../tools/safety.js";
+import { redactSecureValuesInText } from "../shared/secure-value-redaction.js";
+import { resolveDefaultShell } from "../tools/shell/launch.js";
+import { existsSync, realpathSync } from "node:fs";
+import { inputBlockCollisionHint, parseInputBlocks } from "./input-blocks.js";
 import { CHAT_SHOWN_TOOLS, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { codeShownCall } from "../tools/tool-result-format.js";
-import { sanitizeToolVisibleText } from "../tools/safety.js";
 
-/** The owner's browser download folder: Stella's browser and the user's own
- * (through the extension) both save there and list it in its ledger. */
 const browserDownloadsDir = (
   context: Pick<ToolContext, "stellaDataDir">,
   browserSessionId: string,
@@ -154,10 +173,114 @@ const browserDownloadsDir = (
 
 const DEFAULT_EVAL_TIMEOUT_MS = 11 * 60_000;
 const DEFAULT_COMMAND_TIMEOUT_MS = 30_000;
+const CODE_MODE_CELL_YIELD_MS = 150_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60_000;
+const TASK_IDLE_TIMEOUT_MS = 30 * 60_000;
+const SLEEP_AFTER_CODE_IDLE_MS = 10 * 60_000;
+const SLEEP_CARRY_KEY = "code-kernels";
+const SLEEP_CLOSED_NOTICE = `[This code runtime is new: the previous one closed while Stella slept after ${SLEEP_AFTER_CODE_IDLE_MS / 60_000} minutes with no cell, so earlier bindings are gone.]`;
 const DEFAULT_KERNEL_DISPOSE_TIMEOUT_MS = 10_000;
 const DEFAULT_COMPLETED_CELL_RETENTION_MS = 5 * 60_000;
 const DEFAULT_MAX_RETAINED_CELLS = 128;
+
+const CODE_JOB_OUTPUT_HEAD_CHARS = 16 * 1024;
+const CODE_JOB_OUTPUT_TAIL_CHARS = 48 * 1024;
+const CODE_JOB_STOP_WAIT_MS = 1_500;
+const CODE_SHELL_TOOL = "$sh";
+const CODE_SHELL_DEFAULT_OUTPUT_TOKENS = 250_000;
+
+type CodeShell = Readonly<{
+  path: string;
+  quoting: CodeShellQuoting;
+  stderrSplit: "bash" | "zsh" | undefined;
+}>;
+
+const posixShellKind = (shell: string): "bash" | "zsh" | undefined => {
+  const name = path.basename(shell.replace(/\\/g, "/")).toLowerCase().replace(/\.exe$/u, "");
+  return name === "bash" || name === "zsh" ? name : undefined;
+};
+
+const windowsGitBash = (environment: NodeJS.ProcessEnv): string | undefined => {
+  const win = path.win32;
+  const pathValue =
+    Object.entries(environment).find(([key]) => key.toLowerCase() === "path")?.[1] ?? "";
+  const pathDirs = pathValue.split(";").map((entry) => entry.trim()).filter(Boolean);
+  const systemRoot = (environment.SystemRoot ?? "C:\\Windows").toLowerCase();
+  const roots = [
+    environment.ProgramW6432,
+    environment.ProgramFiles,
+    environment["ProgramFiles(x86)"],
+    environment.LOCALAPPDATA ? win.join(environment.LOCALAPPDATA, "Programs") : undefined,
+  ].filter((root): root is string => Boolean(root?.trim()));
+  const candidates = [
+    ...roots.map((root) => win.join(root, "Git", "bin", "bash.exe")),
+    // git.exe lives in <Git>\cmd or <Git>\mingw64\bin; Git Bash is <Git>\bin\bash.exe.
+    ...pathDirs
+      .filter((dir) => existsSync(win.join(dir, "git.exe")))
+      .flatMap((dir) => [win.join(dir, "..", "bin", "bash.exe"), win.join(dir, "..", "..", "bin", "bash.exe")]),
+    // System32\bash.exe and the WindowsApps alias start WSL, a different machine's shell.
+    ...pathDirs
+      .filter((dir) => !dir.toLowerCase().startsWith(systemRoot) && !/\\windowsapps\\?$/i.test(dir))
+      .map((dir) => win.join(dir, "bash.exe")),
+  ];
+  return candidates.find((candidate) => existsSync(candidate));
+};
+
+let resolvedCodeShell: CodeShell | undefined;
+
+const resolveCodeShell = (): CodeShell => {
+  if (resolvedCodeShell) return resolvedCodeShell;
+  if (process.platform === "win32") {
+    const gitBash = windowsGitBash(process.env);
+    if (gitBash) {
+      resolvedCodeShell = { path: gitBash, quoting: "posix", stderrSplit: "bash" };
+    } else {
+      const fallback = resolveDefaultShell();
+      const name = path.win32.basename(fallback).toLowerCase();
+      resolvedCodeShell = {
+        path: fallback,
+        quoting: name.startsWith("cmd") ? "cmd" : "powershell",
+        stderrSplit: undefined,
+      };
+    }
+    return resolvedCodeShell;
+  }
+  const preferred = resolveDefaultShell();
+  const shell = posixShellKind(preferred)
+    ? preferred
+    : resolveDefaultShell(process.platform, process.env, { userShell: "bash" });
+  resolvedCodeShell = { path: shell, quoting: "posix", stderrSplit: posixShellKind(shell) };
+  return resolvedCodeShell;
+};
+
+const codeShellCommand = (
+  command: string,
+  split: CodeShell["stderrSplit"],
+  marker: string,
+): string => {
+  if (!split) return command;
+  const status = split === "bash" ? "${PIPESTATUS[0]}" : "${pipestatus[1]}";
+  return `{ {\n${command}\n} 2>&1 1>&3 3>&- | sed 's/^/${marker}/'; __stella_sh_status=${status}; } 3>&1\nexit $__stella_sh_status`;
+};
+
+const splitCodeShellOutput = (
+  output: string,
+  marker: string | undefined,
+): { stdout: string; stderr: string } => {
+  if (!marker || !output.includes(marker)) return { stdout: output, stderr: "" };
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  for (const line of output.split("\n")) {
+    if (line.startsWith(marker)) stderr.push(line.slice(marker.length));
+    else stdout.push(line);
+  }
+  return { stdout: stdout.join("\n"), stderr: stderr.join("\n").replace(/\n+$/, "") };
+};
+
+const headTail = (text: string, head: number, tail: number): string =>
+  text.length <= head + tail
+    ? text
+    : `${text.slice(0, head)}\n… ${text.length - head - tail} characters omitted …\n${text.slice(-tail)}`;
 
 export type NodeReplToolSearchResult = {
   name: string;
@@ -189,9 +312,9 @@ export type NodeReplCellObservation = Readonly<{
   error?: string;
   mapArtifacts?: readonly MapRouteArtifact[];
   shownCalls?: readonly CodeShownCall[];
-  /** Pictures nested tools returned since the last observation, delivered once. */
   pictures?: readonly AuthorizedToolImage[];
   responseMeta?: BrowserUseResponseMeta;
+  detachedCellId?: string;
 }>;
 
 export type NodeReplKernelManagerOptions = {
@@ -218,6 +341,8 @@ export type NodeReplKernelManagerOptions = {
     onUpdate?: ToolUpdateCallback,
   ) => Promise<ToolResult>;
   toolHoldsCell?: (toolName: string) => boolean;
+  /** executeTool's Bash keeps stdout and stderr apart when a `code` cell's `sh` asks (TOOL_CONTEXT_CODE_SHELL). */
+  nativeShellChannels?: boolean;
   connectClient?: ReplConnectClient;
   cloudBrowser?: CloudBrowserBridge;
   searchTools?: (
@@ -230,10 +355,7 @@ export type NodeReplKernelManagerOptions = {
     context: ToolContext,
     cursor?: number,
   ) => Promise<unknown> | unknown;
-  /** A tool's input schema, for fitting guessed arguments to it and teaching its shape. */
   toolParameters?: (name: string) => Record<string, unknown> | undefined;
-  /** Where wrong or guessed calls inside `code` are logged (JSON lines). */
-  wrongCallLogPath?: string;
   queryHistory?: (
     args: Record<string, unknown>,
     context: ToolContext,
@@ -304,12 +426,6 @@ const mentionsTools = (code: string): boolean => /\btools\b|\bALL_TOOLS\b/u.test
 const TOOLS_REF_RE = /\btools\b/gu;
 const DIRECT_KNOWN_TOOL_ACCESS_RE = /^\s*\.\s*([A-Za-z_$][A-Za-z0-9_$]*)/;
 
-/**
- * True only when the cell may enumerate `tools`, access `ALL_TOOLS`, call `$list`/`$search`/`$describe`,
- * or reference a tool name not already in `allowedSet`. Cells that only invoke known built-in/allowed tools
- * (e.g. `tools.Read(...)`, `tools.Bash(...)`, `tools.view(...)`) skip eager connector loading; any unknown
- * dynamic tool call still loads connectors lazily in `handleToolCall`.
- */
 const needsEagerConnectorNames = (
   code: string,
   allowedSet: ReadonlySet<string>,
@@ -498,7 +614,7 @@ const deserializeError = (error: SerializedError): Error => {
 
 type ActiveEvaluation = {
   id: number;
-  /** The cell's source, for hints about errors it raised on its own. */
+  inputCollision?: { line: number; opener: number };
   code: string;
   controller: AbortController;
   cancelTimeout: () => void;
@@ -511,10 +627,8 @@ type ActiveEvaluation = {
   resolve: (result: NodeReplEvaluationResult) => void;
   reject: (error: Error) => void;
   context: ToolContext;
-  /** Precomputed set of allowed tool names for this evaluation (excluding NODE_REPL_EXCLUDED_TOOL_NAMES). */
   allowedToolNameSet: ReadonlySet<string>;
   connectorToolNames: Set<string>;
-  /** Set once this evaluation has the current connector names; until then they are the last known ones. */
   connectorsLoaded?: Promise<void>;
   onToolResult?: (result: ToolResult) => void;
   onToolUpdate?: ToolUpdateCallback;
@@ -528,7 +642,6 @@ type ActiveEvaluation = {
   nextContentCursor: number;
   onContent?: (item: NodeReplContentItem, cursor: number) => void;
   onShownCall?: (call: CodeShownCall) => void;
-  /** A picture a nested tool returned (the view tool's first screen), its bytes kept for the code result. */
   onPicture?: (image: AuthorizedToolImage) => void;
   browserActivity: {
     callCount: number;
@@ -626,10 +739,18 @@ export const NODE_REPL_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "multi_tool_use_parallel",
 ]);
 
-const replToolNamesForContext = (context: ToolContext): string[] =>
-  [...new Set(context.allowedToolNames ?? [])].filter(
+const replToolNamesForContext = (context: ToolContext): string[] => {
+  const agentTools = context.codeAgentTools;
+  const names = agentTools
+    ? [
+        ...(context.allowedToolNames ?? []).filter((name) => !CODE_AGENT_TOOLS.includes(name)),
+        ...agentTools.map((tool) => tool.name),
+      ]
+    : (context.allowedToolNames ?? []);
+  return [...new Set(names)].filter(
     (name) => !NODE_REPL_EXCLUDED_TOOL_NAMES.has(name) && !name.startsWith("$"),
   );
+};
 
 const JAVASCRIPT_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
@@ -738,10 +859,17 @@ export type NodeReplProcessIsolation = Readonly<{
   stateRoot?: string;
 }>;
 
+export type NodeReplProcessOwner = Readonly<{
+  label: string;
+  taskOwner?: string;
+  stellaDataDir?: string;
+}>;
+
 type ExternalNodeReplTransportOptions = Readonly<{
   env?: NodeJS.ProcessEnv;
   spawnProcess?: typeof spawn;
   isolation?: NodeReplProcessIsolation;
+  owner?: NodeReplProcessOwner;
 }>;
 
 const isolatedNodeReplEnvironment = (
@@ -769,23 +897,37 @@ export const createExternalNodeReplTransport = (
   const env = options.env ?? process.env;
   const executable = nodeReplExecutable(env);
   const isolation = options.isolation;
+  const owner = options.owner;
+  const assetPath =
+    !isolation && !options.spawnProcess
+      ? resolveNodeReplWorkerAssetPath(source)
+      : null;
+  const entryArg = assetPath ?? "-";
+  const commandArgs = owner
+    ? [entryArg, `${CODE_RUNTIME_PROCESS_ARG}${owner.label.replace(/[^\w.:-]/g, "_").slice(0, 120)}`]
+    : [entryArg];
   const launch = isolation
     ? isolateToolProcessLaunch({
         command: executable,
-        commandArgs: ["-"],
+        commandArgs,
         identity: isolation.identity,
       })
-    : { command: executable, args: ["-"] };
+    : { command: executable, args: commandArgs };
   const child = (options.spawnProcess ?? spawn)(launch.command, launch.args, {
     env: {
       ...(isolation ? isolatedNodeReplEnvironment(isolation) : env),
       ...(nodeReplChildUsesElectronRuntime(env)
         ? { ELECTRON_RUN_AS_NODE: "1" }
         : {}),
+      ...(owner?.taskOwner ? { [TASK_PROCESS_OWNER_ENV]: taskProcessOwnerName(owner.taskOwner) } : {}),
       STELLA_NODE_REPL_WORKER_DATA: JSON.stringify(workerData),
     },
-    ...(isolation ? { cwd: isolation.cwd } : {}),
-    stdio: ["pipe", "ignore", "ignore", "ipc"],
+    // The task's folder, as process.cwd() says inside it: a relative fs path in a cell otherwise lands in the
+    // runtime's own folder, which is inside Stella's checkout, and a file left there stops every update going in.
+    cwd: isolation ? isolation.cwd : workerData.cwd,
+    stdio: assetPath
+      ? ["ignore", "ignore", "ignore", "ipc"]
+      : ["pipe", "ignore", "ignore", "ipc"],
     windowsHide: true,
     ...("nativeIdentity" in launch && launch.nativeIdentity
       ? { uid: launch.nativeIdentity.uid, gid: launch.nativeIdentity.gid }
@@ -803,15 +945,25 @@ export const createExternalNodeReplTransport = (
   };
 
   child.on("error", forwardError);
-  child.stdin?.on("error", forwardError);
-  try {
-    if (!child.stdin) {
-      forwardError(new Error("Code worker child stdin is unavailable."));
-    } else {
-      child.stdin.end(source);
+  if (!assetPath) {
+    child.stdin?.on("error", forwardError);
+  }
+  if (owner) child.once("exit", noteCodeRuntimeProcess(child.pid));
+  // Windows hides every process's environment: the task's ledger is what names and ends its runtime there.
+  if (owner?.taskOwner && process.platform === "win32") {
+    const ended = recordTaskProcess({ [TASK_PROCESS_OWNER_ENV]: owner.taskOwner }, child.pid, owner.stellaDataDir);
+    child.once("exit", ended);
+  }
+  if (!assetPath) {
+    try {
+      if (!child.stdin) {
+        forwardError(new Error("Code worker child stdin is unavailable."));
+      } else {
+        child.stdin.end(source);
+      }
+    } catch (error) {
+      forwardError(error instanceof Error ? error : new Error(String(error)));
     }
-  } catch (error) {
-    forwardError(error instanceof Error ? error : new Error(String(error)));
   }
 
   return {
@@ -850,29 +1002,272 @@ export const createExternalNodeReplTransport = (
   };
 };
 
+export type StandbyNodeReplWorker = {
+  readonly isAlive: () => boolean;
+  bind(
+    workerData: NodeReplWorkerData,
+    owner?: NodeReplProcessOwner,
+  ): NodeReplTransport;
+  terminate(): void;
+};
+
+const createStandbyNodeReplTransport = (
+  source: string,
+  env: NodeJS.ProcessEnv = process.env,
+  onDead?: () => void,
+): StandbyNodeReplWorker | null => {
+  const executable = nodeReplExecutable(env);
+  const assetPath = resolveNodeReplWorkerAssetPath(source);
+  if (!assetPath) return null;
+  let child: ChildProcess;
+  try {
+    // Marked as a code runtime like a fresh one (`CODE_RUNTIME_PROCESS_ARG`): Linux finds a worker's code runtimes by
+    // their command line, and an idle standby must not count as live child work that keeps the runtime from sleeping.
+    child = spawn(executable, [assetPath, `${CODE_RUNTIME_PROCESS_ARG}standby`], {
+      env: {
+        ...env,
+        ...(nodeReplChildUsesElectronRuntime(env)
+          ? { ELECTRON_RUN_AS_NODE: "1" }
+          : {}),
+        STELLA_NODE_REPL_STANDBY: "1",
+      },
+      cwd: os.tmpdir(),
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+      windowsHide: true,
+    });
+  } catch {
+    return null;
+  }
+  child.unref();
+  child.channel?.unref?.();
+
+  let dead = false;
+  let bound = false;
+  let standbyReady = false;
+  let exitCode: number | null = null;
+  const standbyErrors: Error[] = [];
+  let resolveReady!: () => void;
+  const readyPromise = new Promise<void>((resolve) => {
+    resolveReady = resolve;
+  });
+
+  const markDead = () => {
+    if (dead) return;
+    dead = true;
+    resolveReady();
+    onDead?.();
+  };
+
+  child.once("exit", noteCodeRuntimeProcess(child.pid));
+
+  const onStandbyMessage = (message: unknown) => {
+    if (
+      !bound &&
+      message &&
+      typeof message === "object" &&
+      (message as { type?: unknown }).type === "standby_ready"
+    ) {
+      standbyReady = true;
+      child.off("message", onStandbyMessage);
+      resolveReady();
+    }
+  };
+  const onStandbyError = (error: Error) => {
+    standbyErrors.push(error);
+    markDead();
+  };
+  const onStandbyExit = (code: number | null) => {
+    exitCode = code;
+    markDead();
+  };
+
+  child.on("message", onStandbyMessage);
+  child.on("error", onStandbyError);
+  child.once("exit", onStandbyExit);
+
+  return {
+    isAlive: () => !dead && !bound && child.connected && child.exitCode === null && child.signalCode === null,
+    terminate: () => {
+      if (bound) return;
+      dead = true;
+      child.off("message", onStandbyMessage);
+      child.off("error", onStandbyError);
+      child.off("exit", onStandbyExit);
+      if (child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill();
+        } catch {}
+      }
+    },
+    bind(workerData, owner) {
+      bound = true;
+      child.off("message", onStandbyMessage);
+      child.off("error", onStandbyError);
+      child.off("exit", onStandbyExit);
+      if (owner?.taskOwner && process.platform === "win32") {
+        const ended = recordTaskProcess(
+          { [TASK_PROCESS_OWNER_ENV]: owner.taskOwner },
+          child.pid,
+          owner.stellaDataDir,
+        );
+        child.once("exit", ended);
+      }
+      const messageListeners = new Set<(message: unknown) => void>();
+      const errorListeners = new Set<(error: Error) => void>();
+      const exitListeners = new Set<(code: number | null) => void>();
+      const bufferedMessages: unknown[] = [];
+      const bufferedErrors: Error[] = [...standbyErrors];
+
+      const forwardMessage = (message: unknown) => {
+        if (
+          message &&
+          typeof message === "object" &&
+          (message as { type?: unknown }).type === "standby_ready"
+        ) {
+          standbyReady = true;
+          resolveReady();
+          return;
+        }
+        if (messageListeners.size === 0) {
+          bufferedMessages.push(message);
+          return;
+        }
+        for (const listener of messageListeners) listener(message);
+      };
+      const forwardError = (error: Error) => {
+        if (errorListeners.size === 0) {
+          bufferedErrors.push(error);
+          return;
+        }
+        for (const listener of errorListeners) listener(error);
+      };
+      const forwardExit = (code: number | null) => {
+        dead = true;
+        exitCode = code;
+        for (const listener of exitListeners) listener(code);
+      };
+
+      child.on("message", forwardMessage);
+      child.on("error", forwardError);
+      child.once("exit", forwardExit);
+
+      const processTitle = owner
+        ? `${CODE_RUNTIME_PROCESS_ARG}${owner.label.replace(/[^\w.:-]/g, "_").slice(0, 120)}`
+        : undefined;
+      const sendBind = () => {
+        if (dead || !child.connected) return;
+        try {
+          child.send({
+            type: "bind",
+            workerData,
+            ...(processTitle ? { processTitle } : {}),
+          } satisfies ParentToNodeReplWorkerMessage);
+        } catch (error) {
+          forwardError(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+      if (standbyReady) {
+        sendBind();
+      } else {
+        void readyPromise.then(sendBind);
+      }
+
+      return {
+        on(event, listener) {
+          if (event === "message") {
+            const msgListener = listener as (message: unknown) => void;
+            messageListeners.add(msgListener);
+            if (bufferedMessages.length > 0) {
+              const pending = bufferedMessages.splice(0);
+              queueMicrotask(() => {
+                for (const msg of pending) msgListener(msg);
+              });
+            }
+            return child;
+          }
+          if (event === "error") {
+            const errListener = listener as (error: Error) => void;
+            errorListeners.add(errListener);
+            if (bufferedErrors.length > 0) {
+              const pending = bufferedErrors.splice(0);
+              queueMicrotask(() => {
+                for (const err of pending) errListener(err);
+              });
+            }
+            return child;
+          }
+          const exitListener = listener as (code: number | null) => void;
+          exitListeners.add(exitListener);
+          if (dead) {
+            queueMicrotask(() => exitListener(exitCode));
+          }
+          return child;
+        },
+        postMessage(message) {
+          if (!child.connected) {
+            throw new Error("Code worker child transport is not connected.");
+          }
+          child.send(message);
+        },
+        ref() {
+          child.ref();
+          child.channel?.ref?.();
+        },
+        unref() {
+          child.unref();
+          child.channel?.unref?.();
+        },
+        async terminate() {
+          if (child.exitCode === null && child.signalCode === null) child.kill();
+        },
+      };
+    },
+  };
+};
+
+// A code runtime never runs inside Stella's own checkout: a relative write there (a scratch script, a download) is a
+// file no version has, and the launcher refuses to sign any update while one is left. A task without a folder of its
+// own, or whose folder is inside the checkout, gets the home folder.
+const realOr = (dir: string) => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+const codeRuntimeCwd = (preferred: string | undefined, appDir: string | undefined): string => {
+  const cwd = resolveToolFallbackCwd(preferred?.trim() ? preferred : os.homedir());
+  if (!appDir?.trim()) return cwd;
+  const inside = path.relative(realOr(appDir), realOr(cwd));
+  const outside = inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
+  return outside ? cwd : os.homedir();
+};
+
 const createNodeReplTransport = (
   source: string,
   workerData: NodeReplWorkerData,
   name: string,
   isolation?: NodeReplProcessIsolation,
+  owner?: NodeReplProcessOwner,
 ): NodeReplTransport => {
   if (!isolation && !isBunNodeReplRuntime()) {
     return new Worker(source, { eval: true, workerData, name });
   }
-  return createExternalNodeReplTransport(
-    source,
-    workerData,
-    isolation ? { isolation } : {},
-  );
+  return createExternalNodeReplTransport(source, workerData, {
+    ...(isolation ? { isolation } : {}),
+    ...(owner ? { owner } : {}),
+  });
 };
 
 class NodeReplKernel {
   private readonly worker: NodeReplTransport;
   private skyInstance?: SkyClient;
-  private browserInstance?: BrowserSessionClient;
   private browserSecretsInstance?: BrowserSecretVault;
   private readonly createSky: () => SkyClient;
-  private readonly createBrowser: () => BrowserSessionClient;
+  private readonly ownerBrowser: OwnerBrowser;
+  readonly codeMode: boolean;
+  private readonly codeShell?: CodeShell;
+  private readonly nativeShellChannels: boolean;
   readonly browserSessionId: string;
   private browserBackend: BrowserBackend = "in-app";
   private readonly requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
@@ -882,7 +1277,6 @@ class NodeReplKernel {
   private readonly searchTools?: NodeReplKernelManagerOptions["searchTools"];
   private readonly describeTool?: NodeReplKernelManagerOptions["describeTool"];
   private readonly toolParameters?: NodeReplKernelManagerOptions["toolParameters"];
-  private readonly wrongCallLogPath?: string;
   private readonly queryHistory?: NodeReplKernelManagerOptions["queryHistory"];
   private readonly memory?: NodeReplMemoryHost;
   private readonly deviceControl: boolean;
@@ -894,6 +1288,7 @@ class NodeReplKernel {
   private tail: Promise<void> = Promise.resolve();
   private cancelIdleTimer: (() => void) | null = null;
   private pending = 0;
+  private lastUsedAt = performance.now();
   private skyTail: Promise<void> = Promise.resolve();
   private browserTail: Promise<void> = Promise.resolve();
   private connectTail: Promise<void> = Promise.resolve();
@@ -902,14 +1297,31 @@ class NodeReplKernel {
   private closed = false;
   private closePromise?: Promise<void>;
   private readonly workingDirectory: string;
+  readonly workerKey: string;
+  readonly createdAt = performance.now();
   readonly generationStartedAt = Date.now();
+  readonly idleTimeoutMs: number;
+  private notice?: string;
+  private _virgin = true;
+  private readySettled = false;
+  private readonly readyPromise: Promise<void>;
+  private resolveReady!: () => void;
+  private rejectReady!: (error: Error) => void;
+
+  get virgin(): boolean {
+    return this._virgin;
+  }
+
+  whenReady(): Promise<void> {
+    return this.readyPromise;
+  }
 
   private get sky(): SkyClient {
     return (this.skyInstance ??= this.createSky());
   }
 
   private get browser(): BrowserSessionClient {
-    return (this.browserInstance ??= this.createBrowser());
+    return this.ownerBrowser.client();
   }
 
   private get browserSecrets(): BrowserSecretVault {
@@ -933,17 +1345,15 @@ class NodeReplKernel {
       >
     > & {
       authorizeApp?: AuthorizeApp;
-      browserBinPath?: string;
-      browserSessionFactory: (
-        options: BrowserSessionOptions,
-      ) => BrowserSessionClient;
+      browser: OwnerBrowser;
+      codeShell?: CodeShell;
+      nativeShellChannels?: boolean;
       requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
       executeTool?: NodeReplKernelManagerOptions["executeTool"];
       toolHoldsCell?: NodeReplKernelManagerOptions["toolHoldsCell"];
       searchTools?: NodeReplKernelManagerOptions["searchTools"];
       describeTool?: NodeReplKernelManagerOptions["describeTool"];
       toolParameters?: NodeReplKernelManagerOptions["toolParameters"];
-      wrongCallLogPath?: string;
       queryHistory?: NodeReplKernelManagerOptions["queryHistory"];
       memory?: NodeReplMemoryHost;
       deviceControl: boolean;
@@ -953,15 +1363,27 @@ class NodeReplKernel {
       toolStateRoot?: string;
       toolNames: string[];
       browserSessionId: string;
-      browserDownloadDir?: string;
-      ownerLeaseId: string;
-      ownerLeaseIssuedAt: number;
       generation: number;
-      taskTabs?: TaskTabs;
+      workerKey: string;
+      initialIdleTimeoutMs?: number;
       onIdle: (kernel: NodeReplKernel) => void;
+      owner?: NodeReplProcessOwner;
+      claimStandby?: (
+        workerData: NodeReplWorkerData,
+        owner?: NodeReplProcessOwner,
+      ) => NodeReplTransport | null;
+      notice?: string;
     },
   ) {
+    this.workerKey = options.workerKey;
+    this.readyPromise = new Promise<void>((resolve, reject) => {
+      this.resolveReady = resolve;
+      this.rejectReady = reject;
+    });
+    this.readyPromise.catch(() => undefined);
     this.onTerminated = options.onIdle;
+    this.idleTimeoutMs = options.idleTimeoutMs;
+    if (options.notice) this.notice = options.notice;
     this.requestBrowserExtensionConnect =
       options.requestBrowserExtensionConnect;
     this.executeTool = options.executeTool;
@@ -969,7 +1391,6 @@ class NodeReplKernel {
     this.searchTools = options.searchTools;
     this.describeTool = options.describeTool;
     this.toolParameters = options.toolParameters;
-    this.wrongCallLogPath = options.wrongCallLogPath;
     this.queryHistory = options.queryHistory;
     this.memory = options.memory;
     this.deviceControl = options.deviceControl;
@@ -993,19 +1414,10 @@ class NodeReplKernel {
         authorizeApp: options.authorizeApp,
       });
     };
-    this.createBrowser = () =>
-      options.browserSessionFactory({
-        ...(options.browserBinPath ? { binaryPath: options.browserBinPath } : {}),
-        sessionId: options.browserSessionId,
-        cwd,
-        commandTimeoutMs: options.commandTimeoutMs,
-        ownerLeaseId: options.ownerLeaseId,
-        ownerLeaseIssuedAt: options.ownerLeaseIssuedAt,
-        ...(options.taskTabs ? { taskTabs: options.taskTabs } : {}),
-        ...(options.browserDownloadDir
-          ? { downloadDir: options.browserDownloadDir }
-          : {}),
-      });
+    this.ownerBrowser = options.browser;
+    this.codeShell = options.codeShell;
+    this.nativeShellChannels = options.nativeShellChannels === true;
+    this.codeMode = options.codeShell !== undefined;
     const workerData: NodeReplWorkerData = {
       cwd,
       generation: options.generation,
@@ -1022,24 +1434,30 @@ class NodeReplKernel {
       toolNames: options.toolNames,
       memory: options.memory !== undefined,
       deviceControl: options.deviceControl,
+      ...(options.codeShell
+        ? { codeShell: { quoting: options.codeShell.quoting }, codeEnv: codeModeEnv() }
+        : {}),
       ...(this.cloudBrowser
         ? { cloudBrowserMethods: [...this.cloudBrowser.methods] }
         : {}),
     };
-    this.worker = createNodeReplTransport(
-      createNodeReplWorkerSource(options.deviceControl),
-      workerData,
-      `stella-node-repl-${id.slice(0, 48)}`,
-      options.processIdentity
-        ? {
-            identity: options.processIdentity,
-            cwd,
-            ...(options.toolStateRoot
-              ? { stateRoot: options.toolStateRoot }
-              : {}),
-          }
-        : undefined,
-    );
+    this.worker =
+      options.claimStandby?.(workerData, options.owner) ??
+      createNodeReplTransport(
+        createNodeReplWorkerSource(options.deviceControl),
+        workerData,
+        `stella-node-repl-${id.slice(0, 48)}`,
+        options.processIdentity
+          ? {
+              identity: options.processIdentity,
+              cwd,
+              ...(options.toolStateRoot
+                ? { stateRoot: options.toolStateRoot }
+                : {}),
+            }
+          : undefined,
+        options.owner,
+      );
     this.worker.on("message", (message: unknown) =>
       this.handleMessage(message),
     );
@@ -1056,7 +1474,14 @@ class NodeReplKernel {
       }
     });
     this.worker.unref();
-    this.scheduleIdle(options.idleTimeoutMs, options.onIdle);
+    this.scheduleIdle(
+      options.initialIdleTimeoutMs ?? options.idleTimeoutMs,
+      options.onIdle,
+    );
+  }
+
+  heldForSleep(now: number): boolean {
+    return !this.closed && (this.pending > 0 || now - this.lastUsedAt < SLEEP_AFTER_CODE_IDLE_MS);
   }
 
   close(): Promise<void> {
@@ -1064,6 +1489,10 @@ class NodeReplKernel {
     this.closed = true;
     this.cancelIdleTimer?.();
     this.cancelIdleTimer = null;
+    if (!this.readySettled) {
+      this.readySettled = true;
+      this.rejectReady(new KernelTerminatedError("Code runtime closed.", "closed"));
+    }
     const active = this.active;
     if (active) {
       active.controller.abort(new Error("Code runtime closed."));
@@ -1074,7 +1503,7 @@ class NodeReplKernel {
     }
     this.closePromise = Promise.allSettled([
       this.worker.terminate(),
-      ...(this.browserInstance ? [this.browserInstance.dispose()] : []),
+      this.ownerBrowser.release(),
     ]).then(() => undefined);
     return this.closePromise;
   }
@@ -1211,7 +1640,9 @@ class NodeReplKernel {
         ),
       );
     }
+    this._virgin = false;
     this.pending += 1;
+    this.lastUsedAt = performance.now();
     this.worker.ref();
     this.cancelIdleTimer?.();
     this.cancelIdleTimer = null;
@@ -1220,8 +1651,6 @@ class NodeReplKernel {
         throw new KernelTerminatedError("Kernel closed.", "closed");
       }
       const allowedToolNameSet = new Set(replToolNamesForContext(context));
-      // A cell that never names `tools`, or only invokes already-known allowed tools directly, runs at once on the
-      // last known connector names; a nested call to a name it doesn't know waits for the current list then (handleToolCall).
       const current = needsEagerConnectorNames(code, allowedToolNameSet);
       const connectorToolNames = current
         ? await this.loadConnectorToolNames()
@@ -1249,6 +1678,7 @@ class NodeReplKernel {
     );
     const finish = () => {
       this.pending -= 1;
+      this.lastUsedAt = performance.now();
       if (!this.closed && this.pending === 0) {
         this.worker.unref();
         this.scheduleIdle(defaults.idleTimeoutMs, onIdle);
@@ -1258,11 +1688,16 @@ class NodeReplKernel {
     return task;
   }
 
+  idleClosed = false;
+
   private scheduleIdle(
     timeoutMs: number,
     onIdle: (kernel: NodeReplKernel) => void,
   ) {
-    this.cancelIdleTimer = forkCancelableTimeout(timeoutMs, () => onIdle(this));
+    this.cancelIdleTimer = forkCancelableTimeout(timeoutMs, () => {
+      this.idleClosed = true;
+      onIdle(this);
+    });
   }
 
   private evaluate(
@@ -1285,7 +1720,7 @@ class NodeReplKernel {
         new KernelTerminatedError(abortError(signal).message, "cancelled"),
       );
     }
-    if (BLOCKED_NODE_MODULE_RE.test(code)) {
+    if (!this.codeMode && BLOCKED_NODE_MODULE_RE.test(code)) {
       return Promise.reject(
         new Error(
           "Direct process spawning is blocked in code; use Bash for explicit shell work.",
@@ -1295,12 +1730,18 @@ class NodeReplKernel {
 
     const allowedToolNameSet =
       precomputedAllowedSet ?? new Set(replToolNamesForContext(context));
+    const blocks = this.codeMode
+      ? parseInputBlocks(code)
+      : ({ ok: true, code, inputs: undefined, collision: undefined } as const);
+    if (!blocks.ok) return Promise.reject(new SyntaxError(blocks.error.replace(/^SyntaxError: /, "")));
+    code = blocks.code;
 
     return new Promise<NodeReplEvaluationResult>((resolve, reject) => {
       const id = this.nextEvaluationId++;
       const controller = new AbortController();
       const active: ActiveEvaluation = {
         id,
+        ...(blocks.collision ? { inputCollision: blocks.collision } : {}),
         code,
         controller,
         cancelTimeout: () => {},
@@ -1362,8 +1803,8 @@ class NodeReplKernel {
         this.post({
           type: "evaluate",
           evaluationId: id,
-          // Models write each cell as a fresh program; its top-level const/let may name what an earlier cell did.
           code: cellDeclarationsAsVar(code),
+          ...(blocks.inputs ? { inputs: { ...blocks.inputs } } : {}),
           ...(sendToolNames ? { toolNames: nextToolNames } : {}),
         });
       } catch (error) {
@@ -1431,7 +1872,14 @@ class NodeReplKernel {
   private handleMessage(message: unknown) {
     if (!message || typeof message !== "object" || !("type" in message)) return;
     const typed = message as WorkerToNodeReplParentMessage;
-    if (typed.type === "ready") return;
+    if (typed.type === "standby_ready") return;
+    if (typed.type === "ready") {
+      if (!this.readySettled) {
+        this.readySettled = true;
+        this.resolveReady();
+      }
+      return;
+    }
     if (typed.type === "reset-request") {
       const active = this.active;
       if (
@@ -1542,24 +1990,19 @@ class NodeReplKernel {
         return;
       }
       const error = deserializeError(typed.error);
-      // The REPL's and the worker's own stack frames bury the message; the cell's own frames (stella-code) stay.
+      if (error.name === "ParseError" && active.inputCollision) {
+        error.message = `${error.message}\n${inputBlockCollisionHint(active.inputCollision)}`;
+      }
       error.message = error.message
         .split("\n")
         .filter((line) => !/^\s+at /.test(line) || /\bstella-code\b/.test(line))
         .join("\n");
-      // A bare ReferenceError/TypeError otherwise gets a blind retry: say what fixes it.
       const hint = codeRuntimeErrorHint(
         error.message,
         new Set([...(active.context.allowedToolNames ?? []), ...active.connectorToolNames]),
         active.code,
       );
       if (hint) {
-        void logCodeWrongCall(this.wrongCallLogPath, {
-          kind: "runtime_error",
-          called: sanitizeToolVisibleText(error.message).slice(0, 200),
-          detail: hint,
-          agentType: active.context.agentType,
-        });
         error.message = `${error.message}\n${hint}`;
       }
       if (active.resetRequestedAt !== undefined) {
@@ -1660,6 +2103,7 @@ class NodeReplKernel {
 
   private connectorsFor(active: ActiveEvaluation, toolName: string): Promise<void> | undefined {
     if (active.connectorsLoaded) return active.connectorsLoaded;
+    if (this.codeMode && toolName === CODE_SHELL_TOOL) return undefined;
     const known =
       !toolName.startsWith("$") &&
       (active.allowedToolNameSet.has(toolName) || active.connectorToolNames.has(toolName));
@@ -2647,19 +3091,13 @@ class NodeReplKernel {
             "tools.$describe cursor must be a non-negative safe integer.",
           );
         }
-        // Models pass the access expression ("tools.email", "functions.Read") or another harness's name: describe
-        // the tool they mean.
-        const callable = new Set([...(active.context.allowedToolNames ?? []), ...active.connectorToolNames]);
+        const callable = new Set([
+          ...(active.context.allowedToolNames ?? []),
+          ...active.connectorToolNames,
+          ...(active.context.codeAgentTools ?? []).map((tool) => tool.name),
+        ]);
         const bare = name.trim().replace(/^(?:tools|functions|default_api)\s*(?:\.|\[\s*["'])/, "").replace(/["']\s*\]$/, "");
         const meant = callable.has(bare) ? bare : (resolveCodeToolName(bare, callable)?.name ?? name);
-        if (meant !== name) {
-          void logCodeWrongCall(this.wrongCallLogPath, {
-            kind: "alias",
-            called: `$describe(${name})`,
-            resolved: meant,
-            agentType: active.context.agentType,
-          });
-        }
         const result = await this.describeTool(
           meant,
           active.context,
@@ -2740,6 +3178,32 @@ class NodeReplKernel {
       return;
     }
 
+    if (this.codeMode && message.toolName === CODE_SHELL_TOOL) {
+      await this.handleCodeShellCall(active, message);
+      return;
+    }
+
+    if (this.bridgesAgentTool(active, message.toolName)) {
+      try {
+        const bridge = codeAgentToolBridge({
+          threadId: active.context.agentId ?? orchestratorBridgeThread(active.context.conversationId),
+          callId: active.context.requestId,
+        });
+        if (!bridge) {
+          throw new Error(
+            `A background code job can't call ${message.toolName}; do that from a new code call.`,
+          );
+        }
+        const outcome = await bridge(message.toolName, message.args);
+        if (outcome.isError) throw new Error(outcome.text || `${message.toolName} failed and gave no reason.`);
+        if (!this.closed && this.active === active) {
+          this.post({ type: "tool-result", callId: message.callId, ok: true, value: outcome.text });
+        }
+      } catch (error) {
+        if (!this.closed && this.active === active) this.postToolError(message.callId, error);
+      }
+      return;
+    }
     if (
       active.connectorToolNames.has(message.toolName) &&
       !active.allowedToolNameSet.has(message.toolName)
@@ -2802,9 +3266,6 @@ class NodeReplKernel {
           );
         }
         active.onToolResult?.(result);
-        // A picture the tool returned (the view tool's first screen, or the error it drew) comes back
-        // with the cell as the tool's own bytes, whether the call succeeded or failed: every engine
-        // reads them from the code result, a sandboxed one included, with no file reopened by path.
         for (const image of result[TOOL_RESULT_AUTHORIZED_IMAGES] ?? []) active.onPicture?.(image);
       }
       if (result.error) {
@@ -2813,14 +3274,6 @@ class NodeReplKernel {
           this.toolParameters?.(message.toolName),
           result.error,
         );
-        if (taught !== result.error) {
-          void logCodeWrongCall(this.wrongCallLogPath, {
-            kind: "args_invalid",
-            called: message.toolName,
-            detail: result.error.slice(0, 300),
-            agentType: active.context.agentType,
-          });
-        }
         throw new Error(taught);
       }
       if (
@@ -2843,11 +3296,13 @@ class NodeReplKernel {
     }
   }
 
-  /**
-   * The call as the runtime runs it: a name another harness uses runs as the tool it means, and arguments are
-   * fitted to the tool's schema when their intent is unambiguous. An unknown name fails here with the nearest
-   * real tools and their signatures. Every guess is logged.
-   */
+  private bridgesAgentTool(active: ActiveEvaluation, toolName: string): boolean {
+    return (
+      (this.codeMode && CODE_AGENT_TOOLS.includes(toolName)) ||
+      (active.context.codeAgentTools?.some((tool) => tool.name === toolName) ?? false)
+    );
+  }
+
   private fitToolCall(
     active: ActiveEvaluation,
     message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
@@ -2855,9 +3310,8 @@ class NodeReplKernel {
     if (message.toolName.startsWith("$") || !message.args || typeof message.args !== "object") {
       return message;
     }
+    if (this.bridgesAgentTool(active, message.toolName)) return message;
     let toolName: string;
-    const agentType = active.context.agentType;
-    // Fast path: exact match against already-known allowed or connector tool names (no Set/array rebuild).
     if (
       active.allowedToolNameSet.has(message.toolName) ||
       active.connectorToolNames.has(message.toolName)
@@ -2876,23 +3330,10 @@ class NodeReplKernel {
           unknownCodeToolMessage(message.toolName, [...callableSet], (name) =>
             this.toolParameters?.(name),
           );
-        void logCodeWrongCall(this.wrongCallLogPath, {
-          kind: direct ? "direct_tool" : "unknown_tool",
-          called: message.toolName,
-          agentType,
-        });
         this.postToolError(message.callId, new TypeError(text));
         return undefined;
       }
       toolName = resolved.name;
-      if (resolved.via !== "exact") {
-        void logCodeWrongCall(this.wrongCallLogPath, {
-          kind: "alias",
-          called: message.toolName,
-          resolved: toolName,
-          agentType,
-        });
-      }
     }
     let args = message.args;
     if (toolName === NODE_REPL_TOOL_SEARCH_NAME) {
@@ -2905,22 +3346,107 @@ class NodeReplKernel {
     }
     const { args: fitted, repairs } = repairCodeToolArgs(this.toolParameters?.(toolName), args);
     if (repairs.length > 0) {
-      void logCodeWrongCall(this.wrongCallLogPath, {
-        kind: "args_repaired",
-        called: message.toolName,
-        resolved: toolName,
-        detail: repairs.join(", "),
-        agentType,
-      });
       args = fitted;
     }
     return toolName === message.toolName && args === message.args ? message : { ...message, toolName, args };
   }
 
+  private async handleCodeShellCall(
+    active: ActiveEvaluation,
+    message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
+  ): Promise<void> {
+    try {
+      const shell = this.codeShell;
+      if (!shell || !this.executeTool || !active.allowedToolNameSet.has("Bash")) {
+        throw new Error("sh is not available in this session.");
+      }
+      const args = message.args;
+      const command = typeof args.command === "string" ? args.command : "";
+      if (!command.trim()) throw new Error("sh needs a command.");
+      const background = args.background === true;
+      // A host that keeps stdout and stderr apart is asked to (internal context request); otherwise
+      // stderr lines are tagged in the shell and split back out here.
+      const nativeChannels = this.nativeShellChannels && !background && Boolean(shell.stderrSplit);
+      const marker =
+        background || !shell.stderrSplit || nativeChannels
+          ? undefined
+          : `[stderr ${randomUUID().slice(0, 4)}] `;
+      const sequence = active.nestedCalls.get("Bash") ?? 0;
+      active.nestedCalls.set("Bash", sequence + 1);
+      const nestedContext: ToolContext = {
+        ...active.context,
+        nestedCallId: nestedToolCallId(active.context.requestId, "Bash", sequence),
+      };
+      if (this.nativeShellChannels) {
+        Object.defineProperty(nestedContext, TOOL_CONTEXT_CODE_SHELL, {
+          configurable: true,
+          enumerable: false,
+          value: { channels: nativeChannels, loginSnapshot: shell.quoting === "posix" },
+          writable: false,
+        });
+      }
+      const result = await this.executeTool(
+        "Bash",
+        {
+          cmd: marker ? codeShellCommand(command, shell.stderrSplit, marker) : command,
+          shell: shell.path,
+          ...(typeof args.cwd === "string" && args.cwd.trim() ? { workdir: args.cwd } : {}),
+          ...(typeof args.timeout === "number" && Number.isFinite(args.timeout) && args.timeout > 0
+            ? { timeout_ms: Math.floor(args.timeout) }
+            : {}),
+          ...(background ? { run_in_background: true } : {}),
+          ...(typeof args.login === "boolean" ? { login: args.login } : {}),
+          max_output_tokens: CODE_SHELL_DEFAULT_OUTPUT_TOKENS,
+        },
+        nestedContext,
+        active.controller.signal,
+        (update) => {
+          if (!this.closed && this.active === active) active.onToolUpdate?.(update);
+        },
+      );
+      if (!this.closed && this.active === active) active.onToolResult?.(result);
+      if (result.error) throw new Error(result.error);
+      const details =
+        result.details && typeof result.details === "object" && !Array.isArray(result.details)
+          ? (result.details as Record<string, unknown>)
+          : {};
+      const channels = nativeChannels ? result[TOOL_RESULT_SHELL_CHANNELS] : undefined;
+      let stdout: string;
+      let stderr: string;
+      if (channels) {
+        stdout = channels.stdout;
+        stderr = channels.stderr.replace(/\n+$/, "");
+      } else {
+        const text = typeof result.result === "string" ? result.result : "";
+        const outputAt = text.indexOf("\nOutput:\n");
+        let output = outputAt >= 0 ? text.slice(outputAt + "\nOutput:\n".length) : "";
+        const hint = typeof details.hint === "string" ? `\nHint: ${details.hint}` : undefined;
+        if (hint && output.endsWith(hint)) output = output.slice(0, -hint.length);
+        ({ stdout, stderr } = splitCodeShellOutput(output, marker));
+      }
+      const running = details.running === true;
+      const exitCode =
+        !running && typeof details.exit_code === "number" ? details.exit_code : null;
+      const value = {
+        stdout,
+        stderr,
+        exitCode,
+        ...(running && typeof details.session_id === "string"
+          ? { running: true, sessionId: details.session_id }
+          : {}),
+        ...(details.stopped_with_task === true ? { stopped: true } : {}),
+        ...(details.raw_output_truncated === true ? { truncated: true } : {}),
+      };
+      if (!this.closed && this.active === active) {
+        this.post({ type: "tool-result", callId: message.callId, ok: true, value });
+      }
+    } catch (error) {
+      if (!this.closed && this.active === active) this.postToolError(message.callId, error);
+    }
+  }
+
   private postToolError(callId: number, error: unknown) {
     if (this.closed) return;
-    // A tool's failure reaches the cell as its name and message: the kernel's stack frames mean nothing to the code
-    // and bury the message the model needs.
     const serialized = serializeError(error);
     try {
       this.post({
@@ -3197,6 +3723,10 @@ class NodeReplKernel {
       (activity.terminalLifecycle || Boolean(activity.presentationAction));
     if (needsPresentation) active.cancelTimeout();
     const content: NodeReplContentItem[] = [...(workerContent ?? [])];
+    if (this.notice) {
+      content.push({ type: "text", text: this.notice });
+      this.notice = undefined;
+    }
     if (!error) {
       for (const attachment of activity.screenshotAttachments) {
         content.push({
@@ -3339,6 +3869,10 @@ class NodeReplKernel {
       `Code worker failed: ${error.message}`,
       "worker_error",
     );
+    if (!this.readySettled) {
+      this.readySettled = true;
+      this.rejectReady(terminated);
+    }
     const active = this.active;
     if (active) {
       active.controller.abort(terminated);
@@ -3371,6 +3905,45 @@ type NodeReplCellRecord = {
   shownCallsDelivered: number;
   pictures: AuthorizedToolImage[];
   picturesDelivered: number;
+  job?: CodeJob;
+};
+
+type CodeJob = {
+  cellId: string;
+  conversationId: string;
+  agentId: string;
+  cwd: string;
+  label: string;
+  startedAtMs: number;
+  exit?: CodeJobExit;
+  exitCursor?: number;
+  finishing?: boolean;
+  claimed: boolean;
+  stoppedWithTask?: boolean;
+  watchers: Set<() => void>;
+};
+
+type OwnerBrowser = Readonly<{
+  client: () => BrowserSessionClient;
+  release: () => Promise<void>;
+}>;
+
+export type CodeJobExit = Readonly<{
+  sessionId: string;
+  command: string;
+  cwd: string;
+  exitCode: number | null;
+  startedAt: number;
+  completedAt: number;
+  output: string;
+  stoppedWithTask?: boolean;
+  owner?: { conversationId: string; agentId: string };
+}>;
+
+const codeJobLabel = (cellId: string, startedAtMs: number): string => {
+  const started = new Date(startedAtMs);
+  const clock = `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
+  return `code cell ${cellId.split("-")[0]} (started ${clock})`;
 };
 
 const notifyCellObservers = (cell: NodeReplCellRecord): void => {
@@ -3438,17 +4011,38 @@ const waitForCellChange = async (
   );
 };
 
+const MAX_VIRGIN_KERNELS = 4;
+const VIRGIN_IDLE_TIMEOUT_MS = 60_000;
+
 export class NodeReplKernelRegistry {
   private readonly kernels = new Map<string, NodeReplKernel>();
+  private readonly preparingKernels = new Map<
+    string,
+    { workerKey: string; promise: Promise<boolean> }
+  >();
   private readonly generations = new Map<string, number>();
   private readonly disposedKernels = new WeakSet<NodeReplKernel>();
+  private readonly detachedKernels = new Set<NodeReplKernel>();
+  onJobsChanged: (() => void) | undefined;
+  private noteJobsChanged(): void {
+    try {
+      this.onJobsChanged?.();
+    } catch {}
+  }
   private readonly cells = new Map<string, NodeReplCellRecord>();
+  private readonly jobs = new Map<string, CodeJob>();
+  private readonly ownerLocks = new Map<string, Promise<void>>();
+  private readonly ownerBrowsers = new Map<
+    string,
+    { create: () => BrowserSessionClient; client?: BrowserSessionClient; users: number }
+  >();
   private cellCounter = 0;
-  // Cell ids outlive this registry in a model's context; this keeps an old id from naming a cell of a later one.
   private readonly cellIncarnation = randomUUID().replaceAll("-", "").slice(0, 16);
   private readonly runningCellByOwner = new Map<string, string>();
   private readonly nativeUseEpochs = new Map<string, number>();
   private readonly sessionIdsByAgent = new Map<string, Set<string>>();
+  private readonly agentOfOwner = new Map<string, string>();
+  private readonly closedNotices = new Map<string, string>();
   private cancelCellCleanup?: () => void;
   private scheduledCellCleanupAt?: number;
   private cellCleanupEpoch = 0;
@@ -3466,6 +4060,9 @@ export class NodeReplKernelRegistry {
   private sweeping = false;
   private cancelTaskTabSweep?: () => void;
   private taskTabSweepStopped = false;
+  private releaseSleepHold?: () => void;
+  private readonly standbyPool = new Map<boolean, StandbyNodeReplWorker>();
+  private standbyClosed = false;
 
   constructor(private readonly options: NodeReplKernelManagerOptions = {}) {
     this.evalTimeoutMs = options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS;
@@ -3491,6 +4088,86 @@ export class NodeReplKernelRegistry {
     if (options.taskTabs) {
       this.scheduleTaskTabSweep(TASK_TABS_FIRST_SWEEP_DELAY_MS);
     }
+    const carried = takeSleepCarry(SLEEP_CARRY_KEY);
+    if (carried && typeof carried === "object") {
+      for (const [id, notice] of Object.entries(carried)) {
+        if (typeof notice === "string") this.closedNotices.set(id, notice);
+      }
+    }
+    this.releaseSleepHold = registerSleepHold({
+      key: SLEEP_CARRY_KEY,
+      blocker: () => this.sleepBlocker(),
+      carry: () => this.sleepCarry(),
+    });
+    if (options.sessionFactory && isBunNodeReplRuntime()) {
+      setImmediate(() => {
+        if (this.standbyClosed) return;
+        void ensureBrowserWorkerApiSource()
+          .then(() => this.refillStandby(true))
+          .catch(() => undefined);
+      });
+    }
+  }
+
+  private refillStandby(deviceControl: boolean): void {
+    if (this.standbyClosed || !isBunNodeReplRuntime()) return;
+    const existing = this.standbyPool.get(deviceControl);
+    if (existing?.isAlive()) return;
+    if (existing) this.standbyPool.delete(deviceControl);
+    let entry: StandbyNodeReplWorker | null = null;
+    entry = createStandbyNodeReplTransport(
+      createNodeReplWorkerSource(deviceControl),
+      process.env,
+      () => {
+        if (this.standbyPool.get(deviceControl) === entry) {
+          this.standbyPool.delete(deviceControl);
+        }
+      },
+    );
+    if (entry) {
+      this.standbyPool.set(deviceControl, entry);
+    }
+  }
+
+  private claimStandbyTransport(
+    deviceControl: boolean,
+    workerData: NodeReplWorkerData,
+    owner?: NodeReplProcessOwner,
+  ): NodeReplTransport | null {
+    if (this.standbyClosed || !isBunNodeReplRuntime()) return null;
+    const entry = this.standbyPool.get(deviceControl);
+    if (entry) {
+      this.standbyPool.delete(deviceControl);
+    }
+    setImmediate(() => this.refillStandby(deviceControl));
+    if (!entry || !entry.isAlive()) {
+      entry?.terminate();
+      return null;
+    }
+    return entry.bind(workerData, owner);
+  }
+
+  private clearStandbyPool(): void {
+    for (const entry of this.standbyPool.values()) {
+      entry.terminate();
+    }
+    this.standbyPool.clear();
+  }
+
+  private sleepBlocker(): string | null {
+    if (this.runningCellByOwner.size > 0 || this.listRunningJobs().length > 0) return "code-running";
+    const now = performance.now();
+    for (const kernel of [...this.kernels.values(), ...this.detachedKernels]) {
+      if (kernel.heldForSleep(now)) return "code-recent";
+    }
+    return null;
+  }
+
+  private sleepCarry(): Record<string, string> | undefined {
+    this.clearStandbyPool();
+    const notices: Record<string, string> = Object.fromEntries(this.closedNotices);
+    for (const id of this.kernels.keys()) notices[id] = SLEEP_CLOSED_NOTICE;
+    return Object.keys(notices).length > 0 ? notices : undefined;
   }
 
   private scheduleTaskTabSweep(delayMs: number): void {
@@ -3533,9 +4210,13 @@ export class NodeReplKernelRegistry {
     idleEpoch: number,
   ): Promise<void> {
     const taskTabs = this.options.taskTabs!;
-    const kernels = [...this.kernels.values()].filter(
+    const current = [...this.kernels.values()].filter(
       (kernel) => kernel.browserSessionId === owner,
     );
+    const kernels =
+      current.length > 0
+        ? current
+        : [...this.detachedKernels].filter((kernel) => kernel.browserSessionId === owner).slice(0, 1);
     if (kernels.length > 0) {
       for (const kernel of kernels) await kernel.retireBrowserTabs(backends, idleEpoch);
       return;
@@ -3582,12 +4263,66 @@ export class NodeReplKernelRegistry {
     } = {},
   ): Promise<NodeReplCellObservation> {
     this.pruneCells();
-    const { id, kernel } = await this.resolveKernel(context);
+    const codeMode = workerCodeMode(context.agentType);
+    const reserve = () => this.reserveCell(code, context, options, codeMode);
+    const { cell, detachedCellId } = codeMode
+      ? await this.withOwnerLock(getStellaComputerSessionId(context), reserve)
+      : await reserve();
+    const observation = await this.whileObserving(cell, options.onHeld, () =>
+      this.observeCell(
+        cell,
+        options.yieldTimeMs ?? (codeMode ? CODE_MODE_CELL_YIELD_MS : 30_000),
+        options.signal,
+        undefined,
+        false,
+      ),
+    );
+    if (observation.status === "running" && codeMode) {
+      this.markJob(cell, context);
+    }
+    return detachedCellId ? { ...observation, detachedCellId } : observation;
+  }
+
+  private async withOwnerLock<T>(
+    owner: string | null,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (!owner) return await run();
+    const previous = this.ownerLocks.get(owner) ?? Promise.resolve();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.then(() => held);
+    this.ownerLocks.set(owner, tail);
+    await previous;
+    try {
+      return await run();
+    } finally {
+      release();
+      if (this.ownerLocks.get(owner) === tail) this.ownerLocks.delete(owner);
+    }
+  }
+
+  private async reserveCell(
+    code: string,
+    context: ToolContext,
+    options: EvaluateOptions,
+    codeMode: boolean,
+  ): Promise<{ cell: NodeReplCellRecord; detachedCellId?: string }> {
+    let { id, kernel } = await this.resolveKernel(context);
     const existingCellId = this.runningCellByOwner.get(id);
+    let detachedCellId: string | undefined;
     if (existingCellId) {
-      throw new Error(
-        `Code already has a running cell for this session: ${existingCellId}. Wait for or terminate that cell before starting another.`,
-      );
+      const busy = codeMode ? this.cells.get(existingCellId) : undefined;
+      if (!busy || busy.outcome) {
+        throw new Error(
+          `Code already has a running cell for this session: ${existingCellId}. Wait for or terminate that cell before starting another.`,
+        );
+      }
+      this.detachJob(id, busy, context);
+      detachedCellId = busy.cellId;
+      ({ id, kernel } = await this.resolveKernel(context));
     }
     const cellId = `c${++this.cellCounter}-${this.cellIncarnation}`;
     const cell: NodeReplCellRecord = {
@@ -3657,14 +4392,193 @@ export class NodeReplKernelRegistry {
       if (this.runningCellByOwner.get(id) === cellId) {
         this.runningCellByOwner.delete(id);
       }
+      if (cell.job) void this.finishJob(cell, cell.job);
     });
-    return await this.whileObserving(cell, options.onHeld, () =>
-      this.observeCell(
-        cell,
-        options.yieldTimeMs ?? 30_000,
-        options.signal,
-        undefined,
-        false,
+    return detachedCellId ? { cell, detachedCellId } : { cell };
+  }
+
+  private markJob(cell: NodeReplCellRecord, context: ToolContext): void {
+    if (cell.job) return;
+    if (!context.conversationId || !context.agentId) return;
+    const startedAtMs = Date.now() - (steadyNow() - cell.startedAt);
+    const job: CodeJob = {
+      cellId: cell.cellId,
+      conversationId: context.conversationId,
+      agentId: context.agentId,
+      cwd: context.toolWorkspaceRoot ?? context.workingDirectory ?? "",
+      label: codeJobLabel(cell.cellId, startedAtMs),
+      startedAtMs,
+      claimed: false,
+      watchers: new Set(),
+    };
+    cell.job = job;
+    this.jobs.set(cell.cellId, job);
+    if (cell.outcome) void this.finishJob(cell, job);
+    this.noteJobsChanged();
+  }
+
+  private async finishJob(cell: NodeReplCellRecord, job: CodeJob): Promise<void> {
+    const outcome = cell.outcome;
+    if (job.finishing || !outcome) return;
+    job.finishing = true;
+    const exitCursor = cell.cursor;
+    const printed = formatNodeReplContent(
+      cell.content.slice(cell.deliveredCursor, exitCursor),
+    );
+    const failure = outcome.ok ? "" : outcome.error.message;
+    const text = [
+      printed ? sanitizeToolVisibleText(printed) : "",
+      failure ? sanitizeToolError(failure) : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    let output: string;
+    try {
+      output = headTail(
+        await redactSecureValuesInText(text),
+        CODE_JOB_OUTPUT_HEAD_CHARS,
+        CODE_JOB_OUTPUT_TAIL_CHARS,
+      );
+    } catch {
+      output = "(output withheld: it could not be checked for secure values)";
+    }
+    job.exitCursor = exitCursor;
+    job.exit = {
+      sessionId: job.cellId,
+      command: job.label,
+      cwd: job.cwd,
+      exitCode: outcome.ok ? 0 : 1,
+      startedAt: job.startedAtMs,
+      completedAt: Date.now(),
+      output,
+      ...(job.stoppedWithTask ? { stoppedWithTask: true } : {}),
+      owner: { conversationId: job.conversationId, agentId: job.agentId },
+    };
+    for (const watcher of [...job.watchers]) {
+      try {
+        watcher();
+      } catch {}
+    }
+    job.watchers.clear();
+    this.noteJobsChanged();
+  }
+
+  private detachJob(
+    id: string,
+    cell: NodeReplCellRecord,
+    context: ToolContext,
+  ): void {
+    this.markJob(cell, context);
+    if (this.kernels.get(id) === cell.kernel) this.kernels.delete(id);
+    if (this.runningCellByOwner.get(id) === cell.cellId) {
+      this.runningCellByOwner.delete(id);
+    }
+    this.detachedKernels.add(cell.kernel);
+    void cell.settled.finally(() => void this.disposeKernel(id, cell.kernel));
+  }
+
+  listUntoldJobs(agentId: string): {
+    sessionId: string;
+    command: string;
+    startedAt: number;
+    ended: boolean;
+    stoppedWithTask?: boolean;
+  }[] {
+    return [...this.jobs.values()]
+      .filter((job) => job.agentId === agentId && !job.claimed)
+      .map((job) => ({
+        sessionId: job.cellId,
+        command: job.label,
+        startedAt: job.startedAtMs,
+        ended: job.exit !== undefined,
+        ...(job.stoppedWithTask ? { stoppedWithTask: true } : {}),
+      }));
+  }
+
+  listRunningJobs(): {
+    sessionId: string;
+    command: string;
+    cwd: string;
+    startedAt: number;
+    conversationId: string;
+    agentId: string;
+  }[] {
+    return [...this.jobs.values()]
+      .filter((job) => !job.exit)
+      .map((job) => ({
+        sessionId: job.cellId,
+        command: job.label,
+        cwd: job.cwd,
+        startedAt: job.startedAtMs,
+        conversationId: job.conversationId,
+        agentId: job.agentId,
+      }));
+  }
+
+  hasJob(cellId: string): boolean {
+    return this.jobs.has(cellId);
+  }
+
+  watchJobExit(cellId: string, listener: () => void): () => void {
+    const job = this.jobs.get(cellId);
+    if (!job) return () => {};
+    if (job.exit) {
+      let disposed = false;
+      queueMicrotask(() => {
+        if (!disposed) listener();
+      });
+      return () => {
+        disposed = true;
+      };
+    }
+    job.watchers.add(listener);
+    return () => job.watchers.delete(listener);
+  }
+
+  listUntoldJobExits(): CodeJobExit[] {
+    return [...this.jobs.values()]
+      .map((job) => job.exit)
+      .filter((exit): exit is CodeJobExit => exit !== undefined);
+  }
+
+  claimJobExit(cellId: string): CodeJobExit | null {
+    const job = this.jobs.get(cellId);
+    if (!job?.exit || job.claimed) return null;
+    job.claimed = true;
+    this.noteJobsChanged();
+    return job.exit;
+  }
+
+  releaseJobExit(cellId: string): void {
+    const job = this.jobs.get(cellId);
+    if (!job?.claimed) return;
+    job.claimed = false;
+    this.noteJobsChanged();
+  }
+
+  ackJobExit(sessionId: string): void {
+    const job = this.jobs.get(sessionId);
+    if (!job?.exit) return;
+    this.jobs.delete(sessionId);
+    const cell = this.cells.get(sessionId);
+    if (cell && job.exitCursor !== undefined) {
+      cell.deliveredCursor = Math.max(cell.deliveredCursor, job.exitCursor);
+      cell.lastObservedAt = steadyNow();
+    }
+    this.pruneCells();
+    this.noteJobsChanged();
+  }
+
+  async stopJob(cellId: string): Promise<void> {
+    const job = this.jobs.get(cellId);
+    const cell = this.cells.get(cellId);
+    if (!job || job.exit || !cell || cell.outcome) return;
+    job.stoppedWithTask = true;
+    cell.kernel.terminate(`Code cell ${cellId} was stopped with its task.`);
+    await runComputerUseEffect(
+      Effect.raceFirst(
+        Effect.promise(() => cell.settled),
+        Effect.sleep(CODE_JOB_STOP_WAIT_MS),
       ),
     );
   }
@@ -3730,6 +4644,243 @@ export class NodeReplKernelRegistry {
     );
   }
 
+  private computeWorkerKey(
+    id: string,
+    cwd: string,
+    deviceControl: boolean,
+    context: ToolContext,
+  ): string {
+    const processIdentity = resolveToolProcessIdentity(context);
+    const rawStateRoot = context.toolStateRoot?.trim();
+    const toolStateRoot =
+      rawStateRoot && path.isAbsolute(rawStateRoot)
+        ? path.resolve(rawStateRoot)
+        : "";
+    return JSON.stringify([
+      id,
+      cwd,
+      processIdentity
+        ? [
+            processIdentity.user,
+            processIdentity.uid,
+            processIdentity.gid,
+            processIdentity.home,
+          ]
+        : null,
+      toolStateRoot,
+      deviceControl,
+      workerCodeMode(context.agentType),
+      context.executionHost ?? "",
+      Boolean(this.options.memory?.available(context)),
+      Boolean(this.options.nativeShellChannels),
+      Boolean(context.executionHost === "sandbox" && this.options.cloudBrowser),
+    ]);
+  }
+
+  private evictExcessVirginKernels(excludeId?: string): void {
+    const virgins: Array<[string, NodeReplKernel]> = [];
+    for (const [id, kernel] of this.kernels) {
+      if (kernel.virgin && id !== excludeId) {
+        virgins.push([id, kernel]);
+      }
+    }
+    if (virgins.length < MAX_VIRGIN_KERNELS) return;
+    virgins.sort((left, right) => left[1].createdAt - right[1].createdAt);
+    const toEvict = virgins.length - MAX_VIRGIN_KERNELS + 1;
+    for (let index = 0; index < toEvict; index += 1) {
+      const [evictId, evictKernel] = virgins[index]!;
+      void this.disposeKernel(evictId, evictKernel);
+    }
+  }
+
+  private createBoundKernel(
+    id: string,
+    browserSessionId: string,
+    cwd: string,
+    deviceControl: boolean,
+    workerKey: string,
+    context: ToolContext,
+    virginStandby: boolean,
+  ): NodeReplKernel {
+    const sessionFactory = this.options.sessionFactory;
+    if (!sessionFactory) {
+      throw new Error(
+        "code computer use requires a typed ComputerUseSession factory.",
+      );
+    }
+    const browser = this.acquireOwnerBrowser(id, () => {
+      const ownerLeaseIssuedAt = Math.max(
+        serverNow(),
+        this.lastOwnerLeaseIssuedAt + 1,
+      );
+      this.lastOwnerLeaseIssuedAt = ownerLeaseIssuedAt;
+      const ownerLeaseId = randomUUID();
+      const browserDownloadDir = browserDownloadsDir(context, browserSessionId);
+      return () =>
+        this.browserSessionFactory({
+          ...(this.options.browserBinPath
+            ? { binaryPath: this.options.browserBinPath }
+            : {}),
+          sessionId: browserSessionId,
+          cwd,
+          commandTimeoutMs: this.commandTimeoutMs,
+          ownerLeaseId,
+          ownerLeaseIssuedAt,
+          ...(this.options.taskTabs ? { taskTabs: this.options.taskTabs } : {}),
+          ...(browserDownloadDir ? { downloadDir: browserDownloadDir } : {}),
+        });
+    });
+    const processIdentity = resolveToolProcessIdentity(context);
+    const toolStateRoot = context.toolStateRoot?.trim();
+    const taskAgentId =
+      context.agentId && context.agentType !== AGENT_IDS.ORCHESTRATOR
+        ? context.agentId
+        : undefined;
+    const notice = this.closedNotices.get(id);
+    this.closedNotices.delete(id);
+    const generation = (this.generations.get(id) ?? 0) + 1;
+    this.generations.set(id, generation);
+    const idleTimeoutMs = taskAgentId
+      ? Math.min(this.idleTimeoutMs, TASK_IDLE_TIMEOUT_MS)
+      : this.idleTimeoutMs;
+    try {
+      return new NodeReplKernel(id, generation, cwd, {
+        ...(processIdentity ? { processIdentity } : {}),
+        ...(toolStateRoot && path.isAbsolute(toolStateRoot)
+          ? { toolStateRoot: path.resolve(toolStateRoot) }
+          : {}),
+        sessionFactory,
+        authorizeApp: this.options.authorizeApp,
+        browser,
+        ...(workerCodeMode(context.agentType)
+          ? { codeShell: resolveCodeShell() }
+          : {}),
+        requestBrowserExtensionConnect:
+          this.options.requestBrowserExtensionConnect,
+        executeTool: this.options.executeTool,
+        ...(this.options.nativeShellChannels ? { nativeShellChannels: true } : {}),
+        toolHoldsCell: this.options.toolHoldsCell,
+        searchTools: this.options.searchTools,
+        describeTool: this.options.describeTool,
+        toolParameters: this.options.toolParameters,
+        queryHistory: this.options.queryHistory,
+        ...(this.options.memory?.available(context)
+          ? { memory: this.options.memory }
+          : {}),
+        deviceControl,
+        connectClient: this.options.connectClient,
+        ...(context.executionHost === "sandbox" && this.options.cloudBrowser
+          ? { cloudBrowser: this.options.cloudBrowser }
+          : {}),
+        toolNames: replToolNamesForContext(context),
+        browserSessionId,
+        generation,
+        workerKey,
+        evalTimeoutMs: this.evalTimeoutMs,
+        commandTimeoutMs: this.commandTimeoutMs,
+        idleTimeoutMs,
+        ...(virginStandby
+          ? { initialIdleTimeoutMs: Math.min(idleTimeoutMs, VIRGIN_IDLE_TIMEOUT_MS) }
+          : {}),
+        toolDrainTimeoutMs: this.toolDrainTimeoutMs,
+        onIdle: (candidate) => void this.disposeKernel(id, candidate),
+        owner: {
+          label: id,
+          ...(taskAgentId ? { taskOwner: taskAgentId } : {}),
+          ...(context.stellaDataDir ? { stellaDataDir: context.stellaDataDir } : {}),
+        },
+        ...(!processIdentity && isBunNodeReplRuntime()
+          ? {
+              claimStandby: (wd, own) =>
+                this.claimStandbyTransport(deviceControl, wd, own),
+            }
+          : {}),
+        ...(notice ? { notice } : {}),
+      });
+    } catch (error) {
+      void browser.release().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async prepareKernel(context: ToolContext): Promise<boolean> {
+    if (!this.options.sessionFactory) return false;
+    const id = getStellaComputerSessionId(context);
+    const browserSessionId = getStellaBrowserSessionId(context);
+    if (!id || !browserSessionId) return false;
+    if (context.agentId) {
+      const ids = this.sessionIdsByAgent.get(context.agentId) ?? new Set();
+      ids.add(id);
+      this.sessionIdsByAgent.set(context.agentId, ids);
+      this.agentOfOwner.set(id, context.agentId);
+    }
+    const deviceControl =
+      context.agentType !== AGENT_IDS.ORCHESTRATOR &&
+      context.executionHost !== "sandbox";
+    const cwd = codeRuntimeCwd(
+      context.toolWorkspaceRoot ?? context.workingDirectory,
+      context.stellaAppDir,
+    );
+    const workerKey = this.computeWorkerKey(id, cwd, deviceControl, context);
+    const inflight = this.preparingKernels.get(id);
+    if (inflight && inflight.workerKey === workerKey) {
+      return await inflight.promise;
+    }
+    const existing = this.kernels.get(id);
+    if (existing) {
+      if (existing.workerKey === workerKey) {
+        return await existing.whenReady().then(
+          () => true,
+          () => false,
+        );
+      }
+      if (!existing.virgin) return false;
+      await this.disposeKernel(id, existing);
+    }
+    const task = (async (): Promise<boolean> => {
+      if (deviceControl) {
+        await ensureBrowserWorkerApiSource();
+      }
+      const afterAwait = this.kernels.get(id);
+      if (afterAwait) {
+        if (afterAwait.workerKey === workerKey) {
+          return await afterAwait.whenReady().then(
+            () => true,
+            () => false,
+          );
+        }
+        if (!afterAwait.virgin) return false;
+        await this.disposeKernel(id, afterAwait);
+      }
+      this.evictExcessVirginKernels(id);
+      const kernel = this.createBoundKernel(
+        id,
+        browserSessionId,
+        cwd,
+        deviceControl,
+        workerKey,
+        context,
+        true,
+      );
+      this.kernels.set(id, kernel);
+      try {
+        await kernel.whenReady();
+        return true;
+      } catch {
+        await this.disposeKernel(id, kernel);
+        return false;
+      }
+    })();
+    this.preparingKernels.set(id, { workerKey, promise: task });
+    try {
+      return await task;
+    } finally {
+      if (this.preparingKernels.get(id)?.promise === task) {
+        this.preparingKernels.delete(id);
+      }
+    }
+  }
+
   private async resolveKernel(context: ToolContext): Promise<{
     id: string;
     kernel: NodeReplKernel;
@@ -3744,79 +4895,71 @@ export class NodeReplKernelRegistry {
       const ids = this.sessionIdsByAgent.get(context.agentId) ?? new Set();
       ids.add(id);
       this.sessionIdsByAgent.set(context.agentId, ids);
+      this.agentOfOwner.set(id, context.agentId);
     }
     const deviceControl =
       context.agentType !== AGENT_IDS.ORCHESTRATOR &&
       context.executionHost !== "sandbox";
+    const cwd = codeRuntimeCwd(
+      context.toolWorkspaceRoot ?? context.workingDirectory,
+      context.stellaAppDir,
+    );
+    const workerKey = this.computeWorkerKey(id, cwd, deviceControl, context);
     let kernel = this.kernels.get(id);
+    if (kernel && kernel.workerKey !== workerKey) {
+      await this.disposeKernel(id, kernel);
+      kernel = undefined;
+    }
     if (!kernel && deviceControl) {
       await ensureBrowserWorkerApiSource();
       kernel = this.kernels.get(id);
+      if (kernel && kernel.workerKey !== workerKey) {
+        await this.disposeKernel(id, kernel);
+        kernel = undefined;
+      }
     }
     if (!kernel) {
-      const sessionFactory = this.options.sessionFactory;
-      if (!sessionFactory) {
-        throw new Error(
-          "code computer use requires a typed ComputerUseSession factory.",
-        );
-      }
-      const cwd = resolveToolFallbackCwd(
-        context.toolWorkspaceRoot ??
-          context.workingDirectory ??
-          context.stellaAppDir,
-      );
-      const ownerLeaseIssuedAt = Math.max(
-        serverNow(),
-        this.lastOwnerLeaseIssuedAt + 1,
-      );
-      this.lastOwnerLeaseIssuedAt = ownerLeaseIssuedAt;
-      const processIdentity = resolveToolProcessIdentity(context);
-      const toolStateRoot = context.toolStateRoot?.trim();
-      const generation = (this.generations.get(id) ?? 0) + 1;
-      this.generations.set(id, generation);
-      kernel = new NodeReplKernel(id, generation, cwd, {
-        ...(processIdentity ? { processIdentity } : {}),
-        ...(toolStateRoot && path.isAbsolute(toolStateRoot)
-          ? { toolStateRoot: path.resolve(toolStateRoot) }
-          : {}),
-        sessionFactory,
-        authorizeApp: this.options.authorizeApp,
-        browserBinPath: this.options.browserBinPath,
-        browserSessionFactory: this.browserSessionFactory,
-        requestBrowserExtensionConnect:
-          this.options.requestBrowserExtensionConnect,
-        executeTool: this.options.executeTool,
-        toolHoldsCell: this.options.toolHoldsCell,
-        searchTools: this.options.searchTools,
-        describeTool: this.options.describeTool,
-        toolParameters: this.options.toolParameters,
-        ...(this.options.wrongCallLogPath ? { wrongCallLogPath: this.options.wrongCallLogPath } : {}),
-        queryHistory: this.options.queryHistory,
-        ...(this.options.memory?.available(context)
-          ? { memory: this.options.memory }
-          : {}),
-        deviceControl,
-        connectClient: this.options.connectClient,
-        ...(context.executionHost === "sandbox" && this.options.cloudBrowser
-          ? { cloudBrowser: this.options.cloudBrowser }
-          : {}),
-        toolNames: replToolNamesForContext(context),
+      kernel = this.createBoundKernel(
+        id,
         browserSessionId,
-        browserDownloadDir: browserDownloadsDir(context, browserSessionId),
-        ownerLeaseId: randomUUID(),
-        ownerLeaseIssuedAt,
-        generation,
-        evalTimeoutMs: this.evalTimeoutMs,
-        commandTimeoutMs: this.commandTimeoutMs,
-        idleTimeoutMs: this.idleTimeoutMs,
-        toolDrainTimeoutMs: this.toolDrainTimeoutMs,
-        ...(this.options.taskTabs ? { taskTabs: this.options.taskTabs } : {}),
-        onIdle: (candidate) => void this.disposeKernel(id, candidate),
-      });
+        cwd,
+        deviceControl,
+        workerKey,
+        context,
+        false,
+      );
       this.kernels.set(id, kernel);
     }
 
     return { id, kernel };
+  }
+
+  private acquireOwnerBrowser(
+    id: string,
+    prepare: () => () => BrowserSessionClient,
+  ): OwnerBrowser {
+    let share = this.ownerBrowsers.get(id);
+    if (!share) {
+      share = { create: prepare(), users: 0 };
+      this.ownerBrowsers.set(id, share);
+    }
+    const held = share;
+    held.users += 1;
+    let released: Promise<void> | undefined;
+    return {
+      client: () => (held.client ??= held.create()),
+      release: () => {
+        if (released) return released;
+        held.users -= 1;
+        if (held.users > 0) {
+          released = Promise.resolve();
+        } else {
+          if (this.ownerBrowsers.get(id) === held) this.ownerBrowsers.delete(id);
+          released = held.client ? held.client.dispose() : Promise.resolve();
+        }
+        return released;
+      },
+    };
   }
 
   private async runKernelEvaluation(
@@ -3833,7 +4976,7 @@ export class NodeReplKernelRegistry {
         options,
         {
           evalTimeoutMs: this.evalTimeoutMs,
-          idleTimeoutMs: this.idleTimeoutMs,
+          idleTimeoutMs: kernel.idleTimeoutMs,
         },
         (candidate) => void this.disposeKernel(id, candidate),
       );
@@ -3935,6 +5078,10 @@ export class NodeReplKernelRegistry {
           : {}),
         ...shown,
       };
+    }
+    if (cell.job && this.jobs.get(cell.cellId) === cell.job) {
+      this.jobs.delete(cell.cellId);
+      this.noteJobsChanged();
     }
     if (cell.outcome.ok) {
       return {
@@ -4039,6 +5186,7 @@ export class NodeReplKernelRegistry {
   }
 
   async dispose(): Promise<void> {
+    this.releaseSleepHold?.();
     this.cellCleanupEpoch += 1;
     this.cancelCellCleanup?.();
     this.cancelCellCleanup = undefined;
@@ -4050,8 +5198,12 @@ export class NodeReplKernelRegistry {
     for (const [id, kernel] of [...this.kernels]) {
       pending.push(this.disposeKernel(id, kernel));
     }
+    for (const kernel of [...this.detachedKernels]) {
+      pending.push(this.disposeKernel(kernel.id, kernel));
+    }
     await Promise.all(pending);
     this.cells.clear();
+    this.jobs.clear();
     this.runningCellByOwner.clear();
   }
 
@@ -4075,6 +5227,31 @@ export class NodeReplKernelRegistry {
     return await kernel.fillSecureField(context, target);
   }
 
+  async endAgent(agentId: string): Promise<number> {
+    const owners = new Set(this.sessionIdsByAgent.get(agentId) ?? []);
+    for (const [owner, agent] of this.agentOfOwner) {
+      if (agent !== agentId) continue;
+      owners.add(owner);
+      this.agentOfOwner.delete(owner);
+    }
+    this.sessionIdsByAgent.delete(agentId);
+    const targets: Array<[string, NodeReplKernel]> = [];
+    for (const [id, kernel] of this.kernels) if (owners.has(id)) targets.push([id, kernel]);
+    for (const kernel of this.detachedKernels) if (owners.has(kernel.id)) targets.push([kernel.id, kernel]);
+    for (const job of this.jobs.values()) {
+      if (job.agentId === agentId && !job.exit) job.stoppedWithTask = true;
+    }
+    for (const [id, kernel] of targets) {
+      if (kernel.virgin) continue;
+      this.closedNotices.set(
+        id,
+        "[This code runtime is new: the previous one closed when your task last ended, so earlier bindings are gone.]",
+      );
+    }
+    await Promise.all(targets.map(([id, kernel]) => this.disposeKernel(id, kernel)));
+    return targets.length;
+  }
+
   async releaseAgentNativeSessions(agentId: string): Promise<number> {
     const ids = [...(this.sessionIdsByAgent.get(agentId) ?? [])];
     this.sessionIdsByAgent.delete(agentId);
@@ -4091,25 +5268,49 @@ export class NodeReplKernelRegistry {
       ? this.cells.get(runningCellId)?.settled
       : undefined;
     if (running) await running;
+    await Promise.all(
+      [...this.cells.values()]
+        .filter((cell) => cell.ownerId === id && cell.job && !cell.outcome)
+        .map((cell) => cell.settled),
+    );
     if ((this.nativeUseEpochs.get(id) ?? 0) !== epoch) return false;
     if (this.runningCellByOwner.has(id)) return false;
     await this.options.disposeSession?.(id);
     return true;
   }
 
+  async disposeAll(): Promise<void> {
+    this.standbyClosed = true;
+    this.clearStandbyPool();
+    const targets: Array<[string, NodeReplKernel]> = [
+      ...[...this.kernels.entries()],
+      ...[...this.detachedKernels].map((k): [string, NodeReplKernel] => [k.id, k]),
+    ];
+    await Promise.all(targets.map(([id, kernel]) => this.disposeKernel(id, kernel)));
+  }
+
   private disposeKernel(id: string, kernel: NodeReplKernel): Promise<void> {
+    if (kernel.idleClosed && !kernel.virgin && this.kernels.get(id) === kernel) {
+      this.closedNotices.set(
+        id,
+        `[This code runtime is new: the previous one closed after ${Math.round(kernel.idleTimeoutMs / 60_000)} minutes with no cell, so earlier bindings are gone.]`,
+      );
+    }
+    this.detachedKernels.delete(kernel);
     const kernelClose = kernel.close();
     let sessionCleanup = Promise.resolve();
     if (!this.disposedKernels.has(kernel)) {
       this.disposedKernels.add(kernel);
-      try {
-        sessionCleanup = Promise.resolve(
-          this.options.disposeSession?.(id),
-        ).then(
-          () => undefined,
-          () => undefined,
-        );
-      } catch {}
+      if (!this.ownerBrowsers.has(id)) {
+        try {
+          sessionCleanup = Promise.resolve(
+            this.options.disposeSession?.(id),
+          ).then(
+            () => undefined,
+            () => undefined,
+          );
+        } catch {}
+      }
     }
     if (this.kernels.get(id) === kernel) {
       this.kernels.delete(id);

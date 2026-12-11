@@ -1,10 +1,10 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import { app } from "../../host/platform/index.ts";
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
-import { clearSupersededDeviceId as clearStoredSupersededDeviceId, getOrCreateDeviceIdentity, getOrCreateDeviceSigner, } from "@stella/node-shared/home/device";
+import { clearSupersededDeviceId as clearStoredSupersededDeviceId, getOrCreateDeviceIdentity, getOrCreateDeviceSigner, signDeviceInputWith, } from "@stella/node-shared/home/device";
 import { serveConnectorTokenStoreRequest } from "@stella/node-shared/connectors/token-store-service";
 import { createStellaHostRunner, } from "../stella-host-runner.js";
 import { broadcastLocalChatUpdated, broadcastScheduleUpdated, getAllWindows, pendingRemoteExecutionRequest, } from "./context.js";
@@ -17,8 +17,9 @@ import { deliverConnectorSignIn } from "../services/integration-flows.js";
 import { deliverAppServiceProgress, resolveLlmOAuthApiKeyInRuntime, } from "../services/runtime-app-services.js";
 import { getLocalLlmCredential, listLocalLlmCredentials, } from "@stella/node-shared/storage/llm-credentials";
 import { getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, } from "@stella/node-shared/storage/llm-oauth-credentials";
-import { getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
-import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents } from "../api/events.js";
+import { activeChatGptPlanType, getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
+import { t } from "../services/i18n-service.js";
+import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, upkeepChoiceChanged } from "../api/events.js";
 export const loadStellaDeviceIdentity = async (context) => {
     const { state } = context;
     const stellaDataDirPath = state.stellaDataDirPath;
@@ -161,14 +162,7 @@ export const createHostRunnerHandlers = (context, options) => ({
     clearSupersededDeviceId: async () => {
         await options.clearSupersededDeviceId();
     },
-    signDeviceInput: async (input) => {
-        const signer = await options.loadDeviceSigner();
-        return {
-            alg: signer.alg,
-            rawPublicKey: Array.from(signer.rawPublicKey),
-            signature: await signer.sign(input),
-        };
-    },
+    signDeviceInput: async (input, signOptions) => await signDeviceInputWith(await options.loadDeviceSigner(), input, signOptions),
     requestRuntimeAuthRefresh: async () => await context.services.authService.refreshRuntimeAuth(),
     getChallengeToken: async () => await context.services.authService.getChallengeToken(),
     getScheduleScriptAuth: async () => await context.services.authService.getScheduleScriptAuth(),
@@ -191,6 +185,7 @@ export const createHostRunnerHandlers = (context, options) => ({
                     ...listLocalLlmOAuthCredentials(stellaDataDir).map(({ provider }) => provider),
                     ...(hasUsableChatGptProfile(stellaDataDir) ? ["chatgpt"] : []),
                 ],
+                chatGptPlanType: await activeChatGptPlanType(stellaDataDir).catch(() => undefined),
             };
         }
         if (request.operation === "claude-config") {
@@ -209,7 +204,7 @@ export const createHostRunnerHandlers = (context, options) => ({
         const value = request.kind === "api-key"
             ? getLocalLlmCredential(stellaDataDir, request.provider)
             : request.provider === "chatgpt"
-                ? await getChatGptAccessToken(stellaDataDir, { forceRefresh })
+                ? await getChatGptAccessToken(stellaDataDir, { forceRefresh, refusedFingerprint: request.refusedFingerprint })
                 : await getLocalLlmOAuthApiKey(stellaDataDir, request.provider, {
                     forceRefresh,
                     resolve: resolveLlmOAuthApiKeyInRuntime,
@@ -258,10 +253,10 @@ export const createHostRunnerHandlers = (context, options) => ({
         const windowManager = context.state.windowManager;
         if (fresh && !(windowManager?.isWindowVisible() && windowManager.isWindowFocused())) {
             showStellaNotification(context, {
-                title: "Allow work from your other devices?",
+                title: t("desktop.remoteExecution.notificationTitle"),
                 body: payload?.requesterLabel
-                    ? `${payload.requesterLabel} asked to run work on this computer. Open Stella to answer.`
-                    : "Another of your devices asked to run work on this computer. Open Stella to answer.",
+                    ? t("desktop.remoteExecution.notificationBodyNamed", { device: payload.requesterLabel })
+                    : t("desktop.remoteExecution.notificationBody"),
             });
         }
     },
@@ -293,6 +288,19 @@ const clearHostRunnerSubscriptions = (context) => {
     state.piChatEventsUnsubscribe = null;
     state.scheduleUpdateUnsubscribe?.();
     state.scheduleUpdateUnsubscribe = null;
+    state.upkeepChoiceUnsubscribe?.();
+    state.upkeepChoiceUnsubscribe = null;
+};
+const savedCloudSyncEnabled = (stellaDataDirPath) => {
+    if (!stellaDataDirPath)
+        return true;
+    try {
+        const saved = JSON.parse(readFileSync(path.join(stellaDataDirPath, "ui-state.json"), "utf8"));
+        return saved?.["stella:chat-storage-mode"] !== "local";
+    }
+    catch {
+        return true;
+    }
 };
 const connectHostRunner = async (context) => {
     const { lifecycle, services, state } = context;
@@ -300,7 +308,15 @@ const connectHostRunner = async (context) => {
     if (!runner) {
         throw new Error("Host runner did not initialize.");
     }
+    services.authService.adoptStoredSession();
+    getMainLogger()?.process("startup.host-runner.account", {
+        connected: services.authService.getHostHasConnectedAccount(),
+        cachedToken: Boolean(services.authService.getCachedAuthToken()),
+        cloudSync: savedCloudSyncEnabled(state.stellaDataDirPath),
+        handover: Boolean(state.handover),
+    });
     runner.setBackendUrl(services.authService.getBackendUrl());
+    runner.setCloudSyncEnabled(savedCloudSyncEnabled(state.stellaDataDirPath));
     runner.setHasConnectedAccount(services.authService.getHostHasConnectedAccount());
     const cachedAuthToken = services.authService.getCachedAuthToken();
     if (cachedAuthToken) {
@@ -322,6 +338,9 @@ const connectHostRunner = async (context) => {
     });
     state.piChatEventsUnsubscribe = runner.onPiChatEvents((payload) => {
         piChatEvents.broadcast(getAllWindows(context), payload);
+    });
+    state.upkeepChoiceUnsubscribe = runner.onUpkeepChoiceChanged(() => {
+        upkeepChoiceChanged.broadcast(getAllWindows(context));
     });
     const logger = getMainLogger();
     const connectBeganAt = Math.round(process.uptime() * 1000);

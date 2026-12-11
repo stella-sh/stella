@@ -155,15 +155,8 @@ const persistConfig = async (
   storage.write(built.record);
 };
 
-/** How recent a loaded config must be for a missing price to be believed rather than fetched again. */
 const MISSING_PRICE_REFRESH_AFTER_MS = 15_000;
 
-/**
- * The config with a price for `model` if billing has one now. A model priced
- * after this isolate's config was loaded (a cloud-builder deploy just before
- * the gateway's) would otherwise be refused as unpriced until the cached
- * config aged out, up to CONFIG_TTL_MS; this reloads it once instead.
- */
 export const gatewayConfigPricing = async (
   config: GatewayConfig,
   model: string,

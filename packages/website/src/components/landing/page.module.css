@@ -12,7 +12,7 @@
 
 .eyebrow {
   margin: 0 0 clamp(18px, 3svh, 30px);
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 13px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -84,7 +84,7 @@
 
 .reassure {
   margin: 18px 0 0;
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 13px;
   letter-spacing: 0.02em;
   color: rgba(10, 10, 13, 0.55);

@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo } from "react";
-import { UserAskSecureInputCard } from "./UserAskCard";
-import { UserAskDeck } from "./UserAskDeck";
+import { UserAskSecureInputCard } from "@/chat/user-ask/UserAskCard";
+import { UserAskDeck } from "@/chat/user-ask/UserAskDeck";
 import { refreshUserAsks, useConversationUserAsks } from "./user-ask-store";
 
 export const UserAskList = memo(function UserAskList({

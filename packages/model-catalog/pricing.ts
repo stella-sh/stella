@@ -121,7 +121,6 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
   string,
   StaticManagedModelPrice
 > = {
-  // The 1017 release on DeepInfra's FP8 endpoint, which Stella pins first (model.ts).
   "deepseek/deepseek-v4.1-flash": {
     sourceProvider: "openrouter",
     sourceModelId: "deepseek/deepseek-v4.1-flash-1017",
@@ -144,6 +143,18 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
     modalitiesInput: ["text", "image", "video", "audio", "pdf"],
     modalitiesOutput: ["text"],
   },
+  // Meta list price. 1.1 is free on Meta until 2026-12-15; users pay this rate from the start.
+  "meta/muse-ember-1.1": {
+    sourceProvider: "meta",
+    sourceModelId: "muse-ember-1.1",
+    inputPerMillionUsd: 0.07,
+    outputPerMillionUsd: 0.35,
+    cacheReadPerMillionUsd: 0.002,
+    cacheWritePerMillionUsd: 0,
+    reasoningPerMillionUsd: 0.35,
+    modalitiesInput: ["text", "image", "video", "audio", "pdf"],
+    modalitiesOutput: ["text"],
+  },
   "openai/gpt-6.1-terra": {
     sourceProvider: "openrouter",
     sourceModelId: "openai/gpt-6.1-terra",
@@ -163,6 +174,28 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
     cacheReadPerMillionUsd: 0.01,
     reasoningPerMillionUsd: 0.5,
     modalitiesInput: ["text", "image"],
+    modalitiesOutput: ["text"],
+  },
+  "meta/muse-spark-1.3-contributor": {
+    sourceProvider: "meta",
+    sourceModelId: "muse-spark-1.3-contributor",
+    inputPerMillionUsd: 0.1,
+    outputPerMillionUsd: 0.2,
+    cacheReadPerMillionUsd: 0.002,
+    cacheWritePerMillionUsd: 0,
+    reasoningPerMillionUsd: 0.2,
+    modalitiesInput: ["text", "image", "video", "pdf"],
+    modalitiesOutput: ["text"],
+  },
+  "meta/muse-spark-1.3": {
+    sourceProvider: "meta",
+    sourceModelId: "muse-spark-1.3",
+    inputPerMillionUsd: 1.25,
+    outputPerMillionUsd: 4.25,
+    cacheReadPerMillionUsd: 0.15,
+    cacheWritePerMillionUsd: 0,
+    reasoningPerMillionUsd: 4.25,
+    modalitiesInput: ["text", "image", "video", "pdf"],
     modalitiesOutput: ["text"],
   },
   "meta/muse-spark-1.2": {

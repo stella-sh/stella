@@ -9,6 +9,7 @@ import {
   stabilizeMessageList,
   type StableMessageListState,
 } from "../lib/stable-rows";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 export const MESSAGE_TIMELINE_PAGE_SIZE = 80;
 export const MAX_RETAINED_TIMELINE_MESSAGES = 320;
@@ -82,7 +83,7 @@ function compareMessageOrder(a: MessageRecord, b: MessageRecord): number {
   ) {
     return a.sequence - b.sequence;
   }
-  return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+  return a.timestamp - b.timestamp || compareIds(a._id, b._id);
 }
 
 function visibleMessages(messages: MessageRecord[]): MessageRecord[] {
@@ -143,11 +144,6 @@ function mergeReadMessages(
   return mergeOrderedMessages(current, reconciled);
 }
 
-/**
- * The newest page re-read over the window: what the page covers is taken from it (so a message hidden
- * there goes), and with `keepOlder` the messages already loaded before the page stay. Someone reading
- * those older messages keeps them on screen while new ones arrive at the end.
- */
 function reconcileLatestMessages(
   current: MessageRecord[],
   incoming: MessageRecord[],
@@ -172,7 +168,7 @@ function compareEventOrder(a: EventRecord, b: EventRecord): number {
   ) {
     return a.sequence - b.sequence;
   }
-  return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+  return a.timestamp - b.timestamp || compareIds(a._id, b._id);
 }
 
 function retainBoundedToolEvents(events: EventRecord[]): EventRecord[] {
@@ -205,7 +201,7 @@ function compareCursors(
   ) {
     return a.sequence - b.sequence;
   }
-  return a.timestamp - b.timestamp || a.id.localeCompare(b.id);
+  return a.timestamp - b.timestamp || compareIds(a.id, b.id);
 }
 
 function advanceTailCursor(
@@ -401,10 +397,6 @@ async function readInitial(entry: TimelineEntry, kind: "initial" | "latest") {
     if (entry.requestId !== requestId) return false;
     const current = entry.snapshot.messages;
     const page = newestMessages(incoming, MESSAGE_TIMELINE_PAGE_SIZE);
-    // A refresh of a window that ends at the newest message (new messages landing together, a
-    // hide) keeps the older pages loaded before it, so nothing the reader is looking at goes. A
-    // window away from the end (jumping to the latest), a full reset/invalidation, or one the page
-    // no longer reaches (more than a page arrived), starts over from the newest page.
     const newestCurrent = current.at(-1);
     const keepOlder =
       kind === "latest" &&
@@ -717,7 +709,7 @@ function compareEventToCursor(
     return event.sequence - cursor.sequence;
   }
   return (
-    event.timestamp - cursor.timestamp || event._id.localeCompare(cursor.id)
+    event.timestamp - cursor.timestamp || compareIds(event._id, cursor.id)
   );
 }
 
@@ -732,7 +724,7 @@ function compareToolEventToCursor(
     return event.sequence - cursor.sequence;
   }
   return (
-    event.timestamp - cursor.timestamp || event._id.localeCompare(cursor.id)
+    event.timestamp - cursor.timestamp || compareIds(event._id, cursor.id)
   );
 }
 
@@ -866,7 +858,7 @@ function patchNotifiedEvent(
         typeof message.sequence === "number"
           ? event.sequence - message.sequence
           : event.timestamp - message.timestamp ||
-            event._id.localeCompare(message._id);
+            compareIds(event._id, message._id);
       if (comparison > 0) previousIndex = index;
       else {
         nextIndex = index;
@@ -889,7 +881,7 @@ function patchNotifiedEvent(
         if (typeof a.sequence === "number" && typeof b.sequence === "number") {
           return a.sequence - b.sequence;
         }
-        return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+        return a.timestamp - b.timestamp || compareIds(a._id, b._id);
       });
       const detailLoaded = target.toolEventSummary?.detailLoaded === true;
       const exceededEagerLimit = toolEvents.length > EAGER_TOOL_EVENT_LIMIT;
@@ -908,7 +900,7 @@ function patchNotifiedEvent(
           ) {
             return a.sequence - b.sequence;
           }
-          return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+          return a.timestamp - b.timestamp || compareIds(a._id, b._id);
         });
       }
       const detailCursor = target.toolEventSummary?.detailCursor;
@@ -980,7 +972,6 @@ function tryAppendAuthoredTailMessage(
   event: NonNullable<LocalChatUpdatedPayload["event"]>,
 ): boolean {
   if (!entry.snapshot.hasLoaded || entry.snapshot.hasNewer) return false;
-  // Only direct-append a proven contiguous immediate successor (no skipped sequences possible).
   if (
     entry.tailCursor === null ||
     typeof entry.tailCursor.sequence !== "number" ||
@@ -1002,8 +993,6 @@ function tryAppendAuthoredTailMessage(
   }
   const current = entry.snapshot.messages;
   const last = current[current.length - 1];
-  // If an assistant_message follows a user_message that already accumulated live tool events,
-  // readTail re-groups those tool events onto the assistant_message via SessionStore.
   if (
     event.type === "assistant_message" &&
     last?.type === "user_message" &&
@@ -1140,7 +1129,6 @@ export function subscribeToLocalMessageTimeline(
   return () => {
     entry.listeners.delete(listener);
     if (entry.listeners.size === 0) {
-      // Electron IPC can't be aborted, so the stale completion is ignored instead.
       const hadInFlight = entry.inFlight !== null;
       entry.requestId += 1;
       entry.inFlight = null;
@@ -1188,10 +1176,6 @@ export function loadNewerLocalMessages(
   return readNewer(entry);
 }
 
-/**
- * Reads the chat's latest page. `"busy"`: another read of this chat is running, so this one can't
- * start yet; the caller keeps its intent and asks again when that read is over (not a refusal).
- */
 export function loadLatestLocalMessages(
   conversationId: string,
 ): false | "busy" | Promise<boolean> {

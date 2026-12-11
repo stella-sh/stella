@@ -1,7 +1,6 @@
-import { AppWindowMac, Button, Check, Eye, Globe, LoaderCircle, T } from "../../../../kit/compat";
+import { Button, Icon, Icons } from "../../../../kit";
 import extensionIcon from "../../../../../public/stella-extension-icon-128.png";
 import { useOnboardingChat } from "../onboarding-chat.styles";
-import { usePrimitives } from "../../../shared/primitives.styles";
 import { useCallback, useEffect, useState } from "react";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { getPlatform } from "@/platform/desktop/platform";
@@ -100,7 +99,6 @@ type ExtrasCardProps = {
 
 export function ExtrasCard({ active, answered, canConnectGmail, onAnswer }: ExtrasCardProps) {
   const s = useOnboardingChat();
-  const sPrimitives = usePrimitives();
   const t = useT();
   const isMac = getPlatform() === "darwin";
   const open = answered === undefined;
@@ -126,12 +124,12 @@ export function ExtrasCard({ active, answered, canConnectGmail, onAnswer }: Extr
     return (
       <row {...s.obcCard} {...s.obcCardSettled}>
         <row {...s.obcCardSettledIcon}>
-          <Check size={15} color={s.obcCardSettledIcon.color} />
+          <Icon icon={Icons.stella.Check} size={15} color={s.obcCardSettledIcon.color} />
         </row>
         <col {...s.obcCardSettledText}>
-          <T {...s.obcCardSettledTitle}>
+          <text {...s.obcCardSettledTitle}>
             {t("onboarding.chat.extras.settledTitle")}
-          </T>
+          </text>
         </col>
       </row>
     );
@@ -140,8 +138,8 @@ export function ExtrasCard({ active, answered, canConnectGmail, onAnswer }: Extr
   return (
     <col {...s.obcCard}>
       <col {...s.obcCardSection}>
-        <T role="heading" {...s.obcCardTitle}>{t("onboarding.chat.extras.heading")}</T>
-        <T w="full" {...s.obcCardBody}>{t("onboarding.chat.extras.lead")}</T>
+        <text role="heading" {...s.obcCardTitle}>{t("onboarding.chat.extras.heading")}</text>
+        <text w="full" {...s.obcCardBody}>{t("onboarding.chat.extras.lead")}</text>
       </col>
 
       <col>
@@ -151,24 +149,17 @@ export function ExtrasCard({ active, answered, canConnectGmail, onAnswer }: Extr
               <GmailMark size={20} />
             </row>
             <col {...s.obcRowItemText}>
-              <T {...s.obcRowItemTitle}>{t("onboarding.chat.gmail.title")}</T>
-              <T {...s.obcRowItemDesc}>{t("onboarding.chat.gmail.body")}</T>
+              <text {...s.obcRowItemTitle}>{t("onboarding.chat.gmail.title")}</text>
+              <text {...s.obcRowItemDesc}>{t("onboarding.chat.gmail.body")}</text>
             </col>
             {gmail.phase === "connected" ? (
               <row {...s.obcRowItemDone}>
-                <Check size={14} color={s.obcRowItemDone.color} />
-                {t("onboarding.chat.gmail.connected")}
+                <Icon icon={Icons.stella.Check} size={14} color={s.obcRowItemDone.color} />
+                <text {...s.obcRowItemDone}>{t("onboarding.chat.gmail.connected")}</text>
               </row>
             ) : (
-              <Button size="small" disabled={!active || gmail.phase === "connecting"} onClick={() => void gmail.connect()}>
-                {gmail.phase === "connecting" ? (
-                  <>
-                    <LoaderCircle {...sPrimitives.stellaLoaderCircle} size={14} strokeWidth={2} color={sPrimitives.stellaLoaderCircle.color} />
-                    {t("onboarding.chat.gmail.connecting")}
-                  </>
-                ) : (
-                  t("onboarding.chat.gmail.connect")
-                )}
+              <Button size="sm" busy={gmail.phase === "connecting"} icon={gmail.phase === "connecting" ? Icons.stella.LoaderCircle : undefined} disabled={!active} onPress={() => void gmail.connect()}>
+                {gmail.phase === "connecting" ? t("onboarding.chat.gmail.connecting") : t("onboarding.chat.gmail.connect")}
               </Button>
             )}
           </row>
@@ -179,25 +170,23 @@ export function ExtrasCard({ active, answered, canConnectGmail, onAnswer }: Extr
             <image src={extensionIcon} label="" w={26} h={26} />
           </row>
           <col {...s.obcRowItemText}>
-            <T {...s.obcRowItemTitle}>
+            <text {...s.obcRowItemTitle}>
               {t("onboarding.chat.extras.extensionTitle")}
-            </T>
-            <T {...s.obcRowItemDesc}>
+            </text>
+            <text {...s.obcRowItemDesc}>
               {t("onboarding.chat.extras.extensionDesc")}
-            </T>
+            </text>
           </col>
           {extensionOpened ? (
             <row {...s.obcRowItemDone}>
-              <Globe size={14} color={s.obcRowItemDone.color} />
-              {t("onboarding.chat.extras.extensionOpened")}
+              <Icon icon={Icons.stella.Globe} size={14} color={s.obcRowItemDone.color} />
+              <text {...s.obcRowItemDone}>{t("onboarding.chat.extras.extensionOpened")}</text>
             </row>
           ) : (
-            <Button size="small" disabled={!active} onClick={() => {
+            <Button size="sm" disabled={!active} onPress={() => {
                 openExternalUrl(STELLA_BROWSER_EXTENSION_STORE_URL);
                 setExtensionOpened(true);
-              }}>
-              {t("onboarding.chat.extras.getExtension")}
-            </Button>
+              }}>{t("onboarding.chat.extras.getExtension")}</Button>
           )}
         </row>
 
@@ -208,21 +197,19 @@ export function ExtrasCard({ active, answered, canConnectGmail, onAnswer }: Extr
               return (
                 <row {...s.obcRowItem} key={row.kind}>
                   <row {...s.obcRowItemIcon}>
-                    {row.kind === "screen" ? <AppWindowMac size={16} color={s.obcRowItemIcon.color} /> : <Eye size={16} color={s.obcRowItemIcon.color} />}
+                    <Icon icon={row.kind === "screen" ? Icons.stella.AppWindowMac : Icons.stella.Eye} size={16} color={s.obcRowItemIcon.color} />
                   </row>
                   <col {...s.obcRowItemText}>
-                    <T {...s.obcRowItemTitle}>{t(row.titleKey)}</T>
-                    <T {...s.obcRowItemDesc}>{t(row.descKey)}</T>
+                    <text {...s.obcRowItemTitle}>{t(row.titleKey)}</text>
+                    <text {...s.obcRowItemDesc}>{t(row.descKey)}</text>
                   </col>
                   {granted ? (
                     <row {...s.obcRowItemDone}>
-                      <Check size={14} color={s.obcRowItemDone.color} />
-                      {t("onboarding.chat.extras.enabled")}
+                      <Icon icon={Icons.stella.Check} size={14} color={s.obcRowItemDone.color} />
+                      <text {...s.obcRowItemDone}>{t("onboarding.chat.extras.enabled")}</text>
                     </row>
                   ) : (
-                    <Button size="small" disabled={!active || busy} onClick={() => handleEnable(row.kind)}>
-                      {busy ? t("common.loading") : t("onboarding.chat.extras.enable")}
-                    </Button>
+                    <Button size="sm" disabled={!active || busy} onPress={() => handleEnable(row.kind)}>{busy ? t("common.loading") : t("onboarding.chat.extras.enable")}</Button>
                   )}
                 </row>
               );
@@ -231,27 +218,23 @@ export function ExtrasCard({ active, answered, canConnectGmail, onAnswer }: Extr
       </col>
 
       {gmail.phase === "error" ? (
-        <T w="full" {...s.obcCardFine} {...s.obcCardFineError} role="alert">
+        <text w="full" {...s.obcCardFine} {...s.obcCardFineError} role="alert">
           {t("onboarding.chat.gmail.error")}
-        </T>
+        </text>
       ) : null}
 
       {isMac && permissions.restartRecommended ? (
         <row {...s.obcActions}>
-          <T {...s.obcActionsHint}>{t("onboarding.chat.extras.restartHint")}</T>
+          <text {...s.obcActionsHint}>{t("onboarding.chat.extras.restartHint")}</text>
           <row {...s.obcActionsSpacer} />
-          <Button size="small" variant="ghost" disabled={permissions.isRestarting} onClick={() => void permissions.restart()}>
-            {t("onboarding.chat.extras.restart")}
-          </Button>
+          <Button variant="ghost" size="sm" disabled={permissions.isRestarting} onPress={() => void permissions.restart()}>{t("onboarding.chat.extras.restart")}</Button>
         </row>
       ) : null}
 
       <row {...s.obcActions}>
-        <Button variant="primary" size="large" disabled={!active} onClick={() => onAnswer("done")}>
-          {t("onboarding.chat.extras.start")}
-        </Button>
+        <Button variant="primary" size="lg" disabled={!active} onPress={() => onAnswer("done")}>{t("onboarding.chat.extras.start")}</Button>
         <row {...s.obcActionsSpacer} />
-        <T {...s.obcActionsHint}>{t("onboarding.chat.extras.hint")}</T>
+        <text {...s.obcActionsHint}>{t("onboarding.chat.extras.hint")}</text>
       </row>
     </col>
   );

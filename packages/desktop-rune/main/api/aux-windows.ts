@@ -1,6 +1,3 @@
-// The overlay (region capture, window highlights) and the viewer windows pulled out of Stella.
-// Their controllers come up with the app shell; until then, and once they're gone, calls do nothing.
-
 import type { IpcPoint } from "@stella/contracts/desktop/desktop-types";
 import type {
   ViewerWindowAct,

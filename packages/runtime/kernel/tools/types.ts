@@ -1,7 +1,14 @@
+import type {
+  BuiltinNamespace,
+  MediaOperation,
+  NativeApiHttpResult,
+  XApiOperation,
+} from "@stella/contracts/native-api-tools";
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import type {
   AgentModelConfigSnapshot,
 } from "@stella/contracts/agent-engine";
+import type { CodeAgentToolSpec } from "@stella/contracts/worker-code-mode";
 import type {
   LocalCronJobCreateInput,
   LocalCronJobRecord,
@@ -23,7 +30,6 @@ export type AuthorizedToolImage = {
   data: Uint8Array;
   mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
   sourcePath: string;
-  /** What the picture shows, as text, for a model that can't see pictures (it gets this instead). */
   alt?: string;
 };
 
@@ -31,12 +37,25 @@ export const TOOL_RESULT_AUTHORIZED_IMAGES = Symbol(
   "stella.tool-result.authorized-images",
 );
 
+/**
+ * What a `code` cell's `sh` asks of its nested Bash call, on the call's context (never in a tool
+ * schema): `channels` returns stdout and stderr apart (TOOL_RESULT_SHELL_CHANNELS) instead of
+ * merged; `loginSnapshot` lets a command with no explicit `login` start from a proven replay of
+ * the login shell's state rather than sourcing the profile again (shell/login-snapshot.ts).
+ */
+export const TOOL_CONTEXT_CODE_SHELL = Symbol("stella.tool-context.code-shell");
+export type CodeShellRequest = Readonly<{ channels: boolean; loginSnapshot: boolean }>;
+
+/** A foreground command's sanitized stdout and stderr, kept apart; present only when asked for. */
+export const TOOL_RESULT_SHELL_CHANNELS = Symbol("stella.tool-result.shell-channels");
+export type ShellChannels = Readonly<{ stdout: string; stderr: string }>;
+
 export type ToolContext = {
+  [TOOL_CONTEXT_CODE_SHELL]?: CodeShellRequest;
   executionHost: "device" | "sandbox";
   conversationId: string;
   deviceId: string;
   requestId: string;
-  /** Set for a call made from inside a `code` cell: unique per call there, and the same when the cell runs again. */
   nestedCallId?: string;
   runId?: string;
   rootRunId?: string;
@@ -48,6 +67,7 @@ export type ToolContext = {
   toolWorkspaceRoot?: string;
   agentWorkingDirectory?: string;
   toolProcessIdentity?: ToolProcessIdentity;
+  toolIdentityWriteRoots?: readonly string[];
   toolStateRoot?: string;
   storageMode?: "cloud" | "local";
   ownerGeneration?: string;
@@ -58,6 +78,7 @@ export type ToolContext = {
   fromUser?: boolean;
   modelConfigSnapshot?: AgentModelConfigSnapshot;
   allowedToolNames?: string[];
+  codeAgentTools?: readonly CodeAgentToolSpec[];
   deferImageDeliveryAck?: boolean;
   connectorDeliveryTarget?: {
     requestId: string;
@@ -67,10 +88,6 @@ export type ToolContext = {
   };
 };
 
-/**
- * On a Read result that showed a whole memory file: called with the text the model was finally given, it grants
- * whole-file rewrite authority only when that text still holds every line (no clipping or redaction on the way).
- */
 export const TOOL_RESULT_MEMORY_READ = Symbol("stella.tool-result.memory-read");
 
 export type ToolResult = {
@@ -80,6 +97,7 @@ export type ToolResult = {
   modelOutputTokens?: number;
   [TOOL_RESULT_AUTHORIZED_IMAGES]?: readonly AuthorizedToolImage[];
   [TOOL_RESULT_MEMORY_READ]?: (deliveredText: string) => void;
+  [TOOL_RESULT_SHELL_CHANNELS]?: ShellChannels;
 };
 
 export type ToolUpdateCallback = (update: ToolResult) => void;
@@ -89,7 +107,6 @@ export type ToolHeldCallback = (held: boolean) => void;
 export type ToolHandlerExtras = {
   signal?: AbortSignal;
   onUpdate?: ToolUpdateCallback;
-  /** Told while the call waits on the user or a held media call inside it, so a long-call watchdog pauses. */
   onHeld?: ToolHeldCallback;
 };
 
@@ -109,6 +126,7 @@ export type ToolMetadata = {
   demoted?: {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
+    namespace?: BuiltinNamespace;
   };
   agentTypes?: readonly string[];
   awaitsUser?: boolean;
@@ -175,19 +193,16 @@ export type ToolHostOptions = {
   }>;
   getStellaSiteAuth?: () => { baseUrl: string; authToken: string } | null;
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
-  /** The account's owner store while signed in, else this computer's own (`@stella/owner-store/local`). */
+  requestMedia?: (operation: MediaOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
+  requestXApi?: (operation: XApiOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
+  mediaOutputDir?: string;
+  mediaFileRoots?: { drive?: string };
   getOwnerBackendAuth?: () => { baseUrl: string; authToken: string } | null;
-  /** Where the host can't post a task's view through a Stella Cloud session (the cloud sandbox). */
   publishView?: import("./defs/view.js").ViewPublisher;
-  /** Where the host can't put a view's new data into the account through a Stella Cloud session (the cloud sandbox). */
   setViewData?: import("./defs/view.js").ViewDataSetter;
-  /** Where the host can't read a view's newest version from the account through a Stella Cloud session (the cloud sandbox). */
   lookupView?: import("./defs/view.js").ViewLookup;
-  /** Where the host draws no views, a picture of one from elsewhere (the cloud sandbox: its turn broker's cloud browser). */
   shootView?: import("./defs/view.js").ViewShooter;
-  /** The chat a cloud task's views belong to (its tools otherwise name its own thread). */
   viewConversationId?: string;
-  /** Where the host can't write a task's steps through a Stella Cloud session (the cloud sandbox). */
   activityWriter?: import("./defs/activity.js").ActivityWriter;
   codeConnectClient?: import("../connectors/connect-service.js").ReplConnectClient;
   codeHistoryQuery?: (
@@ -208,7 +223,6 @@ export type ToolHostOptions = {
 };
 
 export type ScheduleToolApi = {
-  /** `jobId`: a cloud schedule that already ran is included too, for a lookup by id. */
   listCronJobs: (options?: { jobId?: string }) => Promise<LocalCronJobRecord[]>;
   listHeartbeats: () => Promise<LocalHeartbeatConfigRecord[]>;
   addCronJob: (input: LocalCronJobCreateInput) => Promise<LocalCronJobRecord>;
@@ -255,6 +269,7 @@ export type ToolDefinition = {
   demoted?: {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
+    namespace?: BuiltinNamespace;
   };
   execute: ToolHandler;
 };
@@ -262,6 +277,5 @@ export type ToolDefinition = {
 export const nestedToolCallId = (outerCallId: string, toolName: string, sequence: number): string =>
   `${outerCallId}\0${toolName}\0${sequence}`;
 
-/** The id of this exact tool call: a nested call's own id inside a `code` cell, or the model's tool call id. */
 export const toolCallIdentity = (context: Pick<ToolContext, "requestId" | "nestedCallId">): string =>
   context.nestedCallId ?? context.requestId;

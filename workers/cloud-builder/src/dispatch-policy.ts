@@ -16,6 +16,7 @@ import {
   DISPATCH_PAYLOAD_MAX_BYTES,
 } from "@stella/contracts/turn-plane/placement";
 import { parseCloudTurnContext } from "@stella/contracts/turn-plane/turn-start";
+import type { TopTierPlan } from "@stella/contracts/always-on";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import { isComputerOnlyExecution, parseCloudExecutionSelection } from "./turn-start-request.js";
 
@@ -105,6 +106,7 @@ export const isOwnSend = (
   row.requesting_device_id === deviceId;
 
 export const FAILOVER_REASON_PREFIX = "holder-failover:";
+export const HANDED_BACK_REASON = `${FAILOVER_REASON_PREFIX}handed-back`;
 
 export const failsOverToDevices = (row: {
   kind: string;
@@ -146,10 +148,11 @@ export type DevicePresenceState = {
   ready: boolean;
   capabilities: ExecutionCapability[];
   antigravityModels?: string[];
+  topTierPlans?: TopTierPlan[];
   protocolVersion: number;
   lastSeenAt: number;
-  /** When its connection was marked gone (only while not connected). */
   droppedAt?: number;
+  restartingUntil?: number;
 };
 
 export type DeviceRegistration = {
@@ -206,17 +209,20 @@ export const DISPATCH_TRANSITIONS: Readonly<
   computer_claimed: [
     "offering",
     "computer_accepted",
+    "computer_running",
+    "cancel_pending",
     "cloud_committed",
     "blocked",
     "canceled",
   ],
   computer_accepted: [
+    "offering",
     "computer_running",
     "cancel_pending",
     "reconciliation_required",
     ...ENDED,
   ],
-  computer_running: ["cancel_pending", "reconciliation_required", ...ENDED],
+  computer_running: ["offering", "cancel_pending", "reconciliation_required", ...ENDED],
   cloud_committed: [
     "cloud_running",
     "cancel_pending",
@@ -226,6 +232,7 @@ export const DISPATCH_TRANSITIONS: Readonly<
   cloud_running: ["cancel_pending", ...ENDED],
   cancel_pending: ["reconciliation_required", ...ENDED],
   reconciliation_required: [
+    "offering",
     "computer_accepted",
     "computer_running",
     "cloud_running",
@@ -371,6 +378,12 @@ export const parseDispatchPayload = (
     }
     payload.handoff = true;
   }
+  if (value.hidden !== undefined) {
+    if (value.hidden !== true || kind !== "chat") {
+      return fail("payload.hidden must be true on a chat dispatch.");
+    }
+    payload.hidden = true;
+  }
   if (value.model !== undefined) {
     const model = bounded(value.model, MAX_DISPATCH_MODEL_CHARS);
     if (!model || !payload.handoff) {
@@ -384,7 +397,11 @@ export const parseDispatchPayload = (
     if (!description || kind !== "chat") {
       return fail("payload.scheduledAgent must name the agent on a chat dispatch.");
     }
-    payload.scheduledAgent = { description, ...(agent?.ownPlan === true ? { ownPlan: true as const } : {}) };
+    payload.scheduledAgent = {
+      description,
+      ...(agent?.ownPlan === true ? { ownPlan: true as const } : {}),
+      ...(agent?.ownPlan === true && agent.topTier === true ? { topTier: true as const } : {}),
+    };
   }
   return { ok: true, payload };
 };

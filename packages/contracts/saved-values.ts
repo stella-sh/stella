@@ -195,13 +195,10 @@ export type SavedValuesSyncStatus = Readonly<{
     declined?: boolean;
     removed?: boolean;
     skipped?: boolean;
-    // Not on the list and not asking: this device asks only when something on
-    // it first needs a saved value (or the user asks from Saved logins).
     idle?: boolean;
-    // The saved value that made this device ask, when one did.
     forService?: string;
   }>;
-  problem?: "reset" | "rollback" | "fork" | "invalid";
+  problem?: "reset" | "rollback" | "fork" | "invalid" | "keys";
   devices: readonly SavedValuesListedDevice[];
   requests: readonly SavedValuesJoinRequest[];
   records: number;

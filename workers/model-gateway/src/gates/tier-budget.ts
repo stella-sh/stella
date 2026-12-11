@@ -14,7 +14,6 @@ export type TierBudgetReserveResult =
       refused: TierBudgetWindow;
       resetAt: number;
     }
-  /** The hold was canceled before this reserve arrived; nothing was added. */
   | { ok: false; refused: "canceled" };
 
 type HoldState = "held" | "settled" | "canceled";
@@ -64,11 +63,6 @@ export class TierBudget extends DurableObject<Env> {
     });
   }
 
-  /**
-   * Adds a request's estimate to this minute. With `holdId` the hold is
-   * recorded under that identity: a repeated reserve returns the first
-   * answer, and one arriving after `cancel` adds nothing.
-   */
   async reserve(args: {
     holdId?: string;
     estimateMicroCents: number;
@@ -114,12 +108,6 @@ export class TierBudget extends DurableObject<Env> {
     return { ok: true, minute };
   }
 
-  /**
-   * Replaces a hold's estimate with what the request actually cost, once.
-   * A hold canceled first (its owner lost the reserve's answer) adds the
-   * actual cost back on its own. The legacy form without `holdId` adjusts a
-   * minute directly.
-   */
   async settle(
     args:
       | { holdId: string; actualMicroCents: number; now: number }
@@ -148,11 +136,6 @@ export class TierBudget extends DurableObject<Env> {
     });
   }
 
-  /**
-   * Gives back a hold whose request never reached a provider. Canceling an
-   * unknown hold records it canceled, so a reserve still in flight adds
-   * nothing when it lands.
-   */
   async cancel(args: { holdId: string; now: number }): Promise<void> {
     const minute = Math.floor(args.now / MINUTE_MS);
     this.ctx.storage.transactionSync(() => {

@@ -1,5 +1,5 @@
 import { fail, json } from "../http/response.js";
-import { ownerModeEnabled } from "./owner-mode.js";
+import { ownerModeEnabled, SELFHOST_OWNER_EMAIL_DOMAIN } from "./owner-mode.js";
 
 export type ServerIdentity = { serverId: string; name: string; ownerUserId: string };
 
@@ -63,7 +63,7 @@ export const bootstrapOwnerRoute = async (request: Request, env: Cloudflare.Env)
   const { createAuth } = await import("../auth/auth.js");
   const context = await createAuth(env).$context;
   const user = await context.internalAdapter.createUser({
-    email: `owner-${serverId.slice(4).toLowerCase()}@selfhost.stella.local`,
+    email: `owner-${serverId.slice(4).toLowerCase()}${SELFHOST_OWNER_EMAIL_DOMAIN}`,
     name: "Owner",
     emailVerified: true,
     isAnonymous: false,

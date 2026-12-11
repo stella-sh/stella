@@ -4,11 +4,6 @@ export const VOICE_TTS_STREAM_PATH = "/api/voice/tts/stream";
 export const VOICE_TTS_STREAM_CANCEL_PATH = "/api/voice/tts/stream/cancel";
 export const VOICE_TTS_HLS_PREFIX = "/api/voice/tts/stream/hls/";
 export const VOICE_LEASE_HEADER = "x-stella-voice-lease";
-/**
- * Query parameter on the SDP request naming the client's call attempt. A
- * client that sends it reports the call connected with a `connected` lease
- * event carrying the same attempt, and the call bills from that report.
- */
 export const VOICE_CALL_ATTEMPT_PARAM = "attempt";
 
 export const GPT_LIVE_MODEL = "gpt-live-1";

@@ -72,7 +72,6 @@ if (typeof Bun === "undefined") {
 }
 m = Object.assign({}, ...(await Promise.all(modules.map((file) => import(pathToFileURL(file).href)))));
 
-// An install has the workspaces' packages, never the root package's (packages/desktop/scripts/lib/install-set.mjs).
 process.env.STELLA_LAUNCHER_ENGINE ??= "rune";
 const sentinels = [
   "packages/desktop-rune/node_modules/react/package.json",

@@ -27,7 +27,6 @@ export const reconcileComputerAgents = async (args: {
   }): Promise<unknown>;
   pending(threadId: string): boolean;
   cancel(input: { threadId: string; attemptGeneration: number; reason: string }): Promise<unknown>;
-  /** `"missing"` only when this computer has looked everywhere it keeps tasks and has no record of it; undefined when it couldn't tell. */
   standing(threadId: string): Promise<ComputerAgentStanding | "missing" | undefined>;
 }): Promise<{ settled: string[] }> => {
   const settled: string[] = [];

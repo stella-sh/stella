@@ -2,13 +2,8 @@ import type { Tokens } from "../../theme/tokens";
 import { lookState } from "../store";
 import type { ElementStyler } from "../types";
 
-/**
- * The interface at rest: whether it has stepped back to let the sky forward (the idle glance), and
- * the styler that reaches every element to make it so.
- */
 const host = () => (globalThis as { stella?: typeof stella }).stella;
 
-/** How present the interface is: 1 in use, less while it rests. */
 let presence = 1;
 let emptyChats = 0;
 let latestMessage = 0;
@@ -20,7 +15,6 @@ export const rest = {
     return () => void listeners.delete(listener);
   },
   resting: () => presence < 1,
-  /** The empty chat is showing: there is nothing to read, so the sky may come forward sooner. */
   emptyChat: () => emptyChats > 0,
   latestMessage: () => latestMessage,
 };
@@ -55,23 +49,14 @@ function stylerFor(to: number, from: number): ElementStyler {
   };
 }
 
-/** The look's element styler: lighter type, no bounce, and the interface's presence. */
 export const stylerOf = (_: Tokens): ElementStyler => stylerFor(presence, presence);
 
 let fadeDone: ReturnType<typeof setTimeout> | undefined;
 
-/**
- * The app has one element styler, and it belongs to whichever look is worn: Horizon restyles only
- * while it is that look, so a fade begun as it is taken off never lands on the look that follows.
- */
 function restyle(styler: ElementStyler) {
   if (lookState().worn === "horizon") host()?.setElementStyler?.(styler);
 }
 
-/**
- * Steps the interface back to `level` (1 brings it forward again). The engine keeps drawing frames
- * for as long as an element carries a `loop`, finished or not, so the fade is taken off once it has run.
- */
 export function setPresence(level: number) {
   if (level === presence) return;
   const from = presence;

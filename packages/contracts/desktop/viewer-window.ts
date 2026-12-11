@@ -1,5 +1,4 @@
 export type ViewerWindowTicket = {
-  /** The only `window.open` target name main accepts, good for one window. */
   name: string;
   /** False where the compositor owns window positions (native Wayland). */
   follows: boolean;

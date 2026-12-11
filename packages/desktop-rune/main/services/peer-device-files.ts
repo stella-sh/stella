@@ -1,5 +1,6 @@
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { randomUUID } from "node:crypto";
+import { serverAcceptsHybridDeviceProofs } from "@stella/contracts/gateway/dpop";
 import {
   DEVICE_REQUEST_DEVICE_HEADERS,
   buildDeviceRequestChallenge,
@@ -18,6 +19,7 @@ import {
   type DeviceFileStat,
   type DeviceFolderListing,
 } from "@stella/contracts/device-file-reads";
+import { t } from "./i18n-service.js";
 
 const REQUEST_TIMEOUT_MS = 60_000;
 const DEVICES_CACHE_MS = 10_000;
@@ -63,13 +65,17 @@ type Deps = {
   getBackendUrl: () => string | null;
   getAuthToken: () => Promise<string | null>;
   getDeviceId: () => string | null;
-  sign: (message: string) => Promise<string>;
+  sign: (message: string, hybrid: boolean) => Promise<DeviceRequestProof>;
   fetchImpl?: typeof fetch;
 };
 
+export type DeviceRequestProof = { alg: string; signature: string; publicKey?: string };
+
+const CLASSICAL_PROOF_RECHECK_MS = 60 * 60_000;
+
 const readError = async (response: Response): Promise<PeerDeviceFileError> => {
   let code: DeviceRequestErrorCode = "failed";
-  let message = "That computer could not answer.";
+  let message = t("desktop.deviceFiles.computerNoAnswer");
   try {
     const parsed = (await response.json()) as {
       error?: { code?: unknown; message?: unknown };
@@ -89,6 +95,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
   let devicesCache: { at: number; owner: string; value: Promise<PeerComputer[]> } | null =
     null;
   let selectedDeviceId: string | null = null;
+  let classicalProofsUntil = 0;
 
   const base = () => deps.getBackendUrl()?.trim().replace(/\/+$/, "") || null;
 
@@ -104,7 +111,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
     const ownDeviceId = deps.getDeviceId();
     if (!baseUrl || !token || !ownDeviceId) {
       throw new PeerDeviceFileError(
-        "Sign in to open files from your other computers.",
+        t("desktop.deviceFiles.signedOutComputers"),
         "unauthorized",
       );
     }
@@ -116,36 +123,58 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
       paramsHash: await deviceRequestParamsHash(paramsJson),
       targetDeviceId: deviceId,
     });
-    const issuedAt = serverNow();
-    const signature = await deps.sign(
-      buildDeviceRequestDeviceProofMessage({
-        requesterDeviceId: ownDeviceId,
-        targetDeviceId: deviceId,
-        challenge,
-        issuedAt,
-      }),
-    );
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const combinedSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
-    let response: Response;
-    try {
-      response = await fetchImpl(`${baseUrl}${deviceRequestPath(deviceId)}`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-          [DEVICE_REQUEST_DEVICE_HEADERS.deviceId]: ownDeviceId,
-          [DEVICE_REQUEST_DEVICE_HEADERS.signature]: signature,
-          [DEVICE_REQUEST_DEVICE_HEADERS.issuedAt]: String(issuedAt),
-        },
-        body: `{"requestId":${JSON.stringify(requestId)},"method":${JSON.stringify(method)},"params":${paramsJson}}`,
-        signal: combinedSignal,
-      });
-    } catch {
-      throw new PeerDeviceFileError(
-        "Couldn't reach Stella's cloud to open that file.",
-        "network",
+    const send = async (hybrid: boolean) => {
+      const issuedAt = serverNow();
+      const proof = await deps.sign(
+        buildDeviceRequestDeviceProofMessage({
+          requesterDeviceId: ownDeviceId,
+          targetDeviceId: deviceId,
+          challenge,
+          issuedAt,
+        }),
+        hybrid,
       );
+      try {
+        const response = await fetchImpl(`${baseUrl}${deviceRequestPath(deviceId)}`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            [DEVICE_REQUEST_DEVICE_HEADERS.deviceId]: ownDeviceId,
+            [DEVICE_REQUEST_DEVICE_HEADERS.signature]: proof.signature,
+            [DEVICE_REQUEST_DEVICE_HEADERS.issuedAt]: String(issuedAt),
+            ...(proof.publicKey
+              ? {
+                  [DEVICE_REQUEST_DEVICE_HEADERS.alg]: proof.alg,
+                  [DEVICE_REQUEST_DEVICE_HEADERS.publicKey]: proof.publicKey,
+                }
+              : {}),
+          },
+          body: `{"requestId":${JSON.stringify(requestId)},"method":${JSON.stringify(method)},"params":${paramsJson}}`,
+          signal: combinedSignal,
+        });
+        return { response, hybrid: Boolean(proof.publicKey) };
+      } catch {
+        throw new PeerDeviceFileError(
+          t("desktop.deviceFiles.cloudUnreachable"),
+          "network",
+        );
+      }
+    };
+    let { response, hybrid } = await send(steadyNow() >= classicalProofsUntil);
+    if (
+      response.status === 403 &&
+      hybrid &&
+      !serverAcceptsHybridDeviceProofs(response.headers) &&
+      (await readError(response.clone())).code === "forbidden"
+    ) {
+      classicalProofsUntil = steadyNow() + CLASSICAL_PROOF_RECHECK_MS;
+      ({ response } = await send(false));
+    } else if (!hybrid && serverAcceptsHybridDeviceProofs(response.headers)) {
+      classicalProofsUntil = 0;
+      if (response.status === 403) ({ response } = await send(true));
     }
     if (!response.ok) throw await readError(response);
     return response;
@@ -161,7 +190,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
     });
     const value = (await response.json().catch(() => null)) as unknown;
     if (!isDeviceFileStat(value)) {
-      throw new PeerDeviceFileError("That computer sent an unreadable answer.", "failed");
+      throw new PeerDeviceFileError(t("desktop.deviceFiles.unreadableAnswer"), "failed");
     }
     return value;
   };
@@ -217,7 +246,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
       });
       const listing = parseDeviceFolderListing(await response.json().catch(() => null));
       if (!listing) {
-        throw new PeerDeviceFileError("That computer sent an unreadable answer.", "failed");
+        throw new PeerDeviceFileError(t("desktop.deviceFiles.unreadableAnswer"), "failed");
       }
       return listing;
     },

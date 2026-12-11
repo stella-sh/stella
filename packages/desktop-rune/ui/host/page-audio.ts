@@ -1,8 +1,3 @@
-// desktop-ui's dictation records through an AudioContext and an AudioWorklet when no native
-// microphone helper runs (Linux, or macOS without packages/native's mic_capture). Rune's UI realm
-// has neither, so these stand-ins run that pipeline in the media page, on the page's microphone
-// stream, and hand the worklet's messages back here.
-
 import type { PageObject } from "../../host/media/media-page";
 import { PageMediaStream, useMediaPage } from "./media-client";
 
@@ -113,7 +108,6 @@ class PageAudioWorkletNode {
   }
 }
 
-/** Installs the stand-ins where the realm has no AudioContext of its own (Rune's host; a browser keeps its own). */
 export function installPageAudio() {
   const g = globalThis as Record<string, unknown>;
   const current = g.AudioContext as { [STAND_IN]?: boolean } | undefined;

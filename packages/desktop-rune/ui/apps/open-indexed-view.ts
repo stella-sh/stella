@@ -1,13 +1,8 @@
-// Opens a view from the Apps list: its newest version comes from the account's view index
-// (owner-store `viewIndex.get`), is handed to the views host the way a conversation's `view` call
-// is, under its conversation so its storage syncs as in the chat, and opens in the panel. The host
-// runs the local file when this computer has it, else this source. While the app runs, newer
-// versions keep arriving from the index and swap in.
-import type { IndexedView, IndexedViewSource } from "@stella/contracts/backend/view-index";
+import { indexedViewKind, type IndexedView, type IndexedViewSource } from "@stella/contracts/backend/view-index";
+import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
 import { backendClient, readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 
-/** How many opened views keep following the index at once; the oldest idle one stops first. */
 const MAX_FOLLOWED = 12;
 type Waiter = {
   minVersion: number;
@@ -64,7 +59,6 @@ const evictIdleFollowed = (protectId?: string) => {
   if (followed.size <= MAX_FOLLOWED) return;
   for (const [id, rec] of followed) {
     if (followed.size <= MAX_FOLLOWED) break;
-    // Never evict the active target or any entry with an in-flight open waiter.
     if (id === protectId || rec.waiters.length > 0) continue;
     followed.delete(id);
     rec.stop();
@@ -101,7 +95,6 @@ const ensureFollow = (id: string, epoch: number): Followed => {
     settled: false,
     waiters: [],
   };
-  // Register before `watch` so a synchronous local-store emission sees `followed.get(id) === entry`.
   followed.set(id, entry);
   const stop = backendClient.watch(
     "viewIndex.get",
@@ -127,7 +120,6 @@ const ensureFollow = (id: string, epoch: number): Followed => {
     },
     (error) => {
       if (followed.get(id) !== entry) return;
-      // Invalidate on watch error so stale cached source is never served after a transport/auth failure.
       dropFollowed(id, entry);
       for (const w of entry.waiters.splice(0)) w.reject(error);
     },
@@ -141,11 +133,10 @@ const ensureFollow = (id: string, epoch: number): Followed => {
   return entry;
 };
 
-export async function openIndexedView(view: IndexedView): Promise<void> {
+export async function followIndexedView(view: IndexedView): Promise<IndexedViewSource> {
   const epoch = readBackendAccountEpoch();
   const entry = ensureFollow(view.id, epoch);
   let latest = entry.latest;
-  // Reuse the live-watched snapshot immediately only when it matches this account epoch and listed version.
   if (!qualifies(latest, view.version, view.updatedAt)) {
     if (entry.settled && latest === null) {
       dropFollowed(view.id, entry);
@@ -183,5 +174,40 @@ export async function openIndexedView(view: IndexedView): Promise<void> {
     throw new Error("This view isn't in your Apps any more.");
   }
   offer(latest);
+  return latest;
+}
+
+export function noteIndexedViewOpened(view: IndexedView): void {
+  if (indexedViewKind(view) !== "app") return;
+  void backendClient
+    .read("alwaysOn.status", {}, { timeoutMs: 10_000 })
+    .then(async (status) => {
+      if (alwaysOnIsActive(status)) await backendClient.call("alwaysOn.noteOutcome", { event: "appOpened", id: view.id });
+    })
+    .catch(() => undefined);
+}
+
+export function prefetchIndexedView(view: IndexedView): void {
+  const epoch = readBackendAccountEpoch();
+  const entry = ensureFollow(view.id, epoch);
+  if (entry.latest) offer(entry.latest);
+}
+
+export async function openIndexedView(view: IndexedView): Promise<void> {
+  // Optimistic frame-1 open when filePath is already known; followIndexedView streams any newer source in the background.
+  if (view.filePath) {
+    openDisplayPayloadTab({ kind: "canvas-html", filePath: view.filePath, title: view.title, createdAt: view.createdAt });
+    noteIndexedViewOpened(view);
+    void followIndexedView(view)
+      .then((latest) => {
+        if (latest.filePath && latest.filePath !== view.filePath) {
+          openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
+        }
+      })
+      .catch(() => undefined);
+    return;
+  }
+  const latest = await followIndexedView(view);
   openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
+  noteIndexedViewOpened(view);
 }

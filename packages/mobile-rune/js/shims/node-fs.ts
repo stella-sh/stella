@@ -55,6 +55,7 @@ export const promises = {
         buf.set(part, off);
         return { bytesRead: part.length, buffer: buf };
       },
+      stat: async () => statSync(path),
       close: async () => undefined,
     };
   },

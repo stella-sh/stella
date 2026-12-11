@@ -1,7 +1,3 @@
-// Process-lifetime bridge I/O to the Rune engine (Kernel anchor).
-// Owns the binary frame buffer, fd4/fd5 streams, request/reply correlation, blobs, and engine event
-// dispatch so reloadable host/main generations can swap in place without breaking the engine pipe.
-
 import { writeSync } from "node:fs";
 import type { P2pNodeEvent } from "@stella/contracts/p2p";
 import { drawnMenus, drawsMenus } from "../services/drawn-menus";
@@ -14,12 +10,11 @@ const HAS_BUFFER = typeof Buffer === "function";
 const enc = HAS_BUFFER ? null : new TextEncoder();
 const allocBytes = (size: number): Uint8Array => (HAS_BUFFER ? Buffer.allocUnsafe(size) : new Uint8Array(size));
 
-let buf: Uint8Array = allocBytes(1 << 16);
+const BASE_BUF = 1 << 16;
+let buf: Uint8Array = allocBytes(BASE_BUF);
 let view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 let len = 4;
-/** Offset up to which bytes in `buf` have already been accounted in `stats.bytes`. */
 let accountedLen = 4;
-/** Whether any tree/props/text op has been queued since the last `OP.COMMIT`. */
 let uncommittedOps = false;
 
 function ensure(n: number) {
@@ -48,7 +43,6 @@ const writeU32At = (target: Uint8Array, off: number, v: number) => {
 };
 const f64 = (v: number) => { ensure(8); view.setFloat64(len, v, true); len += 8; };
 function bytes(b: Uint8Array) { ensure(b.length); buf.set(b, len); len += b.length; }
-/** Writes a u32 length-prefixed UTF-8 string directly into `buf` without allocating a subarray on Bun/Node. */
 function utf8U32(s: string) {
   const maxBytes = s.length * 3;
   ensure(4 + maxBytes);
@@ -58,7 +52,6 @@ function utf8U32(s: string) {
   writeU32At(buf, len, written);
   len += 4 + written;
 }
-/** Pre-encoded `[len, ...utf8]` byte arrays for element type names (small fixed vocabulary). */
 const typeBytes = new Map<string, Uint8Array>();
 function utf8U8(s: string) {
   let encoded = typeBytes.get(s);
@@ -74,8 +67,6 @@ function utf8U8(s: string) {
   len += encoded.length;
 }
 
-/** Bridge counters (`/stats`): frames and ops sent, engine frames sealed (`commits`: React commits and
- *  direct `set` flushes), React commits alone (`renders`), and events read from the engine (`events`). */
 export const stats = { frames: 0, bytes: 0, ops: 0, commits: 0, renders: 0, events: 0 };
 
 export const ops = {
@@ -91,10 +82,8 @@ export const ops = {
   freeText(id: number) { uncommittedOps = true; u8(OP.FREE_TEXT); u32(id); stats.ops++; },
 };
 
-/** What the next commit answers: which engine event (ack), when the work started (t0), and kind (1 = hot swap). */
 export const commitCtx = { ack: 0, t0: 0, kind: 0 };
 let generation = 0;
-/** The generation of the last sealed commit. */
 export const currentGeneration = () => generation;
 
 let outFd = -1;
@@ -103,26 +92,53 @@ function fdOut(): number {
   return outFd;
 }
 
+/** The engine's in-process link when the host runs inside the engine's VM (INTERFACES.md "T2a hermes-core"). */
+const inProcessEngine = (globalThis as { __stellaNative?: { rune?: { send(frame: Uint8Array): void; listen(fn: (chunk: Uint8Array | ArrayBuffer) => void): void } } }).__stellaNative?.rune ?? null;
+
 function writeAll(frame: Uint8Array) {
+  if (inProcessEngine) {
+    inProcessEngine.send(frame);
+    return;
+  }
   const fd = fdOut();
   let off = 0;
   while (off < frame.length) off += writeSync(fd, frame, off, frame.length - off);
 }
 
-/** Length prefix plus a COMMIT op (u8 op, u32 generation, u32 ack, f64 t0, u8 kind). */
 const EMPTY_COMMIT_FRAME = 4 + 18;
 let held: Uint8Array[] | null = null;
 let heldAt = 0;
 let taskScheduled = false;
 let pendingDirectCommit = false;
 
+const SHRINK_AFTER_QUIET_MS = 5000;
+let shrinkTimer: ReturnType<typeof setTimeout> | null = null;
+let largeFrameAt = 0;
+
+function shrinkBuf() {
+  buf = allocBytes(BASE_BUF);
+  view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+}
+
+function armShrink(ms: number) {
+  shrinkTimer = setTimeout(shrinkWhenQuiet, ms);
+  (shrinkTimer as { unref?: () => void }).unref?.();
+}
+
+function shrinkWhenQuiet() {
+  shrinkTimer = null;
+  if (len !== 4 || buf.length <= BASE_BUF) return;
+  const quietFor = now() - largeFrameAt;
+  if (quietFor < SHRINK_AFTER_QUIET_MS) armShrink(SHRINK_AFTER_QUIET_MS - quietFor);
+  else shrinkBuf();
+}
+
 function resetBuf() {
+  if (len > BASE_BUF) largeFrameAt = now();
   len = 4;
   accountedLen = 4;
-  if (buf.length > (1 << 20)) {
-    buf = allocBytes(1 << 16);
-    view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  }
+  if (buf.length > (1 << 20)) shrinkBuf();
+  else if (buf.length > BASE_BUF && !shrinkTimer) armShrink(SHRINK_AFTER_QUIET_MS);
 }
 
 function flushBufNow() {
@@ -146,7 +162,6 @@ function flushBufNow() {
   resetBuf();
 }
 
-/** Frames as one: their ops back to back under one length prefix. */
 function joinFrames(q: Uint8Array[]): Uint8Array {
   let body = 0;
   for (let i = 0; i < q.length; i++) body += q[i]!.length - 4;
@@ -161,10 +176,6 @@ function joinFrames(q: Uint8Array[]): Uint8Array {
   return all;
 }
 
-/**
- * Collects every op and commit written until this task's microtasks run and sends them as one
- * zero-copy frame directly from `buf`, which the engine applies in a single poll.
- */
 export function joinTask() {
   if (taskScheduled) return;
   taskScheduled = true;
@@ -178,13 +189,19 @@ export function joinTask() {
   });
 }
 
-/** Schedules a commit flush at the end of the current task's microtask queue, coalesced into the same frame. */
 export function scheduleDirectCommit() {
   pendingDirectCommit = true;
   joinTask();
 }
 
-/** Keeps every frame back (in order) until `releaseFrames`, so the engine goes on showing what it has. */
+let heldUntil: (() => boolean) | null = null;
+
+/** Holds frames as `holdFrames` does, and lets each commit meanwhile release them once `ready` says so. */
+export function holdFramesUntil(ready: () => boolean) {
+  holdFrames();
+  heldUntil = ready;
+}
+
 export function holdFrames() {
   if (!held) {
     if (pendingDirectCommit) {
@@ -196,10 +213,10 @@ export function holdFrames() {
   held ??= [];
   heldAt = now();
 }
-/** When the last frame carrying ops was held. */
 export const lastHeldAt = () => heldAt;
-/** Sends the held frames' ops as one frame, which the engine applies in a single poll. */
+export const framesHeld = () => held !== null;
 export function releaseFrames() {
+  heldUntil = null;
   if (held && len > 4) flushBufNow();
   const q = held;
   held = null;
@@ -208,10 +225,8 @@ export function releaseFrames() {
   stats.frames++;
 }
 
-/** Whether uncommitted tree/props ops are waiting for a commit. */
 export const opsPending = () => uncommittedOps;
 
-/** Seals the pending ops as one frame (or appends them into the active task's single zero-copy frame). */
 export function flushFrame(commit = true) {
   const swapCommit = commit && commitCtx.kind === 1;
   if (commit) {
@@ -219,10 +234,13 @@ export function flushFrame(commit = true) {
     stats.commits++;
     u8(OP.COMMIT); u32(++generation); u32(commitCtx.ack); f64(commitCtx.t0 || now()); u8(commitCtx.kind);
     commitCtx.ack = 0; commitCtx.t0 = 0; commitCtx.kind = 0;
+    if (held && heldUntil?.()) {
+      releaseFrames();
+      return;
+    }
   }
   if (len === accountedLen) return;
   if (taskScheduled && !held && !swapCommit && len < (1 << 18)) {
-    // Account bytes synchronously for `/trace` and `/stats`; microtask seals & writes `buf` once with zero copies.
     stats.bytes += accountedLen === 4 ? len : len - accountedLen;
     accountedLen = len;
     return;
@@ -232,7 +250,6 @@ export function flushFrame(commit = true) {
 
 const IMMEDIATE_CMDS = new Set(["quit", "swapfx.begin", "swapfx.warm", "swapfx.cancel", "recStart", "recStop", "view.restore"]);
 
-/** Sends an imperative command, coalescing with other commands/commits in the same task unless immediate. */
 export function command(v: Record<string, unknown>) {
   const immediate = typeof v.cmd === "string" && IMMEDIATE_CMDS.has(v.cmd);
   if (immediate && !held && pendingDirectCommit) {
@@ -241,8 +258,6 @@ export function command(v: Record<string, unknown>) {
   }
   ops.cmd(v);
   if (held || immediate) {
-    // Physical frame barrier (or isolated held copy while held) even if `taskScheduled` is true,
-    // so controls like `swapfx.begin` never coalesce into a subsequent `commitAsSwap` batch.
     flushBufNow();
     return;
   }
@@ -250,12 +265,14 @@ export function command(v: Record<string, unknown>) {
   flushFrame(false);
 }
 
-export const ID_BASE = (globalThis as { __runeIdBase?: number }).__runeIdBase ?? 1;
+export const ID_BASE =
+  (globalThis as { __runeIdBase?: number }).__runeIdBase ??
+  (globalThis as { __stellaNative?: { rune?: { idBase?: () => number } } }).__stellaNative?.rune?.idBase?.() ??
+  1;
 
 let nextRid = ID_BASE;
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 
-/** Sends a command and resolves with the engine's reply. */
 export function request<T = void>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const rid = nextRid++;
   return new Promise<T>((resolve, reject) => {
@@ -265,7 +282,6 @@ export function request<T = void>(cmd: string, args: Record<string, unknown> = {
 }
 
 let nextBlob = ID_BASE;
-/** Hands bytes (an image, a PNG, a response body) to the engine; refer to them as `blob:<id>`. */
 export function blob(data: Uint8Array): number {
   const id = nextBlob++;
   ops.blob(id, data);
@@ -287,13 +303,10 @@ export function freeBlob(id: number) {
   }
 }
 
-// ---------------------------------------------------------------- events
-
 export type Mods = { mod: boolean; shift: boolean; alt: boolean; ctrl: boolean; meta: boolean };
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Display = { id: number; label?: string; primary: boolean; scaleFactor: number; bounds: Rect; workArea: Rect };
 
-/** An element event, delivered to the element's `on*` prop by the reconciler. */
 export type ElementEvent = { t: "ev"; n: number; e: string; seq: number; at: number; input?: number; [k: string]: unknown };
 
 export type WindowEventKind =
@@ -317,6 +330,7 @@ export type EngineEvent =
   | { t: "menu"; id: string }
   | { t: "webviewPressed"; window: string | null }
   | { t: "webviewMenu"; token: number; window: string | null; x: number; y: number; minWidth?: number; items: MenuItem[] }
+  | { t: "fieldMenu"; window: string | null; n: number; token: number; x: number; y: number; items: MenuItem[] }
   | { t: "tray"; id: string; kind: "click" | "menu"; item?: string }
   | { t: "shortcut"; accelerator: string; accel: string }
   | { t: "notification"; id: string | null; action: string; reply?: string | null }
@@ -336,6 +350,7 @@ export type EngineEvent =
   | ({ t: "inputhook"; type: InputHookType } & InputHookEvent)
   | { t: "audio"; id: string; kind: "ended" | "error"; message?: string }
   | { t: "mic"; gen: number; kind: "live" | "signal" | "audio" | "ended" | "failed"; ms?: number; pcm?: string; message?: string }
+  | { t: "wake"; gen: number; kind: "listening" | "wake" | "failed" | "ended"; score?: number; device?: string; isa?: string; message?: string }
   | { t: "views"; id: string; gen: number; kind: "posts" | "warning" | "exit"; posts?: unknown[]; message?: string; exit?: "finished" | "failed" | "stopped" }
   | { t: "views"; id: ""; kind: "frame"; at: number; started?: number; presentsAt?: number; hz?: number }
   | ({ t: "p2p" } & P2pNodeEvent);
@@ -363,7 +378,6 @@ export type InputHookEvent = {
 type EventOf<T extends EngineEvent["t"]> = Extract<EngineEvent, { t: T }>;
 const listeners = new Map<string, Set<(e: any) => void>>();
 
-/** Subscribes to engine events of one type; returns an unsubscribe function. */
 export function onEngineEvent<T extends EngineEvent["t"]>(t: T, fn: (e: EventOf<T>) => void): () => void {
   let set = listeners.get(t);
   if (!set) listeners.set(t, (set = new Set()));
@@ -371,7 +385,6 @@ export function onEngineEvent<T extends EngineEvent["t"]>(t: T, fn: (e: EventOf<
   return () => { set!.delete(fn); };
 }
 
-/** Diagnostic snapshot of active engine-event listeners per event kind. */
 export function bridgeListenerCounts(): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, set] of listeners) if (set.size > 0) out[k] = set.size;
@@ -379,22 +392,24 @@ export function bridgeListenerCounts(): Record<string, number> {
 }
 
 let elementDispatch: (e: ElementEvent) => void = () => {};
-/** The reconciler routes element events to `on*` props. */
 export function setElementDispatch(fn: (e: ElementEvent) => void) { elementDispatch = fn; }
 
 let batchRunner: (fn: () => void) => void = (fn) => fn();
-/** Registers React's `batchedUpdates` so contiguous non-discrete engine events share one batch. */
 export function setBatchRunner(fn: (fn: () => void) => void) { batchRunner = fn; }
 
-/** Pure geometry events (`window:resize`, `layout`, `size`) that often arrive in 2-3 rapid pipe
- *  writes (<1 ms apart) for a single display frame and are safely replaceable within an
- *  uninterrupted geometry run. Any other event (input, drag, scroll, hover, reply, lifecycle)
- *  flushes pending geometry synchronously first so causal ordering is never crossed. */
+let chunkRunner: (fn: () => void) => void = (fn) => fn();
+export function setChunkRunner(fn: (fn: () => void) => void) { chunkRunner = fn; }
+
 const isGeometryEvent = (e: EngineEvent): boolean =>
-  (e.t === "window" && e.kind === "resize") || (e.t === "ev" && (e.e === "layout" || e.e === "size"));
+  (e.t === "window" && e.kind === "resize") || (e.t === "ev" && (e.e === "layout" || e.e === "size" || e.e === "scroll" || e.e === "visibleRows"));
 
 function geometryCoalesceKey(e: EngineEvent): string {
-  if (e.t === "ev") return e.e === "layout" ? `l:${e.n}` : `s:${e.n}`;
+  if (e.t === "ev") {
+    if (e.e === "layout") return `l:${e.n}`;
+    if (e.e === "size") return `s:${e.n}`;
+    if (e.e === "scroll") return `sc:${e.n}`;
+    return `vr:${e.n}`;
+  }
   if (e.t === "window") return `w:${e.n}`;
   return "";
 }
@@ -418,7 +433,6 @@ export function dispatchEngineEvent(e: EngineEvent) {
   for (const fn of [...set]) { try { fn(e); } catch (err) { console.error("[bridge] listener failed", err); } }
 }
 
-/** `menu.popup` drawn in the window: the pick also comes as a `menu` event, as from the engine's native menu. */
 export async function drawnPopup(items: MenuItem[], at: { window?: string; x?: number; y?: number; anchor?: string }): Promise<string | null> {
   const where = at.anchor ? { anchor: at.anchor } : { x: at.x ?? 0, y: at.y ?? 0 };
   const picked = await drawnMenus.open({ window: at.window ?? null, items, at: where });
@@ -426,7 +440,6 @@ export async function drawnPopup(items: MenuItem[], at: { window?: string; x?: n
   return picked;
 }
 
-// Kernel-lifetime drawn-menu handlers: installed once per process so hot-reloading host/bridge.ts never duplicates them.
 onEngineEvent("window", (e) => {
   if (drawsMenus && e.kind === "blur") drawnMenus.dismiss(e.id);
 });
@@ -434,24 +447,21 @@ onEngineEvent("webviewPressed", (e) => drawnMenus.dismiss(e.window));
 onEngineEvent("webviewMenu", (e) => {
   void drawnMenus.open({ window: e.window, items: e.items, at: { x: e.x, y: e.y }, minWidth: e.minWidth, page: true }).then((id) => request("webview.menuPicked", { token: e.token, id }).catch(() => {}));
 });
+onEngineEvent("fieldMenu", (e) => {
+  void drawnMenus.open({ window: e.window, items: e.items, at: { x: e.x, y: e.y }, returnFocus: true }).then((id) => request("menu.fieldPicked", { window: e.n, token: e.token, id }).catch(() => {}));
+});
 
 let listening = false;
-/** Reads engine events until the engine closes the pipe, then exits. */
 export async function listen(extra?: (e: EngineEvent) => void) {
   if (listening) return;
   listening = true;
-  const inFd = Number(process.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0);
-  const stream = inFd === 0 ? Bun.stdin.stream() : Bun.file(inFd).stream();
   const dec = new TextDecoder();
-  const parseChunk = (Bun as { JSONL?: { parseChunk?: (input: Uint8Array) => { values: EngineEvent[]; read: number; error: Error | null } } }).JSONL?.parseChunk;
+  const parseChunk = (globalThis as { Bun?: { JSONL?: { parseChunk?: (input: Uint8Array) => { values: EngineEvent[]; read: number; error: Error | null } } } }).Bun?.JSONL?.parseChunk;
   const emit = (e: EngineEvent) => {
     stats.events++;
     dispatchEngineEvent(e);
     extra?.(e);
   };
-  /** Short (2 ms) coalescing window strictly for uninterrupted `window:resize`/`layout`/`size`
-   *  geometry runs. Any other event flushes pending geometry synchronously first so pointer, drag,
-   *  scroll, discrete input, reply, and lifecycle ordering are never crossed. */
   const GEOMETRY_COALESCE_MS = 2;
   let geoQueue: EngineEvent[] = [];
   let geoTimer: ReturnType<typeof setTimeout> | null = null;
@@ -484,7 +494,6 @@ export async function listen(extra?: (e: EngineEvent) => void) {
     });
   };
 
-  /** Single ordered dispatcher used by fast JSONL parsing, error recovery, and fallback decoding. */
   const emitOrdered = (ev: EngineEvent) => {
     if (isGeometryEvent(ev)) {
       geoQueue.push(ev);
@@ -495,55 +504,64 @@ export async function listen(extra?: (e: EngineEvent) => void) {
     emit(ev);
   };
 
-  if (typeof parseChunk === "function") {
-    let pending: Uint8Array[] = [];
-    let pendingLength = 0;
-    for await (const chunk of stream) {
-      const nl = chunk.lastIndexOf(10);
-      if (nl < 0) {
-        pending.push(chunk.slice());
-        pendingLength += chunk.length;
-        continue;
-      }
-      let data = chunk.subarray(0, nl + 1);
-      if (pendingLength > 0) {
-        const joined = new Uint8Array(pendingLength + data.length);
-        let at = 0;
-        for (const part of pending) {
-          joined.set(part, at);
-          at += part.length;
-        }
-        joined.set(data, at);
-        data = joined;
-      }
-      pending = nl + 1 < chunk.length ? [chunk.slice(nl + 1)] : [];
-      pendingLength = pending[0]?.length ?? 0;
-      const res = parseChunk(data);
-      for (let i = 0; i < res.values.length; i++) emitOrdered(res.values[i]!);
-      if (!res.error) continue;
-      for (const line of dec.decode(data.subarray(res.read)).split("\n")) {
+  const emitLines = (text: string) => {
+    chunkRunner(() => {
+      for (const line of text.split("\n")) {
         if (!line) continue;
         let e: EngineEvent;
-        try { e = JSON.parse(line); } catch (err) { console.error("[bridge] bad event", line, err); continue; }
+        try { e = JSON.parse(line); } catch (err) { console.error(`[bridge] an engine event of ${line.length} chars isn't JSON (${err instanceof Error ? err.name : typeof err})`); continue; }
         emitOrdered(e);
       }
+    });
+  };
+
+  let pending: Uint8Array[] = [];
+  let pendingLength = 0;
+  const onChunk = (chunk: Uint8Array | string) => {
+    // The phone's event stream (mobile-rune js/bun-shim.ts) hands over whole JSON lines as text.
+    if (typeof chunk === "string") {
+      emitLines(chunk);
+      return;
     }
-    flushGeoQueue();
-    process.exit(0);
-  }
-  let rest = "";
-  for await (const chunk of stream) {
-    rest += dec.decode(chunk, { stream: true });
-    let nl: number;
-    while ((nl = rest.indexOf("\n")) >= 0) {
-      const line = rest.slice(0, nl);
-      rest = rest.slice(nl + 1);
-      if (!line) continue;
-      let e: EngineEvent;
-      try { e = JSON.parse(line); } catch (err) { console.error("[bridge] bad event", line, err); continue; }
-      emitOrdered(e);
+    const nl = chunk.lastIndexOf(10);
+    if (nl < 0) {
+      pending.push(chunk.slice());
+      pendingLength += chunk.length;
+      return;
     }
+    let data = chunk.subarray(0, nl + 1);
+    if (pendingLength > 0) {
+      const joined = new Uint8Array(pendingLength + data.length);
+      let at = 0;
+      for (const part of pending) {
+        joined.set(part, at);
+        at += part.length;
+      }
+      joined.set(data, at);
+      data = joined;
+    }
+    pending = nl + 1 < chunk.length ? [chunk.slice(nl + 1)] : [];
+    pendingLength = pending[0]?.length ?? 0;
+    if (typeof parseChunk !== "function") {
+      emitLines(dec.decode(data));
+      return;
+    }
+    const res = parseChunk(data);
+    if (res.values.length > 0) {
+      chunkRunner(() => {
+        for (let i = 0; i < res.values.length; i++) emitOrdered(res.values[i]!);
+      });
+    }
+    if (res.error) emitLines(dec.decode(data.subarray(res.read)));
+  };
+
+  if (inProcessEngine) {
+    inProcessEngine.listen((chunk) => onChunk(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk)));
+    return;
   }
+  const inFd = Number(process.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0);
+  const stream = inFd === 0 ? Bun.stdin.stream() : Bun.file(inFd).stream();
+  for await (const chunk of stream as AsyncIterable<Uint8Array | string>) onChunk(chunk);
   flushGeoQueue();
   process.exit(0);
 }

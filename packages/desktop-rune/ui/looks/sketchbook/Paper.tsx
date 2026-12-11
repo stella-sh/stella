@@ -10,7 +10,6 @@ import { draw, nib, rng } from "./rough";
 const TILE = 240;
 const DOTS = GRID;
 
-/** One square of the page: fibre grain, a few stray fibres, and the dot grid, repeating without a seam. */
 function tile(p: Page, dark: boolean, seed: number): string {
   const rand = rng(seed);
   let fibres = "";
@@ -32,7 +31,6 @@ function tile(p: Page, dark: boolean, seed: number): string {
 
 const RING_GAP = GRID;
 
-/** A length of the spiral binding at the page's left edge: punched holes and the wire through each, repeating down the page. */
 function binding(p: Page, dark: boolean): string {
   let holes = "";
   let wire = "";
@@ -50,7 +48,6 @@ const sheetsOf = (p: Page, dark: boolean) => {
   return made;
 };
 
-/** The paper's squares over a patch of the window that begins `left` points in, laid as the page lays them so the patch cannot be told from it. */
 export function PaperPatch({ p, dark, left, w, h }: { p: Page; dark: boolean; left: number; w: number; h: number }) {
   const tiles = sheetsOf(p, dark);
   const squares = [];
@@ -60,7 +57,6 @@ export function PaperPatch({ p, dark, left, w, h }: { p: Page; dark: boolean; le
   return <>{squares}</>;
 }
 
-/** The page itself: paper with tooth and a dot grid, its binding and ruled margin, and what is drawn on it. */
 export function Paper() {
   const t = useTokens();
   const p = page(t);

@@ -26,12 +26,10 @@ import {
   snapshotAllowsCloudSandbox,
   snapshotAllowsExecution,
 } from "./owner-gate.js";
-import { releaseAgentContainerSlot } from "./agent-container.js";
+import { releaseAgentContainerSlot, returnAgentSpare } from "./agent-container.js";
 import { ownerFenceClient } from "./owner-fence-client.js";
 import { ownerGateStub } from "./rpc-release.js";
 import { agentTurnSessionId } from "./workspace.js";
-import { isSlackConversationId } from "./slack/conversation-id.js";
-import { HEADER_GATE_ADMITTED } from "./turn-start-request.js";
 import { parseCloudExecutionSelection } from "./turn-start-request.js";
 import { sha256Hex } from "./hash.js";
 import { CloudAgentCapError, checkContainerCaps } from "./container-cap.js";
@@ -153,7 +151,17 @@ export const advanceCloudAgentControlReceipt = (
   ) {
     receipt = { ...receipt, executorDeviceId: existing.executorDeviceId };
   }
-  if (receipt.attemptGeneration > existing.attemptGeneration) return receipt;
+  if (receipt.attemptGeneration > existing.attemptGeneration) {
+    return {
+      ...receipt,
+      ...(receipt.execution === undefined && existing.execution !== undefined
+        ? { execution: existing.execution }
+        : {}),
+      ...(receipt.description === undefined && existing.description !== undefined
+        ? { description: existing.description }
+        : {}),
+    };
+  }
   const existingTerminal = !isCloudAgentControlActive(existing.status);
   const receiptTerminal = !isCloudAgentControlActive(receipt.status);
   const merged = (
@@ -320,6 +328,7 @@ export type CloudAgentDispatchAttempt = Readonly<{
   originDeviceId?: string;
   originConversationId?: string;
   workspace?: AgentWorkspaceSize;
+  scheduled?: true;
   allowSpareThreadId?: boolean;
   onThreadIdSelected?: (threadId: string) => Promise<void>;
 }>;
@@ -440,9 +449,6 @@ export const dispatchCloudAgentTurn = async (args: {
   let chosenThreadId = attempt.threadId;
   let preclaimed: PreclaimedAgentStart | undefined;
   let admissionReplayed = false;
-  const spareEligibleWorld = !isSlackConversationId(
-    attempt.originConversationId ?? caller.conversationId,
-  );
   if (dependencies.admitAgentStart && !runsAsPiAgent(attempt.execution)) {
     const started = await dependencies.admitAgentStart({
       turnId: attempt.turnId,
@@ -452,8 +458,7 @@ export const dispatchCloudAgentTurn = async (args: {
       execution: attempt.execution,
       fallbackThreadId: attempt.threadId,
       ...(attempt.allowSpareThreadId ? { allowSpareThreadId: true } : {}),
-      claimSpare: attempt.attemptGeneration === 1,
-      spareEligibleWorld,
+      ...(attempt.originConversationId ? { originConversationId: attempt.originConversationId } : {}),
       ...(attempt.workspace ? { workspace: attempt.workspace } : {}),
       leaseId: crypto.randomUUID(),
     });
@@ -506,8 +511,6 @@ export const dispatchCloudAgentTurn = async (args: {
       ? attempt
       : { ...attempt, threadId: chosenThreadId };
   const release = async (options?: { rollbackPreclaimed?: boolean }) => {
-    // Retries reuse the first attempt's durable allocation and must never roll back
-    // resources that the first attempt may already own or be committing.
     if (admissionReplayed) return;
     if (options?.rollbackPreclaimed && preclaimed && dependencies.env.OWNER_GATES) {
       const gates = dependencies.env.OWNER_GATES;
@@ -536,11 +539,7 @@ export const dispatchCloudAgentTurn = async (args: {
         );
       }
       if (preclaimed.spareClaim) {
-        tasks.push(
-          ownerGateStub(gates, caller.ownerId)
-            .returnAgentSpareLease(preclaimed.spareClaim)
-            .catch(() => undefined),
-        );
+        tasks.push(returnAgentSpare({ OWNER_GATES: gates }, caller.ownerId, preclaimed.spareClaim));
       }
       await Promise.all(tasks);
     }
@@ -575,6 +574,7 @@ export const dispatchCloudAgentTurn = async (args: {
           ? { originDeviceId: effectiveAttempt.originDeviceId }
           : {}),
         ...(effectiveAttempt.workspace ? { workspace: effectiveAttempt.workspace } : {}),
+        ...(effectiveAttempt.scheduled ? { scheduled: true as const } : {}),
         lineage: {
           depth: agentDepth,
           ...(caller.parentThreadId
@@ -674,6 +674,7 @@ export const dispatchCloudAgentTurn = async (args: {
       ? { originConversationId: effectiveAttempt.originConversationId }
       : {}),
     ...(effectiveAttempt.workspace ? { workspace: effectiveAttempt.workspace } : {}),
+    ...(effectiveAttempt.scheduled ? { scheduled: true as const } : {}),
     ...(preclaimed ? { preclaimed } : {}),
   };
   let response: Response | undefined;
@@ -694,7 +695,6 @@ export const dispatchCloudAgentTurn = async (args: {
         "content-type": "application/json",
         "x-stella-build-session-name": chosenThreadId,
         "x-stella-turn-broker-endpoint": `${publicOrigin}/sessions/${encodeURIComponent(chosenThreadId)}/turn-broker`,
-        [HEADER_GATE_ADMITTED]: "1",
       },
       body: JSON.stringify(payload),
       ...(args.signal ? { signal: args.signal } : {}),
@@ -737,8 +737,6 @@ export const dispatchCloudAgentTurn = async (args: {
         await release({ rollbackPreclaimed: true });
       }
     }
-    // The thread's previous turn is still ending (a Stop or a superseded run cancelling in its container): this one
-    // starts once it has, so it is retried rather than refused (as a Claude Code orchestrator turn is).
     if (
       response.status === 409 &&
       (body.reason === "previous_turn_recovering" || body.reason === "cancellation_join_pending")
@@ -866,6 +864,7 @@ export type PiThreadAttempt = Readonly<{
   originDeviceId?: string;
   lineage: AgentLineage;
   workspace?: AgentWorkspaceSize;
+  scheduled?: true;
 }>;
 
 export type PiThreadStart = Readonly<{
@@ -900,7 +899,7 @@ export type PiThreadStop = Readonly<{
   attemptGeneration: number;
 }>;
 
-export type PiThreadStopResult = "stopped" | "terminal" | "changed" | "unknown";
+export type PiThreadStopResult = "stopped" | "pending" | "terminal" | "changed" | "unknown";
 
 export type CloudAgentAttemptState =
   | "running"
@@ -929,6 +928,7 @@ export type PiHarnessAgentControlResult =
   | "steered"
   | "resumed"
   | "stopped"
+  | "pending"
   | "not_running"
   | "not_found";
 
@@ -937,12 +937,10 @@ export type CloudAgentSteerResult =
       accepted: true;
       turnId: string;
       attemptGeneration: number;
-      /** pi records it in the thread's own run; a container only takes it into its attempt's inbox. */
       via?: "pi" | "container";
     }>
   | Readonly<{ accepted: false; reason: "not_running" | "busy" }>;
 
-/** Only into this attempt: a container whose turn is any other refuses the message (not_running). */
 export type CloudAgentSteerExpectation = Readonly<{ turnId: string; attemptGeneration: number }>;
 
 export const steerContainerAgent = async (
@@ -1011,7 +1009,7 @@ export const cancelCloudAgentAttempt = async (args: {
   attemptGeneration: number;
   cancelRequestId: string;
   reason: string;
-}): Promise<"canceled" | "changed"> => {
+}): Promise<"canceled" | "changed" | "pending"> => {
   const stopped = await args.env.ORCHESTRATOR_SESSIONS.getByName(
     args.conversationId,
   ).stopPiThread({
@@ -1022,6 +1020,7 @@ export const cancelCloudAgentAttempt = async (args: {
     attemptGeneration: args.attemptGeneration,
   });
   if (stopped === "changed") return "changed";
+  if (stopped === "pending") return "pending";
   if (stopped !== "unknown") return "canceled";
   const response = await args.env.BUILD_SESSIONS.getByName(args.threadId).fetch(
     "https://build-session/cancel",

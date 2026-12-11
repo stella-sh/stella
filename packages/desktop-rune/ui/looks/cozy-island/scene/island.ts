@@ -4,19 +4,14 @@ import { GROUND_H, lawnTop, shoreTop } from "./art";
 
 export type Ticker = (now: number, dt: number, resting: boolean) => void;
 
-/** What every piece of the scene knows: its colours, the window, and how to reach the others. */
 export type Island = {
   s: Scene;
   season: Season;
   w: number;
   h: number;
-  /** Where the ground strip begins. */
   top: number;
-  /** A burst of sparkles at a point. */
   sparkle: (x: number, y: number, count?: number, color?: string) => void;
-  /** Leaves (or petals, or snow) let go at a point. */
   shed: (x: number, y: number, count?: number) => void;
-  /** Joins the scene's one clock; returns how to leave it. */
   onTick: (tick: Ticker) => () => void;
 };
 
@@ -28,7 +23,6 @@ export function useIsland(): Island {
   return island;
 }
 
-/** Runs `tick` on the scene's clock for as long as the component is mounted. */
 export function useIslandTick(tick: Ticker) {
   const { onTick } = useIsland();
   const latest = useRef(tick);
@@ -36,7 +30,6 @@ export function useIslandTick(tick: Ticker) {
   useEffect(() => onTick((now, dt, resting) => latest.current(now, dt, resting)), [onTick]);
 }
 
-/** Timers that end with the component. */
 export function useLater() {
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {
@@ -57,13 +50,11 @@ export function useLater() {
 
 export type Spot = { x: number; y: number; scale: number };
 
-/** A point standing on the lawn: `depth` 0 is the crest at the back, 1 the edge of the sand. */
 export function standing(w: number, h: number, x: number, depth: number): { x: number; y: number } {
   const crest = lawnTop(x, w);
   return { x, y: h - GROUND_H + crest + 14 + depth * (shoreTop(x) - crest - 28) };
 }
 
-/** Where everything stands for a window of this size: fewer things as it narrows, so nothing crowds. */
 export function plan(w: number, h: number) {
   const wide = w >= 980;
   const mid = w >= 660;

@@ -5,15 +5,13 @@ import {
 } from "@stella/contracts/protocol";
 import { BootTimeline } from "../../../observability/boot-timing.js";
 import * as ModelCatalog from "../model-catalog.js";
-import { isPiChatsBusy, isPiChatsReplying } from "../sessions.js";
+import { isPiChatsAnswering, isPiChatsBusy, isPiChatsReplying } from "../sessions.js";
 import type { WorkerRpcHandlers } from "../rpc.js";
 import type { WorkerInitializationState } from "../types.js";
 
 export const lifecycleHandlers: WorkerRpcHandlers = {
   [METHOD_NAMES.INTERNAL_WORKER_INITIALIZE]: async (params, ctx) => {
     const timeline = new BootTimeline();
-    // Subscribe to the model catalog off the critical initialize path;
-    // sessions.ts awaits it before scheduleWarm, and listModels awaits it on demand.
     void ctx.modelCatalog.ensureSubscription().catch(() => undefined);
     return await ctx.sessions.initialize(params as WorkerInitializationState, {
       timeline,
@@ -42,6 +40,7 @@ export const lifecycleHandlers: WorkerRpcHandlers = {
       deviceId: session?.config.deviceId ?? null,
       piBusy: session ? isPiChatsBusy(session) : false,
       piReplying: session ? await isPiChatsReplying(session) : false,
+      piAnswering: session ? await isPiChatsAnswering(session) : false,
     };
   },
 
@@ -73,11 +72,21 @@ export const lifecycleHandlers: WorkerRpcHandlers = {
     const modelRuntime = await ctx.modelCatalog.ensureSubscription();
     const options = (
       Boolean(params) && typeof params === "object" ? params : {}
-    ) as { forceRefresh?: unknown; discoverLocalModels?: unknown };
+    ) as {
+      forceRefresh?: unknown;
+      discoverLocalModels?: unknown;
+      providers?: unknown;
+    };
+    const providers = Array.isArray(options.providers)
+      ? options.providers.filter(
+          (provider): provider is string => typeof provider === "string",
+        )
+      : [];
     return await ModelCatalog.toCatalogWireWithLevels(
       await modelRuntime.getSnapshotForListing({
         forceRefresh: options.forceRefresh === true,
         discoverLocalModels: options.discoverLocalModels === true,
+        providers,
       }),
     );
   },

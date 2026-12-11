@@ -72,8 +72,4 @@ export type AgentEventViews = {
     args: { threadId: string; after?: number; limit?: number };
     result: { events: AgentEventRecord[]; hasMore: boolean };
   };
-  "agentEvents.recent": {
-    args: { before?: number; limit?: number };
-    result: { events: AgentEventRecord[]; hasMore: boolean };
-  };
 };

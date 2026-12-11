@@ -4,7 +4,14 @@ import { setPendingComposerDraft } from "@/global/onboarding/chat/pending-handof
 import type { OnboardingChatHandoff } from "@/global/onboarding/chat/use-onboarding-chat";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { beginFirstRun } from "@/features/welcome/first-run";
+import { chooseFirstRunEngine } from "@/features/welcome/first-run-engine";
+import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
+import { startUsageNudges } from "@/features/nudges/usage-nudges-store";
+import { useSelfHostedServer } from "@/platform/backend/server-discovery";
+import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
+import { SelfModTipDialog } from "@/features/self-mod-tip/SelfModTipDialog";
 import { platformCapabilities } from "@/platform/capabilities";
+import { useT } from "@/shared/i18n";
 import { reportFirstAppPaint } from "@/shell/app-paint";
 import { LookBackdrop, LookDock, LookOverlay, LookSideDock } from "../looks/LookRuntime";
 import { reportStageBand } from "./workspace-stage/viewer-geometry";
@@ -13,8 +20,8 @@ import { RouterProvider } from "../app/route-store";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { dismissLaunchSplash, holdLaunchSplashUntilLive } from "./launch-splash";
 import { AskStellaSelectionChip } from "./selection/AskStellaSelectionChip";
+import { openPendingCatalogApp, useCatalogLaunch } from "./catalog/catalog-launch";
 
-// First run only: every later launch skips it.
 const OnboardingChatView = lazyScreen(() => import("../global/onboarding/chat/OnboardingChat"), (module) => module.OnboardingChat);
 
 function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
@@ -23,7 +30,6 @@ function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
 
   useEffect(() => dismissLaunchSplash(), []);
 
-  // A `stella://ask` request that comes before setup is done waits for the first chat's composer.
   useEffect(() => {
     const api = window.desktop?.website;
     if (!api?.takeAsk) return;
@@ -55,10 +61,10 @@ function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
   return <OnboardingChatView isAuthenticated={hasConnectedAccount} onComplete={handleComplete} />;
 }
 
-/** `.window-shell.full`: the shifting gradient behind `.full-body`. */
 function ShellChrome({ windowMode, children }: { windowMode: "app" | "onboarding"; children: ReactNode }) {
+  const t = useT();
   return (
-    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} label={windowMode === "onboarding" ? "Onboarding" : undefined}>
+    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} label={windowMode === "onboarding" ? t("shell.onboardingLabel") : undefined}>
       <LookBackdrop />
       {windowMode === "app" ? <LookSideDock side="top" /> : null}
       <row id="full-body" w="full" grow={1} minH={0} onLayout={(r) => reportStageBand(r.y, r.h)}>
@@ -72,10 +78,20 @@ function ShellChrome({ windowMode, children }: { windowMode: "app" | "onboarding
   );
 }
 
+/** A catalog App waiting for the panel (a new install's first launch, a `stella://app` link) opens once the app is up. */
+function CatalogAppOpener() {
+  useEffect(() => {
+    void openPendingCatalogApp();
+    return window.desktop?.catalog?.onChanged?.(() => void openPendingCatalogApp());
+  }, []);
+  return null;
+}
+
 const HostedChatSurface = () => (
   <>
     <RouterProvider router={appRouter()} />
     <AskStellaSelectionChip />
+    {platformCapabilities.onboarding ? <CatalogAppOpener /> : null}
   </>
 );
 
@@ -86,18 +102,29 @@ const WebsiteShell = () => (
 );
 
 const DesktopFullShell = () => {
-  const { completed: onboardingDone, hydrated: onboardingHydrated } = useOnboardingState();
+  const { completed: onboardingDone, hydrated: onboardingHydrated, complete: completeOnboarding } = useOnboardingState();
   const [hasEnteredApp, setHasEnteredApp] = useState(() => readLocalOnboardingCompleted());
+
+  // A new install opens straight into its chat, where the welcome makes the first move; known at the first frame,
+  // so no frame of setup comes first. Only a self-hosted server's install still walks through pairing.
+  const catalog = useCatalogLaunch();
+  const selfHosted = useSelfHostedServer();
+  const skipSetup = !onboardingDone && (catalog?.mode === "first" || !selfHosted);
 
   const onboardingResolved = onboardingHydrated || onboardingDone;
   const appReady = onboardingResolved && onboardingDone && hasEnteredApp;
   const needsOnboarding = onboardingHydrated && !onboardingDone;
   const onboardingReady = useLazyReady(needsOnboarding, OnboardingChatView);
 
-  // A new install gets Stella's welcome in its chat once setup is done.
   useEffect(() => {
-    if (needsOnboarding) beginFirstRun();
-  }, [needsOnboarding]);
+    if (!needsOnboarding) return;
+    beginFirstRun();
+    if (!skipSetup) return;
+    startUsageNudges(false);
+    recordAnonymousCount({ type: "setup_step", step: "chat" });
+    void chooseFirstRunEngine().finally(() => recordAnonymousCount({ type: "engine_chosen" }));
+    completeOnboarding();
+  }, [needsOnboarding, skipSetup, completeOnboarding]);
 
   useEffect(() => {
     if (!onboardingResolved || !onboardingDone) return;
@@ -116,8 +143,16 @@ const DesktopFullShell = () => {
   }, [appReady]);
 
   return (
-    <ShellChrome windowMode={needsOnboarding ? "onboarding" : "app"}>
-      {appReady ? <HostedChatSurface /> : needsOnboarding && onboardingReady ? <OnboardingExperience onEnteredApp={() => setHasEnteredApp(true)} /> : null}
+    <ShellChrome windowMode={needsOnboarding && !skipSetup ? "onboarding" : "app"}>
+      {appReady ? (
+        <>
+          <HostedChatSurface />
+          <MultiPlanTipDialog />
+          <SelfModTipDialog />
+        </>
+      ) : needsOnboarding && !skipSetup && onboardingReady ? (
+        <OnboardingExperience onEnteredApp={() => setHasEnteredApp(true)} />
+      ) : null}
     </ShellChrome>
   );
 };

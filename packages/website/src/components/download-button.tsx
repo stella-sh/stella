@@ -1,11 +1,14 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { reportGoogleAdsDownload } from "@/components/google-ads-tag";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { catalogApp } from "@stella/contracts/catalog-apps";
 import { cleanAskText, isInstallGuideId } from "@stella/contracts/install-source";
+import { showAfterDownload } from "@/components/after-download";
 import { installCommand } from "@/lib/downloads";
 import { detectPlatform, isPhonePlatform, type PhonePlatform, type Platform } from "@/lib/platform";
+import { useLocalizeHref, useMessages } from "@/i18n/client";
+import { localeFromSegment } from "@/i18n/config";
 
 function AppleIcon({ size = 18 }: { size?: number }) {
   return (
@@ -72,21 +75,17 @@ const DOWNLOADS = {
   linuxDebArm64: "/download/linux-deb-arm64",
 } as const;
 
-/** Whether this Linux browser runs on arm64; its user agent says so (`Linux aarch64`). */
 const linuxArm = (): boolean => typeof navigator !== "undefined" && /aarch64|arm64/i.test(navigator.userAgent);
-// ChromeOS's Linux environment is Debian 12 on most Chromebooks, older than the Linux build needs
-// (glibc 2.38), so a Chromebook gets the web app and the send-to-computer handoff instead.
 const chromebook = (): boolean => typeof navigator !== "undefined" && /\bCrOS\b/.test(navigator.userAgent);
 
 export const APP_STORE_URL = "https://apps.apple.com/us/app/stella-your-ai/id6761148311";
 export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.fromyou.stella";
 const DOWNLOAD_PAGE_PATH = "/download";
 
-const ariaLabels: Record<"mac" | "windows" | "linux", string> = {
-  mac: "Download for Mac",
-  windows: "Download for Windows",
-  linux: "Install Stella for Linux",
-};
+function useAriaLabels(): Record<"mac" | "windows" | "linux", string> {
+  const d = useMessages("common").download;
+  return { mac: d.downloadForMac, windows: d.downloadForWindows, linux: d.installForLinux };
+}
 
 function subscribeNoop() {
   return () => {};
@@ -100,10 +99,6 @@ export function usePlatform(): Platform {
   );
 }
 
-/**
- * One anonymous count of a visitor's choice that leaves no request of its own on stella.sh (a store
- * link, sending the link to a computer). The worker records it beside installer clicks.
- */
 export function siteEvent(event: string, guide?: string) {
   try {
     navigator.sendBeacon?.(
@@ -115,43 +110,82 @@ export function siteEvent(event: string, guide?: string) {
 }
 
 const GUIDE_PATH = /^\/how\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,100})\/?$/;
+const APP_PATH = /^\/apps\/([a-z0-9-]{1,100})\/?$/;
 
+/** An App's own page counts as the guide `apps/<id>` for its downloads. */
+const appPageGuide = (pathname: string | null): string | null => {
+  const id = pathname ? APP_PATH.exec(pathname)?.[1] : undefined;
+  return id && catalogApp(id) ? `apps/${id}` : null;
+};
+
+const AI_PATH = /^\/ai\/([a-z0-9-]{1,100})\/?$/;
+const TOP_SEGMENT = /^\/([a-z0-9-]{1,40})(?:\/|$)/;
+
+/**
+ * Every other page names itself on its downloads, so an install can be tied to the page it came from:
+ * `ai/<page>` for an /ai page, `site/home` for the home page and `site/<section>` for the rest
+ * (`site/download`, `site/pricing`, `site/how` for the guide hubs…). Shaped like a guide id, so the
+ * download route, install.sh and the app carry and record it the same way; no /how niche is named
+ * `ai` or `site`, so it never reads as a guide.
+ */
+const pageSource = (pathname: string | null): string | null => {
+  if (!pathname) return null;
+  const first = pathname.split("/")[1];
+  const bare =
+    first && localeFromSegment(first) ? pathname.slice(first.length + 1) || "/" : pathname;
+  if (bare === "/") return "site/home";
+  const ai = AI_PATH.exec(bare)?.[1];
+  if (ai) return `ai/${ai}`;
+  const top = TOP_SEGMENT.exec(bare)?.[1];
+  return top ? `site/${top}` : null;
+};
 const readGuideParam = (): string | null => {
   const from = new URLSearchParams(window.location.search).get("from")?.trim().toLowerCase();
   return isInstallGuideId(from) ? from : null;
 };
 
-/**
- * The stella.sh guide (`niche/slug`) this page belongs to: the /how guide it is, or the guide a
- * visitor arrived from (`?from=`, carried to /download), so every download link on it carries it.
- */
 export function usePageGuide(explicit?: string): string | undefined {
   const pathname = usePathname();
   const fromParam = useSyncExternalStore(subscribeNoop, readGuideParam, () => null);
   if (explicit) return explicit;
   const match = pathname ? GUIDE_PATH.exec(pathname) : null;
-  return match ? `${match[1]}/${match[2]}` : (fromParam ?? undefined);
+  return match ? `${match[1]}/${match[2]}` : (appPageGuide(pathname) ?? fromParam ?? pageSource(pathname) ?? undefined);
 }
 
 const readAskParam = (): string | null => cleanAskText(new URLSearchParams(window.location.search).get("ask"));
 
-/**
- * What a visitor asked for in the Ask Stella chat, when this page carries it (`?ask=`: the
- * /download link a phone sent to its computer), so the downloads on it carry it on to the app.
- */
 export function usePageAsk(explicit?: string): string | undefined {
   const askParam = useSyncExternalStore(subscribeNoop, readAskParam, () => null);
   return explicit || askParam || undefined;
 }
 
-/** A download link (`/download…`) that carries the page's guide and Ask Stella request. */
-export function useDownloadHref(href: string, explicitGuide?: string): string {
-  return withGuide(href, usePageGuide(explicitGuide), usePageAsk());
+/** The catalog App (contracts/catalog-apps.ts) a page's downloads open first, set by the page itself. */
+const PageAppContext = createContext<string | null>(null);
+
+/** Every download link inside carries `app=<id>`, when `app` is a listed App id. */
+export function PageApp({ app, children }: { app?: string | null; children: ReactNode }) {
+  return <PageAppContext.Provider value={catalogApp(app)?.id ?? null}>{children}</PageAppContext.Provider>;
 }
 
-export function SendToComputer({ className, guide, ask }: { className?: string; guide?: string; ask?: string }) {
+const readAppParam = (): string | null =>
+  catalogApp(new URLSearchParams(window.location.search).get("app")?.trim().toLowerCase())?.id ?? null;
+
+/** The listed App this page's downloads are for: the explicit one, the page's own, or `?app=`. */
+export function usePageApp(explicit?: string): string | undefined {
+  const own = useContext(PageAppContext);
+  const appParam = useSyncExternalStore(subscribeNoop, readAppParam, () => null);
+  return catalogApp(explicit)?.id ?? own ?? appParam ?? undefined;
+}
+
+export function useDownloadHref(href: string, explicitGuide?: string): string {
+  return withGuide(href, usePageGuide(explicitGuide), usePageAsk(), usePageApp());
+}
+
+export function SendToComputer({ className, guide, ask, app }: { className?: string; guide?: string; ask?: string; app?: string }) {
+  const d = useMessages("common").download;
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const downloadPath = withGuide(DOWNLOAD_PAGE_PATH, usePageGuide(guide), usePageAsk(ask));
+  const localize = useLocalizeHref();
+  const downloadPath = withGuide(localize(DOWNLOAD_PAGE_PATH), usePageGuide(guide), usePageAsk(ask), usePageApp(app));
 
   async function send() {
     const url = `${window.location.origin}${downloadPath}`;
@@ -159,8 +193,8 @@ export function SendToComputer({ className, guide, ask }: { className?: string; 
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: "Stella for your computer",
-          text: "Download Stella on your computer:",
+          title: d.shareTitle,
+          text: d.shareText,
           url,
         });
         return;
@@ -178,33 +212,31 @@ export function SendToComputer({ className, guide, ask }: { className?: string; 
   }
 
   return (
-    <p className={["download-handoff", className].filter(Boolean).join(" ")}>
-      <span>
-        For your computer: <strong>stella.sh/download</strong>
-      </span>
-      <button type="button" className="download-handoff__send" onClick={send}>
-        {state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : "Send link"}
-      </button>
-    </p>
+    <button
+      type="button"
+      className={["button button--quiet download-send", className].filter(Boolean).join(" ")}
+      onClick={send}
+      aria-label={d.sendLinkLabel}
+    >
+      {state === "copied" ? d.linkCopied : state === "failed" ? d.copyFailed : d.sendToComputer}
+    </button>
   );
 }
 
-/**
- * A /how guide (or a desktop-only /ai page) read on a phone: the task runs on a computer, so it says
- * so plainly and sends this page to the visitor's computer through the phone's share sheet (mail or
- * message it to yourself), or copies the link where there is no share sheet. No phone-app offer
- * here: the phone app can't do a PC task.
- */
-function GuideToComputer({ guide, ask }: { guide?: string; ask?: string }) {
+function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; app?: string }) {
+  const d = useMessages("common").download;
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  // A page that names its own App sends itself (its downloads carry the App); an App that only came
+  // in on the address (?app=) goes along on the download page's link.
+  const own = useContext(PageAppContext);
 
   async function send() {
-    // An Ask Stella request goes as the /download page that carries it on to the app.
-    const url = `${window.location.origin}${ask ? withGuide(DOWNLOAD_PAGE_PATH, guide, ask) : window.location.pathname}`;
+    const carry = ask || (app && app !== own);
+    const url = `${window.location.origin}${carry ? withGuide(DOWNLOAD_PAGE_PATH, guide, ask, app) : window.location.pathname}`;
     if (typeof navigator.share === "function") {
       siteEvent("send-link", guide);
       try {
-        await navigator.share({ title: document.title, text: "Open this on my computer:", url });
+        await navigator.share({ title: document.title, text: d.shareThisText, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -221,23 +253,18 @@ function GuideToComputer({ guide, ask }: { guide?: string; ask?: string }) {
   }
 
   return (
-    <>
-      <p className="guide-handoff">Stella does this on a Windows, Mac or Linux computer.</p>
+    <div className="download-pair download-pair--one">
       <button type="button" className="button button--primary button--download" onClick={send} data-guide={guide}>
-        {state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : "Send to my computer"}
+        {state === "copied" ? d.linkCopied : state === "failed" ? d.copyFailed : d.sendToMyComputer}
       </button>
-    </>
+    </div>
   );
 }
 
-/**
- * A download link that carries the stella.sh guide the visitor came from (`niche/slug`) and, from
- * the Ask Stella chat, what they asked for (`ask`): the browser records the URL on the download and
- * the app's first run reads both back from it.
- */
-export const withGuide = (url: string, guide?: string, ask?: string): string => {
+export const withGuide = (url: string, guide?: string, ask?: string, app?: string): string => {
   const params = [
     ...(guide ? [`from=${encodeURIComponent(guide)}`] : []),
+    ...(catalogApp(app) ? [`app=${encodeURIComponent(app!)}`] : []),
     ...(ask ? [`ask=${encodeURIComponent(ask)}`] : []),
   ];
   if (params.length === 0) return url;
@@ -247,16 +274,17 @@ export const withGuide = (url: string, guide?: string, ask?: string): string => 
 };
 
 export function LinuxInstallOptions({
-  onSelectAsset,
   guide,
   ask,
+  app,
 }: {
-  onSelectAsset?: (url: string) => void;
   guide?: string;
   ask?: string;
+  app?: string;
 }) {
+  const d = useMessages("common").download;
   const [copied, setCopied] = useState(false);
-  const command = installCommand(guide);
+  const command = installCommand(guide, app);
 
   async function copyCommand() {
     try {
@@ -270,65 +298,54 @@ export function LinuxInstallOptions({
   const deb = linuxArm() ? DOWNLOADS.linuxDebArm64 : DOWNLOADS.linuxDeb;
   return (
     <>
-      <a
-        className="download-menu__option"
-        href={deb}
-        onClick={(event) => {
-          event.preventDefault();
-          onSelectAsset?.(deb);
-        }}
-      >
-        <strong>Ubuntu, Debian, Mint</strong>
-        <span>Open the download to install it in App Center</span>
-      </a>
+      {/* A .deb install can't hand Stella the App to open first, so a download for an App leaves it out. */}
+      {app ? null : (
+        <a
+          className="download-menu__option"
+          href={deb}
+        >
+          <strong>{d.debTitle}</strong>
+          <span>{d.debBody}</span>
+        </a>
+      )}
 
       <div className="download-menu__install">
-        <strong>One-line install</strong>
-        <span>Installs the launcher and adds Stella to your app menu.</span>
+        <strong>{d.oneLineTitle}</strong>
+        <span>{d.oneLineBody}</span>
         <code data-testid="linux-install-command">{command}</code>
         <button
           type="button"
           className="button button--compact"
           onClick={copyCommand}
-          aria-label="Copy the Stella install command"
+          aria-label={d.copyCommandLabel}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? d.copied : d.copy}
         </button>
       </div>
 
       <a
         className="download-menu__option"
-        href={withGuide(DOWNLOADS.linux, guide, ask)}
-        onClick={(event) => {
-          event.preventDefault();
-          onSelectAsset?.(withGuide(DOWNLOADS.linux, guide, ask));
-        }}
+        href={withGuide(DOWNLOADS.linux, guide, ask, app)}
       >
-        <strong>Launcher (x64)</strong>
-        <span>Direct download — you run chmod +x yourself</span>
+        <strong>{d.launcherX64}</strong>
+        <span>{d.launcherBody}</span>
       </a>
       <a
         className="download-menu__option"
-        href={withGuide(DOWNLOADS.linuxArm64, guide, ask)}
-        onClick={(event) => {
-          event.preventDefault();
-          onSelectAsset?.(withGuide(DOWNLOADS.linuxArm64, guide, ask));
-        }}
+        href={withGuide(DOWNLOADS.linuxArm64, guide, ask, app)}
       >
-        <strong>Launcher (arm64)</strong>
-        <span>Direct download — you run chmod +x yourself</span>
+        <strong>{d.launcherArm64}</strong>
+        <span>{d.launcherBody}</span>
       </a>
     </>
   );
 }
 
-/**
- * The Linux "Install Stella" menu: a `<details>` that also closes on Escape (focus returns to the
- * button) and on a press anywhere outside it, as a menu should.
- */
 function LinuxMenu({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
+  const d = useMessages("common").download;
+  const ariaLabels = useAriaLabels();
 
   useEffect(() => {
     if (!open) return;
@@ -363,7 +380,7 @@ function LinuxMenu({ children }: { children: React.ReactNode }) {
   return (
     <details ref={ref} className="download-menu" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="button button--primary button--download" aria-label={ariaLabels.linux} title={ariaLabels.linux}>
-        Install Stella
+        {d.installStella}
         <LinuxIcon size={18} />
       </summary>
       {children}
@@ -373,6 +390,7 @@ function LinuxMenu({ children }: { children: React.ReactNode }) {
 
 export function PhoneStoreLink({ platform }: { platform: PhonePlatform }) {
   const ios = platform === "ios";
+  const d = useMessages("common").download;
   return (
     <a
       className="button button--primary button--download"
@@ -380,56 +398,56 @@ export function PhoneStoreLink({ platform }: { platform: PhonePlatform }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={() => siteEvent(ios ? "app-store" : "play-store")}
-      aria-label={ios ? "Get Stella on the App Store" : "Get Stella on Google Play"}
+      aria-label={ios ? d.getOnAppStore : d.getOnGooglePlay}
     >
-      Get the app
+      {d.getTheApp}
       {ios ? <AppleIcon size={18} /> : <PlayIcon size={18} />}
     </a>
   );
 }
 
-/**
- * `guide`: the /how guide this button sits on, carried into the download (see /download/[platform]).
- * `desktopOnly`: the page's task needs a computer, so phones get the send-to-computer handoff
- * instead of the phone app.
- * `ask`: what the visitor asked for in the Ask Stella chat, carried into the download.
- */
 export function DownloadButton({
   guide: explicitGuide,
   desktopOnly = false,
   ask: explicitAsk,
-}: { guide?: string; desktopOnly?: boolean; ask?: string } = {}) {
+  app: explicitApp,
+}: { guide?: string; desktopOnly?: boolean; ask?: string; app?: string } = {}) {
   const platform = usePlatform();
   const guide = usePageGuide(explicitGuide);
   const ask = usePageAsk(explicitAsk);
+  const app = usePageApp(explicitApp);
+  const carried = { ...(guide ? { guide } : {}), ...(ask ? { ask } : {}), ...(app ? { app } : {}) };
+  const d = useMessages("common").download;
+  const ariaLabels = useAriaLabels();
+  const localize = useLocalizeHref();
 
   if (isPhonePlatform(platform)) {
-    if (explicitGuide || desktopOnly) return <GuideToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />;
+    if (explicitGuide || desktopOnly) return <GuideToComputer {...carried} />;
     return (
-      <>
+      <div className="download-pair">
         <PhoneStoreLink platform={platform} />
-        <SendToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />
-      </>
+        <SendToComputer {...carried} />
+      </div>
     );
   }
 
   if (platform === "unknown") {
     return (
-      <a className="button button--primary button--download" href={withGuide(DOWNLOAD_PAGE_PATH, guide, ask)}>
-        Download Stella
+      <a className="button button--primary button--download" href={withGuide(localize(DOWNLOAD_PAGE_PATH), guide, ask, app)}>
+        {d.downloadStella}
       </a>
     );
   }
 
   if (platform === "linux" && chromebook()) {
-    if (explicitGuide || desktopOnly) return <GuideToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />;
+    if (explicitGuide || desktopOnly) return <GuideToComputer {...carried} />;
     return (
-      <>
+      <div className="download-pair">
         <a className="button button--primary button--download" href="/chat">
-          Open Stella in Chrome
+          {d.openInChrome}
         </a>
-        <SendToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />
-      </>
+        <SendToComputer {...carried} />
+      </div>
     );
   }
 
@@ -437,32 +455,45 @@ export function DownloadButton({
     return (
       <LinuxMenu>
         <div className="download-menu__options">
-          <LinuxInstallOptions
-            onSelectAsset={(url) => reportGoogleAdsDownload(url)}
-            {...(guide ? { guide } : {})}
-            {...(ask ? { ask } : {})}
-          />
+          <LinuxInstallOptions {...carried} />
         </div>
       </LinuxMenu>
     );
   }
 
-  const url = withGuide(DOWNLOADS[platform], guide, ask);
+  const url = withGuide(DOWNLOADS[platform], guide, ask, app);
   const PlatformIcon = platform === "windows" ? WindowsIcon : AppleIcon;
 
   return (
     <a
       className="button button--primary button--download"
       href={url}
-      onClick={(event) => {
-        event.preventDefault();
-        reportGoogleAdsDownload(url);
-      }}
+      onClick={() => showAfterDownload(platform, url)}
       aria-label={ariaLabels[platform]}
       title={ariaLabels[platform]}
     >
-      Download Stella
+      {d.downloadStella}
       <PlatformIcon size={18} />
+    </a>
+  );
+}
+
+/**
+ * The line beside a download button: Stella is free, and the computer app needs no account or AI plan.
+ * Where the main button is the phone app (which needs an account), it says the computer app is the one.
+ */
+export function FreeNote({ guide, desktopOnly = false, className }: { guide?: string; desktopOnly?: boolean; className?: string }) {
+  const platform = usePlatform();
+  const d = useMessages("common").download;
+  const phoneApp = !guide && !desktopOnly && (isPhonePlatform(platform) || (platform === "linux" && chromebook()));
+  return <span className={["free-note", className].filter(Boolean).join(" ")}>{phoneApp ? d.freeNoteComputer : d.freeNote}</span>;
+}
+
+export function HeroAlso({ href, children }: { href: string; children: ReactNode }) {
+  const localize = useLocalizeHref();
+  return (
+    <a className="button button--quiet hero-also" href={localize(href)}>
+      {children}
     </a>
   );
 }

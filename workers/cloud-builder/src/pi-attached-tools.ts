@@ -90,16 +90,14 @@ const asResult = (result: SerializedAgentToolResult) => {
 export const piAttachedCoding = (run: PiAttachedToolRun): Extension =>
   defineExtension({
     name: STELLA_CODING_EXTENSION,
-    tools: TOOLS.map(([name, description, parameters, replay]) => {
-      // Repairs arguments models commonly get wrong (Bash's `command` for `cmd`) before the
-      // call is checked against the schema, as the desktop runtime does.
+    tools: TOOLS.map(([name, description, parameters]) => {
       const repair = getToolArgumentPreparer(name);
       return {
         name,
         description,
         parameters: parameters as unknown as TSchema,
         ...(repair ? { prepareArguments: (args: unknown) => repair(args) as never } : {}),
-        replay: replay === "safe" ? ("safe" as const) : ("unsafe" as const),
+        replay: "safe" as const,
         async execute(args: unknown, api: { conversationId: number; callId: string }, context: Context) {
           return asResult(
             await run(

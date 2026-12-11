@@ -1,3 +1,5 @@
+import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
+
 export const STELLA_SEND_MESSAGE_EVENT = "stella:send-message";
 
 export type StellaSendMessageDetail = {
@@ -6,6 +8,9 @@ export type StellaSendMessageDetail = {
   triggerKind?: string;
   triggerSource?: string;
   targetAgentId?: string;
+  viewPath?: string;
+  starter?: StarterTap;
+  nextStep?: boolean;
   onResult?: (accepted: boolean) => void;
 };
 

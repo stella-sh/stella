@@ -5,11 +5,6 @@ import { useTokens } from "../../../../ui/theme/ThemeProvider";
 
 const fill = { position: "absolute", inset: 0, width: "100%", height: "100%" } as const;
 
-/**
- * The shifting-gradient backdrop as the web build draws it today (desktop-ui's ShiftingGradient):
- * the theme's blobs painted once per theme into a canvas the compositor stretches over the page,
- * or CSS radial gradients on low-power devices, instead of a PNG the page encodes and decodes.
- */
 export function ThemeBackdrop({ id = "theme-backdrop", mode = "soft", colorMode = "relative" }: { id?: string; mode?: GradientMode; colorMode?: GradientColor }) {
   const t = useTokens();
   const canvas = useRef<HTMLCanvasElement>(null);

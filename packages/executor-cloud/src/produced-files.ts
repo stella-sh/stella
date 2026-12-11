@@ -6,7 +6,7 @@ import {
   readWorkspaceFileNoFollow,
   statWorkspaceFileNoFollow,
 } from "@stella/runtime/kernel/tools/workspace-file-boundary.js";
-import { driveBatchKey } from "@stella/contracts/backend/drive";
+import { DRIVE_MAX_FILES_PER_REPORT, driveBatchKey } from "@stella/contracts/backend/drive";
 
 export const PRODUCED_FILE_AUTHORIZED_BYTES = Symbol(
   "stella.produced-file.authorized-bytes",
@@ -247,10 +247,10 @@ export const collectProducedFiles = async (options: {
 
 export type ProducedFileDelivery = {
   stored: Set<string>;
-  versions: Map<string, number>;
   skipped: Array<{ path: string; reason: string }>;
   renamed: Array<{ from: string; to: string; reason: string }>;
   replaced: Array<{ path: string; reason: string }>;
+  failed: string[];
 };
 
 export const reportProducedFiles = async (options: {
@@ -267,10 +267,10 @@ export const reportProducedFiles = async (options: {
   };
   const delivery: ProducedFileDelivery = {
     stored: new Set<string>(),
-    versions: new Map<string, number>(),
     skipped: [],
     renamed: [],
     replaced: [],
+    failed: [],
   };
   const batches: Payload[][] = [];
   let batch: Payload[] = [];
@@ -301,7 +301,10 @@ export const reportProducedFiles = async (options: {
       continue;
     }
     const cost = payload.contentBase64 !== undefined ? file.sizeBytes : 0;
-    if (batch.length > 0 && batchBytes + cost > INLINE_LIMIT_BYTES) {
+    if (
+      batch.length > 0 &&
+      (batch.length >= DRIVE_MAX_FILES_PER_REPORT || batchBytes + cost > INLINE_LIMIT_BYTES)
+    ) {
       batches.push(batch);
       batch = [];
       batchBytes = 0;
@@ -337,11 +340,12 @@ export const reportProducedFiles = async (options: {
           path: entry.path,
           reason: `${entry.path} could not be saved to the drive, so it is only in this sandbox.`,
         });
+        delivery.failed.push(entry.path);
       }
       continue;
     }
     const payload = (await response.json().catch(() => ({}))) as {
-      files?: Array<{ path?: string; stored?: boolean; updatedAt?: number }>;
+      files?: Array<{ path?: string; stored?: boolean }>;
       skipped?: Array<{ path?: string; reason?: string }>;
       renamed?: Array<{ from?: string; to?: string; reason?: string }>;
       replaced?: Array<{ path?: string; reason?: string }>;
@@ -349,9 +353,6 @@ export const reportProducedFiles = async (options: {
     for (const file of payload.files ?? []) {
       if (!file.stored || !file.path) continue;
       delivery.stored.add(file.path);
-      if (typeof file.updatedAt === "number") {
-        delivery.versions.set(file.path, file.updatedAt);
-      }
     }
     for (const entry of payload.skipped ?? []) {
       if (entry.path) {

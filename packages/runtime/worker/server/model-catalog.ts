@@ -14,7 +14,6 @@ import type { RuntimeRunner } from "./types.js";
 
 const loadRunLevels = () => import("../../kernel/model-run-levels.js");
 
-/** The catalog as the app reads it; `runLevels` gives each model's real levels (`kernel/model-run-levels`). */
 export const toCatalogWire = (
   { models, ...rest }: ModelRuntimeSnapshot,
   runLevels?: (model: Model<Api>) => ReasoningEffortLevel[],
@@ -42,7 +41,6 @@ export const toCatalogWire = (
   };
 };
 
-/** `toCatalogWire` with each model's real levels. */
 export const toCatalogWireWithLevels = async (snapshot: ModelRuntimeSnapshot): Promise<RuntimeModelCatalogSnapshot> =>
   toCatalogWire(snapshot, (await loadRunLevels()).modelRunLevels);
 
@@ -63,14 +61,17 @@ export const make = (hostBus: HostBus.Interface): Interface => {
   let warmTimer: WorkerTimerHandle | null = null;
 
   const ensureSubscription = async () => {
-    const loaded = await (modulePromise ??= import(
-      "../../kernel/model-runtime.js"
-    ));
+    const [loaded, { modelRunLevels }] = await Promise.all([
+      (modulePromise ??= import("../../kernel/model-runtime.js")),
+      loadRunLevels(),
+    ]);
     if (!disposed) {
       unsubscribe ??= loaded.modelRuntime.onCatalogChanged((snapshot) => {
-        void toCatalogWireWithLevels(snapshot).then((wire) => {
-          if (!disposed) hostBus.notify(NOTIFICATION_NAMES.MODEL_CATALOG_UPDATED, wire);
-        });
+        if (disposed) return;
+        hostBus.notify(
+          NOTIFICATION_NAMES.MODEL_CATALOG_UPDATED,
+          toCatalogWire(snapshot, modelRunLevels),
+        );
       });
     }
     return loaded.modelRuntime;

@@ -1,9 +1,3 @@
-/**
- * The Music app's genres: what each one asks BlueMetal for. Every song of a genre picks one of its
- * moods at random, so a station keeps moving instead of repeating one prompt. The user's steer, when
- * there is one, rides on top and wins over the genre's defaults (vocals included).
- */
-
 export const MUSIC_GENRES = [
   "lofi",
   "ambient",
@@ -154,7 +148,6 @@ const INSTRUMENTAL_ASKED = /\b(instrumental|no (?:vocals?|voice|singing|lyrics))
 
 const STEER_LEAD = "Direction from the listener, which wins over the rest: ";
 
-/** What BlueMetal is asked for: the genre, one of its moods, and the user's steer on top. */
 export const musicPrompt = (genre: MusicGenre, steer: string, pick: number = Math.random()): string => {
   const spec = GENRES[genre];
   const mood = spec.moods[Math.floor(pick * spec.moods.length) % spec.moods.length]!;
@@ -170,11 +163,6 @@ export const musicPrompt = (genre: MusicGenre, steer: string, pick: number = Mat
 };
 
 
-/**
- * Reads a song's genre and steer back from the prompt `musicPrompt` made for it, so songs listed by
- * the server (made on another device, or before this one kept a library) show like the rest.
- * Anything not made by the Music app gives null.
- */
 export const parseMusicPrompt = (prompt: unknown): { genre: MusicGenre; steer: string } | null => {
   if (typeof prompt !== "string") return null;
   const genre = MUSIC_GENRES.find((id) => prompt.startsWith(`${GENRES[id].base}: `));

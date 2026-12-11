@@ -4,6 +4,7 @@ import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js
 import { isolateToolProcessLaunch } from "../process-isolation.js";
 import {
   adoptContainedProcess,
+  claimLinuxShellSlot,
   createTaskContainment,
   endContainedProcesses,
   gatedLaunch,
@@ -21,9 +22,6 @@ export type SpawnedPtyShell = {
   close: () => void;
 };
 
-// Each command's own memory scope (Linux) or job (Windows), keyed by the
-// spawned process object; see task-containment.ts. A sandboxed cloud
-// identity already runs inside its own container boundary.
 const shellContainments = new WeakMap<object, TaskContainment>();
 
 const prepareShellContainment = (
@@ -55,7 +53,23 @@ export const spawnShellProcess = (
   windowsVerbatimArguments = false,
   processIdentity?: ToolProcessIdentity,
 ) => {
-  const contained = prepareShellContainment(shell, args, env, processIdentity);
+  let preContainment: TaskContainment | undefined;
+  if (
+    process.platform === "linux" &&
+    !processIdentity &&
+    !windowsVerbatimArguments
+  ) {
+    preContainment = createTaskContainment("shell");
+    const claimed = claimLinuxShellSlot(preContainment, shell, args, cwd, env);
+    if (claimed) {
+      adoptShell(claimed.child, claimed.child.pid, claimed.containment);
+      claimed.child.once("exit", () => releaseContainment(claimed.containment));
+      return claimed.child;
+    }
+  }
+  const contained = preContainment
+    ? { containment: preContainment, ...gatedLaunch(preContainment, shell, args, env) }
+    : prepareShellContainment(shell, args, env, processIdentity);
   const launch = isolateToolProcessLaunch({
     command: contained.command,
     commandArgs: contained.args,
@@ -241,7 +255,6 @@ const terminateShellTree = (
     reason,
   })
     .then(() => {
-      // Then what left the tree (setsid, double fork) but not its scope/job.
       const containment = shellContainments.get(key);
       return containment ? endContainedProcesses(containment, reason) : undefined;
     })

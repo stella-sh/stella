@@ -1,8 +1,7 @@
 import { app, BrowserWindow } from "../../host/platform/index.ts";
-import { writeFileSync } from "node:fs";
-import { relaunchApp } from "../launcher-client.js";
+import { restartApp } from "../launcher-client.js";
 import { isShellRecoverySurface } from "../windows/shell-window-factory.js";
-import { fromWindow, notify, notifyFromWindow, subscribe } from "./define.js";
+import { fromWindow, notify, notifyFromWindow, subscribe, syncCall } from "./define.js";
 import { uiStateUpdated } from "./events.js";
 /** @typedef {import("./define.js").Caller} Caller */
 /** @typedef {import("@stella/contracts/desktop/ui").UiState} UiState */
@@ -17,6 +16,7 @@ export const createUiApi = (options) => {
             ),
             /** @type {() => UiState | Promise<UiState>} */
             getState: () => options.uiState,
+            peekState: syncCall(/** @type {() => UiState} */ (() => options.uiState)),
             /** @type {(partial: Partial<UiState>) => UiState | Promise<UiState>} */
             setState: (partial) => {
                 const { isVoiceRtcActive, ...rest } = partial;
@@ -51,18 +51,7 @@ export const createUiApi = (options) => {
             ),
             relaunch: notify(
                 /** @type {() => unknown} */ (() => {
-                    const devRestartRequestFile = process.env.STELLA_DEV_RESTART_REQUEST_FILE;
-                    if (process.env.NODE_ENV === "development" && devRestartRequestFile) {
-                        try {
-                            writeFileSync(devRestartRequestFile, String(Date.now()), "utf8");
-                        }
-                        catch (error) {
-                            console.error("Failed to request dev relaunch:", error);
-                        }
-                        app.quit();
-                        return;
-                    }
-                    relaunchApp();
+                    restartApp();
                 }),
             ),
         },

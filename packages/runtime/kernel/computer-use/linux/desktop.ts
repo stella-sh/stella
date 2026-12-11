@@ -45,15 +45,10 @@ export interface LinuxDesktop {
   listWindows(): Promise<LinuxWindow[]>;
   focusedWindowId(): Promise<string | null>;
   pointer(): Promise<{ x: number; y: number } | null>;
-  /**
-   * `fresh`: the picture must show the app as it is now, even right after
-   * another capture (stale checks compare it against an observation).
-   */
   captureWindow(
     window: LinuxWindow,
     options?: { fresh?: boolean },
   ): Promise<LinuxCapture>;
-  /** Readies a capture that is about to come (see HyprlandDesktop). */
   primeCapture?(window: LinuxWindow): Promise<void>;
   prepareWindow(window: LinuxWindow): Promise<void>;
   closeInput?(): Promise<void>;

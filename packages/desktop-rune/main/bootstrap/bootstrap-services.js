@@ -1,5 +1,6 @@
 import { app } from "../../host/platform/index.ts";
-import { DESKTOP_DIR } from "../app-paths.js";
+import path from "node:path";
+import { DESKTOP_DIR, STELLA_APP_DIR } from "../app-paths.js";
 import { AuthService, launcherServerId } from "../services/auth-service.js";
 import { SelfHostService } from "../services/self-host-service.js";
 import { redeemConnectClaim } from "../services/connect-claim-service.js";
@@ -22,14 +23,17 @@ import { LocalChatHistoryService } from "../services/local-chat-history-service.
 import { SecurityPolicyService } from "../services/security-policy-service.js";
 import { UiStateService } from "../services/ui-state-service.js";
 import { RENDERER_ORIGIN } from "@stella/node-shared/renderer/origin.js";
-import { getOnboardingCompleted } from "@stella/node-shared/preferences/local-preferences";
+import { getOnboardingCompleted, loadLocalPreferences } from "@stella/node-shared/preferences/local-preferences";
 import { startupAppPainted } from "../observability/app-paint.js";
 import { initMainProcessTelemetry } from "../observability/main-telemetry.js";
+import { TelemetryEligibility } from "../observability/telemetry-eligibility.js";
+import { noteTelemetryOptIn } from "../observability/telemetry-opt-in.js";
 import { AnonymousCounts } from "../observability/anonymous-counts.js";
 import { InstallSource } from "../services/install-source.js";
 import { getMainLogger } from "../observability/main-logger.js";
-import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, websiteAsk, } from "../api/events.js";
+import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, } from "../api/events.js";
 import { AskLinkInbox } from "../services/ask-link.js";
+import { CatalogLaunch } from "../services/catalog-launch.js";
 export const createBootstrapServices = (options) => {
     const { config, lifecycle, state } = options;
     const uiStateService = new UiStateService();
@@ -57,6 +61,23 @@ export const createBootstrapServices = (options) => {
     let connectorCredentialService = null;
     let selfHostService = null;
     const askLinkInbox = new AskLinkInbox();
+    // The catalog App this computer opens with (stella.sh/apps): decided before the window first draws.
+    const catalogLaunch = new CatalogLaunch({
+        stellaDataDirPath: config.stellaDataDirPath,
+        catalogDir: path.join(STELLA_APP_DIR, "packages", "desktop-rune", "catalog"),
+        isNewInstall: !getOnboardingCompleted(config.stellaDataDirPath),
+        onChange: () => catalogAppChanged.broadcast(options.getAllWindows()),
+        log: (message) => console.log(`[catalog] ${message}`),
+    });
+    const focusFullWindow = () => {
+        const full = state.windowManager?.getFullWindow();
+        if (full && !full.isDestroyed()) {
+            if (full.isMinimized())
+                full.restore();
+            full.show();
+            full.focus();
+        }
+    };
     const authService = new AuthService({
         authProtocol: config.authProtocol,
         projectDir: DESKTOP_DIR,
@@ -79,6 +100,10 @@ export const createBootstrapServices = (options) => {
                 full.focus();
             }
             askLinkInbox.receive(text, () => websiteAsk.broadcast(options.getAllWindows()));
+        },
+        onAppLink: (catalogApp) => {
+            focusFullWindow();
+            catalogLaunch.openLink(catalogApp);
         },
         onConnectClaim: (code) => {
             void redeemConnectClaim({
@@ -119,6 +144,7 @@ export const createBootstrapServices = (options) => {
             browserSignInResult.broadcast(options.getAllWindows(), result);
         },
     });
+    void app.whenReady().then(() => authService.keepLastFrame());
     selfHostService = new SelfHostService({
         getBackendUrl: () => authService.getBackendUrl(),
         getAuthToken: () => authService.getAuthToken(),
@@ -135,12 +161,20 @@ export const createBootstrapServices = (options) => {
             selfHostPairLink.broadcast(options.getAllWindows(), { link });
         },
     });
+    noteTelemetryOptIn(config.stellaDataDirPath);
     const telemetry = initMainProcessTelemetry({
         stellaDataDirPath: config.stellaDataDirPath,
         environment: config.telemetryEnvironment,
         getAuthToken: () => authService.getAuthToken(),
+        hasAccount: () => authService.hasStoredAccount(),
+    });
+    const telemetryEligibility = new TelemetryEligibility({
+        stellaDataDirPath: config.stellaDataDirPath,
+        hasAccount: () => authService.hasStoredAccount(),
     });
     const anonymousCounts = new AnonymousCounts({
+        eligibility: telemetryEligibility,
+        onCouldSendChanged: () => telemetryOptInChanged.broadcast(options.getAllWindows()),
         stellaDataDirPath: config.stellaDataDirPath,
         environment: config.telemetryEnvironment,
         isSignedIn: async () => Boolean((await authService.getAuthToken())?.trim()),
@@ -149,11 +183,11 @@ export const createBootstrapServices = (options) => {
         getStellaAppDir: () => state.stellaAppDir ?? config.stellaAppDir,
     });
     anonymousCounts.start();
-    authService.onAccountChange(() => void anonymousCounts.accountChanged());
-    // Capture new-install eligibility before UI interaction can complete onboarding.
+    authService.onAccountChange(() => {
+        void anonymousCounts.accountChanged();
+        void telemetry.flush();
+    });
     const isNewInstallAtBoot = !getOnboardingCompleted(config.stellaDataDirPath);
-    // The stella.sh guide a new install was downloaded from, read once at its
-    // first run (before setup finishes) for the welcome and the counts.
     const installSource = new InstallSource({
         stellaDataDirPath: config.stellaDataDirPath,
         isNewInstall: () => isNewInstallAtBoot,
@@ -166,6 +200,7 @@ export const createBootstrapServices = (options) => {
             }
         },
         onGuideFound: (guideId) => void anonymousCounts.recordInstallSource(guideId),
+        catalogApp: () => catalogLaunch.current(),
     });
     void installSource.guide();
     const userAskService = new UserAskService({
@@ -194,6 +229,8 @@ export const createBootstrapServices = (options) => {
             claudeAccountsChanged.broadcast(options.getAllWindows());
         },
         onCliFound: () => claudeCliUpdater.noteCliFound(),
+        backgroundChecks: () => authService.hasStoredAccount() ||
+            loadLocalPreferences(config.stellaDataDirPath).agentRuntimeEngine === "claude_code_local",
     });
     const memorySync = new MemorySyncService({
         stellaDataDir: config.stellaDataDirPath,
@@ -268,6 +305,7 @@ export const createBootstrapServices = (options) => {
     return {
         authService,
         askLinkInbox,
+        catalogLaunch,
         selfHostService,
         captureService,
         globalInputHook,

@@ -15,20 +15,18 @@ import {
 } from "@stella/contracts/auth-handoff";
 import type { BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 
-/** Requests kept at once: each "Sign in" press starts one; a code typed by hand finishes the newest. */
 const MAX_PENDING = 3;
 
 type Pending = { requestId: string; claimSecret: string; expiresAt: number };
 
 export type BrowserSignInDeps = {
   protocol: string;
-  /** Fetches from the backend as this app, without the stored session; throws on network failure or timeout. */
   request: SignInHandoffIo["request"];
   backendUrl: () => string | null;
   openExternal: (url: string) => Promise<void>;
   applySessionToken: (token: string) => Promise<unknown>;
-  /** Every sign-in that finished or failed here, wherever it was started from (a link, a typed code). */
   onResult: (result: BrowserSignInResult) => void;
+  refused?: boolean;
 };
 
 const base64Url = (bytes: Buffer) => bytes.toString("base64url");
@@ -52,13 +50,13 @@ const isWebUrl = (value: string): boolean => {
  */
 export class BrowserSignIn {
   private pending: Pending[] = [];
-  /** Requests already claimed here: the browser's "Open Stella" pressed again is not an error. */
   private readonly claimed = new Set<string>();
   private finishing: Promise<BrowserSignInResult> | null = null;
 
   constructor(private readonly deps: BrowserSignInDeps) {}
 
   async start(): Promise<BrowserSignInResult> {
+    if (this.deps.refused) return { ok: false, reason: "draft_copy" };
     const claimSecret = base64Url(randomBytes(32));
     // Only the browser opened here learns it (the address's fragment), so only that browser can approve.
     const launch = base64Url(randomBytes(32));
@@ -101,7 +99,6 @@ export class BrowserSignIn {
     return { ok: true };
   }
 
-  /** A `stella://sign-in` link the system opened Stella with; false for any other link. */
   handleLink(url: string): boolean {
     const handback = parseAppSignInLink(url, this.deps.protocol);
     if (!handback) return false;
@@ -109,7 +106,6 @@ export class BrowserSignIn {
     return true;
   }
 
-  /** What the person typed or pasted: the code from the browser, or the whole link. */
   async finishWithInput(input: string): Promise<BrowserSignInResult> {
     const read = readAppSignInInput(input, this.deps.protocol);
     if (!read) return { ok: false, reason: "bad_code" };
@@ -117,6 +113,11 @@ export class BrowserSignIn {
   }
 
   private async finish(handback: { requestId: string | null; code: string }): Promise<BrowserSignInResult> {
+    if (this.deps.refused) {
+      const refused: BrowserSignInResult = { ok: false, reason: "draft_copy" };
+      this.deps.onResult(refused);
+      return refused;
+    }
     if (this.finishing) return await this.finishing;
     this.finishing = this.claim(handback).finally(() => {
       this.finishing = null;

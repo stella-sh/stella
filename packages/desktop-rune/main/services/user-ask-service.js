@@ -50,13 +50,14 @@ import { showStellaNotification } from "./notification-service.js";
 import { PendingRequestStore } from "./pending-request-store.js";
 import { SavedSecureValues, matchSavedFields } from "./saved-secure-values.js";
 import { SavedValuesSync } from "./saved-values-sync.js";
+import { t } from "./i18n-service.js";
 import {
   canSealUserAskValue,
   createUserAskRecipientKey,
-  openUserAskSealedValue,
-  sealUserAskValue,
   hybridPinKey,
   hybridPinServer,
+  openUserAskSealedValue,
+  sealUserAskValue,
 } from "@stella/contracts/user-ask-seal";
 import { userAskClosed, userAskOpened, userAskSecureValuesSyncChanged, userAskUpdated } from "../api/events.js";
 const KEYCHAIN_FALLBACK_FILE = "user-ask-keychain.json";
@@ -88,9 +89,7 @@ const CLOUD_NOTIFICATIONS_PATH = "/api/user-asks/notifications";
 const CLOUD_OPEN_ASKS_VIEW = "userAsks.open";
 const CLOUD_REQUEST_TIMEOUT_MS = 10_000;
 const REMOTE_ANSWER_POLL_MS = 15_000;
-/** An ask from another computer may be in front of the user there: this one shows a banner only after this long. */
 const OTHER_COMPUTER_BANNER_DELAY_MS = 2 * 60_000;
-/** Window events after which the user is no longer looking at Stella. */
 const AWAY_EVENTS = ["blur", "hide", "minimize", "closed"];
 const ACCOUNT_FIELD_PATTERN = /^(user(name)?|e-?mail|login|account|handle|user ?id)$/i;
 const mergeFingerprints = mergeSecretFingerprints;
@@ -313,11 +312,9 @@ export class UserAskService {
     cloudOutboxExpiryTimer = null;
     cloudOutboxSaveScheduled = false;
     cloudOutboxFlushing = null;
-    /** "unknown" | "signed_in" | "signed_out" (confirmed only on explicit sign-out or clean null token). */
     authState = "unknown";
     pending = new PendingRequestStore();
     backend = null;
-    /** The window watched for the user leaving while an ask opened in front of them waits; `null` when none does. */
     presenceWatch = null;
     remoteWatchStop = null;
     remotePollTimer = null;
@@ -375,8 +372,6 @@ export class UserAskService {
             token = (await this.options.getAuthToken?.()) ?? null;
         }
         catch {
-            // Transient credential lookup failure: do not treat as confirmed sign-out.
-            // Retain scoped retry only when pending work exists.
             if (this.loadCloudOutbox().size > 0) {
                 this.scheduleCloudOutboxFlush(CLOUD_OUTBOX_RETRY_MS);
             }
@@ -512,12 +507,10 @@ export class UserAskService {
         timer.unref?.();
         this.mirroredNotified.set(ask.askId, timer);
     }
-    /** Whether Stella's window is in front of the user, so an ask's card is where they are looking. */
     userAtWindow() {
         const windowManager = this.options.notificationContext?.state?.windowManager;
         return Boolean(windowManager?.isWindowVisible() && windowManager.isWindowFocused());
     }
-    /** A desktop banner: quiet for a normal ask; sound and the system's urgent treatment for an urgent one. */
     showAskBanner(ask, reason) {
         if (!this.askNotificationsEnabled()) {
             this.options.log?.("user_ask_banner", { askId: ask.askId, tier: ask.tier, reason, shown: false, notifications: "off" });
@@ -527,14 +520,13 @@ export class UserAskService {
         const who = typeof ask.agentLabel === "string" && ask.agentLabel.trim() ? ask.agentLabel.trim() : "Stella";
         const urgent = ask.tier === "urgent";
         const shown = showStellaNotification(this.options.notificationContext, {
-            title: detail.kind === "question" ? `${who} needs an answer` : `${who} needs a value`,
+            title: t(detail.kind === "question" ? "userAsk.notification.needsAnswer" : "userAsk.notification.needsValue", { who }),
             body: userAskTitleOf(detail),
             silent: !urgent,
             urgency: urgent ? "critical" : "normal",
         });
         this.options.log?.("user_ask_banner", { askId: ask.askId, tier: ask.tier, reason, shown });
     }
-    /** Watches the window while an ask opened in front of the user waits, to reach them once they leave it. */
     watchPresence() {
         const window = this.options.notificationContext?.state?.windowManager?.getFullWindow?.() ?? null;
         if (!window || window.isDestroyed()) {
@@ -561,7 +553,6 @@ export class UserAskService {
             watch.window.off(event, watch.onAway);
         }
     }
-    /** The user left the window: every ask still waiting in front of them gets its banner, and the phone is told now. */
     userLeft() {
         this.stopPresenceWatch();
         for (const record of this.asks.values()) {
@@ -754,10 +745,6 @@ export class UserAskService {
                     request.savedOnly !== true &&
                     fields.some((field) => userAskFieldIsRememberable(field)) &&
                     this.sync.canUnlock()) {
-                    // The first time something here needs a saved value this
-                    // computer doesn't hold, offer to bring every saved value
-                    // from the user's other devices (the code check), then
-                    // look again. Declining asks the user as before.
                     const stopped = await this.whilePreAsking(request, async (signal) => {
                         const unlocked = await this.sync.unlockFor(save.service, signal);
                         if (unlocked === "unlocked" && !signal.aborted) {
@@ -891,7 +878,12 @@ export class UserAskService {
                 }
                 return { found: false, reason: "not_saved", savedHere: await this.savedSummaries() };
             }
-            sealed[field.id] = sealUserAskValue({ askId: releaseId, fieldId: field.id, value, recipientKey });
+            sealed[field.id] = sealUserAskValue({
+                askId: releaseId,
+                fieldId: field.id,
+                value,
+                recipientKey,
+            });
         }
         const { label, account, savedAt, service, askedService } = whole.saved;
         this.logRelease(use);
@@ -1556,7 +1548,6 @@ export class UserAskService {
             ...(resolved.expiresAt ? { expiresAt: resolved.expiresAt } : {}),
         };
     }
-    /** Whether questions may show a banner or reach the phone; kept on the account, cached here. */
     askNotificationsEnabled() {
         const dir = this.options.getStellaAppDir();
         return dir ? getUserAskNotifications(dir) : true;
@@ -1820,7 +1811,6 @@ export class UserAskService {
             method: "POST",
             body: JSON.stringify({ away: true }),
         });
-        // A backend from before the two tiers only knows numbered levels; 3 was its first phone push.
         if (response?.status === 400) {
             await this.cloudRequest(path, { method: "POST", body: JSON.stringify({ level: 3 }) });
         }
@@ -1922,7 +1912,6 @@ export class UserAskService {
         }
         return pruned;
     }
-    /** One-shot expiry timer while signed out so expired outbox entries never linger on disk without periodic polling. */
     scheduleSignedOutOutboxExpiry() {
         this.clearOutboxExpiryTimer();
         if (this.authState !== "signed_out") {
@@ -1992,7 +1981,6 @@ export class UserAskService {
             entry = { ...entry, ask: outbox.get(askId).ask };
         }
         outbox.set(askId, { ...entry, queuedAt: Date.now() });
-        // Terminal close/answer transitions persist synchronously so an immediate quit/restart never loses them.
         if (entry.op === "close") {
             this.saveCloudOutbox();
         }
@@ -2051,7 +2039,6 @@ export class UserAskService {
                 token = (await this.options.getAuthToken?.()) ?? null;
             }
             catch {
-                // Transient token-mint/network error: keep scoped retry, do not mark signed out.
                 return;
             }
             if (!token) {
@@ -2097,8 +2084,6 @@ export class UserAskService {
     async sendAskOpen(ask) {
         const present = this.asks.get(ask.askId)?.present === true;
         const response = await this.postAskOpen(ask, present);
-        // A backend from before `present` rejects the unknown key with a 400, which would
-        // otherwise settle the entry and leave the ask unpublished; it gets the ask without it.
         if (present && response?.status === 400) {
             return cloudPublishSettled(await this.postAskOpen(ask, false));
         }

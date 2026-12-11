@@ -1,3 +1,4 @@
+import { showToast } from "../../kit";
 import {
   enterSignedOutLocalMode,
   useChatStorageMode,
@@ -22,7 +23,7 @@ import {
 } from "@/global/auth/services/auth-session";
 import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
 import { isSelfHostedServer } from "@/platform/backend/server-discovery";
-import { showToast } from "@/ui/toast";
+import { translateNow } from "@/shared/i18n";
 
 export type AuthBootstrapStatus =
   | "loading_session"
@@ -66,6 +67,42 @@ export function useAuthState() {
   );
 }
 
+export const authBootstrapStateFor = (
+  snapshot: ReturnType<typeof getAuthSessionSnapshot>,
+): AuthBootstrapState => {
+  if (snapshot.isPending && !snapshot.data) {
+    return { status: "loading_session", error: null };
+  }
+  if (snapshot.status === "reauth_required") {
+    return { status: "reauth_required", error: null };
+  }
+  if (snapshot.data) {
+    const snapshotUserId = (
+      snapshot.data as { user?: { id?: string | null } }
+    ).user?.id?.trim();
+    return snapshotUserId
+      ? { status: "ready", error: null }
+      : {
+          status: "failed",
+          error: translateNow("global.auth.identityUnverified"),
+        };
+  }
+  if (snapshot.status !== "signed_out") {
+    return { status: "loading_session", error: null };
+  }
+  return {
+    status: isSelfHostedServer() ? "needs_pairing" : "signed_out",
+    error: null,
+  };
+};
+
+const initialAuthBootstrapState = (): AuthBootstrapState => {
+  if (!window.desktop) return { status: "loading_session", error: null };
+  const state = authBootstrapStateFor(getAuthSessionSnapshot());
+  if (state.status === "signed_out") enterSignedOutLocalMode();
+  return state;
+};
+
 function DesktopAuthRuntimeEffects({
   retryAttempt,
   setAuthBootstrapState,
@@ -81,49 +118,16 @@ function DesktopAuthRuntimeEffects({
       if (cancelled) return;
       if (handoff === "failed") {
         showToast({
-          title: "Couldn’t finish sign in",
-          description:
-            "Your existing Stella session is still active. You can try signing in again.",
+          title: translateNow("global.auth.handoffFailedTitle"),
+          description: translateNow("global.auth.handoffFailedBody"),
           variant: "error",
           action: SIGN_IN_TOAST_ACTION,
         });
       }
 
-      const snapshot = getAuthSessionSnapshot();
-      if (snapshot.isPending && !snapshot.data) {
-        setAuthBootstrapState({ status: "loading_session", error: null });
-        return;
-      }
-      if (snapshot.status === "reauth_required") {
-        setAuthBootstrapState({ status: "reauth_required", error: null });
-        return;
-      }
-      if (snapshot.data) {
-        const snapshotUserId = (
-          snapshot.data as { user?: { id?: string | null } }
-        ).user?.id?.trim();
-        if (!snapshotUserId) {
-          setAuthBootstrapState({
-            status: "failed",
-            error: "Stella could not verify the signed-in identity.",
-          });
-          return;
-        }
-        setAuthBootstrapState({ status: "ready", error: null });
-        return;
-      }
-
-      if (snapshot.status !== "signed_out") {
-        setAuthBootstrapState({ status: "loading_session", error: null });
-        return;
-      }
-
-      const selfHosted = isSelfHostedServer();
-      if (!selfHosted) enterSignedOutLocalMode();
-      setAuthBootstrapState({
-        status: selfHosted ? "needs_pairing" : "signed_out",
-        error: null,
-      });
+      const state = authBootstrapStateFor(getAuthSessionSnapshot());
+      if (state.status === "signed_out") enterSignedOutLocalMode();
+      setAuthBootstrapState(state);
     });
 
     return () => {
@@ -166,9 +170,6 @@ function DesktopAuthRuntimeEffects({
     });
   }, []);
 
-  // A sign-in finished in the person's browser: the desktop already holds the new session.
-  // Optional call: while an update moves the checkout, the outgoing host (an older release
-  // without this API) swaps in this module for a moment before it restarts.
   useEffect(
     () =>
       window.desktop?.system.onBrowserSignInResult?.((result) => {
@@ -189,18 +190,24 @@ export function BackendAuthProvider({
   children: ReactNode;
   enableRuntimeEffects?: boolean;
 }) {
-  const [authBootstrapState, setAuthBootstrapState] =
+  const [authBootstrapState, setAuthBootstrapStateRaw] =
     useState<AuthBootstrapState>(() =>
       enableRuntimeEffects
-        ? {
-            status: "loading_session",
-            error: null,
-          }
+        ? initialAuthBootstrapState()
         : {
             status: "ready",
             error: null,
           },
     );
+  const setAuthBootstrapState = useCallback(
+    (next: AuthBootstrapState) =>
+      setAuthBootstrapStateRaw((previous) =>
+        previous.status === next.status && previous.error === next.error
+          ? previous
+          : next,
+      ),
+    [],
+  );
   const [retryAttempt, setRetryAttempt] = useState(0);
   const retryAuthBootstrap = useCallback(() => {
     clearCachedToken();

@@ -15,12 +15,11 @@ import { fitPlan, FOOT, planOf } from "./plan";
 import { rest } from "./rest";
 import type { Sky } from "./sky";
 import { field, figureLines, figureNear, galaxy, type Field, type View } from "./stars";
-import { moonName, WORDS } from "./text";
+import { FIGURE_NAMES, moonName, WORDS } from "./text";
 
 const DAY = 86_400_000;
 const TAU = Math.PI * 2;
 const SPARKS = 8;
-/** How dark the sky must be (its depth) before its stars can be joined into a figure. */
 const FIGURE_DEPTH = 2.2;
 const FIGURE_MS = 1500;
 const BLANK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>`;
@@ -29,14 +28,10 @@ const ORIGIN = { left: 0, top: 0 };
 
 type Geo = { w: number; h: number; horizon: number; landTop: number; landH: number; ground: number; cx: number; rx: number; ry: number };
 
-/** How near the horizon the sun is (degrees either side) while the sky changes visibly inside a minute. */
 const TWILIGHT = 12;
-/** The ground deepens toward the window's foot, so it reads as land falling away rather than a bar. */
 const DEPTH = "#00000047";
-/** How high the ground's crest stands over the strip's one row. */
 const CREST = 86;
 
-/** The sun and moon cross the open sky beside the conversation, so the dome is centred there. */
 function geoOf(w: number, h: number): Geo {
   const p = planOf(w);
   const ground = h - CREST - (p.wide ? 0 : FOOT);
@@ -45,7 +40,6 @@ function geoOf(w: number, h: number): Geo {
   return { w, h, horizon, landTop: h - landH, landH, ground, cx: (p.field + w) / 2, rx: Math.max(120, (w - p.field) / 2 - 44), ry: horizon - 86 };
 }
 
-/** The moon's disc: its lit part turned toward the sun, the rest faintly lit by the Earth at night. */
 function moonSvg(lit: number, turn: number, night: number, low: number) {
   const r = 20;
   const bulge = Math.abs(1 - 2 * lit) * r;
@@ -64,10 +58,8 @@ type Scene = {
   nudge: number[];
   sent: Record<string, string>;
   grab: Grab | null;
-  /** The frame loop of a drag's return to now. */
   home: number;
   home2: number;
-  /** Twilight's change of mode under way: when it ends, the land's colours it began from, and whether the far side's first paint is still waiting. */
   dusk: { ends: number; land: string[]; ground: string; held: boolean } | null;
   figure: { stars: number[]; name: string; at: number } | null;
   timers: Record<string, ReturnType<typeof setTimeout>>;
@@ -79,6 +71,7 @@ export function Backdrop() {
   const { colorMode } = useTheme();
   const locale = useLocale();
   const words = useLookText(WORDS);
+  const figureNames = useLookText(FIGURE_NAMES);
   const visible = useDocumentVisible();
   const focused = useWindowFocus();
   const resting = useSyncExternalStore(rest.subscribe, rest.resting, rest.resting);
@@ -88,8 +81,10 @@ export function Backdrop() {
   const binds = useRef<Record<string, (el: unknown) => void>>({}).current;
   const bind = (name: string) => (binds[name] ??= (el) => void (els[name] = el as HostElement | null));
   const scene = useRef<Scene | null>(null);
-  const said = useRef({ words, clock: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }) });
+  const said = useRef({ words, figureNames, locale, clock: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }) });
   said.current.words = words;
+  said.current.figureNames = figureNames;
+  said.current.locale = locale;
 
   useLayoutEffect(() => {
     said.current.clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
@@ -107,7 +102,6 @@ export function Backdrop() {
 
   const bodyAt = (g: Geo, body: { x: number; y: number }) => [g.cx + body.x * g.rx, g.horizon - body.y * g.ry] as const;
 
-  /** The land, which the engine redraws rather than springs: through twilight's change of mode its colours follow the same curve here. */
   const paintLand = () => {
     const s = scene.current;
     if (!s) return 0;
@@ -128,7 +122,6 @@ export function Backdrop() {
     if (s && paintLand() > 0) s.home2 = requestAnimationFrame(glideLand);
   };
 
-  /** Lays the whole sky out for the clock's moment. */
   const paint = () => {
     const s = scene.current;
     if (!s) return;
@@ -138,8 +131,6 @@ export function Backdrop() {
       s.lastTint = performance.now();
       settle(true);
     }
-    // The engine reads the colours' spring as it draws the frame, so the first paint of the far
-    // side waits until the app's own quick spring, set as its tokens change, is behind it.
     const ends = duskEnds();
     if (ends > performance.now() && s.dusk?.ends !== ends) {
       s.dusk = { ends, land: s.sky.land, ground: s.sky.ground, held: true };
@@ -156,7 +147,6 @@ export function Backdrop() {
     const [sx, sy] = bodyAt(g, sky.sun);
     const [mx, my] = bodyAt(g, sky.moon);
 
-    // Stops land on whole points: the engine draws a gradient in bands, and a band edge between pixels leaves a hairline.
     put("air", { fill: sky.air[2]![1], gradient: { angle: 180, stops: [...sky.air.map(([at, c]) => [Math.round(at * g.horizon) / g.h, c]), [1, sky.air[5]![1]]] } });
     put("belt", sky.belt ? { opacity: 1, radial: { center: [1 - sx / g.w, g.horizon / g.h], radius: [g.w * 0.9, g.h * 0.3], stops: sky.belt } } : { opacity: 0 });
     put("glow", sky.glow ? { opacity: 1, radial: { center: [sx / g.w, g.horizon / g.h], radius: [Math.max(g.w, 700) * sky.glow.rx, g.h * sky.glow.ry], stops: sky.glow.stops } } : { opacity: 0 });
@@ -250,7 +240,7 @@ export function Backdrop() {
     });
     put("figure", { opacity: 1, paths: d ? [{ d, stroke: "#c8d6ff", strokeWidth: 1, cap: "round", opacity: 0.62 }, { d: ends, stroke: "#dfe8ff", strokeWidth: 7, cap: "round", opacity: 0.2 }] : [] });
     put("figureAt", { x: clamp(cx - 110, 8, s.geo.w - 228), y: Math.max(56, top - 34) });
-    put("figureName", { opacity: progress >= 1 ? 0.86 : 0, spans: [{ t: s.figure.name.toUpperCase() }] });
+    put("figureName", { opacity: progress >= 1 ? 0.86 : 0, spans: [{ t: (said.current.figureNames[s.figure.name] ?? s.figure.name).toLocaleUpperCase(said.current.locale) }] });
   };
 
   const hideFigure = () => {
@@ -284,7 +274,6 @@ export function Backdrop() {
     });
   };
 
-  /** Runs a short one-off animation by hand: `draw` gets its progress each frame. */
   const play = (name: string, ms: number, draw: (progress: number) => void) => {
     const s = scene.current;
     if (!s) return;
@@ -338,7 +327,6 @@ export function Backdrop() {
     later("tag", 5200, () => put("tagLines", { opacity: 0 }));
   };
 
-  /** A press on the open sky: a figure among the stars, a cloud, or a falling star. */
   const pressSky = (x: number, y: number) => {
     const s = scene.current;
     if (!s || y > s.geo.horizon) return;

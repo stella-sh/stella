@@ -1,3 +1,7 @@
+import {
+  BACKGROUND_WORK_COMMAND_CHARS,
+  BACKGROUND_WORK_COMMANDS_MAX,
+} from "@stella/executor-cloud/code-wake-protocol";
 import { validWakers, WAITING_FOR_MAX_CHARS } from "@stella/contracts/agent-waiting";
 import type { TurnBrokerTurnStateCheckpointReceipt } from "@stella/contracts/turn-credential-broker";
 import type { AgentExecutorResult } from "./shared/types.js";
@@ -52,6 +56,29 @@ export const validTurnStateCheckpointReceipt = (
   );
 };
 
+const validBackgroundWork = (value: unknown): boolean => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const work = value as Record<string, unknown>;
+  return (
+    Object.keys(work).every((key) =>
+      ["running", "commands", "restartEventId", "incarnation", "revision"].includes(key),
+    ) &&
+    typeof work.incarnation === "string" &&
+    /^[A-Za-z0-9-]{1,64}$/u.test(work.incarnation) &&
+    Number.isSafeInteger(work.revision) &&
+    Number(work.revision) >= 0 &&
+    Number.isSafeInteger(work.running) &&
+    Number(work.running) > 0 &&
+    typeof work.restartEventId === "string" &&
+    /^restart-shells:[0-9a-f]{48}$/u.test(work.restartEventId) &&
+    Array.isArray(work.commands) &&
+    work.commands.length <= BACKGROUND_WORK_COMMANDS_MAX &&
+    work.commands.every(
+      (command) => typeof command === "string" && command.length <= BACKGROUND_WORK_COMMAND_CHARS,
+    )
+  );
+};
+
 export const parseAgentExecutorResult = (
   value: unknown,
 ): AgentExecutorResult | null => {
@@ -66,6 +93,7 @@ export const parseAgentExecutorResult = (
     "wakers",
     "finished",
     "admitted",
+    "backgroundWork",
     "waitingReply",
     "usage",
     "checkpointPolicy",
@@ -101,7 +129,6 @@ export const parseAgentExecutorResult = (
   if (typeof result.waitingFor === "string" && result.waitingFor.length > WAITING_FOR_MAX_CHARS) {
     result.waitingFor = result.waitingFor.slice(0, WAITING_FOR_MAX_CHARS);
   }
-  // Receipts this Worker can't read are left out: the owner then offers those messages again rather than lose them.
   if (
     result.admitted !== undefined &&
     !(
@@ -112,7 +139,7 @@ export const parseAgentExecutorResult = (
   ) {
     delete result.admitted;
   }
-  // Wakers only describe a wait; a list this Worker can't read leaves the wait recorded without them.
+  if (result.backgroundWork !== undefined && !validBackgroundWork(result.backgroundWork)) delete result.backgroundWork;
   if (result.wakers !== undefined && !validWakers(result.wakers)) delete result.wakers;
   if (result.timings !== undefined) {
     const timings = result.timings;

@@ -1,6 +1,6 @@
-import { Button, Copy, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, T } from "../../kit/compat";
+import { fixed } from "../../theme";
+import { Button, Icons, Dialog, DialogHeader, DialogTitle } from "../../kit";
 import { useSelfHost } from "./self-host.styles";
-import { usePill } from "../shared/pill.styles";
 import { serverNow } from "@stella/contracts/server-clock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
@@ -25,7 +25,6 @@ const remaining = (expiresAt: number, now: number) => {
 
 export function ConnectDeviceDialog({ onClose }: { onClose: () => void }) {
   const s = useSelfHost();
-  const sPill = usePill();
   const t = useT();
   const [state, setState] = useState<State>({ kind: "starting" });
   const [now, setNow] = useState(() => serverNow());
@@ -45,8 +44,8 @@ export function ConnectDeviceDialog({ onClose }: { onClose: () => void }) {
       width: 400,
       margin: 1,
       errorCorrection: "M",
-      dark: "#000000",
-      light: "#ffffff",
+      dark: fixed.black,
+      light: fixed.white,
     });
     pendingId.current = result.pairingId;
     setState({ kind: "ready", pairing: { ...result, qr } });
@@ -98,22 +97,21 @@ export function ConnectDeviceDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent fit {...s.dialog_selfHostDialog}>
-        <DialogHeader {...s.selfHostDialog_dialogHeader}>
+    <Dialog id="connect-device-dialog" open onOpenChange={(open) => (!open ? onClose() : undefined)} fit>
+        <DialogHeader>
           <DialogTitle>{t("selfHost.device.title")}</DialogTitle>
         </DialogHeader>
         <col {...s.selfHostDialogBody}>
           {state.kind === "claimed" ? (
-            <DialogDescription {...s.selfHostDialogDescription}>
+            <text w="full" {...s.selfHostDialogDescription}>
               {state.deviceName
                 ? t("selfHost.device.claimedNamed", { name: state.deviceName })
                 : t("selfHost.device.claimed")}
-            </DialogDescription>
+            </text>
           ) : (
-            <DialogDescription {...s.selfHostDialogDescription}>
+            <text w="full" {...s.selfHostDialogDescription}>
               {t("selfHost.device.intro")}
-            </DialogDescription>
+            </text>
           )}
 
           {state.kind === "ready" ? (
@@ -122,40 +120,34 @@ export function ConnectDeviceDialog({ onClose }: { onClose: () => void }) {
                 <image src={state.pairing.qr} label={t("selfHost.device.qrAlt")} />
               </col>
               <row {...s.selfHostLink}>
-                <T {...s.selfHostLinkText}>{state.pairing.link}</T>
-                <Button variant="ghost" size="small" className="pill-btn" onClick={() => void copyLink(state.pairing.link)}>
-                  <Copy size={13} color={sPill.pillBtn.color} />
+                <text {...s.selfHostLinkText}>{state.pairing.link}</text>
+                <Button size="sm" icon={Icons.stella.Copy} onPress={() => void copyLink(state.pairing.link)}>
                   {copied ? t("selfHost.device.copied") : t("selfHost.device.copy")}
                 </Button>
               </row>
-              <T w="full" {...s.selfHostDialogMeta}>
+              <text w="full" {...s.selfHostDialogMeta}>
                 {t("selfHost.device.expires", { time: remaining(state.pairing.expiresAt, now) })}
-              </T>
+              </text>
             </>
           ) : state.kind === "starting" ? (
             <col w="full" {...s.selfHostQr} {...s.selfHostQrPlaceholder} />
           ) : state.kind === "expired" ? (
-            <T w="full" {...s.selfHostDialogError} role="status">
+            <text w="full" {...s.selfHostDialogError} role="status">
               {t("selfHost.device.expired")}
-            </T>
+            </text>
           ) : state.kind === "failed" ? (
-            <T w="full" {...s.selfHostDialogError} role="alert">
+            <text w="full" {...s.selfHostDialogError} role="alert">
               {state.error}
-            </T>
+            </text>
           ) : null}
 
           <row {...s.selfHostDialogActions}>
             {state.kind === "expired" || state.kind === "failed" ? (
-              <Button variant="ghost" className="pill-btn" onClick={() => void start()}>
-                {t("selfHost.device.newCode")}
-              </Button>
+              <Button size="lg" onPress={() => void start()}>{t("selfHost.device.newCode")}</Button>
             ) : null}
-            <Button variant="primary" className="pill-btn" onClick={onClose}>
-              {t("selfHost.device.done")}
-            </Button>
+            <Button variant="primary" size="lg" onPress={onClose}>{t("selfHost.device.done")}</Button>
           </row>
         </col>
-      </DialogContent>
     </Dialog>
   );
 }

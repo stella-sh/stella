@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { gmailThreadUrl, type EmailPageItem } from "@stella/contracts/email-page";
 import { openExternalUrl } from "@/platform/desktop/open-external";
-import { useLocale, useT, useTPlural } from "@/shared/i18n";
+import { useLocale, useT } from "@/shared/i18n";
 import { Icon } from "../../../../../desktop-rune/ui/kit";
 import { glyph } from "../../icons";
 import { Btn, formatWhen, HAIR, RichText, Spinner, T, tapLight, useEmailColors } from "./parts";
@@ -48,7 +48,6 @@ export const EmailItem = memo(function EmailItem({
 }) {
   const c = useEmailColors();
   const t = useT();
-  const tPlural = useTPlural();
   const locale = useLocale();
   const hasMore = Boolean(item.detail || item.draft);
   const thread = item.threads?.[0];
@@ -58,7 +57,6 @@ export const EmailItem = memo(function EmailItem({
   const emphasize = Boolean(item.urgent || (open && item.draft));
   const meta: string[] = [];
   if (item.from) meta.push(item.from);
-  if (item.count && item.count > 1) meta.push(tPlural("email.brief.emails", item.count));
   if (showAccount && thread?.account) meta.push(thread.account);
   const sendDisabled = draftText.trim().length === 0 || sending;
   const toggle = () => {

@@ -10,10 +10,6 @@ const CATALOG_ROOTS = [
     name: "desktop",
     dir: join(repoRoot, "packages/desktop-rune/ui/shared/i18n/locales"),
   },
-  {
-    name: "mobile (generated)",
-    dir: join(repoRoot, "packages/mobile/src/i18n/locales"),
-  },
 ];
 
 const PLURAL_CATEGORIES = new Set([
@@ -56,10 +52,6 @@ const leafPaths = (node, prefix = "", out = new Set()) => {
   return out;
 };
 
-/**
- * The paths of keys that appear twice in one object. JSON.parse keeps the last silently, so a second
- * block hides the first block's strings at runtime.
- */
 const duplicateKeys = (text) => {
   const found = [];
   let at = 0;
@@ -87,7 +79,7 @@ const duplicateKeys = (text) => {
         if (seen.has(key)) found.push(child);
         seen.add(key);
         space();
-        at += 1; // :
+        at += 1;
         value(child);
         space();
         if (text[at++] === "}") return;
@@ -118,7 +110,6 @@ const readCatalog = (dir, locale) => {
   return parsed;
 };
 
-/** Catalogs with a key twice in one object. */
 const duplicated = [];
 
 const checkRoot = ({ name, dir }) => {

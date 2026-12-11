@@ -11,9 +11,7 @@ import { usePlan } from "./plan";
 import { rest, setPresence } from "./rest";
 import { moonName, WORDS } from "./text";
 
-/** How long a conversation is left alone before the sky comes forward over it. */
 const QUIET_MS = 180_000;
-/** How long an empty chat is left alone before it does. */
 const EMPTY_MS = 8000;
 const SLACK_MS = 500;
 
@@ -27,11 +25,6 @@ function useDuskEase() {
 
 const CELL = 112;
 
-/**
- * The pointer stirring over the resting interface. The engine reports crossings, not moves, and
- * takes presses straight through an element that only listens for them: a grid of cells hears the
- * pointer cross from one to the next. The first report is the cell it was already resting in.
- */
 function Stir() {
   const grid = useViewport((w, h) => `${Math.ceil(w / CELL)}x${Math.ceil(h / CELL)}`);
   const cells = useMemo(() => {
@@ -52,11 +45,6 @@ function Stir() {
   );
 }
 
-/**
- * The idle glance: left alone, the interface steps back and the sky comes forward with the hour,
- * the day, the sun's times and the moon. It is drawn over the app but takes no presses, and the
- * interface underneath stays where it is, so the first move brings everything back as it was.
- */
 export function Glance() {
   useDuskEase();
   const idle = useSceneIdle();

@@ -37,8 +37,10 @@ export function desktopAgentsHost(
     directory?: StellaAgentsHost["directory"];
     dataDir?: string;
     endAgentShells?: (threadId: string) => Promise<number>;
+    endAgentCodeRuntime?: (threadId: string) => Promise<number>;
+    endTask?: (threadId: string) => Promise<number>;
+    stopAgentTurn?: (threadId: string) => void;
     endedCommands?: StellaAgentsHost["endedCommands"];
-    runningCommands?: StellaAgentsHost["runningCommands"];
     wakeSources?: StellaAgentsHost["wakeSources"];
     startedWakeSince?: StellaAgentsHost["startedWakeSince"];
     execution?: StellaAgentsHost["execution"];
@@ -63,14 +65,16 @@ export function desktopAgentsHost(
     ...(options.dataDir
       ? {
           endAgentProcesses: async (threadId: string) => {
+            if (options.endTask) return await options.endTask(threadId);
+            options.stopAgentTurn?.(threadId);
             const shells = (await options.endAgentShells?.(threadId).catch(() => 0)) ?? 0;
-            return shells + (await endTaskProcesses({ owner: threadId, stellaDataDir: options.dataDir! }));
+            const runtimes = (await options.endAgentCodeRuntime?.(threadId).catch(() => 0)) ?? 0;
+            return shells + runtimes + (await endTaskProcesses({ owner: threadId, stellaDataDir: options.dataDir! }));
           },
         }
       : {}),
     ...(options.execution ? { execution: options.execution } : {}),
     ...(options.endedCommands ? { endedCommands: options.endedCommands } : {}),
-    ...(options.runningCommands ? { runningCommands: options.runningCommands } : {}),
     ...(options.wakeSources ? { wakeSources: options.wakeSources } : {}),
     ...(options.startedWakeSince ? { startedWakeSince: options.startedWakeSince } : {}),
     ...(options.agentLog ? { agentLog: options.agentLog } : {}),

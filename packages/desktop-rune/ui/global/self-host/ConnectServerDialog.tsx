@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Form, Input, T } from "../../kit/compat";
+import { Button, Dialog, DialogHeader, DialogTitle, TextField } from "../../kit";
 import { useSelfHost } from "./self-host.styles";
 import { useCallback, useEffect, useState } from "react";
 import type { ServerDiscovery } from "@stella/contracts/self-host";
@@ -88,11 +88,10 @@ export function ConnectServerDialog({
   const busy = step.kind === "checking" || step.kind === "connecting" || step.kind === "restarting";
 
   return (
-    <Dialog open onOpenChange={(open) => {
+    <Dialog id="connect-server-dialog" open onOpenChange={(open) => {
         if (!open && step.kind !== "restarting" && step.kind !== "connecting") onClose();
-      }}>
-      <DialogContent fit {...s.dialog_selfHostDialog}>
-        <DialogHeader {...s.selfHostDialog_dialogHeader}>
+      }} fit>
+        <DialogHeader>
           <DialogTitle>
             {step.kind === "restarting"
               ? t("selfHost.connect.restartingTitle", { name: step.discovery.name })
@@ -101,67 +100,57 @@ export function ConnectServerDialog({
         </DialogHeader>
 
         {step.kind === "enter" || step.kind === "checking" ? (
-          <Form {...s.selfHostDialogBody} onSubmit={(event) => {
-              event.preventDefault();
-              if (text.trim()) void inspect(text);
-            }}>
-            <DialogDescription {...s.selfHostDialogDescription}>
+          <col {...s.selfHostDialogBody}>
+            <text w="full" {...s.selfHostDialogDescription}>
               {t("selfHost.connect.intro")}
-            </DialogDescription>
-            {notice ? <T w="full" {...s.selfHostDialogNotice}>{notice}</T> : null}
-            <Input {...s.selfHostDialogInput} multiline value={text} rows={3} spellCheck={false} autoFocus placeholder="stella://pair?server=…&code=…" label={t("selfHost.connect.linkLabel")} onChange={(event) => setText(event.target.value)} disabled={busy} />
+            </text>
+            {notice ? <text w="full" {...s.selfHostDialogNotice}>{notice}</text> : null}
+            <TextField id="connect-server-link" code multiline rows={3} value={text} spellcheck={false} autoFocus placeholder="stella://pair?server=…&code=…" label={t("selfHost.connect.linkLabel")} hideLabel onValueChange={setText} disabled={busy} />
             {error ? (
-              <T w="full" {...s.selfHostDialogError} role="alert">
+              <text w="full" {...s.selfHostDialogError} role="alert">
                 {error}
-              </T>
+              </text>
             ) : null}
             <row {...s.selfHostDialogActions}>
-              <Button variant="ghost" className="pill-btn" onClick={onClose}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" variant="primary" className="pill-btn" disabled={busy || !text.trim()}>
+              <Button size="lg" onPress={onClose}>{t("common.cancel")}</Button>
+              <Button variant="primary" size="lg" onPress={() => void inspect(text)} disabled={busy || !text.trim()}>
                 {step.kind === "checking" ? t("selfHost.connect.checking") : t("common.continue")}
               </Button>
             </row>
-          </Form>
+          </col>
         ) : step.kind === "confirm" || step.kind === "connecting" ? (
           <col {...s.selfHostDialogBody}>
             <col {...s.selfHostServer}>
-              <T w="full" {...s.selfHostServerName}>{step.discovery.name}</T>
-              <T w="full" {...s.selfHostServerHost}>{hostOf(step.server)}</T>
+              <text w="full" {...s.selfHostServerName}>{step.discovery.name}</text>
+              <text w="full" {...s.selfHostServerHost}>{hostOf(step.server)}</text>
               {releasedOn(step.discovery.releasedAt) ? (
-                <T w="full" {...s.selfHostServerMeta}>
+                <text w="full" {...s.selfHostServerMeta}>
                   {t("selfHost.connect.version", { date: releasedOn(step.discovery.releasedAt)! })}
-                </T>
+                </text>
               ) : null}
             </col>
-            <T w="full" {...s.selfHostDialogNotice}>
+            <text w="full" {...s.selfHostDialogNotice}>
               {step.discovery.ownerMode
                 ? t("selfHost.connect.ownerNotice")
                 : t("selfHost.connect.hostedNotice")}
-            </T>
-            <T w="full" {...s.selfHostDialogText} {...s.selfHostDialog_selfHostDialogText}>{t("selfHost.connect.restartNotice")}</T>
+            </text>
+            <text w="full" {...s.selfHostDialogText} {...s.selfHostDialog_selfHostDialogText}>{t("selfHost.connect.restartNotice")}</text>
             {error ? (
-              <T w="full" {...s.selfHostDialogError} role="alert">
+              <text w="full" {...s.selfHostDialogError} role="alert">
                 {error}
-              </T>
+              </text>
             ) : null}
             <row {...s.selfHostDialogActions}>
-              <Button variant="ghost" className="pill-btn" onClick={onClose} disabled={step.kind === "connecting"}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="primary" className="pill-btn" onClick={() => void connect()} disabled={step.kind === "connecting"}>
-                {step.kind === "connecting" ? t("selfHost.connect.connecting") : t("selfHost.connect.connect")}
-              </Button>
+              <Button size="lg" onPress={onClose} disabled={step.kind === "connecting"}>{t("common.cancel")}</Button>
+              <Button variant="primary" size="lg" onPress={() => void connect()} disabled={step.kind === "connecting"}>{step.kind === "connecting" ? t("selfHost.connect.connecting") : t("selfHost.connect.connect")}</Button>
             </row>
           </col>
         ) : (
           <col {...s.selfHostDialogBody}>
-            <T w="full" {...s.selfHostDialogText} {...s.selfHostDialog_selfHostDialogText}>{t("selfHost.connect.restarting")}</T>
+            <text w="full" {...s.selfHostDialogText} {...s.selfHostDialog_selfHostDialogText}>{t("selfHost.connect.restarting")}</text>
             <col w="full" {...s.selfHostDialogProgress} />
           </col>
         )}
-      </DialogContent>
     </Dialog>
   );
 }

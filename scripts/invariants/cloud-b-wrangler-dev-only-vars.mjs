@@ -4,7 +4,6 @@ import path from "node:path";
 const CONFIG = "workers/cloud-builder/wrangler.jsonc";
 
 const DEV_ONLY_VARS = {
-  EMAIL_FEATURE: ["production"],
   STELLA_TEST_ACCOUNTS: ["production", "bn118"],
 };
 

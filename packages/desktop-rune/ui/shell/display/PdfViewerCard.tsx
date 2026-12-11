@@ -24,7 +24,6 @@ type PdfViewerCardProps = {
 type LoadStatus = "loading" | "ready" | "error";
 
 const PROTOCOLS = [PDF_SCHEME];
-/** Local PDFs above this size stream on-demand via PDFDataRangeTransport instead of loading the entire file into RAM. */
 const PDF_STREAM_THRESHOLD_BYTES = 2 * 1024 * 1024;
 const PDF_STREAM_MAX_BYTES = 200 * 1024 * 1024;
 const PDF_STREAM_RECHECK_MS = 1500;
@@ -115,8 +114,6 @@ function PdfViewerCardSwitch(props: PdfViewerCardProps & { onRetry: () => void }
     };
   }, [canProbeStream, runStreamCheck]);
 
-  // Mtime/size invalidation for streamed local PDFs when returning to a retained surface.
-  // If reactivated within the throttle window, schedule a deferred check instead of dropping it.
   useEffect(() => {
     if (!active || probe.mode !== "stream" || !canProbeStream) return;
     let cancelled = false;
@@ -135,7 +132,6 @@ function PdfViewerCardSwitch(props: PdfViewerCardProps & { onRetry: () => void }
     };
   }, [active, canProbeStream, probe.mode, runStreamCheck]);
 
-  // Immediate coherent reload when a range read detects mid-read replacement, truncation, or mtime change.
   const handleStreamStale = useCallback(() => {
     if (!canProbeStream || staleProbeInFlightRef.current) return;
     staleProbeInFlightRef.current = true;
@@ -236,8 +232,9 @@ function PdfViewerCardContent({
   const errorMessage = fileError ?? loadErrorMessage;
 
   const themeCss = useMemo(() => pdfPageTheme(tokens), [tokens]);
-  const page = useRef({ bytes, streamSizeBytes, streamModifiedAt, onStreamStale, filePath, themeCss, pageRail });
-  page.current = { bytes, streamSizeBytes, streamModifiedAt, onStreamStale, filePath, themeCss, pageRail };
+  const labels = useMemo(() => ({ pages: t("shell.display.pdf.pages"), page: t("shell.display.pdf.page") }), [t]);
+  const page = useRef({ bytes, streamSizeBytes, streamModifiedAt, onStreamStale, filePath, themeCss, pageRail, labels });
+  page.current = { bytes, streamSizeBytes, streamModifiedAt, onStreamStale, filePath, themeCss, pageRail, labels };
 
   useEffect(() => {
     void stella.engine.webview.post(viewId, { type: "stella:pdf-theme", css: themeCss }).catch(() => {});
@@ -257,7 +254,7 @@ function PdfViewerCardContent({
       return respond(
         200,
         { "content-type": "text/html; charset=utf-8" },
-        pdfPageHtml(page.current.themeCss, page.current.pageRail, page.current.streamSizeBytes, initialPageRef.current),
+        pdfPageHtml(page.current.themeCss, page.current.pageRail, page.current.labels, page.current.streamSizeBytes, initialPageRef.current),
       );
     }
     if (name === "document.pdf") {
@@ -335,8 +332,8 @@ function PdfViewerCardContent({
           canNext: currentPage < numPages,
           previous: () => scrollToPage(Math.max(1, currentPage - 1)),
           next: () => scrollToPage(Math.min(numPages, currentPage + 1)),
-          previousLabel: "Previous page",
-          nextLabel: "Next page",
+          previousLabel: t("shell.display.pdf.previousPage"),
+          nextLabel: t("shell.display.pdf.nextPage"),
         }
       : null,
   );

@@ -1,6 +1,3 @@
-// The copy a value crosses between the UI and the services as: a structured clone, with a fast
-// path for plain objects, arrays, bytes and dates. Neither side ever holds the other's objects.
-
 function fastClone(value: unknown, depth: number): unknown {
   if (value === null || typeof value !== "object") return value;
   if (depth > 32) return structuredClone(value);

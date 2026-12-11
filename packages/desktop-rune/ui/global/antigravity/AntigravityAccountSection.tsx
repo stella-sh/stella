@@ -1,4 +1,4 @@
-import { Button, showToast } from "../../kit/compat";
+import { showToast, Button } from "../../kit";
 import { useCallback, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { AiEmptyName, AiPrimaryAccount, AiProviderSection, AiRow } from "../cloud/AiProviderSection";
@@ -44,7 +44,16 @@ export function AntigravityAccountSection({ engineInUse = false }: { engineInUse
         <AntigravitySignInPrompt antigravity={antigravity} onStart={onStart} />
       }>
       {status.signedIn ? (
-        <AiRow name={t(`${K}.placeSignedIn`, { place: t(`${K}.placeComputer`) })} {...(engineInUse ? { inUseLabel: t(`${K}.inUse`) } : {})} menuLabel={t(`${K}.moreLabel`, { name: t(`${K}.antigravityTitle`) })} menu={[{ key: "out", label: t(`${K}.signOutComputer`), onSelect: () => void onSignOut() }]} busy={busy} />
+        <AiRow name={t(`${K}.placeSignedIn`, { place: t(`${K}.placeComputer`) })} {...(engineInUse ? { inUseLabel: t(`${K}.inUse`) } : {})} menuLabel={t(`${K}.moreLabel`, { name: t(`${K}.antigravityTitle`) })} menu={[{
+          key: "out",
+          label: t(`${K}.signOutComputer`),
+          confirm: {
+            title: t(`${K}.confirm.signOutComputerTitle`, { name: t(`${K}.antigravityTitle`) }),
+            body: t(`${K}.confirm.signOutComputerBody`),
+            confirmLabel: t(`${K}.signOut`),
+          },
+          onSelect: onSignOut,
+        }]} busy={busy} />
       ) : (
         <AiPrimaryAccount name={
             <AiEmptyName>
@@ -53,13 +62,7 @@ export function AntigravityAccountSection({ engineInUse = false }: { engineInUse
                 : t(`${K}.notConnected`)}
             </AiEmptyName>
           } meta={t(`${K}.antigravityHint`)} trailing={
-            <Button
-              type="button"
-              variant="ghost"
-              className="pill-btn"
-              disabled={signIn.state === "running"}
-              onClick={onStart}
-            >
+            <Button size="sm" disabled={signIn.state === "running"} onPress={onStart}>
               {elsewhere.length > 0 ? t(`${K}.signInComputer`) : t(`${K}.antigravitySignIn`)}
             </Button>
           } />

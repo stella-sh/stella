@@ -1,9 +1,12 @@
+import { spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import {
   ensurePrivateDirSync,
   writePrivateFileSync,
 } from "../shared/private-fs.js";
+import { telemetryOptInRequiredHere } from "./telemetry-opt-in-region.js";
+import type { WakeWordAction } from "@stella/contracts/desktop/desktop-types";
 import {
   coerceRealtimeVoiceProvider,
   type RealtimeVoicePreferences,
@@ -27,12 +30,15 @@ import {
   parseReasoningEffortLevel,
   type ReasoningEffortLevel,
 } from "@stella/contracts/reasoning-effort";
+import { backgroundUpkeepChoiceOf, type BackgroundUpkeepChoice } from "@stella/contracts/upkeep";
 import {
   DEFAULT_MESSAGE_SOUND,
   normalizeMessageSound,
   type MessageSound,
   type MessageSoundPreferences,
 } from "@stella/contracts/message-sound";
+import { sleepSync } from "../shared/sleep-sync";
+import { tryHoldKernelLock } from "../shared/kernel-lock.js";
 
 type AgentEngine = AgentRuntimeEngine;
 export const DEFAULT_CLAUDE_CODE_MODEL = "default";
@@ -47,6 +53,8 @@ export type ImageGenerationPreferences = {
   provider: ImageGenerationProvider;
   model?: string;
 };
+
+export type { WakeWordAction };
 
 export type {
   RealtimeVoiceUnderlyingProvider,
@@ -64,11 +72,8 @@ export type LocalPreferences = {
   useNativeClaudeCodeRuntime: boolean;
   codexModel: string;
   codexModelExplicit: boolean;
-  /** Goes up with every write that changes the model preferences, so a reader knows which write it saw. */
   modelRevision: number;
-  /** When `modelRevision` last went up. */
   modelChangedAt: number;
-  /** Which CHATGPT_REPLACED_MODELS upgrade these preferences have had. */
   chatGptModelGeneration: number;
   codexReasoningEffort: ReasoningEffort;
   codexServiceTier: CodexServiceTier;
@@ -89,17 +94,21 @@ export type LocalPreferences = {
   telemetryEnabled: boolean;
   telemetryAccountOffPending: boolean;
   anonymousCountsEnabled: boolean | null;
+  telemetryOptIn: TelemetryOptIn | null;
+  telemetryAccountHeld: boolean;
   readAloudEnabled: boolean;
   companionEnabled: boolean;
   companionAnchor: { x: number; y: number } | null;
   chronicleEnabled: boolean;
   chroniclePendingEnable: boolean;
   wakeWordEnabled: boolean;
+  wakeWordAction: WakeWordAction;
   onboardingCompleted: boolean;
   wakeWordThreshold: number;
   promptPresetSelections: Record<string, string>;
-  /** Whether questions may show a banner or reach the phone; off only by the user's choice. */
   userAskNotifications: boolean;
+  backgroundUpkeep: BackgroundUpkeepChoice | null;
+  backgroundUpkeepOwner: string | null;
 };
 
 export type LocalModelPreferencesSnapshot = Pick<
@@ -163,7 +172,10 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   telemetryEnabled: true,
   telemetryAccountOffPending: false,
   anonymousCountsEnabled: null,
+  telemetryOptIn: null,
+  telemetryAccountHeld: false,
   wakeWordEnabled: false,
+  wakeWordAction: "voice",
   onboardingCompleted: false,
   wakeWordThreshold: 0.6,
   readAloudEnabled: false,
@@ -173,9 +185,10 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   chroniclePendingEnable: false,
   promptPresetSelections: {},
   userAskNotifications: true,
+  backgroundUpkeep: null,
+  backgroundUpkeepOwner: null,
 };
 
-/** "Chat only" under the old four-level settings (a ceiling of 1) carries over as off. */
 const normalizeUserAskNotifications = (
   parsed: Partial<LocalPreferences> & {
     userAskEscalationPolicy?: { ceiling?: unknown };
@@ -307,10 +320,16 @@ const normalizeCurrentPreferences = (
     typeof parsed.anonymousCountsEnabled === "boolean"
       ? parsed.anonymousCountsEnabled
       : null,
+  telemetryOptIn:
+    parsed.telemetryOptIn === "pending" || parsed.telemetryOptIn === "granted" || parsed.telemetryOptIn === "declined"
+      ? parsed.telemetryOptIn
+      : null,
+  telemetryAccountHeld: parsed.telemetryAccountHeld === true,
   wakeWordEnabled:
     typeof parsed.wakeWordEnabled === "boolean"
       ? parsed.wakeWordEnabled
       : DEFAULT_PREFERENCES.wakeWordEnabled,
+  wakeWordAction: parsed.wakeWordAction === "dictate" ? "dictate" : DEFAULT_PREFERENCES.wakeWordAction,
   onboardingCompleted: parsed.onboardingCompleted === true,
   wakeWordThreshold:
     typeof parsed.wakeWordThreshold === "number" &&
@@ -329,6 +348,9 @@ const normalizeCurrentPreferences = (
     parsed.promptPresetSelections,
   ),
   userAskNotifications: normalizeUserAskNotifications(parsed),
+  backgroundUpkeep: backgroundUpkeepChoiceOf(parsed.backgroundUpkeep),
+  backgroundUpkeepOwner:
+    typeof parsed.backgroundUpkeepOwner === "string" && parsed.backgroundUpkeepOwner ? parsed.backgroundUpkeepOwner : null,
 });
 
 const normalizeStoredPreferences = (
@@ -399,30 +421,106 @@ class UnreadablePreferencesError extends Error {}
 const LOCK_WAIT_MS = 2_000;
 const LOCK_POLL_MS = 5;
 const UNREADABLE_RETRIES = 3;
-const sleepSync = (ms: number) =>
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-const withFileLock = <A>(filePath: string, run: () => A): A => {
-  const lockPath = `${filePath}.lock`;
-  const deadline = performance.now() + LOCK_WAIT_MS;
-  let fd: number | null = null;
-  while (fd === null) {
+class PreferencesBusyError extends Error {}
+
+const LEGACY_OWNER_CHECK_MS = 250;
+
+/** Whether a process has `file` open: Linux /proc fd links, macOS lsof; null where neither answers. */
+const openedByAnyProcess = (file: string): boolean | null => {
+  if (process.platform === "linux") {
+    let pids: string[];
+    try { pids = fs.readdirSync("/proc").filter((p) => /^\d+$/.test(p)); } catch { return null; }
+    for (const pid of pids) {
+      let fds: string[];
+      try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch { continue; }
+      for (const fd of fds) {
+        try { if (fs.readlinkSync(`/proc/${pid}/fd/${fd}`) === file) return true; } catch {}
+      }
+    }
+    return false;
+  }
+  if (process.platform === "darwin") {
+    const found = spawnSync("/usr/sbin/lsof", ["-t", "--", file], { encoding: "utf8", timeout: 2_000 });
+    if (found.error || (found.status !== 0 && found.status !== 1)) return null;
+    return found.stdout.trim().length > 0;
+  }
+  return null;
+};
+
+/**
+ * The `<prefs>.lock` file Stella builds before the kernel lock create exclusively and keep open while they update the
+ * preferences (and delete after 2 s of waiting). Held inside the kernel lock, so those processes and these exclude
+ * each other. A file naming a pid was left by a holder of the kernel lock we now hold, so its holder is gone; an empty
+ * one belongs to an older build's process and is waited for while any process has it open (on Windows, which can't
+ * tell, for that build's own 2 s). Those builds still take the file after 2 s, so a holder that finds it taken reads and
+ * merges again before it writes.
+ */
+const holdLegacyLock = (lockPath: string, deadline: number): number => {
+  let checkedAt = -Infinity;
+  for (;;) {
     try {
-      fd = fs.openSync(lockPath, "wx", 0o600);
+      const fd = fs.openSync(lockPath, "wx", 0o600);
+      fs.writeSync(fd, String(process.pid));
+      return fd;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (performance.now() >= deadline) {
+    }
+    const now = performance.now();
+    if (now - checkedAt >= LEGACY_OWNER_CHECK_MS) {
+      checkedAt = now;
+      let stale = false;
+      try {
+        if (fs.readFileSync(lockPath, "utf8").trim()) stale = true;
+        else {
+          const open = openedByAnyProcess(fs.realpathSync(lockPath));
+          stale = open === null ? Date.now() - fs.statSync(lockPath).mtimeMs > LOCK_WAIT_MS : !open;
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        continue;
+      }
+      if (stale) {
         fs.rmSync(lockPath, { force: true });
         continue;
       }
-      sleepSync(LOCK_POLL_MS);
     }
+    if (now >= deadline) {
+      throw new PreferencesBusyError(`${lockPath} stayed held by another live Stella process for ${LOCK_WAIT_MS} ms; this change was not saved.`);
+    }
+    sleepSync(LOCK_POLL_MS);
+  }
+};
+
+class LegacyLockTaken extends Error {}
+
+const withFileLock = <A>(filePath: string, run: (stillHeld: () => void) => A): A => {
+  const deadline = performance.now() + LOCK_WAIT_MS;
+  const lockPath = `${filePath}.lock`;
+  let hold = tryHoldKernelLock(lockPath);
+  while (!hold) {
+    if (performance.now() >= deadline) {
+      throw new PreferencesBusyError(`${filePath} stayed locked by another live Stella process for ${LOCK_WAIT_MS} ms; this change was not saved.`);
+    }
+    sleepSync(LOCK_POLL_MS);
+    hold = tryHoldKernelLock(lockPath);
   }
   try {
-    return run();
+    for (;;) {
+      const legacy = holdLegacyLock(lockPath, deadline);
+      const ours = fs.fstatSync(legacy).ino;
+      const held = () => { try { return fs.statSync(lockPath).ino === ours; } catch { return false; } };
+      try {
+        return run(() => { if (!held()) throw new LegacyLockTaken(); });
+      } catch (error) {
+        if (!(error instanceof LegacyLockTaken)) throw error;
+      } finally {
+        fs.closeSync(legacy);
+        if (held()) fs.rmSync(lockPath, { force: true });
+      }
+    }
   } finally {
-    fs.closeSync(fd);
-    fs.rmSync(lockPath, { force: true });
+    hold.release();
   }
 };
 
@@ -468,12 +566,6 @@ const writeAtomicSync = (filePath: string, prefs: LocalPreferences) => {
 let cachedPrefs: CacheEntry | null = null;
 let lastGoodPrefs: LocalPreferences | null = null;
 
-/**
- * Preferences one process (and the processes it starts) runs on instead of the saved ones, as a JSON object of
- * top-level keys, e.g. the headless CLI's --run-model for a single turn on Stella's own models. They are applied
- * where preferences are read and never written: updateLocalPreferences keeps the saved value of every key the
- * overlay sets, so a change made from a value read through the overlay can't land in preferences.json.
- */
 export const PREFERENCES_OVERLAY_ENV = "STELLA_PREFERENCES_OVERLAY";
 
 let overlayCache: { raw: string; overlay: Partial<LocalPreferences> | null } | null = null;
@@ -545,7 +637,7 @@ export const updateLocalPreferences = (
 ): LocalPreferences => {
   const filePath = prefsPath(stellaDataDir);
   const good = lastGoodPrefs;
-  const written = withFileLock(filePath, (): CacheEntry | null => {
+  const written = withFileLock(filePath, (stillHeld): CacheEntry | null => {
     let current: LocalPreferences | null = null;
     for (let attempt = 0; current === null; attempt += 1) {
       try {
@@ -574,6 +666,7 @@ export const updateLocalPreferences = (
       (merged as Record<string, unknown>)[key] = saved[key];
     }
     const prefs = normalizeStoredPreferences(merged);
+    stillHeld();
     writeAtomicSync(filePath, prefs);
     return {
       prefs,
@@ -595,12 +688,6 @@ export const getModelOverride = (
   return prefs.modelOverrides[agentType];
 };
 
-/**
- * The effort an agent runs at: its own setting, else the effort picked for the engine it runs
- * on. Picking an effort on Claude Code or ChatGPT stores it as that engine's effort (and clears
- * the conversation agents' own), so without the engine's effort here Stella and her tasks fell
- * back to the default (medium) whatever was picked.
- */
 export const getReasoningEffort = (
   stellaDataDir: string,
   agentType: string,
@@ -685,10 +772,24 @@ type ModelPreferencesChange =
   | Partial<LocalModelPreferencesSnapshot>
   | ((current: LocalModelPreferencesSnapshot) => Partial<LocalModelPreferencesSnapshot>);
 
+const MODEL_CHOICE_FIELDS = [
+  "agentRuntimeEngine",
+  "defaultModels",
+  "modelOverrides",
+  "reasoningEfforts",
+  "stellaConversationModelOverrides",
+  "stellaConversationReasoningEfforts",
+  "codexModel",
+  "codexReasoningEffort",
+  "claudeCodeModel",
+  "claudeCodeReasoningEffort",
+] as const satisfies ReadonlyArray<keyof LocalModelPreferencesSnapshot>;
+
 const writeModelPreferences = (
   stellaDataDir: string,
   change: ModelPreferencesChange,
   ifRevision?: number,
+  changedAt?: number,
 ): { applied: boolean; preferences: LocalModelPreferencesSnapshot } => {
   let applied = true;
   const written = updateLocalPreferences(stellaDataDir, (prefs) => {
@@ -777,26 +878,31 @@ const writeModelPreferences = (
             ? patch.memoryChoice
             : null,
     };
-    const changed =
-      JSON.stringify(modelPreferencesOf({ ...prefs, ...next })) !== JSON.stringify(modelPreferencesOf(prefs));
-    return changed ? { ...next, modelRevision: prefs.modelRevision + 1, modelChangedAt: Date.now() } : next;
+    const before = modelPreferencesOf(prefs);
+    const after = modelPreferencesOf({ ...prefs, ...next });
+    if (JSON.stringify(after) === JSON.stringify(before)) return next;
+    const choiceOf = (snapshot: LocalModelPreferencesSnapshot) => JSON.stringify(MODEL_CHOICE_FIELDS.map((key) => snapshot[key]));
+    return {
+      ...next,
+      modelRevision: prefs.modelRevision + 1,
+      modelChangedAt: choiceOf(after) === choiceOf(before) ? prefs.modelChangedAt : (changedAt ?? Date.now()),
+    };
   });
   return { applied, preferences: modelPreferencesOf(written) };
 };
 
-/** A function change reads the preferences under the same lock that writes it. */
 export const updateLocalModelPreferences = (
   stellaDataDir: string,
   change: ModelPreferencesChange,
 ): LocalModelPreferencesSnapshot => writeModelPreferences(stellaDataDir, change).preferences;
 
-/** Writes only while the preferences are still at `revision`: a write since then is newer and stays. */
 export const updateLocalModelPreferencesAt = (
   stellaDataDir: string,
   revision: number,
   change: ModelPreferencesChange,
+  changedAt?: number,
 ): { applied: boolean; preferences: LocalModelPreferencesSnapshot } =>
-  writeModelPreferences(stellaDataDir, change, revision);
+  writeModelPreferences(stellaDataDir, change, revision, changedAt);
 
 export const getPreventComputerSleep = (stellaDataDir: string): boolean => {
   return loadLocalPreferences(stellaDataDir).preventComputerSleep;
@@ -812,18 +918,41 @@ export const getMessageSoundPreferences = (
   };
 };
 
+export type TelemetryOptIn = "pending" | "granted" | "declined";
+
+const optInHeld = (prefs: Pick<LocalPreferences, "telemetryOptIn">): boolean =>
+  prefs.telemetryOptIn === "pending" || (prefs.telemetryOptIn === null && telemetryOptInRequiredHere());
+
+export const getTelemetryOptInHeld = (stellaDataDir: string): boolean => {
+  try {
+    return optInHeld(loadLocalPreferences(stellaDataDir));
+  } catch {
+    return telemetryOptInRequiredHere();
+  }
+};
+
 export const getTelemetryEnabled = (stellaDataDir: string): boolean => {
   try {
-    return loadLocalPreferences(stellaDataDir).telemetryEnabled;
+    const prefs = loadLocalPreferences(stellaDataDir);
+    return !optInHeld(prefs) && prefs.telemetryEnabled;
   } catch {
-    return true;
+    return !telemetryOptInRequiredHere();
   }
 };
 
 export const getAnonymousCountsEnabled = (stellaDataDir: string): boolean => {
   try {
     const prefs = loadLocalPreferences(stellaDataDir);
-    return prefs.anonymousCountsEnabled ?? prefs.telemetryEnabled;
+    return !optInHeld(prefs) && (prefs.anonymousCountsEnabled ?? prefs.telemetryEnabled);
+  } catch {
+    return false;
+  }
+};
+
+export const getTelemetryWanted = (stellaDataDir: string): boolean => {
+  try {
+    const prefs = loadLocalPreferences(stellaDataDir);
+    return prefs.telemetryEnabled || (prefs.anonymousCountsEnabled ?? prefs.telemetryEnabled);
   } catch {
     return false;
   }
@@ -832,24 +961,65 @@ export const getAnonymousCountsEnabled = (stellaDataDir: string): boolean => {
 export const setAnonymousCountsEnabled = (
   stellaDataDir: string,
   enabled: boolean,
-): boolean =>
-  updateLocalPreferences(stellaDataDir, { anonymousCountsEnabled: enabled })
-    .anonymousCountsEnabled === true;
+): boolean => {
+  const prefs = updateLocalPreferences(stellaDataDir, (current) =>
+    enabled && optInHeld(current)
+      ? {
+          anonymousCountsEnabled: true,
+          telemetryEnabled: false,
+          telemetryAccountOffPending: true,
+          telemetryAccountHeld: false,
+          telemetryOptIn: "granted",
+        }
+      : { anonymousCountsEnabled: enabled },
+  );
+  return !optInHeld(prefs) && prefs.anonymousCountsEnabled === true;
+};
+
+export const answerTelemetryOptIn = (
+  stellaDataDir: string,
+  allow: boolean,
+): { applied: boolean; restoreAccount: boolean } => {
+  let applied = false;
+  let restoreAccount = false;
+  updateLocalPreferences(stellaDataDir, (current) => {
+    if (!optInHeld(current)) return null;
+    applied = true;
+    restoreAccount = allow && current.telemetryAccountHeld;
+    return allow
+      ? { telemetryOptIn: "granted", telemetryAccountHeld: false }
+      : {
+          telemetryOptIn: "declined",
+          anonymousCountsEnabled: false,
+          telemetryEnabled: false,
+          telemetryAccountOffPending: true,
+          telemetryAccountHeld: false,
+        };
+  });
+  return { applied, restoreAccount };
+};
+
+export const noteTelemetryAccountHeld = (stellaDataDir: string): void => {
+  updateLocalPreferences(stellaDataDir, (current) => (optInHeld(current) ? { telemetryAccountHeld: true } : null));
+};
 
 export type TelemetryState = {
   enabled: boolean;
   accountOffPending: boolean;
+  held?: boolean;
 };
 
 export const getTelemetryState = (stellaDataDir: string): TelemetryState => {
   try {
     const prefs = loadLocalPreferences(stellaDataDir);
+    const held = optInHeld(prefs);
     return {
-      enabled: prefs.telemetryEnabled,
+      enabled: !held && prefs.telemetryEnabled,
       accountOffPending: prefs.telemetryAccountOffPending,
+      held,
     };
   } catch {
-    return { enabled: true, accountOffPending: false };
+    return { enabled: !telemetryOptInRequiredHere(), accountOffPending: false };
   }
 };
 
@@ -860,16 +1030,21 @@ export const setTelemetryEnabled = (
 ): TelemetryState => {
   const accountOffPending = !enabled && options.accountOffPending === true;
   const prefs = updateLocalPreferences(stellaDataDir, (current) =>
-    options.mirrorAccount && enabled && current.telemetryAccountOffPending
+    options.mirrorAccount && (optInHeld(current) || (enabled && current.telemetryAccountOffPending))
       ? null
       : {
           telemetryEnabled: enabled,
           telemetryAccountOffPending: accountOffPending,
+          ...(enabled && !options.mirrorAccount && optInHeld(current)
+            ? { telemetryOptIn: "granted" as const, anonymousCountsEnabled: false, telemetryAccountHeld: false }
+            : {}),
         },
   );
+  const held = optInHeld(prefs);
   return {
-    enabled: prefs.telemetryEnabled,
+    enabled: !held && prefs.telemetryEnabled,
     accountOffPending: prefs.telemetryAccountOffPending,
+    held,
   };
 };
 
@@ -905,6 +1080,24 @@ export const setCompanionEnabled = (
   if (loadLocalPreferences(stellaDataDir).companionEnabled === enabled) return;
   updateLocalPreferences(stellaDataDir, { companionEnabled: enabled });
 };
+
+export const getBackgroundUpkeep = (stellaDataDir: string): BackgroundUpkeepChoice | null =>
+  loadLocalPreferences(stellaDataDir).backgroundUpkeep;
+
+export const getBackgroundUpkeepOwner = (stellaDataDir: string): string | null =>
+  loadLocalPreferences(stellaDataDir).backgroundUpkeepOwner;
+
+export const setBackgroundUpkeep = (
+  stellaDataDir: string,
+  choice: BackgroundUpkeepChoice | null,
+  options: { whenUndecided?: boolean; owner?: string | null } = {},
+): BackgroundUpkeepChoice | null =>
+  updateLocalPreferences(stellaDataDir, (current) => {
+    const owner = options.owner === undefined ? current.backgroundUpkeepOwner : options.owner;
+    if (current.backgroundUpkeep === choice && current.backgroundUpkeepOwner === owner) return null;
+    if (options.whenUndecided && (current.backgroundUpkeep === "on" || current.backgroundUpkeep === "off")) return null;
+    return { backgroundUpkeep: choice, backgroundUpkeepOwner: owner };
+  }).backgroundUpkeep;
 
 export const getUserAskNotifications = (stellaDataDir: string): boolean =>
   loadLocalPreferences(stellaDataDir).userAskNotifications;
@@ -1166,11 +1359,6 @@ export const resolveRealtimeVoiceId = (
 const CONVERSATION_AGENT_KEYS = ["orchestrator", "general"] as const;
 const REASONING_SUFFIX = /^(.+):(low|medium|high|xhigh|max)$/u;
 
-/**
- * The change that puts Stella's conversation on `pick` (a spawn_agent model string such as "claude-code/opus:high",
- * "codex/<model>", "antigravity/<model>" or "stella/<model>"), as the app's model picker would make it, so the picker
- * and the account's model follow. Picks on Claude Code switch the engine; every other pick runs on Stella's own loop.
- */
 export const conversationModelPatch = (
   prefs: Pick<
     LocalModelPreferencesSnapshot,

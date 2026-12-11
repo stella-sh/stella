@@ -1,6 +1,5 @@
 import type { Page } from "playwright";
 
-/** Fonts loaded, every image decoded, every Stella mark drawn. A missing image fails the export. */
 export async function waitForArt(page: Page) {
   await page.waitForFunction(() => {
     const marks = [...document.querySelectorAll("[data-brand-ready]")];
@@ -10,10 +9,9 @@ export async function waitForArt(page: Page) {
     await document.fonts.ready;
     await Promise.all([...document.images].map((image) => image.decode()));
   });
-  await page.waitForTimeout(400); // CSS background images
+  await page.waitForTimeout(400);
 }
 
-/** Text that its own box cuts, or that leaves the canvas. Returns one line per problem. */
 export function findClippedText(page: Page, slide: string) {
   return page.locator(`[data-export-slide="${slide}"]`).evaluate((root) => {
     const bounds = root.getBoundingClientRect();

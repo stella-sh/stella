@@ -1,6 +1,6 @@
-import { Button, Form, T, TextField, type ButtonProps, type DomEvent } from "../../kit/compat";
+import { Button, TextField, type ButtonSize, type ButtonVariant } from "../../kit";
 import type { Style } from "../../theme";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useT } from "@/shared/i18n";
 import { useMagicLinkAuth } from "@/global/auth/useMagicLinkAuth";
 import {
@@ -9,28 +9,22 @@ import {
 } from "@/global/auth/lib/email-providers";
 
 type MagicLinkAuthFlowProps = {
-  className?: string;
   intro?: ReactNode;
   emailLabel?: string;
   hideEmailLabel?: boolean;
   emailPlaceholder?: string;
-  inputVariant?: "normal" | "ghost";
   submitLabel?: string;
   sendingLabel?: string;
-  buttonClassName?: string;
-  buttonVariant?: ButtonProps["variant"];
-  buttonSize?: ButtonProps["size"];
+  buttonVariant?: ButtonVariant;
+  buttonSize?: ButtonSize;
   autoFocus?: boolean;
   sentMessage?: ReactNode;
-  openInboxClassName?: string;
   openInboxLabel?: (providerName: string) => string;
   resendCooldownLabel?: (secondsLeft: number) => string;
   resendLabel?: string;
-  skipClassName?: string;
   skipLabel?: string;
   onSkip?: () => void;
-  /** The caller's rules for each part (desktop-ui's `*ClassName` props). */
-  styles?: Partial<Record<"root" | "form" | "inputWrapper" | "input" | "button" | "extras" | "extrasOpen" | "extrasInner" | "sent" | "openInbox" | "error" | "skip", Style>>;
+  styles?: Partial<Record<"root" | "form" | "extras" | "extrasOpen" | "extrasInner" | "sent" | "openInbox" | "error" | "skip", Style>>;
 };
 
 export function MagicLinkAuthFlow({
@@ -38,19 +32,15 @@ export function MagicLinkAuthFlow({
   emailLabel: emailLabelProp,
   hideEmailLabel = false,
   emailPlaceholder: emailPlaceholderProp,
-  inputVariant = "normal",
   submitLabel: submitLabelProp,
   sendingLabel: sendingLabelProp,
-  buttonClassName,
   buttonVariant = "primary",
-  buttonSize = "normal",
+  buttonSize = "md",
   autoFocus = false,
   sentMessage: sentMessageProp,
-  openInboxClassName,
   openInboxLabel: openInboxLabelProp,
   resendCooldownLabel: resendCooldownLabelProp,
   resendLabel: resendLabelProp,
-  skipClassName,
   skipLabel: skipLabelProp,
   onSkip,
   styles = {},
@@ -106,55 +96,52 @@ export function MagicLinkAuthFlow({
               : resendLabel
             : submitLabel;
 
-  const onSubmit = (event: DomEvent) => {
-    event.preventDefault();
+  const onSubmit = () => {
     if (submitDisabled) return;
     if (matchesSent) {
       void resend();
     } else {
-      void handleMagicLinkSubmit(event as unknown as FormEvent);
+      void handleMagicLinkSubmit();
     }
   };
 
   return (
     <col w="full" {...styles.root}>
       {intro}
-      <Form w="full" {...styles.form} onSubmit={onSubmit}>
+      <col w="full" {...styles.form}>
         <TextField
+          id="magic-link-email"
           label={emailLabel}
-          {...(hideEmailLabel ? { hideLabel: true } : {})}
-          type="email"
+          hideLabel={hideEmailLabel}
           placeholder={emailPlaceholder}
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          autoComplete="email"
+          onValueChange={setEmail}
+          onSubmit={onSubmit}
+          spellcheck={false}
           autoFocus={autoFocus}
-          variant={inputVariant}
-          wrapperStyle={styles.inputWrapper}
-          inputStyle={styles.input}
         />
-        <Button {...(styles.button as Omit<Style, "size">)} type="submit" variant={buttonVariant} size={buttonSize} className={buttonClassName} disabled={submitDisabled}>
+        <Button variant={buttonVariant} size={buttonSize} w="full" disabled={submitDisabled} onPress={onSubmit}>
           {submitText}
         </Button>
-      </Form>
+      </col>
 
       <col w="full" h={showExtras ? undefined : 0} clip={0} layout={0.28} {...styles.extras} {...(showExtras ? styles.extrasOpen : null)} inert={!showExtras}>
         <col w="full" {...styles.extrasInner}>
           {sentMessage ? (
-            <T w="full" {...styles.sent}>{sentMessage}</T>
+            typeof sentMessage === "string" ? <text w="full" {...styles.sent}>{sentMessage}</text> : sentMessage
           ) : null}
           {provider ? (
-            <Button {...(styles.openInbox as Omit<Style, "size">)} type="button" variant="primary" className={openInboxClassName} onClick={() => openEmailProvider(provider)}>
+            <Button variant="primary" size={buttonSize} w="full" onPress={() => openEmailProvider(provider)}>
               {openInboxLabel(provider.name)}
             </Button>
           ) : null}
         </col>
       </col>
 
-      {error ? <T w="full" {...styles.error}>{error}</T> : null}
+      {error ? <text w="full" {...styles.error}>{error}</text> : null}
 
       {onSkip ? (
-        <Button {...(styles.skip as Omit<Style, "size">)} type="button" variant="ghost" className={skipClassName} onClick={onSkip}>
+        <Button variant="ghost" onPress={onSkip}>
           {skipLabel}
         </Button>
       ) : null}

@@ -13,7 +13,6 @@ import { useSent } from "./signals";
 import { Display, Telemetry } from "./wall";
 import { WORDS, type Words } from "./words";
 
-/** The band under the header: the lower half of its double rule, and the telemetry strip when the window has no bay. */
 export function TopDock() {
   const t = useLookText(WORDS);
   const { w, strip } = useColumns();
@@ -27,10 +26,6 @@ export function TopDock() {
   );
 }
 
-/**
- * The log's header, drawn from the start edge: the pane's number on a solid block, its name twice,
- * and the channel's sequence at the far end. It lies under the viewer, which opens over the log.
- */
 export function StartDock() {
   const t = useLookText(WORDS);
   const { w, bay } = useColumns();
@@ -57,7 +52,6 @@ export function StartDock() {
   );
 }
 
-/** The display bay behind its bulkhead. */
 export function EndDock() {
   const t = useLookText(WORDS);
   const { h, bay, strip } = useColumns();
@@ -83,7 +77,6 @@ export function EndDock() {
   );
 }
 
-/** The display over the log, in a window too narrow to stand them side by side. */
 function DisplaySheet({ t }: { t: Words }) {
   const { w, h, strip } = useColumns();
   const open = useDisplayOpen();
@@ -97,10 +90,8 @@ function DisplaySheet({ t }: { t: Words }) {
   );
 }
 
-const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-
-/** The function-key deck across the console's foot. The places' keys lie over its start; its end reads the directives sent and the date. */
 export function FootBand() {
+  const { locale } = useI18n();
   const t = useLookText(WORDS);
   const { w } = useColumns();
   const sent = useSent();
@@ -124,7 +115,7 @@ export function FootBand() {
             <>
               <Code size={11} color={C.textWeak} tracking={0.9}>{`${t.directive} ${pad(sent, 4)}`}</Code>
               {sep}
-              <Code size={11} color={C.textWeak} tracking={0.9}>{`${day.getFullYear()}-${pad(day.getMonth() + 1, 2)}-${pad(day.getDate(), 2)} ${DAYS[day.getDay()]}`}</Code>
+              <Code size={11} color={C.textWeak} tracking={0.9}>{`${day.getFullYear()}-${pad(day.getMonth() + 1, 2)}-${pad(day.getDate(), 2)} ${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).toLocaleUpperCase(locale)}`}</Code>
               {sep}
               <Code size={11} color={C.textWeak} tracking={0.9}>
                 OPS-01
@@ -139,7 +130,6 @@ export function FootBand() {
 
 const KEY = 30;
 
-/** The places as the console's function keys, along the deck's start. A key is solid while its panel is open. */
 export function Keys({ places }: { places: LookPlace[] }) {
   const { w } = useColumns();
   const { isRTL } = useI18n();

@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { readPersistedLastLocation } from "@/shared/lib/last-location";
 import type { RouteStore } from "../../app/route-store";
 
-/** desktop-ui's `useLastLocationRestore`: once per launch, back to the last route that wasn't the chat. */
 export function useLastLocationRestore(router: RouteStore): void {
   const restoredRef = useRef(false);
   useEffect(() => {

@@ -1,28 +1,22 @@
 import { between, blade, blob, brushes, dab, edged, frayed, leaf, limb, n, path, pick, rng, svg, type Point, type Rand } from "./paint";
 
-/** The garden up close: the tree that frames the window, the blossom branch, the mossy banks, the lantern, grass and flowers. */
 export type NearPaint = {
   night: boolean;
-  /** Foliage from deepest shade to sunlit. */
   leaf: [string, string, string, string, string];
   bark: [string, string, string];
   blossom: [string, string, string];
-  /** Grass from its roots to its sunlit tips. */
   grass: [string, string, string, string, string];
   seed: string;
   moss: [string, string, string];
   earth: [string, string];
   stone: [string, string, string];
-  /** Flower heads: daisy, its eye, poppy, bell, cosmos. */
   petals: { daisy: string; eye: string; poppy: string; bell: string; cosmos: string };
-  /** What a flower's edge catches: sun by day, its own light at night. */
   rim: string;
   flame: string;
 };
 
 const TAU = Math.PI * 2;
 
-/** A mass of leaves: a little shade at its heart, then the leaves themselves from the dark side to the lit one, so its outline is all leaf. */
 function clump(r: Rand, p: NearPaint, cx: number, cy: number, size: number, sun: number, droop = 0.5, flowers = 0, sparse = 1): string {
   let out = path(blob(r, cx + size * 0.05, cy + size * 0.06, size * 0.74, size * 0.62, 0.26, 10), p.leaf[0], 0.92);
   const leaves: { lit: number; d: string }[] = [];
@@ -50,7 +44,6 @@ function clump(r: Rand, p: NearPaint, cx: number, cy: number, size: number, sun:
   return out;
 }
 
-/** One five-petalled blossom. */
 function bloom(r: Rand, p: NearPaint, x: number, y: number, size: number): string {
   let out = "";
   const turn = r() * TAU;
@@ -63,7 +56,6 @@ const frame = (w: number, h: number, seed: number, body: string) => svg(w, h, br
 
 export const CANOPY = { w: 520, h: 580 };
 
-/** The old tree at the window's left edge and the bough it holds over the top of the garden. */
 export function paintCanopy(p: NearPaint): string {
   const r = rng(19);
   const trunk: Point[] = [[-96, 600], [-52, 480], [-12, 366], [28, 262], [62, 172], [120, 104], [204, 66], [300, 54], [392, 66]];
@@ -98,7 +90,6 @@ export function paintCanopy(p: NearPaint): string {
 
 export const SPRAY = { w: 150, h: 200 };
 
-/** A loose spray of leaves that hangs free of the bough and moves in the breeze. It hangs from the middle of its top edge. */
 export function paintSpray(p: NearPaint, kind: number, blossoms = false): string {
   const r = rng(101 + kind * 13 + (blossoms ? 500 : 0));
   const sway = between(r, -18, 18);
@@ -114,7 +105,6 @@ export function paintSpray(p: NearPaint, kind: number, blossoms = false): string
 
 export const BRANCH = { w: 460, h: 320 };
 
-/** The blossom branch that reaches in from the top right. */
 export function paintBranch(p: NearPaint): string {
   const r = rng(57);
   const main: Point[] = [[474, 10], [400, 40], [326, 78], [256, 104], [186, 114], [120, 138]];
@@ -134,7 +124,6 @@ export function paintBranch(p: NearPaint): string {
 
 export const BANK = { w: 480, h: 210 };
 
-/** A mossy bank in a bottom corner, with stepping stones leading off it. `side` -1 is the left corner, 1 the right. */
 export function paintBank(p: NearPaint, side: -1 | 1): string {
   const r = rng(side < 0 ? 71 : 83);
   const flip = (x: number) => (side < 0 ? x : BANK.w - x);
@@ -173,7 +162,6 @@ export function paintBank(p: NearPaint, side: -1 | 1): string {
 
 export const LANTERN = { w: 130, h: 190 };
 
-/** The stone lantern. `lit` puts a flame in its window. */
 export function paintLantern(p: NearPaint, lit: boolean): string {
   const r = rng(91);
   const [dark, mid, light] = p.stone;
@@ -214,7 +202,6 @@ export function paintLantern(p: NearPaint, lit: boolean): string {
 export const TUFT = { w: 120, h: 140 };
 export const TUFT_KINDS = 6;
 
-/** A tuft of meadow grass, rooted at the middle of its bottom edge. Some kinds carry seed heads or small wild flowers. */
 export function paintTuft(p: NearPaint, kind: number): string {
   const r = rng(211 + kind * 17);
   const base = TUFT.h + 4;
@@ -253,7 +240,6 @@ export function paintTuft(p: NearPaint, kind: number): string {
 export const FLOWER = { w: 70, h: 130 };
 export type FlowerKind = "daisy" | "poppy" | "bell" | "cosmos";
 
-/** A wild flower on its stem, rooted at the middle of its bottom edge: closed in bud, or `open`. */
 export function paintFlower(p: NearPaint, kind: FlowerKind, open: boolean): string {
   const bend = kind === "bell" ? 12 : kind === "poppy" ? -7 : 4;
   const head: Point = [35 + bend, kind === "bell" ? 40 : 34];

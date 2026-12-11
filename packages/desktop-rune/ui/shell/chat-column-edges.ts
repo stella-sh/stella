@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-/** The window x of the chat column's edges (the composer's), which the top bar's capsules line up with in wide windows. */
 export type ChatColumnEdges = { left: number; right: number };
 
 let edges: ChatColumnEdges | null = null;

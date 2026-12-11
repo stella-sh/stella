@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogBody, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle, T } from "../../kit/compat";
+import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle } from "../../kit";
 import { useRemoteExecutionConsent } from "../execution/remote-execution-consent.styles";
 import { useSavedValuesDevice } from "./saved-values-device.styles";
 import { useEffect, useState } from "react";
@@ -54,10 +54,6 @@ export const SavedValuesDeviceLayer = () => {
   const [failed, setFailed] = useState(false);
 
   const request = status?.standing === "member" ? status.requests.find((entry) => !dismissed.has(entry.joinId)) : undefined;
-  // This device asking to join. It asks only when something here first needs
-  // a saved value (or the user asks from Saved logins), and the card shows
-  // from that moment, so both screens follow the same request. Skipping keeps
-  // it off the list until it asks again from Saved logins.
   const waiting = status?.standing === "waiting" ? status.waiting : undefined;
   const asking =
     !!waiting &&
@@ -147,47 +143,39 @@ export const SavedValuesDeviceLayer = () => {
     const decline = () =>
       void run(() => act({ action: "decline", joinId: request.joinId }), () => dismiss(request.joinId));
     return (
-      <Dialog open onOpenChange={(next) => !next && !busy && decline()}>
-        <DialogContent fit {...s.remoteExecutionConsent} data-saved-values-allow="">
+      <Dialog id="saved-values-device-layer" open onOpenChange={(next) => !next && !busy && decline()} size="sm" fit>
           <DialogHeader>
             <DialogTitle>
               {request.code
                 ? t("global.savedValuesDevices.matchTitle", { name: request.name })
                 : t("global.savedValuesDevices.allowTitle", { name: request.name })}
             </DialogTitle>
-            <DialogCloseButton aria-label={t("common.close")} />
+            <DialogCloseButton />
           </DialogHeader>
-          <DialogBody {...s.remoteExecutionConsentBody}>
+          <DialogBody><col w="full" {...s.remoteExecutionConsentBody}>
             {request.code ? (
-              <T w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
+              <text w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
                 {formatJoinCode(request.code)}
-              </T>
+              </text>
             ) : request.answered ? (
-              <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+              <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
                 {t("settings.secureValues.waitingFor", { name: request.name })}
-              </DialogDescription>
+              </text>
             ) : (
-              <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+              <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
                 {t("global.savedValuesDevices.allowBody", { name: request.name })}
-              </DialogDescription>
+              </text>
             )}
-            {failed ? <T w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</T> : null}
+            {failed ? <text w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</text> : null}
             <row {...s.remoteExecutionConsentActions}>
-              <Button variant="ghost" disabled={busy} className="pill-btn pill-btn--lg" onClick={decline}>
-                {t("global.savedValuesDevices.notNow")}
-              </Button>
+              <Button size="lg" disabled={busy} onPress={decline}>{t("global.savedValuesDevices.notNow")}</Button>
               {request.code ? (
-                <Button variant="primary" disabled={busy} className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => void run(allow, () => dismiss(request.joinId))}>
-                  {t("global.savedValuesDevices.matches")}
-                </Button>
+                <Button variant="primary" size="lg" disabled={busy} onPress={() => void run(allow, () => dismiss(request.joinId))}>{t("global.savedValuesDevices.matches")}</Button>
               ) : request.answered ? null : (
-                <Button variant="primary" disabled={busy} className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => void run(() => act({ action: "answer", joinId: request.joinId }))}>
-                  {t("global.savedValuesDevices.allow")}
-                </Button>
+                <Button variant="primary" size="lg" disabled={busy} onPress={() => void run(() => act({ action: "answer", joinId: request.joinId }))}>{t("global.savedValuesDevices.allow")}</Button>
               )}
             </row>
-          </DialogBody>
-        </DialogContent>
+          </col></DialogBody>
       </Dialog>
     );
   }
@@ -197,19 +185,13 @@ export const SavedValuesDeviceLayer = () => {
   const skip = () => void run(() => act({ action: "skip" }));
   const names = waiting.approvers?.join(" / ") || t("global.savedValuesDevices.otherDevice");
   return (
-    <Dialog open onOpenChange={(next) => !next && !busy && skip()}>
-      <DialogContent
-        fit
-        {...s.remoteExecutionConsent}
-        data-saved-values-match={waiting.code ? "" : undefined}
-        data-saved-values-asking=""
-      >
+    <Dialog id="saved-values-device-layer-2" open onOpenChange={(next) => !next && !busy && skip()} size="sm" fit>
         <DialogHeader>
           <DialogTitle>{t("global.savedValuesDevices.unlockTitle")}</DialogTitle>
-          <DialogCloseButton aria-label={t("common.close")} />
+          <DialogCloseButton />
         </DialogHeader>
-        <DialogBody {...s.remoteExecutionConsentBody}>
-          <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+        <DialogBody><col w="full" {...s.remoteExecutionConsentBody}>
+          <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
             {waiting.code
               ? t("global.savedValuesDevices.matchTitle", {
                   name: waiting.approver || t("global.savedValuesDevices.otherDevice"),
@@ -217,25 +199,20 @@ export const SavedValuesDeviceLayer = () => {
               : waiting.forService
                 ? t("global.savedValuesDevices.unlockBodyFor", { service: waiting.forService, names })
                 : t("global.savedValuesDevices.unlockBody", { names })}
-          </DialogDescription>
+          </text>
           {waiting.code ? (
-            <T w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
+            <text w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
               {formatJoinCode(waiting.code)}
-            </T>
+            </text>
           ) : null}
-          {failed ? <T w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</T> : null}
+          {failed ? <text w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</text> : null}
           <row {...s.remoteExecutionConsentActions}>
-            <Button variant="ghost" disabled={busy} className="pill-btn pill-btn--lg" onClick={skip}>
-              {t("global.savedValuesDevices.notNow")}
-            </Button>
+            <Button size="lg" disabled={busy} onPress={skip}>{t("global.savedValuesDevices.notNow")}</Button>
             {waiting.code ? (
-              <Button variant="primary" disabled={busy} className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => void run(() => act({ action: "confirm" }))}>
-                {t("global.savedValuesDevices.matches")}
-              </Button>
+              <Button variant="primary" size="lg" disabled={busy} onPress={() => void run(() => act({ action: "confirm" }))}>{t("global.savedValuesDevices.matches")}</Button>
             ) : null}
           </row>
-        </DialogBody>
-      </DialogContent>
+        </col></DialogBody>
     </Dialog>
   );
 };

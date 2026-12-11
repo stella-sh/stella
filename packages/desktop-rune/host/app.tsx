@@ -1,16 +1,13 @@
-// The TS UI host Kernel (started by host/main.tsx): owns the immutable React reconciler, DOM shell,
-// UI hot-swapper, Kernel platform vaults, and the Host+Main generation swapper (`host-swapper.ts`).
-// All reloadable `host/` and `main/` code runs inside isolated CommonJS generations booted and
-// hot-swapped by `host/kernel/host-swapper.ts`.
-
 import { bootMark } from "./services/boot-trace";
+import type { EngineSettling } from "./services/main-boot";
+import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createElement } from "react";
 import * as bridge from "./bridge";
-import { command, commitCtx, engine, listen, now, onEngineEvent, stats } from "./bridge";
-import { batched, modalOpen, pressedByKeys, render, replayLayouts, commitAsSwap, setElementStyler, setPressOnDown, windowPortal } from "./reconciler";
+import { command, commitCtx, currentGeneration, engine, listen, now, onEngineEvent, stats } from "./bridge";
+import { batched, flushPendingUpdates, modalOpen, pressedByKeys, render, renderChecked, replayLayouts, commitAsSwap, setElementStyler, setPressOnDown, windowPortal } from "./reconciler";
 import { createStore, makeUseStore } from "./store";
 import { applyUiEnv } from "./services/ui-env";
 import { createUiLoader } from "./services/ui-loader";
@@ -20,12 +17,17 @@ import { installRendererErrorRouting } from "./services/renderer-errors";
 import { scheduleHostShrink } from "./services/memory-trim";
 import { launchFrame } from "./services/launch-frame";
 import { holdDeliveries, releaseDeliveries, UiEventListeners } from "./platform/ui-events";
-import { installDom } from "./dom";
+import { domHost, installDom } from "./dom";
 import { openWindowFrom, type BrowserWindow } from "./platform/browser-window";
-import { primaryDisplaySync } from "./platform/screen";
+import { primaryDisplaySync, screen } from "./platform/screen";
 import { WebContents } from "./platform/web-contents";
 import { app as platformApp } from "./platform/app";
 import { runAsKernel } from "./kernel/host-scope";
+import { requestSharedExeBuild, sharedExeStarted } from "./services/shared-exe";
+import { restoreHibernation, startHibernation } from "./services/hibernation";
+import { wakeFilterAccepts, wakeHostOnChange, type WakeFilter } from "@stella/node-shared/shared/hibernate-holds";
+import { engineUiRestored } from "@stella/node-shared/shared/engine-native";
+import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
 import {
   desktopApiVault,
   domActionHooks,
@@ -37,12 +39,12 @@ import {
 import {
   bootInitialHostRuntime,
   getHostSwapStats,
+  prefetchInitialHostRuntime,
   swapHostMain,
 } from "./kernel/host-swapper";
 
 const SWAP_QUIET_MS = 80;
 const SWAP_HOLD_MAX_MS = Number(process.env.STELLA_RUNE_SWAP_HOLD_MS ?? 1000);
-/** The engine transitions only what a swap changed (engine/src/swapfx.rs); `STELLA_RUNE_SWAP_FX=0` lands swaps at once. */
 const SWAP_FX = process.env.STELLA_RUNE_SWAP_FX !== "0";
 
 const viewportOf = (win: BrowserWindow) => {
@@ -58,6 +60,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   const APP_ENTRY = UI_SPEC.entry;
   const APP_DIR = UI_SPEC.dir;
   const SERVICES = process.env.STELLA_RUNE_SERVICES === "1";
+  if (SERVICES) prefetchInitialHostRuntime();
 
   installRendererErrorRouting();
   applyUiEnv();
@@ -85,20 +88,36 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   process.on("unhandledRejection", (err) => console.error("[ui] unhandled rejection:", err));
   void listen();
 
-  // Track monotonic OS appearance revisions so bootMain never overwrites a newer appearance event
-  // with an older launchFrame snapshot.
   const APPEARANCE_REV_SYMBOL = Symbol.for("stella.rune.appearanceRev");
   const gSym = globalThis as Record<symbol, unknown>;
+  const ENGINE_SETTLING_SYMBOL = Symbol.for("stella.rune.engineSettling");
+  const SETTLE_POLL_MS = 4;
+  const SETTLE_CAP_MS = 3000;
+  const COMMITTED_SYSTEM_APPEARANCE_SYMBOL = Symbol.for("stella.rune.committedSystemAppearance");
   gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0);
   const stopAppearanceRevWatch = onEngineEvent("appearance", () => {
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
   });
 
-  // The launch screen before anything slow, so the window's first frame is never empty.
-  render(await launchFrame(engine), { t0: t_boot });
-  bootMark("launch-frame");
+  const rebootedInPlace = engineVmGeneration() > 1;
+  restoreHibernation();
+  const opensOnContent =
+    process.platform === "win32" ||
+    ((process.platform === "linux" || process.platform === "darwin") &&
+      (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("open-on-content"));
+  if (rebootedInPlace) {
+    bootMark("launch-frame-skipped");
+  } else if (opensOnContent && process.env.STELLA_RUNE_LAUNCH_FRAME !== "1" && (await ui.hasBootBundle())) {
+    const monaSans = join(import.meta.dir, "../ui/theme/fonts/mona-sans.ttf");
+    void engine.fonts({ files: [monaSans] }).catch(() => {});
+    bootMark("launch-frame-skipped");
+  } else {
+    render(await launchFrame(engine), { t0: t_boot });
+    bootMark("launch-frame");
+  }
 
   let servicesBooted = false;
+  let mainWindow: { isVisible(): boolean } | null = null;
   if (SERVICES) {
     scopeDisposerMethod(UiEventListeners.prototype, "on");
     const { window: win } = await bootInitialHostRuntime({
@@ -106,6 +125,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       exit: quit,
       bootFile: options.runtimeBootFile ?? null,
     });
+    mainWindow = win;
     const contents = win.webContents;
     const stableApi = desktopApiVault.forContents(contents);
 
@@ -131,10 +151,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       open: (url, target, features) => { openWindowFrom(win, url, target, features); return null; },
       reload: () => contents.reload(),
     });
+    globalThis.addEventListener(CHAT_RESTORED_EVENT, engineUiRestored);
 
     const g = globalThis as Record<string, unknown>;
-    // Stable Kernel proxy: every `on*` is automatically scoped to the calling UI generation,
-    // and every invoke/sync/send transparently routes to the live Host+Main generation.
     g.desktop = stableApi;
     Object.defineProperty(g, "__stellaUiState", {
       configurable: true,
@@ -154,10 +173,13 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       win.on("restore", () => dom.setVisible(true));
       win.on("resize", () => dom.setViewport(viewportOf(win)));
       win.on("move", () => dom.setViewport(viewportOf(win)));
+      for (const change of ["display-added", "display-removed", "display-metrics-changed"] as const) screen.on(change, () => dom.setViewport(viewportOf(win)));
     });
 
     servicesBooted = true;
+    engineHostReady();
     bootMark("services-booted");
+    startHibernation();
   } else {
     const { dark, reducedMotion } = await engine.appearance.get().catch(() => ({ dark: true, reducedMotion: false }));
     installDom({
@@ -165,6 +187,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       appearance: { dark, reducedMotion: reducedMotion === true },
       viewport: { width: Number(process.env.STELLA_RUNE_W ?? 1400), height: Number(process.env.STELLA_RUNE_H ?? 940), devicePixelRatio: 1 },
     });
+    engineHostReady();
   }
 
   stopAppearanceRevWatch();
@@ -182,9 +205,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   bootMark("ui-loaded");
   const store = createStore(app.initialState?.() ?? {});
   const g = globalThis as any;
-  const READS = ["get", "useStore", "now", "snapshot", "pressedByKeys", "modalOpen", "peers", "computerForConversation", "nearby", "confirming"];
+  const READS = ["get", "useStore", "now", "snapshot", "pressedByKeys", "modalOpen", "peers", "computerForConversation", "nearby", "confirming", "presented", "commitGeneration"];
   const uiEngine = bridge.engineApi(bridge.request, bridge.command);
-  g.stella = scopeUiFacing({ store, useStore: makeUseStore(store), command, now, engine: uiEngine, on: onEngineEvent, windowPortal, pressedByKeys, modalOpen, setPressOnDown, setElementStyler, commitAsSwap }, READS);
+  g.stella = scopeUiFacing({ store, useStore: makeUseStore(store), command, now, engine: uiEngine, on: onEngineEvent, windowPortal, pressedByKeys, modalOpen, setPressOnDown, setElementStyler, commitAsSwap, presented: () => mainWindow?.isVisible() ?? true, commitGeneration: currentGeneration }, READS);
   if (servicesBooted) {
     g.stella.host = scopeUiFacing(uiHostVault.facade, READS);
     g.stella.views = scopeUiFacing(viewsHostVault.facade, ["snapshot", "isViewPath", "isShown", "logs", "syncState", "history", "previewing", "helperStatus"]);
@@ -194,16 +217,54 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     g.stella.views = scopeUiFacing(createViewsHost(engine, onEngineEvent), ["snapshot", "isViewPath", "isShown", "logs", "syncState", "history", "previewing", "helperStatus"]);
   }
 
-  /** An app exporting `Root` renders its own `<window>`s; `App` is wrapped in the main window. */
   const root = () => ui.wrap(app.Root ? createElement(app.Root) : createElement("window", { id: "main" }, createElement(app.App)));
   const t_loaded = now();
+  const settling = gSym[ENGINE_SETTLING_SYMBOL] as EngineSettling | undefined;
+  delete gSym[ENGINE_SETTLING_SYMBOL];
+  const committedSystemAppearance = () => {
+    const committed = gSym[COMMITTED_SYSTEM_APPEARANCE_SYMBOL] as { dark: boolean } | undefined;
+    const real = domHost()?.appearance();
+    return !committed || !real || committed.dark === real.dark;
+  };
+  if (settling) {
+    bridge.holdFramesUntil(() => {
+      if (settling.now() !== "same" || !committedSystemAppearance()) return false;
+      bootMark("ui-settled");
+      return true;
+    });
+  }
   render(root(), { t0: t_boot });
   bootMark("ui-rendered");
+  if (settling) {
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      flushPendingUpdates();
+      if (!bridge.framesHeld()) return;
+      bridge.releaseFrames();
+      bootMark("ui-settled");
+    };
+    const poll = () => {
+      if (released) return;
+      if (settling.now()) {
+        flushPendingUpdates();
+        if (committedSystemAppearance()) return release();
+      }
+      setTimeout(poll, SETTLE_POLL_MS);
+    };
+    poll();
+    void settling.settled
+      .then((timedOut) => (timedOut || engineVmGeneration() > 1 ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
+      .finally(release);
+  }
+  sharedExeStarted();
+  setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
   if (!options.bundled) setTimeout(() => void import("./services/host-bundle").then((b) => b.buildHostBundle()), 10_000).unref();
-  console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle, first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
+  if (rebootedInPlace) console.error(`[host] VM generation ${engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
+  console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
 
-  // ---------------------------------------------------------------- hot swap (UI)
   let watcherPaused = false;
   let heldWhilePaused = 0;
   let pending: ReturnType<typeof setTimeout> | null = null;
@@ -211,21 +272,27 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   let t_seen = 0;
   const builtMtime = new Map<string, number>();
   let appDirWatcher: FSWatcher | null = null;
+  const UI_SOURCE: WakeFilter = { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts", ".view.jsx", ".view.js"], skipDirs: ["node_modules"] };
+  const loadedSince = () => Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
   let reconciledEarlySaves = false;
-  const reconcileEarlySaves = async () => {
+  const reconcileEarlySaves = () => {
     if (reconciledEarlySaves || watcherPaused) return;
     reconciledEarlySaves = true;
+    void reconcileSaves();
+  };
+  const reconcileSaves = async () => {
+    if (watcherPaused) return;
     try {
       const entries = await readdir(APP_DIR, { recursive: true, withFileTypes: true });
       let newestFile = "";
-      let newestMtime = uiLoadedAt;
+      let newestMtime = loadedSince();
       for (const entry of entries) {
         if (!entry.isFile()) continue;
         const parent = entry.parentPath ?? APP_DIR;
         const rel = parent === APP_DIR ? entry.name : join(parent.slice(APP_DIR.length + 1), entry.name);
-        if (!/\.(tsx?|json)$/.test(rel) || /\.view\.(tsx|ts|jsx|js)$/i.test(rel)) continue;
+        if (!wakeFilterAccepts(UI_SOURCE, rel)) continue;
         const info = await stat(join(APP_DIR, rel)).catch(() => null);
-        if (!info || info.mtimeMs <= newestMtime) continue;
+        if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs) continue;
         newestMtime = info.mtimeMs;
         newestFile = rel;
       }
@@ -240,13 +307,15 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   const startUiWatcher = () => {
     if (appDirWatcher || watcherPaused) return;
     appDirWatcher = watch(APP_DIR, { recursive: true }, (_ev, file) => {
-      if (!file || !/\.(tsx?|json)$/.test(file)) return;
+      if (!file) {
+        if (!watcherPaused) void reconcileSaves();
+        return;
+      }
+      if (!wakeFilterAccepts(UI_SOURCE, file)) return;
       if (watcherPaused) {
-        // An update is moving the checkout: its own swap or relaunch takes these files, never this watcher.
         if (heldWhilePaused++ === 0) console.error(`[ui] hot swap held while an update moves the checkout (${file})`);
         return;
       }
-      if (/\.view\.(tsx|ts|jsx|js)$/i.test(file)) return;
       let mtime = -1;
       try { mtime = statSync(join(APP_DIR, file)).mtimeMs; } catch {}
       if (!pending && builtMtime.get(file) === mtime) return;
@@ -256,8 +325,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       if (pending) clearTimeout(pending);
       pending = setTimeout(swap, 4);
     });
+    wakeHostOnChange(appDirWatcher, UI_SOURCE);
     // Catch any UI file saved between initial load and deferred watcher attach.
-    void reconcileEarlySaves();
+    reconcileEarlySaves();
   };
   // Defer recursive directory watching (150+ inotify watches on Linux) off the initial paint & first-key path.
   const uiWatcherTimer = setTimeout(startUiWatcher, 1_500);
@@ -340,7 +410,23 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     releaseAt = setTimeout(release, SWAP_HOLD_MAX_MS + 1500);
   };
 
+  /** Renders a swapped UI; a component error on the way takes the swap back and renders the previous UI again. */
+  function renderSwap(t0: number, previous: typeof app) {
+    const failed = renderChecked(root(), { t0, kind: 1 });
+    if (!failed) {
+      ui.retireReplaced();
+      return;
+    }
+    app = previous;
+    ui.revert();
+    const again = renderChecked(root(), { t0, kind: 1 });
+    if (again) console.error("[ui] the previous UI failed to render again after a failed swap:", again.error);
+    ui.retireReplaced();
+    throw failed.error instanceof Error ? failed.error : new Error(`a UI component threw while rendering: ${String(failed.error)}`);
+  }
+
   async function runSwap(label: string, t0: number, mtime: number): Promise<boolean> {
+    const previous = app;
     try {
       if (SWAP_FX) command({ cmd: "swapfx.warm" });
       const next = await loadApp();
@@ -349,6 +435,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       const { kind, swap } = ui.lastLoad();
       const how = swap && kind !== "fresh" ? `${kind}, ${swap.evaluated} module${swap.evaluated === 1 ? "" : "s"}${swap.reason ? `: ${swap.reason}` : ""}` : kind;
       if (kind === "refresh" && swap?.evaluated === 0) {
+        ui.commit();
         console.error(`[ui] hot swap #${swapN} ${label}: no module changed (bundle+load ${(t_built - t0).toFixed(1)} ms)`);
         return true;
       }
@@ -358,8 +445,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       }
       if (kind === "refresh") {
         store.set((s) => ({ error: null, swaps: s.swaps + 1 }));
-        render(root(), { t0, kind: 1 });
-        ui.retireReplaced();
+        renderSwap(t0, previous);
         const t_rendered = now();
         store.set({ lastSwapMs: Math.round(t_rendered - t0) });
         console.error(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms`);
@@ -368,9 +454,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       if (SWAP_HOLD_MAX_MS > 0) bridge.holdFrames();
       replayLayouts(true);
       store.set((s) => ({ error: null, swaps: s.swaps + 1 }));
-      render(root(), { t0, kind: 1 });
+      renderSwap(t0, previous);
       command({ cmd: "view.restore" });
-      ui.retireReplaced();
       const t_rendered = now();
       const held = await settled(t_rendered);
       bridge.releaseFrames();
@@ -392,7 +477,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     }
   }
 
-  // ---------------------------------------------------------------- engine events
   const waiters = new Map<string, (v: unknown) => void>();
   let lastInput = now();
   onEngineEvent("rec", (e) => { waiters.get("rec")?.(e.result); waiters.delete("rec"); });
@@ -401,13 +485,10 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     if (e.e === "key" && app.onKey) batched(() => { commitCtx.ack = e.seq; commitCtx.t0 = e.at; app.onKey(e.chord, store); });
   });
 
-  // ---------------------------------------------------------------- services bridge
   if (servicesBooted) {
     const reloadWindow = WebContents.host.onReload;
     WebContents.host.onReload = (contents) => {
       reloadWindow?.(contents);
-      // A Reload asked for (the menu's, Ctrl+R, the UI's own) starts the UI over, as a page reload
-      // would; a swap only re-runs what changed on disk, which leaves a stuck UI stuck.
       if (contents.kind === "app") {
         ui.startOver();
         void applySwap("reload", now());
@@ -435,7 +516,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     };
   }
 
-  // ---------------------------------------------------------------- bench control (opt-in)
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   function rec<T>(label: string, run: () => Promise<T>) {
     return new Promise(async (resolve) => {

@@ -7,28 +7,24 @@ import { orchestratorCliSpecDigest } from "../orchestrator-cli-turn-store.js";
 import { normalizeOwnerGeneration } from "../owner-generation.js";
 import { storageKeks } from "../secret-rotation.js";
 import { configureThreadTranscriptCrypto } from "../thread-transcript.js";
-import {
-  HEADER_GATE_ADMITTED,
-  parseCloudAgentTurnStartRequest,
-} from "../turn-start-request.js";
+import { parseCloudAgentTurnStartRequest } from "../turn-start-request.js";
 import {
   acceptAgentTurn,
   adoptRunningAgentTurn,
-  admitAgentTurnThroughOwnerGate,
   turnRequestFromAgentStart,
 } from "./admission.js";
 import { runScheduledTurnAlarm } from "./alarms-recovery.js";
 import { steerContainerAgent } from "./container-turn.js";
 import { createBuildSessionHost, type BuildSessionInternals } from "./host.js";
 import { retryOwnerFenceLeaseRetirements } from "./owner-fence-leases.js";
-import { retryOwnerEventDebt } from "./session-core.js";
+import { retryAgentLogMirror, retryOwnerEventDebt } from "./session-core.js";
+import { drainAgentLogMirror } from "./agent-log-bridge.js";
 import {
-  prepareOwnerAgentSpare,
+  bootOwnerSpare,
   prewarmOrchestratorContainer,
-  returnAgentSpare,
   retryDueSandboxDestroyDebts,
 } from "./session-sandbox.js";
-import { releaseAgentContainerSlot } from "../agent-container.js";
+import { releaseAgentContainerSlot, returnAgentSpare } from "../agent-container.js";
 import { agentTurnSessionId } from "../workspace.js";
 import type { PreclaimedAgentStart } from "../owner-gate/types.js";
 import type { Env } from "./shared/env.js";
@@ -84,6 +80,7 @@ export class BuildSessionObject extends DurableObject<Env> {
     await retryDueSandboxDestroyDebts(this.host);
     await retryOwnerFenceLeaseRetirements(this.host);
     await retryOwnerEventDebt(this.host);
+    await retryAgentLogMirror(this.host);
     try {
       await runScheduledTurnAlarm(this.host);
     } finally {
@@ -103,6 +100,11 @@ export class BuildSessionObject extends DurableObject<Env> {
     if (url.pathname === "/warm") {
       return json({ warmed: true });
     }
+    if (url.pathname === "/agent-log/settle") {
+      const pending = await drainAgentLogMirror(this.host);
+      if (pending > 0) await this.host.scheduleDurabilityAlarm().catch(() => undefined);
+      return json({ pending });
+    }
     if (url.pathname === "/owner-purge-cancel") {
       return cancelForOwnerPurge(this.host, request);
     }
@@ -121,8 +123,8 @@ export class BuildSessionObject extends DurableObject<Env> {
     if (url.pathname === "/orchestrator-turn/prewarm") {
       return await prewarmOrchestratorContainer(this.host, request);
     }
-    if (url.pathname === "/agent-spare/prepare") {
-      return await prepareOwnerAgentSpare(this.host, request);
+    if (url.pathname === "/agent-spare/boot") {
+      return await bootOwnerSpare(this.host, request);
     }
     if (url.pathname === "/steer") {
       return await steerContainerAgent(this.host, request);
@@ -165,29 +167,19 @@ export class BuildSessionObject extends DurableObject<Env> {
       return json({ error: "Unsupported turn kind." }, 400);
     }
     delete turn.turnBrokerRoute;
-    delete turn.gateAdmittedByCaller;
     delete turn.preclaimed;
-    if (request.headers.get(HEADER_GATE_ADMITTED)?.trim() === "1") {
-      turn.gateAdmittedByCaller = true;
-      const rawPreclaimed =
-        raw && typeof raw === "object" && !Array.isArray(raw)
-          ? (raw as { preclaimed?: unknown }).preclaimed
-          : undefined;
-      if (
-        rawPreclaimed &&
-        typeof rawPreclaimed === "object" &&
-        !Array.isArray(rawPreclaimed)
-      ) {
-        turn.preclaimed = rawPreclaimed as PreclaimedAgentStart;
-      }
+    const rawPreclaimed =
+      raw && typeof raw === "object" && !Array.isArray(raw)
+        ? (raw as { preclaimed?: unknown }).preclaimed
+        : undefined;
+    if (
+      rawPreclaimed &&
+      typeof rawPreclaimed === "object" &&
+      !Array.isArray(rawPreclaimed)
+    ) {
+      turn.preclaimed = rawPreclaimed as PreclaimedAgentStart;
     }
     if (turn.agentRole === "orchestrator") {
-      if (!turn.gateAdmittedByCaller) {
-        return json(
-          { error: "An orchestrator turn is dispatched by its conversation." },
-          403,
-        );
-      }
       turn.orchestratorCliDigest = await orchestratorCliSpecDigest(
         turn.orchestratorCli!,
       );
@@ -331,10 +323,6 @@ export class BuildSessionObject extends DurableObject<Env> {
       }
     }
     const receivedAt = Date.now();
-    const admitStarted = performance.now();
-    const gate = await admitAgentTurnThroughOwnerGate(this.host, turn);
-    if (!gate.ok) return gate.response;
-    const admitMs = Math.round(performance.now() - admitStarted);
     try {
       const fenceStarted = performance.now();
       delete turn.ownerPurgeGeneration;
@@ -347,7 +335,7 @@ export class BuildSessionObject extends DurableObject<Env> {
         : await this.host.registerTurn(turn);
       this.host.assertAgentTurnIdentity(turn);
       const fenceMs = Math.round(performance.now() - fenceStarted);
-      return await acceptAgentTurn(this.host, turn, { receivedAt, admitMs, fenceMs });
+      return await acceptAgentTurn(this.host, turn, { receivedAt, fenceMs });
     } catch (error) {
       const committed = await this.host.ownsExactTurn(turn).catch(() => true);
       if (!committed) {

@@ -12,7 +12,7 @@ import { deleteFromDrive, driveFilePath, driveFolderPath } from "@/features/clou
 import { removeCanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
 import { removeGeneratedMediaItem } from "@/shell/display/payload-to-tab-spec";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { openIndexedView } from "../../../../desktop-rune/ui/apps/open-indexed-view";
 import { setViewKind, useIndexedViews, viewKindOf } from "../../../../desktop-rune/ui/apps/view-kind";

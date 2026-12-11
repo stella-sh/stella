@@ -1,4 +1,5 @@
-import { Check, Press, T, tx } from "../kit/compat";
+import { Icon, Icons, focusRingFor } from "../kit";
+import { useTokens } from "../theme";
 import { useEngineScopedModelList } from "./EngineScopedModelList.styles";
 import { useProviderModelPicker } from "./ProviderModelPicker.styles";
 import { useT } from "@/shared/i18n";
@@ -6,25 +7,28 @@ export function EngineScopedModelList({ engineLabel, models, value, onSelect, lo
   const s = useEngineScopedModelList();
   const sProviderModelPicker = useProviderModelPicker();
     const t = useT();
+    const focusRing = focusRingFor(useTokens());
     return (<col {...s.engineScopedModelList} label={t("settings.engineModels.ariaLabel", { engine: engineLabel })}>
       {hideHead ? null : (<row {...s.engineScopedModelListHead}>
-          <T {...tx(s.engineScopedModelListHead)}>{engineLabel}</T>
+          <text {...s.engineScopedModelListHead} pb={0} px={0}>{engineLabel}</text>
         </row>)}
       <col {...s.engineScopedModelListRows}>
-        {loading && models.length === 0 ? (<T w="full">{t("settings.engineModels.loading", { engine: engineLabel })}</T>) : models.length === 0 ? (emptyMessage === null ? null : (<T w="full">{emptyMessage ?? t("settings.engineModels.empty", { engine: engineLabel })}</T>)) : (models.map((model) => {
+        {loading && models.length === 0 ? (<text w="full" {...s.engineScopedModelListRows_p}>{t("settings.engineModels.loading", { engine: engineLabel })}</text>) : models.length === 0 ? (emptyMessage === null ? null : (<text w="full" {...s.engineScopedModelListRows_p}>{emptyMessage ?? t("settings.engineModels.empty", { engine: engineLabel })}</text>)) : (models.map((model) => {
             const selected = model.id === value;
+            const off = disabled || model.unavailable;
+            const rowText = selected ? s.engineScopedModelListRowSlot_buttonSelected.color : s.engineScopedModelListRowSlot_button.color;
             return (<col {...s.engineScopedModelListRowSlot} key={model.id}>
-                <Press selected={selected} aria-disabled={model.unavailable || undefined} disabled={disabled || model.unavailable} onPress={() => onSelect(model.id)}>
+                <row role="button" focusable={!off} focusRing={focusRing} selected={selected} disabled={off} {...s.engineScopedModelListRowSlot_button} {...(selected ? s.engineScopedModelListRowSlot_buttonSelected : null)} {...(off ? s.engineScopedModelListRowSlot_buttonDisabled : null)} onPress={off ? undefined : () => onSelect(model.id)}>
                   <col {...s.engineScopedModelListText}>
-                    <T {...s.engineScopedModelListName}>
+                    <text {...s.engineScopedModelListRowSlot_button} {...s.engineScopedModelListName} color={rowText} py={0} px={0} minH={undefined} w={undefined} border={undefined} hover={undefined} focusFill={undefined}>
                       {model.label}
-                    </T>
-                    {model.description ? (<T {...s.engineScopedModelListDescription}>
+                    </text>
+                    {model.description ? (<text {...s.engineScopedModelListDescription}>
                         {model.description}
-                      </T>) : null}
+                      </text>) : null}
                   </col>
-                  {selected ? (<Check size={13} {...s.engineScopedModelListCheck} color={s.engineScopedModelListCheck.color} />) : null}
-                </Press>
+                  {selected ? (<Icon icon={Icons.stella.Check} size={13} color={s.engineScopedModelListCheck.color}/>) : null}
+                </row>
                 {selected && selectedRowExtra ? (<row w="full" {...sProviderModelPicker.modelPickerSelectedExtra}>{selectedRowExtra}</row>) : null}
               </col>);
         }))}

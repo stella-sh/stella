@@ -1,5 +1,7 @@
-import { BrandIcon, Check, ChevronDown, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, Input, KeyRound, Lightbulb, LogIn, LogOut, Press, RefreshCw, Search, Star, T, X, tx } from "../kit/compat";
 import { useViewport } from "../kit/viewport";
+import { BrandIcon, Button, ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, MenuRadioItem, TextField, focusRingFor, withStroke } from "../kit";
+import { useTokens } from "../theme";
+import { useDismissLayer } from "../kit/dismiss-layer";
 import { useProviderModelPicker } from "./ProviderModelPicker.styles";
 import { useAgentModelPicker } from "./AgentModelPicker.styles";
 import { InAgentModelPicker } from "./model-picker-scope";
@@ -27,10 +29,12 @@ import {
 import {
   compareProviderRailOrder,
   LLM_PROVIDERS,
-  isApiKeyOnlyPlaceholder,
+  llmProviderLabel,
+  llmProviderPlaceholder,
   type LlmProviderEntry,
 } from "@/global/settings/lib/llm-providers";
 import { findApiKey, findOauthCredential, useLlmCredentials, } from "@/global/settings/hooks/use-llm-credentials";
+import { loadProviderModelLists } from "@/global/settings/hooks/use-model-catalog";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { useAccountProviders } from "@/features/cloud/cloud-engines-api";
 import { backendClient } from "@/platform/backend/backend-client";
@@ -52,7 +56,6 @@ const LOCAL_PROVIDER_KEY = "local";
 const DEFAULT_TARGET = "__default__";
 const DEFAULT_LOCAL_BASE_URL = DEFAULT_LOCAL_MODEL_BASE_URL;
 const SEARCH_MODELS_PER_SECTION = 15;
-/** The model's own name in a stored local model id (`<encoded server URL>/<name>` or just `<name>`). */
 const localModelName = (stored: string): string => {
     const slash = stored.indexOf("/");
     return slash > 0 && /^https?%3A/i.test(stored.slice(0, slash)) ? stored.slice(slash + 1) : stored;
@@ -123,9 +126,7 @@ export interface ProviderModelPanelProps {
   focusSection?: { section: string; seq: number } | null;
   extraSections?: readonly ProviderModelExtraSection[];
   sectionOrder?: readonly string[] | null;
-  /** A plain word after Stella's own group label (its tier, e.g. "Starter"). */
   stellaNote?: string | null;
-  /** One quiet line over the first plan section (Claude Code, ChatGPT, Gemini) while nothing is searched. */
   plansLead?: string | null;
   onExtraSectionExpanded?: (sectionKey: string, open: boolean) => void;
   onRefresh?: () => void;
@@ -169,7 +170,7 @@ export function buildProviderTabs(groups: readonly ProviderGroup[], visibleProvi
         }
         tabs.set(entry.key, {
             key: entry.key,
-            label: entry.label,
+            label: llmProviderLabel(entry),
             models: [],
             llmEntry: entry,
             runtimeManaged: false,
@@ -185,11 +186,12 @@ export function buildProviderTabs(groups: readonly ProviderGroup[], visibleProvi
             continue;
         }
         const models = group.models;
+        const llmEntry = LLM_PROVIDERS.find((entry) => entry.key === group.provider);
         tabs.set(group.provider, {
             key: group.provider,
-            label: group.providerName,
+            label: llmEntry?.labelKey ? llmProviderLabel(llmEntry) : group.providerName,
             models,
-            llmEntry: LLM_PROVIDERS.find((entry) => entry.key === group.provider),
+            llmEntry,
             runtimeManaged: group.runtimeManaged,
             runtimeManagedAuth: group.runtimeManagedAuth,
             runtimeCredentialless: group.runtimeCredentialless,
@@ -199,6 +201,7 @@ export function buildProviderTabs(groups: readonly ProviderGroup[], visibleProvi
 }
 export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, onSelect, disabled = false, reasoningEffort, onSelectReasoning, restrictStellaPicks = false, restrictedPlanLabel, ariaLabel, hideDefaultRow = false, selectedHeaderKicker, hideSelectedTitle = false, hideSearch = false, hideSelectionCheck = false, disableNonStellaProviders = false, disabledProviderReason, hideProviderLabel = false, visibleProviders, hiddenProviders, favoriteScope, hideGroupHead = false, headerActionsTarget, authOpenRequest = 0, onRequestSearchClose, collapsibleGroups = false, activeSectionKey = null, focusSection = null, extraSections = [], sectionOrder = null, stellaNote = null, plansLead = null, onExtraSectionExpanded, onRefresh, refreshing = false, catalogError = null, selectedRowExtra = null, destination, }: ProviderModelPanelProps) {
   const s = useProviderModelPicker();
+    const focusRing = focusRingFor(useTokens());
   const sAgent = useAgentModelPicker();
   const inAgentPicker = useContext(InAgentModelPicker);
   const pickerH = useViewport((_, h) => Math.min(480, Math.max(360, h * 0.6)), !inAgentPicker);
@@ -216,12 +219,11 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
         .map((provider) => provider.id)), [accountProviders]);
     const savesToAccount = isAuthenticated && accountCatalog.size > 0;
     const cancelOAuth = credentials.cancelOAuth;
-    // Another computer's chat lists only the providers that computer is signed in to.
     const linkedProviders = destination?.kind === "device" && destination.linked ? (destination.accountProviders ?? new Set<string>()) : null;
     const shownProviders = useMemo(() => (linkedProviders
         ? [...linkedProviders].filter((provider) => !visibleProviders || visibleProviders.includes(provider))
         : visibleProviders), [linkedProviders, visibleProviders]);
-    const tabs = useMemo(() => buildProviderTabs(groups, shownProviders, hiddenProviders), [groups, hiddenProviders, shownProviders]);
+    const tabs = useMemo(() => buildProviderTabs(groups, shownProviders, hiddenProviders).map((tab) => tab.key === LOCAL_PROVIDER_KEY ? { ...tab, label: t("settings.modelPicker.local.providerLabel") } : tab), [groups, hiddenProviders, shownProviders, t]);
     const [favorites, setFavorites] = useState<string[]>(() => favoriteScope ? readEngineModelFavorites(favoriteScope) : []);
     const favoritesSet = useMemo(() => new Set(favorites), [favorites]);
     const apiKeysByProvider = useMemo(() => {
@@ -254,6 +256,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             .filter((key) => key !== STELLA_PROVIDER_KEY)
         : []), [disableNonStellaProviders, tabs]);
     const [query, setQuery] = useState("");
+    const dismissLayer = useDismissLayer();
     const deferredQuery = useDeferredValue(query);
     const [expandedSearchSections, setExpandedSearchSections] = useState<Set<string>>(() => new Set());
     const [prevDeferredQuery, setPrevDeferredQuery] = useState(deferredQuery);
@@ -342,6 +345,28 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             return next;
         });
     }, []);
+    const showsAnotherComputer = linkedProviders !== null;
+    const openProviderKeys = tabs
+        .filter((tab) => tab.key !== STELLA_PROVIDER_KEY && (!collapsibleGroups || openSections.has(tab.key)))
+        .map((tab) => tab.key)
+        .join(",");
+    useEffect(() => {
+        if (showsAnotherComputer || !openProviderKeys)
+            return;
+        void loadProviderModelLists(openProviderKeys.split(","));
+    }, [openProviderKeys, showsAnotherComputer]);
+    const [providerListsRefreshing, setProviderListsRefreshing] = useState(false);
+    const listsRefreshing = refreshing || providerListsRefreshing;
+    const handleRefresh = useMemo(() => onRefresh
+        ? () => {
+            onRefresh();
+            if (showsAnotherComputer || !openProviderKeys)
+                return;
+            setProviderListsRefreshing(true);
+            void loadProviderModelLists(openProviderKeys.split(","), { force: true })
+                .finally(() => setProviderListsRefreshing(false));
+        }
+        : undefined, [onRefresh, openProviderKeys, showsAnotherComputer]);
     const extraSectionKeys = extraSections.map((extra) => extra.key).join("\0");
     const reportedOpenExtrasRef = useRef<Set<string>>(new Set());
     useEffect(() => {
@@ -399,23 +424,10 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             void cancelPendingOAuth(pendingProvider);
         }
     }, [cancelPendingOAuth, tabs]);
-    const [signOutArmed, setSignOutArmed] = useState<string | null>(null);
+    const [signOutConfirm, setSignOutConfirm] = useState<{ key: string; label: string } | null>(null);
     const [signingOut, setSigningOut] = useState<string | null>(null);
-    const signOutTimerRef = useRef<number | null>(null);
-    const handleSignOut = useCallback(async (providerKey: string) => {
-        if (signOutArmed !== providerKey) {
-            setSignOutArmed(providerKey);
-            if (signOutTimerRef.current) {
-                window.clearTimeout(signOutTimerRef.current);
-            }
-            signOutTimerRef.current = window.setTimeout(() => setSignOutArmed(null), 3000);
-            return;
-        }
-        if (signOutTimerRef.current) {
-            window.clearTimeout(signOutTimerRef.current);
-            signOutTimerRef.current = null;
-        }
-        setSignOutArmed(null);
+    const handleSignOut = useCallback((providerKey: string, label: string) => setSignOutConfirm({ key: providerKey, label }), []);
+    const performSignOut = useCallback(async (providerKey: string) => {
         setSigningOut(providerKey);
         try {
             if (accountHolds.has(providerKey)) {
@@ -428,11 +440,10 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                 await credentials.logoutOAuth(providerKey);
             }
         }
-        catch {}
         finally {
             setSigningOut(null);
         }
-    }, [accountHolds, credentials.apiKeys, credentials.oauthCredentials, credentials.logoutOAuth, credentials.removeApiKey, signOutArmed]);
+    }, [accountHolds, credentials.apiKeys, credentials.oauthCredentials, credentials.logoutOAuth, credentials.removeApiKey]);
     const handleSaveKey = useCallback(async (providerKey: string, label: string) => {
         const trimmed = draftKey.trim();
         if (!trimmed)
@@ -527,20 +538,20 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
     const trimmedQuery = deferredQuery.trim();
     const isDefaultSelected = !value;
     const inlineProviderActions = searchVisible && hideSelectedTitle && hideProviderLabel && tabs.length === 1;
-    const renderSearchBar = () => (<row {...s.modelPickerSearch} {...(inlineProviderActions || onRefresh ? s.modelPickerSearchRow_modelPickerSearch : null)}>
-        <Search size={13} strokeWidth={1.75} color={s.modelPickerSearch.color} />
-        <Input id={searchInputId} type="text" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
-            if (e.key === "Escape") {
-                setQuery("");
-                onRequestSearchClose?.();
-            }
-        }} placeholder={t("settings.modelPicker.searchPlaceholder")} spellCheck={false} autoComplete="off" label={t("settings.modelPicker.searchAriaLabel")} disabled={disabled} {...s.modelPickerSearch_input} />
-        {onRequestSearchClose ? (<Press text={tx(s.modelPickerSearch)} {...s.modelPickerSearchClose} label={t("settings.modelPicker.closeSearch")} onPress={() => {
+    const renderSearchBar = () => (<row w="full" grow={1} shrink minW={0} opacity={disabled ? 0.45 : undefined}>
+        <TextField id={searchInputId} icon={Icons.stella.Search} value={query} onValueChange={setQuery} onEscape={() => {
+            if (onRequestSearchClose) {
                 setQuery("");
                 onRequestSearchClose();
-            }}>
-            <X size={13} strokeWidth={1.75} color={s.modelPickerSearchClose.color} />
-          </Press>) : null}
+            }
+            else if (query.length > 0)
+                setQuery("");
+            else
+                dismissLayer?.();
+        }} placeholder={t("settings.modelPicker.searchPlaceholder")} label={t("settings.modelPicker.searchAriaLabel")} hideLabel readOnly={disabled} trailing={onRequestSearchClose ? (<IconButton icon={Icons.stella.X} size="sm" label={t("settings.modelPicker.closeSearch")} onPress={() => {
+                setQuery("");
+                onRequestSearchClose();
+            }} />) : null} />
       </row>);
     const getSectionContext = (tab: ProviderTab) => {
         const isStella = tab.key === STELLA_PROVIDER_KEY;
@@ -557,8 +568,6 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                     placeholder: t("settings.modelPicker.apiKeyPlaceholder"),
                 }
                 : undefined);
-        // Another computer's providers (its chat, over the device link) are signed in there: each
-        // listed one is connected, and keys and sign-ins are added or removed on that computer.
         const linked = destination?.kind === "device" && destination.linked === true;
         const localCredential = !linked && (Boolean(apiKey) || Boolean(oauthCred));
         const onAccount = !isStella && !linked && !localCredential && accountConnected.has(tab.key);
@@ -570,12 +579,12 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             !connected &&
             Boolean(llmEntry);
         const supportsApiKey = Boolean(llmEntry) &&
-            !isApiKeyOnlyPlaceholder(llmEntry?.placeholder ?? "");
+            !llmEntry?.oauthOnly;
         const supportsOAuth = Boolean(oauthEntry);
         const onlyHere = Boolean(destination) && !requiresAuth && providerOnlyHere(destination!, tab.key);
         const sectionDisabled = disabled || onlyHere || disabledProviderSet.has(tab.key);
         const removable = !linked && (Boolean(apiKey) || Boolean(oauthCred) || (isAuthenticated && accountHolds.has(tab.key)));
-        const armed = signOutArmed === tab.key;
+        const armed = signOutConfirm?.key === tab.key;
         const isSigningOut = signingOut === tab.key;
         const expanded = expandedProvider === tab.key;
         const acceptsModelId = !isStella && !isLocal && !linked;
@@ -607,28 +616,17 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             onlyHere,
         };
     };
-    const renderGroupActions = ({ tab, requiresAuth, supportsOAuth, sectionDisabled, removable, armed, isSigningOut, expanded, hasCustomInputs, }: ReturnType<typeof getSectionContext>) => requiresAuth ? (<Press {...s.modelPickerGroupConnect} onPress={() => toggleExpanded(expanded ? null : tab.key)} disabled={sectionDisabled} {...((expanded || undefined) ? s.modelPickerGroupConnectOpen : null)} {...((sectionDisabled) ? s.modelPickerGroupConnectDisabled : null)}>
-        {expanded
-            ? t("settings.modelPicker.actions.cancel")
-            : supportsOAuth
-                ? t("settings.modelPicker.actions.signIn")
-                : t("settings.modelPicker.actions.addKey")}
-      </Press>) : (<>
-        {hasCustomInputs ? (<Press {...s.modelPickerGroupConnect} onPress={() => toggleExpanded(expanded ? null : tab.key)} disabled={sectionDisabled} {...((expanded || undefined) ? s.modelPickerGroupConnectOpen : null)} {...((sectionDisabled) ? s.modelPickerGroupConnectDisabled : null)}>
+    const renderGroupActions = ({ tab, requiresAuth, supportsOAuth, sectionDisabled, removable, armed, isSigningOut, expanded, hasCustomInputs, }: ReturnType<typeof getSectionContext>) => (<>
+        {requiresAuth || hasCustomInputs ? (<Button size="sm" expanded={expanded} onPress={() => toggleExpanded(expanded ? null : tab.key)} disabled={sectionDisabled}>
             {expanded
                 ? t("settings.modelPicker.actions.cancel")
-                : t("settings.modelPicker.actions.custom")}
-          </Press>) : null}
-        {removable ? (<Press {...s.modelPickerGroupSignout} disabled={isSigningOut} label={armed
-                ? t("settings.modelPicker.signOut.confirmAriaLabel", { provider: tab.label })
-                : t("settings.modelPicker.signOut.ariaLabel", { provider: tab.label })} title={armed
-                ? t("settings.modelPicker.signOut.confirmTitle")
-                : t("settings.modelPicker.signOut.ariaLabel", { provider: tab.label })} onPress={(event) => {
-                event.stopPropagation();
-                void handleSignOut(tab.key);
-            }} {...((armed || undefined) ? s.modelPickerGroupSignoutArmed : null)} {...((isSigningOut) ? s.modelPickerGroupSignoutDisabled : null)}>
-            {armed ? (<Check size={13} strokeWidth={2} color={s.modelPickerGroupSignout.color} />) : (<LogOut size={13} strokeWidth={1.75} color={s.modelPickerGroupSignout.color} />)}
-          </Press>) : null}
+                : !requiresAuth
+                    ? t("settings.modelPicker.actions.custom")
+                    : supportsOAuth
+                        ? t("settings.modelPicker.actions.signIn")
+                        : t("settings.modelPicker.actions.addKey")}
+          </Button>) : null}
+        {!requiresAuth && removable ? (<IconButton icon={withStroke(Icons.stella.LogOut, 1.75)} size="sm" label={t("settings.modelPicker.signOut.ariaLabel", { provider: tab.label })} active={armed} busy={isSigningOut} disabled={isSigningOut} onPress={() => handleSignOut(tab.key, tab.label)} />) : null}
       </>);
     const liftActionsToHeader = Boolean(headerActionsTarget) && tabs.length === 1;
     const section = tabs.length === 1 ? getSectionContext(tabs[0]) : null;
@@ -682,13 +680,9 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             ? {
                 armed: liftedArmed,
                 disabled: liftedIsSigningOut,
-                label: liftedArmed
-                    ? t("settings.modelPicker.signOut.confirmAriaLabel", { provider: liftedTabLabel ?? "" })
-                    : t("settings.modelPicker.signOut.ariaLabel", { provider: liftedTabLabel ?? "" }),
-                title: liftedArmed
-                    ? t("settings.modelPicker.signOut.confirmTitle")
-                    : t("settings.modelPicker.signOut.ariaLabel", { provider: liftedTabLabel ?? "" }),
-                onClick: () => void handleSignOut(liftedTabKey),
+                label: t("settings.modelPicker.signOut.ariaLabel", { provider: liftedTabLabel ?? "" }),
+                title: t("settings.modelPicker.signOut.ariaLabel", { provider: liftedTabLabel ?? "" }),
+                onClick: () => handleSignOut(liftedTabKey, liftedTabLabel ?? ""),
             }
             : null;
         return connect || signOut ? { connect, signOut } : null;
@@ -734,7 +728,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
         {showGroupHead ? (<row w="full" {...s.modelPickerGroupHead} title={disabledProviderSet.has(tab.key)
                 ? disabledProviderReason
                 : undefined} {...(((!collapsibleGroups && hideProviderLabel) || undefined) ? s.modelPickerGroupHeadLabelHidden : null)} {...((collapsibleGroups || undefined) ? s.modelPickerGroupHeadCollapsible : null)}>
-          {collapsibleGroups ? (<Press {...s.modelPickerGroupToggle} expanded={open} onPress={() => {
+          {collapsibleGroups ? (<row role="button" focusable={!trimmedQuery} focusRing={focusRing} {...s.modelPickerGroupToggle} expanded={open} disabled={Boolean(trimmedQuery)} onPress={trimmedQuery ? undefined : () => {
                 toggleSection(tab.key);
                 if (!open && requiresAuth && models.length === 0) {
                     toggleExpanded(tab.key);
@@ -742,123 +736,96 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                 else if (open && expanded) {
                     toggleExpanded(null);
                 }
-            }} disabled={Boolean(trimmedQuery)}>
+            }}>
               <row {...s.modelPickerGroupIcon}>
                 <BrandIcon brand={tab.key} size={13} />
               </row>
-              <T {...tx(s.modelPickerGroupToggle)} {...s.modelPickerGroupLabel}>{tab.label}</T>
-              {section.onAccount ? (<T {...tx(s.modelPickerGroupToggle)} {...s.modelPickerGroupNote} title={t("settings.modelPicker.accountKeyTitle")}>
+              <text {...s.modelPickerGroupLabel}>{tab.label}</text>
+              {section.onAccount ? (<text {...s.modelPickerGroupNote} title={t("settings.modelPicker.accountKeyTitle")}>
                   {t("settings.modelPicker.accountKey")}
-                </T>) : section.onlyHere ? (<T {...tx(s.modelPickerGroupToggle)} {...s.modelPickerGroupNote}>
+                </text>) : section.onlyHere ? (<text {...s.modelPickerGroupNote}>
                   {t("settings.engineAccounts.whereComputer")}
-                </T>) : isStella && stellaNote ? (<T {...tx(s.modelPickerGroupToggle)} {...s.modelPickerGroupNote}>{stellaNote}</T>) : null}
-              {!open && sectionHoldsSelection ? (<Check size={12} strokeWidth={2} {...s.modelPickerGroupCheck} color={s.modelPickerGroupCheck.color} />) : null}
+                </text>) : isStella && stellaNote ? (<text {...s.modelPickerGroupNote}>{stellaNote}</text>) : null}
+              {!open && sectionHoldsSelection ? (<Icon icon={withStroke(Icons.stella.Check, 2)} size={12} color={s.modelPickerGroupCheck.color} />) : null}
               <col grow={1} />
               <box shrink={false} rotate={open ? Math.PI : 0} motion={s.modelPickerGroupChevron.motion}>
-                <ChevronDown size={13} strokeWidth={1.75} color={s.modelPickerGroupChevron.color} />
+                <Icon icon={withStroke(Icons.stella.ChevronDown, 1.75)} size={13} color={s.modelPickerGroupChevron.color} />
               </box>
-            </Press>) : hideProviderLabel ? null : (<>
+            </row>) : hideProviderLabel ? null : (<>
               <row {...s.modelPickerGroupIcon}>
                 <BrandIcon brand={tab.key} size={13} />
               </row>
-              <T {...s.modelPickerGroupLabel}>{tab.label}</T>
-              {section.onAccount ? (<T {...s.modelPickerGroupNote} title={t("settings.modelPicker.accountKeyTitle")}>
+              <text {...s.modelPickerGroupLabel}>{tab.label}</text>
+              {section.onAccount ? (<text {...s.modelPickerGroupNote} title={t("settings.modelPicker.accountKeyTitle")}>
                   {t("settings.modelPicker.accountKey")}
-                </T>) : section.onlyHere ? (<T {...s.modelPickerGroupNote}>
+                </text>) : section.onlyHere ? (<text {...s.modelPickerGroupNote}>
                   {t("settings.engineAccounts.whereComputer")}
-                </T>) : isStella && stellaNote ? (<T {...s.modelPickerGroupNote}>{stellaNote}</T>) : null}
+                </text>) : isStella && stellaNote ? (<text {...s.modelPickerGroupNote}>{stellaNote}</text>) : null}
             </>)}
           {/* Overlay, not a column: the actions are absolutely positioned
               over the row's right end, so the toggle keeps the full width
               and every group's chevron stays in one column. */}
-          <T {...s.modelPickerGroupActions}>{renderGroupActions(section)}</T>
+          <row {...s.modelPickerGroupActions} {...(open || !collapsibleGroups ? s.modelPickerGroupOpen_modelPickerGroupActions : null)}>{renderGroupActions(section)}</row>
         </row>) : null}
 
         {open && requiresAuth && expanded ? (<col {...s.modelPickerConnect}>
-            <T w="full" {...s.modelPickerConnectHint}>{authDescription}</T>
-            {supportsOAuth ? (<Press {...s.modelPickerConnectOauth} onPress={() => oauthProvider === tab.key
+            <text w="full" {...s.modelPickerConnectHint}>{authDescription}</text>
+            {supportsOAuth ? (<Button variant="primary" w="full" icon={withStroke(Icons.stella.LogIn, 1.75)} onPress={() => oauthProvider === tab.key
                     ? void cancelPendingOAuth(tab.key)
-                    : void handleLoginOAuth(tab.key)} disabled={sectionDisabled && oauthProvider !== tab.key} {...((sectionDisabled && oauthProvider !== tab.key) ? s.modelPickerConnectOauthDisabled : null)}>
-                <LogIn size={13} strokeWidth={1.75} color={s.modelPickerConnectOauth.color} />
+                    : void handleLoginOAuth(tab.key)} disabled={sectionDisabled && oauthProvider !== tab.key}>
                 {oauthProvider === tab.key
                         ? t("settings.modelPicker.cancelSignIn")
                         : t("settings.modelPicker.signInWith", { provider: tab.label })}
-              </Press>) : null}
-            {supportsApiKey ? (<row {...s.modelPickerConnectField}>
-                <KeyRound size={13} strokeWidth={1.75} color={s.modelPickerConnectField.color} />
-                <Input type="password" placeholder={llmEntry?.placeholder ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onChange={(e) => setDraftKey(e.target.value)} onKeyDown={(e) => {
-                        if (e.key === "Enter")
-                            handleSaveKey(tab.key, tab.label);
-                    }} autoFocus={!supportsOAuth} disabled={sectionDisabled} label={t("settings.modelPicker.apiKeyAriaLabel", { provider: tab.label })} spellCheck={false} autoComplete="off" />
-                <Press text={tx(s.modelPickerConnectField)} {...s.modelPickerConnectGo} onPress={() => handleSaveKey(tab.key, tab.label)} disabled={!draftKey.trim() ||
-                        savingProvider === tab.key ||
-                        sectionDisabled} {...((!draftKey.trim() ||
-                        savingProvider === tab.key ||
-                        sectionDisabled) ? s.modelPickerConnectGoDisabled : null)}>
-                  {savingProvider === tab.key
-                    ? t("settings.modelPicker.saving")
-                    : t("common.save")}
-                </Press>
-              </row>) : null}
-            {authError ? (<T w="full" {...s.modelPickerConnectError} role="alert">
+              </Button>) : null}
+            {supportsApiKey ? (<TextField id={`model-picker-key-${tab.key}`} secure icon={withStroke(Icons.stella.KeyRound, 1.75)} placeholder={llmProviderPlaceholder(llmEntry) ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onValueChange={setDraftKey} onSubmit={() => {
+                    if (draftKey.trim() && savingProvider !== tab.key)
+                        void handleSaveKey(tab.key, tab.label);
+                }} autoFocus={!supportsOAuth} disabled={sectionDisabled} label={t("settings.modelPicker.apiKeyAriaLabel", { provider: tab.label })} hideLabel trailing={<Button variant="primary" size="sm" busy={savingProvider === tab.key} onPress={() => void handleSaveKey(tab.key, tab.label)} disabled={!draftKey.trim() || sectionDisabled}>
+                  {t("common.save")}
+                </Button>} />) : null}
+            {authError ? (<text w="full" {...s.modelPickerConnectError} role="alert">
                 {authError}
-              </T>) : null}
+              </text>) : null}
           </col>) : null}
-        {open && section.onlyHere && destination && destination.kind !== "here" ? (<T w="full" {...sEnginePlace.enginePlaceLine} role="note">
+        {open && section.onlyHere && destination && destination.kind !== "here" ? (<text w="full" {...sEnginePlace.enginePlaceLine} role="note">
             {t("settings.modelPlace.onlyHere", { place: destination.placeStart })}
-          </T>) : null}
+          </text>) : null}
         {!open ? null : <>
           {isLocal && !expanded && models.length === 0 ? (<col {...s.modelPickerConnect}>
-              <T w="full" {...s.modelPickerConnectHint}>
+              <text w="full" {...s.modelPickerConnectHint}>
                 {t("settings.modelPicker.local.none")}
-              </T>
+              </text>
             </col>) : null}
           {isLocal && expanded ? (<col {...s.modelPickerConnect}>
-              <T w="full" {...s.modelPickerConnectHint}>
+              <text w="full" {...s.modelPickerConnectHint}>
                 {t("settings.modelPicker.local.hint")}
-              </T>
-              <row {...s.modelPickerConnectField}>
-                <Input placeholder={DEFAULT_LOCAL_BASE_URL} value={localBaseUrl} onChange={(e) => setLocalBaseUrl(e.target.value)} disabled={sectionDisabled} label={t("settings.modelPicker.local.serverUrlAriaLabel")} spellCheck={false} autoComplete="off" />
-              </row>
-              <row {...s.modelPickerConnectField}>
-                <Input placeholder="qwen3" value={localModelId} onChange={(e) => setLocalModelId(e.target.value)} onKeyDown={(e) => {
-                    if (e.key === "Enter")
-                        handleSubmitLocal();
-                }} disabled={sectionDisabled} label={t("settings.modelPicker.local.modelNameAriaLabel")} spellCheck={false} autoComplete="off" />
-                <Press text={tx(s.modelPickerConnectField)} {...s.modelPickerConnectGo} onPress={handleSubmitLocal} disabled={!localModelId.trim() || sectionDisabled} {...((!localModelId.trim() || sectionDisabled) ? s.modelPickerConnectGoDisabled : null)}>
+              </text>
+              <TextField id={`model-picker-local-url-${tab.key}`} placeholder={DEFAULT_LOCAL_BASE_URL} value={localBaseUrl} onValueChange={setLocalBaseUrl} disabled={sectionDisabled} label={t("settings.modelPicker.local.serverUrlAriaLabel")} hideLabel />
+              <TextField id={`model-picker-local-model-${tab.key}`} placeholder="qwen3" value={localModelId} onValueChange={setLocalModelId} onSubmit={handleSubmitLocal} disabled={sectionDisabled} label={t("settings.modelPicker.local.modelNameAriaLabel")} hideLabel trailing={<Button variant="primary" size="sm" onPress={handleSubmitLocal} disabled={!localModelId.trim() || sectionDisabled}>
                   {t("settings.modelPicker.use")}
-                </Press>
-              </row>
+                </Button>} />
             </col>) : null}
 
           {acceptsModelId && !requiresAuth && expanded ? (<col {...s.modelPickerConnect}>
-              <T w="full" {...s.modelPickerConnectHint}>
-                {isOpenRouter ? (<>
-                    {t("settings.modelPicker.openRouter.hintBefore")}{" "}
-                    <T {...tx(s.modelPickerConnectHint)}>vendor/model</T>{" "}
-                    {t("settings.modelPicker.openRouter.hintAfter")}
-                  </>) : t("settings.modelPicker.customModel.hint", { provider: tab.label })}
-              </T>
-              <row {...s.modelPickerConnectField}>
-                <Input placeholder={isOpenRouter ? "anthropic/claude-opus-4.7" : (models.at(-1)?.modelId ?? "")} value={customModelId} onChange={(e) => setCustomModelId(e.target.value)} onKeyDown={(e) => {
-                    if (e.key === "Enter")
-                        handleSubmitCustomModel(tab.key);
-                }} disabled={sectionDisabled} label={t("settings.modelPicker.customModel.modelIdAriaLabel", { provider: tab.label })} spellCheck={false} autoComplete="off" />
-                <Press text={tx(s.modelPickerConnectField)} {...s.modelPickerConnectGo} onPress={() => handleSubmitCustomModel(tab.key)} disabled={!customModelId.trim() || sectionDisabled} {...((!customModelId.trim() || sectionDisabled) ? s.modelPickerConnectGoDisabled : null)}>
+              <text w="full" {...s.modelPickerConnectHint}>
+                {isOpenRouter
+                    ? t("settings.modelPicker.openRouter.hint", { format: "vendor/model" })
+                    : t("settings.modelPicker.customModel.hint", { provider: tab.label })}
+              </text>
+              <TextField id={`model-picker-custom-${tab.key}`} placeholder={isOpenRouter ? "anthropic/claude-opus-4.7" : (models.at(-1)?.modelId ?? "")} value={customModelId} onValueChange={setCustomModelId} onSubmit={() => handleSubmitCustomModel(tab.key)} disabled={sectionDisabled} label={t("settings.modelPicker.customModel.modelIdAriaLabel", { provider: tab.label })} hideLabel trailing={<Button variant="primary" size="sm" onPress={() => handleSubmitCustomModel(tab.key)} disabled={!customModelId.trim() || sectionDisabled}>
                   {t("settings.modelPicker.use")}
-                </Press>
-              </row>
+                </Button>} />
             </col>) : null}
 
           <col {...s.modelPickerModels}>
-            {showDefaultRow ? (<Press {...s.modelPickerModel} role="option" selected={isDefaultSelected} onPress={() => handlePick(DEFAULT_TARGET)} disabled={sectionDisabled} {...((isDefaultSelected || undefined) ? s.modelPickerModelSelected : null)}>
+            {showDefaultRow ? (<row {...s.modelPickerModel} role="option" focusable={!sectionDisabled} focusRing={focusRing} selected={isDefaultSelected} onPress={sectionDisabled ? undefined : () => handlePick(DEFAULT_TARGET)} disabled={sectionDisabled} {...((isDefaultSelected || undefined) ? s.modelPickerModelSelected : null)}>
                 <col {...s.modelPickerModelText}>
-                  <T {...tx(s.modelPickerModel)} {...s.modelPickerModelName} {...s.modelPickerModelDefault_modelPickerModelName}>
+                  <text {...s.modelPickerModelName} {...s.modelPickerModelDefault_modelPickerModelName}>
                     {defaultLabel}
-                  </T>
+                  </text>
                 </col>
-                {!hideSelectionCheck && isDefaultSelected ? (<Check size={13} {...s.modelPickerModelCheck} color={s.modelPickerModelCheck.color} />) : null}
-              </Press>) : null}
+                {!hideSelectionCheck && isDefaultSelected ? (<Icon icon={Icons.stella.Check} size={13} color={s.modelPickerModelCheck.color} />) : null}
+              </row>) : null}
             {showDefaultRow && isDefaultSelected && selectedRowExtra ? (<row w="full" {...s.modelPickerSelectedExtra}>{selectedRowExtra}</row>) : null}
             {renderedModels.map((model) => {
                 const selected = isDefaultSelected
@@ -875,11 +842,11 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                     {selected && selectedRowExtra ? (<row w="full" {...s.modelPickerSelectedExtra}>{selectedRowExtra}</row>) : null}
                   </col>);
             })}
-            {hiddenSearchCount > 0 ? (<Press {...s.modelPickerModel} onPress={() => setExpandedSearchSections((current) => new Set(current).add(tab.key))}>
+            {hiddenSearchCount > 0 ? (<row {...s.modelPickerModel} role="button" focusable focusRing={focusRing} onPress={() => setExpandedSearchSections((current) => new Set(current).add(tab.key))}>
                 <col {...s.modelPickerModelText}>
-                  <T {...tx(s.modelPickerModel)} {...s.modelPickerModelName}>{`${t("settings.nav.more")} (${hiddenSearchCount})`}</T>
+                  <text {...s.modelPickerModelName}>{`${t("settings.nav.more")} (${hiddenSearchCount})`}</text>
                 </col>
-              </Press>) : null}
+              </row>) : null}
           </col>
         </>}
       </col>);
@@ -888,18 +855,18 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
         const open = openSections.has(extra.key);
         return (<col {...s.modelPickerGroup} key={extra.key} role="group" label={extra.label}>
         <row w="full" {...s.modelPickerGroupHead} {...s.modelPickerGroupHeadCollapsible}>
-          <Press {...s.modelPickerGroupToggle} expanded={open} onPress={() => toggleSection(extra.key)}>
+          <row role="button" focusable focusRing={focusRing} {...s.modelPickerGroupToggle} expanded={open} onPress={() => toggleSection(extra.key)}>
             <row {...s.modelPickerGroupIcon}>
               <BrandIcon brand={extra.brandKey ?? extra.key} size={13} />
             </row>
-            <T {...tx(s.modelPickerGroupToggle)} {...s.modelPickerGroupLabel}>{extra.label}</T>
-            {extra.badge ? (<T {...tx(s.modelPickerGroupToggle)} {...s.modelPickerGroupNote}>{extra.badge}</T>) : null}
-            {!open && extra.selected ? (<Check size={12} strokeWidth={2} {...s.modelPickerGroupCheck} color={s.modelPickerGroupCheck.color} />) : null}
+            <text {...s.modelPickerGroupLabel}>{extra.label}</text>
+            {extra.badge ? (<text {...s.modelPickerGroupNote}>{extra.badge}</text>) : null}
+            {!open && extra.selected ? (<Icon icon={withStroke(Icons.stella.Check, 2)} size={12} color={s.modelPickerGroupCheck.color} />) : null}
             <col grow={1} />
               <box shrink={false} rotate={open ? Math.PI : 0} motion={s.modelPickerGroupChevron.motion}>
-                <ChevronDown size={13} strokeWidth={1.75} color={s.modelPickerGroupChevron.color} />
+                <Icon icon={withStroke(Icons.stella.ChevronDown, 1.75)} size={13} color={s.modelPickerGroupChevron.color} />
               </box>
-          </Press>
+          </row>
         </row>
         {open ? extra.content() : null}
       </col>);
@@ -930,39 +897,37 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
       <col {...s.modelPickerPaneInner}>
         {hideSelectedTitle ? null : (<row {...s.modelPickerPaneHeader}>
             <row {...s.modelPickerPaneTitle}>
-              <T {...s.modelPickerPaneKicker}>
+              <text {...s.modelPickerPaneKicker}>
                 {selectedHeaderKicker ?? t("settings.modelPicker.selected")}
-              </T>
-              <T {...s.modelPickerPaneCurrent} title={currentLabel}>
+              </text>
+              <text {...s.modelPickerPaneCurrent} title={currentLabel}>
                 {currentLabel}
-              </T>
+              </text>
             </row>
           </row>)}
 
         {!searchVisible ? null : inlineProviderActions || onRefresh ? (<row {...s.modelPickerSearchRow}>
             {renderSearch()}
-            {inlineProviderActions ? (<T {...s.modelPickerSearchAction}>
+            {inlineProviderActions ? (<row {...s.modelPickerSearchAction}>
                 {renderGroupActions(getSectionContext(tabs[0]))}
-              </T>) : null}
-            {onRefresh ? (<Press {...s.modelPickerRefresh} onPress={onRefresh} disabled={disabled || refreshing} label={t("settings.modelPicker.refresh")} title={t("settings.modelPicker.refresh")} {...((disabled || refreshing) ? s.modelPickerRefreshDisabled : null)}>
-                <RefreshCw size={13} strokeWidth={1.75} data-spinning={refreshing || undefined} color={s.modelPickerRefresh.color} />
-              </Press>) : null}
+              </row>) : null}
+            {onRefresh ? (<IconButton icon={withStroke(Icons.stella.RefreshCw, 1.75)} size="sm" label={t("settings.modelPicker.refresh")} busy={listsRefreshing} disabled={disabled || listsRefreshing} onPress={handleRefresh} />) : null}
           </row>) : renderSearch()}
 
         {catalogError ? (<row w="full" {...s.modelPickerLoadError} role="status">
-            <T {...tx(s.modelPickerLoadError)}>{t("settings.modelPicker.loadFailed")}</T>
-            {onRefresh ? (<Press text={tx(s.modelPickerLoadError)} {...s.modelPickerLoadErrorRetry} onPress={onRefresh} disabled={disabled || refreshing} {...((disabled || refreshing) ? s.modelPickerLoadErrorRetryDisabled : null)}>
+            <text {...s.modelPickerLoadErrorText}>{t("settings.modelPicker.loadFailed")}</text>
+            {onRefresh ? (<Button variant="ghost" size="sm" onPress={handleRefresh} disabled={disabled || listsRefreshing}>
                 {t("settings.modelPicker.retry")}
-              </Press>) : null}
+              </Button>) : null}
           </row>) : null}
 
 
         <col {...s.modelPickerGroups} role="listbox">
-          {orderedSections.length === 0 ? (<T w="full" {...s.modelPickerEmpty}>
+          {orderedSections.length === 0 ? (<text w="full" {...s.modelPickerEmpty}>
               {tabs.length === 0
                 ? t("settings.modelPicker.empty.none")
                 : t("settings.modelPicker.empty.noMatch")}
-            </T>) : (() => {
+            </text>) : (() => {
                 const firstExtraIdx = plansLead ? orderedSections.findIndex((other) => other.kind === "extra") : -1;
                 return orderedSections.map((entry, index) => {
                     const section = entry.kind === "extra"
@@ -970,13 +935,14 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                         : renderSection(entry.tab, entry.models);
                     const firstPlan = firstExtraIdx >= 0 && firstExtraIdx === index;
                     return firstPlan ? (<Fragment key={`lead:${entry.key}`}>
-                        <T w="full" {...s.modelPickerPlansLead}>{plansLead}</T>
+                        <text w="full" {...s.modelPickerPlansLead}>{plansLead}</text>
                         {section}
                       </Fragment>) : section;
                 });
             })()}
         </col>
       </col>
+      <ConfirmDialog id="model-picker-sign-out" open={signOutConfirm !== null} onOpenChange={(open) => { if (!open) setSignOutConfirm(null); }} title={t("settings.modelPicker.signOut.dialogTitle", { provider: signOutConfirm?.label ?? "" })} body={t("settings.modelPicker.signOut.dialogBody")} confirmLabel={t("settings.modelPicker.signOut.confirm")} onConfirm={() => signOutConfirm ? performSignOut(signOutConfirm.key) : undefined} />
     </col>);
 }
 type ModelRowProps = {
@@ -1007,45 +973,36 @@ const ModelRow = memo(function ModelRow({ model, providerKey, requiresAuth, sele
     const displayName = isStellaModel
         ? getStellaResolvedModelName(model)
         : model.name;
+    const focusRing = focusRingFor(useTokens());
+    const off = disabled || rowRestricted;
+    const reasoningActive = Boolean(selected && reasoningEffort && reasoningEffort !== DEFAULT_REASONING_EFFORT);
+    const currentEffort = reasoningEffort ?? DEFAULT_REASONING_EFFORT;
     return (<row {...s.modelPickerModelRow}>
-      <Press {...s.modelPickerModel} {...s.modelPickerModelRow_modelPickerModel} role="option" selected={selected} aria-disabled={rowRestricted || undefined} title={rowRestricted && restrictedPlanLabel
+      <row {...s.modelPickerModel} {...s.modelPickerModelRow_modelPickerModel} role="option" focusable={!off} focusRing={focusRing} selected={selected} title={rowRestricted && restrictedPlanLabel
             ? t("settings.modelPicker.restrictedPlan", { plan: restrictedPlanLabel })
             : rowRestricted
                 ? (restrictedReason ?? undefined)
-                : undefined} onPress={() => onPick(model.id, providerKey, requiresAuth)} disabled={disabled || rowRestricted} {...((selected || undefined) ? s.modelPickerModelSelected : null)} {...((rowRestricted || undefined) ? s.modelPickerModelRestricted : null)}>
+                : undefined} onPress={off ? undefined : () => onPick(model.id, providerKey, requiresAuth)} disabled={off} {...((selected || undefined) ? s.modelPickerModelSelected : null)} {...((rowRestricted || undefined) ? s.modelPickerModelRestricted : null)}>
         <col {...s.modelPickerModelText}>
-          <T {...tx(selected ? { ...s.modelPickerModel, ...s.modelPickerModelSelected } : s.modelPickerModel)} {...s.modelPickerModelName}>{displayName}</T>
+          <text {...s.modelPickerModelName} {...(selected ? s.modelPickerModelNameSelected : null)}>{displayName}</text>
         </col>
-        {!hideSelectionCheck && selected ? (<Check size={13} {...s.modelPickerModelCheck} color={s.modelPickerModelCheck.color} />) : null}
-      </Press>
+        {!hideSelectionCheck && selected ? (<Icon icon={Icons.stella.Check} size={13} color={s.modelPickerModelCheck.color} />) : null}
+      </row>
       {hasActions ? (<row {...s.modelPickerModelActions} {...((reasoningOpen || undefined) ? s.modelPickerModelActionsOpen : null)}>
-          {showReasoning ? (<DropdownMenu open={reasoningOpen} onOpenChange={setReasoningOpen}>
-              <DropdownMenuTrigger asChild>
-                <Press {...s.modelPickerModelReason} label={t("settings.modelPicker.reasoning.label")} title={t("settings.modelPicker.reasoning.label")} disabled={disabled || rowRestricted} onPress={(event) => event.stopPropagation()} {...(((selected &&
-                    reasoningEffort &&
-                    reasoningEffort !== DEFAULT_REASONING_EFFORT) ||
-                    undefined) ? s.modelPickerModelReasonActive : null)} {...((disabled || rowRestricted) ? s.modelPickerModelReasonDisabled : null)}>
-                  <Lightbulb size={14} strokeWidth={1.75} color={s.modelPickerModelReason.color} />
-                </Press>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="bottom" align="end" sideOffset={6}>
-                <DropdownMenuRadioGroup value={reasoningEffort ?? DEFAULT_REASONING_EFFORT} onValueChange={(value) => onSelectReasoning?.(model.id, value as ReasoningEffort)}>
-                  {REASONING_OPTIONS.map((option) => (<DropdownMenuRadioItem key={option.id} value={option.id}>
-                      {t(option.labelKey)}
-                    </DropdownMenuRadioItem>))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
+          {showReasoning ? (<DropdownMenu id={`model-reasoning-${model.id}`} open={reasoningOpen} onOpenChange={setReasoningOpen} side="bottom" align="end" sideOffset={6} trigger={({ id, open, toggle }) => (<row id={id} role="button" focusable={!off} focusRing={focusRing} expanded={open} {...s.modelPickerModelReason} label={t("settings.modelPicker.reasoning.label")} title={t("settings.modelPicker.reasoning.label")} disabled={off} onPress={off ? undefined : toggle} {...(reasoningActive ? s.modelPickerModelReasonActive : null)} {...(off ? s.modelPickerModelReasonDisabled : null)}>
+                  <Icon icon={withStroke(Icons.stella.Lightbulb, 1.75)} size={14} color={reasoningActive ? s.modelPickerModelReasonActive.color : s.modelPickerModelReason.color} />
+                </row>)}>
+                {REASONING_OPTIONS.map((option) => (<MenuRadioItem key={option.id} checked={currentEffort === option.id} onSelect={() => onSelectReasoning?.(model.id, option.id as ReasoningEffort)}>
+                    {t(option.labelKey)}
+                  </MenuRadioItem>))}
             </DropdownMenu>) : null}
-          {showFavorite ? (<Press {...s.modelPickerModelStar} selected={favorite} label={favorite
+          {showFavorite ? (<row role="button" focusable={!off} focusRing={focusRing} {...s.modelPickerModelStar} selected={favorite} label={favorite
                     ? t("settings.modelPicker.favorite.remove")
                     : t("settings.modelPicker.favorite.add")} title={favorite
                     ? t("settings.modelPicker.favorite.remove")
-                    : t("settings.modelPicker.favorite.addTitle")} disabled={disabled || rowRestricted} onPress={(event) => {
-                    event.stopPropagation();
-                    onToggleFavorite(model.id);
-                }} {...((favorite || undefined) ? s.modelPickerModelStarFavorite : null)} {...((disabled || rowRestricted) ? s.modelPickerModelStarDisabled : null)}>
-              <Star size={14} strokeWidth={1.75} color={s.modelPickerModelStar.color} />
-            </Press>) : null}
+                    : t("settings.modelPicker.favorite.addTitle")} disabled={off} onPress={off ? undefined : () => onToggleFavorite(model.id)} {...((favorite || undefined) ? s.modelPickerModelStarFavorite : null)} {...(off ? s.modelPickerModelStarDisabled : null)}>
+              <Icon icon={withStroke(Icons.stella.Star, 1.75)} size={14} color={favorite ? s.modelPickerModelStarFavorite.color : s.modelPickerModelStar.color} />
+            </row>) : null}
         </row>) : null}
     </row>);
 });

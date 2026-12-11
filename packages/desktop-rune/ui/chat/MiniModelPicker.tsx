@@ -15,12 +15,13 @@ import { normalizeReasoningEffortLevel, reasoningEffortRunsAt } from "@stella/co
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import { buildRecentModelRows, createKnownModelIdPredicate, readRecentModels, recordRecentModel } from "@/global/settings/lib/recent-models";
 import { modelBlockedAt, planOfModel, useModelDestination } from "@/features/execution-placement/use-model-destination";
-import { enginePlaceBadge } from "@/features/execution-placement/EnginePlace";
-import { showToast } from "@/ui/toast";
+import { useClaudeFableUsesCredits } from "@/features/claude/use-claude-fable-credits";
+import { isClaudeFableModel } from "@stella/contracts/claude-plan";
+import { enginePlaceBadge } from "@/global/execution-placement/EnginePlace";
 import { useT } from "@/shared/i18n";
-import { APP_TRACKING, BODY_TEXT, BrandIcon, Popover, PopoverContent, PopoverTrigger } from "../kit/compat";
-import { Icon, Icons } from "../kit";
-import { derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
+import { showToast, BrandIcon, Icon, Icons, Popover } from "../kit";
+import { APP_TRACKING, derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
+import { systemFontFamily } from "../theme/system-font";
 import { panelSurface } from "./surfaces";
 import { modelPreferences } from "../settings/model-preferences";
 
@@ -29,7 +30,7 @@ type RecentRow = ReturnType<typeof buildRecentModelRows>[number];
 
 const ASSISTANT_AGENT_KEYS = ["orchestrator", "general"];
 const NO_EXCLUDED_IDS = new Set<string>();
-const XS_MEDIUM = look(fontSize.xs, 500, { em: BODY_TEXT.em, lh: BODY_TEXT.lh, family: BODY_TEXT.family });
+const XS_MEDIUM = look(fontSize.xs, 500, { em: 0, lh: 1.5, family: systemFontFamily() });
 const TRIGGER_LABEL = { ...look(fontSize.xs, 400), tracking: APP_TRACKING };
 const TRIGGER_MAX_W = 180;
 const POPOVER_W = 292;
@@ -48,7 +49,6 @@ const useMiniPickerLook = () =>
     focus: mixOklch(k.c.primary, 38, "transparent"),
   }));
 
-/** desktop-ui's `MiniModelPicker`: the composer's model pill, opening reasoning effort, recent models and the full picker. */
 export const MiniModelPicker = memo(function MiniModelPicker() {
   const t = useT();
   const tokens = useTokens();
@@ -151,7 +151,7 @@ export const MiniModelPicker = memo(function MiniModelPicker() {
   const isStellaDefaultModel = (id: string) => id === "" || id === "stella/default";
   const stellaDefaultLabel = billingPlan && isPaidBillingPlan(billingPlan)
     ? `Terra · ${t("app.chat.miniModelPicker.planSuffix")}`
-    : "DeepSeek";
+    : "Muse Spark";
   const isStellaPlanModel = committedEngine === "default" && isStellaDefaultModel(currentId);
   const labelForModel = useCallback(
     (id: string) => (id === "" || id === "stella/default" ? stellaDefaultLabel : getModelPickerDisplayLabel(id, modelNamesById)),
@@ -161,9 +161,20 @@ export const MiniModelPicker = memo(function MiniModelPicker() {
   const triggerBrand = isStellaPlanModel ? "stella" : getModelBrandKey(currentId || defaultModelId, modelProvidersById);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <Popover
+      id="chat-mini-model-picker"
+      open={open}
+      onOpenChange={setOpen}
+      side="top"
+      align="end"
+      sideOffset={8}
+      width={POPOVER_W}
+      pad={6 + 1}
+      label={t("app.chat.miniModelPicker.popoverLabel")}
+      trigger={({ id, toggle }) => (
         <row
+          id={id}
+          onPress={toggle}
           role="button"
           label={t("app.chat.miniModelPicker.triggerLabel", { model: triggerLabel })}
           title={triggerLabel}
@@ -191,7 +202,8 @@ export const MiniModelPicker = memo(function MiniModelPicker() {
             {triggerLabel}
           </text>
         </row>
-      </PopoverTrigger>
+      )}
+    >
       {open ? (
         <MiniModelPickerPopoverBody
           preferences={preferences}
@@ -270,8 +282,13 @@ function MiniModelPickerPopoverBody({
     ),
     reasoningLevels,
   );
-  const isKnownModelId = useMemo(() => createKnownModelIdPredicate(new Set(allModels.map((model) => model.id))), [allModels]);
-  const recentRows = useMemo(() => buildRecentModelRows({ currentId, recentIds, excludeIds: NO_EXCLUDED_IDS, isKnownModelId, limit: 5 }), [currentId, isKnownModelId, recentIds]);
+  const fableOnCredits = useClaudeFableUsesCredits(destination);
+  const hiddenFable = useCallback((id: string) => fableOnCredits && id.startsWith("claude-code/") && isClaudeFableModel(id), [fableOnCredits]);
+  const isKnownModelId = useMemo(() => {
+    const known = createKnownModelIdPredicate(new Set(allModels.map((model) => model.id)));
+    return (id: string) => known(id) && !hiddenFable(id);
+  }, [allModels, hiddenFable]);
+  const recentRows = useMemo(() => buildRecentModelRows({ currentId: hiddenFable(currentId) ? "" : currentId, recentIds, excludeIds: NO_EXCLUDED_IDS, isKnownModelId, limit: 5 }), [currentId, hiddenFable, isKnownModelId, recentIds]);
 
   const handleReasoningEffortSelect = useCallback(
     (effort: Parameters<typeof buildEngineReasoningPatch>[2]) => {
@@ -304,10 +321,10 @@ function MiniModelPickerPopoverBody({
   const reasoningDisabled = !preferences || pending;
 
   return (
-    <PopoverContent side="top" align="end" sideOffset={8} aria-label={t("app.chat.miniModelPicker.popoverLabel")} w={POPOVER_W} minW={0} maxW={POPOVER_W} pad={6 + 1}>
+    <>
       {!isStellaPlanModel && reasoningEffortOptions.length > 0 ? (
         <row w="full" align="center" gap={6} py={2} px={4}>
-          <Icon icon={Icons.stella.Lightbulb} size={14} strokeWidth={1.75} color={c.textWeak} />
+          <Icon icon={Icons.stella.Lightbulb} size={14} strokeWidth={1.75} color={c.textMuted} />
           <row role="radiogroup" label={t("app.chat.miniModelPicker.reasoningEffortLabel")} grow={1} minW={0} gap={2} pad={2} radius={radius.full} scrollX focusGroup>
             {reasoningEffortOptions.map((option) => {
               const active = currentReasoningEffort === option.id;
@@ -371,7 +388,7 @@ function MiniModelPickerPopoverBody({
       <col w="full" mt={5} pt={5 + 1} borderSides={[1, 0, 0, 0]} border={c.borderWeak} align="stretch">
         <ModelRow label={t("app.chat.miniModelPicker.moreModels")} more onPress={handleOpenFullPicker} />
       </col>
-    </PopoverContent>
+    </>
   );
 }
 

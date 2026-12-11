@@ -63,6 +63,7 @@ export const RUNTIME_HOST_CALLS = [
   "voiceExecuteTool",
   "webSearch",
   "runOneShotCompletion",
+  "cancelOneShotCompletion",
   "listCronJobs",
   "listHeartbeats",
   "runCronJob",
@@ -72,10 +73,12 @@ export const RUNTIME_HOST_CALLS = [
   "runHeartbeat",
   "listConversationEvents",
   "killAllShells",
+  "resumeUpkeep",
   "googleWorkspaceGetAuthStatus",
   "googleWorkspaceConnect",
   "googleWorkspaceDisconnect",
   "answerRemoteExecutionRequest",
+  "presenceSocketEvents",
   ...RUNTIME_APP_SERVICE_CALLS,
 ] as const;
 
@@ -119,6 +122,8 @@ export const RUNTIME_HOST_HANDLERS = [
   "appServiceProgress",
   "requestConnectorSignIn",
   "waitForConnectorOAuthCallback",
+  "presenceSocket",
+  "lentAiFront",
 ] as const;
 
 export type RuntimeHostHandler = (typeof RUNTIME_HOST_HANDLERS)[number];

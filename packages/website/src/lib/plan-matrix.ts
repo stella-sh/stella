@@ -1,9 +1,3 @@
-/**
- * One paid AI plan (ChatGPT, Claude or Gemini) in four assistants: what each needs to sign in, what
- * it can operate, where it runs and whose usage it spends. Every cell comes from the products' own
- * docs, linked in `sources`; re-check them and move `checked` whenever a cell changes.
- * Rendered on the comparison pages that set `planMatrix` (answers.ts) and in their markdown.
- */
 export type MatrixApp = "stella" | "cowork" | "openclaw" | "hermes";
 
 export const MATRIX_APPS: { id: MatrixApp; name: string }[] = [
@@ -102,14 +96,17 @@ export const PLAN_MATRIX_SOURCES: { label: string; href: string }[] = [
   { label: "Stella: Browser and computer use", href: "https://stella.sh/docs/browser-and-computer-use" },
 ];
 
-/** The matrix as markdown, for /ai/<slug>.md and llms text. */
-export function planMatrixMarkdown(): string {
-  const head = `| | ${MATRIX_APPS.map((a) => a.name).join(" | ")} |`;
-  const rule = `|---|${MATRIX_APPS.map(() => "---").join("|")}|`;
-  const rows = PLAN_MATRIX.map((row) => `| ${row.label} | ${MATRIX_APPS.map((a) => row.cells[a.id]).join(" | ")} |`);
-  const sources = PLAN_MATRIX_SOURCES.map((s) => `[${s.label}](${s.href})`).join(", ");
+export function planMatrixMarkdown(only?: MatrixApp[], title = "One paid AI plan, four assistants"): string {
+  const apps = only ? MATRIX_APPS.filter((a) => only.includes(a.id)) : MATRIX_APPS;
+  const head = `| | ${apps.map((a) => a.name).join(" | ")} |`;
+  const rule = `|---|${apps.map(() => "---").join("|")}|`;
+  const rows = PLAN_MATRIX.map((row) => `| ${row.label} | ${apps.map((a) => row.cells[a.id]).join(" | ")} |`);
+  const hidden = MATRIX_APPS.filter((a) => !apps.includes(a));
+  const sources = PLAN_MATRIX_SOURCES.filter((s) => !hidden.some((a) => s.label.startsWith(a.id === "cowork" ? "Claude:" : a.name.split(" ")[0])))
+    .map((s) => `[${s.label}](${s.href})`)
+    .join(", ");
   return [
-    "## One paid AI plan, four assistants",
+    `## ${title}`,
     "",
     head,
     rule,

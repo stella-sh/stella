@@ -320,7 +320,6 @@ export class ShowStellaInput {
   private sendLive(done: boolean): void {
     const live = this.live;
     if (!live) return;
-    // Fast path: reuse pre-mapped overlay points unless the overlay window origin shifted.
     let points = live.overlayPoints;
     if (live.points.length > 0) {
       const first = this.options.toOverlay(live.points[0]!.p);

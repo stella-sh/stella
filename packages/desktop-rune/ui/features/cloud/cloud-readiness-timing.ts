@@ -1,3 +1,5 @@
+import { noteReadiness } from "@/shell/last-frame";
+
 export type CloudReadinessOutcome = "hit" | "miss" | "success" | "unavailable";
 
 const reported = new Set<string>();
@@ -17,6 +19,7 @@ export const reportCloudReadiness = (
     traced.add(phase);
     trace.mark(phase);
   }
+  noteReadiness(phase, options.outcome);
   const elapsedMs = cloudReadinessNow();
   const startedAt = options.startedAt;
   const durationMs =
@@ -27,10 +30,12 @@ export const reportCloudReadiness = (
   const api = window.desktop?.system;
   if (typeof api?.reportTiming !== "function") return;
   reported.add(phase);
+  const generation = globalThis.stella?.commitGeneration?.();
   api.reportTiming({
     phase,
     elapsedMs,
     ...(durationMs === undefined ? {} : { durationMs }),
     ...(options.outcome === undefined ? {} : { outcome: options.outcome }),
+    ...(generation === undefined ? {} : { generation }),
   });
 };

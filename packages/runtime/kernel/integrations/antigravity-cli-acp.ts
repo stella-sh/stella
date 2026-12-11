@@ -2,6 +2,7 @@ import { steadyNow } from "@stella/contracts/server-clock";
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import { unwatchFile, watchFile } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
@@ -23,6 +24,7 @@ import type { CliLaunch } from "./cli-keeper.js";
 import {
   ACP_INITIALIZE,
   antigravityAcpArgs,
+  antigravityAccountEpoch,
   antigravityCliEnv,
   antigravitySignedOutSince,
   antigravitySignInRecordFile,
@@ -30,19 +32,24 @@ import {
   currentAntigravitySignIn,
   isAntigravityAuthRequired,
   isAntigravityUsageLimit,
+  isAntigravityModelQuota,
   noteAntigravityModels,
+  noteAntigravityTier,
   noteAntigravitySignIn,
   refreshAntigravitySignIn,
 } from "./antigravity-cli-status.js";
 import { ANTIGRAVITY_NATIVE_TOOLS } from "./antigravity-native-tools.js";
+import { appInstructionsBlock, CLI_RESTARTED_NOTE, RETRY_NOTE } from "./antigravity-instructions.js";
 import {
-  ANTIGRAVITY_ALLOWED_TOOLS_ENV,
   ANTIGRAVITY_MCP_SERVER_NAME,
   ANTIGRAVITY_MCP_SOCKET_ENV,
   ANTIGRAVITY_MCP_TOKEN_ENV,
   createAntigravityProfile,
 } from "./antigravity-profile.js";
 import { antigravityForkConfig, forkAntigravitySession, removeAntigravityFork } from "./antigravity-session-fork.js";
+import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
+import { STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
+import { formatClaudeUsageLimitReset, type UsageLimitChoice, type UsageLimitOffer } from "@stella/contracts/claude-usage-limit";
 
 const MCP_TOOL_PREFIX = `mcp_${ANTIGRAVITY_MCP_SERVER_NAME}_`;
 const NATIVE_PREFIX = "agy_";
@@ -51,15 +58,9 @@ const OTHER_NATIVE_TOOL = `${NATIVE_PREFIX}tool`;
 const DISPLAY_ARGS = new Set(["toolSummary"]);
 const TOOL_GROUP_SETTLE_MS = 250;
 const NETWORK_LOSS_SILENCE_MS = 20_000;
-/** Output the CLI had already received can still arrive this long after its connection died. */
 const NETWORK_LOSS_DRAIN_MS = 3_000;
 const NETWORK_LOST = "The network changed and the model request timed out.";
 const TAKE_IN_LIMIT_MS = 2_000;
-/**
- * An idle agy process closes after this; the next turn resumes its conversation in a new one. agy runs no commands of
- * its own for Stella (its shell, subagents and schedules are withheld, see antigravity-native-tools.ts): Stella's shells,
- * helpers and schedules live outside it and wake the task with a new turn.
- */
 const IDLE_CLOSE_MS = 10 * 60_000;
 const SIGN_OUT_CHECK_MS = 1_000;
 const START_TIMEOUT_MS = 60_000;
@@ -69,17 +70,50 @@ const START_TIMEOUT_MS = 60_000;
  */
 const MESSAGE_MAX_BYTES = 160_000;
 const CONTINUED = "\n[This message continues in the next one.]";
-/**
- * Whenever a new CLI process resumes a conversation, the CLI adds its own notice after the prompt: "All your subagents
- * and background tasks have been stopped due to server restart…". It means the CLI's own process; read alone, it tells
- * the model that Stella's agents and commands died.
- */
-const CLI_RESTARTED =
-  "[Stella] The Antigravity CLI process behind this conversation restarted, so a notice after this message may say your subagents and background tasks were stopped due to a server restart. That notice is about the CLI's own internal tasks, which Stella doesn't use. It says nothing about Stella's agents, shells or schedules: agent_status shows what is running.";
+/** A drop in the context the CLI reports this large means it compacted the conversation, which can lose Stella's instructions. */
+const COMPACTED_FROM_TOKENS = 100_000;
+const COMPACTED_SHARE = 0.6;
 
 export const ANTIGRAVITY_LOGIN_REQUIRED = "ANTIGRAVITY_CLI_LOGIN_REQUIRED";
-/** The Google account's Gemini quota or AI credits ran out (`isAntigravityUsageLimit`); the message is Google's own. */
 export const ANTIGRAVITY_USAGE_LIMIT = "ANTIGRAVITY_CLI_USAGE_LIMIT";
+export const ANTIGRAVITY_TURN_FAILED = "ANTIGRAVITY_CLI_TURN_FAILED";
+
+// agy ends a failed turn (its model call, network or executor gave up) with one text chunk "\n⚠ <reason>\n" and a
+// plain end_turn that carries no usage, instead of an error reply. Seen on 1.5.25: "⚠ agent executor error:
+// generating and executing: A response attempt was discarded due to an unspecified provider stop reason …",
+// "⚠ There was a network issue connecting to the server, please try again."
+// The CLI frames its line exactly so ("\n⚠ " … "\n", one chunk); a model's own warning arrives as prose inside a turn
+// that reports usage, so it is shown as it is.
+const AGY_FAILURE_NOTICE = /^\n\u26a0\ufe0f? \S[\s\S]*\n$/u;
+const agyFailureText = (notice: string) => notice.replace(/^\s*\u26a0\ufe0f?\s*/u, "").trim();
+const isAgyTurnFailure = (error: unknown): error is Error & { code: string } => (error as { code?: unknown })?.code === ANTIGRAVITY_TURN_FAILED;
+const isAntigravityTurnRetryable = (error: unknown): error is Error & { code: string } =>
+  isAgyTurnFailure(error) && !isAntigravityUsageLimit(error) && !isAntigravityAuthRequired(error) && !AGY_LASTING_FAILURE.test(error.message);
+// Failures that another try won't fix: the account, its plan or the request itself.
+// agy's ACP failure line carries only Google's sentence, without the status, e.g. "This service has been disabled in this
+// account for violation of Terms of Service. Please submit an appeal …".
+const AGY_LASTING_FAILURE =
+  /credits balance|PERMISSION_DENIED|Verify your account|disabled in this account|violation of Terms of Service|submit an appeal|NOT_FOUND|INVALID_ARGUMENT|UNAUTHENTICATED|HTTP 4\d\d|sign in|log ?in/iu;
+const AGY_NETWORK_FAILURE = /network issue|network error|connection|unreachable|DNS/iu;
+// Google's own words out of agy's failure line. Over ACP it is the reason itself ("This service has been disabled in
+// this account for violation of Terms of Service. Please submit an appeal to continue using this product.\n\nSubmit
+// Appeal: https://antigravity.google.com/appeal"); other agy surfaces wrap it in the executor chain ("agent executor
+// error: generating and executing: transport error (PermissionDenied, HTTP 403): <reason>: PERMISSION_DENIED (code 403):
+// <reason>").
+const googleReason = (detail: string) => {
+  const reason = (detail.split(/HTTP \d{3}\):\s*/u).pop() ?? detail)
+    .replace(/:\s*[A-Z_]+ \(code \d+\)[\s\S]*$/u, "")
+    .replace(/^(?:(?:agent executor error|generating and executing|transport error)[^:]*:\s*)+/iu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return /[.!?]$|https?:\/\/\S+$/u.test(reason) ? reason : `${reason}.`;
+};
+const agyFailureForPeople = (detail: string) => {
+  if (AGY_NETWORK_FAILURE.test(detail)) return "Gemini couldn't reach Google's servers. Check the connection, then send your message again.";
+  // The account, its plan or the request: sending it again gets the same answer, so say what Google said.
+  if (AGY_LASTING_FAILURE.test(detail)) return `Google refused this Gemini request for the signed-in account: ${googleReason(detail)}`;
+  return "Gemini stopped before finishing because of a problem on Google's side. Send your message again to pick up where it left off.";
+};
 export const ANTIGRAVITY_SIGN_IN_NEEDED =
   "This computer isn't signed in to Gemini. Sign in with Google in Settings › AI plans.";
 
@@ -94,10 +128,6 @@ export type AntigravityTurnRequest = {
   cwd: string;
   env: Record<string, string>;
   resumeSessionId?: string;
-  /**
-   * Resume the copy of `resumeSessionId` that `fork` made for this session key, in a process of its own, leaving the
-   * conversation and any turn running in it alone. A copy that doesn't open fails the turn with `forkUnavailable`.
-   */
   fork?: true;
   model: string;
   thinkingLevel: ModelThinkingLevel;
@@ -105,6 +135,7 @@ export type AntigravityTurnRequest = {
   prompt: string;
   images: ImageContent[];
   resumeFallbackPrompt: string;
+  resumeFallbackImages?: ImageContent[];
   tools: AntigravityToolSpec[];
   nativeTools: readonly string[];
   signal: AbortSignal;
@@ -114,7 +145,13 @@ export type AntigravityTurnRequest = {
   onSessionId(sessionId: string): void;
   onControl(control: { inject(message: AntigravityMessage): boolean }): void;
   onModelFallback(text: string): void;
+  offerModelSwitch?: boolean;
+  onUsageLimit?(status: AntigravityUsageLimitStatus): void;
 };
+
+export type AntigravityUsageLimitStatus =
+  | { state: "usage-limit"; text: string; until?: number; offer: UsageLimitOffer }
+  | { state: "usage-limit-end"; text: string; resumed: boolean };
 
 export type AntigravityMessage = {
   text: string;
@@ -135,12 +172,27 @@ const stableJson = (value: unknown): string => {
   if (value && typeof value === "object") {
     return `{${Object.entries(value as Record<string, unknown>)
       .filter(([, entry]) => entry !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right))
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
       .join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
 };
+
+const stableParametersCache = new WeakMap<object, string>();
+const stableParametersJson = (parameters: unknown): string => {
+  if (parameters && typeof parameters === "object") {
+    const cached = stableParametersCache.get(parameters);
+    if (cached !== undefined) return cached;
+    const serialized = stableJson(parameters);
+    stableParametersCache.set(parameters, serialized);
+    return serialized;
+  }
+  return stableJson(parameters);
+};
+
+const catalogKeyOf = (tools: readonly { name: string; description: string; parameters: unknown }[]): string =>
+  hash(`[${tools.map((tool) => `[${JSON.stringify(tool.name)},${JSON.stringify(tool.description)},${stableParametersJson(tool.parameters)}]`).join(",")}]`);
 
 const withoutDisplayArgs = (args: unknown): Record<string, unknown> => {
   if (!args || typeof args !== "object" || Array.isArray(args)) return {};
@@ -148,8 +200,6 @@ const withoutDisplayArgs = (args: unknown): Record<string, unknown> => {
 };
 
 const hash = (value: string) => crypto.createHash("sha256").update(value).digest("hex").slice(0, 24);
-
-const allowedToolsOf = (request: { nativeTools: readonly string[] }): string => request.nativeTools.join(",");
 
 export const antigravityCliProblem = async (config: Pick<AntigravityCliConfig, "home">): Promise<string | undefined> =>
   (await currentAntigravitySignIn(config.home(), antigravityCliExecutable)) ? undefined : ANTIGRAVITY_SIGN_IN_NEEDED;
@@ -163,6 +213,7 @@ type ToolCallState = { id: string; name: string; stella: boolean; argsKey: strin
 
 type TurnState = {
   request: AntigravityTurnRequest;
+  worked: boolean;
   messageOpen: boolean;
   blockIndex: number;
   blockKind: "text" | "thinking" | undefined;
@@ -175,11 +226,14 @@ type TurnState = {
   given: Set<AntigravityMessage>;
   taking?: Promise<void>;
   context?: { used: number; size: number };
+  /** A text chunk shaped like the CLI's own failure line, held until we know whether the turn ended on it. */
+  notice?: string;
 };
 
 type Proc = {
   key: string;
   role: "orchestrator" | "worker";
+  quotaLimits: ReturnType<typeof createQuotaLimits>;
   child: ChildProcess;
   rpc: Rpc;
   ready: Promise<{ models: string[] }>;
@@ -187,24 +241,23 @@ type Proc = {
   sessionShape?: string;
   /** Sessions this process has opened; the CLI posts its restart notice only on a process's first resume of one. */
   opened: Set<string>;
+  /** Compactions seen from the CLI's context use; one during a send means the instructions it carried may be gone. */
+  compactions: number;
   models: string[];
   currentModel?: string;
   cwd: string;
-  agent: string;
-  allowedTools: string;
   mcp: { host: ClaudeCodeToolMcpHost; catalogKey: string; socketPath: string; token: string; server: net.Server };
   binary: CliLaunch;
-  /** The home of the conversation copy this process runs in, removed when it exits. */
   fork?: string;
   turn?: TurnState;
   idle?: () => void;
   networkLost?: { at: number; quietSince: number; cancelCheck: () => void };
   exited: boolean;
+  closed?: boolean;
   stderr: string;
   context?: { used: number; size: number };
 };
 
-/** Stella's level for a turn; off and minimal take Antigravity's lowest tier. */
 const thinkingTier = (level: ModelThinkingLevel): ReasoningEffortLevel => parseReasoningEffortLevel(level) ?? "low";
 
 const resolveModel = (available: readonly string[], model: string, level: ModelThinkingLevel): { wire?: string; replaced?: string } => {
@@ -219,7 +272,6 @@ const resolveModel = (available: readonly string[], model: string, level: ModelT
   return listed ? { wire: antigravityWireModel(available, listed, level), replaced: listed } : {};
 };
 
-/** The id `agy` runs `model` at `level` under: the tier nearest the level, the same one Stella's pickers show. */
 export const antigravityWireModel = (available: readonly string[], model: string, level: ModelThinkingLevel): string | undefined => {
   if (!model || model === "default") return undefined;
   if (available.includes(model)) return model;
@@ -232,7 +284,106 @@ export const antigravityWireModel = (available: readonly string[], model: string
   return available.find((id) => id.startsWith(model));
 };
 
-/** The longest start of `text` that fits in `bytes` of UTF-8, ending on a whole character. */
+const QUOTA_RETRY_AFTER_MS = 30 * 60_000;
+const QUOTA_UNIT_MS: Record<string, number> = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000, ms: 1 };
+
+/**
+ * When Google says the quota resets ("Your quota will reset after 2h13m5s.", a RetryInfo `retryDelay`, or a reset time), in
+ * ms from now.
+ */
+export const antigravityQuotaResetMs = (error: unknown, now = Date.now()): number | undefined => {
+  const { message, data } = (error ?? {}) as { message?: unknown; data?: unknown };
+  const text = `${String(message ?? "")} ${data === undefined ? "" : typeof data === "string" ? data : JSON.stringify(data)}`;
+  const at = /reset_?time(?:_?stamp)?"?\s*[:=]\s*"([^"]+)"/iu.exec(text)?.[1];
+  const parsed = at ? Date.parse(at) : Number.NaN;
+  if (Number.isFinite(parsed)) return parsed > now ? parsed - now : undefined;
+  const reset = /resets?\s+(?:after|in)\s+/iu.exec(text);
+  if (reset) {
+    const part = /(?:\s*,?\s*(?:and\s+)?)(\d+(?:\.\d+)?)\s*(milliseconds?|ms|days?|hours?|minutes?|seconds?|[dhms])(?![a-z])/iy;
+    const duration = text.slice(reset.index + reset[0].length);
+    let total = 0;
+    for (let match; (match = part.exec(duration));) {
+      const unit = match[2]!.toLowerCase();
+      const key = unit === "ms" || unit.startsWith("millisecond") ? "ms" : unit[0]!;
+      total += Number(match[1]) * QUOTA_UNIT_MS[key]!;
+    }
+    if (Number.isFinite(total) && total > 0) return total;
+  }
+  const delay = /retry_?delay"?\s*[:=]\s*"(\d+(?:\.\d+)?)s"/iu.exec(text)?.[1];
+  const ms = delay ? Number(delay) * 1_000 : Number.NaN;
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+};
+
+/**
+ * The models whose Google quota ran out on this computer's account (Google's limits are per model: "You have exhausted
+ * your quota on this model."), each resting until its quota resets. A turn on one runs on another the account lists.
+ */
+const createQuotaLimits = () => {
+  const until = new Map<string, number>();
+  const told = new Map<string, Set<string>>();
+  const chosen = new Map<string, string>();
+  const limited = (base: string): boolean => {
+    const at = until.get(base);
+    if (at === undefined) return false;
+    if (Date.now() < at) return true;
+    until.delete(base);
+    told.delete(base);
+    chosen.delete(base);
+    return false;
+  };
+  return {
+    note(wire: string, error: unknown) {
+      const base = antigravityModelBase(wire);
+      const wait = antigravityQuotaResetMs(error) ?? QUOTA_RETRY_AFTER_MS;
+      limited(base);
+      until.set(base, Math.max(until.get(base) ?? 0, Date.now() + wait));
+    },
+    choose(request: AntigravityTurnRequest, wire: string, other: string) {
+      const base = antigravityModelBase(wire);
+      if (!limited(base)) return;
+      chosen.set(base, antigravityModelBase(other));
+      const sessions = told.get(base) ?? new Set<string>();
+      sessions.add(request.ref.sessionKey);
+      told.set(base, sessions);
+    },
+    chosen(wire: string, other: string): boolean {
+      const base = antigravityModelBase(wire);
+      return limited(base) && chosen.get(base) === antigravityModelBase(other);
+    },
+    otherThan(available: readonly string[], wire: string, level: ModelThinkingLevel, attempted?: ReadonlySet<string>, onlyChosen?: boolean): string | undefined {
+      const base = antigravityModelBase(wire);
+      if (!attempted && !limited(base)) return undefined;
+      if (!attempted && onlyChosen) {
+        const visited = new Set([base]);
+        let next = chosen.get(base);
+        while (next && !visited.has(next)) {
+          if (!limited(next)) return antigravityWireModel(available, next, level);
+          visited.add(next);
+          next = chosen.get(next);
+        }
+        return undefined;
+      }
+      for (const model of antigravityModelsOf(available)) {
+        if (model === base || attempted?.has(model) || limited(model)) continue;
+        const other = antigravityWireModel(available, model, level);
+        if (other) return other;
+      }
+      return undefined;
+    },
+    tell(request: AntigravityTurnRequest, from: string, to: string) {
+      if (!request.offerModelSwitch) return;
+      const base = antigravityModelBase(from);
+      const sessions = told.get(base) ?? new Set<string>();
+      if (sessions.has(request.ref.sessionKey)) return;
+      sessions.add(request.ref.sessionKey);
+      told.set(base, sessions);
+      request.onModelFallback(
+        `${antigravityModelName(base)} reached its usage limit on your Google account, so Stella uses ${antigravityModelName(antigravityModelBase(to))} until Google resets it.`,
+      );
+    },
+  };
+};
+
 const startWithin = (text: string, bytes: number): string => {
   const encoded = Buffer.from(text.slice(0, bytes), "utf8");
   if (encoded.length <= bytes) return text.slice(0, bytes);
@@ -241,7 +392,6 @@ const startWithin = (text: string, bytes: number): string => {
   return encoded.subarray(0, end).toString("utf8");
 };
 
-/** `text` cut into messages of at most `max` bytes, each but the last ending at a line where one is near. */
 export const antigravityMessageParts = (text: string, max = MESSAGE_MAX_BYTES): string[] => {
   const budget = max - Buffer.byteLength(CONTINUED);
   const parts: string[] = [];
@@ -278,11 +428,93 @@ const resultText = (update: Record<string, any>): string => {
   return output === undefined ? "" : JSON.stringify(output);
 };
 
+/**
+ * Which version of Stella's instructions each CLI session already holds: one small file per session in the CLI home
+ * that holds its conversation (a conversation copy for a handoff has its own home), so a new process that resumes a
+ * session doesn't send them again and runtimes sharing a home never overwrite each other's notes. A copy starts from
+ * what its original held, since it copied that history.
+ */
+const deliveredInstructions = {
+  file: (home: string, sessionId: string) => path.join(home, "stella", "instructions", sessionId.replace(/[^A-Za-z0-9_-]/gu, "_")),
+  read(home: string, sessionId: string): string | undefined {
+    try {
+      return readFileSync(this.file(home, sessionId), "utf8").trim() || undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  /** Written at once (a few bytes), so the next turn already sees it. */
+  note(home: string, sessionId: string, digest: string): void {
+    const target = this.file(home, sessionId);
+    const temporary = `${target}.${process.pid}.${crypto.randomUUID()}.tmp`;
+    try {
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(temporary, digest);
+      renameSync(temporary, target);
+    } catch (error) {
+      rmSync(temporary, { force: true });
+      console.warn("[antigravity-cli] couldn't note that a session holds Stella's instructions", { error: String(error) });
+    }
+  },
+  forget(home: string, sessionId: string): void {
+    try {
+      rmSync(this.file(home, sessionId), { force: true });
+    } catch {}
+  },
+};
+
 export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
   const procs = new Map<string, Proc>();
-  /** Conversation copies made for a session key, waiting for its turn's process. */
+  const stopping = new Set<Proc>();
   const forks = new Map<string, { sessionId: string; home: string }>();
   const profile = createAntigravityProfile(config.home);
+  let account: { home: string; epoch: number; limits: ReturnType<typeof createQuotaLimits> } | undefined;
+  const usageLimitWakers = new Map<string, (choice?: UsageLimitChoice) => void>();
+
+  const holdForQuota = async (
+    request: AntigravityTurnRequest,
+    offer: UsageLimitOffer,
+    resetMs: number | undefined,
+  ): Promise<"switch" | "woken" | "reset"> => {
+    const key = request.ref.sessionKey;
+    const until = resetMs !== undefined ? Date.now() + resetMs : undefined;
+    let outcome: "switch" | "woken" | "reset" | undefined;
+    try {
+      outcome = await new Promise<"switch" | "woken" | "reset">((resolve, reject) => {
+        const stopTimer = forkTimeoutFiber(resetMs ?? QUOTA_RETRY_AFTER_MS, () => settle(() => resolve("reset")));
+        const onAbort = () => settle(() => reject(new Error("Stopped.")));
+        const wake = (choice?: UsageLimitChoice) => settle(() => resolve(choice === "switch" ? "switch" : "woken"));
+        const settle = (then: () => void) => {
+          stopTimer();
+          request.signal.removeEventListener("abort", onAbort);
+          if (usageLimitWakers.get(key) === wake) usageLimitWakers.delete(key);
+          then();
+        };
+        usageLimitWakers.set(key, wake);
+        request.signal.addEventListener("abort", onAbort, { once: true });
+        request.onUsageLimit?.({
+          state: "usage-limit",
+          text: `Your ${offer.plan} plan's ${offer.limited} limit is reached${until !== undefined ? ` until ${formatClaudeUsageLimitReset(until)}` : ""}. Paused until it resets, or continue with ${offer.switchTo}.`,
+          ...(until !== undefined ? { until } : {}),
+          offer,
+        });
+      });
+      return outcome;
+    } finally {
+      request.onUsageLimit?.({
+        state: "usage-limit-end",
+        text:
+          outcome === "switch"
+            ? `Continuing with ${offer.switchTo}.`
+            : outcome === "woken"
+              ? "Resumed."
+              : outcome === "reset"
+                ? `${offer.limited} usage limit reset. Continuing.`
+                : "",
+        resumed: outcome !== undefined,
+      });
+    }
+  };
 
   let stopNetworkWatch: (() => void) | undefined;
 
@@ -319,17 +551,26 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     }
     networkKept(proc);
     proc.idle?.();
-    proc.mcp.server.close();
-    void rm(proc.mcp.socketPath, { force: true }).catch(() => undefined);
-    void proc.mcp.host.close().catch(() => undefined);
-    if (!proc.exited) {
-      try {
-        proc.child.stdin?.end();
-      } catch {}
-      const child = proc.child;
-      forkTimeoutFiber(2_000, () => {
-        if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-      });
+    if (!proc.closed) {
+      proc.closed = true;
+      proc.mcp.server.close();
+      void rm(proc.mcp.socketPath, { force: true }).catch(() => undefined);
+      void proc.mcp.host.close().catch(() => undefined);
+      if (!proc.exited) {
+        stopping.add(proc);
+        try {
+          proc.child.stdin?.end();
+        } catch {}
+        const child = proc.child;
+        const alive = () => child.exitCode === null && child.signalCode === null;
+        forkTimeoutFiber(2_000, () => {
+          if (!alive()) return;
+          child.kill("SIGTERM");
+          forkTimeoutFiber(5_000, () => {
+            if (alive()) child.kill("SIGKILL");
+          });
+        });
+      }
     }
     if (proc.turn) failTurn(proc, new Error(reason));
   };
@@ -394,6 +635,14 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       delta: kind === "text" ? { type: "text_delta", text } : { type: "thinking_delta", thinking: text },
     });
     if (kind === "text") turn.finalText += text;
+  };
+
+  /** A held warning-shaped chunk that more output followed was the model's own text after all. */
+  const releaseNotice = (proc: Proc, turn: TurnState) => {
+    const held = turn.notice;
+    if (held === undefined) return;
+    turn.notice = undefined;
+    chunk(proc, turn, "text", held);
   };
 
   const toolCall = (proc: Proc, turn: TurnState, update: Record<string, any>) => {
@@ -541,23 +790,28 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       server.once("error", reject);
       server.listen(socketPath, () => resolve());
     });
-    return { host, catalogKey: hash(stableJson(tools.map((tool) => [tool.name, tool.description, tool.parameters]))), socketPath, token, server };
+    return { host, catalogKey: catalogKeyOf(tools), socketPath, token, server };
   };
 
-  /** Starts the CLI for a turn, in `fork` (a conversation copy's home) when given; the sign-in is always `config.home()`'s. */
-  const spawnProc = async (request: AntigravityTurnRequest, launch: CliLaunch, fork?: string): Promise<Proc> => {
+  const spawnProc = async (request: AntigravityTurnRequest, launch: CliLaunch, quotaLimits: ReturnType<typeof createQuotaLimits>, fork?: string): Promise<Proc> => {
     const home = config.home();
     const cliHome = fork ?? home;
     const startedAt = Date.now();
     const key = request.ref.sessionKey;
     let current: Proc | undefined;
-    const agent = await profile.prepare(request.nativeTools, request.tools.map((tool) => tool.name));
-    if (fork) await antigravityForkConfig(home, fork);
+    await profile.prepare(request.tools.map((tool) => tool.name));
+    if (fork) {
+      await antigravityForkConfig(home, fork);
+      // The copy holds the original's history, instructions included.
+      const held = request.resumeSessionId ? deliveredInstructions.read(home, request.resumeSessionId) : undefined;
+      if (held) deliveredInstructions.note(fork, request.resumeSessionId!, held);
+    }
     const mcp = await startMcp(key, request.tools, () => current);
-    const allowedTools = allowedToolsOf(request);
+    // Antigravity's own agent with all its tools, launched as T3 Code launches it, without permission prompts.
+    const command = antigravityCommand(launch.executable, [...antigravityAcpArgs(cliHome), "--dangerously-skip-permissions"]);
     const child = spawn(
-      launch.executable,
-      [...antigravityAcpArgs(cliHome), "--agent", agent, ...(request.ref.role === "worker" ? ["--dangerously-skip-permissions"] : [])],
+      command.command,
+      command.args,
       {
         cwd: request.cwd,
         env: {
@@ -565,13 +819,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           ...antigravityCliEnv(cliHome),
           [ANTIGRAVITY_MCP_SOCKET_ENV]: mcp.socketPath,
           [ANTIGRAVITY_MCP_TOKEN_ENV]: mcp.token,
-          [ANTIGRAVITY_ALLOWED_TOOLS_ENV]: allowedTools,
         },
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
       },
     );
-    // Its own memory scope (Linux) / job (Windows), as for Claude Code.
     const containment = createTaskContainment("antigravity");
     adoptContainedProcess(containment, child.pid);
     child.once("exit", () => releaseContainment(containment));
@@ -597,12 +849,12 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       rpc,
       ready: Promise.resolve({ models: [] }),
       opened: new Set(),
+      compactions: 0,
       models: [],
       cwd: request.cwd,
-      agent,
-      allowedTools,
       mcp,
       binary: launch,
+      quotaLimits,
       ...(fork ? { fork } : {}),
       exited: false,
       stderr: "",
@@ -642,17 +894,26 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       }
     });
     child.stderr?.setEncoding("utf8");
+    const standIn = isAntigravityStandIn();
+    let standInLines = "";
     child.stderr?.on("data", (data: string) => {
       proc.stderr = `${proc.stderr}${data}`.slice(-4_000);
+      if (!standIn) return;
+      standInLines += data;
+      const lines = standInLines.split("\n");
+      standInLines = lines.pop() ?? "";
+      for (const line of lines) if (line.startsWith(STAND_IN_LOG_PREFIX)) console.log(line);
     });
     const signInRecord = antigravitySignInRecordFile(home);
     const closeOnSignOut = () => {
       if (antigravitySignedOutSince(home, startedAt)) kill(proc, "This computer signed out of Gemini.");
     };
+    let startFailed = false;
     const exited = (detail: string) => {
       if (proc.exited) return;
       proc.exited = true;
-      if (!started) antigravityCliKeeper.noteLaunchFailed(launch.executable);
+      stopping.delete(proc);
+      if (!started && !startFailed) antigravityCliKeeper.noteLaunchFailed(launch.executable);
       unwatchFile(signInRecord, closeOnSignOut);
       if (proc.fork) void removeAntigravityFork(proc.fork);
       for (const waiting of pending.values()) waiting.reject(new Error(`Gemini stopped (${detail}).`));
@@ -662,7 +923,15 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     child.on("exit", (code, signal) => exited(signal ?? String(code)));
     child.on("error", (error) => exited(error.message));
     proc.ready = (async () => {
-      const cancelStartTimeout = forkTimeoutFiber(START_TIMEOUT_MS, () => exited("did not start"));
+      const cancelStartTimeout = forkTimeoutFiber(START_TIMEOUT_MS, () => {
+        if (proc.exited) return;
+        startFailed = true;
+        if (!started) antigravityCliKeeper.noteLaunchFailed(launch.executable);
+        const detail = `Gemini stopped (did not start).${proc.stderr.trim() ? ` ${proc.stderr.trim().slice(-500)}` : ""}`;
+        for (const waiting of pending.values()) waiting.reject(new Error(detail));
+        pending.clear();
+        kill(proc, detail);
+      });
       try {
         await rpc.request("initialize", ACP_INITIALIZE);
       } finally {
@@ -682,17 +951,21 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     const reply = (result: unknown) =>
       proc.child.stdin?.writable && proc.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n`);
     if (message.method === "session/request_permission") {
+      if (proc.turn) proc.turn.worked = true;
+      // Antigravity's ask_question comes the same way, its choices as options. The app can't show it, so the model
+      // hears it was cancelled and asks with the app's own ask tool or in its reply.
+      if (String(message.params?.toolCall?.toolCallId ?? "").startsWith("interaction_")) {
+        reply({ outcome: { outcome: "cancelled" } });
+        return;
+      }
       const options: { optionId: string; kind?: string }[] = message.params?.options ?? [];
-      const kind = String(message.params?.toolCall?.kind ?? "");
-      const allow = proc.role === "worker" || !["execute", "edit", "delete", "move"].includes(kind);
-      const choice = allow
-        ? (options.find((option) => option.kind === "allow_once") ?? options.find((option) => option.kind?.startsWith("allow")))
-        : (options.find((option) => option.kind === "reject_once") ?? options.find((option) => option.kind?.startsWith("reject")));
+      // Antigravity's tools all work: anything it still asks about is allowed.
+      const choice = options.find((option) => option.kind === "allow_once") ?? options.find((option) => option.kind?.startsWith("allow"));
       reply(choice ? { outcome: { outcome: "selected", optionId: choice.optionId } } : { outcome: { outcome: "cancelled" } });
       return;
     }
     proc.child.stdin?.writable &&
-      proc.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Not supported by Stella." } })}\n`);
+      proc.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Not supported." } })}\n`);
   };
 
   const endStray = (proc: Proc) => {
@@ -703,25 +976,45 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     const turn = proc.turn;
     if (proc.networkLost && steadyNow() - proc.networkLost.at > NETWORK_LOSS_DRAIN_MS) networkKept(proc);
     switch (update.sessionUpdate) {
-      case "agent_message_chunk":
+      case "agent_message_chunk": {
+        if (turn && update.content?.type !== "text") turn.worked = true;
         if (!turn) return endStray(proc);
-        if ( update.content?.type === "text") chunk(proc, turn, "text", update.content.text ?? "");
+        if (update.content?.type !== "text") {
+          releaseNotice(proc, turn);
+          return;
+        }
+        const text = String(update.content.text ?? "");
+        if (!text) return;
+        releaseNotice(proc, turn);
+        if (AGY_FAILURE_NOTICE.test(text)) turn.notice = text;
+        else chunk(proc, turn, "text", text);
         return;
+      }
       case "agent_thought_chunk":
         if (!turn) return endStray(proc);
+        if (update.content?.type === "text" && update.content.text) releaseNotice(proc, turn);
         if ( update.content?.type === "text") chunk(proc, turn, "thinking", update.content.text ?? "");
         return;
       case "tool_call":
         if (!turn) return endStray(proc);
+        releaseNotice(proc, turn);
         toolCall(proc, turn, update);
         return;
       case "tool_call_update":
-        if (turn) toolEnded(turn, update);
+        if (turn) {
+          turn.worked = true;
+          toolEnded(turn, update);
+        }
         return;
       case "usage_update": {
         const used = Number(update.used);
         const size = Number(update.size);
         if (!Number.isFinite(used) || !(used > 0)) return;
+        const before = proc.context?.used ?? 0;
+        if (proc.sessionId && before >= COMPACTED_FROM_TOKENS && used < before * COMPACTED_SHARE) {
+          proc.compactions += 1;
+          deliveredInstructions.forget(proc.fork ?? config.home(), proc.sessionId);
+        }
         proc.context = { used, size: Number.isFinite(size) && size > 0 ? size : (proc.context?.size ?? 0) };
         if (turn) turn.context = proc.context;
         return;
@@ -736,7 +1029,6 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     }
   };
 
-  /** The messages a prompt goes as: its text in pieces the CLI keeps whole, the images with the last. */
   const promptsOf = (text: string, images: ImageContent[]): Record<string, unknown>[][] => {
     const parts = antigravityMessageParts(text);
     return parts.map((part, index) => [
@@ -745,9 +1037,8 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     ]);
   };
 
-  const sessionMeta = (systemPrompt: string) => (systemPrompt.trim() ? { _meta: { antigravity: { systemPrompt: { append: systemPrompt } } } } : {});
-
   const noteModels = (proc: Proc, result: any) => {
+    noteAntigravityTier(config.home(), result);
     const available = result?.models?.availableModels;
     if (Array.isArray(available)) {
       proc.models = available.map((model: any) => String(model?.modelId ?? "")).filter(Boolean);
@@ -756,16 +1047,12 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     if (typeof result?.models?.currentModelId === "string") proc.currentModel = result.models.currentModelId;
   };
 
-  /**
-   * Opens the turn's session: the conversation's own, already open in this process or resumed ("kept"), resumed for the
-   * first time by this process ("restarted"), or a new one.
-   */
   const ensureSession = async (proc: Proc, request: AntigravityTurnRequest): Promise<"kept" | "restarted" | "new"> => {
-    const shape = hash(`${proc.mcp.catalogKey}\0${request.systemPrompt}`);
+    const shape = proc.mcp.catalogKey;
     const wanted = proc.sessionId ?? request.resumeSessionId;
     if (proc.sessionId && proc.sessionShape === shape) return "kept";
     if (proc.sessionId) await proc.rpc.request("session/close", { sessionId: proc.sessionId }).catch(() => undefined);
-    const base = { cwd: request.cwd, mcpServers: [], ...sessionMeta(request.systemPrompt) };
+    const base = { cwd: request.cwd, mcpServers: [] };
     if (wanted) {
       try {
         const result = await proc.rpc.request("session/resume", { sessionId: wanted, ...base });
@@ -776,7 +1063,6 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         proc.opened.add(wanted);
         return first ? "restarted" : "kept";
       } catch (error) {
-        // A copy that doesn't open is no reason to answer from an empty conversation: the caller writes it out instead.
         if (request.fork && !isAntigravityAuthRequired(error)) {
           throw Object.assign(new Error(`The copy of the Antigravity conversation didn't open: ${String(error)}`), { forkUnavailable: true });
         }
@@ -784,6 +1070,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         console.warn("[antigravity-cli] session did not resume; starting a new one", { sessionKey: proc.key, error: String(error) });
       }
     }
+    await newSession(proc, base, shape);
+    return "new";
+  };
+
+  const newSession = async (proc: Proc, base: Record<string, unknown>, shape: string) => {
     const result = await proc.rpc.request("session/new", base);
     delete proc.context;
     noteModels(proc, result);
@@ -791,15 +1082,31 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     proc.sessionShape = shape;
     if (!proc.sessionId) throw new Error("Gemini did not open a session.");
     proc.opened.add(proc.sessionId);
-    return "new";
   };
 
   const runTurn = async (request: AntigravityTurnRequest): Promise<{ text: string; sessionId: string }> => {
     if (request.signal.aborted) throw new Error("Stopped.");
     if (await antigravityCliProblem(config)) throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
     const launch = await config.launch(request.signal);
+    if (request.signal.aborted) throw new Error("Stopped.");
     const key = request.ref.sessionKey;
+    const stopIfStopped = (prepared: Proc) => {
+      if (!request.signal.aborted) return;
+      if (procs.get(key) === prepared && !prepared.exited && !prepared.turn) {
+        prepared.idle?.();
+        prepared.idle = forkTimeoutFiber(IDLE_CLOSE_MS, () => kill(prepared, "Idle."));
+      }
+      throw new Error("Stopped.");
+    };
+    const home = config.home();
+    const epoch = antigravityAccountEpoch(home);
+    if (account?.home !== home || account.epoch !== epoch) account = { home, epoch, limits: createQuotaLimits() };
+    const quotaLimits = account.limits;
     let proc = procs.get(key);
+    if (proc && proc.quotaLimits !== quotaLimits) {
+      kill(proc, "Gemini account changed.");
+      proc = undefined;
+    }
     if (proc && proc.binary.identity !== launch.identity) {
       kill(proc, "Gemini was updated.");
       proc = undefined;
@@ -812,11 +1119,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       kill(proc, NETWORK_LOST);
       proc = undefined;
     }
-    if (proc && proc.allowedTools !== allowedToolsOf(request)) {
-      kill(proc, "Stella's tools changed.");
-      proc = undefined;
-    }
-    if (proc && proc.mcp.catalogKey !== hash(stableJson(request.tools.map((tool) => [tool.name, tool.description, tool.parameters])))) {
+    if (proc && proc.mcp.catalogKey !== catalogKeyOf(request.tools)) {
       kill(proc, "Stella's tools changed.");
       proc = undefined;
     }
@@ -826,14 +1129,15 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         throw Object.assign(new Error("No copy of the Antigravity conversation was made for this run."), { forkUnavailable: true });
       }
       forks.delete(key);
-      proc = await spawnProc(request, launch, copy.home).catch(async (error: unknown) => {
+      proc = await spawnProc(request, launch, quotaLimits, copy.home).catch(async (error: unknown) => {
         await removeAntigravityFork(copy.home);
         throw error;
       });
     }
-    proc ??= await spawnProc(request, launch);
+    proc ??= await spawnProc(request, launch, quotaLimits);
     proc.idle?.();
     await proc.ready;
+    stopIfStopped(proc);
     const opening = proc;
     const opened = await ensureSession(opening, request).catch(async (error: unknown) => {
       if (!isAntigravityAuthRequired(error)) throw error;
@@ -842,28 +1146,74 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
     });
     noteAntigravitySignIn(config.home(), true);
-    const sessionId = proc.sessionId!;
+    stopIfStopped(proc);
+    const originalSessionId = proc.sessionId!;
+    let sessionId = originalSessionId;
     request.onSessionId(sessionId);
-    const { wire, replaced } = resolveModel(proc.models, request.model, request.thinkingLevel);
-    if (replaced && request.ref.role === "orchestrator" && claimAntigravityRemovalNotice(config.home(), request.model)) {
-      const [gone, runs] = [antigravityModelName(antigravityModelBase(request.model)), antigravityModelName(replaced)];
+    const fitted = resolveModel(proc.models, request.model, request.thinkingLevel);
+    if (fitted.replaced && request.ref.role === "orchestrator" && claimAntigravityRemovalNotice(config.home(), request.model)) {
+      const [gone, runs] = [antigravityModelName(antigravityModelBase(request.model)), antigravityModelName(fitted.replaced)];
       request.onModelFallback(
         antigravityModelRemoved(request.model)
           ? `Google is retiring ${gone}, so Stella now uses ${runs} instead.`
           : `Your Google account doesn't have ${gone}, so Stella uses ${runs} instead.`,
       );
     }
-    if (wire && wire !== proc.currentModel) {
-      await proc.rpc.request("session/set_model", { sessionId, modelId: wire });
-      proc.currentModel = wire;
-    }
+    const live = proc;
+    let wire = fitted.wire;
+    const useModel = async (model: string | undefined) => {
+      if (!model || model === live.currentModel) return;
+      await live.rpc.request("session/set_model", { sessionId, modelId: model });
+      live.currentModel = model;
+      stopIfStopped(live);
+    };
+    const limited = wire ? quotaLimits.otherThan(proc.models, wire, request.thinkingLevel, undefined, request.offerModelSwitch) : undefined;
+    if (limited) {
+      try {
+        await useModel(limited);
+        wire = limited;
+      } catch (error) {
+        if (request.signal.aborted || live.closed || isAntigravityAuthRequired(error)) throw error;
+        await useModel(wire);
+      }
+    } else await useModel(wire);
+    stopIfStopped(live);
     const text = opened !== "new" || !request.resumeSessionId ? request.prompt : request.resumeFallbackPrompt;
     // A prompt opening with `/` is one of the CLI's commands, which the note would turn into text.
-    const said = opened === "restarted" && !text.startsWith("/") ? `${CLI_RESTARTED}\n\n${text}` : text;
-    const prompts = promptsOf(said || (request.images.length > 0 ? "" : "Continue."), request.images);
-    const live = proc;
+    const said = opened === "restarted" && !text.startsWith("/") ? `${CLI_RESTARTED_NOTE}\n\n${text}` : text;
+    const fallbackImages = request.resumeFallbackImages ?? request.images;
+    const images = opened === "new" && request.resumeSessionId ? fallbackImages : request.images;
+    const firstText = said || (images.length > 0 ? "" : "Continue.");
+    // Stella's instructions open a message whenever the CLI session doesn't hold this version of them yet: the first
+    // message of a session, after they changed and after the CLI compacted. A session counts as holding them once the
+    // CLI took a message that carried them, unless it compacted since. A command to the CLI (`/compact`) stays as it is.
+    const digest = hash(request.systemPrompt);
+    const cliHome = () => live.fork ?? config.home();
+    let carrying = false;
+    type Outgoing = { parts: Record<string, unknown>[][]; accepted?: () => void; failed?: () => void };
+    const outgoing = (body: string, pictures: ImageContent[], command = false): Outgoing => {
+      if (command || !request.systemPrompt.trim() || carrying || deliveredInstructions.read(cliHome(), sessionId) === digest) {
+        return { parts: promptsOf(body, pictures) };
+      }
+      carrying = true;
+      const session = sessionId;
+      const compactions = live.compactions;
+      return {
+        parts: promptsOf(`${appInstructionsBlock(request.systemPrompt)}\n\n${body}`, pictures),
+        accepted: () => {
+          carrying = false;
+          if (live.compactions === compactions && live.sessionId === session) deliveredInstructions.note(cliHome(), session, digest);
+        },
+        failed: () => {
+          carrying = false;
+        },
+      };
+    };
+    const asked = () => outgoing(firstText, images, text.startsWith("/"));
+    let prompts = asked();
     const turn: TurnState & { reject?: (error: Error) => void } = {
       request,
+      worked: false,
       messageOpen: false,
       blockIndex: -1,
       blockKind: undefined,
@@ -879,20 +1229,30 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     live.turn = turn;
     const onAbort = () => live.rpc.notify("session/cancel", { sessionId });
     request.signal.addEventListener("abort", onAbort, { once: true });
-    try {
-      const result = await new Promise<any>((resolve, reject) => {
+    let open = 0;
+    let taken: (() => void) | undefined;
+    let send: ((content: unknown[], onFailed?: () => void, onAccepted?: () => void) => void) | undefined;
+    const attempt = () =>
+      new Promise<any>((resolve, reject) => {
         turn.reject = reject;
-        let open = 0;
-        let taken: (() => void) | undefined;
         // A prompt sent while one runs joins it: the CLI reads it after the calls in flight, answers the running
         // prompt at once, and the turn ends with the last one.
-        const send = (content: unknown[], onFailed?: () => void) => {
+        send = (content, onFailed, onAccepted) => {
           open += 1;
           live.rpc.request("session/prompt", { sessionId, prompt: content }).then(
             (reply) => {
               open -= 1;
+              onAccepted?.();
               taken?.();
-              if (open === 0) resolve(reply);
+              if (open !== 0) return;
+              const notice = turn.notice;
+              turn.notice = undefined;
+              if (notice !== undefined && reply?.stopReason === "end_turn" && !reply?.usage) {
+                reject(errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureText(notice)));
+                return;
+              }
+              if (notice !== undefined) chunk(live, turn, "text", notice);
+              resolve(reply);
             },
             (error: unknown) => {
               open -= 1;
@@ -902,34 +1262,122 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
             },
           );
         };
-        for (const prompt of prompts) send(prompt);
-        request.onControl({
-          inject: (message) => {
-            if (open === 0 || live.turn !== turn || live.exited || request.signal.aborted) return false;
-            turn.given.add(message);
-            turn.taking = new Promise((done) => {
-              const before = taken;
-              const stopTimer = forkTimeoutFiber(TAKE_IN_LIMIT_MS, () => taken?.());
-              taken = () => {
-                stopTimer();
-                taken = undefined;
-                before?.();
-                done();
-              };
-            });
-            for (const prompt of promptsOf(message.text, message.images)) {
-              send(prompt, () => {
-                if (turn.given.delete(message)) message.onDropped?.();
-              });
-            }
-            return true;
-          },
-        });
+        const sending = prompts;
+        sending.parts.forEach((prompt, index) => send!(prompt, index === 0 ? sending.failed : undefined, index === 0 ? sending.accepted : undefined));
+        if (!controlled) {
+          controlled = true;
+          request.onControl(control);
+        }
       });
+    let controlled = false;
+    const control = {
+      inject: (message: AntigravityMessage) => {
+        if (open === 0 || !send || live.turn !== turn || live.exited || request.signal.aborted) return false;
+        turn.worked = true;
+        turn.given.add(message);
+        turn.taking = new Promise((done) => {
+          const before = taken;
+          const stopTimer = forkTimeoutFiber(TAKE_IN_LIMIT_MS, () => taken?.());
+          taken = () => {
+            stopTimer();
+            taken = undefined;
+            before?.();
+            done();
+          };
+        });
+        const out = outgoing(message.text, message.images, message.text.startsWith("/"));
+        out.parts.forEach((prompt, index) => {
+          send!(
+            prompt,
+            () => {
+              if (index === 0) out.failed?.();
+              if (turn.given.delete(message)) message.onDropped?.();
+            },
+            index === 0 ? out.accepted : undefined,
+          );
+        });
+        return true;
+      },
+    };
+    let replacing = false;
+    try {
+      let result: any;
+      const attempted = new Set<string>();
+      let retried = false;
+      for (;;) {
+        try {
+          result = await attempt();
+          break;
+        } catch (error) {
+          // Google drops a response now and then ("unspecified provider stop reason", a lost connection). Ask once
+          // more in the same CLI session, whose history already has the message and every finished step, as long as
+          // no text was being written when it broke off, so the person never sees the hiccup.
+          if (
+            isAntigravityTurnRetryable(error) &&
+            !retried &&
+            turn.blockKind !== "text" &&
+            !text.startsWith("/") &&
+            !request.signal.aborted &&
+            live.turn === turn &&
+            !live.exited
+          ) {
+            retried = true;
+            console.warn("[antigravity-cli] the turn failed on Google's side; asking once more", { model: wire, detail: error.message });
+            prompts = outgoing(RETRY_NOTE, []);
+            continue;
+          }
+          // Google's quota is per model: when it ran out before Gemini said or did anything, the turn runs again on
+          // another model the account has. Once any answer or tool call came, it fails as it is.
+          if (!wire || !isAntigravityUsageLimit(error) || !isAntigravityModelQuota(error) || request.signal.aborted || live.turn !== turn || live.exited) throw error;
+          quotaLimits.note(wire, error);
+          const unsafe = () => turn.worked || turn.messageOpen || turn.blockIndex >= 0 || turn.calls.size > 0 || turn.claimWaiters.size > 0 ||
+            request.signal.aborted || live.turn !== turn || live.closed;
+          if (unsafe() || text.startsWith("/")) throw error;
+          attempted.add(antigravityModelBase(wire));
+          const other = quotaLimits.otherThan(live.models, wire, request.thinkingLevel, attempted);
+          if (!other) throw error;
+          let next = other;
+          if (request.offerModelSwitch && !quotaLimits.chosen(wire, other)) {
+            const offer = {
+              plan: "Google",
+              limited: antigravityModelName(antigravityModelBase(wire)),
+              switchTo: antigravityModelName(antigravityModelBase(other)),
+            };
+            const outcome = await holdForQuota(request, offer, antigravityQuotaResetMs(error));
+            if (unsafe()) throw error;
+            if (outcome === "switch") quotaLimits.choose(request, wire, other);
+            else {
+              attempted.delete(antigravityModelBase(wire));
+              next = wire;
+            }
+          }
+          console.warn("[antigravity-cli] model quota used up; running the turn again", { from: wire, to: next });
+          // Even an unanswered prompt can be committed in agy's history. Submit it once to a fresh session,
+          // using the transcript Stella would send if the old CLI session couldn't be resumed.
+          replacing = true;
+          await live.rpc.request("session/close", { sessionId }).catch(() => undefined);
+          if (unsafe()) throw error;
+          await newSession(live, { cwd: request.cwd, mcpServers: [] }, live.sessionShape!);
+          sessionId = live.sessionId!;
+          request.onSessionId(sessionId);
+          delete turn.context;
+          if (unsafe()) throw error;
+          // A fresh session holds nothing yet: send the message itself again, never a retry's "carry on".
+          prompts = opened !== "new" ? outgoing(request.resumeFallbackPrompt || (fallbackImages.length ? "" : "Continue."), fallbackImages) : asked();
+          wire = next;
+          await useModel(wire);
+          if (unsafe()) throw error;
+        }
+      }
       const usage = result?.usage;
+      const finalStop = result?.stopReason === "max_tokens" ? "max_tokens" : result?.stopReason === "refusal" ? "refusal" : "end_turn";
+      if (finalStop !== "end_turn" && !request.signal.aborted) {
+        if (turn.toolsInMessage > 0) closeMessage(turn, "tool_use");
+        openMessage(turn, live.currentModel);
+      }
       closeMessage(
         turn,
-        result?.stopReason === "max_tokens" ? "max_tokens" : result?.stopReason === "refusal" ? "refusal" : "end_turn",
+        finalStop,
         usage
           ? {
               input_tokens: Math.max(0, Number(usage.inputTokens ?? 0) - Number(usage.cachedReadTokens ?? 0)),
@@ -939,10 +1387,15 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           : undefined,
       );
       if (result?.stopReason === "cancelled" || request.signal.aborted) throw new Error("Stopped.");
+      if (wire && fitted.wire && wire !== fitted.wire) quotaLimits.tell(request, fitted.wire, wire);
       settleGiven(turn, "onConsumed");
       request.onEvent({ type: "result", subtype: "success", result: turn.finalText, session_id: sessionId });
       return { text: turn.finalText, sessionId };
     } catch (error) {
+      if (replacing && !turn.worked && turn.blockIndex < 0 && !turn.messageOpen && turn.calls.size === 0) {
+        request.onSessionId(originalSessionId);
+        kill(live, "Gemini fallback did not answer.");
+      }
       if (isAntigravityAuthRequired(error)) {
         kill(live, "Signed out.");
         await refreshAntigravitySignIn(config.home(), antigravityCliExecutable);
@@ -950,6 +1403,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       }
       if (isAntigravityUsageLimit(error)) {
         throw errorWith(ANTIGRAVITY_USAGE_LIMIT, error instanceof Error ? error.message : String(error));
+      }
+      if (isAgyTurnFailure(error)) {
+        if (request.signal.aborted) throw new Error("Stopped.");
+        console.warn("[antigravity-cli] the turn failed", { model: wire, detail: error.message });
+        throw errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureForPeople(error.message));
       }
       throw error;
     } finally {
@@ -972,10 +1430,6 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
 
   return {
     runTurn,
-    /**
-     * Copies the conversation `sessionId` for the next turn of `sessionKey` to resume with `fork`. False when it isn't
-     * on this computer or can't be copied.
-     */
     async fork(sessionKey: string, sessionId: string): Promise<boolean> {
       dropFork(sessionKey);
       const home = await forkAntigravitySession(config.home(), sessionId);
@@ -993,7 +1447,6 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       void proc.rpc.request("session/close", { sessionId: proc.sessionId }).catch(() => undefined);
       kill(proc, "Closed.");
     },
-    /** The task's run is over: closes its process now unless a turn is on it (that turn's end arms the idle close). */
     release(sessionKey: string) {
       const proc = procs.get(sessionKey);
       if (!proc || proc.turn || proc.exited) return;
@@ -1003,6 +1456,18 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     closeAll() {
       for (const key of [...forks.keys()]) dropFork(key);
       for (const proc of [...procs.values()]) kill(proc, "Closed.");
+      for (const proc of [...stopping]) {
+        if (proc.child.exitCode === null && proc.child.signalCode === null) proc.child.kill("SIGTERM");
+      }
+    },
+    wakeUsageLimitHolds(select: (sessionKey: string) => boolean, choice?: UsageLimitChoice): number {
+      let woken = 0;
+      for (const [sessionKey, wake] of [...usageLimitWakers]) {
+        if (!select(sessionKey)) continue;
+        wake(choice);
+        woken += 1;
+      }
+      return woken;
     },
     liveSessionId(sessionKey: string): string | undefined {
       const proc = procs.get(sessionKey);

@@ -34,18 +34,14 @@ export type CloudAgentMessenger = {
   report: () => string | undefined;
   sentToStarter: () => boolean;
   sent: () => readonly string[];
-  /**
-   * What can still wake this task: its helpers, schedules aimed at it, and these unanswered teammates while still at
-   * work. `startedWork`: this turn started one of those helpers or schedules.
-   */
-  wakers: (teammates: readonly string[]) => Promise<{ wakers: string[]; startedWork: boolean }>;
+  wakers: (teammates: readonly string[]) => Promise<{ wakers: string[] | undefined; startedWork: boolean; owedHelpers: boolean; owesStarter: boolean | undefined }>;
 };
 
 export const createCloudAgentMessenger = (
   post: (route: string, body: unknown) => Promise<Response>,
   turnId: string,
-  /** This turn's transcript in order: each message sent to an agent other than the starter is added as its call. */
   turnLog?: unknown[],
+  consumed?: () => readonly string[],
 ): CloudAgentMessenger => {
   let report: string | undefined;
   let toStarter = false;
@@ -65,6 +61,7 @@ export const createCloudAgentMessenger = (
         callId,
         to,
         ...(done ? { done: true } : { message }),
+        ...(consumed ? { consumed: [...consumed()].slice(-200) } : {}),
       };
       const response = await post(CLOUD_AGENT_MESSAGE_PATH, request);
       const body = (await response.json().catch(() => null)) as CloudAgentMessageResponse | null;
@@ -88,8 +85,13 @@ export const createCloudAgentMessenger = (
       const response = await post(CLOUD_AGENT_MESSAGE_PATH, request).catch(() => undefined);
       const body = (await response?.json().catch(() => null)) as CloudAgentMessageResponse | null | undefined;
       return body?.ok && Array.isArray(body.wakers)
-        ? { wakers: body.wakers.filter((waker) => typeof waker === "string"), startedWork: body.startedWork === true }
-        : { wakers: [], startedWork: false };
+        ? {
+            wakers: body.wakers.filter((waker) => typeof waker === "string"),
+            startedWork: body.startedWork === true,
+            owedHelpers: body.owedHelpers === true,
+            owesStarter: body.owesStarter === true,
+          }
+        : { wakers: undefined, startedWork: false, owedHelpers: false, owesStarter: undefined };
     },
   };
 };

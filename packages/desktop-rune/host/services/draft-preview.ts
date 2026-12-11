@@ -1,25 +1,7 @@
-// Rune's `openDraftPreview` (master: services/app-source/draft-preview.ts) and the
-// `stella-preview://<draft>` pages of the in-app browser. The interface is `ui/`, drawn by the
-// engine, so the draft's `ui/` is built and rendered here, in a root of its own (reconciler.ts createScopedRoot) whose window
-// is off screen and isolated (its element ids are its own). The draft's code gets its own
-// globals: a `window` and `document` whose events stay its own, in-memory storage seeded from the
-// app's (a preview's isolated partition), a desktop API (`window.desktop`) of its own renderer (a
-// WebContents that stands in for the app's, so its IPC is trusted as the app's), and a `stella`
-// whose engine commands name its window and whose host shows only that window.
-//
-// Every page of the on-demand Chromium serves `stella-preview:` (web-contents.ts serveInBrowser),
-// so the preview is a web address like any other: `browser.tabs.new(url)` opens it, `goto(url)`
-// navigates an open tab to it, and the tab reports it as its URL. The page shows the window's
-// frames under an accessible layer of its elements and hands its pointer and keys to the window:
-// the agent's screenshots, snapshots, clicks and typing work as on Electron. One preview per
-// draft serves every page showing it; it closes once no page has shown it for a while and no
-// preview tab holds it, or when the draft is gone. Reloading a page rebuilds the draft, edits
-// rebuild it as they land, and a build or render error is shown in the page with the last good
-// frame.
-
-import { existsSync, rmSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, realpathSync, rmSync, watch, type FSWatcher } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement, type ComponentType } from "react";
 import { command, engine, engineApi, now, onEngineEvent, request, type ElementInfo } from "../bridge";
 import { createScopedRoot, pressedByKeys, type ScopedRoot } from "../reconciler";
@@ -37,6 +19,7 @@ import { prepareDraftDependencies } from "@stella/node-shared/app-source/draft-d
 import { getSourceUrl } from "@stella/node-shared/renderer/window-url";
 import { mainContext } from "./main-context";
 import { UI_EXTERNALS } from "./host-modules";
+import { t } from "../../main/services/i18n-service.js";
 
 export type DraftPreview = {
   view: WebContentsView;
@@ -45,21 +28,15 @@ export type DraftPreview = {
 };
 
 const RUNE_DIR = path.join(import.meta.dir, "../..");
-/** Where the draft bundle's `react` comes from: the host's, so its elements reach this reconciler. */
 const HOST_ENTRY = path.join(RUNE_DIR, "ui/App.tsx");
-/** A preview's generations start past every earlier preview's and the app's (ui-scope.ts keys them by id). */
 const GENERATIONS_PER_PREVIEW = 1_000_000;
 const OFF_SCREEN: [number, number] = [-20_000, 0];
 const DEFAULT_SIZE = { width: 1280, height: 720 };
-/** Frame captures while the preview is in use, and while it sits still. */
 const ACTIVE_FRAME_MS = 150;
 const IDLE_FRAME_MS = 1000;
 const ACTIVE_FOR_MS = 3000;
-/** The tab stopped asking for frames (closed, or its page gone): captures stop. */
 const POLL_GONE_MS = 4000;
-/** How long a capture waits for a build in progress (dependencies, bundle, render) and the page. */
 const FIRST_FRAME_MS = 20_000;
-/** A capture this soon after a build first waits (up to SETTLE_MAX_MS) for its entrances to end. */
 const SETTLE_AFTER_MS = 3000;
 const SETTLE_MAX_MS = 2000;
 const READS = ["get", "useStore", "now", "snapshot", "pressedByKeys"];
@@ -67,15 +44,50 @@ const API_PATH = "/__preview/";
 const SCHEME = "stella-preview";
 /** The page's API answers only its own page: a header no other page can send without asking first (CORS). */
 const API_HEADER = "x-stella-preview";
-/** A preview no tab holds closes once no page has asked for frames this long (a page asks at least every 10 s). */
 const IDLE_CLOSE_MS = 30_000;
 const IDLE_CHECK_MS = 5_000;
-/** How long a page of a draft that doesn't exist waits before asking again. */
 const MISSING_POLL_MS = 10_000;
-/** How long a build that hit a missing file waits before deciding whether the draft is being removed. */
 const GONE_SETTLE_MS = 500;
 
 let opened = 0;
+
+const realOrSelf = (dir: string) => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+
+/** What a draft's build and its lazy imports may read: the draft, and the approved package set its node_modules links to. */
+const draftReadRoots = (worktree: string) => [...new Set([realOrSelf(worktree), realOrSelf(path.join(worktree, "node_modules"))])];
+
+const insideAny = (roots: string[], file: string) => {
+  let real: string;
+  try {
+    real = realpathSync(file);
+  } catch {
+    return false;
+  }
+  return roots.some((root) => real === root || real.startsWith(root.endsWith(path.sep) ? root : root + path.sep));
+};
+
+/** The draft's own app-folder relocation (`__stellaAppPath`/`__stellaAppUrl`) and computed `import()`, limited to its read set. */
+const draftRelocation = (worktree: string, roots: string[]) => {
+  const hostImport = (globalThis as { __stellaImport?: (specifier: unknown) => Promise<unknown> }).__stellaImport;
+  return {
+    __stellaAppPath: (relative: string) => path.join(worktree, relative),
+    __stellaAppUrl: (relative: string) => pathToFileURL(path.join(worktree, relative)).href,
+    __stellaImport: (specifier: unknown) => {
+      const id = String(specifier);
+      const file = id.startsWith("file:") ? fileURLToPath(id) : id;
+      if (!path.isAbsolute(file) || !insideAny(roots, file)) {
+        return Promise.reject(Object.assign(new Error(`A draft preview can't import ${id}: only files in the draft and its packages`), { code: "ERR_MODULE_NOT_FOUND" }));
+      }
+      return hostImport ? hostImport(file) : import(file);
+    },
+  };
+};
 
 type Frame = { seq: number; png: Uint8Array<ArrayBuffer> | null; hash: bigint | number; width: number; height: number; elements: PageElement[] };
 export type PageElement = { key: string; role: string; label: string | null; text: string | null; rect: [number, number, number, number]; focused: boolean; focusable: boolean };
@@ -85,7 +97,6 @@ const missingFile = (error: unknown) => (error as { code?: unknown } | null)?.co
 
 const errorText = (error: unknown) => (error instanceof Error ? error.stack ?? error.message : String(error)).slice(0, 4000);
 
-/** The elements worth a node in the page's accessible layer: named, readable or focusable, on screen. */
 const pageElements = (list: ElementInfo[]): PageElement[] =>
   list
     .filter((e) => !e.inert && e.opacity > 0.01 && e.rect[2] >= 1 && e.rect[3] >= 1 && (e.label || e.text || e.focusable || (e.role && e.role !== "text" && e.role !== "group")))
@@ -93,18 +104,19 @@ const pageElements = (list: ElementInfo[]): PageElement[] =>
 
 class Preview {
   readonly engineId: string;
-  /** The draft's renderer: its IPC identity, never shown. */
   private readonly renderer: WebContents;
   private readonly loader: ReturnType<typeof createUiLoader>;
   private readonly root: ScopedRoot;
   private readonly snapshot: WindowSnapshot;
   private readonly globals: Record<string, unknown>;
+  private readonly readRoots: string[];
   private readonly watchers: FSWatcher[] = [];
   private readonly shotPath: string;
   private readonly store: Store = createStore({} as AppState);
   private seeded = false;
   private error: string | null = null;
   private rendered = false;
+  private shown: ReturnType<typeof createElement> | null = null;
   private disposed = false;
   private building: Promise<void> | null = null;
   private buildAgain = false;
@@ -120,7 +132,6 @@ class Preview {
   private lastActive = 0;
   private pageLoads = 0;
   private renderedAt = 0;
-  /** Preview tabs holding it open; with none, it closes once no page asks for frames. */
   private holds = 0;
   private readonly createdAt = Date.now();
   private readonly idleTimer: ReturnType<typeof setInterval>;
@@ -131,7 +142,6 @@ class Preview {
     const url = getSourceUrl("full");
     this.renderer = new WebContents({ partition: `stella-preview-${name}` });
     this.renderer.actsAsAppRenderer(url);
-    // The draft reloading itself (Reload in its menus, ui.reload) rebuilds it.
     this.renderer.on("did-start-loading", () => void this.build());
     this.shotPath = path.join(os.tmpdir(), `stella-preview-${process.pid}-${n}.png`);
     this.root = createScopedRoot(this.engineId, { kind: "background", isolated: true, position: OFF_SCREEN }, this.engineId, (error) => this.fail(error));
@@ -144,6 +154,7 @@ class Preview {
       url,
       title: `Preview: ${name}`,
       visible: true,
+      activate: true,
       focusable: false,
       alwaysOnTop: false,
       opacity: 1,
@@ -166,13 +177,14 @@ class Preview {
       browser: false,
       drawsNothing: false,
     };
+    this.readRoots = draftReadRoots(worktree);
     this.globals = this.createGlobals();
     const ui = path.join(worktree, "packages/desktop-rune");
     this.loader = createUiLoader({
       entry: path.join(ui, "ui/App.tsx"),
       tsconfig: path.join(ui, "tsconfig.build.json"),
       external: UI_EXTERNALS,
-      builder: path.join(ui, "host/services/ui-build-child.ts"),
+      confinedTo: this.readRoots,
       requireFrom: HOST_ENTRY,
       firstGeneration: n * GENERATIONS_PER_PREVIEW,
       globals: () => this.globals,
@@ -192,14 +204,10 @@ class Preview {
     }
   }
 
-  // ------------------------------------------------------------------ the draft's globals
-
   private createGlobals(): Record<string, unknown> {
     const g = globalThis as any;
     const app = g.stella as Record<string, any>;
     const engineId = this.engineId;
-    // The window's and the document's own events: the app's never reach the draft, and the draft's
-    // (a "send message" event) never reach the app.
     const windowEvents = new EventTarget();
     const documentEvents = new EventTarget();
     const events = (target: EventTarget) => ({
@@ -216,7 +224,6 @@ class Preview {
       }
     } catch {}
     const desktop = desktopApiFor(this.renderer);
-    // The draft's writes stay in `own`; methods read from the real object stay bound to it.
     const shadow = (target: object, own: Record<PropertyKey, unknown>) => {
       const bound = new WeakMap<Function, Function>();
       const bind = (fn: Function) => {
@@ -241,7 +248,6 @@ class Preview {
       request<T>(cmd, args.window == null ? { ...args, window: engineId } : args);
     const scopedCommand = (v: Record<string, unknown>) => command(v.window == null ? { ...v, window: engineId } : v);
     const appHost = app.host as UiHost | undefined;
-    // Snapshots are read on every render: the same array each time.
     const shown = [this.snapshot];
     const noDialogs: never[] = [];
     const windows = { subscribe: (_listener: () => void) => () => {}, snapshot: () => shown };
@@ -272,19 +278,17 @@ class Preview {
     };
     scopeUiFacing(stella, READS);
     const sessionStorage = new MemoryStorage();
-    const windowOwn: Record<PropertyKey, unknown> = { ...events(windowEvents), localStorage, sessionStorage, desktop, stella };
+    const relocation = draftRelocation(this.worktree, this.readRoots);
+    const windowOwn: Record<PropertyKey, unknown> = { ...events(windowEvents), localStorage, sessionStorage, desktop, stella, ...relocation };
     const documentOwn: Record<PropertyKey, unknown> = { ...events(documentEvents) };
     const window = shadow(g, windowOwn);
     const document = shadow(g.document, documentOwn);
     for (const key of ["window", "self", "globalThis", "top", "parent", "frames"]) windowOwn[key] = window;
     windowOwn.document = document;
     documentOwn.defaultView = window;
-    return { window, self: window, globalThis: window, document, localStorage, sessionStorage, desktop, stella, ...events(windowEvents) };
+    return { window, self: window, globalThis: window, document, localStorage, sessionStorage, desktop, stella, ...relocation, ...events(windowEvents) };
   }
 
-  // ------------------------------------------------------------------ building
-
-  /** Builds the draft's `ui/` and renders it; a build asked for while one runs follows it. */
   build(): Promise<void> {
     if (this.building) {
       this.buildAgain = true;
@@ -305,12 +309,10 @@ class Preview {
     this.rebuildTimer = setTimeout(() => { this.rebuildTimer = null; void this.build(); }, 60);
   }
 
-  /** Finished or removed: its pages say so, and it closes. Removing a worktree deletes it file by
-   *  file, so its git link or its `ui/` going first counts too. */
   private closeIfGone() {
     const present = (rel: string) => existsSync(path.join(this.worktree, rel));
     if (present(".git") && present("packages/desktop-rune/ui")) return false;
-    this.error = `The draft "${this.name}" is no longer in progress (it was finished or removed).`;
+    this.error = t("desktop.draftPreview.gone", { name: this.name });
     console.error(`[preview] ${this.name}: the draft is gone`);
     this.close();
     closePagesShowing(this.name);
@@ -324,29 +326,36 @@ class Preview {
       const mod = await this.loader.load();
       if (this.disposed) return;
       const tree = mod.Root ? createElement(mod.Root as ComponentType) : mod.App ? createElement("window", { id: this.engineId }, createElement(mod.App as ComponentType)) : null;
-      if (!tree) throw new Error("The draft's ui/App.tsx exports neither Root nor App.");
+      if (!tree) {
+        this.loader.revert();
+        throw new Error("The draft's ui/App.tsx exports neither Root nor App.");
+      }
       if (!this.seeded) {
         this.seeded = true;
         this.store.set(mod.initialState?.() ?? {});
       }
+      const failed = this.root.renderChecked(this.loader.wrap(tree));
+      if (failed) {
+        if (this.loader.revert() && this.shown) this.root.renderChecked(this.loader.wrap(this.shown));
+        this.loader.retireReplaced();
+        throw failed.error;
+      }
+      this.shown = tree;
       this.error = null;
-      this.root.render(this.loader.wrap(tree));
       this.rendered = true;
       this.renderedAt = Date.now();
       this.loader.retireReplaced();
       const { kind, swap } = this.loader.lastLoad();
       console.error(`[preview] ${this.name}: built and rendered in ${(now() - t0).toFixed(0)} ms (${kind}${swap && kind !== "fresh" ? `, ${swap.evaluated} modules` : ""})`);
     } catch (error) {
-      // The draft went away mid-build (finished while an edit's rebuild ran). A file missing while
-      // the worktree is still there is usually its removal under way: look again once it has had
-      // time to finish, so the tab closes instead of showing the half-deleted draft's error.
-      if (this.closeIfGone()) return;
+      if (this.disposed || this.closeIfGone()) return;
       if (missingFile(error)) {
         await new Promise((resolve) => setTimeout(resolve, GONE_SETTLE_MS));
         if (this.disposed || this.closeIfGone()) return;
       }
       this.fail(error);
     }
+    if (this.disposed) return;
     this.active();
     void this.capture(true);
   }
@@ -357,8 +366,6 @@ class Preview {
     this.frame = { ...this.frame, seq: this.frame.seq + 1 };
     this.wake();
   }
-
-  // ------------------------------------------------------------------ frames
 
   private active() {
     this.lastActive = Date.now();
@@ -377,7 +384,6 @@ class Preview {
     this.loopTimer = setTimeout(() => void tick(), 0);
   }
 
-  /** Captures the window's next frame; a frame like the last one is dropped unless `force`. */
   private capture(force: boolean): Promise<void> {
     if (!this.rendered || this.disposed) return Promise.resolve();
     if (this.capturing) return force ? this.capturing.then(() => this.capture(true)) : this.capturing;
@@ -401,10 +407,7 @@ class Preview {
     for (const resolve of this.frameWaiters.splice(0)) resolve();
   }
 
-  /** Brings the tab's frame up to date before the page is captured (an agent's screenshot). */
   async fresh() {
-    // A screenshot right after opening, reloading or an edit shows the build that started, once
-    // the page shows frames.
     const until = Date.now() + FIRST_FRAME_MS;
     while (!this.disposed && Date.now() < until && (this.building || this.rebuildTimer || (!this.rendered && !this.error) || !this.lastPoll)) await Bun.sleep(25);
     if (this.disposed || !this.rendered) return;
@@ -419,7 +422,6 @@ class Preview {
     });
   }
 
-  /** Waits for a new build's entrances to finish: its elements' places and opacities hold still. */
   private async settled() {
     const until = Date.now() + SETTLE_MAX_MS;
     let last = "";
@@ -447,14 +449,10 @@ class Preview {
     }, 80);
   }
 
-  // ------------------------------------------------------------------ the tab's page
-
   async serve(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (!url.pathname.startsWith(API_PATH)) {
       if (req.method !== "GET" || (url.pathname !== "/" && !url.pathname.endsWith(".html"))) return new Response(null, { status: 404 });
-      // The page itself: its first load builds the draft, a reload builds it again. A capture
-      // waits for the new page's first poll, not an earlier page's.
       if (this.pageLoads++ > 0 || !this.rendered) void this.build();
       this.lastPoll = 0;
       return new Response(previewPage(this.name), { headers: PAGE_HEADERS });
@@ -462,7 +460,6 @@ class Preview {
     if (req.headers.get(API_HEADER) !== "1") return new Response(null, { status: 403 });
     const route = url.pathname.slice(API_PATH.length);
     if (route === "next") {
-      // A page that outlived an earlier preview of this draft starts this one.
       if (!this.rendered && !this.building && !this.error) void this.build();
       const seen = Number(url.searchParams.get("seen") ?? 0);
       this.lastPoll = Date.now();
@@ -510,7 +507,6 @@ class Preview {
     if (Date.now() - since >= IDLE_CLOSE_MS) this.close();
   }
 
-  /** Closes it and takes it out of the registry; a page asking again opens a new one. */
   close() {
     if (this.disposed) return;
     this.dispose();
@@ -542,11 +538,8 @@ const PAGE_HEADERS = {
   "x-frame-options": "DENY",
 };
 
-// ------------------------------------------------------------------ one preview per draft
-
 const previews = new Map<string, Promise<Preview>>();
 
-/** Closes any open draft previews before this host generation is swapped out. */
 export async function disposeDraftPreviews(): Promise<void> {
   const running = [...previews.values()];
   previews.clear();
@@ -563,7 +556,6 @@ const stellaAppDir = (): string | null => {
   return (context?.state.stellaAppDir as string | undefined) ?? (context?.config.stellaAppDir as string | undefined) ?? null;
 };
 
-/** The draft's preview, opened (its dependencies ready) on first use. */
 const previewFor = (name: string, appDir: string): Promise<Preview> => {
   let opening = previews.get(name);
   if (opening) return opening;
@@ -582,14 +574,12 @@ const previewFor = (name: string, appDir: string): Promise<Preview> => {
   return opening;
 };
 
-/** The preview a `stella-preview:` URL shows, already open. */
 const openPreviewAt = async (url: string): Promise<Preview | null> => {
   let name: string;
   try { name = new URL(url).hostname; } catch { return null; }
   return (await previews.get(name)?.catch(() => null)) ?? null;
 };
 
-/** What a page asking for a draft that can't be previewed shows: the reason, and asks again now and then. */
 const unavailable = async (req: Request, name: string, error: unknown): Promise<Response> => {
   const url = new URL(req.url);
   const message = errorText(error).split("\n")[0]!;
@@ -618,8 +608,6 @@ serveInBrowser(SCHEME, {
   },
 });
 
-/** Closes every page showing the draft's preview (the in-app browser drops a tab whose page is
- *  destroyed), so a finished or removed draft leaves no "Preview: <draft>" tab behind. */
 const closePagesShowing = (name: string) => {
   for (const contents of WebContents.getAllWebContents()) {
     let url: URL;
@@ -630,7 +618,6 @@ const closePagesShowing = (name: string) => {
   }
 };
 
-/** The address of a draft's preview. */
 const previewUrl = (name: string) => `${SCHEME}://${name}/`;
 
 export const openDraftPreview = async (options: {
@@ -640,7 +627,6 @@ export const openDraftPreview = async (options: {
 }): Promise<DraftPreview> => {
   const preview = await previewFor(options.name, options.stellaAppDir);
   preview.hold();
-  // The tab is an ordinary browser page at the preview's address, in a partition of its own.
   const view = new WebContentsView({ webPreferences: { partition: `stella-preview-${options.name}`, offscreen: options.offscreen } });
   let released = false;
   return {

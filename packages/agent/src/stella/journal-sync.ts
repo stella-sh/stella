@@ -15,10 +15,10 @@ import {
   ResetEntry,
 } from "@earendil-works/pi-durable";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
+import { REACTION_ENTRY_KIND, reactionOfReply, type ReactionEntryData } from "@stella/contracts/reply-refs";
 import type { JournalCheckpoint, JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 import { boundedReplay } from "./doc-checkpoint.ts";
 import { notifyMessageIds, recordMessageIds, recordMessageIdsInTx } from "./message-ids.ts";
-import { stoppedTurnEntry } from "./stopped-turn.ts";
 
 export type JournalMessage = {
   seq: number;
@@ -27,19 +27,7 @@ export type JournalMessage = {
   hidden: boolean;
   message: Message;
   clientMsgId?: string;
-  /** The journal's `canceled` record of a turn the user stopped: imported as `stopped-turn.ts`'s note, not a message. */
-  stopped?: true;
 };
-
-/** A turn the user stopped on another brain, for `importJournal` (where its messages already are, in seq order). */
-export const stoppedTurnJournalMessage = (seq: number, turnId: string, at: number): JournalMessage => ({
-  seq,
-  turnId,
-  role: "user",
-  hidden: true,
-  message: { role: "user", content: [], timestamp: at },
-  stopped: true,
-});
 
 type JournalOpenTurn = {
   localTurnId: string;
@@ -144,7 +132,6 @@ export type JournalSyncState = {
   mirrored?: number;
   relayed?: string[];
   turns?: MirrorTurn[];
-  /** Before `turns`; read once by `mirrorTurnsOf` and dropped on the next save. */
   open?: JournalOpenTurn;
   epoch?: number;
 };
@@ -334,11 +321,6 @@ export async function alignJournalContext(
   }, context);
 }
 
-/**
- * Takes another computer's checkpoint as this context's boundary: its summary, then everything this context holds past
- * the checkpoint, from the first entry beyond it whatever its role. With nothing past it here yet, the boundary is only
- * placed while the chat is idle, in the commit that checks it, so nothing that lands meanwhile falls before it.
- */
 export async function adoptJournalCheckpoint(
   harness: Harness,
   root: Conversation,
@@ -358,7 +340,6 @@ export async function adoptJournalCheckpoint(
     if (marker && journalCheckpointOf(marker) !== undefined && journalCheckpointOf(marker)! >= checkpoint.throughSeq) {
       return undefined;
     }
-    // This context's own boundary, published from here: taking it again would only restart the engine's session.
     if (marker && isSummaryMarker(marker) && messageText(marker.model?.[0]) === checkpoint.summary) {
       doc.adoptedCheckpoint = Math.max(doc.adoptedCheckpoint ?? -1, checkpoint.throughSeq);
       return undefined;
@@ -410,7 +391,6 @@ export const journalSeqOf = (entry: Pick<EntryRecord, "data"> | undefined): numb
   return typeof seq === "number" ? seq : undefined;
 };
 
-/** A prompt written here that opens a turn of this computer's own in the chat's journal. */
 export const startsJournalTurn = (entry: Pick<EntryRecord, "kind" | "model" | "data">): boolean => {
   const message = entry.model?.[0] as (Message & { source?: string }) | undefined;
   if (!message || entry.kind !== "pi.user" || message.role !== "user" || message.source === "voice") return false;
@@ -434,12 +414,16 @@ const asWritten = ({ message, hidden, clientMsgId, seq }: JournalMessage): Messa
   } as Message;
 };
 
-const journalEntryDraft = (record: JournalMessage): EntryDraft =>
-  record.stopped
-    ? stoppedTurnEntry(record.message.timestamp, record.seq)
-    : record.role === "user" && isContextHandoffText(messageText(record.message))
-      ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data: { journalSeq: record.seq } }
-      : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data: { journalSeq: record.seq } };
+const journalEntryDraft = (record: JournalMessage): EntryDraft => {
+  const reaction = reactionOfReply(record.message);
+  if (reaction) {
+    const data: ReactionEntryData = { ...reaction, at: record.message.timestamp, journalSeq: record.seq };
+    return { kind: REACTION_ENTRY_KIND, data };
+  }
+  return record.role === "user" && isContextHandoffText(messageText(record.message))
+    ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data: { journalSeq: record.seq } }
+    : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data: { journalSeq: record.seq } };
+};
 
 export async function importJournal(
   harness: Harness,
@@ -463,9 +447,6 @@ export async function importJournal(
     return 0;
   }
 
-  // Fast batched path: when the conversation is idle (no live run and no queued inbox items),
-  // append the checkpoint (if any), all new journal entries, message IDs, and the updated
-  // importedSeq/mirrored watermarks in a single SQLite transaction instead of one root.submit() per row.
   const batched = await harness.commit(async (tx) => {
     const live = await tx.doc(LiveDoc, root.id);
     const inbox = await tx.doc(InboxDoc, root.id);
@@ -509,8 +490,6 @@ export async function importJournal(
       newestId = (await tx.appendEntry(root.id, journalEntryDraft(record))).id;
       written += 1;
     }
-    // Every entry appended above carries `journalSeq` or `journalCheckpoint`, so `journalMirror`
-    // skips them all; advancing `mirrored` here when already caught up avoids re-scanning them.
     if (newestId > lastId && (doc.mirrored ?? 0) >= lastId) {
       doc.mirrored = newestId;
     }
@@ -529,7 +508,6 @@ export async function importJournal(
     return batched.written;
   }
 
-  // Busy path: queue writes via root.submit() so they land cleanly at the next turn boundary.
   let state = initial;
   if (checkpoint && state?.importedSeq === undefined) {
     state = await harness.commit(async (tx) => {

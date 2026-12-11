@@ -1,16 +1,16 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { driveLinkPath } from "@stella/contracts/cloud-world-paths";
-import { driveMediaUrl, type DriveOwner } from "@/features/cloud/CloudFileSource";
+import { driveFileLink, type DriveOwner } from "@/features/cloud/CloudFileSource";
 import { useLocalMediaFailure } from "@/shared/hooks/use-local-media-failure";
+import { useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../kit";
-import { radius, useTokens } from "../../theme";
+import { radius, useTokens, fontSize } from "../../theme";
 import { rune } from "../engine";
 
 const PLOT_HEIGHT = 44;
 const BAR_GAP = 1;
 const CURSOR_POLL_MS = 33;
 
-/** Builds a single SVG path string for all waveform bars so Rune draws and caches them in one GPU texture. */
 const buildWaveformPath = (peaks: readonly number[], plotW: number): string => {
   if (plotW <= 0 || peaks.length === 0) return "";
   const step = plotW / peaks.length;
@@ -36,10 +36,10 @@ export const WaveformTile = memo(function WaveformTile({
   peaks: number[];
   filePath: string;
   durationLabel?: string;
-  /** For a Drive link: whose Drive it is in (a paired computer's chat), as the viewer reads it. */
   driveOwner?: DriveOwner;
 }) {
   const tokens = useTokens();
+  const t = useT();
   const id = `waveform:${useId()}`;
   const [armed, setArmed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -49,17 +49,15 @@ export const WaveformTile = memo(function WaveformTile({
   const { failure, onError } = useLocalMediaFailure(filePath, "audio file");
   const playingRef = useRef(false);
   const startedPlaybackRef = useRef(false);
-  // A Drive link (`stella://drive/…`) isn't something a player can open: it plays from the file's
-  // signed link, asked for when Play is first pressed, exactly as the viewer does.
   const drivePath = driveLinkPath(filePath);
   const [playable, setPlayable] = useState<{ filePath: string; url: string } | null>(null);
   const src = drivePath ? (playable?.filePath === filePath ? playable.url : null) : filePath;
   useEffect(() => {
     if (!armed || !drivePath) return;
     let live = true;
-    void driveMediaUrl(drivePath, driveOwner).then(
-      (url) => {
-        if (live) setPlayable({ filePath, url });
+    void driveFileLink(drivePath, driveOwner).then(
+      (link) => {
+        if (live) setPlayable({ filePath, url: link.url });
       },
       () => {
         if (!live) return;
@@ -73,8 +71,6 @@ export const WaveformTile = memo(function WaveformTile({
     };
   }, [armed, drivePath, driveOwner, filePath, onError]);
 
-  // Poll playback cursor ONLY while playing (or waiting for autoplay right after Play is pressed).
-  // Stops immediately when paused, ended, or errored so idle/paused audio tiles do 0 bridge IPC.
   useEffect(() => {
     if (!armed || !polling || !src) return;
     let live = true;
@@ -121,7 +117,7 @@ export const WaveformTile = memo(function WaveformTile({
       <box
         role="button"
         focusable
-        label={playing ? "Pause" : "Play"}
+        label={playing ? t("app.chat.evidence.pause") : t("app.chat.evidence.play")}
         shrink={false}
         w={24}
         h={24}
@@ -168,11 +164,11 @@ export const WaveformTile = memo(function WaveformTile({
         <box absolute={{ left: 0, top: 0, bottom: 0 }} w={1.5} fill={tokens.c.primary} x={progress * roundedPlotW} />
       </box>
       {failure ? (
-        <text shrink={false} size={10} features="'tnum' 1" color={tokens.c.mutedForeground} title={failure} role="status">
-          Unavailable
+        <text shrink={false} size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground} title={failure} role="status">
+          {t("app.chat.evidence.unavailable")}
         </text>
       ) : durationLabel ? (
-        <text size={10} features="'tnum' 1" color={tokens.c.mutedForeground}>
+        <text size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground}>
           {durationLabel}
         </text>
       ) : null}

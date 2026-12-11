@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   CLOUD_TOOL_HOME,
@@ -17,8 +18,10 @@ import {
   validateRelativePath,
   WORLD_ENTRY_LIMIT,
   WORLD_FILE_LIMIT_BYTES,
+  type WorldApplyResult,
   type WorldIndex,
   type WorldIndexEntry,
+  type WorldLocalIdentity,
   type WorldListingEntry,
   type WorldTreeFrameType,
   WorldTreeFrames,
@@ -54,11 +57,6 @@ const worldCapabilityExpiresAt = (capability: string): number | null => {
   }
 };
 
-/**
- * World access for a turn with no fixed length: its capability is short-lived,
- * so a sync that runs near or past its expiry first asks the turn broker for a
- * fresh one.
- */
 export const renewableWorldAccess = (
   initial: WorldSyncAccess,
   renew: () => Promise<string>,
@@ -88,11 +86,9 @@ export const renewableWorldAccess = (
 export type WorldMarker = Readonly<{
   manifestId: string;
   revision: number;
-  /** The task save the workspace holds beside the core; absent for the whole world (before saves). */
   view?: string;
 }>;
 
-/** The save a world capability opens beside the core, or undefined for the whole world. */
 export const worldCapabilityView = (capability: string): string | undefined => {
   const payload = capability.split(".")[1];
   if (!payload) return undefined;
@@ -124,6 +120,8 @@ const asError = (error: unknown): Error =>
 const statePaths = (root: string) => ({
   marker: worldSyncMarkerPath(root),
   index: path.join(path.dirname(root), ".stella-world-index.json"),
+  pendingPush: path.join(path.dirname(root), ".stella-world-pending-push.json"),
+  deferredIndex: path.join(path.dirname(root), ".stella-world-deferred-index.json"),
   lock: path.join(path.dirname(root), ".world-materialize.lock"),
 });
 
@@ -306,6 +304,11 @@ const worldTreeJson = async (
     return await worldTreeResult(helper);
   });
 
+const localIdentity = (row: Record<string, unknown>): WorldLocalIdentity =>
+  Number.isSafeInteger(row.ino) && typeof row.ctimeMs === "number" && Number.isFinite(row.ctimeMs)
+    ? { ino: Number(row.ino), ctimeMs: row.ctimeMs }
+    : {};
+
 const parseIndexEntry = (raw: unknown): WorldIndexEntry => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("World index is invalid.");
@@ -332,6 +335,7 @@ const parseIndexEntry = (raw: unknown): WorldIndexEntry => {
     mtime: Number(row.mtime),
     ...(typeof row.sha256 === "string" ? { sha256: row.sha256 } : {}),
     ...(typeof row.target === "string" ? { target: row.target } : {}),
+    ...localIdentity(row),
   };
 };
 
@@ -395,6 +399,8 @@ const sameContent = (
   base !== undefined &&
   base.kind === entry.kind &&
   base.mode === entry.mode &&
+  // A file or link whose time alone changed (`touch -d`) is saved too; within 1 ms is float rounding on restore.
+  (entry.kind === "dir" || Math.abs((base.mtime ?? entry.mtime) - entry.mtime) <= 1) &&
   (entry.kind === "dir" ||
     (entry.kind === "file" &&
       base.sha256 === entry.sha256 &&
@@ -422,6 +428,15 @@ export const readWorldMarker = async (root: string): Promise<WorldMarker> => {
     revision: Number(row.revision),
     ...(typeof row.view === "string" ? { view: row.view } : {}),
   };
+};
+
+const heldWorldMarker = async (root: string): Promise<WorldMarker | null> => {
+  try {
+    return await readWorldMarker(root);
+  } catch (error) {
+    if (isErrno(error, "ENOENT")) return null;
+    throw asError(error);
+  }
 };
 
 const writeWorldMarker = async (
@@ -476,6 +491,123 @@ const routeUrl = (access: WorldSyncAccess, route: string): string => {
 const headers = (access: WorldSyncAccess): Headers =>
   new Headers({ authorization: `Bearer ${access.capability}` });
 
+class WorldHttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * All of an owner's sandboxes share one WorldStore, so each sandbox paces its own requests to it: at most
+ * WORLD_REQUEST_CONCURRENCY in flight, halved each time the store answers busy (503/429) and grown back one success
+ * at a time, and nothing sent until a busy answer's Retry-After has passed. Many sandboxes turned away together
+ * then come back spread out instead of in step.
+ */
+export const WORLD_REQUEST_CONCURRENCY = 8;
+const WORLD_RETRY_BASE_MS = 500;
+const WORLD_RETRY_CAP_MS = 30_000;
+const WORLD_RETRY_ATTEMPTS = 9;
+const WORLD_BUSY_DEFAULT_WAIT_MS = 2_000;
+
+type WorldPace = {
+  limit: number;
+  active: number;
+  waiting: (() => void)[];
+  resumeAt: number;
+};
+
+const worldPaces = new Map<string, WorldPace>();
+
+const worldPace = (access: WorldSyncAccess): WorldPace => {
+  const key = `${access.origin}\n${access.name}`;
+  let pace = worldPaces.get(key);
+  if (!pace) {
+    pace = { limit: WORLD_REQUEST_CONCURRENCY, active: 0, waiting: [], resumeAt: 0 };
+    worldPaces.set(key, pace);
+  }
+  return pace;
+};
+
+const retryAfterMs = (response: Response): number => {
+  const header = response.headers.get("retry-after")?.trim() ?? "";
+  if (/^\d+$/u.test(header)) return Math.min(Number(header) * 1_000, WORLD_RETRY_CAP_MS);
+  const date = Date.parse(header);
+  if (Number.isFinite(date)) return Math.min(Math.max(0, date - Date.now()), WORLD_RETRY_CAP_MS);
+  return WORLD_BUSY_DEFAULT_WAIT_MS;
+};
+
+/** "Equal jitter": half the exponential step fixed, half random, so retries spread without collapsing to zero. */
+export const worldRetryDelayMs = (attempt: number, random = Math.random): number => {
+  const step = Math.min(WORLD_RETRY_CAP_MS, WORLD_RETRY_BASE_MS * 2 ** attempt);
+  return Math.round(step / 2 + random() * (step / 2));
+};
+
+const acquireWorldSlot = async (pace: WorldPace): Promise<void> => {
+  for (;;) {
+    const wait = pace.resumeAt - Date.now();
+    if (wait > 0) {
+      await delay(wait);
+      continue;
+    }
+    if (pace.active < Math.floor(pace.limit)) {
+      pace.active += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => pace.waiting.push(resolve));
+  }
+};
+
+const releaseWorldSlot = (pace: WorldPace): void => {
+  pace.active -= 1;
+  pace.waiting.shift()?.();
+};
+
+/** One request to the world, paced per world. Busy answers slow the whole sandbox down, not just this caller. */
+const worldFetch = async (access: WorldSyncAccess, url: string, init: RequestInit = {}): Promise<Response> => {
+  const pace = worldPace(access);
+  await acquireWorldSlot(pace);
+  try {
+    const response = await fetch(url, init);
+    if (response.status === 503 || response.status === 429) {
+      pace.limit = Math.max(1, pace.limit / 2);
+      const wait = retryAfterMs(response);
+      pace.resumeAt = Math.max(pace.resumeAt, Date.now() + wait + Math.round(Math.random() * wait));
+    } else if (response.ok) {
+      pace.limit = Math.min(WORLD_REQUEST_CONCURRENCY, pace.limit + 1 / Math.max(1, Math.floor(pace.limit)));
+    }
+    return response;
+  } finally {
+    releaseWorldSlot(pace);
+  }
+};
+
+const withWorldRetry = async <T>(run: () => Promise<T>): Promise<T> => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const status = error instanceof WorldHttpError ? error.status : 0;
+      const final = status >= 400 && status < 500 && ![408, 429].includes(status);
+      if (final || attempt + 1 >= WORLD_RETRY_ATTEMPTS) throw error;
+      await delay(worldRetryDelayMs(attempt));
+    }
+  }
+};
+
+/** Opens a world download, retrying until the server answers with a body; the caller then streams it once. */
+const openWorldDownload = async (access: WorldSyncAccess, route: string, what: string): Promise<Response> =>
+  await withWorldRetry(async () => {
+    const response = await worldFetch(access, routeUrl(access, route), { headers: headers(access) });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new WorldHttpError(response.status, `${what} failed with HTTP ${response.status}.`);
+    }
+    return response;
+  });
+
 const parseRevision = (value: unknown): number => {
   if (!Number.isSafeInteger(value) || Number(value) < 0) {
     throw new Error("World response revision is invalid.");
@@ -520,18 +652,16 @@ const getChanges = async (
   access: WorldSyncAccess,
   since: number,
 ): Promise<WorldChanges> => {
-  const response = await fetch(routeUrl(access, `changes?since=${since}`), {
-    headers: headers(access),
+  const value = await withWorldRetry(async () => {
+    const response = await worldFetch(access, routeUrl(access, `changes?since=${since}`), {
+      headers: headers(access),
+    });
+    const body = (await response.json().catch(() => null)) as unknown;
+    if (!response.ok || !body || typeof body !== "object" || Array.isArray(body)) {
+      throw new WorldHttpError(response.status, `World pull failed with HTTP ${response.status}.`);
+    }
+    return body;
   });
-  const value = (await response.json().catch(() => null)) as unknown;
-  if (
-    !response.ok ||
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
-    throw new Error(`World pull failed with HTTP ${response.status}.`);
-  }
   const row = value as Record<string, unknown>;
   if (
     !Array.isArray(row.entries) ||
@@ -557,9 +687,13 @@ const getChanges = async (
 export const listWorldProjection = async (
   root: string,
   previous: WorldIndex = {},
-): Promise<{ entries: WorldListingEntry[]; index: WorldIndex }> => {
+): Promise<{ entries: WorldListingEntry[]; index: WorldIndex; oversized: string[] }> => {
   const value = await worldTreeJson(root, { op: "list", previous });
   const rows = (value as { entries?: unknown } | null)?.entries;
+  const oversizedRows = (value as { oversized?: unknown } | null)?.oversized;
+  const oversized = Array.isArray(oversizedRows)
+    ? oversizedRows.filter((row): row is string => typeof row === "string").map(validateRelativePath)
+    : [];
   if (!Array.isArray(rows) || rows.length > WORLD_ENTRY_LIMIT) {
     throw new Error("World listing is invalid.");
   }
@@ -572,9 +706,9 @@ export const listWorldProjection = async (
     }
     const { path: entryPath, ...indexed } = entry;
     entries.push(entry);
-    index[entryPath] = indexed;
+    index[entryPath] = { ...indexed, ...localIdentity(row as Record<string, unknown>) };
   }
-  return { entries, index };
+  return { entries, index, oversized };
 };
 
 const fetchBlobInto = async (
@@ -582,12 +716,7 @@ const fetchBlobInto = async (
   access: WorldSyncAccess,
   entry: Extract<WorldTreeOperation, { op: "file" }>,
 ): Promise<void> => {
-  const response = await fetch(routeUrl(access, `blob/${entry.sha256}`), {
-    headers: headers(access),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`World blob fetch failed with HTTP ${response.status}.`);
-  }
+  const response = await openWorldDownload(access, `blob/${entry.sha256}`, "World blob fetch");
   let size = 0;
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.byteLength;
@@ -601,20 +730,43 @@ const fetchBlobInto = async (
   }
 };
 
+const keptEntry = (entry: WorldIndexEntry): WorldIndexEntry =>
+  entry.kind === "file" ? { ...entry, ino: -1, ctimeMs: -1 } : entry;
+
+const parseApplyResult = (value: unknown): WorldApplyResult => {
+  const row = value as { applied?: unknown; kept?: unknown; identities?: unknown } | null;
+  if (!row || !Array.isArray(row.kept) || !row.identities || typeof row.identities !== "object") {
+    throw new Error("World apply result is invalid.");
+  }
+  const identities: WorldApplyResult["identities"] = {};
+  for (const [entryPath, raw] of Object.entries(row.identities as Record<string, unknown>)) {
+    const identity = localIdentity((raw ?? {}) as Record<string, unknown>);
+    if (identity.ino !== undefined && identity.ctimeMs !== undefined) {
+      identities[validateRelativePath(entryPath)] = { ino: identity.ino, ctimeMs: identity.ctimeMs };
+    }
+  }
+  return {
+    applied: Number(row.applied) || 0,
+    kept: row.kept.filter((entry): entry is string => typeof entry === "string").map(validateRelativePath),
+    identities,
+  };
+};
+
 const applyChanges = async (
   root: string,
   access: WorldSyncAccess,
   received: WorldChanges,
   base: WorldIndex,
-): Promise<void> => {
+): Promise<string[]> => {
   const operations: WorldTreeOperation[] = [];
   const next: WorldIndex = { ...base };
   for (const deleted of received.deleted
     .filter((entry) => isSyncedPath(entry))
     .sort((left, right) => right.length - left.length)) {
-    if (!next[deleted]) continue;
+    const expect = base[deleted];
+    if (!expect) continue;
     delete next[deleted];
-    operations.push({ op: "delete", path: deleted });
+    operations.push({ op: "delete", path: deleted, expect });
   }
   const entries = received.entries.filter(
     ({ path: entryPath, ...entry }) =>
@@ -624,10 +776,11 @@ const applyChanges = async (
     .filter((entry) => entry.kind === "dir")
     .sort((left, right) => left.path.length - right.path.length);
   for (const entry of directories) {
-    operations.push({ op: "dir", path: entry.path, mode: entry.mode & 0o7777 });
+    operations.push({ op: "dir", path: entry.path, mode: entry.mode & 0o7777, expect: base[entry.path] ?? null });
   }
   for (const entry of entries) {
     if (entry.kind === "dir") continue;
+    const expect = base[entry.path] ?? null;
     if (entry.kind === "file" && entry.sha256) {
       operations.push({
         op: "file",
@@ -636,6 +789,7 @@ const applyChanges = async (
         mtime: entry.mtime,
         size: entry.size,
         sha256: entry.sha256,
+        expect,
       });
     } else if (entry.kind === "symlink" && entry.target !== undefined) {
       operations.push({
@@ -643,6 +797,7 @@ const applyChanges = async (
         path: entry.path,
         target: entry.target,
         mtime: entry.mtime,
+        expect,
       });
     } else {
       throw new Error(`World change is incomplete: ${entry.path}`);
@@ -651,8 +806,9 @@ const applyChanges = async (
   for (const entry of [...directories].reverse()) {
     operations.push({ op: "times", path: entry.path, mtime: entry.mtime });
   }
+  let result: WorldApplyResult = { applied: 0, kept: [], identities: {} };
   if (operations.length > 0) {
-    await withWorldTree(root, async (tree) => {
+    result = await withWorldTree(root, async (tree) => {
       await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "apply" })));
       for (const operation of operations) {
         await sendDataToWorldTree(tree, `${JSON.stringify(operation)}\n`);
@@ -661,41 +817,135 @@ const applyChanges = async (
         }
       }
       await sendToWorldTree(tree, "Z");
-      await worldTreeResult(tree);
+      return parseApplyResult(await worldTreeResult(tree));
     });
   }
+  const kept = new Set(result.kept);
   for (const { path: entryPath, ...entry } of entries) {
-    next[entryPath] = entry;
+    const identity = result.identities[entryPath];
+    next[entryPath] = kept.has(entryPath) ? keptEntry(entry) : { ...entry, ...(identity ?? {}) };
   }
   for (const key of Object.keys(base)) delete base[key];
   Object.assign(base, next);
+  return result.kept;
 };
 
-const extractWorldExport = async (
+/** A tar entry's size field: octal, or base-256 when its first byte has the high bit (the store's files past 8 GiB). */
+const tarEntrySize = (header: Buffer): number => {
+  if ((header[124]! & 0x80) !== 0) {
+    let value = 0n;
+    for (let index = 125; index < 136; index += 1) value = (value << 8n) | BigInt(header[index]!);
+    return Number(value);
+  }
+  const text = header.subarray(124, 136).toString("latin1").replace(/[\0 ]+$/u, "").trim();
+  const value = text ? Number.parseInt(text, 8) : 0;
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error("World export has an invalid tar header.");
+  return value;
+};
+
+/**
+ * Follows the archive's framing to see its end (a zero block where a header is due). tar accepts a stream cut off
+ * between two files as whole, so the archive's own end is the proof that every file arrived.
+ */
+class TarEndWatch {
+  private readonly header = Buffer.alloc(512);
+  private headerBytes = 0;
+  private skip = 0;
+  ended = false;
+
+  feed(chunk: Uint8Array): void {
+    let at = 0;
+    while (at < chunk.byteLength && !this.ended) {
+      if (this.skip > 0) {
+        const skipped = Math.min(this.skip, chunk.byteLength - at);
+        this.skip -= skipped;
+        at += skipped;
+        continue;
+      }
+      const taken = Math.min(512 - this.headerBytes, chunk.byteLength - at);
+      this.header.set(chunk.subarray(at, at + taken), this.headerBytes);
+      this.headerBytes += taken;
+      at += taken;
+      if (this.headerBytes < 512) return;
+      this.headerBytes = 0;
+      if (this.header.every((byte) => byte === 0)) {
+        this.ended = true;
+        return;
+      }
+      this.skip = Math.ceil(tarEntrySize(this.header) / 512) * 512;
+    }
+  }
+}
+
+const restoreWorldExport = async (
   root: string,
   access: WorldSyncAccess,
 ): Promise<WorldMarker> => {
-  const response = await fetch(routeUrl(access, "export"), {
-    headers: headers(access),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`World export failed with HTTP ${response.status}.`);
-  }
+  const response = await openWorldDownload(access, "export", "World export");
   const manifestId = response.headers.get("x-stella-world-manifest") ?? "";
   const revision = parseRevision(
     Number(response.headers.get("x-stella-world-revision")),
   );
   if (!manifestId) throw new Error("World export manifest is invalid.");
   const view = worldCapabilityView(access.capability);
+  const state = statePaths(root);
+  await rm(state.marker, { force: true });
+  await Promise.all(
+    [state.index, state.pendingPush, state.deferredIndex].map((file) => rm(file, { force: true })),
+  );
   await withWorldTree(root, async (tree) => {
     await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "extract" })));
+    const end = new TarEndWatch();
+    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+      end.feed(chunk);
+      await sendDataToWorldTree(tree, chunk);
+    }
+    if (!end.ended) throw new Error("The world export ended before the whole workspace arrived.");
+    await sendToWorldTree(tree, "Z");
+    await worldTreeResult(tree);
+  });
+  const marker = { manifestId, revision, ...(view !== undefined ? { view } : {}) };
+  await baseFromExport(root, await restoredNodeModules(root));
+  await writeWorldMarker(root, marker);
+  return marker;
+};
+
+const resyncWorldExport = async (
+  root: string,
+  access: WorldSyncAccess,
+  base: WorldIndex,
+): Promise<WorldMarker> => {
+  const response = await openWorldDownload(access, "export", "World export");
+  const manifestId = response.headers.get("x-stella-world-manifest") ?? "";
+  const revision = parseRevision(
+    Number(response.headers.get("x-stella-world-revision")),
+  );
+  if (!manifestId) throw new Error("World export manifest is invalid.");
+  const view = worldCapabilityView(access.capability);
+  const merged = (await withWorldTree(root, async (tree) => {
+    await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "merge", base })));
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
       await sendDataToWorldTree(tree, chunk);
     }
     await sendToWorldTree(tree, "Z");
-    await worldTreeResult(tree);
-  });
-  return { manifestId, revision, ...(view !== undefined ? { view } : {}) };
+    return await worldTreeResult(tree);
+  })) as { index?: unknown; kept?: unknown } | null;
+  if (!merged || !Array.isArray(merged.kept)) throw new Error("World merge result is invalid.");
+  const index = parseIndexEntries(merged.index);
+  const kept = merged.kept.filter((entry): entry is string => typeof entry === "string");
+  for (const entryPath of kept) {
+    const entry = index[entryPath];
+    if (entry) index[entryPath] = keptEntry(entry);
+  }
+  if (kept.length > 0) {
+    console.error(JSON.stringify({ event: "world_resync_kept_local", count: kept.length, paths: kept.slice(0, 20) }));
+  }
+  const state = statePaths(root);
+  await Promise.all([state.pendingPush, state.deferredIndex].map((file) => rm(file, { force: true })));
+  await writeIndex(root, index);
+  const marker = { manifestId, revision, ...(view !== undefined ? { view } : {}) };
+  await writeWorldMarker(root, marker);
+  return marker;
 };
 
 const restoredNodeModules = async (root: string): Promise<WorldIndex> =>
@@ -710,13 +960,24 @@ const baseFromExport = async (
   return base;
 };
 
+const readDeferredIndex = async (root: string): Promise<WorldIndex> => {
+  let text: string;
+  try {
+    text = await readFile(statePaths(root).deferredIndex, "utf8");
+  } catch (error) {
+    if (isErrno(error, "ENOENT")) return {};
+    throw asError(error);
+  }
+  return parseIndexEntries(JSON.parse(text) as unknown);
+};
+
 const establishedBase = async (root: string): Promise<WorldIndex> => {
   const stored = await readIndex(statePaths(root).index);
   if (stored?.complete) return stored.entries;
-  return await baseFromExport(
-    root,
-    stored?.entries ?? (await restoredNodeModules(root)),
-  );
+  return await baseFromExport(root, {
+    ...(stored?.entries ?? (await restoredNodeModules(root))),
+    ...(await readDeferredIndex(root)),
+  });
 };
 
 export type { WorldSyncTiming } from "./attached-tool-protocol.js";
@@ -763,7 +1024,6 @@ const timed = async <T>(
 export const worldBaseEstablished = async (root: string): Promise<boolean> =>
   (await readIndex(statePaths(root).index))?.complete === true;
 
-/** Whether the workspace holds the save this capability opens (a spare's bare core or another task's save doesn't). */
 export const worldHoldsView = async (root: string, capability: string): Promise<boolean> => {
   const view = worldCapabilityView(capability);
   if (view === undefined) return true;
@@ -773,33 +1033,54 @@ export const worldHoldsView = async (root: string, capability: string): Promise<
 
 export const ensureWorldBaseIndex = async (root: string): Promise<void> => {
   await withWorldSyncLock(root, async () => {
-    await establishedBase(root);
+    if (await heldWorldMarker(root)) await establishedBase(root);
   });
 };
+
+/**
+ * Past this many files to fetch, a pull takes one streamed export of the world and merges it instead of one request
+ * per file: another sandbox saving thousands of files would otherwise cost every sandbox thousands of requests to
+ * the shared WorldStore.
+ */
+export const WORLD_PULL_EXPORT_THRESHOLD = 2_000;
+
+const filesToFetch = (changes: WorldChanges, base: WorldIndex): number =>
+  changes.entries.filter(
+    ({ path: entryPath, ...entry }) =>
+      entry.kind === "file" && isSyncedPath(entryPath) && !sameContent(base[entryPath], entry),
+  ).length;
 
 export const pullWorldProjection = async (args: {
   root: string;
   access: WorldSyncAccess;
 }): Promise<WorldMarker> =>
   await timed("pull", () => withWorldSyncLock(args.root, async () => {
-    let marker = await readWorldMarker(args.root);
+    const held = await heldWorldMarker(args.root);
     const view = worldCapabilityView(args.access.capability);
-    // A workspace that holds another task's save (or a spare's bare core) starts over from this task's own.
-    const otherView = view !== undefined && marker.view !== view;
+    if (!held || (view !== undefined && held.view !== view)) {
+      return await restoreWorldExport(args.root, args.access);
+    }
+    let marker = await resolvePendingPush(args.root, args.access, held);
     const base = await establishedBase(args.root);
-    for (let first = true; ; first = false) {
-      const changes =
-        first && otherView
-          ? { revision: marker.revision, entries: [], deleted: [], resync: true }
-          : await getChanges(args.access, marker.revision);
-      if (changes.resync) {
-        marker = await extractWorldExport(args.root, args.access);
-        await baseFromExport(args.root, await restoredNodeModules(args.root));
-        await writeWorldMarker(args.root, marker);
-        return marker;
+    for (let superseded = 0; ; ) {
+      const changes = await getChanges(args.access, marker.revision);
+      if (changes.resync || filesToFetch(changes, base) > WORLD_PULL_EXPORT_THRESHOLD) {
+        return await resyncWorldExport(args.root, args.access, base);
       }
       if (changes.revision <= marker.revision) return marker;
-      await applyChanges(args.root, args.access, changes, base);
+      let kept: string[];
+      try {
+        kept = await applyChanges(args.root, args.access, changes, base);
+      } catch (error) {
+        // A listed file was saved again by another sandbox before its contents were fetched, and the old contents
+        // are gone: nothing was applied, so ask again for the changes, which now name the newer version.
+        if (!(error instanceof WorldHttpError && error.status === 404) || superseded >= 3) throw error;
+        superseded += 1;
+        continue;
+      }
+      if (kept.length > 0) {
+        console.error(JSON.stringify({ event: "world_pull_kept_local", count: kept.length, paths: kept.slice(0, 20) }));
+      }
       marker = { ...marker, revision: changes.revision };
       await writeIndex(args.root, base);
       await writeWorldMarker(args.root, marker);
@@ -808,15 +1089,16 @@ export const pullWorldProjection = async (args: {
 
 const postChanges = async (
   access: WorldSyncAccess,
-  changes: Readonly<{ entries: WorldListingEntry[]; deleted: string[] }>,
+  changes: Readonly<{ entries: WorldListingEntry[]; deleted: string[]; pushId: string }>,
 ): Promise<{
   missingBlobs: string[];
   revision: number;
   previousRevision: number;
+  directUploads: boolean;
 }> => {
   const requestHeaders = headers(access);
   requestHeaders.set("content-type", "application/json");
-  const response = await fetch(routeUrl(access, "push"), {
+  const response = await worldFetch(access, routeUrl(access, "push"), {
     method: "POST",
     headers: requestHeaders,
     body: JSON.stringify(changes),
@@ -825,6 +1107,7 @@ const postChanges = async (
     missingBlobs?: unknown;
     revision?: unknown;
     previousRevision?: unknown;
+    directUploads?: unknown;
   } | null;
   if (
     !response.ok ||
@@ -834,12 +1117,13 @@ const postChanges = async (
       (sha) => typeof sha !== "string" || !/^[0-9a-f]{64}$/u.test(sha),
     )
   ) {
-    throw new Error(`World push failed with HTTP ${response.status}.`);
+    throw new WorldHttpError(response.status, `World push failed with HTTP ${response.status}.`);
   }
   return {
     missingBlobs: value.missingBlobs,
     revision: parseRevision(value.revision),
     previousRevision: parseRevision(value.previousRevision),
+    directUploads: value.directUploads === true,
   };
 };
 
@@ -913,7 +1197,7 @@ const parseBlobOutcomes = async (
   } | null;
   const outcomes = value?.outcomes;
   if (!response.ok || !Array.isArray(outcomes)) {
-    throw new Error(`World blob upload failed with HTTP ${response.status}.`);
+    throw legacyUploadError(response.status);
   }
   const accepted = new Set<string>();
   for (const raw of outcomes) {
@@ -941,7 +1225,7 @@ const parseBlobOutcomes = async (
 
 const blobBody = (
   root: string,
-  blobs: readonly WorldBlobUpload[],
+  blobs: readonly (WorldBlobUpload & { offset?: number })[],
   framed: boolean,
 ): Readable =>
   Readable.from(
@@ -955,7 +1239,11 @@ const blobBody = (
           Buffer.from(
             JSON.stringify({
               op: "read",
-              files: blobs.map(({ path: entryPath, size }) => ({ path: entryPath, size })),
+              files: blobs.map(({ path: entryPath, size, offset }) => ({
+                path: entryPath,
+                size,
+                ...(offset ? { offset } : {}),
+              })),
             } satisfies WorldTreeRequest),
           ),
         );
@@ -990,11 +1278,52 @@ const blobBody = (
     })(),
   );
 
+/**
+ * The edge refuses request bodies over 100 MB, so a blob larger than one piece goes up in pieces that the world
+ * reassembles. Pieces start on its 512 KiB chunk boundaries.
+ */
+export const WORLD_BLOB_PART_BYTES = 64 * 1024 * 1024;
+
+const uploadBlobInParts = async (
+  root: string,
+  access: WorldSyncAccess,
+  blob: WorldBlobUpload,
+): Promise<void> => {
+  for (let offset = 0; offset < blob.size; offset += WORLD_BLOB_PART_BYTES) {
+    const length = Math.min(WORLD_BLOB_PART_BYTES, blob.size - offset);
+    const requestHeaders = headers(access);
+    requestHeaders.set("content-type", "application/octet-stream");
+    requestHeaders.set("x-stella-world-blob-sha256", blob.sha256);
+    requestHeaders.set("x-stella-world-blob-size", String(blob.size));
+    requestHeaders.set("x-stella-world-blob-offset", String(offset));
+    requestHeaders.set("content-length", String(length));
+    const init: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      headers: requestHeaders,
+      body: blobBody(root, [{ ...blob, offset, size: length }], false) as never,
+      duplex: "half",
+    };
+    const response = await worldFetch(access, routeUrl(access, "push"), init);
+    if (offset + length < blob.size) {
+      const value = (await response.json().catch(() => null)) as { received?: unknown } | null;
+      if (!response.ok || value?.received !== true) {
+        throw legacyUploadError(response.status);
+      }
+      continue;
+    }
+    await parseBlobOutcomes(response, [blob]);
+  }
+};
+
 const uploadBlobBatch = async (
   root: string,
   access: WorldSyncAccess,
   batch: WorldBlobUploadBatch,
 ): Promise<void> => {
+  if (batch.kind === "oversize" && batch.blob.size > WORLD_BLOB_PART_BYTES) {
+    await uploadBlobInParts(root, access, batch.blob);
+    return;
+  }
   const requestHeaders = headers(access);
   const blobs = batch.kind === "batch" ? batch.blobs : [batch.blob];
   if (batch.kind === "batch") {
@@ -1014,7 +1343,7 @@ const uploadBlobBatch = async (
     body: blobBody(root, blobs, batch.kind === "batch") as never,
     duplex: "half",
   };
-  const response = await fetch(routeUrl(access, "push"), init);
+  const response = await worldFetch(access, routeUrl(access, "push"), init);
   await parseBlobOutcomes(response, blobs);
 };
 
@@ -1023,11 +1352,7 @@ const uploadWithRetry = async (
   access: WorldSyncAccess,
   batch: WorldBlobUploadBatch,
 ): Promise<void> => {
-  try {
-    await uploadBlobBatch(root, access, batch);
-  } catch {
-    await uploadBlobBatch(root, access, batch);
-  }
+  await withWorldRetry(() => uploadBlobBatch(root, access, batch));
 };
 
 const uploadBatches = async (
@@ -1053,18 +1378,205 @@ const uploadBatches = async (
   );
 };
 
+export const WORLD_DIRECT_UPLOAD_MIN_BYTES = 4 * 1024 * 1024;
+export const WORLD_DIRECT_PART_BYTES = 16 * 1024 * 1024;
+export const WORLD_DIRECT_PART_CONCURRENCY = 12;
+
+const legacyUploadError = (status: number): Error =>
+  status === 400 || status < 400
+    ? new Error(`World blob upload failed with HTTP ${status}.`)
+    : new WorldHttpError(status, `World blob upload failed with HTTP ${status}.`);
+
+const worldJson = async (response: Response, what: string): Promise<Record<string, unknown>> => {
+  const value = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok || !value || typeof value !== "object") {
+    const detail = typeof value?.error === "string" ? `: ${value.error}` : "";
+    throw new WorldHttpError(response.status, `${what} failed with HTTP ${response.status}${detail}.`);
+  }
+  return value;
+};
+
+const createLimiter = (limit: number) => {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(run: () => Promise<T>): Promise<T> => {
+    if (active >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+    active += 1;
+    try {
+      return await run();
+    } finally {
+      active -= 1;
+      waiting.shift()?.();
+    }
+  };
+};
+
+const directUploadUnsupported = new Set<string>();
+
+const uploadRouteUrl = (access: WorldSyncAccess, sha256: string, query: string): string =>
+  routeUrl(access, `upload/${sha256}?${query}`);
+
+const uploadBlobDirect = async (
+  root: string,
+  access: WorldSyncAccess,
+  blob: WorldBlobUpload,
+  partSlot: ReturnType<typeof createLimiter>,
+  listedAt: number,
+): Promise<"stored" | "unsupported"> => {
+  const partCount = Math.ceil(blob.size / WORLD_DIRECT_PART_BYTES);
+  for (let round = 0; ; round += 1) {
+    try {
+      const started = await withWorldRetry(async () => {
+        const response = await worldFetch(
+          access,
+          uploadRouteUrl(access, blob.sha256, `step=start&size=${blob.size}&partBytes=${WORLD_DIRECT_PART_BYTES}`),
+          { method: "POST", headers: headers(access) },
+        );
+        if (response.status === 404 || response.status === 405) return "unsupported" as const;
+        return await worldJson(response, "World blob upload");
+      });
+      if (started === "unsupported") return "unsupported";
+      if (started.exists === true) return "stored";
+      const held = new Set(Array.isArray(started.parts) ? started.parts.map(Number) : []);
+      const parts = Array.from({ length: partCount }, (_, index) => index + 1).filter((n) => !held.has(n));
+      await Promise.all(
+        parts.map((partNumber) =>
+          partSlot(() =>
+            withWorldRetry(async () => {
+              const offset = (partNumber - 1) * WORLD_DIRECT_PART_BYTES;
+              const length = Math.min(WORLD_DIRECT_PART_BYTES, blob.size - offset);
+              const requestHeaders = headers(access);
+              requestHeaders.set("content-type", "application/octet-stream");
+              requestHeaders.set("content-length", String(length));
+              const init: RequestInit & { duplex: "half" } = {
+                method: "PUT",
+                headers: requestHeaders,
+                body: blobBody(root, [{ ...blob, offset, size: length }], false) as never,
+                duplex: "half",
+              };
+              const response = await worldFetch(access, uploadRouteUrl(access, blob.sha256, `step=part&n=${partNumber}`), init);
+              await worldJson(response, `World blob part ${partNumber}`);
+            }),
+          ),
+        ),
+      );
+      const settled = await stat(path.resolve(root, blob.path)).catch(() => null);
+      if (!settled || settled.size !== blob.size || settled.ctimeMs >= listedAt) {
+        throw new Error(`${blob.path} changed while it was being saved; the next save sends it.`);
+      }
+      await withWorldRetry(async () => {
+        const response = await worldFetch(access, uploadRouteUrl(access, blob.sha256, "step=complete"), {
+          method: "POST",
+          headers: headers(access),
+        });
+        await worldJson(response, "World blob completion");
+      });
+      return "stored";
+    } catch (error) {
+      if (!(error instanceof WorldHttpError && error.status === 409) || round >= 2) throw error;
+    }
+  }
+};
+
+const uploadMissingBlobs = async (
+  root: string,
+  access: WorldSyncAccess,
+  uploads: readonly WorldBlobUpload[],
+  directUploads: boolean,
+  listedAt: number,
+): Promise<void> => {
+  const direct =
+    !directUploads || directUploadUnsupported.has(access.origin)
+      ? []
+      : uploads.filter((blob) => blob.size >= WORLD_DIRECT_UPLOAD_MIN_BYTES);
+  const batched = uploads.filter((blob) => !direct.includes(blob));
+  const partSlot = createLimiter(WORLD_DIRECT_PART_CONCURRENCY);
+  const blobSlot = createLimiter(WORLD_DIRECT_PART_CONCURRENCY);
+  const fallback: WorldBlobUpload[] = [];
+  await Promise.all([
+    Promise.all(
+      direct.map((blob) =>
+        blobSlot(async () => {
+          if (directUploadUnsupported.has(access.origin)) {
+            fallback.push(blob);
+            return;
+          }
+          if ((await uploadBlobDirect(root, access, blob, partSlot, listedAt)) === "unsupported") {
+            directUploadUnsupported.add(access.origin);
+            fallback.push(blob);
+          }
+        }),
+      ),
+    ),
+    uploadBatches(root, access, batchWorldBlobUploads(batched)),
+  ]);
+  if (fallback.length > 0) await uploadBatches(root, access, batchWorldBlobUploads(fallback));
+};
+
+type PendingPush = { pushId: string; view: string | null; createdAt: number; index: WorldIndex };
+
+const PENDING_PUSH_MAX_AGE_MS = 12 * 3_600_000;
+
+const resolvePendingPush = async (
+  root: string,
+  access: WorldSyncAccess,
+  marker: WorldMarker,
+): Promise<WorldMarker> => {
+  const file = statePaths(root).pendingPush;
+  const pending = await readFile(file, "utf8")
+    .then((text) => JSON.parse(text) as PendingPush)
+    .catch(() => null);
+  if (!pending) return marker;
+  let next = marker;
+  if (
+    typeof pending.pushId === "string" &&
+    pending.view === (marker.view ?? null) &&
+    Date.now() - pending.createdAt < PENDING_PUSH_MAX_AGE_MS
+  ) {
+    const answer = await withWorldRetry(async () => {
+      const requestHeaders = headers(access);
+      requestHeaders.set("content-type", "application/json");
+      const response = await worldFetch(access, routeUrl(access, "push"), {
+        method: "POST",
+        headers: requestHeaders,
+        body: JSON.stringify({ entries: [], deleted: [], pushId: pending.pushId, lookup: true }),
+      });
+      return await worldJson(response, "World save lookup");
+    });
+    if (answer.known === true) {
+      await writeIndex(root, pending.index);
+      if (answer.previousRevision === marker.revision && Number.isSafeInteger(answer.revision)) {
+        next = { ...marker, revision: Number(answer.revision) };
+        await writeWorldMarker(root, next);
+      }
+    }
+  }
+  await rm(file, { force: true });
+  return next;
+};
+
+export type WorldPushResult = WorldMarker & {
+  notSaved?: readonly string[];
+};
+
 export const pushWorldProjection = async (args: {
   root: string;
   access: WorldSyncAccess;
-}): Promise<WorldMarker> =>
+}): Promise<WorldPushResult> =>
   await timed("push", () => withWorldSyncLock(args.root, async () => {
-    const marker = await readWorldMarker(args.root);
     const view = worldCapabilityView(args.access.capability);
-    if (view !== undefined && marker.view !== view) {
+    const current = await heldWorldMarker(args.root);
+    if (!current) {
+      throw new Error(
+        "This workspace's last restore did not finish, so nothing was saved from it.",
+      );
+    }
+    if (view !== undefined && current.view !== view) {
       throw new Error(
         "This workspace holds another task's files, so nothing was saved from it.",
       );
     }
+    const marker = await resolvePendingPush(args.root, args.access, current);
     const stored = await readIndex(statePaths(args.root).index);
     if (!stored?.complete) {
       throw new Error(
@@ -1072,6 +1584,7 @@ export const pushWorldProjection = async (args: {
       );
     }
     const base = stored.entries;
+    const listedAt = Date.now();
     const projection = await listWorldProjection(args.root, base);
     const entries = projection.entries.filter(
       ({ path: entryPath, ...entry }) => !sameContent(base[entryPath], entry),
@@ -1079,9 +1592,10 @@ export const pushWorldProjection = async (args: {
     const deleted = Object.keys(base).filter(
       (entryPath) => !projection.index[entryPath] && isSyncedPath(entryPath),
     );
+    const notSaved = projection.oversized.length > 0 ? { notSaved: projection.oversized } : {};
     if (entries.length === 0 && deleted.length === 0) {
       await writeIndex(args.root, projection.index);
-      return marker;
+      return { ...marker, ...notSaved };
     }
     const files = new Map(
       entries
@@ -1096,7 +1610,14 @@ export const pushWorldProjection = async (args: {
           { sha256: entry.sha256, path: entry.path, size: entry.size },
         ]),
     );
-    let pushed = await postChanges(args.access, { entries, deleted });
+    const pushId = randomUUID();
+    await writeJsonAtomic(statePaths(args.root).pendingPush, {
+      pushId,
+      view: marker.view ?? null,
+      createdAt: Date.now(),
+      index: projection.index,
+    } satisfies PendingPush);
+    let pushed = await withWorldRetry(() => postChanges(args.access, { entries, deleted, pushId }));
     while (pushed.missingBlobs.length > 0) {
       const uploads = pushed.missingBlobs.map((sha256) => {
         const upload = files.get(sha256);
@@ -1104,8 +1625,8 @@ export const pushWorldProjection = async (args: {
           throw new Error(`World requested an unknown blob ${sha256}.`);
         return upload;
       });
-      await uploadBatches(args.root, args.access, batchWorldBlobUploads(uploads));
-      pushed = await postChanges(args.access, { entries, deleted });
+      await uploadMissingBlobs(args.root, args.access, uploads, pushed.directUploads, listedAt);
+      pushed = await withWorldRetry(() => postChanges(args.access, { entries, deleted, pushId }));
     }
     const nextMarker =
       pushed.previousRevision === marker.revision
@@ -1113,5 +1634,11 @@ export const pushWorldProjection = async (args: {
         : marker;
     await writeIndex(args.root, projection.index);
     await writeWorldMarker(args.root, nextMarker);
-    return nextMarker;
+    await rm(statePaths(args.root).pendingPush, { force: true });
+    return { ...nextMarker, ...notSaved };
   }));
+
+export const notSavedNotice = (paths: readonly string[]): string => {
+  const named = paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
+  return `NOT SAVED: ${named} ${paths.length === 1 ? "is" : "are"} over the 20 GiB per-file limit, so ${paths.length === 1 ? "it exists" : "they exist"} only in this sandbox (everything else was saved). Split or compress ${paths.length === 1 ? "it" : "them"} to keep ${paths.length === 1 ? "it" : "them"}.`;
+};

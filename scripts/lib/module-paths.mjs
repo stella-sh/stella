@@ -10,14 +10,12 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** A source that names its own location. */
 export const MODULE_PATHS = /(?<!["'`\w]|[^.]\.)import\.meta\b|(?<![."'`\w])__(dirname|filename)\b/;
 
 const META = (names) => new RegExp(`(?<!["'\`\\w]|[^.]\\.)import\\.meta\\.(${names})\\b`, "g");
 const ANY_META = /(?<!["'`\w]|[^.]\.)import\.meta\b/g;
 const HAS_META = /(?<!["'`\w]|[^.]\.)import\.meta\b/;
 
-/** `file`'s path from `root`, with forward slashes. */
 export const fromRoot = (root, file) => path.relative(root, file).split(path.sep).join("/");
 
 /**
@@ -65,7 +63,6 @@ export const atAppRoot = (root) => ({
     `(globalThis.__stellaAppUrl ? globalThis.__stellaAppUrl(${JSON.stringify(relative)}) : ${JSON.stringify(pathToFileURL(path.join(root, relative)).href)})`,
 });
 
-/** Sets up `__stellaAppPath`/`__stellaAppUrl` for `appRoot`, unless the process already has them. */
 export function defineAppRoot(appRoot) {
   globalThis.__stellaAppPath ??= (relative) => path.join(appRoot, relative);
   globalThis.__stellaAppUrl ??= (relative) => pathToFileURL(path.join(appRoot, relative)).href;

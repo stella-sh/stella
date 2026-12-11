@@ -279,6 +279,7 @@ export type ComposerTextareaProps = {
   onLayout?: (r: { x: number; y: number; w: number; h: number }) => void;
   /** Overrides the 14/1.5 text (the phone composer sets packages/mobile's 16 pt). */
   text?: { size: number; lineHeight: number; tracking: number };
+  onLines?: (e: { lines: number; height: number }) => void;
 };
 
 /** `.chat-composer-field.chat-composer-textarea`: 14/1.5, strong text, weaker placeholder, wraps. */

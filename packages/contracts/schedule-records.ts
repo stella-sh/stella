@@ -21,7 +21,6 @@ export const schedulePromptOf = (payload: CronPayload): string => {
 export const scheduleKindOf = (payload: CronPayload): ScheduleKind =>
   payload.kind === "notify" ? "reminder" : payload.kind === "watch" ? "watch" : "task";
 
-/** The event source of a watch the cloud receives events for; a computer's sources stay on the computer. */
 export const cloudEventSourceOf = (payload: CronPayload): CloudEventSource | undefined =>
   payload.kind === "watch" && payload.on && isCloudEventSource(payload.on) ? payload.on : undefined;
 
@@ -33,6 +32,7 @@ export const scheduleWatchFieldsOf = (payload: CronPayload) =>
         ...(payload.route ? { route: payload.route } : {}),
         ...(payload.threadId ? { targetThreadId: payload.threadId } : {}),
         ...(payload.once !== undefined ? { once: payload.once } : {}),
+        ...(payload.runsOn === "either" ? { runsOn: "either" as const } : {}),
       }
     : payload.kind === "task"
       ? {
@@ -51,6 +51,7 @@ const payloadOf = (row: ScheduleRow): LocalCronJobRecord["payload"] => {
       ...(row.targetThreadId ? { threadId: row.targetThreadId } : {}),
       ...(row.once ? { once: true } : {}),
       ...(row.on ? { on: row.on } : {}),
+      ...(row.runsOn === "either" ? { runsOn: "either" as const } : {}),
     };
   }
   return {
@@ -74,11 +75,21 @@ export const cronJobOfScheduleRow = (row: ScheduleRow): LocalCronJobRecord => ({
   ...(row.lastRunAt !== undefined ? { lastRunAtMs: row.lastRunAt } : {}),
   ...(row.lastFinding ? { lastOutputPreview: row.lastFinding } : {}),
   ...(row.lastError ? { lastStatus: "error", lastError: row.lastError } : {}),
-  ...(row.computerOnly && row.kind !== "reminder" ? { runsOn: "computer" as const } : {}),
+  ...(row.runsOn === "either" && row.kind === "watch"
+    ? { runsOn: "either" as const }
+    : row.computerOnly && row.kind !== "reminder"
+      ? { runsOn: "computer" as const }
+      : {}),
   ...(row.waitingSince !== undefined ? { waitingSinceMs: row.waitingSince } : {}),
+  ...(row.createdByThreadId ? { createdByThreadId: row.createdByThreadId } : {}),
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
+
+const withoutPlacement = <T extends object>(fields: T): Omit<T, "runsOn"> => {
+  const { runsOn: _placement, ...rest } = fields as T & { runsOn?: unknown };
+  return rest;
+};
 
 export const scheduleUpdateArgsOf = (
   scheduleId: string,
@@ -89,7 +100,7 @@ export const scheduleUpdateArgsOf = (
   return {
     scheduleId,
     ...(patch.payload
-      ? { prompt: schedulePromptOf(patch.payload), ...scheduleWatchFieldsOf(patch.payload) }
+      ? { prompt: schedulePromptOf(patch.payload), ...withoutPlacement(scheduleWatchFieldsOf(patch.payload)) }
       : {}),
     ...(patch.schedule && !(patch.payload && cloudEventSourceOf(patch.payload)) ? { schedule: patch.schedule } : {}),
     ...(description !== undefined ? { description } : {}),

@@ -63,8 +63,6 @@ export const linkedPathsGrant = async (
   const unique = [...new Set(linkedPaths.map((entry) => path.resolve(entry)))];
   if (unique.length === 0) return false;
 
-  // Check lexical exact/ancestor/asset matches first so common grants settle in 1–2 syscalls,
-  // then check remaining paths (symlinked ancestor cases) in bounded parallel batches.
   const priority: string[] = [];
   const rest: string[] = [];
   for (const linked of unique) {

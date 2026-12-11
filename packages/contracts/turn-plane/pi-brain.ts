@@ -11,13 +11,16 @@ export type PiBrainRecord = PiBrainHost & {
   updatedAt: number;
   leaseExpiresAt?: number;
   acquired?: "claimed" | "moved" | "home" | "takeover";
+  movedBy?: PiBrainMover;
   previous?: PiBrainHost & { epoch: number };
   failedOver?: PiBrainFailedOver;
 };
 
-/** The computer a chat was moved off without the user choosing it (failover or takeover while it was away), kept through
- * further fallbacks until the chat goes back to it or the user picks another place. `presenceConnectionId` is the
- * presence connection it still had when it was passed over, so the chat waits for a new one before returning. */
+export type PiBrainMover = "user" | "stella";
+
+export const parsePiBrainMover = (value: unknown): PiBrainMover | undefined =>
+  value === "user" || value === "stella" ? value : undefined;
+
 export type PiBrainFailedOver = { deviceId: string; presenceConnectionId?: string };
 
 export type PiBrainHome = Extract<PiBrainHost, { host: "device" }> & { presenceConnectionId?: string };
@@ -25,6 +28,9 @@ export type PiBrainHome = Extract<PiBrainHost, { host: "device" }> & { presenceC
 export const PI_BRAIN_LEASE_MS = 2 * 60_000;
 
 export const PI_BRAIN_ELSEWHERE_CODE = "brain_elsewhere";
+
+export const isBrainElsewhere = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === PI_BRAIN_ELSEWHERE_CODE;
 
 export type PiBrainClaim = { epoch: number | null };
 
@@ -63,6 +69,7 @@ export const parsePiBrainRecord = (value: unknown): PiBrainRecord | null => {
     record.acquired === "takeover"
       ? { acquired: record.acquired }
       : {}),
+    ...(parsePiBrainMover(record.movedBy) ? { movedBy: parsePiBrainMover(record.movedBy)! } : {}),
     ...(previous ? { previous } : {}),
     ...parseFailedOver(record.failedOver),
   };
@@ -88,13 +95,24 @@ const hostOnly = (host: PiBrainHost): PiBrainHost =>
     ? { host: "cloud" }
     : { host: "device", deviceId: host.deviceId, ...(host.label ? { label: host.label } : {}) };
 
-export const movePiBrain = (prior: PiBrainRecord | null | undefined, host: PiBrainHost, now: number): PiBrainRecord => ({
+export const movePiBrain = (
+  prior: PiBrainRecord | null | undefined,
+  host: PiBrainHost,
+  now: number,
+  movedBy?: PiBrainMover,
+  from?: PiBrainHost,
+): PiBrainRecord => ({
   ...hostOnly(host),
   epoch: (prior?.epoch ?? 0) + 1,
   updatedAt: now,
   ...(host.host === "device" ? { leaseExpiresAt: now + PI_BRAIN_LEASE_MS } : {}),
   acquired: "moved",
-  ...(prior ? { previous: { ...hostOnly(prior), epoch: prior.epoch } } : {}),
+  ...(movedBy ? { movedBy } : {}),
+  ...(from
+    ? { previous: { ...hostOnly(from), epoch: prior?.epoch ?? 0 } }
+    : prior
+      ? { previous: { ...hostOnly(prior), epoch: prior.epoch } }
+      : {}),
 });
 
 export const claimFreePiBrain = (
@@ -154,7 +172,6 @@ type PiBrainPlace = {
   availability?: { ready: boolean };
 };
 
-/** The computer the user wants this chat on: the account's home computer, else the one it was moved off while away. */
 export const piBrainPreferredDevice = <T extends PiBrainPlace>(
   record: PiBrainRecord | null | undefined,
   devices: readonly T[],
@@ -165,15 +182,9 @@ export const piBrainPreferredDevice = <T extends PiBrainPlace>(
   return away ? devices.find((device) => device.deviceId === away) : undefined;
 };
 
-/** How recently the user picked a computer for Stella: the account's home computer is the latest pick. */
 export const pickedRecency = (device: { brainHome?: true; selectedAt?: number }): number =>
   device.brainHome ? Number.MAX_SAFE_INTEGER : (device.selectedAt ?? 0);
 
-/**
- * Where a chat goes while the computer it's on is away, best first: the computers the user picked most recently,
- * then the one sending (`senderId`), then any other, in the order given. The cloud comes after all of them.
- * Pass only the computers that can take the chat.
- */
 export const rankFallbackDevices = <T extends { deviceId: string; brainHome?: true; selectedAt?: number }>(
   devices: readonly T[],
   senderId?: string | null,
@@ -183,7 +194,6 @@ export const rankFallbackDevices = <T extends { deviceId: string; brainHome?: tr
       pickedRecency(b) - pickedRecency(a) || Number(b.deviceId === senderId) - Number(a.deviceId === senderId),
   );
 
-/** The preferred computer, once it is up again and the chat isn't already on it. */
 export const piBrainReturnsTo = <T extends PiBrainPlace>(
   record: PiBrainRecord | null | undefined,
   devices: readonly T[],
@@ -212,7 +222,6 @@ export const decidePiBrainClaim = (args: {
   claimant: PiBrainHost;
   claimEpoch: number | null;
   holderGone?: boolean;
-  /** The cloud holds it and isn't answering right now. */
   cloudIdle?: boolean;
   now: number;
 }): PiBrainClaimDecision => {
@@ -221,7 +230,6 @@ export const decidePiBrainClaim = (args: {
   if (samePiBrainHost(record, claimant)) return { kind: "holder" };
   if (claimEpoch !== null && claimEpoch !== record.epoch) return { kind: "elsewhere", reason: "stale_epoch" };
   if (record.host === "cloud") {
-    // The cloud stands in only while no computer is online: once one claims it (and the cloud is idle), it takes it.
     return record.failedOver && claimant.host === "device" && args.cloudIdle
       ? { kind: "takeover", reason: "unavailable" }
       : { kind: "elsewhere", reason: "holder_live" };
@@ -235,9 +243,6 @@ export const decidePiBrainClaim = (args: {
 
 export type PiBrainResponse = { record: PiBrainRecord | null };
 
-/** What a computer taking a chat over (`failover: true`) saw when it decided to: the place's epoch then, or null when
- * the chat had no place. The cloud takes it over only while the chat is still there, so a pick, Automatic or another
- * move made since wins. A computer that sends none is held to `piBrainFailoverAllowed` alone. */
 export type PiBrainFailoverBasis = { seenEpoch: number | null };
 
 export const parsePiBrainFailoverBasis = (value: unknown): PiBrainFailoverBasis | undefined => {
@@ -247,10 +252,6 @@ export const parsePiBrainFailoverBasis = (value: unknown): PiBrainFailoverBasis 
   return typeof seen === "number" && Number.isSafeInteger(seen) && seen >= 0 ? { seenEpoch: seen } : undefined;
 };
 
-/** Whether a computer may take the chat over from where it is now, by the state alone: from no place (as its next
- * turn would claim it anyway), from the cloud standing in because no computer was online, or from a computer that is
- * away. Never from a place the user picked that can still run it: the cloud they picked, or a computer they picked
- * that is up (a computer that is up but holds the chat without a pick, as after its own takeover, may be passed). */
 export const piBrainFailoverAllowed = (
   record: PiBrainRecord | null,
   holder: { away: boolean } | undefined,
@@ -262,7 +263,6 @@ export const piBrainFailoverAllowed = (
   return record.acquired !== "moved";
 };
 
-/** POST body that clears the chat's place (Automatic): no device or cloud holds it until one claims it or is picked. */
 export type PiBrainClear = { clear: true };
 
 export const isPiBrainClear = (value: unknown): value is PiBrainClear =>
@@ -283,4 +283,55 @@ export const parsePiBrainHost = (value: unknown): PiBrainHost | undefined => {
 };
 
 export const piBrainHandoffPrompt = (from: string, brief: string): string =>
-  `[You moved this chat here from ${from} with switch_to, and you run here now: do not move again for this brief. This is your brief, not a new message from the user.]\n\n${brief}`;
+  `[You moved this chat here from ${from} with switch_to, and you run here now: do not move again for this brief. Files on ${from} and anything you had running there stayed there. This is your brief, not a new message from the user.]\n\n${brief}`;
+
+const utcMinute = (at: number): string => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+export const piBrainArrival = (
+  record: PiBrainRecord | null | undefined,
+  here: PiBrainHost,
+  nameOf: (deviceId: string) => string | undefined,
+): string | undefined => {
+  if (!record) return undefined;
+  const named0 = (host: PiBrainHost): string =>
+    host.host === "cloud" ? "Stella's cloud" : nameOf(host.deviceId)?.trim() || host.label?.trim() || host.deviceId;
+  if (!samePiBrainHost(record, here)) {
+    if (record.previous && samePiBrainHost(record.previous, here)) return undefined;
+    let last = named0(record);
+    if (record.host === "device" && last === named0(here)) last = `${last} (device_id ${record.deviceId})`;
+    return `Your turns run here now; before, they ran on ${last}. Files on ${last} and anything you had running there stayed there.`;
+  }
+  const previous = record.previous;
+  if (!previous || samePiBrainHost(previous, record)) return undefined;
+  const named = named0;
+  let from = named(previous);
+  let now = named(record);
+  if (from === now && previous.host === "device" && record.host === "device") {
+    from = `${from} (device_id ${previous.deviceId})`;
+    now = `${now} (device_id ${record.deviceId})`;
+  }
+  const at = record.updatedAt > 0 ? ` at ${utcMinute(record.updatedAt)}` : "";
+  const left = `Files on ${from} and anything you had running there stayed there.`;
+  switch (record.acquired) {
+    case "takeover": {
+      const away = record.failedOver?.deviceId;
+      const home = away === undefined ? undefined : previous.host === "device" && previous.deviceId === away ? from : named({ host: "device", deviceId: away });
+      if (previous.host === "cloud") {
+        return `Your turns moved here, to ${now}, from Stella's cloud${at} by themselves: the cloud ran them only while no computer could, and ${now} can now. ${left}`;
+      }
+      return `Your turns moved here, to ${now}, from ${from}${at} by themselves, because ${from} was offline or not answering. ${left}${
+        home ? ` They go back to ${home} once it is online again.` : ""
+      }`;
+    }
+    case "home":
+      return `Your turns came back here, to ${now}, from ${from}${at}, now that ${now} is online again. ${left}`;
+    case "moved":
+      return record.movedBy === "user"
+        ? `The user moved your turns here, to ${now}, from ${from}${at} with the app's picker. ${left}`
+        : record.movedBy === "stella"
+          ? `You moved your turns here, to ${now}, from ${from}${at} with switch_to. ${left}`
+          : `Your turns moved here, to ${now}, from ${from}${at}. ${left}`;
+    default:
+      return undefined;
+  }
+};

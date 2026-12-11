@@ -7,6 +7,7 @@ import type { CloudTurnContext } from "@stella/contracts/turn-plane/turn-start";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -87,6 +88,7 @@ import {
   waitForAttachmentUploads,
 } from "./browser-chat-attachments";
 import { pendingStops } from "./pending-stops";
+import { translateNow } from "@/shared/i18n";
 
 export type CloudRealtimeConfig = {
   socketBaseUrl: string | null;
@@ -148,7 +150,6 @@ const IDLE_STATE: ConversationState = {
 };
 
 const noopSubscribe = (): (() => void) => () => {};
-/** The last send to each paired computer's chat: the next one waits for it, so they arrive in order. */
 const remoteSendChains = new Map<string, Promise<void>>();
 const idleSnapshot = (): ConversationState => IDLE_STATE;
 const noLocalExecution = (): null => null;
@@ -157,7 +158,6 @@ export type CloudConversationView = {
   state: ConversationState;
   status: SocketStatus;
   pending: readonly PendingPrompt[];
-  /** `files` are this device's own files, for a chat on another computer (they go there first). */
   send: (
     prompt: string,
     context?: CloudTurnContext,
@@ -165,9 +165,7 @@ export type CloudConversationView = {
     onQueued?: (queued: QueuedSend | null) => void,
     /** The message's id when its bubble already shows under it (a sent dictation, `voiceSends`). */
     clientMsgId?: string,
-    /** When Send was pressed, if that was before now (a sent dictation, once its transcript is in). */
     sentAt?: number,
-    /** The tray's files bound to it at Send; left out, the tray's unsent files when it goes. */
     uploadIds?: readonly string[],
   ) => Promise<void>;
   /** The account's outbox has loaded what it kept, so a send made now is kept too. */
@@ -176,11 +174,8 @@ export type CloudConversationView = {
   dismissSend: (clientMsgId: string) => void;
   cancelTurn: (turnId: string) => Promise<boolean>;
   cancelPending: (clientMsgId: string) => Promise<boolean>;
-  /** False when no older page was asked for. */
   loadOlder: () => boolean;
-  /** Keeps what a focus view reads back until the returned release runs. */
   holdReadBack: () => () => void;
-  /** Drops records read back past the usual window (the chat is back at its latest message). */
   releaseReadBack: () => void;
   /** Lets go of the records before `fromSeq` (they page in again); false when that can't happen now. */
   releaseBefore: (fromSeq: number) => boolean;
@@ -356,13 +351,24 @@ const admissionOrder = (authorityKey: string) => {
 const WITHDRAW_RETRY_MS = 5_000;
 /** How often waiting sends are looked at again while any wait. */
 const PUMP_INTERVAL_MS = 4_000;
+const WITHDRAW_RETRY_MAX_MS = 5 * 60_000;
+
+const withdrawRetryMs = (attempt: number, error?: unknown): number => {
+  const ceiling = Math.min(WITHDRAW_RETRY_MAX_MS, WITHDRAW_RETRY_MS * 2 ** Math.max(0, attempt - 1));
+  const jittered = ceiling / 2 + Math.random() * (ceiling / 2);
+  const asked = error instanceof PlacementClientError ? (error.retryAfterMs ?? 0) : 0;
+  return Math.round(Math.max(jittered, asked));
+};
+
+const stopRefusedForGood = (error: unknown): boolean =>
+  error instanceof PlacementClientError &&
+  !error.retryable &&
+  (error.code === "not_found" || error.code === "forbidden" || error.code === "bad_request");
+
+const withdrawAttempts = new Map<string, number>();
 
 const stopsUnderWay = new Set<string>();
 
-/**
- * Carries out each Stop the server hasn't confirmed for this account, until the server reports its
- * dispatch canceled or ended; a failed attempt is tried again after a pause by the same loop.
- */
 const settlePendingStops = (
   authority: CloudConversationOutboxAuthority,
   httpOrigin: string,
@@ -375,8 +381,10 @@ const settlePendingStops = (
     stopsUnderWay.add(key);
     void (async () => {
       let dispatchId = stop.dispatchId;
+      let attempt = 0;
       try {
         while (isCurrent()) {
+          let failure: unknown;
           try {
             if (!dispatchId) {
               const withdrawn = await withdrawDispatchKey({
@@ -397,8 +405,12 @@ const settlePendingStops = (
               ...browserExecutionCancelArgs(dispatchId),
             });
             if (TERMINAL_DISPATCH_STATES.includes(canceled.state)) break;
-          } catch {}
-          await new Promise((resolve) => setTimeout(resolve, WITHDRAW_RETRY_MS));
+          } catch (error) {
+            if (stopRefusedForGood(error)) break;
+            failure = error;
+          }
+          attempt += 1;
+          await new Promise((resolve) => setTimeout(resolve, withdrawRetryMs(attempt, failure)));
         }
         if (isCurrent()) pendingStops.remove(authority, stop.clientMsgId);
       } finally {
@@ -535,6 +547,15 @@ export const useConversation = (
     store?.getSnapshot ?? idleSnapshot,
     idleSnapshot,
   );
+  const hasRecords = !remote && state.records.length > 0;
+  const recordsCached = state.recordsSource === "cached-stale";
+  useLayoutEffect(() => {
+    if (hasRecords) {
+      reportCloudReadiness("cloud.transcript-committed", {
+        outcome: recordsCached ? "hit" : "success",
+      });
+    }
+  }, [hasRecords]);
   const allPending = useSyncExternalStore(
     queue.subscribe,
     queue.getSnapshot,
@@ -580,7 +601,6 @@ export const useConversation = (
       };
       const sendAuthorityKey = `${entry.accountScope}\u0000${entry.ownerGeneration}`;
       const clientMsgId = entry.clientMsgId;
-      // What Stella knows it by: a Retry after its dispatch ended gives it a fresh one (`prepareRetry`).
       const sendKey = sendKeyOf(entry);
       if (!pendingPrompts.claimDispatch(sendAuthority, clientMsgId)) return;
       const isCurrentAuthority = () =>
@@ -591,6 +611,7 @@ export const useConversation = (
         const send = pendingPrompts.find(sendAuthority, clientMsgId)?.send;
         return (send?.kind === "admitting" || send?.kind === "dispatched") && send.cancelRequested ? send : null;
       };
+      let withdrawAgain = false;
       try {
         if (!isCurrentAuthority()) return;
         const stoppedBefore = stoppingNow();
@@ -598,8 +619,6 @@ export const useConversation = (
           pendingPrompts.drop(sendAuthority, clientMsgId);
           return;
         }
-        // A stopped send is settled by its key alone: its files aren't needed, and after a reload
-        // they may no longer be known here.
         if (!stoppedBefore && submission.uploadIds?.length) {
           for (const id of submission.uploadIds) browserAttachmentUploads.retry(id);
           const uploaded = await waitForAttachmentUploads(submission.uploadIds);
@@ -625,21 +644,18 @@ export const useConversation = (
         if (!requestedConversationId) {
           throw new SendFailure(
             "rejected",
-            "Open a cloud conversation before sending.",
+            translateNow("cloudPlacement.errors.noConversation"),
           );
         }
         const placementOrigin = config.httpOrigin;
         if (!placementOrigin) {
           throw new SendFailure(
             "network",
-            "Stella's cloud isn't reachable yet. Try again in a moment.",
+            translateNow("cloudPlacement.errors.notReachableYet"),
           );
         }
         let result: BrowserExecutionDispatch;
         if (stopping) {
-          // Its submit may have reached Stella before the page lost the answer: settle that send there instead of
-          // forgetting the stop, and keep the stop until Stella answers.
-          // A failure goes through the catch below, which puts it back to withdrawing after a pause.
           result = await withdrawDispatchKey({
             httpOrigin: placementOrigin,
             idempotencyKey: sendKey,
@@ -708,9 +724,6 @@ export const useConversation = (
             } catch {}
           }
           if (!mutationOutcome.accepted) {
-            // Stella already holds a dispatch under this key with other bytes (its files uploaded again
-            // after an answer was lost): that dispatch is this send, so it follows that one's outcome,
-            // and only one that ended without running is sent again (under a fresh key, on Retry).
             if (!(mutationOutcome.error instanceof PlacementClientError && mutationOutcome.error.code === "conflict")) {
               throw mutationOutcome.error;
             }
@@ -759,8 +772,6 @@ export const useConversation = (
           isCurrentAccount: isCurrentAuthority,
         });
         if (settled.status === "stale") return;
-        // Turned away (failed, or blocked: the computer it has to run on is away or starting up) is not
-        // sent, and says why. It goes straight there: settling first would drop its saved copy.
         const turnedAway =
           settled.status === "terminal" &&
           (settled.dispatch.state === "blocked" ||
@@ -787,8 +798,7 @@ export const useConversation = (
           }
         }
         if (settled.status !== "terminal" && stoppingNow()) {
-          // Its Stop couldn't be saved apart from it, so the send stays and withdraws again itself.
-          throw new SendFailure("network", "Stella couldn't confirm the stop yet.");
+          throw new SendFailure("network", translateNow("cloudPlacement.errors.stopUnconfirmed"));
         }
         if (settled.status === "terminal") {
           if (!turnedAway) pendingPrompts.transition(sendAuthority, clientMsgId, { type: "settled" });
@@ -799,7 +809,6 @@ export const useConversation = (
           ) {
             pendingPrompts.drop(sendAuthority, clientMsgId);
           } else if (turnedAway) {
-            // Stella's own plan refusal is known by its code alone, never by its words.
             const failure = stellaRefusalText(
               settled.dispatch.errorCode,
               settled.dispatch.errorMessage,
@@ -809,7 +818,7 @@ export const useConversation = (
               reason: "turn_failed",
               message:
                 failure ||
-                (settled.dispatch.state === "blocked" ? "Stella couldn't take that message right now." : "That cloud turn failed."),
+                (settled.dispatch.state === "blocked" ? translateNow("cloudPlacement.errors.blocked") : translateNow("cloudPlacement.errors.turnFailed")),
             });
             presentCloudUsageLimit(failure, settled.dispatch.conversationId || null);
           }
@@ -818,15 +827,17 @@ export const useConversation = (
         if (!isCurrentAuthority()) return;
         const failure = classifySendFailure(error);
         const stopped = stoppingNow();
-        if (stopped && !offeredIn(stopped)) {
+        if (stopped && (!offeredIn(stopped) || stopRefusedForGood(error))) {
+          withdrawAttempts.delete(clientMsgId);
           pendingPrompts.drop(sendAuthority, clientMsgId);
           return;
         }
         if (stopped) {
-          // It goes back to withdrawing (see transitionSend's failed): after a pause, so a server that
-          // keeps failing isn't asked in a loop, and out of the way of later sends meanwhile.
           turnOrder.release();
-          await new Promise((resolve) => setTimeout(resolve, WITHDRAW_RETRY_MS));
+          const attempt = (withdrawAttempts.get(clientMsgId) ?? 0) + 1;
+          withdrawAttempts.set(clientMsgId, attempt);
+          withdrawAgain = true;
+          await new Promise((resolve) => setTimeout(resolve, withdrawRetryMs(attempt, error)));
           if (!isCurrentAuthority()) return;
           pendingPrompts.releaseDispatch(sendAuthority, clientMsgId);
         }
@@ -839,6 +850,7 @@ export const useConversation = (
           entry.conversationId ?? submission.requestedConversationId ?? null,
         );
       } finally {
+        if (!withdrawAgain) withdrawAttempts.delete(clientMsgId);
         turnOrder.release();
         pendingPrompts.releaseDispatch(sendAuthority, clientMsgId);
       }
@@ -918,7 +930,6 @@ export const useConversation = (
       tell: (queued: QueuedSend | null) => void,
       requestedClientMsgId?: string,
       sentAt?: number,
-      /** The tray's files bound to this message at Send; left out, the tray's unsent files now. */
       boundUploadIds?: readonly string[],
     ): Promise<void> => {
       if (cloudSelectionUnconfirmed) return;
@@ -1042,9 +1053,6 @@ export const useConversation = (
       const retry = queue.prepareRetry(authority, clientMsgId);
       if (!retry) return;
       await dispatch(retry);
-      // Offered again under its old id, Stella answered with how that dispatch ended (it failed, or
-      // was turned away while the computer restarted, say): that id is spent, so the Retry goes on
-      // under a fresh one now rather than needing a second tap to get past the old ending.
       const after = queue.find(authority, clientMsgId);
       const sameKey = sendKeyOf(retry) === sendKeyOf(entry);
       if (
@@ -1065,8 +1073,6 @@ export const useConversation = (
   const dismissSend = useCallback(
     (clientMsgId: string) => {
       if (remote) {
-        // A "Not sent" the computer may hold after all (its answer was lost) isn't just forgotten
-        // here: the computer is asked to withdraw it, and it goes once it answers.
         const entry = authority ? queue.find(authority, clientMsgId) : null;
         if (authority && entry?.send.kind === "not_sent" && entry.send.offered) {
           queue.transition(authority, clientMsgId, { type: "retry" });
@@ -1090,7 +1096,6 @@ export const useConversation = (
         return true;
       }
       if (remote) return withdrawRemoteSend(clientMsgId);
-      // Recorded first, so a cancel whose answer is lost is still asked for after a reload.
       queue.transition(authority, clientMsgId, {
         type: "cancel_requested",
       });
@@ -1110,19 +1115,30 @@ export const useConversation = (
         });
         if (canceled.state === "canceled") pendingPrompts.drop(authority, clientMsgId);
       };
+      const refusedForGood = (error: unknown) => {
+        if (!stopRefusedForGood(error)) return false;
+        pendingPrompts.drop(authority, clientMsgId);
+        return true;
+      };
+      let failure: unknown;
       try {
         await cancelOnce();
         return true;
-      } catch {
+      } catch (error) {
+        if (refusedForGood(error)) return true;
         if (!stillStopping()) return false;
+        failure = error;
       }
       void (async () => {
-        while (stillStopping()) {
-          await new Promise((resolve) => setTimeout(resolve, WITHDRAW_RETRY_MS));
+        for (let attempt = 1; stillStopping(); attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, withdrawRetryMs(attempt, failure)));
           try {
             if (stillStopping()) await cancelOnce();
             return;
-          } catch {}
+          } catch (error) {
+            if (refusedForGood(error)) return;
+            failure = error;
+          }
         }
       })();
       return true;
@@ -1189,12 +1205,6 @@ export const useConversation = (
   };
 };
 
-/**
- * A model that runs only on a computer (Antigravity) can't be a cloud turn's execution override:
- * the outbox refuses to store one (its provider isn't an account provider), which left every send
- * "Not sent" before it reached the network. The turn goes without it, as packages/mobile's
- * `parseCloudModelSelection` does, and runs on the account's cloud selection.
- */
 export const isComputerOnlyExecution = (execution: { engine: string; provider: string }): boolean =>
   execution.engine === "provider" && isComputerOnlyProviderId(execution.provider);
 
@@ -1214,7 +1224,7 @@ const classifySendFailure = (
   const message =
     error instanceof Error && error.message
       ? error.message
-      : "That didn't send. Try again.";
+      : translateNow("cloudPlacement.errors.internal");
   if (error instanceof SendFailure) return { reason: error.reason, message };
   if (
     error instanceof PlacementTransportError ||
@@ -1229,16 +1239,9 @@ const classifySendFailure = (
   return { reason: "rejected", message };
 };
 
-/**
- * Sends one saved message to the paired computer whose chat it was written in, after every earlier
- * message to that chat. Nothing here depends on which chat is on screen.
- */
 const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
   const sendAuthority = REMOTE_OUTBOX_AUTHORITY;
   const clientMsgId = entry.clientMsgId;
-  // Only a send still waiting to go, as it is now (not as the caller last saw it): one the computer
-  // took (dispatched) waits for its record, and a stopped one that may have reached it is withdrawn
-  // (withdrawFromComputer), never offered again.
   const current = remotePendingPrompts.find(sendAuthority, clientMsgId)?.send;
   if (current?.kind !== "queued" || current.cancelRequested) return;
   if (!remotePendingPrompts.claimDispatch(sendAuthority, clientMsgId)) return;
@@ -1261,7 +1264,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
       remotePendingPrompts.drop(sendAuthority, clientMsgId);
       return;
     }
-    // An earlier message to this chat goes first; Stop doesn't wait for it.
     await Promise.race([
       before,
       new Promise<void>((resolve) => stop.signal.addEventListener("abort", () => resolve(), { once: true })),
@@ -1269,7 +1271,7 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
     const target = entry.submission.requestedConversationId;
     const link = remoteConversations();
     if (!target || !link) {
-      throw new SendFailure("rejected", "That computer isn't paired with this device anymore.");
+      throw new SendFailure("rejected", translateNow("cloudPlacement.errors.computerUnpaired"));
     }
     await link.startTurn(target, {
       clientMsgId,
@@ -1283,7 +1285,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
       ...(entry.submission.locale ? { locale: entry.submission.locale } : {}),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }, stop.signal, () => {
-      // Saved before the request leaves: whatever happens to its answer, it may be on the computer now.
       remotePendingPrompts.transition(sendAuthority, clientMsgId, { type: "offered" });
     });
     notePairedSendAccepted(clientMsgId);
@@ -1294,9 +1295,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
       { dispatchId: clientMsgId },
     );
   } catch (error) {
-    // Stopped before it left (while the computer was away, say): it never reached it, so it goes.
-    // One that left may be on the computer whatever the error: failing keeps its Stop (stopPendingIn),
-    // and withdrawFromComputer asks the computer for its real outcome.
     const now = remotePendingPrompts.find(sendAuthority, clientMsgId)?.send;
     if (stopped() && !(now && offeredIn(now))) {
       remotePendingPrompts.drop(sendAuthority, clientMsgId);
@@ -1309,8 +1307,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
   } finally {
     if (remoteSendStops.get(clientMsgId) === stop) remoteSendStops.delete(clientMsgId);
     done();
-    // The chain's tail goes only once everything before it settled too: a stopped send finishing
-    // ahead of the one it waited on mustn't let a newer message start before that one.
     void chained.then(() => {
       if (remoteSendChains.get(chainKey) === chained) remoteSendChains.delete(chainKey);
     });
@@ -1318,21 +1314,14 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
   }
 };
 
-/** Stopped sends being withdrawn from their computer now, by clientMsgId. */
 const remoteWithdrawals = new Set<string>();
 
-/**
- * A stopped send that may have reached its computer (offered, or taken with its Stop pressed since)
- * is withdrawn there: the computer refuses it from now on if it never took it, or stops the turn
- * holding it. The send stays until the computer answers, waiting while it is away.
- */
 const withdrawFromComputer = async (entry: PendingPrompt): Promise<void> => {
   const clientMsgId = entry.clientMsgId;
   const target = entry.submission.requestedConversationId;
   const link = remoteConversations();
   if (!link || remoteWithdrawals.has(clientMsgId)) return;
   const drop = () => remotePendingPrompts.drop(REMOTE_OUTBOX_AUTHORITY, clientMsgId);
-  // Nothing can be asked (no chat, or a link from before withdrawing): it goes, as it did before.
   if (!target || !link.withdrawTurn) {
     drop();
     return;
@@ -1361,20 +1350,12 @@ const withdrawFromComputer = async (entry: PendingPrompt): Promise<void> => {
   if (again) setTimeout(schedulePump, WITHDRAW_RETRY_MS);
 };
 
-/**
- * Every message saved for a paired computer goes once that computer can take it, whichever chat
- * is on screen: at launch (a restored outbox), when a computer comes or goes, and when the outbox
- * changes. Each goes to the chat it was written in, after the earlier ones to that chat; a
- * computer that is away holds up only its own chats. Never through the account.
- */
 const pumpRemoteOutbox = (): void => {
   if (!remoteConversations()) return;
   if (!remotePendingPrompts.isAuthorityReady(REMOTE_OUTBOX_AUTHORITY)) {
     remotePendingPrompts.activateAuthority(REMOTE_OUTBOX_AUTHORITY);
     if (!remotePendingPrompts.isAuthorityReady(REMOTE_OUTBOX_AUTHORITY)) return;
   }
-  // In send order, so each chat's chain is laid down oldest first. A dispatched one the computer
-  // already holds; a queued one (new, or restored at launch) is waiting to be sent.
   for (const entry of remotePendingPrompts.getSnapshot()) {
     if (
       entry.accountScope !== REMOTE_OUTBOX_AUTHORITY.accountScope ||

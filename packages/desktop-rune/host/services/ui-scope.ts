@@ -1,10 +1,5 @@
-// What a UI generation registers on the host's long-lived objects (window and document listeners,
-// IPC and store subscriptions, timers, animation frames, sockets). A browser drops all of it with
-// the page; a hot swap keeps the realm, so each registration belongs to the generation whose code
-// made it (the calling frame's sourceURL carries `?swap=<n>`, see ui-loader.ts), whenever it was
-// made, and is undone when the next generation replaces that one. Anything a replaced generation
-// still tries to register (a reconnect timer, a listener from a late promise) is refused. Without
-// this, every replaced UI stays reachable from a native listener or timer.
+import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTimeout } from "../kernel/native-timers";
+import { NATIVE_FRAME, TRANSPARENT_FRAME } from "./transparent-frames";
 
 type Disposer = () => void;
 
@@ -12,22 +7,16 @@ type Generation = {
   id: number;
   retired: boolean;
   disposers: Set<Disposer>;
-  /** Timeouts it had due soon when it was replaced, run once it is (see RETIRED_TIMEOUT_GRACE_MS). */
   due: { at: number; run: () => void }[];
   listeners: Map<string, ListenerRecord[]>;
   listenerCount: number;
   sweepAt: number;
-  /** What its callbacks handed to host methods stand in for (see `handOver`), dropped when it is replaced. */
   handed: { standIns: WeakMap<Function, Function>; targets: WeakMap<Function, Function> } | null;
 };
 
 type ListenerRecord = { target: WeakRef<object>; listener: WeakRef<object>; type: string; capture: boolean; dispose: Disposer };
 
 const generations = new Map<number, Generation>();
-/**
- * Compressed sorted inclusive intervals `[lo, hi]` of retired generation IDs.
- * Contiguous swap IDs coalesce into one interval so retirement tracking stays O(live) / O(1) across arbitrarily many swaps.
- */
 const retiredIntervals: Array<[number, number]> = [];
 const RETIRED_GENERATION: Generation = {
   id: -1,
@@ -55,7 +44,6 @@ function isRetiredGenerationId(id: number): boolean {
 
 function recordRetiredGenerationId(id: number): void {
   const n = retiredIntervals.length;
-  // Fast path: monotonically increasing generation IDs append to / extend the last interval in O(1).
   if (n > 0) {
     const last = retiredIntervals[n - 1]!;
     if (id === last[1] + 1) {
@@ -104,12 +92,9 @@ const INERT_TIMER = (() => {
   return handle;
 })();
 const GENERATION_FRAME = /\?swap=(\d+)/;
-/** A file of many modules (the UI's boot file, ui-registry.ts): which generation a line's code belongs to. */
+const STACK_FRAME = /^\s+at |@/;
 const FILE_FRAME = /([^\s(]+\?swapfile):(\d+):\d+/;
 const fileLines = new Map<string, (line: number) => number | undefined>();
-/** Host files the UI reaches a registration through (DOM stand-ins, kernel facades, its desktop API and UI event listeners, this file); the frame past them decides. */
-const TRANSPARENT_FRAME = /[/\\]host[/\\](dom[/\\]|kernel[/\\]|services[/\\](ui-scope|desktop-api)\.|platform[/\\]ui-events\.)|[/\\]main[/\\]api[/\\]define\.|\(native|at native|\[native code\]/;
-const NATIVE_FRAME = /\(native|at native|\[native code\]/;
 const BUNDLE_POS = /:(\d+):(\d+)\)?$/;
 type HostBundleTransparent = { file: string; transparent: Record<string, Array<[number, number]>> };
 function isTransparentFrame(line: string): boolean {
@@ -130,35 +115,53 @@ function isTransparentFrame(line: string): boolean {
   return TRANSPARENT_FRAME.test(line);
 }
 const holder: { stack?: string } = {};
-/**
- * A replaced generation's timeouts due within this run right after it is retired instead of
- * when due (a save or a socket teardown its unmount scheduled), so nothing waits on them;
- * later ones are dropped, as a closed page's are.
- */
 const RETIRED_TIMEOUT_GRACE_MS = 5000;
 
 const lookupGeneration = (id: number): Generation | null =>
   generations.get(id) ?? (isRetiredGenerationId(id) ? RETIRED_GENERATION : null);
 
-/** The live or replaced generation whose code called `fn`, or null when host code did. */
-function callerGeneration(fn: Function): Generation | null {
-  if (generations.size === 0 && retiredIntervals.length === 0) return null;
+type CallSite = { stack?: string };
+
+function captureSite(fn: Function, into: CallSite = {}): CallSite {
   const limit = Error.stackTraceLimit;
   const prepare = (Error as { prepareStackTrace?: unknown }).prepareStackTrace;
   Error.stackTraceLimit = 8;
   (Error as { prepareStackTrace?: unknown }).prepareStackTrace = undefined;
   try {
-    Error.captureStackTrace(holder, fn);
+    Error.captureStackTrace(into, fn);
   } finally {
     Error.stackTraceLimit = limit;
     (Error as { prepareStackTrace?: unknown }).prepareStackTrace = prepare;
   }
-  const stack = holder.stack ?? "";
+  return into;
+}
+
+function siteStack(site: CallSite): string {
+  // Hermes and V8 record the frames at capture and format them on the first read of `stack`.
+  const prepare = (Error as { prepareStackTrace?: unknown }).prepareStackTrace;
+  (Error as { prepareStackTrace?: unknown }).prepareStackTrace = undefined;
+  try {
+    return site.stack ?? "";
+  } finally {
+    (Error as { prepareStackTrace?: unknown }).prepareStackTrace = prepare;
+  }
+}
+
+function callerGeneration(fn: Function): Generation | null {
+  if (generations.size === 0 && retiredIntervals.length === 0) return null;
+  captureSite(fn, holder);
+  const stack = siteStack(holder);
   holder.stack = undefined;
-  let start = stack.indexOf("\n");
-  while (start >= 0) {
-    const end = stack.indexOf("\n", start + 1);
-    const line = stack.slice(start + 1, end < 0 ? undefined : end);
+  return generationOfStack(stack);
+}
+
+function generationOfStack(stack: string): Generation | null {
+  // V8 and Hermes put an "Error" line before the frames; JavaScriptCore's captureStackTrace starts at the first frame (fn@url:line:col).
+  const firstEnd = stack.indexOf("\n");
+  let at = STACK_FRAME.test(firstEnd < 0 ? stack : stack.slice(0, firstEnd)) ? 0 : firstEnd < 0 ? stack.length : firstEnd + 1;
+  while (at < stack.length) {
+    const end = stack.indexOf("\n", at);
+    const line = stack.slice(at, end < 0 ? undefined : end);
     const owner = GENERATION_FRAME.exec(line);
     if (owner) return lookupGeneration(Number(owner[1]));
     const inFile = fileLines.size > 0 ? FILE_FRAME.exec(line) : null;
@@ -167,9 +170,66 @@ function callerGeneration(fn: Function): Generation | null {
       return id === undefined ? null : lookupGeneration(id);
     }
     if (!isTransparentFrame(line)) return null;
-    start = end;
+    at = end < 0 ? stack.length : end + 1;
   }
   return null;
+}
+
+// Until a UI is first replaced no generation is retired, so a registration needs its owner only to be disposed with
+// it later: the call site is recorded (frames only, no text) and resolved to its generation in idle batches, or all at
+// once before a generation is replaced. Formatting and matching a stack per timer and listener is what made every
+// registration costly on an interpreted VM, most of all while the first UI builds and takes the first key.
+type PendingOwner = { site: CallSite | null; attach: ((generation: Generation) => void) | null };
+const pendingOwners: PendingOwner[] = [];
+let resolvingOwners = false;
+const OWNER_RESOLVE_IDLE_MS = 2000;
+const OWNER_RESOLVE_BATCH = 128;
+
+const ownersLater = (): boolean => generations.size > 0 && retiredIntervals.length === 0;
+
+function ownLater(fn: Function, attach: (generation: Generation) => void): Disposer {
+  return ownSiteLater(captureSite(fn), attach);
+}
+
+function ownSiteLater(site: CallSite, attach: (generation: Generation) => void): Disposer {
+  const entry: PendingOwner = { site, attach };
+  pendingOwners.push(entry);
+  if (!resolvingOwners) {
+    resolvingOwners = true;
+    unrefTimer(nativeSetTimeout(resolveOwnersBatch, OWNER_RESOLVE_IDLE_MS));
+  }
+  return () => {
+    entry.site = null;
+    entry.attach = null;
+  };
+}
+
+function unrefTimer(timer: unknown) {
+  (timer as { unref?: () => void } | null)?.unref?.();
+}
+
+function resolveOwner(entry: PendingOwner) {
+  const { site, attach } = entry;
+  entry.site = null;
+  entry.attach = null;
+  if (!site || !attach) return;
+  const generation = generationOfStack(siteStack(site));
+  if (generation && !generation.retired) attach(generation);
+}
+
+function resolveOwnersBatch() {
+  const batch = pendingOwners.splice(0, OWNER_RESOLVE_BATCH);
+  for (const entry of batch) resolveOwner(entry);
+  if (pendingOwners.length > 0) unrefTimer(nativeSetTimeout(resolveOwnersBatch, 0));
+  else resolvingOwners = false;
+}
+
+/** Resolves every registration whose owner is still pending, before what its call site maps to changes. */
+export function resolveOwnersNow() {
+  while (pendingOwners.length > 0) {
+    const batch = pendingOwners.splice(0, pendingOwners.length);
+    for (const entry of batch) resolveOwner(entry);
+  }
 }
 
 const own = (generation: Generation, dispose: Disposer): Disposer => {
@@ -180,7 +240,6 @@ const own = (generation: Generation, dispose: Disposer): Disposer => {
 const captureOf = (options?: boolean | EventListenerOptions) => (typeof options === "boolean" ? options : !!options?.capture);
 const listenerBucketKey = (type: string, capture: boolean) => (capture ? `1:${type}` : `0:${type}`);
 
-/** Forgets records whose listener is gone (a fired `once`, a removed closure), so a live generation's records stay bounded. */
 function sweepListeners(generation: Generation) {
   let kept = 0;
   for (const [key, list] of generation.listeners) {
@@ -212,23 +271,18 @@ function install() {
   const proto = EventTarget.prototype;
   const addEventListener = proto.addEventListener;
   const removeEventListener = proto.removeEventListener;
-  const add = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
-    const generation = listener ? callerGeneration(add) : null;
-    if (generation?.retired) return;
-    addEventListener.call(this, type, listener, options);
-    if (!generation || !listener) return;
-    const capture = captureOf(options);
+  const recordListener = (generation: Generation, self: EventTarget, type: string, listener: EventListenerOrEventListenerObject, capture: boolean) => {
     const key = listenerBucketKey(type, capture);
     let bucket = generation.listeners.get(key);
     if (bucket) {
       for (let i = 0; i < bucket.length; i++) {
         const r = bucket[i]!;
-        if (r.listener.deref() === listener && r.target.deref() === this) return;
+        if (r.listener.deref() === listener && r.target.deref() === self) return;
       }
     } else {
       generation.listeners.set(key, (bucket = []));
     }
-    const target = new WeakRef(this);
+    const target = new WeakRef(self);
     const listenerRef = new WeakRef(listener as object);
     const dispose = () => {
       const t = target.deref();
@@ -240,17 +294,13 @@ function install() {
     generation.listenerCount++;
     if (generation.listenerCount > generation.sweepAt) sweepListeners(generation);
   };
-  const remove = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
-    removeEventListener.call(this, type, listener, options);
-    if (!listener || generations.size === 0) return;
-    const generation = callerGeneration(remove);
-    if (!generation || generation.retired) return;
-    const key = listenerBucketKey(type, captureOf(options));
+  const unrecordListener = (generation: Generation, self: EventTarget, type: string, listener: EventListenerOrEventListenerObject, capture: boolean) => {
+    const key = listenerBucketKey(type, capture);
     const bucket = generation.listeners.get(key);
     if (!bucket) return;
     for (let i = bucket.length - 1; i >= 0; i--) {
       const r = bucket[i]!;
-      if (r.listener.deref() === listener && r.target.deref() === this) {
+      if (r.listener.deref() === listener && r.target.deref() === self) {
         generation.disposers.delete(r.dispose);
         bucket.splice(i, 1);
         generation.listenerCount--;
@@ -258,6 +308,40 @@ function install() {
         break;
       }
     }
+  };
+  // Owners resolved later see the adds and removes in the order they were made; they hold the target and listener
+  // weakly meanwhile, as the records do.
+  const listenerLater = (fn: Function, self: EventTarget, type: string, listener: EventListenerOrEventListenerObject, capture: boolean, record: typeof recordListener) => {
+    const target = new WeakRef(self);
+    const listenerRef = new WeakRef(listener as object);
+    ownLater(fn, (generation) => {
+      const t = target.deref();
+      const l = listenerRef.deref();
+      if (t && l) record(generation, t, type, l as EventListenerOrEventListenerObject, capture);
+    });
+  };
+  const add = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+    if (listener && ownersLater()) {
+      addEventListener.call(this, type, listener, options);
+      listenerLater(add, this, type, listener, captureOf(options), recordListener);
+      return;
+    }
+    const generation = listener ? callerGeneration(add) : null;
+    if (generation?.retired) return;
+    addEventListener.call(this, type, listener, options);
+    if (!generation || !listener) return;
+    recordListener(generation, this, type, listener, captureOf(options));
+  };
+  const remove = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+    removeEventListener.call(this, type, listener, options);
+    if (!listener || generations.size === 0) return;
+    if (ownersLater()) {
+      listenerLater(remove, this, type, listener, captureOf(options), unrecordListener);
+      return;
+    }
+    const generation = callerGeneration(remove);
+    if (!generation || generation.retired) return;
+    unrecordListener(generation, this, type, listener, captureOf(options));
   };
   proto.addEventListener = add;
   proto.removeEventListener = remove;
@@ -267,6 +351,11 @@ function install() {
   const globalRemove = g.removeEventListener;
   if (globalAdd !== proto.addEventListener) {
     const addGlobal = function (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+      if (listener && ownersLater()) {
+        globalAdd.call(g, type, listener, options);
+        ownLater(addGlobal, (generation) => { own(generation, () => globalRemove.call(g, type, listener, options)); });
+        return;
+      }
       const generation = listener ? callerGeneration(addGlobal) : null;
       if (generation?.retired) return;
       globalAdd.call(g, type, listener, options);
@@ -276,41 +365,52 @@ function install() {
   }
 
   const timers = globalThis as unknown as Record<string, (...args: any[]) => any>;
-  const setTimeoutNative = timers.setTimeout!;
-  const setIntervalNative = timers.setInterval!;
-  const clearTimeoutNative = timers.clearTimeout!;
-  const clearIntervalNative = timers.clearInterval!;
+  const setTimeoutNative = nativeSetTimeout as unknown as (...args: any[]) => any;
+  const setIntervalNative = nativeSetInterval as unknown as (...args: any[]) => any;
+  const clearTimeoutNative = nativeClearTimeout as unknown as (...args: any[]) => any;
+  const clearIntervalNative = nativeClearInterval as unknown as (...args: any[]) => any;
   // On the timer object itself, not in a WeakMap: a WeakMap value reaches the UI's callback, and
   // JSC kept the replaced generations of a timer's key alive through it.
   const FORGET = Symbol("ui-scope.forget");
   const timerKey = (timer: unknown) => (typeof timer === "object" && timer !== null ? (timer as { [FORGET]?: Disposer }) : null);
 
   const scopedSetTimeout = function (this: unknown, callback: unknown, ...rest: unknown[]) {
-    const generation = typeof callback === "function" ? callerGeneration(scopedSetTimeout) : null;
-    if (!generation) return setTimeoutNative.call(this, callback, ...rest);
-    if (generation.retired) return INERT_TIMER;
+    if (typeof callback !== "function") return setTimeoutNative.call(this, callback, ...rest);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scopedSetTimeout);
+    if (!later && !generation) return setTimeoutNative.call(this, callback, ...rest);
+    if (generation?.retired) return INERT_TIMER;
     let forget: Disposer = () => {};
     const due = performance.now() + (Number(rest[0]) || 0);
     const timer = setTimeoutNative.call(this, function (this: unknown, ...args: unknown[]) {
       forget();
       return (callback as Function).apply(this, args);
     }, ...rest);
-    forget = own(generation, () => {
-      clearTimeoutNative(timer);
-      if (due - performance.now() <= RETIRED_TIMEOUT_GRACE_MS) generation.due.push({ at: due, run: () => (callback as Function)(...rest.slice(1)) });
-    });
+    const attach = (owner: Generation) => {
+      forget = own(owner, () => {
+        clearTimeoutNative(timer);
+        if (due - performance.now() <= RETIRED_TIMEOUT_GRACE_MS) owner.due.push({ at: due, run: () => (callback as Function)(...rest.slice(1)) });
+      });
+    };
+    if (generation) attach(generation);
+    else forget = ownLater(scopedSetTimeout, attach);
     const key = timerKey(timer);
-    if (key) key[FORGET] = forget;
+    if (key) key[FORGET] = () => forget();
     return timer;
   };
   const scopedSetInterval = function (this: unknown, callback: unknown, ...rest: unknown[]) {
-    const generation = typeof callback === "function" ? callerGeneration(scopedSetInterval) : null;
-    if (!generation) return setIntervalNative.call(this, callback, ...rest);
-    if (generation.retired) return INERT_TIMER;
+    if (typeof callback !== "function") return setIntervalNative.call(this, callback, ...rest);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scopedSetInterval);
+    if (!later && !generation) return setIntervalNative.call(this, callback, ...rest);
+    if (generation?.retired) return INERT_TIMER;
     const timer = setIntervalNative.call(this, callback, ...rest);
     const key = timerKey(timer);
-    const forget = own(generation, () => clearIntervalNative(timer));
-    if (key) key[FORGET] = forget;
+    let forget: Disposer = () => {};
+    const attach = (owner: Generation) => { forget = own(owner, () => clearIntervalNative(timer)); };
+    if (generation) attach(generation);
+    else forget = ownLater(scopedSetInterval, attach);
+    if (key) key[FORGET] = () => forget();
     return timer;
   };
   const clearScoped = (clear: (timer: unknown) => void) => function (this: unknown, timer: unknown) {
@@ -327,19 +427,23 @@ function install() {
   timers.clearInterval = clearScoped(clearIntervalNative);
 }
 
-/** Also scopes `proto[method]`, which must return its own unsubscribe (IPC `on`, store `subscribe`). */
 export function scopeDisposerMethod(proto: object, method: string) {
   const target = proto as Record<string, (...args: unknown[]) => unknown>;
   const original = target[method]!;
   const scoped = function (this: unknown, ...args: unknown[]) {
-    const generation = callerGeneration(scoped);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scoped);
+    const site = later ? captureSite(scoped) : null;
     const off = original.apply(this, args);
-    if (!generation || typeof off !== "function") return off;
-    if (generation.retired) {
+    if ((!later && !generation) || typeof off !== "function") return off;
+    if (generation?.retired) {
       (off as Disposer)();
       return off;
     }
-    const forget = own(generation, off as Disposer);
+    let forget: Disposer = () => {};
+    const attach = (owner: Generation) => { forget = own(owner, off as Disposer); };
+    if (generation) attach(generation);
+    else forget = ownSiteLater(site!, attach);
     return function (this: unknown, ...offArgs: unknown[]) {
       forget();
       return (off as Function).apply(this, offArgs);
@@ -351,14 +455,6 @@ export function scopeDisposerMethod(proto: object, method: string) {
 const SUBSCRIBE = /^on[A-Z]/;
 const scopedSurfaces = new WeakSet<object>();
 
-/**
- * Scopes every subscription on `surface` (an `on…` method returning its unsubscribe, as all of
- * `window.desktop`'s are) and on its nested objects to the generation that calls it. The
- * UI event listeners' own `on` is scoped too, but only when every frame between it and the UI is a
- * transparent one; host code layered over the API (the device link's chat routing, which keeps
- * listener sets of its own) is not, and what the UI subscribed through it would outlive its
- * generation and pin all of that generation's code.
- */
 export function scopeSubscriptions<T extends object>(surface: T): T {
   const visit = (target: object, depth: number) => {
     if (depth > 4 || scopedSurfaces.has(target)) return;
@@ -378,29 +474,32 @@ export function scopeSubscriptions<T extends object>(surface: T): T {
   return surface;
 }
 
-/**
- * Scopes a one-shot callback scheduler such as requestAnimationFrame: a replaced generation's
- * pending callbacks are cancelled and it can't schedule new ones.
- */
 export function scopeCallbackScheduler(host: Record<string, any>, schedule: string, cancel: string) {
   const original = host[schedule] as (callback: (...args: any[]) => unknown, ...rest: unknown[]) => unknown;
   const cancelOriginal = host[cancel] as (handle: unknown) => void;
   const forgets = new Map<unknown, Disposer>();
   const scoped = function (this: unknown, callback: (...args: any[]) => unknown, ...rest: unknown[]) {
-    const generation = typeof callback === "function" ? callerGeneration(scoped) : null;
-    if (!generation) return original.call(this, callback, ...rest);
-    if (generation.retired) return 0;
+    if (typeof callback !== "function") return original.call(this, callback, ...rest);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scoped);
+    if (!later && !generation) return original.call(this, callback, ...rest);
+    if (generation?.retired) return 0;
     let handle: unknown;
-    const forget = own(generation, () => {
-      forgets.delete(handle);
-      cancelOriginal.call(host, handle);
-    });
+    let forget: Disposer = () => {};
+    const attach = (owner: Generation) => {
+      forget = own(owner, () => {
+        forgets.delete(handle);
+        cancelOriginal.call(host, handle);
+      });
+    };
+    if (generation) attach(generation);
+    else forget = ownLater(scoped, attach);
     handle = original.call(this, function (this: unknown, ...args: unknown[]) {
       forget();
       forgets.delete(handle);
       return callback.apply(this, args);
     }, ...rest);
-    forgets.set(handle, forget);
+    forgets.set(handle, () => forget());
     return handle;
   };
   host[schedule] = scoped;
@@ -411,14 +510,12 @@ export function scopeCallbackScheduler(host: Record<string, any>, schedule: stri
   };
 }
 
-/** What a host call hands the UI that it must give back: an unsubscribe or release function, or a `Symbol.dispose` resource. */
 function disposerOf(value: unknown): Disposer | null {
   if (typeof value === "function") return value as Disposer;
   const dispose = value !== null && typeof value === "object" ? (value as { [Symbol.dispose]?: unknown })[Symbol.dispose] : undefined;
   return typeof dispose === "function" ? () => dispose.call(value) : null;
 }
 
-/** `value` now belongs to `generation`: given back when it is replaced, or at once if it already was. */
 function adopt(generation: Generation, value: unknown): unknown {
   const dispose = disposerOf(value);
   if (!dispose) return value;
@@ -428,18 +525,12 @@ function adopt(generation: Generation, value: unknown): unknown {
   }
   const forget = own(generation, dispose);
   if (typeof value !== "function") return value;
-  // A release can carry methods of its hold (a view's `setShown`): they come along.
   return Object.assign(function (this: unknown, ...args: unknown[]) {
     forget();
     return (value as Function).apply(this, args);
   }, value);
 }
 
-/**
- * A host promise the UI awaits, handed over through a link the generation cuts when it is
- * replaced: a page that never settles (a media page that doesn't start) then holds nothing of
- * the replaced UI, and what it settles with later is given back (a lease is released).
- */
 function relay(generation: Generation, source: PromiseLike<unknown>): Promise<unknown> {
   let link: { resolve(value: unknown): void; reject(error: unknown): void } | null = null;
   const settled = new Promise((resolve, reject) => { link = { resolve, reject }; });
@@ -464,12 +555,6 @@ function relay(generation: Generation, source: PromiseLike<unknown>): Promise<un
 
 const retiredCallback = () => undefined;
 
-/**
- * The callback `fn` as a host method may keep it (a sink, a subscriber, a page's event handler):
- * a stand-in that calls it until `generation` is replaced and does nothing after, so a host that
- * keeps it past then (a call that never settles) holds none of the replaced UI. The same `fn`
- * gets the same stand-in, so a later removal by identity still matches.
- */
 function handOver(generation: Generation, fn: Function): Function {
   const handed = generation.handed;
   if (!handed) return retiredCallback;
@@ -506,14 +591,6 @@ function scopeCall(original: Function): Function {
   return scoped;
 }
 
-/**
- * Hands `surface` (an object the host gives the UI: `globalThis.stella`, its `host`, the chat
- * feed) to hot-swapped generations. Every method on it, on its nested objects and on the classes
- * of its class instances (the media pages) gives the calling generation what it returns: an
- * unsubscribe or release function or a `Symbol.dispose` resource is given back when that
- * generation is replaced, and a promise reaches it only while it is live. Host callers are
- * untouched. `skip` names methods that only read (called on every render).
- */
 export function scopeUiFacing<T extends object>(surface: T, skip: readonly string[] = []): T {
   const visit = (target: object, seen: WeakSet<object>) => {
     if (seen.has(target)) return;
@@ -536,10 +613,6 @@ export function scopeUiFacing<T extends object>(surface: T, skip: readonly strin
   return surface;
 }
 
-/**
- * Ties a resource the caller's generation opened (a WebSocket) to that generation: closed when it
- * is replaced, refused once it is.
- */
 export function ownByCaller(fn: Function, close: Disposer): "live" | "host" | "retired" {
   const generation = callerGeneration(fn);
   if (!generation) return "host";
@@ -550,13 +623,13 @@ export function ownByCaller(fn: Function, close: Disposer): "live" | "host" | "r
 
 export type UiScope = { dispose(): void };
 
-/** Code in `url` (a sourceURL ending in `?swapfile`) belongs to the generation `owner` gives for its line; `null` forgets the file. */
 export function mapFileLines(url: string, owner: ((line: number) => number | undefined) | null) {
+  // A file mapped again or dropped changes what its lines resolve to; sites recorded under the old mapping resolve first.
+  if (fileLines.has(url)) resolveOwnersNow();
   if (owner) fileLines.set(url, owner);
   else fileLines.delete(url);
 }
 
-/** Opens generation `id` (the `?swap=<id>` in its code's sourceURL) and runs `evaluate`; the scope undoes everything it registers. */
 export function evaluateInScope<T>(id: number, evaluate: () => T): { value: T; scope: UiScope } {
   install();
   const generation: Generation = { id, retired: false, disposers: new Set(), due: [], listeners: new Map(), listenerCount: 0, sweepAt: 256, handed: { standIns: new WeakMap(), targets: new WeakMap() } };
@@ -564,6 +637,7 @@ export function evaluateInScope<T>(id: number, evaluate: () => T): { value: T; s
   const scope: UiScope = {
     dispose() {
       if (generation.retired) return;
+      resolveOwnersNow();
       generation.retired = true;
       generation.handed = null;
       const disposers = [...generation.disposers];

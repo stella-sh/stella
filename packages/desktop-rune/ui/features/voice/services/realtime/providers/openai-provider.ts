@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { ASK_STELLA_SESSION_TOOLS } from "../ask-stella-tool";
 import { OpenAIWebRTCTransport } from "../transports/openai-webrtc-transport";
 import { bearerSdpFetcher } from "../transports/sdp-fetchers";
@@ -24,7 +25,7 @@ export const openaiProvider: ProviderModule = {
   async fetchToken(ctx): Promise<VoiceSessionToken> {
     const voiceApi = window.desktop?.voice;
     if (!voiceApi) {
-      throw new Error("Voice API is not available.");
+      throw new Error(translateNow("features.voice.errors.apiUnavailable"));
     }
     const result = await voiceApi.createOpenAISession({
       instructions: ctx.instructions,

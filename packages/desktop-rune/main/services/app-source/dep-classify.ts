@@ -1,13 +1,3 @@
-// Two-stage fail-closed dependency classifier for zero-restart `bun install`:
-//   Stage 1 (static): diffs `bun.lock` (full tuple: spec + resolution + meta + integrity, plus
-//     top-level policy keys & workspace declarations), changed `package.json` files (lifecycle
-//     scripts, trusted/patched/overrides/resolutions/workspaces), and patch/config files.
-//     Fails closed on any unexplained lockfile diff, opaque resolution, or policy/script change.
-//   Stage 2 (filesystem): inspects EVERY changed target package inside a background-staged
-//     `scratch/node_modules/.bun/` directory, verifying `package.json` `name` & `version` identity,
-//     absence of lifecycle scripts, native build metadata/files/extensions, and ELF/Mach-O/PE magic
-//     headers. Fails closed if any target package is missing or uninspected.
-
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
@@ -176,14 +166,12 @@ function parseBunLock(text: string): ParsedBunLock | null {
   }
 }
 
-/** Splits `"@scope/name@1.2.3"` or `"pkg@1.2.3"` into `{ name, version }`. */
 function splitPkgSpec(spec: string): { name: string; version: string } | null {
   const at = spec.lastIndexOf("@");
   if (at <= 0 || at >= spec.length - 1) return null;
   return { name: spec.slice(0, at), version: spec.slice(at + 1) };
 }
 
-/** Structural equality for parsed JSON values without stringifying allocations. */
 function jsonEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
@@ -220,7 +208,6 @@ type BatchBlob =
 const GIT_PATH_MISSING_RE =
   /does not exist in|exists on disk, but not in|Invalid object name/i;
 
-/** Reads multiple `<commit>:<file>` blobs in a single `git cat-file --batch` subprocess, distinguishing missing paths from read/process errors. */
 async function showFilesBatch(
   cwd: string,
   specs: string[],
@@ -401,7 +388,6 @@ function toTarget(entry: LockPkgEntry): DepTarget {
   };
 }
 
-/** Collects dependency names whose declaration was added or changed in non-root workspaces. */
 function changedWorkspaceDepNames(beforeLock: ParsedBunLock, afterLock: ParsedBunLock): {
   changedNames: Set<string>;
   workspaceStructureChanged: boolean;
@@ -433,7 +419,6 @@ function changedWorkspaceDepNames(beforeLock: ParsedBunLock, afterLock: ParsedBu
   return { changedNames, workspaceStructureChanged, anyWorkspaceDiff };
 }
 
-/** Stage 1: fail-closed static inspection of `bun.lock`, `package.json` diffs, and patch/config files. */
 export async function classifyDepsStatic(
   cwd: string,
   from: string,
@@ -441,7 +426,6 @@ export async function classifyDepsStatic(
   changedPaths: string[],
   signal?: AbortSignal,
 ): Promise<StaticDepClassification> {
-  // 1. Any patch file, Bun config, npmrc, or workspace postinstall script change requires full install + restart.
   let lockChanged = false;
   const pkgJsonFiles: Array<{ file: string; norm: string }> = [];
   for (const file of changedPaths) {
@@ -458,7 +442,6 @@ export async function classifyDepsStatic(
     }
   }
 
-  // Batch-read all changed package.json files (and bun.lock ONLY if bun.lock actually changed) in ONE git call.
   const batchSpecs: string[] = [];
   for (const { file } of pkgJsonFiles) {
     batchSpecs.push(`${from}:${file}`, `${to}:${file}`);
@@ -468,7 +451,6 @@ export async function classifyDepsStatic(
   }
   const blobs = await showFilesBatch(cwd, batchSpecs, signal);
 
-  // 2. Inspect EVERY changed package.json (root and workspace) for policy keys & lifecycle scripts.
   let anyPkgDepFieldChanged = false;
   for (const { file, norm } of pkgJsonFiles) {
     const beforeBlob = blobs.get(`${from}:${file}`);
@@ -533,7 +515,6 @@ export async function classifyDepsStatic(
     }
   }
 
-  // 3. Compare bun.lock thoroughly (only when bun.lock is in changedPaths).
   if (!lockChanged) {
     if (anyPkgDepFieldChanged) {
       return {
@@ -587,7 +568,6 @@ export async function classifyDepsStatic(
     return { pureJs: false, reason: "Could not parse bun.lock cleanly; falling back to restart." };
   }
 
-  // Reject any lockfile version, trustedDependencies, patchedDependencies, or overrides changes.
   for (const key of [
     "lockfileVersion",
     "configVersion",
@@ -616,7 +596,6 @@ export async function classifyDepsStatic(
 
   for (const [key, entry] of afterPkgs) {
     const prev = beforePkgs.get(key);
-    // Compare the ENTIRE lock tuple (spec, resolution, meta, integrity) — never just `spec`!
     if (
       prev &&
       prev.tupleLength === entry.tupleLength &&
@@ -641,8 +620,6 @@ export async function classifyDepsStatic(
       const storeEntries = await fs.readdir(bunStore, { withFileTypes: true }).catch(() => null);
       existingStoreIndex = storeEntries ? indexBunStoreByName(storeEntries) : null;
     }
-    // Best-effort check of the currently installed copy of a removed package: if it had lifecycle
-    // scripts or native binaries, removing it also requires a full restart.
     const existingProblem = existingStoreIndex
       ? await inspectExistingInstalledPackage(cwd, toTarget(entry), existingStoreIndex)
       : null;
@@ -652,8 +629,6 @@ export async function classifyDepsStatic(
     removed.push(toTarget(entry));
   }
 
-  // Check workspace dependency additions that may reuse an already-locked package (e.g. moving a
-  // root-only devDependency into a non-root workspace so `--filter '!./'` newly installs it).
   const wsDiff = changedWorkspaceDepNames(beforeLock, afterLock);
   if (wsDiff.workspaceStructureChanged) {
     return { pureJs: false, reason: "Workspace list in bun.lock changed (requires full install & restart)." };
@@ -701,7 +676,6 @@ export async function classifyDepsStatic(
 
   const targets = [...targetByKey.values()];
 
-  // Fail closed on any unexplained bun.lock diff (never silently inspect zero packages!).
   if (targets.length === 0 && removed.length === 0) {
     return {
       pureJs: false,
@@ -712,7 +686,6 @@ export async function classifyDepsStatic(
   return { pureJs: true, targets, removed, requiresInstall: true };
 }
 
-/** Checks if the first 4 bytes of a file match ELF, Mach-O, fat Mach-O, or PE/MZ executable headers. */
 async function hasNativeBinaryMagic(filePath: string): Promise<{ ok: true; magic: string | null } | { ok: false; error: string }> {
   let handle: fs.FileHandle | null = null;
   try {
@@ -744,10 +717,8 @@ async function hasNativeBinaryMagic(filePath: string): Promise<{ ok: true; magic
   }
 }
 
-/** Walks a single installed package directory verifying identity, scripts, and zero native binaries. */
 async function inspectPackageDir(pkgDir: string, target: DepTarget): Promise<string | null> {
   const { spec, name, version } = target;
-  // 1. package.json MUST exist, parse cleanly, and match the expected package name & version!
   const manifestPath = path.join(pkgDir, "package.json");
   let manifestRaw: string;
   try {
@@ -780,7 +751,6 @@ async function inspectPackageDir(pkgDir: string, target: DepTarget): Promise<str
     }
   }
 
-  // 2. Walk every file inside the package (skip nested node_modules; each .bun entry is inspected individually).
   const magicCandidates: string[] = [];
   const stack: string[] = [pkgDir];
   while (stack.length > 0) {
@@ -813,7 +783,6 @@ async function inspectPackageDir(pkgDir: string, target: DepTarget): Promise<str
       if (NATIVE_FILE_EXTENSIONS.has(ext) || /\.so\.\d/.test(lower)) {
         return `${spec} contains native binary "${entry.name}"`;
       }
-      // Check native executable magic bytes on ANY file outside known text extensions (plus anything under bin/ or prebuild/).
       if (!ext || !KNOWN_TEXT_EXTENSIONS.has(ext) || inBinaryDir) {
         magicCandidates.push(full);
       }
@@ -855,11 +824,6 @@ async function inspectExistingInstalledPackage(
   return null;
 }
 
-/**
- * Stage 2 (fail-closed): inspects EVERY added or updated target package installed under
- * `stagedDir/node_modules/.bun/` to prove it exists on disk with matching name/version, zero
- * lifecycle scripts, and zero native addons or compiled binaries.
- */
 export async function inspectStagedPackages(
   stagedDir: string,
   targets: DepTarget[],
@@ -876,7 +840,6 @@ export async function inspectStagedPackages(
     return { pureJs: false, reason: "Staged node_modules/.bun was not found after background install." };
   }
 
-  // Deduplicate targets by canonical `name@version` while preserving every distinct package version.
   const uniqueTargets = new Map<string, DepTarget>();
   for (const target of targets) {
     if (!target.name || !target.version) {

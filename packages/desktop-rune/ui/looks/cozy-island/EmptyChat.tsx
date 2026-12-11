@@ -8,7 +8,6 @@ import { WORDS } from "./words";
 
 const LETTER_MS = 26;
 
-/** The empty chat: Stella says hello in a dialogue bubble, with a greeting that suits both the hour and the scene's sky, the second line typed on as it would be spoken. */
 export function EmptyChat() {
   const t = useTokens();
   const { p, lip } = kit(t);

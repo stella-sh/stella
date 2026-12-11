@@ -1,43 +1,30 @@
 import type { ThemeColors } from "@stella/theme";
 import type { Tokens } from "../../theme/tokens";
 
-/** What the sketchbook is drawn with: a day page in ink and markers, a night page in gel pen and chalk. */
 export type Page = {
   paper: string;
-  /** A loose sheet laid on the page (notes, menus, the composer). */
   sheet: string;
   ink: string;
   pencil: string;
-  /** The dot grid and the page's fibres. */
   grid: string;
   fibre: string;
-  /** The ruled margin. */
   margin: string;
-  /** The highlighter behind hovered and chosen things. */
   marker: string;
   markerOpacity: number;
-  /** The wash on what you press to go: the send button, a primary button. */
   wash: string;
   washShade: string;
-  /** The user's note and what is written on it. */
   note: string;
   noteInk: string;
-  /** The line round the note, which has to show against the note itself on a dark page. */
   noteEdge: string;
   sticky: string;
-  /** The panel code is written in. */
   code: string;
   tape: string;
-  /** An index tab at rest. */
   tab: string;
   ring: string;
   ringShine: string;
   hole: string;
-  /** The pale fibre a torn edge shows. */
   torn: string;
-  /** The ink of a rubber stamp. */
   stamp: string;
-  /** The colours a doodle may be drawn in besides ink. */
   crayons: readonly string[];
   stain: string;
 };

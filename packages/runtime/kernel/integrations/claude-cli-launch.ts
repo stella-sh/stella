@@ -2,8 +2,10 @@ import { steadyNow } from "@stella/contracts/server-clock";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isStandInActive } from "@stella/contracts/stand-in";
 import { claudeCliCommandEnv, runCliCommand } from "./claude-cli-command.js";
-import { CLI_REPAIR_TIMEOUT_MS, CLI_VERSION_PATTERN, cliRealPath, createCliKeeper, type CliInstall, type CliLaunch, type CliRepairOutcome, type CliUnusable } from "./cli-keeper.js";
+import { standInClaudeCliInspect, standInClaudeCliLaunch } from "./stand-in/claude-cli-launch.js";
+import { CLI_REPAIR_TIMEOUT_MS, CLI_VERSION_PATTERN, cliRealPath, createCliKeeper, type CliInstall, type CliLaunch, type CliRepairOutcome, type CliUnusable, type SelectCliOptions } from "./cli-keeper.js";
 import {
   findUnrunnableExternalCliPath,
   resolveExternalCliPath,
@@ -276,6 +278,12 @@ export const claudeCliKeeper = createCliKeeper<ClaudeCliInstallMethod>({
 
 export const noteClaudeCliLaunchFailed = claudeCliKeeper.noteLaunchFailed;
 
-export const selectClaudeCli = claudeCliKeeper.select;
+export const selectClaudeCli = async (options: SelectCliOptions = {}): Promise<ClaudeCliLaunch> =>
+  isStandInActive(options.env ?? process.env)
+    ? await standInClaudeCliLaunch()
+    : await claudeCliKeeper.select(options);
 
-export const inspectClaudeCli = claudeCliKeeper.inspect;
+export const inspectClaudeCli = async (
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ install: ClaudeCliInstall; check: Awaited<ReturnType<typeof standInClaudeCliInspect>>["check"] } | null> =>
+  isStandInActive(env) ? await standInClaudeCliInspect<ClaudeCliInstallMethod>("other") : await claudeCliKeeper.inspect(env);

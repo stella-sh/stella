@@ -1,6 +1,3 @@
-// Body for `session.ts eval`: starts the media page in its system WebView and runs a loopback
-// RTCPeerConnection pair there carrying a WebAudio tone (no microphone needed), then reports the
-// page's capabilities, ICE and received audio. The page posts the result on its bridge.
 const media = stella.host.media;
 const t0 = performance.now();
 const release = await media.use();

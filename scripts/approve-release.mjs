@@ -58,7 +58,6 @@ const source = git(["rev-parse", "--verify", `${ref}^{commit}`]);
 const tree = git(["rev-parse", `${source}^{tree}`]);
 const name = `${APPROVAL_TAG_PREFIX}${label}`;
 
-// On origin: the approval names a commit everyone can fetch.
 git(["fetch", "-q", "origin"]);
 if (!git(["for-each-ref", "--contains", source, "--format=%(refname)", "refs/remotes/origin/"])) {
   fail(`${source.slice(0, 12)} is on no origin branch; push the release branch first.`);

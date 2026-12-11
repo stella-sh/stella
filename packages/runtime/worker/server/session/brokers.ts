@@ -4,6 +4,7 @@ import {
   type HostLlmCredentialsResult,
 } from "@stella/contracts/protocol";
 import { setLocalLlmCredentialAccessBroker } from "../../../kernel/storage/local-llm-credential-access.js";
+import { isLentAi, lentLlmCredentials } from "../../../kernel/lent-ai.js";
 import type * as HostBus from "../host-bus.js";
 import type { SessionFinalizer } from "./storage.js";
 
@@ -23,9 +24,11 @@ export const make = async (args: {
   const requestHostLlmCredentials = async (
     request: HostLlmCredentialsRequest,
   ): Promise<HostLlmCredentialsResult> =>
-    await hostBus.request(METHOD_NAMES.HOST_LLM_CREDENTIALS_REQUEST, request, {
-      retryOnDisconnect: true,
-    });
+    isLentAi()
+      ? await lentLlmCredentials(request)
+      : await hostBus.request(METHOD_NAMES.HOST_LLM_CREDENTIALS_REQUEST, request, {
+          retryOnDisconnect: true,
+        });
 
   const refreshLocalLlmCredentialAccess = async (): Promise<void> => {
     const result = await requestHostLlmCredentials({ operation: "list" });
@@ -61,7 +64,7 @@ export const make = async (args: {
           operation: "get",
           kind: "oauth-api-key",
           provider,
-          ...(options?.forceRefresh ? { forceRefresh: true } : {}),
+          ...(options?.forceRefresh ? { forceRefresh: true, refusedFingerprint: options.refusedFingerprint } : {}),
         });
         return value.ok && "value" in value ? value.value : null;
       },
@@ -83,6 +86,8 @@ export const make = async (args: {
           ...(result.email ? { email: result.email } : {}),
           signedIn: result.signedIn,
           ...(result.unreachable ? { unreachable: result.unreachable } : {}),
+          ...(result.plan ? { plan: result.plan } : {}),
+          ...(result.seatTier ? { seatTier: result.seatTier } : {}),
         };
       },
     });

@@ -156,6 +156,7 @@ export const listIntegrationActions = async (
     clauses.push("action > ?");
     params.push(args.cursor);
   }
+  // sql-binds: at most 8 words (sliced above) plus 3 values
   for (const word of words) {
     clauses.push("search_text LIKE ? ESCAPE '\\'");
     params.push(`%${word.replace(/[\\%_]/gu, (char) => `\\${char}`)}%`);
@@ -317,6 +318,7 @@ export const publishIntegration = async (
   ];
   for (let offset = 0; offset < actions.length; offset += INSERT_ROWS_PER_STATEMENT) {
     const chunk = actions.slice(offset, offset + INSERT_ROWS_PER_STATEMENT);
+    // sql-binds: INSERT_ROWS_PER_STATEMENT (20) rows x 5 columns = 100, the limit
     statements.push(
       db
         .prepare(

@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogBody, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle, T } from "../../kit/compat";
+import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle } from "../../kit";
 import { useRemoteExecutionConsent } from "./remote-execution-consent.styles";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { useCallback, useEffect, useState } from "react";
@@ -73,10 +73,6 @@ export const DeviceWorkOfferLayer = () => {
       devices?.some((device) => device.deviceId !== deviceId),
   );
 
-  // Opens only in a calm moment: the window shown and focused, nothing modal open (another
-  // dialog, a menu), and no input for a few seconds. Input comes from the engine, which sees every
-  // key, press and wheel in Stella's windows; an engine without `input.last` leaves the input the
-  // UI hears (keys, presses and edits on its elements).
   useEffect(() => {
     if (!eligible || open) return;
     const since = steadyNow();
@@ -137,32 +133,26 @@ export const DeviceWorkOfferLayer = () => {
   if (!open) return null;
 
   return (
-    <Dialog open onOpenChange={(next) => {
+    <Dialog id="device-work-offer-layer" open onOpenChange={(next) => {
         if (!next && !answering) finish();
-      }}>
-      <DialogContent fit {...s.remoteExecutionConsent} data-device-work-offer="">
+      }} size="sm" fit>
         <DialogHeader>
           <DialogTitle>{t("global.deviceWorkOffer.title")}</DialogTitle>
-          <DialogCloseButton aria-label={t("common.close")} />
+          <DialogCloseButton />
         </DialogHeader>
-        <DialogBody {...s.remoteExecutionConsentBody}>
-          <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+        <DialogBody><col w="full" {...s.remoteExecutionConsentBody}>
+          <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
             {t("global.deviceWorkOffer.body")}
-          </DialogDescription>
-          <T w="full" {...s.remoteExecutionConsentNote}>{t("global.deviceWorkOffer.note")}</T>
+          </text>
+          <text w="full" {...s.remoteExecutionConsentNote}>{t("global.deviceWorkOffer.note")}</text>
           {failed ? (
-            <T w="full" {...s.remoteExecutionConsentError}>{t("global.deviceWorkOffer.failed")}</T>
+            <text w="full" {...s.remoteExecutionConsentError}>{t("global.deviceWorkOffer.failed")}</text>
           ) : null}
           <row {...s.remoteExecutionConsentActions}>
-            <Button variant="ghost" disabled={answering} className="pill-btn pill-btn--lg" data-offer-action="later" onClick={finish}>
-              {t("global.deviceWorkOffer.later")}
-            </Button>
-            <Button variant="primary" disabled={answering} className="pill-btn pill-btn--primary pill-btn--lg" data-offer-action="allow" onClick={() => void allow()}>
-              {t("global.deviceWorkOffer.allow")}
-            </Button>
+            <Button size="lg" disabled={answering} onPress={finish}>{t("global.deviceWorkOffer.later")}</Button>
+            <Button variant="primary" size="lg" disabled={answering} onPress={() => void allow()}>{t("global.deviceWorkOffer.allow")}</Button>
           </row>
-        </DialogBody>
-      </DialogContent>
+        </col></DialogBody>
     </Dialog>
   );
 };

@@ -3,11 +3,6 @@ import type { HostElement } from "../../../host/reconciler";
 import type { VectorPath } from "../../../host/rune-jsx/props";
 import { area, draw, hatch, line, loop, nib, ring, scribble, swipe, thread, type Pt, type Stroke } from "./rough";
 
-/**
- * The boil: every outline is drawn again a few times a second, a little differently each time, as
- * hand-drawn animation shot on twos. One clock steps them all (`BoilClock` in the page), half on
- * each beat so the page shimmers rather than pulses, and each step is one frame for the engine.
- */
 type Boiler = (beat: number) => void;
 const boilers = new Set<Boiler>();
 let beat = 0;
@@ -19,7 +14,6 @@ export function boilBeat() {
   for (const boiler of boilers) boiler(beat);
 }
 
-/** Joins the boil; the returned function leaves it. */
 export function addBoiler(boiler: Boiler): () => void {
   boilers.add(boiler);
   return () => {
@@ -29,45 +23,33 @@ export function addBoiler(boiler: Boiler): () => void {
 
 export type Size = { w: number; h: number };
 
-/** A surface's measured size, changing only when the measure does. */
 export function useSize(initial: Size | null = null): [Size | null, (next: Size) => void] {
   const [size, setSize] = useState<Size | null>(initial);
   const onSize = useCallback((next: Size) => setSize((was) => (was && was.w === next.w && was.h === next.h ? was : { w: next.w, h: next.h })), []);
   return [size, onSize];
 }
 
-/** Variants a line cycles through. */
 const FRAMES = 4;
-/** Room around a surface for lines that overshoot its corners. */
 export const BLEED = 8;
 
 let nextSeed = 1;
 export const newSeed = () => (nextSeed = (Math.imul(nextSeed, 48271) + 12345) | 0) & 0xffff;
 
 export type InkSpec = {
-  /** `pill`: one stroke round a rounded box. `box`: four ruled sides that cross at the corners. `round`: a circle. `under`: only a line beneath. */
   shape: "pill" | "box" | "round" | "under";
   r?: number;
   ink: string;
   weight?: number;
-  /** How far inside the surface the line runs. */
   inset?: number;
-  /** A flat fill inside the line, laid a little off register. */
   wash?: string;
   washOpacity?: number;
-  /** A second, shaded layer over the wash, as a watercolour pools. */
   shade?: string;
-  /** A pencil scribble shading the inside, scribbled again with every frame. */
   scribble?: string;
-  /** Pencil hatching below and to the right, in place of a drop shadow. */
   hatch?: string;
   depth?: number;
-  /** How much one frame differs from the next. */
   boil?: number;
   wander?: number;
-  /** Draws itself in when it appears. */
   sketchIn?: boolean;
-  /** Holds still (a surface that is only read). */
   still?: boolean;
 };
 
@@ -120,10 +102,6 @@ function ground(spec: InkSpec, w: number, h: number, seed: number): VectorPath[]
 
 const SKETCH_MS = 380;
 
-/**
- * A surface's hand-drawn frame, sized from the surface it sits in: its wash and pencil shadow
- * (still), and its ink outline (boiling). Goes in a surface's `under`.
- */
 export function Ink(spec: InkSpec) {
   const [size, setSize] = useSize();
   const seed = useRef(0);
@@ -208,7 +186,6 @@ export function Ink(spec: InkSpec) {
 
 const sameSpec = (a: InkSpec, b: InkSpec) => a.shape === b.shape && a.r === b.r && a.ink === b.ink && a.weight === b.weight && a.inset === b.inset && a.boil === b.boil && a.wander === b.wander && a.scribble === b.scribble;
 
-/** A highlighter swipe that shows while the surface it is in is hovered (the surface is a `hoverGroup`). */
 export function Marker({ color, opacity, inset = 4, always = false }: { color: string; opacity: number; inset?: number; always?: boolean }) {
   const [size, setSize] = useSize();
   const seed = useRef(0);

@@ -1,0 +1,248 @@
+name: Sign Bun (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload the signed zips to R2 runtimes/bun/<release>-signed/ (off: sign and check only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-bun-windows
+  cancel-in-progress: false
+
+env:
+  STELLA_UPDATE_SIGNER: ${{ vars.STELLA_UPDATE_SIGNER || 'FromYou, LLC' }}
+  PUBLIC_BASE: ${{ vars.STELLA_RELEASES_URL || 'https://dl.stella.sh' }}/runtimes/bun
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    environment: windows-signing
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 30
+    outputs:
+      release: ${{ steps.pins.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Download the pinned zips and check them
+        id: pins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $pins = (Get-Content packages/desktop/launcher.json -Raw | ConvertFrom-Json).bun
+          $work = Join-Path $env:RUNNER_TEMP "bun"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $release = $null
+          $list = @()
+          foreach ($key in @("win-x64", "win-x64-baseline", "win-arm64")) {
+            $asset = $pins.assets.$key
+            if (-not $asset) { throw "launcher.json pins no Bun for $key" }
+            $prefix = "$env:PUBLIC_BASE/"
+            if (-not $asset.url.StartsWith($prefix)) { throw "$key's Bun ($($asset.url)) is not on $env:PUBLIC_BASE" }
+            $rest = $asset.url.Substring($prefix.Length).Split("/")
+            if ($rest.Count -ne 2) { throw "Unexpected Bun URL $($asset.url)" }
+            if ($rest[0].EndsWith("-signed")) { throw "$key already pins a signed build ($($asset.url))" }
+            if ($release -and $release -ne $rest[0]) { throw "The Windows pins name two releases ($release, $($rest[0]))" }
+            $release = $rest[0]
+            $zip = Join-Path $work $rest[1]
+            & curl.exe -fsSL --retry 3 -o $zip $asset.url
+            if ($LASTEXITCODE -ne 0) { throw "Could not download $($asset.url)" }
+            $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+            if ($sha -ne $asset.sha256) { throw "$($asset.url): sha256 $sha, launcher.json pins $($asset.sha256)" }
+            $out = Join-Path $work $key
+            New-Item -ItemType Directory -Force -Path $out | Out-Null
+            & tar.exe -xf $zip -C $out
+            if ($LASTEXITCODE -ne 0) { throw "Could not unpack $zip" }
+            $exe = Join-Path $out ($asset.member -replace "/", "\")
+            if (-not (Test-Path $exe -PathType Leaf)) { throw "$zip has no $($asset.member)" }
+            $state = (Get-AuthenticodeSignature $exe).Status
+            Write-Output "$key $($rest[1]) sha256 $sha, $($asset.member) is $state"
+            if ($state -eq "Valid") { throw "$($asset.member) in $($rest[1]) is already signed" }
+            $list += [pscustomobject]@{ key = $key; zip = $rest[1]; member = $asset.member; exe = $exe }
+          }
+          $list | ConvertTo-Json | Set-Content (Join-Path $work "assets.json")
+          "release=$release" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "Signing Bun $($pins.version) from runtimes/bun/$release/ for runtimes/bun/$release-signed/"
+
+      - name: List the bun.exe files to sign
+        id: files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assets = Get-Content (Join-Path $env:RUNNER_TEMP "bun\assets.json") -Raw | ConvertFrom-Json
+          "list=$((@($assets) | ForEach-Object { $_.exe }) -join ',')" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Azure login (GitHub OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Sign bun.exe
+        uses: azure/artifact-signing-action@v2.0.0
+        with:
+          azure-tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          azure-client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ steps.files.outputs.list }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: "Stella runtime (Bun)"
+          description-url: https://stella.sh
+
+      - name: Check the signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $normalize = { param($v) (($v -replace "[,.]", "") -replace "\s+", " ").Trim().ToUpperInvariant() }
+          $files = @((Get-Content (Join-Path $env:RUNNER_TEMP "bun\assets.json") -Raw | ConvertFrom-Json) | ForEach-Object { $_.exe })
+          foreach ($exe in $files) {
+            $signature = Get-AuthenticodeSignature $exe
+            if ($signature.Status -ne "Valid") { throw "$exe signature is $($signature.Status)" }
+            $publisher = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ((& $normalize $publisher) -ne (& $normalize $env:STELLA_UPDATE_SIGNER)) { throw "$exe is signed by '$publisher'" }
+            if (-not $signature.TimeStamperCertificate) { throw "$exe has no timestamp" }
+            Write-Output "$exe signed by $($signature.SignerCertificate.Subject), timestamped by $($signature.TimeStamperCertificate.Subject)"
+          }
+
+      - name: The signed x64 builds still run
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $version = (Get-Content packages/desktop/launcher.json -Raw | ConvertFrom-Json).bun.version
+          $assets = Get-Content (Join-Path $env:RUNNER_TEMP "bun\assets.json") -Raw | ConvertFrom-Json
+          foreach ($asset in $assets | Where-Object { $_.key -ne "win-arm64" }) {
+            $said = (& $asset.exe --version).Trim()
+            if ($LASTEXITCODE -ne 0 -or $said -ne $version) { throw "$($asset.key) bun.exe --version said '$said' (exit $LASTEXITCODE), launcher.json pins $version" }
+            Write-Output "$($asset.key) bun.exe --version: $said"
+          }
+
+      - name: Collect the signed builds
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "bun"
+          $out = Join-Path $env:RUNNER_TEMP "signed"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $assets = Get-Content (Join-Path $work "assets.json") -Raw | ConvertFrom-Json
+          foreach ($asset in $assets) {
+            Copy-Item (Join-Path $work $asset.zip) (Join-Path $out "original-$($asset.zip)")
+            Copy-Item $asset.exe (Join-Path $out "$($asset.key).exe")
+          }
+          Copy-Item (Join-Path $work "assets.json") $out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bun-windows-signed
+          path: ${{ runner.temp }}/signed
+          if-no-files-found: error
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RELEASE: ${{ needs.sign.outputs.release }}-signed
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bun-windows-signed
+          path: signed
+
+      - name: Zip each signed bun.exe like the original
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 -I - signed out <<'PY'
+          import hashlib, json, os, sys, zipfile
+          src, out = sys.argv[1], sys.argv[2]
+          for asset in json.load(open(os.path.join(src, "assets.json"), encoding="utf-8-sig")):
+              original = zipfile.ZipFile(os.path.join(src, "original-" + asset["zip"]))
+              infos = original.infolist()
+              assert [i.filename for i in infos] == [asset["member"]], f"{asset['zip']} holds {[i.filename for i in infos]}"
+              info = infos[0]
+              data = open(os.path.join(src, asset["key"] + ".exe"), "rb").read()
+              entry = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+              entry.external_attr = info.external_attr
+              entry.create_system = info.create_system
+              entry.compress_type = zipfile.ZIP_DEFLATED
+              target = os.path.join(out, asset["zip"])
+              with zipfile.ZipFile(target, "w") as z:
+                  z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+              check = zipfile.ZipFile(target)
+              assert [i.filename for i in check.infolist()] == [asset["member"]]
+              assert check.read(asset["member"]) == data
+          PY
+          ls -la out
+
+      - name: Checksums
+        id: sums
+        run: |
+          set -euo pipefail
+          python3 -I - signed out "$PUBLIC_BASE/$RELEASE" <<'PY' | tee pins.json
+          import hashlib, json, os, sys
+          src, out, base = sys.argv[1], sys.argv[2], sys.argv[3]
+          pins = {}
+          for asset in json.load(open(os.path.join(src, "assets.json"), encoding="utf-8-sig")):
+              sha = lambda path: hashlib.sha256(open(path, "rb").read()).hexdigest()
+              pins[asset["key"]] = {
+                  "url": f"{base}/{asset['zip']}",
+                  "sha256": sha(os.path.join(out, asset["zip"])),
+                  "member": asset["member"],
+                  "memberSha256": sha(os.path.join(src, asset["key"] + ".exe")),
+              }
+          print(json.dumps(pins, indent=2))
+          PY
+          { echo '### Signed Bun for launcher.json'; echo '```json'; cat pins.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to R2 runtimes/bun/<release>-signed/
+        if: inputs.publish
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          for file in out/*.zip; do
+            key="runtimes/bun/$RELEASE/$(basename "$file")"
+            if aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --endpoint-url "$R2_ENDPOINT" > /dev/null 2>&1; then
+              echo "$key is already published; it is immutable (sign a new Bun release instead)." >&2
+              exit 1
+            fi
+          done
+          for file in out/*.zip; do
+            aws s3 cp "$file" "s3://${R2_BUCKET}/runtimes/bun/$RELEASE/$(basename "$file")" --content-type application/zip \
+              --cache-control "public, max-age=31536000, immutable" --endpoint-url "$R2_ENDPOINT"
+          done
+
+      - name: dl.stella.sh serves them
+        if: inputs.publish
+        run: |
+          set -euo pipefail
+          for key in $(jq -r 'keys[]' pins.json); do
+            url=$(jq -r --arg k "$key" '.[$k].url' pins.json)
+            want=$(jq -r --arg k "$key" '.[$k].sha256' pins.json)
+            curl -fsSL --retry 5 --retry-all-errors -o served.zip "$url"
+            got=$(sha256sum served.zip | cut -d' ' -f1)
+            [ "$got" = "$want" ] || { echo "$url serves sha256 $got, expected $want" >&2; exit 1; }
+            echo "ok $url $got"
+          done
+          echo "Pin these in packages/desktop/launcher.json and the launchers' compiled-in Bun pins." | tee -a "$GITHUB_STEP_SUMMARY"

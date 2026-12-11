@@ -1,4 +1,4 @@
-import { useChatStorageMode, selectPrivateConversation } from "@/features/chat/services/chat-storage-preference";
+import { useChatStorageMode, peekPrivateConversation, selectPrivateConversation } from "@/features/chat/services/chat-storage-preference";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { isChatCovered, onPhone, subscribeChatCovered, usePhoneSafeTop } from "../../shell/phone";
 import { ChatRuntimeProvider } from "@/context/chat-runtime";
@@ -6,6 +6,7 @@ import { ChatMessageAlerts } from "@/features/chat-alerts/ChatMessageAlerts";
 import { UsageNudges } from "@/features/nudges/UsageNudges";
 import { useChatComposer, useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
+import { translateNow, useT } from "@/shared/i18n";
 import { OPEN_CONNECT_DIALOG_EVENT } from "@/global/integrations/connect-action";
 import { setNotificationAccountScope } from "@/features/notifications/notification-store";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
@@ -45,26 +46,26 @@ import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
 import { TopInsetContext } from "../../shell/top-inset";
 import { lazyScreen, useLazyReady } from "../../kit/lazy";
 import { CoveredSurface, IconButton, Icons } from "../../kit";
-import { useT } from "@/shared/i18n";
 import { Outlet, useNavigate, useRouter, useRouterState } from "../route-store";
 import { ChatColumn } from "../../chat/ChatColumn";
 import { SelfHostPairScreen } from "../../global/self-host/SelfHostPairScreen";
 import { SignedOutLocalSync } from "../../global/local-mode/SignedOutLocalSync";
 import { SignOutDialog } from "../../global/auth/SignOutDialog";
+import { TelemetryOptInDialog } from "../../global/telemetry/TelemetryOptInDialog";
+import { UpkeepOptInDialog } from "../../features/upkeep/UpkeepOptInDialog";
+import { AlwaysOnOptInDialog } from "../../features/always-on/AlwaysOnOptInDialog";
 import { AccountSwitchGuard } from "../../global/local-mode/AccountSwitchGuard";
 import { FullShellDialogs } from "../../shell/full-shell-dialogs";
-import { SettingsDialogHost } from "../../shell/SettingsDialogHost";
+import { SettingsDialogHost } from "@/settings/SettingsDialogHost";
 import { WhatsNewDialogHost } from "../../features/whats-new/WhatsNewDialog";
 import { FeedbackDialogHost } from "../../shell/FeedbackDialogHost";
 import { PlanUsageDialogHost } from "../../shell/PlanUsageDialogHost";
 import { ContextMenuHost } from "../../platform/context-menu/ContextMenuHost";
-import { ProviderConnectedDialog } from "../../global/settings/ProviderConnectedDialog";
-import { DictationKeyDialog } from "../../features/dictation/components/DictationKeyDialog";
+import { ProviderConnectedDialog } from "@/settings/ProviderConnectedDialog";
+import { DictationKeyDialog } from "@/chat/DictationKeyDialog";
 import { SubscriptionUpgradeDialog } from "../../global/billing/SubscriptionUpgradeDialog";
+import { noteSignInFrom } from "@/global/auth/sign-in-from";
 
-// Chats on paired computers go through the same conversation client as cloud chats, over the device link.
-// Provided once the host is (this module is read before the host installs `stella.host`): the outbox
-// starts sending saved messages to paired computers as soon as it is, so it must reach a real link.
 const pairedComputers = () => globalThis.stella!.host!.p2p.conversations;
 let pairedProvided = false;
 const providePairedComputers = () => {
@@ -85,14 +86,13 @@ const providePairedComputers = () => {
   });
 };
 
-// Only signed-out launches show it.
 const SignInScreen = lazyScreen(() => import("../../global/auth/SignInScreen"), (module) => module.SignInScreen);
 
 const SHOWN_AT_ONCE = { dur: 0 };
 
-/** desktop-ui's `RootLayout` (routes/__root.tsx): which conversation the shell shows, and its startup failures. */
 export function RootLayout() {
   providePairedComputers();
+  const t = useT();
   const { state, setConversationId } = useUiState();
   const storageMode = useChatStorageMode();
   const isPrivate = storageMode === "local";
@@ -100,10 +100,6 @@ export function RootLayout() {
     string | null
   >(null);
   const [privateSelectionAttempt, setPrivateSelectionAttempt] = useState(0);
-  const [privateSelection, setPrivateSelection] = useState<{
-    intent: string;
-    id: string;
-  } | null>(null);
   const cloudSession = useCloudConversationSession();
   const {
     error: authBootstrapError,
@@ -122,6 +118,13 @@ export function RootLayout() {
   });
   const router = useRouter();
   const routeIntent = `${isOnChatRoute ? "chat" : "other"}:${routerConversationId ?? ""}`;
+  const [privateSelection, setPrivateSelection] = useState<{
+    intent: string;
+    id: string;
+  } | null>(() => {
+    const known = isPrivate ? peekPrivateConversation(routerConversationId) : null;
+    return known ? { intent: routeIntent, id: known } : null;
+  });
   useEffect(() => {
     if (!isPrivate) {
       setPrivateSelection(null);
@@ -146,7 +149,7 @@ export function RootLayout() {
           setPrivateSelectionError(
             error instanceof Error
               ? error.message
-              : "Couldn’t open chat history on this computer.",
+              : translateNow("shell.startup.openLocalHistoryFailed"),
           );
       });
     return () => {
@@ -451,7 +454,7 @@ export function RootLayout() {
   if (showsMainConversationFailure) {
     return (
       <CloudStartupFailure
-        message="Stella couldn't open your conversation."
+        message={t("shell.startup.openConversationFailed")}
         onRetry={retryMainConversation}
       />
     );
@@ -460,6 +463,9 @@ export function RootLayout() {
   return (
     <>
       <SignOutDialog />
+      <TelemetryOptInDialog />
+      <UpkeepOptInDialog />
+      <AlwaysOnOptInDialog />
       <AccountSwitchGuard />
       <SignedOutLocalSync
         signedIn={authBootstrapStatus === "ready"}
@@ -498,18 +504,14 @@ function PhoneSignIn() {
     <>
       <SignInScreen />
       <box id="phone-sign-in-close" fixed absolute={{ left: PHONE_SIGN_IN_CLOSE_LEFT, top: safeTop + PHONE_SIGN_IN_CLOSE_TOP }} raise={1}>
-        <IconButton icon={Icons.stella.X} label={t("common.close")} size={44} iconSize={20} round onPress={close} />
+        <IconButton icon={Icons.stella.X} label={t("common.close")} size="xl" onPress={close} />
       </box>
     </>
   );
 }
 
-/** How long a cover's entrance runs (the viewer's expand, the stage's fade) before what it covers counts as hidden. */
 const COVER_SETTLE_MS = 320;
 
-/** The chat column is out of sight while another route shows, a stage tab covers it or the viewer is expanded
- *  over it; its live content (View cards) then pauses. It counts as covered once the cover has finished
- *  arriving, and as shown again the moment the cover starts to leave, so nothing freezes in view. */
 function ChatCover({ isOnChatRoute, children }: { isOnChatRoute: boolean; children: ReactNode }) {
   const viewerExpanded = useFileViewerStageOpen();
   const stageShown = useTabStageVisible();
@@ -538,7 +540,6 @@ function RuntimeChatColumn({ conversationId }: { conversationId: string | null }
   );
 }
 
-/** desktop-ui's `RootChrome`: the chat surface and route outlet under the top bar, the stage, and the shell's dialogs. */
 function RootChrome({ conversationId, confirmedConversationId }: {
   conversationId: string | null;
   confirmedConversationId: string | null;
@@ -551,7 +552,6 @@ function RootChrome({ conversationId, confirmedConversationId }: {
 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isOnChatRoute = pathname === "/chat";
-  // A look may say where the content region sits (margins, a width, a frame); the element stays the same one.
   const stage = useLook()?.layout?.stage;
 
   useEffect(() => {
@@ -572,10 +572,10 @@ function RootChrome({ conversationId, confirmedConversationId }: {
     [navigate],
   );
 
-  const showAuthDialog = useCallback(
-    () => setDialogSearch("auth"),
-    [setDialogSearch],
-  );
+  const showAuthDialog = useCallback(() => {
+    noteSignInFrom("top_bar");
+    setDialogSearch("auth");
+  }, [setDialogSearch]);
   const showConnectDialog = useCallback(
     () => setDialogSearch("connect"),
     [setDialogSearch],

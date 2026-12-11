@@ -1,3 +1,4 @@
+import { trimmedTurnNote } from "./cloud-activity-protocol.js";
 import { stellaToolNameFromClaudeCode } from "@stella/contracts/claude-code-tool-names";
 import { isClaudeCodeApiErrorMessage } from "@stella/runtime/kernel/integrations/claude-code-session-runtime.js";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
@@ -80,12 +81,6 @@ const clipParts = (content: unknown, max: number): unknown =>
       })
     : content;
 
-/**
- * Fits a turn into `max` characters of history without losing its shape: the oldest steps give up detail first (long
- * tool output, then old thinking, then long tool arguments and replies), and only if that is still not enough are the
- * oldest steps left out, with a note saying so. The prompt and the newest steps stay whole. A long run that hands off
- * many times keeps its searchable work instead of being cut to its prompt and answer.
- */
 export const fitTurnToHistory = (turn: AgentMessage[], max: number): AgentMessage[] => {
   let total = sizeOf(turn);
   if (total <= max) return turn;
@@ -122,7 +117,6 @@ export const fitTurnToHistory = (turn: AgentMessage[], max: number): AgentMessag
     },
   ];
   for (const stage of stages) if (shrink(stage)) return out as AgentMessage[];
-  // Still too long: leave out the oldest steps whole (an answer with its tool results), keeping the prompt first.
   let dropped = 0;
   while (total > max && out.length > 2) {
     let end = 2;
@@ -135,7 +129,7 @@ export const fitTurnToHistory = (turn: AgentMessage[], max: number): AgentMessag
   if (dropped === 0) return out as AgentMessage[];
   const note = {
     role: "user",
-    content: [{ type: "text", text: `[${dropped} earlier messages of this long turn were left out of its history to fit.]` }],
+    content: [{ type: "text", text: trimmedTurnNote(dropped) }],
     timestamp: (out[1] as { timestamp?: number } | undefined)?.timestamp ?? Date.now(),
   } as AgentMessage;
   return [out[0] as AgentMessage, note, ...(out.slice(1) as AgentMessage[])];
@@ -156,6 +150,7 @@ export const createNativeTranscript = (args: {
   const toolNames = new Map<string, string>();
   const assistants = new Map<string, OpenAssistant>();
   let promptEchoed = false;
+  let execution = args.execution;
   let assistantCount = 0;
 
   const assistant = (event: Block) => {
@@ -168,8 +163,8 @@ export const createNativeTranscript = (args: {
         role: "assistant",
         content: [] as Block[],
         api: "claude-code",
-        provider: args.execution.provider,
-        model: args.execution.model,
+        provider: execution.provider,
+        model: execution.model,
         ...(typeof message.model === "string" && message.model ? { responseModel: message.model } : {}),
         responseId: id,
         usage: usageOf(message.usage),
@@ -238,7 +233,21 @@ export const createNativeTranscript = (args: {
     }
   };
 
+  const promptMessage = { role: "user", content: [{ type: "text", text: args.prompt }], timestamp: Date.now() } as AgentMessage;
+
   return {
+    beginAttempt(next: Execution) {
+      execution = next;
+      promptEchoed = false;
+    },
+    steps(options: { openCall?: boolean } = {}): AgentMessage[] {
+      const shown = messages.filter((message) => message.role !== "assistant" || (message.content as unknown as Block[]).length > 0);
+      const last = shown.at(-1);
+      const growing =
+        last?.role === "assistant" &&
+        !(options.openCall === true && (last.content as unknown as Block[]).some((part) => part.type === "toolCall"));
+      return [promptMessage, ...(growing ? shown.slice(0, -1) : shown)];
+    },
     observe(event: Record<string, unknown>): void {
       if (isClaudeCodeApiErrorMessage(event)) return;
       if (event.type === "assistant" && event.parent_tool_use_id == null) assistant(event);
@@ -261,8 +270,8 @@ export const createNativeTranscript = (args: {
           role: "assistant",
           content: [{ type: "text", text: result.finalText || result.error || "" }],
           api: "claude-code",
-          provider: args.execution.provider,
-          model: args.execution.model,
+          provider: execution.provider,
+          model: execution.model,
           usage: {
             input: result.usage.inputTokens,
             output: result.usage.outputTokens,

@@ -6,7 +6,7 @@ import { mintTurnCapability } from "../capability-signer.js";
 
 export const DECISION_INPUT_USD_PER_M = 0.1;
 export const WAKE_THRESHOLD = 0.8;
-export const RULE_THRESHOLD = 0.6;
+export const ASKED_THRESHOLD = 0.6;
 const DECISION_TIMEOUT_MS = 25_000;
 const RUN_BUDGET_MICRO_CENTS = 5_000_000;
 const GATE_TEXT_CHARS = 1_200;
@@ -39,12 +39,11 @@ export type WakeInput = {
   text: string;
   bulk: boolean;
   wroteToSender: number;
-  rules: { ruleId: string; when: string }[];
 };
 
 export type WakeVerdict = {
   urgentP: number;
-  ruleId?: string;
+  asked: boolean;
   inputTokens: number;
 };
 
@@ -102,13 +101,13 @@ export const wakeRequest = (input: WakeInput): Record<string, unknown> => {
       },
     },
   };
-  if (input.rules.length > 0) {
-    questions.rule = {
-      type: "choice",
-      instructions: "Which of the person's standing instructions is about this email, if any?",
+  if (input.note.trim()) {
+    questions.asked = {
+      type: "noul",
+      instructions: "Do this person's own words above ask to hear about an email like this at once, or to have it handled at once?",
       criteria: {
-        none: "None of the instructions is about this email.",
-        ...Object.fromEntries(input.rules.map((rule) => [rule.ruleId, rule.when])),
+        true_description: "Their words name this kind of email and ask to be told about it or to have something done with it right away.",
+        false_description: "Their words don't ask for anything right away about this kind of email.",
       },
     };
   }
@@ -117,26 +116,15 @@ export const wakeRequest = (input: WakeInput): Record<string, unknown> => {
 
 type Answers = Record<string, { choice?: unknown; noul?: unknown; probabilities?: unknown } | undefined>;
 
-export const wakeVerdictFrom = (payload: unknown, input: WakeInput): WakeVerdict => {
+export const wakeVerdictFrom = (payload: unknown): WakeVerdict => {
   const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
   const answers = (record.answers && typeof record.answers === "object" ? record.answers : {}) as Answers;
   const usage = (record.usage && typeof record.usage === "object" ? record.usage : {}) as Record<string, unknown>;
   const urgentP = typeof answers.urgent?.noul === "number" ? answers.urgent.noul : 0;
-  const ruleChoice = answers.rule?.choice;
-  const ruleProbability =
-    typeof ruleChoice === "string" && answers.rule?.probabilities && typeof answers.rule.probabilities === "object"
-      ? Number((answers.rule.probabilities as Record<string, unknown>)[ruleChoice])
-      : 0;
-  const ruleId =
-    typeof ruleChoice === "string" &&
-    ruleChoice !== "none" &&
-    input.rules.some((rule) => rule.ruleId === ruleChoice) &&
-    ruleProbability >= RULE_THRESHOLD
-      ? ruleChoice
-      : undefined;
+  const askedP = typeof answers.asked?.noul === "number" ? answers.asked.noul : 0;
   return {
     urgentP,
-    ...(ruleId ? { ruleId } : {}),
+    asked: askedP >= ASKED_THRESHOLD,
     inputTokens: typeof usage.total_input_tokens === "number" ? usage.total_input_tokens : 0,
   };
 };
@@ -165,5 +153,5 @@ export const checkWake = async (access: SorterAccess, input: WakeInput): Promise
     if (response.status === 400) throw new DecisionRefused(message);
     throw new Error(message);
   }
-  return wakeVerdictFrom(payload, input);
+  return wakeVerdictFrom(payload);
 };

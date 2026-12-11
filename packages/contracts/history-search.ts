@@ -105,13 +105,11 @@ export type HistorySearchOptions = {
 export const HISTORY_SNIPPET_CHARS_MIN = 40;
 export const HISTORY_SNIPPET_CHARS_MAX = 4_000;
 
-/** The asked snippet length, kept to what a search result can reasonably carry. */
 export const historySnippetChars = (options: HistorySearchOptions): number | undefined =>
   typeof options.snippetChars === "number" && Number.isFinite(options.snippetChars)
     ? Math.min(HISTORY_SNIPPET_CHARS_MAX, Math.max(HISTORY_SNIPPET_CHARS_MIN, Math.floor(options.snippetChars)))
     : undefined;
 
-/** A window of `text` around `at` (where a match starts) about `chars` long: a quarter before it, the rest after. */
 export const historySnippetWindow = (
   text: string,
   at: number,
@@ -128,6 +126,8 @@ export type HistorySearchHit = {
   turnId: string;
   snippet: string;
   archived: boolean;
+  /** Lacks some of the query's words: found because it says the same thing in other words. */
+  related?: true;
 };
 
 export const HISTORY_SEARCH_LIMIT_DEFAULT = 20;
@@ -149,7 +149,7 @@ export const historySearchOptions = (value: unknown): HistorySearchOptions => {
 };
 
 export const historySearchKinds = (options: HistorySearchOptions): HistorySearchKind[] => {
-  const kinds = (options.kinds ?? []).filter((kind): kind is HistorySearchKind =>
+  const kinds = [...new Set(options.kinds ?? [])].filter((kind): kind is HistorySearchKind =>
     (HISTORY_SEARCH_KINDS as readonly string[]).includes(kind),
   );
   if ((options.kinds?.length ?? 0) > 0 && kinds.length === 0) {
@@ -196,10 +196,15 @@ export const historySearchPlan = (text: string, options: HistorySearchOptions = 
   };
 };
 
+/** The quoted phrases of a query, stemmed as the index stores them; relevance search keeps only messages with all of them. */
+export const historyQuotedPhrases = (text: string): string[][] =>
+  [...text.matchAll(/"([^"]*)"/gu)]
+    .map(([, phrase]) => historyTokens(phrase ?? "").map(stem))
+    .filter((tokens) => tokens.length > 0);
+
 const HISTORY_WORDS = /[\p{L}\p{N}]+/gu;
 const historyWordStem = (word: string): string => stem(historyTokens(word)[0] ?? "");
 
-/** For index builds: reuse normalized words within one page, without retaining message text across queries. */
 export const pageHistoryStems = () => {
   const cache = new Map<string, string>();
   return (text: string): string[] =>
@@ -218,10 +223,20 @@ export const historyTermIdf = (documents: number, containing: number): number =>
 export const historyTermScore = (idf: number, frequency: number, length: number, averageLength: number): number =>
   (idf * frequency * 2.2) / (frequency + 1.2 * (0.25 + 0.75 * (length / averageLength)));
 
-/** A record's words as search compares them: one stem per letter-and-digit run, in order (empty where a run normalizes to nothing). */
+const recordStems = new Map<string, string>();
+
 export const historyRecordTokens = (text: string): { raw: RegExpMatchArray[]; tokens: string[] } => {
   const raw = [...text.matchAll(HISTORY_WORDS)];
-  return { raw, tokens: raw.map((match) => historyWordStem(match[0])) };
+  if (recordStems.size > 16_384) recordStems.clear();
+  return {
+    raw,
+    tokens: raw.map((match) => {
+      const word = match[0];
+      let value = recordStems.get(word);
+      if (value === undefined) recordStems.set(word, (value = historyWordStem(word)));
+      return value;
+    }),
+  };
 };
 
 export const searchHistoryRecords = (
@@ -242,15 +257,55 @@ export const searchHistoryRecords = (
   });
 };
 
-/**
- * Ranks and snippets the records that contain every term. `corpus` counts all the records searched (after the kinds
- * and beforeSeq filters) and their tokens, so a caller that found the matching records with an index ranks them
- * exactly as a full scan would.
- */
+export type HistoryCorpus = {
+  documents: number;
+  tokens: number;
+  matching?: number;
+  /** Per plan term, how many documents hold it, so each term gets its own IDF. */
+  termDocuments?: readonly number[];
+};
+
+/** The index already ranked these records (relevance layer over FTS5): keep their order, and keep the ones that miss a literal term. */
+export type HistoryRankedOrder = {
+  ranked: true;
+  /** The lowercased words the relevance layer matched for the query (synonyms, compound parts), marked in snippets. */
+  words?: readonly string[];
+  /** The seqs that lack some query word; their hits say `related: true`. */
+  related?: readonly number[];
+};
+
+const densestStart = (marked: ReadonlyMap<number, string>): number => {
+  const at = [...marked.keys()].sort((a, b) => a - b);
+  const counts = new Map<string, number>();
+  let best = at[0] ?? 0;
+  let bestDistinct = 0;
+  let bestTotal = 0;
+  let low = 0;
+  for (let high = 0; high < at.length; high += 1) {
+    const word = marked.get(at[high]!)!;
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+    while (at[high]! - at[low]! >= SNIPPET_TOKENS) {
+      const gone = marked.get(at[low]!)!;
+      const left = counts.get(gone)! - 1;
+      if (left) counts.set(gone, left);
+      else counts.delete(gone);
+      low += 1;
+    }
+    const total = high - low + 1;
+    if (counts.size > bestDistinct || (counts.size === bestDistinct && total > bestTotal)) {
+      bestDistinct = counts.size;
+      bestTotal = total;
+      best = at[low]!;
+    }
+  }
+  return best;
+};
+
 export const rankHistoryMatches = (
   plan: HistorySearchPlan,
   tokenized: ReadonlyArray<{ record: HistoryRecord; raw: RegExpMatchArray[]; tokens: string[] }>,
-  corpus: { documents: number; tokens: number; matching?: number },
+  corpus: HistoryCorpus,
+  order?: HistoryRankedOrder,
 ): HistorySearchHit[] => {
   const { terms, limit } = plan;
   const positions = (tokens: string[], phrase: string[]): number[] => {
@@ -260,25 +315,59 @@ export const rankHistoryMatches = (
     }
     return found;
   };
-  const matches = tokenized
-    .map((entry) => ({ ...entry, hits: terms.map((phrase) => positions(entry.tokens, phrase)) }))
-    .filter((entry) => entry.hits.every((found) => found.length > 0));
-  const averageLength = corpus.tokens / Math.max(1, corpus.documents);
-  // All candidates in `matches` contain every phrase. An index may already have selected the top results.
-  const idf = historyTermIdf(corpus.documents, corpus.matching ?? matches.length);
-  const score = (entry: (typeof matches)[number]): number =>
-    entry.hits.reduce((sum, found) => sum + historyTermScore(idf, found.length, entry.tokens.length, averageLength), 0);
-  const scores = new Map(plan.order === "newest" ? [] : matches.map((entry) => [entry, score(entry)]));
-  const ranked =
-    plan.order === "newest"
-      ? [...matches].sort((a, b) => b.record.seq - a.record.seq)
-      : [...matches].sort((a, b) => scores.get(b)! - scores.get(a)! || b.record.seq - a.record.seq);
-  return ranked.slice(0, limit).map((entry) => {
-    const marked = new Set<number>();
-    entry.hits.forEach((found, index) => {
-      for (const start of found) for (let offset = 0; offset < terms[index]!.length; offset += 1) marked.add(start + offset);
+  const related = order?.words?.length ? new Set(order.words) : undefined;
+  const relatedSeqs = order?.related?.length ? new Set(order.related) : undefined;
+  const withHits = tokenized.map((entry) => ({
+    ...entry,
+    hits: terms.map((phrase) => positions(entry.tokens, phrase)),
+  }));
+  let ranked: typeof withHits;
+  if (order?.ranked) {
+    ranked = withHits;
+  } else {
+    const matches = withHits.filter((entry) => entry.hits.every((found) => found.length > 0));
+    const averageLength = corpus.tokens / Math.max(1, corpus.documents);
+    // Holding every record of the corpus, the documents per term can be counted here.
+    const whole = tokenized.length === corpus.documents;
+    const idfs = terms.map((_, index) => {
+      const containing =
+        corpus.termDocuments?.[index] ??
+        (whole
+          ? withHits.reduce((sum, entry) => sum + (entry.hits[index]!.length > 0 ? 1 : 0), 0)
+          : (corpus.matching ?? matches.length));
+      return historyTermIdf(corpus.documents, Math.min(Math.max(1, corpus.documents), containing));
     });
-    const first = Math.min(...marked);
+    const score = (entry: (typeof matches)[number]): number =>
+      entry.hits.reduce(
+        (sum, found, index) => sum + historyTermScore(idfs[index]!, found.length, entry.tokens.length, averageLength),
+        0,
+      );
+    const scores = new Map(plan.order === "newest" ? [] : matches.map((entry) => [entry, score(entry)]));
+    ranked =
+      plan.order === "newest"
+        ? [...matches].sort((a, b) => b.record.seq - a.record.seq)
+        : [...matches].sort((a, b) => scores.get(b)! - scores.get(a)! || b.record.seq - a.record.seq);
+  }
+  return ranked.slice(0, limit).map((entry) => {
+    const exact = entry.hits.every((found) => found.length > 0);
+    const marked = new Map<number, string>();
+    entry.hits.forEach((found, index) => {
+      // A partial winner marks the words the relevance layer matched, not stray stopwords of the query.
+      if (!exact && related && terms[index]!.length === 1) return;
+      for (const start of found) {
+        for (let offset = 0; offset < terms[index]!.length; offset += 1) marked.set(start + offset, `term:${index}`);
+      }
+    });
+    if (related) {
+      entry.raw.forEach((token, index) => {
+        if (marked.has(index)) return;
+        const lower = token[0].toLowerCase();
+        const word = /^[a-z0-9]+$/u.test(lower) ? lower : historyTokens(lower)[0];
+        if (word !== undefined && related.has(word)) marked.set(index, `word:${word}`);
+      });
+    }
+    // An exact match opens at its first hit; any other opens where the most query words gather.
+    const first = marked.size === 0 ? 0 : exact ? Math.min(...marked.keys()) : densestStart(marked);
     const window =
       plan.snippetChars !== undefined
         ? historySnippetWindow(entry.record.text, entry.raw[first]?.index ?? 0, plan.snippetChars)
@@ -304,6 +393,7 @@ export const rankHistoryMatches = (
       snippet += marked.has(index) ? `[${token[0]}]` : token[0];
       cursor = at + token[0].length;
     }
+    if (!entry.raw.length) snippet = entry.record.text.slice(0, plan.snippetChars ?? 200);
     snippet = snippet.replace(/\s+/gu, " ").trim();
     return {
       seq: entry.record.seq,
@@ -312,10 +402,10 @@ export const rankHistoryMatches = (
       turnId: entry.record.turnId,
       snippet: `${startChar > 0 ? "…" : ""}${snippet}${endChar < entry.record.text.length ? "…" : ""}`,
       archived: false,
+      ...(relatedSeqs?.has(entry.record.seq) ? { related: true as const } : {}),
     };
   });
 };
-
 export type OwnHistoryRow = {
   seq: number;
   kind: "message";
@@ -341,7 +431,6 @@ export const ownHistoryRecords = (rows: readonly OwnHistoryRow[]): HistoryRecord
 
 export const OWN_READ_RECORDS_MAX = 200;
 
-/** How one thread's history answers each query op; `answerOwnHistoryWith` checks the arguments first. */
 export type OwnHistoryEngine = {
   search(text: string, options: HistorySearchOptions): unknown;
   read(fromSeq: number, toSeq: number): unknown;
@@ -367,11 +456,30 @@ export const answerOwnHistoryWith = (engine: OwnHistoryEngine, args: Record<stri
   throw new Error('history query op must be "search", "read" or "sql".');
 };
 
+export const historyReadFromEnd = (args: Record<string, unknown>): number => {
+  if (args.op !== "read") return 0;
+  const back = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value < 0 ? -value : 0);
+  return Math.min(HISTORY_READ_FROM_END_MAX, Math.max(back(args.fromSeq), back(args.toSeq)));
+};
+
+export const HISTORY_READ_FROM_END_MAX = 100_000;
+
+export const historyReadRange = <T extends Record<string, unknown>>(args: T, newest: readonly number[]): T => {
+  const at = (value: unknown) =>
+    typeof value === "number" && value < 0 ? (newest[-value - 1] ?? newest.at(-1) ?? 0) : value;
+  return args.op === "read" ? { ...args, fromSeq: at(args.fromSeq), toSeq: at(args.toSeq) } : args;
+};
+
 export const answerOwnHistory = (rows: readonly OwnHistoryRow[], args: Record<string, unknown>): unknown =>
   answerOwnHistoryWith(
     {
       search: (text, options) => searchHistoryRecords(ownHistoryRecords(rows), text, options),
       read: (fromSeq, toSeq) => {
+        const back = historyReadFromEnd({ op: "read", fromSeq, toSeq });
+        if (back > 0) {
+          const newest = rows.slice(-back).map((row) => row.seq).reverse();
+          ({ fromSeq, toSeq } = historyReadRange({ op: "read", fromSeq, toSeq }, newest));
+        }
         const inRange = rows.filter((row) => row.seq >= fromSeq && row.seq <= toSeq);
         return { records: inRange.slice(0, OWN_READ_RECORDS_MAX), complete: inRange.length <= OWN_READ_RECORDS_MAX };
       },
@@ -422,7 +530,6 @@ const historyEntryOf = (input: unknown): ReadEntry | null => {
   const name = typeof payload.toolName === "string" ? `[${payload.toolName} result] ` : "";
   const prose = historyMessageText(payload).trim();
   const text = [`${name}${prose}`.trim(), ...calls].filter(Boolean).join("\n");
-  // What history.search would call it; a turn's tool-call-only step and tool results are none of its kinds.
   const kind = !prose
     ? null
     : typeof record.hidden === "boolean"
@@ -439,7 +546,6 @@ export type HistoryReadOptions = {
 
 export const HISTORY_READ_MAX_CHARS_MIN = 40;
 
-/** history.read's optional filters, from `{ kinds, roles, maxChars }`; unknown kinds are refused like search's. */
 export const historyReadOptions = (value: unknown): HistoryReadOptions => {
   const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const list = (field: unknown): string[] | undefined =>
@@ -485,12 +591,14 @@ export const historyReadView = (result: unknown, options: HistoryReadOptions = {
   );
   const records = kept.map(({ entry }) => ({ ...entry, text: clipped(entry.text, options.maxChars) }));
   if (Array.isArray(result)) return records;
-  const rest = result as { complete?: unknown; missingBelowSeq?: unknown };
+  const rest = result as { complete?: unknown; missingBelowSeq?: unknown; status?: unknown; copy?: unknown };
   const omitted = read.length - kept.length;
   return {
     records,
     ...(omitted > 0 ? { omitted } : {}),
     ...(rest.complete === false ? { complete: false } : {}),
     ...(typeof rest.missingBelowSeq === "number" ? { missingBelowSeq: rest.missingBelowSeq } : {}),
+    ...(typeof rest.status === "string" ? { status: rest.status } : {}),
+    ...(typeof rest.copy === "string" ? { copy: rest.copy } : {}),
   };
 };

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useMessages } from "@/i18n/client";
+import { rich } from "@/i18n/format";
 import { createSpring, ease, lerp, seg, useInViewOnce, useTimeline, type Spring } from "./motion";
 import { StellaCharacter } from "./stella-character";
 import c from "./computer-act.module.css";
@@ -30,9 +32,6 @@ const PATH: Key[] = [
 ];
 
 const CLICKS = [0.9, 1.65, 2.06, 2.36, 2.8];
-const SLOT_DAYS = ["Thu", "Fri", "Sat", "Mon", "Tue", "Wed"];
-const SLOT_HOURS = ["9:00", "10:00", "11:00", "12:00", "1:00", "2:00"];
-const QUERY = "oil change near me";
 
 function pathAt(u: number) {
   if (u <= PATH[0].u) return PATH[0];
@@ -57,6 +56,8 @@ function stageAt(u: number) {
 }
 
 export function ComputerAct() {
+  const m = useMessages("landing").computer;
+  const QUERY = m.query;
   const sectionRef = useRef<HTMLElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -170,17 +171,17 @@ export function ComputerAct() {
     >
       <div className={c.sticky}>
         <h2 id="computer-title" className={c.title}>
-          It can use your <span>computer.</span>
+          {rich(m.title, { span: (ch, k) => <span key={k}>{ch}</span> })}
         </h2>
         <div ref={viewRef} className={c.view} aria-hidden="true">
           <div ref={canvasRef} className={c.canvas} data-stage="search">
             <div className={c.menubar}>
               <b>&#10035;</b>
-              <span>Browser</span>
-              <span>File</span>
-              <span>Edit</span>
-              <span>View</span>
-              <em>Thu 9:41</em>
+              <span>{m.menu.browser}</span>
+              <span>{m.menu.file}</span>
+              <span>{m.menu.edit}</span>
+              <span>{m.menu.view}</span>
+              <em>{m.menu.clock}</em>
             </div>
 
             <div className={c.browser}>
@@ -190,8 +191,8 @@ export function ComputerAct() {
                   <i />
                   <i />
                 </span>
-                <span className={c.tab}>Pitstop: book a service</span>
-                <span className={c.tabGhost}>Inbox (3)</span>
+                <span className={c.tab}>{m.tab}</span>
+                <span className={c.tabGhost}>{m.inbox}</span>
               </div>
               <div className={c.urlbar}>
                 <span className={c.navBtns}>&#8592; &#8594;</span>
@@ -203,9 +204,9 @@ export function ComputerAct() {
               <div className={c.page}>
                 <div className={c.siteHead}>
                   <b>pitstop</b>
-                  <span>Oil change</span>
-                  <span>This week</span>
-                  <span>Within 3 mi</span>
+                  <span>{m.filters.service}</span>
+                  <span>{m.filters.when}</span>
+                  <span>{m.filters.near}</span>
                 </div>
                 <div className={c.empty}>
                   <span className={c.globe} />
@@ -215,40 +216,40 @@ export function ComputerAct() {
                     <span className={c.air} style={{ background: "#e23c3c" }} />
                     <span className={c.times}>
                       <b>Northside Auto</b>
-                      <small>4.9 &#9733; · 0.8 mi · Open today</small>
+                      <small>{m.results[0]!.meta}</small>
                     </span>
                     <span className={c.price}>$59</span>
-                    <span className={c.select}>Select</span>
+                    <span className={c.select}>{m.select}</span>
                   </div>
                   <div className={c.row}>
                     <span className={c.air} style={{ background: "#f0a020" }} />
                     <span className={c.times}>
                       <b>Mission Tire &amp; Lube</b>
-                      <small>4.6 &#9733; · 1.9 mi · Next opening Mon</small>
+                      <small>{m.results[1]!.meta}</small>
                     </span>
                     <span className={c.price}>$64</span>
-                    <span className={c.select}>Select</span>
+                    <span className={c.select}>{m.select}</span>
                   </div>
                   <div className={c.row}>
                     <span className={c.air} style={{ background: "#1d4fd8" }} />
                     <span className={c.times}>
                       <b>Bayview Quick Lube</b>
-                      <small>4.2 &#9733; · 3.1 mi · Open today</small>
+                      <small>{m.results[2]!.meta}</small>
                     </span>
                     <span className={c.price}>$79</span>
-                    <span className={c.select}>Select</span>
+                    <span className={c.select}>{m.select}</span>
                   </div>
                 </div>
                 <div className={c.slots}>
-                  <p>Pick a time</p>
+                  <p>{m.pickTime}</p>
                   <div className={c.slotDays}>
-                    {SLOT_DAYS.map((day) => (
-                      <span key={day}>{day}</span>
+                    {m.slotDays.map((day, i) => (
+                      <span key={i}>{day}</span>
                     ))}
                   </div>
                   <div className={c.slotHours}>
-                    {SLOT_HOURS.map((hour) => (
-                      <span key={hour}>{hour}</span>
+                    {m.slotHours.map((hour, i) => (
+                      <span key={i}>{hour}</span>
                     ))}
                   </div>
                   <div className={c.slotGrid}>
@@ -266,19 +267,19 @@ export function ComputerAct() {
                       );
                     })}
                   </div>
-                  <span className={c.confirm}>Book Thu 11:00 · $59</span>
+                  <span className={c.confirm}>{m.confirm}</span>
                 </div>
                 <div className={c.booked}>
                   <span className={c.tick} />
-                  <b>Oil change at 11.</b>
-                  <small>Northside Auto · Thu 11:00 · $59</small>
+                  <b>{m.booked}</b>
+                  <small>{m.bookedMeta}</small>
                 </div>
               </div>
             </div>
 
             <div ref={chipRef} className={c.chip}>
-              <b>Oil change · 11:00</b>
-              <span>Northside Auto · 0.8 mi</span>
+              <b>{m.chipTitle}</b>
+              <span>{m.chipMeta}</span>
             </div>
 
             <div className={c.calendar}>
@@ -288,28 +289,28 @@ export function ComputerAct() {
                   <i />
                   <i />
                 </span>
-                <b>May</b>
+                <b>{m.month}</b>
               </div>
               <div className={c.week}>
-                {["Mon 11", "Tue 12", "Wed 13", "Thu 14", "Fri 15"].map((d) => (
-                  <span key={d} className={c.day}>
+                {m.week.map((d, i) => (
+                  <span key={i} className={c.day}>
                     {d}
                   </span>
                 ))}
                 <span className={c.ev} style={{ gridColumn: 1, gridRow: "3 / span 2" }}>
-                  Standup
+                  {m.events.standup}
                 </span>
                 <span className={c.ev} style={{ gridColumn: 2, gridRow: "6 / span 3" }} data-c="g">
-                  Gym
+                  {m.events.gym}
                 </span>
                 <span className={c.ev} style={{ gridColumn: 3, gridRow: "2 / span 2" }} data-c="o">
-                  Dentist
+                  {m.events.dentist}
                 </span>
                 <span className={c.ev} style={{ gridColumn: 5, gridRow: "4 / span 2" }}>
-                  Lunch w/ Jo
+                  {m.events.lunch}
                 </span>
                 <span className={c.newEv}>
-                  <b>Oil change</b>
+                  <b>{m.events.oilChange}</b>
                   <small>11:00</small>
                 </span>
               </div>
@@ -319,7 +320,7 @@ export function ComputerAct() {
               <StellaCharacter size={30} className={c.toastMark} eyeColor="#ffffff" />
               <span>
                 <b>Stella</b>
-                Booked Northside Auto for 11 today, $59. It&apos;s in your calendar.
+                {m.toast}
               </span>
             </div>
 

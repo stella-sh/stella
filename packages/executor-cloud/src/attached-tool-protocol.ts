@@ -1,4 +1,11 @@
+import {
+  BACKGROUND_WORK_COMMAND_CHARS,
+  BACKGROUND_WORK_COMMANDS_MAX,
+  type AgentBackgroundWork,
+} from "./code-wake-protocol.js";
+
 export const SHELL_COMMAND_TOOL_NAME = "Bash";
+export const ATTACHED_CODE_TOOL_NAME = "code";
 export const LEGACY_SHELL_COMMAND_TOOL_NAME = "exec_command";
 
 export const isShellCommandToolName = (value: unknown): boolean =>
@@ -13,6 +20,7 @@ export const ATTACHED_TOOL_NAMES = [
   "Edit",
   "Grep",
   "apply_patch",
+  ATTACHED_CODE_TOOL_NAME,
 ] as const;
 
 export type AttachedToolName = (typeof ATTACHED_TOOL_NAMES)[number];
@@ -86,13 +94,6 @@ export type AttachedToolExchangePaths = Readonly<{
 
 const ATTACHED_TOOL_EXCHANGE_ID = /^[A-Za-z0-9-]{8,64}$/u;
 
-/**
- * One request/result pair per bridge exchange. Every call (and every control
- * frame) gets its own files inside the root-only daemon directory, so calls
- * that run at the same time can never read each other's request or result.
- * The shared `paths.request`/`paths.result` names are kept only for older
- * builders that still use them.
- */
 export const attachedToolExchangePaths = (
   paths: AttachedToolPaths,
   exchangeId: string,
@@ -106,11 +107,6 @@ export const attachedToolExchangePaths = (
   };
 };
 
-/**
- * A response belongs to a request only when both its call id and the
- * fingerprint of the exact tool name + params match. Anything else is another
- * call's answer and must never be delivered as this call's result.
- */
 export const attachedToolResponseMatches = (
   request: Pick<AttachedToolRequest, "toolCallId" | "fingerprint">,
   response: Pick<AttachedToolResponse, "toolCallId" | "fingerprint">,
@@ -160,6 +156,7 @@ export type AttachedToolRequest = Readonly<{
   fingerprint: string;
   toolName: AttachedToolName;
   params: Readonly<Record<string, unknown>>;
+  resume?: true;
 }>;
 
 export type AttachedToolResponse =
@@ -197,6 +194,12 @@ export type AttachedToolControlRequest =
       attemptGeneration: number;
       control: "quiesce";
       linkedPaths: readonly string[];
+    }>
+  | Readonly<{
+      version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
+      turnId: string;
+      attemptGeneration: number;
+      control: "code_status";
     }>;
 
 export type WorldSyncTiming = {
@@ -241,6 +244,18 @@ const worldSyncTimingOf = (value: unknown): WorldSyncTiming => {
   return timing;
 };
 
+export type AttachedToolUnsaved = Readonly<{ world?: string; drive?: string }>;
+
+const unsavedOf = (value: unknown): AttachedToolUnsaved => {
+  const row = record(value, "unsaved");
+  exactKeys(row, ["world", "drive"], "unsaved");
+  if (row.world === undefined && row.drive === undefined) throw new AttachedToolProtocolError("unsaved");
+  return {
+    ...(row.world === undefined ? {} : { world: boundedError(row.world, "unsaved") }),
+    ...(row.drive === undefined ? {} : { drive: boundedError(row.drive, "unsaved") }),
+  };
+};
+
 export type AttachedToolControlResponse =
   | Readonly<{
       version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
@@ -252,11 +267,15 @@ export type AttachedToolControlResponse =
       status: "quiesced";
       deliveredFiles: readonly string[];
       worldSync?: WorldSyncTiming;
+      background?: AgentBackgroundWork;
+      unsaved?: AttachedToolUnsaved;
     }>
   | Readonly<{
-      // Quiesce stopped admitting calls and canceled the running ones, but
-      // `running` of them had not settled in time, so nothing was synced back
-      // and the workspace must not be kept or reused.
+      version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
+      status: "code_status";
+      wakers: readonly string[];
+    }>
+  | Readonly<{
       version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
       status: "unsettled";
       running: number;
@@ -431,9 +450,13 @@ export const parseAttachedToolRequest = (
       "fingerprint",
       "toolName",
       "params",
+      "resume",
     ],
     "request",
   );
+  if (row.resume !== undefined && row.resume !== true) {
+    throw new AttachedToolProtocolError("resume");
+  }
   if (!isAttachedToolName(row.toolName)) {
     throw new AttachedToolProtocolError("toolName");
   }
@@ -445,6 +468,7 @@ export const parseAttachedToolRequest = (
     fingerprint: fingerprintOf(row.fingerprint, "fingerprint"),
     toolName: row.toolName,
     params: record(row.params, "params"),
+    ...(row.resume === true ? { resume: true as const } : {}),
   };
 };
 
@@ -511,6 +535,19 @@ export const parseAttachedToolControlRequest = (
       control: "boot_report",
     };
   }
+  if (row.control === "code_status") {
+    exactKeys(
+      row,
+      ["version", "turnId", "attemptGeneration", "control"],
+      "control",
+    );
+    return {
+      version: versionOf(row.version),
+      turnId: boundedId(row.turnId, "turnId"),
+      attemptGeneration: attemptGenerationOf(row.attemptGeneration),
+      control: "code_status",
+    };
+  }
   if (row.control === "quiesce") {
     exactKeys(
       row,
@@ -553,7 +590,7 @@ export const parseAttachedToolControlResponse = (
   if (row.status === "quiesced") {
     exactKeys(
       row,
-      ["version", "status", "deliveredFiles", "worldSync"],
+      ["version", "status", "deliveredFiles", "worldSync", "background", "unsaved"],
       "control",
     );
     return {
@@ -567,6 +604,18 @@ export const parseAttachedToolControlResponse = (
       ...(row.worldSync === undefined
         ? {}
         : { worldSync: worldSyncTimingOf(row.worldSync) }),
+      ...(row.background === undefined
+        ? {}
+        : { background: backgroundWorkOf(row.background) }),
+      ...(row.unsaved === undefined ? {} : { unsaved: unsavedOf(row.unsaved) }),
+    };
+  }
+  if (row.status === "code_status") {
+    exactKeys(row, ["version", "status", "wakers"], "control");
+    return {
+      version,
+      status: "code_status",
+      wakers: boundedStrings(row.wakers, "wakers", 64, 512),
     };
   }
   if (row.status === "unsettled") {
@@ -591,6 +640,75 @@ export const parseAttachedToolControlResponse = (
   }
   throw new AttachedToolProtocolError("status");
 };
+
+const boundedStrings = (
+  value: unknown,
+  field: string,
+  maxEntries: number,
+  maxLength: number,
+): string[] => {
+  if (
+    !Array.isArray(value) ||
+    value.length > maxEntries ||
+    !value.every(
+      (entry) => typeof entry === "string" && entry.length <= maxLength,
+    )
+  ) {
+    throw new AttachedToolProtocolError(field);
+  }
+  return [...(value as string[])];
+};
+
+const backgroundWorkOf = (value: unknown): AgentBackgroundWork => {
+  const row = record(value, "background");
+  exactKeys(
+    row,
+    ["running", "commands", "restartEventId", "incarnation", "revision"],
+    "background",
+  );
+  if (!Number.isSafeInteger(row.running) || (row.running as number) < 1) {
+    throw new AttachedToolProtocolError("background");
+  }
+  if (!Number.isSafeInteger(row.revision) || (row.revision as number) < 0) {
+    throw new AttachedToolProtocolError("background");
+  }
+  return {
+    running: row.running as number,
+    commands: boundedStrings(
+      row.commands,
+      "background",
+      BACKGROUND_WORK_COMMANDS_MAX,
+      BACKGROUND_WORK_COMMAND_CHARS,
+    ),
+    restartEventId: boundedId(row.restartEventId, "background"),
+    incarnation: boundedId(row.incarnation, "background"),
+    revision: row.revision as number,
+  };
+};
+
+export const PI_AGENT_TOOL_PATH = "/api/cloud/agent-tool";
+
+export type PiRemoteToolSpec = Readonly<{
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}>;
+
+export type PiAgentToolRequest =
+  | Readonly<{ turnId: string; op: "list" }>
+  | Readonly<{
+      turnId: string;
+      op: "call";
+      kind: "agent" | "remote";
+      callId: string;
+      name: string;
+      args: Record<string, unknown>;
+    }>;
+
+export type PiAgentToolResponse =
+  | Readonly<{ ok: true; tools: readonly PiRemoteToolSpec[]; agentTools?: readonly PiRemoteToolSpec[] }>
+  | Readonly<{ ok: true; text: string; isError: boolean }>
+  | Readonly<{ ok: false; error: string }>;
 
 export const attachedToolFingerprint = async (args: {
   toolName: AttachedToolName;

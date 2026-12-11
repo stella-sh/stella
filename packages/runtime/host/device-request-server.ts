@@ -51,6 +51,10 @@ export class DeviceRequestServer {
     if (this.active.has(requestId)) this.canceled.add(requestId);
   }
 
+  get busy(): boolean {
+    return this.active.size > 0;
+  }
+
   handle(frame: {
     requestId: string;
     method: unknown;

@@ -1,10 +1,5 @@
 import { ring, rng, trace, type Pt } from "./rough";
 
-/**
- * The doodles the margins draw. Each is a list of pen marks in a 100 x 100 box, in the order a
- * hand would make them: `p` is where the pen goes, `c` which pen (0 ink, 1 a crayon, 2 a stain),
- * `w` its weight, `o` its opacity and `wait` a pause before it, in milliseconds.
- */
 export type Mark = { p: readonly Pt[]; c?: 0 | 1 | 2; w?: number; o?: number; wait?: number };
 export type Doodle = (seed: number) => Mark[];
 
@@ -87,7 +82,6 @@ const LINES: readonly (readonly [number, number, number])[] = [
   [0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6],
 ];
 
-/** Noughts and crosses that plays itself: the grid, then a game move by move, then a line through the winner. */
 const game: Doodle = (seed) => {
   const rand = rng(seed);
   const marks: Mark[] = ink("M37 12L36 88M63 11L64 89M11 37L89 36M12 63L88 64");
@@ -164,7 +158,6 @@ const DRAWN: readonly Doodle[] = [
   planet,
 ];
 
-/** Everything a tap may draw: mostly drawings, now and then a ring left by a cup or a game against itself. */
 export function pickDoodle(seed: number): Doodle {
   const roll = seed % 23;
   if (roll === 0) return stain;

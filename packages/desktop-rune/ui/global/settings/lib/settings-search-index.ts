@@ -1,11 +1,10 @@
-import type { SettingsTab } from "@/global/settings/settings-tabs";
+import { SETTINGS_TABS, type SettingsTab } from "@/global/settings/settings-tabs";
 import { ANONYMOUS_COUNTS_ENABLED } from "@stella/contracts/telemetry/anonymous-counts";
 
 export type SettingsSearchTranslate = (key: string) => string;
 export type SettingsSearchHost = "native" | "website";
 export type SettingsSearchAvailability = "all" | "native";
 export type SettingsSearchPlatform = "darwin" | "linux" | "win32";
-/** A setting that shows only while something else is on; search hides it otherwise. */
 export type SettingsSearchRequirement = "realtimeVoice" | "autoUpdate";
 
 export interface SettingsSearchEntryDef {
@@ -119,6 +118,37 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
       "context",
       "personalization",
       "main.md",
+    ],
+  },
+  {
+    tab: "privacy",
+    titleKey: "settings.alwaysOn.title",
+    descriptionKey: "settings.alwaysOn.description",
+    keywords: [
+      "always on",
+      "always-on",
+      "proactive",
+      "follow up",
+      "reflection",
+      "open loops",
+      "background",
+      "claude max",
+      "chatgpt pro",
+      "google ai ultra",
+    ],
+  },
+  {
+    tab: "privacy",
+    titleKey: "settings.upkeep.title",
+    descriptionKey: "settings.upkeep.description",
+    keywords: [
+      "upkeep",
+      "cleanup",
+      "clean up",
+      "tidy",
+      "scratch",
+      "background",
+      "maintenance",
     ],
   },
   {
@@ -470,11 +500,10 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
   {
     tab: "audio",
     availability: "native",
-    requires: "realtimeVoice",
     titleKey: "settings.audio.wakeWord.label",
     cardTitleKey: "settings.audio.microphone.title",
     descriptionKey: "settings.search.descriptions.wakeWord",
-    keywords: ["hey stella", "wake", "always listening", "voice trigger"],
+    keywords: ["hey stella", "wake", "always listening", "voice trigger", "hands-free", "dictate"],
   },
   {
     tab: "audio",
@@ -702,12 +731,20 @@ let normalizedCache: NormalizedEntry[] = [];
 
 function getNormalizedEntries(t: SettingsSearchTranslate): NormalizedEntry[] {
   if (normalizedCacheKey === t) return normalizedCache;
+  const tabLabels = new Map(SETTINGS_TABS.map((tab) => [tab.key, t(tab.labelKey)]));
   normalizedCache = resolveEntries(t).map((entry) => ({
     entry,
     titleText: normalizeSearchText(entry.title),
     descriptionText: normalizeSearchText(entry.description),
     searchText: normalizeSearchText(
-      [entry.title, entry.description, ...entry.keywords, entry.tab].join(" "),
+      [
+        entry.title,
+        entry.description,
+        t(entry.cardKey),
+        tabLabels.get(entry.tab) ?? "",
+        ...entry.keywords,
+        entry.tab,
+      ].join(" "),
     ),
   }));
   normalizedCacheKey = t;

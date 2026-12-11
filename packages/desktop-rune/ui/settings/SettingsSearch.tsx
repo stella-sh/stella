@@ -1,7 +1,7 @@
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback } from "react";
 import { useT } from "@/shared/i18n";
-import { Input, Press, Search, X } from "../kit/compat";
-import { useSettings } from "./settings.styles";
+import { IconButton, Icons, TextField } from "../kit";
+import { useDismissLayer } from "../kit/dismiss-layer";
 
 const INPUT_ID = "settings-search-input";
 
@@ -12,9 +12,8 @@ interface SettingsSearchProps {
 }
 
 export const SettingsSearch = memo(function SettingsSearch({ value, onChange, placeholder }: SettingsSearchProps) {
-  const s = useSettings();
   const t = useT();
-  const [focused, setFocused] = useState(false);
+  const dismiss = useDismissLayer();
 
   const handleClear = useCallback(() => {
     onChange("");
@@ -22,31 +21,18 @@ export const SettingsSearch = memo(function SettingsSearch({ value, onChange, pl
   }, [onChange]);
 
   return (
-    <row {...s.settingsSearch} {...(focused ? { border: s.settingsSearch.focusBorder, hoverBorder: undefined } : null)} role="search">
-      <Search size={15} strokeWidth={1.85} {...s.settingsSearchIcon} {...(focused ? s.settingsSearchIconFocused : null)} />
-      <Input
+    <row w="full" role="search">
+      <TextField
         id={INPUT_ID}
-        {...s.settingsSearchInput}
+        icon={Icons.stella.Search}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && value.length > 0) {
-            e.preventDefault();
-            onChange("");
-          }
-        }}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onValueChange={onChange}
+        onEscape={() => (value.length > 0 ? onChange("") : dismiss?.())}
         placeholder={placeholder ?? t("settings.search.placeholder")}
-        placeholderColor={s.settingsSearchInputPlaceholder.color}
-        aria-label={t("settings.search.placeholder")}
-        spellCheck={false}
+        label={t("settings.search.placeholder")}
+        hideLabel
+        trailing={value.length > 0 ? <IconButton id="settings-search-clear" icon={Icons.stella.X} size="sm" label={t("settings.search.clear")} onPress={handleClear} /> : null}
       />
-      {value.length > 0 ? (
-        <Press {...s.settingsSearchClear} onPress={handleClear} label={t("settings.search.clear")} title={t("settings.search.clear")}>
-          <X size={12} strokeWidth={2} />
-        </Press>
-      ) : null}
     </row>
   );
 });

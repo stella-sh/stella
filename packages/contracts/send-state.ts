@@ -8,7 +8,6 @@ export type NotSentReason =
 export type SendState =
   | { kind: "composing" }
   | { kind: "persisting"; offered?: true }
-  /** `offered`: a submit for it may have reached the server, so a stop has to be settled there, not just dropped. */
   | { kind: "queued"; cancelRequested: boolean; offered?: true }
   | { kind: "admitting"; cancelRequested: boolean; offered?: true }
   | { kind: "dispatched"; cancelRequested: boolean }
@@ -26,11 +25,9 @@ export type SendEvent =
   | { type: "failed"; reason: NotSentReason; message: string }
   | { type: "retry" };
 
-/** Whether a submit for the send may have reached the server (a dispatched send certainly has). */
 export const offeredIn = (state: SendState): boolean =>
   state.kind === "dispatched" || ("offered" in state && state.offered === true);
 
-/** A Stop the person asked for that only the server can settle now: it stays until the server says so. */
 export const stopPendingIn = (state: SendState): boolean =>
   "cancelRequested" in state && state.cancelRequested && offeredIn(state);
 
@@ -61,9 +58,6 @@ export const transitionSend = (state: SendState, event: SendEvent): SendState | 
     case "settled":
       return state.kind === "settled" || state.kind === "not_sent" ? null : { kind: "settled" };
     case "failed":
-      // A failed request (a lost answer included) settles nothing about a stopped send that may be on the
-      // server: it waits to withdraw it again rather than turning into a message that can be sent again.
-      // Storage failing is shown instead: the stop couldn't be kept anyway.
       if (event.reason !== "storage" && stopPendingIn(state)) return { kind: "queued", cancelRequested: true, offered: true };
       return { kind: "not_sent", reason: event.reason, message: event.message, ...(offeredIn(state) ? { offered: true as const } : {}) };
     case "retry":

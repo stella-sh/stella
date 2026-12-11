@@ -21,7 +21,6 @@ export type CanvasShareContextValue = {
     title?: string;
   }) => Promise<PublishedCanvasShare>;
   revoke: (args: { slug: string }) => Promise<void>;
-  /** Saves the link of the page `document` (`canvasShareDocument`). */
   save: (args: {
     document: string;
     html: string;
@@ -34,14 +33,12 @@ export type CanvasShareContextValue = {
     title?: string;
     visibility?: ShareVisibility;
   }) => Promise<SavedDriveDocumentShare>;
-  /** A page's link changes only with the `document` it was saved for; a view's by its slug alone. */
   setVisibility: (args: {
     slug: string;
     visibility: ShareVisibility;
     document?: string;
   }) => Promise<SavedCanvasShare>;
   viewLink: (args: { slug: string }) => Promise<string>;
-  /** Shares a Stella View (`<conversationId>/<slug>`) by link; it follows the view's newest version. */
   saveView: (args: {
     viewId: string;
     visibility?: ShareVisibility;
@@ -99,10 +96,8 @@ export const useCanvasShare = (): CanvasShareContextValue | null =>
 
 export const useSharedCanvasLinks = () => useBackendView("shares.list", {});
 
-/** The link saved for the page `document`, live; null when it has none. */
 export const useDocumentLink = (document: string | null | undefined) =>
   useBackendView("shares.document", document ? { document } : "skip");
 
-/** A Stella View's link (`<conversationId>/<slug>`), live; null when it has none. */
 export const useViewLink = (viewId: string | null) =>
   useBackendView("shares.view", viewId ? { viewId } : "skip");

@@ -5,15 +5,15 @@ PackageVersion: 1.0.77
 PackageLocale: en-US
 Publisher: FROMYOU, LLC
 PublisherUrl: https://stella.sh
-PublisherSupportUrl: https://github.com/1missthesun/stella/issues
+PublisherSupportUrl: https://github.com/stella-sh/stella/issues
 PrivacyUrl: https://stella.sh/privacy
 Author: FROMYOU, LLC
 PackageName: Stella
 PackageUrl: https://stella.sh
 License: MIT
-LicenseUrl: https://github.com/1missthesun/stella/blob/master/LICENSE
+LicenseUrl: https://github.com/stella-sh/stella/blob/master/LICENSE
 Copyright: Copyright (c) 2026 FROMYOU, LLC
-CopyrightUrl: https://github.com/1missthesun/stella/blob/master/LICENSE
+CopyrightUrl: https://github.com/stella-sh/stella/blob/master/LICENSE
 ShortDescription: Stella, the easy AI assistant for your computer. Use your ChatGPT or Claude plan (stella.sh)
 Description: |-
   Stella (stella.sh) is an AI assistant that lives on your computer. Use the ChatGPT or Claude plan you

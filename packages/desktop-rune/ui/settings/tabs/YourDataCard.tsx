@@ -1,5 +1,5 @@
 import { SettingsCard, SettingsCardDesc, SettingsRow } from "../parts";
-import { Button, T, showToast } from "../../kit/compat";
+import { Button, showToast } from "../../kit";
 import { useSettings } from "../settings.styles";
 import { SettingsCardTitle } from "../settings-card-targets";
 import { useCallback, useState } from "react";
@@ -101,35 +101,31 @@ export function YourDataCard() {
       </SettingsCardDesc>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.yourData.exportLabel")}
-          </T>
+          </text>
         </col>
         <row {...s.settingsRowControl}>
-          <Button variant="ghost" className="pill-btn" disabled={exporting} onClick={download}>
-            {exporting
+          <Button size="sm" disabled={exporting} onPress={download}>{exporting
               ? t("settings.yourData.exporting")
-              : t("settings.yourData.exportAction")}
-          </Button>
+              : t("settings.yourData.exportAction")}</Button>
         </row>
       </SettingsRow>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.yourData.supportLabel")}
-          </T>
-          <T w="full" {...s.settingsRowSublabel}>
+          </text>
+          <text w="full" {...s.settingsRowSublabel}>
             {until
-              ? `${t("settings.yourData.supportActive")} ${new Date(until).toLocaleString()}`
+              ? t("settings.yourData.supportActiveUntil", { time: new Date(until).toLocaleString() })
               : t("settings.yourData.supportOff")}
-          </T>
+          </text>
         </col>
         <row {...s.settingsRowControl}>
-          <Button variant="ghost" className="pill-btn" disabled={supportSaving} onClick={() => setGrant(!until)}>
-            {until
+          <Button size="sm" disabled={supportSaving} onPress={() => setGrant(!until)}>{until
               ? t("settings.yourData.supportRevoke")
-              : t("settings.yourData.supportGrant")}
-          </Button>
+              : t("settings.yourData.supportGrant")}</Button>
         </row>
       </SettingsRow>
       {log.length > 0 ? (
@@ -144,7 +140,9 @@ export function YourDataCard() {
                     ? t("settings.yourData.logGranted")
                     : entry.action === "revoked"
                       ? t("settings.yourData.logRevoked")
-                      : `${t("settings.yourData.logAccessed")}${entry.tool ? ` (${entry.tool})` : ""}`
+                      : entry.tool
+                        ? t("settings.yourData.logAccessedTool", { tool: entry.tool })
+                        : t("settings.yourData.logAccessed")
                 }`,
             )
             .join("\n")}

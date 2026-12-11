@@ -7,7 +7,6 @@ export type StaticHomeLook = { dark: boolean; vars: Record<string, string> };
 
 const gradientCss = (g: Gradient) => `linear-gradient(${g.angle}deg, ${g.stops.map(([at, color]) => `${color} ${Math.round(at * 10000) / 100}%`).join(", ")})`;
 
-/** The chat's colours as the pre-rendered composer's CSS variables (chat/Composer's looks). */
 export function staticHomeLook(t: Tokens): StaticHomeLook {
   const c = t.c;
   return {

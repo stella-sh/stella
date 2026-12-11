@@ -39,7 +39,6 @@ final class OutputCapture {
         self.limit = limit
         self.logFile = logFile
         trimLog(logFile)
-        // O_APPEND: a trim (`trimLog`) shortens it in place and writes carry on at its new end.
         let fd = open(logFile.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
         file = fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
     }
@@ -192,7 +191,9 @@ final class ElectronProcess {
 
         let events = self.events
         let fd = channelFd
+        let channelDone = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
+            defer { channelDone.signal() }
             var buffer = [UInt8](repeating: 0, count: 8192)
             var pending = Data()
             while true {
@@ -215,6 +216,7 @@ final class ElectronProcess {
             var status: Int32 = 0
             while waitpid(child, &status, 0) == -1 && errno == EINTR {}
             self?.markReaped()
+            _ = channelDone.wait(timeout: .now() + 1)
             let exitCode = (status & 0x7f) == 0 ? (status >> 8) & 0xff : -1
             let signal = (status & 0x7f) != 0 ? status & 0x7f : 0
             events.post(.exited(code: exitCode, signal: signal))

@@ -1,6 +1,5 @@
 import { alpha } from "./color";
 
-/** Colours that stay the same in every theme (master's theme/fixed.ts, carried for Stella Messages). */
 export const fixed = {
   clear: "#00000000",
   white: "#ffffff",

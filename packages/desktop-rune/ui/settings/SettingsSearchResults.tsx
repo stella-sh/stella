@@ -1,7 +1,8 @@
-import { ArrowRight, Press, T, tx } from "../kit/compat";
-import { EmptyState } from "../kit";
+import { EmptyState, Icon, Icons, focusRingFor } from "../kit";
+import { radius, useTokens } from "../theme";
+import type { Run } from "../rune";
 import { useSettings } from "./settings.styles";
-import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   expandedMatchTerms,
   searchSettings,
@@ -11,7 +12,7 @@ import {
   SETTINGS_TABS,
   type SettingsTab,
 } from "@/global/settings/settings-tabs";
-import { useT } from "@/shared/i18n";
+import { useT, useTPlural } from "@/shared/i18n";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { useAutoUpdateAvailable } from "@/features/app-source/app-source-store";
@@ -40,46 +41,41 @@ const SettingsSearchResultRow = memo(function SettingsSearchResultRow({
   const s = useSettings();
   const t = useT();
   const [hovered, setHovered] = useState(false);
+  const focusRing = focusRingFor(useTokens());
 
   const titleNode = useMemo(
-    () => highlightTokens(entry.title, highlightRegex, s.settingsSearchMatch),
-    [entry.title, highlightRegex, s.settingsSearchMatch],
+    () => highlightRuns(entry.title, highlightRegex, s.settingsSearchMatch.fill as string),
+    [entry.title, highlightRegex, s.settingsSearchMatch.fill],
   );
   const descNode = useMemo(
-    () => highlightTokens(entry.description, highlightRegex, s.settingsSearchMatch),
-    [entry.description, highlightRegex, s.settingsSearchMatch],
+    () => highlightRuns(entry.description, highlightRegex, s.settingsSearchMatch.fill as string),
+    [entry.description, highlightRegex, s.settingsSearchMatch.fill],
   );
 
   return (
     <col w="full" {...(index > 0 ? s.settingsSearchResultDivider : null)}>
-      <Press
+      <row
         {...s.settingsSearchResultButton}
         role="option"
+        focusable
+        focusRing={focusRing}
         selected={index === 0}
         onHover={setHovered}
         onPress={() => onSelect(entry)}
       >
         <col {...s.settingsSearchResultBody}>
-          <T {...tx(s.settingsSearchResultButton)} w="full" {...s.settingsSearchResultTitle}>
-            {titleNode}
-          </T>
-          <T {...tx(s.settingsSearchResultButton)} w="full" {...s.settingsSearchResultDesc}>
-            {descNode}
-          </T>
+          <text w="full" {...s.settingsSearchResultTitle} spans={titleNode} />
+          <text w="full" {...s.settingsSearchResultDesc} spans={descNode} />
         </col>
         <row {...s.settingsSearchResultMeta}>
-          <T {...tx(s.settingsSearchResultButton)} {...s.settingsSearchResultTab}>
+          <text {...s.settingsSearchResultTab}>
             {t(TAB_LABEL_KEY_MAP.get(entry.tab) ?? "")}
-          </T>
-          <ArrowRight
-            size={13}
-            strokeWidth={1.85}
-            {...s.settingsSearchResultArrow}
-            {...(hovered ? { opacity: 1, x: 0, ...s.settingsSearchResultArrowHover } : { x: -3 })}
-            color={hovered ? s.settingsSearchResultArrowHover.color : s.settingsSearchResultArrow.color}
-          />
+          </text>
+          <box {...s.settingsSearchResultArrow} {...(hovered ? { opacity: 1, x: 0 } : { x: -3 })}>
+            <Icon icon={Icons.stella.ArrowRight} size={13} strokeWidth={1.85} color={(hovered ? s.settingsSearchResultArrowHover.color : s.settingsSearchResultArrow.color) as string} />
+          </box>
         </row>
-      </Press>
+      </row>
     </col>
   );
 });
@@ -91,8 +87,8 @@ export function SettingsSearchResults({
 }: SettingsSearchResultsProps) {
   const s = useSettings();
   const t = useT();
+  const tPlural = useTPlural();
 
-  // The wake word row shows only while voice conversations are offered (NativeWakeWordRow).
   const realtimeVoice = useRealtimeVoiceOffered();
   const autoUpdate = useAutoUpdateAvailable();
   const highlightRegex = useMemo(() => buildHighlightRegex(expandedMatchTerms(query)), [query]);
@@ -114,8 +110,8 @@ export function SettingsSearchResults({
           id="settings-search-no-results"
           motif="search"
           size="compact"
-          title="No matching settings"
-          detail={trimmedQuery ? `“${trimmedQuery}”` : undefined}
+          title={t("settings.search.noMatchingSettings")}
+          detail={trimmedQuery ? t("settings.search.quotedQuery", { query: trimmedQuery }) : undefined}
           action={{ label: t("settings.search.clear"), onClick: onClear }}
         />
       </col>
@@ -123,22 +119,14 @@ export function SettingsSearchResults({
   }
 
   const resultsCount = results.length;
-  const countKey =
-    resultsCount === 1
-      ? "settings.search.resultsOne"
-      : "settings.search.resultsOther";
-  const ariaKey =
-    resultsCount === 1
-      ? "settings.search.resultsAriaOne"
-      : "settings.search.resultsAriaOther";
 
   return (
-    <col {...s.settingsSearchResults} role="listbox" label={t(ariaKey, { count: resultsCount })}>
+    <col {...s.settingsSearchResults} role="listbox" label={tPlural("settings.search.resultsAria", resultsCount)}>
       <row w="full" wrap {...s.settingsSearchResultsHeader}>
-        <T {...tx(s.settingsSearchResultsHeader)}>{`${t(countKey, { count: resultsCount })}\u00a0`}</T>
-        <T {...tx(s.settingsSearchResultsHeader)} {...s.settingsSearchResultsHeaderQuery}>
+        <text {...s.settingsSearchResultsHeader} pt={0} pb={0} border={undefined} borderSides={undefined}>{`${tPlural("settings.search.resultsFor", resultsCount)}\u00a0`}</text>
+        <text {...s.settingsSearchResultsHeader} pt={0} pb={0} border={undefined} borderSides={undefined} {...s.settingsSearchResultsHeaderQuery}>
           {trimmedQuery}
-        </T>
+        </text>
       </row>
       <col {...s.settingsSearchResultsList}>
         {results.map((entry, index) => (
@@ -164,26 +152,10 @@ function buildHighlightRegex(terms: string[]): RegExp | null {
   return new RegExp(`(${sorted.map(escapeRegExp).join("|")})`, "gi");
 }
 
-function highlightTokens(
-  text: string,
-  regex: RegExp | null,
-  matchStyle: ReturnType<typeof useSettings>["settingsSearchMatch"],
-): ReactNode {
-  if (!text || !regex) return text;
-
+function highlightRuns(text: string, regex: RegExp | null, fill: string): Run[] {
+  if (!text || !regex) return [{ t: text }];
   const parts = text.split(regex);
-  if (parts.length === 1) return text;
-
-  return parts.map((part, index) => {
-    if (index % 2 === 1) {
-      return (
-        <T {...matchStyle} key={index}>
-          {part}
-        </T>
-      );
-    }
-    return <Fragment key={index}>{part}</Fragment>;
-  });
+  return parts.flatMap((part, index) => (part === "" ? [] : index % 2 === 1 ? [{ t: part, bg: fill, box: { pad: 2, radius: radius.xs } }] : [{ t: part }]));
 }
 
 function escapeRegExp(text: string): string {

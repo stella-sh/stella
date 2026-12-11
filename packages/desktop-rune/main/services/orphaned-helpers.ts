@@ -76,7 +76,6 @@ const readLinuxUptimeSecondsAsync = async (): Promise<number | null> => {
   }
 };
 
-/** Non-blocking batched /proc stat scan on Linux (0 subprocess spawns, <0.1 ms main-thread lag). */
 const scanLinuxStatsAsync = async (): Promise<Map<number, LinuxProcStat>> => {
   const byPid = new Map<number, LinuxProcStat>();
   let entries: string[];
@@ -133,8 +132,6 @@ const isLinuxSubreaperAsync = async (
   return Boolean(cmd && SUBREAPER_COMMAND.test(cmd));
 };
 
-/** Requires positive evidence of orphanhood (PID 1, confirmed-dead parent, or systemd subreaper);
- *  an unreadable live parent is never treated as proof of orphanhood. */
 const isOrphanedLinuxStatAsync = async (
   stat: LinuxProcStat,
   byPid: Map<number, LinuxProcStat>,
@@ -144,13 +141,11 @@ const isOrphanedLinuxStatAsync = async (
   if (stat.ppid <= 0) return false;
   const parent = byPid.get(stat.ppid);
   if (!parent) {
-    // Missing from snapshot could mean an unreadable/concurrently-started live parent.
     return !pidIsAlive(stat.ppid) && !existsSync(`/proc/${stat.ppid}`);
   }
   return isLinuxSubreaperAsync(parent, parentCmdCache);
 };
 
-/** Synchronous point-in-time orphan recheck immediately before signaling on Linux. */
 const isLinuxPidStillOrphaned = (pid: number): boolean => {
   const stat = readLinuxStatSync(pid);
   if (!stat) return false;
@@ -196,7 +191,6 @@ const listPosixProcesses = async (withEtime = false): Promise<ProcessRow[]> => {
   return rows;
 };
 
-/** Positive evidence of orphanhood on POSIX (PID 1, or systemd subreaper / confirmed dead parent on Linux). */
 const isOrphanedPosix = (row: ProcessRow, byPid: Map<number, ProcessRow>) => {
   if (row.ppid === 1) return true;
   if (process.platform !== "linux") return false;
@@ -350,7 +344,6 @@ const findStaleCrashpadLinuxAsync = async (
   for (const stat of byPid.values()) {
     // Linux truncates /proc/<pid>/stat comm to 15 chars ("chrome_crashpad").
     if (!stat.comm.startsWith("chrome_crashpad")) continue;
-    // Require positive orphanhood so a handler serving another live Stella instance is never killed.
     if (!(await isOrphanedLinuxStatAsync(stat, byPid, parentCmdCache))) continue;
     const argv = await readLinuxArgvAsync(stat.pid);
     if (!argv) continue;
@@ -376,7 +369,6 @@ const findStaleCrashpadInPosixRows = (
   const stale: RecordedProcess[] = [];
   for (const row of rows) {
     if (!row.etime) continue;
-    // Require positive orphanhood (adopted by PID 1 / launchd) so another live instance's handler is untouched.
     if (!isOrphanedPosix(row, byPid)) continue;
     const command = fold(row.command);
     if (!command.includes("chrome_crashpad_handler")) continue;
@@ -413,7 +405,6 @@ export const sweepOrphanedHelpers = async (options: {
       findStaleCrashpadLinuxAsync(byPid),
     ]);
   } else {
-    // Single `ps` invocation on macOS/other POSIX instead of two 32 MiB scans.
     const roots = [...new Set(directories.map((d) => path.resolve(d)))].filter((d) =>
       existsSync(d),
     );

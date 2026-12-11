@@ -19,7 +19,6 @@ export class OwnerPurgeFenceError extends Error {
   }
 }
 
-// The fence couldn't answer (the call threw, a 5xx, no lease capacity): nothing is known about a purge, so callers retry.
 export class OwnerFenceUnavailableError extends Error {
   constructor(cause?: unknown) {
     super("The owner fence could not be reached.", cause === undefined ? undefined : { cause });

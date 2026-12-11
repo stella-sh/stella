@@ -36,7 +36,7 @@ export const APPS_PAGES: ProblemPage[] = [
       files: ["Lent Out.html"],
     },
     faq: [
-      ["Can I make an app with AI for free?", "Yes. Stella runs on the ChatGPT, Claude or Gemini plan you already have, and the app it writes is yours to keep."],
+      ["Can I make an app with AI for free?", "Yes. Stella needs no account or AI plan, your ChatGPT, Claude or Gemini plan works too, and the app it writes is yours to keep."],
       ["Where does my app live?", "In a folder on your computer. It opens in your browser and remembers what you enter."],
     ],
     byHand: [

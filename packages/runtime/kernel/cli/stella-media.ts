@@ -11,6 +11,7 @@ import { resolveStatePath } from "@stella/node-shared/cli/shared.js";
 import { sleepMs } from "./effect-runtime.js";
 import {
   sendMediaRequest,
+  standInMediaRefusal,
   type MediaAuth,
   type MediaHttpResult,
   type MediaOperation,
@@ -179,8 +180,9 @@ const MAX_BRIDGE_REQUEST_BYTES = 60 * 1024;
 const callMedia = async (operation: MediaOperation): Promise<unknown> => {
   const socketPath = process.env.STELLA_CLI_BRIDGE_SOCK?.trim();
   const deviceId = deviceIdFromEnv();
-  let result: MediaHttpResult | null = null;
+  let result: MediaHttpResult | null = standInMediaRefusal(operation);
   if (
+    !result &&
     socketPath &&
     Buffer.byteLength(JSON.stringify(operation)) <= MAX_BRIDGE_REQUEST_BYTES
   ) {

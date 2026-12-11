@@ -78,7 +78,6 @@ declare const localStorage: StellaWebStorage;
 declare const sessionStorage: StellaWebStorage;
 type StellaWebResponse = Omit<import("@stella/view").FetchResponse, "headers" | "json"> & {
   headers: Record<string, string> & { get(name: string): string | null; has(name: string): boolean };
-  // Typed as the web's `Response.json()` is.
   json<T = any>(): Promise<T>;
 };
 declare function fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: unknown }): Promise<StellaWebResponse>;

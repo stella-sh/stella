@@ -1,4 +1,3 @@
-import { Press, T, tx } from "../../kit/compat";
 import { useClaudeCliInstall } from "./claude-cli-install.styles";
 import { useState } from "react";
 import { useT } from "@/shared/i18n";
@@ -31,7 +30,7 @@ export function ClaudeCliInstallStatus({
             : t("claudeInstall.downloadingNoTotal");
     return (
       <col {...s.claudeInstall} role="status">
-        <T w="full" {...s.claudeInstallLabel}>{label}</T>
+        <text w="full" {...s.claudeInstallLabel}>{label}</text>
         <row {...s.claudeInstallBar} onSize={(r) => setBarW(r.w)}>
           {indeterminate ? (
             <row {...s.claudeInstallBar_span} {...s.claudeInstallBarIndeterminate_span} loop={{ kind: "slide", essential: true, period: 1.4, from: [-0.3 * barW, 0], to: [1.02 * barW, 0] }} />
@@ -39,22 +38,18 @@ export function ClaudeCliInstallStatus({
             <row {...s.claudeInstallBar_span} w={`${progress.phase === "setting-up" ? 100 : (percent ?? 0)}%`} />
           )}
         </row>
-        <T w="full" {...s.claudeInstallWhy}>{t("claudeInstall.why")}</T>
+        <text w="full" {...s.claudeInstallWhy}>{t("claudeInstall.why")}</text>
       </col>
     );
   }
   if (state.status === "error") {
     return (
-      <T w="full" {...s.claudeInstallError} role="alert">
-        {t(`claudeInstall.${state.kind}`)}{" "}
-        <Press text={tx(s.claudeInstallError)} {...s.claudeInstallLink} onPress={onRetry}>
-          {t("claudeInstall.retry")}
-        </Press>
-        {" · "}
-        <Press text={tx(s.claudeInstallError)} {...s.claudeInstallLink} onPress={() => openExternalUrl(CLAUDE_CODE_SETUP_URL)}>
-          {t("claudeInstall.manual")}
-        </Press>
-      </T>
+      <text w="full" {...s.claudeInstallError} role="alert" spans={[
+        { t: `${t(`claudeInstall.${state.kind}`)} ` },
+        { t: t("claudeInstall.retry"), href: "retry", c: s.claudeInstallLink.color, u: s.claudeInstallLink.color },
+        { t: " · " },
+        { t: t("claudeInstall.manual"), href: "manual", c: s.claudeInstallLink.color, u: s.claudeInstallLink.color },
+      ]} onLink={(href) => (href === "retry" ? onRetry() : openExternalUrl(CLAUDE_CODE_SETUP_URL))} />
     );
   }
   return null;

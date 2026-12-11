@@ -1,6 +1,3 @@
-// Voice start/end cues play natively through the host's HTMLAudioElement (engine player on
-// Linux/Windows, AVPlayer on macOS) so a short chime never boots a hidden WebView.
-
 import type { VoiceCue } from "../../../../host/media/page/dom/features/voice/services/voice-cues";
 import { uiState } from "@/platform/ui-state";
 import { bytesToBase64 } from "../../../host/base64";

@@ -4,23 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { ANTIGRAVITY_APP_DATA_DIR, antigravityTokenFile } from "./antigravity-cli-status.js";
 
-/**
- * A copy of one Antigravity conversation in a home of its own, which a second CLI process resumes to answer something
- * off to the side (handoff notes) with the whole conversation in context, while the conversation's own process carries
- * on untouched.
- *
- * The CLI keeps each conversation in one SQLite file, `<home>/antigravity-acp/conversations/<id>.db` (WAL mode), and
- * that file alone is enough to resume it. Its steps are protobufs that name the conversation's id inside them, so the
- * copy keeps the id and gets its own `--gemini-dir` instead: the two processes never share a file. The copy is a read
- * snapshot taken through SQLite, which in WAL mode never blocks the live process's writes and holds only what it has
- * committed, so a turn in flight there leaves the copy whole.
- *
- * The sign-in goes with it: off macOS it is the home's token file, copied; on macOS it is in the Keychain, which every
- * home shares.
- */
-
 const FORKS_DIR = path.join("stella", "forks");
-/** A copy left by a process that never got to remove it (a crash, a forced quit) is removed after this long. */
 const STALE_FORK_MS = 6 * 60 * 60_000;
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
 
@@ -63,15 +47,9 @@ const sweepStale = async (home: string) => {
   );
 };
 
-/** Whether the conversation `sessionId` is on this computer's disk to be copied. */
 export const antigravitySessionOnDisk = async (home: string, sessionId: string): Promise<boolean> =>
   SESSION_ID.test(sessionId) && (await stat(conversationFile(home, sessionId)).then((info) => info.isFile(), () => false));
 
-/**
- * Copies the conversation `sessionId` of `home` into a new home of its own and returns that home, or nothing when the
- * conversation isn't on this computer (it began on another one, say) or can't be read. The copy's `config` comes from
- * `home` when its process starts (see `antigravityForkConfig`), so it carries the profile written for that process.
- */
 export const forkAntigravitySession = async (home: string, sessionId: string): Promise<string | undefined> => {
   if (!(await antigravitySessionOnDisk(home, sessionId))) return undefined;
   void sweepStale(home);
@@ -97,7 +75,6 @@ export const forkAntigravitySession = async (home: string, sessionId: string): P
   }
 };
 
-/** Gives the copy `fork` the CLI settings, agents and Stella tool config of `home`, as written for its process. */
 export const antigravityForkConfig = async (home: string, fork: string): Promise<void> => {
   await cp(path.join(home, "config"), path.join(fork, "config"), { recursive: true, force: true });
 };

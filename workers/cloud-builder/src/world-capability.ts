@@ -12,7 +12,6 @@ type WorldCapabilityClaims = {
   g: number;
   e: number;
   n: string;
-  /** The task save this container sees beside the core ("" = the core alone); absent = the whole world. */
   k?: string;
 };
 

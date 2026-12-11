@@ -1,8 +1,3 @@
-// The `view` tool's picture of a view in the cloud, where no window draws it: the shared-view page
-// (the one a view's share link opens, from the share origin's static files) runs the view in the
-// cloud browser at Stella's side-panel size (workers/browser-gateway src/view-capture.ts), and the
-// picture comes back to the orchestrator's view tool (cloud-view-tool.ts) or, through the turn broker,
-// to a cloud task's (build-session/agent-view.ts). The browser time is metered as any capture's.
 import {
   sharedViewPayloadScript,
   VIEW_SHARE_PAGE_PATH,
@@ -12,6 +7,7 @@ import {
 } from "@stella/contracts/view-share";
 import type { CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
 import { meteredCapture } from "./browser-billing.js";
+import { injectHtmlViewBridge, isHtmlViewSource } from "@stella/views/html-view";
 
 type ShotEnv = Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">> & { CANVAS_SHARE_BASE_URL?: string };
 
@@ -20,9 +16,7 @@ export type CloudViewShotOutcome = { shot: CloudViewShot } | { missing: string }
 
 const CAPTURE_TIMEOUT_MS = 30_000;
 const TEMPLATE_TTL_MS = 10 * 60_000;
-/** What the browser gateway takes in one request. */
 const MAX_PAGE_BYTES = 960 * 1024;
-/** The cloud doesn't know the user's theme; Stella's own look is dark. */
 const SHOT_DARK = true;
 
 let template: { origin: string; html: string; at: number } | null = null;
@@ -40,7 +34,6 @@ const pageTemplate = async (origin: string): Promise<string | null> => {
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/gu, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
-/** The line an error on screen points at ("… at line 5, col 22."), for the tool to quote it. */
 const problemOf = (message: string | null): CloudViewShot["problem"] => {
   if (!message) return null;
   const line = /\bline (\d+)/u.exec(message)?.[1];
@@ -55,12 +48,24 @@ export const renderCloudViewShot = async (
   const gateway = env.BROWSER_GATEWAY;
   const origin = env.CANVAS_SHARE_BASE_URL;
   if (!gateway || !origin) return { missing: "the cloud browser isn't set up here" };
-  const page = await pageTemplate(origin);
-  if (!page) return { missing: "the cloud couldn't load the page that draws views" };
-  const payload: SharedViewPayload = { v: 1, title: view.title, source: view.source, createdAt: Date.now(), ...(view.data !== undefined ? { data: view.data } : {}) };
-  const html = page
-    .replaceAll(VIEW_SHARE_TITLE_MARKER, () => escapeHtml(view.title || "Stella View"))
-    .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(payload)));
+  let html: string;
+  if (isHtmlViewSource(view.source)) {
+    // An HTML view is its own page: drawn as written, with a still bridge (no calls) and its data.
+    html = injectHtmlViewBridge(view.source, {
+      storage: {},
+      data: view.data ?? null,
+      theme: { dark: SHOT_DARK, accent: "#4878db", platform: "web" },
+      title: view.title,
+      live: false,
+    });
+  } else {
+    const page = await pageTemplate(origin);
+    if (!page) return { missing: "the cloud couldn't load the page that draws views" };
+    const payload: SharedViewPayload = { v: 1, title: view.title, source: view.source, createdAt: Date.now(), ...(view.data !== undefined ? { data: view.data } : {}) };
+    html = page
+      .replaceAll(VIEW_SHARE_TITLE_MARKER, () => escapeHtml(view.title || "Stella View"))
+      .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(payload)));
+  }
   if (html.length > MAX_PAGE_BYTES) return { missing: "the view and its data are too big to draw in the cloud" };
   let metered: Awaited<ReturnType<typeof meteredCapture>>;
   try {

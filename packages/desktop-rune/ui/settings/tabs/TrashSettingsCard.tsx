@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { openTrashDisplayTab } from "@/shell/display/default-tabs";
 import { settingsDialog } from "@/shell/settings-dialog-store";
-import { Button, T } from "../../kit/compat";
+import { Button } from "../../kit";
 import { SettingsCard, SettingsRow } from "../parts";
 import { useSettings } from "../settings.styles";
+import { useT, useTPlural } from "@/shared/i18n";
 
 export function TrashSettingsCard() {
   const s = useSettings();
+  const t = useT();
+  const tPlural = useTPlural();
   const [count, setCount] = useState<number | null>(null);
   const available = Boolean(window.desktop?.display?.listTrash);
 
@@ -32,32 +35,27 @@ export function TrashSettingsCard() {
     count === null
       ? undefined
       : count === 0
-        ? "Empty"
-        : `${count} ${count === 1 ? "item" : "items"} · auto-deleted after 30 days`;
+        ? t("settings.trash.empty")
+        : tPlural("settings.trash.detail", count);
 
   return (
     <SettingsCard>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
-            Trash
-          </T>
+          <text w="full" {...s.settingsRowLabel}>
+            {t("settings.trash.title")}
+          </text>
           {detail ? (
-            <T w="full" {...s.settingsRowSublabel}>
+            <text w="full" {...s.settingsRowSublabel}>
               {detail}
-            </T>
+            </text>
           ) : null}
         </col>
         <row {...s.settingsRowControl}>
-          <Button
-            variant="ghost"
-            className="pill-btn"
-            onClick={() => {
+          <Button size="sm" onPress={() => {
               settingsDialog.close();
               openTrashDisplayTab();
-            }}
-          >
-            Open Trash
+            }}>{t("settings.trash.open")}
           </Button>
         </row>
       </SettingsRow>

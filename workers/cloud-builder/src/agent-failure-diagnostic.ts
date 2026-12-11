@@ -64,10 +64,7 @@ export const classifyAgentFailureDiagnostic = (
   ) {
     return "execution_missing";
   }
-  if (
-    value.includes("cloud tool directory") ||
-    value.includes("drive hydration state")
-  ) {
+  if (value.includes("cloud tool directory")) {
     return "tool_state_boundary";
   }
   if (
@@ -146,8 +143,6 @@ const AGENT_FAILURE_REASONS: Partial<Record<AgentFailureDiagnosticCode, string>>
   capture_exit: "its session exited unexpectedly",
 };
 
-// What the user sees when no known cause matched: the failure's own first line, with anything
-// that looks like a credential, a signed URL or a private path taken out.
 const failureExcerpt = (detail: string | undefined): string | null => {
   const line = (detail ?? "")
     .split(/\r?\n/u)

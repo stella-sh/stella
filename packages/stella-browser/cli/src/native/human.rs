@@ -541,7 +541,47 @@ pub async fn type_text(
     text: &str,
     mean_interval_ms: Option<f64>,
 ) -> Result<(), String> {
+    type_keys(client, session_id, text, mean_interval_ms, None).await
+}
+
+const STILL_FOCUSED_JS: &str = r#"function() {
+    if (!this.isConnected) return false;
+    const doc = this.ownerDocument;
+    const root = this.getRootNode ? this.getRootNode() : doc;
+    const active = (root && root.activeElement) || doc.activeElement;
+    return !!active && (active === this || (this.contains && this.contains(active))
+        || (this.isContentEditable && active.contains && active.contains(this)));
+}"#;
+
+pub async fn still_focused(client: &CdpClient, session_id: &str, object_id: &str) -> Result<bool, String> {
+    let result = client
+        .send_command(
+            "Runtime.callFunctionOn",
+            Some(json!({ "functionDeclaration": STILL_FOCUSED_JS, "objectId": object_id, "returnByValue": true })),
+            Some(session_id),
+        )
+        .await?;
+    Ok(result.pointer("/result/value").and_then(Value::as_bool) == Some(true))
+}
+
+pub async fn type_into(
+    client: &CdpClient,
+    session_id: &str,
+    object_id: &str,
+    text: &str,
+) -> Result<(), String> {
+    type_keys(client, session_id, text, None, Some(object_id)).await
+}
+
+async fn type_keys(
+    client: &CdpClient,
+    session_id: &str,
+    text: &str,
+    mean_interval_ms: Option<f64>,
+    target: Option<&str>,
+) -> Result<(), String> {
     const KEYED_LIMIT: usize = 160;
+    const TAIL_CHUNKS: usize = 24;
     let chars: Vec<char> = text.chars().collect();
     if chars.is_empty() {
         return Ok(());
@@ -561,7 +601,8 @@ pub async fn type_text(
             (mean * (0.6 + noise(0.5) + unit() * 0.5)).max(mean * 0.45)
         };
         t += interval;
-        let Some(k) = typed_key(*c) else {
+        let literal = target.is_some() && matches!(c, '\n' | '\r' | '\t');
+        let Some(k) = typed_key(*c).filter(|_| !literal) else {
             events.push((t, TimedEvent::Text(c.to_string())));
             previous = None;
             continue;
@@ -637,6 +678,8 @@ pub async fn type_text(
     .fold(0.0, f64::max);
     let start = Instant::now() + Duration::from_micros((lead * 1000.0) as u64);
     let mut shift_held = false;
+    let mut held: Vec<(String, String, i64)> = Vec::new();
+    let mut typed = 0usize;
     for (at, event) in events {
         let due = start + Duration::from_micros((at.max(0.0) * 1000.0) as u64);
         let now = Instant::now();
@@ -644,6 +687,21 @@ pub async fn type_text(
             tokio::time::sleep(due - now).await;
         }
         let modifiers = |held: bool| if held { 8 } else { 0 };
+        let produces_text = match &event {
+            TimedEvent::Text(_) => true,
+            TimedEvent::Down { text, .. } => !text.is_empty(),
+            TimedEvent::Up { .. } => false,
+        };
+        if produces_text {
+            if let Some(object_id) = target {
+                if !still_focused(client, session_id, object_id).await? {
+                    release_keys(client, session_id, &held).await;
+                    with_state(session_id, |s| s.last_key_at = Some(Instant::now()));
+                    return Err(focus_lost(typed, chars.len()));
+                }
+            }
+            typed += 1;
+        }
         match event {
             TimedEvent::Text(text) => {
                 client
@@ -663,6 +721,7 @@ pub async fn type_text(
                 if key == "Shift" {
                     shift_held = true;
                 }
+                held.push((key.clone(), code.clone(), key_code));
                 let kind = if text.is_empty() {
                     "rawKeyDown"
                 } else {
@@ -684,6 +743,7 @@ pub async fn type_text(
                 if key == "Shift" {
                     shift_held = false;
                 }
+                held.retain(|(_, held_code, _)| *held_code != code);
                 client
                     .send_command(
                         "Input.dispatchKeyEvent",
@@ -696,8 +756,17 @@ pub async fn type_text(
     }
     with_state(session_id, |s| s.last_key_at = Some(Instant::now()));
     let rest: String = chars[keyed.len()..].iter().collect();
-    for chunk in rest.split_inclusive(char::is_whitespace) {
+    let words: Vec<&str> = rest.split_inclusive(char::is_whitespace).collect();
+    let per_chunk = words.len().div_ceil(TAIL_CHUNKS).max(1);
+    for group in words.chunks(per_chunk) {
+        let chunk = group.concat();
         sleep_ms(random(10.0, 25.0)).await;
+        if let Some(object_id) = target {
+            if !still_focused(client, session_id, object_id).await? {
+                return Err(focus_lost(typed, chars.len()));
+            }
+        }
+        typed += chunk.chars().count();
         client
             .send_command(
                 "Input.insertText",
@@ -707,6 +776,24 @@ pub async fn type_text(
             .await?;
     }
     Ok(())
+}
+
+fn focus_lost(typed: usize, total: usize) -> String {
+    format!(
+        "Typing stopped: the field lost focus after {typed} of {total} characters, so they may not all be in it and the rest was not typed. Check the page before retrying."
+    )
+}
+
+async fn release_keys(client: &CdpClient, session_id: &str, held: &[(String, String, i64)]) {
+    for (key, code, key_code) in held.iter().rev() {
+        let _ = client
+            .send_command(
+                "Input.dispatchKeyEvent",
+                Some(json!({ "type": "keyUp", "key": key, "code": code, "windowsVirtualKeyCode": key_code, "nativeVirtualKeyCode": key_code, "modifiers": 0, "location": if key == "Shift" { 1 } else { 0 } })),
+                Some(session_id),
+            )
+            .await;
+    }
 }
 
 pub async fn toggle_modifier(client: &CdpClient, session_id: &str, down: bool) -> Result<(), String> {
@@ -747,10 +834,6 @@ pub async fn before_key(session_id: &str) {
     .into_iter()
     .fold(0.0, f64::max);
     sleep_ms(wait).await;
-    with_state(session_id, |s| s.last_key_at = Some(Instant::now()));
-}
-
-pub fn mark_keys(session_id: &str) {
     with_state(session_id, |s| s.last_key_at = Some(Instant::now()));
 }
 

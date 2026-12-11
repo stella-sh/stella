@@ -1,20 +1,8 @@
-// Which account took each of this computer's own items (a view, a Drive file) when someone signed
-// in. An item made while no one was signed in belongs to the first account that signs in after it:
-// at that sign-in the account reserves every item no account has yet, in one transaction and before
-// it reaches its backend, and then copies them at its own pace; no other account ever takes them.
-// An item is its creation, not its name: a Drive file deleted and made again at the same path is a
-// new item, and an item's claim goes with it when it is deleted.
-// The desktop asks for these only from this computer (internal operations, never a device's call).
 import type { CoreDomain, OwnerCoreContext, OwnerDbReader } from "../core.js";
 import { RpcError } from "../errors.js";
 
-/**
- * One item an account took: `view:<viewId>` or `file:<fileId>`; `mark` is the version the account
- * has a copy of ("" until its first copy lands).
- */
 export type LocalImportClaim = { item: string; subject: string; mark: string };
 
-/** A Drive file as an import copies it: its identity (`file:<fileId>`), where it is, and its version now. */
 export type LocalImportFile = { item: string; path: string; version: string; contentType: string; source: string };
 
 const MAX_FIELD = 4_096;
@@ -35,11 +23,6 @@ const hasDrive = (db: OwnerDbReader): boolean =>
 const claimsOf = (db: OwnerDbReader): LocalImportClaim[] =>
   db.all<LocalImportClaim>("SELECT item, subject, mark FROM local_owner_imports");
 
-/**
- * Earlier versions named a Drive file by its path (`drive:<path>`). Such a name means the file at
- * that path now, unless that file was made after `mark` (the version that was copied), when it is
- * another file.
- */
 const itemOf = (db: OwnerDbReader, item: string, mark: string): string | null => {
   if (!item.startsWith(LEGACY_DRIVE_PREFIX)) return item;
   if (!hasDrive(db)) return null;
@@ -101,13 +84,8 @@ export const localImportsDomain: CoreDomain = {
   ],
   internal: {
     "imports.list": (ctx): LocalImportClaim[] => claimsOf(ctx.db),
-    /** `subject` signed in: it takes every item no account has taken yet, all at once, before anything is copied. Returns every claim. */
     "imports.reserve": (ctx, args): LocalImportClaim[] =>
       reserve(ctx, field((args as Record<string, unknown>).subject, "subject"), Number.MAX_SAFE_INTEGER),
-    /**
-     * `subject` signed in at `asOf` and takes only now: it takes every item no account has taken
-     * yet that was made by then. Returns every claim and the `asOf` it kept to.
-     */
     "imports.reserveAsOf": (ctx, args): { asOf: number; claims: LocalImportClaim[] } => {
       const input = args as Record<string, unknown>;
       const subject = field(input.subject, "subject");
@@ -115,7 +93,6 @@ export const localImportsDomain: CoreDomain = {
       if (typeof asOf !== "number" || !Number.isFinite(asOf)) throw new RpcError("BAD_REQUEST", "asOf must be a time.");
       return { asOf, claims: reserve(ctx, subject, asOf) };
     },
-    /** Records that `subject` holds a copy of `item` at `mark`. False, changing nothing, unless `subject` took it. */
     "imports.checkpoint": (ctx, args): boolean => {
       const input = args as Record<string, unknown>;
       const item = field(input.item, "item");
@@ -133,10 +110,6 @@ export const localImportsDomain: CoreDomain = {
         return true;
       });
     },
-    /**
-     * Records that `subject` took `item` at `mark` (what earlier versions of the desktop ask, item by
-     * item). False, changing nothing, when another account took it first or the item is gone.
-     */
     "imports.claim": (ctx, args): boolean => {
       const input = args as Record<string, unknown>;
       const subject = field(input.subject, "subject");

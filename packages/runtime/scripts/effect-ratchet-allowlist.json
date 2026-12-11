@@ -1,7 +1,7 @@
 {
   "headless/cli.ts": 1,
   "kernel/browser-use/worker-api/context.ts": 1,
-  "kernel/computer-use/kernel-worker.ts": 2,
+  "kernel/computer-use/kernel-worker.ts": 1,
   "kernel/computer-use/kernel.ts": 2,
   "kernel/computer-use/stella-computer-executor.ts": 1,
   "kernel/connectors/mcp-http-session.ts": 1,
@@ -9,7 +9,6 @@
   "kernel/integrations/claude-code-session-runtime.ts": 6,
   "kernel/integrations/claude-code-tool-mcp-host.ts": 1,
   "kernel/integrations/tool-inactivity.ts": 1,
-  "kernel/local-scheduler-service.ts": 1,
   "kernel/runner/background-exit-wake.ts": 1,
   "kernel/shared/read-image-file.ts": 1,
   "kernel/shared/readiness-latch.ts": 1,

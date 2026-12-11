@@ -1,7 +1,12 @@
+import { translateNow } from "@/shared/i18n";
+
 export type LlmProviderEntry = {
   key: string;
   label: string;
-  placeholder: string;
+  labelKey?: string;
+  placeholder?: string;
+  placeholderKey?: string;
+  oauthOnly?: boolean;
 };
 
 const PROVIDER_RAIL_PRIORITY: readonly string[] = [
@@ -33,7 +38,7 @@ export const compareProviderRailOrder = (
 };
 
 export const LLM_PROVIDERS: readonly LlmProviderEntry[] = [
-  { key: "local", label: "Local", placeholder: "No API key needed" },
+  { key: "local", label: "Local", labelKey: "settings.modelPicker.local.providerLabel", placeholderKey: "settings.modelPicker.local.noKeyNeeded" },
   { key: "anthropic", label: "Anthropic", placeholder: "sk-ant-..." },
   { key: "openai", label: "OpenAI", placeholder: "sk-..." },
   { key: "chatgpt", label: "OpenAI", placeholder: "eyJ..." },
@@ -46,7 +51,7 @@ export const LLM_PROVIDERS: readonly LlmProviderEntry[] = [
   { key: "openrouter", label: "OpenRouter", placeholder: "sk-or-..." },
   { key: "vercel-ai-gateway", label: "Vercel AI Gateway", placeholder: "..." },
   { key: "opencode", label: "OpenCode Zen", placeholder: "..." },
-  { key: "github-copilot", label: "GitHub Copilot", placeholder: "OAuth only" },
+  { key: "github-copilot", label: "GitHub Copilot", oauthOnly: true },
 ];
 
 export const PROVIDER_CREDENTIALS: readonly LlmProviderEntry[] = [
@@ -58,5 +63,10 @@ export const LOCAL_MODEL_PROVIDER_KEYS = new Set(
   LLM_PROVIDERS.map((entry) => entry.key),
 );
 
-export const isApiKeyOnlyPlaceholder = (placeholder: string) =>
-  placeholder.trim().toLowerCase() === "oauth only";
+export const llmProviderPlaceholder = (
+  entry: LlmProviderEntry | undefined,
+): string | undefined =>
+  entry?.placeholderKey ? translateNow(entry.placeholderKey) : entry?.placeholder;
+
+export const llmProviderLabel = (entry: LlmProviderEntry): string =>
+  entry.labelKey ? translateNow(entry.labelKey) : entry.label;

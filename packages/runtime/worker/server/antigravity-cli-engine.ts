@@ -118,7 +118,6 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
       ...(ref.threadId ? { agentId: ref.threadId } : {}),
     });
   return {
-    // A side run (handoff notes) resumes a copy of the conversation's CLI session in a home of its own.
     forks: true,
     prepareFork: (ref, sessionId) => runtime.fork(ref.sessionKey, sessionId),
     resume: async (ref, { held }) => {
@@ -141,6 +140,7 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
         prompt: spec.prompt,
         images: spec.images,
         resumeFallbackPrompt: spec.resumeFallbackPrompt,
+        resumeFallbackImages: spec.resumeFallbackImages,
         tools: spec.tools,
         nativeTools: spec.nativeTools,
         signal: spec.signal,
@@ -150,10 +150,13 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
         onSessionId: (sessionId) => spec.onSessionId(sessionId),
         onControl: ({ inject }) => spec.control({ inject, endStep: () => false }),
         onModelFallback: (text) => spec.onStatus({ state: "model-fallback", text }),
+        ...(ref.role === "orchestrator" && !ref.ephemeral && !spec.backgroundWake && !spec.quiet ? { offerModelSwitch: true } : {}),
+        onUsageLimit: (status) => spec.onStatus(status),
       });
     },
     close: (ref) => runtime.close(ref.sessionKey),
     release: (ref) => runtime.release(ref.sessionKey),
+    wakeUsageLimitHolds: (sessionKeys, choice) => runtime.wakeUsageLimitHolds((sessionKey) => sessionKeys.has(sessionKey), choice),
   };
 };
 

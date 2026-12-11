@@ -1,8 +1,10 @@
 import {
   STELLA_USAGE_LIMIT_CODE,
-  STELLA_USAGE_LIMIT_MESSAGES,
+  stellaUsageLimitMessage,
+  type StellaUsageLimitCause,
   type StellaUsageLimitReason,
 } from "@stella/contracts/stella-usage-limit";
+import { isAnonTrialMachine } from "@stella/contracts/anon-trial";
 import { billingControl, billingGatewayConfig } from "./billing-control.js";
 import {
   GATEWAY_DECISIONS_PATH,
@@ -20,9 +22,8 @@ import {
   parseMinimumGrantHint,
 } from "@stella/contracts/gateway/api";
 import {
-  isDpopAlgorithm,
+  parseDeviceKeyProof,
   verifyDeviceKeyProof,
-  type GatewayDeviceKeyProof,
 } from "@stella/contracts/gateway/dpop";
 import { managedModelDescriptor } from "@stella/model-catalog/gateway-resolution";
 import { sessionIssuerFor, verifyUserToken } from "./auth-jwt.js";
@@ -35,6 +36,7 @@ import {
   authenticateCapability,
   bearerToken,
   verifySessionDpop,
+  type AuthenticatedCapability,
 } from "./capability.js";
 import { getGatewayConfig, type GatewayConfigStorage } from "./config-cache.js";
 import {
@@ -70,11 +72,17 @@ import {
 import { assertAgentTypeAllowed, resolveManagedRoute } from "./resolve.js";
 import { sharedGatewayConfigStore } from "./shared-config.js";
 
+export type VerifiedRelayContext = {
+  auth: AuthenticatedCapability;
+  deviceKeyHash: string | undefined;
+};
+
 export type LocalOwnerRelay = {
   matchesOwner(ownerId: string): boolean;
   accounting: OwnerRelayAccounting;
   instanceId?: string;
   configStorage?: GatewayConfigStorage;
+  preverified?: VerifiedRelayContext;
   ownerEnforcement?: (
     ownerId: string,
     now: number,
@@ -90,33 +98,6 @@ export type LocalOwnerRelay = {
 };
 
 const AGENT_TYPE_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/u;
-const MAX_DEVICE_PUBLIC_KEY_CHARS = 128;
-const MAX_DEVICE_SIGNATURE_CHARS = 256;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const parseDeviceKeyProof = (value: unknown): GatewayDeviceKeyProof | null => {
-  if (!isRecord(value)) return null;
-  const proof = value;
-  if (
-    !isDpopAlgorithm(proof.alg) ||
-    typeof proof.publicKey !== "string" ||
-    proof.publicKey.length > MAX_DEVICE_PUBLIC_KEY_CHARS ||
-    typeof proof.signature !== "string" ||
-    proof.signature.length > MAX_DEVICE_SIGNATURE_CHARS ||
-    typeof proof.timestamp !== "number" ||
-    !Number.isFinite(proof.timestamp)
-  ) {
-    return null;
-  }
-  return {
-    alg: proof.alg,
-    publicKey: proof.publicKey,
-    signature: proof.signature,
-    timestamp: proof.timestamp,
-  };
-};
 
 export const protocolFromRelayPath = (
   pathname: string,
@@ -199,6 +180,7 @@ const handleSessionCapability = async (
     );
   }
   const minimumMicroCents = parseMinimumGrantHint(body.minimumMicroCents);
+  const machine = isAnonTrialMachine(body.machine) ? body.machine : undefined;
   const ownerId = verified.token.ownerId;
   const deviceProof = await verifyDeviceKeyProof({
     proof: deviceKey,
@@ -257,6 +239,7 @@ const handleSessionCapability = async (
             deviceKey,
             ipHash,
             networkClass,
+            ...(machine ? { machine } : {}),
             ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
             ...(rawTurnstileToken !== undefined
               ? { turnstileToken: rawTurnstileToken }
@@ -272,6 +255,8 @@ const handleSessionCapability = async (
           ipHash,
           networkClass,
           deviceKeyHash: deviceProof.deviceKeyHash,
+          ...(deviceProof.hybrid ? { devicePqKey: deviceProof.hybrid } : {}),
+          ...(machine ? { machine } : {}),
           ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
           ...(rawTurnstileToken !== undefined
             ? { turnstileToken: rawTurnstileToken }
@@ -329,12 +314,17 @@ const handleSessionCapability = async (
     issuedAudience = result.body.audience;
     return jsonResponse(200, result.body, traceId);
   } finally {
-    await ownerGate
+    const settlePromise = ownerGate
       .settleMint({
         admissionId: ownerAdmission.admissionId,
         ...(issuedAudience !== undefined ? { issuedAudience } : {}),
       })
       .catch(() => undefined);
+    if (issuedAudience !== undefined) {
+      deps.waitUntil(settlePromise);
+    } else {
+      await settlePromise;
+    }
   }
 };
 
@@ -407,13 +397,17 @@ const handleRelay = async (
   let turn: { turnId: string; conversationId: string } | undefined;
   let cancellationKey: string | undefined;
   let usageLimit: StellaUsageLimitReason | undefined;
+  let usageCause: StellaUsageLimitCause | undefined;
   try {
-    const auth = await authenticateCapability(request, env, {
-      now: deps.now(),
-      allowProbe: true,
-    });
+    const auth = localOwner?.preverified
+      ? localOwner.preverified.auth
+      : await authenticateCapability(request, env, {
+          now: deps.now(),
+          allowProbe: true,
+        });
     timing.mark("authenticated");
     usageLimit = auth.claims.usageLimit;
+    usageCause = auth.claims.usageCause;
     ledgerScope = auth.claims.ledgerScope ?? "capability";
     if (auth.claims.turn) {
       turn = {
@@ -479,11 +473,26 @@ const handleRelay = async (
       !auth.claims.credential &&
       auth.claims.ledgerScope === "owner-relay-v2"
     ) {
-      await verifySessionDpop({ request, auth, now: deps.now() });
+      const deviceKeyHash = await verifySessionDpop({
+        request,
+        auth,
+        now: deps.now(),
+      });
       forwarded = true;
-      const response = await env.OWNER_RELAY_GATE.get(
+      const stub = env.OWNER_RELAY_GATE.get(
         env.OWNER_RELAY_GATE.idFromName(auth.claims.sub),
-      ).fetch(request);
+      );
+      const body =
+        request.method === "GET" || request.method === "HEAD"
+          ? null
+          : await request.arrayBuffer();
+      const response = await stub.relayVerified({
+        url: request.url,
+        method: request.method,
+        headers: [...request.headers.entries()],
+        body,
+        verified: { auth, deviceKeyHash },
+      });
       status = response.status;
       return response;
     }
@@ -508,6 +517,9 @@ const handleRelay = async (
       deps,
       traceId,
       auth,
+      ...(localOwner?.preverified !== undefined
+        ? { verifiedDeviceKeyHash: localOwner.preverified.deviceKeyHash, dpopPreverified: true }
+        : {}),
       protocol,
       timing,
       ownerAccounting: localOwner?.accounting,
@@ -533,7 +545,7 @@ const handleRelay = async (
       throw new GatewayError(
         402,
         STELLA_USAGE_LIMIT_CODE,
-        STELLA_USAGE_LIMIT_MESSAGES[usageLimit],
+        stellaUsageLimitMessage(usageLimit, usageCause),
         { retryable: false, quota: { scope: "owner" } },
       );
     }

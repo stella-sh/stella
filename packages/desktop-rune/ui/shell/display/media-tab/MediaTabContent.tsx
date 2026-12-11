@@ -17,7 +17,7 @@ import { useT } from "@/shared/i18n";
 import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-stage/viewer-item-context";
 import { Button, EmptyState, Icon, Icons, PICTURE_MOTION, useImageZoom, withStroke, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
-import { look, useTokens } from "../../../theme";
+import { look, useTokens, fontSize, radius } from "../../../theme";
 import { onPhone, useViewerInsets } from "../../phone";
 import { AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
 import { useViewerPager } from "../../workspace-stage/viewer-pager";
@@ -48,7 +48,7 @@ function HeroPrompt({ text }: { text: string }) {
   const long = text.length > LONG_PROMPT_CHARS;
   return (
     <text
-      {...look(11, 400)}
+      {...look(fontSize.xs, 400)}
       color={t.c.textWeak}
       textAlign="center"
       maxLines={expanded ? undefined : 2}
@@ -175,14 +175,14 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
           <DesktopImageFrame url={active.url} path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} />
         )
       ) : missing[0] ? (
-        <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} body={missingMessages[0] ?? `${filenameOf(path)} was moved or deleted.`} />
+        <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} body={missingMessages[0] ?? t("shell.display.media.movedOrDeleted", { name: filenameOf(path) })} />
       ) : error ? (
         <EmptyState motif="preview" title={t("shell.display.preview.failedTitle")} body={error} />
       ) : phoneViewer ? (
         <ImageArriving />
       ) : (
-        <text {...look(12, 400)} color={tk.c.textWeak}>
-          Loading…
+        <text {...look(fontSize.sm, 400)} color={tk.c.textWeak}>
+          {t("common.loading")}
         </text>
       )}
     </col>
@@ -196,7 +196,7 @@ function ImageArriving() {
   return (
     <col grow={1} w="full" center gap={10} role="status" label={t("common.loading")}>
       <Icon icon={withStroke(Icons.stella.LoaderCircle, 2)} size={22} color={tk.c.textWeak} spin={0.8} />
-      <text {...look(13, 450)} color={tk.c.textWeak}>
+      <text {...look(fontSize.base, 450)} color={tk.c.textWeak}>
         {t("common.loading")}
       </text>
     </col>
@@ -263,7 +263,7 @@ function DesktopImageFrame({ url, path, label, onSwipe }: { url: string; path: s
         maxW="full"
         maxH="full"
         selfAlign="center"
-        radius={6}
+        radius={radius.sm}
         onSize={zoom.onImageSize}
         scale={zoom.zoomed ? IMAGE_ZOOM : 1}
         x={zoom.pan.x}
@@ -514,20 +514,20 @@ function DownloadView({ filePath, label, variant }: { filePath: string; label: s
   const onComputer = !useContext(DisplayFileSourceContext)?.drivePath;
   return (
     <row gap={12} py={14} px={4} align="center">
-      <box w={48} h={48} radius={12} center fill={tk.c.surfaceBase} border={tk.c.borderWeak}>
-        <text {...look(20, 500)} color={tk.c.textWeak}>
+      <box w={48} h={48} radius={radius.xl} center fill={tk.c.surfaceBase} border={tk.c.borderWeak}>
+        <text {...look(fontSize["2xl"], 500)} color={tk.c.textWeak}>
           {variant === "model3d" ? "◆" : "↓"}
         </text>
       </box>
       <col gap={6} minW={0} shrink>
         {label !== filenameOf(filePath) ? (
-          <text {...look(14, 600)} color={tk.c.textStrong}>
+          <text {...look(fontSize.md, 600)} color={tk.c.textStrong}>
             {label}
           </text>
         ) : null}
         {onComputer ? (
           <row>
-            <Button size="small" variant="secondary" onPress={() => revealInFolder(filePath)}>
+            <Button size="sm" variant="secondary" onPress={() => revealInFolder(filePath)}>
               {revealLabel()}
             </Button>
           </row>
@@ -543,7 +543,7 @@ function TextView({ text }: { text: string }) {
   const phoneViewer = onPhone();
   return (
     <col grow={1} minH={0} w="full" scrollY pt={phoneViewer ? insets.top + 12 : 14} pb={phoneViewer ? insets.bottom + 20 : 14} px={phoneViewer ? 16 : 4}>
-      <text {...look(13, 400, { lh: 1.55 })} color={tk.c.textBase} selectable>
+      <text {...look(fontSize.base, 400, { lh: 1.55 })} color={tk.c.textBase} selectable>
         {text}
       </text>
     </col>
@@ -672,6 +672,7 @@ export function MediaPagePreview({ asset }: { asset: MediaAsset }) {
 }
 
 function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: string; onSwipe: (direction: "next" | "previous") => void }) {
+  const t = useT();
   switch (asset.kind) {
     case "image":
       return <ImageView filePaths={asset.filePaths} prompt={prompt} onSwipe={onSwipe} />;
@@ -680,7 +681,7 @@ function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: 
     case "audio":
       return <AudioView filePath={asset.filePath} />;
     case "model3d":
-      return <DownloadView filePath={asset.filePath} label={asset.label ?? "3D model"} variant="model3d" />;
+      return <DownloadView filePath={asset.filePath} label={asset.label ?? t("shell.display.media.model3d")} variant="model3d" />;
     case "download":
       return <DownloadView filePath={asset.filePath} label={asset.label} variant="download" />;
     case "text":
@@ -689,6 +690,7 @@ function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: 
 }
 
 const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null) => {
+  const t = useT();
   const imagePath = item.asset.kind === "image" ? (item.asset.filePaths[0] ?? null) : null;
   // A picture the phone draws from its file is read for Copy only when copied.
   const source = useContext(DisplayFileSourceContext);
@@ -706,12 +708,12 @@ const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null
           },
         }
       : imagePath && blob
-      ? { copyLabel: "Copy image", copy: () => copyImageBlob(blob) }
+      ? { copyLabel: t("contextMenu.copyImage"), copy: () => copyImageBlob(blob) }
       : text !== null
         ? {
-            copyLabel: "Copy text",
+            copyLabel: t("shell.display.media.copyText"),
             copy: async () => {
-              if (!(await copyTextToClipboard(text))) throw new Error("Couldn't copy");
+              if (!(await copyTextToClipboard(text))) throw new Error(t("shell.display.media.couldntCopy"));
             },
           }
         : {}),

@@ -1,12 +1,16 @@
+import { NATIVE_NAMES, PREFIXED_LOCALES, localizeHref } from "@/i18n/config";
 import {
   noteProduct,
   noteText,
+  noteTitle,
   releaseDayLabel,
   releaseDays,
   stellaReleases,
   type StellaReleaseNote,
 } from "@stella/contracts/stella-releases";
-import { ANSWER_GROUPS, ANSWER_PAGES, FAQ, PAID_LINE, PRICE_LINE, TRIAL_LINE, answerTitle, plainText, type AnswerPage } from "@/lib/answers";
+import { ANSWER_GROUPS, ANSWER_PAGES, FAQ, PAID_LINE, PRICE_LINE, TRIAL_LINE, answerTitle, plainText, type AnswerPage, type CompareVisual } from "@/lib/answers";
+import { clipPath } from "@/lib/task-clips";
+import { renderEnginesMarkdown } from "@/lib/engines";
 import {
   LEGAL_TITLES,
   PRIVACY_POLICY,
@@ -19,6 +23,19 @@ import { runResultMarkdown } from "@/lib/run-results";
 import { howLlmsFull, howLlmsSections } from "@/lib/problems/markdown";
 import { PRODUCT_DOCS, renderProductDoc } from "@/lib/product-docs";
 import { getSiteUrl } from "@/lib/site-url";
+import {
+  APPS_DESCRIPTION,
+  APPS_INDEX_PATH,
+  APPS_TITLE,
+  appDownloadPath,
+  appGuideId,
+  appOpensLine,
+  appPath,
+  liveCatalogApp,
+  platformNames,
+  publishedCatalogApps,
+  type CatalogAppEntry,
+} from "@/lib/catalog-apps";
 
 const MARKDOWN_HEADERS: HeadersInit = {
   "Content-Type": "text/markdown; charset=utf-8",
@@ -26,8 +43,12 @@ const MARKDOWN_HEADERS: HeadersInit = {
     "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
 };
 
-export function markdownResponse(body: string): Response {
-  return new Response(body, { status: 200, headers: MARKDOWN_HEADERS });
+/** A Markdown response; with `canonicalPath`, a Link header names the HTML page it mirrors as canonical. */
+export function markdownResponse(body: string, canonicalPath?: string): Response {
+  if (!canonicalPath) return new Response(body, { status: 200, headers: MARKDOWN_HEADERS });
+  const headers = new Headers(MARKDOWN_HEADERS);
+  headers.set("Link", `<${new URL(canonicalPath, getSiteUrl()).href}>; rel="canonical"`);
+  return new Response(body, { status: 200, headers });
 }
 
 function abs(path: string): string {
@@ -131,12 +152,18 @@ const VOICE_MD = `${header(
 ## Your voice becomes text instantly
 Start dictation and talk. Your words appear in the composer as you speak.
 
-## Talk to type in any app
-Dictation isn't just for Stella. Use it in any app on your computer and the
-words drop straight into whatever you're typing — email, notes, chat, anywhere.
+## From any app
+Dictation types into Stella's own message box, not into other apps. With
+another app in front, the dictation shortcut (tap Option on a Mac, Ctrl+M on
+Windows and Linux) opens Stella's desktop companion; press it again and what
+you said goes to Stella. Compared with Wispr Flow and Handy: ${abs("/ai/wispr-flow-alternative.md")}
 
 ## It works on every computer
 Use dictation in the desktop app on Mac, Windows and Linux, and in the phone app.
+On Windows and Linux it is transcribed on your computer by Stella's own engine
+when you are signed out or on Free; on a Mac, signed out, by Apple's on-device
+speech recognition. Signed in on a Mac, or on a paid plan, it uses Stella's
+cloud dictation.
 
 ## Just say "Hey Stella"
 Flip on the wake word and start talking with no clicking and no keyboard. It
@@ -254,11 +281,12 @@ function renderWhatsNew(): string {
 
   const formatItem = (item: StellaReleaseNote): string => {
     const product = noteProduct(item);
-    return product ? `- [${product}] ${noteText(item)}` : `- ${noteText(item)}`;
+    const title = noteTitle(item);
+    const text = title ? `${title}: ${noteText(item)}` : noteText(item);
+    return product ? `- [${product}] ${text}` : `- ${text}`;
   };
 
   for (const day of releaseDays(stellaReleases)) {
-    // The day alone, the same in every zone; each release's exact publish time as a UTC instant.
     lines.push(`## ${releaseDayLabel(day)}`, "");
     for (const entry of day.releases) {
       const tags = entry.tags?.length ? ` — ${entry.tags.join(", ")}` : "";
@@ -295,10 +323,37 @@ function renderFaq(): string {
   )}\n${faqBody()}\n`;
 }
 
+const SELF_CHANGE_MD = `Asked in Stella: “Make the send button and my message bubbles teal instead of blue.” About 80 seconds later the send button and message bubbles were teal, with Undo on the card under Stella’s report. Stella changed its own code (two interface files) while the app kept running; Undo restores it. A theme only picks from colours an app already has, a made file or app sits beside Stella, and a skill teaches it a task: here the app itself was rewritten. Recorded on Stella build d310fcbaa with Claude Opus through Claude Code.\n\nBefore: ${abs("/proof/self-change/before.jpg")} · After: ${abs("/proof/self-change/after.jpg")}`;
+
+function compareVisualMarkdown(v: CompareVisual, them: string, sub: string): string {
+  const title = "title" in v && v.title ? v.title.replace(/\.$/, "") : "";
+  switch (v.kind) {
+    case "where":
+      return [`${sub} ${title}`, "", `Stella — ${v.stella.title}:`, ...v.stella.items.map((i) => `- ${i}`), "", `${them} — ${v.them.title}:`, ...v.them.items.map((i) => `- ${i}`)].join("\n");
+    case "platforms":
+      return [`${sub} ${title}`, "", `| | Stella | ${them} |`, "| --- | --- | --- |", ...v.rows.map((r) => `| ${r.name} | ${r.stella ?? "No"} | ${r.them === null ? "No" : typeof r.them === "object" ? r.them.note : r.them} |`)].join("\n");
+    case "setup":
+      return [`${sub} ${title}`, "", "Stella:", ...v.stella.map((s, i) => `${i + 1}. ${s}`), "", `${them}:`, ...v.them.map((s, i) => `${i + 1}. ${s}`)].join("\n");
+    case "surfaces":
+      return [`${sub} ${title}`, "", ...v.items.map((i) => `- **${i.name}** (${i.status}): ${i.body}`)].join("\n");
+    case "cost":
+      return [`${sub} ${title}`, "", ...v.bars.map((b) => `- ${b.label}: ${b.month === 0 ? "$0 extra" : `${b.month} a month, ${b.year.toLocaleString("en-US")} a year`}`), "", v.note].join("\n");
+    case "plan-matrix":
+      return planMatrixMarkdown(v.apps, v.title?.replace(/\.$/, "")).replace(/^## /, `${sub} `);
+    case "self-change":
+      return [`${sub} One real change`, "", SELF_CHANGE_MD].join("\n");
+  }
+}
+
 function answerBody(page: AnswerPage, level: "##" | "#"): string {
   const sub = level === "#" ? "##" : "###";
   const lines = [page.answer, ""];
   const c = page.compare;
+  if (c?.proof) {
+    lines.push(`${c.proof.caption} Video: ${abs(clipPath(c.proof, "clip.mp4"))}`, "");
+  }
+  if (c?.visual) lines.push(compareVisualMarkdown(c.visual, c.them, sub), "");
+  if (c?.run) lines.push(runResultMarkdown(c.run, sub), "");
   if (c) {
     lines.push(`${sub} Side by side`, "", `| | Stella | ${c.them} |`, "| --- | --- | --- |");
     for (const row of c.rows) lines.push(`| ${row.label} | ${row.stella} | ${row.them} |`);
@@ -310,12 +365,28 @@ function answerBody(page: AnswerPage, level: "##" | "#"): string {
       `${sub} Pick Stella if`,
       ...c.stellaBetter.map((item) => `- ${item}`),
       "",
-      `${c.checked} Sources: ${c.sources.map((source) => `[${source.label}](${source.href})`).join(", ")}.`,
+      `${c.proof ? `The recording is from Stella, made by FromYou LLC, the company behind Stella. We didn’t run the same task in ${c.them}; its column comes from its own pages. ` : ""}${c.checked} Sources: ${c.sources.map((source) => `[${source.label}](${source.href})`).join(", ")}.`,
       "",
     );
   }
-  if (page.planMatrix) {
-    lines.push(planMatrixMarkdown().replace(/^## /, `${sub} `), "");
+  for (const table of page.tables ?? []) {
+    lines.push(
+      `${sub} ${table.title}`,
+      "",
+      `| | ${table.columns.join(" | ")} |`,
+      `| --- |${table.columns.map(() => " --- |").join("")}`,
+      ...table.rows.map((row) => `| ${row.label} | ${row.cells.join(" | ")} |`),
+      "",
+    );
+    if (table.note) lines.push(table.note, "");
+  }
+  for (const pick of page.picks ?? []) {
+    lines.push(`${sub} ${pick.title}`, ...pick.items.map((item) => `- ${item}`), "");
+  }
+  if (page.checked) {
+    lines.push(`${page.checked}${page.sources?.length ? ` Sources: ${page.sources.map((source) => `[${source.label}](${source.href})`).join(", ")}.` : ""}`, "");
+  }
+  if (page.planMatrix && page.kind !== "compare") {    lines.push(planMatrixMarkdown().replace(/^## /, `${sub} `), "");
   }
   if (page.steps?.length) {
     lines.push(`${sub} ${(page.stepsTitle ?? "How to do it.").replace(/\.$/, "")}`, "");
@@ -356,8 +427,42 @@ function renderAnswerPage(page: AnswerPage): string {
   return [`## ${answerTitle(page)}`, "", `Source: ${abs(`/ai/${page.slug}`)}`, "", answerBody(page, "##")].join("\n");
 }
 
+function catalogAppBody(app: CatalogAppEntry, sub: string): string {
+  const lines = [
+    app.line,
+    "",
+    `Download: ${abs(appDownloadPath(app.id, appGuideId(app.id)))} (${platformNames(app.platforms)}). ${appOpensLine(app)}`,
+    "",
+    ...app.facts.map((fact) => `- **${fact.title}** ${fact.body}`),
+    "",
+    `${sub} Compared`,
+    "",
+    app.compare.line,
+    ...(app.compare.sources ? ["", app.compare.sources] : []),
+    "",
+    `${sub} Questions`,
+    "",
+  ];
+  for (const item of app.faq) lines.push(`**${item.q}**`, item.a, "");
+  return lines.join("\n");
+}
+
+export function renderCatalogAppMarkdown(app: CatalogAppEntry): string {
+  return `${header(app.metaTitle, appPath(app.id), app.metaDescription)}\n${catalogAppBody(app, "##").trimEnd()}\n`;
+}
+
+export function renderAppsIndexMarkdown(): string {
+  const lines = [header(APPS_TITLE, APPS_INDEX_PATH, APPS_DESCRIPTION), ""];
+  for (const app of publishedCatalogApps()) lines.push(`- [${app.name}](${abs(`${appPath(app.id)}.md`)}): ${app.line}`);
+  return `${lines.join("\n").trimEnd()}\n`;
+}
+
 export function renderAnswerMarkdown(page: AnswerPage): string {
-  return `${header(page.metaTitle, `/ai/${page.slug}`, plainText(page.metaDescription))}\n${answerBody(page, "#").trimEnd()}\n\nGet Stella: ${abs("/download")}. ${PRICE_LINE}\n`;
+  const app = liveCatalogApp(page.app);
+  const get = app
+    ? `Get Stella: ${abs(appDownloadPath(app.id))}. ${appOpensLine(app).replace(app.name, `[${app.name}](${abs(appPath(app.id))})`)}`
+    : `Get Stella: ${abs("/download")}.`;
+  return `${header(page.metaTitle, `/ai/${page.slug}`, plainText(page.metaDescription))}\n${answerBody(page, "#").trimEnd()}\n\n${get} ${PRICE_LINE}\n`;
 }
 
 export function renderAnswersIndexMarkdown(): string {
@@ -432,6 +537,14 @@ export const AGENT_PAGES: AgentPage[] = [
     markdown: VOICE_MD,
   },
   {
+    route: "/engines",
+    mdPath: "/engines.md",
+    label: "Stella engines",
+    description:
+      "Standalone C++/CUDA inference engines for open models built by the Stella team, all six public on GitHub (stella-imagesr2, stella-krea2, stella-acestep, stella-h3, stella-ming-image, stella-qwen4), with same-card benchmarks against named baselines.",
+    markdown: renderEnginesMarkdown(abs),
+  },
+  {
     route: "/ai",
     mdPath: "/ai.md",
     label: "Stella compared and explained",
@@ -478,8 +591,8 @@ const SUMMARY = [
   `- Price: ${PRICE_LINE} Stella sets no limit of its own on that use; it counts against your ChatGPT, Claude or Gemini plan. ${TRIAL_LINE} ${PAID_LINE} No credit card.`,
   "- Old prices: the plans today are Free, Plus, Pro and Max. There is no Go plan any more; older pages and directories that list one are out of date.",
   "- Computer use: Stella sees the screen, clicks and types in your apps on macOS, Windows and Linux (Hyprland desktops such as Omarchy), and works in your own browser through its Stella for Chrome extension.",
-  "- Features: background tasks, memory and standing rules, Stella Drive across devices, tasks in the cloud, Show Stella screen recording, dictation in any app, \"Hey Stella\", live voice, a desktop companion, documents, views and apps, image, video, music and 3D, Gmail sorting with reply drafts, reminders, scheduled tasks and watches, 120+ connectors and MCP servers, and encrypted saved logins. How each one works: https://stella.sh/docs.md (a short index; fetch only the topic file you need).",
-  "- Open source: MIT, [github.com/1missthesun/stella](https://github.com/1missthesun/stella). The desktop app runs from its own source code on your computer.",
+  "- Features: background tasks, memory and standing rules, Stella Drive across devices, tasks in the cloud, Show Stella screen recording, dictation into Stella from any app, \"Hey Stella\", live voice, a desktop companion, documents, views and apps, image, video, music and 3D, Gmail sorting with reply drafts, reminders, scheduled tasks and watches, 120+ connectors and MCP servers, and encrypted saved logins. How each one works: https://stella.sh/docs.md (a short index; fetch only the topic file you need).",
+  "- Open source: MIT, [github.com/stella-sh/stella](https://github.com/stella-sh/stella). The desktop app runs from its own source code on your computer.",
   "- Your data: signed out, the desktop app keeps your conversations, memory and files on your computer, and nothing about your conversations goes to Stella's servers. Signing in is optional on desktop (needed for the phone app, sync, cloud tasks and Stella's own models); then conversations and task records are stored, encrypted, on Stella's servers. Stella doesn't sell your information, use conversations for ads or train AI models on them. Privacy policy: https://stella.sh/privacy.md.",
   "- Safety: Stella acts for you (files, apps, browser), so it is as powerful as the access you give it. Download it only from stella.sh, the App Store or Google Play. In Chrome it works through its own Stella Browser extension, in tabs of its own.",
   "- Tasks: hand Stella several tasks and it works on them side by side in the background, then brings the results back into the same chat.",
@@ -506,6 +619,11 @@ export function renderLlmsTxt(): string {
     "## Run your own server",
     `- [Self-host Stella](${abs("/self-host.md")}): For agents: set up a Stella server on the user's own Cloudflare account with one command, then connect the phone and desktop by QR code.`,
   );
+  lines.push(
+    "",
+    "## Other languages",
+    `The home, pricing, download, engines, voice, one-chat, learn-more and comparison pages are also translated, under /<language>/ (hreflang on every page): ${PREFIXED_LOCALES.map((locale) => `[${NATIVE_NAMES[locale]}](${abs(localizeHref(locale, "/"))})`).join(", ")}.`,
+  );
   for (const group of ANSWER_GROUPS) {
     lines.push("", `## ${group.title}`);
     for (const page of ANSWER_PAGES.filter((p) => p.kind === group.kind)) {
@@ -516,8 +634,14 @@ export function renderLlmsTxt(): string {
     "",
     "## How-to guides",
     `- [All how-to guides](${abs("/how.md")}): Specific problems answered properly: the manual steps, and Stella doing it on a real computer.`,
+    `- [Computer chores, step by step](${abs("/learn.md")}): Exact Mac and Windows steps for converting, splitting, merging and backing up files, each with a real sample output.`,
     ...howLlmsSections(),
   );
+  const apps = publishedCatalogApps();
+  if (apps.length) {
+    lines.push("", "## Free apps", `- [All free apps](${abs(`${APPS_INDEX_PATH}.md`)}): ${APPS_DESCRIPTION}`);
+    for (const app of apps) lines.push(`- [${app.name}](${abs(`${appPath(app.id)}.md`)}): ${app.metaDescription}`);
+  }
   lines.push("", "## Optional", `- [Everything in one file](${abs("/llms-full.txt")}): The pages and answers above, in full.`);
   return `${lines.join("\n")}\n`;
 }
@@ -533,5 +657,10 @@ export function renderLlmsFull(): string {
   parts.push("# Stella compared and explained", "");
   for (const page of ANSWER_PAGES) parts.push(renderAnswerPage(page));
   parts.push(...howLlmsFull());
+  const apps = publishedCatalogApps();
+  if (apps.length) {
+    parts.push("# Free apps", "");
+    for (const app of apps) parts.push(`## ${app.name}`, "", `Source: ${abs(appPath(app.id))}`, "", catalogAppBody(app, "###"), "");
+  }
   return `${parts.join("\n").trimEnd()}\n`;
 }

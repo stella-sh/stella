@@ -1,7 +1,3 @@
-// When each release went live, from the backend's record of the moment its commit became a tip. A
-// release's notes ship before it's published, so the newest one learns its own time here; the
-// last answer is kept so What's New still shows it offline.
-
 import { useEffect, useState } from "react";
 import { APP_SOURCE_RELEASES_PATH, type AppSourceReleaseTimes } from "@stella/contracts/backend/app-source";
 import { backendUrl } from "@/platform/backend/backend-url";
@@ -64,13 +60,11 @@ const fetchTimes = (): Promise<Times | null> => {
     })
     .catch(() => null)
     .finally(() => {
-      // Ask again next time What's New opens: a release may have gone live since.
       setTimeout(() => (fetched = null), 60_000);
     });
   return fetched;
 };
 
-/** Release number → publish time (UTC ISO): the last kept answer at once, then the backend's. */
 export const usePublishTimes = (): Times | null => {
   const [times, setTimes] = useState(kept);
   useEffect(() => {

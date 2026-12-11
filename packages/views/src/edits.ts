@@ -1,13 +1,8 @@
-// Surgical edits to a view's source (the `view` tool's `edits`): exact search and replace, applied
-// in order and all or nothing, with errors that say where to look when one doesn't fit.
-
 export type ViewEdit = { oldString: string; newString: string; replaceAll?: boolean };
 
 export type ViewEditsResult = {
   source: string;
-  /** Each changed region of the new source with a little context, line-numbered, for the tool result. */
   snippets: string[];
-  /** How many places each edit changed, in order. */
   counts: number[];
 };
 
@@ -22,7 +17,6 @@ const pick = (entry: Record<string, unknown>, keys: string[]): unknown => {
   return undefined;
 };
 
-/** The edits a tool call gave, in whichever spelling the model used. */
 export function viewEditsOf(raw: unknown): ViewEdit[] {
   const list = typeof raw === "string" ? parseJsonList(raw) : raw;
   if (!Array.isArray(list) || list.length === 0) throw new ViewEditError("edits must be a non-empty list of { oldString, newString }");
@@ -65,7 +59,6 @@ const occurrences = (text: string, search: string): number[] => {
   return found;
 };
 
-/** Where the source comes closest to `search`: the line that best matches its first non-blank line. */
 const closest = (source: string, search: string): string => {
   const lines = source.split("\n");
   const wanted = search.split("\n").map((line) => line.trim()).filter(Boolean);
@@ -75,8 +68,6 @@ const closest = (source: string, search: string): string => {
     const have = line.trim();
     if (!have) return 0;
     if (have === first) return 1;
-    // Shared words: whitespace, quote style and a changed word are the usual misses. Mostly how
-    // much of the wanted line is there, a little how much of the line is wanted.
     const a = new Set(first.split(/[^\w$]+/u).filter(Boolean));
     const b = new Set(have.split(/[^\w$]+/u).filter(Boolean));
     if (!a.size || !b.size) return 0;
@@ -99,15 +90,9 @@ const closest = (source: string, search: string): string => {
   return numbered(lines, from, to);
 };
 
-/**
- * Applies `edits` to `source` one after another, each on the result of the last. Fails without
- * changing anything when an oldString isn't in the source, is there more than once (without
- * replaceAll), or an edit would change nothing.
- */
 export function applyViewEdits(source: string, edits: ViewEdit[]): ViewEditsResult {
   let text = source;
   const counts: number[] = [];
-  // Changed regions as [start, end) offsets in the current text, kept up to date as later edits shift them.
   let regions: Array<[number, number]> = [];
   edits.forEach((edit, index) => {
     const label = edits.length > 1 ? `edit ${index + 1}` : "the edit";
@@ -141,7 +126,6 @@ export function applyViewEdits(source: string, edits: ViewEdit[]): ViewEditsResu
       shift += delta;
     }
     out += text.slice(cursor);
-    // Move the earlier regions past this edit's changes.
     regions = regions.map(([start, end]) => {
       let moved = 0;
       for (const at of found) if (at < start) moved += delta;
@@ -154,7 +138,6 @@ export function applyViewEdits(source: string, edits: ViewEdit[]): ViewEditsResu
   return { source: text, snippets: snippetsOf(text, regions), counts };
 }
 
-/** The changed lines with a little context, merged where they touch, within a small budget. */
 function snippetsOf(text: string, regions: Array<[number, number]>): string[] {
   const lines = text.split("\n");
   const spans = regions
@@ -181,14 +164,12 @@ function snippetsOf(text: string, regions: Array<[number, number]>): string[] {
   return out;
 }
 
-/** What a call's edits changed, for its tool result: how many, and the changed lines as they are now. */
 export function viewEditsSummary(edited: { counts: number[]; snippets: string[] }): string {
   const places = edited.counts.reduce((sum, count) => sum + count, 0);
   const what = `${edited.counts.length} edit${edited.counts.length === 1 ? "" : "s"}${places > edited.counts.length ? ` (${places} places)` : ""}`;
   return `\nApplied ${what}; the view keeps its saved values. Changed lines now:\n${edited.snippets.join("\n  …\n")}`;
 }
 
-/** A view's current source for `view({ slug, read: true })`, to copy edits' oldStrings from. */
 export function viewSourceReadout(view: { slug: string; title: string; source: string; kind?: string | null; hasData?: boolean }): string {
   const lines = view.source.split("\n").length;
   const facts = [`${lines} lines`, ...(view.kind ? [view.kind === "app" ? "in Apps" : "in Views"] : []), ...(view.hasData ? ["has data"] : [])];

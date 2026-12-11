@@ -87,6 +87,7 @@ DEV-CONTEXT.md
 /.stella-desktop-download.tar.zst
 /.stella-native-helpers-download.tar.zst
 /.stella-native-helpers-extract-*/
+/.stella-native-helpers-files-*/
 /claude-code-resolved-models.json
 /launch.sh
 /stella-install.json
@@ -105,7 +106,9 @@ packages/runtime/kernel/exec/.exec-worker-cache/
 .env.local
 /.selfhost/
 
-# Stella Views: the PsychoScript VM, built by modules/stella-views/scripts/psychoscript.sh
-/packages/mobile/modules/stella-views/ios/vendor/
-/packages/mobile/modules/stella-views/android/vendor/
+# The removed React Native app: a checkout updated past its removal keeps untracked signing files
+# (.p8, .jks, .env) there without the package's own .gitignore, so keep them out of the index.
+/packages/mobile/
+
+# Canvas share's built view assets (workers/canvas-share build:view)
 /workers/canvas-share/view-assets/

@@ -1,5 +1,3 @@
-// matchMedia over the engine's appearance and the window's viewport, with change events.
-
 export type MediaEnvironment = {
   appearance: { dark: boolean; reducedMotion?: boolean; highContrast?: boolean };
   viewport: { width: number; height: number; devicePixelRatio: number; x?: number; y?: number };

@@ -7,9 +7,11 @@ import {
 import {
   currentDeviceDestinations,
   DEVICE_PRESENCE_RECONNECT_GRACE_MS,
+  DEVICE_PRESENCE_RESTART_GRACE_MS,
   type DeviceDestination,
 } from "./turn-plane/placement.js";
 import { readEmoteAccess, renderEmoteAccess, type EmoteAccess } from "./emotes.js";
+import { ALWAYS_ON_ORCHESTRATOR_GUIDANCE } from "./always-on.js";
 
 export type ExecutionDestination =
   | { kind: "cloud" }
@@ -19,7 +21,7 @@ export type DeviceEngine = "claude-code" | "chatgpt" | "antigravity";
 
 export type ExecutionContextDevice = Pick<
   DeviceDestination,
-  "deviceId" | "label" | "online" | "reconnecting" | "remoteExecutionEnabled" | "remoteExecution"
+  "deviceId" | "label" | "online" | "reconnecting" | "updating" | "remoteExecutionEnabled" | "remoteExecution"
 > & { signedIn?: DeviceEngine[] };
 
 const DEVICE_ENGINES: readonly DeviceEngine[] = ["claude-code", "chatgpt", "antigravity"];
@@ -35,7 +37,6 @@ export const deviceEngineSignIns = (capabilities: readonly unknown[] | undefined
     ? DEVICE_ENGINES.filter((engine) => capabilities.includes(engine))
     : undefined;
 
-/** The sign-in a computer needs to run `model` (a spawn_agent model string), if it needs one. */
 export const deviceEngineOfModel = (model: string): DeviceEngine | undefined => {
   const pick = model.trim().replace(/:(?:low|medium|high|xhigh|max)$/u, "").toLowerCase();
   if (/^claude-code(?:\/|$)/u.test(pick)) return "claude-code";
@@ -50,10 +51,6 @@ const DEVICE_ENGINE_SIGN_IN: Record<DeviceEngine, string> = {
   antigravity: "Google Antigravity",
 };
 
-/**
- * Why `device` can't run `model` now, or undefined when it can (or when it is offline or too old to
- * say which sign-ins it has, so only it can tell).
- */
 export const deviceModelRefusal = (
   device: Pick<DeviceDestination, "deviceId" | "label" | "online" | "availability"> | undefined,
   model: string,
@@ -94,6 +91,9 @@ export type ExecutionContextSnapshot = {
   media?: MediaAccess;
   email?: EmailAccess;
   emotes?: EmoteAccess;
+  /** The account's Always-on Stella is on and a top-tier plan is connected. */
+  alwaysOn?: true;
+  placement?: string;
 };
 
 const MAX_DEVICES = 100;
@@ -109,6 +109,7 @@ export const createExecutionContextSnapshot = (args: {
   media?: MediaAccess | undefined;
   email?: EmailAccess | undefined;
   emotes?: EmoteAccess | undefined;
+  alwaysOn?: boolean | undefined;
 }): ExecutionContextSnapshot => ({
   destination:
     args.destination.kind === "cloud"
@@ -128,6 +129,8 @@ export const createExecutionContextSnapshot = (args: {
       deviceId: labelText(device.deviceId),
       ...(device.label ? { label: labelText(device.label) } : {}),
       online: device.online,
+      ...(device.online && device.reconnecting === true ? { reconnecting: true as const } : {}),
+      ...(device.online && device.reconnecting === true && device.updating === true ? { updating: true as const } : {}),
       remoteExecutionEnabled: device.remoteExecutionEnabled,
       remoteExecution: device.remoteExecution,
       ...((): { signedIn?: DeviceEngine[] } => {
@@ -157,6 +160,7 @@ export const createExecutionContextSnapshot = (args: {
     const emotes = args.emotes && readEmoteAccess(args.emotes);
     return emotes ? { emotes } : {};
   })(),
+  ...(args.alwaysOn === true ? { alwaysOn: true as const } : {}),
 });
 
 const readEmailAccess = (value: unknown): EmailAccess | undefined => {
@@ -237,6 +241,7 @@ export const readExecutionContextSnapshot = (
       ...(typeof device.label === "string" ? { label: device.label } : {}),
       online: device.online,
       ...(device.online && device.reconnecting === true ? { reconnecting: true as const } : {}),
+      ...(device.online && device.reconnecting === true && device.updating === true ? { updating: true as const } : {}),
       remoteExecutionEnabled: device.remoteExecutionEnabled,
       remoteExecution: remoteExecutionText(device.remoteExecution)
         ?? (device.remoteExecutionEnabled ? "enabled" : "unconfigured"),
@@ -256,8 +261,12 @@ export const readExecutionContextSnapshot = (
     media: readMediaAccess(snapshot.media),
     email: readEmailAccess(snapshot.email),
     emotes: readEmoteAccess(snapshot.emotes),
+    alwaysOn: snapshot.alwaysOn === true,
   });
 };
+
+export const renderAlwaysOn = (snapshot: ExecutionContextSnapshot): string | undefined =>
+  snapshot.alwaysOn ? ALWAYS_ON_ORCHESTRATOR_GUIDANCE : undefined;
 
 export const renderEmotesAccess = (snapshot: ExecutionContextSnapshot): string | undefined => renderEmoteAccess(snapshot.emotes);
 
@@ -294,7 +303,7 @@ export const renderExecutionDevices = (
     "- Cloud",
     ...snapshot.devices.map(
       (device) =>
-        `- ${device.label || device.deviceId} [device_id: ${device.deviceId}]: ${device.online ? (device.reconnecting ? `reconnecting (its connection dropped seconds ago; work sent there waits up to ${DEVICE_PRESENCE_RECONNECT_GRACE_MS / 1000} s for it)` : "online") : "offline"}${signInNote(device)}${remoteExecutionNote(device, reader)}`,
+        `- ${device.label || device.deviceId} [device_id: ${device.deviceId}]: ${device.online ? (device.updating ? `updating (Stella there is restarting for an update and is back in moments; work sent there waits up to ${DEVICE_PRESENCE_RESTART_GRACE_MS / 1000} s for it)` : device.reconnecting ? `reconnecting (its connection dropped seconds ago; work sent there waits up to ${DEVICE_PRESENCE_RECONNECT_GRACE_MS / 1000} s for it)` : "online") : "offline"}${signInNote(device)}${remoteExecutionNote(device, reader)}`,
     ),
     ...(!snapshot.devicesKnown
       ? ["The connected device list is currently unavailable."]
@@ -306,10 +315,14 @@ export const renderExecutionDevices = (
 
 export const renderExecutionDestination = (
   snapshot: ExecutionContextSnapshot,
+  reader: "orchestrator" | "agent" = "agent",
 ): string =>
-  snapshot.destination.kind === "cloud"
-    ? "Current execution destination: Cloud."
-    : `Current execution destination: ${snapshot.destination.label || snapshot.destination.deviceId} [device_id: ${snapshot.destination.deviceId}].`;
+  [
+    snapshot.destination.kind === "cloud"
+      ? "Current execution destination: Cloud."
+      : `Current execution destination: ${snapshot.destination.label || snapshot.destination.deviceId} [device_id: ${snapshot.destination.deviceId}].`,
+    ...(reader === "orchestrator" && snapshot.placement ? [snapshot.placement] : []),
+  ].join("\n");
 
 const OWN_KEY_NAMES: Record<NonNullable<MediaAccess["ownImageKey"]>["provider"], string> = {
   openai: "OpenAI",
@@ -352,10 +365,10 @@ export const renderEmailAccess = (snapshot: ExecutionContextSnapshot): string | 
     "# Email",
     `Email is on: you read the user's Gmail yourself (${accounts.join(", ")}) and keep their Email page, the page they open from the Email tab on a computer and on their phone. It is built around decisions, not emails.`,
     "- When to read: a message from the system says there is new mail (a scheduled read, a few times a day), or an email that may not wait just arrived; or the user asks about their email. Then in `code` call `tools.email({ action: \"inbox\" })`, `read` the threads you need, and update the page with the `page` action.",
-    "- The page: needs_you is what only the user can decide, few items, each a gist with your recommendation and one proposed step as `action` (\"Send reply\", \"Pay it\", \"Confirm 7:30\"). When the step is a reply, draft the reply you recommend (pick the option you'd choose and say why in the gist; never a holding reply) with the `draft` action, and put its text in `draft` and its id in `draftId`; they change it with Tell Stella. handled is what you did without them (archived, filed, a routine confirmation), with `action` (\"Undo\", \"Unarchive\") only when it can be undone. waiting is threads where someone owes the user a reply. Everything else only counts toward `ignored`. Related mail is one item (`count`, `threads`). Remove items once they are done or no longer matter. Mark `urgent` only for what can't wait hours or what a wake rule asked to hear about at once; it reaches their phone.",
+    "- The page: needs_you is what only the user can decide, few items, each a gist with your recommendation and one proposed step as `action` (\"Send reply\", \"Pay it\", \"Confirm 7:30\"). When the step is a reply, draft the reply you recommend (pick the option you'd choose and say why in the gist; never a holding reply) with the `draft` action, and put its text in `draft` and its id in `draftId`; they change it with Tell Stella. handled is what you did without them (archived, filed, a routine confirmation), with `action` (\"Undo\", \"Unarchive\") only when it can be undone. waiting is threads where someone owes the user a reply. Everything else stays off the page. Related mail is one item with all its `threads`. Remove items once they are done or no longer matter. Mark `urgent` only for what can't wait hours or what their note asks to hear about at once; it reaches their phone.",
     "- In the chat: say nothing for a read that only updated the page: answer exactly <no-reply/>. When something needs them, one short line pointing to the page (\"Two emails need you, on the Email page: the lease renewal and Dana's question.\"), never a rundown.",
     "- Their taps on the page arrive as a <canvas-action canvas=\"email\"> message. `do:<id>` is their yes to exactly that item's `action`: do it (send the drafted reply with the `send` action, passing its draft id), then move the item to handled or remove it. `undo:<id>` reverses what you did. `tell:<id>` carries their words about the item in `text`. `check` asks you to read now.",
     "- Sending as the user: only after their yes for that exact email (a tap on its action, or their words). Until then it stays a Gmail draft. Payments and anything else with consequences likewise wait for their yes.",
-    "- When they say a kind of email doesn't matter, or ask to hear about something at once, or to always handle something a certain way, save it with the `rules` action (ignore, wake or act) and follow it.",
+    "- Their note is what they told you about their email: what doesn't matter, what to tell them at once, what to always handle a certain way. When they say such a thing, rewrite the note with `page` (`note`, the whole note, one line each, in their words) and follow it.",
   ].join("\n");
 };

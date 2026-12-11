@@ -23,6 +23,7 @@ import {
   LIVE_SUBPROTOCOL,
   rpcPath,
   SOCKET_KEEPALIVE_PING,
+  SOCKET_KEEPALIVE_PONG,
   type BackendError,
   type LiveClientFrame,
   type LiveServerFrame,
@@ -92,6 +93,10 @@ type SocketLike = {
   onmessage: ((event: { data: unknown }) => void) | null;
   onclose: ((event: { code: number; reason?: string }) => void) | null;
   onerror: ((event: unknown) => void) | null;
+  /** Sends `text` every `intervalMs` from the transport itself, without waking JS (the engine's WebSocket); 0 stops. */
+  keepalive?(intervalMs: number, text: string, options?: { pong?: string; silenceMs?: number; onSilent?: () => void }): void;
+  /** Hands the open connection and its keepalive to the engine through a host hibernation (the engine's WebSocket). */
+  carry?(): boolean;
 };
 
 type SocketConstructor = new (url: string, protocols: string[]) => SocketLike;
@@ -196,6 +201,8 @@ export class BackendClient {
   private connectEpoch = 0;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectDueAt = 0;
+  private reconnectWaitsForToken = false;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private nudgeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -225,7 +232,7 @@ export class BackendClient {
     args: CallArgs<K>,
     options: BackendCallOptions = {},
   ): Promise<CallResult<K>> {
-    const budget = backendCallBudget(name);
+    const budget = backendCallBudget(name, args);
     const timeoutMs = options.timeoutMs ?? budget.timeoutMs;
     const idempotent = options.idempotent ?? budget.idempotent;
     return await retryIdempotent(
@@ -279,63 +286,56 @@ export class BackendClient {
     return body.value;
   }
 
-  peek<K extends ViewName>(
-    view: K,
-    args: ViewArgs<K>,
-  ): { hasValue: true; value: ViewResult<K> } | { hasValue: false; value?: undefined } {
-    if (this.disposed) return { hasValue: false };
-    const subscription = this.subscriptions.get(subscriptionKey(view, args));
-    if (subscription?.hasValue) {
-      return { hasValue: true, value: subscription.value as ViewResult<K> };
-    }
-    return { hasValue: false };
+  peek<K extends ViewName>(view: K, args: ViewArgs<K>): { value: ViewResult<K> } | undefined {
+    const cached = this.subscriptions.get(subscriptionKey(view, args));
+    return cached?.hasValue ? { value: cached.value as ViewResult<K> } : undefined;
   }
 
   watch<K extends ViewName>(
-    view: K,
-    args: ViewArgs<K>,
-    onValue: (value: ViewResult<K>) => void,
-    onError?: (error: BackendRequestError) => void,
-  ): () => void {
-    if (this.disposed) return () => {};
-    const key = subscriptionKey(view, args);
-    let subscription = this.subscriptions.get(key);
-    if (!subscription) {
-      subscription = {
-        id: String(this.nextSubscriptionId++),
-        view,
-        args,
-        listeners: new Set(),
-        hasValue: false,
-        value: undefined,
-      };
-      this.subscriptions.set(key, subscription);
-      this.subscriptionsById.set(subscription.id, subscription);
-      if (this.liveTransport) this.openOnTransport(subscription, this.liveTransport);
-      else this.sendFrame({ t: "sub", id: subscription.id, view, args, patch: 1 });
-    }
-    const listener: Listener = {
-      onValue: onValue as (value: unknown) => void,
-      ...(onError ? { onError } : {}),
+  view: K,
+  args: ViewArgs<K>,
+  onValue: (value: ViewResult<K>) => void,
+  onError?: (error: BackendRequestError) => void,
+): () => void {
+  if (this.disposed) return () => {};
+  const key = subscriptionKey(view, args);
+  let subscription = this.subscriptions.get(key);
+  if (!subscription) {
+    subscription = {
+      id: String(this.nextSubscriptionId++),
+      view,
+      args,
+      listeners: new Set(),
+      hasValue: false,
+      value: undefined,
     };
-    subscription.listeners.add(listener);
-    if (subscription.hasValue) onValue(subscription.value as ViewResult<K>);
-    this.cancelIdleClose();
-    this.ensureSocket();
-    const owned = subscription;
-    return () => {
-      owned.listeners.delete(listener);
-      if (owned.listeners.size > 0) return;
-      this.subscriptions.delete(key);
-      this.subscriptionsById.delete(owned.id);
-      if (owned.stopTransport) {
-        owned.stopTransport();
-        return;
-      }
-      this.sendFrame({ t: "unsub", id: owned.id });
-      if (this.subscriptions.size === 0) this.scheduleIdleClose();
-    };
+    this.subscriptions.set(key, subscription);
+    this.subscriptionsById.set(subscription.id, subscription);
+    if (this.liveTransport) this.openOnTransport(subscription, this.liveTransport);
+    else this.sendFrame({ t: "sub", id: subscription.id, view, args, patch: 1 });
   }
+  const listener: Listener = {
+    onValue: onValue as (value: unknown) => void,
+    ...(onError ? { onError } : {}),
+  };
+  subscription.listeners.add(listener);
+  if (subscription.hasValue) onValue(subscription.value as ViewResult<K>);
+  this.cancelIdleClose();
+  this.ensureSocket();
+  const owned = subscription;
+  return () => {
+    owned.listeners.delete(listener);
+    if (owned.listeners.size > 0) return;
+    this.subscriptions.delete(key);
+    this.subscriptionsById.delete(owned.id);
+    if (owned.stopTransport) {
+      owned.stopTransport();
+      return;
+    }
+    this.sendFrame({ t: "unsub", id: owned.id });
+    if (this.subscriptions.size === 0) this.scheduleIdleClose();
+  };
+}
 
   private openOnTransport(
     subscription: Subscription,
@@ -417,6 +417,24 @@ export class BackendClient {
       if (settled) unwatch();
       else stop = unwatch;
     });
+  }
+
+  /**
+   * An engine host is about to hibernate: the open live socket stays with the engine, so any change the backend pushes
+   * wakes the next generation, which subscribes again and reads current values.
+   */
+  carryLiveSocket(): boolean {
+    const socket = this.socket;
+    return Boolean(socket && !this.liveTransport && socket.readyState === SOCKET_OPEN && socket.carry?.() === true);
+  }
+
+  get liveSocketConnecting(): boolean {
+    return this.connecting;
+  }
+
+  /** Epoch ms of the next live reconnect attempt while one is scheduled and the backend could answer it, else null. */
+  get liveReconnectDueAt(): number | null {
+    return this.reconnectTimer && !this.reconnectWaitsForToken ? this.reconnectDueAt : null;
   }
 
   dispose(): void {
@@ -568,7 +586,7 @@ export class BackendClient {
             message: "Sign in to load this.",
             retryable: false,
           });
-          this.scheduleReconnect();
+          this.scheduleReconnect({ waitsForToken: true });
           return;
         }
         if (credential) this.openSocket(token, credential);
@@ -679,7 +697,6 @@ export class BackendClient {
         this.deliverValue(subscription, next);
         return;
       }
-      // Out of step with the server: subscribing again brings the whole value.
       this.sendFrame({ t: "sub", id: subscription.id, view: subscription.view, args: subscription.args, patch: 1 });
       return;
     }
@@ -762,14 +779,16 @@ export class BackendClient {
     } catch {}
   }
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect({ waitsForToken = false }: { waitsForToken?: boolean } = {}): void {
     if (this.disposed || this.reconnectTimer) return;
+    this.reconnectWaitsForToken = waitsForToken;
     const base = Math.min(
       this.maxReconnectDelayMs,
       250 * 2 ** Math.min(this.reconnectAttempt, 10),
     );
     this.reconnectAttempt += 1;
     const delay = base / 2 + Math.random() * (base / 2);
+    this.reconnectDueAt = Date.now() + delay;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.ensureSocket();
@@ -794,6 +813,11 @@ export class BackendClient {
   private startPing(): void {
     this.stopPing();
     this.socketHeardAt = steadyNow();
+    const socket = this.socket;
+    if (socket?.keepalive && socket.readyState === SOCKET_OPEN) {
+      socket.keepalive(PING_INTERVAL_MS, SOCKET_KEEPALIVE_PING, { pong: SOCKET_KEEPALIVE_PONG, silenceMs: SILENCE_LIMIT_MS, onSilent: () => this.nudge() });
+      return;
+    }
     this.pingTimer = setInterval(() => {
       if (steadyNow() - this.socketHeardAt > SILENCE_LIMIT_MS) this.nudge();
       else this.sendKeepalive();

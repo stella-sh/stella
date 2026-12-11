@@ -3,7 +3,6 @@ import type { DisplayTabPayload } from "@stella/contracts/desktop/display-payloa
 
 export type DisplayTabKind =
   | "canvas"
-  | "app"
   | "url"
   | "markdown"
   | "source-diff"

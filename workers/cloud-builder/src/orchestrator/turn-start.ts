@@ -35,6 +35,7 @@ import {
   turnStartErrorResponse,
 } from "../turn-start-request.js";
 import { sha256Hex } from "../hash.js";
+import { HANDED_BACK_REASON } from "../dispatch-policy.js";
 import { HEADER_OWNER } from "../conversation-types.js";
 import { normalizeOwnerGeneration } from "../owner-generation.js";
 import type {
@@ -91,11 +92,7 @@ type PiPlacedChat = {
   placedAt: number;
 };
 
-/** Kept for good once a user's message was placed on a computer: the same message sent again gets that placement
- * back wherever the chat runs by then, and a different message under its id is refused. */
 type PiPlacedReceipt = { fingerprint: string; deviceId?: string; brainEpoch?: number; dispatchId?: string };
-/** When this conversation first ran with placement receipts. A message placed before that has none, only its
- * dispatch under the gate's key, so for a while a user's message without one is looked up there before routing. */
 const PI_PLACED_RECEIPTS_SINCE_KEY = "piPlacedReceiptsSince";
 const PI_PLACED_LEGACY_LOOKUP_MS = 7 * 24 * 60 * 60_000;
 
@@ -115,7 +112,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
     await this.armAlarmNoLaterThan(Date.now() + PI_PLACED_CHECK_MS);
   }
 
-  /** Stops following a placed chat, unless a newer placement of the same message has replaced it since. */
   private async unfollowPlacedChat(placed: PiPlacedChat): Promise<void> {
     const key = piPlacedKey(placed.clientMsgId);
     const current = await this.ctx.storage.get<PiPlacedChat>(key);
@@ -141,7 +137,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
     const pending = await this.placedChats();
     if (pending.length === 0) return;
     for (const placed of pending) {
-      // The gate's own cloud start journals the message under the dispatch id; a computer under the message's own.
       const journaled = this.ctx.storage.sql
         .exec<{ found: number }>(
           "SELECT 1 AS found FROM journal WHERE kind = 'message' AND role = 'user' AND client_msg_id IN (?, ?) LIMIT 1",
@@ -171,9 +166,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         await this.unfollowPlacedChat(placed);
         continue;
       }
-      // Only a message nobody runs is answered here: one the gate failed, blocked, has no record of, or that this
-      // watcher withdrew before anyone took it. A computer or the cloud that took it (or a dispatch the gate is still
-      // reconciling) keeps it until the gate settles it.
       const givenUp = (state: string | undefined) =>
         state === "failed" ||
         state === "blocked" ||
@@ -183,11 +175,15 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
       let settled =
         (!status.ok && status.error.code === "not_found") ||
         givenUp(dispatch?.state);
+      const offeredAt =
+        dispatch?.fallbackReason === HANDED_BACK_REASON
+          ? Math.max(placed.placedAt, dispatch.updatedAt)
+          : placed.placedAt;
       if (
         !settled &&
         (dispatch?.state === "offering" ||
           dispatch?.state === "computer_claimed") &&
-        Date.now() - placed.placedAt >= PI_PLACED_GIVE_UP_MS
+        Date.now() - offeredAt >= PI_PLACED_GIVE_UP_MS
       ) {
         const withdrawn = await this.ownerGate(placed.ownerId)
           .cancelDispatch({
@@ -263,8 +259,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
     return response.ok;
   }
 
-  /** Whether a user's message with no placement receipt may still have been placed before this conversation kept
-   * them: for a week after it first ran with them, in a chat that has had a place. */
   private async piPlacedLegacyLookup(): Promise<boolean> {
     let since = await this.ctx.storage.get<number>(PI_PLACED_RECEIPTS_SINCE_KEY);
     if (since === undefined) {
@@ -387,13 +381,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           receiptKey,
         );
       const placedHere = authKind === "service" && start.source === "placement";
-      // A user's message already placed on a computer, or already admitted here, is not routed again: sent again, it
-      // gets its first answer wherever the chat runs by now, so it never runs twice. (The watcher that answers an
-      // unplaced message here comes as the service under the same id, and a cloud start the gate delegates under its
-      // dispatch id: both are routed as usual.)
       const userChat = authKind === "user" && lane === "chat" && !start.piAgent;
-      // A computer that was told Stella runs elsewhere hands the message on under its own id: that is a new route
-      // for it, not a resend, so it runs here (the gate's key for its placement is already spent).
       const handedOn = start.source === "desktop";
       const placedReceipt = userChat
         ? await this.ctx.storage.get<PiPlacedReceipt>(
@@ -443,9 +431,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           202,
         );
       }
-      // Places this message on a computer under its own id, and remembers that it tried before asking the gate, so a
-      // resend after a lost answer asks again under the same id (the gate returns what it did) instead of running it
-      // anywhere else. A refusal frees the message to run here; not knowing returns a retryable error.
       const placeHere = async (
         deviceId: string,
         brainEpoch: number | undefined,
@@ -825,8 +810,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           });
         }
         await this.releaseOwnerGate({ ownerId, turnId });
-        // Nothing of this attempt is left: the message isn't admitted here, so sent again it is routed afresh (to a
-        // computer that can take it by then, say) instead of meeting this refusal for good.
         if (receipt?.phase === "registering") await this.ctx.storage.delete(receiptKey);
         return turnStartErrorResponse(code, message, retryable);
       };
@@ -918,6 +901,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         ...(snapshot.allowance.lighterUntil !== undefined
           ? { lighterUntil: snapshot.allowance.lighterUntil }
           : {}),
+        ...(snapshot.standing ? { standing: snapshot.standing } : {}),
         lane,
         clientMsgId: start.clientMsgId,
         ...(start.originUserMessageId
@@ -983,15 +967,13 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
       ) {
         const harnessExecution =
           turn.execution.engine === "anthropic" ? undefined : turn.execution;
-        // Only the user's own message boots a spare, for the task it may start. A scheduled agent's turn starts its
-        // agent with nobody waiting on it, and a wake turn (an agent's report) is not the user asking for more.
         const userChat = lane === "chat" && !turn.piAgent;
         if (!harnessExecution) {
           if (!turn.piAgent) {
             this.prewarmCliContainer(turn.ownerId, turn.conversationId, true, { noSpare: !userChat });
           }
         } else if (snapshotAllowsCloudSandbox(snapshot) && userChat) {
-          this.prepareAgentSpareFor(turn.ownerId, turn.conversationId, "pi_turn");
+          this.prepareAgentSpareFor(turn.ownerId, "message");
         }
         if (admittedSpareThreadId) {
           this.ctx.waitUntil(

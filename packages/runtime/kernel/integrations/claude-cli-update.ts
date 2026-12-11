@@ -4,6 +4,8 @@ import path from "node:path";
 import { claudeCliCommandEnv, runCliCommand } from "./claude-cli-command.js";
 import { claudeCliKeeper, type ClaudeCliInstallMethod } from "./claude-cli-launch.js";
 import { updateCli, type CliUpdateOutcome } from "./cli-update.js";
+import { isStandInActive } from "@stella/contracts/stand-in";
+import { STAND_IN_CLAUDE_CLI_VERSION } from "./stand-in/claude-cli-launch.js";
 
 const VERSION_TIMEOUT_MS = 15_000;
 
@@ -103,7 +105,9 @@ export type ClaudeCliUpdateOutcome = CliUpdateOutcome<ClaudeCliInstallMethod>;
 export const updateClaudeCli = async (
   options: { env?: NodeJS.ProcessEnv } = {},
 ): Promise<ClaudeCliUpdateOutcome> =>
-  await updateCli(claudeCliKeeper, {
+  isStandInActive(options.env ?? process.env)
+    ? { status: "turned_off", by: "the stand-in AI of this draft copy", version: STAND_IN_CLAUDE_CLI_VERSION }
+    : await updateCli(claudeCliKeeper, {
     env: options.env ?? process.env,
     commandEnv: claudeCliCommandEnv,
     turnedOffBy: claudeCliUpdatesTurnedOffBy,

@@ -12,6 +12,7 @@ import { withdrawNotification } from "@/features/notifications/notification-stor
 import { getCachedDateTimeFormat } from "@/app/usage/format";
 import { useLocale, useT } from "@/shared/i18n";
 import { uiState } from "@/platform/ui-state";
+import { useAccountPrompt, writeAccountPromptAnswer } from "@/platform/account-prompts/account-prompts";
 import { useClaudeLocalAccounts } from "./use-claude-local-accounts";
 
 const NOTICE_ID = "claude-login-heads-up";
@@ -92,17 +93,22 @@ export function useClaudeLoginHeadsUp(): void {
       : undefined;
   const current = localAttention ?? cloudAttention(cloud, now);
   const attentionJson = current ? JSON.stringify(current) : "";
+  // A cloud login's heads-up is about the account, so dismissing it on one device dismisses it on all of them.
+  const keptHere = uiState.getItem(DISMISSED_KEY);
+  const cloudPrompt = useAccountPrompt("claude-cloud-login-heads-up", keptHere?.startsWith("cloud:") ? keptHere : null);
+  const cloudDismissed = cloudPrompt.record === undefined ? undefined : (cloudPrompt.record?.answer ?? null);
 
   useEffect(() => {
     const attention = attentionJson ? (JSON.parse(attentionJson) as Attention) : undefined;
     const key = attention
       ? `${attention.place === "cloud" ? "cloud:" : ""}${attention.state}:${attention.id}:${attention.expiresAt ?? ""}`
       : "";
-    if (!attention || uiState.getItem(DISMISSED_KEY) === key) {
+    if (!attention || uiState.getItem(DISMISSED_KEY) === key || (attention.place === "cloud" && cloudDismissed === key)) {
       withdrawHeadsUp();
       dismissComposerNotice(NOTICE_ID);
       return;
     }
+    if (attention.place === "cloud" && cloudDismissed === undefined) return;
     const email = attention.email;
     const date =
       attention.expiresAt !== undefined
@@ -148,11 +154,12 @@ export function useClaudeLoginHeadsUp(): void {
       },
     } satisfies ComposerNoticeInput;
     presentComposerNotice(notice);
-  }, [attentionJson, locale, t]);
+  }, [attentionJson, locale, t, cloudDismissed]);
 }
 
 export const rememberClaudeHeadsUpDismissed = (key: string): void => {
   uiState.setItem(DISMISSED_KEY, key);
+  if (key.startsWith("cloud:")) void writeAccountPromptAnswer("claude-cloud-login-heads-up", key).catch(() => undefined);
 };
 
 function useMinuteClock(enabled: boolean): number {

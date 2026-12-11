@@ -39,14 +39,12 @@ export type RuntimeModelCatalogModel = {
   api?: string;
   baseUrl?: string;
   reasoning: boolean;
-  /** The levels a run on this model is really sent at (others go to the nearest); unset when unknown. */
   reasoningLevels?: ReasoningEffortLevel[];
   input: Array<"text" | "image">;
   contextWindow: number;
   maxTokens: number;
 };
 
-/** flags: bit 0 = reasoning, bit 1 = image input, bit 2 = levels known, bits 3-7 = low…max offered. */
 export type RuntimeModelCatalogRow = readonly [
   id: string,
   name: string | 0,
@@ -72,7 +70,6 @@ export type RuntimeModelCatalogSnapshot = {
 const LEVELS_KNOWN = 1 << 2;
 const LEVEL_BIT = (index: number): number => 1 << (3 + index);
 
-/** The catalog row flags for a model offering `levels` (undefined: not known). */
 export const reasoningLevelFlags = (levels: readonly ReasoningEffortLevel[] | undefined): number =>
   levels === undefined
     ? 0

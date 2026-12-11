@@ -1,5 +1,5 @@
 import { getBillingReturnUrl } from "@/global/billing/billing-return-url";
-import { Ink, Input, Press, T, TextScope, tx, useInk, useTextBase } from "../../kit/compat";
+import { Button, Segmented } from "../../kit";
 import { useBillingScreen } from "./BillingScreen.styles";
 import { mixOklch, useTokens, type Style } from "../../theme";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -31,7 +31,7 @@ import {
   openConnectPlan,
 } from "@/features/chat/connect-plan/connect-plan";
 import { getCachedDateTimeFormat, getCachedNumberFormat } from "@/app/usage/format";
-import { router } from "../../app/route-store";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 
 type Translate = ReturnType<typeof useT>;
 type Busy = "checkout" | "portal" | "credit" | null;
@@ -81,9 +81,7 @@ export const usedShare = (used: number, limit: number): number => {
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
-const openSignInDialog = () => {
-  void router.navigate({ to: ".", search: (prev) => ({ ...prev, dialog: "auth" }) });
-};
+const openSignInDialog = () => openSignInDialogFrom("billing");
 
 export const RECOMMENDED_PLAN: PaidBillingPlan = "pro";
 
@@ -95,8 +93,6 @@ export const planIncludesLines = (plan: BillingPlan, t: Translate): string[] => 
   if (plan === "free") {
     return [t("billing.v3.includes.voice"), t("billing.v3.includes.byok")];
   }
-  // Everything on a paid plan draws on its one budget, so the lines name no
-  // per-feature allowance; Pro and Max are multiples of Plus's whole budget.
   const included = [
     t("billing.v3.includes.models"),
     t("billing.v3.includes.liveVoice"),
@@ -114,32 +110,13 @@ export const planIncludesLines = (plan: BillingPlan, t: Translate): string[] => 
 
 type Layout = { narrow: boolean };
 
-function Inherit({ size, color, children }: { size?: number; color?: string; children: ReactNode }) {
-  const base = useTextBase();
-  const ink = useInk();
-  return (
-    <TextScope base={size === undefined ? base : { ...base, size }}>
-      <Ink.Provider value={color ?? ink}>{children}</Ink.Provider>
-    </TextScope>
-  );
-}
-
-function BillingButton({ primary = false, disabled = false, onPress, children, ...style }: { primary?: boolean; disabled?: boolean; onPress: () => void; children: ReactNode } & Style) {
-  const s = useBillingScreen();
-  return (
-    <Press {...s.billingBtn} {...(primary ? s.billingBtnPrimary : null)} {...style} {...(disabled ? s.billingBtnDisabled : null)} disabled={disabled} onPress={onPress}>
-      {children}
-    </Press>
-  );
-}
-
 function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   const s = useBillingScreen();
   return (
     <row {...s.billingRow}>
       <col {...s.billingRowText}>
-        <T {...s.billingRowLabel}>{label}</T>
-        {hint ? <T {...s.billingRowHint}>{hint}</T> : null}
+        <text {...s.billingRowLabel}>{label}</text>
+        {hint ? <text {...s.billingRowHint}>{hint}</text> : null}
       </col>
       <row {...s.billingRowControl}>{children}</row>
     </row>
@@ -152,7 +129,6 @@ function svgPaint(color: string): string {
   return `fill="#${m[1]}" fill-opacity="${m[2] ? (parseInt(m[2], 16) / 255).toFixed(3) : "1"}"`;
 }
 
-/** desktop-ui's held-reservation fill: `repeating-linear-gradient(-45deg, fg 40% 0 band, fg 16% band 2·band)`. */
 function HeldStripes({ band, size }: { band: number; size: number }) {
   const t = useTokens();
   const strong = mixOklch(t.c.foreground, 40, "transparent");
@@ -195,8 +171,8 @@ function Section({ id, title, lede, first = false, children, ...style }: { id?: 
     <col {...s.billingSection} {...style} {...(first ? s.billingSectionFirst : null)} id={id}>
       {title ? (
         <col {...s.billingSectionHead}>
-          <T role="heading" {...s.billingSectionTitle}>{title}</T>
-          {lede ? <T {...s.billingSectionLede}>{lede}</T> : null}
+          <text role="heading" {...s.billingSectionTitle}>{title}</text>
+          {lede ? <text {...s.billingSectionLede}>{lede}</text> : null}
         </col>
       ) : null}
       {children}
@@ -288,15 +264,15 @@ export function BillingPanel() {
   if (!hasConnectedAccount) {
     return (
       <col {...s.billingPanel} onLayout={measure}>
-        <Inherit size={s.billingPanelText.size} color={s.billingPanelText.color}>
+        <>
           <col {...s.billingEmpty} role="status">
-            <T {...s.billingEmptyTitle}>{t("billing.v3.signIn.title")}</T>
-            <T {...s.billingEmptyBody}>{t("billing.v3.signIn.body")}</T>
-            <BillingButton primary onPress={openSignInDialog}>
+            <text {...s.billingEmptyTitle}>{t("billing.v3.signIn.title")}</text>
+            <text {...s.billingEmptyBody}>{t("billing.v3.signIn.body")}</text>
+            <Button variant="primary" size="lg" onPress={openSignInDialog}>
               {t("common.signIn")}
-            </BillingButton>
+            </Button>
           </col>
-        </Inherit>
+        </>
       </col>
     );
   }
@@ -308,21 +284,21 @@ export function BillingPanel() {
 
   return (
     <col {...s.billingPanel} onLayout={measure}>
-      <Inherit size={s.billingPanelText.size} color={s.billingPanelText.color}>
+      <>
         {error ? (
-          <T {...s.billingBanner} {...s.billingBannerError} role="alert">
+          <text {...s.billingBanner} {...s.billingBannerError} role="alert">
             {error}
-          </T>
+          </text>
         ) : null}
         {notice ? (
-          <T {...s.billingBanner} role="status">
+          <text {...s.billingBanner} role="status">
             {notice}
-          </T>
+          </text>
         ) : null}
         <UsageSection status={status} plan={plan} now={now} f={f} t={t} busy={busy} layout={layout} onCheckout={checkout} onPortal={portal} />
         <PlanSection status={status} plan={plan} f={f} t={t} busy={busy} layout={layout} first={!usageShown} onCheckout={checkout} onPortal={portal} />
         <CreditSection status={status} f={f} t={t} busy={busy} layout={layout} onBuy={buyCredit} />
-      </Inherit>
+      </>
     </col>
   );
 }
@@ -332,10 +308,10 @@ function UsageWindow({ label, used, limit, resetsAt, f, t, resets }: { label: st
   return (
     <col {...s.billingWindow}>
       <row {...s.billingWindowHead}>
-        <T {...s.billingWindowLabel}>{label}</T>
+        <text {...s.billingWindowLabel}>{label}</text>
         <row {...s.billingWindowMeta}>
-          <T {...s.billingWindowMetaText}>{t("billing.v3.usage.percentUsed", { percent: f.percent(used, limit) })}</T>
-          <T {...s.billingWindowMetaText} {...s.billingMuted}>{used > 0 ? resets(resetsAt) : t("billing.v3.usage.startsNext")}</T>
+          <text {...s.billingWindowMetaText}>{t("billing.v3.usage.percentUsed", { percent: f.percent(used, limit) })}</text>
+          <text {...s.billingWindowMetaText} {...s.billingMuted}>{used > 0 ? resets(resetsAt) : t("billing.v3.usage.startsNext")}</text>
         </row>
       </row>
       <MeterTrack compact label={label} used={used} limit={limit} />
@@ -385,21 +361,22 @@ function UsageSection({
   const out = oneTime ? null : outLimitCopy(status, t);
   const resumesAt = out?.resetsAt ?? null;
   const offerConnect = oneTime && connectPlanOfferEnabled();
+  const onOtherAccount = oneTime && status.usageLimit?.cause === "computer";
   const rollingLabel = t("billing.v3.usage.rolling", { hours: def.budget.rollingWindowHours });
 
   return (
     <col {...s.billingSection} {...s.billingSectionFirst} {...s.billingSectionUsage}>
       <row {...s.billingUsageHeader}>
         <row {...s.billingUsageIdentity}>
-          <T role="heading" {...s.billingUsageTitle}>Stella {def.label}</T>
+          <text role="heading" {...s.billingUsageTitle}>Stella {def.label}</text>
           <row {...s.billingUsageSummary}>
-            <T {...s.billingUsagePct}>{f.percent(mainUsed, mainLimit)}</T>
-            <T {...s.billingUsageSummaryText} {...s.billingMuted}>
+            <text {...s.billingUsagePct}>{f.percent(mainUsed, mainLimit)}</text>
+            <text {...s.billingUsageSummaryText} {...s.billingMuted}>
               {oneTime ? t("billing.v3.usage.usedOneTime") : t("billing.v3.usage.usedMonth")}
-            </T>
+            </text>
           </row>
         </row>
-        {resetText ? <T {...s.billingUsageReset}>{resetText}</T> : null}
+        {resetText ? <text {...s.billingUsageReset}>{resetText}</text> : null}
       </row>
 
       <MeterTrack label={t("billing.v3.usage.title")} used={mainUsed} limit={mainLimit} reserved={reserved} />
@@ -408,11 +385,11 @@ function UsageSection({
         <row {...s.billingMeterCaption}>
           <row {...s.billingLegend}>
             <row {...s.billingLegendSwatch} {...s.billingLegendUsed} />
-            <T {...s.billingLegendText}>{t("billing.v3.usage.used")}</T>
+            <text {...s.billingLegendText}>{t("billing.v3.usage.used")}</text>
             <row {...s.billingLegendSwatch} {...s.billingLegendHeld}>
               <HeldStripes band={2} size={8} />
             </row>
-            <T {...s.billingLegendText}>{t("billing.v3.usage.held")}</T>
+            <text {...s.billingLegendText}>{t("billing.v3.usage.held")}</text>
           </row>
         </row>
       ) : null}
@@ -420,7 +397,7 @@ function UsageSection({
       {lighterText ? (
         <row {...s.billingCallout} role="status">
           <col {...s.billingCalloutText}>
-            <T {...s.billingCalloutBody}>{lighterText}</T>
+            <text {...s.billingCalloutBody}>{lighterText}</text>
           </col>
         </row>
       ) : null}
@@ -428,40 +405,42 @@ function UsageSection({
       {blocked ? (
         <row {...s.billingCallout} role="status">
           <col {...s.billingCalloutText}>
-            <T {...s.billingCalloutTitle}>{oneTime ? t("billing.v3.usage.freeOutTitle") : (out?.title ?? t("billing.v3.usage.outTitle"))}</T>
-            <T {...s.billingCalloutBody}>
-              {oneTime
+            <text {...s.billingCalloutTitle}>{onOtherAccount ? connectPlanCopy("allowance", { onOtherAccount }).title : oneTime ? t("billing.v3.usage.freeOutTitle") : (out?.title ?? t("billing.v3.usage.outTitle"))}</text>
+            <text {...s.billingCalloutBody}>
+              {onOtherAccount
+                ? connectPlanCopy("allowance", { onOtherAccount }).description
+                : oneTime
                 ? connectPlanOfferEnabled()
                   ? connectPlanCopy("allowance").description
                   : t("billing.v3.usage.freeOutBody")
                 : resumesAt
                   ? t("billing.v3.usage.outBody", { date: f.when(resumesAt, now) })
                   : t("billing.v3.usage.outBodyNoDate")}
-            </T>
+            </text>
           </col>
           <row {...s.billingCalloutActions}>
             {next ? (
-              <BillingButton primary disabled={busy !== null} onPress={() => (plan === "free" ? onCheckout(next) : onPortal())}>
+              <Button variant="primary" size="lg" disabled={busy !== null} onPress={() => (plan === "free" ? onCheckout(next) : onPortal())}>
                 {t("billing.v3.usage.upgradeTo", { plan: PLAN_CATALOG[next].label })}
-              </BillingButton>
+              </Button>
             ) : null}
             {offerConnect ? (
-              <BillingButton
+              <Button size="lg"
                 onPress={() => {
                   planUsageDialog.close();
                   openConnectPlan({ conversationId: null, reason: "no-engine" });
                 }}
               >
                 {connectPlanActionLabel()}
-              </BillingButton>
+              </Button>
             ) : null}
           </row>
         </row>
       ) : resumesAt !== null && credit > 0 ? (
         <row {...s.billingCallout} role="status">
           <col {...s.billingCalloutText}>
-            <T {...s.billingCalloutTitle}>{t("billing.v3.usage.creditTitle")}</T>
-            <T {...s.billingCalloutBody}>{t("billing.v3.usage.creditBody", { date: f.when(resumesAt, now) })}</T>
+            <text {...s.billingCalloutTitle}>{t("billing.v3.usage.creditTitle")}</text>
+            <text {...s.billingCalloutBody}>{t("billing.v3.usage.creditBody", { date: f.when(resumesAt, now) })}</text>
           </col>
         </row>
       ) : null}
@@ -542,29 +521,29 @@ function PlanSection({
               pr={column === cols - 1 ? 0 : s.billingPlan.px}
             >
               <row {...s.billingPlanTop}>
-                <T {...s.billingPlanName}>{def.label}</T>
-                {recommended ? <T {...s.billingPlanTag}>{t("billing.v3.plan.recommended")}</T> : null}
+                <text {...s.billingPlanName}>{def.label}</text>
+                {recommended ? <text {...s.billingPlanTag}>{t("billing.v3.plan.recommended")}</text> : null}
               </row>
-              <T {...s.billingPlanTagline}>{planTagline(id, t)}</T>
+              <text {...s.billingPlanTagline}>{planTagline(id, t)}</text>
               <row {...s.billingPlanPrice}>
-                <T {...s.billingPlanAmount}>{f.amount(def.monthlyPriceCents / 100)}</T>
-                <T {...s.billingPlanPer}>{def.interval ? t("billing.v3.plan.month") : t("billing.v3.plan.noCard")}</T>
+                <text {...s.billingPlanAmount}>{f.amount(def.monthlyPriceCents / 100)}</text>
+                <text {...s.billingPlanPer}>{def.interval ? t("billing.v3.plan.month") : t("billing.v3.plan.noCard")}</text>
               </row>
               <row {...s.billingPlanCta}>
                 {action ? (
-                  <BillingButton {...s.billingPlanBtn} primary={action.primary} disabled={busy !== null} onPress={action.onClick}>
+                  <Button variant={action.primary ? "primary" : "secondary"} size="lg" w="full" disabled={busy !== null} onPress={action.onClick}>
                     {action.label}
-                  </BillingButton>
+                  </Button>
                 ) : (
                   <row {...s.billingPlanCurrent} aria-current="true">
                     <box {...s.billingPlanCurrentDot} />
-                    <T {...tx(s.billingPlanCurrent)}>{t("billing.v3.plan.currentPlan")}</T>
+                    <text {...s.billingPlanCurrentText}>{t("billing.v3.plan.currentPlan")}</text>
                   </row>
                 )}
               </row>
               <col {...s.billingPlanFeatures}>
                 {planIncludesLines(id, t).map((line) => (
-                  <T key={line} {...s.billingPlanFeature}>{line}</T>
+                  <text key={line} {...s.billingPlanFeature}>{line}</text>
                 ))}
               </col>
             </col>
@@ -572,7 +551,7 @@ function PlanSection({
         })}
       </row>
       {busy === "checkout" || busy === "portal" ? (
-        <T {...s.billingPlansNote}>{t("billing.v3.opening")}</T>
+        <text {...s.billingPlansNote}>{t("billing.v3.opening")}</text>
       ) : null}
       {isPaid ? (
         <col {...s.billingRows}>
@@ -584,12 +563,12 @@ function PlanSection({
                 : t("billing.v3.plan.renewsHint", { price: priceOf(plan) })
             }
           >
-            <T {...s.billingValue}>{periodEnd ?? "—"}</T>
+            <text {...s.billingValue}>{periodEnd ?? "—"}</text>
           </Row>
           <Row label={t("billing.v3.plan.manage")} hint={t("billing.v3.plan.manageHint")}>
-            <Press {...s.billingTextAction} {...(busy !== null ? s.billingTextActionDisabled : null)} disabled={busy !== null} onPress={onPortal}>
-              {busy === "portal" ? t("billing.v3.opening") : t("billing.v3.plan.manageButton")}
-            </Press>
+            <Button size="sm" disabled={busy !== null} busy={busy === "portal"} onPress={onPortal}>
+              {t("billing.v3.plan.manageButton")}
+            </Button>
           </Row>
         </col>
       ) : null}
@@ -640,62 +619,52 @@ function CreditSection({
       <row {...s.billingCreditLayout}>
         <col {...s.billingCreditCopy}>
           <row {...s.billingCreditHead}>
-            <T role="heading" {...s.billingSectionTitle}>{t("billing.v3.credit.title")}</T>
-            <T {...s.billingBalanceInline}>{f.usd(status.credits.balanceUsd)}</T>
+            <text role="heading" {...s.billingSectionTitle}>{t("billing.v3.credit.title")}</text>
+            <text {...s.billingBalanceInline}>{f.usd(status.credits.balanceUsd)}</text>
           </row>
-          <T {...s.billingSectionLede}>{t("billing.v3.credit.lede")}</T>
+          <text {...s.billingSectionLede}>{t("billing.v3.credit.lede")}</text>
         </col>
         <col {...s.billingTopup} {...(layout.narrow ? s.billingTopupNarrow : null)}>
           <row {...s.billingCredit} {...(layout.narrow ? s.billingCreditNarrow : null)}>
-            <row {...s.billingWordPicker} role="radiogroup" label={t("billing.v3.credit.add")}>
-              {options.presetAmountCents.map((cents) => {
-                const on = !custom.trim() && preset === cents;
-                return (
-                  <Press
-                    key={cents}
-                    {...s.billingWordPickerOption}
-                    {...(on ? s.billingWordPickerOptionOn : null)}
-                    vertical
-                    role="radio"
-                    checked={on}
-                    onPress={() => {
-                      setPreset(cents);
-                      setCustom("");
-                      setInputError(null);
-                    }}
-                  >
-                    <T {...tx(s.billingWordPickerOption, on ? s.billingWordPickerOptionOn : null)}>{f.amount(cents / 100)}</T>
-                    <box {...s.billingWordPickerDot} opacity={on ? 1 : 0} scale={on ? 1 : 0} />
-                  </Press>
-                );
-              })}
-            </row>
+            <Segmented
+              id="billing-credit-preset"
+              label={t("billing.v3.credit.add")}
+              value={custom.trim() || preset === null ? "" : String(preset)}
+              items={options.presetAmountCents.map((cents) => ({ value: String(cents), label: f.amount(cents / 100) }))}
+              onValueChange={(value) => {
+                setPreset(Number(value));
+                setCustom("");
+                setInputError(null);
+              }}
+            />
             <row {...s.billingInputWrap} {...(focused ? s.billingInputWrapFocused : null)}>
-              <T {...s.billingInputDollar}>$</T>
-              <Input
+              <text {...s.billingInputDollar}>$</text>
+              <input
+                id="billing-credit-amount"
                 {...s.billingInput}
-                inputMode="decimal"
                 placeholder={t("billing.v3.credit.other")}
-                aria-label={t("billing.v3.credit.other")}
-                aria-invalid={inputError ? true : undefined}
+                placeholderColor={s.billingInputDollar.color}
+                label={t("billing.v3.credit.other")}
                 value={custom}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                onChange={(event) => {
-                  setCustom(event.target.value);
+                onFocus={setFocused}
+                onInput={(next: string) => {
+                  setCustom(next);
                   setInputError(null);
+                }}
+                onSubmit={() => {
+                  if (busy === null && amountCents !== null) void submit();
                 }}
               />
             </row>
-            <BillingButton primary disabled={busy !== null || amountCents === null} onPress={submit}>
+            <Button variant="primary" size="lg" disabled={busy !== null || amountCents === null} onPress={submit}>
               {busy === "credit"
                 ? t("billing.v3.opening")
                 : amountCents
                   ? t("billing.v3.credit.addAmount", { amount: f.usd(amountCents / 100) })
                   : t("billing.v3.credit.add")}
-            </BillingButton>
+            </Button>
           </row>
-          {inputError ? <T {...s.billingFieldError}>{inputError}</T> : null}
+          {inputError ? <text {...s.billingFieldError}>{inputError}</text> : null}
         </col>
       </row>
     </Section>

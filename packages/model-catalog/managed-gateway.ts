@@ -1,6 +1,5 @@
 import {
   STELLA_DEEPSEEK_V4_FLASH_UPSTREAM_MODEL,
-  STELLA_DEFAULT_UPSTREAM_MODEL,
   STELLA_MUSE_EMBER_UPSTREAM_MODEL,
 } from "@stella/contracts/stella-api";
 export const MANAGED_GATEWAY_PROVIDERS = [
@@ -123,7 +122,6 @@ export function inferManagedGatewayProviderFromModel(
 ): ManagedGatewayProvider | undefined {
   if (
     model === STELLA_DEEPSEEK_V4_FLASH_UPSTREAM_MODEL ||
-    model === STELLA_DEFAULT_UPSTREAM_MODEL ||
     model === STELLA_MUSE_EMBER_UPSTREAM_MODEL
   ) {
     return "openrouter";

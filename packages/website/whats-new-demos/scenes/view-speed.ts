@@ -1,6 +1,3 @@
-// #82: opening a View, before and after, slowed down ten times. Both reply cards are pressed at once;
-// #82's View is drawn after 24 ms (240 ms here), the old one after 250 ms (2.5 s here). Each side
-// counts its real milliseconds while it waits.
 import { at, demo, div, font, icon, press, text, ticker, v, type Clock, type Style } from "../kit";
 
 const WIN = { w: 720, h: 450 };

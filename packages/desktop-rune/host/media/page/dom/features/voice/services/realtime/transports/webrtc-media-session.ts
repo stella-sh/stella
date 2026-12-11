@@ -444,9 +444,6 @@ export const runConnectWithDeadline = async (args: {
       await args.onDeadline();
       throw deadlineError;
     }
-    // A connect aborted because the transport was torn down never "succeeds":
-    // the caller must see the failure, or it would publish a dead session as
-    // connected. Callers that tear down on purpose already ignore it.
     if (args.isDestroyed() && controller.signal.aborted) {
       throw abortReason(controller.signal);
     }

@@ -2,12 +2,16 @@ import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
+import { t } from "./i18n-service.js";
 
 const HELPER = "mic_capture";
 const FRAME_HEADER_BYTES = 9;
 const FRAME_AUDIO = 1;
 const FRAME_EVENT = 2;
 const RESPAWN_BACKOFF_MS = 5_000;
+// The helper is a live child process, which keeps an idle host from hibernating; with no capture for this long it
+// exits, and the next prepare (window focus) or capture starts it again.
+const IDLE_EXIT_MS = 60_000;
 const MAX_HELD_BYTES = 60 * 32_000;
 
 export type CaptureEvent =
@@ -43,14 +47,18 @@ export class MacHelperMicrophoneCapture {
   private current: Capture | null = null;
   private retryAt = 0;
   private disposed = false;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly isAllowed: () => boolean) {}
+
+  get capturing(): boolean {
+    return this.current !== null;
+  }
 
   prepare(): boolean {
     return this.isAllowed() && this.ensureChild() !== null;
   }
 
-  /** The helper opens CoreAudio on its `start` in ~35 ms: nothing to open ahead. */
   warm(): void {}
 
   open(id: string, unclaimedMs: number): boolean {
@@ -58,7 +66,8 @@ export class MacHelperMicrophoneCapture {
     if (!this.isAllowed()) return false;
     const child = this.ensureChild();
     if (!child) return false;
-    this.abandonCurrent("Another dictation started.");
+    this.abandonCurrent(t("desktop.microphone.anotherDictation"));
+    this.cancelIdleExit();
     const capture: Capture = {
       id,
       generation: (this.generation += 1),
@@ -106,6 +115,7 @@ export class MacHelperMicrophoneCapture {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelIdleExit();
     const child = this.child;
     this.child = null;
     child?.stdin.end();
@@ -117,6 +127,25 @@ export class MacHelperMicrophoneCapture {
     capture.unclaimedTimer = null;
     capture.held = [];
     if (this.current === capture) this.current = null;
+    if (!this.current) this.scheduleIdleExit();
+  }
+
+  private cancelIdleExit(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  private scheduleIdleExit(): void {
+    this.cancelIdleExit();
+    if (!this.child || this.current) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      const child = this.child;
+      if (!child || this.current) return;
+      this.child = null;
+      child.stdin.end();
+      child.kill();
+    }, IDLE_EXIT_MS);
   }
 
   private abandonCurrent(message: string): void {
@@ -149,6 +178,7 @@ export class MacHelperMicrophoneCapture {
     }
     this.child = child;
     this.buffered = Buffer.alloc(0);
+    this.scheduleIdleExit();
     child.stdin.on("error", () => undefined);
     child.stdout.on("data", (chunk: Buffer) => this.onData(child, chunk));
     child.on("error", (error) => this.noteGone(child, error.message));
@@ -164,7 +194,7 @@ export class MacHelperMicrophoneCapture {
     if (this.disposed) return;
     this.retryAt = performance.now() + RESPAWN_BACKOFF_MS;
     getFileLogger()?.process("native.mic-capture.gone", { reason });
-    this.abandonCurrent("The microphone stopped.");
+    this.abandonCurrent(t("desktop.microphone.stopped"));
   }
 
   private onData(child: HelperChild, chunk: Buffer): void {
@@ -211,7 +241,7 @@ export class MacHelperMicrophoneCapture {
       this.deliver(capture, { event: "ended" });
     } else if (event.event === "failed") {
       const message =
-        typeof event.message === "string" ? event.message : "The microphone could not be opened.";
+        typeof event.message === "string" ? event.message : t("desktop.microphone.couldNotOpen");
       getFileLogger()?.process("native.mic-capture.failed", { message });
       this.deliver(capture, { event: "failed", message });
     }

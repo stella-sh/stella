@@ -76,6 +76,12 @@ export type BackfillFrame = {
   records: JournalRecord[];
 };
 
+export type OpeningEndFrame = {
+  type: "opening.end";
+  lastPushedSeq: number;
+  headSeq: number;
+};
+
 export type GapFrame = {
   type: "gap";
   fromSeq: number;
@@ -113,6 +119,7 @@ export type ServerFrame =
   | AgentsFrame
   | RecordFrame
   | BackfillFrame
+  | OpeningEndFrame
   | GapFrame
   | ResetFrame
   | ToolFrame
@@ -479,6 +486,11 @@ class ConversationHubImpl implements ConversationHub {
     for (const record of records) {
       this.sendFrame(server, { type: "record", ...record });
     }
+    this.sendFrame(server, {
+      type: "opening.end",
+      lastPushedSeq: delivered,
+      headSeq: fresh.headSeq,
+    });
     this.warned.delete(server);
 
     try {

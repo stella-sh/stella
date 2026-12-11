@@ -9,7 +9,6 @@ import {
 export const USER_ASK_NOTIFICATION_THREAD = "user_ask" as const;
 export const USER_ASK_ACTION_PREFIX = "ask." as const;
 export const USER_ASK_ACTION_OPEN = "ask.open" as const;
-export const USER_ASK_ACTION_CATEGORY_PREFIX = "user_ask." as const;
 export const USER_ASK_PUSH_CAPABILITY = "user-ask-actions-1" as const;
 export const USER_ASK_REPLY_TOKEN_PREFIX = "uar1" as const;
 
@@ -18,7 +17,7 @@ const ANDROID_MAX_ACTIONS = 3;
 
 export type UserAskNotificationPlatform = "ios" | "android";
 
-export type UserAskNotificationAction = Readonly<{
+type UserAskNotificationAction = Readonly<{
   id: string;
   title: string;
   input?: Readonly<{ placeholder: string; submit: string }>;
@@ -42,14 +41,8 @@ export type UserAskNotificationAnswer =
       fields: readonly Readonly<{ fieldId: string; kind: "plain"; value: string }>[];
     }>;
 
-export const userAskActionCategoryId = (askId: string): string =>
-  `${USER_ASK_ACTION_CATEGORY_PREFIX}${askId}`;
-
 export const isUserAskActionId = (actionId: string): boolean =>
   actionId.startsWith(USER_ASK_ACTION_PREFIX);
-
-export const isUserAskReplyActionId = (actionId: string): boolean =>
-  isUserAskActionId(actionId) && actionId !== USER_ASK_ACTION_OPEN;
 
 const clip = (value: string, max: number): string => {
   const trimmed = value.trim().replace(/\s+/g, " ");

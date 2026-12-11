@@ -2,7 +2,6 @@ import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
 import { useT } from "@/shared/i18n";
 import { fontSize, radius, useTokens } from "../theme";
 
-/** desktop-ui's `UserAskRecordCard`: each question Stella asked with the answer given, in an assistant bubble. */
 export function UserAskRecordCard({ record }: { record: UserAskRecord }) {
   const t = useT();
   const tokens = useTokens();

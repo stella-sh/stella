@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useMessages } from "@/i18n/client";
 import { useInViewOnce } from "./motion";
 import { WindowBar, WindowFrame } from "./skins";
 import type { WindowThemeKey } from "./window-theme";
@@ -33,7 +34,7 @@ export function MockChat({
   theme = { id: "default", dark: false },
   status,
   typed,
-  placeholder = "Do anything",
+  placeholder,
   typedAt = 0,
   composer,
   children,
@@ -46,6 +47,7 @@ export function MockChat({
   typedAt?: number;
   children: ReactNode;
 }) {
+  const mock = useMessages("common").mock;
   return (
     <div className={c.window}>
       <WindowFrame theme={theme}>
@@ -64,7 +66,7 @@ export function MockChat({
                 {typed}
               </span>
             ) : (
-              <span className={s.placeholder}>{placeholder}</span>
+              <span className={s.placeholder}>{placeholder ?? mock.doAnything}</span>
             )}
             <svg className={s.mic} viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="3" width="6" height="11" rx="3" />
@@ -110,6 +112,7 @@ export function Stamp({ children, d }: { children: ReactNode; d?: number }) {
 const STAR = "M12 2 C12.9 8.2 15.8 11.1 22 12 C15.8 12.9 12.9 15.8 12 22 C11.1 15.8 8.2 12.9 2 12 C8.2 11.1 11.1 8.2 12 2 Z";
 
 export function Task({ label, d, doneAt }: { label: string; d?: number; doneAt?: number }) {
+  const mock = useMessages("common").mock;
   return (
     <div
       className={`${c.step} ${c.task}`}
@@ -126,8 +129,8 @@ export function Task({ label, d, doneAt }: { label: string; d?: number; doneAt?:
       </span>
       <span className={c.taskLabel}>{label}</span>
       <span className={c.taskState}>
-        <em className={c.running}>running</em>
-        <em className={c.done}>done</em>
+        <em className={c.running}>{mock.running}</em>
+        <em className={c.done}>{mock.done}</em>
       </span>
     </div>
   );

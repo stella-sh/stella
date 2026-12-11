@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode } from "react";
 import { ChatWindow, designScale, PIN_ICON } from "./ChatLooks";
-import type { SkinProps } from "./content";
+import { useSkinText, type SkinProps } from "./content";
 import { F, hash, lerp, STAR, starEyes } from "./kit";
 
 const T0 = 1.2;
@@ -246,6 +246,7 @@ function Pet({ x, y, size, t }: { x: number; y: number; size: number; t: number 
 }
 
 export function PetSkin({ t: clock, w, h }: SkinProps) {
+  const T = useSkinText();
   const t = clock - T0;
   const tall = h > w;
   const win: Box = tall ? { x: 40, y: 50, w: 760, h: 760 } : { x: 70, y: 60, w: 760, h: 520 };
@@ -277,9 +278,9 @@ export function PetSkin({ t: clock, w, h }: SkinProps) {
             color: "#f2f2f5",
           }}
         >
-          <div style={{ color: "#4ea3ff", fontWeight: 700 }}>Done!</div>
-          <div style={{ fontWeight: 600 }}>Receipt added to Taxes 2025</div>
-          <div style={{ color: "rgba(255,255,255,0.55)", fontSize: fs * 0.85 }}>Open in Stella</div>
+          <div style={{ color: "#4ea3ff", fontWeight: 700 }}>{T.done}</div>
+          <div style={{ fontWeight: 600 }}>{T.receiptAdded}</div>
+          <div style={{ color: "rgba(255,255,255,0.55)", fontSize: fs * 0.85 }}>{T.openInStella}</div>
         </div>
       ) : null}
     </div>
@@ -366,6 +367,7 @@ function PenTip({ at, s }: { at: Pt; s: number }) {
 }
 
 export function PenSkin({ t: clock, w, h }: SkinProps) {
+  const T = useSkinText();
   const t = clock - T0;
   const { tall, box, rect, lines, checks } = penBox(w, h);
   const s = designScale(w, h);
@@ -410,9 +412,9 @@ export function PenSkin({ t: clock, w, h }: SkinProps) {
             <span key={c} style={{ width: 17 * s, height: 17 * s, borderRadius: "50%", background: c, boxShadow: i === 0 ? `0 0 0 ${2 * s}px rgba(40,40,44,1), 0 0 0 ${3.5 * s}px rgba(255,255,255,0.85)` : undefined }} />
           ))}
           <span style={{ width: 1, height: 18 * s, background: "rgba(255,255,255,0.16)" }} />
-          <span>Undo</span>
-          <span>Clear</span>
-          <span style={{ marginLeft: "auto", padding: `${5 * s}px ${11 * s}px`, borderRadius: 13 * s, background: "rgba(10,132,255,0.9)", color: "#fff", fontWeight: 600 }}>Add to chat</span>
+          <span>{T.undo}</span>
+          <span>{T.clear}</span>
+          <span style={{ marginLeft: "auto", padding: `${5 * s}px ${11 * s}px`, borderRadius: 13 * s, background: "rgba(10,132,255,0.9)", color: "#fff", fontWeight: 600 }}>{T.addToChat}</span>
         </div>
         <svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
           <polyline points={poly(partial(rect, kRect).pts)} fill="none" stroke={INK} strokeWidth={4.5 * s} strokeLinecap="round" strokeLinejoin="round" />
@@ -420,7 +422,7 @@ export function PenSkin({ t: clock, w, h }: SkinProps) {
           {lines.map((l, i) => (kLines[i] > 0 ? <polyline key={`l${i}`} points={poly(partial(l, clamp01(kLines[i] * 1.6 - 0.6)).pts)} fill="none" stroke={INK} strokeWidth={4 * s} strokeLinecap="round" strokeLinejoin="round" /> : null))}
         </svg>
         {kWrite > 0 ? (
-          <div style={{ position: "absolute", left: box.x0 + 30 * s, top: box.y0 + 22 * s, fontFamily: F.kid, fontSize: 54 * s, color: INK, clipPath: `inset(0 ${(1 - kWrite) * 100}% 0 0)`, transform: "rotate(-3deg)", lineHeight: 1 }}>Today</div>
+          <div style={{ position: "absolute", left: box.x0 + 30 * s, top: box.y0 + 22 * s, fontFamily: F.kid, fontSize: 54 * s, color: INK, clipPath: `inset(0 ${(1 - kWrite) * 100}% 0 0)`, transform: "rotate(-3deg)", lineHeight: 1 }}>{T.today}</div>
         ) : null}
         <PenTip at={tip} s={s * 1.2} />
       </ChatWindow>
@@ -428,13 +430,15 @@ export function PenSkin({ t: clock, w, h }: SkinProps) {
   );
 }
 
+/** The reminder list; its text is landing.design.skin.reminders, same order. */
 const TODAY = [
-  { what: "Pick up the bike", when: "Fri 9:00", hot: true },
-  { what: "Coast loop", when: "Sat 6:00", hot: false },
-  { what: "Taxes: bike receipt", when: "Done", hot: false },
+  { hot: true, done: false },
+  { hot: false, done: false },
+  { hot: false, done: true },
 ];
 
 export function PenRealSkin({ t: clock, w, h }: SkinProps) {
+  const T = useSkinText();
   const t = clock - T0;
   const { box } = penBox(w, h);
   const s = designScale(w, h);
@@ -457,12 +461,12 @@ export function PenRealSkin({ t: clock, w, h }: SkinProps) {
           }}
         >
           <div style={{ display: "flex", alignItems: "baseline", gap: 10 * s, marginBottom: 14 * s }}>
-            <span style={{ fontSize: 20 * s, fontWeight: 700 }}>Today</span>
-            <span style={{ fontSize: 14 * s, color: "var(--w-sub)" }}>Thursday, May 6</span>
+            <span style={{ fontSize: 20 * s, fontWeight: 700 }}>{T.today}</span>
+            <span style={{ fontSize: 14 * s, color: "var(--w-sub)" }}>{T.todayDate}</span>
           </div>
           {TODAY.map((r, i) => (
             <div
-              key={r.what}
+              key={i}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -475,9 +479,9 @@ export function PenRealSkin({ t: clock, w, h }: SkinProps) {
                 transform: `translateY(${(1 - out(seg(t, 0.35 + i * 0.09, 0.6 + i * 0.09))) * 6 * s}px)`,
               }}
             >
-              <span style={{ width: 16 * s, height: 16 * s, borderRadius: 5 * s, border: `${1.6 * s}px solid ${r.when === "Done" ? "rgba(48,209,88,0.9)" : "var(--w-sub-strong)"}`, background: r.when === "Done" ? "rgba(48,209,88,0.2)" : undefined, flex: "none" }} />
-              <span style={{ flex: 1, fontSize: 16 * s, fontWeight: r.hot ? 600 : 500, whiteSpace: "nowrap" }}>{r.what}</span>
-              <span style={{ fontSize: 14 * s, color: r.hot ? "#5eb0ff" : "var(--w-sub)", fontVariantNumeric: "tabular-nums" }}>{r.when}</span>
+              <span style={{ width: 16 * s, height: 16 * s, borderRadius: 5 * s, border: `${1.6 * s}px solid ${r.done ? "rgba(48,209,88,0.9)" : "var(--w-sub-strong)"}`, background: r.done ? "rgba(48,209,88,0.2)" : undefined, flex: "none" }} />
+              <span style={{ flex: 1, fontSize: 16 * s, fontWeight: r.hot ? 600 : 500, whiteSpace: "nowrap" }}>{T.reminders[i]?.what}</span>
+              <span style={{ fontSize: 14 * s, color: r.hot ? "#5eb0ff" : "var(--w-sub)", fontVariantNumeric: "tabular-nums" }}>{T.reminders[i]?.when}</span>
             </div>
           ))}
         </div>

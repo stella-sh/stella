@@ -13,7 +13,6 @@ import {
 export const OWNER_FENCE_KEY = "ownerPurgeFence";
 export const OWNER_FENCE_LEASE_TTL_MS = 30 * 60_000;
 const OWNER_FENCE_MAX_ACTIVE_LEASES = 512;
-// Version 3 with an empty `active` map tells a rolled-back Worker to rebuild its mirror from SQL.
 const OWNER_FENCE_RECORD_VERSION = 3;
 
 export type OwnerPurgeMode = "temporary" | "permanent";

@@ -9,7 +9,6 @@ export function cloudCacheDelta<T extends { seq: number }>(
   const recLen = records.length;
   if (prevLen === 0 || recLen === 0) return { records };
 
-  // Fast path: previous is a contiguous monotonic sequence (the canonical cache window).
   const baseSeq = previous[0]!.seq;
   const contiguous = previous[prevLen - 1]!.seq - baseSeq + 1 === prevLen;
   let priorBySeq: Map<number, T> | null = null;

@@ -62,11 +62,9 @@ declare module "@stella/view" {
     /** Entry and exit animations. */
     enter?: "fade" | "rise" | "drop" | "scale" | "pop" | "slide";
     exit?: "fade" | "rise" | "drop" | "scale" | "pop" | "slide";
-    /** A tooltip. */
     tooltip?: string;
   };
 
-  // ---------------------------------------------------------------- layout
   /** Children top to bottom. */
   export const Column: HostComponent<BoxProps>;
   /** Children left to right. */
@@ -94,10 +92,11 @@ declare module "@stella/view" {
       /** Fill while hovered / pressed. */
       hoverBackground?: Color;
       pressBackground?: Color;
+      /** What assistive tech calls it (its text otherwise); give one when it shows only an icon. */
+      label?: string;
     }
   >;
 
-  // ---------------------------------------------------------------- content
   export type TextStyle = {
     variant?: "display" | "title" | "heading" | "subheading" | "body" | "label" | "caption" | "mono";
     /** Points, or a step of the scale for the variant of that size: xs and sm caption, md body, lg subheading, xl heading, 2xl title. */
@@ -153,7 +152,6 @@ declare module "@stella/view" {
   /** A progress bar; leave out `value` for an ongoing activity. */
   export const Progress: HostComponent<{ key?: Key; value?: number; color?: Color; width?: Size }>;
 
-  // ---------------------------------------------------------------- inputs
   export const Button: HostComponent<{
     key?: Key;
     children?: Child;
@@ -216,7 +214,6 @@ declare module "@stella/view" {
   /** A row of mutually exclusive choices. */
   export const Segmented: HostComponent<{ key?: Key; value: string; options: Option[]; onChange?: (value: string) => void }>;
 
-  // ---------------------------------------------------------------- structure
   /** A tab bar; render the selected panel yourself below it. */
   export const Tabs: HostComponent<{ key?: Key; value: string; onChange?: (value: string) => void } & ({ tabs: Option[] } | { /** The same as `tabs`. */ items: Option[] })>;
   /** A titled section that folds open and closed. */
@@ -321,7 +318,6 @@ declare module "@stella/view" {
     max?: number;
   }>;
 
-  // ---------------------------------------------------------------- map
   export type LatLng = { lat: number; lng: number };
   export type MapMarker = {
     id?: Key;
@@ -368,7 +364,6 @@ declare module "@stella/view" {
   export const Map: HostComponent<MapProps>;
   export const MapView: HostComponent<MapProps>;
 
-  // ---------------------------------------------------------------- canvas
   export type Paint = { fill?: Color; stroke?: Color; width?: number; opacity?: number; cap?: "butt" | "round" | "square" };
   export type TextPaint = { color?: Color; size?: number; weight?: 400 | 500 | 600 | 700; align?: "start" | "center" | "end"; mono?: boolean };
   export interface Graphics {
@@ -407,7 +402,6 @@ declare module "@stella/view" {
   /** `list` with the item at `from` moved to `to` (a new array), for `List`'s `onReorder`. */
   export function moveItem<T>(list: readonly T[], from: number, to: number): T[];
 
-  // ---------------------------------------------------------------- React
   export const Fragment: unknown;
   export function createElement(type: unknown, props?: Record<string, unknown> | null, ...children: Child[]): Element;
   export function useState<S>(initial: S | (() => S)): [S, (next: S | ((prev: S) => S)) => void];
@@ -422,7 +416,6 @@ declare module "@stella/view" {
   export function useContext<T>(context: Context<T>): T;
   export function memo<P>(component: Component<P>, equal?: (a: P, b: P) => boolean): (props: P & { key?: Key }) => Element;
 
-  // ---------------------------------------------------------------- Stella hooks
   /** A value saved with the view: it survives restarts and edits, and syncs to the user's devices. */
   export function useStorage<T>(key: string, initial: T): [T, (next: T | ((prev: T) => T)) => void];
   /** The view's data file (`name.data.json` beside `name.view.tsx`), live: it re-renders when the file changes. */
@@ -430,8 +423,8 @@ declare module "@stella/view" {
   /** The space the view has, in points. Design narrow-first: phones are ~390 wide, Stella's side panel ~420. */
   export function useViewport(): { width: number; height: number };
   export function useTheme(): { dark: boolean; accent: string; platform: "desktop" | "web" | "ios" | "android" };
-  /** Calls `fn(dt, time)` on every display frame while the component is mounted (milliseconds). */
-  export function useFrame(fn: (dt: number, time: number) => void): void;
+  /** Calls `fn(dt, time)` on every display frame while the component is mounted (milliseconds). Pass `active` false once nothing moves (a finished animation, a paused clock): the view then costs no frames until it is true again. */
+  export function useFrame(fn: (dt: number, time: number) => void, active?: boolean): void;
   /** Calls `fn` every `ms` milliseconds; `null` pauses it. */
   export function useInterval(fn: () => void, ms: number | null): void;
   /** Keyboard shortcuts while the view has focus: "mod+k" (⌘ on macOS, Ctrl elsewhere), "Escape", "ArrowUp", "shift+Enter". */

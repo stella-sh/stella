@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
-import { LLM_PROVIDERS } from "@/global/settings/lib/llm-providers";
+import { LLM_PROVIDERS, llmProviderPlaceholder } from "@/global/settings/lib/llm-providers";
 import {
   API_KEY_PROVIDERS,
   DEFAULT_MODEL_BY_PROVIDER,
@@ -14,7 +13,8 @@ import { useClaudeLogin } from "@/features/claude/use-claude-login";
 import { useClaudeInstallThenSignIn } from "@/features/claude/use-claude-cli-install";
 import { useEngineConnect } from "@/features/cloud/use-engine-connect";
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
-import { announceChatGptPlanUse, announceChatGptPlanUseOff } from "@/features/chatgpt/ChatGptBrand";
+import { connectedPlans } from "@/features/chat/connect-plan/connected-plans";
+import { announceChatGptPlanUse, announceChatGptPlanUseOff } from "@/global/chatgpt/ChatGptBrand";
 import { useChatGptProfiles } from "@/features/chatgpt/use-chatgpt-profiles";
 import {
   geminiAssistantModel,
@@ -35,6 +35,8 @@ import {
 import { switchEngine } from "@/global/settings/lib/switch-engine";
 import { uiState } from "@/platform/ui-state";
 import type { OnboardingChatAnswer } from "../onboarding-chat-flow";
+import { noteSignInFrom } from "@/global/auth/sign-in-from";
+import { ENGINE_DEFAULT_DECIDED_KEY } from "@/features/welcome/first-run-engine";
 
 export type SignInOptionId = "stella" | "claude" | "chatgpt" | "gemini" | "apikey";
 
@@ -53,7 +55,6 @@ const PLAN_OPTIONS: readonly SignInOption[] = [
   { id: "gemini", brand: "antigravity" },
 ];
 
-const ENGINE_DEFAULT_DECIDED_KEY = "stella-onboarding-engine-default-decided";
 
 const K = "onboarding.chat.signin";
 
@@ -102,12 +103,6 @@ const optionInUse = (selection: Selection | null): SignInOptionId | null => {
   return "stella";
 };
 
-/**
- * First-run AI card: Stella's own model is in use from the start (signed out
- * it runs on the device trial), so Continue, Skip and closing setup all leave
- * a working AI. Claude, ChatGPT and Gemini plans are optional one-click rows;
- * an API key sits behind a quiet link.
- */
 export function useSignInCard({
   active,
   answered,
@@ -161,8 +156,6 @@ export function useSignInCard({
 
   const inUse = optionInUse(selection);
   const selectedApiKeyProvider = apiKeyProviderOf(selection?.model);
-  // Only query protected vault API keys when the user opens the API key form,
-  // already selected an API-key model, or Stella's managed Starter AI isn't available.
   const shouldInspectApiKeys =
     apiKeysAvailable && (keyFormOpen || inUse === "apikey" || !stellaAvailable);
 
@@ -186,7 +179,6 @@ export function useSignInCard({
       })
       .catch(() => {
         if (cancelled) return;
-        // Preserve selected API-key route when vault check fails rather than overwriting it.
         setApiKeyCheckState("error");
       });
     return () => {
@@ -202,16 +194,15 @@ export function useSignInCard({
   const apiKeyRouteUnknown = inUse === "apikey" && apiKeyCheckState !== "loaded";
 
   const connected = useMemo<Record<SignInOptionId, boolean>>(() => {
-    const connections = engines?.connections ?? [];
+    const plans = connectedPlans({
+      claudeLocal: { available: claudeLocal.available, signedIn: claudeLocal.signedIn },
+      chatgpt: { available: chatgpt.available, usable: chatgpt.usable },
+      antigravity: { status: { signedIn: antigravity.status?.signedIn } },
+      connections: engines?.connections ?? [],
+    });
     return {
       stella: stellaAvailable,
-      claude: claudeLocal.available
-        ? claudeLocal.signedIn
-        : connections.some((row) => row.provider === "anthropic" && isEngineConnectionUsable(row)),
-      chatgpt: chatgpt.available
-        ? chatgpt.usable
-        : connections.some((row) => row.provider === "chatgpt" && isEngineConnectionUsable(row)),
-      gemini: Boolean(antigravity.status?.signedIn),
+      ...plans,
       apikey: apiKeysAvailable && (apiKeyRouteUnknown || (apiKeyCheckState === "loaded" && apiKeyProviderVerified)),
     };
   }, [
@@ -354,6 +345,7 @@ export function useSignInCard({
         return;
       }
       if (id === "stella") {
+        noteSignInFrom("onboarding");
         setAuthOpen(true);
         return;
       }
@@ -469,7 +461,12 @@ export function useSignInCard({
     startChatting: (start: () => void) => void continueWithSelection(start),
     openExtras: () => void continueWithSelection(() => onAnswer("done")),
     handleCancel,
-    signIn: !selfHosted && stellaAvailable && !signedIn ? () => setAuthOpen(true) : null,
+    signIn: !selfHosted && stellaAvailable && !signedIn
+      ? () => {
+          noteSignInFrom("onboarding");
+          setAuthOpen(true);
+        }
+      : null,
     apiKeysAvailable,
     keyForm: {
       open: keyFormOpen,
@@ -482,7 +479,7 @@ export function useSignInCard({
         void saveApiKeyWith(saveToSharedStore),
       saving: pending === "apikey",
       providers: KEY_FORM_PROVIDERS,
-      placeholder: LLM_PROVIDERS.find((entry) => entry.key === keyProvider)?.placeholder,
+      placeholder: llmProviderPlaceholder(LLM_PROVIDERS.find((entry) => entry.key === keyProvider)),
     },
     claudeLogin,
     cliInstall,

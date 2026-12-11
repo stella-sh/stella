@@ -176,6 +176,10 @@ export const refreshChatGptTokens = async (
   args: { clientId: string; refreshToken: string; scopes: readonly string[]; subject: string },
   options: FetchOptions = {},
 ): Promise<ChatGptTokenSet> => {
+  // Fetch the issuer's current signing keys *before* spending a rotating refresh token. An outage
+  // then leaves the saved credential intact; it is never a reason to accept an unverified identity.
+  const discovery = await chatGptDiscovery(options);
+  const keys = await fetchJwks(discovery.jwks_uri, options, true);
   const json = await postForm(
     {
       grant_type: "refresh_token",
@@ -187,7 +191,7 @@ export const refreshChatGptTokens = async (
   );
   const tokens = chatGptTokenSet(json, serverNow(), args.scopes);
   if (tokens.idToken) {
-    const identity = await verifyChatGptIdToken(tokens.idToken, { clientId: args.clientId }, options);
+    const identity = await checkChatGptIdToken(tokens.idToken, { clientId: args.clientId }, options, keys);
     if (identity.subject !== args.subject) {
       throw new ChatGptError("account_mismatch", "The refreshed ChatGPT identity changed. Sign in again.");
     }
@@ -252,7 +256,8 @@ const fetchJwks = (uri: string, options: FetchOptions, refresh: boolean): Promis
   const keys = (async () => {
     const response = await timedFetch(options, uri, { headers: { accept: "application/json" } });
     const body = (await readJson(response)) as { keys?: unknown } | undefined;
-    if (!response.ok || !Array.isArray(body?.keys)) {
+    if (!response.ok || !Array.isArray(body?.keys) ||
+        !body.keys.some((key: Jwk | null) => key?.kty === "RSA" && key.n && key.e)) {
       throw new ChatGptError(
         "identity_verification_unavailable",
         "ChatGPT identity verification is temporarily unavailable. Try again shortly.",
@@ -277,10 +282,11 @@ const decodeSegment = (segment: string): Uint8Array<ArrayBuffer> => {
 const invalidIdToken = () =>
   new ChatGptError("invalid_id_token", "ChatGPT's identity couldn't be verified. Sign in again.");
 
-export const verifyChatGptIdToken = async (
+const checkChatGptIdToken = async (
   idToken: string,
   expected: { clientId: string; nonce?: string; now?: number },
-  options: FetchOptions = {},
+  options: FetchOptions,
+  refreshKeys?: Jwk[],
 ): Promise<ChatGptIdentity> => {
   const parts = idToken.split(".");
   if (parts.length !== 3) throw invalidIdToken();
@@ -293,8 +299,26 @@ export const verifyChatGptIdToken = async (
   } catch {
     throw invalidIdToken();
   }
-  if (header.alg !== "RS256") throw invalidIdToken();
+  if (!header || !claims || header.alg !== "RS256" || !signaturePart) throw invalidIdToken();
   const discovery = await chatGptDiscovery(options);
+  const now = Math.floor((expected.now ?? serverNow()) / 1000);
+  const audience = claims.aud;
+  const audiences = Array.isArray(audience) ? audience : [audience];
+  if (
+    claims.iss !== discovery.issuer ||
+    !audiences.includes(expected.clientId) ||
+    (claims.azp !== undefined && claims.azp !== expected.clientId) ||
+    (audiences.length > 1 && claims.azp !== expected.clientId) ||
+    typeof claims.exp !== "number" ||
+    (!refreshKeys && claims.exp + CLOCK_SKEW_S < now) ||
+    typeof claims.iat !== "number" ||
+    (!refreshKeys && claims.iat - CLOCK_SKEW_S > now) ||
+    typeof claims.sub !== "string" ||
+    !claims.sub ||
+    (expected.nonce !== undefined && claims.nonce !== expected.nonce)
+  ) {
+    throw invalidIdToken();
+  }
   const findKey = (keys: Jwk[]) =>
     keys.find(
       (key) =>
@@ -303,7 +327,7 @@ export const verifyChatGptIdToken = async (
         typeof key.e === "string" &&
         (header.kid === undefined || key.kid === header.kid),
     );
-  let jwk = findKey(await fetchJwks(discovery.jwks_uri, options, false));
+  let jwk = findKey(refreshKeys ?? await fetchJwks(discovery.jwks_uri, options, false));
   if (!jwk) jwk = findKey(await fetchJwks(discovery.jwks_uri, options, true));
   if (!jwk) throw invalidIdToken();
   let valid = false;
@@ -326,24 +350,6 @@ export const verifyChatGptIdToken = async (
   }
   if (!valid) throw invalidIdToken();
 
-  const now = Math.floor((expected.now ?? serverNow()) / 1000);
-  const audience = claims.aud;
-  const audiences = Array.isArray(audience) ? audience : [audience];
-  if (
-    claims.iss !== discovery.issuer ||
-    !audiences.includes(expected.clientId) ||
-    (claims.azp !== undefined && claims.azp !== expected.clientId) ||
-    (audiences.length > 1 && claims.azp !== expected.clientId) ||
-    typeof claims.exp !== "number" ||
-    claims.exp + CLOCK_SKEW_S < now ||
-    typeof claims.iat !== "number" ||
-    claims.iat - CLOCK_SKEW_S > now ||
-    typeof claims.sub !== "string" ||
-    !claims.sub ||
-    (expected.nonce !== undefined && claims.nonce !== expected.nonce)
-  ) {
-    throw invalidIdToken();
-  }
   const text = (value: unknown) =>
     typeof value === "string" && value.trim() ? value.trim().slice(0, 320) : undefined;
   const email = text(claims.email);
@@ -354,3 +360,9 @@ export const verifyChatGptIdToken = async (
     ...(name ? { name } : {}),
   };
 };
+
+export const verifyChatGptIdToken = async (
+  idToken: string,
+  expected: { clientId: string; nonce?: string; now?: number },
+  options: FetchOptions = {},
+): Promise<ChatGptIdentity> => checkChatGptIdToken(idToken, expected, options);

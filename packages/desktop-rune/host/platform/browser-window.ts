@@ -1,8 +1,3 @@
-// BrowserWindow / BaseWindow / View / WebContentsView over the engine's <window> elements.
-// Each window is an entry in `hostWindows`; the host root renders one <window id> per visible
-// entry (an app window mounts the Stella UI for its mode, a web window an engine <webview>), and
-// the engine's window events come back here as Electron events.
-
 import { EventEmitter } from "node:events";
 import { WebContents, contentsKindOf, type ContentsKind } from "./web-contents";
 import type { Session } from "./session";
@@ -15,7 +10,6 @@ export type Rectangle = { x: number; y: number; width: number; height: number };
 
 export type WindowSnapshot = {
   id: string;
-  /** The `<window id>` to render: "main" for the app window bound to the engine's launch window. */
   engineId: string;
   contentsId: number;
   kind: ContentsKind;
@@ -23,6 +17,7 @@ export type WindowSnapshot = {
   url: string;
   title: string;
   visible: boolean;
+  activate: boolean;
   focusable: boolean;
   alwaysOnTop: boolean;
   opacity: number;
@@ -41,17 +36,13 @@ export type WindowSnapshot = {
   windowKind: "main" | "panel" | "overlay";
   fullscreen: boolean;
   reloadToken: number;
-  /** The page's zoom factor (`webContents.setZoomFactor`). */
   zoom: number;
   parentId: string | null;
-  /** The window whose page opened this one with window.open, and the name it gave. */
   openerId: string | null;
   frameName: string | null;
   modal: boolean;
   views: Array<{ contentsId: number; url: string; bounds: Rectangle; visible: boolean; browser: boolean }>;
-  /** The window's own page is a Chromium page (a popup from the in-app browser): drawn from its frames. */
   browser: boolean;
-  /** Renders offscreen or has never loaded anything (a drawable host): there is nothing to show. */
   drawsNothing: boolean;
 };
 
@@ -87,6 +78,7 @@ const sameWindowSnapshot = (a: WindowSnapshot, b: WindowSnapshot) =>
   a.visible === b.visible &&
   a.focusable === b.focusable &&
   a.alwaysOnTop === b.alwaysOnTop &&
+  a.activate === b.activate &&
   a.opacity === b.opacity &&
   a.ignoreMouseEvents === b.ignoreMouseEvents &&
   a.forwardMouseEvents === b.forwardMouseEvents &&
@@ -131,7 +123,6 @@ class HostWindows {
   }
   get(id: string) { return this.byId.get(id === "main" && this.mainId ? this.mainId : id) ?? null; }
 
-  /** Binds `win` to the native window the engine opened at launch (`<window id="main">`). */
   bindMain(win: BrowserWindow) {
     this.mainId = win.hostId;
     this.mounted("main");
@@ -139,7 +130,6 @@ class HostWindows {
   }
   isMain(win: BrowserWindow) { return this.mainId === win.hostId; }
 
-  /** The UI reports a `<window>` it mounted; window commands issued before then run now. */
   mounted(engineId: string) {
     this.mountedIds.add(engineId);
     const calls = this.deferred.get(engineId);
@@ -148,7 +138,6 @@ class HostWindows {
   }
   unmounted(engineId: string) { this.mountedIds.delete(engineId); }
 
-  /** Runs `run` now when the window's element exists, else once it mounts (latest call per name). */
   whenMounted(engineId: string, name: string, run: () => void) {
     if (this.mountedIds.has(engineId)) return run();
     let calls = this.deferred.get(engineId);
@@ -172,8 +161,6 @@ class HostWindows {
   private readonly kept = new Map<string, WindowSnapshot>();
   private list: WindowSnapshot[] = [];
 
-  /** Stable between changes, for useSyncExternalStore. A window whose snapshot didn't change keeps
-   *  its object (and the list its array), so resizing one window re-renders only what reads it. */
   snapshot = (): WindowSnapshot[] => {
     if (this.cached) return this.cached;
     const next = this.all().map((w) => {
@@ -229,7 +216,6 @@ export class View extends EventEmitter {
   getVisible() { return this.visible; }
 }
 
-/** What a window's or view's page is: its session (by partition name or object), and whether it renders offscreen. */
 export type WebPreferences = { partition?: string; session?: Session; offscreen?: boolean };
 
 export class WebContentsView extends View {
@@ -250,7 +236,6 @@ export class WebContentsView extends View {
   }
 }
 
-/** The options a window honours; there are no others. */
 export type WindowOptions = {
   width?: number;
   height?: number;
@@ -275,7 +260,6 @@ export type WindowOptions = {
   fullscreen?: boolean;
   opacity?: number;
   webPreferences?: WebPreferences;
-  /** A page Chromium already opened (a popup) that this window shows. */
   adoptTarget?: string;
 };
 
@@ -301,6 +285,7 @@ export class BrowserWindow extends BaseWindow {
   private state: {
     title: string;
     visible: boolean;
+    activate: boolean;
     focused: boolean;
     focusable: boolean;
     alwaysOnTop: boolean;
@@ -373,6 +358,7 @@ export class BrowserWindow extends BaseWindow {
       },
       resizable: options.resizable ?? true,
       minimized: false,
+      activate: true,
       maximized: false,
       fullscreen: options.fullscreen ?? false,
       skipTaskbar: options.skipTaskbar ?? false,
@@ -429,6 +415,7 @@ export class BrowserWindow extends BaseWindow {
       visible: this.state.visible,
       focusable: this.state.focusable,
       alwaysOnTop: this.state.alwaysOnTop,
+      activate: this.state.activate,
       opacity: this.state.opacity,
       ignoreMouseEvents: this.state.ignoreMouseEvents,
       forwardMouseEvents: this.state.forwardMouseEvents,
@@ -558,7 +545,7 @@ export class BrowserWindow extends BaseWindow {
   show() {
     if (this.destroyed) return;
     const wasVisible = this.state.visible;
-    this.set({ visible: true, minimized: false });
+    this.set({ visible: true, minimized: false, activate: true });
     this.engineCall("show", (e, id) => e.window.show(id));
     if (this.state.focusable) this.focus();
     if (!wasVisible) this.emit("show");
@@ -566,7 +553,7 @@ export class BrowserWindow extends BaseWindow {
   showInactive() {
     if (this.destroyed) return;
     const wasVisible = this.state.visible;
-    this.set({ visible: true, minimized: false });
+    this.set({ visible: true, minimized: false, activate: false });
     if (!wasVisible) this.emit("show");
   }
   hide() {
@@ -584,7 +571,6 @@ export class BrowserWindow extends BaseWindow {
     // Focus is the window manager's to grant (Hyprland, GNOME and macOS may refuse it): only the engine's focus event marks it.
     const token = options?.activationToken;
     if (token) {
-      // An engine without `window.activate` refuses it: plain focus then.
       this.engineCall("activate", (e, id) => e.window.activate(id, token).catch(() => e.window.focus(id)));
       return;
     }
@@ -633,7 +619,6 @@ export function onWindowsAllClosed(handler: () => void) {
   windowsAllClosed = handler;
 }
 
-/** What a page's window.open asks for, passed to the opener's window-open handler. */
 export type WindowOpenDetails = {
   url: string;
   frameName: string;
@@ -642,15 +627,9 @@ export type WindowOpenDetails = {
   referrer: { url: string; policy: string };
   postBody: undefined;
 };
-/** The window-open handler's answer: an allowed window opens with these options. */
 export type WindowOpenResponse = { action: "allow" | "deny"; overrideBrowserWindowOptions?: WindowOptions };
 export type WindowOpenHandler = (details: WindowOpenDetails) => WindowOpenResponse;
 
-/**
- * window.open from a page: main's window-open handler decides, as in Electron. An allowed window
- * becomes a BrowserWindow whose opener is `openerWindow` ("did-create-window" fires on the opener).
- */
-/** A page in the on-demand Chromium opened a window; main's handler on the opener decides, as in Electron. */
 export function openChromiumPopup(opener: WebContents, targetId: string, url: string) {
   const handler = opener.getWindowOpenHandler();
   const details: WindowOpenDetails = { url, frameName: "", features: "", disposition: "foreground-tab", referrer: { url: opener.getURL(), policy: "strict-origin-when-cross-origin" }, postBody: undefined };
@@ -669,7 +648,6 @@ export function openChromiumPopup(opener: WebContents, targetId: string, url: st
   return win;
 }
 
-/** window.open's `left,top,width,height` features as window options, under the open handler's overrides (as in Electron). */
 function featureOptions(features: string): Record<string, number> {
   const keys: Record<string, string> = { left: "x", top: "y", width: "width", height: "height" };
   const options: Record<string, number> = {};

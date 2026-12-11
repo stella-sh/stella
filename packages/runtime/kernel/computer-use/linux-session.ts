@@ -76,23 +76,15 @@ type LinuxSnapshot = {
   selectedText: string | null;
   notes: string[];
   accessibility: "ok" | "none" | "empty" | "error";
-  /**
-   * Raw window pixels. Only an observation returned to the caller is encoded
-   * and written (`file`); captures that only check or poll the window
-   * (stale checks, settling, wait_for_change) never touch the disk.
-   */
   screenshot: {
     rgba: Uint8Array;
     width: number;
     height: number;
     method: string;
-    /** Hash of the pixels and size: the visual state id. */
     pixelHash: string;
-    /** The immutable PNG for this observation, once written. */
     file?: string;
   } | null;
   captureWarning: string | null;
-  /** The screenshot policy this read applied ("never": tree only). */
   capturePolicy: "auto" | "always" | "never";
   timings: Record<string, number>;
 };
@@ -487,7 +479,6 @@ export type LinuxComputerUseSessionOptions = Readonly<{
 
 type SessionState = {
   snapshots: Map<string, LinuxSnapshot>;
-  /** Written screenshots per alias directory, oldest first. */
   screenshotFiles: Map<string, string[]>;
   committed: Set<string>;
   focusTargets: Map<string, AtspiRef>;
@@ -541,13 +532,6 @@ const screenshotDir = (sessionId: string, alias: string) =>
     alias.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80) || "default",
   );
 
-/**
- * Screenshots kept per window alias. Each observation's picture is its own
- * file named by its pixels, so a screenshot URL keeps showing what that
- * observation saw; the oldest beyond this are deleted, and the whole session
- * folder goes when the session is released (or by the daily prune of
- * sessions idle for a day, if the runtime never released it).
- */
 const SCREENSHOTS_KEPT_PER_WINDOW = 24;
 
 let prunedSessionsThisProcess = false;
@@ -671,7 +655,6 @@ export const createLinuxComputerUseSession = (
     return fallback ? { app: fallback.app, frame: fallback.frame } : null;
   };
 
-  /** Raw pixels only: no encoding and no file (see materializeScreenshot). */
   const capturePixels = async (
     desktop: LinuxDesktop,
     window: LinuxWindow,
@@ -706,11 +689,6 @@ export const createLinuxComputerUseSession = (
     }
   };
 
-  /**
-   * Gives a tree-only read the screenshot its policy asks for. Used where a
-   * read polled the tree first (settling after an action, wait_for_change),
-   * so only the observation that is returned pays for a capture.
-   */
   const applyCapturePolicy = async (
     snapshot: LinuxSnapshot,
     policy: "auto" | "always" | "never",
@@ -736,11 +714,6 @@ export const createLinuxComputerUseSession = (
     return { ...snapshot, ...shot, capturePolicy: policy, timings };
   };
 
-  /**
-   * Encodes and writes the screenshot of an observation that goes back to
-   * the caller, once, as an immutable file named by its pixels: a later
-   * capture of the same window never changes what an earlier URL shows.
-   */
   const materializeScreenshot = async (
     sessionId: string,
     target: ComputerUseTarget,
@@ -757,8 +730,6 @@ export const createLinuxComputerUseSession = (
       () => false,
     );
     if (exists) {
-      // Same pixels as an earlier observation: reuse its file, and mark it
-      // used so pruning never takes it for an idle session's.
       const now = new Date();
       await utimes(file, now, now).catch(() => undefined);
     } else {
@@ -774,8 +745,6 @@ export const createLinuxComputerUseSession = (
         await rename(temporary, file);
       } catch (error) {
         await rm(temporary, { force: true }).catch(() => undefined);
-        // Report it like a failed capture: the state goes back without a
-        // picture rather than failing.
         snapshot.screenshot = null;
         snapshot.captureWarning = `Stella could not save the screenshot (${error instanceof Error ? error.message : String(error)}).`;
         return;
@@ -797,7 +766,6 @@ export const createLinuxComputerUseSession = (
     );
     if (!prunedSessionsThisProcess) {
       prunedSessionsThisProcess = true;
-      // Daily at most (it keeps its own stamp); after this response.
       void Promise.resolve().then(() => {
         try {
           pruneComputerSessions(sessionId);
@@ -812,7 +780,6 @@ export const createLinuxComputerUseSession = (
     screenshotPolicy: "auto" | "always" | "never",
     options: {
       deferCaptureWhileSettling?: boolean;
-      /** For stale checks: pixels as the app is now (see captureWindow). */
       freshPixels?: boolean;
     } = {},
   ): Promise<LinuxSnapshot> => {
@@ -822,8 +789,6 @@ export const createLinuxComputerUseSession = (
     const window = await findWindow(target);
     timings.window_ms = Math.round(performance.now() - started);
     sessionState(sessionId).windows.add(window.id);
-    // Right after an action the tree is polled until the app shows the
-    // effect; the screenshot is taken once, of the settled window.
     const policy =
       options.deferCaptureWhileSettling &&
       sessionState(sessionId).recentActions.has(window.id)
@@ -977,13 +942,6 @@ export const createLinuxComputerUseSession = (
     return lines;
   };
 
-  /**
-   * The state id covers what the tree shows plus the full text Stella read
-   * from editable fields, which the tree shows only the start of (200
-   * characters): an edit past that point must still make older states stale
-   * and count as a change for settling and wait_for_change. Password fields
-   * are never read. The text itself stays out of the state.
-   */
   const stateIdOf = (snapshot: LinuxSnapshot) => {
     const hash = createHash("sha256").update(semanticLines(snapshot).join("\n"));
     for (const element of snapshot.elements) {
@@ -2215,10 +2173,6 @@ export const createLinuxComputerUseSession = (
     if (stateIdOf(current) !== recent.stateId) {
       const stableDeadline = performance.now() + SETTLE_STABLE_MAX_MS;
       while (performance.now() < stableDeadline) {
-        // The read that confirms the tree is stable takes the screenshot
-        // alongside it (in parallel), so the settled observation needs no
-        // capture of its own afterwards; whatever readies that capture runs
-        // during the wait before it.
         const pixels =
           policy === "always" ||
           (policy === "auto" && current.accessibility !== "ok");
@@ -2240,8 +2194,6 @@ export const createLinuxComputerUseSession = (
         if (same) break;
       }
     }
-    // No change showed (or it never held still): the screenshot goes with
-    // the last tree read. A no-op when the stability read already took it.
     current = await applyCapturePolicy(current, policy);
     current.timings.settle_ms = Math.round(performance.now() - started);
     return current;
@@ -2389,7 +2341,6 @@ export const createLinuxComputerUseSession = (
         const kinds: Array<"semantic" | "visual"> = [];
         if (stateIdOf(polled) !== stateIdOf(baseline)) kinds.push("semantic");
         const polledVisual = visualStateIdOf(polled);
-        // A failed capture is no visual change: keep polling.
         if (
           request.afterVisualStateId &&
           polledVisual !== undefined &&

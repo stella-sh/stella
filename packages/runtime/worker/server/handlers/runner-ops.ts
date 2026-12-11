@@ -2,7 +2,7 @@ import { METHOD_NAMES } from "@stella/contracts/protocol";
 import { RunnerUnavailableError } from "../errors.js";
 import { requireSession } from "../sessions.js";
 import type { WorkerRpcHandlers } from "../rpc.js";
-import { terminatePiChatCommands } from "../pi-chats.js";
+import { resumeComputerCleanup, terminatePiChatCommands } from "../pi-chats.js";
 
 const runnerNow = (ctx: Parameters<WorkerRpcHandlers[string]>[1]) =>
   requireSession(ctx.sessions, () => new RunnerUnavailableError()).runner.current();
@@ -17,6 +17,12 @@ export const runnerOpsHandlers: WorkerRpcHandlers = {
       session.runnerCell.get()?.killAllShells(),
       terminatePiChatCommands(session),
     ]);
+    return { ok: true };
+  },
+
+  [METHOD_NAMES.INTERNAL_WORKER_UPKEEP_RESUME]: async (_params, ctx) => {
+    const session = requireSession(ctx.sessions, () => new RunnerUnavailableError());
+    await resumeComputerCleanup(session, ctx.hostBus);
     return { ok: true };
   },
 

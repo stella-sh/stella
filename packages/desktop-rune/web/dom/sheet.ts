@@ -106,7 +106,6 @@ export function installSheet() {
   document.head.appendChild(dynamicEl);
 }
 
-/** Adds a rule once (keyframes for loops and presence), keyed by its name. */
 export function ensureRule(name: string, css: string) {
   if (dynamic.has(name)) return;
   dynamic.set(name, css);

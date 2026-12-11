@@ -133,7 +133,6 @@ export const validateConnectedCloudBinding = (args: {
       },
     };
   }
-  // Sign in with ChatGPT's preview limits: store false, stream true, the
   const violation = chatGptRequestViolation(args.requestJson);
   if (violation) {
     return { ok: false, error: { status: 400, message: violation } };

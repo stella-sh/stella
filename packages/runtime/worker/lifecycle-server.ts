@@ -19,16 +19,16 @@ export type LifecycleServerOptions = {
   stellaAppDir: string;
   idleShutdownMs?: number;
   interruptWork?: () => Promise<void>;
-  /** The shutdown that interrupted work was abandoned: let work run again. */
   resumeWork?: () => void;
   shouldKeepAlive?: () => Promise<boolean> | boolean;
+  liveWorkBlockers?: () => string[];
   runtimeBuildStamp?: string;
-  /** Defer arming the initial idle timer until `armIdleShutdown()` is called (e.g. after transport listen). */
   deferIdleTimer?: boolean;
   onShutdown: (reason: WorkerShutdownReason) => Promise<void> | void;
+  onShutdownStarting?: (reason: WorkerShutdownReason) => void;
 };
 
-export type WorkerShutdownReason = "idle" | "quit" | "signal" | "restart";
+export type WorkerShutdownReason = "idle" | "quit" | "signal" | "restart" | "sleep";
 
 const DEFAULT_IDLE_SHUTDOWN_MS = 10_000;
 const RELAUNCH_GRACE_MS = 2 * 60_000;
@@ -43,14 +43,13 @@ export class WorkerLifecycleServer {
   private shuttingDown = false;
   private quitRequested = false;
   private workInterrupted = false;
-  /** Interrupts in flight: an idle check and a quit can overlap, and work resumes only once none is. */
   private interrupting = 0;
   private interruptInFlight: Promise<void> | null = null;
   private connects = 0;
-  /** Bumped by every attach, detach and relaunch notice: an idle check that began under an older one decides nothing. */
   private idleEpoch = 0;
   private evaluating = 0;
   private relaunchGraceUntil = 0;
+  private detachedBusy = "";
   private readonly idleShutdownMs: number;
 
   constructor(private readonly options: LifecycleServerOptions) {
@@ -133,7 +132,6 @@ export class WorkerLifecycleServer {
       this.idleTimer.cancel();
       this.idleTimer = null;
     }
-    // An app is back before the worker closed: whatever shutdown began is abandoned.
     this.resumeWork();
   }
 
@@ -167,9 +165,7 @@ export class WorkerLifecycleServer {
     });
   }
 
-  /** Undo an interrupt whose shutdown didn't happen, so the worker's work (Claude Code turns included) isn't left held for a quit. */
   private resumeWork() {
-    // One still being interrupted is resumed when that ends (interruptWork), not mid-way.
     if (!this.workInterrupted || this.shuttingDown || this.interrupting > 0) return;
     this.workInterrupted = false;
     getFileLogger()?.process("worker.shutdown-abandoned", {});
@@ -200,7 +196,6 @@ export class WorkerLifecycleServer {
       if (this.interruptInFlight === run) this.interruptInFlight = null;
       this.interrupting -= 1;
     }
-    // An app attached while work was being interrupted: the shutdown is off.
     if (this.connects !== connects) this.resumeWork();
   }
 
@@ -241,8 +236,6 @@ export class WorkerLifecycleServer {
   private async evaluateIdleShutdown() {
     if (this.shuttingDown || this.clientCount > 0) return;
     const epoch = this.idleEpoch;
-    // Attached, detached or announced since this check began: the newest timer or grace decides, and
-    // the work this check interrupted runs again until then (a newer check still running owns it).
     const superseded = () => {
       if (this.idleEpoch === epoch) return false;
       if (this.evaluating === 1) this.resumeWork();
@@ -262,6 +255,7 @@ export class WorkerLifecycleServer {
       getFileLogger()?.process("worker.relaunch-not-back", { graceMs: RELAUNCH_GRACE_MS });
       this.relaunchGraceUntil = 0;
     }
+    if (!quit && this.retainForLiveWork()) return;
     await this.interruptWork();
     if (this.shuttingDown || superseded() || this.clientCount > 0) return;
     const keepAlive = await Promise.resolve(
@@ -277,7 +271,6 @@ export class WorkerLifecycleServer {
       this.logStream?.write(
         `[${new Date().toISOString()}] worker has active work; delaying idle shutdown\n`,
       );
-      // The worker stays up for now: work runs normally until the next idle check interrupts it again.
       this.resumeWork();
       this.scheduleIdleShutdown();
       return;
@@ -290,6 +283,26 @@ export class WorkerLifecycleServer {
     await this.shutdown(quit ? "quit" : "idle");
   }
 
+  private retainForLiveWork(): boolean {
+    let blockers: string[] = [];
+    try {
+      blockers = this.options.liveWorkBlockers?.() ?? [];
+    } catch (error) {
+      this.logStream?.write(
+        `[${new Date().toISOString()}] live-work check failed: ${(error as Error).message}\n`,
+      );
+      blockers = ["check-failed"];
+    }
+    const busy = blockers.join(",");
+    if (busy !== this.detachedBusy) {
+      this.detachedBusy = busy;
+      getFileLogger()?.process(busy ? "worker.detached-busy" : "worker.detached-drained", busy ? { blockers: busy } : {});
+    }
+    if (!busy) return false;
+    this.scheduleIdleShutdown();
+    return true;
+  }
+
   async shutdown(reason: WorkerShutdownReason): Promise<void> {
     if (this.shuttingDown) return;
     this.shuttingDown = true;
@@ -297,12 +310,14 @@ export class WorkerLifecycleServer {
       pid: process.pid,
       reason,
     });
+    try {
+      this.options.onShutdownStarting?.(reason);
+    } catch {
+    }
     if (this.idleTimer) {
       this.idleTimer.cancel();
       this.idleTimer = null;
     }
-    // Seal and pause active work before closing the client RPC server so parked host-handler
-    // requests (e.g. requestLlmCredentials) unwind via turn abort instead of failing tasks.
     if (!this.workInterrupted || this.interruptInFlight) {
       await this.interruptWork();
     }

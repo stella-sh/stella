@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import { chown, constants as fsConstants, mkdir, open } from "node:fs/promises";
-import path from "node:path";
+import { constants as fsConstants, mkdir, open } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
   assertCloudMountedDirectoryBoundary,
@@ -8,18 +7,21 @@ import {
   CLOUD_TOOL_PROCESS_IDENTITY,
   proveStrictCloudProcessIsolation,
 } from "./cloud-process-isolation.js";
+import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
+import { snapshotDriveTree } from "./drive-writeback.js";
 import {
-  materializeDriveFiles,
-  type DriveSyncResult,
-} from "./drive-sync.js";
-
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
+  attachDriveView,
+  DRIVE_VIEW_FILES,
+  DRIVE_VIEW_ROOT,
+  driveViewMounted,
+  type DriveViewLink,
+} from "./drive-view.js";
+import { driveViewNotice } from "./general-agent-prompt.js";
+import { markTurnStep } from "./turn-timing.js";
 
 export const prepareCloudToolFilesystem = async (args: {
   workspaceRoot: string;
   workspaceStateDir?: string;
-  driveStateDir?: string;
   toolHome: string;
 }): Promise<void> => {
   await assertCloudMountedDirectoryBoundary({
@@ -61,27 +63,9 @@ export const prepareCloudToolFilesystem = async (args: {
     }
     await assertToolOwnedDirectory(target, 0o700);
   };
-  if (args.driveStateDir) {
-    const driveRoot = path.dirname(args.driveStateDir);
-    try {
-      await mkdir(driveRoot, { mode: 0o750 });
-      await chown(
-        driveRoot,
-        CLOUD_TOOL_PROCESS_IDENTITY.uid,
-        CLOUD_TOOL_PROCESS_IDENTITY.gid,
-      );
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-  }
   await ensureToolDirectory(args.toolHome);
-  for (const target of new Set(
-    [args.workspaceStateDir, args.driveStateDir].filter(
-      (candidate): candidate is string =>
-        typeof candidate === "string" && candidate !== args.toolHome,
-    ),
-  )) {
-    await ensureToolDirectory(target);
+  if (args.workspaceStateDir && args.workspaceStateDir !== args.toolHome) {
+    await ensureToolDirectory(args.workspaceStateDir);
   }
   await proveStrictCloudProcessIsolation();
 };
@@ -95,16 +79,39 @@ export const resolveOfficeBinPath = (): string | undefined => {
   return existsSync(candidate) ? candidate : undefined;
 };
 
-export const hydrateDriveForAgentTurn = async (
-  options: Parameters<typeof materializeDriveFiles>[0],
-  materialize: typeof materializeDriveFiles = materializeDriveFiles,
-): Promise<DriveSyncResult> => {
+export type TurnDrive = {
+  notice: string;
+  view: { link: DriveViewLink; root: string };
+};
+
+export const prepareTurnDrive = async (options: {
+  turnId: string;
+  workspaceRoot: string;
+  workspaceStateDir: string;
+  toolHome: string;
+  post: (route: string, body: unknown) => Promise<Response>;
+}): Promise<TurnDrive> => {
+  if (!(await driveViewMounted())) throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
+  await prepareCloudToolFilesystem({
+    workspaceRoot: options.workspaceRoot,
+    workspaceStateDir: options.workspaceStateDir,
+    toolHome: options.toolHome,
+  });
+  markTurnStep("toolFilesystemPrepared");
+  const link = await attachDriveView(options.post, options.turnId);
+  if (!link) throw new Error("The Drive in this task's cloud sandbox did not answer, so the task did not run. Try again.");
   try {
-    return await materialize(options);
+    const [journal, pending] = await Promise.all([
+      link.journal(),
+      snapshotDriveTree(DRIVE_VIEW_FILES).catch(() => new Map()),
+    ]);
+    markTurnStep("driveHydrated");
+    return {
+      notice: driveViewNotice([...pending.keys()], Object.keys(journal.deletions).length, options.workspaceRoot),
+      view: { link, root: DRIVE_VIEW_ROOT },
+    };
   } catch (error) {
-    throw new Error(
-      `Drive hydration could not establish an authoritative workspace; refusing to run the agent against stale or incomplete files: ${asError(error).message}`,
-      { cause: error },
-    );
+    link.close();
+    throw error;
   }
 };

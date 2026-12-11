@@ -29,3 +29,4 @@ export const undoTryOn = async (): Promise<void> => {};
 export const setKeptLook = async (_id: LookId | null): Promise<void> => {};
 export const failLook = (_id: LookId) => {};
 export const dismissKeptNotice = () => {};
+export const preloadLooks = () => {};

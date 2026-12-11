@@ -7,11 +7,8 @@ import { vertex, fragment } from "./store-aura-shader";
 
 const source = await readFile(path.resolve("scripts/store-aura-shader.ts"), "utf8");
 const targets = {
-  // Feature graphic and Chrome Web Store.
   panorama: { file: "store-aura-panorama", width: 6144, height: 1600, domain: [0.4, 1], liftWhite: false,
     uniforms: { uTime: 8, uAspect: 6144 / 1600 / 0.6, uStrength: 1, uScale: 1600 / 900 } },
-  // Mobile store set: one continuous strip behind all eight slides. Curtains stay at full
-  // strength; only the flat wash between them is lifted toward white.
   set: { file: "store-aura-set", width: 8192, height: 2224, domain: [0.75, 1.75], liftWhite: true,
     uniforms: { uTime: 8, uAspect: 10, uStrength: 1, uScale: 1 } },
 } as const;

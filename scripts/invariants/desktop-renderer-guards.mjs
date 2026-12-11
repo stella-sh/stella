@@ -36,7 +36,7 @@ export async function check(root) {
     problems.push(`${CLOUD_BIND} must take the connect code only from the user's own action, never from a URL or the clipboard`);
   }
   const finishUses = bind.match(/handleFinishConnect/g)?.length ?? 0;
-  if (finishUses !== 2 || !bind.includes("onClick={() => void handleFinishConnect()}")) {
+  if (finishUses !== 2 || !bind.includes("onPress={() => void handleFinishConnect()}")) {
     problems.push(`${CLOUD_BIND} handleFinishConnect must run only from its button's click`);
   }
 

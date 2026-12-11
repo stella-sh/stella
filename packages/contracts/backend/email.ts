@@ -28,22 +28,9 @@ export const EMAIL_REASONS: readonly EmailReason[] = [
   "other",
 ];
 
-export type EmailRuleKind = "wake" | "act" | "ignore";
-
-export type EmailRule = {
-  ruleId: string;
-  text: string;
-  when: string;
-  kind: EmailRuleKind;
-  createdAt: number;
-  firedCount: number;
-  lastFiredAt?: number;
-};
-
 export type EmailPageState = EmailPageView & {
   gmailConnected: string[];
   needsReconnect: boolean;
-  rules: EmailRule[];
 };
 
 export type EmailCalls = {

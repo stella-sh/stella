@@ -10,13 +10,14 @@ import {
   createCloudCodeAgentTool,
 } from "../cloud-code-tool.js";
 import { createCloudImageGenTool } from "../cloud-image-gen-tool.js";
-import { createCloudVideoGenTool } from "../cloud-video-gen-tool.js";
+import { createCloudMediaTools } from "../cloud-media-tools.js";
+import { createCloudXTools } from "../cloud-x-tools.js";
 import { createCloudWebTool } from "../cloud-web-tool.js";
 import { createCloudHtmlTool } from "../cloud-html-tool.js";
 import { createCloudViewTool } from "../cloud-view-tool.js";
+import { createCloudViewKitTool } from "../cloud-view-kit-tool.js";
 import { renderCloudViewShot } from "../cloud-view-shot.js";
 import { unwrapRpc } from "../owner-store/errors.js";
-import { createCloudDriveTool } from "../cloud-drive-tool.js";
 import { createCloudReadTool } from "../cloud-read-tool.js";
 import {
   createDriveFileSession,
@@ -27,7 +28,8 @@ import {
 import { worldRelativeToolPath } from "../world/path.js";
 import { createCloudScheduleTools } from "../cloud-schedule-tools.js";
 import { createCloudEmailTools } from "../cloud-email-tools.js";
-import { emailFeatureOnFor } from "@stella/contracts/email-feature";
+import { createCloudStellaUsageTool } from "../cloud-stella-usage-tool.js";
+import { billingMetered } from "../billing/plans.js";
 import {
   CloudConnectorDirectory,
   ownerMcpSource,
@@ -54,6 +56,7 @@ import {
   CONNECT_CARD_POLL_MS,
 } from "./constants.js";
 import { OrchestratorPi } from "./pi.js";
+import { REACT_TOOL_SPEC } from "@stella/contracts/worker-code-mode";
 import {
   createSlackMemoryTool,
   isSlackConversationId,
@@ -61,6 +64,8 @@ import {
 } from "../slack/workspace.js";
 import { createSlackRepoTool } from "../slack/repo-tool.js";
 import { conversationWorldName, crewScopeForConversation } from "../slack/scope.js";
+
+const ORCHESTRATOR_MEDIA_WAIT_MS = 3.5 * 60_000;
 
 export abstract class OrchestratorTools extends OrchestratorPi {
   protected async createTools(
@@ -169,12 +174,13 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           publishFiles: (writerKey, files) =>
             this.publishTurnFilesCard(turn.turnId, writerKey, files),
         }),
-        createCloudVideoGenTool({
+        ...createCloudMediaTools({
           ownerGeneration: turn.ownerGeneration,
           conversationId: turn.conversationId,
           turnId: turn.turnId,
           ownerInternal: toolContext.ownerInternal,
           ...(crewScope ? { driveRoot: crewScope.home } : {}),
+          maxWaitMs: ORCHESTRATOR_MEDIA_WAIT_MS,
           publishFiles: (writerKey, files) =>
             this.publishTurnFilesCard(turn.turnId, writerKey, files),
         }),
@@ -196,7 +202,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
             : {}),
           ...(world ? { world } : {}),
         }),
-        createCloudDriveTool({ ownerInternal: toolContext.ownerInternal }),
         createSlackMemoryTool({
           turnId: turn.turnId,
           ownerInternal: toolContext.ownerInternal,
@@ -230,23 +235,23 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         publishFiles: (writerKey, files) =>
           this.publishTurnFilesCard(turn.turnId, writerKey, files),
       }),
-      createCloudVideoGenTool({
+      ...createCloudMediaTools({
         ownerGeneration: turn.ownerGeneration,
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         ownerInternal: toolContext.ownerInternal,
+        maxWaitMs: ORCHESTRATOR_MEDIA_WAIT_MS,
         publishFiles: (writerKey, files) =>
           this.publishTurnFilesCard(turn.turnId, writerKey, files),
       }),
-      // Stella shows anything visual as a view: the user's phone, the web chat and the desktop run
-      // it from this call's arguments. (Slack threads above keep HTML canvases: Slack can't draw views.)
+      ...createCloudXTools(toolContext.ownerInternal),
       createCloudViewTool({
         turnId: turn.turnId,
         conversationId: turn.conversationId,
         ownerInternal: toolContext.ownerInternal,
-        // Its first screen, drawn by the cloud browser, comes back with the call.
         shoot: (view) => renderCloudViewShot(this.env, turn.ownerId, view),
       }),
+      createCloudViewKitTool(),
       createCloudMapTool({
         apiKey: mapsServerKey(this.env),
         ownerInternal: toolContext.ownerInternal,
@@ -262,9 +267,9 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           : {}),
         ...(world ? { world } : {}),
       }),
-      createCloudDriveTool({ ownerInternal: toolContext.ownerInternal }),
       ...createCloudScheduleTools(toolContext),
-      ...(emailFeatureOnFor(this.env) ? createCloudEmailTools(toolContext) : []),
+      ...createCloudEmailTools(toolContext),
+      ...(billingMetered(this.env as unknown as Cloudflare.Env) ? [createCloudStellaUsageTool(toolContext)] : []),
       createCloudConnectorStatusTool({
         directory: connectors,
         finishConnect: async (connectCode) =>
@@ -280,7 +285,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           ),
       }),
     ];
-    // The orchestrator calls these only inside `code`, as on the desktop.
     const orchestratorTools = tools.map((tool) =>
       ORCHESTRATOR_CODE_ONLY_TOOLS.has(tool.name) && !tool.demoted ? { ...tool, demoted: {} } : tool,
     );
@@ -304,13 +308,30 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       executionScope: `${turn.ownerGeneration}:${turn.conversationId}:${turn.turnId}`,
       connect: createCloudConnectClient(connectors),
       ...(memory ? { memory } : {}),
-      ...(memoryEnabled ? { history: this.historyClient() } : {}),
+      history: memoryEnabled ? this.historyClient() : this.tasksHistoryClient(),
+      agentTools: [REACT_TOOL_SPEC],
+      bridgeScope: this.ctx.id.toString(),
     });
     return { catalog: [codeTool, ...orchestratorTools] };
   }
 
+  private tasksHistoryClient() {
+    const off = () => {
+      throw new Error("Memory is off, so history reads only the threads of your tasks (history.threads() lists them).");
+    };
+    return {
+      thread: async (args: Record<string, unknown>) =>
+        await (await this.openPiRuntime(this.piGatewayOrigin())).threadHistory(undefined, args, { agentsOnly: true }),
+      search: async () => off(),
+      sql: () => off(),
+      read: async () => off(),
+    };
+  }
+
   private historyClient() {
     return {
+      thread: async (args: Record<string, unknown>) =>
+        await (await this.openPiRuntime(this.piGatewayOrigin())).threadHistory(undefined, args),
       search: async (text: string, options: unknown) => {
         await this.archive.reindexArchivedSearch();
         return this.journal.searchTranscript(text, historySearchOptions(options));
@@ -323,14 +344,13 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           params,
           HISTORY_SQL_MAX_BYTES,
         ),
-      read: async (fromSeq: number, toSeq: number) =>
-        this.journal.withoutRemoved(
-          await this.archive.readRange(
-            Math.max(0, fromSeq),
-            toSeq,
-            BACKFILL_BATCH_RECORDS,
-          ),
-        ),
+      read: async (fromSeq: number, toSeq: number) => {
+        const head = this.journal.meta().next_seq - 1;
+        const at = (seq: number) => (seq < 0 ? Math.max(0, head + 1 + seq) : seq);
+        return this.journal.withoutRemoved(
+          await this.archive.readRange(Math.max(0, at(fromSeq)), at(toSeq), BACKFILL_BATCH_RECORDS),
+        );
+      },
     };
   }
 

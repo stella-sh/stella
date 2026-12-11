@@ -232,11 +232,6 @@ const addDistinct = (values: string[], candidates: string[] | undefined): string
 const count = (value: number | undefined): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 
-/**
- * Request and mint rates that count as a risk signal. Agent turns on a fast
- * model legitimately make thousands of model calls an hour, so only rates far
- * past that score; spend is already capped by the plan's dollar budget.
- */
 const RISK_REQUESTS_PER_HOUR = 6_000;
 const RISK_MINTS_PER_HOUR = 60;
 

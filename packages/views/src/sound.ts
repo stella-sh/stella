@@ -1,41 +1,29 @@
-// `stella.sound`: short synthesized sounds a view plays without any audio file. Every platform
-// turns the same request into the same samples here (`soundSamples`), then plays them its own way:
-// the web through WebAudio, the desktop and phone as a small WAV (`soundWav`).
-
 export const SOUND_PRESETS = ["chime", "bell", "click", "tap", "tick", "pop", "success", "complete", "notify", "error", "warning", "alarm", "start", "stop"] as const;
 export type SoundPreset = (typeof SOUND_PRESETS)[number];
 
 export type SoundWave = "sine" | "triangle" | "square" | "sawtooth";
 
-/** One voice: a tone from `at` seconds in, for `duration` seconds. */
 export type SoundVoice = {
   frequency: number;
-  /** Slides to this frequency over the voice. */
   to?: number;
   at: number;
   duration: number;
   wave: SoundWave;
   volume: number;
   attack: number;
-  /** Fades out over this many seconds at the end. */
   release: number;
-  /** Rings out like a struck bell instead of holding its level. */
   ring: boolean;
 };
 
 export const SOUND_LIMITS = {
-  /** Longest sound one call makes. */
   maxSeconds: 6,
   maxVoices: 48,
-  /** Calls a view may make each second; more are dropped. */
   perSecond: 24,
-  /** Sounds at once on a device; more are dropped. */
   concurrent: 8,
 } as const;
 
 export const SOUND_SAMPLE_RATE = 44_100;
 
-/** Names models reach for, as the preset they mean. */
 const ALIASES: Record<string, SoundPreset> = {
   ding: "chime", ping: "chime", chimes: "chime", notification: "notify", alert: "notify", message: "notify",
   beep: "tick", blip: "tick", tock: "tick", toggle: "tap", press: "tap", button: "click", select: "tap",
@@ -50,7 +38,6 @@ const ALIASES: Record<string, SoundPreset> = {
 
 const NOTE_INDEX: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
-/** "A4" → 440, "C#5", "Eb3"; null when it isn't a note name. */
 export function noteFrequency(name: string): number | null {
   const m = /^([a-g])([#♯b♭]?)(-?\d)?$/iu.exec(name.trim());
   if (!m) return null;
@@ -75,7 +62,6 @@ const voice = (frequency: number, at: number, duration: number, extra: Partial<S
 
 const n = (name: string) => noteFrequency(name)!;
 
-/** A struck tone: the note plus quiet inharmonic partials, ringing out. */
 const struck = (frequency: number, at: number, duration: number, volume = 1): SoundVoice[] => [
   voice(frequency, at, duration, { ring: true, volume, attack: 0.002 }),
   voice(frequency * 2, at, duration * 0.6, { ring: true, volume: volume * 0.28, attack: 0.002 }),
@@ -128,14 +114,12 @@ const num = (v: unknown, fallback: number, min: number, max: number) => {
 
 const WAVES = new Set<SoundWave>(["sine", "triangle", "square", "sawtooth"]);
 
-/** A preset's name as given ("Success", "ding") → the preset; null when nothing matches. */
 export function soundPreset(name: string): SoundPreset | null {
   const key = name.trim().toLowerCase().replace(/[\s_-]+/gu, "");
   if ((SOUND_PRESETS as readonly string[]).includes(key)) return key as SoundPreset;
   return ALIASES[key] ?? null;
 }
 
-/** One note as a view writes it: `{ note: "C5" }`, `{ frequency: 440, duration: 0.3, wave: "triangle" }`, or "C5" / 440. */
 function noteVoice(raw: unknown, at: number): SoundVoice | null {
   const o = (typeof raw === "object" && raw !== null ? raw : { note: raw }) as Record<string, unknown>;
   const pitch = o.frequency ?? o.freq ?? o.hz ?? o.note ?? o.pitch;
@@ -159,11 +143,6 @@ function noteVoice(raw: unknown, at: number): SoundVoice | null {
   };
 }
 
-/**
- * What `stella.sound.play(sound, options)` asks for, as voices: a preset name, a note, or a list of
- * notes (each starts when the one before ends, unless it says `at`). Unknown preset names play
- * "chime" rather than nothing. `volume` (0–1) scales the whole sound.
- */
 export function soundVoices(sound: unknown, options?: unknown): { voices: SoundVoice[]; volume: number; preset: SoundPreset | null } {
   const volume = num((options as { volume?: unknown } | undefined)?.volume, 1, 0, 1);
   let voices: SoundVoice[] = [];
@@ -193,13 +172,11 @@ export function soundVoices(sound: unknown, options?: unknown): { voices: SoundV
   return { voices, volume, preset };
 }
 
-/** How long the voices last, in seconds (with their ring-out). */
 export const soundLength = (voices: readonly SoundVoice[]): number =>
   Math.min(SOUND_LIMITS.maxSeconds, voices.reduce((end, v) => Math.max(end, v.at + v.duration), 0));
 
 const TAU = Math.PI * 2;
 
-/** The voices mixed to mono samples in -1…1, at `sampleRate`. */
 export function soundSamples(voices: readonly SoundVoice[], volume = 1, sampleRate = SOUND_SAMPLE_RATE): Float32Array {
   const length = Math.max(1, Math.ceil((soundLength(voices) + 0.01) * sampleRate));
   const out = new Float32Array(length);
@@ -209,7 +186,6 @@ export function soundSamples(voices: readonly SoundVoice[], volume = 1, sampleRa
     if (count <= 0) continue;
     const attack = Math.max(1, v.attack * sampleRate);
     const release = Math.max(1, v.release * sampleRate);
-    // A ring falls about 60 dB over the voice.
     const ringRate = 6.9 / count;
     const glide = v.to !== undefined ? (v.to - v.frequency) / count : 0;
     const level = v.volume * 0.5;
@@ -239,7 +215,6 @@ export function soundSamples(voices: readonly SoundVoice[], volume = 1, sampleRa
       out[start + i]! += s * env * level;
     }
   }
-  // Loud chords are tamed softly rather than clipped.
   let peak = 0;
   for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(out[i]!));
   const gain = (peak > 0.9 ? 0.9 / peak : 1) * volume;
@@ -247,7 +222,6 @@ export function soundSamples(voices: readonly SoundVoice[], volume = 1, sampleRa
   return out;
 }
 
-/** Samples as a 16-bit mono WAV file. */
 export function soundWav(samples: Float32Array, sampleRate = SOUND_SAMPLE_RATE): Uint8Array {
   const bytes = new Uint8Array(44 + samples.length * 2);
   const view = new DataView(bytes.buffer);
@@ -271,7 +245,6 @@ export function soundWav(samples: Float32Array, sampleRate = SOUND_SAMPLE_RATE):
   return bytes;
 }
 
-/** A short stable key for a sound request, so hosts can reuse a rendered file. */
 export function soundKey(voices: readonly SoundVoice[], volume: number): string {
   const text = JSON.stringify([voices, volume]);
   let a = 0x811c9dc5;
@@ -284,10 +257,6 @@ export function soundKey(voices: readonly SoundVoice[], volume: number): string 
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
-/**
- * Keeps a device from being flooded: at most `perSecond` sounds a second per view and
- * `concurrent` at once. `take` says whether this one may play and, if so, for how long it holds a slot.
- */
 export function soundGate(now: () => number = () => Date.now()) {
   const recent = new Map<string, number[]>();
   const playing: number[] = [];

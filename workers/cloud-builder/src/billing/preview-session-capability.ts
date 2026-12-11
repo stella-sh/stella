@@ -3,14 +3,16 @@ import {
   parseMinimumGrantHint,
   type GatewaySessionCapabilityResponse,
 } from "@stella/contracts/gateway/api";
-import { isDpopAlgorithm, verifyDeviceKeyProof } from "@stella/contracts/gateway/dpop";
+import { parseDeviceKeyProof, verifyDeviceKeyProof } from "@stella/contracts/gateway/dpop";
+import { isAnonTrialMachine } from "@stella/contracts/anon-trial";
 import type { BillingControlResult } from "@stella/contracts/gateway/usage";
 import { bearerCredential } from "../../../shared/bearer.js";
 import { parseNetworkClass } from "../../../shared/network-class.js";
 import { verifyUserToken } from "../auth-jwt.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { capabilitySigningKid } from "../capability-signer.js";
 
-const PREVIEW_SIGNING_KID = "builder-preview-1";
+const PREVIEW_SIGNING_KIDS = new Set(["builder-preview-1", "builder-preview-pq-1"]);
 const IP_HASH_PATTERN = /^[0-9a-f]{32}$/u;
 
 type Result = BillingControlResult<GatewaySessionCapabilityResponse>;
@@ -29,7 +31,7 @@ export async function handlePreviewSessionCapabilityRoute(
   env: Cloudflare.Env,
 ): Promise<Response | null> {
   if (new URL(request.url).pathname !== PREVIEW_SESSION_CAPABILITY_PATH) return null;
-  if (String(env.CAPABILITY_SIGNING_KID ?? "").trim() !== PREVIEW_SIGNING_KID) {
+  if (!PREVIEW_SIGNING_KIDS.has(capabilitySigningKid(env))) {
     return new Response("Not found", { status: 404 });
   }
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -51,18 +53,8 @@ export async function handlePreviewSessionCapabilityRoute(
   } catch {
     return refuse(400, "bad_request");
   }
-  const proof = body.deviceKey as Record<string, unknown> | undefined;
-  if (
-    !proof ||
-    typeof proof !== "object" ||
-    typeof proof.alg !== "string" ||
-    !isDpopAlgorithm(proof.alg) ||
-    typeof proof.publicKey !== "string" ||
-    typeof proof.signature !== "string" ||
-    typeof proof.timestamp !== "number"
-  ) {
-    return refuse(400, "dpop_invalid");
-  }
+  const proof = parseDeviceKeyProof(body.deviceKey);
+  if (!proof) return refuse(400, "dpop_invalid");
   const networkClass = parseNetworkClass(typeof body.networkClass === "string" ? body.networkClass : null);
   const minimumMicroCents = parseMinimumGrantHint(body.minimumMicroCents);
   const ipHash = typeof body.ipHash === "string" && IP_HASH_PATTERN.test(body.ipHash) ? body.ipHash : null;
@@ -77,12 +69,7 @@ export async function handlePreviewSessionCapabilityRoute(
 
   const ownerId = verified.token.ownerId;
   const deviceProof = await verifyDeviceKeyProof({
-    proof: {
-      alg: proof.alg,
-      publicKey: proof.publicKey,
-      signature: proof.signature,
-      timestamp: proof.timestamp,
-    },
+    proof,
     ownerId,
     gatewayOrigin: new URL(env.MODEL_GATEWAY_URL).origin,
     now: Date.now(),
@@ -97,6 +84,8 @@ export async function handlePreviewSessionCapabilityRoute(
       ipHash,
       networkClass,
       deviceKeyHash: deviceProof.deviceKeyHash,
+      ...(deviceProof.hybrid ? { devicePqKey: deviceProof.hybrid } : {}),
+      ...(isAnonTrialMachine(body.machine) ? { machine: body.machine } : {}),
       ...(turnstileToken !== undefined ? { turnstileToken } : {}),
       ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
     });

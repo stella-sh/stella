@@ -1,10 +1,10 @@
+import { translateNow } from "@/shared/i18n";
 import { executionLabel } from "./usage-data";
 
 const MAX_INTL_CACHE_ENTRIES = 64;
 
 let cachedSystemEnv: { locale: string; timeZone: string; tzOffset: number; checkedAt: number } | null = null;
 
-/** Current runtime locale and IANA timezone, re-verified when the clock offset shifts or periodically. */
 export function currentIntlEnv(explicitLocale?: string): { locale: string; timeZone: string } {
   const now = Date.now();
   const tzOffset = new Date(now).getTimezoneOffset();
@@ -122,4 +122,4 @@ export const threadLabel = (record: {
   agentDepth?: number;
 }) =>
   record.threadName ||
-  `${executionLabel(record)} · ${record.agentType || "unknown"}`;
+  translateNow("app.usage.threadFallback", { execution: executionLabel(record), agentType: record.agentType || translateNow("app.usage.unknownAgentType") });

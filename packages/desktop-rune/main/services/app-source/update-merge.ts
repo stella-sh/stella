@@ -4,8 +4,9 @@ import { BUILTIN_MERGE_CONFIG, git, gitRaw, run } from "@stella/node-shared/app-
 import { removeScratchDir } from "@stella/node-shared/app-source/dir-links.js";
 import { ensurePackageSet, ignoreLinkedModules, linkPackageSet } from "@stella/node-shared/app-source/draft-deps.js";
 import { copyEnvFiles } from "./update-gate.js";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
-export type ModelResolve = (request: { system: string; user: string }) => Promise<string>;
+export type ModelResolve = (request: { system: string; user: string; signal?: AbortSignal }) => Promise<string>;
 
 export type BackgroundMerge =
   | { ok: true; to: string; how: "rerere" | "model"; files: string[] }
@@ -50,7 +51,6 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 
 const STRUCTURED = /\.json$/i;
 
-/** Rewrites `text` outside its JSON strings, a character at a time (`step` returns what to emit and how far to go). */
 const outsideStrings = (text: string, step: (index: number) => { emit: string; next: number }) => {
   let out = "";
   let index = 0;
@@ -69,7 +69,6 @@ const outsideStrings = (text: string, step: (index: number) => { emit: string; n
   return out;
 };
 
-/** JSONC (tsconfig, VS Code settings) as strict JSON: comments, then trailing commas, dropped; strings untouched. */
 const jsoncToJson = (text: string) => {
   const uncommented = outsideStrings(text, (index) => {
     if (text.startsWith("//", index)) {
@@ -91,7 +90,6 @@ const jsoncToJson = (text: string) => {
   });
 };
 
-/** Valid JSON, or valid JSONC (the comments and trailing commas `.json` config files often carry). */
 const parsesAsJson = (text: string) => {
   try {
     JSON.parse(text);
@@ -106,7 +104,6 @@ const parsesAsJson = (text: string) => {
   }
 };
 
-/** A TOML or INI file (`[package]`, `[[bin]]`, `[core]`): its table headers start it with `[`, but it is no JSON. */
 const looksLikeTomlOrIni = (text: string) => {
   const lines = text.split("\n");
   return (
@@ -115,10 +112,6 @@ const looksLikeTomlOrIni = (text: string) => {
   );
 };
 
-/**
- * Whether a recorded resolution (rerere keeps no path for it) is a JSON document that doesn't parse: shaped like one
- * whole object or array, no TOML or INI, and not valid JSON or JSONC either.
- */
 const brokenJsonDocument = (text: string) => {
   const trimmed = text.trim();
   const first = trimmed[0];
@@ -128,11 +121,6 @@ const brokenJsonDocument = (text: string) => {
   return !parsesAsJson(trimmed);
 };
 
-/**
- * Whether a resolved file keeps the shape both sides gave it: a JSON file that
- * is valid JSON on both sides must be valid JSON after the merge too. Checked
- * before any resolution is staged, committed or recorded into rerere.
- */
 const keepsShape = async (
   raw: (args: string[]) => ReturnType<typeof gitRaw>,
   file: string,
@@ -144,12 +132,6 @@ const keepsShape = async (
   return !shown.every((side) => side.code === 0 && parsesAsJson(side.stdout));
 };
 
-/**
- * Drops recorded resolutions that are broken JSON (a whole `{…}`/`[…]` document
- * that parses as neither JSON nor JSONC, and is no TOML or INI), so neither a
- * background merge nor a merge task replays them. Resolutions are only a cache:
- * losing one costs a fresh resolve.
- */
 export const dropBrokenResolutions = async (commonDir: string, log: Log) => {
   const cache = path.join(commonDir, "rr-cache");
   const entries = await fs.readdir(cache).catch(() => [] as string[]);
@@ -185,7 +167,6 @@ type Scratch = {
   dir: string;
   g: (args: string[]) => Promise<string>;
   raw: (args: string[], input?: string) => ReturnType<typeof gitRaw>;
-  /** The paths a `-z` listing prints, exactly as they are (no trimming, no quoting). */
   names: (args: string[]) => Promise<string[]>;
 };
 
@@ -256,8 +237,6 @@ const trainRerere = async (common: string, scratch: Scratch, head: string, log: 
         if (conflictedText) marked.set(file, conflictedText);
       }
       await scratch.raw(["checkout", "-q", merge, "--", "."]);
-      // A merge commit whose JSON doesn't parse is not learned from: its
-      // conflict goes back in place, so rerere records no resolution for it.
       for (const [file, text] of marked) await fs.writeFile(path.join(scratch.dir, file), text);
       await scratch.raw(["rerere"]);
       learned += 1;
@@ -302,19 +281,11 @@ const REGULAR_FILE = /^100(644|755)$/;
 const TEXT_MERGE = new Set(["unspecified", "set", "text"]);
 
 type Conflict = {
-  /** Index stage ("1" base, "2" ours, "3" theirs) → its file mode. */
   stages: Map<string, string>;
-  /** Whether git merged it as text with conflict markers: a regular file on both sides and in the checkout, merged by git's own text driver. */
   text: boolean;
   markerSize: number;
 };
 
-/**
- * Every conflicted path in the scratch checkout. A conflict that is not `text`
- * (one side deleted or renamed it, a symlink, a submodule, a `binary` or
- * `merge=…` file) has no markers git put there: git left one side's version in
- * place, and staging it as resolved would silently undo the other side's change.
- */
 const conflicts = async (scratch: Scratch) => {
   const found = new Map<string, Conflict>();
   for (const entry of await scratch.names(["ls-files", "-u", "-z"])) {
@@ -372,8 +343,9 @@ const resolveFile = async (args: {
   head: string;
   tip: string;
   model: ModelResolve;
+  signal?: AbortSignal;
 }): Promise<{ ok: true } | { ok: false; why: string }> => {
-  const { scratch, file, base, head, tip, model } = args;
+  const { scratch, file, base, head, tip, model, signal } = args;
   const conflict = (await conflicts(scratch)).get(file);
   const stages = conflict?.stages ?? new Map<string, string>();
   if (!stages.has("1") || !stages.has("2") || !stages.has("3")) {
@@ -428,12 +400,17 @@ ${numbered.join("\n")}
   let answer: string;
   try {
     answer = await Promise.race([
-      model({ system: SYSTEM, user }),
+      model({ system: SYSTEM, user, ...(signal ? { signal } : {}) }),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("The model took too long.")), MODEL_TIMEOUT_MS).unref?.(),
       ),
+      ...(signal ? [new Promise<never>((_, reject) => {
+        if (signal.aborted) reject(signal.reason);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      })] : []),
     ]);
   } catch (error) {
+    if (signal?.aborted) throw error;
     return { ok: false, why: errorText(error) };
   }
   const json = /\{[\s\S]*\}/.exec(answer.replace(/^```(?:json)?|```$/gm, ""))?.[0];
@@ -492,7 +469,7 @@ const typecheck = async (dir: string, signal?: AbortSignal, projects: string[][]
   const tsc = path.join(dir, "node_modules", "typescript-7", "bin", "tsc");
   const results = await Promise.all(
     projects.map((project) =>
-      run(process.execPath, [tsc, ...project, "--pretty", "false"], {
+      run(bunExecutable(), [tsc, ...project, "--pretty", "false"], {
         cwd: dir,
         timeoutMs: TYPECHECK_TIMEOUT_MS,
         background: true,
@@ -522,15 +499,6 @@ const typecheck = async (dir: string, signal?: AbortSignal, projects: string[][]
   return { errors, output, failedProjects };
 };
 
-/**
- * Lets rerere record what is resolved and apply its earlier resolutions without
- * staging them, then stages each applied one only if it keeps the file's shape.
- * One that doesn't is forgotten and its conflict put back, so the model (or the
- * merge task) resolves it afresh. Only a file rerere actually rewrote counts as
- * replayed: a text conflict (see `conflicts`) that had conflict markers before
- * rerere ran and has none after. Anything else stays unresolved for the model
- * or the merge task.
- */
 const stageReplayed = async (scratch: Scratch, head: string, tip: string, log: Log) => {
   const marked = new Map<string, number>();
   for (const [file, conflict] of await conflicts(scratch)) {
@@ -618,10 +586,8 @@ export const mergeInBackground = async (args: {
       return { ok: false, unresolved: remaining, reason: "conflicts" };
     }
     for (const file of remaining) {
-      // An earlier file's resolution may have settled this one too (rerere
-      // applies it wherever the same conflict appears).
       if (!(await scratch.g(["ls-files", "-u", "--", file]))) continue;
-      const outcome = await resolveFile({ scratch, file, base, head, tip, model: model! });
+      const outcome = await resolveFile({ scratch, file, base, head, tip, model: model!, signal });
       if (!outcome.ok) {
         unresolved.push(file);
         reasons.push(`${file}: ${outcome.why}`);

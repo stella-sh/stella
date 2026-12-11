@@ -28,5 +28,6 @@ const toMessageRecord = (event: EventRecord): MessageRecord => ({
 
 export const groupEventsIntoMessages = (
   events: readonly EventRecord[],
+  continuesRun?: (event: EventRecord) => boolean,
 ): MessageRecord[] =>
-  groupChatTurns(events, toMessageRecord, isTurnDecorationEvent).messages;
+  groupChatTurns(events, toMessageRecord, isTurnDecorationEvent, continuesRun).messages;

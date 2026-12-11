@@ -16,10 +16,13 @@ export {
   type PastedTextDescriptor,
 } from "@stella/contracts/pasted-text";
 
-export const describePastedText = (descriptor: PastedTextDescriptor): string =>
+export const describePastedText = (
+  descriptor: PastedTextDescriptor,
+  tPlural: (key: string, count: number, params?: Record<string, string | number>) => string,
+): string =>
   descriptor.lines > 1
-    ? `${descriptor.lines.toLocaleString()} lines`
-    : `${descriptor.chars.toLocaleString()} chars`;
+    ? tPlural("app.chat.contextChips.pastedLines", descriptor.lines, { n: descriptor.lines.toLocaleString() })
+    : tPlural("app.chat.contextChips.pastedChars", descriptor.chars, { n: descriptor.chars.toLocaleString() });
 
 export const pastedTextPreview = (descriptor: PastedTextDescriptor): string => {
   const text = descriptor.text ?? "";

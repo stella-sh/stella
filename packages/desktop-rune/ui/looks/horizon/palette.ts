@@ -6,20 +6,12 @@ import { tintSky } from "./clock";
 import { clamp, hex, lab, lerp, mix, smooth, type Lab } from "./colour";
 import type { Sky } from "./sky";
 
-/**
- * The interface's colours for a sky: surfaces take the air's own hue, the accent is the light of
- * the hour (the sun's warmth near the horizon, the sky's blue otherwise), and text keeps its
- * contrast whatever the hour.
- */
-
-/** `c` at lightness `l`, with no more colour than `most`. */
 function ink(c: Lab, l: number, most: number): Lab {
   const chroma = Math.hypot(c[1], c[2]);
   const k = chroma > most ? most / chroma : 1;
   return [l, c[1] * k, c[2] * k];
 }
 
-/** From `a` to `b` without greying on the way: the blend keeps as much colour as its ends have. */
 function through(a: Lab, b: Lab, t: number): Lab {
   const c = mix(a, b, t);
   const chroma = Math.hypot(c[1], c[2]) || 1;
@@ -27,7 +19,6 @@ function through(a: Lab, b: Lab, t: number): Lab {
   return [c[0], c[1] * k, c[2] * k];
 }
 
-/** The accent a sky lends: its own blue, turning through rose to the low sun's colour in the golden hours. */
 export function accentOf(sky: Sky): Lab {
   const warmth = clamp(sky.tone.warmth) ** 1.3 * 0.92;
   if (sky.dark) return through(mix(lab("#a3b8ff"), lab("#7cc0ff"), sky.day), lab(sky.dawn ? "#ffb4a2" : "#ffb57c"), warmth);
@@ -92,7 +83,6 @@ export function paletteOf(sky: Sky): ThemeColors {
   };
 }
 
-/** The last word over the derived tokens: weak text stays strong enough to read on open sky (stronger still while the horizon is bright), and the bubbles are panes of the hour's air. */
 export function tokensOf(t: Tokens): Tokens {
   const sky = tintSky();
   const fg = lab(t.c.foreground.slice(0, 7));
@@ -123,7 +113,6 @@ export function tokensOf(t: Tokens): Tokens {
   };
 }
 
-/** Where the hour's light comes from across the window, for the glass's rim: the sun, the moon once it is night, the usual top-left otherwise. */
 export function lightAngle(sky: Sky): number {
   const body = sky.alt > -6 ? sky.sun : sky.moon.show > 0.3 ? sky.moon : null;
   return body ? Math.atan2(-(Math.max(0, body.y) * 710 + 70), body.x * 640) : -2.09;
@@ -135,7 +124,6 @@ const glassOf = (m: Material, over: Partial<Glass>): Material => {
   return fx?.glass ? { ...m, fx: { glass: { ...fx.glass, ...over } } } : m;
 };
 
-/** The floating chrome as thinner glass than Stella's own, so the sky shows through it, lit from where the sun or moon stands. The composer stands on the ground, where only the conversation passes under it, so its pane is dense. */
 export function chromeOf<M>(t: Tokens, base: M): M {
   if (t.material.solid) return base;
   const m = base as unknown as Chrome;
@@ -150,7 +138,6 @@ export function chromeOf<M>(t: Tokens, base: M): M {
   } as unknown as M;
 }
 
-/** Menus, popovers, dialogs and toasts: legible glass, lit from the same side. */
 export function legibleOf<M>(t: Tokens, base: M): M {
   if (t.material.solid) return base;
   return glassOf(base as unknown as Material, { lightAngle: lightAngle(tintSky()), rim: 1.2, ...(t.dark ? null : { saturation: 1.02, veil: 0.8 }) }) as unknown as M;

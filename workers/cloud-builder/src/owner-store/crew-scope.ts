@@ -14,7 +14,6 @@ export const CREW_OWNER_CALLS: ReadonlySet<string> = new Set([
   "media.cancelForTurn",
   "shares.saveCanvas",
   "drive.usage",
-  "drive.list",
   "drive.fileUrl",
   "drive.turnFiles",
   "drive.turnStage",
@@ -22,7 +21,8 @@ export const CREW_OWNER_CALLS: ReadonlySet<string> = new Set([
   "drive.turnStat",
   "drive.turnList",
   "drive.turnRead",
-  "drive.turnSync",
+  "drive.turnTree",
+  "drive.turnLocate",
   "drive.turnAttachments",
   "drive.signImages",
 ]);

@@ -1,5 +1,3 @@
-// A webview mounted at zero height that grows to full size after GROW_MS (default 1500), as a
-// viewer's panel does while it opens. Run with STELLA_RUNE_APP=demo/gallery/WebGrow.tsx.
 import { useEffect, useState } from "react";
 
 const PAGE = `<body style="margin:0;height:100vh;background:linear-gradient(135deg,#0ea5e9,#22c55e);color:#fff;font:600 20px sans-serif;padding:24px">

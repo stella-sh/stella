@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { inlineViewsAsText } from "@stella/contracts/inline-views";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import type {
@@ -108,7 +109,6 @@ type VoiceLeaseRequest = {
   attempt?: string;
 };
 
-/** How many heartbeat ticks the app keeps retrying its connection report (older backends refuse it). */
 const STELLA_VOICE_CONFIRM_TRIES = 12;
 
 const GOODBYE_PHRASES = [
@@ -164,7 +164,6 @@ export const buildVoiceStartupHistory = (
     const item = history?.[index];
     if (!item) continue;
     const role = HISTORY_ROLE_BY_RUNTIME_ROLE[item.role];
-    // A reply's inline views go in as their names, never their source.
     const text = (role === "assistant" ? inlineViewsAsText(item.content) : item.content).trim();
     if (!role || !text) continue;
     if (selected.length >= limits.maxMessages) break;
@@ -193,7 +192,7 @@ const buildVoiceSessionInstructions = (
     return instructions;
   }
   throw new Error(
-    `The voice prompt is ${instructions.length} characters, over the ${VOICE_INSTRUCTIONS_MAX_CHARS} limit. Shorten it in Prompts.`,
+    translateNow("features.voice.errors.promptTooLong", { length: instructions.length, max: VOICE_INSTRUCTIONS_MAX_CHARS }),
   );
 };
 
@@ -236,7 +235,6 @@ export class RealtimeVoiceSession {
   private connectionConfirmInFlight = false;
   private authorityTerminationPromise: Promise<void> | null = null;
   private authorityTerminationError: string | null = null;
-  /** Why the transport closed while connect() was still setting it up. */
   private connectionLostReason: string | null = null;
   private authorityLocalExpiresAt: number | null = null;
 
@@ -346,7 +344,7 @@ export class RealtimeVoiceSession {
         if (this.destroyed) {
           throw new Error(
             this.authorityTerminationError ??
-              "Realtime voice lease ended while connecting",
+              translateNow("features.voice.errors.leaseEndedConnecting"),
           );
         }
       }
@@ -357,7 +355,7 @@ export class RealtimeVoiceSession {
         await transport.disconnect().catch(() => undefined);
         throw new Error(
           this.authorityTerminationError ??
-            "Realtime voice lease ended while connecting",
+            translateNow("features.voice.errors.leaseEndedConnecting"),
         );
       }
 
@@ -366,7 +364,7 @@ export class RealtimeVoiceSession {
         onClose: (reason) => {
           if (this._state === "connected" || this._state === "connecting") {
             if (this._state === "connecting") {
-              this.connectionLostReason = reason || "Connection lost";
+              this.connectionLostReason = reason || translateNow("features.voice.errors.connectionLost");
             }
             const terminalRequest = this.claimTerminalLeaseRequest("lost");
             const transportClose = this.disconnectTransportImmediately();
@@ -375,7 +373,7 @@ export class RealtimeVoiceSession {
               transportClose,
             );
             this.cleanupAfterConnectionLoss();
-            this.setState("error", reason || "Connection lost");
+            this.setState("error", reason || translateNow("features.voice.errors.connectionLost"));
             void finishClosure;
           }
         },
@@ -384,7 +382,7 @@ export class RealtimeVoiceSession {
         await transport.disconnect().catch(() => undefined);
         throw new Error(
           this.authorityTerminationError ??
-            "Realtime voice lease ended while connecting",
+            translateNow("features.voice.errors.leaseEndedConnecting"),
         );
       }
 
@@ -395,11 +393,9 @@ export class RealtimeVoiceSession {
         await transport.disconnect().catch(() => undefined);
         throw new Error(
           this.authorityTerminationError ??
-            "Realtime voice lease ended while connecting",
+            translateNow("features.voice.errors.leaseEndedConnecting"),
         );
       }
-      // The channel can close during any await above; its handler has already
-      // released the transport and the lease, so never publish "connected".
       this.assertStillConnecting(transport);
 
       getVoiceRuntimeState().activeSession = this;
@@ -443,7 +439,7 @@ export class RealtimeVoiceSession {
   private assertStillConnecting(transport: RealtimeTransport): void {
     if (this._state === "connecting" && this.transport === transport) return;
     throw new Error(
-      this.connectionLostReason ?? "Realtime voice connection lost while connecting",
+      this.connectionLostReason ?? translateNow("features.voice.errors.connectionLostConnecting"),
     );
   }
 
@@ -546,7 +542,7 @@ export class RealtimeVoiceSession {
       runOrchestrator: async ({ requestId, conversationId, message }) => {
         const api = window.desktop?.voice;
         if (!api?.orchestratorChat) {
-          throw new Error("Stella's backend is not available on this device.");
+          throw new Error(translateNow("features.voice.errors.backendUnavailable"));
         }
         return await api.orchestratorChat({
           requestId,
@@ -719,10 +715,6 @@ export class RealtimeVoiceSession {
     }, STELLA_VOICE_LEASE_HEARTBEAT_MS);
   }
 
-  /**
-   * Reports the call connected, with the attempt that created it; the call
-   * bills from this report. Retried each heartbeat until acknowledged.
-   */
   private async confirmConnection(generation: number) {
     const authority = this.managedAuthority;
     if (
@@ -748,7 +740,7 @@ export class RealtimeVoiceSession {
         this.leaseTerminalReported = true;
         void this.terminateForAuthority(
           null,
-          response.reason?.trim() || "Realtime voice session was closed",
+          response.reason?.trim() || translateNow("features.voice.errors.sessionClosed"),
         );
       }
     } catch (err) {
@@ -788,12 +780,12 @@ export class RealtimeVoiceSession {
 
     const expiresAt = this.authorityLocalExpiresAt;
     if (typeof expiresAt !== "number") {
-      void this.terminateForAuthority(null, "Realtime voice lease was invalid");
+      void this.terminateForAuthority(null, translateNow("features.voice.errors.leaseInvalid"));
       return false;
     }
     const delayMs = expiresAt - steadyNow();
     if (delayMs <= 0) {
-      void this.terminateForAuthority("expired", "Realtime voice lease expired");
+      void this.terminateForAuthority("expired", translateNow("features.voice.errors.leaseExpired"));
       return false;
     }
 
@@ -806,7 +798,7 @@ export class RealtimeVoiceSession {
       }
       void this.terminateForAuthority(
         "expired",
-        "Realtime voice lease expired",
+        translateNow("features.voice.errors.leaseExpired"),
       );
     }, delayMs);
     return true;
@@ -822,7 +814,7 @@ export class RealtimeVoiceSession {
     }
     const request = this.buildLeaseRequest("heartbeat");
     if (!request) {
-      void this.terminateForAuthority(null, "Realtime voice lease was invalid");
+      void this.terminateForAuthority(null, translateNow("features.voice.errors.leaseInvalid"));
       return;
     }
 
@@ -842,8 +834,8 @@ export class RealtimeVoiceSession {
         void this.terminateForAuthority(
           null,
           reason === "allowance_reached"
-            ? "This voice session used the rest of your Stella allowance."
-            : reason || "Realtime voice session was closed",
+            ? translateNow("features.voice.errors.allowanceUsed")
+            : reason || translateNow("features.voice.errors.sessionClosed"),
         );
         return;
       }
@@ -852,7 +844,7 @@ export class RealtimeVoiceSession {
       if (typeof previousExpiry !== "number" || steadyNow() >= previousExpiry) {
         void this.terminateForAuthority(
           "expired",
-          "Realtime voice lease expired",
+          translateNow("features.voice.errors.leaseExpired"),
         );
         return;
       }
@@ -988,9 +980,6 @@ export class RealtimeVoiceSession {
         break;
 
       case "input_audio_buffer.speech_started":
-        // Barge-in: stop audio already queued locally for the interrupted
-        // response (xAI's WebSocket player; WebRTC transports have no local
-        // queue and treat this as a no-op).
         if (this.transport?.interruptPlayback()) this.markAssistantIdle();
         this.markUserSpeaking();
         break;
@@ -1006,7 +995,7 @@ export class RealtimeVoiceSession {
         const message =
           typeof error?.message === "string" && error.message.trim()
             ? error.message.trim()
-            : "Unknown realtime voice provider error";
+            : translateNow("features.voice.errors.unknownProviderError");
         console.error("[realtime-voice] Provider error:", message);
         break;
       }
@@ -1062,9 +1051,6 @@ export class RealtimeVoiceSession {
       this.emit({ type: "user-speaking-end" });
     }
 
-    // "Goodbye" ends voice; it is never a toggle, which would switch voice
-    // back on after a manual stop or an earlier goodbye. Only the session the
-    // user is speaking to, while their input is live, may end it.
     if (matchesGoodbye(turn.text) && this.goodbyeCanEndVoice()) {
       queueMicrotask(() => {
         if (!this.goodbyeCanEndVoice()) return;

@@ -7,7 +7,7 @@ import { addAgentDisplayPayload, openDisplayPayloadTab } from "@/features/worksp
 import { displayTabs, useDisplayTabList } from "@/features/workspace-display/tab-store";
 import type { DisplayTab } from "@/features/workspace-display/types";
 import { useGeometryTracking } from "../../../../../../desktop-rune/ui/shell/workspace-stage/viewer-geometry";
-import { addContextMenu } from "../../../../../../desktop-rune/ui/platform/context-menu/context-menu";
+import { addContextMenu } from "../../../../../../desktop-rune/ui/chat/context-menu";
 import { PhoneFullscreenViewer, type PhoneViewerPlacedBody } from "../../../../../../desktop-rune/ui/shell/workspace-stage/PhoneFullscreenViewer";
 import { useMediaDock } from "../../../../../../desktop-rune/ui/shell/display/media-tab/media-dock";
 
@@ -33,7 +33,6 @@ const isStellaView = (tab: DisplayTab): boolean => tab.payload?.kind === "canvas
 const warmBucketOf = (tab: DisplayTab): "skip" | "frame" | "pdf" | "media" | "light" => {
   if (isStellaView(tab)) return "skip";
   switch (tab.kind) {
-    case "app":
     case "trash":
       return "skip";
     case "canvas":

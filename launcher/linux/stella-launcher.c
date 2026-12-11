@@ -41,23 +41,27 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
+#include <openssl/core_names.h>
+#include <openssl/ec.h>
+#include <openssl/rand.h>
 
 #include "../common/launcher_ui.h"
 #include "../common/setup_report.h"
 #include "../common/mini_json.h"
 #include "../common/setup_queue.h"
+#include "../common/source_keeper.h"
+#include "../common/pq/stella_pq.h"
+#include "../common/app_release.h"
 
 extern char **environ;
 
 #ifndef LAUNCHER_VERSION
 #define LAUNCHER_VERSION 0
 #endif
-/* 1 only in a build made to publish (build-launchers.yml with publish): Stella counts
- * installs on any other build as tests (anonymous-counts.ts). */
 #ifndef LAUNCHER_PUBLISHED
 #define LAUNCHER_PUBLISHED 0
 #endif
-#define BUN_VERSION "1.4.4"
+#define BUN_VERSION "1.4.6"
 #ifndef DEFAULT_BACKEND_URL
 #define DEFAULT_BACKEND_URL "https://stella-v2-cloud-builder-prod.fromyou.workers.dev"
 #endif
@@ -67,22 +71,20 @@ extern char **environ;
 #ifndef UPDATE_PUBLIC_KEY
 #define UPDATE_PUBLIC_KEY ""
 #endif
-/* The published source has two branches (packages/contracts/app-source-channel.ts): main stops at the
- * last release with Electron in it, every release since goes to rune. This launcher follows rune, and
- * main in a namespace that has no rune branch yet. Locally both land on the same names, so Stella and
- * recovery see one published version whichever branch it came from. */
+#ifndef RELEASE_PUBLIC_KEY
+#define RELEASE_PUBLIC_KEY ""
+#endif
+#ifndef APP_RELEASE_PUBLIC_KEY
+#define APP_RELEASE_PUBLIC_KEY ""
+#endif
 #define LEGACY_UPSTREAM_BRANCH "main"
 #define RUNE_UPSTREAM_BRANCH "rune"
 #define UPSTREAM_BRANCH_ENV "STELLA_LAUNCHER_UPSTREAM_BRANCH"
 #define LOCAL_BRANCH "main"
 #define UPSTREAM_REMOTE_NAME "stella-upstream"
 #define KNOWN_GOOD_REF "refs/stella/known-good"
-/* What going back to the last working version left (the version that broke). */
 #define RETURNED_FROM_REF "refs/stella/returned-from"
-/* The newest "Return to the last working version" commit already brought back. */
-#define HEALED_RETURN_REF "refs/stella/healed-return"
 #define PUBLISHED_REF "refs/remotes/" UPSTREAM_REMOTE_NAME "/" LOCAL_BRANCH
-#define RETURN_SUBJECT "Return to the last working version"
 #define NOTES_REF "stella-signed"
 #define RELAUNCH_EXIT_CODE 75
 #define OUTPUT_LINES 40
@@ -92,15 +94,33 @@ typedef struct {
     const char *url;
     const char *sha256;
     const char *member;
+    const char *member_sha256;
 } Asset;
 
 static const Asset BUN_ASSETS[] = {
-    {"linux-x64", "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip",
-     "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c", "bun-linux-x64/bun"},
-    {"linux-x64-baseline", "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64-baseline.zip",
-     "e0446eb55995772eb9894bebae9a6be368d985a8b9271ee124486f9946eedd76", "bun-linux-x64-baseline/bun"},
-    {"linux-arm64", "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-aarch64.zip",
-     "baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e", "bun-linux-aarch64/bun"},
+    {"linux-x64", "https://dl.stella.sh/runtimes/bun/1.4.6-canary.1/bun-linux-x64.zip",
+     "b577331df6125f0c18fee339cafb5acf877b6e82c599f9a1b51fd5c46217d608", "bun-linux-x64/bun",
+     "b813d051a32ddfc78b2828ea56383e00b5302beb068167ef8c6c56fb7980de77"},
+    {"linux-x64-baseline", "https://dl.stella.sh/runtimes/bun/1.4.6-canary.1/bun-linux-x64-baseline.zip",
+     "ab1e27f56a2e4a24a9320ec0bf316c020cabef072dcac8c6bcf8d389c6a4fd95", "bun-linux-x64-baseline/bun",
+     "b813d051a32ddfc78b2828ea56383e00b5302beb068167ef8c6c56fb7980de77"},
+    {"linux-arm64", "https://dl.stella.sh/runtimes/bun/1.4.6-canary.1/bun-linux-aarch64.zip",
+     "68e2666982f28702d445157f031a7fcaebca568ddb35ce7418732461baf070e9", "bun-linux-aarch64/bun",
+     "01907dd2348305064a23489b669847bb6cb4b2f5be708938bf70d1457217d1ca"},
+};
+
+/* The oldest git Stella runs on: its updater and this launcher's recovery merge with
+ * `merge-tree --write-tree --merge-base` (git 2.40). Raise it with any newer git feature they use.
+ * Ubuntu 22.04 ships 2.34 and Debian 12 2.39; Ubuntu 24.04 (2.43), Debian 13, Fedora and Arch keep
+ * their own git. */
+#define GIT_MINIMUM_MAJOR 2
+#define GIT_MINIMUM_MINOR 40
+#define GIT_VERSION "2.53.1"
+static const Asset GIT_ASSETS[] = {
+    {"linux-x64", RELEASES_URL "/git-runtime/objects/eec1f96a182dca404a8b7e927530c58299633208e8f631ff8d3b8e7229202c4e.tar.gz",
+     "eec1f96a182dca404a8b7e927530c58299633208e8f631ff8d3b8e7229202c4e", NULL, NULL},
+    {"linux-arm64", RELEASES_URL "/git-runtime/objects/1072372d4286d9603b5e70fd2b7da995c614aa48e887d85cd571fedcf7b3eb03.tar.gz",
+     "1072372d4286d9603b5e70fd2b7da995c614aa48e887d85cd571fedcf7b3eb03", NULL, NULL},
 };
 
 static const char *platform_key(void) {
@@ -312,13 +332,8 @@ static void logf_(const char *fmt, ...) {
 }
 #define LOG(...) logf_(__VA_ARGS__)
 
-/* The launcher's logs (launcher.log, electron.log, install.log) stay bounded: past
- * LOG_MAX_BYTES a log keeps only its newest LOG_KEEP_BYTES, from the first whole line,
- * under a "trimmed" marker. Trimmed in place, so a writer that holds it open with
- * O_APPEND (another launcher, a running engine's capture) carries on at its new end. */
 #define LOG_MAX_BYTES (5L << 20)
 #define LOG_KEEP_BYTES (1L << 20)
-/* electron.log is checked again after this much more output in one session. */
 #define LOG_CHECK_EVERY (256L << 10)
 
 static void log_trim(const char *path) {
@@ -345,12 +360,6 @@ static void log_trim(const char *path) {
 }
 
 static __thread char *g_error;
-/* What the last error is worth trying again for (net_wait): NET_RETRY_NETWORK, a network failure
- * a connection coming back fixes ("Waiting for your connection…"); NET_RETRY_CONTENT, a file
- * Stella announced that came back damaged (a checksum that doesn't match, a manifest that
- * doesn't parse), or NET_RETRY_MISSING, one that isn't there (404/410), each tried again a few
- * times; NET_RETRY_NONE for anything else. With the address that failed, for the reachability
- * probe. Any other error clears it. */
 enum { NET_RETRY_NONE, NET_RETRY_NETWORK, NET_RETRY_CONTENT, NET_RETRY_MISSING };
 static __thread int g_error_transient;
 static __thread char *g_error_url;
@@ -372,17 +381,10 @@ static void mark_error_retry(int kind, const char *url) {
     free(g_error_url);
     g_error_url = url ? strdup(url) : NULL;
 }
-/* Marks the error just set as one to wait out. */
 static void mark_error_transient(const char *url) { mark_error_retry(NET_RETRY_NETWORK, url); }
-/* Marks the error just set as an announced file that came back missing or damaged. */
 static void mark_error_bad_content(const char *url) { mark_error_retry(NET_RETRY_CONTENT, url); }
 static void mark_error_missing(const char *url) { mark_error_retry(NET_RETRY_MISSING, url); }
 
-/* ---- Network failures worth waiting out ----
- *
- * A positive list only: a connection that can't be made, drops, stalls or is refused for now
- * (DNS, connect, reset, timeout, HTTP 408/429/5xx). Everything else (sign-in or other 4xx, TLS
- * trust, a full disk, a checksum that doesn't match) stays a failure for recovery. */
 static int http_status_transient(long status) { return status == 408 || status == 429 || (status >= 500 && status <= 599); }
 
 static int curl_exit_transient(int code, long status) {
@@ -404,7 +406,6 @@ static int curl_exit_transient(int code, long status) {
     }
 }
 
-/* git's and the package installs' output for the same kinds of failure. */
 static int output_transient(const char *text) {
     static const char *const permanent[] = {
         "Authentication failed", "could not read Username", "returned error: 401", "returned error: 403",
@@ -440,14 +441,12 @@ typedef struct {
 
 static Paths P;
 
-/* Set in a launcher started on trial: the pipe its installed launcher waits on. */
 static int g_trial_fd = -1;
-/* In a launcher on trial that reported ready: it becomes the installed launcher once the
- * launcher that started it has exited (trial_await_parent). */
 static volatile int g_trial_confirming;
-/* Set in the installed launcher while a candidate is on trial: nothing is staged meanwhile. */
 static volatile int g_trial_running;
-/* The single-instance lock, handed to a candidate on trial. */
+/* Held while the staged launcher is checked, probed, replaced or claimed for a trial: update_check's staging,
+ * newest_launcher's checks and trial_run's claim all take it, so a trial runs the file that passed. */
+static GMutex g_stage_lock;
 static int g_lock_fd = -1;
 static void trial_confirm(void);
 
@@ -579,16 +578,15 @@ typedef struct {
     char *prepared_head;
     char *installed_at;
     char *key_store;
-    /* Set while the app folder is a first install's app bundle (no git, no
-     * packages): the commit it was built from, which hydration checks out. */
     char *bundle_commit;
-    /* The manifest's `history` for that commit (a git pack on the CDN), if it has one. */
     char *bundle_history_url;
     char *bundle_history_sha256;
+    char *bundle_ready_at;
+    char *bundle_tree;
+    char *bundle_branch;
 } State;
 
 static State S;
-/* The hydration thread saves the state while the supervisor may too. */
 static pthread_mutex_t state_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* Which stella.sh page this launcher was downloaded from, for Stella's first
@@ -656,18 +654,22 @@ static void state_load(void) {
         if ((v = mj_get_string(json, "installedAt"))) S.installed_at = xstrdup(v);
         if ((v = mj_get_string(json, "keyStore"))) S.key_store = xstrdup(v);
         if ((v = mj_get_string(json, "bundleCommit"))) S.bundle_commit = xstrdup(v);
+        if ((v = mj_get_string(json, "bundleReadyAt"))) S.bundle_ready_at = xstrdup(v);
         if ((v = mj_get_string(json, "bundleHistory"))) S.bundle_history_url = xstrdup(v);
         if ((v = mj_get_string(json, "bundleHistorySha256"))) S.bundle_history_sha256 = xstrdup(v);
+        if ((v = mj_get_string(json, "bundleTree"))) S.bundle_tree = xstrdup(v);
+        if ((v = mj_get_string(json, "bundleBranch"))) S.bundle_branch = xstrdup(v);
     }
     mj_free(json);
     free(data);
 }
 
 static void state_save(void) {
-    const char *names[] = {"bunLockHash", "bundleCommit", "bundleHistory", "bundleHistorySha256",
-                           "installedAt", "keyStore", "preparedHead"};
-    const char *values[] = {S.bun_lock_hash, S.bundle_commit, S.bundle_history_url, S.bundle_history_sha256,
-                            S.installed_at, S.key_store, S.prepared_head};
+    const char *names[] = {"bunLockHash", "bundleBranch", "bundleCommit", "bundleHistory", "bundleHistorySha256",
+                           "bundleReadyAt", "bundleTree", "installedAt", "keyStore", "preparedHead"};
+    const char *values[] = {S.bun_lock_hash, S.bundle_branch, S.bundle_commit, S.bundle_history_url,
+                            S.bundle_history_sha256, S.bundle_ready_at, S.bundle_tree, S.installed_at, S.key_store,
+                            S.prepared_head};
     char *out;
     int first = 1;
     size_t i;
@@ -701,6 +703,9 @@ static void state_reset_install(void) {
     free(S.bundle_commit);
     free(S.bundle_history_url);
     free(S.bundle_history_sha256);
+    free(S.bundle_ready_at);
+    free(S.bundle_tree);
+    free(S.bundle_branch);
     memset(&S, 0, sizeof(S));
     S.key_store = key_store;
     S.installed_at = iso_now();
@@ -748,13 +753,112 @@ typedef struct {
 
 static Options O;
 
+#define OPEN_URL_LIMIT 16
+#define OPEN_URL_MAX 8192
+static GMutex g_open_url_lock;
+static StrList g_open_urls;
+
+static int is_stella_link(const char *arg) {
+    size_t n = arg ? strlen(arg) : 0, i;
+    if (n < 10 || n > OPEN_URL_MAX || g_ascii_strncasecmp(arg, "stella://", 9) != 0) return 0;
+    for (i = 0; i < n; i++)
+        if ((unsigned char)arg[i] < 0x20 || arg[i] == 0x7f) return 0;
+    return 1;
+}
+
+static void open_url_queue(const char *url) {
+    if (!is_stella_link(url)) return;
+    g_mutex_lock(&g_open_url_lock);
+    if (g_open_urls.count >= OPEN_URL_LIMIT) {
+        LOG("launcher: %zu stella:// links are waiting; dropping the oldest", g_open_urls.count);
+        free(g_open_urls.items[0]);
+        memmove(g_open_urls.items, g_open_urls.items + 1, g_open_urls.count * sizeof(char *));
+        g_open_urls.count--;
+    }
+    sl_push(&g_open_urls, url);
+    g_mutex_unlock(&g_open_url_lock);
+}
+
+static char *open_url_take(void) {
+    char *url = NULL;
+    g_mutex_lock(&g_open_url_lock);
+    if (g_open_urls.count) {
+        url = g_open_urls.items[0];
+        memmove(g_open_urls.items, g_open_urls.items + 1, g_open_urls.count * sizeof(char *));
+        g_open_urls.count--;
+    }
+    g_mutex_unlock(&g_open_url_lock);
+    return url;
+}
+
+static int open_url_waiting(void) {
+    int waiting;
+    g_mutex_lock(&g_open_url_lock);
+    waiting = g_open_urls.count > 0;
+    g_mutex_unlock(&g_open_url_lock);
+    return waiting;
+}
+
+static void open_url_requeue(char *url) {
+    g_mutex_lock(&g_open_url_lock);
+    if (g_open_urls.count >= OPEN_URL_LIMIT) {
+        g_mutex_unlock(&g_open_url_lock);
+        free(url);
+        return;
+    }
+    {
+        char *slot;
+        sl_push(&g_open_urls, "");
+        slot = g_open_urls.items[g_open_urls.count - 1];
+        memmove(g_open_urls.items + 1, g_open_urls.items, (g_open_urls.count - 1) * sizeof(char *));
+        g_open_urls.items[0] = url;
+        free(slot);
+    }
+    g_mutex_unlock(&g_open_url_lock);
+}
+
+/* A launcher handing over (the systemd relaunch, a trial, a newer launcher) passes the waiting
+ * links in its environment, never its arguments: journald records a logging process's command line
+ * (_CMDLINE), and links carry one-time codes. They stay queued here too, for a handover that fails. */
+#define OPEN_URL_ENV "STELLA_LAUNCHER_OPEN_URL_"
+
+static void open_urls_env(StrList *env) {
+    size_t i;
+    g_mutex_lock(&g_open_url_lock);
+    for (i = 0; i < g_open_urls.count; i++) {
+        char *pair = xasprintf(OPEN_URL_ENV "%zu=%s", i, g_open_urls.items[i]);
+        sl_push(env, pair);
+        free(pair);
+    }
+    g_mutex_unlock(&g_open_url_lock);
+}
+
+static int take_links(int argc, char **argv) {
+    int i, from_args = 0;
+    for (i = 0; i < OPEN_URL_LIMIT; i++) {
+        char name[sizeof(OPEN_URL_ENV) + 8];
+        const char *v;
+        snprintf(name, sizeof(name), OPEN_URL_ENV "%d", i);
+        if ((v = getenv(name))) {
+            open_url_queue(v);
+            unsetenv(name);
+        }
+    }
+    for (i = 1; i < argc; i++) {
+        if (!is_stella_link(argv[i])) continue;
+        open_url_queue(argv[i]);
+        memset(argv[i], 0, strlen(argv[i]));
+        from_args++;
+    }
+    return from_args;
+}
+
 static const char *backend_url(void) {
     return O.backend ? O.backend : g_server ? g_server->origin : DEFAULT_BACKEND_URL;
 }
 
 static int hydration_running(void);
 static void hydration_retire(void);
-/* Hydration is waiting out a network failure; asked to stop waiting (net_wait's stop). */
 static volatile int g_hydrate_waiting, g_hydrate_abandon;
 
 static void follow_server_file(void) {
@@ -768,8 +872,6 @@ static void follow_server_file(void) {
         server_free(next);
         return;
     }
-    /* A first-install hydration works in this install's folder, state and signing: it finishes
-     * here before anything names the other install, and its finished job goes with this install. */
     if (hydration_running()) {
         LOG("server: first-install setup of %s is still running; switching once it has finished", P.install_root);
         while (hydration_running()) {
@@ -794,18 +896,19 @@ static const char *USAGE =
     "usage: stella-launcher [--start [--show]] [--recovery] [--version] [--self-test] [--source <path|git url>]\n"
     "                       [--source-ref <ref>] [--backend <url>] [--bun <path>] [--hold <seconds>]\n"
     "                       [--recovery-choice return|repair|retry|quit] [--capture-dir <dir>]\n"
-    "                       [--engine electron|rune] [--engine-bin <path>]\n"
+    "                       [--engine electron|rune] [--engine-bin <path>] [stella://<link>]\n"
     "\n"
     "Opening the launcher starts Stella; its window shows only for an install or update step, or\n"
     "when Stella can't start. --recovery shows the window with Start, rollback and reinstall instead.\n"
+    "A stella:// link (the desktop entry registers the scheme) goes to Stella: with its start, or to\n"
+    "the Stella already running, which comes forward.\n"
     "\n"
     "Environment: STELLA_LAUNCHER_ROOT (install root, for testing),\n"
     "STELLA_LAUNCHER_KEY_FILE (0600 PEM instead of the Secret Service),\n"
     "STELLA_LAUNCHER_BACKEND_URL (wins over <root>/server.json), STELLA_LAUNCHER_STABLE_SECONDS,\n"
     "STELLA_LAUNCHER_READY_TIMEOUT_SECONDS, STELLA_LAUNCHER_PREPARE_TIMEOUT_SECONDS,\n"
     "STELLA_LAUNCHER_PACKAGED=1 (a distribution package provides the menu entry and icon),\n"
-    "STELLA_LAUNCHER_ENGINE=rune|electron or the file <root>/rune-engine or <root>/electron-engine\n"
-    "(the engine; by default Rune wherever the source pins a stella-engine build for this platform),\n"
+    "STELLA_LAUNCHER_ENGINE=rune|electron (the engine; by default Rune wherever this computer can run it),\n"
     "STELLA_LAUNCHER_ENGINE_BIN (a local stella-engine binary; implies rune),\n"
     "STELLA_LAUNCHER_MIRROR_URL (where GitHub runtime downloads are tried first; \"off\" for none),\n"
     "STELLA_LAUNCHER_REPAIR_SECONDS (how long Repair may run; 600 by default),\n"
@@ -846,6 +949,8 @@ static void parse_options(int argc, char **argv) {
             else if (!strcmp(v, "quit")) O.recovery_choice = CHOICE_QUIT;
             else { fprintf(stderr, "unknown recovery choice\n"); exit(64); }
         } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { fputs(USAGE, stdout); exit(0); }
+        else if (!*a) continue;
+        else if (!g_ascii_strncasecmp(a, "stella:", 7)) LOG("launcher: ignoring a stella: argument that isn't a link");
         else LOG("launcher: ignoring argument %s", a);
 #undef VALUE
     }
@@ -856,7 +961,7 @@ typedef struct {
     char *out;
     char *err;
     int timed_out;
-    size_t out_len; /* out may hold NULs (git's -z output) */
+    size_t out_len;
 } CmdResult;
 
 static void cmd_free(CmdResult *r) {
@@ -974,7 +1079,7 @@ static int run_cmd(char *const argv[], const char *cwd, char *const envp[], cons
             if (poll(fds, (nfds_t)nfds, wait_ms) > 0) {
                 for (i = 0; i < nfds; i++) {
                     ssize_t n;
-                    if (fds[i].fd == exit_fd) continue; /* waitpid below reaps it */
+                    if (fds[i].fd == exit_fd) continue;
                     if (!(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
                     n = read(fds[i].fd, buf, sizeof(buf));
                     if (n > 0) {
@@ -1114,7 +1219,7 @@ static void *libsecret(void) {
     return handle;
 }
 
-static int secret_lookup(char **pem) {
+static int secret_lookup_account(const char *account, char **pem) {
     void *h = libsecret();
     ls_lookup_fn lookup;
     ls_free_fn free_fn;
@@ -1124,7 +1229,7 @@ static int secret_lookup(char **pem) {
     lookup = (ls_lookup_fn)dlsym(h, "secret_password_lookup_sync");
     free_fn = (ls_free_fn)dlsym(h, "secret_password_free");
     if (!lookup || !free_fn) { set_error("libsecret is missing secret_password_lookup_sync"); return -1; }
-    value = lookup(&SIGNING_SCHEMA, NULL, &error, "service", SECRET_SERVICE_ID, "account", SECRET_ACCOUNT, NULL);
+    value = lookup(&SIGNING_SCHEMA, NULL, &error, "service", SECRET_SERVICE_ID, "account", account, NULL);
     if (error) {
         set_error("the Secret Service is unavailable: %s", error->message);
         g_error_free(error);
@@ -1136,15 +1241,15 @@ static int secret_lookup(char **pem) {
     return 1;
 }
 
-static int secret_store(const char *pem) {
+static int secret_store_account(const char *account, const char *label, const char *pem) {
     void *h = libsecret();
     ls_store_fn store;
     GError *error = NULL;
     if (!h) { set_error("libsecret is not installed"); return -1; }
     store = (ls_store_fn)dlsym(h, "secret_password_store_sync");
     if (!store) { set_error("libsecret is missing secret_password_store_sync"); return -1; }
-    if (!store(&SIGNING_SCHEMA, "default", "Stella app signing key", pem, NULL, &error,
-               "service", SECRET_SERVICE_ID, "account", SECRET_ACCOUNT, NULL) || error) {
+    if (!store(&SIGNING_SCHEMA, "default", label, pem, NULL, &error,
+               "service", SECRET_SERVICE_ID, "account", account, NULL) || error) {
         set_error("could not store the signing key: %s", error ? error->message : "unknown");
         if (error) g_error_free(error);
         return -1;
@@ -1152,9 +1257,16 @@ static int secret_store(const char *pem) {
     return 0;
 }
 
+static int secret_lookup(char **pem) { return secret_lookup_account(SECRET_ACCOUNT, pem); }
+static int secret_store(const char *pem) { return secret_store_account(SECRET_ACCOUNT, "Stella app signing key", pem); }
+
 typedef struct {
     EVP_PKEY *key;
     char *spki_base64;
+    int has_point;
+    int has_seed;
+    unsigned char seed[SPQ_SEED_BYTES];
+    unsigned char p256_public[SPQ_P256_PUBLIC_BYTES];
 } Signer;
 
 static Signer *g_signer;
@@ -1286,6 +1398,82 @@ static EVP_PKEY *load_or_create_key(void) {
     return key;
 }
 
+#define SECRET_ACCOUNT_SEED "mldsa44-seed"
+
+static char *key_file_path(void) {
+    const char *override = getenv("STELLA_LAUNCHER_KEY_FILE");
+    char *path;
+    if (!override || !*override) return xasprintf("%s/signing.key", P.root);
+    path = trimmed(override);
+    if (path[0] == '~' && getenv("HOME")) {
+        char *e = xasprintf("%s%s", getenv("HOME"), path + 1);
+        free(path);
+        path = e;
+    }
+    return path;
+}
+
+static int seed_decode(const char *text, unsigned char seed[SPQ_SEED_BYTES]) {
+    size_t len = 0;
+    unsigned char *raw = spq_unbase64(text, &len);
+    int ok = raw && len == SPQ_SEED_BYTES;
+    if (ok) memcpy(seed, raw, SPQ_SEED_BYTES);
+    if (raw) OPENSSL_cleanse(raw, len);
+    free(raw);
+    return ok;
+}
+
+/* The ML-DSA-44 half of the install's tree key, kept where its P-256 key is: beside the key file
+ * as <file>.mldsa44, or in the Secret Service under account SECRET_ACCOUNT_SEED. */
+static int load_or_create_seed(unsigned char seed[SPQ_SEED_BYTES]) {
+    const char *override = getenv("STELLA_LAUNCHER_KEY_FILE");
+    int in_file = (override && *override) || (S.key_store && !strcmp(S.key_store, "file"));
+    char *text = NULL, *fresh;
+    int ok = 0;
+    if (in_file) {
+        char *key_path = key_file_path(), *path = xasprintf("%s.mldsa44", key_path);
+        struct stat st;
+        free(key_path);
+        if (stat(path, &st) == 0) {
+            if (st.st_mode & 077) LOG("signing: %s must not be readable by other users (chmod 600)", path);
+            else if ((text = read_file(path, NULL)) && !(ok = seed_decode(text, seed)))
+                LOG("signing: %s is not an ML-DSA-44 seed", path);
+        } else if (errno == ENOENT && RAND_bytes(seed, SPQ_SEED_BYTES) == 1) {
+            fresh = spq_base64(seed, SPQ_SEED_BYTES);
+            if (write_file_atomic(path, fresh, strlen(fresh), 0600) == 0) {
+                ok = 1;
+                LOG("signing: generated a post-quantum key file at %s", path);
+            } else {
+                LOG("signing: could not write %s", path);
+            }
+            OPENSSL_cleanse(fresh, strlen(fresh));
+            free(fresh);
+        }
+        free(path);
+    } else {
+        int found = secret_lookup_account(SECRET_ACCOUNT_SEED, &text);
+        if (found == 1) {
+            if (!(ok = seed_decode(text, seed))) LOG("signing: the post-quantum key in the Secret Service is unreadable");
+        } else if (found == 0 && RAND_bytes(seed, SPQ_SEED_BYTES) == 1) {
+            fresh = spq_base64(seed, SPQ_SEED_BYTES);
+            if (secret_store_account(SECRET_ACCOUNT_SEED, "Stella app signing key (post-quantum)", fresh) == 0) {
+                ok = 1;
+                LOG("signing: generated a post-quantum key in the Secret Service");
+            } else {
+                LOG("signing: %s; signing with the classical key only", last_error());
+            }
+            OPENSSL_cleanse(fresh, strlen(fresh));
+            free(fresh);
+        } else if (found < 0) {
+            LOG("signing: %s; signing with the classical key only", last_error());
+        }
+    }
+    if (text) OPENSSL_cleanse(text, strlen(text));
+    free(text);
+    if (!ok) OPENSSL_cleanse(seed, SPQ_SEED_BYTES);
+    return ok;
+}
+
 static Signer *signer_create(void) {
     EVP_PKEY *key = load_or_create_key();
     Signer *s;
@@ -1298,6 +1486,13 @@ static Signer *signer_create(void) {
     len = i2d_PUBKEY(key, &der);
     s->spki_base64 = base64_encode(der, (size_t)len);
     OPENSSL_free(der);
+    {
+        size_t point_len = 0;
+        s->has_point = EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_ENCODED_PUBLIC_KEY, s->p256_public,
+                                                       sizeof s->p256_public, &point_len) == 1 &&
+                       point_len == SPQ_P256_PUBLIC_BYTES;
+        s->has_seed = s->has_point && load_or_create_seed(s->seed);
+    }
     pem = public_pem(key);
     existing = read_file(P.signing_pub, NULL);
     if (!existing || strcmp(existing, pem) != 0) write_file_atomic(P.signing_pub, pem, strlen(pem), 0644);
@@ -1308,9 +1503,6 @@ static Signer *signer_create(void) {
 
 static char *tree_message(const char *tree) { return xasprintf("stella-tree-v1\n%s\n", tree); }
 
-/* The install's signer, made on first use. Every path that signs or checks a tree goes through
- * here, so a cold start that never reached prepare_for_launch (Return from the recovery window,
- * accepting outside changes) signs with the install's key rather than a null one. */
 static Signer *signer(void) {
     if (!g_signer && !(g_signer = signer_create())) set_error("Stella's signing key couldn't be read or made.");
     return g_signer;
@@ -1358,8 +1550,52 @@ static int signer_verify(Signer *s, const char *tree, const char *note) {
     return ok;
 }
 
+static int signer_p256_sign(Signer *s, const unsigned char *msg, size_t len, unsigned char out[64]) {
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    unsigned char *der = NULL;
+    const unsigned char *p;
+    size_t der_len = 0;
+    ECDSA_SIG *sig = NULL;
+    const BIGNUM *r, *sv;
+    int ok = 0;
+    if (s && ctx && EVP_DigestSignInit(ctx, NULL, EVP_sha256(), NULL, s->key) == 1 &&
+        EVP_DigestSign(ctx, NULL, &der_len, msg, len) == 1 && (der = malloc(der_len)) &&
+        EVP_DigestSign(ctx, der, &der_len, msg, len) == 1) {
+        p = der;
+        if ((sig = d2i_ECDSA_SIG(NULL, &p, (long)der_len))) {
+            ECDSA_SIG_get0(sig, &r, &sv);
+            ok = BN_bn2binpad(r, out, 32) == 32 && BN_bn2binpad(sv, out + 32, 32) == 32;
+        }
+    }
+    ECDSA_SIG_free(sig);
+    free(der);
+    EVP_MD_CTX_free(ctx);
+    return ok;
+}
+
+static int signer_p256_verify(Signer *s, const unsigned char *msg, size_t len, const unsigned char raw[64]) {
+    ECDSA_SIG *sig = ECDSA_SIG_new();
+    BIGNUM *r = BN_bin2bn(raw, 32, NULL), *sv = BN_bin2bn(raw + 32, 32, NULL);
+    unsigned char *der = NULL;
+    int der_len, ok = 0;
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    if (s && sig && r && sv && ECDSA_SIG_set0(sig, r, sv) == 1) {
+        r = sv = NULL;
+        if ((der_len = i2d_ECDSA_SIG(sig, &der)) > 0 && ctx &&
+            EVP_DigestVerifyInit(ctx, NULL, EVP_sha256(), NULL, s->key) == 1)
+            ok = EVP_DigestVerify(ctx, der, (size_t)der_len, msg, len) == 1;
+    }
+    BN_free(r);
+    BN_free(sv);
+    OPENSSL_free(der);
+    ECDSA_SIG_free(sig);
+    EVP_MD_CTX_free(ctx);
+    return ok;
+}
+
 typedef struct {
     char *bin;
+    int runtime;
 } Git;
 
 static Git *g_git;
@@ -1380,7 +1616,26 @@ static int git_raw(const char *const *args, const char *cwd, const char *const *
     sl_push(&argv, g_git->bin);
     for (i = 0; args[i]; i++) sl_push(&argv, args[i]);
     env_set(&env, "GIT_TERMINAL_PROMPT", "0");
-    /* An app folder without .git (a first install's app bundle, before
+    /* GIT_TERMINAL_PROMPT only stops the terminal prompt: a credential helper (a desktop keyring or
+     * Git Credential Manager from the person's config) or GIT_ASKPASS/SSH_ASKPASS could still open a
+     * window on a 401 and wait on it. No credential helper, no askpass, GCM never interactive: the token
+     * goes in http.extraHeader, and a 401 fails with git's own error. Same as the app's git
+     * (packages/node-shared/app-source/git-env.ts). */
+    env_set(&env, "GIT_ASKPASS", "");
+    env_set(&env, "SSH_ASKPASS", "");
+    env_set(&env, "SSH_ASKPASS_REQUIRE", "never");
+    env_set(&env, "GCM_INTERACTIVE", "never");
+    {
+        static const char ours[] = "'credential.helper=' 'credential.interactive=never' 'core.askPass='";
+        const char *inherited = env_get(&env, "GIT_CONFIG_PARAMETERS");
+        if (inherited && inherited[strspn(inherited, " \t")]) {
+            char *both = xasprintf("%s %s", inherited, ours);
+            env_set(&env, "GIT_CONFIG_PARAMETERS", both);
+            free(both);
+        } else {
+            env_set(&env, "GIT_CONFIG_PARAMETERS", ours);
+        }
+    }    /* An app folder without .git (a first install's app bundle, before
      * hydration) must not find a repository above it. */
     env_set(&env, "GIT_CEILING_DIRECTORIES", P.root);
     for (i = 0; extra_env && extra_env[i]; i++) {
@@ -1413,8 +1668,6 @@ static char *git_run(const char *const *args, const char *cwd, const char *const
 
 #define GIT(...) git_run((const char *const[]){__VA_ARGS__, NULL}, P.app, NULL)
 
-/* git over the network: a transfer that stalls ends instead of hanging, and a failure the
- * network caused is marked to be waited out (url is what the reachability probe asks). */
 static char *git_net(const char *const *args, const char *cwd, const char *const *extra_env, const char *url) {
     StrList env = {0};
     size_t i;
@@ -1428,22 +1681,134 @@ static char *git_net(const char *const *args, const char *cwd, const char *const
     return out;
 }
 
+static int extract_tar_gz(const char *archive, const char *dir);
+static int download(const char *url, const char *dest, const char *sha256);
+
+static int git_series(const char *bin, char **printed) {
+    char *argv[] = {(char *)bin, "--version", NULL};
+    CmdResult r;
+    int major = 0, minor = 0, series = 0;
+    StrList env = base_environment();
+    *printed = NULL;
+    if (run_cmd(argv, NULL, env.items, NULL, 30, &r) == 0) {
+        if (r.code == 0) {
+            *printed = trimmed(r.out);
+            if (sscanf(*printed, "git version %d.%d", &major, &minor) == 2) series = major * 1000 + minor;
+        }
+        cmd_free(&r);
+    }
+    sl_free(&env);
+    return series;
+}
+
+static int runtime_git_series(void) {
+    int major = 0, minor = 0;
+    sscanf(GIT_VERSION, "%d.%d", &major, &minor);
+    return major * 1000 + minor;
+}
+
+static int install_git_runtime(char **bin) {
+    const char *key =
+#if defined(__aarch64__)
+        "linux-arm64";
+#else
+        "linux-x64";
+#endif
+    const Asset *asset = NULL;
+    char *dir = xasprintf("%s/git-%s", P.runtimes, GIT_VERSION);
+    char *want = xasprintf("%s/bin/git", dir);
+    char *archive = xasprintf("%s/git-%s.tar.gz", P.runtimes, GIT_VERSION);
+    char *staging = xasprintf("%s/.git-%s.partial", P.runtimes, GIT_VERSION);
+    char *staged = NULL, *printed = NULL;
+    size_t i;
+    int rc = -1;
+    *bin = NULL;
+    if (is_executable(want)) { rc = 0; goto out; }
+    for (i = 0; i < sizeof(GIT_ASSETS) / sizeof(GIT_ASSETS[0]); i++)
+        if (!strcmp(GIT_ASSETS[i].key, key)) asset = &GIT_ASSETS[i];
+    if (!asset) {
+        set_error("Stella has no git for %s.", key);
+        goto out;
+    }
+    mkdirs(P.runtimes, 0755);
+    LOG("install: downloading git %s from %s", GIT_VERSION, asset->url);
+    if (download(asset->url, archive, asset->sha256) != 0) goto out;
+    remove_tree(staging);
+    if (extract_tar_gz(archive, staging) != 0) goto out;
+    staged = xasprintf("%s/bin/git", staging);
+    if (git_series(staged, &printed) != runtime_git_series()) {
+        set_error("Stella's git %s didn't run here%s%s.", GIT_VERSION, printed ? ": " : "", printed ? printed : "");
+        goto out;
+    }
+    remove_tree(dir);
+    if (rename(staging, dir) != 0) {
+        set_error("could not put git in %s: %s", dir, strerror(errno));
+        goto out;
+    }
+    LOG("install: git ready: %s", printed);
+    rc = 0;
+out:
+    if (rc == 0) { *bin = want; want = NULL; }
+    if (rc != 0) remove_tree(staging);
+    unlink(archive);
+    free(dir); free(want); free(archive); free(staging); free(staged); free(printed);
+    return rc;
+}
+
+static pthread_mutex_t g_git_lock = PTHREAD_MUTEX_INITIALIZER;
+
 static int ensure_git(void) {
-    char *bin;
-    if (g_git) return 0;
-    bin = which("git");
-    if (!bin) {
-        set_error("Stella needs git. Install it (for example `sudo pacman -S git`) and try again.");
-        return -1;
+    char *system_bin = NULL, *printed = NULL, *runtime_bin = NULL;
+    int series, rc = 0;
+    pthread_mutex_lock(&g_git_lock);
+    if (g_git) goto out;
+    system_bin = which("git");
+    series = system_bin ? git_series(system_bin, &printed) : 0;
+    if (system_bin && !printed) {
+        LOG("install: %s doesn't run; not using it", system_bin);
+        free(system_bin);
+        system_bin = NULL;
     }
-    g_git = calloc(1, sizeof(*g_git));
-    g_git->bin = bin;
+    if (system_bin && series >= GIT_MINIMUM_MAJOR * 1000 + GIT_MINIMUM_MINOR) {
+        LOG("install: using %s (%s)", system_bin, printed ? printed : "unknown version");
+        g_git = calloc(1, sizeof(*g_git));
+        g_git->bin = system_bin;
+        system_bin = NULL;
+        goto out;
+    }
+    if (system_bin)
+        LOG("install: %s (%s) is older than git %d.%d; using Stella's git %s", system_bin,
+            printed ? printed : "unknown version", GIT_MINIMUM_MAJOR, GIT_MINIMUM_MINOR, GIT_VERSION);
+    else
+        LOG("install: no git on PATH; using Stella's git %s", GIT_VERSION);
+    if (install_git_runtime(&runtime_bin) == 0) {
+        LOG("install: using %s", runtime_bin);
+        g_git = calloc(1, sizeof(*g_git));
+        g_git->bin = runtime_bin;
+        g_git->runtime = 1;
+        goto out;
+    }
+    if (system_bin) {
+        LOG("install: Stella's git isn't available (%s); using %s for now", last_error(), system_bin);
+        g_git = calloc(1, sizeof(*g_git));
+        g_git->bin = system_bin;
+        system_bin = NULL;
+        goto out;
+    }
     {
-        char *version = git_run((const char *const[]){"--version", NULL}, NULL, NULL);
-        LOG("install: using %s (%s)", bin, version ? version : "unknown version");
-        free(version);
+        int kind = last_error_transient();
+        char *url = g_error_url ? xstrdup(g_error_url) : NULL;
+        set_error("Stella couldn't get git (%s). Check the connection and try again, or install git %d.%d or "
+                  "newer.", last_error(), GIT_MINIMUM_MAJOR, GIT_MINIMUM_MINOR);
+        if (kind) mark_error_retry(kind, url);
+        free(url);
     }
-    return 0;
+    rc = -1;
+out:
+    pthread_mutex_unlock(&g_git_lock);
+    free(system_bin);
+    free(printed);
+    return rc;
 }
 
 static int changed_files(StrList *out) {
@@ -1456,34 +1821,96 @@ static int changed_files(StrList *out) {
     return 0;
 }
 
-static char *sign_head(const char *expected) {
-    char *head = GIT("rev-parse", "HEAD"), *tree, *note, *added;
-    StrList dirty = {0};
-    if (!head) return NULL;
-    if (expected && *expected && strcmp(expected, head) != 0) {
-        set_error("HEAD is %.12s, not %.12s.", head, expected);
-        free(head);
-        return NULL;
-    }
-    if (changed_files(&dirty) != 0) { free(head); return NULL; }
-    if (dirty.count) {
-        set_error("The checkout has uncommitted changes: %s%s", dirty.items[0], dirty.count > 1 ? ", ..." : ".");
-        sl_free(&dirty);
-        free(head);
-        return NULL;
-    }
-    tree = GIT("rev-parse", "HEAD^{tree}");
-    note = tree ? signer_sign(signer(), tree) : NULL;
-    if (!note) { free(tree); free(head); return NULL; }
-    added = git_run((const char *const[]){"notes", "--ref", NOTES_REF, "add", "-f", "-m", note, head, NULL},
-                    P.app, IDENTITY_ENV);
-    if (!added) { free(note); free(tree); free(head); return NULL; }
-    LOG("signing: signed %.12s tree %.12s", head, tree);
-    free(added);
-    free(note);
-    free(tree);
-    return head;
+static int host_git(const SkHost *h, const char *const *args, const char *const *env, SkRun *out) {
+    CmdResult r;
+    if (git_raw(args, P.app, env, &r) != 0) return -1;
+    out->code = r.code;
+    out->out = r.out;
+    out->err = r.err;
+    out->out_len = r.out_len;
+    return 0;
 }
+static char *host_sign(const SkHost *h, const char *tree) { return signer_sign(signer(), tree); }
+static int host_verify(const SkHost *h, const char *tree, const char *note) { return signer_verify(signer(), tree, note); }
+static int host_tree_key(const SkHost *h, unsigned char p256_public[65], unsigned char seed[32]) {
+    Signer *s = signer();
+    if (!s || !s->has_point) return 0;
+    memcpy(p256_public, s->p256_public, SPQ_P256_PUBLIC_BYTES);
+    if (!s->has_seed) return 1;
+    memcpy(seed, s->seed, SPQ_SEED_BYTES);
+    return 2;
+}
+static int host_p256_sign(const SkHost *h, const unsigned char *msg, size_t len, unsigned char sig[64]) {
+    return signer_p256_sign(signer(), msg, len, sig);
+}
+static int host_p256_verify(const SkHost *h, const unsigned char *msg, size_t len, const unsigned char sig[64]) {
+    return signer_p256_verify(signer(), msg, len, sig);
+}
+static int host_random(const SkHost *h, unsigned char *out, size_t len) { return RAND_bytes(out, (int)len) == 1; }
+static void host_log(const SkHost *h, const char *line) { LOG("%s", line); }
+static void progress_show(const char *status, double from, double to);
+static void host_progress(const SkHost *h, const char *status, double from, double to) { progress_show(status, from, to); }
+static void host_fail(const SkHost *h, const char *message) { set_error("%s", message); }
+static const char *host_error(const SkHost *h) { return last_error(); }
+static char *host_read(const SkHost *h, const char *path, size_t *len) { return read_file(path, len); }
+static int host_write(const SkHost *h, const char *path, const char *data, size_t len) {
+    if (write_file_atomic(path, data, len, 0644) == 0) return 0;
+    set_error("%s", strerror(errno));
+    return -1;
+}
+static int host_remove(const SkHost *h, const char *path) {
+    if (unlink(path) == 0) return 0;
+    if (errno == ENOENT) return 1;
+    set_error("%s", strerror(errno));
+    return -1;
+}
+static int host_remove_dir(const SkHost *h, const char *path) { return rmdir(path) == 0 ? 0 : -1; }
+static int host_file_kind(const SkHost *h, const char *path) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return SK_FILE_NONE;
+    return S_ISREG(st.st_mode) ? SK_FILE_REGULAR : SK_FILE_OTHER;
+}
+static int host_copy(const SkHost *h, const char *from, const char *to) { return copy_file(from, to, 0644); }
+static double host_now_ms(const SkHost *h) { return now_seconds() * 1000; }
+
+static char *fetch_published(void);
+static void note_returned_from(const char *head);
+static void forget_deps(void);
+static char *host_fetch_published(const SkHost *h) { return fetch_published(); }
+static void host_note_returned_from(const SkHost *h, const char *head) { note_returned_from(head); }
+static void host_forget_deps(const SkHost *h) { forget_deps(); }
+static char *host_iso_now(const SkHost *h) { return iso_now(); }
+static int return_to_known_good(int automatic);
+static int has_known_good(void);
+static int host_has_known_good(const SkHost *h) { return has_known_good(); }
+static int host_go_back(const SkHost *h, int automatic) { return return_to_known_good(automatic); }
+static int host_append(const SkHost *h, const char *path, const char *data, size_t len) {
+    FILE *f = fopen(path, "a");
+    if (!f) return -1;
+    fwrite(data, 1, len, f);
+    fclose(f);
+    return 0;
+}
+
+static int take_published(const char *tip);
+static int known_good_release_allowed(const char *commit);
+static int host_take_published(const SkHost *h, const char *tip) { return take_published(tip); }
+static int host_known_good_allowed(const SkHost *h, const char *commit) { return known_good_release_allowed(commit); }
+
+static const SkHost *host(void) {
+    static SkHost h = {NULL, SK_HOST_LINUX, NULL, '/', 0, host_git, host_sign, host_verify, host_log, host_progress,
+                       host_fail, host_error, host_read, host_write, host_remove, host_remove_dir, host_file_kind,
+                       host_copy, host_now_ms, NULL, PUBLISHED_REF, host_fetch_published, NULL,
+                       host_note_returned_from, host_forget_deps, host_iso_now, NULL, host_has_known_good,
+                       host_go_back, NULL, host_append, host_tree_key, host_p256_sign, host_p256_verify,
+                       host_random, host_take_published, host_known_good_allowed};
+    h.app = P.app;
+    h.root = P.root;
+    h.pid = (long)getpid();
+    return &h;
+}
+
+static char *sign_head(const char *expected) { return sk_sign_head(host(), expected); }
 
 typedef struct {
     char *head, *tree;
@@ -1498,15 +1925,7 @@ static void outside_free(OutsideChanges *c) {
     memset(c, 0, sizeof(*c));
 }
 
-static int commit_signed(const char *commit, const char *tree) {
-    CmdResult note;
-    int ok;
-    if (git_raw((const char *const[]){"notes", "--ref", NOTES_REF, "show", commit, NULL}, P.app, NULL, &note) != 0)
-        return 0;
-    ok = note.code == 0 && signer_verify(signer(), tree, note.out);
-    cmd_free(&note);
-    return ok;
-}
+static int commit_signed(const char *commit, const char *tree) { return sk_commit_signed(host(), commit, tree) == 1; }
 
 static char *newest_signed_ancestor(const char *head) {
     char *listed = GIT("notes", "--ref", NOTES_REF, "list"), *history, *line, *save = NULL, *found = NULL;
@@ -1636,7 +2055,7 @@ static int accept_outside_changes(const OutsideChanges *seen) {
     OutsideChanges now;
     char *head, *head_tree, *signed_head;
     int found;
-    if (!signer()) return -1; /* before anything moves: nothing left half-done and unsigned */
+    if (!signer()) return -1;
     found = outside_changes(&now);
     if (found <= 0) return found;
     if (strcmp(now.head, seen->head) != 0 || strcmp(now.tree, seen->tree) != 0) {
@@ -1670,488 +2089,9 @@ static int accept_outside_changes(const OutsideChanges *seen) {
     return 0;
 }
 
-/* Signs `commit`'s tree ahead of a move onto it (Stella's sign-commit, advance_head): once HEAD
- * gets there the version is already signed, so a move cut short after git moved the branch never
- * reads as changed outside Stella. Same trust as sign_head: what Stella is about to move to. */
-static char *sign_commit(const char *commit) {
-    char *spec, *resolved, *tree, *note, *added;
-    if (!commit || !*commit || commit[0] == '-') {
-        set_error("No commit to sign.");
-        return NULL;
-    }
-    spec = xasprintf("%s^{commit}", commit);
-    resolved = GIT("rev-parse", "--verify", "--quiet", spec);
-    free(spec);
-    if (!resolved || !*resolved) {
-        free(resolved);
-        set_error("%.12s is not a commit here.", commit);
-        return NULL;
-    }
-    spec = xasprintf("%s^{tree}", resolved);
-    tree = GIT("rev-parse", spec);
-    free(spec);
-    if (!tree) { free(resolved); return NULL; }
-    if (commit_signed(resolved, tree)) {
-        free(tree);
-        return resolved;
-    }
-    note = signer_sign(signer(), tree);
-    if (!note) { free(tree); free(resolved); return NULL; }
-    added = git_run((const char *const[]){"notes", "--ref", NOTES_REF, "add", "-f", "-m", note, resolved, NULL},
-                    P.app, IDENTITY_ENV);
-    free(note);
-    if (!added) { free(tree); free(resolved); return NULL; }
-    free(added);
-    LOG("signing: signed %.12s tree %.12s ahead of the move onto it", resolved, tree);
-    free(tree);
-    return resolved;
-}
+static char *sign_commit(const char *commit) { return sk_sign_commit(host(), commit); }
 
-/* ---- Moves of the checkout cut short ----
- * <git common dir>/stella-apply-journal.json (app-source-service.ts ApplyJournal) is written before
- * a move of HEAD starts, {"from","to","phase","dirty","at"[,"receipt"]}, and removed once the move
- * was kept or put back. Stella (and advance_head) sign `to` before writing it, so a move they made
- * runs between two signed versions. One cut short (Stella killed or quit mid-move, the computer
- * shut down) leaves the journal and a checkout part `from`, part `to`: the launcher settles it
- * (settle_interrupted_move) before it looks for changes made outside Stella, so Stella's own
- * half-done move is never offered as one, nor kept as a mix of two versions. */
-#define APPLY_JOURNAL_FILE "stella-apply-journal.json"
-
-typedef struct {
-    char *from, *to, *phase;
-    StrList dirty;
-    int has_receipt;
-} ApplyJournal;
-
-static void apply_journal_free(ApplyJournal *j) {
-    free(j->from);
-    free(j->to);
-    free(j->phase);
-    sl_free(&j->dirty);
-    memset(j, 0, sizeof(*j));
-}
-
-static int is_object_name(const char *s) {
-    size_t n = s ? strlen(s) : 0, i;
-    if (n != 40 && n != 64) return 0;
-    for (i = 0; i < n; i++)
-        if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0;
-    return 1;
-}
-
-static char *apply_journal_path(void) {
-    char *dir = GIT("rev-parse", "--git-common-dir"), *path;
-    if (!dir) return NULL;
-    path = dir[0] == '/' ? xasprintf("%s/%s", dir, APPLY_JOURNAL_FILE) : xasprintf("%s/%s/%s", P.app, dir, APPLY_JOURNAL_FILE);
-    free(dir);
-    return path;
-}
-
-/* 1 with the journal, 0 when there is none (or it can't be read: Stella logs and drops it too). */
-static int read_apply_journal(ApplyJournal *j) {
-    char *path = apply_journal_path(), *text;
-    size_t len = 0;
-    mj_value *json;
-    const char *from, *to, *phase;
-    const mj_value *dirty;
-    memset(j, 0, sizeof(*j));
-    if (!path) return 0;
-    text = read_file(path, &len);
-    free(path);
-    if (!text) return 0;
-    json = mj_parse(text, len);
-    free(text);
-    from = json ? mj_get_string(json, "from") : NULL;
-    to = json ? mj_get_string(json, "to") : NULL;
-    phase = json ? mj_get_string(json, "phase") : NULL;
-    if (!is_object_name(from) || !is_object_name(to) || !phase ||
-        (strcmp(phase, "moving") && strcmp(phase, "moved") && strcmp(phase, "kept") && strcmp(phase, "taking-back"))) {
-        LOG("settle: the apply journal can't be read; leaving it to Stella");
-        mj_free(json);
-        return 0;
-    }
-    j->from = xstrdup(from);
-    j->to = xstrdup(to);
-    j->phase = xstrdup(phase);
-    dirty = mj_get(json, "dirty");
-    if (dirty && dirty->type == MJ_ARRAY) {
-        size_t i;
-        for (i = 0; i < dirty->count; i++)
-            if (dirty->items[i].type == MJ_STRING) sl_push(&j->dirty, dirty->items[i].string);
-    }
-    j->has_receipt = mj_get(json, "receipt") != NULL && mj_get(json, "receipt")->type == MJ_OBJECT;
-    mj_free(json);
-    return 1;
-}
-
-static int write_apply_journal(const char *from, const char *to) {
-    char *path = apply_journal_path(), *qf, *qt, *text;
-    int rc;
-    if (!path) return -1;
-    qf = mj_quote(from);
-    qt = mj_quote(to);
-    text = xasprintf("{\"from\":%s,\"to\":%s,\"phase\":\"moving\",\"dirty\":[],\"at\":%.0f}", qf, qt,
-                     now_seconds() * 1000);
-    rc = write_file_atomic(path, text, strlen(text), 0644);
-    if (rc != 0) set_error("could not write %s: %s", path, strerror(errno));
-    free(qf);
-    free(qt);
-    free(text);
-    free(path);
-    return rc;
-}
-
-static void remove_apply_journal(void) {
-    char *path = apply_journal_path();
-    if (path && unlink(path) != 0 && errno != ENOENT) LOG("settle: could not remove %s: %s", path, strerror(errno));
-    free(path);
-}
-
-static int commit_is_signed(const char *commit) {
-    char *spec = xasprintf("%s^{tree}", commit), *tree = GIT("rev-parse", "--verify", "--quiet", spec);
-    int ok = tree && *tree && commit_signed(commit, tree);
-    free(spec);
-    free(tree);
-    return ok;
-}
-
-/* git with paths after "--" in batches (no stdin here); 0 when every batch succeeded. */
-static int git_paths(const char *const *head_args, const StrList *paths, const char *const *extra_env) {
-    size_t at = 0;
-    while (at < paths->count) {
-        StrList argv = {0};
-        size_t i, n = 0;
-        char *out;
-        for (i = 0; head_args[i]; i++) sl_push(&argv, head_args[i]);
-        sl_push(&argv, "--");
-        for (; at < paths->count && n < 64 * 1024; at++) {
-            sl_push(&argv, paths->items[at]);
-            n += strlen(paths->items[at]) + 1;
-        }
-        out = git_run((const char *const *)argv.items, P.app, extra_env);
-        sl_free(&argv);
-        if (!out) return -1;
-        free(out);
-    }
-    return 0;
-}
-
-/* git's -z output split at its NULs. */
-static int git_nul_list(const char *const *args, const char *const *extra_env, StrList *out) {
-    CmdResult r;
-    size_t at = 0;
-    if (git_raw(args, P.app, extra_env, &r) != 0) return -1;
-    if (r.code != 0) {
-        char *detail = trimmed(r.err);
-        set_error("git %s failed: %s", args[0], *detail ? detail : "no output");
-        free(detail);
-        cmd_free(&r);
-        return -1;
-    }
-    while (at < r.out_len) {
-        size_t n = strlen(r.out + at);
-        sl_push(out, r.out + at);
-        at += n + 1;
-    }
-    cmd_free(&r);
-    return 0;
-}
-
-static int str_ptr_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
-
-static int sorted_has(const StrList *sorted, const char *s) {
-    return sorted->count && bsearch(&s, sorted->items, sorted->count, sizeof(char *), str_ptr_cmp) != NULL;
-}
-
-static int sl_has(const StrList *l, const char *s) {
-    size_t i;
-    for (i = 0; i < l->count; i++)
-        if (!strcmp(l->items[i], s)) return 1;
-    return 0;
-}
-
-/* A move cut short can leave git's lock files behind (git killed mid-write): nothing else runs
- * git here now (the launcher holds Stella's lock), and they would make every git step fail. */
-static void remove_stale_git_locks(void) {
-    char *git_dir = GIT("rev-parse", "--absolute-git-dir"), *branch = GIT("symbolic-ref", "-q", "HEAD");
-    const char *names[3];
-    size_t i;
-    if (!git_dir) { free(branch); return; }
-    names[0] = "index.lock";
-    names[1] = "HEAD.lock";
-    names[2] = branch && *branch ? branch : NULL;
-    for (i = 0; i < 3; i++) {
-        char *lock;
-        if (!names[i]) continue;
-        lock = i == 2 ? xasprintf("%s/%s.lock", git_dir, names[i]) : xasprintf("%s/%s", git_dir, names[i]);
-        if (file_exists(lock) && unlink(lock) == 0) LOG("settle: removed %s left by the interrupted move", lock);
-        free(lock);
-    }
-    free(git_dir);
-    free(branch);
-}
-
-static int null_object(const char *sha) {
-    if (!sha || !*sha) return 1;
-    for (; *sha; sha++)
-        if (*sha != '0') return 0;
-    return 1;
-}
-
-/* An index's entries (`ls-files -s`), sorted by path. */
-typedef struct {
-    char *path;
-    char blob[65];
-} IndexEntry;
-
-typedef struct {
-    IndexEntry *items;
-    size_t count;
-} IndexList;
-
-static int index_entry_cmp(const void *a, const void *b) {
-    return strcmp(((const IndexEntry *)a)->path, ((const IndexEntry *)b)->path);
-}
-
-static void index_list_free(IndexList *l) {
-    size_t i;
-    for (i = 0; i < l->count; i++) free(l->items[i].path);
-    free(l->items);
-    memset(l, 0, sizeof(*l));
-}
-
-static int index_entries(const char *const *extra_env, IndexList *out) {
-    const char *const args[] = {"ls-files", "-s", "-z", NULL};
-    StrList listed = {0};
-    size_t i;
-    memset(out, 0, sizeof(*out));
-    if (git_nul_list(args, extra_env, &listed) != 0) return -1;
-    out->items = calloc(listed.count ? listed.count : 1, sizeof(IndexEntry));
-    if (!out->items) abort();
-    for (i = 0; i < listed.count; i++) {
-        /* "<mode> <blob> <stage>\t<path>" */
-        const char *tab = strchr(listed.items[i], '\t');
-        IndexEntry *e = &out->items[out->count];
-        if (!tab || sscanf(listed.items[i], "%*s %64s", e->blob) != 1) continue;
-        e->path = xstrdup(tab + 1);
-        out->count++;
-    }
-    sl_free(&listed);
-    qsort(out->items, out->count, sizeof(IndexEntry), index_entry_cmp);
-    return 0;
-}
-
-static const char *index_blob(const IndexList *l, const char *path) {
-    IndexEntry key = {(char *)path, ""}, *found;
-    if (!l->count) return NULL;
-    found = bsearch(&key, l->items, l->count, sizeof(IndexEntry), index_entry_cmp);
-    return found ? found->blob : NULL;
-}
-
-/* What each of `paths` holds in the working tree now, as git would store it (filters applied,
- * a symlink as its target): a scratch copy of the index takes them in. Absent files get "". */
-static int working_blobs(const StrList *paths, StrList *blobs) {
-    char *index = GIT("rev-parse", "--git-path", "index"), *absolute, *scratch, *env;
-    IndexList listed = {0};
-    int rc = -1;
-    size_t i;
-    if (!index) return -1;
-    absolute = index[0] == '/' ? xstrdup(index) : xasprintf("%s/%s", P.app, index);
-    free(index);
-    scratch = xasprintf("%s.stella-settle-%d", absolute, (int)getpid());
-    unlink(scratch);
-    env = xasprintf("GIT_INDEX_FILE=%s", scratch);
-    if (file_exists(absolute) && copy_file(absolute, scratch, 0644) != 0) {
-        set_error("could not copy the git index");
-        goto out;
-    }
-    {
-        const char *const extra[] = {env, NULL};
-        const char *const update[] = {"update-index", "--add", "--remove", "--replace", NULL};
-        if (git_paths(update, paths, extra) != 0) goto out;
-        if (index_entries(extra, &listed) != 0) goto out;
-    }
-    for (i = 0; i < paths->count; i++) {
-        const char *blob = index_blob(&listed, paths->items[i]);
-        sl_push(blobs, blob ? blob : "");
-    }
-    rc = 0;
-out:
-    unlink(scratch);
-    free(scratch);
-    free(env);
-    free(absolute);
-    index_list_free(&listed);
-    return rc;
-}
-
-/* Whether the file at `path` holds a strict prefix of `blob`'s content as git checks it out
- * (filters applied): a file git was still writing when it was stopped. Its content is in git. */
-static int partial_write_of(const char *path, const char *blob) {
-    char *file = xasprintf("%s/%s", P.app, path), *data, *path_arg;
-    struct stat st;
-    size_t len = 0;
-    CmdResult r;
-    int partial = 0;
-    if (!*blob || lstat(file, &st) != 0 || !S_ISREG(st.st_mode)) { free(file); return 0; }
-    data = read_file(file, &len);
-    free(file);
-    if (!data) return 0;
-    path_arg = xasprintf("--path=%s", path);
-    if (git_raw((const char *const[]){"cat-file", "--filters", path_arg, blob, NULL}, P.app, NULL, &r) == 0) {
-        partial = r.code == 0 && len < r.out_len && memcmp(data, r.out, len) == 0;
-        cmd_free(&r);
-    }
-    free(path_arg);
-    free(data);
-    return partial;
-}
-
-/* Settles a move of the checkout that was cut short, before the outside-changes check.
- * Only a move between two signed versions (both ends verified now) is settled: every path it
- * touches that holds exactly one end's content (or is missing) goes to the end the move settles
- * on (`from` for a torn or half-taken-back move, `to` once the branch got there); a path holding
- * anything else is someone's edit and is kept, so the check shows it; paths that had edits of
- * their own before the move ("dirty") are never touched. The journal goes once the move is
- * settled, unless Stella still owes its receipt (it writes that at launch, then drops it). */
-static void settle_interrupted_move(void) {
-    ApplyJournal j;
-    char *head = NULL;
-    const char *target;
-    StrList raw = {0}, paths = {0}, from_blobs = {0}, to_blobs = {0}, now = {0};
-    IndexList indexed = {0};
-    StrList ours = {0}, ours_restore = {0}, ours_remove = {0}, theirs_restore = {0}, kept = {0};
-    size_t i;
-    int target_is_from;
-    if (!read_apply_journal(&j)) return;
-    if (!(head = GIT("rev-parse", "HEAD"))) goto out;
-    if (!strcmp(j.phase, "kept")) {
-        LOG("settle: Stella's move %.12s -> %.12s went in; Stella finishes it", j.from, j.to);
-        goto out;
-    }
-    if (strcmp(head, j.from) && strcmp(head, j.to)) {
-        LOG("settle: HEAD %.12s is neither end of the move %.12s -> %.12s; nothing of it to settle", head, j.from, j.to);
-        goto out;
-    }
-    target_is_from = !strcmp(j.phase, "taking-back") || !strcmp(head, j.from);
-    target = target_is_from ? j.from : j.to;
-    if (!commit_is_signed(j.from) || !commit_is_signed(j.to)) {
-        LOG("settle: the move %.12s -> %.12s isn't between two signed versions; leaving it to the check", j.from, j.to);
-        goto out;
-    }
-    remove_stale_git_locks();
-    {
-        const char *const args[] = {"diff", "--raw", "-z", "--no-abbrev", "--no-renames", j.from, j.to, NULL};
-        if (git_nul_list(args, NULL, &raw) != 0) goto failed;
-    }
-    /* ":<mode> <mode> <from blob> <to blob> <status>", then the path. */
-    for (i = 0; i + 1 < raw.count; i += 2) {
-        char fb[65] = "", tb[65] = "";
-        if (sscanf(raw.items[i], ":%*s %*s %64s %64s", fb, tb) != 2) continue;
-        if (sl_has(&j.dirty, raw.items[i + 1])) continue;
-        sl_push(&paths, raw.items[i + 1]);
-        sl_push(&from_blobs, null_object(fb) ? "" : fb);
-        sl_push(&to_blobs, null_object(tb) ? "" : tb);
-    }
-    if (paths.count && working_blobs(&paths, &now) != 0) goto failed;
-    if (index_entries(NULL, &indexed) != 0) goto failed;
-    for (i = 0; i < paths.count; i++) {
-        const char *t = target_is_from ? from_blobs.items[i] : to_blobs.items[i];
-        const char *o = target_is_from ? to_blobs.items[i] : from_blobs.items[i];
-        const char *n = now.items[i];
-        const char *in_index = index_blob(&indexed, paths.items[i]);
-        int restorable = *t || in_index;
-        if (!*n || !strcmp(n, t) || !strcmp(n, o) || partial_write_of(paths.items[i], o) ||
-            partial_write_of(paths.items[i], t)) {
-            /* One end's content (or part of it, as git was writing it), or nothing: git's own doing,
-             * or not done yet. */
-            sl_push(&ours, paths.items[i]);
-            if (!strcmp(n, t) && !strcmp(in_index ? in_index : "", t)) continue; /* already the target's */
-            if (restorable) sl_push(&ours_restore, paths.items[i]);
-            else if (*n) sl_push(&ours_remove, paths.items[i]);
-        } else {
-            sl_push(&kept, paths.items[i]);
-            if (restorable) sl_push(&theirs_restore, paths.items[i]);
-        }
-    }
-    if (strcmp(head, target) != 0) {
-        char *reset = GIT("reset", "--quiet", "--soft", target);
-        if (!reset) goto failed;
-        free(reset);
-    }
-    {
-        const char *const literal[] = {"GIT_LITERAL_PATHSPECS=1", NULL};
-        char *source = xasprintf("--source=%s", target);
-        const char *const both[] = {"restore", source, "--staged", "--worktree", NULL};
-        const char *const staged[] = {"restore", source, "--staged", NULL};
-        int rc = git_paths(both, &ours_restore, literal);
-        if (rc == 0) rc = git_paths(staged, &theirs_restore, literal);
-        free(source);
-        if (rc != 0) goto failed;
-    }
-    for (i = 0; i < ours_remove.count; i++) {
-        char *file = xasprintf("%s/%s", P.app, ours_remove.items[i]), *slash;
-        if (unlink(file) != 0 && errno != ENOENT) {
-            set_error("could not remove %s: %s", ours_remove.items[i], strerror(errno));
-            free(file);
-            goto failed;
-        }
-        /* Folders the move made for it, now empty. */
-        while ((slash = strrchr(file, '/')) && slash > file + strlen(P.app)) {
-            *slash = 0;
-            if (rmdir(file) != 0) break;
-        }
-        free(file);
-    }
-    /* Settled once HEAD is the target, every touched path's index entry is the target's, and every
-     * path of ours holds the target's content. */
-    {
-        StrList off = {0}, staged = {0}, unstaged = {0};
-        char *at = GIT("rev-parse", "HEAD");
-        int settled = at && !strcmp(at, target);
-        free(at);
-        if (settled && paths.count) {
-            const char *const cached[] = {"diff", "--cached", "--name-only", "-z", "--no-renames", target, NULL};
-            const char *const worktree[] = {"diff", "--name-only", "-z", "--no-renames", NULL};
-            if (git_nul_list(cached, NULL, &staged) != 0 || git_nul_list(worktree, NULL, &unstaged) != 0) settled = 0;
-            qsort(paths.items, paths.count, sizeof(char *), str_ptr_cmp);
-            qsort(ours.items, ours.count, sizeof(char *), str_ptr_cmp);
-            for (i = 0; i < staged.count; i++)
-                if (sorted_has(&paths, staged.items[i])) sl_push(&off, staged.items[i]);
-            for (i = 0; i < unstaged.count; i++)
-                if (sorted_has(&ours, unstaged.items[i])) sl_push(&off, unstaged.items[i]);
-            for (i = 0; i < ours_remove.count; i++) {
-                char *file = xasprintf("%s/%s", P.app, ours_remove.items[i]);
-                struct stat st;
-                if (lstat(file, &st) == 0) sl_push(&off, ours_remove.items[i]);
-                free(file);
-            }
-        }
-        sl_free(&staged);
-        sl_free(&unstaged);
-        if (!settled || off.count) {
-            LOG("settle: the move %.12s -> %.12s is still not settled%s%s; leaving it to the check", j.from, j.to,
-                off.count ? ": " : "", off.count ? off.items[0] : "");
-            sl_free(&off);
-            goto out;
-        }
-        sl_free(&off);
-    }
-    LOG("settle: Stella's move %.12s -> %.12s (%s) was cut short; settled on %s %.12s: %zu file(s) put back, %zu "
-        "already there, %zu with other edits kept",
-        j.from, j.to, j.phase, target_is_from ? "from" : "to", target, ours_restore.count + ours_remove.count,
-        ours.count - ours_restore.count - ours_remove.count, kept.count);
-    if (kept.count) LOG("settle: kept edits in %s%s", kept.items[0], kept.count > 1 ? " and more" : "");
-    if (target_is_from || !j.has_receipt) remove_apply_journal();
-    goto out;
-failed:
-    LOG("settle: could not settle the move %.12s -> %.12s: %s", j.from, j.to, last_error());
-out:
-    free(head);
-    apply_journal_free(&j);
-    sl_free(&raw); sl_free(&paths); sl_free(&from_blobs); sl_free(&to_blobs); sl_free(&now); index_list_free(&indexed);
-    sl_free(&ours); sl_free(&ours_restore); sl_free(&ours_remove); sl_free(&theirs_restore); sl_free(&kept);
-}
+static void settle_interrupted_move(void) { sk_settle_interrupted_move(host()); }
 
 typedef enum { PHASE_IDLE, PHASE_STARTING, PHASE_RUNNING, PHASE_STOPPING, PHASE_FAILED, PHASE_CHANGED } Phase;
 
@@ -2161,18 +2101,11 @@ typedef enum { CMD_NONE, CMD_START, CMD_RETURN, CMD_REINSTALL, CMD_ACCEPT, CMD_R
 
 static int g_ui;
 static volatile sig_atomic_t g_shutdown;
-/* The quit signal (SIGTERM, SIGINT, SIGHUP) that asked the supervised Stella to quit, or 0. */
 static volatile sig_atomic_t g_quit_signal;
-/* Opening Stella again while it runs: the supervisor asks Stella to come forward. */
 static gint g_focus;
-/* Process lifetime, opened before the GTK and supervisor threads start sharing requests.
- * If eventfd is unavailable, the existing supervisor poll still checks g_focus. */
 static int g_focus_wake = -1;
-/* The activation token that later launch brought (XDG_ACTIVATION_TOKEN, DESKTOP_STARTUP_ID), which
- * Stella's window is activated with so the compositor grants it focus; under g_focus_lock. */
 static GMutex g_focus_lock;
 static char g_focus_token[256];
-/* Set while a launcher whose Stella quit finishes hydrating; Stella opened again meanwhile starts it again. */
 static volatile sig_atomic_t g_finishing_setup, g_reopened;
 
 typedef struct {
@@ -2184,7 +2117,7 @@ typedef struct {
     StrList output;
     int has_known_good;
     int can_repair;
-    int offer_recovery; /* 0: the failure is this computer's, not the install's (Try again, no Repair) */
+    int offer_recovery;
     OutsideChanges changes;
     Command command;
     int loaded;
@@ -2198,18 +2131,13 @@ typedef struct {
 } Ui;
 static Ui U;
 
-/* The last start stopped because this computer can't run the source (rune_only_unmet), which
- * no repair, undo or reinstall changes: the window offers Try again instead. */
 static int g_unmet;
-/* The failure shown is the connection's (net_wait gave up): Try again, no Repair or Undo. */
 static int g_net_failure;
 
 static int has_known_good(void);
 
 static int idle_or_failed(Phase p) { return p == PHASE_IDLE || p == PHASE_FAILED || p == PHASE_CHANGED; }
 
-/* The launcher window: launcher/common/launcher_ui drawn with cairo and pango.
- * No web view, so no web or network processes beside the launcher. */
 #define FONT_INCBIN(sym, file)                                                                                        \
     __asm__(".section .rodata\n"                                                                                       \
             ".global " #sym "\n"                                                                                       \
@@ -2240,7 +2168,7 @@ static void ui_fonts_load(void) {
     size_t i;
     for (i = 0; i < sizeof(faces) / sizeof(faces[0]); i++) {
         size_t size = (size_t)(faces[i].end - faces[i].start);
-        int fd = (int)syscall(SYS_memfd_create, "stella-launcher-font", 1u /* MFD_CLOEXEC */);
+        int fd = (int)syscall(SYS_memfd_create, "stella-launcher-font", 1u );
         char path[64];
         if (fd < 0 || write(fd, faces[i].start, size) != (ssize_t)size) {
             LOG("ui: could not stage a font (%s)", strerror(errno));
@@ -2260,8 +2188,6 @@ static void ui_fonts_load(void) {
     pango_context_set_round_glyph_positions(g_pango, FALSE);
 }
 
-/* The page's font options: the desktop's antialiasing and hinting, but glyphs at
- * fractional positions like a browser lays them out. */
 static void ui_font_options(void) {
     const cairo_font_options_t *screen = gdk_screen_get_font_options(gdk_screen_get_default());
     cairo_font_options_t *options = screen ? cairo_font_options_copy(screen) : cairo_font_options_create();
@@ -2407,7 +2333,6 @@ static void p_pop_clip(void *ctx) { cairo_restore((cairo_t *)ctx); }
 
 static double ui_now(void) { return (double)g_get_monotonic_time() / 1e6; }
 
-/* Draws a frame into cr (in window points). Returns 1 while it moves. */
 static int ui_paint(cairo_t *cr) {
     LuiPainter painter = {cr,           p_fill_rect, p_stroke_rect, p_fill_path, p_stroke_path, p_metrics,
                           p_measure,    p_draw_text, p_push_clip,   p_pop_clip};
@@ -2487,7 +2412,6 @@ static void ui_hide_main(void) {
     gtk_widget_hide(U.window);
 }
 
-/* The window as it is drawn now, at the display's scale, whether or not it is on screen. */
 static void ui_snapshot(const char *path) {
     int scale = U.area ? gtk_widget_get_scale_factor(U.area) : 1;
     cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, LUI_WIDTH * scale, LUI_HEIGHT * scale);
@@ -2606,7 +2530,7 @@ static void ui_reveal_main(double index) {
     free(path);
 }
 
-static GdkEventButton *g_press; /* the press being handled, for a window drag */
+static GdkEventButton *g_press;
 
 static void ui_action(const LuiAction *a) {
     switch (a->kind) {
@@ -2666,7 +2590,6 @@ static void ui_action(const LuiAction *a) {
     }
 }
 
-/* After any input: carry out what was asked, then draw what changed. */
 static void ui_after_input(void) {
     LuiAction a;
     while (lui_next_action(U.lui, &a)) {
@@ -2786,23 +2709,53 @@ static gboolean ui_socket_ready(gint fd, GIOCondition condition, gpointer data) 
     if (client >= 0) {
         struct timeval wait = {0, 300000};
         char ask = 0;
-        int running;
+        int running, links = 0;
         char token[sizeof(g_focus_token)] = {0};
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
         if (read(client, &ask, 1) != 1) ask = 0;
-        /* A launcher that knows tokens sends its own after 'f', ended by a newline; an older
-         * one closes after the byte (end of file at once). */
         if (ask == 'f') {
+            double deadline = now_seconds() + 1.0;
             size_t got = 0;
             char c;
-            while (got + 1 < sizeof(token) && read(client, &c, 1) == 1 && c != '\n') token[got++] = c;
+            int ended = 0, too_long = 0;
+            for (;;) {
+                if (now_seconds() > deadline || read(client, &c, 1) != 1) { ended = 1; break; }
+                if (c == '\n') break;
+                if (got + 1 < sizeof(token)) token[got++] = c;
+                else too_long = 1;
+            }
             token[got] = 0;
-            if (!valid_activation_token(token)) token[0] = 0;
+            if (too_long || !valid_activation_token(token)) token[0] = 0;
+            if (!ended) {
+                char *line = malloc(OPEN_URL_MAX + 2);
+                size_t len = 0;
+                int taken = 0, overlong = 0;
+                if (!line) abort();
+                for (;;) {
+                    int more = now_seconds() <= deadline && read(client, &c, 1) == 1;
+                    if (more && c != '\n') {
+                        if (len <= OPEN_URL_MAX) line[len++] = c;
+                        else overlong = 1;
+                        continue;
+                    }
+                    line[len] = 0;
+                    if (len && !overlong && is_stella_link(line) && taken < OPEN_URL_LIMIT) {
+                        open_url_queue(line);
+                        links++;
+                    }
+                    taken++;
+                    len = 0;
+                    overlong = 0;
+                    if (!more || taken >= OPEN_URL_LIMIT) break;
+                }
+                free(line);
+            }
         }
         close(client);
         g_mutex_lock(&U.lock);
         running = U.phase == PHASE_RUNNING;
         g_mutex_unlock(&U.lock);
+        if (links) LOG("ui: Stella was opened again with %d stella:// link%s", links, links == 1 ? "" : "s");
         if (g_finishing_setup) {
             LOG("ui: Stella was opened again while its setup finishes");
             g_reopened = 1;
@@ -2857,29 +2810,53 @@ static void ui_listen(void) {
     free(path);
 }
 
-/* focus: Stella itself comes forward (a plain reopen); else the launcher's window. */
 static void ask_running_launcher_to_show(int focus) {
     struct sockaddr_un addr;
     char *path = socket_path();
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0), connected = 0;
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
     if (fd >= 0 && strlen(path) < sizeof(addr.sun_path)) {
+        /* A launcher that has just taken the lock listens a moment later (and one relaunching
+         * itself under systemd hands the lock on): links wait for it, up to 5 seconds. */
+        double deadline = now_seconds() + (focus && open_url_waiting() ? 5.0 : 0);
         strcpy(addr.sun_path, path);
-        if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
+        for (;;) {
+            if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) { connected = 1; break; }
+            if (now_seconds() >= deadline) break;
+            g_usleep(100000);
+            close(fd);
+            if ((fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)) < 0) break;
+        }
+        if (connected) {
             char ask = focus ? 'f' : 'w';
             if (write(fd, &ask, 1) != 1) LOG("launcher: could not ask the running launcher (%s)", strerror(errno));
             /* This launch's activation token lets the running Stella take the focus the compositor
              * gave this launch (Wayland gives it only to the process the user started). */
             if (focus) {
                 const char *token = getenv("XDG_ACTIVATION_TOKEN");
+                char *url;
+                int links = 0;
                 if (!token || !*token) token = getenv("DESKTOP_STARTUP_ID");
                 if (token && valid_activation_token(token)) {
                     char line[sizeof(g_focus_token) + 1];
                     int n = snprintf(line, sizeof(line), "%s\n", token);
                     if (n > 0 && write(fd, line, (size_t)n) != n) LOG("launcher: could not pass the activation token (%s)", strerror(errno));
+                } else if (open_url_waiting() && write(fd, "\n", 1) != 1) {
+                    LOG("launcher: could not ask the running launcher (%s)", strerror(errno));
                 }
+                while ((url = open_url_take())) {
+                    char *line = xasprintf("%s\n", url);
+                    size_t n = strlen(line);
+                    if (write(fd, line, n) == (ssize_t)n) links++;
+                    else LOG("launcher: could not pass a stella:// link (%s)", strerror(errno));
+                    free(line);
+                    free(url);
+                }
+                if (links) LOG("launcher: handed %d stella:// link%s to the running launcher", links, links == 1 ? "" : "s");
             }
+        } else if (open_url_waiting()) {
+            LOG("launcher: no running launcher answered; the stella:// link is dropped");
             LOG("launcher: asked the running launcher to %s", focus ? "bring Stella forward" : "show");
         }
     }
@@ -2937,7 +2914,6 @@ static void ui_build(void) {
     gtk_widget_show(U.area);
     gtk_widget_grab_focus(U.area);
 
-    /* Follow the desktop's light / dark setting while the window lives. */
     g_signal_connect(gtk_settings_get_default(), "notify::gtk-theme-name", G_CALLBACK(ui_theme_notify), NULL);
     g_signal_connect(gtk_settings_get_default(), "notify::gtk-application-prefer-dark-theme",
                      G_CALLBACK(ui_theme_notify), NULL);
@@ -3002,7 +2978,7 @@ static void ui_fail(const char *reason, const StrList *output, const char *title
     free(U.title);
     U.title = xstrdup(title ? title : "");
     U.can_repair = can_repair;
-    U.offer_recovery = !g_unmet && !g_net_failure;
+    U.offer_recovery = g_unmet || g_net_failure == 1 ? 0 : g_net_failure == 2 ? 2 : 1;
     free(U.status);
     U.status = xstrdup("");
     free(U.reason);
@@ -3099,7 +3075,8 @@ static StrList base_environment(void) {
                               "STELLA_RUNE_SERVICES",
                               NULL};
     const char *harness[] = {"STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY", "STELLA_V2_DEV_USER_DATA_DIR",
-                             "STELLA_REMOTE_DEBUG_PORT", "STELLA_DEV_HARNESS_SESSION_TOKEN", NULL};
+                             "STELLA_REMOTE_DEBUG_PORT", "STELLA_DEV_HARNESS_SESSION_TOKEN",
+                             "STELLA_DRAFT_COPY", "STELLA_DRAFT_AI", "STELLA_STAND_IN_SCRIPT", "STELLA_LENT_AI_FILE", NULL};
     const char *key_file = getenv("STELLA_LAUNCHER_KEY_FILE");
     int uses_test_key = key_file && *key_file;
     const char *existing;
@@ -3115,13 +3092,22 @@ static StrList base_environment(void) {
     {
         char *path;
         const char *rest = existing && *existing ? existing : "/usr/local/bin:/usr/bin:/bin";
-        if (g_bun_bin) {
-            char *dir = xstrdup(g_bun_bin), *slash = strrchr(dir, '/');
+        path = xstrdup(rest);
+        if (g_git && g_git->runtime) {
+            char *dir = xstrdup(g_git->bin), *slash = strrchr(dir, '/'), *joined;
             if (slash) *slash = 0;
-            path = xasprintf("%s:%s", dir, rest);
+            joined = xasprintf("%s:%s", dir, path);
+            free(path);
+            path = joined;
             free(dir);
-        } else {
-            path = xstrdup(rest);
+        }
+        if (g_bun_bin) {
+            char *dir = xstrdup(g_bun_bin), *slash = strrchr(dir, '/'), *joined;
+            if (slash) *slash = 0;
+            joined = xasprintf("%s:%s", dir, path);
+            free(path);
+            path = joined;
+            free(dir);
         }
         env_set(&env, "PATH", path);
         free(path);
@@ -3129,12 +3115,11 @@ static StrList base_environment(void) {
     return env;
 }
 
-/* Stella runs from a first install's app bundle this session: git and the
- * packages come in behind it (hydrate_main). */
 static int g_bundle_stage;
 
 static const char *upstream_branch(void);
 static const char *followable_upstream_branch(void);
+static long long wall_ms(void);
 
 static StrList electron_environment(void) {
     StrList env = base_environment();
@@ -3145,15 +3130,12 @@ static StrList electron_environment(void) {
     snprintf(version, sizeof version, "%d", LAUNCHER_VERSION);
     env_set(&env, "STELLA_LAUNCHER_VERSION", version);
     env_set(&env, "STELLA_LAUNCHER_PUBLISHED", LAUNCHER_PUBLISHED ? "1" : "0");
+    static char instance[48];
+    if (!instance[0]) snprintf(instance, sizeof instance, "%d-%lld", (int)getpid(), wall_ms());
+    env_set(&env, "STELLA_LAUNCHER_INSTANCE", instance);
     env_set(&env, "STELLA_LAUNCHER_STARTUP_INFO", "1");
-    /* Moves onto a staged launcher itself before every start (update_before_restart):
-     * Stella hands over for launchers without this (launcher-handover.ts). */
     env_set(&env, "STELLA_LAUNCHER_HANDOVER", "1");
-    /* Answers {"op":"sign-commit"}: Stella signs where it moves before moving (moveHead), and
-     * this launcher settles a move cut short before its outside-changes check. */
     env_set(&env, "STELLA_LAUNCHER_SIGN_COMMIT", "1");
-    /* The branch Stella can follow here (app-source-channel.ts); Stella itself falls back to main
-     * while the remote has no such branch yet. */
     if (!O.source) env_set(&env, UPSTREAM_BRANCH_ENV, followable_upstream_branch());
     env_unset(&env, "STELLA_LAUNCHER_SERVER_ID");
     env_unset(&env, "STELLA_LAUNCHER_SERVER_NAME");
@@ -3164,9 +3146,14 @@ static StrList electron_environment(void) {
     if (g_bun_bin) env_set(&env, "STELLA_BUN_PATH", g_bun_bin);
     if (g_git) env_set(&env, "STELLA_GIT_BIN", g_git->bin);
     if (g_signer) env_set(&env, "STELLA_LAUNCHER_PUBKEY", g_signer->spki_base64);
+    env_unset(&env, "STELLA_LAUNCHER_TREE_KEY");
+    if (g_signer) {
+        char *tree_key = sk_tree_public_key(host());
+        if (tree_key) env_set(&env, "STELLA_LAUNCHER_TREE_KEY", tree_key);
+        free(tree_key);
+    }
     env_unset(&env, "STELLA_APP_HYDRATION");
     if (g_bundle_stage) {
-        /* What needs git or the packages waits on this file (app-hydration.ts). */
         env_set(&env, "STELLA_APP_HYDRATION", P.hydration_file);
         env_set(&env, "GIT_CEILING_DIRECTORIES", P.root);
     }
@@ -3188,10 +3175,6 @@ static long long file_size(const char *path) {
     return stat(path, &st) == 0 && S_ISREG(st.st_mode) ? (long long)st.st_size : -1;
 }
 
-/* One curl of url into staging, after what staging already holds when resume_at > 0
- * (a Range request: a download cut short carries on where it stopped). 0, or -1 with
- * the error set and marked transient when it is worth waiting out. *range_refused is
- * set when the server can't continue from resume_at, so the caller starts over. */
 static int curl_into(const char *url, const char *staging, long long resume_at, int *range_refused) {
     char offset[32];
     char *argv[24];
@@ -3237,9 +3220,6 @@ static int curl_into(const char *url, const char *staging, long long resume_at, 
     return 0;
 }
 
-/* url into dest, checked against sha256. What a cut-short attempt already fetched stays in
- * dest.download and the next attempt resumes it; only a checksum that a whole fresh download
- * still fails, or a failure that isn't the network's, throws it away. */
 static int download_once(const char *url, const char *dest, const char *sha256) {
     char *staging = xasprintf("%s.download", dest);
     char *actual = NULL;
@@ -3265,7 +3245,6 @@ static int download_once(const char *url, const char *dest, const char *sha256) 
                 unlink(staging);
                 continue;
             }
-            /* Kept for the next try when the network failed; anything else starts clean. */
             if (!last_error_transient()) unlink(staging);
             goto out;
         }
@@ -3274,12 +3253,10 @@ static int download_once(const char *url, const char *dest, const char *sha256) 
         if (actual && !strcasecmp(actual, sha256)) goto place;
         unlink(staging);
         if (have > 0) {
-            /* What was kept from before didn't belong with the rest: once more from the start. */
             LOG("install: %s did not check out after resuming at %lld bytes; downloading it again", url, have);
             continue;
         }
         set_error("Checksum mismatch for %s: expected %s, got %s.", url, sha256, actual ? actual : "?");
-        /* Thrown away above: the next try fetches it clean. */
         mark_error_bad_content(url);
         goto out;
     }
@@ -3338,8 +3315,6 @@ static int download(const char *url, const char *dest, const char *sha256) {
         LOG("install: %s: %s%s", sources[i], last_error(),
             last_error_transient() == NET_RETRY_NETWORK ? " (network; worth waiting out)"
             : last_error_transient() >= NET_RETRY_CONTENT ? " (missing or damaged; worth trying again)" : "");
-        /* The network's failure counts first: the mirror missing an asset (404) while GitHub
-         * can't be reached is still the connection's to fix. */
         if (last_error_transient() == NET_RETRY_NETWORK ||
             (last_error_transient() >= NET_RETRY_CONTENT && transient_kind == NET_RETRY_NONE)) {
             free(transient_error);
@@ -3360,26 +3335,17 @@ out:
     return rc;
 }
 
-/* ---- Waiting out the network ----
- *
- * A network failure (last_error_transient) during a first install, an update's restart or the
- * hydration behind an open Stella is waited out instead of failing: the window says "Waiting
- * for your connection…", the launcher tries again on NET_RETRY_DELAYS (the same steps as
- * Windows), and between tries a quick request to the address that failed tells it when the
- * network answers again. What a cut-short download fetched stays and resumes. It gives up,
- * back to recovery, only after a whole budget passes without any progress. */
 static const unsigned NET_RETRY_DELAYS[] = {2, 5, 10, 20, 40, 60};
 
 typedef struct {
-    double budget;     /* seconds without progress before giving up */
-    double since;      /* start of the current run of failures without progress (0: none yet) */
-    long long bytes;   /* net_progress at the last failure */
+    double budget;
+    double since;
+    long long bytes;
     long entries;
     unsigned round;
-    unsigned content_tries; /* NET_RETRY_CONTENT failures so far: bounded by count, not by time */
+    unsigned content_tries;
 } NetWait;
 
-/* An announced file missing or damaged this many times in a row is a real failure. */
 #define NET_CONTENT_TRIES 6
 
 static void dir_progress(const char *dir, long long *bytes, long *entries) {
@@ -3399,8 +3365,6 @@ static void dir_progress(const char *dir, long long *bytes, long *entries) {
     closedir(d);
 }
 
-/* What the install has to show for itself: downloads (whole or part), runtimes, the app folder
- * and hydration's checkout. Any change between two failures is progress. */
 static void net_progress(long long *bytes, long *entries) {
     char *pack = xasprintf("%s/.git-hydrate/objects/pack", P.app), *git = xasprintf("%s/.git", P.app);
     char *modules = xasprintf("%s/node_modules", P.app);
@@ -3417,7 +3381,6 @@ static void net_progress(long long *bytes, long *entries) {
     free(modules);
 }
 
-/* Whether url's server answers at all (any HTTP status will do): the network is back. */
 static int net_reachable(const char *url) {
     const char *host;
     char *origin;
@@ -3441,10 +3404,6 @@ static int net_reachable(const char *url) {
     return ok;
 }
 
-/* Waits out the failure just reported. 1: try now (the network answers again, or the pause
- * before fetching a damaged file again is over). 0: the budget passed without progress (the
- * network), the tries ran out (damaged content), or stop() asked to stop. The failure stays the
- * last error either way. waiting(kind) and waiting(0) bracket the wait. */
 static int net_wait(NetWait *w, int (*stop)(void), void (*waiting)(int)) {
     char *error = xstrdup(last_error()), *url = g_error_url ? xstrdup(g_error_url) : NULL;
     int kind = last_error_transient();
@@ -3511,7 +3470,6 @@ out:
     return rc;
 }
 
-/* The window while the install waits for the connection; what it said before comes back after. */
 static char *g_status_before_wait;
 static double g_progress_before_wait[2];
 
@@ -3525,8 +3483,6 @@ static void ui_waiting_for_connection(int kind) {
         g_progress_before_wait[1] = U.progress_to;
         at = U.progress;
         g_mutex_unlock(&U.lock);
-        /* The bar stays where it is (it never moves back): nothing is coming in. Only a network
-         * failure is the connection's; a file that came back damaged or missing is said as such. */
         progress_show(kind == NET_RETRY_NETWORK   ? "Waiting for your connection…"
                       : kind == NET_RETRY_MISSING ? "Download not available yet. Trying again…"
                                                   : "The download was damaged. Trying again…",
@@ -3563,62 +3519,210 @@ static int extract_zip(const char *archive, const char *dir) {
     return ok ? 0 : -1;
 }
 
-/* Downloads Bun <version> into runtimes/bun-<version>/bun. Also run on a
- * thread while the app source clones (bun_prefetch), so nothing here may
- * touch the UI. */
-static int install_bun(const char *version, const char *url, const char *sha, const char *member) {
+typedef struct {
+    char *version, *url, *sha, *member, *member_sha;
+} BunPin;
+
+static void bun_pin_free(BunPin *pin) {
+    free(pin->version); free(pin->url); free(pin->sha); free(pin->member); free(pin->member_sha);
+    memset(pin, 0, sizeof(*pin));
+}
+
+static char *xstrdup_or_null(const char *s) { return s ? xstrdup(s) : NULL; }
+
+static BunPin bun_pin(void) {
+    const char *key = platform_key();
+    BunPin pin = {0};
+    char *manifest_path = xasprintf("%s/packages/desktop/launcher.json", P.app);
+    char *manifest = read_file(manifest_path, NULL);
+    mj_value *json = manifest ? mj_parse(manifest, strlen(manifest)) : NULL;
+    const mj_value *bun = mj_get(json, "bun");
+    const mj_value *asset = mj_get(mj_get(bun, "assets"), key);
+    size_t i;
+    if (json && sar_engine_version_ok(mj_get_string(bun, "version")) && mj_get_string(asset, "url") &&
+        mj_get_string(asset, "sha256") && (!mj_get_string(asset, "member") || sar_member_ok(mj_get_string(asset, "member")))) {
+        pin.version = xstrdup(mj_get_string(bun, "version"));
+        pin.url = xstrdup(mj_get_string(asset, "url"));
+        pin.sha = xstrdup(mj_get_string(asset, "sha256"));
+        pin.member = xstrdup_or_null(mj_get_string(asset, "member"));
+        pin.member_sha = xstrdup_or_null(mj_get_string(asset, "memberSha256"));
+    } else {
+        pin.version = xstrdup(BUN_VERSION);
+        for (i = 0; i < sizeof(BUN_ASSETS) / sizeof(BUN_ASSETS[0]); i++)
+            if (!strcmp(BUN_ASSETS[i].key, key)) {
+                pin.url = xstrdup(BUN_ASSETS[i].url);
+                pin.sha = xstrdup(BUN_ASSETS[i].sha256);
+                pin.member = xstrdup_or_null(BUN_ASSETS[i].member);
+                pin.member_sha = xstrdup_or_null(BUN_ASSETS[i].member_sha256);
+            }
+    }
+    mj_free(json);
+    free(manifest);
+    free(manifest_path);
+    return pin;
+}
+
+static pthread_mutex_t g_bun_hash_lock = PTHREAD_MUTEX_INITIALIZER;
+static char *g_bun_hash_path;
+static char *g_bun_hash;
+
+static void note_bun_hash(const char *bin, const char *sha) {
+    pthread_mutex_lock(&g_bun_hash_lock);
+    free(g_bun_hash_path); free(g_bun_hash);
+    g_bun_hash_path = sha && *sha ? xstrdup(bin) : NULL;
+    g_bun_hash = sha && *sha ? xstrdup(sha) : NULL;
+    pthread_mutex_unlock(&g_bun_hash_lock);
+}
+
+static int bun_matches_pin(const char *bin, const char *member_sha, char **actual_out) {
+    char *actual = NULL;
+    int match;
+    if (actual_out) *actual_out = NULL;
+    if (!member_sha || !*member_sha) return 1;
+    pthread_mutex_lock(&g_bun_hash_lock);
+    if (g_bun_hash_path && !strcmp(g_bun_hash_path, bin)) actual = xstrdup(g_bun_hash);
+    pthread_mutex_unlock(&g_bun_hash_lock);
+    if (!actual) {
+        double started = now_seconds();
+        actual = sha256_file(bin);
+        if (!actual) actual = xstrdup("unreadable");
+        LOG("install: %s sha256 %s (%.0f ms)", bin, actual, (now_seconds() - started) * 1000);
+        note_bun_hash(bin, actual);
+    }
+    match = !strcasecmp(actual, member_sha);
+    if (actual_out) *actual_out = actual;
+    else free(actual);
+    return match;
+}
+
+static int reuse_aot_bun(const BunPin *pin, const char *dir, const char *bin) {
+    const char *url = pin->url;
+    const char *at = url ? strstr(url, "/runtimes/bun/") : NULL;
+    const char *end;
+    char *release, *src, *ok, *tmp;
+    int rc = -1;
+    if (!at || strstr(url, "baseline")) return -1;
+    at += strlen("/runtimes/bun/");
+    end = strchr(at, '/');
+    if (!end || end == at) return -1;
+    release = xasprintf("%.*s", (int)(end - at), at);
+    src = xasprintf("%s/bun-aot-%s/bun", P.runtimes, release);
+    ok = xasprintf("%s/bun-aot-%s/.ok", P.runtimes, release);
+    tmp = xasprintf("%s/.bun.reuse-%d", dir, (int)getpid());
+    if (is_executable(src) && file_exists(ok)) {
+        char *actual = pin->member_sha ? sha256_file(src) : NULL;
+        mkdirs(dir, 0755);
+        unlink(tmp);
+        if (pin->member_sha && (!actual || strcasecmp(actual, pin->member_sha))) {
+            LOG("install: runtimes/bun-aot-%s/bun is not the pinned build (sha256 %s, pinned %s); downloading", release,
+                actual ? actual : "unreadable", pin->member_sha);
+        } else if (link(src, tmp) == 0 || copy_file(src, tmp, 0755) == 0) {
+            char *argv[] = {tmp, "--version", NULL};
+            StrList env = base_environment();
+            CmdResult r;
+            char *got = NULL;
+            chmod(tmp, 0755);
+            if (run_cmd(argv, NULL, env.items, NULL, 60, &r) == 0) {
+                got = r.code == 0 ? trimmed(r.out) : NULL;
+                cmd_free(&r);
+            }
+            sl_free(&env);
+            if (got && !strcmp(got, pin->version) && rename(tmp, bin) == 0) {
+                LOG("install: bun %s taken from runtimes/bun-aot-%s (same archive)", pin->version, release);
+                note_bun_hash(bin, actual);
+                rc = 0;
+            }
+            free(got);
+        }
+        free(actual);
+        unlink(tmp);
+    }
+    free(release); free(src); free(ok); free(tmp);
+    return rc;
+}
+
+static int app_release_on(void);
+static int app_release_engaged(void);
+
+static int install_bun(const BunPin *pin) {
+    const char *version = pin->version, *member = pin->member ? pin->member : "bun";
     char *dir = xasprintf("%s/bun-%s", P.runtimes, version);
     char *bin = xasprintf("%s/bun", dir);
     char *archive = xasprintf("%s/bun-%s.zip", P.runtimes, version);
     char *staging = xasprintf("%s/.bun-%s.partial", P.runtimes, version);
-    char *member_path = NULL;
+    char *member_path = NULL, *actual = NULL;
     int rc = -1;
-    LOG("install: downloading bun %s from %s", version, url);
     mkdirs(P.runtimes, 0755);
-    if (download(url, archive, sha) != 0) goto out;
+    if (reuse_aot_bun(pin, dir, bin) == 0) { rc = 0; goto out; }
+    LOG("install: downloading bun %s from %s", version, pin->url);
+    if (download(pin->url, archive, pin->sha) != 0) goto out;
     remove_tree(staging);
     if (extract_zip(archive, staging) != 0) goto out;
-    member_path = xasprintf("%s/%s", staging, member ? member : "bun");
-    mkdirs(dir, 0755);
-    unlink(bin);
-    if (rename(member_path, bin) != 0) {
-        set_error("Bun's archive has no %s.", member ? member : "bun");
+    member_path = xasprintf("%s/%s", staging, member);
+    if (!file_exists(member_path)) {
+        set_error("Bun's archive has no %s.", member);
         goto out;
     }
-    chmod(bin, 0755);
-    remove_tree(staging);
-    LOG("install: bun %s ready", version);
+    if (pin->member_sha) {
+        actual = sha256_file(member_path);
+        if (!actual || strcasecmp(actual, pin->member_sha)) {
+            set_error("Bun's archive %s holds a %s with sha256 %s, not the pinned %s.", pin->url, member,
+                      actual ? actual : "unreadable", pin->member_sha);
+            goto out;
+        }
+    }
+    chmod(member_path, 0755);
+    mkdirs(dir, 0755);
+    if (rename(member_path, bin) != 0) {
+        set_error("Could not place Bun at %s: %s", bin, strerror(errno));
+        goto out;
+    }
+    note_bun_hash(bin, actual);
+    LOG("install: bun %s ready%s%s%s", version, actual ? " (sha256 " : "", actual ? actual : "", actual ? ")" : "");
     rc = 0;
 out:
+    remove_tree(staging);
     unlink(archive);
-    free(member_path); free(archive); free(staging); free(dir); free(bin);
+    free(member_path); free(actual); free(archive); free(staging); free(dir); free(bin);
     return rc;
 }
 
-/* The launcher's own Bun pin is almost always the one the app source asks
- * for, so a first install fetches it while git clones. */
 static pthread_t g_bun_prefetch;
 static int g_bun_prefetching;
 
 static void *bun_prefetch_main(void *arg) {
-    size_t i;
-    const char *key = platform_key();
-    (void)arg;
-    for (i = 0; i < sizeof(BUN_ASSETS) / sizeof(BUN_ASSETS[0]); i++)
-        if (!strcmp(BUN_ASSETS[i].key, key)) {
-            if (install_bun(BUN_VERSION, BUN_ASSETS[i].url, BUN_ASSETS[i].sha256, BUN_ASSETS[i].member) != 0)
-                LOG("install: early bun download failed (%s); trying again after the clone", last_error());
-            break;
-        }
+    BunPin *pin = arg;
+    char *bin = xasprintf("%s/bun-%s/bun", P.runtimes, pin->version);
+    char *actual = NULL;
+    if (!is_executable(bin)) {
+        if (install_bun(pin) != 0) LOG("install: early bun download failed (%s); trying again after the clone", last_error());
+    } else if (!bun_matches_pin(bin, pin->member_sha, &actual)) {
+        LOG("install: %s is not the pinned Bun %s build (sha256 %s, pinned %s); replacing it", bin, pin->version, actual,
+            pin->member_sha);
+        if (install_bun(pin) != 0) LOG("install: early bun replacement failed (%s); trying again after the clone", last_error());
+    }
+    free(actual);
+    free(bin);
+    bun_pin_free(pin);
+    free(pin);
     return NULL;
 }
 
 static void start_bun_prefetch(void) {
+    BunPin *pin;
     char *bin;
     if (O.local_bun || g_bun_prefetching) return;
-    bin = xasprintf("%s/bun-%s/bun", P.runtimes, BUN_VERSION);
-    if (!is_executable(bin) && pthread_create(&g_bun_prefetch, NULL, bun_prefetch_main, NULL) == 0)
+    pin = calloc(1, sizeof(*pin));
+    if (!pin) return;
+    *pin = bun_pin();
+    bin = xasprintf("%s/bun-%s/bun", P.runtimes, pin->version);
+    if (pin->url && pin->sha && (!is_executable(bin) || pin->member_sha) &&
+        pthread_create(&g_bun_prefetch, NULL, bun_prefetch_main, pin) == 0) {
         g_bun_prefetching = 1;
+    } else {
+        bun_pin_free(pin);
+        free(pin);
+    }
     free(bin);
 }
 
@@ -3630,29 +3734,9 @@ static void join_bun_prefetch(void) {
 
 static int ensure_bun(void) {
     const char *key = platform_key();
-    const char *version = BUN_VERSION, *url = NULL, *sha = NULL, *member = NULL;
-    char *manifest_path = xasprintf("%s/packages/desktop/launcher.json", P.app);
-    char *manifest = read_file(manifest_path, NULL);
-    mj_value *json = manifest ? mj_parse(manifest, strlen(manifest)) : NULL;
-    char *dir = NULL, *bin = NULL;
-    size_t i;
+    BunPin pin = bun_pin();
+    char *dir = NULL, *bin = NULL, *actual = NULL;
     int rc = -1;
-    free(manifest_path);
-    for (i = 0; i < sizeof(BUN_ASSETS) / sizeof(BUN_ASSETS[0]); i++)
-        if (!strcmp(BUN_ASSETS[i].key, key)) {
-            url = BUN_ASSETS[i].url; sha = BUN_ASSETS[i].sha256; member = BUN_ASSETS[i].member;
-        }
-    if (json) {
-        const mj_value *bun = mj_get(json, "bun");
-        const mj_value *asset = mj_get(mj_get(bun, "assets"), key);
-        const char *v = mj_get_string(bun, "version");
-        if (v && mj_get_string(asset, "url") && mj_get_string(asset, "sha256")) {
-            version = v;
-            url = mj_get_string(asset, "url");
-            sha = mj_get_string(asset, "sha256");
-            member = mj_get_string(asset, "member");
-        }
-    }
 
     if (O.local_bun) {
         char *argv[] = {O.local_bun, "--version", NULL};
@@ -3686,23 +3770,31 @@ static int ensure_bun(void) {
     }
 
     join_bun_prefetch();
-    dir = xasprintf("%s/bun-%s", P.runtimes, version);
+    dir = xasprintf("%s/bun-%s", P.runtimes, pin.version);
     bin = xasprintf("%s/bun", dir);
     if (!is_executable(bin)) {
-        if (!url || !sha) { set_error("No Bun %s for %s.", version, key); goto out; }
+        if (!pin.url || !pin.sha) { set_error("No Bun %s for %s.", pin.version, key); goto out; }
         progress_show("Getting things ready…", 0.30, 0.40);
-        if (install_bun(version, url, sha, member) != 0) goto out;
+        if (install_bun(&pin) != 0) goto out;
+    } else if (pin.url && pin.sha && !bun_matches_pin(bin, pin.member_sha, &actual)) {
+        LOG("install: %s is not the pinned Bun %s build (sha256 %s, pinned %s); replacing it from %s", bin, pin.version,
+            actual, pin.member_sha, pin.url);
+        progress_show("Getting things ready…", 0.30, 0.40);
+        if (install_bun(&pin) != 0) {
+            if (app_release_engaged()) goto out;
+            LOG("install: could not replace Bun %s (%s); starting with the installed one", pin.version, last_error());
+        }
     }
     free(g_bun_bin); g_bun_bin = xstrdup(bin);
-    free(g_bun_version); g_bun_version = xstrdup(version);
+    free(g_bun_version); g_bun_version = xstrdup(pin.version);
     rc = 0;
 out:
-    mj_free(json);
+    bun_pin_free(&pin);
+    free(actual);
     free(dir);
     free(bin);
     return rc;
 }
-
 static char *g_engine_bin;
 static char *g_engine_version;
 
@@ -3710,9 +3802,6 @@ static const char *engine_platform_key(void) {
     return strcmp(platform_key(), "linux-x64-baseline") ? platform_key() : "linux-x64";
 }
 
-/* Whether this source can run on the Rune engine here: it has the Rune app and
- * its launcher.json pins a stella-engine build for this platform. Sources from
- * before Rune, and platforms without a published engine, start Electron. */
 static int engine_available(void) {
     char *host = xasprintf("%s/packages/desktop-rune/host/main.tsx", P.app);
     char *manifest_path = xasprintf("%s/packages/desktop/launcher.json", P.app);
@@ -3728,8 +3817,6 @@ static int engine_available(void) {
     return ok;
 }
 
-/* Whether the dynamic linker would find a library, without loading it into the
- * launcher: the linker's cache, LD_LIBRARY_PATH, then the usual folders. */
 static int library_installed(const char *soname) {
     static const char *const dirs[] = {"/usr/lib", "/usr/lib64", "/lib", "/lib64", "/usr/local/lib",
 #if defined(__x86_64__)
@@ -3768,9 +3855,6 @@ static int library_installed(const char *soname) {
     return found;
 }
 
-/* The Rune engine links WebKitGTK 4.1 for the web pages it shows, which the
- * launcher no longer needs itself: a system without it keeps Electron until it
- * is installed. Electron carries its own. */
 static int g_libraries_known = -1;
 static int engine_libraries_present(void) {
     int known = g_libraries_known;
@@ -3803,9 +3887,6 @@ static int wayland_session(void) {
     return known;
 }
 
-/* A source without the Electron app (its entry packages/desktop/electron/start.mjs
- * is gone) and with the Rune app starts only on the Rune engine: nothing else
- * can run it, whatever the session, the flags or <root>/electron-engine say. */
 static int source_is_rune_only(void) {
     char *electron = xasprintf("%s/packages/desktop/electron/start.mjs", P.app);
     char *host = xasprintf("%s/packages/desktop-rune/host/main.tsx", P.app);
@@ -3815,16 +3896,10 @@ static int source_is_rune_only(void) {
     return only;
 }
 
-/* For a Rune-only source, why it can't start here (and set_error says so), or 0
- * when it can. Called before anything is started, so the person sees what to
- * install instead of a version that falls back to an Electron it doesn't have. */
 static int rune_only_unmet(void) {
     g_unmet = 0;
     if (!source_is_rune_only()) return 0;
-    /* Try again looks again: the libraries may have been installed meanwhile. */
     g_libraries_known = -1;
-    /* The window shows two short lines; what to do in detail goes under Details (the lines after
-     * the first). */
     if (O.engine && strcmp(O.engine, "rune")) {
         set_error("This version of Stella runs only on its own engine.\n--engine %s is not available.", O.engine);
         return g_unmet = 1;
@@ -3850,71 +3925,19 @@ static int rune_only_unmet(void) {
     return 0;
 }
 
-/* <root>/electron-fallback: the tree of a version stella-engine couldn't start
- * (recover_start_failure), which then runs on Electron. Only while HEAD is that
- * tree: the next version is tried on stella-engine again. */
-static char *electron_fallback_tree(void) {
-    char *path = xasprintf("%s/electron-fallback", P.root), *text = read_file(path, NULL), *end;
-    free(path);
-    if (!text) return NULL;
-    for (end = text + strlen(text); end > text && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' '); end--) end[-1] = 0;
-    if (!*text) { free(text); return NULL; }
-    return text;
-}
-
-static int on_electron_fallback(void) {
-    char *tree = electron_fallback_tree(), *git_dir, *head_tree = NULL;
-    int on = 0;
-    if (!tree) return 0;
-    git_dir = xasprintf("%s/.git", P.app);
-    if (g_git && file_exists(git_dir) && (head_tree = GIT("rev-parse", "HEAD^{tree}"))) on = !strcmp(tree, head_tree);
-    free(git_dir);
-    free(head_tree);
-    free(tree);
-    return on;
-}
-
-/* Rune is the engine wherever the source supports it. --engine, the
- * environment and the files <root>/electron-engine and <root>/rune-engine
- * choose one by hand, for sources that still have Electron. A version
- * stella-engine couldn't start runs on Electron (on_electron_fallback). */
 static int engine_requested(void) {
     static int electron_logged;
-    char *flag;
-    int on;
     if (source_is_rune_only()) return 1;
     if (O.engine) return !strcmp(O.engine, "rune");
     if (O.engine_bin) return 1;
-    flag = xasprintf("%s/electron-engine", P.root);
-    on = file_exists(flag);
-    free(flag);
-    if (on) return 0;
-    flag = xasprintf("%s/rune-engine", P.root);
-    on = file_exists(flag);
-    free(flag);
-    if (on) return 1;
-    if (on_electron_fallback()) {
-        static char logged_tree[64];
-        char *tree = GIT("rev-parse", "HEAD^{tree}");
-        if (tree && strncmp(logged_tree, tree, sizeof(logged_tree) - 1) != 0) {
-            LOG("launcher: this version couldn't start on stella-engine here; it runs on Electron until the next one");
-            snprintf(logged_tree, sizeof(logged_tree), "%s", tree);
-        }
-        free(tree);
-        return 0;
-    }
     if (engine_available() && wayland_session() && engine_libraries_present()) return 1;
-    if (!electron_logged) LOG("launcher: this version keeps Electron here");
+    if (!electron_logged) LOG("launcher: this computer can't run stella-engine; Stella runs on Electron here");
     electron_logged = 1;
     return 0;
 }
-
+static int app_release_on(void);
 static int install_engine_asset(const char *version, const char *url, const char *sha, const char *member, int show_progress);
 
-/* launcher.json "stellaEngine": {"version", "assets": {<platform>: {"url", "sha256", "member"?}}};
- * an asset without "member" is the bare binary, one with it is a zip holding it.
- * Also run on a thread while dependencies install (engine_prefetch), with
- * show_progress 0, so nothing here may touch the UI then. */
 static int install_engine(int show_progress) {
     const char *key = engine_platform_key();
     char *manifest_path = xasprintf("%s/packages/desktop/launcher.json", P.app);
@@ -3951,15 +3974,42 @@ out:
     return rc;
 }
 
-/* Downloads (unless it is already there) and, with show_progress, selects one stella-engine build. */
 static int install_engine_asset(const char *version, const char *url, const char *sha, const char *member, int show_progress) {
-    char *dir = xasprintf("%s/stella-engine-%s", P.runtimes, version);
-    char *bin = xasprintf("%s/stella-engine", dir);
+    char *dir, *bin, *mark;
     int rc = -1;
+    if (!sar_engine_version_ok(version) || (member && !sar_member_ok(member))) {
+        set_error("stella-engine's version %s or archive member %s is not a plain name", version, member ? member : "");
+        return -1;
+    }
+    dir = xasprintf("%s/stella-engine-%s", P.runtimes, version);
+    bin = xasprintf("%s/stella-engine", dir);
+    mark = xasprintf("%s/.sha256", dir);
+    if (is_executable(bin) && (app_release_on() || app_release_engaged())) {
+        char *had = read_file(mark, NULL), *nl = had ? strchr(had, '\n') : NULL, *actual = NULL;
+        int good = had && nl && (size_t)(nl - had) == strlen(sha) && !strncasecmp(had, sha, strlen(sha));
+        if (good) {
+            char *bin_sha = g_strstrip(nl + 1);
+            actual = sha256_file(bin);
+            good = actual && *bin_sha && !strcasecmp(actual, bin_sha);
+        } else if (!had && !app_release_engaged() && (actual = sha256_file(bin))) {
+            char *record = xasprintf("%s\n%s\n", sha, actual);
+            good = write_file_atomic(mark, record, strlen(record), 0644) == 0;
+            if (good) LOG("install: recorded stella-engine %s as installed (%.12s)", version, actual);
+            free(record);
+        }
+        if (!good) {
+            LOG("install: stella-engine %s here is not the one %.12s pins (%s); downloading it again", version, sha,
+                !had ? "no record of where it came from" : actual ? "it changed or came from elsewhere" : "unreadable");
+            remove_tree(dir);
+        }
+        free(actual);
+        free(had);
+    }
     if (!is_executable(bin)) {
         char *download_path = xasprintf("%s/.stella-engine-%s.download", P.runtimes, version);
         if (show_progress) progress_show("Getting things ready…", 0.30, 0.40);
         LOG("install: downloading stella-engine %s from %s", version, url);
+        remove_tree(dir);
         mkdirs(dir, 0755);
         if (download(url, download_path, sha) != 0) { free(download_path); goto out; }
         if (member) {
@@ -3982,6 +4032,17 @@ static int install_engine_asset(const char *version, const char *url, const char
         }
         free(download_path);
         chmod(bin, 0755);
+        {
+            char *bin_sha = sha256_file(bin), *record = bin_sha ? xasprintf("%s\n%s\n", sha, bin_sha) : NULL;
+            int recorded = record && write_file_atomic(mark, record, strlen(record), 0644) == 0;
+            free(bin_sha);
+            free(record);
+            if (!recorded) {
+                set_error("Could not record stella-engine's checksum: %s", strerror(errno));
+                remove_tree(dir);
+                goto out;
+            }
+        }
         LOG("install: stella-engine %s ready", version);
     }
     if (show_progress) {
@@ -3992,12 +4053,10 @@ static int install_engine_asset(const char *version, const char *url, const char
 out:
     free(dir);
     free(bin);
+    free(mark);
     return rc;
 }
 
-/* A first install fetches the engine while dependencies install. It starts
- * once the cloned source is verified, since the engine's URL and checksum
- * come from that source's launcher.json, and is joined before the launch. */
 static pthread_t g_engine_prefetch;
 static int g_engine_prefetching;
 
@@ -4023,17 +4082,11 @@ static int ensure_engine(void) {
     return install_engine(1);
 }
 
-/* The app bundle the backend offers a first install: bootstrap's "channels.rune.bundle", else its
- * "bundle" (main's). */
 static char *g_bundle_manifest;
+static const char *g_bundle_branch;
 
 static int electron_forced(void);
 
-/* The remote turned out to have no rune branch (a namespace before its first Rune release): main is
- * fetched instead. Only for the backend it was found missing on, and only for RUNE_REPROBE_SECONDS,
- * after which the next fetch asks for rune again, so a release published meanwhile is found without
- * restarting the launcher. It never changes the branch Stella is told it can follow
- * (followable_upstream_branch): Stella falls back to main on its own while rune is missing. */
 #define RUNE_REPROBE_SECONDS 600.0
 static pthread_mutex_t g_no_rune_lock = PTHREAD_MUTEX_INITIALIZER;
 static char *g_no_rune_branch_on;
@@ -4062,16 +4115,6 @@ static void note_rune_branch_missing(void) {
     pthread_mutex_unlock(&g_no_rune_lock);
 }
 
-/* Whether this install follows rune, whose versions have no Electron: only where this launcher
- * would start a version without Electron on Rune. Elsewhere (an X11 session, no WebKitGTK 4.1,
- * no engine for this computer, or Electron chosen by hand) it follows main, whose last version
- * still runs on Electron, so no update leaves it on a version that can't start here. A source
- * already without Electron keeps following rune: main has nothing newer for it.
- * A version on the Electron fallback (on_electron_fallback) still follows rune: the fallback
- * chooses the engine for that one tree only, and main may never move again, so following it
- * would leave that version in place for good. A rune version that can't start here either
- * goes back to the last working version and is kept out by RETURNED_FROM_REF until a newer one
- * is published. */
 static int follows_rune(void) {
     char *git_dir;
     int has_source;
@@ -4084,15 +4127,10 @@ static int follows_rune(void) {
     return wayland_session() && engine_libraries_present();
 }
 
-/* The branch this computer can follow: rune where Stella runs without Electron here (follows_rune),
- * else main. What Stella is told (STELLA_LAUNCHER_UPSTREAM_BRANCH), whatever the last fetch found:
- * it is a capability, not the remote's state. */
 static const char *followable_upstream_branch(void) {
     return follows_rune() ? RUNE_UPSTREAM_BRANCH : LEGACY_UPSTREAM_BRANCH;
 }
 
-/* The upstream branch fetched: the followable one, except main while the remote has no rune yet
- * (rune_branch_missing). */
 static const char *upstream_branch(void) {
     static const char *logged;
     const char *branch = !rune_branch_missing() && follows_rune() ? RUNE_UPSTREAM_BRANCH : LEGACY_UPSTREAM_BRANCH;
@@ -4103,15 +4141,12 @@ static const char *upstream_branch(void) {
     return branch;
 }
 
-/* Whether the last git failure was the remote not having the branch asked for. */
 static int missing_remote_branch(void) {
     const char *e = last_error();
     return strstr(e, "couldn't find remote ref") || strstr(e, "not found in upstream") ||
            strstr(e, "Could not find remote branch") || strstr(e, "no such ref was fetched");
 }
 
-/* Falls back to main after a fetch of rune found no rune branch; 0 when there is nothing to fall back to.
- * The failure is read before upstream_branch, whose checks run git. */
 static int fall_back_to_legacy_branch(void) {
     if (!missing_remote_branch() || rune_branch_missing() || strcmp(upstream_branch(), LEGACY_UPSTREAM_BRANCH) == 0)
         return 0;
@@ -4120,6 +4155,8 @@ static int fall_back_to_legacy_branch(void) {
     note_rune_branch_missing();
     return 1;
 }
+
+static void app_release_note_remote(const char *url);
 
 static int bootstrap_access(char **remote, char **token) {
     char *base = xstrdup(backend_url()), *url;
@@ -4173,7 +4210,11 @@ static int bootstrap_access(char **remote, char **token) {
             strcmp(upstream_branch(), RUNE_UPSTREAM_BRANCH) == 0
                 ? mj_get_string(mj_get(mj_get(mj_get(json, "channels"), RUNE_UPSTREAM_BRANCH), "bundle"), "manifest")
                 : NULL;
-        if (!manifest || !*manifest) manifest = mj_get_string(mj_get(json, "bundle"), "manifest");
+        g_bundle_branch = RUNE_UPSTREAM_BRANCH;
+        if (!manifest || !*manifest) {
+            manifest = mj_get_string(mj_get(json, "bundle"), "manifest");
+            g_bundle_branch = LEGACY_UPSTREAM_BRANCH;
+        }
         free(g_bundle_manifest);
         g_bundle_manifest = manifest && *manifest ? xstrdup(manifest) : NULL;
     }
@@ -4185,12 +4226,177 @@ static int bootstrap_access(char **remote, char **token) {
         return -1;
     }
     *remote = xstrdup(mj_get_string(body, "remote"));
+    app_release_note_remote(*remote);
     *token = xstrdup(mj_get_string(body, "token"));
     mj_free(json);
     return 0;
 }
 
-static int clone_source(void) {
+static void fsync_dir(const char *dir_path);
+
+static pthread_once_t g_app_release_once = PTHREAD_ONCE_INIT;
+static char *g_app_release_pins;
+static pthread_mutex_t g_app_release_lock = PTHREAD_MUTEX_INITIALIZER;
+static char *g_app_namespace;
+static char *g_clone_requires;
+static char *g_published_tip;
+static SarStatement g_published_release;
+static int g_published_verdict;
+
+static void app_release_pins_init(void) {
+#if LAUNCHER_PUBLISHED
+    g_app_release_pins = xstrdup(APP_RELEASE_PUBLIC_KEY);
+#else
+    const char *env = getenv(SAR_PUBLIC_KEY_ENV);
+    g_app_release_pins = env && *env ? xasprintf("%s %s", APP_RELEASE_PUBLIC_KEY, env) : xstrdup(APP_RELEASE_PUBLIC_KEY);
+#endif
+    if (!sar_pins_valid(g_app_release_pins))
+        LOG("release: the pinned app release key is malformed; every signed app release is refused");
+}
+
+static const char *app_release_pins(void) {
+    pthread_once(&g_app_release_once, app_release_pins_init);
+    return g_app_release_pins;
+}
+
+static int app_release_on(void) { return sar_pins_present(app_release_pins()); }
+
+static void app_release_note_remote(const char *url) {
+    char ns[96];
+    if (!url || !sar_namespace_from_url(url, ns, sizeof ns)) return;
+    pthread_mutex_lock(&g_app_release_lock);
+    free(g_app_namespace);
+    g_app_namespace = xstrdup(ns);
+    pthread_mutex_unlock(&g_app_release_lock);
+}
+
+/* The app source namespace this install takes releases from (malloc'd), or NULL when it can't be told. */
+static char *app_release_namespace(void) {
+    char *ns = NULL, *git_dir = xasprintf("%s/.git", P.app), buf[96];
+    if (file_exists(git_dir)) {
+        char *url = GIT("config", "--get", "remote." UPSTREAM_REMOTE_NAME ".url");
+        if (url && sar_namespace_from_url(url, buf, sizeof buf)) ns = xstrdup(buf);
+        free(url);
+    }
+    free(git_dir);
+    if (ns) return ns;
+    pthread_mutex_lock(&g_app_release_lock);
+    ns = g_app_namespace ? xstrdup(g_app_namespace) : NULL;
+    pthread_mutex_unlock(&g_app_release_lock);
+    if (!ns && O.source && sar_namespace_from_url(O.source, buf, sizeof buf)) ns = xstrdup(buf);
+    return ns;
+}
+
+static int app_release_engaged(void) { return sar_engaged(P.root); }
+
+/* Whether a release with this verdict may be taken: 0 yes, -1 refused. With apply, the shared record is
+ * raised to it first. */
+static int app_release_admit(const char *commit, const char *branch, int verdict, const SarStatement *st, int apply,
+                             const char *kind) {
+    char why[512] = "", *ns = app_release_namespace();
+    int rc = sar_admit(P.root, app_release_pins(), ns, branch, verdict, st, apply, why, sizeof why);
+    if (rc != 0)
+        set_error("the app release %.12s is refused: %s", commit, why);
+    else if (verdict == SAR_VALID && apply)
+        LOG("release: %.12s carries a valid post-quantum release signature (%s, key %s, generation %lld)", commit, kind,
+            st->key_id, st->generation);
+    free(ns);
+    return rc;
+}
+
+/* Fetches the upstream's release notes into git_dir when it has them: 0 fetched or none published, -1
+ * when it couldn't be told. */
+static int fetch_release_notes(const char *git_dir, const char *target, const char *url, const char *const *auth) {
+    char *listed = git_net((const char *const[]){"--git-dir", git_dir, "ls-remote", target, SAR_NOTES_REF, NULL}, P.root,
+                           auth, url);
+    char *out;
+    if (!listed) return -1;
+    if (!strstr(listed, SAR_NOTES_REF)) {
+        free(listed);
+        return 0;
+    }
+    free(listed);
+    out = git_net((const char *const[]){"--git-dir", git_dir, "fetch", "-q", "--no-tags", target, SAR_NOTES_REFSPEC, NULL},
+                  P.root, auth, url);
+    if (!out) return -1;
+    free(out);
+    return 0;
+}
+
+/* commit's release note in git_dir (malloc'd; NULL with *found 0 when it has none); -1 when it can't be read. */
+static int read_release_note(const char *git_dir, const char *commit, char **note) {
+    char *list = git_run((const char *const[]){"--git-dir", git_dir, "notes", "--ref=" SAR_NOTES_REF, "list", NULL}, P.root,
+                         NULL);
+    char *line, *save = NULL;
+    *note = NULL;
+    if (!list) return -1;
+    for (line = strtok_r(list, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char *space = strchr(line, ' ');
+        if (space && !strcmp(space + 1, commit)) {
+            *space = 0;
+            *note = git_run((const char *const[]){"--git-dir", git_dir, "cat-file", "blob", line, NULL}, P.root, NULL);
+            free(list);
+            return *note ? 0 : -1;
+        }
+    }
+    free(list);
+    return 0;
+}
+
+/* SAR_VALID, SAR_ABSENT or SAR_INVALID for commit's note in git_dir (SAR_ABSENT when no key is pinned). */
+static int check_release_note(const char *git_dir, const char *commit, const char *branch, SarStatement *st) {
+    char *tree_spec, *tree, *note = NULL, *ns, why[512] = "";
+    int result;
+    memset(st, 0, sizeof *st);
+    if (!app_release_on()) return SAR_ABSENT;
+    tree_spec = xasprintf("%s^{tree}", commit);
+    tree = git_run((const char *const[]){"--git-dir", git_dir, "rev-parse", "--verify", tree_spec, NULL}, P.root, NULL);
+    free(tree_spec);
+    if (!tree) return SAR_INVALID;
+    if (read_release_note(git_dir, commit, &note) != 0) {
+        set_error("could not read %.12s's release note: %s", commit, last_error());
+        free(tree);
+        return SAR_INVALID;
+    }
+    ns = app_release_namespace();
+    result = sar_check_note(note, app_release_pins(), ns, commit, tree, branch, st, why, sizeof why);
+    if (result == SAR_INVALID) set_error("the release note on %.12s is refused: %s", commit, why);
+    free(ns);
+    free(note);
+    free(tree);
+    return result;
+}
+
+/* Whether commit may be taken from the upstream with its note in git_dir: 0 yes, -1 refused. verified_already
+ * is set when a verified bundle manifest already covers commit. */
+static int app_source_release_allowed(const char *git_dir, const char *commit, const char *branch, int verified_already,
+                                      int apply) {
+    SarStatement st;
+    int verdict = check_release_note(git_dir, commit, branch, &st);
+    if (verdict == SAR_INVALID) return -1;
+    if (verdict == SAR_ABSENT && verified_already) return 0;
+    return app_release_admit(commit, branch, verdict, &st, apply, SAR_SOURCE_KIND);
+}
+
+/* After the ratchet, a commit Stella goes back to must carry a valid release note itself or sit on top of
+ * one along its first parents (this install's own changes). */
+static int known_good_release_allowed(const char *commit) {
+    char *git_dir, *list, *line, *save = NULL;
+    const char *branch = O.source_ref ? O.source_ref : upstream_branch();
+    int allowed = 0;
+    if (!app_release_engaged()) return 1;
+    if (!app_release_on()) return 0;
+    git_dir = xasprintf("%s/.git", P.app);
+    list = git_run((const char *const[]){"--git-dir", git_dir, "rev-list", "--first-parent", "-n", "300", commit, NULL},
+                   P.root, NULL);
+    for (line = list ? strtok_r(list, "\n", &save) : NULL; line && !allowed; line = strtok_r(NULL, "\n", &save)) {
+        SarStatement st;
+        allowed = check_release_note(git_dir, line, branch, &st) == SAR_VALID;
+    }
+    free(list);
+    free(git_dir);
+    return allowed;
+}static int clone_source(void) {
     char *staging = xstrdup(P.app_staging);
     StrList args = {0}, extra = {0};
     char *remote = NULL, *token = NULL, *out, *head;
@@ -4223,7 +4429,6 @@ static int clone_source(void) {
     out = git_net((const char *const *)args.items, P.install_root, extra.items ? (const char *const *)extra.items : NULL,
                   remote);
     if (!out && !O.source && fall_back_to_legacy_branch()) {
-        /* --branch's value is the one before the remote and the staging folder. */
         free(args.items[args.count - 3]);
         args.items[args.count - 3] = xstrdup(upstream_branch());
         remove_tree(staging);
@@ -4233,8 +4438,6 @@ static int clone_source(void) {
     if (!out) goto out;
     free(out);
     if (!O.source) {
-        /* The clone names the branch it took; Stella and recovery read it as the published version. */
-        /* The branch the clone took: --branch's value. */
         const char *taken = args.items[args.count - 3];
         if (strcmp(taken, LOCAL_BRANCH) != 0) {
             char *git_dir = xasprintf("%s/.git", staging);
@@ -4250,6 +4453,43 @@ static int clone_source(void) {
             if (!moved) goto out;
             free(moved);
         }
+    }
+    app_release_note_remote(remote);
+    {
+        char *git_dir = xasprintf("%s/.git", staging);
+        const char *taken = O.source ? (O.source_ref ? O.source_ref : upstream_branch()) : args.items[args.count - 3];
+        char *cloned = git_run((const char *const[]){"--git-dir", git_dir, "rev-parse", "--verify", "HEAD^{commit}", NULL},
+                               P.install_root, NULL);
+        int allowed = cloned != NULL;
+        if (allowed && app_release_on())
+            allowed = fetch_release_notes(git_dir, UPSTREAM_REMOTE_NAME, remote,
+                                          extra.items ? (const char *const *)extra.items : NULL) == 0;
+        if (allowed && g_clone_requires) {
+            SarStatement st;
+            CmdResult r;
+            int verdict = check_release_note(git_dir, cloned, taken, &st);
+            allowed = verdict == SAR_VALID;
+            if (verdict == SAR_ABSENT)
+                set_error("the app release %.12s has no valid post-quantum release signature, which the verified bundle "
+                          "manifest it falls back from needs",
+                          cloned);
+            if (allowed && strcmp(cloned, g_clone_requires) != 0) {
+                int ran = git_raw((const char *const[]){"--git-dir", git_dir, "merge-base", "--is-ancestor",
+                                                        g_clone_requires, cloned, NULL},
+                                  P.install_root, NULL, &r) == 0;
+                allowed = ran && r.code == 0;
+                if (ran) cmd_free(&r);
+                if (!allowed)
+                    set_error("the app source %.12s does not contain the verified bundle manifest's %.12s", cloned,
+                              g_clone_requires);
+            }
+            if (allowed) allowed = app_release_admit(cloned, taken, verdict, &st, 1, SAR_SOURCE_KIND) == 0;
+        } else if (allowed) {
+            allowed = app_source_release_allowed(git_dir, cloned, taken, 0, 1) == 0;
+        }
+        free(cloned);
+        free(git_dir);
+        if (!allowed) goto out;
     }
     if (rename(staging, P.app) != 0) { set_error("could not move the checkout into place: %s", strerror(errno)); goto out; }
     head = GIT("rev-parse", "HEAD");
@@ -4267,8 +4507,192 @@ out:
 
 static int probe_version(const char *binary);
 
+#define LINK_MIME "x-scheme-handler/stella"
+#define DESKTOP_ID "stella.desktop"
+
+static int mimeapps_scan(const char *text, char **handler, const char **line_at, const char **line_end,
+                         const char **after_header) {
+    const char *p;
+    size_t key_len = strlen(LINK_MIME);
+    int in_defaults = 0;
+    *handler = NULL;
+    *line_at = *line_end = *after_header = NULL;
+    for (p = text; p && *p;) {
+        const char *end = strchr(p, '\n'), *next = end ? end + 1 : p + strlen(p), *q = p;
+        if (!end) end = p + strlen(p);
+        while (q < end && (*q == ' ' || *q == '\t')) q++;
+        if (*q == '[') {
+            in_defaults = !strncmp(q, "[Default Applications]", 22);
+            if (in_defaults && !*after_header) *after_header = next;
+        } else if (in_defaults && !strncmp(q, LINK_MIME, key_len)) {
+            const char *v = q + key_len;
+            while (v < end && (*v == ' ' || *v == '\t')) v++;
+            if (v < end && *v == '=') {
+                const char *first = v + 1, *stop;
+                while (first < end && (*first == ' ' || *first == '\t')) first++;
+                stop = first;
+                while (stop < end && *stop != ';' && *stop != ' ' && *stop != '\t' && *stop != '\r') stop++;
+                if (stop > first) {
+                    *handler = g_strndup(first, (gsize)(stop - first));
+                    return 1;
+                }
+                *line_at = p;
+                *line_end = next;
+            }
+        }
+        p = next;
+    }
+    return 0;
+}
+
+/* The mimeapps.list files after the user's own, in the spec's lookup order: the desktop's own
+ * lists first in each folder, then the plain one. */
+static void mimeapps_lookup_paths(StrList *paths, const char *user_dir) {
+    const char *current = getenv("XDG_CURRENT_DESKTOP"), *home = getenv("HOME");
+    const char *config_dirs = getenv("XDG_CONFIG_DIRS"), *data_home = getenv("XDG_DATA_HOME"),
+               *data_dirs = getenv("XDG_DATA_DIRS");
+    StrList dirs = {0}, names = {0};
+    char **split, **s;
+    size_t i, j;
+    sl_push(&dirs, user_dir);
+    split = g_strsplit(config_dirs && *config_dirs ? config_dirs : "/etc/xdg", ":", -1);
+    for (s = split; *s; s++) if (**s) sl_push(&dirs, *s);
+    g_strfreev(split);
+    {
+        char *apps = data_home && *data_home ? xasprintf("%s/applications", data_home)
+                                             : xasprintf("%s/.local/share/applications", home && *home ? home : "/tmp");
+        sl_push(&dirs, apps);
+        free(apps);
+    }
+    split = g_strsplit(data_dirs && *data_dirs ? data_dirs : "/usr/local/share:/usr/share", ":", -1);
+    for (s = split; *s; s++) {
+        if (**s) {
+            char *apps = xasprintf("%s/applications", *s);
+            sl_push(&dirs, apps);
+            free(apps);
+        }
+    }
+    g_strfreev(split);
+    split = g_strsplit(current ? current : "", ":", -1);
+    for (s = split; *s; s++) {
+        if (**s) {
+            char *lower = g_ascii_strdown(*s, -1), *name = xasprintf("%s-mimeapps.list", lower);
+            sl_push(&names, name);
+            free(name);
+            g_free(lower);
+        }
+    }
+    g_strfreev(split);
+    sl_push(&names, "mimeapps.list");
+    for (i = 0; i < dirs.count; i++) {
+        for (j = 0; j < names.count; j++) {
+            char *path;
+            if (i == 0 && j == names.count - 1) continue;
+            path = xasprintf("%s/%s", dirs.items[i], names.items[j]);
+            sl_push(paths, path);
+            free(path);
+        }
+    }
+    sl_free(&dirs);
+    sl_free(&names);
+}
+
+static void register_link_handler(void) {
+    const char *config = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+    char *dir = config && *config ? xstrdup(config) : xasprintf("%s/.config", home && *home ? home : "/tmp");
+    char *path = xasprintf("%s/mimeapps.list", dir), *target = NULL, *text = NULL, *out = NULL, *handler = NULL;
+    const char *line_at, *line_end, *after_header, *named_in = NULL;
+    size_t len = 0, i;
+    struct stat st;
+    mode_t mode = 0644;
+    StrList others = {0};
+    if (lstat(path, &st) == 0 && S_ISLNK(st.st_mode)) {
+        target = realpath(path, NULL);
+        if (!target) {
+            LOG("install: %s links to a file that can't be opened (%s); not registering stella:// links", path,
+                strerror(errno));
+            goto out;
+        }
+    }
+    text = read_file(target ? target : path, &len);
+    if (!text && errno != ENOENT) {
+        LOG("install: %s can't be read (%s); not registering stella:// links", path, strerror(errno));
+        goto out;
+    }
+    if (text && strlen(text) != len) {
+        LOG("install: %s isn't text; not registering stella:// links", path);
+        goto out;
+    }
+    if (mimeapps_scan(text, &handler, &line_at, &line_end, &after_header)) {
+        named_in = path;
+    } else {
+        mimeapps_lookup_paths(&others, dir);
+        for (i = 0; i < others.count && !handler; i++) {
+            char *other = read_file(others.items[i], NULL);
+            const char *a, *b, *c;
+            if (other && mimeapps_scan(other, &handler, &a, &b, &c)) named_in = others.items[i];
+            free(other);
+        }
+    }
+    if (handler) {
+        if (strcmp(handler, DESKTOP_ID) != 0)
+            LOG("install: stella:// links open %s (%s), which isn't this install; leaving it", handler, named_in);
+        goto out;
+    }
+    if (line_at) {
+        out = xasprintf("%.*s" LINK_MIME "=" DESKTOP_ID "\n%s", (int)(line_at - text), text, line_end);
+    } else if (after_header) {
+        int newline = after_header == text + len && len && text[len - 1] != '\n';
+        out = xasprintf("%.*s%s" LINK_MIME "=" DESKTOP_ID "\n%s", (int)(after_header - text), text,
+                        newline ? "\n" : "", after_header);
+    } else {
+        int newline = len && text[len - 1] != '\n';
+        out = xasprintf("%s%s%s[Default Applications]\n" LINK_MIME "=" DESKTOP_ID "\n", text ? text : "",
+                        newline ? "\n" : "", len ? "\n" : "");
+    }
+    if (text && stat(target ? target : path, &st) == 0) mode = st.st_mode & 07777;
+    if (!text) mkdirs(dir, 0755);
+    if (write_file_atomic(target ? target : path, out, strlen(out), mode) == 0)
+        LOG("install: stella:// links open %s (%s)", DESKTOP_ID, target ? target : path);
+    else
+        LOG("install: could not register stella:// links in %s: %s", target ? target : path, strerror(errno));
+out:
+    sl_free(&others);
+    g_free(handler);
+    free(out);
+    free(target);
+    free(text);
+    free(path);
+    free(dir);
+}
+
+/* The launcher's path as the program in an Exec key: bare unless it has a character the Desktop
+ * Entry spec reserves. xdg-open's own lookup (every desktop without its own opener: Hyprland,
+ * Sway, i3) takes the key's first word as written, quotes and all, so a quoted path there is a
+ * program it can't find and stella:// links go to the browser instead. */
+static char *desktop_exec_program(const char *path) {
+    const char *p;
+    char *out = malloc(strlen(path) * 4 + 3), *o = out;
+    int quote = 0;
+    if (!out) abort();
+    for (p = path; *p; p++)
+        if (strchr(" \t\n\"'\\><~|&;$*?#()`", *p)) quote = 1;
+    if (quote) *o++ = '"';
+    for (p = path; *p; p++) {
+        if (*p == '%') *o++ = '%';
+        /* Escaped for the quoting (a backslash), then that backslash again as a string value. */
+        else if (quote && (*p == '"' || *p == '`' || *p == '$')) { *o++ = '\\'; *o++ = '\\'; }
+        else if (quote && *p == '\\') { *o++ = '\\'; *o++ = '\\'; *o++ = '\\'; }
+        *o++ = *p;
+    }
+    if (quote) *o++ = '"';
+    *o = 0;
+    return out;
+}
+
 static void install_desktop_entry(void) {
-    char self[PATH_MAX], *installed, *apps, *entry_path, *entry, *old_entry, *icon_src, *icon, *existing;
+    char self[PATH_MAX], *installed, *apps, *entry_path, *entry, *old_entry, *older_entry, *icon_src, *icon, *existing;
+    char *program;
     const char *xdg = getenv("XDG_DATA_HOME"), *packaged = getenv("STELLA_LAUNCHER_PACKAGED");
     ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
     if (n <= 0) return;
@@ -4285,8 +4709,8 @@ static void install_desktop_entry(void) {
     apps = xdg && *xdg ? xasprintf("%s/applications", xdg)
                        : xasprintf("%s/.local/share/applications", getenv("HOME") ? getenv("HOME") : "/tmp");
     mkdirs(apps, 0755);
-    entry_path = xasprintf("%s/stella.desktop", apps);
-    entry = xasprintf(
+    entry_path = xasprintf("%s/" DESKTOP_ID, apps);
+    older_entry = xasprintf(
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=Stella\n"
@@ -4298,28 +4722,62 @@ static void install_desktop_entry(void) {
         "StartupWMClass=Stella\n"
         "StartupNotify=true\n",
         installed, icon);
-    /* The entry before it had the recovery action: a packaged install removes either. */
-    old_entry = entry;
-    entry = xasprintf("%s"
-                      "Actions=recovery;\n"
-                      "\n"
-                      "[Desktop Action recovery]\n"
-                      "Name=Open the launcher (recovery)\n"
-                      "Exec=\"%s\" --recovery\n",
-                      old_entry, installed);
+    old_entry = xasprintf("%s"
+                          "Actions=recovery;\n"
+                          "\n"
+                          "[Desktop Action recovery]\n"
+                          "Name=Open the launcher (recovery)\n"
+                          "Exec=\"%s\" --recovery\n",
+                          older_entry, installed);
+    /* %u: a stella:// link the entry is opened with (MimeType) comes as the launcher's argument. */
+    program = desktop_exec_program(installed);
+    entry = xasprintf(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Stella\n"
+        "Comment=Your personal AI assistant\n"
+        "Exec=%s %%u\n"
+        "Icon=%s\n"
+        "Terminal=false\n"
+        "Categories=Utility;\n"
+        "MimeType=" LINK_MIME ";\n"
+        "StartupWMClass=Stella\n"
+        "StartupNotify=true\n"
+        "Actions=recovery;\n"
+        "\n"
+        "[Desktop Action recovery]\n"
+        "Name=Open the launcher (recovery)\n"
+        "Exec=%s --recovery\n",
+        program, icon, program);
+    free(program);
     existing = read_file(entry_path, NULL);
     if (packaged && *packaged && strcmp(packaged, "0") != 0) {
-        if (existing && (strcmp(existing, entry) == 0 || strcmp(existing, old_entry) == 0) && unlink(entry_path) == 0)
+        if (existing &&
+            (strcmp(existing, entry) == 0 || strcmp(existing, old_entry) == 0 || strcmp(existing, older_entry) == 0) &&
+            unlink(entry_path) == 0)
             LOG("install: packaged; removed %s", entry_path);
     } else {
+        int entry_ok = existing && strcmp(existing, entry) == 0;
         if (file_exists(icon_src)) copy_file(icon_src, icon, 0644);
-        if (!existing || strcmp(existing, entry) != 0) {
-            if (write_file_atomic(entry_path, entry, strlen(entry), 0644) == 0) LOG("install: wrote %s", entry_path);
+        if (!entry_ok) {
+            if (write_file_atomic(entry_path, entry, strlen(entry), 0644) == 0) {
+                entry_ok = 1;
+                char *argv[] = {"update-desktop-database", "-q", apps, NULL};
+                CmdResult r;
+                LOG("install: wrote %s", entry_path);
+                /* The MIME cache in that folder, where there is the tool for it (GIO reads the
+                 * entries themselves; xdg-mime falls back to the cache). */
+                if (run_cmd(argv, NULL, environ, NULL, 10, &r) == 0 && (r.timed_out || r.code != 0))
+                    LOG("install: update-desktop-database exited %d", r.code);
+                cmd_free(&r);
+            }
         }
+        if (entry_ok) register_link_handler();
     }
     free(existing);
     free(entry);
     free(old_entry);
+    free(older_entry);
     free(entry_path);
     free(apps);
     free(icon);
@@ -4327,8 +4785,6 @@ static void install_desktop_entry(void) {
     free(installed);
 }
 
-/* The cache says which bun.lock node_modules was installed for. It goes,
- * durably, before anything changes node_modules or when the lock moves. */
 static void forget_deps(void) {
     pthread_mutex_lock(&state_lock);
     free(S.bun_lock_hash);
@@ -4350,29 +4806,192 @@ static void forget_deps_if_lock_moved(void) {
     free(actual);
 }
 
-/* Returns Electron's binary. With rune set (the Rune engine starts instead)
- * Electron is neither fetched nor needed, and this returns "". */
-/* `quiet` is hydration's run (a thread, Stella already open from its app
- * bundle under Rune): no progress, and nothing to return but "". */
-/* The packages for bun.lock (install-deps.mjs), unless the state says they are in. */
+#define DEPS_REPAIR_FILE "stella-deps-repair.json"
+
+typedef struct {
+    int owed;
+    char *path;
+    char *record;
+    size_t len;
+    char *why;
+} DepsDebt;
+
+static void deps_debt_free(DepsDebt *d) {
+    free(d->path);
+    free(d->record);
+    free(d->why);
+    memset(d, 0, sizeof(*d));
+}
+
+static int read_record(const char *path, char **out, size_t *len_out) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    size_t len = 0, cap = 4096;
+    char *buf;
+    *out = NULL;
+    *len_out = 0;
+    if (fd < 0) return errno == ENOENT ? 0 : -1;
+    buf = malloc(cap + 1);
+    if (!buf) abort();
+    for (;;) {
+        ssize_t n;
+        if (len == cap) {
+            cap *= 2;
+            buf = realloc(buf, cap + 1);
+            if (!buf) abort();
+        }
+        n = read(fd, buf + len, cap - len);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) {
+            int saved = errno;
+            close(fd);
+            free(buf);
+            errno = saved;
+            return -1;
+        }
+        if (n == 0) break;
+        len += (size_t)n;
+    }
+    close(fd);
+    buf[len] = 0;
+    *out = buf;
+    *len_out = len;
+    return 1;
+}
+
+static int deps_debt_recover_claims(const char *dir) {
+    DIR *dh = opendir(dir);
+    struct dirent *e;
+    size_t n = strlen(DEPS_REPAIR_FILE ".launcher-");
+    int stuck = 0;
+    if (!dh) return 0;
+    while ((e = readdir(dh))) {
+        char *claimed, *path;
+        if (strncmp(e->d_name, DEPS_REPAIR_FILE ".launcher-", n) != 0) continue;
+        claimed = xasprintf("%s/%s", dir, e->d_name);
+        path = xasprintf("%s/%s", dir, DEPS_REPAIR_FILE);
+        if (link(claimed, path) == 0 || errno == EEXIST) {
+            unlink(claimed);
+            LOG("prepare: put back the packages owed record an earlier start left aside");
+        } else if (rename(claimed, path) == 0) {
+            LOG("prepare: put back the packages owed record an earlier start left aside");
+        } else {
+            LOG("prepare: could not put %s back: %s", claimed, strerror(errno));
+            stuck = 1;
+        }
+        free(claimed);
+        free(path);
+    }
+    closedir(dh);
+    return stuck;
+}
+
+static void deps_debt_read(DepsDebt *d) {
+    char *dotgit = xasprintf("%s/.git", P.app), *dir;
+    int got;
+    memset(d, 0, sizeof(*d));
+    if (!file_exists(dotgit)) {
+        free(dotgit);
+        return;
+    }
+    free(dotgit);
+    dir = GIT("rev-parse", "--absolute-git-dir");
+    if (!dir || dir[0] != '/') {
+        free(dir);
+        d->owed = 1;
+        d->why = xstrdup("its git dir can't be found");
+        return;
+    }
+    if (deps_debt_recover_claims(dir)) {
+        free(dir);
+        d->owed = 1;
+        d->why = xstrdup("a record left aside can't be put back");
+        return;
+    }
+    d->path = xasprintf("%s/%s", dir, DEPS_REPAIR_FILE);
+    free(dir);
+    got = read_record(d->path, &d->record, &d->len);
+    if (got == 0) return;
+    d->owed = 1;
+    if (got < 0) {
+        d->why = xasprintf("its record can't be read: %s", strerror(errno));
+        return;
+    }
+    {
+        mj_value *json = mj_parse(d->record, d->len);
+        const char *why = json ? mj_get_string(json, "why") : NULL;
+        d->why = xstrdup(why && *why ? why : "unknown");
+        mj_free(json);
+    }
+}
+
+static int deps_debt_discharge(DepsDebt *d, const char *head) {
+    char *now_head, *claimed, *now = NULL;
+    size_t now_len = 0;
+    int got, same, rc = 0;
+    if (!d->owed) return 0;
+    if (!d->path || !d->record || !head) {
+        LOG("prepare: installed, but the packages owed stay recorded for Stella (%s)", d->why);
+        return 0;
+    }
+    now_head = GIT("rev-parse", "HEAD");
+    if (!now_head) {
+        LOG("prepare: HEAD can't be read after the install; the packages owed stay recorded");
+        return 0;
+    }
+    if (strcmp(now_head, head) != 0) {
+        LOG("prepare: HEAD moved from %.12s to %.12s during the install", head, now_head);
+        free(now_head);
+        return -1;
+    }
+    free(now_head);
+    claimed = xasprintf("%s.launcher-%d", d->path, (int)getpid());
+    if (rename(d->path, claimed) != 0) {
+        if (errno != ENOENT) LOG("prepare: could not take up %s: %s; Stella installs again", d->path, strerror(errno));
+        free(claimed);
+        return 0;
+    }
+    got = read_record(claimed, &now, &now_len);
+    same = got > 0 && now_len == d->len && memcmp(now, d->record, now_len) == 0;
+    if (same) {
+        if (unlink(claimed) != 0) LOG("prepare: could not remove %s: %s", claimed, strerror(errno));
+        LOG("prepare: the packages owed (%s) are in at %.12s", d->why, head);
+    } else {
+        if (link(claimed, d->path) == 0 || errno == EEXIST) unlink(claimed);
+        else if (rename(claimed, d->path) != 0)
+            LOG("prepare: could not put %s back: %s", d->path, strerror(errno));
+        if (got > 0) {
+            LOG("prepare: the packages owed were recorded again during the install");
+            rc = -1;
+        } else {
+            LOG("prepare: the packages owed record can't be read again; it stays for Stella");
+        }
+    }
+    free(now);
+    free(claimed);
+    return rc;
+}
+
 static int prepare_packages(int rune, int quiet) {
     char *lock = xasprintf("%s/bun.lock", P.app);
     char *lock_hash = sha256_file(lock);
     char *electron_pkg = xasprintf("%s/node_modules/electron/package.json", P.app);
     char *git_dir = xasprintf("%s/.git", P.app);
+    char *head = NULL;
+    DepsDebt debt = {0};
     int rc = -1, wanted;
     free(lock);
     if (!lock_hash) goto out;
+    if (!quiet) deps_debt_read(&debt);
     pthread_mutex_lock(&state_lock);
-    /* Rune installs leave Electron out (install-deps.mjs), so only Electron's
-     * own runs reinstall for a missing Electron package: switching back to it. */
-    wanted = !S.bun_lock_hash || strcmp(S.bun_lock_hash, lock_hash) != 0 || (!rune && !file_exists(electron_pkg));
+    wanted = !S.bun_lock_hash || strcmp(S.bun_lock_hash, lock_hash) != 0 || (!rune && !file_exists(electron_pkg)) ||
+             debt.owed;
     pthread_mutex_unlock(&state_lock);
+    if (debt.owed) {
+        LOG("prepare: packages are owed (%s); installing them before Stella starts", debt.why);
+        head = GIT("rev-parse", "HEAD");
+    }
     if (wanted) {
         StrList env = base_environment();
-        /* install-deps.mjs (newer app sources) starts bun's cache from a
-         * per-platform seed and fetches Electron and the prepare-install
-         * helpers alongside; older sources get a plain bun install. */
         char *install_deps = xasprintf("%s/packages/desktop/scripts/install-deps.mjs", P.app);
         int seeded = file_exists(install_deps);
         char *plain_argv[] = {g_bun_bin, "install", "--frozen-lockfile", NULL};
@@ -4385,14 +5004,8 @@ static int prepare_packages(int rune, int quiet) {
         LOG("prepare: %s (lock %.12s)", seeded ? "install-deps.mjs" : "bun install --frozen-lockfile", lock_hash);
         env_set(&env, "STELLA_SKIP_BROWSER_HYDRATE", "1");
         env_set(&env, "STELLA_SKIP_OFFICE_HYDRATE", "1");
-        /* base_environment() strips the engine choice; install-deps.mjs
-         * skips Electron and its bundle for Rune. */
         if (rune) env_set(&env, "STELLA_LAUNCHER_ENGINE", "rune");
-        /* Stella is already up: what install-deps holds back for its start
-         * (Claude Code and Antigravity) can go now. */
         if (quiet) env_set(&env, "STELLA_APP_HYDRATION", P.hydration_file);
-        /* Hydration installs beside its git checkout: until .git is in place, the
-         * scripts' git (prepare-install's HEAD) must not find a repository above it. */
         if (!file_exists(git_dir)) {
             char *parent = xstrdup(P.app), *slash = strrchr(parent, '/');
             if (slash && slash != parent) *slash = 0;
@@ -4411,14 +5024,12 @@ static int prepare_packages(int rune, int quiet) {
         free(install_deps);
         if (r.timed_out || r.code != 0) {
             char *tail = last_lines(r.err, 20);
-            /* This run's own output only: the log keeps earlier runs' too. */
             long long log_after = file_size(P.install_log);
             char *logged = file_tail(P.install_log, log_after > log_before
                                                         ? (long)(log_after - log_before < 65536 ? log_after - log_before : 65536)
                                                         : 0);
             if (r.timed_out) set_error("bun install timed out after 30 minutes:\n%s", tail);
             else set_error("bun install failed (exit %d):\n%s", r.code, tail);
-            /* The packages come from the network too: one it cut off is waited out like a download. */
             if (!r.timed_out && output_transient(logged)) mark_error_transient(NULL);
             free(logged);
             free(tail);
@@ -4432,9 +5043,16 @@ static int prepare_packages(int rune, int quiet) {
         S.bun_lock_hash = xstrdup(lock_hash);
         pthread_mutex_unlock(&state_lock);
         state_save();
+        if (deps_debt_discharge(&debt, head) != 0) {
+            forget_deps();
+            set_error("Stella's files changed while it was setting up. Start it again to finish.");
+            goto out;
+        }
     }
     rc = 0;
 out:
+    deps_debt_free(&debt);
+    free(head);
     free(lock_hash);
     free(electron_pkg);
     free(git_dir);
@@ -4477,8 +5095,6 @@ static char *prepare_with(int rune, int quiet) {
         goto out;
     }
     if (!is_executable(electron)) {
-        /* Dependencies installed for Rune have no Electron binary; fetch it
-         * now that Electron starts instead. */
         char *ensure = xasprintf("%s/packages/desktop/scripts/ensure-electron-binary.mjs", P.app);
         if (file_exists(ensure)) {
             StrList env = base_environment();
@@ -4617,7 +5233,7 @@ static Electron *electron_spawn(const char *executable, char **err) {
     posix_spawnattr_t attr;
     sigset_t none, all;
     StrList argv = {0}, env = electron_environment();
-    char *stamp;
+    char *stamp, *link = NULL;
 
     e->chan = e->out = -1;
     log_trim(P.electron_log);
@@ -4658,6 +5274,7 @@ static Electron *electron_spawn(const char *executable, char **err) {
             sl_push(&argv, "--no-sandbox");
         }
     }
+    if ((link = open_url_take())) sl_push(&argv, link);
 
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
@@ -4678,6 +5295,14 @@ static Electron *electron_spawn(const char *executable, char **err) {
     close(child_chan);
     sl_free(&argv);
     sl_free(&env);
+    if (link) {
+        if (rc == 0) {
+            LOG("supervisor: a stella:// link goes with this start");
+            free(link);
+        } else {
+            open_url_requeue(link);
+        }
+    }
     if (rc != 0) {
         *err = xasprintf("posix_spawn %s: %s", executable, strerror(rc));
         close(outp[0]);
@@ -4692,9 +5317,9 @@ static Electron *electron_spawn(const char *executable, char **err) {
     return e;
 }
 
-static void electron_send(Electron *e, const char *json_line) {
+static int electron_send(Electron *e, const char *json_line) {
     size_t len = strlen(json_line), off = 0;
-    if (e->chan < 0) return;
+    if (e->chan < 0) return -1;
     while (off < len) {
         ssize_t w = send(e->chan, json_line + off, len - off, MSG_NOSIGNAL);
         if (w <= 0) {
@@ -4703,6 +5328,7 @@ static void electron_send(Electron *e, const char *json_line) {
         }
         off += (size_t)w;
     }
+    return off == len ? 0 : -1;
 }
 
 static void electron_terminate(Electron *e) {
@@ -4711,7 +5337,6 @@ static void electron_terminate(Electron *e) {
     if (e->kill_at == 0) e->kill_at = now_seconds() + 8;
 }
 
-/* Reads a process's state, parent and process group from /proc/<pid>/stat; 0 when it is gone. */
 static int proc_stat(pid_t pid, char *state, pid_t *ppid, pid_t *pgrp) {
     char path[64], buf[512], *close_paren;
     long parent, group;
@@ -4730,7 +5355,6 @@ static int proc_stat(pid_t pid, char *state, pid_t *ppid, pid_t *pgrp) {
     return 1;
 }
 
-/* Waits until pid is in one of states, or gone. */
 static int wait_for_state(pid_t pid, const char *states, double seconds) {
     double until = now_seconds() + seconds;
     char state;
@@ -4741,14 +5365,6 @@ static int wait_for_state(pid_t pid, const char *states, double seconds) {
     return 0;
 }
 
-/*
- * The engine runs its TS host as the leader of a process group of its own, and only the engine
- * ends that group (TERM, a grace, then KILL). Killing the engine first would orphan a stalled host
- * with its runtime socket still open, so its group is ended here first. The engine is stopped
- * while that happens: a stopped engine can't reap the host, so the host's pid, which is also its
- * group's id, can't be reused under us. The runtime worker has a session of its own and is left to
- * notice the closed socket.
- */
 static void engine_hard_stop(Electron *e) {
     char state;
     pid_t ppid, pgrp, host = 0;
@@ -4831,8 +5447,6 @@ static void handle_prepared(const mj_value *msg) {
     if (noted) state_save();
 }
 
-/* {"op":"sign"} signs HEAD (clean) after a move; {"op":"sign-commit"} signs `commit` ahead of
- * one (STELLA_LAUNCHER_SIGN_COMMIT), so HEAD is signed the moment the move lands. */
 static void handle_sign(Electron *e, const mj_value *msg, int ahead) {
     const mj_value *id = mj_get(msg, "id");
     const char *commit = mj_get_string(msg, "commit");
@@ -4866,35 +5480,69 @@ static void handle_sign(Electron *e, const mj_value *msg, int ahead) {
 
 static void hydrate_start(void);
 static int hydration_running(void);
-enum { SETUP_INSTALL, SETUP_HYDRATE, SETUP_STAGES };
+static void mark_bundle_known_good(const char *commit);
+enum { SETUP_INSTALL, SETUP_HYDRATE, SETUP_START, SETUP_STAGES };
 static int g_install_failed;
 static SetupStartup g_setup_startup;
-/* Provenance only for a bundle this run took from the default published channel. */
 static int g_setup_published_bundle;
 static int setup_active(int stage);
 static void setup_end(int stage, const char *outcome, const char *failure);
 static void setup_counts_flush_later(void);
 static int quit_during_setup_test(void);
+static void setup_start_begin(const char *version);
+static void setup_start_ready(const char *version);
+static void setup_start_unready(const Outcome *result, int shutdown_requested);
+static void setup_stage_touch(int stage);
+
+static int late_exit_notice(Electron *e, int *code, int *expected) {
+    char buf[4096];
+    ssize_t n;
+    size_t off = 0;
+    int found = 0;
+    if (e->chan < 0) return 0;
+    fcntl(e->chan, F_SETFL, O_NONBLOCK);
+    while ((n = read(e->chan, buf, sizeof(buf))) > 0 || (n < 0 && errno == EINTR))
+        if (n > 0) append_buf(&e->chan_buf, &e->chan_len, buf, (size_t)n);
+    while (e->chan_buf && off < e->chan_len) {
+        char *nl = memchr(e->chan_buf + off, '\n', e->chan_len - off);
+        size_t len = nl ? (size_t)(nl - (e->chan_buf + off)) : e->chan_len - off;
+        mj_value *msg = mj_parse(e->chan_buf + off, len);
+        const char *op = mj_get_string(msg, "op");
+        if (op && !strcmp(op, "exiting")) {
+            double c = 0;
+            const mj_value *meant = mj_get(msg, "expected");
+            mj_get_number(msg, "code", &c);
+            *code = (int)c;
+            if (meant && meant->type == MJ_BOOL && meant->boolean) *expected = 1;
+            found = 1;
+        }
+        mj_free(msg);
+        off += len + 1;
+    }
+    e->chan_len = 0;
+    return found;
+}
 
 static Outcome supervise(const char *electron_bin) {
     Outcome result;
     Electron *e;
-    char *err = NULL, *spawned_head;
+    char *err = NULL, *spawned_head, *spawned_bundle;
     double timers[T_COUNT] = {0};
     double ready_at = 0, now;
     char *pending_reason = NULL;
-    int quit_requested = 0, announced = 0, announced_code = 0, exited = 0;
-    /* Stella said its exit before ready is meant (a second launch it handed to the Stella already running). */
+    int quit_requested = 0, announced = 0, announced_code = 0, exited = 0, links_due;
     int expected_exit = 0;
-    /* Someone shut Stella down (the window's Shut down, or a quit signal to this launcher): that
-     * ends the run however the exit goes, never a crash, a failed start or a rollback. */
     int shutdown_requested = 0;
+    int counts_start;
+    char start_version[SETUP_START_VERSION_MAX];
+    double start_touched = 0;
 
     memset(&result, 0, sizeof(result));
     const char *child = g_engine_bin && !strcmp(electron_bin, g_engine_bin) ? "stella-engine" : "Electron";
     spawned_head = g_bundle_stage ? NULL : GIT("rev-parse", "HEAD");
     if (!spawned_head) spawned_head = xstrdup("");
-    if (setup_active(SETUP_INSTALL)) {
+    spawned_bundle = g_bundle_stage && S.bundle_commit ? xstrdup(S.bundle_commit) : NULL;
+    {
         int published_channel = !O.source && !O.backend && !g_server;
         char *published = published_channel && !g_bundle_stage && *spawned_head
                               ? GIT("rev-parse", "--verify", PUBLISHED_REF "^{commit}") : NULL;
@@ -4907,17 +5555,27 @@ static Outcome supervise(const char *electron_bin) {
         setup_startup_begin(&g_setup_startup, release, rune ? (release && g_engine_version ? g_engine_version : "other") : NULL);
         free(published);
     }
+    setup_startup_head(&g_setup_startup, spawned_head);
+    counts_start = !setup_active(SETUP_INSTALL);
+    setup_start_version(start_version, *spawned_head ? spawned_head : spawned_bundle ? spawned_bundle : "",
+                        g_engine_bin && !strcmp(electron_bin, g_engine_bin)
+                            ? (g_engine_version ? g_engine_version : "rune") : NULL);
     e = electron_spawn(electron_bin, &err);
     if (!e) {
         g_setup_startup.termination = "spawn-failed";
         result.kind = OUT_FAILED;
         result.reason = xasprintf("Stella could not be started: %s", err);
+        if (counts_start) {
+            setup_start_begin(start_version);
+            setup_start_unready(&result, 0);
+        }
         free(err);
         free(spawned_head);
+        free(spawned_bundle);
         return result;
     }
     if (g_setup_startup.phase) g_setup_startup.phase = "spawned";
-    /* Cleared before g_current is set: a quit signal from here on is this run's. */
+    if (counts_start) setup_start_begin(start_version);
     g_shutdown = 0;
     g_atomic_int_set(&g_focus, 0);
     g_current = e;
@@ -4960,22 +5618,38 @@ static Outcome supervise(const char *electron_bin) {
                     if (!msg) LOG("channel: ignored malformed line %.200s", e->chan_buf);
                     op = mj_get_string(msg, "op");
                     if (op && !strcmp(op, "startup")) {
-                        if (!ready_at && !pending_reason && !announced)
+                        if (!ready_at && !pending_reason && !announced) {
+                            const char *was = g_setup_startup.phase;
                             setup_startup_progress(&g_setup_startup, mj_get_string(msg, "phase"));
+                            if (g_setup_startup.phase != was) {
+                                setup_stage_touch(SETUP_START);
+                                start_touched = now_seconds();
+                            }
+                        }
                     } else if (op && !strcmp(op, "ready")) {
                         if (pending_reason || announced) {
-                            /* Already given up on (the ready timeout, a reported failure) or on its
-                             * way out: this run failed or is ending, however its ready arrives. */
                             if (ready_at == 0) LOG("supervisor: %s reported ready after this run was ended; ignored", child);
                         } else if (ready_at == 0) {
                             ready_at = now_seconds();
+                            g_setup_startup.ready = 1;
                             LOG("supervisor: ready");
                             trial_confirm();
                             if (setup_active(SETUP_INSTALL)) {
                                 setup_end(SETUP_INSTALL, "done", NULL);
                                 setup_counts_flush_later();
                             }
-                            if (g_bundle_stage) hydrate_start();
+                            setup_start_ready(start_version);
+                            if (g_bundle_stage) {
+                                int first = 0;
+                                pthread_mutex_lock(&state_lock);
+                                if (S.bundle_commit && !S.bundle_ready_at) {
+                                    S.bundle_ready_at = iso_now();
+                                    first = 1;
+                                }
+                                pthread_mutex_unlock(&state_lock);
+                                if (first) state_save();
+                                hydrate_start();
+                            }
                             timers[T_STABLE] = ready_at + O.stable_seconds;
                             ui_set(PHASE_RUNNING, NULL);
                             if (O.self_test && g_ui && O.capture_dir) {
@@ -4989,9 +5663,6 @@ static Outcome supervise(const char *electron_bin) {
                     } else if (op && !strcmp(op, "focused")) {
                         const mj_value *focused = mj_get(msg, "focused");
                         timers[T_FOCUS] = 0;
-                        /* Stella answers only once the compositor focused its window, or with
-                         * focused:false when it declined (the window asked for attention) or is
-                         * still drawing a window it rebuilt (pending: it takes focus once shown). */
                         if (mj_get(msg, "pending"))
                             LOG("supervisor: %s is still drawing its window; it comes forward once shown", child);
                         else if (focused && focused->type == MJ_BOOL && !focused->boolean)
@@ -5013,6 +5684,7 @@ static Outcome supervise(const char *electron_bin) {
                         announced_code = (int)code;
                         LOG("supervisor: %s is exiting with %d", child, announced_code);
                         timers[T_EXIT_GRACE] = now_seconds() + 10;
+                        if (expected_exit || announced_code == RELAUNCH_EXIT_CODE) setup_end(SETUP_START, NULL, NULL);
                     } else if (op && !strcmp(op, "failed")) {
                         const char *reason = mj_get_string(msg, "reason");
                         LOG("supervisor: %s reported failure: %s", child, reason ? reason : "unknown");
@@ -5033,21 +5705,25 @@ static Outcome supervise(const char *electron_bin) {
         }
 
         now = now_seconds();
-        if (g_atomic_int_get(&g_focus)) {
-            char token[sizeof(g_focus_token)];
+        links_due = ready_at && !pending_reason && !announced && !quit_requested && !g_shutdown;
+        if (g_atomic_int_get(&g_focus) || (links_due && open_url_waiting())) {
+            char token[sizeof(g_focus_token)], *url = links_due ? open_url_take() : NULL, *line;
+            char *quoted_url = url ? mj_quote(url) : NULL;
             g_mutex_lock(&g_focus_lock);
             g_atomic_int_set(&g_focus, 0);
             memcpy(token, g_focus_token, sizeof(token));
             g_focus_token[0] = 0;
             g_mutex_unlock(&g_focus_lock);
-            if (token[0]) {
-                char line[sizeof(token) + 32];
-                snprintf(line, sizeof(line), "{\"op\":\"focus\",\"token\":\"%s\"}\n", token);
-                electron_send(e, line);
+            line = xasprintf("{\"op\":\"focus\"%s%s%s%s%s}\n", token[0] ? ",\"token\":\"" : "", token,
+                             token[0] ? "\"" : "", quoted_url ? ",\"url\":" : "", quoted_url ? quoted_url : "");
+            if (electron_send(e, line) == 0 || !url) {
+                if (url) LOG("supervisor: a stella:// link goes to %s", child);
+                free(url);
             } else {
-                electron_send(e, "{\"op\":\"focus\"}\n");
+                open_url_requeue(url);
             }
-            /* A Stella from before "focus" doesn't answer: the window shows instead. */
+            free(line);
+            free(quoted_url);
             timers[T_FOCUS] = now + 1.5;
         }
         if (g_shutdown && !shutdown_requested) {
@@ -5064,7 +5740,7 @@ static Outcome supervise(const char *electron_bin) {
             timers[i] = 0;
             switch (i) {
             case T_READY_TIMEOUT:
-                if (ready_at == 0 && !pending_reason) {
+                if (ready_at == 0 && !pending_reason && !announced) {
                     LOG("supervisor: no ready within %ds", (int)O.ready_timeout);
                     g_setup_startup.termination = "timeout";
                     pending_reason = xasprintf("Stella didn't finish starting within %d seconds.", (int)O.ready_timeout);
@@ -5077,10 +5753,11 @@ static Outcome supervise(const char *electron_bin) {
                     if (out) LOG("supervisor: %ds stable; %s = %.12s", (int)O.stable_seconds, KNOWN_GOOD_REF, spawned_head);
                     else LOG("supervisor: could not mark known-good: %s", last_error());
                     free(out);
+                } else if (!pending_reason && spawned_bundle) {
+                    mark_bundle_known_good(spawned_bundle);
                 }
                 break;
             case T_SELF_TEST_QUIT:
-                /* A self-test proves the whole install, hydration included. */
                 if (hydration_running() && !quit_during_setup_test()) {
                     timers[T_SELF_TEST_QUIT] = now + 0.5;
                     break;
@@ -5107,6 +5784,10 @@ static Outcome supervise(const char *electron_bin) {
                 break;
             }
         }
+        if (!ready_at && counts_start && now - start_touched >= SETUP_START_TOUCH_SECONDS) {
+            if (start_touched) setup_stage_touch(SETUP_START);
+            start_touched = now;
+        }
         if (e->kill_at && now > e->kill_at && !e->reaped) {
             if (e->engine) engine_hard_stop(e);
             else kill(e->pid, SIGKILL);
@@ -5124,6 +5805,10 @@ static Outcome supervise(const char *electron_bin) {
                 while ((n = read(e->out, buf, sizeof(buf))) > 0 || (n < 0 && errno == EINTR))
                     if (n > 0) output_append(e, buf, (size_t)n);
                 if (n < 0) LOG("supervisor: %s's output pipe is still held open by processes it started", child);
+            }
+            if (!announced && late_exit_notice(e, &announced_code, &expected_exit)) {
+                announced = 1;
+                LOG("supervisor: %s announced its exit with %d as it exited", child, announced_code);
             }
         }
     }
@@ -5174,10 +5859,6 @@ static Outcome supervise(const char *electron_bin) {
                 result.reason = xstrdup("Stella quit before it finished starting.");
             } else {
                 result.kind = OUT_QUIT;
-                /* Quitting before it was ready when nobody asked: a version that
-                 * can't start looks like this (launcher_run heals it with
-                 * recover_start_failure or a newer published version, then shows
-                 * the failure). */
                 if (ready_at == 0 && !quit_requested && !expected_exit)
                     result.reason = xstrdup("Stella quit before it finished starting.");
             }
@@ -5192,7 +5873,9 @@ static Outcome supervise(const char *electron_bin) {
         result.since_ready = now_seconds() - ready_at;
     }
 done:
+    if (setup_active(SETUP_START)) setup_start_unready(&result, shutdown_requested);
     free(spawned_head);
+    free(spawned_bundle);
     return result;
 }
 
@@ -5208,10 +5891,6 @@ static int has_known_good(void) {
     return ok;
 }
 
-/* Reinstall: the old checkout goes aside and the next start is a first install, bundle-first
- * like any other (prepare_for_launch: a clone only where there is no bundle for this computer,
- * Electron chosen by hand or an explicit source). Not under a hydration still setting this
- * folder up: it finishes first, or stops when it is only waiting for the connection. */
 static int reinstall(void) {
     while (hydration_running()) {
         if (g_hydrate_waiting) g_hydrate_abandon = 1;
@@ -5233,66 +5912,27 @@ static int reinstall(void) {
     return 0;
 }
 
-static int git_succeeds(const char *const *args) {
-    CmdResult r;
-    int ok;
-    if (git_raw(args, P.app, NULL, &r) != 0) return 0;
-    ok = r.code == 0;
-    cmd_free(&r);
-    return ok;
-}
+#define PUBLISHED_CANDIDATE_REF "refs/stella/published-candidate"
 
-static int is_ancestor(const char *ancestor, const char *of) {
-    return git_succeeds((const char *const[]){"merge-base", "--is-ancestor", ancestor, of, NULL});
-}
-
-/* The commit a ref names, or NULL when there is none. */
-static char *ref_commit(const char *ref) {
-    CmdResult r;
-    char *spec = xasprintf("%s^{commit}", ref), *out = NULL;
-    if (git_raw((const char *const[]){"rev-parse", "--verify", "--quiet", spec, NULL}, P.app, NULL, &r) == 0) {
-        if (r.code == 0) out = trimmed(r.out);
-        cmd_free(&r);
-    }
-    free(spec);
-    if (out && !*out) { free(out); out = NULL; }
-    return out;
-}
-
-/* A merge of two commits as a tree when it is clean, else NULL. With base, the
- * changes from base to theirs go onto ours. */
-static char *clean_merge_tree(const char *base, const char *ours, const char *theirs) {
-    CmdResult r;
-    char *tree = NULL, *nl;
-    /* Git's own merge only: a merge driver from the user's global gitattributes (mergiraf, say) or merge.default
-     * stays out, as in Stella's merges (BUILTIN_MERGE_CONFIG in node-shared/app-source/git.ts). */
-    int rc = base ? git_raw((const char *const[]){"-c", "core.attributesFile=/dev/null", "-c", "merge.default=text",
-                                                  "merge-tree", "--write-tree", "--merge-base", base, ours, theirs, NULL},
-                            P.app, NULL, &r)
-                  : git_raw((const char *const[]){"-c", "core.attributesFile=/dev/null", "-c", "merge.default=text",
-                                                  "merge-tree", "--write-tree", ours, theirs, NULL},
-                            P.app, NULL, &r);
-    if (rc != 0) return NULL;
-    if (r.code == 0) {
-        tree = trimmed(r.out);
-        if ((nl = strchr(tree, '\n'))) *nl = 0;
-        if (!*tree) { free(tree); tree = NULL; }
-    }
-    cmd_free(&r);
-    return tree;
-}
-
-/* Fetches the version of Stella published now into PUBLISHED_REF and returns it. */
+/* Fetches the published tip into a private ref, checks its release signature, and only then moves the
+ * shared published ref to it. The record is raised when the checkout actually moves (take_published). */
 static char *fetch_published(void) {
-    char *out;
+    char *out, *git_dir = xasprintf("%s/.git", P.app), *tip, *moved;
+    const char *branch = O.source ? (O.source_ref ? O.source_ref : upstream_branch()) : NULL;
+    int notes = 0;
+    SarStatement st;
     if (O.source) {
-        char *spec = xasprintf("+%s:%s", O.source_ref ? O.source_ref : "HEAD", PUBLISHED_REF);
+        char *spec = xasprintf("+%s:%s", O.source_ref ? O.source_ref : "HEAD", PUBLISHED_CANDIDATE_REF);
         out = GIT("fetch", "--quiet", "--no-tags", O.source, spec);
         free(spec);
+        if (out && app_release_on()) notes = fetch_release_notes(git_dir, O.source, O.source, NULL);
     } else {
         char *remote = NULL, *token = NULL, *header;
         StrList auth = {0};
-        if (bootstrap_access(&remote, &token) != 0) return NULL;
+        if (bootstrap_access(&remote, &token) != 0) {
+            free(git_dir);
+            return NULL;
+        }
         header = xasprintf("GIT_CONFIG_VALUE_0=Authorization: Bearer %s", token);
         sl_push(&auth, "GIT_CONFIG_COUNT=2");
         sl_push(&auth, "GIT_CONFIG_KEY_0=http.extraHeader");
@@ -5301,393 +5941,101 @@ static char *fetch_published(void) {
         sl_push(&auth, "GIT_CONFIG_VALUE_1=1");
         free(header);
         for (;;) {
-            char *spec = xasprintf("+refs/heads/%s:%s", upstream_branch(), PUBLISHED_REF);
+            char *spec = xasprintf("+refs/heads/%s:%s", upstream_branch(), PUBLISHED_CANDIDATE_REF);
             out = git_run((const char *const[]){"fetch", "--quiet", "--no-tags", remote, spec, NULL}, P.app,
                           (const char *const *)auth.items);
             free(spec);
             if (out || !fall_back_to_legacy_branch()) break;
         }
+        branch = upstream_branch();
+        if (out && app_release_on()) notes = fetch_release_notes(git_dir, remote, remote, (const char *const *)auth.items);
         sl_free(&auth);
         free(remote);
         free(token);
     }
-    if (!out) return NULL;
-    free(out);
-    return GIT("rev-parse", "--verify", PUBLISHED_REF "^{commit}");
-}
-
-/* HEAD moved onto `onto`: a fast-forward when HEAD has nothing of its own, else
- * a clean merge commit. NULL when they don't merge cleanly. */
-static char *onto_published(const char *head, const char *onto) {
-    char *tree, *subject, *commit;
-    if (is_ancestor(head, onto)) return xstrdup(onto);
-    if (!(tree = clean_merge_tree(NULL, head, onto))) return NULL;
-    subject = xasprintf("Merge the published Stella update %.12s", onto);
-    commit = git_run((const char *const[]){"commit-tree", tree, "-p", head, "-p", onto, "-m", subject, NULL}, P.app,
-                     IDENTITY_ENV);
-    free(subject);
-    free(tree);
-    return commit;
-}
-
-static int checkout_clean(void) {
-    StrList dirty = {0};
-    int clean;
-    if (changed_files(&dirty) != 0) return 0;
-    clean = dirty.count == 0;
-    sl_free(&dirty);
-    return clean;
-}
-
-/* Fast-forwards HEAD to `to` (a descendant) and signs it. `to` is signed and the move journaled
- * before git touches a file, as Stella's own moves are: one cut short is settled at the next
- * start (settle_interrupted_move). Not while an earlier move is still unsettled (its journal
- * would be lost). */
-static int advance_head(const char *to) {
-    ApplyJournal earlier;
-    char *from = GIT("rev-parse", "HEAD"), *presigned, *out, *signed_head;
-    if (!from) return -1;
-    if (read_apply_journal(&earlier)) {
-        apply_journal_free(&earlier);
-        free(from);
-        set_error("An earlier move of Stella's files is still being finished.");
-        return -1;
-    }
-    if (!(presigned = sign_commit(to))) { free(from); return -1; }
-    free(presigned);
-    if (write_apply_journal(from, to) != 0) { free(from); return -1; }
-    out = GIT("merge", "--ff-only", "--quiet", to);
-    if (!out) {
-        /* git refused before or after writing files: put back what it wrote. */
-        settle_interrupted_move();
-        free(from);
-        return -1;
+    if (!out || notes != 0) {
+        free(out);
+        free(git_dir);
+        return NULL;
     }
     free(out);
-    free(from);
-    signed_head = sign_head(to);
-    if (!signed_head) return -1;
-    free(signed_head);
-    remove_apply_journal();
-    return 0;
+    tip = GIT("rev-parse", "--verify", PUBLISHED_CANDIDATE_REF "^{commit}");
+    if (tip) {
+        int verdict = check_release_note(git_dir, tip, branch, &st);
+        if (verdict == SAR_INVALID || app_release_admit(tip, branch, verdict, &st, 0, SAR_SOURCE_KIND) != 0) {
+            LOG("release: not taking the published %.12s: %s", tip, last_error());
+            free(tip);
+            tip = NULL;
+        } else {
+            pthread_mutex_lock(&g_app_release_lock);
+            free(g_published_tip);
+            g_published_tip = xstrdup(tip);
+            g_published_release = st;
+            g_published_verdict = verdict;
+            pthread_mutex_unlock(&g_app_release_lock);
+        }
+    }
+    if (tip && !(moved = GIT("update-ref", PUBLISHED_REF, tip))) {
+        free(tip);
+        tip = NULL;
+    } else if (tip) {
+        free(moved);
+    }
+    free(git_dir);
+    return tip;
 }
 
-/* Stella didn't start. When a newer version of Stella has been published, move
- * to it and start that before asking anything: a version that can't start
- * can't update itself. Not the version Stella last went back from, and only
- * once per published version (after the move it is part of HEAD). */
+/* Raises the shared record to the published tip fetch_published checked, before the checkout moves onto
+ * it: 0, or -1 when it may not be taken. */
+static int take_published(const char *tip) {
+    SarStatement st;
+    int verdict, known;
+    const char *branch = O.source ? (O.source_ref ? O.source_ref : upstream_branch()) : upstream_branch();
+    pthread_mutex_lock(&g_app_release_lock);
+    known = g_published_tip && !strcmp(g_published_tip, tip);
+    st = g_published_release;
+    verdict = g_published_verdict;
+    pthread_mutex_unlock(&g_app_release_lock);
+    if (!known) {
+        set_error("the published %.12s was not checked", tip);
+        return -1;
+    }
+    return app_release_admit(tip, branch, verdict, &st, 1, SAR_SOURCE_KIND);
+}
 static int pull_forward_after_failure(void) {
-    char *head = NULL, *tip = NULL, *fled = NULL, *to = NULL, *git_dir;
-    int moved = 0, has_git;
+    char *git_dir;
+    int has_git;
     if (!g_git || !g_signer) return 0;
     git_dir = xasprintf("%s/.git", P.app);
     has_git = file_exists(git_dir);
     free(git_dir);
     if (!has_git) return 0;
-    if (!checkout_clean()) {
-        LOG("start-failure: the checkout has uncommitted changes; not moving it");
-        return 0;
-    }
-    if (!(head = GIT("rev-parse", "HEAD"))) goto out;
-    if (!(tip = fetch_published())) {
-        LOG("start-failure: couldn't check for a newer version: %s", last_error());
-        goto out;
-    }
-    if (is_ancestor(tip, head)) {
-        LOG("start-failure: nothing newer is published (published %.12s, here %.12s)", tip, head);
-        goto out;
-    }
-    if ((fled = ref_commit(RETURNED_FROM_REF)) && is_ancestor(tip, fled)) {
-        LOG("start-failure: the published %.12s is the version Stella went back from; not taking it again", tip);
-        goto out;
-    }
-    if (!(to = onto_published(head, tip))) {
-        LOG("start-failure: %.12s and the published %.12s don't merge cleanly; leaving it", head, tip);
-        goto out;
-    }
-    progress_show("Updating Stella…", 0.30, 0.40);
-    if (advance_head(to) != 0) {
-        LOG("start-failure: moving to %.12s failed: %s", to, last_error());
-        goto out;
-    }
-    LOG("start-failure: moved %.12s to %.12s (published %.12s); starting that", head, to, tip);
-    moved = 1;
-out:
-    free(head);
-    free(tip);
-    free(fled);
-    free(to);
-    return moved;
+    return sk_pull_forward_after_failure(host());
 }
 
-/* parent with each first-parent commit after ret (up to HEAD) applied again in
- * order, then the published tip merged: a commit, or NULL when any step doesn't
- * apply cleanly. The commits it makes along the way are only for their trees
- * and merge bases. */
-static char *replay_after_return(const char *ret, const char *parent, const char *tip) {
-    char *range = xasprintf("%s..HEAD", ret), *list, *line, *save = NULL, *cur = xstrdup(parent);
-    list = GIT("rev-list", "--first-parent", "--reverse", "--parents", range);
-    free(range);
-    if (!list) { free(cur); return NULL; }
-    for (line = strtok_r(list, "\n", &save); line && cur; line = strtok_r(NULL, "\n", &save)) {
-        char *fields = NULL, *commit = strtok_r(line, " ", &fields), *first = strtok_r(NULL, " ", &fields), *other;
-        if (!commit || !first) continue;
-        other = strtok_r(NULL, " ", &fields);
-        if (!other) {
-            /* A change of its own: what it changed goes onto cur. */
-            char *tree = clean_merge_tree(first, cur, commit), *next = NULL;
-            if (tree)
-                next = git_run((const char *const[]){"commit-tree", tree, "-p", cur, "-m", "replay", NULL}, P.app,
-                               IDENTITY_ENV);
-            free(tree);
-            free(cur);
-            cur = next;
-            continue;
-        }
-        /* A merge: what it merged is merged again. */
-        for (; other && cur; other = strtok_r(NULL, " ", &fields)) {
-            char *tree = clean_merge_tree(NULL, cur, other), *next = NULL;
-            if (tree)
-                next = git_run((const char *const[]){"commit-tree", tree, "-p", cur, "-p", other, "-m", "replay", NULL},
-                               P.app, IDENTITY_ENV);
-            free(tree);
-            free(cur);
-            cur = next;
-        }
-    }
-    free(list);
-    if (cur && !is_ancestor(tip, cur)) {
-        char *tree = clean_merge_tree(NULL, cur, tip), *next = NULL;
-        if (tree)
-            next = git_run((const char *const[]){"commit-tree", tree, "-p", cur, "-p", tip, "-m", "replay", NULL}, P.app,
-                           IDENTITY_ENV);
-        free(tree);
-        free(cur);
-        cur = next;
-    }
-    return cur;
-}
-
-/* Undo in launchers before this one added a commit with the last working
- * version's tree ("Return to the last working version"), and every update
- * merged since kept that version's files. Once a newer version is published,
- * bring back what that commit took out and take the published version, so
- * the install runs the published version again. Once per such commit
- * (HEALED_RETURN_REF), whatever the outcome. */
-static char *pinned_engine(const char *rev);
 static void take_published_engine_version(void);
 
-static void heal_returned_version(void) {
-    char *log_out, *line, *save = NULL;
-    char *ret = NULL, *parent = NULL, *healed = NULL, *head = NULL, *tip = NULL;
-    char *tree = NULL, *back = NULL, *to = NULL;
-    log_out = GIT("log", "--first-parent", "-n", "300", "--format=%H %P%x09%ce%x09%s", "HEAD");
-    if (!log_out) return;
-    for (line = strtok_r(log_out, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-        char *tab = strchr(line, '\t'), *tab2, *space;
-        if (!tab) continue;
-        *tab = 0;
-        if (!(tab2 = strchr(tab + 1, '\t'))) continue;
-        *tab2 = 0;
-        if (strcmp(tab + 1, "stella@localhost") != 0 || strcmp(tab2 + 1, RETURN_SUBJECT) != 0) continue;
-        space = strchr(line, ' ');
-        if (!space || !space[1] || strchr(space + 1, ' ')) continue;
-        *space = 0;
-        ret = xstrdup(line);
-        parent = xstrdup(space + 1);
-        break;
+static void heal_returned_version(void) { sk_heal_returned_version(host()); }
+
+static void note_returned_from(const char *head) {
+    char note[256];
+    if (!setup_startup_note(note, sizeof note, &g_setup_startup, head)) return;
+    char *dir = GIT("rev-parse", "--absolute-git-dir");
+    if (!dir || dir[0] != '/') {
+        free(dir);
+        LOG("recovery: could not find the git dir for %s", RETURNED_FROM_NOTE);
+        return;
     }
-    free(log_out);
-    if (!ret) return;
-    healed = ref_commit(HEALED_RETURN_REF);
-    if (healed && !strcmp(healed, ret)) goto out;
-    if (!checkout_clean()) goto out;
-    if (!(head = GIT("rev-parse", "HEAD"))) goto out;
-    if (!(tip = fetch_published())) {
-        LOG("heal: couldn't check for a newer version: %s", last_error());
-        goto out;
-    }
-    if (is_ancestor(tip, parent)) {
-        LOG("heal: %.12s went back from %.12s; nothing newer is published yet", ret, parent);
-        goto out;
-    }
-    {
-        char *mark = GIT("update-ref", HEALED_RETURN_REF, ret);
-        if (!mark) goto out;
-        free(mark);
-    }
-    /* What came after the return (updates merged, changes made) goes again onto
-     * the version it went back from, then the published version: the result is
-     * what the install would run had it never gone back. Merges since then kept
-     * the old files, so re-applying what the return took out onto HEAD would
-     * also undo fixes those merges brought. */
-    if (!(back = replay_after_return(ret, parent, tip))) {
-        LOG("heal: what came after %.12s doesn't apply cleanly onto %.12s and the published %.12s; leaving it", ret,
-            parent, tip);
-        goto out;
-    }
-    {
-        char *spec = xasprintf("%s^{tree}", back);
-        tree = GIT("rev-parse", spec);
-        free(spec);
-    }
-    if (!tree) goto out;
-    to = is_ancestor(tip, head)
-             ? git_run((const char *const[]){"commit-tree", tree, "-p", head, "-m",
-                                             "Bring back the version the return to the last working version took out", NULL},
-                       P.app, IDENTITY_ENV)
-             : git_run((const char *const[]){"commit-tree", tree, "-p", head, "-p", tip, "-m",
-                                             "Bring back the version the return to the last working version took out", NULL},
-                       P.app, IDENTITY_ENV);
-    if (!to) goto out;
-    progress_show("Updating Stella…", 0.30, 0.40);
-    if (advance_head(to) != 0) {
-        LOG("heal: moving to %.12s failed: %s", to, last_error());
-        goto out;
-    }
-    LOG("heal: brought back what %.12s took out and took the published %.12s: %.12s -> %.12s", ret, tip, head, to);
-out:
-    free(ret); free(parent); free(healed); free(head); free(tip);
-    free(tree); free(back); free(to);
+    char *path = xasprintf("%s/%s", dir, RETURNED_FROM_NOTE);
+    if (write_file_atomic(path, note, strlen(note), 0644) != 0) LOG("recovery: could not write %s", path);
+    free(path);
+    free(dir);
 }
 
-/* known with HEAD's own changes since it applied again in order, each with its
- * message: the commits on HEAD's first-parent line after known that the
- * published history doesn't have (changes applied here, changes merged from
- * the user's other computers). known itself when there are none; NULL when
- * the published history isn't here to tell them apart, or one of them doesn't
- * apply cleanly onto known (or brings published commits newer than known). */
-static char *replay_own_changes(const char *known) {
-    char *published = ref_commit(PUBLISHED_REF), *range, *not_published, *list, *line, *save = NULL, *cur;
-    int count = 0;
-    if (!published) return NULL;
-    range = xasprintf("%s..HEAD", known);
-    not_published = xasprintf("^%s", published);
-    list = GIT("rev-list", "--first-parent", "--reverse", "--parents", range, not_published);
-    free(range);
-    free(not_published);
-    if (!list) { free(published); return NULL; }
-    cur = xstrdup(known);
-    for (line = strtok_r(list, "\n", &save); line && cur; line = strtok_r(NULL, "\n", &save)) {
-        char *fields = NULL, *commit = strtok_r(line, " ", &fields), *first = strtok_r(NULL, " ", &fields), *other;
-        char *message, *tree = NULL, *next = NULL;
-        if (!commit || !first) continue;
-        other = strtok_r(NULL, " ", &fields);
-        if (other && is_ancestor(other, published)) continue; /* an update */
-        if (other) {
-            /* A merge from elsewhere: merged again, unless it would bring published
-             * commits known doesn't have (the version being left). */
-            char *base = GIT("merge-base", other, published);
-            int newer = base && !is_ancestor(base, known);
-            free(base);
-            if (newer) { free(cur); cur = NULL; break; }
-            tree = clean_merge_tree(NULL, cur, other);
-        } else {
-            tree = clean_merge_tree(first, cur, commit);
-        }
-        message = tree ? GIT("log", "-1", "--format=%B", commit) : NULL;
-        if (message)
-            next = other ? git_run((const char *const[]){"commit-tree", tree, "-p", cur, "-p", other, "-m", message, NULL},
-                                   P.app, IDENTITY_ENV)
-                         : git_run((const char *const[]){"commit-tree", tree, "-p", cur, "-m", message, NULL}, P.app,
-                                   IDENTITY_ENV);
-        free(message);
-        free(tree);
-        free(cur);
-        cur = next;
-        count++;
-    }
-    free(list);
-    free(published);
-    if (cur && count) LOG("recovery: %d change(s) of this install's own go again onto %.12s", count, known);
-    return cur;
-}
-
-/* Back to the last working version. Automatic (a start that failed) only when
- * this install's own changes since then come along: 1, changing nothing, when
- * they wouldn't. Chosen in the recovery window, it goes back regardless; they
- * stay under RETURNED_FROM_REF. */
 static int return_to_known_good(int automatic) {
-    StrList dirty = {0};
-    char *head, *known_tree, *head_tree, *signed_head, *replayed = NULL;
     if (!has_known_good()) return reinstall();
-    /* A Return from the recovery window can come before prepare_for_launch made the signer: make
-     * it before any ref or file moves, so a key that can't be read changes nothing. */
     if (!signer()) return -1;
-    {
-        char *known = GIT("rev-parse", KNOWN_GOOD_REF "^{commit}"), *at = GIT("rev-parse", "HEAD");
-        if (known && at && strcmp(known, at) != 0 && is_ancestor(known, at)) {
-            replayed = replay_own_changes(known);
-            if (!replayed && automatic) {
-                LOG("recovery: this install's own changes since %.12s don't go again onto it; not going back by itself",
-                    known);
-                free(known);
-                free(at);
-                return 1;
-            }
-        }
-        free(known);
-        free(at);
-    }
-    if (changed_files(&dirty) != 0) { free(replayed); return -1; }
-    if (dirty.count) {
-        char *stamp = iso_now(), *msg = xasprintf("Stella recovery %s", stamp);
-        char *out = git_run((const char *const[]){"stash", "push", "--include-untracked", "-m", msg, NULL}, P.app,
-                            IDENTITY_ENV);
-        free(stamp);
-        free(msg);
-        sl_free(&dirty);
-        if (!out) { free(replayed); return -1; }
-        free(out);
-        LOG("recovery: stashed uncommitted changes");
-    }
-    head = GIT("rev-parse", "HEAD");
-    known_tree = GIT("rev-parse", KNOWN_GOOD_REF "^{tree}");
-    head_tree = GIT("rev-parse", "HEAD^{tree}");
-    if (!head || !known_tree || !head_tree) {
-        free(head); free(known_tree); free(head_tree); free(replayed);
-        return -1;
-    }
-    if (strcmp(known_tree, head_tree) != 0) {
-        char *known = GIT("rev-parse", KNOWN_GOOD_REF "^{commit}");
-        if (known && is_ancestor(known, head)) {
-            /* Back to that commit itself, not a new one with its tree: later
-             * updates then arrive as they would have, with nothing of the
-             * version that broke reverted inside them. RETURNED_FROM_REF keeps
-             * what was left, so a failed start doesn't take it again. */
-            char *saved = GIT("update-ref", RETURNED_FROM_REF, head);
-            char *moved = saved ? GIT("reset", "--hard", "--quiet", known) : NULL;
-            free(saved);
-            if (!moved) { free(known); free(head); free(known_tree); free(head_tree); free(replayed); return -1; }
-            LOG("recovery: went back from %.12s to the last working version %.12s", head, known);
-            free(moved);
-            if (replayed && strcmp(replayed, known) != 0) {
-                char *on = GIT("merge", "--ff-only", "--quiet", replayed);
-                if (on) LOG("recovery: this install's own changes are back on top: %.12s", replayed);
-                else LOG("recovery: putting this install's own changes back failed: %s", last_error());
-                free(on);
-            }
-        } else {
-            char *commit = git_run((const char *const[]){"commit-tree", known_tree, "-p", head, "-m",
-                                                         RETURN_SUBJECT, NULL},
-                                   P.app, IDENTITY_ENV);
-            char *merged = commit ? GIT("merge", "--ff-only", commit) : NULL;
-            if (!merged) {
-                free(commit); free(known); free(head); free(known_tree); free(head_tree); free(replayed);
-                return -1;
-            }
-            LOG("recovery: returned to known-good tree %.12s as %.12s", known_tree, commit);
-            free(merged);
-            free(commit);
-        }
-        free(known);
-    }
-    free(head); free(known_tree); free(head_tree); free(replayed);
-    forget_deps();
-    signed_head = sign_head(NULL);
-    if (!signed_head) return -1;
-    free(signed_head);
-    return 0;
+    return sk_return_to_known_good(host(), automatic);
 }
 
 #define UPDATE_BASE_URL RELEASES_URL "/launcher/stable"
@@ -5701,13 +6049,11 @@ static CheckResult g_first_check = CHECK_OFF;
 static const char *g_update_status;
 static double g_update_from, g_update_to;
 static unsigned g_update_seq;
-/* The update thread checks on its schedule or when asked (check_for_update_now). */
 static GCond g_update_cond;
 static int g_updates_on, g_check_requested;
 static unsigned g_checks_done;
 static CheckResult g_last_check = CHECK_OFF;
 
-/* The running image, to tell a launcher staged at bin/stella-launcher from this one. */
 static struct stat g_own_exe;
 static int g_own_exe_known;
 
@@ -5730,23 +6076,12 @@ static const char *update_asset(void) {
 
 static char *installed_launcher(void) { return xasprintf("%s/stella-launcher", P.bin_dir); }
 
-/*
- * A verified launcher update waits in its own slot beside the installed launcher
- * (bin/stella-launcher.candidate) and is only a candidate: bin/stella-launcher, which
- * the desktop entry starts, stays the launcher that last got Stella to ready. The
- * installed launcher starts the candidate on trial (trial_run), handing it the
- * single-instance lock; the candidate moves itself to bin/stella-launcher only once
- * Stella reported ready under it in time and the installed launcher has exited
- * (trial_confirm). A candidate that exits, crashes or hangs before that is refused: launcher-trial.json keeps its version so it is never
- * staged or tried again, and the installed launcher starts Stella itself. A distinct
- * newer version, or opening the launcher's window (--recovery), clears the refusal.
- */
 static char *candidate_launcher(void) { return xasprintf("%s/stella-launcher.candidate", P.bin_dir); }
 
 typedef struct {
-    int candidate; /* the version on trial (or about to be); 0 none */
-    int attempts;  /* trials of that version that never reported back (the trying launcher was stopped) */
-    int refused;   /* a version that failed its trial; 0 none */
+    int candidate;
+    int attempts;
+    int refused;
 } TrialRecord;
 
 static GMutex g_trial_lock;
@@ -5764,7 +6099,6 @@ static TrialRecord trial_read(void) {
     return t;
 }
 
-/* Written durably: the record must outlive a power cut that follows the trial. */
 static void trial_write(TrialRecord t) {
     char *text = xasprintf("{\"candidate\":%d,\"attempts\":%d,\"refused\":%d}\n", t.candidate, t.attempts, t.refused);
     char *tmp = xasprintf("%s.tmp-%d", P.trial_file, (int)getpid());
@@ -5825,7 +6159,7 @@ static int probe_version(const char *binary) {
     return version;
 }
 
-static char *fetch(const char *url, int trim_text) {
+static char *fetch_sized(const char *url, int trim_text, size_t *len) {
     char *argv[] = {"curl", "-fsSL", "--retry", "2", "--connect-timeout", "30", "--max-time", "60", (char *)url, NULL};
     StrList env = base_environment();
     CmdResult r;
@@ -5833,6 +6167,7 @@ static char *fetch(const char *url, int trim_text) {
     if (run_cmd(argv, NULL, env.items, NULL, 90, &r) == 0) {
         if (!r.timed_out && r.code == 0) {
             text = trim_text ? trimmed(r.out) : xstrdup(r.out);
+            if (len) *len = r.out_len;
         } else {
             const char *said = r.err ? strstr(r.err, "returned error: ") : NULL;
             long status = said ? strtol(said + strlen("returned error: "), NULL, 10) : 0;
@@ -5849,7 +6184,23 @@ static char *fetch(const char *url, int trim_text) {
     return text;
 }
 
+static char *fetch(const char *url, int trim_text) { return fetch_sized(url, trim_text, NULL); }
+
 static char *fetch_text(const char *url) { return fetch(url, 1); }
+
+/* SHA256SUMS as signed: refused when it holds a NUL, which the C string would cut short. */
+static char *fetch_sums(const char *base) {
+    char *url = xasprintf("%s/SHA256SUMS", base), *sums;
+    size_t len = 0;
+    sums = fetch_sized(url, 0, &len);
+    free(url);
+    if (sums && strlen(sums) != len) {
+        LOG("update: SHA256SUMS holds a NUL byte; refused");
+        free(sums);
+        return NULL;
+    }
+    return sums;
+}
 
 /* The publisher signs "stella-launcher-update\n<VERSION>\n" followed by the exact
  * SHA256SUMS bytes, so a signature binds the version to the binaries' hashes. */
@@ -5883,6 +6234,125 @@ out:
     return ok;
 }
 
+/* 0 while releases without a hybrid signature still count here, 1 once they don't, -1 when that can't
+ * be read (counted as 1). */
+static int release_state(void) {
+    char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE);
+    struct stat st;
+    int state = stat(path, &st) == 0 ? 1 : errno == ENOENT ? 0 : -1;
+    free(path);
+    return state;
+}
+
+static int release_ratcheted(void) { return release_state() != 0; }
+
+static char *candidate_provenance(const char *slot) { return xasprintf("%s.hybrid", slot); }
+
+/* Once ratcheted, a staged launcher runs (even for --version) only when it was staged from a release
+ * whose hybrid signature verified: its <slot>.hybrid holds the sha256 that release listed for it. */
+static int candidate_vouched(const char *slot) {
+    char *mark, *recorded, *actual;
+    int ok;
+    if (release_state() == 0 || !file_exists(slot)) return 1;
+    mark = candidate_provenance(slot);
+    recorded = read_file(mark, NULL);
+    actual = sha256_file(slot);
+    ok = recorded && actual && !strcmp(g_strstrip(recorded), actual);
+    free(mark);
+    free(recorded);
+    free(actual);
+    return ok;
+}
+
+/* The check, removing the staged launcher (and forgetting it was staged) when it falls short. Callers hold
+ * g_stage_lock and don't call it while a trial has claimed the slot. */
+static int candidate_trusted(const char *slot) {
+    char *mark;
+    if (candidate_vouched(slot)) return 1;
+    LOG("update: removing the staged launcher %s: it wasn't staged from a release with a valid post-quantum signature",
+        slot);
+    mark = candidate_provenance(slot);
+    unlink(slot);
+    unlink(mark);
+    free(mark);
+    g_staged_version = 0;
+    return 0;
+}
+
+/* The release's hybrid signature (pq/stella_pq.h) against the pinned RELEASE_PUBLIC_KEY: 1 valid, 0
+ * not published (or no key pinned), -1 refused or unreadable. Once one verifies, this install records it
+ * and from then on a release without a valid hybrid signature is refused. */
+static int release_hybrid_check(const char *base, long version, const char *sums) {
+    size_t key_len = 0, sig_len = 0;
+    unsigned char *key = NULL, *sig = NULL;
+    char *url, *text;
+    int result = -1;
+    if (!*RELEASE_PUBLIC_KEY) {
+        if (!release_ratcheted()) return 0;
+        LOG("update: this launcher pins no post-quantum release key, which every release must be checked with here now");
+        return -1;
+    }
+    url = xasprintf("%s/%s", base, SPQ_RELEASE_SIGNATURE_FILE);
+    text = fetch_text(url);
+    free(url);
+    if (!text) {
+        if (last_error_transient() == NET_RETRY_MISSING) return 0;
+        LOG("update: %s couldn't be read", SPQ_RELEASE_SIGNATURE_FILE);
+        return -1;
+    }
+    key = spq_unbase64(RELEASE_PUBLIC_KEY, &key_len);
+    sig = spq_unbase64(text, &sig_len);
+    if (spq_release_verify(key, key_len, (unsigned long long)version, sums, strlen(sums), sig, sig_len)) {
+        result = 1;
+        if (release_state() == 0) {
+            char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE), *slot = candidate_launcher();
+            int failed;
+            /* Published under g_stage_lock, which a trial holds from its final check through its spawn, so the
+             * candidate starts under the policy from either before or after this, never a mix. A slot claimed
+             * for a trial is cleaned up once the trial lets it go. */
+            g_mutex_lock(&g_stage_lock);
+            failed = write_file_atomic(path, SPQ_RELEASE_ALG "\n", strlen(SPQ_RELEASE_ALG "\n"), 0644) != 0 ? errno : 0;
+            if (!failed) {
+                fsync_dir(P.root);
+                if (!g_atomic_int_get(&g_trial_running)) candidate_trusted(slot);
+            }
+            g_mutex_unlock(&g_stage_lock);
+            if (!failed) {
+                LOG("update: %ld carries a valid post-quantum signature; releases without one are refused from now on",
+                    version);
+            } else {
+                LOG("update: could not record that releases need a post-quantum signature here (%s); not updating",
+                    strerror(failed));
+                result = -1;
+            }
+            free(slot);
+            free(path);
+        }
+    } else {
+        LOG("update: %s does not verify against the pinned key", SPQ_RELEASE_SIGNATURE_FILE);
+    }
+    free(key);
+    free(sig);
+    free(text);
+    return result;
+}
+
+static int release_signature_valid(const char *base, long version, const char *sums, const char *classical, int *hybrid) {
+    *hybrid = 0;
+    switch (release_hybrid_check(base, version, sums)) {
+    case 1:
+        *hybrid = 1;
+        return 1;
+    case -1:
+        return 0;
+    }
+    if (release_ratcheted()) {
+        LOG("update: %ld has no post-quantum signature, which every release must have here now", version);
+        return 0;
+    }
+    return update_signature_valid(version, sums, classical);
+}
+
 static char *sum_for(const char *sums, const char *name) {
     const char *line = sums;
     size_t name_len = strlen(name);
@@ -5908,10 +6378,17 @@ static int staged_launcher_version(void);
 static CheckResult update_check(const char *base) {
     char *url = xasprintf("%s/VERSION", base), *text = fetch_text(url), *end;
     long published = text ? strtol(text, &end, 10) : -1;
-    char *sums = NULL, *signature = NULL, *sum = NULL, *staged = NULL, *installed = NULL;
-    int probed;
+    char *sums = NULL, *signature = NULL, *sum = NULL, *staged = NULL, *installed = NULL, *provenance = NULL;
+    int probed, hybrid = 0;
     CheckResult result = CHECK_FAILED;
     free(url);
+    if (text && end != text) {
+        const char *first = text;
+        while (g_ascii_isspace(*first)) first++;
+        while (g_ascii_isspace(*end)) end++;
+        /* A build number as sign-launcher-release.ts signs it: decimal, 1..INT_MAX, only whitespace around it. */
+        if (*end || published > INT_MAX || !g_ascii_isdigit(*first) || *first == '0') published = -1;
+    }
     if (!text || end == text || published <= 0) {
         LOG("update: no published version (%s)", text ? text : "unreachable");
         goto out;
@@ -5919,6 +6396,8 @@ static CheckResult update_check(const char *base) {
     if (published <= LAUNCHER_VERSION || published <= g_staged_version || published <= staged_launcher_version()) {
         LOG("update: %ld is current", published);
         result = CHECK_CURRENT;
+        if (*RELEASE_PUBLIC_KEY && !release_ratcheted() && (sums = fetch_sums(base)))
+            release_hybrid_check(base, published, sums);
         goto out;
     }
     if (published == trial_refused_version()) {
@@ -5926,19 +6405,17 @@ static CheckResult update_check(const char *base) {
         result = CHECK_CURRENT;
         goto out;
     }
-    if (g_trial_running) {
+    if (g_atomic_int_get(&g_trial_running)) {
         LOG("update: a launcher is on trial; checking again later");
         goto out;
     }
     LOG("update: %ld available (running %d)", published, LAUNCHER_VERSION);
     update_report("Downloading update…", 0.05, 0.7);
-    url = xasprintf("%s/SHA256SUMS", base);
-    sums = fetch(url, 0);
-    free(url);
+    sums = fetch_sums(base);
     url = xasprintf("%s/SHA256SUMS.sig", base);
     signature = fetch_text(url);
     free(url);
-    if (!sums || !update_signature_valid(published, sums, signature)) goto out;
+    if (!sums || !release_signature_valid(base, published, sums, signature, &hybrid)) goto out;
     if (!(sum = sum_for(sums, update_asset()))) {
         LOG("update: %s isn't in SHA256SUMS", update_asset());
         goto out;
@@ -5962,8 +6439,6 @@ static CheckResult update_check(const char *base) {
         goto out;
     }
     LOG("update: verified %ld", published);
-    /* Into the candidate slot, never over the installed launcher: it only gets there
-     * once its trial succeeded (trial_confirm). */
     installed = candidate_launcher();
     {
         int fd = open(staged, O_RDONLY | O_CLOEXEC);
@@ -5972,17 +6447,28 @@ static CheckResult update_check(const char *base) {
             close(fd);
         }
     }
-    if (g_trial_running) {
+    g_mutex_lock(&g_stage_lock);
+    if (g_atomic_int_get(&g_trial_running)) {
+        g_mutex_unlock(&g_stage_lock);
         LOG("update: a launcher went on trial meanwhile; staging %ld later", published);
         unlink(staged);
         goto out;
     }
+    provenance = candidate_provenance(installed);
+    if (hybrid ? write_file_atomic(provenance, sum, strlen(sum), 0644) != 0 : unlink(provenance) != 0 && errno != ENOENT) {
+        g_mutex_unlock(&g_stage_lock);
+        LOG("update: could not record how %s was verified: %s", installed, strerror(errno));
+        unlink(staged);
+        goto out;
+    }
     if (rename(staged, installed) != 0) {
+        g_mutex_unlock(&g_stage_lock);
         LOG("update: could not stage %s: %s", installed, strerror(errno));
         unlink(staged);
         goto out;
     }
     fsync_dir(P.bin_dir);
+    g_mutex_unlock(&g_stage_lock);
     g_staged_version = (int)published;
     result = CHECK_STAGED;
     LOG("update: staged %ld at %s; it takes over once Stella is ready under it", published, installed);
@@ -5993,16 +6479,12 @@ out:
     free(sum);
     free(staged);
     free(installed);
+    free(provenance);
     return result;
 }
 
 static double wall_seconds(void) { return (double)g_get_real_time() / G_USEC_PER_SEC; }
 
-/* Checks at start, then every six hours (STELLA_LAUNCHER_UPDATE_INTERVAL_SECONDS)
- * for as long as Stella runs, and an hour after a check that failed. The schedule
- * is wall-clock time, so a computer that sleeps at night still checks when it is
- * awake; a launcher staged here takes over at Stella's next start
- * (update_before_restart). */
 static gpointer updater(gpointer data) {
     const char *base = data;
     double interval = env_seconds("STELLA_LAUNCHER_UPDATE_INTERVAL_SECONDS", 6 * 60 * 60);
@@ -6037,16 +6519,12 @@ static void updater_start(void) {
     const char *url = getenv("STELLA_LAUNCHER_UPDATE_URL");
     int custom = url && *url;
     if (LAUNCHER_VERSION <= 0 || O.self_test || (P.isolated && !custom)) return;
-    /* On trial this launcher runs from the candidate slot, which a check must not replace;
-     * it checks once it is the installed launcher (trial_promote). */
     if (g_trial_fd >= 0 || g_trial_confirming || g_updates_on) return;
     g_first_check = CHECK_PENDING;
     g_updates_on = 1;
     g_thread_new("update", updater, xstrdup(custom ? url : UPDATE_BASE_URL));
 }
 
-/* Asks the update thread to check now and waits for that check, showing what it
- * does. CHECK_PENDING when it takes longer than timeout. */
 static CheckResult check_for_update_now(double timeout) {
     double deadline = now_seconds() + timeout;
     unsigned done, seen = 0;
@@ -6114,8 +6592,6 @@ typedef struct {
     int version;
 } LauncherProbe;
 
-/* The version of the launcher at path, when it is a file other than this launcher's own
- * image; -1 if it isn't there. A file probed before isn't run again. */
 static int probe_launcher_at(const char *path, LauncherProbe *cache, struct stat *st_out) {
     struct stat st;
     if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
@@ -6131,35 +6607,33 @@ static int probe_launcher_at(const char *path, LauncherProbe *cache, struct stat
     return cache->version;
 }
 
-/* The newest launcher newer than this one: at bin/stella-launcher (an earlier launcher's
- * update, the user's own copy) or in the candidate slot (this launcher's update thread,
- * an earlier one's). *candidate says which; 0 if there is none. A candidate whose version
- * failed its trial here is removed. */
 static int newest_launcher(int *candidate, struct stat *st_out) {
-    static GMutex lock;
     static LauncherProbe installed_probe, candidate_probe;
     struct stat ist, cst;
     char *installed, *slot;
-    int at_installed, at_candidate, refused;
+    int at_installed, at_candidate = -1, refused, trusted;
     if (candidate) *candidate = 0;
     if (LAUNCHER_VERSION <= 0 || O.self_test) return 0;
     installed = installed_launcher();
     slot = candidate_launcher();
     refused = trial_refused_version();
-    g_mutex_lock(&lock);
+    g_mutex_lock(&g_stage_lock);
+    /* A candidate that fails the provenance check is neither probed nor offered, whether or not removing it
+     * worked; one claimed for a trial isn't offered (or cleaned up) again until the trial lets it go. */
+    trusted = !g_atomic_int_get(&g_trial_running) && candidate_trusted(slot);
     at_installed = probe_launcher_at(installed, &installed_probe, &ist);
-    at_candidate = probe_launcher_at(slot, &candidate_probe, &cst);
-    if (at_candidate > 0 && (at_candidate == refused || at_candidate <= LAUNCHER_VERSION)) {
+    if (trusted) at_candidate = probe_launcher_at(slot, &candidate_probe, &cst);
+    if (trusted && at_candidate > 0 && (at_candidate == refused || at_candidate <= LAUNCHER_VERSION)) {
         if (at_candidate == refused) LOG("update: %d failed its trial here; removing it", at_candidate);
         else LOG("update: removing candidate %d, no newer than this launcher", at_candidate);
         unlink(slot);
         at_candidate = -1;
-    } else if (at_candidate < 0 && file_exists(slot) && stat(slot, &cst) == 0 &&
+    } else if (trusted && at_candidate < 0 && file_exists(slot) && stat(slot, &cst) == 0 &&
                !(g_own_exe_known && cst.st_dev == g_own_exe.st_dev && cst.st_ino == g_own_exe.st_ino)) {
         LOG("update: removing %s, which doesn't start", slot);
         unlink(slot);
     }
-    g_mutex_unlock(&lock);
+    g_mutex_unlock(&g_stage_lock);
     free(installed);
     free(slot);
     if (at_candidate > LAUNCHER_VERSION && at_candidate > at_installed) {
@@ -6176,8 +6650,6 @@ static int newest_launcher(int *candidate, struct stat *st_out) {
 
 static int staged_launcher_version(void) { return newest_launcher(NULL, NULL); }
 
-/* The processes a candidate on trial left behind (they were re-parented to this launcher,
- * its subreaper) are stopped: Stella must not run twice. */
 static void trial_stop_leftovers(void) {
     Inherited left;
     size_t i;
@@ -6203,13 +6675,6 @@ static void trial_stop_leftovers(void) {
     }
 }
 
-/*
- * Starts the candidate on trial and waits: it holds the single-instance lock from here
- * (its fd is the same open lock), so no second launcher starts meanwhile, and this
- * launcher keeps it too in case the candidate dies. Returns 1 once Stella was ready under
- * the candidate in time (this one exits, and then it is the installed launcher), 0 when it failed (it
- * is refused) or couldn't be started: this launcher starts Stella itself.
- */
 static int trial_run(const char *slot, int version, const struct stat *slot_st, int show) {
     TrialRecord t;
     StrList env = {0};
@@ -6223,26 +6688,47 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
     char buf[64];
     size_t got = 0;
     int status = 0, reaped = 0;
+    struct stat now;
     if (g_lock_fd < 0) return 0;
+    /* Claim the staged launcher under the lock update_check stages with, and check it again: from here until
+     * the trial ends (or doesn't start) no update replaces it, so what runs is the file that passed the
+     * provenance check and answered --version for newest_launcher. */
+    g_mutex_lock(&g_stage_lock);
+    if (g_atomic_int_get(&g_trial_running)) {
+        g_mutex_unlock(&g_stage_lock);
+        LOG("update: a launcher is already on trial");
+        return 0;
+    }
+    if (!candidate_trusted(slot) || stat(slot, &now) != 0 || now.st_dev != slot_st->st_dev ||
+        now.st_ino != slot_st->st_ino || now.st_size != slot_st->st_size ||
+        now.st_mtim.tv_sec != slot_st->st_mtim.tv_sec || now.st_mtim.tv_nsec != slot_st->st_mtim.tv_nsec) {
+        g_mutex_unlock(&g_stage_lock);
+        LOG("update: %s changed since %d was checked; not trying it this time", slot, version);
+        return 0;
+    }
+    g_atomic_int_set(&g_trial_running, 1);
+    g_mutex_unlock(&g_stage_lock);
     g_mutex_lock(&g_trial_lock);
     t = trial_read();
     t.attempts = t.candidate == version ? t.attempts + 1 : 1;
     t.candidate = version;
     if (t.attempts > 2) {
-        /* Started twice before without ever reporting back: the launcher trying it was stopped
-         * each time (the candidate took the session down, or the computer with it). */
         LOG("update: %d was tried twice without an answer; refusing it", version);
         t.candidate = t.attempts = 0;
         t.refused = version;
         trial_write(t);
         g_mutex_unlock(&g_trial_lock);
         unlink(slot);
+        g_atomic_int_set(&g_trial_running, 0);
         return 0;
     }
     trial_write(t);
     g_mutex_unlock(&g_trial_lock);
 
-    if (pipe2(pipefd, O_CLOEXEC) != 0) return 0;
+    if (pipe2(pipefd, O_CLOEXEC) != 0) {
+        g_atomic_int_set(&g_trial_running, 0);
+        return 0;
+    }
     /* Above 10 so dup2 onto 3 and 4 is never a no-op that leaves FD_CLOEXEC set. */
     lock_dup = fcntl(g_lock_fd, F_DUPFD_CLOEXEC, 10);
     pipe_dup = fcntl(pipefd[1], F_DUPFD_CLOEXEC, 10);
@@ -6251,14 +6737,19 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         if (lock_dup >= 0) close(lock_dup);
         if (pipe_dup >= 0) close(pipe_dup);
         close(pipefd[0]);
+        g_atomic_int_set(&g_trial_running, 0);
         return 0;
     }
     for (e = environ; *e; e++)
         if (strncmp(*e, "STELLA_LAUNCHER_LOCK_FD=", 24) && strncmp(*e, "STELLA_LAUNCHER_TRIAL_FD=", 25)) sl_push(&env, *e);
     sl_push(&env, "STELLA_LAUNCHER_LOCK_FD=3");
     sl_push(&env, "STELLA_LAUNCHER_TRIAL_FD=4");
+    open_urls_env(&env);
     {
-        char *argv[] = {(char *)slot, "--start", show ? "--show" : NULL, NULL};
+        StrList args = {0};
+        sl_push(&args, slot);
+        sl_push(&args, "--start");
+        if (show) sl_push(&args, "--show");
         posix_spawn_file_actions_init(&fa);
         posix_spawn_file_actions_adddup2(&fa, lock_dup, 3);
         posix_spawn_file_actions_adddup2(&fa, pipe_dup, 4);
@@ -6268,12 +6759,21 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         posix_spawnattr_setsigmask(&attr, &none);
         posix_spawnattr_setsigdefault(&attr, &all);
         posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
-        /* What the candidate starts stays this launcher's to stop if the candidate dies. */
         prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
-        g_trial_running = 1;
-        rc = posix_spawn(&pid, slot, &fa, &attr, argv, env.items);
+        /* The release policy as it stands when the candidate starts: a ratchet that took effect after the
+         * claim applies here (its cleanup waits until the trial lets the slot go). */
+        g_mutex_lock(&g_stage_lock);
+        if (!candidate_vouched(slot) || stat(slot, &now) != 0 || now.st_dev != slot_st->st_dev ||
+            now.st_ino != slot_st->st_ino) {
+            LOG("update: %d no longer passes the release checks here; not trying it", version);
+            rc = EPERM;
+        } else {
+            rc = posix_spawn(&pid, slot, &fa, &attr, args.items, env.items);
+        }
+        g_mutex_unlock(&g_stage_lock);
         posix_spawn_file_actions_destroy(&fa);
         posix_spawnattr_destroy(&attr);
+        sl_free(&args);
     }
     close(lock_dup);
     close(pipe_dup);
@@ -6282,7 +6782,7 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         LOG("update: could not start %s: %s", slot, strerror(rc));
         close(pipefd[0]);
         prctl(PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0);
-        g_trial_running = 0;
+        g_atomic_int_set(&g_trial_running, 0);
         return 0;
     }
     LOG("update: %d is on trial (pid %d); it becomes the installed launcher once Stella is ready under it", version,
@@ -6305,11 +6805,9 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
                 continue;
             }
             if (r < 0 && errno == EINTR) continue;
-            break; /* EOF: the candidate exited (or closed its end) without ready */
+            break;
         }
         if (now_seconds() >= deadline) {
-            /* The pipe stays open until the candidate is gone: it becomes the installed launcher
-             * only once this launcher has exited (trial_await_parent), which a refusal never does. */
             double until = now_seconds() + 10;
             LOG("update: %d didn't get Stella ready in %ds; stopping it", version, (int)timeout);
             kill(pid, SIGTERM);
@@ -6352,8 +6850,6 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         trial_write(t);
         g_mutex_unlock(&g_trial_lock);
         if (moved) {
-            /* A launcher from before trial_await_parent moved itself into place at ready, then
-             * stopped: it is the installed launcher; this one starts Stella this time. */
             LOG("update: %d stopped (status %d) after it became the installed launcher", version, status);
         } else {
             struct stat now_st;
@@ -6363,20 +6859,12 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
                 WIFSIGNALED(status) ? "signal" : "exit", WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status),
                 LAUNCHER_VERSION);
         }
-        g_trial_running = 0;
-        /* The candidate took the socket a second launch asks to show the window on. */
+        g_atomic_int_set(&g_trial_running, 0);
         if (g_ui) ui_listen();
     }
     return 0;
 }
 
-/*
- * In a launcher started on trial: Stella is ready under it, so it tells the launcher that
- * started it. That launcher exits when it accepts the ready within its trial time, and only
- * then does this one move itself to bin/stella-launcher (one rename; the previous one keeps
- * running from its old inode until it exits). A launcher that refuses the trial stops this
- * one before it lets go of the pipe, so a ready it no longer waits for promotes nothing.
- */
 static void updater_start(void);
 
 static void trial_promote(void) {
@@ -6435,8 +6923,6 @@ static void trial_confirm(void) {
     g_thread_unref(g_thread_new("trial", trial_await_parent, GINT_TO_POINTER(fd)));
 }
 
-/* In a launcher on trial, before Stella was ready: it doesn't recover or ask anything;
- * it stops, and the installed launcher starts Stella and recovers if it must. */
 static void trial_give_up(const char *why) {
     if (g_trial_fd < 0) return;
     LOG("update: on trial, Stella didn't get ready (%s); leaving it to the installed launcher", why ? why : "?");
@@ -6444,10 +6930,6 @@ static void trial_give_up(const char *why) {
     exit(3);
 }
 
-/* Hands over to a newer launcher on disk: a candidate on trial (trial_run), or one put at
- * bin/stella-launcher by someone else, which replaces this image (the lock is
- * close-on-exec, so it takes the lock over). Returns only when this launcher should go on
- * starting Stella itself. */
 static void hand_over_if_updated(int show) {
     struct stat st;
     int candidate = 0, version = newest_launcher(&candidate, &st);
@@ -6466,16 +6948,27 @@ static void hand_over_if_updated(int show) {
     }
     {
         char *installed = installed_launcher();
-        char *argv[] = {installed, "--start", show ? "--show" : NULL, NULL};
+        StrList args = {0}, links = {0};
+        size_t k;
+        sl_push(&args, installed);
+        sl_push(&args, "--start");
+        if (show) sl_push(&args, "--show");
+        open_urls_env(&links);
+        for (k = 0; k < links.count; k++) {
+            char *eq = strchr(links.items[k], '=');
+            *eq = 0;
+            setenv(links.items[k], eq + 1, 1);
+        }
         LOG("update: handing over to %d", version);
-        execv(installed, argv);
+        execv(installed, args.items);
         LOG("update: could not start %s: %s", installed, strerror(errno));
+        for (k = 0; k < links.count; k++) unsetenv(links.items[k]);
+        sl_free(&links);
+        sl_free(&args);
         free(installed);
     }
 }
 
-/* launcher.json "minimumLauncher": the oldest launcher this version of Stella
- * runs right with (0 when it doesn't say). */
 static int launcher_minimum(void) {
     char *path = xasprintf("%s/packages/desktop/launcher.json", P.app);
     char *text = read_file(path, NULL);
@@ -6488,12 +6981,6 @@ static int launcher_minimum(void) {
     return minimum > 0 && minimum < 1e9 ? (int)minimum : 0;
 }
 
-/* Before each start of Stella other than Start in the window (update_before_start):
- * an update's relaunch, a crash restart, or the start a launcher handing over to
- * this one asked for. A launcher staged since this one started takes over, so a
- * launcher that runs for weeks still moves on; a check still running right after
- * a handover gets 1.5 s to finish; a version of Stella that needs a newer launcher
- * than this one gets it first when one is published. */
 static void update_before_restart(int handed_over) {
     int minimum = launcher_minimum(), staged;
     if (handed_over && g_updates_on) {
@@ -6530,9 +7017,6 @@ static void fall_back(const char *message) {
     g_usleep(2500000);
 }
 
-/* quiet: the start opening Stella makes by itself. A launcher update already
- * downloaded takes over; a check still running is left for the next start
- * rather than shown or waited on. */
 static void update_before_start(int quiet) {
     CheckResult result;
     if (quiet) {
@@ -6610,34 +7094,16 @@ static OutsideChanges g_outside;
 
 static char *prepare(int rune) { return prepare_with(rune, 0); }
 
-/* ---- Setup outcomes ----
- *
- * How a new install's setup ended, counted by the launcher itself in Stella's
- * anonymous counts (`setup_outcome`): an install that fails or stops before
- * Stella's first window never runs the app that counts everything else.
- * `install` runs from a first install's start to Stella's ready, `hydrate` is
- * the background setup behind it. Each running stage keeps <root>/setup-
- * <stage>.json (its step and start); a launcher that finds one at start knows
- * the last one stopped mid-stage and counts it abandoned. Events wait in
- * <root>/setup-counts.jsonl until the telemetry worker takes them
- * (setup_queue.h has how, and how the stage files and the queue keep one
- * count per stage however the launcher is stopped). They go
- * under the install id Stella's own counts use (creating it on a first
- * install), honour its opt-out, count as development for test roots and
- * unpublished launchers as Stella does, and are never sent for a self-hosted
- * server. */
-
-static const char *const kSetupStageNames[SETUP_STAGES] = {"install", "hydrate"};
+static const char *const kSetupStageNames[SETUP_STAGES] = {"install", "hydrate", "start"};
 static pthread_mutex_t setup_lock = PTHREAD_MUTEX_INITIALIZER;
-/* One sender at a time; the queue's own lock is setup_queue_lock(). Order: setup_lock, then the queue. */
 static pthread_mutex_t setup_send_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t setup_queue_mutex = PTHREAD_MUTEX_INITIALIZER;
 static struct {
     int active;
     const char *step;
     long long started_ms;
-    char event_id[37]; /* what its ending is counted under */
-    char gen[SETUP_GEN_MAX + 1]; /* the counts generation it started in */
+    char event_id[37];
+    char gen[SETUP_GEN_MAX + 1];
 } g_setup[SETUP_STAGES];
 
 static long long wall_ms(void) {
@@ -6650,7 +7116,6 @@ static char *setup_stage_file(int stage) { return xasprintf("%s/setup-%s.json", 
 
 static char *setup_queue_file(void) { return xasprintf("%s/setup-counts.jsonl", P.root); }
 
-/* Stella's data folder, as the launcher hands it on (STELLA_DATA_DIR). */
 static char *setup_data_dir(void) {
     const char *dd = getenv("STELLA_DATA_DIR"), *home = getenv("HOME");
     if (P.isolated) return xstrdup(P.isolated_home);
@@ -6659,17 +7124,99 @@ static char *setup_data_dir(void) {
 
 static char *setup_read_small(const char *path, size_t *len, int *missing);
 
-enum { SETUP_COUNTS_OFF = 0, SETUP_COUNTS_ON = 1, SETUP_COUNTS_UNSURE = -1 };
+enum { SETUP_COUNTS_OFF = 0, SETUP_COUNTS_ON = 1, SETUP_COUNTS_UNSURE = -1, SETUP_COUNTS_HOLD = 2 };
 
-/* Off when the user turned Stella's anonymous counts off, or for a self-hosted server.
- * Unsure while preferences.json is there but can't be read or parsed (being written,
- * held by another program): nothing is sent or made then, and what waits is kept. */
+static const char *const kOptInCountries[] = {
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT",
+    "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "GG", "JE", "IM", "GI", "KR", "CN", NULL};
+static const char *const kOptInTimeZones[] = {
+    "Europe/Amsterdam", "Europe/Athens", "Europe/Berlin", "Europe/Bratislava", "Europe/Brussels", "Europe/Bucharest",
+    "Europe/Budapest", "Europe/Busingen", "Europe/Copenhagen", "Europe/Dublin", "Europe/Helsinki", "Europe/Lisbon",
+    "Europe/Ljubljana", "Europe/Luxembourg", "Europe/Madrid", "Europe/Malta", "Europe/Mariehamn", "Europe/Nicosia",
+    "Europe/Oslo", "Europe/Paris", "Europe/Prague", "Europe/Riga", "Europe/Rome", "Europe/Sofia", "Europe/Stockholm",
+    "Europe/Tallinn", "Europe/Vaduz", "Europe/Vienna", "Europe/Vilnius", "Europe/Warsaw", "Europe/Zagreb",
+    "Europe/London", "Europe/Belfast", "Europe/Guernsey", "Europe/Isle_of_Man", "Europe/Jersey", "Europe/Gibraltar",
+    "Asia/Nicosia", "Asia/Famagusta", "Atlantic/Azores", "Atlantic/Canary", "Atlantic/Madeira", "Atlantic/Reykjavik",
+    "Africa/Ceuta", "Arctic/Longyearbyen", "America/Cayenne", "America/Guadeloupe", "America/Martinique",
+    "America/Marigot", "Indian/Reunion", "Indian/Mayotte",
+    "Eire", "GB", "GB-Eire", "Iceland", "Poland", "Portugal", "CET", "EET", "MET", "WET",
+    "Asia/Seoul", "ROK",
+    "Asia/Shanghai", "Asia/Chongqing", "Asia/Chungking", "Asia/Harbin", "Asia/Urumqi", "Asia/Kashgar", "PRC",
+    "America/Montreal", "America/Toronto", "America/Blanc-Sablon", "America/Nipigon", "America/Thunder_Bay",
+    /* Old names of the same zones (the app reads them resolved). */
+    "Canada/Eastern", "Atlantic/Jan_Mayen", NULL};
+
+static int setup_in_list(const char *const *list, const char *value) {
+    for (; *list; list++) if (!strcmp(*list, value)) return 1;
+    return 0;
+}
+
+static int setup_opt_in_region(void) {
+    char zone[256] = "", link[512], lang[3] = "", region[3] = "";
+    const char *tz = getenv("TZ"), *loc = NULL, *names[] = {"LC_ALL", "LC_MESSAGES", "LANG"};
+    size_t i;
+    if (tz && *tz == ':') tz++;
+    if (tz && *tz) {
+        const char *at = strstr(tz, "zoneinfo/");
+        snprintf(zone, sizeof zone, "%s", at ? at + 9 : tz);
+    } else {
+        ssize_t n = readlink("/etc/localtime", link, sizeof link - 1);
+        if (n > 0) {
+            const char *at;
+            link[n] = 0;
+            at = strstr(link, "zoneinfo/");
+            if (at) snprintf(zone, sizeof zone, "%s", at + 9);
+        }
+        if (!*zone) {
+            char *text = read_file("/etc/timezone", NULL);
+            if (text) { snprintf(zone, sizeof zone, "%s", g_strstrip(text)); free(text); }
+        }
+    }
+    if (strstr(zone, "posix/") == zone) memmove(zone, zone + 6, strlen(zone + 6) + 1);
+    if (*zone && setup_in_list(kOptInTimeZones, zone)) return 1;
+    for (i = 0; i < sizeof names / sizeof *names; i++) {
+        const char *v = getenv(names[i]);
+        if (v && *v && strcmp(v, "C") && strcmp(v, "POSIX") && strncmp(v, "C.", 2)) { loc = v; break; }
+    }
+    if (!loc) return 0;
+    /* ll_RR[.codeset][@modifier] or ll-RR */
+    if (isalpha((unsigned char)loc[0]) && isalpha((unsigned char)loc[1])) {
+        lang[0] = (char)tolower((unsigned char)loc[0]); lang[1] = (char)tolower((unsigned char)loc[1]);
+        if ((loc[2] == '_' || loc[2] == '-') && isalpha((unsigned char)loc[3]) && isalpha((unsigned char)loc[4])) {
+            region[0] = (char)toupper((unsigned char)loc[3]); region[1] = (char)toupper((unsigned char)loc[4]);
+        }
+    }
+    if (*region && setup_in_list(kOptInCountries, region)) return 1;
+    return !strcmp(lang, "fr") && !strcmp(region, "CA");
+}
+
+static int setup_counts_noted(int state) { return state == SETUP_COUNTS_ON || state == SETUP_COUNTS_HOLD; }
+
 static int setup_counts_state(void) {
     char *dir, *path, *text;
     size_t len = 0;
-    int missing = 0, state = SETUP_COUNTS_ON;
+    int missing = 0, state = SETUP_COUNTS_ON, granted = 0;
+    struct stat marker;
     if (g_server && !O.backend) return SETUP_COUNTS_OFF;
     dir = setup_data_dir();
+    path = xasprintf("%s/telemetry/counts-off", dir);
+    if (stat(path, &marker) == 0) {
+        free(path); free(dir);
+        return SETUP_COUNTS_OFF;
+    }
+    if (errno != ENOENT && errno != ENOTDIR) {
+        free(path); free(dir);
+        return SETUP_COUNTS_UNSURE;
+    }
+    free(path);
+    path = xasprintf("%s/telemetry/counts-allowed", dir);
+    if (stat(path, &marker) != 0) {
+        if (errno != ENOENT && errno != ENOTDIR) {
+            free(path); free(dir);
+            return SETUP_COUNTS_UNSURE;
+        }
+    }
+    free(path);
     path = xasprintf("%s/preferences.json", dir);
     text = setup_read_small(path, &len, &missing);
     if (!text) {
@@ -6683,17 +7230,18 @@ static int setup_counts_state(void) {
             v = mj_get(prefs, "anonymousCountsEnabled");
             if (!v || v->type != MJ_BOOL) v = mj_get(prefs, "telemetryEnabled");
             if (v && v->type == MJ_BOOL && !v->boolean) state = SETUP_COUNTS_OFF;
+            v = mj_get(prefs, "telemetryOptIn");
+            if (v && v->type == MJ_STRING && strcmp(v->string, "granted")) state = SETUP_COUNTS_OFF;
+            granted = v && v->type == MJ_STRING && !strcmp(v->string, "granted");
         }
         mj_free(prefs);
     }
     free(text); free(path); free(dir);
-    return state;
+    return state == SETUP_COUNTS_ON && !granted && setup_opt_in_region() ? SETUP_COUNTS_HOLD : state;
 }
 
-/* What a read of an id file found (setup_report.h has the rules). */
 enum { SETUP_ID_FOUND = 1, SETUP_ID_MISSING = 0, SETUP_ID_UNKNOWN = -1, SETUP_ID_DAMAGED = -2 };
 
-/* A file's text, or NULL with *missing set when it is not there (other failures leave it 0). */
 static char *setup_read_small(const char *path, size_t *len, int *missing) {
     char *out = NULL;
     size_t got = 0, cap = 0;
@@ -6721,8 +7269,6 @@ static char *setup_read_small(const char *path, size_t *len, int *missing) {
     return out;
 }
 
-/* The counts generation now (setup_queue.h) into out (SETUP_GEN_MAX + 1 bytes): 1, or 0
- * while it can't be read. Only read: Stella writes it, whole, by a rename. */
 static int setup_counts_gen(char *out) {
     char *dir = setup_data_dir(), *path = xasprintf("%s/telemetry/anonymous-counts-consent", dir), *text;
     size_t len = 0;
@@ -6730,7 +7276,7 @@ static int setup_counts_gen(char *out) {
     text = setup_read_small(path, &len, &missing);
     if (!text) {
         out[0] = 0;
-        known = missing && errno == ENOENT; /* only no file at all is the first generation */
+        known = missing && errno == ENOENT;
     } else {
         known = setup_gen_parse(text, len, out);
     }
@@ -6738,10 +7284,12 @@ static int setup_counts_gen(char *out) {
     return known;
 }
 
-/* The generation a stage starts in, read again a few times before it counts as unknown
- * (what it counts then is never sent: it can't be shown to be from after a turn-off). */
 static void setup_stage_gen(char *out) {
     int tries;
+    if (!setup_counts_noted(setup_counts_state())) {
+        snprintf(out, SETUP_GEN_MAX + 1, "%s", SETUP_GEN_UNKNOWN);
+        return;
+    }
     for (tries = 0; tries < 4; tries++) {
         if (setup_counts_gen(out)) return;
         usleep(50000);
@@ -6749,7 +7297,6 @@ static void setup_stage_gen(char *out) {
     snprintf(out, SETUP_GEN_MAX + 1, "%s", SETUP_GEN_UNKNOWN);
 }
 
-/* A file that holds no id: damaged once it has stayed that way a while, else maybe being written. */
 static int setup_id_settled(const char *path) {
     struct stat st;
     if (stat(path, &st) != 0) return SETUP_ID_UNKNOWN;
@@ -6768,7 +7315,6 @@ static int setup_read_install_id(const char *path, char out[37]) {
     return found ? SETUP_ID_FOUND : setup_id_settled(path);
 }
 
-/* anonymous-counts.json's id, from installs before install-id. */
 static int setup_read_legacy_id(const char *path, char out[37]) {
     size_t len = 0;
     int missing, found = SETUP_ID_MISSING;
@@ -6791,7 +7337,6 @@ static int setup_read_legacy_id(const char *path, char out[37]) {
     return found;
 }
 
-/* Puts body at path only if nothing is there: 1 if this call did, 0 if something was, -1 on failure. */
 static int setup_publish(const char *path, const char *body) {
     gchar *nonce = g_uuid_string_random();
     char *tmp = xasprintf("%s.%d.%s.tmp", path, (int)getpid(), nonce);
@@ -6827,8 +7372,6 @@ static int setup_publish(const char *path, const char *body) {
     return rc;
 }
 
-/* This install's id (<data>/telemetry/install-id), made on first use; NULL when it can't be
- * read or made right now (the counts then wait). */
 static char *setup_install_id(void) {
     char *dir = setup_data_dir(), *folder = xasprintf("%s/telemetry", dir);
     char *path = xasprintf("%s/install-id", folder), *legacy_path = xasprintf("%s/anonymous-counts.json", folder);
@@ -6840,10 +7383,8 @@ static char *setup_install_id(void) {
     }
     if (found == SETUP_ID_UNKNOWN) goto done;
     from_legacy = setup_read_legacy_id(legacy_path, legacy);
-    /* A damaged anonymous-counts.json has no id to give; one that can't be read yet may. */
     if (from_legacy == SETUP_ID_UNKNOWN) goto done;
     if (found == SETUP_ID_DAMAGED) {
-        /* Kept beside it for a look later; looked at once more first, in case another process just replaced it. */
         char *aside = xasprintf("%s.damaged-%lld", path, wall_ms());
         int again = setup_read_install_id(path, id), moved = again == SETUP_ID_DAMAGED && rename(path, aside) == 0;
         free(aside);
@@ -6869,10 +7410,9 @@ static char *setup_install_id(void) {
         out = xstrdup(id);
         LOG("counts: install id %s", from_legacy == SETUP_ID_FOUND ? "carried over" : found == SETUP_ID_DAMAGED ? "replaced" : "made");
     } else if (made == 0 && setup_read_install_id(path, id) == SETUP_ID_FOUND) {
-        out = xstrdup(id); /* another process made it first */
+        out = xstrdup(id);
     }
 done:
-    /* Apps and launchers from before install-id read it from anonymous-counts.json. */
     if (out) {
         int missing;
         size_t len;
@@ -6888,8 +7428,6 @@ done:
     return out;
 }
 
-/* The next attempt number of this install's setup (one folder per id), or 0 when there is no id
- * or the folder can't be written. */
 static int setup_claim_attempt(const char *id) {
     char *dir, *folder;
     int n, claimed = 0;
@@ -6912,9 +7450,6 @@ static int setup_claim_attempt(const char *id) {
     return claimed;
 }
 
-/* ---- The queue (setup_queue.h has the rules) ---- */
-
-/* Holds the queue against this launcher's other threads and any other launcher on this root. */
 static int setup_queue_lock(void) {
     char *path = xasprintf("%s/setup-counts.lock", P.root);
     int fd;
@@ -6945,7 +7480,6 @@ static void setup_sync_parent(const char *path) {
     free(dir);
 }
 
-/* Replaces path with text, or removes it for "", on disk before it returns. 0, or -1. */
 static int setup_write_durable(const char *path, const char *text, mode_t mode) {
     size_t len = strlen(text), off = 0;
     char *tmp;
@@ -6981,8 +7515,6 @@ static void setup_queue_log_dropped(int dropped, int stale) {
             dropped - stale);
 }
 
-/* Saves line, counted in generation gen, in the queue (once per event id), on disk before
- * it returns; left out if the counts were turned off since. With the queue locked. */
 static int setup_queue_add_locked(const char *line, const char *gen) {
     char *queue = setup_queue_file(), *text = read_file(queue, NULL), *next, now_gen[SETUP_GEN_MAX + 1];
     int dropped = 0, stale = 0, rc = 0, known = setup_counts_gen(now_gen);
@@ -6994,13 +7526,11 @@ static int setup_queue_add_locked(const char *line, const char *gen) {
     return rc;
 }
 
-static SetupQueueSender g_setup_sender; /* under setup_send_lock */
+static SetupQueueSender g_setup_sender;
 static pthread_mutex_t setup_sender_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t setup_sender_cond = PTHREAD_COND_INITIALIZER;
 static int setup_sender_running, setup_sender_kicked;
 
-/* One POST of payload: its status (0 when the worker couldn't be reached), and the answer's
- * body and Retry-After. */
 static int setup_counts_post(const char *endpoint, const char *payload, char **answer, long long *retry_after_ms) {
     char *queue = setup_queue_file();
     char *file = xasprintf("%s.batch", queue), *data = xasprintf("@%s", file);
@@ -7026,23 +7556,20 @@ static int setup_counts_post(const char *endpoint, const char *payload, char **a
     return status;
 }
 
-/* One round of sending: the oldest batch that can go, then what the worker answered
- * removed from the queue. How long until the next round: 0 at once, -1 when nothing waits. */
 static long long setup_counts_round(void) {
     SetupQueueSender *s = &g_setup_sender;
     SetupQueueBatch b;
     char removed_ids[SETUP_QUEUE_MAX_EVENTS][37];
     char *queue, *text, *kept, *id = NULL, *payload = NULL, *answer = NULL, *endpoint = NULL;
     const char *env_endpoint = getenv("STELLA_ANONYMOUS_COUNTS_ENDPOINT");
-    /* Our own computers (a `.stella-internal` file in the home folder) and copies started with STELLA_COUNTS_INTERNAL=1 count in the development dataset, as Stella does (anonymous-counts.ts). */
     const char *internal_env = getenv("STELLA_COUNTS_INTERNAL"), *home_dir = getenv("HOME");
     char *marker = home_dir && *home_dir ? xasprintf("%s/.stella-internal", home_dir) : NULL;
     int internal = (internal_env && !strcmp(internal_env, "1")) || (marker && file_exists(marker));
     free(marker);
     int production = LAUNCHER_PUBLISHED && LAUNCHER_VERSION != 0 && !P.isolated && !internal;
     char gen[SETUP_GEN_MAX + 1], gen_now[SETUP_GEN_MAX + 1];
-    int fd, state, dropped = 0, stale = 0, removed = 0, deferred = 0, status, verdict, stripped = 0, known;
-    long long now = wall_ms(), wake = 0, retry_after = 0, next;
+    int fd, state, dropped = 0, stale = 0, removed = 0, deferred = 0, status, verdict, known;
+    long long now = wall_ms(), retry_after = 0, next;
     memset(&b, 0, sizeof b);
     pthread_mutex_lock(&setup_send_lock);
     if (!s->seed) s->seed = (unsigned)now ^ (unsigned)getpid();
@@ -7051,7 +7578,6 @@ static long long setup_counts_round(void) {
     fd = setup_queue_lock();
     text = read_file(queue, NULL);
     if (state == SETUP_COUNTS_OFF) {
-        /* Turned off: what waits goes too, and nothing is sent. */
         if (text) {
             setup_write_durable(queue, "", 0600);
             LOG("counts: anonymous counts are off; removed the waiting setup events");
@@ -7061,7 +7587,6 @@ static long long setup_counts_round(void) {
         next = -1;
         goto out;
     }
-    /* What was counted before the last turn-off goes, once the generation can be read. */
     known = setup_counts_gen(gen);
     kept = setup_queue_compact(text, NULL, NULL, now, known ? gen : NULL, &dropped, &stale);
     if (dropped) {
@@ -7072,21 +7597,21 @@ static long long setup_counts_round(void) {
     text = kept;
     if (!*text || state != SETUP_COUNTS_ON || !known) {
         setup_queue_unlock(fd);
-        if (*text) LOG("counts: can't read whether anonymous counts are on%s; setup events wait",
-                       known ? "" : " (or since when)");
+        if (*text && state == SETUP_COUNTS_HOLD && known)
+            LOG("counts: held until the user's yes is on record (this place asks first); setup events wait");
+        else if (*text) LOG("counts: can't read whether anonymous counts are on%s; setup events wait",
+                            known ? "" : " (or since when)");
         next = *text ? setup_queue_backoff(s, 0) : -1;
         free(text);
         goto out;
     }
-    setup_queue_pick(text, gen, s, now, &b, &wake);
+    setup_queue_pick(text, gen, &b);
     free(text);
     setup_queue_unlock(fd);
     if (!b.count) {
-        next = wake ? wake - now : -1;
+        next = -1;
         goto out;
     }
-    /* Looked at again just before anything leaves, with the install id: still on, and not
-     * turned off (and maybe on again) since the batch was picked. */
     if (!(id = setup_install_id()) || setup_counts_state() != SETUP_COUNTS_ON || !setup_counts_gen(gen_now) ||
         strcmp(gen, gen_now)) {
         next = setup_queue_backoff(s, 0);
@@ -7100,12 +7625,6 @@ static long long setup_counts_round(void) {
                            : production ? "https://stella-v2-telemetry.fromyou.workers.dev/v1/counts"
                                         : "https://stella-v2-telemetry-dev.fromyou.workers.dev/v1/counts");
     status = setup_counts_post(endpoint, payload, &answer, &retry_after);
-    /* A worker from before the attempt number or startup details: the same events without them. */
-    if (status == 400 && setup_strip_newer(payload)) {
-        free(answer);
-        stripped = 1;
-        status = setup_counts_post(endpoint, payload, &answer, &retry_after);
-    }
     verdict = setup_queue_answer(status, answer, &b, removed_ids, &removed, &deferred);
     if (removed) {
         fd = setup_queue_lock();
@@ -7116,11 +7635,9 @@ static long long setup_counts_round(void) {
         setup_queue_unlock(fd);
         free(text);
     }
-    next = setup_queue_after(s, verdict, &b, removed, deferred, retry_after, wall_ms());
-    LOG("counts: %d setup event(s) to %s: HTTP %d%s; %d done%s%s, next try %s%llds", b.count, endpoint, status,
-        stripped ? " (sent again without newer fields)" : "", removed, deferred ? ", some deferred" : "",
-        verdict == SETUP_QUEUE_REFUSED ? (b.count > 1 ? ", refused: split" : ", refused: held back") : "",
-        next == 0 ? "now " : "in ", next > 0 ? (next + 500) / 1000 : 0);
+    next = setup_queue_after(s, verdict, &b, removed, retry_after);
+    LOG("counts: %d setup event(s) to %s: HTTP %d; %d done%s, next try %s%llds", b.count, endpoint, status, removed,
+        deferred ? ", some deferred" : "", next == 0 ? "now " : "in ", next > 0 ? (next + 500) / 1000 : 0);
 out:
     setup_queue_batch_free(&b);
     free(endpoint); free(answer); free(payload); free(id); free(queue);
@@ -7128,13 +7645,11 @@ out:
     return next;
 }
 
-/* Sends what can go now (before an exit or relaunch); stops at the first round that can't. */
 static void setup_counts_flush(void) {
     int rounds;
     for (rounds = 0; rounds < 8 && setup_counts_round() == 0; rounds++) {}
 }
 
-/* Sends what waits, retrying, for as long as the launcher runs; woken by every new event. */
 static void *setup_sender_main(void *arg) {
     (void)arg;
     for (;;) {
@@ -7160,7 +7675,6 @@ static void *setup_sender_main(void *arg) {
     return NULL;
 }
 
-/* Sends behind whatever comes next, and keeps at it. */
 static void setup_counts_flush_later(void) {
     pthread_mutex_lock(&setup_sender_mutex);
     if (!setup_sender_running) {
@@ -7181,12 +7695,12 @@ static void setup_new_event_id(char out[37]) {
     g_free(fresh);
 }
 
-/* A setup_outcome event's queue line under event_id. Malloc'd. */
 static char *setup_count_line(const char *event_id, const char *stage, const char *outcome, const char *step,
                               const char *cause, long long ms, const SetupStartup *startup, int attempt) {
     char *line, *fields = NULL, numbered[32] = "", wire[32] = "";
     long long seconds = ms < 0 ? 0 : (ms + 500) / 1000;
     if (seconds > 7 * 24 * 3600) seconds = 7 * 24 * 3600;
+    if (step && !strcmp(stage, kSetupStageNames[SETUP_START]) && !strcmp(step, "other")) step = NULL;
     if (attempt > 0) {
         snprintf(wire, sizeof wire, SETUP_ATTEMPT_MARK "%d", attempt);
         snprintf(numbered, sizeof numbered, " (attempt %d)", attempt);
@@ -7205,7 +7719,6 @@ static char *setup_count_line(const char *event_id, const char *stage, const cha
     return line;
 }
 
-/* pending: an install's `started` line, kept in the stage file until it is in the queue. */
 static void setup_stage_save_pending(int stage, const char *pending) {
     char *file = setup_stage_file(stage), *quoted = pending ? setup_queue_json_string(pending) : NULL;
     char *body = xasprintf("{\"step\":\"%s\",\"startedAtMs\":%lld,\"atMs\":%lld,\"pid\":%d,\"eventId\":\"%s\",\"gen\":\"%s\"%s%s}\n",
@@ -7230,17 +7743,14 @@ static void setup_begin(int stage, const char *step) {
         if (stage != SETUP_INSTALL) {
             setup_stage_save(stage);
         } else {
-            /* The install id Stella will count under, from the start, and which start this is. */
             int state = setup_counts_state(), attempt = 0, fd;
             char *line = NULL;
-            if (state == SETUP_COUNTS_ON) {
+            if (setup_counts_noted(state)) {
                 char *id = setup_install_id();
                 attempt = setup_claim_attempt(id);
                 free(id);
             }
-            /* Counted as it starts, so an install that never says how it ended still shows:
-             * the stage file holds the line until it is queued, all under the queue's lock. */
-            if (state != SETUP_COUNTS_OFF) {
+            if (setup_counts_noted(state)) {
                 char started_id[37];
                 setup_new_event_id(started_id);
                 line = setup_count_line(started_id, kSetupStageNames[SETUP_INSTALL], "started", NULL, NULL, 0, NULL, attempt);
@@ -7259,8 +7769,6 @@ static void setup_begin(int stage, const char *step) {
     setup_counts_flush_later();
 }
 
-/* The step the running stage is on: hydration's own steps run in the install
- * stage for an Electron first install, which hydrates before the window. */
 static void setup_step(const char *step) {
     int stage;
     pthread_mutex_lock(&setup_lock);
@@ -7272,11 +7780,9 @@ static void setup_step(const char *step) {
     pthread_mutex_unlock(&setup_lock);
 }
 
-/* failure: the error's message for "failed", else NULL. The ending goes in the queue
- * under the id the stage file names, and the stage file goes, under the queue's lock. */
 static void setup_end(int stage, const char *outcome, const char *failure) {
     char *file, *line = NULL;
-    int fd, failed = !strcmp(outcome, "failed");
+    int fd, failed = outcome && !strcmp(outcome, "failed");
     pthread_mutex_lock(&setup_lock);
     if (!g_setup[stage].active) {
         pthread_mutex_unlock(&setup_lock);
@@ -7284,11 +7790,12 @@ static void setup_end(int stage, const char *outcome, const char *failure) {
     }
     g_setup[stage].active = 0;
     if (stage == SETUP_INSTALL && failed) g_install_failed = 1;
-    if (setup_counts_state() != SETUP_COUNTS_OFF)
+    if (outcome && setup_counts_noted(setup_counts_state()))
         line = setup_count_line(g_setup[stage].event_id, kSetupStageNames[stage], outcome,
-                                strcmp(outcome, "done") ? g_setup[stage].step : NULL,
+                                strcmp(outcome, "done") || stage == SETUP_START ? g_setup[stage].step : NULL,
                                 failure ? setup_failure_cause(failure) : NULL, wall_ms() - g_setup[stage].started_ms,
-                                stage == SETUP_INSTALL && failed ? &g_setup_startup : NULL, 0);
+                                (stage == SETUP_INSTALL && failed) || (stage == SETUP_START && strcmp(outcome, "done"))
+                                    ? &g_setup_startup : NULL, 0);
     file = setup_stage_file(stage);
     fd = setup_queue_lock();
     if (line) setup_queue_add_locked(line, g_setup[stage].gen);
@@ -7308,31 +7815,66 @@ static int setup_active(int stage) {
     return active;
 }
 
-/* Self-tests: Stella quits as soon as it is ready, hydration or not
- * (STELLA_LAUNCHER_TEST_QUIT_DURING_SETUP=1), to prove the launcher finishes it. */
+static void setup_stage_touch(int stage) {
+    pthread_mutex_lock(&setup_lock);
+    if (g_setup[stage].active) setup_stage_save(stage);
+    pthread_mutex_unlock(&setup_lock);
+}
+
+static char *setup_start_ready_file(void) { return xasprintf("%s/" SETUP_START_READY_FILE, P.install_root); }
+
+static void setup_start_begin(const char *version) {
+    char *file, *ready;
+    if (!setup_counts_noted(setup_counts_state())) return;
+    file = setup_start_ready_file();
+    ready = read_file(file, NULL);
+    setup_begin(SETUP_START, setup_start_kind(ready, version));
+    free(ready);
+    free(file);
+}
+
+static void setup_start_ready(const char *version) {
+    char *file = setup_start_ready_file(), *ready = read_file(file, NULL), *line;
+    int after_update;
+    pthread_mutex_lock(&setup_lock);
+    after_update = g_setup[SETUP_START].active && !strcmp(g_setup[SETUP_START].step, "after_update");
+    pthread_mutex_unlock(&setup_lock);
+    const char *kind = setup_start_kind(ready, version);
+    if (!kind || strcmp(kind, "ordinary")) {
+        line = xasprintf("%s\n", version);
+        if (write_file_atomic(file, line, strlen(line), 0644) != 0) LOG("counts: could not save which version reached ready");
+        free(line);
+    }
+    setup_end(SETUP_START, after_update ? "done" : NULL, NULL);
+    free(ready);
+    free(file);
+}
+
+static void setup_start_unready(const Outcome *result, int shutdown_requested) {
+    if (result->kind == OUT_RELAUNCH || (result->kind == OUT_QUIT && !shutdown_requested && !result->reason))
+        setup_end(SETUP_START, NULL, NULL);
+    else if (shutdown_requested)
+        setup_end(SETUP_START, "abandoned", NULL);
+    else
+        setup_end(SETUP_START, "failed", result->reason ? result->reason : "other");
+}
+
 static int quit_during_setup_test(void) {
     const char *v = getenv("STELLA_LAUNCHER_TEST_QUIT_DURING_SETUP");
     return O.self_test && v && !strcmp(v, "1");
 }
 
-/* Stella quit while hydration still runs: finish it before exiting, so a short
- * first session doesn't leave the install half set up (and set up again from
- * the start next time). 1 when Stella was opened again meanwhile. */
 static int finish_setup_before_exit(void) {
     int reopened = 0;
     if (!hydration_running()) return 0;
     LOG("launcher: Stella quit during its first-install setup; finishing that before exiting");
     g_reopened = 0;
     g_finishing_setup = 1;
-    /* "Shut down" in the launcher window doesn't wait for it: the next launch resumes. */
-    /* Nor for a connection that isn't there: the next start carries on from what it has. */
     while (hydration_running() && !g_reopened && !g_shutdown && !g_hydrate_waiting) usleep(200000);
     g_finishing_setup = 0;
     if (g_hydrate_waiting && !g_reopened) {
         int i;
         LOG("launcher: first-install setup is waiting for the connection; the next start finishes it");
-        /* Stops its wait within a quarter second and leaves hydration.json "pending", not a
-         * "running" whose launcher is gone. */
         g_hydrate_abandon = 1;
         for (i = 0; i < 20 && hydration_running(); i++) usleep(100000);
         return 0;
@@ -7344,9 +7886,6 @@ static int finish_setup_before_exit(void) {
     return reopened;
 }
 
-/* At start: a stage file left by an earlier launcher is a stage it never finished,
- * unless its ending is already queued (stopped between the two). Counted under the
- * id it named, so this runs any number of times for one count. */
 static void setup_note_abandoned(void) {
     int stage, fd, state = setup_counts_state();
     char *queue = setup_queue_file(), now_gen[SETUP_GEN_MAX + 1];
@@ -7354,15 +7893,13 @@ static void setup_note_abandoned(void) {
     for (stage = 0; stage < SETUP_STAGES; stage++) {
         char *file = setup_stage_file(stage), *text = read_file(file, NULL);
         mj_value *json = text ? mj_parse(text, strlen(text)) : NULL;
-        if (json && state != SETUP_COUNTS_OFF) {
+        if (json && setup_counts_noted(state)) {
             const char *pending = mj_get_string(json, "pending"), *ended = mj_get_string(json, "eventId");
             const mj_value *named = mj_get(json, "gen");
             char event_id[37], *queued, gen[SETUP_GEN_MAX + 1];
             double started = 0, at = 0;
             mj_get_number(json, "startedAtMs", &started);
             mj_get_number(json, "atMs", &at);
-            /* The generation it started in (none: a stage file from before them, the first);
-             * what it counts is left out if the counts were turned off since. */
             if (!named) gen[0] = 0;
             else if (named->type != MJ_STRING || strlen(named->string) > SETUP_GEN_MAX || strpbrk(named->string, "\t\r\n"))
                 snprintf(gen, sizeof gen, "%s", SETUP_GEN_UNKNOWN);
@@ -7398,21 +7935,8 @@ static void setup_note_abandoned(void) {
     setup_counts_flush_later();
 }
 
-/* ---- First install from an app bundle (Rune) ----
- *
- * Stage 1 (before the window): download the app bundle (scripts/
- * build-app-bundle.mjs: the published tree plus the Rune host and UI boot
- * bundles, the runtime bytecode and React, without node_modules or .git)
- * while Bun downloads, unpack it, fetch the engine and start Stella. Stage 2
- * (hydrate_main, once Stella is ready): check the same commit out in place,
- * sign it, install the packages and prepare the install, then mark
- * hydration.json done; what in Stella needs git or the packages waits on that
- * file meanwhile. Without a bundle (none offered, Electron forced, any step
- * failing) a first install clones and installs before the window, as before. */
-
 static int is_url(const char *s) { return !strncmp(s, "https://", 8) || !strncmp(s, "http://", 7); }
 
-/* A manifest entry's file is relative to the manifest unless it is a URL. */
 static char *bundle_resolve(const char *manifest, const char *ref) {
     const char *slash;
     if (is_url(ref) || ref[0] == '/') return xstrdup(ref);
@@ -7436,12 +7960,6 @@ static int extract_tar_gz(const char *archive, const char *dir) {
     return rc;
 }
 
-/* Stage 1's download: leaves P.app holding the bundle and S.bundle_commit set. 0 when it is in
- * place; 1 when the manifest, read whole, has no bundle for this computer (the one case a first
- * install clones instead); -1 with the error set otherwise, marked worth trying again when it is
- * the network's or the announced files came back missing or damaged. */
-/* The engine named in the app bundle's manifest (the bundle's own launcher.json pin), fetched
- * beside the bundle rather than after it; ensure_engine joins it. */
 typedef struct { char *version, *url, *sha, *member; } EngineAsset;
 
 static void *bundle_engine_main(void *arg) {
@@ -7452,10 +7970,18 @@ static void *bundle_engine_main(void *arg) {
     return NULL;
 }
 
-static void start_bundle_engine_prefetch(const mj_value *engine) {
+static void start_bundle_engine_prefetch(const mj_value *engine, const SarStatement *release) {
     const char *version = mj_get_string(engine, "version"), *url = mj_get_string(engine, "url");
     const char *sha = mj_get_string(engine, "sha256"), *member = mj_get_string(engine, "member");
     EngineAsset *a;
+    if (release) {
+        if (!release->engine) return;
+        version = release->engine_version;
+        sha = release->engine_sha256;
+        member = *release->engine_member ? release->engine_member : NULL;
+    } else if (app_release_on()) {
+        return;
+    }
     if (O.engine_bin || g_engine_prefetching || !version || !url || !sha) return;
     a = calloc(1, sizeof *a);
     if (!a) return;
@@ -7468,7 +7994,7 @@ static void start_bundle_engine_prefetch(const mj_value *engine) {
     }
 }
 
-static int bundle_install(const char *manifest) {
+static int bundle_install(const char *manifest, const char *expected_branch) {
     char *text = is_url(manifest) ? fetch(manifest, 0) : read_file(manifest, NULL);
     mj_value *json = text ? mj_parse(text, strlen(text)) : NULL;
     const mj_value *platform = mj_get(mj_get(json, "platforms"), platform_key());
@@ -7477,23 +8003,51 @@ static int bundle_install(const char *manifest) {
     const char *history_file = mj_get_string(history, "url"), *history_sha = mj_get_string(history, "sha256");
     char *url = NULL, *archive = xasprintf("%s/app-bundle.tar.gz", P.runtimes);
     double started = now_seconds();
-    int rc = -1;
+    SarStatement release;
+    int rc = -1, signed_release = 0, verdict;
     file = mj_get_string(platform, "url");
     if (!file) file = mj_get_string(platform, "file");
     sha = mj_get_string(platform, "sha256");
     if (!text) {
-        /* fetch set why (and whether to try again); a local manifest that isn't there is the install's. */
         if (!is_url(manifest)) set_error("could not read the app bundle manifest %s", manifest);
         goto out;
     }
     if (!json || !commit || !mj_get(json, "platforms")) {
-        /* Announced, fetched and not a manifest (cut short, an error page): fetched again. */
         set_error("the app bundle manifest %s is not a readable manifest", manifest);
         if (is_url(manifest)) mark_error_bad_content(manifest);
         goto out;
     }
+    {
+        char why[512] = "", *ns = app_release_namespace();
+        verdict = sar_check_manifest(text, strlen(text), app_release_pins(), platform_key(), ns, expected_branch, &release,
+                                     why, sizeof why);
+        free(ns);
+        if (verdict == SAR_INVALID) {
+            set_error("the app bundle manifest's release signature is refused: %s", why);
+            goto out;
+        }
+        if (app_release_admit(commit, expected_branch, verdict, &release, 0, SAR_BUNDLE_KIND) != 0) goto out;
+        if (verdict == SAR_VALID) {
+            LOG("release: the app bundle manifest for %.12s verifies (key %s, generation %lld)", release.commit,
+                release.key_id, release.generation);
+            commit = release.commit;
+            signed_release = 1;
+            if (platform) {
+                sha = release.archive_sha256;
+                history_sha = *release.history_sha256 ? release.history_sha256 : NULL;
+            }
+        }
+    }
     if (!platform) {
-        LOG("install: the app bundle manifest has no %s bundle; cloning instead", platform_key());
+        if (signed_release) {
+            free(g_clone_requires);
+            g_clone_requires = xstrdup(release.commit);
+            LOG("install: the verified app bundle manifest has no %s bundle; cloning the app source, which must be signed "
+                "and contain %.12s",
+                platform_key(), release.commit);
+        } else {
+            LOG("install: the app bundle manifest has no %s bundle; cloning instead", platform_key());
+        }
         rc = 1;
         goto out;
     }
@@ -7503,17 +8057,20 @@ static int bundle_install(const char *manifest) {
         goto out;
     }
     url = bundle_resolve(manifest, file);
-    start_bundle_engine_prefetch(mj_get(platform, "engine"));
+    start_bundle_engine_prefetch(mj_get(platform, "engine"), signed_release ? &release : NULL);
     progress_show("Downloading Stella…", 0.05, 0.60);
     LOG("install: app bundle %.12s from %s", commit, url);
     if (download(url, archive, sha) != 0) goto out;
     remove_tree(P.app_staging);
     if (extract_tar_gz(archive, P.app_staging) != 0) goto out;
+    if (app_release_admit(commit, expected_branch, verdict, &release, 1, SAR_BUNDLE_KIND) != 0) goto out;
     if (rename(P.app_staging, P.app) != 0) { set_error("could not move the app into place: %s", strerror(errno)); goto out; }
     state_reset_install();
     if (!history_file) history_file = mj_get_string(history, "file");
     pthread_mutex_lock(&state_lock);
     S.bundle_commit = xstrdup(commit);
+    S.bundle_branch = xstrdup(signed_release ? release.branch : expected_branch);
+    if (signed_release) S.bundle_tree = xstrdup(release.tree);
     if (history_file && history_sha) {
         S.bundle_history_url = bundle_resolve(manifest, history_file);
         S.bundle_history_sha256 = xstrdup(history_sha);
@@ -7534,14 +8091,12 @@ out:
 
 static pthread_t g_hydrate_thread;
 static int g_hydrating;
-/* This hydration signed its checkout: a try after that only installs the packages. */
 static int g_hydrate_signed;
 static volatile int g_hydrate_finished;
 static const char *g_hydrate_step = "pending";
 
 static void hydration_write(const char *status, const char *error) {
     char *q_status = mj_quote(status), *q_step = mj_quote(g_hydrate_step), *q_error = mj_quote(error ? error : "");
-    /* waitingForConnection: still running, held up by the network (app-hydration.ts). */
     char *body = xasprintf("{\"status\":%s,\"pid\":%d,\"step\":%s%s%s%s}\n", q_status, (int)getpid(), q_step,
                            error ? ",\"error\":" : "", error ? q_error : "",
                            g_hydrate_waiting == NET_RETRY_NETWORK && !strcmp(status, "running")
@@ -7566,11 +8121,6 @@ static void hydration_step(const char *step) {
 
 #define HGIT(...) git_run((const char *const[]){"--git-dir", git_dir, "--work-tree", P.app, __VA_ARGS__, NULL}, P.app, NULL)
 
-/* Stage 2: the git checkout of the bundle's commit, its signature, the packages. */
-/* The bundle's history from the CDN, one pack indexed into git_dir: what the
- * fetch below gets from the upstream, without waiting on it (Artifacts serves a
- * fresh fetch at ~1.5 MB/s, ~50 s for Stella's history; the pack is a third
- * of the size from the CDN). 0 once git_dir holds the commit. */
 static int hydrate_history(const char *git_dir, const char *commit) {
     char *url = NULL, *sha = NULL, *pack_dir, *pack, *idx, *rev, *object;
     double started = now_seconds();
@@ -7608,8 +8158,6 @@ static int hydrate_history(const char *git_dir, const char *commit) {
     return rc;
 }
 
-/* The packages install while git checks the commit out: neither needs the
- * other (prepare-install, which reads HEAD, runs once both are done). */
 typedef struct { int rune; pthread_t thread; int started; } PackagesBeside;
 
 static void *packages_beside_main(void *arg) {
@@ -7628,15 +8176,16 @@ static void packages_beside_join(PackagesBeside *p) {
 
 static int hydrate(int rune) {
     char *git_dir = xasprintf("%s/.git-hydrate", P.app), *final_dir = xasprintf("%s/.git", P.app);
-    char *commit, *remote = NULL, *token = NULL, *out = NULL, *head = NULL;
+    char *commit, *remote = NULL, *token = NULL, *out = NULL, *head = NULL, *signed_tree = NULL, *bundle_branch = NULL;
     const char *branch = O.source_ref ? O.source_ref : upstream_branch();
     StrList auth = {0};
     PackagesBeside packages = {rune, 0, 0};
     int rc = -1, placed = 0, have_commit = 0;
     pthread_mutex_lock(&state_lock);
     commit = S.bundle_commit ? xstrdup(S.bundle_commit) : NULL;
+    signed_tree = S.bundle_tree ? xstrdup(S.bundle_tree) : NULL;
+    bundle_branch = S.bundle_branch ? xstrdup(S.bundle_branch) : NULL;
     pthread_mutex_unlock(&state_lock);
-    /* Trying again after the checkout was signed: only the packages are left. */
     if (!commit && g_hydrate_signed && file_exists(final_dir)) goto packages_step;
     if (!commit) { set_error("no app bundle to hydrate"); goto out; }
 
@@ -7656,7 +8205,6 @@ static int hydrate(int rune) {
         sl_push(&auth, "GIT_CONFIG_VALUE_1=1");
         free(header);
     }
-    /* What an earlier try fetched (the connection cut it off) is kept and used again. */
     if (file_exists(git_dir)) {
         char *valid = HGIT("rev-parse", "--git-dir");
         if (valid) LOG("hydrate: using what an earlier try fetched");
@@ -7688,12 +8236,9 @@ static int hydrate(int rune) {
     if (!have_commit) {
         clear_error_transient();
         have_commit = hydrate_history(git_dir, commit) == 0;
-        /* The history pack's download was cut off: the next try resumes it (its .download stays)
-         * rather than fetching all of history from git over the same connection. */
         if (!have_commit && last_error_transient() == NET_RETRY_NETWORK) goto out;
     }
     if (have_commit) {
-        /* The upstream's branch as of the bundle; Stella fetches what came after. */
         char *ref = O.source_ref ? xasprintf("refs/remotes/%s/%s", UPSTREAM_REMOTE_NAME, branch) : xstrdup(PUBLISHED_REF);
         out = HGIT("update-ref", ref, commit);
         free(ref);
@@ -7725,7 +8270,6 @@ static int hydrate(int rune) {
         if (ran) cmd_free(&r);
         free(object);
         if (!have) {
-            /* The branch moved past the bundle's commit without keeping it: ask for it by name. */
             out = git_net((const char *const[]){"--git-dir", git_dir, "fetch", "-q", "--no-tags", UPSTREAM_REMOTE_NAME,
                                                 commit, NULL},
                           P.app, auth.items ? (const char *const *)auth.items : NULL, remote);
@@ -7739,7 +8283,6 @@ static int hydrate(int rune) {
     free(out);
     if (!(out = HGIT("config", "branch." LOCAL_BRANCH ".merge", "refs/heads/" LOCAL_BRANCH))) goto out;
     free(out);
-    /* The index from the commit, against the files already there. */
     if (!(out = HGIT("reset", "-q"))) goto out;
     free(out);
     if (!(out = HGIT("status", "--porcelain=v1", "--untracked-files=no"))) goto out;
@@ -7749,6 +8292,27 @@ static int hydrate(int rune) {
     }
     free(out);
     out = NULL;
+    if (signed_tree) {
+        char *spec = xasprintf("%s^{tree}", commit);
+        out = HGIT("rev-parse", "--verify", spec);
+        free(spec);
+        if (!out) goto out;
+        if (strcmp(out, signed_tree) != 0) {
+            set_error("the app bundle's %.12s has the tree %.12s, not the signed %.12s", commit, out, signed_tree);
+            goto out;
+        }
+        free(out);
+        out = NULL;
+    }
+    app_release_note_remote(remote);
+    if (app_release_on() &&
+        fetch_release_notes(git_dir, UPSTREAM_REMOTE_NAME, remote, auth.items ? (const char *const *)auth.items : NULL) != 0) {
+        if (!signed_tree) goto out;
+        LOG("hydrate: could not fetch the release notes (%s); the signed manifest covers %.12s", last_error(), commit);
+        clear_error_transient();
+    }
+    if (app_source_release_allowed(git_dir, commit, bundle_branch ? bundle_branch : branch, signed_tree != NULL, 1) != 0)
+        goto out;
     if (rename(git_dir, final_dir) != 0) { set_error("could not move .git into place: %s", strerror(errno)); goto out; }
     placed = 1;
     {
@@ -7760,13 +8324,15 @@ static int hydrate(int rune) {
     hydration_step("sign");
     if (!g_signer && !(g_signer = signer_create())) goto out;
     if (!(head = sign_head(commit))) goto out;
-    /* A signed checkout: from here on the launcher treats it as installed,
-     * and installs what is missing before the window if this run stops. */
     pthread_mutex_lock(&state_lock);
     free(S.bundle_commit);
     free(S.bundle_history_url);
     free(S.bundle_history_sha256);
-    S.bundle_commit = S.bundle_history_url = S.bundle_history_sha256 = NULL;
+    free(S.bundle_ready_at);
+    free(S.bundle_tree);
+    free(S.bundle_branch);
+    S.bundle_commit = S.bundle_history_url = S.bundle_history_sha256 = S.bundle_ready_at = S.bundle_tree =
+        S.bundle_branch = NULL;
     pthread_mutex_unlock(&state_lock);
     state_save();
     placed = 0;
@@ -7784,25 +8350,49 @@ packages_step:
 out:
     packages_beside_join(&packages);
     if (rc != 0) {
-        /* Kept when the network cut it off: the next try fetches only what is missing. */
         if (!last_error_transient()) remove_tree(git_dir);
-        /* An unsigned checkout would read as changed outside Stella. */
         if (placed) remove_tree(final_dir);
     }
     sl_free(&auth);
     free(out); free(head); free(remote); free(token); free(commit); free(git_dir); free(final_dir);
+    free(signed_tree); free(bundle_branch);
     return rc;
+}
+
+static pthread_mutex_t g_known_good_owed_lock = PTHREAD_MUTEX_INITIALIZER;
+static char *g_known_good_owed;
+
+static void mark_known_good(const char *commit) {
+    char *git_dir = xasprintf("%s/.git", P.app);
+    if (!file_exists(git_dir)) {
+        LOG("supervisor: %.12s ran stable, but its checkout isn't there; not marking it known-good", commit);
+    } else {
+        char *out = GIT("update-ref", KNOWN_GOOD_REF, commit);
+        if (out) LOG("supervisor: %ds stable; %s = %.12s (the app bundle's)", (int)O.stable_seconds, KNOWN_GOOD_REF, commit);
+        else LOG("supervisor: could not mark known-good: %s", last_error());
+        free(out);
+    }
+    free(git_dir);
+}
+
+static void mark_bundle_known_good(const char *commit) {
+    pthread_mutex_lock(&g_known_good_owed_lock);
+    if (hydration_running()) {
+        free(g_known_good_owed);
+        g_known_good_owed = xstrdup(commit);
+        LOG("supervisor: %ds stable on the app bundle %.12s; marking it known-good once setup finishes", (int)O.stable_seconds, commit);
+    } else {
+        mark_known_good(commit);
+    }
+    pthread_mutex_unlock(&g_known_good_owed_lock);
 }
 
 static void *hydrate_main(void *arg) {
     double started = now_seconds();
     (void)arg;
-    /* Behind the open window: never ahead of it for the CPU. */
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
     NetWait wait = {0};
     int rc;
-    /* Stella is open meanwhile and only waits on hydration.json for what needs git or the
-     * packages, so the connection gets longer here than before the window. */
     wait.budget = env_seconds("STELLA_LAUNCHER_HYDRATE_WAIT_SECONDS", 1800);
     g_hydrate_signed = 0;
     setup_begin(SETUP_HYDRATE, "git");
@@ -7814,7 +8404,6 @@ static void *hydrate_main(void *arg) {
         LOG("hydrate: trying again from %s", g_hydrate_step);
     }
     if (rc != 0 && g_hydrate_abandon) {
-        /* The next start (or Stella's) carries on from what is here, in the same setup stage. */
         LOG("hydrate: stopped waiting for the connection at %s; the next start carries on", g_hydrate_step);
         hydration_write("pending", NULL);
     } else if (rc == 0) {
@@ -7830,14 +8419,17 @@ static void *hydrate_main(void *arg) {
         free(error);
     }
     setup_counts_flush();
+    pthread_mutex_lock(&g_known_good_owed_lock);
+    if (g_known_good_owed) mark_known_good(g_known_good_owed);
+    free(g_known_good_owed);
+    g_known_good_owed = NULL;
     g_hydrate_finished = 1;
+    pthread_mutex_unlock(&g_known_good_owed_lock);
     return NULL;
 }
 
 static int hydration_running(void) { return g_hydrating && !g_hydrate_finished; }
 
-/* Forgets a finished hydration job, so the next app bundle (another install's, or this one's after
- * a reinstall) hydrates instead of reading as already done. */
 static void hydration_retire(void) {
     if (!g_hydrating || !g_hydrate_finished) return;
     g_hydrating = 0;
@@ -7857,20 +8449,10 @@ static void hydrate_start(void) {
     }
 }
 
-/* Electron chosen by hand (engine_requested's flag, environment or <root>/electron-engine):
- * a first install then clones, since the app bundle is for Rune. */
 static int electron_forced(void) {
-    char *flag;
-    int on;
     if (source_is_rune_only()) return 0;
-    if (O.engine) return strcmp(O.engine, "rune") != 0;
-    if (O.engine_bin) return 0;
-    flag = xasprintf("%s/electron-engine", P.root);
-    on = file_exists(flag);
-    free(flag);
-    return on;
+    return O.engine && strcmp(O.engine, "rune") != 0;
 }
-
 
 static char *prepare_for_launch_steps(void);
 
@@ -7887,17 +8469,9 @@ static char *prepare_for_launch_steps(void) {
     mkdirs(P.logs, 0755);
     mkdirs(P.runtimes, 0755);
     start_bun_prefetch();
-    /* Opening Stella again (or a restart) while hydration still installs the packages waits
-     * for it, rather than installing them a second time beside it in the same folder. First:
-     * until hydration places .git the app folder still reads as the bundle, and Stella started
-     * from it then finds the half-installed packages and fails. Before the server file is read:
-     * a switch to another install (a self-hosted server) must not start while this install's
-     * hydration still signs, saves and installs in it. */
     if (hydration_running()) {
         LOG("launcher: first-install setup is still running; waiting for it before starting Stella");
         progress_show("Finishing setup…", 0.40, 0.90);
-        /* Not for a connection that isn't there: hydration stops waiting for it, and this start
-         * picks up where it left off. */
         while (hydration_running()) {
             if (g_hydrate_waiting && !g_hydrate_abandon) {
                 LOG("launcher: setup is waiting for the connection; it carries on after this start");
@@ -7909,42 +8483,43 @@ static char *prepare_for_launch_steps(void) {
     follow_server_file();
 
     git_dir = xasprintf("%s/.git", P.app);
-    /* Hydration moves its checkout into place, then signs it and only then forgets the
-     * bundle's commit: a launcher stopped in between (killed, the computer shut down)
-     * leaves a checkout it never signed, which would read as changed outside Stella.
-     * Hydration sets it up again instead. */
     if (S.bundle_commit && !g_hydrating && file_exists(git_dir) && file_exists(P.app)) {
         LOG("hydrate: an earlier hydration stopped before signing its checkout; hydrating again");
         remove_tree(git_dir);
     }
-    /* A first install, or trying one again after it failed: counted until Stella is ready. */
-    if (!file_exists(git_dir) && (!file_exists(P.app) || g_install_failed)) setup_begin(SETUP_INSTALL, "bootstrap");
+    {
+        int bundle_before_ready;
+        pthread_mutex_lock(&state_lock);
+        bundle_before_ready = S.bundle_commit && !S.bundle_ready_at;
+        pthread_mutex_unlock(&state_lock);
+        if (!file_exists(git_dir) && (!file_exists(P.app) || g_install_failed || bundle_before_ready))
+            setup_begin(SETUP_INSTALL, "bootstrap");
+    }
     if (!file_exists(git_dir) && !file_exists(P.app) && !electron_forced()) {
-        /* A first install: from the app bundle when there is one. */
         const char *manifest = getenv("STELLA_LAUNCHER_BUNDLE_MANIFEST");
         int published_manifest = !(manifest && *manifest) && !O.source && !O.backend && !g_server;
+        const char *offer_branch = upstream_branch();
         if (!(manifest && *manifest) && !O.source) {
             char *remote = NULL, *token = NULL;
             int reached;
             setup_step("bootstrap");
             reached = bootstrap_access(&remote, &token) == 0;
-            if (reached) manifest = g_bundle_manifest;
+            if (reached) {
+                manifest = g_bundle_manifest;
+                offer_branch = g_bundle_branch;
+            }
             else LOG("install: bootstrap failed (%s)", last_error());
             free(remote);
             free(token);
-            /* The clone would ask the same servers: wait for the connection instead (net_wait). */
             if (!reached && last_error_transient()) { free(git_dir); return NULL; }
         }
         if (manifest && *manifest) setup_step("bundle");
         g_setup_published_bundle = 0;
         if (manifest && *manifest) {
-            int bundled = bundle_install(manifest);
+            int bundled = bundle_install(manifest, offer_branch);
             if (bundled == 0) {
                 g_setup_published_bundle = published_manifest;
             } else if (bundled < 0) {
-                /* An announced bundle that didn't arrive is tried again (resumed, or fetched clean
-                 * when it was damaged), never thrown over for a clone: that is minutes slower and
-                 * asks the same servers. Only a manifest without this computer's bundle clones. */
                 LOG("install: the app bundle failed (%s)%s", last_error(),
                     last_error_transient() ? "; trying it again" : "");
                 free(git_dir);
@@ -7959,7 +8534,6 @@ static char *prepare_for_launch_steps(void) {
         start_engine_prefetch();
         if (rune_only_unmet()) return NULL;
         if (engine_requested()) {
-            /* Rune opens from the bundle; hydration follows once it is up. */
             setup_step("bun");
             if (ensure_bun() != 0) return NULL;
             setup_step("engine");
@@ -7974,7 +8548,6 @@ static char *prepare_for_launch_steps(void) {
                 g_engine_version, S.bundle_commit);
             return xstrdup(g_engine_bin);
         }
-        /* Electron needs the packages: hydrate before the window. */
         LOG("install: Electron starts here; hydrating the app bundle first");
         progress_show("Setting things up…", 0.40, 0.90);
         setup_step("bun");
@@ -8000,8 +8573,6 @@ static char *prepare_for_launch_steps(void) {
     }
     if (!P.isolated && !O.self_test) install_desktop_entry();
 
-    /* Stella's own move of the checkout, cut short, is settled first: never shown as a change made
-     * outside Stella, never kept as a mix of two versions. */
     settle_interrupted_move();
     exclude_merge_temps();
     outside_free(&g_outside);
@@ -8013,12 +8584,16 @@ static char *prepare_for_launch_steps(void) {
         return NULL;
     }
     if (found > 0) {
-        LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %.12s, tree %.12s)",
-            g_outside.paths.count, g_outside.head, g_outside.tree);
+        if (g_outside.paths.count)
+            LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %.12s, tree %.12s)",
+                g_outside.paths.count, g_outside.head, g_outside.tree);
+        else
+            LOG("verify: HEAD %.12s (tree %.12s) has no signature this install accepts", g_outside.head, g_outside.tree);
         set_error("Some of Stella's files were changed outside Stella.");
         return NULL;
     }
     LOG("verify: HEAD signed and clean");
+    if (g_trial_fd < 0 && !sk_tree_ratchet(host())) LOG("signing: classical notes still count here");
     heal_returned_version();
     take_published_engine_version();
     if (rune_only_unmet()) return NULL;
@@ -8043,10 +8618,6 @@ static char *prepare_for_launch_steps(void) {
     }
 }
 
-/* Repair: one bounded pass of the user's own model at the checkout
- * (packages/desktop/scripts/launcher-repair.mjs, taken from the last version
- * that started so a broken checkout can't break its own repair). It commits
- * its fix; the launcher signs it. Returns NULL, or why it didn't work. */
 static char *repair(const char *failure, const StrList *output) {
     char *work = xasprintf("%s/repair", P.root);
     char *script = xasprintf("%s/launcher-repair.mjs", work);
@@ -8145,190 +8716,46 @@ out:
     return why;
 }
 
-/* The stella-engine version a commit's launcher.json pins, or NULL. */
-static char *pinned_engine(const char *rev) {
-    char *spec = xasprintf("%s:packages/desktop/launcher.json", rev), *text = GIT("show", spec), *version = NULL;
-    mj_value *json = text ? mj_parse(text, strlen(text)) : NULL;
-    const char *v = mj_get_string(mj_get(json, "stellaEngine"), "version");
-    if (v) version = xstrdup(v);
-    mj_free(json);
-    free(text);
-    free(spec);
-    return version;
+static int known_good_starts_offline(void) {
+    char *known, *head, *version = NULL;
+    int ok = 0;
+    if (!g_git || !has_known_good()) return 0;
+    known = GIT("rev-parse", KNOWN_GOOD_REF "^{tree}");
+    head = GIT("rev-parse", "HEAD^{tree}");
+    if (known && head && strcmp(known, head) != 0 && (version = sk_pinned_engine(host(), KNOWN_GOOD_REF))) {
+        char *bin = xasprintf("%s/stella-engine-%s/stella-engine", P.runtimes, version);
+        ok = is_executable(bin);
+        free(bin);
+    }
+    free(known);
+    free(head);
+    free(version);
+    return ok;
 }
 
-/* A version from before Stella pinned a stella-engine (Electron only) moves on
- * through its own Electron-era update code, and on some computers that never
- * applies a version that pins one: those installs sat on the last Electron
- * version for days while their launcher kept updating. At start, when HEAD pins
- * no engine and the published version does, move to it the way a failed start
- * does (pull_forward_after_failure). If it can't start, the engine fallback
- * brings this version back, and the version Stella went back from isn't taken
- * again (RETURNED_FROM_REF). */
 static void take_published_engine_version(void) {
-    char *head_engine = NULL, *head = NULL, *tip = NULL, *tip_engine = NULL, *fled = NULL, *to = NULL, *git_dir;
+    char *git_dir;
     int has_git;
     if (!g_git || !g_signer || O.engine || O.engine_bin) return;
     git_dir = xasprintf("%s/.git", P.app);
     has_git = file_exists(git_dir);
     free(git_dir);
-    if (!has_git || (head_engine = pinned_engine("HEAD"))) goto out;
-    if (!checkout_clean()) {
-        LOG("engine-version: this version pins no engine, but the checkout has uncommitted changes; not moving it");
-        goto out;
-    }
-    if (!(head = GIT("rev-parse", "HEAD"))) goto out;
-    if (!(tip = fetch_published())) {
-        LOG("engine-version: couldn't check the published version: %s", last_error());
-        goto out;
-    }
-    if (is_ancestor(tip, head) || !(tip_engine = pinned_engine(tip))) goto out;
-    if ((fled = ref_commit(RETURNED_FROM_REF)) && is_ancestor(tip, fled)) {
-        LOG("engine-version: the published %.12s is the version Stella went back from; not taking it again", tip);
-        goto out;
-    }
-    if (!(to = onto_published(head, tip))) {
-        LOG("engine-version: %.12s and the published %.12s don't merge cleanly; leaving it", head, tip);
-        goto out;
-    }
-    progress_show("Updating Stella…", 0.30, 0.40);
-    if (advance_head(to) != 0) {
-        LOG("engine-version: moving to %.12s failed: %s", to, last_error());
-        goto out;
-    }
-    LOG("engine-version: this version pins no engine and the published %.12s pins %s; moved %.12s to %.12s", tip,
-        tip_engine, head, to);
-out:
-    free(head_engine);
-    free(head);
-    free(tip);
-    free(tip_engine);
-    free(fled);
-    free(to);
+    if (has_git) sk_take_published_engine_version(host());
 }
 
-/* Whether a version that couldn't start on stella-engine can run on Electron
- * instead: it still has the Electron app, and no engine was chosen by hand
- * (--engine, --engine-bin, the environment, <root>/electron-engine or
- * <root>/rune-engine). */
-static int electron_fallback_possible(void) {
-    char *flag, *start = xasprintf("%s/packages/desktop/electron/start.mjs", P.app);
-    int ok = file_exists(start) && !O.engine && !O.engine_bin;
-    free(start);
-    if (ok) {
-        flag = xasprintf("%s/electron-engine", P.root);
-        ok = !file_exists(flag);
-        free(flag);
-    }
-    if (ok) {
-        flag = xasprintf("%s/rune-engine", P.root);
-        ok = !file_exists(flag);
-        free(flag);
-    }
-    return ok;
-}
-
-/* A start that failed (Stella stopped before it was ready, reported a failure,
- * or crashed twice right after) heals without asking: the recovery window
- * would leave the person with no Stella until they find the button, and a
- * version that can't start can't update itself. In order:
- *  1. back to the last working version (refs/stella/known-good), with this
- *     install's own changes since then on top when they apply again onto it;
- *  2. this version on Electron, when it ran on stella-engine and still has
- *     Electron: a Rune-only gap (the engine, or Electron API Rune's shim
- *     lacks) leaves it working, own changes and all;
- *  3. back to the last working version without those own changes when they
- *     didn't apply again (they stay under RETURNED_FROM_REF).
- * Once per broken version: <root>/engine-fallback lists the trees already
- * left ("<tree> <engine|electron>"), <root>/electron-fallback the one on
- * Electron, so a version taken again and failing again goes on to the next
- * step, then to a newer published version, then to the window. 1 when
- * something changed and Stella should start again. */
 static int recover_start_failure(const char *ran_engine) {
-    char *head_tree = NULL, *known_tree = NULL, *list_path = NULL, *list = NULL, *on_electron = NULL, *git_dir;
-    int go = 0, declined = 0, rc;
+    char *git_dir;
+    int has_git;
     if (!g_git) return 0;
     git_dir = xasprintf("%s/.git", P.app);
-    rc = file_exists(git_dir);
+    has_git = file_exists(git_dir);
     free(git_dir);
-    if (!rc || !(head_tree = GIT("rev-parse", "HEAD^{tree}"))) return 0;
-    list_path = xasprintf("%s/engine-fallback", P.root);
-    list = read_file(list_path, NULL);
-    if (has_known_good() && (known_tree = GIT("rev-parse", KNOWN_GOOD_REF "^{tree}")) && strcmp(head_tree, known_tree) != 0 &&
-        !(list && strstr(list, head_tree))) {
-        char *known_engine = pinned_engine(KNOWN_GOOD_REF);
-        LOG("recovery: this version (tree %.12s, %s %s) could not start; going back to the last working version "
-            "(tree %.12s, engine %s)",
-            head_tree, ran_engine ? "stella-engine" : "on", ran_engine ? ran_engine : "Electron", known_tree,
-            known_engine ? known_engine : "Electron");
-        free(known_engine);
-        progress_show("Restoring the last working version…", 0, 0.30);
-        rc = return_to_known_good(1);
-        if (rc == 0) {
-            FILE *f = fopen(list_path, "a");
-            if (f) {
-                fprintf(f, "%s %s\n", head_tree, ran_engine ? ran_engine : "electron");
-                fclose(f);
-            }
-            go = 1;
-            goto out;
-        }
-        if (rc < 0) LOG("recovery: going back failed: %s", last_error());
-        else declined = 1;
-    }
-    on_electron = electron_fallback_tree();
-    if (ran_engine && electron_fallback_possible() && !(on_electron && !strcmp(on_electron, head_tree))) {
-        char *path = xasprintf("%s/electron-fallback", P.root);
-        FILE *f = fopen(path, "w");
-        if (f) {
-            fprintf(f, "%s\n", head_tree);
-            fclose(f);
-            LOG("recovery: stella-engine %s could not start this version (tree %.12s); starting it on Electron until "
-                "the next version",
-                ran_engine, head_tree);
-            go = 1;
-        } else {
-            LOG("recovery: could not write %s: %s", path, strerror(errno));
-        }
-        free(path);
-        if (go) goto out;
-    }
-    if (declined) {
-        LOG("recovery: going back to the last working version without this install's own changes since it; they "
-            "stay under %s",
-            RETURNED_FROM_REF);
-        progress_show("Restoring the last working version…", 0, 0.30);
-        rc = return_to_known_good(0);
-        if (rc == 0) {
-            FILE *f = fopen(list_path, "a");
-            if (f) {
-                fprintf(f, "%s %s\n", head_tree, ran_engine ? ran_engine : "electron");
-                fclose(f);
-            }
-            go = 1;
-        } else {
-            LOG("recovery: going back failed: %s", last_error());
-        }
-    }
-out:
-    free(on_electron);
-    free(list);
-    free(list_path);
-    free(known_tree);
-    free(head_tree);
-    return go;
+    return has_git && sk_recover_start_failure(host(), ran_engine);
 }
 
 static int launcher_run(void) {
-    /* Early crashes (before the run was stable) in a row of one version on one engine. Counted
-     * however long each start took: a version that is slow to become ready and crashes before it
-     * is stable must still reach recovery. A stable run, another version or engine, or a recovery
-     * step starts the count again. */
-    char *crash_key = NULL;
-    int crash_count = 0;
+    SkEarlyCrashes crashes = {0};
     char *ran_engine = NULL;
-    /* Opening Stella starts it; the window shows only for real work (an install
-     * or update step), a failure, or --recovery. */
     Command command = g_ui && O.recovery && !O.self_test ? CMD_NONE : CMD_START;
     int check_update = !O.start, quiet_check = !O.start && !O.recovery, handed_over = O.start;
     char *title = NULL;
@@ -8366,7 +8793,7 @@ static int launcher_run(void) {
             if (setup_active(SETUP_INSTALL)) setup_end(SETUP_INSTALL, "abandoned", NULL);
             setup_counts_flush();
             free(ran_engine);
-            free(crash_key);
+            sk_early_crashes_reset(&crashes);
             free(title);
             free(reason);
             sl_free(&output);
@@ -8410,8 +8837,6 @@ static int launcher_run(void) {
 
         memset(&g_setup_startup, 0, sizeof(g_setup_startup));
         {
-            /* A network failure is waited out ("Waiting for your connection…") and tried again;
-             * recovery only once it stops making any progress for the whole budget. */
             NetWait wait = {0};
             wait.budget = env_seconds("STELLA_LAUNCHER_NET_WAIT_SECONDS", 600);
             net_gave_up = 0;
@@ -8461,13 +8886,10 @@ static int launcher_run(void) {
                         free(outcome.reason);
                         sl_free(&outcome.output);
                         free(outcome.detail);
-                        crash_count = 0;
+                        crashes.count = 0;
                         command = CMD_START;
                         continue;
                     }
-                    /* Nobody asked it to quit and nothing else can be tried: a Stella that
-                     * can't start. Exiting here left nothing on screen at all, so it is a
-                     * failure: the window says what happened, with Stella's last output. */
                     reason = outcome.reason;
                     output = outcome.output;
                     free(outcome.detail);
@@ -8487,7 +8909,7 @@ static int launcher_run(void) {
                 sl_free(&outcome.output);
                 free(outcome.detail);
                 free(ran_engine);
-                free(crash_key);
+                sk_early_crashes_reset(&crashes);
                 free(title);
                 free(reason);
                 return 0;
@@ -8499,26 +8921,14 @@ static int launcher_run(void) {
                 command = CMD_START;
                 continue;
             case OUT_CRASHED: {
-                if (outcome.since_ready < O.stable_seconds) {
-                    char *tree = g_git ? GIT("rev-parse", "HEAD^{tree}") : NULL;
-                    char *key = xasprintf("%s|%s%s", tree ? tree : "", ran_engine ? "rune:" : "electron",
-                                          ran_engine ? ran_engine : "");
-                    free(tree);
-                    if (!crash_key || strcmp(crash_key, key)) {
-                        free(crash_key);
-                        crash_key = key;
-                        crash_count = 0;
-                    } else {
-                        free(key);
-                    }
-                    crash_count++;
-                } else {
-                    crash_count = 0;
-                }
+                int in_a_row;
+                char *tree = outcome.since_ready < O.stable_seconds && g_git ? GIT("rev-parse", "HEAD^{tree}") : NULL;
+                in_a_row = sk_early_crash(&crashes, tree, ran_engine, outcome.since_ready, O.stable_seconds);
+                free(tree);
                 LOG("launcher: Stella crashed %ds after ready (%s); early crashes in a row %d", (int)outcome.since_ready,
-                    outcome.detail, crash_count);
-                if (crash_count >= 2) {
-                    crash_count = 0;
+                    outcome.detail, in_a_row);
+                if (in_a_row >= SK_EARLY_CRASHES_TO_RECOVER) {
+                    crashes.count = 0;
                     if (recover_start_failure(ran_engine)) {
                         sl_free(&outcome.output);
                         free(outcome.detail);
@@ -8571,8 +8981,6 @@ static int launcher_run(void) {
 
         LOG("launcher: failure: %s", reason);
         if (net_gave_up) {
-            /* No version of Stella fixes a connection or a damaged download: say which it is, keep
-             * what was downloaded, and offer Try again. */
             int content = net_gave_up >= NET_RETRY_CONTENT;
             if (setup_active(SETUP_INSTALL)) {
                 setup_end(SETUP_INSTALL, "failed", reason);
@@ -8587,7 +8995,8 @@ static int launcher_run(void) {
                                        : "Check your connection, then try again. Stella keeps what it already downloaded.");
             free(title);
             title = xstrdup("Couldn't finish downloading Stella");
-            g_net_failure = 1;
+            g_net_failure = known_good_starts_offline() ? 2 : 1;
+            if (g_net_failure == 2) LOG("recovery: the last working version is all here; offering Undo beside Try again");
             command = recover(reason, &output, title);
             g_net_failure = 0;
             continue;
@@ -8596,7 +9005,7 @@ static int launcher_run(void) {
             free(reason);
             reason = NULL;
             sl_free(&output);
-            crash_count = 0;
+            crashes.count = 0;
             command = CMD_START;
             continue;
         }
@@ -8610,10 +9019,6 @@ static int launcher_run(void) {
     }
 }
 
-/* A quit signal while Stella runs goes through the supervisor's own shut down: Stella is asked
- * to quit, the launcher keeps the install's lock until its teardown is over (a launch meanwhile
- * can't start a second Stella on the same profile), and the run ends as a quit, never as a crash
- * or a failed start. A second signal, or one with nothing supervised, ends the launcher now. */
 static void on_signal(int sig) {
     Electron *e = g_current;
     if (e && !e->reaped && !g_quit_signal) {
@@ -8824,9 +9229,20 @@ static int rttime_relaunch(int argc, char **argv) {
         free(arg);
     }
     sl_push(&args, "--setenv=" RTTIME_RELAUNCHED_ENV "=1");
+    {
+        StrList links = {0};
+        size_t k;
+        open_urls_env(&links);
+        for (k = 0; k < links.count; k++) {
+            arg = xasprintf("--setenv=%s", links.items[k]);
+            sl_push(&args, arg);
+            free(arg);
+        }
+        sl_free(&links);
+    }
     sl_push(&args, "--");
     sl_push(&args, exe);
-    for (i = 1; i < argc; i++) sl_push(&args, argv[i]);
+    for (i = 1; i < argc; i++) if (*argv[i]) sl_push(&args, argv[i]);
     ok = run_cmd(args.items, NULL, environ, NULL, 30, &r) == 0 && !r.timed_out && r.code == 0;
     if (ok) {
         LOG("launcher: started again as app-stella-launcher-%d.service with the user's systemd limits", (int)getpid());
@@ -8842,13 +9258,6 @@ static int rttime_relaunch(int argc, char **argv) {
     return ok ? 0 : -1;
 }
 
-/*
- * A launcher started on trial (trial_run) gets the installed launcher's open lock on
- * STELLA_LAUNCHER_LOCK_FD (the same lock, held by both: the transfer needs no second
- * acquire that a third launcher could win) and the pipe to report ready on
- * STELLA_LAUNCHER_TRIAL_FD. Neither is passed on to anything this launcher starts.
- * Returns the lock fd, or -1 when this isn't a trial.
- */
 static int trial_adopt(void) {
     const char *lock_env = getenv("STELLA_LAUNCHER_LOCK_FD"), *trial_env = getenv("STELLA_LAUNCHER_TRIAL_FD");
     int lock_fd = lock_env && *lock_env ? atoi(lock_env) : -1, trial_fd = trial_env && *trial_env ? atoi(trial_env) : -1;
@@ -8920,13 +9329,14 @@ static gpointer worker(gpointer data) {
 }
 
 int main(int argc, char **argv) {
-    int lock_fd, gl_unset;
+    int lock_fd, gl_unset, links;
     struct sigaction sa;
 
     if (argc == 2 && !strcmp(argv[1], "--version")) {
         printf("%d\n", LAUNCHER_VERSION);
         return 0;
     }
+    links = take_links(argc, argv);
     paths_resolve();
     g_own_exe_known = stat("/proc/self/exe", &g_own_exe) == 0;
     mkdirs(P.logs, 0755);
@@ -8936,6 +9346,8 @@ int main(int argc, char **argv) {
     log_file = fopen(P.launcher_log, "a");
     if (log_file) fcntl(fileno(log_file), F_SETFD, FD_CLOEXEC);
     parse_options(argc, argv);
+    if (O.source) app_release_note_remote(O.source);
+    if (links) LOG("launcher: opened with %d stella:// link%s", links, links == 1 ? "" : "s");
 
     lock_fd = trial_adopt();
     if (lock_fd < 0) lock_fd = open(P.lock_file, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
@@ -8950,7 +9362,6 @@ int main(int argc, char **argv) {
     if (rttime_prepare(argc, argv, &lock_fd)) return 0;
     g_lock_fd = lock_fd;
     if (O.recovery && g_trial_fd < 0) {
-        /* Opening the launcher's window is the way to try a refused launcher version again. */
         TrialRecord t = trial_read();
         if (t.refused) {
             LOG("update: --recovery: launcher %d may be tried again", t.refused);
@@ -8966,7 +9377,6 @@ int main(int argc, char **argv) {
 
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = on_signal;
-    /* The first signal returns to a running supervisor (on_signal): restart what it interrupted. */
     sa.sa_flags = SA_RESTART;
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);

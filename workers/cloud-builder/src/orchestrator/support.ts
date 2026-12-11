@@ -85,7 +85,6 @@ export class CliTurnFailedError extends Error {
   }
 }
 
-/** The pi run failed because no provider would serve its Stella model; `notice` is what the chat shows. */
 export class ModelUnavailableTurnError extends Error {
   constructor(readonly notice: string) {
     super("Stella could not answer this turn (model_unavailable).");
@@ -105,6 +104,7 @@ export const cloudExecutionContext = (
   destinations: DevicesResponse | null,
   emailAccounts?: string[] | null,
   emotes?: EmoteAccess | null,
+  alwaysOn?: boolean,
 ): ExecutionContextSnapshot =>
   createExecutionContextSnapshot({
     devices: destinations?.devices ?? null,
@@ -112,6 +112,7 @@ export const cloudExecutionContext = (
     media: { stella: mediaAccessForAudience(turn.audience) },
     ...(emailAccounts?.length ? { email: { accounts: emailAccounts } } : {}),
     ...(emotes ? { emotes } : {}),
+    ...(alwaysOn ? { alwaysOn } : {}),
   });
 
 export const piModelSpec = (
@@ -299,6 +300,4 @@ export const previewArgs = (args: unknown): string => {
   }
 };
 
-/** The owner gate answered and placed nothing: the message is free to run elsewhere. Any other error from placing
- * leaves it unknown whether the gate placed it. */
 export class PiBrainPlacementRefused extends Error {}

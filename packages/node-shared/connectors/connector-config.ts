@@ -2,13 +2,6 @@ import path from "node:path";
 
 import { readPrivateJsonFileSync, writePrivateFile } from "../shared/private-fs.js";
 
-/**
- * The local connector configuration (`connectors/commands.json` and
- * `connectors/api-connectors.json`) as the credential authority sees it: the
- * installed references to credential keys. Every edit goes through the
- * credential authority lock (`withConnectorCredentialAuthority`), so a
- * reference check and the credential delete it allows are one step.
- */
 export type ConnectorConfigEntry = {
   id: string;
   auth?: { tokenKey?: string };
@@ -40,7 +33,6 @@ export class ConnectorConfigUnreadableError extends Error {
   }
 }
 
-/** For display: an unreadable file lists nothing (a damaged one what could be recovered). */
 export const readConfiguredEntries = <T>(filePath: string, field: string): T[] => {
   let read: ReturnType<typeof readPrivateJsonFileSync>;
   try {
@@ -53,11 +45,6 @@ export const readConfiguredEntries = <T>(filePath: string, field: string): T[] =
   return Array.isArray(entries) ? (entries as T[]) : [];
 };
 
-/**
- * For decisions that delete credentials: anything but a missing file or a
- * well-formed one throws, so an unreadable configuration never reads as
- * "nothing references this key".
- */
 export const readConfiguredEntriesStrict = <T>(filePath: string, field: string): T[] => {
   let read: ReturnType<typeof readPrivateJsonFileSync>;
   try {
@@ -97,7 +84,6 @@ export const writeConfiguredEntries = async <T>(
 
 const SECRET_PLACEHOLDER = /\$\{([a-zA-Z0-9_.-]+)\}/gu;
 
-/** Every credential key an installed connector uses: its auth key and `${key}` placeholders in a command's env. */
 export const referencedTokenKeys = (
   commands: readonly ConnectorConfigEntry[],
   apis: readonly ConnectorConfigEntry[],

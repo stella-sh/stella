@@ -12,7 +12,8 @@ import {
   type ManagedModelAudience,
 } from "./audience";
 import { i18nFallback } from "@/shared/i18n/I18nProvider";
-import type { ToastOptions } from "@/ui/toast";
+import type { ToastOptions } from "@/kit";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 
 export {
   CAPABILITIES,
@@ -125,17 +126,7 @@ export const getCapabilityRestrictionDescription = (
 
 const openBilling = () => planUsageDialog.openPlans();
 
-const openSignInDialog = () => {
-  void import("@/router").then(({ router }) => {
-    void router.navigate({
-      to: ".",
-      search: (prev: { dialog?: "auth" | "connect" }) => ({
-        ...prev,
-        dialog: "auth" as const,
-      }),
-    });
-  });
-};
+const openSignInDialog = () => openSignInDialogFrom("capability");
 
 export const buildCapabilityRestrictionToast = (
   restriction: CapabilityRestriction,

@@ -23,5 +23,4 @@ export const devices = {
 export type Device = keyof typeof devices;
 export type Frame = (typeof devices)[Device]["frame"];
 
-/** Every slide is laid out on a canvas this many units wide, then scaled to the store size. */
 export const CANVAS = 1320;

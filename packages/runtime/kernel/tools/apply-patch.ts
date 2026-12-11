@@ -18,11 +18,7 @@ import {
   withFileWriteLock,
   withFileWriteLocks,
 } from "./file-write-lock.js";
-import {
-  readWorkspaceFileNoFollow,
-  unlinkWorkspaceFileNoFollow,
-  writeWorkspaceFileNoFollow,
-} from "./workspace-file-boundary.js";
+import { scopedFileAccess, scopedFileReader } from "./identity-file-io.js";
 import { MAX_FILE_BYTES } from "./utils.js";
 
 type FileOp =
@@ -583,23 +579,13 @@ const applyReplacements = (
   return out;
 };
 
-const scopedWorkspaceRoot = (context?: ToolContext): string | undefined =>
-  context?.toolWorkspaceRoot?.trim() || undefined;
-
 const readPatchText = async (
   filePath: string,
   context?: ToolContext,
 ): Promise<string> => {
-  const workspaceRoot = scopedWorkspaceRoot(context);
-  if (!workspaceRoot) return await fs.readFile(filePath, "utf8");
-  const read = await readWorkspaceFileNoFollow(
-    filePath,
-    workspaceRoot,
-    MAX_FILE_BYTES,
-    context?.toolProcessIdentity
-      ? { owner: context.toolProcessIdentity }
-      : undefined,
-  );
+  const access = scopedFileAccess(context);
+  if (!access) return await fs.readFile(filePath, "utf8");
+  const read = await access.read(filePath, { maxBytes: MAX_FILE_BYTES });
   return read.bytes.toString("utf8");
 };
 
@@ -613,14 +599,9 @@ const writePatchText = async (
   const before = options.expected ?? null;
   assertMemoryWriter(context, filePath);
   assertMemoryWithinLimit(context, filePath, before, content);
-  const workspaceRoot = scopedWorkspaceRoot(context);
-  if (workspaceRoot) {
-    await writeWorkspaceFileNoFollow(filePath, workspaceRoot, content, {
-      exclusive,
-      ...(context?.toolProcessIdentity
-        ? { owner: context.toolProcessIdentity }
-        : {}),
-    });
+  const access = scopedFileAccess(context);
+  if (access) {
+    await access.write(filePath, content, { exclusive });
   } else {
     await replaceFileText(filePath, content, options);
   }
@@ -634,15 +615,9 @@ const deletePatchFile = async (
   context?: ToolContext,
 ): Promise<void> => {
   assertMemoryWriter(context, filePath);
-  const workspaceRoot = scopedWorkspaceRoot(context);
-  if (workspaceRoot) {
-    await unlinkWorkspaceFileNoFollow(
-      filePath,
-      workspaceRoot,
-      context?.toolProcessIdentity
-        ? { owner: context.toolProcessIdentity }
-        : undefined,
-    );
+  const access = scopedFileAccess(context);
+  if (access) {
+    await access.unlink(filePath);
     return;
   }
   await fs.unlink(filePath);
@@ -836,6 +811,7 @@ export const handleApplyPatch = async (
       const note = await memorySyncNoteForFile(
         entry.movedTo ?? entry.path,
         context?.stellaDataDir,
+        scopedFileReader(context),
       );
       if (note) entry.note = entry.note ? `${entry.note} ${note}` : note;
     }

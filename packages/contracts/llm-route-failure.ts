@@ -16,7 +16,7 @@ export type LlmRouteFailure =
     }
   | { kind: "no-stella-route" };
 
-export type LlmRouteFailureKind = LlmRouteFailure["kind"];
+type LlmRouteFailureKind = LlmRouteFailure["kind"];
 
 export const LLM_ROUTE_FAILURE_MARKERS: Record<LlmRouteFailureKind, string> = {
   "unsupported-provider": "stella.route_error.unsupported_provider",

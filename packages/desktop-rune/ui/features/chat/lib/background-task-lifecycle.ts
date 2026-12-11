@@ -11,6 +11,7 @@ import {
   buildAgentCompletionSections,
   type AgentCompletionSection,
 } from "./agent-completion";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 export type BackgroundTaskCardStatus =
   | "running"
@@ -86,7 +87,7 @@ const lifecyclePhase = (event: EventRecord): number => {
 const eventOrder = (a: EventRecord, b: EventRecord): number =>
   a.timestamp - b.timestamp ||
   lifecyclePhase(a) - lifecyclePhase(b) ||
-  a._id.localeCompare(b._id);
+  compareIds(a._id, b._id);
 
 const isNewerStart = (
   candidate: BackgroundTaskCardState,
@@ -109,7 +110,7 @@ const isNewerStart = (
   ) {
     return candidate.attemptGeneration !== undefined;
   }
-  return candidate.startEventId.localeCompare(current.startEventId) > 0;
+  return compareIds(candidate.startEventId, current.startEventId) > 0;
 };
 
 const cardTitle = (
@@ -138,7 +139,6 @@ const completions = new WeakMap<
   { state: BackgroundTaskCardState; section: AgentCompletionSection | undefined }
 >();
 
-/** The completion section of a terminal event, the same object while its card's identity and title stay the same. */
 const completionFor = (
   event: EventRecord,
   state: BackgroundTaskCardState,

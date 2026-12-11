@@ -9,13 +9,14 @@ import { fetchWithInactivity, REQUEST_BUDGET_MS } from "@stella/contracts/reques
 import os from "node:os";
 import path from "node:path";
 import { getMainLogger } from "../observability/main-logger.js";
+import { restartApp } from "../launcher-client.js";
 import { visibleDialogParent } from "../windows/dialog-parent.js";
 import { noteAppPainted } from "../observability/app-paint.js";
 import { resolveBundleFrames } from "../source/bundle-stacks.js";
 import { rendererCacheDir } from "../source/renderer-protocol.js";
 import { exportDesktopDebugLogs, getDesktopDebugPaths } from "../observability/desktop-debug-logging.js";
 import { resolveLogPaths } from "@stella/node-shared/observability/log-paths";
-import { getLocalModelPreferences, getOnboardingCompleted, getPreventComputerSleep, getReadAloudEnabled, setReadAloudEnabled, getTelemetryState, setTelemetryEnabled, loadLocalPreferences, normalizeImageGenerationPreferences, normalizeCodexServiceTier, normalizeRealtimeVoicePreferences, setOnboardingCompleted, updateLocalModelPreferences, updateLocalModelPreferencesAt, updateLocalPreferences, } from "@stella/node-shared/preferences/local-preferences";
+import { getLocalModelPreferences, getOnboardingCompleted, getPreventComputerSleep, getReadAloudEnabled, setReadAloudEnabled, getTelemetryState, noteTelemetryAccountHeld, setTelemetryEnabled, loadLocalPreferences, normalizeImageGenerationPreferences, normalizeCodexServiceTier, normalizeRealtimeVoicePreferences, setOnboardingCompleted, updateLocalModelPreferences, updateLocalModelPreferencesAt, updateLocalPreferences, } from "@stella/node-shared/preferences/local-preferences";
 import { coerceAgentRuntimeEngine } from "@stella/contracts/agent-engine";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import { listChatGptModels } from "@stella/contracts/chatgpt-siwc-flows";
@@ -32,7 +33,7 @@ import { waitForConnectedRunner } from "./runtime-availability.js";
 import { setGlobalShortcutsSuspended, } from "./global-shortcuts.js";
 import { createRequire } from "node:module";
 import { t } from "../services/i18n-service.js";
-import { fromWindow, notify, notifyFromWindow, subscribe } from "./define.js";
+import { fromWindow, notify, notifyFromWindow, subscribe, syncCall } from "./define.js";
 import {
   antigravitySignInProgress,
   authSessionInvalidated,
@@ -148,21 +149,8 @@ const sanitizeReasoningEfforts = (value) => {
     return nextRecord;
 };
 const sanitizeReasoningEffort = (value) => normalizeReasoningEffortLevel(value);
-let preventSleepBlockerId = null;
 export const setPreventComputerSleep = (enabled) => {
-    if (enabled) {
-        if (preventSleepBlockerId === null ||
-            !powerSaveBlocker.isStarted(preventSleepBlockerId)) {
-            preventSleepBlockerId = powerSaveBlocker.start("prevent-display-sleep");
-        }
-        return;
-    }
-    if (preventSleepBlockerId !== null) {
-        if (powerSaveBlocker.isStarted(preventSleepBlockerId)) {
-            powerSaveBlocker.stop(preventSleepBlockerId);
-        }
-        preventSleepBlockerId = null;
-    }
+    powerSaveBlocker.lease("prevent-computer-sleep", "prevent-display-sleep", enabled === true);
 };
 const lockedComputerUseInstallerTimeoutMs = 120_000;
 const resolveLockedComputerUseHome = (stellaAppDir) => {
@@ -269,7 +257,7 @@ const getLockedComputerUseStatus = async (stellaAppDir) => {
             active: false,
             locked: false,
             suppressedUntilManualUnlock: false,
-            message: "Locked computer use is only available on macOS.",
+            message: t("desktop.lockedComputerUse.macOnly"),
             warnings: [],
         };
     }
@@ -291,7 +279,7 @@ const getLockedComputerUseStatus = async (stellaAppDir) => {
         active: false,
         locked: false,
         suppressedUntilManualUnlock: false,
-        message: message || "Locked computer use status unavailable.",
+        message: message || t("desktop.lockedComputerUse.statusUnavailable"),
         warnings: [],
     };
 };
@@ -321,11 +309,7 @@ const readModelPreferencesStamp = (stellaAppDir) => {
         return null;
     }
 };
-/**
- * Tells every window when this computer's model choices change, whoever changed them: another
- * window, a paired device through this computer's store, or the runtime. Open pickers follow.
- */
-const watchLocalModelPreferences = (stellaAppDir) => {
+const watchLocalModelPreferences = (stellaAppDir, onChanged) => {
     let stamp = readModelPreferencesStamp(stellaAppDir);
     let timer = null;
     const check = () => {
@@ -334,6 +318,10 @@ const watchLocalModelPreferences = (stellaAppDir) => {
         if (next === null || next === stamp)
             return;
         stamp = next;
+        try {
+            onChanged?.();
+        }
+        catch {}
         preferencesLocalModelsChanged.broadcast(BrowserWindow.getAllWindows());
     };
     try {
@@ -357,7 +345,7 @@ export const createSystemApi = (options) => {
     const stellaAppDir = options.getStellaAppDir();
     if (stellaAppDir) {
         cleanupRetiredLocalLlmOAuthCredentials(stellaAppDir);
-        watchLocalModelPreferences(stellaAppDir);
+        watchLocalModelPreferences(stellaAppDir, options.onModelPreferencesChanged);
     }
 
 
@@ -564,7 +552,7 @@ export const createSystemApi = (options) => {
             /** @type {(enabled: boolean) => LockedComputerUseStatus | Promise<LockedComputerUseStatus>} */
             setLockedComputerUseEnabled: async (enabled) => {
                 if (process.platform !== "darwin") {
-                    throw new Error("Locked computer use is only available on macOS.");
+                    throw new Error(t("desktop.lockedComputerUse.macOnly"));
                 }
                 const nextEnabled = enabled === true;
                 const stellaAppDir = options.getStellaAppDir();
@@ -589,13 +577,13 @@ export const createSystemApi = (options) => {
                 if (installerResult.status !== 0) {
                     throw new Error(installerResult.stderr ||
                         installerResult.stdout ||
-                        "Failed to enable locked computer use.");
+                        t("desktop.lockedComputerUse.enableFailed"));
                 }
                 const status = await getLockedComputerUseStatus(stellaAppDir);
                 if (!status.installed) {
                     throw new Error(installerResult.stderr ||
                         installerResult.stdout ||
-                        "Locked computer use install did not complete.");
+                        t("desktop.lockedComputerUse.installIncomplete"));
                 }
                 writeLockedComputerUseEnabled(stellaAppDir, nextEnabled);
                 return {
@@ -616,9 +604,10 @@ export const createSystemApi = (options) => {
                 return options.getDeviceId() ?? await options.loadDeviceId();
             },
             /** @type {() => OkResult | Promise<OkResult>} */
-            quitForRestart: () => {
+            restart: () => {
+                // Let the reply reach the renderer before Stella goes down.
                 setTimeout(() => {
-                    app.quit();
+                    restartApp();
                 }, 50);
                 return { ok: true };
             },
@@ -630,6 +619,8 @@ export const createSystemApi = (options) => {
                 }
                 return { deviceId: options.getDeviceId() };
             },
+            /** What getAuthSession({ allowCached: true }) would answer without a network check, or null when only the network can answer. */
+            peekAuthSession: syncCall(() => options.authService.peekAuthSessionSnapshot()),
             /** @type {(payload?: { allowCached?: boolean }) => AuthSessionSnapshot | Promise<AuthSessionSnapshot>} */
             getAuthSession: async (payload) => {
                 return await options.authService.getAuthSessionSnapshot({
@@ -754,7 +745,7 @@ export const createSystemApi = (options) => {
                 }),
             ),
             reportTiming: notifyFromWindow(
-                /** @type {(caller: Caller, payload: { phase: string; elapsedMs: number; durationMs?: number; outcome?: "hit" | "miss" | "success" | "unavailable"; }) => unknown} */ ((caller, payload) => {
+                /** @type {(caller: Caller, payload: { phase: string; elapsedMs: number; durationMs?: number; outcome?: "hit" | "miss" | "success" | "unavailable"; generation?: number; }) => unknown} */ ((caller, payload) => {
                     const phase = typeof payload?.phase === "string" ? payload.phase : "";
                     const elapsedMs = Number(payload?.elapsedMs);
                     if (phase === "app.first-paint") {
@@ -776,11 +767,13 @@ export const createSystemApi = (options) => {
                         (outcome !== undefined && !["hit", "miss", "success", "unavailable"].includes(outcome))) {
                         return;
                     }
+                    const generation = Number.isSafeInteger(payload?.generation) && payload.generation >= 0 ? payload.generation : undefined;
                     getMainLogger()?.process("renderer.cloud_readiness", {
                         phase,
                         elapsedMs: Math.round(elapsedMs),
                         ...(durationMs === undefined ? {} : { durationMs: Math.round(durationMs) }),
                         ...(outcome === undefined ? {} : { outcome }),
+                        ...(generation === undefined ? {} : { generation }),
                     });
                 }),
             ),
@@ -814,12 +807,12 @@ export const createSystemApi = (options) => {
                         ? payload.sourcePath.trim()
                         : "";
                     if (!sourcePath) {
-                        return { ok: false, error: "Missing source file." };
+                        return { ok: false, error: t("desktop.files.missingSource") };
                     }
                     try {
                         const sourceStat = await stat(sourcePath);
                         if (!sourceStat.isFile()) {
-                            return { ok: false, error: "Only files can be saved." };
+                            return { ok: false, error: t("desktop.files.onlyFiles") };
                         }
                         const defaultName = typeof payload.defaultName === "string" && payload.defaultName.trim()
                             ? path.basename(payload.defaultName.trim())
@@ -845,11 +838,6 @@ export const createSystemApi = (options) => {
                     }
                 }),
             ),
-            /**
-             * Asks where to save `url` (a Drive file's link: signed, or a paired computer's on this
-             * device's loopback) and downloads it there. Written beside the target first, so a failed
-             * or cut-off download never leaves a partial file under the name the user chose.
-             */
             saveUrlAs: fromWindow(
                 /** @type {(caller: Caller, urlArg: string, defaultNameArg: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>} */ (async (caller, urlArg, defaultNameArg) => {
                     let url;
@@ -857,10 +845,10 @@ export const createSystemApi = (options) => {
                         url = new URL(typeof urlArg === "string" ? urlArg : "");
                     }
                     catch {
-                        return { ok: false, error: "Missing file link." };
+                        return { ok: false, error: t("desktop.files.missingLink") };
                     }
                     if (url.protocol !== "https:" && url.protocol !== "http:") {
-                        return { ok: false, error: "Only web links can be saved." };
+                        return { ok: false, error: t("desktop.files.onlyWebLinks") };
                     }
                     const defaultName = typeof defaultNameArg === "string" && defaultNameArg.trim()
                         ? path.basename(defaultNameArg.trim())
@@ -882,7 +870,7 @@ export const createSystemApi = (options) => {
                         });
                         if (!response.ok || !response.body) {
                             await response.body?.cancel().catch(() => undefined);
-                            return { ok: false, error: `Couldn't download the file (${response.status}).` };
+                            return { ok: false, error: t("desktop.files.downloadFailed", { status: response.status }) };
                         }
                         await pipeline(Readable.fromWeb(/** @type {import("node:stream/web").ReadableStream<Uint8Array>} */ (/** @type {unknown} */ (response.body))), createWriteStream(partial));
                         await rename(partial, target);
@@ -922,6 +910,11 @@ export const createSystemApi = (options) => {
                     return { enabled: true, accountOffPending: false };
                 return getTelemetryState(stellaAppDir);
             },
+            noteTelemetryAccountHeld: () => {
+                const stellaAppDir = options.getStellaAppDir();
+                if (stellaAppDir)
+                    noteTelemetryAccountHeld(stellaAppDir);
+            },
             /** @type {(enabled: boolean, setOptions?: { accountOffPending?: boolean; mirrorAccount?: boolean }) => DesktopTelemetryState | Promise<DesktopTelemetryState>} */
             setTelemetryEnabled: async (enabled, setOptions) => {
                 const nextEnabled = enabled === true;
@@ -933,6 +926,7 @@ export const createSystemApi = (options) => {
                     mirrorAccount: setOptions?.mirrorAccount === true,
                 });
                 if (!state.enabled) {
+                    await Promise.resolve(options.discardTelemetry?.()).catch(() => undefined);
                     const telemetryDir = path.join(stellaAppDir, "telemetry");
                     const spoolNames = await readdir(telemetryDir).catch(() => []);
                     await Promise.all(spoolNames
@@ -1040,17 +1034,20 @@ export const createSystemApi = (options) => {
                     : null;
                 return await callRuntimeAppService("listClaudeCodeModels", apiKey ? { apiKey } : {});
             },
-            /** @type {(payload?: { forceRefresh?: boolean; discoverLocalModels?: boolean }) => RuntimeModelCatalogSnapshot | Promise<RuntimeModelCatalogSnapshot>} */
+            /** @type {(payload?: { forceRefresh?: boolean; discoverLocalModels?: boolean; providers?: string[] }) => RuntimeModelCatalogSnapshot | Promise<RuntimeModelCatalogSnapshot>} */
             listLlmModels: async (payload) => {
                 const runner = await waitForConnectedRunner(options.getStellaHostRunner, {
                     timeoutMs: 10_000,
-                    unavailableMessage: "Stella runtime model catalog is not ready.",
+                    unavailableMessage: t("desktop.runtime.modelCatalogNotReady"),
                     onRunnerChanged: options.onStellaHostRunnerChanged,
                 });
                 const request = Boolean(payload) && typeof payload === "object" ? payload : {};
                 return await runner.listModels({
                     forceRefresh: request.forceRefresh === true,
                     discoverLocalModels: request.discoverLocalModels === true,
+                    providers: Array.isArray(request.providers)
+                        ? request.providers.filter((provider) => typeof provider === "string")
+                        : [],
                 });
             },
             /** @type {(payload: Partial<LocalModelPreferences>) => LocalModelPreferences | null | Promise<LocalModelPreferences | null>} */
@@ -1063,16 +1060,17 @@ export const createSystemApi = (options) => {
                     preferences: updateLocalModelPreferences(stellaAppDir, patch),
                 })).preferences;
             },
-            /** Saves `payload` only while the preferences are still at `revision`.
-             * @type {(payload: Partial<LocalModelPreferences>, revision: number) => { applied: boolean; preferences: LocalModelPreferences } | null | Promise<{ applied: boolean; preferences: LocalModelPreferences } | null>} */
-            setLocalModelPreferencesAt: (payload, revision) => {
+            /** Saves `payload` only while the preferences are still at `revision`; `changedAt` dates a choice made elsewhere.
+             * @type {(payload: Partial<LocalModelPreferences>, revision: number, changedAt?: number) => { applied: boolean; preferences: LocalModelPreferences } | null | Promise<{ applied: boolean; preferences: LocalModelPreferences } | null>} */
+            setLocalModelPreferencesAt: (payload, revision, changedAt) => {
                 if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
                     throw new Error("Invalid model preferences revision.");
                 }
                 const stellaAppDir = options.getStellaAppDir();
                 if (!stellaAppDir)
                     return null;
-                return savedModelPreferences(stellaAppDir, payload, (patch) => updateLocalModelPreferencesAt(stellaAppDir, revision, patch));
+                const at = typeof changedAt === "number" && Number.isFinite(changedAt) && changedAt > 0 ? changedAt : undefined;
+                return savedModelPreferences(stellaAppDir, payload, (patch) => updateLocalModelPreferencesAt(stellaAppDir, revision, patch, at));
             },
             /** @type {() => LocalLlmCredentialSummary[] | Promise<LocalLlmCredentialSummary[]>} */
             listLlmCredentials: () => {
@@ -1272,8 +1270,9 @@ export const createSystemApi = (options) => {
                             void shell.openExternal(notice.url);
                         }
                         else if (notice.type === "registration") {
-                            beginChatGptRegistration(dir, notice.clientId);
-                            chatGptProfilesChanged();
+                            void beginChatGptRegistration(dir, notice.clientId).then(() => chatGptProfilesChanged(), (error) => {
+                                console.warn("[chatgpt] Couldn't save the pending registration.", error);
+                            });
                         }
                     });
                     try {
@@ -1284,11 +1283,11 @@ export const createSystemApi = (options) => {
                                 : undefined;
                         const registration = await callRuntimeAppService("signInChatGpt", {
                             loginId,
-                            hostId: getChatGptHostId(dir),
+                            hostId: await getChatGptHostId(dir),
                             ...(saved ? { saved } : {}),
                             reconsent: payload?.enablePlanUsage === true,
                         });
-                        const savedProfile = saveChatGptRegistration(dir, registration);
+                        const savedProfile = await saveChatGptRegistration(dir, registration);
                         chatGptProfilesChanged();
                         void options.engineAccountAccess.shareChatGptRegistration({
                             clientId: registration.clientId,
@@ -1316,9 +1315,9 @@ export const createSystemApi = (options) => {
                 return { canceled: true };
             },
             /** @type {(profileId: string) => { ok: true } | Promise<{ ok: true }>} */
-            setActiveChatGptProfile: (profileId) => {
+            setActiveChatGptProfile: async (profileId) => {
                 const payload = { profileId };
-                setActiveChatGptProfile(chatGptAppDir(), asTrimmedString(payload?.profileId));
+                await setActiveChatGptProfile(chatGptAppDir(), asTrimmedString(payload?.profileId));
                 chatGptProfilesChanged();
                 return { ok: /** @type {const} */ (true) };
             },
@@ -1484,7 +1483,7 @@ export const createSystemApi = (options) => {
                         return { ok: false };
                     }
                     if (kind !== "accessibility") {
-                        const approved = await options.ensurePrivilegedActionApproval("permissions.reset", `Reset ${kind} permission for Stella?`, "Stella will need to ask for this permission again the next time you use a feature that requires it.", caller);
+                        const approved = await options.ensurePrivilegedActionApproval("permissions.reset", t(kind === "screen" ? "desktop.permissions.resetScreen" : "desktop.permissions.resetMicrophone"), t("desktop.permissions.resetDetail"), caller);
                         if (!approved) {
                             return { ok: false };
                         }

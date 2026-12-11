@@ -102,6 +102,14 @@ const loadBillingConfig = (env: Cloudflare.Env): BillingConfig => {
 
 let cached: { env: Cloudflare.Env; config: BillingConfig } | undefined;
 
+export const billingMetered = (env: Cloudflare.Env): boolean => {
+  try {
+    return billingConfig(env).enabled;
+  } catch {
+    return false;
+  }
+};
+
 export const billingConfig = (env: Cloudflare.Env): BillingConfig => {
   if (cached?.env === env) return cached.config;
   const config = loadBillingConfig(env);
@@ -109,10 +117,6 @@ export const billingConfig = (env: Cloudflare.Env): BillingConfig => {
   return config;
 };
 
-/**
- * Price IDs configured for more than one plan. Such an ID can't say which plan
- * a subscription is on, so it maps to none and can't be bought.
- */
 const sharedPriceIds = (config: BillingConfig): ReadonlySet<string> => {
   const seen = new Set<string>();
   const shared = new Set<string>();
@@ -180,7 +184,6 @@ export const verifyStripePrice = async (
   if (sharedPriceIds(config).has(priceId)) {
     throw new StripePriceMismatchError(`STRIPE_PRICE_${plan.toUpperCase()} ${priceId} is also another plan's price`);
   }
-  // Cached per plan and price: a price verified for one plan says nothing about another's amount.
   const cacheKey = `${plan}:${priceId}`;
   const checked = verifiedPrices.get(cacheKey);
   if (checked !== undefined && Date.now() - checked < PRICE_CHECK_TTL_MS) return priceId;

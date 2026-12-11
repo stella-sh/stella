@@ -12,6 +12,7 @@ export const groupChatTurns = <
   events: readonly E[],
   toMessage: (event: E) => M,
   isTurnDecoration: (event: E) => boolean = () => true,
+  continuesRun: (event: E) => boolean = () => false,
 ): { messages: M[]; visibleMessageCount: number } => {
   const messages: M[] = [];
   let turnUserMessage: M | null = null;
@@ -31,7 +32,7 @@ export const groupChatTurns = <
 
   for (const event of events) {
     if (event.type === "user_message") {
-      finalizePreAssistantTools();
+      if (!continuesRun(event)) finalizePreAssistantTools();
       const message = toMessage(event);
       messages.push(message);
       turnUserMessage = message;

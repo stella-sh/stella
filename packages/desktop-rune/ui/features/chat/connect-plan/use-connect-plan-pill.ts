@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
 import { CONNECT_PLAN_OFFER_ENABLED } from "@stella/contracts/connect-plan-offer";
 import { isPaidBillingPlan } from "@stella/contracts/billing-plans";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
@@ -7,9 +7,11 @@ import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { isStellaModelId } from "@/global/settings/lib/engine-model-routing";
 import { isSelfHostedServer } from "@/platform/backend/server-discovery";
 import { uiState } from "@/platform/ui-state";
+import { useAccountPrompt, writeAccountPromptAnswer } from "@/platform/account-prompts/account-prompts";
 import { useT } from "@/shared/i18n";
 import { useConnectChoicesShown } from "./choices-shown";
 import { connectPlanChatGptOnly, openConnectPlan } from "./connect-plan";
+import { useAwaitingFirstAnswer } from "@/features/welcome/first-run";
 
 const DISMISSED_KEY = "stella.connectPlan.pillDismissed";
 const PREFERENCES_CHANGED_EVENT = "stella:local-model-preferences-changed";
@@ -60,8 +62,6 @@ const handlePreferencesChanged = () => {
 const ensurePreferencesListener = () => {
   if (localPrefsListenerAttached || typeof window === "undefined") return;
   localPrefsListenerAttached = true;
-  // Keep invalidation live for the window lifetime so preference changes across
-  // onboarding, chat, and other windows never leave the shared cache stale.
   window.addEventListener(PREFERENCES_CHANGED_EVENT, handlePreferencesChanged);
 };
 
@@ -88,7 +88,6 @@ export const seedLocalModelPreferences = (
   preferencesGeneration += 1;
   inflightPreferences = null;
   if (preferences === null && hasLocalPreferences()) {
-    // Keep unknown/null local results retryable rather than freezing stale null.
     applyPreferencesSnapshot(false, null);
     return;
   }
@@ -115,12 +114,10 @@ export const fetchLocalModelPreferences = (
   const readGeneration = force ? ++preferencesGeneration : preferencesGeneration;
   const request = read()
     .then((preferences) => {
-      // Drop stale reads if a newer write or force-refresh superseded this call.
       if (preferencesGeneration !== readGeneration) {
         return preferencesSnapshot.value;
       }
       if (!preferences) {
-        // Leave unknown local results retryable instead of locking in null.
         applyPreferencesSnapshot(false, null);
         return null;
       }
@@ -170,13 +167,10 @@ const getServerPreferencesSnapshot = () => SERVER_PREFERENCES_SNAPSHOT;
 const getLocalOnStellaSnapshot = () => cachedOnStella;
 const getServerOnStellaSnapshot = () => null;
 
-// Prefetch local model preferences once at boot so Onboarding SignInCard and
-// ConnectPlanPill render with the active model immediately without an extra IPC commit.
 if (hasLocalPreferences()) {
   void fetchLocalModelPreferences(false);
 }
 
-/** Shared authoritative local model preferences snapshot across onboarding and chat. */
 export function useLocalModelPreferences(enabled = true): LocalModelPreferencesSnapshot {
   const snapshot = useSyncExternalStore(
     enabled ? subscribePreferences : noopSubscribe,
@@ -192,7 +186,6 @@ export function useLocalModelPreferences(enabled = true): LocalModelPreferencesS
   return snapshot;
 }
 
-/** Whether this computer's assistant runs on Stella's own models (null until known). */
 function useLocalOnStella(enabled: boolean): boolean | null {
   const value = useSyncExternalStore(
     enabled ? subscribeLocalOnStella : noopSubscribe,
@@ -210,13 +203,6 @@ function useLocalOnStella(enabled: boolean): boolean | null {
 
 const noopSubscribe = () => () => undefined;
 
-/**
- * The quiet "You're on Starter AI. Have Claude, ChatGPT, or Gemini? Connect for $0 extra"
- * line over the composer while the chat runs on Stella's own AI (paid Stella plans get the
- * plain "Have Claude, ChatGPT, or Gemini? Connect your plan"). Dismissing it is permanent;
- * connecting a plan hides it on its own.
- */
-/** Whether the assistant runs on Stella's own AI: this computer's choice, or the account's in a browser. */
 export function useOnStellaModel(enabled: boolean): boolean {
   const local = hasLocalPreferences();
   const localOnStella = useLocalOnStella(enabled && local);
@@ -227,19 +213,37 @@ export function useOnStellaModel(enabled: boolean): boolean {
 
 export function useConnectPlanPill(conversationId: string | null) {
   const t = useT();
-  const [dismissed, setDismissed] = useState(() => Boolean(uiState.getItem(DISMISSED_KEY)));
-  const offered = CONNECT_PLAN_OFFER_ENABLED && !dismissed && !isSelfHostedServer();
+  const [, reread] = useReducer((n: number) => n + 1, 0);
+  const prompt = useAccountPrompt("connect-plan-pill");
+  const { owner, record } = prompt;
+  const { isAuthenticated } = useAuthState();
+  // Signed out, the dismissal is this computer's (the unscoped key, also where answers before account-wide ones were
+  // kept); signed in, it's the account's, mirrored here per account.
+  const unowned = Boolean(uiState.getItem(DISMISSED_KEY));
+  const dismissedHere = owner ? unowned || Boolean(uiState.getItem(`${DISMISSED_KEY}:${owner}`)) : unowned;
+  const dismissed = dismissedHere || record != null || (isAuthenticated && record === undefined);
+  const answerOnAccount = prompt.answer;
+
+  // An unowned dismissal goes to the first account that reads its answers here, once, and then belongs to that account.
+  useEffect(() => {
+    if (!owner || record === undefined || !uiState.getItem(DISMISSED_KEY)) return;
+    uiState.setItem(`${DISMISSED_KEY}:${owner}`, "1");
+    uiState.removeItem(DISMISSED_KEY);
+    if (record === null) void writeAccountPromptAnswer("connect-plan-pill", "dismissed", { ifUnanswered: true, owner }).catch(() => undefined);
+    reread();
+  }, [owner, record]);
+  const awaitingFirstAnswer = useAwaitingFirstAnswer();
+  const offered = CONNECT_PLAN_OFFER_ENABLED && !dismissed && !awaitingFirstAnswer && !isSelfHostedServer();
   const onStella = useOnStellaModel(offered);
   const choicesShown = useConnectChoicesShown(conversationId);
-  // Signed out (the trial) or on Free, Stella's AI is the starter one; a paid Stella plan keeps the plain line.
-  const { isAuthenticated } = useAuthState();
   const billing = useBackendValue("billing.status", offered && onStella && isAuthenticated ? {} : "skip");
   const starter = !isAuthenticated || (billing != null && !isPaidBillingPlan(billing.plan));
 
   const dismiss = useCallback(() => {
-    uiState.setItem(DISMISSED_KEY, "1");
-    setDismissed(true);
-  }, []);
+    uiState.setItem(owner ? `${DISMISSED_KEY}:${owner}` : DISMISSED_KEY, "1");
+    reread();
+    if (owner) void answerOnAccount("dismissed").catch(() => undefined);
+  }, [owner, answerOnAccount]);
   const open = useCallback(() => {
     openConnectPlan({ conversationId, reason: "no-engine" });
   }, [conversationId]);

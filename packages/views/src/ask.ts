@@ -1,7 +1,3 @@
-// `stella.ask` for every views host: what a view asked for (prompt, system, images, a JSON schema,
-// streaming), the model call each host makes its own way (the desktop's model route, or Stella's
-// backend from the web and phones), and the JSON a schema asks for, parsed, checked and repaired
-// once when the model's reply doesn't fit.
 import {
   VIEW_ASK_IMAGE_LIMITS,
   VIEW_ASK_LIMITS,
@@ -14,26 +10,20 @@ import {
 import { base64Size, base64ToBytes, bytesToBase64, dataUrlParts } from "./picked-files";
 import { DRIVE_LINK_SCHEME, driveLinkPath } from "@stella/contracts/cloud-world-paths";
 
-/** A JSON Schema, as much of it as `ask` checks: type, properties, required, items, enum, const, anyOf/oneOf, bounds. */
 export type AskSchema = { [key: string]: unknown };
 
-/** An image the model looks at: bytes the view has, or a URL the host reads (https, or a file a view kept in Drive's `Views/`). */
 export type AskImage = { kind: "data"; mimeType: string; base64: string } | { kind: "url"; url: string } | { kind: "drive"; src: string };
 
-/** One `stella.ask` call, checked. */
 export type ViewAskPlan = {
   prompt: string;
   system: string;
   images: AskImage[];
-  /** The JSON the reply must be, or null for text. */
   schema: AskSchema | null;
   stream: boolean;
 };
 
-/** What a host's model is asked: `system` is the view's own (the host adds its preamble). Resolves with the whole reply. */
 export type ViewAskModel = (request: { prompt: string; system: string; images: AskImage[]; onDelta?: (delta: string) => void }) => Promise<string>;
 
-/** What a streaming `ask` hands the view as the reply grows (`stella.ask`'s `onStream`). */
 export type ViewAskProgress = { text: string; delta: string; partial?: unknown };
 
 export const VIEW_ASK_SYSTEM =
@@ -44,7 +34,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
-/** The image type of bytes from their first few (PNG, JPEG, GIF, WebP), or null. */
 export function sniffImageType(bytes: Uint8Array): string | null {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
@@ -53,7 +42,6 @@ export function sniffImageType(bytes: Uint8Array): string | null {
   return null;
 }
 
-/** Bytes as an image the model takes, checked against the limits. */
 export function askImageFromBytes(bytes: Uint8Array, declared?: string): AskImage & { kind: "data" } {
   const type = sniffImageType(bytes) ?? (declared && IMAGE_TYPES.has(declared.toLowerCase()) ? declared.toLowerCase() : null);
   if (!type) throw new Error("ask takes PNG, JPEG, GIF or WebP images");
@@ -95,8 +83,6 @@ function askImageOf(raw: unknown, index: number): AskImage {
   return { kind: "url", url: url.toString() };
 }
 
-// ---------------------------------------------------------------- schemas
-
 const SCHEMA_KEYWORDS = new Set([
   "$schema", "$id", "title", "description", "type", "properties", "required", "items", "enum", "const", "anyOf", "oneOf", "allOf",
   "additionalProperties", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "minLength", "maxLength",
@@ -128,7 +114,6 @@ const isJsonSchema = (value: Record<string, unknown>): boolean => {
 
 const nullable = (schema: AskSchema): AskSchema => ({ anyOf: [schema, { type: "null" }] });
 
-/** A schema from a field's shorthand: "number", "string?", "number[]", "a short summary", ["a", "b"], [{…}], {…}. */
 function shapeSchema(value: unknown): { schema: AskSchema; optional: boolean } {
   if (typeof value === "string") {
     let text = value.trim();
@@ -142,7 +127,6 @@ function shapeSchema(value: unknown): { schema: AskSchema; optional: boolean } {
     if (TYPE_NAMES[lower]) return { schema: TYPE_NAMES[lower]!, optional };
     const union = lower.split("|").map((part) => part.trim());
     if (union.length > 1 && union.every((part) => TYPE_NAMES[part])) return { schema: { anyOf: union.map((part) => TYPE_NAMES[part]!) }, optional };
-    // Anything else describes a string field.
     return { schema: { type: "string", description: text }, optional };
   }
   if (typeof value === "number") return { schema: { type: "number" }, optional: false };
@@ -155,11 +139,6 @@ function shapeSchema(value: unknown): { schema: AskSchema; optional: boolean } {
   return { schema: {}, optional: false };
 }
 
-/**
- * The JSON Schema a view's `schema` stands for: a JSON Schema as given, or a shape such as
- * `{ total: "number", items: [{ name: "string", price: "number" }], note: "string?" }` (every field
- * required unless it ends in `?`; a field the model can't tell may be null). `true` takes any JSON.
- */
 export function askSchemaOf(raw: unknown): AskSchema | null {
   if (raw === undefined || raw === null || raw === false) return null;
   if (raw === true) return {};
@@ -178,13 +157,11 @@ export function askSchemaOf(raw: unknown): AskSchema | null {
   return shapeSchema(raw).schema;
 }
 
-/** How the model is told the reply's shape. */
 const schemaInstruction = (schema: AskSchema): string =>
   Object.keys(schema).length === 0
     ? "Reply with only JSON: no Markdown fences, no words before or after it."
     : `Reply with only JSON matching this JSON Schema: no Markdown fences, no words before or after it. Use null for a value you can't tell.\n${JSON.stringify(schema)}`;
 
-/** Where JSON starts in a reply: after a ```json fence or any prose before it. */
 function jsonStart(text: string, schema: AskSchema): number {
   const fence = /```(?:json|JSON)?\s*\n?/u.exec(text);
   const from = fence ? fence.index + fence[0].length : 0;
@@ -196,7 +173,6 @@ function jsonStart(text: string, schema: AskSchema): number {
   return first.length ? Math.min(...first) : from;
 }
 
-/** The whole JSON value starting at `start` (strings and escapes respected), or the rest of the text. */
 function jsonSpan(text: string, start: number): string {
   const open = text[start];
   if (open !== "{" && open !== "[") {
@@ -223,7 +199,6 @@ function jsonSpan(text: string, start: number): string {
   return text.slice(start);
 }
 
-/** JSON as models write it when they slip: trailing commas, curly quotes. */
 const repaired = (json: string): string =>
   json
     .replace(/[“”]/gu, '"')
@@ -243,7 +218,6 @@ function parseLoose(json: string): { ok: true; value: unknown } | { ok: false } 
 const typeOf = (v: unknown): string => (v === null ? "null" : Array.isArray(v) ? "array" : Number.isInteger(v) ? "integer" : typeof v);
 const NUMERIC = /^\s*[-+]?[$€£¥₹]?\s*[-+]?\d[\d,]*(\.\d+)?\s*%?\s*$/u;
 
-/** A value as the schema wants it: numbers and booleans written as strings become them; the problems with what can't. */
 function conform(value: unknown, schema: AskSchema, path: string, errors: string[]): unknown {
   if (errors.length >= 12) return value;
   const where = path || "the reply";
@@ -306,7 +280,6 @@ function conform(value: unknown, schema: AskSchema, path: string, errors: string
     const properties = isRecord(schema.properties) ? (schema.properties as Record<string, AskSchema>) : {};
     for (const key of Array.isArray(schema.required) ? (schema.required as string[]) : []) {
       if (!(key in out)) {
-        // A field the schema allows to be null may be left out: it is null.
         const field = properties[key];
         const takesNull = field && (conformsTo(null, field) || field.nullable === true);
         if (takesNull) out[key] = null;
@@ -327,14 +300,12 @@ const conformsTo = (value: unknown, schema: AskSchema): boolean => {
   return errors.length === 0;
 };
 
-/** The JSON a reply holds, as the schema wants it, or what is wrong with it. */
 export function parseAskJson(text: string, schema: AskSchema): { ok: true; value: unknown } | { ok: false; problems: string[] } {
   const trimmed = text.trim();
   if (!trimmed) return { ok: false, problems: ["the reply was empty"] };
   const span = jsonSpan(trimmed, jsonStart(trimmed, schema));
   const parsed = parseLoose(span);
   if (!parsed.ok) {
-    // A scalar the model wrote bare ("42", "yes").
     if (typeof schema.type === "string" && !["object", "array"].includes(schema.type)) {
       const errors: string[] = [];
       const value = conform(span.replace(/^"|"$/gu, ""), schema, "", errors);
@@ -347,7 +318,6 @@ export function parseAskJson(text: string, schema: AskSchema): { ok: true; value
   return errors.length ? { ok: false, problems: errors } : { ok: true, value };
 }
 
-/** As much of an unfinished JSON reply as can be read so far (strings cut where they stop), or undefined. */
 export function partialAskJson(text: string, schema: AskSchema | null): unknown {
   const start = jsonStart(text, schema ?? {});
   let t = text.slice(start);
@@ -368,7 +338,6 @@ export function partialAskJson(text: string, schema: AskSchema | null): unknown 
   return undefined;
 }
 
-/** An unfinished JSON text, closed: an open string ended, a dangling comma dropped, open brackets shut. */
 function closeJson(text: string): string | null {
   const stack: string[] = [];
   let inString = false;
@@ -394,7 +363,6 @@ function closeJson(text: string): string | null {
   return out + stack.reverse().join("");
 }
 
-/** Where the last whole member of an unfinished JSON text ends (outside strings), to cut back to. */
 function lastBoundary(text: string): number {
   let inString = false;
   let last = -1;
@@ -412,9 +380,6 @@ function lastBoundary(text: string): number {
   return last;
 }
 
-// ---------------------------------------------------------------- the call
-
-/** A view's `ask(prompt, options)` arguments, checked against the limits every host shares. */
 export function viewAskPlan(args: unknown[]): ViewAskPlan {
   const [promptArg, optionsArg] = args;
   const options = isRecord(optionsArg) ? optionsArg : typeof optionsArg === "string" ? { system: optionsArg } : {};
@@ -437,13 +402,8 @@ export function viewAskPlan(args: unknown[]): ViewAskPlan {
   return { prompt, system: [system, schemaText].filter(Boolean).join("\n\n"), images, schema, stream: options.stream === true };
 }
 
-/** How often a streaming ask hands the view what it has so far. */
 const PROGRESS_MS = 50;
 
-/**
- * Runs a view's `ask` on a host's model: streams the reply into the view as it grows (when it asked
- * to), and for a schema, parses the reply and asks once more, with what was wrong, when it doesn't fit.
- */
 export async function runViewAsk(plan: ViewAskPlan, model: ViewAskModel, progress?: (value: ViewAskProgress) => void): Promise<unknown> {
   const streams = plan.stream && progress !== undefined;
   const attempt = async (prompt: string): Promise<string> => {
@@ -471,7 +431,6 @@ export async function runViewAsk(plan: ViewAskPlan, model: ViewAskModel, progres
         },
       });
       if (timer) clearTimeout(timer);
-      // The whole reply is what counts (a route may not stream every part of it).
       if (whole.startsWith(text) || text.length === 0) text = whole;
       flush();
       return whole;
@@ -484,7 +443,6 @@ export async function runViewAsk(plan: ViewAskPlan, model: ViewAskModel, progres
   if (!plan.schema) return first.trim();
   const parsed = parseAskJson(first, plan.schema);
   if (parsed.ok) return parsed.value;
-  // One more try, with what was wrong with the first reply.
   const again = await attempt(
     `${plan.prompt}\n\nYour previous reply was:\n${first.slice(0, 4_000)}\n\nIt wasn't the JSON asked for: ${parsed.problems.join("; ")}. Reply again with only the corrected JSON.`,
   );
@@ -493,13 +451,9 @@ export async function runViewAsk(plan: ViewAskPlan, model: ViewAskModel, progres
   throw new Error(`ask's reply didn't match the schema: ${second.problems.slice(0, 4).join("; ")}`);
 }
 
-// ---------------------------------------------------------------- Stella's backend
-
-/** The images an ask sends Stella's backend: bytes inline, URLs (https and Drive files) for it to read. */
 export const backendAskImages = (images: AskImage[]): ViewAskImage[] =>
   images.map((image) => (image.kind === "data" ? { data: image.base64, mimeType: image.mimeType } : { url: image.kind === "url" ? image.url : image.src }));
 
-/** The backend has no ask route yet (a client newer than its server): the RPC answers text-only asks. */
 export class ViewAskRouteMissing extends Error {}
 
 type StreamingResponse = {
@@ -510,10 +464,6 @@ type StreamingResponse = {
   body?: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null;
 };
 
-/**
- * Asks Stella's backend (`VIEW_ASK_PATH`) from a browser or phone, handing each delta to `onDelta` as
- * it arrives; resolves with the whole reply.
- */
 export async function askStellaBackend(args: {
   baseUrl: string;
   token: string | null;

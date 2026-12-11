@@ -1,9 +1,3 @@
-// Stella Views' saved storage, per owner: one row per (view, key), so every device showing a view
-// reads and writes the same values. A write applies whole, in server order: each gets the view's
-// next `seq`, every key it touches is stamped with it, and the last write to a key wins. Removals
-// stay as tombstones (value NULL), so a device seeding its pre-sync values can't bring a removed key
-// back. Devices watch `viewStorage.get`; the store pushes a new value to every open device when a
-// write lands (owner-store/store.ts), which is how a change on one reaches the others.
 import {
   VIEW_STORAGE_LIMITS,
   type ViewStorageState,
@@ -36,11 +30,8 @@ export const VIEW_STORAGE_MIGRATION = {
   ],
 };
 
-/** `<conversationId>/<slug>`: the conversation that made the view, and the view's slug. */
 const VIEW_ID_PATTERN = /^[\w.:-]{1,160}\/[\w.-]{1,128}$/u;
-/** Keys a slider drag can produce, with room; devices send at most every RTT. */
 const WRITE_RATE = { count: 1800, windowMs: 60_000 };
-/** Removals kept per view beyond its live keys, oldest dropped first. */
 const MAX_TOMBSTONES = 500;
 
 const encoder = new TextEncoder();
@@ -48,7 +39,6 @@ const byteLength = (text: string) => encoder.encode(text).length;
 
 const change = object({
   key: string({ min: 1, max: VIEW_STORAGE_LIMITS.maxKeyLength }),
-  // Sized loosely here; the write itself checks the view's total, with a message that says why.
   value: json({ maxBytes: VIEW_STORAGE_LIMITS.maxViewBytes * 2 }),
 });
 const changes = array(change, { max: VIEW_STORAGE_LIMITS.maxChanges });
@@ -84,8 +74,6 @@ const encode = (value: unknown): string | null =>
   value === null || value === undefined ? null : JSON.stringify(value);
 
 const writeViewStorage = (ctx: OwnerContext, args: ViewStorageWrite): { seq: number; owner: string } => {
-  // A device writes for the account it thinks it's in; a sign-in it hasn't heard of yet must not
-  // carry one account's values into another.
   if (args.owner !== undefined && args.owner !== ctx.ownerId) {
     throw new RpcError("CONFLICT", "This view's values belong to another account.", { reason: "view_storage_wrong_account", retryable: true });
   }
@@ -181,7 +169,6 @@ const writeViewStorage = (ctx: OwnerContext, args: ViewStorageWrite): { seq: num
   return ctx.db.transaction ? ctx.db.transaction(apply) : apply();
 };
 
-/** Forgets the storage of every view a deleted conversation made. */
 export const deleteConversationViewStorage = (db: OwnerDb, conversationId: string): void => {
   const prefix = `${conversationId}/`;
   db.run("DELETE FROM view_storage WHERE substr(view_id, 1, ?) = ?", prefix.length, prefix);

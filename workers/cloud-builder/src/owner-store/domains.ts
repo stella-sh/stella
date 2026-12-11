@@ -17,6 +17,7 @@ import { searchDomain } from "./domains/search.js";
 import { mediaDomain } from "./domains/media.js";
 import { voiceDomain } from "./domains/voice.js";
 import { abuseDomain } from "./domains/abuse.js";
+import { freeComputerDomain } from "./domains/free-computer.js";
 import { integrationsDomain } from "./domains/integrations.js";
 import { enginesDomain } from "./domains/engines.js";
 import { providersDomain } from "./domains/providers.js";
@@ -34,6 +35,7 @@ import { viewStorageDomain } from "./domains/view-storage.js";
 import { viewIndexDomain } from "./domains/view-index.js";
 import { activityDomain } from "./domains/activity.js";
 import { presenceDomain } from "./domains/presence.js";
+import { alwaysOnDomain } from "./domains/always-on.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
 import type { ViewName } from "@stella/contracts/backend/api";
 import { createOwnerRegistry, type OwnerDomain, type ViewDef } from "./registry.js";
@@ -87,15 +89,12 @@ export const ownerDomains: OwnerDomain[] = [
   viewIndexDomain,
   activityDomain,
   presenceDomain,
+  freeComputerDomain,
+  alwaysOnDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;
 
-/**
- * Row keys (for keyed live-view deltas) and cold-wake table dependencies for views whose domains
- * live outside this package's exclusive files. `trackingReader` still records actual tables read
- * at runtime and replaces these static sets once a view evaluates in this isolate.
- */
 const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
   "account.resetStatus": { tables: ["owner_state"] },
   "appSource.fork": { tables: ["app_source_fork", "app_source_fork_push", "web_renderer"] },
@@ -105,7 +104,7 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
   },
   "billing.status": {
     clock: true,
-    tables: ["billing_account", "billing_grants", "billing_credit_purchases", "billing_receipts", "billing_cost_ledger", "owner_state"],
+    tables: ["billing_account", "billing_grants", "billing_credit_purchases", "billing_receipts", "billing_cost_ledger", "owner_state", "free_computer"],
   },
   "browser.pending": { key: "interactionId", tables: ["browser_interactions"] },
   "connect.pending": { key: "requestId", clock: true, tables: ["connect_requests"] },
@@ -127,7 +126,6 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
       "email_mail",
       "email_page",
       "email_people",
-      "email_rules",
       "email_sends",
       "email_state",
       "email_watches",
@@ -142,7 +140,6 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
   "projects.list": { key: "projectId", tables: ["projects"] },
   "projects.github": { tables: ["github_installations"] },
   "providers.get": { tables: ["provider_credentials", "provider_oauth_flows"] },
-  "schedules.zone": { tables: ["schedule_zone"] },
   "schedules.list": {
     key: "scheduleId",
     clock: true,

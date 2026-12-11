@@ -7,9 +7,6 @@ import { prefetchDisplayFileBytes } from "@/shared/hooks/use-display-file-data";
 import { MARKDOWN_PREVIEW_MAX_BYTES } from "./preview-parser";
 import { DELIMITED_PREVIEW_MAX_BYTES } from "./parse-delimited-rows";
 
-import { CloudAppViewer } from "@/features/cloud/CloudAppViewer";
-import { cloudAppTitles } from "@/features/cloud/cloud-app-title-store";
-import { cloudAppIdFromLocation } from "@/features/cloud/open-cloud-app-panel";
 import { createElement } from "react";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { uiState } from "@/platform/ui-state";
@@ -17,7 +14,7 @@ import type {
   DisplayPayload,
   DisplayTabPayload,
 } from "@stella/contracts/desktop/display-payload";
-import { getDisplayPayloadTitle } from "@stella/contracts/desktop/display-payload";
+import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-payload";
 import { chatAttachmentDisplayName } from "@stella/contracts/chat-attachments";
 import {
   UrlTabContent,
@@ -58,8 +55,8 @@ import {
 export const createSourceDiffTabSpec = (): DisplayTabSpec => ({
   id: SOURCE_DIFF_TAB_ID,
   kind: "source-diff",
-  title: "Code changes",
-  tooltip: "Recent file changes",
+  title: translateNow("shell.display.diff.codeChanges"),
+  tooltip: translateNow("shell.display.diff.recentChanges"),
   metadata: { kind: "source-diff" },
   render: () => createElement(SourceDiffTabContent),
 });
@@ -108,7 +105,6 @@ const persistGeneratedMediaItems = (): void => {
   );
 };
 
-// @reloadable generated media is read back from the UI state, and registering re-derives open tabs
 const generatedMediaItems: GeneratedMediaItem[] = loadGeneratedMediaItems();
 const generatedMediaItemIds = new Set(
   generatedMediaItems.map((item) => item.id),
@@ -152,7 +148,7 @@ const titleForMediaItem = (item: GeneratedMediaItem): string => {
   const filePath = filePathForMediaItem(item);
   const name = filePath ? basename(filePath) : "";
   if (name && !MACHINE_NAME.test(name)) return name;
-  return mediaKindLabel(item.asset) ?? (name || "Text");
+  return mediaKindLabel(item.asset) ?? (name || translateNow("shell.display.media.textTitle"));
 };
 
 const toFileEntry = (item: GeneratedMediaItem): FileEntry => {
@@ -285,7 +281,7 @@ const indexInFiles = (
 const localPayloadToTabSpec = (
   payload: DisplayTabPayload,
 ): DisplayTabSpec => {
-  const title = getDisplayPayloadTitle(payload);
+  const title = getDisplayPayloadTitleText(payload, translateNow);
 
   switch (payload.kind) {
     case "canvas-html": {
@@ -478,7 +474,6 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
   if (!payload.cloudDrivePath) return spec;
   const path = payload.cloudDrivePath;
   const owner = payload.cloudDriveOwner;
-  // A Drive folder lists what is in it, read from the Drive; there are no bytes to fetch first.
   if (payload.kind === "folder") {
     return {
       ...spec,
@@ -514,16 +509,6 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
   return rememberInFiles(cloudSpec);
 };
 
-const appTabSpec = (id: string): DisplayTabSpec => {
-  const appId = cloudAppIdFromLocation(id) ?? id;
-  return {
-    id,
-    kind: "app",
-    title: cloudAppTitles.getSnapshot().titles[appId] || "Cloud app",
-    render: () => createElement(CloudAppViewer, { appId }),
-  };
-};
-
 const DRIVE_PREFETCH_MAX_BYTES = 32 * 1024 * 1024;
 
 const prefetchPayload = (payload: DisplayTabPayload): void => {
@@ -532,7 +517,6 @@ const prefetchPayload = (payload: DisplayTabPayload): void => {
   switch (payload.kind) {
     case "canvas-html":
       if (drivePath) {
-        // A paired computer's Drive file renders from its bytes, not the account's canvas URL.
         if (!owner) prefetchDriveCanvasUrl(drivePath);
       } else if (payload.driveBacked) prefetchDriveCanvasUrl(payload.filePath);
       else prefetchLocalCanvasUrl(payload.filePath);
@@ -541,7 +525,6 @@ const prefetchPayload = (payload: DisplayTabPayload): void => {
       preloadPdfViewer();
       if (drivePath) prefetchDriveFile(drivePath, { readMaxBytes: DRIVE_PREFETCH_MAX_BYTES, owner });
       else {
-        // Large local PDFs stream on-demand via PDFDataRangeTransport; only prefetch small PDFs into RAM.
         const stat = typeof window !== "undefined" ? window.desktop?.display?.statPath : undefined;
         if (typeof stat === "function") {
           void stat(payload.filePath).then(
@@ -584,7 +567,6 @@ const prefetchPayload = (payload: DisplayTabPayload): void => {
 };
 
 registerWorkspaceDisplayPayloadAdapter({
-  appTabSpec,
   payloadToTabSpec,
   createSourceDiffTabSpec,
   prefetchPayload,

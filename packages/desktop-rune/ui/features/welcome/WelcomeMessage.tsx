@@ -1,33 +1,49 @@
-import { memo, useContext } from "react";
+import { memo, useContext, useState } from "react";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
-import { MEET_STELLA_GUIDE_TITLE, welcomeText, type WelcomeMark } from "@stella/contracts/welcome-message";
+import { MEET_STELLA_GUIDE_TITLE, type WelcomeMark } from "@stella/contracts/welcome-message";
+import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
+import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
-import { STELLA_SEND_MESSAGE_EVENT } from "@/shared/lib/stella-send-message";
+import { sendStarter } from "@/features/welcome/send-starter";
+import { MEET_STELLA_WELCOME_VIEW_PATH } from "@stella/contracts/meet-stella-welcome-view";
+import { useMeetStellaWelcomeSource } from "@/features/welcome/meet-stella-guide-source";
+import { InlineFixedView } from "../../views/InlineView";
+import { platformCapabilities } from "@/platform/capabilities";
+import { useT } from "@/shared/i18n";
 import { Markdown } from "../../chat/Markdown";
 import { FilePillButton } from "../../chat/FilePills";
 import { ConnectPlanChoices } from "../connect-plan/ConnectPlanChoices";
 import { Icons } from "../../kit";
-import { derive, mixOklch, radius, useTokens } from "../../theme";
+import { lazyScreen, useLazyReady } from "../../kit/lazy";
+import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
+
+const LegalDialogView = lazyScreen(() => import("../../global/legal/LegalDialog"), (module) => module.LegalDialog);
+
+type LegalDocument = "terms" | "privacy";
 
 function useStarterLook() {
   const t = useTokens();
   return derive(t, "welcome-starter", (k) => ({
-    hover: mixOklch(k.c.foreground, 5, "transparent"),
+    fill: mixOklch(k.c.foreground, k.dark ? 6 : 4, "transparent"),
+    hover: mixOklch(k.c.foreground, k.dark ? 11 : 8, "transparent"),
+    border: mixOklch(k.c.foreground, k.dark ? 12 : 10, "transparent"),
   }));
 }
 
-/** The guide's own request, sent as the user's first message with one tap; gone once they've said anything. */
-function GuideStarter({ prompt }: { prompt: string }) {
+const useNoUserMessageYet = (): boolean => {
+  const messages = useContext(ChatMessagesContext);
+  return !messages?.some((message) => message.type === "user_message");
+};
+
+function StarterRow({ id, label, prompt, starter }: { id: string; label: string; prompt: string; starter: StarterTap }) {
   const tokens = useTokens();
   const look = useStarterLook();
-  const messages = useContext(ChatMessagesContext);
-  if (messages?.some((message) => message.type === "user_message")) return null;
   return (
     <row
-      id="welcome-guide-starter"
+      id={id}
       role="button"
       focusable
-      label={prompt}
+      label={label}
       w="full"
       maxW={420}
       align="center"
@@ -35,43 +51,96 @@ function GuideStarter({ prompt }: { prompt: string }) {
       px={12}
       py={9}
       radius={radius.lg}
-      border={tokens.c.border}
+      fill={look.fill}
+      border={look.border}
       hoverFill={look.hover}
       focusFill={look.hover}
       cursor="pointer"
-      onPress={() => window.dispatchEvent(new CustomEvent(STELLA_SEND_MESSAGE_EVENT, { detail: { text: prompt } }))}
+      pressScale={0.98}
+      onPress={() => sendStarter(prompt, starter)}
     >
-      <text grow={1} minW={0} size={13} lineHeight={18} color={tokens.c.textStrong}>
-        {prompt}
+      <text grow={1} minW={0} size={fontSize.base} lineHeight={18} color={tokens.c.textStrong}>
+        {label}
       </text>
       <icon svg={Icons.stella.ArrowUp.body} name={Icons.stella.ArrowUp.name} view={Icons.stella.ArrowUp.view} size={15} color={tokens.c.textWeak} />
     </row>
   );
 }
 
-/**
- * desktop-ui's `WelcomeMessage`: Stella's first message. From a stella.sh
- * guide it names that task, with the plans that suit it and the guide's own
- * request one tap away; otherwise the two-line welcome with the Meet Stella
- * guide under it as a file pill.
- */
-export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
-  const guide = mark?.guide;
+function LegalLine() {
+  const t = useT();
+  const tokens = useTokens();
+  const [open, setOpen] = useState<LegalDocument | null>(null);
+  const ready = useLazyReady(open !== null, LegalDialogView);
+  const parts = t("onboarding.legalFooter").split(/\{(\w+)\}/);
+  const links: Record<string, string> = { terms: t("onboarding.termsOfService"), privacy: t("onboarding.privacyPolicy") };
+  return (
+    <>
+      {open !== null && ready ? <LegalDialogView document={open} onOpenChange={(next) => {
+            if (!next) setOpen(null);
+          }} /> : null}
+      <text
+        id="welcome-legal"
+        w="full"
+        mt={2}
+        size={fontSize.xs}
+        lineHeight={16}
+        color={tokens.c.textWeaker}
+        spans={parts.map((part, index) =>
+          index % 2 === 0 || !links[part]
+            ? { t: index % 2 === 0 ? part : `{${part}}` }
+            : { t: links[part]!, href: part, c: tokens.c.textWeak, u: tokens.c.textWeak },
+        )}
+        onLink={(href) => setOpen(href as LegalDocument)}
+      />
+    </>
+  );
+}
+
+function InlineGuide() {
+  const source = useMeetStellaWelcomeSource();
+  return (
+    <col w="full" mt={10}>
+      <InlineFixedView filePath={MEET_STELLA_WELCOME_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={source} />
+    </col>
+  );
+}
+
+function DefaultWelcome() {
+  const t = useT();
+  const noUserMessageYet = useNoUserMessageYet();
+  const desktop = !platformCapabilities.webChat;
+  const inline = desktop && Boolean(globalThis.stella?.views);
+  const text = desktop ? [t("app.chat.welcome.intro"), t("app.chat.welcome.ask")].join("\n\n") : welcomeTextHere(null);
+  const legal = platformCapabilities.localFiles && noUserMessageYet;
   return (
     <col w="full" gap={0} id="welcome-message">
-      <Markdown text={welcomeText(mark)} cacheKey={guide ? `welcome:${guide.id}` : "welcome"} hideHorizontalRules />
-      {guide ? (
-        <col w="full" gap={8} mt={12} mb={4}>
-          {guide.needsTopModel ? (
-            <ConnectPlanChoices conversationId={conversationId} {...(guide.recommended ? { recommended: guide.recommended } : {})} continueAfter={false} />
-          ) : null}
-          <GuideStarter prompt={guide.prompt} />
-        </col>
+      <Markdown text={text} cacheKey="welcome" hideHorizontalRules />
+      {inline ? (
+        <InlineGuide />
       ) : (
-        <row wrap gap={6} minW={0} mt={10} mb={6}>
+        <row wrap gap={6} minW={0} mt={10} mb={legal ? 2 : 6}>
           <FilePillButton kind="canvas" name={MEET_STELLA_GUIDE_TITLE} title={MEET_STELLA_GUIDE_TITLE} onOpen={openMeetStellaGuide} />
         </row>
       )}
+      {legal ? <LegalLine /> : null}
+    </col>
+  );
+}
+
+export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
+  const guide = mark?.guide;
+  const noUserMessageYet = useNoUserMessageYet();
+  if (!guide) return <DefaultWelcome />;
+  return (
+    <col w="full" gap={0} id="welcome-message">
+      <Markdown text={welcomeTextHere(mark)} cacheKey={`welcome:${guide.id}`} hideHorizontalRules />
+      <col w="full" gap={8} mt={12} mb={4}>
+        {guide.needsTopModel ? (
+          <ConnectPlanChoices conversationId={conversationId} {...(guide.recommended ? { recommended: guide.recommended } : {})} continueAfter={false} />
+        ) : null}
+        {noUserMessageYet ? <StarterRow id="welcome-guide-starter" label={guide.prompt} prompt={guide.prompt} starter={guide.app ? "app" : "guide"} /> : null}
+      </col>
     </col>
   );
 });

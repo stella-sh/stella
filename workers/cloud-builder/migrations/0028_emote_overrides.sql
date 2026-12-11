@@ -1,5 +1,3 @@
--- Changes to the approved emote list (served at /api/emotes) made without a deploy: an emote
--- approved beyond the bundled defaults, or one pulled by the blocklist.
 CREATE TABLE emote_overrides (
   provider TEXT NOT NULL,
   emote_id TEXT NOT NULL,

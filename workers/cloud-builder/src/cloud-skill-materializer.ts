@@ -1,11 +1,11 @@
 import {
   CLOUD_SKILL_RUNTIME_MAX_BYTES,
   CLOUD_SKILL_RUNTIME_MAX_FILES,
-  CLOUD_SKILL_RUNTIME_MAX_SKILLS,
   type CloudHomeStore,
   type CloudSkillCatalogSnapshot,
 } from "./cloud-home-store.js";
 import { sha256Hex } from "./hash.js";
+import { CLOUD_SKILL_RUNTIME_MAX_SKILLS } from "@stella/executor-cloud/general-agent-prompt";
 import type { ExecutionSession } from "./sandbox-client.js";
 import { strictSessionExec } from "./strict-session-process.js";
 import { WORLD_ROOT } from "./workspace.js";
@@ -16,12 +16,25 @@ export const CLOUD_SKILL_HOME_ROOT = `${WORLD_ROOT}/.stella/skills`;
 
 const SKILL_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/u;
 
+// Everything in the skills folder that isn't in the catalog is cleared out, so the folder must be
+// the real one under the world: a task could have made .stella or skills a link to its own files.
 const MIRROR_SKILLS_SCRIPT = `set -eu
 umask 022
 skills=$1
 shift
+world=\${skills%/.stella/skills}
+for path in "$world/.stella" "$skills"; do
+  if [ -L "$path" ] || { [ -e "$path" ] && [ ! -d "$path" ]; }; then
+    echo "refusing to sync skills: $path is not a plain folder" >&2
+    exit 1
+  fi
+done
 if [ "$#" -eq 0 ] && [ ! -d "$skills" ]; then exit 0; fi
 mkdir -p -- "$skills"
+if [ "$(realpath -- "$skills")" != "$(realpath -- "$world")/.stella/skills" ]; then
+  echo "refusing to sync skills: $skills resolves elsewhere" >&2
+  exit 1
+fi
 find "$skills" -mindepth 1 -maxdepth 1 \\( -name '.stage-*' -o -name '.old-*' \\) -mmin +10 -exec rm -rf -- {} +
 declare -A keep=()
 stage=""

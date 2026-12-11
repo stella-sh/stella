@@ -153,7 +153,7 @@ export const canvasActionDisplay = (text: string): CanvasActionDisplay | null =>
   };
 };
 
-export const canvasActionBridgeSource = (transport: string): string => String.raw`
+const canvasActionBridgeSource = (transport: string): string => String.raw`
 (() => {
   const apply = Reflect.apply;
   const closest = Element.prototype.closest;

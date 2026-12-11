@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
+import { translateNow } from "@/shared/i18n";
 import { getFileEntryById } from "./files-index";
 import { displayTabs } from "./tab-store";
 import { fileViewer } from "./file-viewer-store";
@@ -149,10 +150,9 @@ export const fileNameFromDisplayTabId = (location: string): string => {
   const rest =
     separator > 0 ? withoutDrive.slice(separator + 1) : withoutDrive;
   const first = rest.split("|")[0] ?? rest;
-  return first.split(/[\\/]/).filter(Boolean).pop() || first || "File";
+  return first.split(/[\\/]/).filter(Boolean).pop() || first || translateNow("shell.display.viewer.fileFallback");
 };
 
-/** A file or app with its own tab; it opens in the viewer, not the stage. */
 export const isDocumentTab = (tab: SidebarTab): boolean =>
   tab.location !== null && (tab.kind === "files" || tab.kind === "apps");
 
@@ -338,7 +338,6 @@ export const sidebarSections = {
     displayTabs.setPanelOpen(true);
   },
 
-  /** Gives a file or app its tab, read, without moving the stage to it. */
   openDocument(kind: "files" | "apps", location: string): void {
     const existing = snapshot.tabs.find(
       (tab) => tab.kind === kind && tab.location === location,

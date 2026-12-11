@@ -18,7 +18,6 @@ const PDFJS_WORKER = Bun.resolveSync("pdfjs-dist/legacy/build/pdf.worker.min.mjs
 
 const cssShadow = (shadows: Shadow[]) => shadows.map((s) => `${s.inset ? "inset " : ""}${s.x}px ${s.y}px ${s.blur}px ${s.spread ?? 0}px ${s.color}`).join(", ");
 
-/** The page's custom properties: desktop-ui's for this theme. */
 export function pdfPageTheme(tokens: Tokens): string {
   const vars: Record<string, string> = {
     ...tokens.vars,
@@ -29,7 +28,6 @@ export function pdfPageTheme(tokens: Tokens): string {
   return `:root{color-scheme:${tokens.dark ? "dark" : "light"};${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(";")}}`;
 }
 
-/** desktop-ui's pdf-viewer-card.css for the pages pane and page rail, with react-pdf's page markup. */
 const PAGE_CSS = `
 html,body{margin:0;height:100%;overflow:hidden;background:var(--background);-webkit-user-select:none;user-select:none;cursor:default}
 .layout{display:flex;height:100%;min-height:0}
@@ -64,6 +62,7 @@ const theme = document.getElementById("theme");
 const wantRail = document.body.dataset.rail === "true";
 const streamSize = Number(document.body.dataset.streamSize || "0");
 const initialPage = Math.max(1, Math.floor(Number(document.body.dataset.initialPage || "1")) || 1);
+const pageLabel = document.body.dataset.pageLabel || "{number}";
 let pdf = null, docTask = null, sizes = [], current = 1, jumpUntil = 0, width = 0, thumbsArmed = false, firstPainted = false, rangeFailed = false;
 const pages = [], thumbs = [], thumbBoxes = [], jobs = new Map(), nearPages = new Set(), knownSizes = new Set();
 
@@ -114,7 +113,7 @@ const draw = async (box, cssWidth) => {
     if (jobs.get(box) === job) jobs.delete(box);
     if (!rangeFailed && !box.dataset.thumb) {
       rangeFailed = true;
-      post({ type: "stella:pdf-error", message: err && err.message ? String(err.message) : "Failed to load PDF page" });
+      post({ type: "stella:pdf-error", message: err && err.message ? String(err.message) : "" });
     }
     return;
   }
@@ -276,7 +275,7 @@ class StellaRangeTransport extends pdfjs.PDFDataRangeTransport {
         if (this._aborted || rangeFailed) return;
         rangeFailed = true;
         this._aborted = true;
-        const message = err && err.message ? String(err.message) : "Failed to read PDF range";
+        const message = err && err.message ? String(err.message) : "";
         post({ type: "stella:pdf-error", message });
         try { docTask?.destroy(); } catch {}
       }
@@ -344,7 +343,7 @@ try {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "rail-page";
-      button.setAttribute("aria-label", "Page " + n);
+      button.setAttribute("aria-label", pageLabel.replace("{number}", String(n)));
       if (n === current) { button.dataset.current = "true"; button.setAttribute("aria-current", "page"); }
       const box = document.createElement("div");
       box.className = "rail-thumb";
@@ -372,18 +371,20 @@ try {
 }
 `;
 
-/** The viewer document: the pages pane (and its page rail when asked), drawn by the pdf.js react-pdf uses. */
-export const pdfPageHtml = (themeCss: string, rail: boolean, streamSizeBytes = 0, initialPage = 1) => `<!doctype html>
+const escapeAttr = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+export type PdfPageLabels = { pages: string; page: string };
+
+export const pdfPageHtml = (themeCss: string, rail: boolean, labels: PdfPageLabels, streamSizeBytes = 0, initialPage = 1) => `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style id="theme">${themeCss}</style><style>${PAGE_CSS}</style></head>
-<body data-rail="${rail ? "true" : "false"}" data-stream-size="${streamSizeBytes > 0 ? Math.floor(streamSizeBytes) : 0}" data-initial-page="${Math.max(1, Math.floor(initialPage))}"><div class="layout"><nav class="rail" aria-label="Pages" hidden></nav><div class="scroll"><div class="document"></div></div></div>
+<body data-rail="${rail ? "true" : "false"}" data-stream-size="${streamSizeBytes > 0 ? Math.floor(streamSizeBytes) : 0}" data-initial-page="${Math.max(1, Math.floor(initialPage))}" data-page-label="${escapeAttr(labels.page)}"><div class="layout"><nav class="rail" aria-label="${escapeAttr(labels.pages)}" hidden></nav><div class="scroll"><div class="document"></div></div></div>
 <script type="module">${PAGE_SCRIPT}</script></body></html>`;
 
 export const pdfjsAsset = (name: string) => (name === "pdf.min.mjs" ? Bun.file(PDFJS) : name === "pdf.worker.min.mjs" ? Bun.file(PDFJS_WORKER) : null);
 
 const assetBytesCache = new Map<string, Promise<Uint8Array>>();
 
-/** Cached static pdf.js asset bytes so reopening PDFs never re-reads ~1.5 MB from disk. */
 export const pdfjsAssetBytes = (name: string): Promise<Uint8Array> | null => {
   const file = pdfjsAsset(name);
   if (!file) return null;
@@ -411,11 +412,6 @@ export type PdfRangeReadResult =
 const revisionMatches = (fileSize: number, mtimeMs: number, expected: PdfRangeRevision): boolean =>
   fileSize === expected.sizeBytes && (expected.modifiedAt === null || mtimeMs === expected.modifiedAt);
 
-/**
- * Reads an exact byte slice of a stat-authorized local PDF file for pdf.js range transport,
- * looping until the full requested slice is read and verifying file revision coherence
- * (size, mtimeMs, and inode across atomic renames) before and after reading.
- */
 export const readLocalPdfRange = async (
   filePath: string,
   offset: number,

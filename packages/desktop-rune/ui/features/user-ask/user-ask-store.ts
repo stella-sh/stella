@@ -1,5 +1,6 @@
 import { serverNow } from "@stella/contracts/server-clock";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { translateNow } from "@/shared/i18n";
 import type {
   UserAsk,
   UserAskAnswer,
@@ -127,7 +128,6 @@ const webAsksRequest = async (
   try {
     const method = init?.method ?? "GET";
     const headers = await getAuthHeaders({ "Content-Type": "application/json" });
-    // Signed out on the web: there are no asks to load, and the backend would only answer 401.
     if (!headers.Authorization) return null;
     return await fetchWithDeadline(
       fetch,
@@ -177,36 +177,34 @@ const webHybridPeers = (server: string): UserAskHybridPeers => ({
     if (window.localStorage.getItem(key) === "1") return;
     window.localStorage.setItem(key, "1");
     if (window.localStorage.getItem(key) !== "1") {
-      throw new Error("Stella couldn't remember that this device sent a post-quantum key, so the value was not sent.");
+      throw new Error(translateNow("userAsk.errors.pinNotSaved"));
     }
   },
 });
 
-const sealWebFields = async (
+const sealWebFields =  (
   ask: UserAsk,
   fields: readonly UserAskAnswerFieldValue[],
-): Promise<readonly UserAskAnswerFieldValue[]> => {
+): readonly UserAskAnswerFieldValue[] => {
   const detail = ask.detail;
   if (detail.kind !== "secure_input") return fields;
-  return await Promise.all(
-    fields.map(async (entry): Promise<UserAskAnswerFieldValue> => {
-      const field = detail.fields.find((candidate) => candidate.id === entry.fieldId);
-      if (entry.kind !== "plain" || !field?.sensitive) return entry;
-      return {
+  return fields.map( (entry): UserAskAnswerFieldValue => {
+    const field = detail.fields.find((candidate) => candidate.id === entry.fieldId);
+    if (entry.kind !== "plain" || !field?.sensitive) return entry;
+    return {
+      fieldId: entry.fieldId,
+      kind: "sealed",
+      sealed: sealUserAskValue({
+        askId: ask.askId,
         fieldId: entry.fieldId,
-        kind: "sealed",
-        sealed: sealUserAskValue({
-          askId: ask.askId,
-          fieldId: entry.fieldId,
-          value: entry.value,
-          recipientKey: ask.recipientKey,
-          ...(ask.originDeviceId === USER_ASK_CLOUD_ORIGIN_DEVICE_ID
-            ? {}
-            : { ratchet: { peer: ask.originDeviceId, peers: webHybridPeers(hybridPinServer(backendUrl ?? "")) } }),
-        }),
-      };
-    }),
-  );
+        value: entry.value,
+        recipientKey: ask.recipientKey,
+        ...(ask.originDeviceId === USER_ASK_CLOUD_ORIGIN_DEVICE_ID
+          ? {}
+          : { ratchet: { peer: ask.originDeviceId, peers: webHybridPeers(hybridPinServer(backendUrl ?? "")) } }),
+      }),
+    };
+  });
 };
 
 /** What became of an answer: sent, or why not. `reason` is a sentence the person can act on, when there is one. */
@@ -232,7 +230,7 @@ const answerWebAsk = async (answer: UserAskAnswer): Promise<UserAskSendResult> =
   try {
     sealed =
       answer.kind === "fields"
-        ? { ...answer, fields: await sealWebFields(ask, answer.fields) }
+        ? { ...answer, fields: sealWebFields(ask, answer.fields) }
         : answer;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -437,10 +435,6 @@ export const useConversationUserAsks = (
   );
 };
 
-// Single shared deadline clock across all mounted UserAsk countdowns:
-// - 1 timer total regardless of how many asks are open
-// - Schedules the exact earliest displayed-label boundary across all subscribers
-// - 0 timers when all asks are expired, none are mounted, or the window is hidden.
 const deadlineSubscribers = new Map<(now: number) => void, number>();
 let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
 let deadlineClockNow = serverNow();
@@ -456,20 +450,16 @@ const stopDeadlineTimer = () => {
   }
 };
 
-/** Exact ms until `formatRemaining(remainingMs)` (or `remainingMs === 0`) next changes. */
 const nextDisplayBoundaryDelayMs = (remainingMs: number): number | null => {
   if (remainingMs <= 0) return null;
   const totalSeconds = Math.round(remainingMs / 1000);
   if (totalSeconds === 0) {
-    // Wait until remaining reaches 0 so "Closing…" replaces "0:00".
     return Math.max(25, remainingMs + 20);
   }
   if (totalSeconds >= 3600) {
-    // formatRemaining shows H:MM:00 for >= 3600s; changes when totalSeconds drops below floor(s/60)*60.
     const nextThresholdMs = (Math.floor(totalSeconds / 60) * 60 - 0.5) * 1000;
     return Math.max(25, remainingMs - nextThresholdMs + 20);
   }
-  // formatRemaining shows M:SS for < 3600s; changes when totalSeconds drops from k to k-1 at (k - 0.5)s.
   const nextThresholdMs = (totalSeconds - 0.5) * 1000;
   return Math.max(25, remainingMs - nextThresholdMs + 20);
 };

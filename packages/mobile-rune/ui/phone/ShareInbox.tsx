@@ -186,7 +186,7 @@ export function ShareInboxSink({ conversationId }: { conversationId: string | nu
         if (paths.length > 0 && platformCapabilities.browserUploads && !isRemoteConversation(chat)) {
           // A cloud chat's draft is the upload tray, kept across restarts: the share's files go in
           // all at once or not at all, each once (by its staged path).
-          const added = browserAttachmentUploads.addBatch(paths.map(fileFromPath), currentBrowserAttachmentOwner());
+          const added = browserAttachmentUploads.addBatch(paths.map((path) => fileFromPath(path)), currentBrowserAttachmentOwner());
           if (!added.ok) return { full: added.needed };
           // Every file already there: an earlier take put this share in and its ack didn't land.
           withText = added.already < paths.length;

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Icon } from "../../kit";
 import { useViewport } from "../../kit/viewport";
+import { useT } from "../../shared/i18n";
 import { useTokens } from "../../theme/ThemeProvider";
 import type { LookPlace } from "../types";
 import { Ink, Marker, useSize } from "./ink";
@@ -9,19 +10,12 @@ import { page, type Page } from "./page";
 import { PaperPatch } from "./Paper";
 import { draw, nib } from "./rough";
 
-/** How much of a tab is folded over the top edge, out of sight. */
 const FOLD = 16;
 const TAB_H = 32;
-/** Room under the rule for its line to wander in. */
 const RULE_ROOM = 5;
 const LINE_ROOM = 6;
-/** Below this the tabs show their icons alone: the card at the far end needs the room, more so with an update waiting on it or longer words than English. */
 const LABELS_FROM_W = 1000;
 
-/**
- * An index tab folded over the page's top edge. The one whose place is open is highlighter yellow
- * and pulled further down, as the tab of the section a book lies open at.
- */
 function Tab({ place, p, bare }: { place: LookPlace; p: Page; bare: boolean }) {
   const [over, setOver] = useState(false);
   const lit = place.open || place.active;
@@ -56,11 +50,8 @@ function Tab({ place, p, bare }: { place: LookPlace; p: Page; bare: boolean }) {
   );
 }
 
-/**
- * The head of the page: the paper over what scrolls beneath it, the rule the writing stops at, and
- * the places as index tabs along the top edge, starting where the writing starts.
- */
 export function Header({ places }: { places: LookPlace[] }) {
+  const tr = useT();
   const t = useTokens();
   const p = page(t);
   const margin = usePageMargin();
@@ -76,7 +67,7 @@ export function Header({ places }: { places: LookPlace[] }) {
         {w > 0 ? <PaperPatch p={p} dark={t.dark} left={margin + LINE_ROOM} w={w} h={HEAD_H + RULE_ROOM} /> : null}
       </box>
       {w > 0 ? <vector absolute={{ left: -lead, top: 0 }} w={lead + w + LINE_ROOM} h={HEAD_H + RULE_ROOM} viewBox={[lead + w + LINE_ROOM, HEAD_H + RULE_ROOM]} raise={3} paths={rule} opacity={0.82} cache inert noLook enter="none" /> : null}
-      <row id="sketchbook-tabs" role="toolbar" label="Places" absolute={{ left: narrow ? 50 : GUTTER, top: -FOLD }} raise={4} gap={bare ? 5 : 7} align="start">
+      <row id="sketchbook-tabs" role="toolbar" label={tr("app.looks.places")} absolute={{ left: narrow ? 50 : GUTTER, top: -FOLD }} raise={4} gap={bare ? 5 : 7} align="start">
         {places.map((place) => (
           <Tab key={place.id} place={place} p={p} bare={bare} />
         ))}

@@ -3,7 +3,7 @@ import type { OfficePreviewRef } from "@stella/contracts/office-preview";
 import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
 import { DisplayFileSourceContext } from "@/shared/hooks/display-file-source";
 import { useDisplayFileBytes } from "@/shared/hooks/use-display-file-data";
-import { useT } from "@/shared/i18n";
+import { useT, useTPlural } from "@/shared/i18n";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useFilePreviewActions } from "@/features/chat/hooks/use-file-preview-actions";
 import { DELIMITED_PREVIEW_MAX_BYTES } from "@/shell/display/parse-delimited-rows";
@@ -13,13 +13,14 @@ import { isPlainTextPath } from "@/features/workspace-display/path-to-viewer";
 import { useRegisterViewerActions, useRegisterViewerNav, useViewerDetailReporter } from "@/shell/workspace-stage/viewer-item-context";
 import { usePreviewParser } from "./use-preview-parser";
 import { useRetainedSurfaceActive } from "../../kit";
-import { CHAT_TEXT, markdownHasTable } from "../../kit";
-import { alpha, font, look, mixOklch, derive, useTokens, type Tokens } from "../../theme";
-import { Markdown } from "../../chat/Markdown";
+import { Button, CHAT_TEXT, Icons, Notice } from "../../kit";
+import { alpha, font, look, mixOklch, derive, useTokens, type Tokens, fontSize, radius } from "../../theme";
+import { Markdown, markdownBlockGap } from "../../chat/Markdown";
+import { rune } from "../../chat/engine";
+import { anchorChunk, type MarkdownDocument } from "./markdown-document";
 import { lazyScreen } from "../../kit/lazy";
 import { useViewport } from "../../kit/viewport";
 
-// The viewers below load when a tab of their kind first opens; their loading states cover the wait.
 export const MediaTabContent = lazyScreen(() => import("./media-tab/MediaTabContent"), (module) => module.MediaTabContent);
 export { PreviewEmpty, PreviewProblem } from "./preview-states";
 import { PreviewEmpty, PreviewProblem } from "./preview-states";
@@ -29,9 +30,6 @@ const fileName = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? 
 
 const previewLook = (t: Tokens) =>
   derive(t, "display-file-preview", (t) => ({
-    buttonFill: mixOklch(t.c.foreground, 5, "transparent"),
-    buttonHover: mixOklch(t.c.foreground, 8, "transparent"),
-    buttonBorder: mixOklch(t.c.borderBase, 60, "transparent"),
     markerRule: mixOklch(t.c.borderBase, 55, "transparent"),
     add: mixOklch(t.vars["--diff-add"] ?? t.c.success, 13, "transparent"),
     addText: t.vars["--diff-add"] ?? t.c.success,
@@ -43,40 +41,30 @@ const previewLook = (t: Tokens) =>
     rowEdge: alpha(t.c.border, 0.38),
     headerFill: mixOklch(t.c.background, 92, t.c.foreground),
     rowHover: alpha(t.c.foreground, 0.04),
+    buttonBorder: mixOklch(t.c.borderBase, 60, "transparent"),
   }));
 
-function PreviewButton({ id, label, onPress }: { id: string; label: string; onPress: () => void }) {
-  const t = useTokens();
-  const l = previewLook(t);
-  return (
-    <box id={id} role="button" label={label} focusable px={9} py={5} radius={8} fill={l.buttonFill} hover={l.buttonHover} border={l.buttonBorder} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: 8 }} onPress={onPress}>
-      <text {...look(12, 400)} color={t.c.textBase}>
-        {label}
-      </text>
-    </box>
-  );
-}
-
-/** `.display-file-preview__header`: an eyebrow, the title, and Save / Copy. */
 function PreviewHeader({ id, eyebrow, title, tooltip, actions, status }: { id: string; eyebrow: string; title: string; tooltip?: string; actions?: { label: string; run: () => void }[]; status?: string | null }) {
   const t = useTokens();
   return (
     <row id={`${id}-header`} shrink={false} align="center" gap={12} minH={46} px={2} pb={10}>
       <col grow={1} minW={0} gap={2}>
-        <text size={10} weight={600} tracking={0.8} textCase="upper" color={t.c.textWeak}>
+        <text size={fontSize["2xs"]} weight={600} tracking={0.8} textCase="upper" color={t.c.textWeak}>
           {eyebrow}
         </text>
-        <text {...look(13, 600, { lh: 1.25 })} color={t.c.textStrong} nowrap truncate title={tooltip}>
+        <text {...look(fontSize.base, 600, { lh: 1.25 })} color={t.c.textStrong} nowrap truncate title={tooltip}>
           {title}
         </text>
       </col>
       {actions?.length ? (
         <row shrink={false} gap={6} align="center" justify="end" wrap>
           {actions.map((action) => (
-            <PreviewButton key={action.label} id={`${id}-${action.label.toLowerCase()}`} label={action.label} onPress={action.run} />
+            <Button key={action.label} id={`${id}-${action.label.toLowerCase()}`} size="sm" onPress={action.run}>
+              {action.label}
+            </Button>
           ))}
           {status ? (
-            <text {...look(11, 400)} color={t.c.textWeak}>
+            <text {...look(fontSize.xs, 400)} color={t.c.textWeak}>
               {status}
             </text>
           ) : null}
@@ -86,7 +74,6 @@ function PreviewHeader({ id, eyebrow, title, tooltip, actions, status }: { id: s
   );
 }
 
-/** `.display-rich` without a variant: `clamp(1rem, 2vw, 1.5rem)` around, 12 on top. */
 const richPad = (w: number) => Math.round(Math.min(24, Math.max(16, w * 0.02)));
 
 function Rich({ id, pad = 12, children, fill }: { id: string; pad?: number | "rich"; children: ReactNode; fill?: string }) {
@@ -101,11 +88,12 @@ function Rich({ id, pad = 12, children, fill }: { id: string; pad?: number | "ri
 
 function LimitNotice() {
   const t = useT();
-  const tk = useTokens();
   return (
-    <text role="status" {...look(11, 400)} color={tk.c.textWeak} pt={8} px={2}>
-      {t("shell.display.preview.limited")}
-    </text>
+    <box pt={8} px={2}>
+      <Notice id="display-preview-limited" icon={Icons.stella.AlertCircle} size="sm">
+        {t("shell.display.preview.limited")}
+      </Notice>
+    </box>
   );
 }
 
@@ -113,7 +101,7 @@ function Loading({ label }: { label: string }) {
   const tk = useTokens();
   return (
     <col grow={1} center>
-      <text {...look(13, 400)} color={tk.c.textWeak}>
+      <text {...look(fontSize.base, 400)} color={tk.c.textWeak}>
         {label}
       </text>
     </col>
@@ -166,12 +154,12 @@ export const OfficeFileTabContent = ({ filePath, title }: { filePath: string; ti
     setPreviewRef(null);
     setError(null);
     if (cloudSource) {
-      setError("Office previews for Drive files are not available yet.");
+      setError(t("shell.display.office.driveUnavailable"));
       return;
     }
     const api = window.desktop?.officePreview;
     if (typeof api?.start !== "function") {
-      setError("Office previews require the Stella desktop app.");
+      setError(t("shell.display.office.desktopRequired"));
       return;
     }
     void api
@@ -185,7 +173,7 @@ export const OfficeFileTabContent = ({ filePath, title }: { filePath: string; ti
     return () => {
       cancelled = true;
     };
-  }, [filePath, title, cloudSource, attempt]);
+  }, [filePath, title, cloudSource, attempt, t]);
 
   if (previewRef) return <OfficeTabContent previewRef={previewRef} />;
   return (
@@ -201,8 +189,8 @@ const TABLE_ROW_OVERSCAN = 16;
 const TABLE_ROW_HYSTERESIS = 4;
 const TABLE_COL_OVERSCAN = 4;
 const TABLE_COL_HYSTERESIS = 2;
-const TABLE_HEADER_LOOK = look(12, 600, { lh: 17 / 12 });
-const TABLE_CELL_LOOK = look(12, 400, { lh: 17 / 12 });
+const TABLE_HEADER_LOOK = look(fontSize.sm, 600, { lh: 17 / 12 });
+const TABLE_CELL_LOOK = look(fontSize.sm, 400, { lh: 17 / 12 });
 const EMPTY_ROWS: string[][] = [];
 
 export const DelimitedTableTabContent = (props: { filePath: string; title?: string }) => {
@@ -390,7 +378,7 @@ function DelimitedTableView({ filePath, title, onRetry }: { filePath: string; ti
       ) : rows.length === 0 ? (
         <PreviewEmpty title={t("shell.display.preview.emptyTitle")} />
       ) : (
-        <col id="display-table-scroll" shrink minH={0} h={(phone ? (body.length + 1) * TABLE_ROW : Math.min(480, (body.length + 1) * TABLE_ROW)) + 2} pad={1} scrollX scrollY fill={tk.c.card} border={tk.c.border} radius={8} clip={8} onSize={(r) => setTableW((w) => (Math.abs(w - (r.w - 2)) < 0.5 ? w : r.w - 2))} onScroll={onTableScroll}>
+        <col id="display-table-scroll" shrink minH={0} h={(phone ? (body.length + 1) * TABLE_ROW : Math.min(480, (body.length + 1) * TABLE_ROW)) + 2} pad={1} scrollX scrollY fill={tk.c.card} border={tk.c.border} radius={radius.md} clip={radius.md} onSize={(r) => setTableW((w) => (Math.abs(w - (r.w - 2)) < 0.5 ? w : r.w - 2))} onScroll={onTableScroll}>
           <col w={columnCount * columnW}>
             <row sticky="top" fill={l.headerFill} pl={colStart * columnW} borderSides={[0, 0, 1, 0]} border={l.rowEdge}>
               {headerCells}
@@ -412,12 +400,12 @@ function DelimitedTableView({ filePath, title, onRetry }: { filePath: string; ti
 const PdfViewerCard = lazyScreen(() => import("./PdfViewerCard"), (module) => module.PdfViewerCard);
 
 export const preloadPdfViewer = () => void PdfViewerCard.preload();
-/** The Markdown viewer is the chat's own, already loaded. */
 export const preloadMarkdownViewer = () => {};
 
 export const PdfTabContent = ({ filePath, title }: { filePath: string; title?: string }) => {
+  const t = useT();
   const reportDetail = useViewerDetailReporter();
-  const onPageChange = useCallback((page: number, total: number) => reportDetail(total > 1 ? `p. ${page}` : null), [reportDetail]);
+  const onPageChange = useCallback((page: number, total: number) => reportDetail(total > 1 ? t("shell.display.pdf.pageDetail", { page }) : null), [reportDetail, t]);
   return (
     // A phone's pages fill the sheet edge to edge: zoomed in, they reach the screen's sides.
     <Rich id="display-pdf" pad={onPhone() ? 0 : 12}>
@@ -427,11 +415,50 @@ export const PdfTabContent = ({ filePath, title }: { filePath: string; title?: s
 };
 
 const DOCUMENT_TEXT = { ...CHAT_TEXT, lineHeight: 1.7 };
-/**
- * A document is drawn formatted up to this length; past it, as plain text. The engine lays Markdown out
- * natively and the source pass skips text without links, so documents go far beyond a chat reply's bound.
- */
 const DOCUMENT_PLAIN_TEXT_FROM = 200_000;
+
+const pathKey = (filePath: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < filePath.length; i++) h = Math.imul(h ^ filePath.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+};
+
+const MarkdownDocumentBody = memo(function MarkdownDocumentBody({ filePath, document, scrollId }: { filePath: string; document: MarkdownDocument; scrollId: string }) {
+  const tk = useTokens();
+  const [textW, setTextW] = useState(0);
+  const anyTable = useMemo(() => document.chunks.some((chunk) => chunk.hasTable), [document]);
+  const rowKey = useMemo(() => `mdoc-${pathKey(filePath)}`, [filePath]);
+  const estimate = useMemo(() => {
+    const chars = document.chunks.reduce((sum, chunk) => sum + chunk.size, 0) / Math.max(1, document.chunks.length);
+    return Math.max(80, Math.round((chars / 90) * DOCUMENT_TEXT.size * DOCUMENT_TEXT.lineHeight));
+  }, [document]);
+  const onAnchor = useCallback(
+    (fragment: string) => {
+      const index = anchorChunk(document, fragment);
+      if (index !== null) void rune().scroll.toKey(scrollId, `${rowKey}-${index}`, 0);
+    },
+    [document, rowKey, scrollId],
+  );
+  return (
+    <col w="full" maxW={760} selectionGroup onSize={anyTable ? (size) => setTextW(size.w) : undefined}>
+      <list w="full" estimate={estimate} overscan={[2, 4]} growth={false}>
+        {document.chunks.map((chunk, index) => (
+          <col key={index} id={`${rowKey}-${index}`} w="full" pt={index === 0 ? 0 : markdownBlockGap(tk, DOCUMENT_TEXT, document.chunks[index - 1]!.last, chunk.first)}>
+            <Markdown
+              text={chunk.text}
+              cacheKey={`document:${filePath}:${index}`}
+              chat={DOCUMENT_TEXT}
+              plainTextFrom={DOCUMENT_PLAIN_TEXT_FROM}
+              textWidth={chunk.hasTable && textW > 0 ? textW : undefined}
+              onAnchor={onAnchor}
+              joinSelection
+            />
+          </col>
+        ))}
+      </list>
+    </col>
+  );
+});
 
 export const MarkdownTabContent = (props: { filePath: string; title?: string }) => {
   const [attempt, setAttempt] = useState(0);
@@ -448,8 +475,8 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
   const request = useMemo(() => (bytes ? { kind: "markdown" as const, bytes, truncated } : null), [bytes, truncated]);
   const parsed = usePreviewParser(request);
   const markdown = parsed?.result?.text ?? "";
-  const hasTable = useMemo(() => markdownHasTable(markdown), [markdown]);
-  const [textW, setTextW] = useState(0);
+  const document = parsed?.result?.document;
+  const scrollId = useMemo(() => `display-markdown-viewer-${pathKey(filePath)}`, [filePath]);
   const { actionStatus, handleSave, handleCopy } = useFilePreviewActions({
     sourcePath: filePath,
     ...(parsed?.result && !parsed.result.limited ? { copyText: markdown } : {}),
@@ -479,21 +506,19 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
             status={actionStatus}
           />
         )}
-        <col id="display-markdown-viewer" grow={1} minH={0} scrollY pt={phone ? insets.top + 10 : 18} px={phone ? 16 : 20} pb={phone ? insets.bottom + 24 : 24}>
+        <col id={scrollId} grow={1} minH={0} scrollY pt={phone ? insets.top + 10 : 18} px={phone ? 16 : 20} pb={phone ? insets.bottom + 24 : 24}>
           {error || parsed?.error ? (
             <PreviewProblem error={error || parsed?.error} missing={missing} onRetry={missing ? undefined : onRetry} />
           ) : loading || (request && !parsed) ? (
             <Loading label={t("shell.display.filePreview.loading")} />
-          ) : markdown.trim().length === 0 ? (
+          ) : markdown.trim().length === 0 || (!plainText && !document) ? (
             <PreviewEmpty title={t("shell.display.preview.emptyTitle")} />
           ) : plainText ? (
-            <text size={12.5} lineHeight={20} family={font.mono} color={tk.c.textBase} selectable>
+            <text size={fontSize.sm} lineHeight={20} family={font.mono} color={tk.c.textBase} selectable>
               {markdown}
             </text>
           ) : (
-            <col w="full" maxW={760} onSize={hasTable ? (size) => setTextW(size.w) : undefined}>
-              <Markdown text={markdown} cacheKey={`document:${filePath}`} chat={DOCUMENT_TEXT} plainTextFrom={DOCUMENT_PLAIN_TEXT_FROM} textWidth={hasTable && textW > 0 ? textW : undefined} />
-            </col>
+            <MarkdownDocumentBody filePath={filePath} document={document!} scrollId={scrollId} />
           )}
         </col>
         {parsed?.result?.limited ? <LimitNotice /> : null}
@@ -531,7 +556,7 @@ const DiffLineRow = memo(function DiffLineRow({
   if (line.kind === "header") {
     return (
       <row id={id} h={DIFF_HEADER_H} shrink={false} align="center" px={10} borderSides={[0, 0, 1, 0]} border={tk.c.borderBase} fill={tk.c.card}>
-        <text size={12} weight={600} family={font.mono} color={tk.c.textStrong} nowrap truncate>
+        <text size={fontSize.sm} weight={600} family={font.mono} color={tk.c.textStrong} nowrap truncate>
           {line.text}
         </text>
       </row>
@@ -540,11 +565,11 @@ const DiffLineRow = memo(function DiffLineRow({
   return (
     <row id={id} h={DIFF_LINE_H} shrink={false} align="center" fill={line.kind === "add" ? l.add : line.kind === "delete" ? l.del : undefined}>
       <box w={28} shrink={false} center borderSides={[0, 1, 0, 0]} border={l.markerRule}>
-        <text size={11} lineHeight={17} family={font.mono} color={line.kind === "add" ? l.addText : line.kind === "delete" ? l.delText : tk.c.textWeak}>
+        <text size={fontSize.xs} lineHeight={17} family={font.mono} color={line.kind === "add" ? l.addText : line.kind === "delete" ? l.delText : tk.c.textWeak}>
           {line.kind === "add" ? "+" : line.kind === "delete" ? "-" : line.kind === "meta" ? "@" : " "}
         </text>
       </box>
-      <text size={11} lineHeight={17} family={font.mono} color={tk.c.textBase} px={10} nowrap selectable>
+      <text size={fontSize.xs} lineHeight={17} family={font.mono} color={tk.c.textBase} px={10} nowrap selectable>
         {line.text || " "}
       </text>
     </row>
@@ -640,14 +665,14 @@ function SourceDiffFileBlock({ payload, id }: { payload: SourceDiffPayload; id: 
   return <SourceDiffFileBytesBlock filePath={payload.filePath} id={id} />;
 }
 
-const formatRelativeTime = (timestamp: number, now: number): string => {
+const formatRelativeTime = (timestamp: number, now: number, t: ReturnType<typeof useT>): string => {
   const delta = Math.max(0, now - timestamp);
-  if (delta < 45_000) return "just now";
+  if (delta < 45_000) return t("shell.display.diff.justNow");
   const minutes = Math.round(delta / 60_000);
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return t("shell.display.diff.minutesShort", { count: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
+  if (hours < 24) return t("shell.display.diff.hoursShort", { count: hours });
+  return t("shell.display.diff.daysShort", { count: Math.round(hours / 24) });
 };
 
 const useNowTick = (intervalMs: number, active: boolean): number => {
@@ -663,6 +688,8 @@ const useNowTick = (intervalMs: number, active: boolean): number => {
 
 function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: ReadonlyArray<SourceDiffBatch>; activeBatchId: string | null; active: boolean }) {
   const tk = useTokens();
+  const t = useT();
+  const tPlural = useTPlural();
   const l = previewLook(tk);
   const showFooter = batches.length > 1;
   const now = useNowTick(30_000, active && showFooter);
@@ -671,7 +698,7 @@ function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: Re
     <row shrink={false} gap={6} pt={10} wrap>
       {batches.map((batch) => {
         const isActive = batch.id === activeBatchId;
-        const label = batch.label ?? (batch.payloads.length === 1 ? "1 file" : `${batch.payloads.length} files`);
+        const label = batch.label ?? tPlural("shell.display.diff.batchFiles", batch.payloads.length);
         return (
           <row
             key={batch.id}
@@ -682,18 +709,18 @@ function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: Re
             gap={6}
             px={9}
             py={4}
-            radius={999}
+            radius={radius.full}
             align="center"
             fill={isActive ? l.navCurrent : undefined}
             hover={l.navHover}
             border={l.buttonBorder}
             onPress={() => sourceDiffBatches.select(batch.id)}
           >
-            <text {...look(11, 500)} color={isActive ? tk.c.textStrong : tk.c.textBase}>
+            <text {...look(fontSize.xs, 500)} color={isActive ? tk.c.textStrong : tk.c.textBase}>
               {label}
             </text>
-            <text {...look(11, 400)} color={tk.c.textWeak}>
-              {formatRelativeTime(batch.createdAt, now)}
+            <text {...look(fontSize.xs, 400)} color={tk.c.textWeak}>
+              {formatRelativeTime(batch.createdAt, now, t)}
             </text>
           </row>
         );
@@ -704,6 +731,8 @@ function SourceDiffBatchFooter({ batches, activeBatchId, active }: { batches: Re
 
 function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[]; wide: boolean }) {
   const tk = useTokens();
+  const t = useT();
+  const tPlural = useTPlural();
   const l = previewLook(tk);
   const [current, setCurrent] = useState<string | null>(payloads[0]?.filePath ?? null);
   const reportDetail = useViewerDetailReporter();
@@ -728,15 +757,15 @@ function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[
             const target = payloads[currentIndex + 1];
             if (target) jumpTo(target.filePath);
           },
-          previousLabel: "Previous file",
-          nextLabel: "Next file",
+          previousLabel: t("shell.display.diff.previousFile"),
+          nextLabel: t("shell.display.diff.nextFile"),
         }
       : null,
   );
   const blocks = (
     <col id="display-diff-files" grow={1} minW={0} minH={0} scrollY gap={10}>
       {payloads.map((payload) => (
-        <col key={payload.filePath} id={`display-diff-file-${payload.filePath}`} shrink={false} border={tk.c.borderBase} radius={10} clip={10}>
+        <col key={payload.filePath} id={`display-diff-file-${payload.filePath}`} shrink={false} border={tk.c.borderBase} radius={radius.lg} clip={radius.lg}>
           <SourceDiffFileBlock payload={payload} id={`display-diff-${payload.filePath}`} />
         </col>
       ))}
@@ -746,9 +775,9 @@ function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[
   return (
     <row grow={1} minH={0} gap={12}>
       {wide ? (
-        <col role="navigation" label="Changed files" w={196} shrink={false} gap={1} minH={0} scrollY>
-          <text {...look(11, 400)} color={tk.c.textWeak} pt={4} px={8} pb={8}>
-            {payloads.length} files changed
+        <col role="navigation" label={t("shell.display.diff.changedFiles")} w={196} shrink={false} gap={1} minH={0} scrollY>
+          <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} pt={4} px={8} pb={8}>
+            {tPlural("shell.display.diff.filesChanged", payloads.length)}
           </text>
           {payloads.map((payload) => (
             <box
@@ -759,12 +788,12 @@ function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[
               title={payload.filePath}
               py={6}
               px={8}
-              radius={6}
+              radius={radius.sm}
               fill={payload.filePath === current ? l.navCurrent : undefined}
               hover={l.navHover}
               onPress={() => jumpTo(payload.filePath)}
             >
-              <text size={11} family={font.mono} color={payload.filePath === current ? tk.c.textStrong : tk.c.textBase} nowrap truncate>
+              <text size={fontSize.xs} family={font.mono} color={payload.filePath === current ? tk.c.textStrong : tk.c.textBase} nowrap truncate>
                 {fileName(payload.filePath)}
               </text>
             </box>
@@ -778,6 +807,7 @@ function SourceDiffBatchFiles({ payloads, wide }: { payloads: SourceDiffPayload[
 
 export const SourceDiffTabContent = () => {
   const t = useT();
+  const tPlural = useTPlural();
   const active = useRetainedSurfaceActive();
   const { batches, activeBatchId } = useSourceDiffBatches();
   const [width, setWidth] = useState(0);
@@ -791,7 +821,7 @@ export const SourceDiffTabContent = () => {
       ? activeBatch.payloads[0]!.kind === "source-diff"
         ? (fileName((activeBatch.payloads[0] as SourceDiffPayload).filePath) ?? t("shell.display.diff.changes"))
         : t("shell.display.diff.changes")
-      : `${activeBatch.payloads.length} files changed`
+      : tPlural("shell.display.diff.filesChanged", activeBatch.payloads.length)
     : t("shell.display.diff.codeChanges");
   return (
     <Rich id="display-diff">

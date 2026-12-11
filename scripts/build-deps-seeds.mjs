@@ -42,7 +42,6 @@ export const ALL_PLATFORMS = [
   "win-arm64",
 ];
 
-// 2: `shards` are the Rune set and `electronShards` the Electron extras.
 const SEED_VERSION = 2;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -53,13 +52,10 @@ const bunTarget = (key) => {
   return {
     os: { darwin: "darwin", linux: "linux", win: "win32" }[system],
     cpu,
-    // Linux installs are for glibc; a musl machine fetches its own builds.
     libc: system === "linux" ? "glibc" : null,
   };
 };
 
-// The tree minus anything bun install would not read: manifests, the lock,
-// patches and the local packages the root manifest points at (`file:`).
 const copyManifests = (tree, dest) => {
   const copy = (relative) => {
     const from = path.join(tree, relative);
@@ -92,9 +88,6 @@ const copyManifests = (tree, dest) => {
 const INCOMPRESSIBLE_EXT =
   /\.(?:wasm|node|so|dylib|dll|exe|png|jpe?g|webp|gif|woff2|gz|zst|zip|br|xz)$/i;
 
-// Estimates compressed contribution so parallel shards land at balanced wire
-// sizes (e.g. an 11 MB native binary weighs far more on the wire than 54 MB of
-// repetitive JS/TS/sourcemap text).
 const folderWeight = (dir) => {
   let total = 0;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -111,9 +104,6 @@ const folderWeight = (dir) => {
   return total;
 };
 
-// Maps `project/node_modules/.bun` entries to the `<pkg>@<version>` prefix of
-// bun's cache folders, so platforms can share one npm download cache without
-// ever packing another platform's native packages.
 const installedPackageKeys = (project) => {
   const keys = new Set();
   const bunStore = path.join(project, "node_modules", ".bun");
@@ -277,8 +267,6 @@ const packShard = async (cacheDir, names, outDir, shardPrefix, work, threads, si
     }
     const bytes = fs.readFileSync(tmpFile);
     const hash = sha256(bytes);
-    // Content-hashed immutable filename: rebuilding with a different platform
-    // set or Bun pin never overwrites blobs referenced by earlier manifests.
     const url = `${shardPrefix}-${hash.slice(0, 16)}.tar.zst`;
     fs.renameSync(tmpFile, path.join(outDir, url));
     committed = true;
@@ -340,8 +328,6 @@ const resolvePlatform = ({
         `bun install for ${key} failed:\n${result.stderr || result.stdout}`,
       );
   };
-  // The Rune set first; only run the full root install when the root manifest
-  // still carries extra (Electron) dependencies.
   install(RUNE_INSTALL_FILTER);
   const runeKeys = installedPackageKeys(project);
   const runePackages = cachedPackages(cacheDir, runeKeys, weightCache);
@@ -430,7 +416,6 @@ const r2Put = (key, file, contentType, cacheControl) => {
     throw new Error(`wrangler r2 object put ${key} exited ${put.status}`);
 };
 
-// Returns the manifest to put in the tree as packages/desktop/deps-seed.json.
 export const buildDepsSeeds = async ({
   tree,
   out,
@@ -470,8 +455,6 @@ export const buildDepsSeeds = async ({
     });
   if (coversAllPlatforms) {
     log(`seed for ${lock.slice(0, 12)} is already published`);
-    // Shard urls are relative: the tree reads them from this publish's host,
-    // not the one the stored manifest was first written for.
     manifest = { ...manifest, baseUrl: base };
   } else {
     const outDir = path.join(out, lock);
@@ -504,10 +487,6 @@ export const buildDepsSeeds = async ({
         );
       }
 
-      // When building multiple platforms, pack packages shared by every
-      // platform once into `common-<n>-<sha16>.tar.zst` instead of
-      // recompressing and uploading identical JS packages 6 times (and every
-      // platform hits the same CDN-cached common shards).
       let commonNames = new Set();
       let commonShards = [];
       if (platforms.length > 1 && shardCount >= 2) {
@@ -619,7 +598,6 @@ export const buildDepsSeeds = async ({
         }
         log(`uploaded ${key}`);
       }
-      // The manifest last: its presence means every shard is there.
       r2Put(
         `deps-seed/${lock}/deps-seed.json`,
         manifestFile,

@@ -10,7 +10,6 @@ export type RelayUsage = {
   reasoningTokens?: number;
   costMicroCents?: number;
   model?: string;
-  /** The host that served it behind a router (OpenRouter's `provider`, e.g. "DeepInfra"). */
   host?: string;
 };
 

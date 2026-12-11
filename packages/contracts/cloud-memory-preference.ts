@@ -27,7 +27,7 @@ const PREFERENCE_OPTIONAL_KEYS = new Set(["lastWipedEpoch"]);
 
 export type SetCloudMemoryEnabledArgs = HomeCalls["memory.setEnabled"]["args"];
 
-export type CloudMemorySwitch = Omit<MemoryPolicy, "memoryEpoch">;
+type CloudMemorySwitch = Omit<MemoryPolicy, "memoryEpoch">;
 
 export type CloudMemoryPreferenceIssue =
   | { code: "revision_conflict"; retryable: false }
@@ -144,13 +144,6 @@ const decodeSwitchFields = (
     revision: value.revision,
     updatedAt: value.updatedAt,
   };
-};
-
-export const decodeCloudMemorySwitch = (value: unknown): CloudMemorySwitch => {
-  if (!isRecord(value) || !hasExactKeys(value, SWITCH_KEYS)) {
-    return invalidResponse();
-  }
-  return decodeSwitchFields(value);
 };
 
 export const decodeCloudMemoryPolicy = (value: unknown): MemoryPolicy => {

@@ -11,9 +11,6 @@ const UPSTREAM_REF = "refs/remotes/stella-upstream/main";
 const LAUNCHER_LOG_TAIL_BYTES = 1024 * 1024;
 
 const publishedSource = async (appDir: string | null | undefined): Promise<string | null> => {
-  // A first install has no git until the launcher has set the folder up behind
-  // the app bundle, and git waits for that (minutes on Windows): leave the
-  // source out meanwhile rather than hold back the counts that need this label.
   if (!appDir || appHydrationInProgress()) return null;
   const result = await gitRaw(appDir, ["merge-base", "HEAD", UPSTREAM_REF], {
     background: true,
@@ -58,12 +55,6 @@ const launcherVersion = (): Promise<string | null> => {
   return cachedLauncherVersion.promise;
 };
 
-/**
- * `<app version>+s<published Stella>.l<launcher>`, for example
- * `0.0.0+s94e565cd5882.l85`: semver build metadata, so the telemetry worker's
- * release check and column take it as they are. Parts that can't be found
- * are left out.
- */
 export const releaseLabel = async (appDir: string | null | undefined): Promise<string> => {
   const version = app.getVersion();
   const base = RELEASE_LABEL.test(version) && !version.includes("+") ? version : "unknown";

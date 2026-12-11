@@ -9,13 +9,11 @@ import { BIND_W, hasMargin, roomyMargin, usePageMargin } from "./measures";
 import { page, type Page } from "./page";
 
 const STICKER = 38;
-/** How far above the top edge the card begins, as it hangs from it. */
 const HANG = 10;
 const CARD_FOOT = 41;
 
 const CLIP = "M15 5L15 29C15 35 6 35 6 29L6 8C6 2 12.5 2 12.5 8L12.5 27C12.5 30.5 9 30.5 9 27L9 11";
 
-/** A wire paperclip holding the card to the page's top edge. */
 function Paperclip({ p }: { p: Page }) {
   const paths = useMemo(
     () => [
@@ -27,7 +25,6 @@ function Paperclip({ p }: { p: Page }) {
   return <vector absolute={{ left: 5, top: HANG - 7 }} w={22} h={40} viewBox={[22, 40]} paths={paths} rotate={0.1} cache inert noLook enter="none" />;
 }
 
-/** Today's date as a rubber stamp leaves it: boxed, in capitals, not quite level. */
 function DateStamp({ p }: { p: Page }) {
   const locale = useLocale();
   const now = useMinute();
@@ -43,11 +40,6 @@ function DateStamp({ p }: { p: Page }) {
   );
 }
 
-/**
- * What the top bar holds, as things attached to the page: Stella's mark a round sticker heading
- * the margin with the day stamped beside it, and every other control on one index card clipped to
- * the top edge.
- */
 export function Clipped({ parts }: { parts: TopBarParts }) {
   const t = useTokens();
   const p = page(t);

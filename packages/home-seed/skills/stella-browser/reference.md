@@ -70,7 +70,7 @@ A download never opens a save dialog, in Stella's browser or the user's own (eve
 
 ```js
 var file = await tab.waitForDownload(async () => await page.getByRole("button", { name: "Export MP4" }).click());
-file.path; // absolute path of the saved file, e.g. for Bash, Read or drive_upload
+file.path; // absolute path of the saved file, e.g. for Bash or Read
 ```
 
 `waitForDownload()` resolves once a download started after the action finishes (default timeout 60 s, `{ timeoutMs }` up to 600 s) and throws if it was cancelled. `await browser.downloads()` lists this session's recent downloads, newest first. Clicking a file input opens no picker: use `locator.setInputFiles([absolutePath])`. `window.print()` does nothing; take `tab.screenshot({ fullPage: true })` instead. In the user's own browser this covers files the server sends as downloads and `<a download>` links (blob:, data: and same-origin); a download that opens in a new tab or window, or a site's own "Save as" picker (`showSaveFilePicker`), still goes through Chrome as usual.

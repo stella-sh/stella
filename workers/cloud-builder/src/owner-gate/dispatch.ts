@@ -4,6 +4,7 @@ import {
 } from "../cloud-chat-admission.js";
 import { cancelCloudAgentAttempt } from "../cloud-agent-dispatch.js";
 import { parseDeviceAgentDispatchKey } from "../owner-store/gate-host.js";
+import { readDeviceRegistration } from "../owner-store/domains/devices.js";
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import { pickedRecency } from "@stella/contracts/turn-plane/pi-brain";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
@@ -16,6 +17,7 @@ import {
   DISPATCH_BUSY_COMPUTER_GRACE_MS,
   DISPATCH_CLAIM_LEASE_MS,
   DISPATCH_OFFER_WINDOW_MS,
+  DISPATCH_PAYLOAD_TTL_MS,
   DISPATCH_RECONNECT_GRACE_MS,
   DEVICE_PRESENCE_RECONNECT_GRACE_MS,
   type DispatchError,
@@ -28,18 +30,23 @@ import {
   type DeviceRegistration,
   FAILOVER_REASON_PREFIX,
   failsOverToDevices,
+  HANDED_BACK_REASON,
   isDispatchTransition,
   isEligibleDevice,
   isOwnScheduledWork,
   isOwnSend,
   runsExecutionOn,
   isTerminalDispatchState,
+  MAX_DISPATCH_PAYLOAD_BYTES,
   MAX_OFFERS_PER_DISPATCH,
 } from "../dispatch-policy.js";
+import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
 import type {
   DispatchPatch,
   DispatchRow,
   DispatchTransition,
+  OwnerGateCancelInput,
+  OwnerGateStatusResult,
 } from "./types.js";
 import {
   DISPATCH_RECONCILE_MAX_MS,
@@ -57,7 +64,7 @@ import {
   PRESENCE_STALE_BUCKET_MS,
   PRESENCE_STALE_WATCH_INTERVAL_MS,
 } from "./constants.js";
-import { presenceStanding, type PresenceAttachment } from "./presence.js";
+import { presenceGraceEndsAt, presenceStanding, type PresenceAttachment } from "./presence.js";
 import {
   OwnerGateSnapshotError,
   log,
@@ -90,10 +97,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     this.send(socket, { type: "dispatch", dispatch: dispatchSummary(row) });
   }
 
-  /**
-   * The computer that placed a dispatch hears every change on its presence
-   * socket, so it can watch without polling (`connected.dispatchUpdates`).
-   */
   protected notifyRequester(row: DispatchRow, executorNotified: boolean): void {
     const deviceId = row.requesting_device_id;
     if (!deviceId) return;
@@ -120,6 +123,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       return { applied: false, row: this.dispatchRow(row.dispatch_id) ?? row };
     }
     const columns = Object.keys(patch) as Array<keyof DispatchPatch>;
+    // sql-binds: one value per DispatchPatch column, plus 4
     const next = this.ctx.storage.sql
       .exec<DispatchRow>(
         `UPDATE dispatches SET ${[
@@ -415,15 +419,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     return eligible ? presence : null;
   }
 
-  /**
-   * How long a lapsed offer to an explicitly selected computer keeps waiting instead of giving up:
-   * - `busy`: the computer is still connected, ready and pinging, just slow to claim (a loaded desktop
-   *   can stall for tens of seconds). It is re-offered one window at a time for up to
-   *   DISPATCH_BUSY_COMPUTER_GRACE_MS after the send; once its pings stop it is no longer online.
-   * - `reconnect`: its presence socket dropped; it gets DISPATCH_RECONNECT_GRACE_MS to come back
-   *   (offerAgainTo re-offers on reconnect).
-   * null when it isn't the selected computer's open offer, or the computer has had its time.
-   */
   protected selectedDeviceWait(
     row: DispatchRow,
     now: number,
@@ -445,12 +440,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       if (!online || ceiling <= now) return null;
       return { until: Math.min(ceiling, now + DISPATCH_OFFER_WINDOW_MS), busy: true };
     }
-    const until = row.created_at + DISPATCH_RECONNECT_GRACE_MS;
+    const until = Math.max(row.created_at + DISPATCH_RECONNECT_GRACE_MS, presenceGraceEndsAt(presence) ?? 0);
     if (until <= now) return null;
     return { until, busy: false };
   }
 
-  /** The selected computer is still online and ready, yet never claimed within its busy grace. */
   protected selectedDeviceStayedBusy(row: DispatchRow, now: number): boolean {
     if (row.requested_target_mode !== "device" || !row.requested_executor_device_id) {
       return false;
@@ -467,6 +461,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     row: DispatchRow,
     deviceId: string,
     offerExpiresAt: number,
+    preclaim?: { preclaimedForDeviceId: string; claimExpiresAt: number },
   ): void {
     const socket = this.connectedSocket(deviceId);
     if (!socket) return;
@@ -476,6 +471,12 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       payloadJson: row.payload_json ?? "",
       payloadHash: row.payload_hash,
       offerExpiresAt,
+      ...(preclaim
+        ? {
+            preclaimedForDeviceId: preclaim.preclaimedForDeviceId,
+            claimExpiresAt: preclaim.claimExpiresAt,
+          }
+        : {}),
     });
   }
 
@@ -520,7 +521,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       .toArray()
       .map((offer) => offer.device_id)
       .filter((deviceId) => deviceId !== row.requested_executor_device_id);
-    // No cap: every eligible computer is offered once, in rank order, before the cloud.
     const skip = new Set([...offered, row.requested_executor_device_id]);
     const required = JSON.parse(row.required_capabilities) as ExecutionCapability[];
     const pick = snapshot.picked ?? snapshot.execution;
@@ -543,8 +543,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       ) {
         continue;
       }
-      // Every online computer comes before the cloud, one that can't run the pick too (it answers on its best
-      // signed-in model): the ones the user picked most recently first, then the sender's own, then the rest.
       ranked.push({
         presence,
         rank: [
@@ -856,6 +854,10 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       await this.handleClaim(socket, attachment, row, frame, now);
       return;
     }
+    if (frame.type === "return") {
+      await this.handleReturn(socket, attachment, row, frame, now);
+      return;
+    }
     if (
       row.executor_device_id !== attachment.deviceId ||
       row.executor_presence_session_id !== attachment.presenceSessionId
@@ -927,6 +929,32 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       return;
     }
     if (frame.type === "running") {
+      if (frame.ack === true && row.state === "computer_claimed") {
+        if (row.lease_expires_at === null || row.lease_expires_at <= now) {
+          deny("conflict", "Claim expired before durable local acceptance.");
+          return;
+        }
+        await this.transitionDispatch(
+          row,
+          row.cancel_request_id ? "cancel_pending" : "computer_running",
+          {
+            placement: "computer",
+            payload_json: null,
+            payload_expires_at: null,
+            started_at: row.started_at ?? now,
+            lease_expires_at: now + DISPATCH_ACCEPTED_LEASE_MS,
+          },
+          now,
+        );
+        if (row.started_at === null) {
+          log("info", "dispatch_computer_started", {
+            dispatchId: row.dispatch_id,
+            ingress: row.ingress,
+            sinceSubmitMs: now - row.created_at,
+          });
+        }
+        return;
+      }
       if (
         row.state !== "computer_accepted" &&
         row.state !== "computer_running" &&
@@ -1032,10 +1060,146 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         now,
       );
       if (terminal.applied) await this.releaseGate(terminal.row);
-      await this.scheduleAlarm(now);
+      await this.flushScheduledJobs("executor_complete", now, {
+        alwaysScheduleAlarm: true,
+      });
       return;
     }
     this.closeSocket(socket, DEVICE_PRESENCE_CLOSE.protocol, "bad_request");
+  }
+
+  protected async handleReturn(
+    socket: WebSocket,
+    attachment: PresenceAttachment,
+    row: DispatchRow,
+    frame: Extract<DevicePresenceDeviceFrame, { type: "return" }>,
+    now: number,
+    rechecked = false,
+  ): Promise<void> {
+    const answer = (current: DispatchRow) =>
+      this.send(socket, { type: "dispatch", dispatch: dispatchSummary(current) });
+    const deny = (code: string, message: string, retryable = false) =>
+      this.send(socket, { type: "error", code, message, retryable });
+    if (
+      row.executor_device_id !== attachment.deviceId ||
+      row.executor_presence_session_id !== attachment.presenceSessionId
+    ) {
+      const returned = this.ctx.storage.sql
+        .exec(
+          `SELECT 1 FROM dispatch_offers WHERE dispatch_id = ? AND device_id = ? AND status = 'returned'`,
+          row.dispatch_id,
+          attachment.deviceId,
+        )
+        .toArray()[0];
+      if (returned) answer(row);
+      else deny("forbidden", "This runtime session does not own the dispatch.");
+      return;
+    }
+    if (isTerminalDispatchState(row.state)) {
+      answer(row);
+      return;
+    }
+    if (
+      (row.state !== "computer_accepted" &&
+        row.state !== "computer_running" &&
+        row.state !== "reconciliation_required") ||
+      row.cancel_request_id ||
+      !failsOverToDevices(row) ||
+      row.requested_executor_device_id === attachment.deviceId
+    ) {
+      deny("conflict", "Only a chat taken over for another computer can be handed back.");
+      return;
+    }
+    const payloadJson = JSON.stringify(frame.payload ?? null);
+    if (
+      new TextEncoder().encode(payloadJson).byteLength > MAX_DISPATCH_PAYLOAD_BYTES ||
+      (await sha256Hex(payloadJson)) !== row.payload_hash
+    ) {
+      deny("bad_request", "A handed-back chat must carry the payload it was accepted with.");
+      return;
+    }
+    const snapshot = await this.snapshot({ now }).catch(() => null);
+    if (!snapshot) {
+      deny("unavailable", "The chat can't be handed back yet.", true);
+      return;
+    }
+    const fresh = this.dispatchRow(row.dispatch_id);
+    if (!fresh || fresh.revision !== row.revision) {
+      if (fresh && !rechecked) await this.handleReturn(socket, attachment, fresh, frame, now, true);
+      else deny("conflict", "The dispatch changed while it was handed back.", true);
+      return;
+    }
+    const deviceId = row.requested_executor_device_id!;
+    const ownWork = isOwnScheduledWork(row, deviceId);
+    const kind = row.kind as ExecutionKind;
+    const requiredCapabilities = JSON.parse(row.required_capabilities) as ExecutionCapability[];
+    let target = this.eligibleDevices({
+      snapshot,
+      deviceIds: this.offerCandidateIds(row, snapshot),
+      kind,
+      requiredCapabilities,
+      now,
+      ...(ownWork ? { ownWorkOf: deviceId } : {}),
+    })[0];
+    let deadline = now + DISPATCH_OFFER_WINDOW_MS;
+    if (!target) {
+      const reconnecting = this.reconnectingDevice({
+        snapshot,
+        deviceId,
+        kind,
+        requiredCapabilities,
+        now,
+        ownWork,
+      });
+      if (reconnecting) {
+        target = reconnecting;
+        deadline = Math.max(now + DISPATCH_RECONNECT_GRACE_MS, presenceGraceEndsAt(reconnecting) ?? 0);
+      }
+    }
+    const moved = await this.transitionDispatch(
+      row,
+      "offering",
+      {
+        placement: null,
+        executor_device_id: null,
+        executor_presence_session_id: null,
+        lease_expires_at: null,
+        started_at: null,
+        offer_deadline_at: target ? deadline : now,
+        payload_json: payloadJson,
+        payload_expires_at: now + DISPATCH_PAYLOAD_TTL_MS,
+        fallback_reason: HANDED_BACK_REASON,
+      },
+      now,
+      { notifyExecutor: false },
+    );
+    if (!moved.applied) {
+      answer(moved.row);
+      return;
+    }
+    this.ctx.storage.sql.exec(
+      `UPDATE dispatch_offers SET status = 'returned', updated_at = ?
+        WHERE dispatch_id = ? AND device_id = ?`,
+      now,
+      row.dispatch_id,
+      attachment.deviceId,
+    );
+    log("info", "dispatch_handed_back", {
+      dispatchId: row.dispatch_id,
+      fromDeviceId: attachment.deviceId,
+      deviceId,
+      offered: Boolean(target),
+      ...(frame.reason ? { reason: frame.reason.slice(0, 160) } : {}),
+    });
+    let current = moved.row;
+    if (target) {
+      this.openOffer(row.dispatch_id, target, deadline, now);
+      this.pushOffer(current, deviceId, deadline);
+    } else {
+      current = await this.resolveUnaccepted(current, now, "selected-device-unavailable");
+    }
+    answer(current);
+    await this.scheduleAlarm(now);
   }
 
   protected async handleClaim(
@@ -1094,27 +1258,50 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       });
       return;
     }
-    const snapshot = await this.snapshot({ now });
+    const device = readDeviceRegistration(
+      this.ownerStore().context(null, now).db,
+      attachment.deviceId,
+    );
+    const presence = this.presenceRow(attachment.deviceId);
     const required = JSON.parse(
       row.required_capabilities,
     ) as ExecutionCapability[];
-    const eligible = this.eligibleDevices({
-      snapshot,
-      deviceIds: [attachment.deviceId],
-      kind: row.kind as ExecutionKind,
-      requiredCapabilities: required,
-      now,
-      ...(isOwnScheduledWork(row, attachment.deviceId) ||
-      (failsOverToDevices(row) && isOwnSend(row, attachment.deviceId))
-        ? { ownWorkOf: attachment.deviceId }
-        : {}),
-    });
-    if (eligible.length === 0) {
+    const ownWork =
+      isOwnScheduledWork(row, attachment.deviceId) ||
+      (failsOverToDevices(row) && isOwnSend(row, attachment.deviceId));
+    if (
+      !isEligibleDevice({
+        presence,
+        device: device ?? undefined,
+        kind: row.kind as ExecutionKind,
+        requiredCapabilities: required,
+        now,
+        staleAfterMs: DEVICE_PRESENCE_STALE_AFTER_MS,
+        ownWork,
+      })
+    ) {
       this.send(socket, {
         type: "error",
         code: "conflict",
         message: "This runtime is no longer eligible for the execution.",
         retryable: false,
+      });
+      return;
+    }
+    const startRefusal = this.claimScheduledStart(row);
+    if (startRefusal) {
+      this.send(socket, {
+        type: "error",
+        code: "conflict",
+        message: startRefusal,
+        retryable: false,
+      });
+      await this.cancelDispatch({
+        dispatchId: row.dispatch_id,
+        cancelRequestId: `start-revoked:${row.dispatch_id}`,
+        reason: startRefusal,
+        onlyUnaccepted: true,
+        now,
       });
       return;
     }
@@ -1322,8 +1509,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           attachment.lastSeenAtMs + DEVICE_PRESENCE_STALE_AFTER_MS,
         );
       } else if (watched) {
-        // Only schedule passive stale polling when another session is watching `devices.list`.
-        // A single session watching itself cannot observe its own silent network loss.
         let externalWatcher = watchers.hasUnknownSession || !attachment.sessionId;
         if (!externalWatcher) {
           for (const sid of watchers.sessions) {
@@ -1348,7 +1533,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       }
     }
     if (watched) {
-      // The device list shows a dropped computer as reconnecting until its grace ends; wake then to show it offline.
       const graceAt = this.earliestReconnectGrace(now);
       if (graceAt !== null) {
         addSocket("presence_grace", graceAt);
@@ -1494,8 +1678,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           const deviceId = row.requested_executor_device_id!;
           const presence = wait.busy ? this.presenceRow(deviceId) : undefined;
           if (moved.applied && presence) {
-            // Offer it again: the first frame may have been lost, or skipped while the computer wasn't ready.
-            // The computer ignores an offer it is already claiming.
             this.openOffer(row.dispatch_id, presence, wait.until, now);
             this.pushOffer(moved.row, deviceId, wait.until);
           }
@@ -1622,6 +1804,8 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
   }
 
   abstract release(input: { turnId: string }): Promise<void>;
+  abstract cancelDispatch(input: OwnerGateCancelInput): Promise<OwnerGateStatusResult>;
+  protected abstract claimScheduledStart(row: DispatchRow): string | null;
   protected abstract runCloudBranch(
     row: DispatchRow,
     now: number,

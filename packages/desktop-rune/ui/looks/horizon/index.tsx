@@ -36,7 +36,7 @@ const look: LookDefinition = {
       topBarFrame: { absolute: { left: 0, top: 0, right: 0, bottom: 0 } },
       viewerRect: (room) => (plan().wide ? { x: plan().field, y: room.topbar + 10, width: Math.min(760, room.viewportWidth - plan().field - 28), height: room.floor - room.topbar - 18 } : null),
       stage: p.wide ? { maxW: p.column + COMPOSER_INSET * 2 } : { h: undefined, selfAlign: "stretch", mb: FOOT },
-      chat: p.wide ? { maxW: p.column + COMPOSER_INSET, composerMaxW: p.column, railClearance: false } : { railClearance: false },
+      chat: p.wide ? { maxW: p.column + COMPOSER_INSET, composerMaxW: p.column } : undefined,
     } satisfies LookDefinition["layout"];
   },
 };

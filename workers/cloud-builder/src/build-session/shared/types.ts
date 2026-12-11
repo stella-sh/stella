@@ -1,3 +1,4 @@
+import type { AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { AgentWorkspaceSize } from "@stella/contracts/turn-plane/turn-start";
 import type { VerifiedToken } from "../../auth-jwt.js";
@@ -35,6 +36,7 @@ export type TurnRequest = {
   originDeviceId?: string;
   originConversationId?: string;
   workspace?: AgentWorkspaceSize;
+  scheduled?: true;
   preflightDelayMs?: number;
   watchdogMs?: number;
   conversationId?: string;
@@ -51,7 +53,6 @@ export type TurnRequest = {
   };
   ownerPurgeGeneration?: string;
   ownerPurgeLeaseId?: string;
-  gateAdmittedByCaller?: boolean;
   preclaimed?: PreclaimedAgentStart;
 };
 
@@ -147,12 +148,10 @@ export type AgentExecutorResult = {
   finalText?: string;
   error?: string;
   waitingFor?: string;
-  /** What can wake it while it waits: the list its `waitingFor` was written from. */
   wakers?: string[];
-  /** A finished task's quiet later turn: it stays finished and no report is filed. */
   finished?: true;
-  /** Steered messages the attempt's model took in (its receipts, kept in the durable result). */
   admitted?: string[];
+  backgroundWork?: AgentBackgroundWork;
   usage?: Record<string, unknown>;
   checkpointPolicy?: "preserve_prior" | "builder_fallback";
   checkpointMs?: number;

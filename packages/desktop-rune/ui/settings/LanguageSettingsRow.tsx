@@ -1,5 +1,4 @@
 import { SettingsCard, SettingsRow, SettingsSelect } from "./parts";
-import { T } from "../kit/compat";
 import { useSettings } from "./settings.styles";
 import { SettingsCardTitle } from "./settings-card-targets";
 import { useMemo } from "react";
@@ -23,7 +22,7 @@ export function LanguageSettingsRow() {
       <SettingsRow>
         <col {...s.settingsRowInfo}>
           <SettingsCardTitle titleKey="settings.language.title" variant="row" />
-          <T w="full" {...s.settingsRowSublabel}>{t("settings.language.description")}</T>
+          <text w="full" {...s.settingsRowSublabel}>{t("settings.language.description")}</text>
         </col>
         <row {...s.settingsRowControl}>
           <SettingsSelect value={locale} onValueChange={(next) => setLocale(next)} options={localeOptions} aria-label={t("settings.language.title")} />

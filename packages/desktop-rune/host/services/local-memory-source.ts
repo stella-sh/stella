@@ -1,7 +1,3 @@
-// This computer's memory for its own store (owner-store `localMemory`): the files under
-// `<data>/memories` (and PERSONALITY.md) that an account would keep, and the memory switch in its
-// preferences. Read-only for the files: only this computer's Stella writes its memory.
-
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";

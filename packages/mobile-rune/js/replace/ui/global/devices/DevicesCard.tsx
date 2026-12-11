@@ -8,6 +8,7 @@ import { useSelfHost } from "../../../../../../desktop-rune/ui/global/self-host/
 import { useSettings } from "../../../../../../desktop-rune/ui/settings/settings.styles";
 import { SettingsCardTitle } from "../../../../../../desktop-rune/ui/settings/settings-card-targets";
 import { useState } from "react";
+import { mixOklch, radius, useTokens } from "../../../../../../desktop-rune/ui/theme";
 import type { P2pComputer } from "@stella/contracts/p2p";
 import { localizeP2pError } from "@stella/contracts/p2p-errors";
 import { useT, useTPlural } from "@/shared/i18n";
@@ -18,7 +19,15 @@ import { useDevices } from "./use-devices";
 import { phoneP2p } from "../../../../p2p";
 
 export function DevicesCard() {
-  const s = useSelfHost();
+  const tk = useTokens();
+  // The paired-computer rows' "more" button and "Pair a computer" row (desktop's self-host list dropped these looks).
+  const s = {
+    ...useSelfHost(),
+    serverListRemove: { pad: 0, align: "center", justify: "center", w: 30, h: 30, radius: radius.md, color: mixOklch(tk.c.textBase, 70, tk.c.textWeak), cursor: "pointer", motion: { dur: 0.12 }, hoverColor: tk.c.destructive, hover: mixOklch(tk.c.destructive, 10, "transparent") },
+    serverListMainAdd: { grow: 1, shrink: true, minW: 0 },
+    serverListMainAdd_serverListIcon: { color: tk.c.interactive },
+    serverListMainAdd_serverListName: { color: tk.c.interactive },
+  } as const;
   const sSettings = useSettings();
   const t = useT();
   const tPlural = useTPlural();

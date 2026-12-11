@@ -14,7 +14,6 @@ export const setProtectedStorageProviderOverride = (
   safeStorageOverride = provider;
 };
 
-/** The OS keystore the process installed (the UI host, the dev harness, headless sessions). */
 const getSafeStorage = (): SafeStorageLike => {
   if (!safeStorageOverride) throw new Error("Protected storage is unavailable.");
   return safeStorageOverride;
@@ -46,7 +45,10 @@ export const readProtectedValue = (scope: string, value: string): ProtectedValue
   try {
     return { ok: true, value: safeStorage.decryptString(Buffer.from(encoded, "base64url")) };
   } catch {
-    return { ok: false, reason: "undecryptable" };
+    try {
+      if (safeStorage.isEncryptionAvailable()) return { ok: false, reason: "undecryptable" };
+    } catch {}
+    return { ok: false, reason: "unavailable" };
   }
 };
 

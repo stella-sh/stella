@@ -38,8 +38,18 @@ export const WORLD_BLOB_BATCH_MAX_WIRE_BYTES =
   WORLD_BLOB_BATCH_MAX_BYTES +
   WORLD_BLOB_BATCH_MAX_COUNT * WORLD_BLOB_FRAME_HEADER_BYTES;
 export const WORLD_R2_THRESHOLD_BYTES = 4 * 1024 * 1024;
-export const WORLD_FILE_LIMIT_BYTES = 256 * 1024 * 1024;
+/**
+ * Largest single file a save holds: as big as a save may be (and about the sandbox's whole disk). Such files go to R2
+ * in parts straight from the sandbox; 16 MiB parts allow up to 160 GiB, so the save, not R2, is the bound.
+ */
+export const WORLD_FILE_LIMIT_BYTES = 20 * 1024 * 1024 * 1024;
+export const WORLD_STAGED_FILE_LIMIT_BYTES = 256 * 1024 * 1024;
 export const WORLD_READ_LIMIT_BYTES = 8 * 1024 * 1024;
 export const WORLD_QUOTA_BYTES = 4 * 1024 * 1024 * 1024;
 export const WORLD_PATH_LIMIT_BYTES = 1024;
-export const WORLD_CHANGE_LOG_MAX_ROWS = 10_000;
+/** Past this many change rows the oldest revisions are dropped, down to WORLD_CHANGE_LOG_KEEP_ROWS. */
+export const WORLD_CHANGE_LOG_MAX_ROWS = 50_000;
+export const WORLD_CHANGE_LOG_KEEP_ROWS = 40_000;
+
+export const WORLD_DEFERRED_LIST_PATH = ".stella-world-deferred.json";
+export const WORLD_DEFERRED_INDEX_NAME = ".stella-world-deferred-index.json";

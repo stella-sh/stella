@@ -1,21 +1,17 @@
 import type { ReactNode } from "react";
-import { Icon, Icons, type IconData } from "../../kit";
-import { derive, fontSize, look, mix, mixOklch, radius, useTokens, type Tokens } from "../../theme";
+import { Icon, IconButton, Icons, type IconData } from "../../kit";
+import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 
 export const scheduleCardLook = (t: Tokens) =>
   derive(t, "schedule-card", (k) => ({
     hover: mixOklch(k.c.chatAssistantBubbleFillTop, 92, k.c.foreground),
     tile: mixOklch(k.c.foreground, 7, "transparent"),
-    dismissHover: mixOklch(k.c.foreground, 8, "transparent"),
-    primaryHover: mix(k.c.foreground, 10, k.c.interactive),
     strike: mixOklch(k.c.textWeak, 60, "transparent"),
   }));
 
-/** `.app` text: 15px, regular, 1.45, -0.01em. */
 export const APP_TEXT = look(fontSize.lg, 400);
 export const META_TEXT = { ...look(fontSize.base, 400), lineHeight: 18 };
 
-/** `.schedule-card`: the assistant-bubble card with a 32pt clock tile, a headline and a meta line (reminders, schedules, limits). */
 export function ScheduleCard({
   icon = Icons.stella.Clock,
   iconColor,
@@ -65,7 +61,7 @@ export function ScheduleCard({
       motion={{ dur: 0.12, bounce: 0 }}
       onPress={onPress}
     >
-      <box w={32} h={32} radius={9} fill={l.tile} center shrink={false}>
+      <box w={32} h={32} radius={radius.md} fill={l.tile} center shrink={false}>
         <Icon icon={icon} size={16} strokeWidth={1.9} color={iconColor ?? t.c.textWeak} />
       </box>
       <col grow={1} shrink gap={1} minW={0}>
@@ -80,8 +76,8 @@ export function ScheduleCard({
         {children}
       </col>
       {dismiss ? (
-        <box absolute={{ top: 5, right: 9 }} w={24} h={24} center radius={radius.full} hoverFill={l.dismissHover} hoverGroup role="button" focusable cursor="pointer" label={dismiss.label} title={dismiss.label} onPress={dismiss.onPress}>
-          <Icon icon={Icons.stella.X} size={14} color={t.c.textWeak} />
+        <box absolute={{ top: 5, right: 9 }}>
+          <IconButton icon={Icons.stella.X} label={dismiss.label} size="sm" onPress={dismiss.onPress} />
         </box>
       ) : null}
     </row>
@@ -97,25 +93,3 @@ export function ScheduleStatus({ children, wrap }: { children: ReactNode; wrap?:
   );
 }
 
-/** `.schedule-card__button`: an underline-on-hover text action, or the filled primary pill. */
-export function ScheduleButton({ label, primary, disabled, onPress, trailing }: { label: string; primary?: boolean; disabled?: boolean; onPress?: () => void; trailing?: ReactNode }) {
-  const t = useTokens();
-  const l = scheduleCardLook(t);
-  if (primary) {
-    return (
-      <box role="button" focusable disabled={disabled} opacity={disabled ? 0.5 : 1} cursor="pointer" my={-2} py={4} px={10} radius={radius.full} fill={t.c.interactive} hoverFill={disabled ? undefined : l.primaryHover} onPress={disabled ? undefined : onPress}>
-        <text {...META_TEXT} lineHeight={14} weight={500} color={t.c.interactiveForeground}>
-          {label}
-        </text>
-      </box>
-    );
-  }
-  return (
-    <row role="button" focusable disabled={disabled} opacity={disabled ? 0.5 : 1} cursor="pointer" align="center" gap={3} hoverGroup onPress={disabled ? undefined : onPress}>
-      <text {...META_TEXT} weight={500} color={t.c.textWeak} hoverColor={t.c.textWeak}>
-        {label}
-      </text>
-      {trailing}
-    </row>
-  );
-}

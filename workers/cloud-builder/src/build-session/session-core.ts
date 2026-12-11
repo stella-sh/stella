@@ -13,7 +13,7 @@ import {
   type ThreadMessageInput,
 } from "../thread-transcript.js";
 import type { BuildSessionInternals } from "./host.js";
-import { AGENT_CONTAINER_LARGE_KEY, AGENT_CONTAINER_SIZE_KEY, AGENT_THREAD_SANDBOX_KEY, CONTAINER_OOM_BASELINE_KEY, LAST_ACCEPTED_TURN_KEY, BACKUP_ID_PATTERN, OWNER_EVENT_DEBT_KEY, OWNER_EVENT_DEBT_MAX, OWNER_EVENT_DEBT_RETRY_MS, TERMINAL_EVENT_STATUS, agentExecutionMarkerKey, buildOwnerFenceLeaseReceiptKey, builderFallbackTranscriptKey, errorMessage, exactTurnIdentityMatches, isBuildOwnerFenceDurabilityKey, log, nativeBackupDebtKey, nativeTransientBackupKey, sweepR2Prefix } from "./shared/keys.js";
+import { AGENT_CONTAINER_LARGE_KEY, AGENT_CONTAINER_SIZE_KEY, AGENT_DRIVE_MOVE_KEY, AGENT_THREAD_SANDBOX_KEY, CONTAINER_OOM_BASELINE_KEY, LAST_ACCEPTED_TURN_KEY, BACKUP_ID_PATTERN, OWNER_EVENT_DEBT_KEY, OWNER_EVENT_DEBT_MAX, OWNER_EVENT_DEBT_RETRY_MS, TERMINAL_EVENT_STATUS, agentExecutionMarkerKey, buildOwnerFenceLeaseReceiptKey, builderFallbackTranscriptKey, errorMessage, exactTurnIdentityMatches, isBuildOwnerFenceDurabilityKey, log, nativeBackupDebtKey, nativeTransientBackupKey, sweepR2Prefix } from "./shared/keys.js";
 import {
   AgentTurnAuthorityLostError,
   OwnerFenceUnavailableError,
@@ -38,7 +38,7 @@ import {
 } from "@stella/contracts/turn-plane/owner-events";
 import type { AgentHistoryRow } from "@stella/executor-cloud/agent-history";
 import { ownerGateStub } from "../rpc-release.js";
-import { writeThreadToAgentLog } from "./agent-log-bridge.js";
+import { agentLogMirrorPending, drainAgentLogMirror, enqueueAgentLogMirror } from "./agent-log-bridge.js";
 
 export type SessionCoreHost = Pick<
   BuildSessionInternals,
@@ -99,6 +99,7 @@ export const deleteTurnStoragePreservingExactCancellations = async (
         key !== AGENT_CONTAINER_LARGE_KEY &&
         key !== AGENT_CONTAINER_SIZE_KEY &&
         key !== AGENT_THREAD_SANDBOX_KEY &&
+        key !== AGENT_DRIVE_MOVE_KEY &&
         key !== LAST_ACCEPTED_TURN_KEY &&
         key !== CONTAINER_OOM_BASELINE_KEY &&
         !isSandboxDestroyDebtKey(key) &&
@@ -213,7 +214,6 @@ export const retryOwnerEventDebt = async (host: SessionCoreHost): Promise<void> 
   if (!debt || debt.length === 0) return;
   try {
     await deliverOwnerEvents(host.env, debt);
-    // Events deferred while this batch was in flight were appended to the stored debt: remove only what was sent.
     const sent = new Set(debt.map(ownerEventIdentity));
     await host.ctx.blockConcurrencyWhile(async () => {
       const current = (await host.ctx.storage.get<OwnerEvent[]>(OWNER_EVENT_DEBT_KEY)) ?? [];
@@ -303,13 +303,35 @@ export const appendThreadTranscript = async (
     throw new AgentTurnAuthorityLostError();
   }
   const attemptGeneration = turn.attemptGeneration ?? 1;
-  appendThreadMessages(host.ctx.storage.sql, {
-    turnId: turn.turnId,
-    attemptGeneration,
-    messages,
-    now: Date.now(),
+  const sql = host.ctx.storage.sql;
+  const now = Date.now();
+  const owed = host.ctx.storage.transactionSync(() => {
+    appendThreadMessages(sql, { turnId: turn.turnId, attemptGeneration, messages, now });
+    return enqueueAgentLogMirror(sql, turn, messages, now);
   });
-  await writeThreadToAgentLog(host, turn, messages);
+  if (owed === 0) return;
+  try {
+    if ((await drainAgentLogMirror(host)) > 0) await armAgentLogMirrorAlarm(host);
+  } catch (error) {
+    log("error", "agent_log_mirror_arm_failed", { turnId: turn.turnId, message: errorMessage(error) });
+  }
+};
+
+export const armAgentLogMirrorAlarm = async (host: Pick<SessionCoreHost, "ctx">): Promise<void> => {
+  const { dueAt } = agentLogMirrorPending(host.ctx.storage.sql);
+  if (dueAt === undefined) return;
+  const retryAt = Math.max(dueAt, Date.now() + 1_000);
+  const current = await host.ctx.storage.getAlarm();
+  if (current === null || current > retryAt) await host.ctx.storage.setAlarm(retryAt);
+};
+
+export const retryAgentLogMirror = async (host: Pick<SessionCoreHost, "ctx" | "env">): Promise<void> => {
+  try {
+    const { dueAt } = agentLogMirrorPending(host.ctx.storage.sql);
+    if (dueAt !== undefined && dueAt <= Date.now()) await drainAgentLogMirror(host);
+  } catch (error) {
+    log("error", "agent_log_mirror_retry_failed", { message: errorMessage(error) });
+  }
 };
 
 export const trackTurn = <T>(
@@ -696,6 +718,7 @@ export const scheduleDurabilityAlarm = async (
   if (await host.hasOwnerFenceLeaseRetirementDebt()) {
     await host.armOwnerFenceLeaseReconciliationAlarm();
   }
+  await armAgentLogMirrorAlarm(host);
   const ownerEventDebt = await host.ctx.storage.get<OwnerEvent[]>(OWNER_EVENT_DEBT_KEY);
   if (ownerEventDebt && ownerEventDebt.length > 0) {
     const retryAt = Date.now() + OWNER_EVENT_DEBT_RETRY_MS;

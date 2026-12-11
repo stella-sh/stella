@@ -10,13 +10,13 @@ import {
   type MemoryFileInfo,
   type MemoryFileStore,
 } from "@stella/node-shared/memory/memory-client.js";
+import {
+  recoverMemoryFileIntents,
+  writeMemoryFileCas,
+} from "@stella/node-shared/memory/memory-file-cas.js";
 import { MEMORIES_DIR } from "@stella/node-shared/memory/memory-layout.js";
 
-import {
-  FileChangedError,
-  replaceFileText,
-  withFileWriteLock,
-} from "../tools/file-write-lock.js";
+import { withFileWriteLock } from "../tools/file-write-lock.js";
 
 const MAX_WALK_ENTRIES = 5_000;
 
@@ -108,21 +108,22 @@ const createDiskMemoryStore = (stellaDataDir: string): MemoryFileStore => {
     read: readBytes,
     write: (relative, bytes, sha, expectSha) => {
       const file = absolute(relative);
+      // The desktop's memory sync writes these files from another process, so the write is a compare-and-swap
+      // on the file itself (memory-file-cas.ts), never a check followed by a rename that could replace its file.
       return withFileWriteLock(file, async () => {
+        await recoverMemoryFileIntents(file, null);
         const current = await readBytes(relative);
         const currentSha = current ? sha256(current) : null;
         if (expectSha !== undefined && currentSha !== expectSha) {
           return { ok: false as const, actualSha: currentSha };
         }
         if (currentSha === sha) return { ok: true as const };
-        try {
-          await replaceFileText(file, bytes, { expectedSha: currentSha });
-        } catch (error) {
-          if (!(error instanceof FileChangedError)) throw error;
+        const outcome = await writeMemoryFileCas(file, bytes, currentSha, null);
+        infoCache.delete(file);
+        if (outcome.status === "moved") {
           const now = await readBytes(relative);
           return { ok: false as const, actualSha: now ? sha256(now) : null };
         }
-        infoCache.delete(file);
         return { ok: true as const };
       });
     },

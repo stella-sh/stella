@@ -13,11 +13,10 @@ import { createExecCommandTool } from "./exec-command.js";
 import { grepTool } from "./grep.js";
 import { createHtmlTool } from "./html.js";
 import { cloudSessionViewDataSetter, cloudSessionViewIndexer, cloudSessionViewKindSetter, cloudSessionViewLookup, cloudSessionViewPublisher, createViewTool, hostRendersViews } from "./view.js";
-import { cloudSessionActivityWriter, createStepsTool } from "./activity.js";
-import { createDriveTool } from "./drive.js";
-import { createDriveTransferTools } from "./drive-transfer.js";
 import { createImageGenTool } from "./image-gen.js";
+import { createMediaJobTools, createXTools, type NativeApiToolOptions } from "./native-api.js";
 import { createMapTool } from "./map.js";
+import { createViewKitTool } from "./view-kit.js";
 import { createMultiToolUseParallelTool } from "./multi-tool-use-parallel.js";
 import { createCodeTool } from "./code.js";
 import { readTool } from "./read.js";
@@ -26,12 +25,11 @@ import {
   createRequestSecureInputTool,
   createUseSecureValueTool,
 } from "./secure-input.js";
-import { createScheduleManageTools } from "./schedule-manage.js";
-import { EMAIL_FEATURE_ENABLED } from "@stella/contracts/email-feature";
+import { createScheduleTool } from "./schedule-manage.js";
 import { createEmailTool } from "./email-tool.js";
-import { createScriptDraftTool } from "./script-draft.js";
 import { createConnectorStatusTool } from "./connector-status.js";
 import { connectPlanTool } from "./connect-plan.js";
+import { createStellaUsageTool } from "./stella-usage.js";
 import { createWebTool } from "./web.js";
 import { writeTool } from "./write.js";
 import { createWriteStdinTool } from "./write-stdin.js";
@@ -90,11 +88,22 @@ export const buildBuiltinTools = (
       getRegistry: getNodeReplRegistry,
     }),
   );
+  const native: NativeApiToolOptions = {
+    stellaDataDir: options.stellaDataDir,
+    ...(options.requestMedia ? { requestMedia: options.requestMedia } : {}),
+    ...(options.requestXApi ? { requestXApi: options.requestXApi } : {}),
+    ...(options.getCloudBackendAuth ? { getCloudBackendAuth: options.getCloudBackendAuth } : {}),
+    ...(options.getStellaSiteAuth ? { getStellaSiteAuth: options.getStellaSiteAuth } : {}),
+    ...(options.mediaOutputDir ? { mediaOutputDir: options.mediaOutputDir } : {}),
+    ...(options.mediaFileRoots ? { mediaFileRoots: options.mediaFileRoots } : {}),
+  };
   tools.push(
     createImageGenTool({
       getCloudBackendAuth: options.getCloudBackendAuth,
+      native,
     }),
   );
+  tools.push(...createMediaJobTools(native), ...createXTools(native));
   tools.push(
     createMultiToolUseParallelTool({
       executeTool: options.executeTool,
@@ -125,15 +134,10 @@ export const buildBuiltinTools = (
   );
   tools.push(createWebTool({ webSearch: options.webSearch }));
 
-  // Views are how Stella shows anything visual: drawn here on the Rune desktop; in the cloud sandbox
-  // a task's views reach the user's devices through the conversation (publishView, out of sight
-  // until Stella shows them), and nothing draws them where they're written. Only a desktop that can't draw views (the Electron fallback) still makes
-  // HTML canvases.
   if (hostRendersViews() || options.publishView) {
     const publish =
       options.publishView ??
       (options.getCloudBackendAuth ? cloudSessionViewPublisher(options.getCloudBackendAuth) : undefined);
-    // The view index (Apps, live data) is the account's while signed in, else this computer's own store.
     const ownerAuth = options.getOwnerBackendAuth ?? options.getCloudBackendAuth;
     const setData =
       options.setViewData ??
@@ -158,6 +162,7 @@ export const buildBuiltinTools = (
           : {}),
       }),
     );
+    tools.push(createViewKitTool());
   } else {
     tools.push(
       createHtmlTool({
@@ -168,14 +173,6 @@ export const buildBuiltinTools = (
       }),
     );
   }
-  // A task's step checklist lives in the account, so every device shows it; with no one signed in,
-  // in this computer's own store, which its UI reads.
-  const activityAuth = options.getOwnerBackendAuth ?? options.getCloudBackendAuth;
-  const activityWriter =
-    options.activityWriter ?? (activityAuth ? cloudSessionActivityWriter(activityAuth) : undefined);
-  if (activityWriter) {
-    tools.push(createStepsTool(activityWriter));
-  }
   tools.push(
     createMapTool({
       ...(options.getCloudBackendAuth
@@ -185,23 +182,19 @@ export const buildBuiltinTools = (
   );
 
   tools.push(
-    ...createScheduleManageTools({ scheduleApi: options.scheduleApi }),
-  );
-  if (EMAIL_FEATURE_ENABLED || process.env.STELLA_EMAIL_FEATURE === "1") {
-    tools.push(
-      createEmailTool({
-        ...(options.getCloudBackendAuth
-          ? { getCloudBackendAuth: options.getCloudBackendAuth }
-          : {}),
-      }),
-    );
-  }
-  tools.push(
-    createScriptDraftTool({
+    createScheduleTool({
+      ...(options.scheduleApi ? { scheduleApi: options.scheduleApi } : {}),
       stellaDataDir: options.stellaDataDir,
       ...(options.getStellaSiteAuth
         ? { getStellaSiteAuth: options.getStellaSiteAuth }
         : {}),
+      ...(options.getCloudBackendAuth
+        ? { getCloudBackendAuth: options.getCloudBackendAuth }
+        : {}),
+    }),
+  );
+  tools.push(
+    createEmailTool({
       ...(options.getCloudBackendAuth
         ? { getCloudBackendAuth: options.getCloudBackendAuth }
         : {}),
@@ -221,20 +214,13 @@ export const buildBuiltinTools = (
   );
 
   tools.push(connectPlanTool);
-
-  // The Drive is the account's while signed in, else this computer's own (its local owner store).
-  const driveAuth = options.getOwnerBackendAuth ?? options.getCloudBackendAuth;
-  tools.push(
-    createDriveTool({
-      ...(driveAuth ? { getCloudBackendAuth: driveAuth } : {}),
-    }),
-  );
-
-  tools.push(
-    ...createDriveTransferTools({
-      ...(driveAuth ? { getCloudBackendAuth: driveAuth } : {}),
-    }),
-  );
+  if (process.env.VITE_STELLA_SELF_HOSTED !== "1") {
+    tools.push(
+      createStellaUsageTool({
+        ...(options.getCloudBackendAuth ? { getCloudBackendAuth: options.getCloudBackendAuth } : {}),
+      }),
+    );
+  }
 
   tools.push(readTool);
   tools.push(grepTool);

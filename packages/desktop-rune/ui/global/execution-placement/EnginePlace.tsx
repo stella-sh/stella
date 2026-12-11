@@ -1,4 +1,4 @@
-import { Button, T } from "../../kit/compat";
+import { Button } from "../../kit";
 import { useDismissLayer } from "../../kit/dismiss-layer";
 import { useEnginePlace } from "./engine-place.styles";
 import type { ReactNode } from "react";
@@ -46,7 +46,7 @@ export function EnginePlace({
   return (
     <>
       <row {...s.enginePlaceNote} role="note">
-        <T>
+        <text {...s.enginePlaceNote_p}>
           {inCloud && plan === "antigravity"
             ? t(`${P}.computersOnly`)
             : `${t(`${K}.claude.noteSignedOut`, { place: destination.placeStart })} ${
@@ -56,18 +56,12 @@ export function EnginePlace({
                       settings: settingsPlace(t, "settings.tabs.ai"),
                     })
               }`.trim()}
-        </T>
+        </text>
         {plan === "antigravity" || (plan === "chatgpt" && !inCloud) || destination.linked ? null : (
-          <Button
-            variant="ghost"
-            className="pill-btn"
-            onClick={() => {
+          <Button size="sm" onPress={() => {
               dismiss?.();
               openAccounts();
-            }}
-          >
-            {t(`${K}.signIn`)}
-          </Button>
+            }}>{t(`${K}.signIn`)}</Button>
         )}
       </row>
       {selected ? children : null}

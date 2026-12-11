@@ -2,6 +2,7 @@ import type { PendingWorkerRestartRecord } from "./staleness.js";
 
 export type RestartIntent = {
   readonly requested: boolean;
+  readonly now: boolean;
   readonly stale: PendingWorkerRestartRecord | null;
 };
 
@@ -15,7 +16,7 @@ export type WorkerPhase =
     };
 
 export type WorkerPhaseEvent =
-  | { readonly type: "requested" }
+  | { readonly type: "requested"; readonly now?: boolean }
   | { readonly type: "stale"; readonly record: PendingWorkerRestartRecord }
   | { readonly type: "stale_cleared" }
   | { readonly type: "check_started" }
@@ -32,6 +33,7 @@ const mergeIntent = (
   next: RestartIntent,
 ): RestartIntent => ({
   requested: (base?.requested ?? false) || next.requested,
+  now: (base?.now ?? false) || next.now,
   stale: base?.stale ?? next.stale,
 });
 
@@ -60,9 +62,9 @@ export const transitionWorkerPhase = (
 ): WorkerPhase => {
   switch (event.type) {
     case "requested":
-      return addIntent(phase, { requested: true, stale: null });
+      return addIntent(phase, { requested: true, now: event.now === true, stale: null });
     case "stale":
-      return addIntent(phase, { requested: false, stale: event.record });
+      return addIntent(phase, { requested: false, now: false, stale: event.record });
     case "stale_cleared":
       if (phase.kind === "wanted") return wanted(withoutStale(phase.intent));
       if (phase.kind === "restarting") {
@@ -93,7 +95,10 @@ export const transitionWorkerPhase = (
 };
 
 export const restartReason = (intent: RestartIntent): string =>
-  intent.stale?.reason ?? "runtime-reload";
+  intent.stale?.reason ?? (intent.now ? "update-applied" : "runtime-reload");
+
+export const restartsNow = (phase: WorkerPhase): boolean =>
+  phase.kind === "wanted" ? phase.intent.now : phase.kind === "restarting" ? phase.intent.now : false;
 
 export const staleRecordOf = (
   phase: WorkerPhase,

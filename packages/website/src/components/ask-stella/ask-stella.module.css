@@ -1,4 +1,5 @@
 .root {
+  --ask-spring: linear(0, 0.069, 0.222, 0.403, 0.577, 0.725, 0.841, 0.924, 0.979, 1.012, 1.029, 1.034, 1.033, 1.028, 1.022, 1.016, 1.011, 1.006, 1);
   position: fixed;
   right: max(20px, env(safe-area-inset-right));
   bottom: max(20px, env(safe-area-inset-bottom));
@@ -40,6 +41,25 @@
   transform: scale(0.97);
 }
 
+.launcher[data-returned] {
+  animation:
+    launcher-in 360ms var(--ask-spring) both,
+    fade-in 140ms ease-out both;
+  transform-origin: bottom right;
+}
+
+@keyframes launcher-in {
+  from {
+    transform: scale(0.86);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .launcher:focus-visible {
   outline: 2px solid #2871c9;
   outline-offset: 3px;
@@ -57,18 +77,33 @@
     0 0 0 1px rgba(0, 0, 0, 0.09),
     0 50px 120px -30px rgba(10, 20, 60, 0.55);
   transform-origin: bottom right;
-  animation: panel-in 260ms cubic-bezier(0.2, 0.9, 0.25, 1.05);
+  animation:
+    panel-in 380ms var(--ask-spring) both,
+    fade-in 160ms ease-out both;
+}
+
+.panel[data-closing] {
+  animation: panel-out 180ms cubic-bezier(0.4, 0, 0.7, 1) both;
+  pointer-events: none;
 }
 
 @keyframes panel-in {
   from {
+    transform: translateY(14px) scale(0.92);
+  }
+}
+
+@keyframes panel-out {
+  to {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(8px) scale(0.95);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel {
+  .panel,
+  .panel[data-closing],
+  .launcher[data-returned] {
     animation: none;
   }
 }
@@ -136,12 +171,19 @@
   cursor: pointer;
 }
 
+.region {
+  display: flex;
+  flex-direction: column;
+}
+
 .scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
 }
 
 .scroll::-webkit-scrollbar {
@@ -149,7 +191,50 @@
 }
 
 .column {
-  padding: 18px 18px 12px;
+  padding: 20px 16px 16px;
+}
+
+.jump {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text-base, #464647);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 6px 16px -6px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  transform: translate(-50%, 6px) scale(0.9);
+  pointer-events: none;
+  transition:
+    opacity 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jump[data-shown] {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+  pointer-events: auto;
+}
+
+.jump:hover {
+  color: var(--text-strong, #1d1d1f);
+}
+
+.jump:active {
+  transform: translate(-50%, 0) scale(0.92);
+}
+
+.jump:focus-visible {
+  outline: 2px solid #2871c9;
+  outline-offset: 2px;
 }
 
 .suggestions {
@@ -178,34 +263,12 @@
   color: #2871c9;
 }
 
-.working {
-  margin: 16px 0 0 !important;
-  width: fit-content;
-  color: transparent;
-  font-size: 14px;
-  font-weight: 500;
-  background: linear-gradient(90deg, #8e8e93 0%, #8e8e93 40%, #1d1d1f 50%, #8e8e93 60%, #8e8e93 100%);
-  background-size: 250% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  animation: shimmer 1.6s linear infinite;
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
-}
-
 .error {
   color: var(--text-weak, #6e6e73);
 }
 
 .handoff {
-  margin: 12px 0 0;
+  margin: 4px 0 0;
   padding: 0 2px;
 }
 
@@ -305,20 +368,51 @@
   background: transparent;
   color: var(--text-strong, #1d1d1f);
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 21px;
+  overflow-y: hidden;
 }
 
 .field::placeholder {
   color: var(--text-weaker, #aeaeb2);
 }
 
-.chat :global(.composer) {
+.chat .composer.composer {
   padding: 4px 12px 4px;
 }
 
-.chat :global(.composer-shell) {
+.chat .shell.shell {
   max-width: 100%;
+  transition:
+    height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+.chat .shell.shell[data-expanded] {
+  border-radius: 20px;
+}
+
+.chat .shell.shell:focus-within {
+  border-color: rgba(159, 159, 160, 0.672);
+}
+
+.submit {
+  transition:
+    opacity 150ms ease,
+    transform 120ms ease,
+    background-color 150ms ease;
+}
+
+.submit:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat .shell.shell {
+    transition: none;
+  }
 }
 
 .fine {
@@ -340,13 +434,46 @@
     inset: 0;
   }
 
+  /* An opaque backing past every edge: while the keyboard slides, Safari's gaps show white, never the page.
+     Only once the panel is there, so a slow panel load never blanks the page with no way to close. */
+  .root[data-open]:has(.panel)::before {
+    content: "";
+    position: absolute;
+    inset: -50vh 0;
+    background: #fff;
+    animation: fade-in 160ms ease-out both;
+  }
+
+  .root[data-open][data-closing]:has(.panel)::before {
+    animation: backing-out 180ms cubic-bezier(0.4, 0, 0.7, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .root[data-open]:has(.panel)::before,
+    .root[data-open][data-closing]:has(.panel)::before {
+      animation: none;
+    }
+  }
+
   .root[data-open] .panel {
+    position: absolute;
+    top: 0;
+    left: 0;
     width: 100%;
-    height: 100%;
+    height: var(--ask-vv-height, 100%);
+    translate: 0 var(--ask-vv-top, 0px);
     border-radius: 0;
+    box-shadow: none;
+    overscroll-behavior: none;
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
-    animation-name: sheet-in;
+    animation-name: sheet-in, fade-in;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .root[data-open] .panel {
+      transition: height 300ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
   }
 
   .root:not([data-open]) {
@@ -354,14 +481,34 @@
     bottom: max(14px, env(safe-area-inset-bottom));
   }
 
-  .field {
+  /* 16px or iOS zooms the page on focus. */
+  .chat .field.field {
     font-size: 16px;
+    line-height: 22px;
   }
 }
 
 @keyframes sheet-in {
   from {
-    transform: translateY(24px);
+    transform: translateY(32px);
+  }
+}
+
+@media (max-width: 600px) {
+  .root[data-open] .panel[data-closing] {
+    animation: sheet-out 180ms cubic-bezier(0.4, 0, 0.7, 1) both;
+  }
+}
+
+@keyframes backing-out {
+  to {
     opacity: 0;
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(24px);
   }
 }

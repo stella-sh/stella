@@ -2,6 +2,8 @@ import type { AnonymousCountRequest } from "@stella/contracts/telemetry/anonymou
 import type { AnonymousCounts } from "../observability/anonymous-counts.js";
 import type { InstallSource } from "../services/install-source.js";
 import { osLabel, releaseLabel } from "../observability/release-info.js";
+import { subscribe } from "./define.js";
+import { telemetryOptInChanged } from "./events.js";
 
 export type AnonymousCountsApiOptions = {
   counts: AnonymousCounts;
@@ -21,5 +23,8 @@ export const createAnonymousCountsApi = (options: AnonymousCountsApiOptions) => 
       platform: osLabel(),
     }),
     getInstallGuide: () => options.installSource.guide(),
+    getTelemetryOptIn: () => ({ ask: options.counts.askOptIn() }),
+    answerTelemetryOptIn: (allow: boolean) => options.counts.optInAnswered(allow === true),
+    onTelemetryOptInChanged: subscribe(telemetryOptInChanged),
   },
 });

@@ -803,7 +803,7 @@ pub async fn fill(
         if !state["focused"].as_bool().unwrap_or(false) {
             click_to_focus(client, session_id, ref_map, selector_or_ref, &point).await?;
         }
-        if replace_by_insert(client, &point.session_id, &point.object_id, value).await? {
+        if replace_by_typing(client, &point.session_id, &point.object_id, value).await? {
             return Ok(());
         }
     }
@@ -942,9 +942,6 @@ async fn click_to_focus(
     Ok(())
 }
 
-// Selects the whole current value of the focused field so one trusted insert
-// replaces it. Refuses when the field lost focus or left the document, so the
-// insert can never land in a different element.
 const SELECT_FOR_REPLACE_JS: &str = r#"function(next) {
     if (!this.isConnected) return { state: 'detached' };
     const doc = this.ownerDocument;
@@ -978,11 +975,7 @@ const READ_VALUE_JS: &str = r#"function() {
     };
 }"#;
 
-// Replaces the focused field's value the way a paste does: select everything,
-// then one trusted Input.insertText (or a Backspace to empty it), so the page
-// gets real beforeinput/input events, Unicode intact, at any length. Returns
-// false when the field kept a different value, for the caller's fallback.
-async fn replace_by_insert(
+async fn replace_by_typing(
     client: &CdpClient,
     session_id: &str,
     object_id: &str,
@@ -1009,17 +1002,10 @@ async fn replace_by_insert(
         _ => return Ok(false),
     }
     if value.is_empty() {
-        erase_selection_quickly(client, session_id).await?;
+        erase_selection(client, session_id, Some(object_id)).await?;
     } else {
-        client
-            .send_command(
-                "Input.insertText",
-                Some(serde_json::json!({ "text": value })),
-                Some(session_id),
-            )
-            .await?;
+        human::type_into(client, session_id, object_id, value).await?;
     }
-    human::mark_keys(session_id);
     // Frameworks that reformat on input (masks, async state) may settle a
     // moment later; give them a brief chance before falling back.
     let mut focused = true;
@@ -1032,30 +1018,12 @@ async fn replace_by_insert(
         focused = current["focused"].as_bool().unwrap_or(false);
     }
     if !focused {
-        // The page moved focus away before the insert landed, so the text may
-        // be in another field; writing this one by script would hide that.
         return Err(
             "Fill stopped: the page moved focus away from the field while it was being filled, so the text may have gone to another element. Check the page before retrying."
                 .to_string(),
         );
     }
     Ok(false)
-}
-
-async fn erase_selection_quickly(client: &CdpClient, session_id: &str) -> Result<(), String> {
-    for kind in ["rawKeyDown", "keyUp"] {
-        client
-            .send_command(
-                "Input.dispatchKeyEvent",
-                Some(serde_json::json!({ "type": kind, "key": "Backspace", "code": "Backspace", "windowsVirtualKeyCode": 8, "nativeVirtualKeyCode": 8 })),
-                Some(session_id),
-            )
-            .await?;
-        if kind == "rawKeyDown" {
-            human::sleep_ms(human::random(20.0, 45.0)).await;
-        }
-    }
-    Ok(())
 }
 
 const CARET_TO_END_JS: &str = r#"function() {
@@ -1080,8 +1048,20 @@ const SELECT_CONTENTS_JS: &str = r#"function() {
     selection.addRange(range);
 }"#;
 
-async fn erase_selection(client: &CdpClient, session_id: &str) -> Result<(), String> {
+async fn erase_selection(
+    client: &CdpClient,
+    session_id: &str,
+    target: Option<&str>,
+) -> Result<(), String> {
     human::before_key(session_id).await;
+    if let Some(object_id) = target {
+        if !human::still_focused(client, session_id, object_id).await? {
+            return Err(
+                "Clearing stopped: the field lost focus before it was emptied. Check the page before retrying."
+                    .to_string(),
+            );
+        }
+    }
     for kind in ["rawKeyDown", "keyUp"] {
         client
             .send_command(
@@ -1113,7 +1093,7 @@ pub async fn type_text(
         let state = call_on(client, input_session, &point.object_id, FOCUS_STATE_JS).await?;
         if !state["value"].as_str().unwrap_or("").is_empty() {
             call_on(client, input_session, &point.object_id, SELECT_CONTENTS_JS).await?;
-            erase_selection(client, input_session).await?;
+            erase_selection(client, input_session, None).await?;
         }
     } else if !was_focused {
         call_on(client, input_session, &point.object_id, CARET_TO_END_JS).await?;

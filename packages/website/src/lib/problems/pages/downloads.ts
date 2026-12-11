@@ -46,6 +46,7 @@ export const DOWNLOADS_PAGES: ProblemPage[] = [
   }),
   shortGuide({
     slug: "download-youtube-playlist",
+    app: "youtube-playlist-downloader",
     niche: "downloads",
     searchPhrases: [
       "download youtube playlist",
@@ -87,6 +88,7 @@ export const DOWNLOADS_PAGES: ProblemPage[] = [
   }),
   shortGuide({
     slug: "youtube-to-mp3",
+    app: "youtube-playlist-downloader",
     niche: "downloads",
     searchPhrases: [
       "youtube to mp3",

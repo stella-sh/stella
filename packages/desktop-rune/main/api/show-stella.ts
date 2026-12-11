@@ -22,12 +22,9 @@ import {
 } from "./events.js";
 
 type ShowStellaApiOptions = ShowStellaControllerOptions & {
-  /** Whether a call came from the Show Stella overlay, the only window that records. */
   isOverlay: (caller: Caller) => boolean;
 };
 
-/** Show Stella's controller and its API. The recorder's calls are the overlay's alone: from any
- *  other window, requests are refused and notifications ignored. */
 export const createShowStellaApi = (options: ShowStellaApiOptions) => {
   const controller = new ShowStellaController(options);
   const overlayRequest =

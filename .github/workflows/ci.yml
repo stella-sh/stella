@@ -164,10 +164,6 @@ jobs:
         include:
           - name: Cloud Builder worker
             script: cloud-builder
-          - name: App Compiler worker
-            script: app-compiler
-          - name: Apps Host worker
-            script: apps-host
           - name: Browser Gateway worker
             script: browser-gateway
           - name: Device Code fixture worker
@@ -203,35 +199,3 @@ jobs:
 
       - name: Verify worker bundle
         run: bun run ${{ matrix.script }}:build:dry-run
-
-  mobile:
-    name: Mobile
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-
-      - name: Restore Bun package cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.BUN_INSTALL_CACHE_DIR }}
-          key: bun-install-v1-1.4.4-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-
-      - name: Install dependencies
-        env:
-          STELLA_SKIP_BROWSER_HYDRATE: "1"
-          STELLA_SKIP_OFFICE_HYDRATE: "1"
-        run: bun install --frozen-lockfile
-
-      - name: Typecheck mobile
-        run: bun run mobile:typecheck
-
-      - name: Lint mobile
-        run: bun run mobile:lint
-
-      - name: Check generated mobile catalogs
-        run: git diff --exit-code -- packages/mobile/src/i18n/locales

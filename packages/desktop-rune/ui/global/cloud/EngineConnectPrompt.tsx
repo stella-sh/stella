@@ -1,4 +1,4 @@
-import { Button, Input, T } from "../../kit/compat";
+import { Button, TextField } from "../../kit";
 import { useEngineConnectPrompt } from "./EngineConnectPrompt.styles";
 import { useState } from "react";
 import { useT } from "@/shared/i18n";
@@ -14,27 +14,19 @@ export function EngineConnectPrompt({ connect }: { connect: EngineConnect }) {
   if (flow.kind === "paste") {
     return (
       <col {...s.engineConnectPrompt} role="group">
-        <T w="full" {...s.engineConnectPromptHint}>
+        <text w="full" {...s.engineConnectPromptHint}>
           {t("settings.engineAccounts.pasteHintChatgpt")}
-        </T>
-        <Input {...s.engineConnectPromptInput} type="url" value={pasted} onChange={(event) => setPasted(event.target.value)} onKeyDown={(event) => {
-            if (event.key === "Enter") void connect.finish(pasted);
-          }} placeholder={t("settings.engineAccounts.pastePlaceholderUrl")} label={t("settings.engineAccounts.pastePlaceholderUrl")} autoComplete="off" spellCheck={false} disabled={busy} />
+        </text>
+        <TextField id="engine-connect-paste" value={pasted} onValueChange={setPasted} onSubmit={() => void connect.finish(pasted)} placeholder={t("settings.engineAccounts.pastePlaceholderUrl")} label={t("settings.engineAccounts.pastePlaceholderUrl")} hideLabel spellcheck={false} disabled={busy} />
         {error ? (
-          <T w="full" {...s.engineConnectPromptError} role="alert">
+          <text w="full" {...s.engineConnectPromptError} role="alert">
             {error}
-          </T>
+          </text>
         ) : null}
         <row {...s.engineConnectPromptActions}>
-          <Button variant="ghost" onClick={connect.cancel}>
-            {t("common.cancel")}
-          </Button>
-          <Button variant="ghost" onClick={connect.openAuthorizePage}>
-            {t("settings.engineAccounts.openChatgptAgain")}
-          </Button>
-          <Button variant="primary" onClick={() => void connect.finish(pasted)} disabled={busy || !pasted.trim()}>
-            {busy ? t("settings.engineAccounts.connecting") : t("settings.engineAccounts.finish")}
-          </Button>
+          <Button variant="ghost" onPress={connect.cancel}>{t("common.cancel")}</Button>
+          <Button variant="ghost" onPress={connect.openAuthorizePage}>{t("settings.engineAccounts.openChatgptAgain")}</Button>
+          <Button variant="primary" onPress={() => void connect.finish(pasted)} disabled={busy || !pasted.trim()}>{busy ? t("settings.engineAccounts.connecting") : t("settings.engineAccounts.finish")}</Button>
         </row>
       </col>
     );
@@ -42,12 +34,10 @@ export function EngineConnectPrompt({ connect }: { connect: EngineConnect }) {
 
   return (
     <row w="full" py={4} align="center" justify="between" gap={12} role="group">
-      <T grow={1} minW={0} {...s.engineConnectPromptHint}>
+      <text grow={1} minW={0} {...s.engineConnectPromptHint}>
         {t("settings.engineAccounts.chatgptBrowserWaiting")}
-      </T>
-      <Button variant="ghost" size="small" onClick={connect.cancel}>
-        {t("common.cancel")}
-      </Button>
+      </text>
+      <Button variant="ghost" size="sm" onPress={connect.cancel}>{t("common.cancel")}</Button>
     </row>
   );
 }

@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import type {
   OnDeviceDictationStatus,
   OnDeviceTranscript,
@@ -46,20 +47,16 @@ export const invalidateOnDeviceDictation = (): void => {
   cached = null;
 };
 
-/** Transcribes right now: on Linux and Windows, once Phonon's model has downloaded. */
 export const onDeviceDictationAvailable = async (): Promise<boolean> => {
   const status = await onDeviceDictationStatus();
   return status?.available === true && !status.setup;
 };
 
-/** Stella's own model on this computer (Linux, Windows), here or on its way: a dictation can start now
- * and is transcribed once the model is here. */
 export const localModelDictation = async (): Promise<boolean> => {
   const status = await onDeviceDictationStatus();
   return status?.available === true && status.engine === "phonon";
 };
 
-/** Linux and Windows: loads the model while the pointer is on the microphone, so the press doesn't wait for it. */
 export const warmOnDeviceDictation = (): void => {
   api()?.onDeviceWarm?.();
 };
@@ -71,7 +68,7 @@ export const openSystemDictationSettings = (): void => {
 
 export const transcribeOnDevice = async (wav: ArrayBuffer): Promise<OnDeviceTranscript> => {
   const transcribe = api()?.onDeviceTranscribeFile;
-  if (!transcribe) throw new Error("On-device dictation isn't available in this window.");
+  if (!transcribe) throw new Error(translateNow("features.dictation.errors.onDeviceUnavailable"));
   return await transcribe({ wav, locales: dictationLocales() });
 };
 
@@ -87,7 +84,7 @@ export class OnDeviceDictationStream {
 
   open(): Promise<void> {
     const start = api()?.onDeviceStart;
-    if (!start) return Promise.reject(new Error("On-device dictation isn't available in this window."));
+    if (!start) return Promise.reject(new Error(translateNow("features.dictation.errors.onDeviceUnavailable")));
     this.opened = start({ sessionId: this.sessionId, locales: dictationLocales() }).then(() => {
       if (this.cancelled) {
         api()?.onDeviceCancel?.({ sessionId: this.sessionId });
@@ -113,10 +110,18 @@ export class OnDeviceDictationStream {
     api()?.onDeviceAudio?.({ sessionId: this.sessionId, pcm: exactBuffer(pcm) });
   }
 
+  async peek(tail: Int16Array): Promise<string | null> {
+    if (!this.ready || this.cancelled) return null;
+    const peek = api()?.onDevicePeek;
+    if (!peek) return null;
+    const result = await peek({ sessionId: this.sessionId, pcm: exactBuffer(tail) }).catch(() => null);
+    return result?.text ?? null;
+  }
+
   async finish(): Promise<OnDeviceTranscript> {
     await this.opened;
     const finish = api()?.onDeviceFinish;
-    if (!finish) throw new Error("On-device dictation isn't available in this window.");
+    if (!finish) throw new Error(translateNow("features.dictation.errors.onDeviceUnavailable"));
     return await finish({ sessionId: this.sessionId });
   }
 

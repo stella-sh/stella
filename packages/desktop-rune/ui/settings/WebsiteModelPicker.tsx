@@ -1,4 +1,4 @@
-import { T } from "../kit/compat";
+import { font, fontSize, look, useTokens } from "../theme";
 import { useAgentModelPicker } from "./AgentModelPicker.styles";
 import { useState, useSyncExternalStore } from "react";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
@@ -30,6 +30,7 @@ export function WebsiteModelPicker({
 }) {
   const s = useAgentModelPicker();
   const t = useT();
+  const tk = useTokens();
   const { isAuthenticated } = useAuthState();
   const connections = useCloudEngines(isAuthenticated);
   const localExecution = useSyncExternalStore(
@@ -69,7 +70,7 @@ export function WebsiteModelPicker({
   return (
     <col {...s.agentModelPicker}>
       <ProviderModelPanel value={current} defaultLabel="Stella" currentLabel={selected ? getStellaResolvedModelName(selected) : execution?.model ?? "Stella"} groups={groups} visibleProviders={["stella"]} disabled={!active || !isAuthenticated || !connections || pending} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={(model) => void select(model)} reasoningEffort={reasoningEffort} onSelectReasoning={(model, effort) => void select(model, effort)} hideDefaultRow hideSelectedTitle onRefresh={() => void refresh()} catalogError={catalogError} refreshing={refreshing} />
-      {error ? <T w="full" role="alert">{error}</T> : null}
+      {error ? <text w="full" role="alert" {...look(fontSize.sm, font.emphasisWeight, { lh: 1.5 })} color={tk.c.destructive}>{error}</text> : null}
     </col>
   );
 }

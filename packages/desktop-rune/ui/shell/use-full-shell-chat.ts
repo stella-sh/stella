@@ -16,14 +16,16 @@ import {
   useComposerMessageStore,
 } from "@/features/chat/hooks/use-composer-message-state";
 import { takePendingComposerDraft } from "@/global/onboarding/chat/pending-handoff";
+import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
 import { useFirstRunWelcome } from "@/features/welcome/first-run";
 import { useComposerPrewarm } from "@/features/cloud/use-composer-prewarm";
+import { useRuntimePrewarm } from "@/features/chat/pi/use-runtime-prewarm";
 import { useStreamingChat } from "@/features/chat/hooks/use-streaming-chat";
 import { useThreadActivity } from "@/features/chat/hooks/use-thread-activity";
 import { buildActivityTasks } from "@/features/chat/lib/event-transforms";
 import { useCapturedChatContext } from "./use-captured-chat-context";
 import { useTurnHandoff } from "./use-turn-handoff";
-import { useChatScrollManagement } from "./use-chat-scroll-management";
+import { useChatScrollManagement } from "@/chat/use-chat-scroll-management";
 import { useAgentInputRouting } from "./use-agent-input-routing";
 import { useStellaSendMessageBridge } from "./use-stella-send-message-bridge";
 import { useChatStore } from "@/context/chat-store-context";
@@ -34,7 +36,7 @@ import {
   removeWaitingMessage,
   useWaitingMessages,
 } from "@/features/cloud/paused-account";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { useT, useTPlural } from "@/shared/i18n";
 import { platformCapabilities } from "@/platform/capabilities";
 import { onPhone } from "./phone";
@@ -92,7 +94,7 @@ import { closeOpenItems } from "@/features/workspace-display/open-payload";
 import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
 import { displayTabs } from "@/features/workspace-display/tab-store";
-import { router } from "@/router";
+import { router } from "@/app/route-store";
 import {
   composerTabMemory,
   type TabComposerMemory,
@@ -108,6 +110,8 @@ import { isSilentAssistantChatEvent } from "@stella/contracts/chat-event-visibil
 import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 import { hasAiConsent, requestAiConsent } from "@/global/ai-consent/ai-consent-gate";
+import { markChatScopeSettled } from "./chat-scope-settled";
+import { revealChatOverCatalogApp } from "./catalog/catalog-launch";
 
 const composerOwner = viewAtom("composer.owner", "");
 const isSignedOutScope = (scope: string | undefined) =>
@@ -169,11 +173,9 @@ export function useFullShellChat({
   composerContextRef.current = { chatContext, selectedText };
   const activeConversationIdRef = useRef(activeConversationId);
   activeConversationIdRef.current = activeConversationId;
-  // Null at first, so the open chat's kept draft comes back when Stella starts.
   const previousComposerConversationIdRef = useRef<string | null>(null);
   const pendingAutoSendTextRef = useRef<string | null>(null);
   const signedInFromSignedOutRef = useRef<string | null>(null);
-  // Set once `sendAfterSignIn` exists below: a held message goes out through it.
   const heldRetryStateRef = useRef({ settled: false, signedIn: false, remote: false });
   const sendAfterSignInRef = useRef<
     (
@@ -186,18 +188,12 @@ export function useFullShellChat({
     const scope = `${accountScope}\0${storageMode}`;
     const previousScope = composerOwner.get();
     if (previousScope === scope) return;
-    // Signing in from a signed-out (or trial) chat is the same person: what they were typing stays,
-    // through the sign-in and the storage switch that follows it.
     const previousAccountScope = previousScope.split("\0")[0];
     const keepDraft =
       isAccountScope(accountScope) &&
       (isSignedOutScope(previousAccountScope) ||
         (previousAccountScope === accountScope && signedInFromSignedOutRef.current === accountScope));
     signedInFromSignedOutRef.current = keepDraft && previousAccountScope !== accountScope ? accountScope : null;
-    // The same account's chats in another place (a phone moving between its account and a paired
-    // computer, a computer turning sync on or off) is a switch of chats, not of person: the open
-    // chat's draft is kept under it and every chat's kept draft stays, for the next chat to restore
-    // only its own.
     const keptDrafts = !keepDraft && previousAccountScope === accountScope ? composerTabMemory.entries() : null;
     const leaving = previousComposerConversationIdRef.current;
     const leavingDraft = { message: composerMessageStore.getSnapshot(), ...composerContextRef.current };
@@ -230,6 +226,10 @@ export function useFullShellChat({
     setMessage,
     setSelectedText,
   ]);
+  // After the layout effect above has had its first settled run (and closed what it closes).
+  useEffect(() => {
+    if (!sessionIsLoading) markChatScopeSettled();
+  }, [sessionIsLoading]);
   useEffect(() => {
     const previousConversationId = previousComposerConversationIdRef.current;
     if (!activeConversationId || previousConversationId === activeConversationId) return;
@@ -247,7 +247,6 @@ export function useFullShellChat({
     if (cameFromAnother || remembered || pendingDraft) {
       setMessage(remembered?.message ?? pendingDraft?.text ?? "");
     }
-    // On relaunch the capture service restores attachments separately from draft text.
     if (cameFromAnother || remembered?.chatContext) setChatContext(remembered?.chatContext ?? null);
     if (cameFromAnother || remembered?.selectedText) setSelectedText(remembered?.selectedText ?? null);
     composerTabMemory.keepText(activeConversationId, composerMessageStore.getSnapshot());
@@ -285,15 +284,9 @@ export function useFullShellChat({
     conversationId: ownConversationId,
     persistedMessages: localPersistedMessages,
     retryHeld: async (sent, from) => {
-      // Every retry (a sign-in, an engine change, the core's own) asks here, so none goes into a chat
-      // that is being swapped away or to a chat it wasn't written in. Not now = it stays held.
       const now = heldRetryStateRef.current;
       if (!now.settled || now.remote) return false;
-      // Never into or out of a chat on another device (a paired phone driving its computer's chat).
       if (isRemoteConversation(from.conversationId)) return false;
-      // Only signing in moves it, and only into the one account chat the signed-out chat moved to
-      // (`SignedOutLocalSync`); otherwise only back into the chat it was written in. With neither,
-      // it stays held as the composer's draft, to send by hand.
       const movedBySignIn = from.signedOut && now.signedIn && isPrivateConversationId(from.conversationId);
       const target = movedBySignIn ? signedOutMoveTarget(from.conversationId) : from.conversationId;
       if (!target) return false;
@@ -323,6 +316,7 @@ export function useFullShellChat({
     composing,
     enabled: cloudFeaturesEnabled && !cloudSelectionUnconfirmed,
   });
+  useRuntimePrewarm(composing);
   const isPrivateChat = storageMode === "local" && !remoteChat;
   const journalState = cloudChat.conversation.state;
   const ownDeviceId = useOwnDeviceId(cloudFeaturesEnabled);
@@ -435,7 +429,6 @@ export function useFullShellChat({
   const optimisticEvents = cloudChat.sendsThroughJournal
     ? cloudChat.optimisticEvents
     : desktopOptimisticEvents;
-  // A send marked not sent isn't being taken in, so it doesn't keep the chat working.
   const awaitingLocalAdmission = useMemo(() => {
     if (desktopOptimisticEvents.length === 0) return false;
     const persistedIds = acceptedUserMessageIds(persistedMessages);
@@ -455,7 +448,6 @@ export function useFullShellChat({
   const elsewhereTurn = useMemo(
     () =>
       remoteTurnRunning({
-        // A computer that's away runs nothing anyone can see: its chat says so instead.
         socketLive:
           (cloudFeaturesEnabled || (remoteChat && !cloudChat.remoteAway)) &&
           cloudChat.conversation.state.status === "live",
@@ -478,8 +470,6 @@ export function useFullShellChat({
     ],
   );
   const runningElsewhere = elsewhereTurn !== null;
-  // The turn running elsewhere, read from its own journal records: a reply that landed for an earlier turn
-  // isn't its answer (`afterReply`, as `piChat.turnAfterReply`).
   const elsewhereAnswerLanded = useMemo(
     () => elsewhereTurn !== null && journalWorkingActivity(cloudChat.records, elsewhereTurn).answerLanded,
     [cloudChat.records, elsewhereTurn],
@@ -621,18 +611,16 @@ export function useFullShellChat({
         conversationId: null,
         draft: args.text,
         message: { text: args.text, selectedText: args.selectedText },
-        // Only into the account chat open when it goes, never into another device's chat.
         retry: async () => {
           const to = activeConversationIdRef.current;
           return to && !heldRetryStateRef.current.remote ? await sendAfterSignIn(message, to) : false;
         },
       });
-      presentHeldSendNotice(null);
+      presentHeldSendNotice(null, { signedOutWebsite: true });
       return false;
     },
     [sendAfterSignIn],
   );
-  // A held message is the draft as it was sent: editing or clearing the draft lets it go.
   useEffect(
     () =>
       composerMessageStore.subscribe(() => {
@@ -648,7 +636,6 @@ export function useFullShellChat({
   useEffect(() => {
     if (!browserWebsite || remoteChat || !cloudFeaturesEnabled || cloudSelectionUnconfirmed || !activeConversationId) return;
     dismissHeldSendNotice();
-    // Back from a sign-in that left the page (Google): the message it held was staged for this tab.
     const staged = takeStagedSend();
     if (staged) {
       void sendAfterSignIn({ ...staged, chatContext: null }, activeConversationId);
@@ -657,16 +644,11 @@ export function useFullShellChat({
     void retryHeldSend();
   }, [activeConversationId, browserWebsite, cloudFeaturesEnabled, cloudSelectionUnconfirmed, remoteChat, sendAfterSignIn]);
   sendAfterSignInRef.current = sendAfterSignIn;
-  // Signing in on the desktop: a message held for it goes once the account's chat is open. The
-  // signed-out chat is moved into the account first (SignedOutLocalSync), so sending earlier would
-  // go to the chat being swapped away, or land above the messages being moved.
-  // Verified, not just a remembered account: an expired session keeps its account until it signs in again.
   const { hasConnectedAccount } = useAuthSessionState();
   const authVerified = useDesktopAuthSession().status === "authenticated";
   const signedIn = hasConnectedAccount && authVerified && isAccountScope(accountScope);
   const signedOutLocal = useSignedOutLocalMode();
   const localChatMoving = useLocalChatSyncPending();
-  // The signed-out chat is still being moved into the account (kept-local chats never move).
   const moving = signedIn && (signedOutLocal || (storageMode === "cloud" && localChatMoving));
   const settled = !sessionIsLoading && !cloudSelectionUnconfirmed && Boolean(activeConversationId) && !moving;
   heldRetryStateRef.current = { settled, signedIn, remote: remoteChat };
@@ -683,8 +665,6 @@ export function useFullShellChat({
       heldWaitsForSignInRef.current = false;
       return;
     }
-    // Tried again whenever the open chat changes: the signed-out chat's id can stay selected for a
-    // moment after the move, and the retry turns that chat down (`retryHeld`).
     void retryHeldSend({ attempts: 4, spacingMs: 1500 }).then(() => {
       if (!hasHeldSend()) heldWaitsForSignInRef.current = false;
     });
@@ -786,9 +766,6 @@ export function useFullShellChat({
   const isLoadingNewerMessages = isPrivateChat
     ? localMessageFeed.isLoadingNewer
     : false;
-  // No conversation yet: the shell is still finding the one to open (the session, the account's
-  // main conversation, the chat picked locally). That is loading too, not an empty chat, so a
-  // reload never flashes "Start a conversation" before the history arrives.
   const isInitialLoadingMessages =
     !signedOutWebsite &&
     (activeConversationId === null ||
@@ -830,8 +807,6 @@ export function useFullShellChat({
   const loadOlderFiles = isPrivateChat
     ? localFileFeed.loadOlder
     : cloudChat.conversation.loadOlder;
-  // Dictations sent before their transcript is in show as sent bubbles after the chat's own sends,
-  // each until the message sent under its id (`clientMessageId`) is there to take its place.
   const voiceEntries = useVoiceSends();
   const shownOptimisticEvents = useMemo(() => {
     const own = voiceEntries.filter((entry) => entry.conversationId === activeConversationId);
@@ -847,8 +822,6 @@ export function useFullShellChat({
     const present = new Set(recorded);
     for (const event of optimisticEvents) present.add(event._id);
     for (const entry of voiceEntries) {
-      // One shown as not sent goes only once it is recorded after all, never for the optimistic
-      // message its failed send is taking away.
       const shownElsewhere = entry.status === "unsent" ? recorded : entry.status === "sending" ? present : null;
       if (shownElsewhere?.has(entry.id)) voiceSends.remove(entry.id);
     }
@@ -858,10 +831,12 @@ export function useFullShellChat({
     persistedMessages,
     optimisticEvents: shownOptimisticEvents,
   });
+  const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages && displayMessages.length > 0;
+  useEffect(() => {
+    if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));
+  }, [chatDrawn]);
   useEffect(() => {
     if (!isOnChatRoute) return;
-    // A restored viewer or workspace section is in front. Focusing the chat input here
-    // steals its first Escape; explicit composer focus requests can still come from a viewer.
     if (
       fileViewer.getSnapshot().fileId ||
       (displayTabs.getLayoutSnapshot().panelOpen && sidebarSections.getActiveTab())
@@ -907,9 +882,6 @@ export function useFullShellChat({
     Boolean(activeConversationId) &&
     displayMessages.length > 0 &&
     isPlacingInitialScroll;
-  // A chat holding only Stella's welcome opens on its first line, not its
-  // end; the first message sent from there follows as usual. Only once its
-  // history is in: a chat still loading may show the welcome before the rest.
   const welcomeOnly =
     !isInitialLoadingMessages &&
     displayMessages.length === 1 &&
@@ -944,13 +916,12 @@ export function useFullShellChat({
   const isStreamingRef = useRef(isStreaming);
   isStreamingRef.current = isStreaming;
   const handleSend = useCallback(async () => {
-    // Only a reader at or near the end goes down with their send (`shouldFollowSend`); one scrolled up
-    // is reading and stays put.
     const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
     const submittedConversationId = activeConversationId;
     const submittedMessage = composerMessageStore.getSnapshot();
     const submittedSelectedText = selectedText;
     const submittedChatContext = chatContext;
+    if (submittedMessage.trim()) revealChatOverCatalogApp();
     await sendMessage({
       text: submittedMessage,
       selectedText: submittedSelectedText,
@@ -1053,16 +1024,11 @@ export function useFullShellChat({
   ]);
   const composerDraftRef = useRef({ chatContext, selectedText });
   composerDraftRef.current = { chatContext, selectedText };
-  // A sent dictation whose transcript is in goes out from its own chat, under the bubble's id, so
-  // the bubble grows into the message in place. One that doesn't go returns to the composer.
   useEffect(() => {
     for (const entry of voiceEntries) {
       if (entry.status !== "ready" || entry.conversationId !== activeConversationId) continue;
       voiceSends.sending(entry.id);
       const id = entry.id;
-      // A send that didn't go, before or after its message showed (which lets the entry go): back
-      // in the composer when it's free, else kept in its place as not sent, with Retry. Never lost,
-      // and never over a newer draft.
       let settled = false;
       const putBack = () => {
         if (settled) return;
@@ -1088,8 +1054,6 @@ export function useFullShellChat({
         chatContext: entry.sentContext,
         clientMessageId: id,
         sentAt: entry.timestamp,
-        // Its tray files were bound at Send: none (a dictation with files in the tray waits in the
-        // composer), so files picked for the next message since then stay with that one.
         uploadIds: [],
         onClear: () => undefined,
         onRestore: putBack,
@@ -1110,8 +1074,6 @@ export function useFullShellChat({
     voiceEntries,
   ]);
   const hasUnsentAttachments = useHasUnsentBrowserAttachments();
-  // The draft's text is left to the composer (it follows the draft anyway): following it here
-  // would re-render the whole chat on the first character and on clearing the draft.
   const submitWith = (hasMessage: boolean) =>
     !cloudSelectionUnconfirmed && deriveComposerState({
       hasMessage,

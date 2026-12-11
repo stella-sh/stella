@@ -60,9 +60,19 @@ const nodeReplWorkerMain = async (
           postMessage: (message: unknown) => ipcProcess.send!(message),
           on: (_event: "message", listener: (message: unknown) => void) =>
             ipcProcess.on("message", listener),
+          off: (_event: "message", listener: (message: unknown) => void) =>
+            ipcProcess.off("message", listener),
         }
       : null);
-  const workerData =
+  if (!workerThreads.parentPort && typeof ipcProcess.send === "function") {
+    const exitProcess = ipcProcess.exit.bind(ipcProcess);
+    ipcProcess.once("disconnect", () => exitProcess(0));
+  }
+  const standbyMode =
+    !workerThreads.workerData &&
+    !ipcProcess.env.STELLA_NODE_REPL_WORKER_DATA &&
+    ipcProcess.env.STELLA_NODE_REPL_STANDBY === "1";
+  let workerData: NodeReplWorkerData | undefined =
     workerThreads.workerData ??
     (ipcProcess.env.STELLA_NODE_REPL_WORKER_DATA
       ? (JSON.parse(
@@ -71,15 +81,23 @@ const nodeReplWorkerMain = async (
       : undefined);
   const { builtinModules, createRequire, syncBuiltinESMExports } =
     moduleBuiltin;
-  const { fileURLToPath } = urlBuiltin;
+  const { fileURLToPath, pathToFileURL } = urlBuiltin;
   const { formatWithOptions, inspect } = utilBuiltin;
   const { AsyncLocalStorage } = asyncHooksBuiltin;
 
-  if (!parentPort || !workerData) {
+  if (!parentPort || (!workerData && !standbyMode)) {
     throw new Error("Code worker requires a parent transport and data.");
   }
 
-  const kernelRequire = createRequire(workerData.moduleUrl);
+  const origChdir =
+    typeof ipcProcess.chdir === "function"
+      ? ipcProcess.chdir.bind(ipcProcess)
+      : null;
+
+  let kernelRequire = createRequire(
+    workerData?.moduleUrl ??
+      pathToFileURL(path.join(os.tmpdir(), "stella-node-repl-standby.mjs")).href,
+  );
   // In Bun, a small set of Node builtins call process.binding during initial load, which the locks
   // below block. Preload only those builtins here so lazy node:repl and user require() keep working
   // without eagerly loading all ~60 Node builtins on startup.
@@ -208,6 +226,202 @@ const nodeReplWorkerMain = async (
     } catch {}
   }
 
+  const vmContext = vm.createContext();
+  const SAFE_HOST_GLOBALS = [
+    "AbortController",
+    "AbortSignal",
+    "atob",
+    "Blob",
+    "BroadcastChannel",
+    "btoa",
+    "Buffer",
+    "ByteLengthQueuingStrategy",
+    "clearImmediate",
+    "clearInterval",
+    "clearTimeout",
+    "CompressionStream",
+    "CountQueuingStrategy",
+    "crypto",
+    "Crypto",
+    "CryptoKey",
+    "CustomEvent",
+    "DecompressionStream",
+    "DOMException",
+    "Event",
+    "EventTarget",
+    "fetch",
+    "File",
+    "FormData",
+    "Headers",
+    "MessageChannel",
+    "MessageEvent",
+    "MessagePort",
+    "performance",
+    "Performance",
+    "PerformanceEntry",
+    "PerformanceMark",
+    "PerformanceMeasure",
+    "PerformanceObserver",
+    "PerformanceObserverEntryList",
+    "PerformanceResourceTiming",
+    "queueMicrotask",
+    "ReadableByteStreamController",
+    "ReadableStream",
+    "ReadableStreamBYOBReader",
+    "ReadableStreamBYOBRequest",
+    "ReadableStreamDefaultController",
+    "ReadableStreamDefaultReader",
+    "Request",
+    "Response",
+    "setImmediate",
+    "setInterval",
+    "setTimeout",
+    "structuredClone",
+    "SubtleCrypto",
+    "TextDecoder",
+    "TextDecoderStream",
+    "TextEncoder",
+    "TextEncoderStream",
+    "TransformStream",
+    "TransformStreamDefaultController",
+    "URL",
+    "URLPattern",
+    "URLSearchParams",
+    "WebSocket",
+    "WritableStream",
+    "WritableStreamDefaultController",
+    "WritableStreamDefaultWriter",
+  ] as const;
+  for (const name of SAFE_HOST_GLOBALS) {
+    if (name in vmContext || !(name in globalThis)) continue;
+    const desc = Object.getOwnPropertyDescriptor(globalThis, name);
+    if (!desc) continue;
+    try {
+      if (desc.get) {
+        const hostName = name;
+        Object.defineProperty(vmContext, hostName, {
+          enumerable: desc.enumerable ?? false,
+          configurable: true,
+          get() {
+            return (globalThis as Record<string, unknown>)[hostName];
+          },
+          set(val: unknown) {
+            Object.defineProperty(vmContext, hostName, {
+              value: val,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            });
+          },
+        });
+      } else {
+        Object.defineProperty(vmContext, name, desc);
+      }
+    } catch {}
+  }
+  vmContext.global = vmContext;
+  const guardedRequire = (specifier: string) => {
+    if (isBlockedModuleSpecifier(specifier)) {
+      throw new Error(`Direct process access is blocked in code: ${specifier}`);
+    }
+    return kernelRequire(specifier);
+  };
+  const guardedDynamicImport = async (specifier: string): Promise<unknown> => {
+    if (isBlockedModuleSpecifier(specifier)) {
+      throw new Error(`Direct process access is blocked in code: ${specifier}`);
+    }
+    return await dynamicImport(specifier);
+  };
+  for (const name of builtinModules) {
+    if (
+      name.startsWith("_") ||
+      name.includes("/") ||
+      name.includes(":") ||
+      BLOCKED_NODE_MODULES.has(name) ||
+      name in vmContext
+    ) {
+      continue;
+    }
+    const modName = name;
+    Object.defineProperty(vmContext, modName, {
+      configurable: true,
+      enumerable: false,
+      get() {
+        const loaded = guardedRequire(modName);
+        Object.defineProperty(vmContext, modName, {
+          value: loaded,
+          writable: true,
+          enumerable: false,
+          configurable: true,
+        });
+        return loaded;
+      },
+      set(val: unknown) {
+        Object.defineProperty(vmContext, modName, {
+          value: val,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      },
+    });
+  }
+  if (standbyMode && !workerData) {
+    // Pre-materialize lazy vm.Context global object while idle on standby.
+    new vm.Script("void 0").runInContext(vmContext);
+    parentPort.postMessage({ type: "standby_ready" });
+    const bound = await new Promise<{
+      workerData: NodeReplWorkerData;
+      processTitle?: string;
+    }>((resolve) => {
+      const onBind = (message: unknown) => {
+        if (
+          message &&
+          typeof message === "object" &&
+          (message as { type?: unknown }).type === "bind" &&
+          (message as { workerData?: unknown }).workerData
+        ) {
+          if ("off" in parentPort && typeof parentPort.off === "function") {
+            parentPort.off("message", onBind);
+          } else if (
+            "removeListener" in parentPort &&
+            typeof (parentPort as { removeListener?: unknown }).removeListener ===
+              "function"
+          ) {
+            (
+              parentPort as {
+                removeListener(event: "message", fn: (m: unknown) => void): void;
+              }
+            ).removeListener("message", onBind);
+          }
+          resolve(
+            message as { workerData: NodeReplWorkerData; processTitle?: string },
+          );
+        }
+      };
+      parentPort.on("message", onBind);
+    });
+    workerData = bound.workerData;
+    if (origChdir) {
+      try {
+        origChdir(workerData.cwd);
+      } catch {
+        try {
+          origChdir(os.homedir());
+        } catch {}
+      }
+    }
+    if (bound.processTitle) {
+      try {
+        ipcProcess.title = bound.processTitle;
+      } catch {}
+    }
+    kernelRequire = createRequire(workerData.moduleUrl);
+  }
+  if (!workerData) {
+    throw new Error("Code worker requires workerData.");
+  }
+
   const SKY_METHODS: readonly SkyMethod[] = [
     "list_apps",
     "list_windows",
@@ -239,8 +453,6 @@ const nodeReplWorkerMain = async (
       return Number.POSITIVE_INFINITY;
     }
   };
-  // Fast upper-bound check avoiding JSON.stringify allocation for typical payloads well under maxBytes.
-  // Returns true if value exceeds maxBytes or cannot be JSON-serialized (circular, BigInt); falls back to exact JSON.stringify near the limit or on toJSON.
   const exceedsSerializedSize = (value: unknown, maxBytes: number): boolean => {
     if (typeof value === "string") {
       if (value.length * 6 + 2 <= maxBytes) return false;
@@ -329,8 +541,14 @@ const nodeReplWorkerMain = async (
     parentPort.postMessage(message);
 
   let activeEvaluationId: number | null = null;
-  // Each cell runs inside its own frozen scope, which its timers and callbacks keep after it finishes. Output and
-  // host calls count only from the scope of the cell that is running now, never from a finished one's leftovers.
+  type CellCall = { tool: string; args: Record<string, unknown>; ok: boolean; result?: unknown; error?: string };
+  let cellCalls: CellCall[] = [];
+  let lastToolFailure: { tool: string; line?: number; message: string } | undefined;
+  let cellLineOffset = 0;
+  const cellLineOf = (stack: string | undefined): number | undefined => {
+    const match = stack?.match(/stella-code:(\d+)/);
+    return match ? Number(match[1]) : undefined;
+  };
   type EvaluationScope = Readonly<{ evaluationId: number }>;
   const evaluationScopes = new AsyncLocalStorage<EvaluationScope>();
   let activeScope: EvaluationScope | null = null;
@@ -369,6 +587,8 @@ const nodeReplWorkerMain = async (
     number,
     {
       toolName: string;
+      args?: Record<string, unknown>;
+      line?: number;
       resolve: (value: unknown) => void;
       reject: (error: Error) => void;
     }
@@ -571,8 +791,6 @@ const nodeReplWorkerMain = async (
     toolName: string,
     given: unknown = {},
   ): Promise<unknown> => {
-    // One string (or another non-object) is what many models pass a single-field tool; the parent fits it to
-    // the tool's schema or explains the shape.
     const args: Record<string, unknown> =
       given === undefined || given === null
         ? {}
@@ -607,8 +825,14 @@ const nodeReplWorkerMain = async (
     }
     const callId = nextToolCallId++;
     const observation: ToolCallObservation = { observed: false };
+    const line = workerData.codeShell ? cellLineOf(new Error().stack) : undefined;
     const call = new Promise<unknown>((resolve, reject) => {
-      pendingToolCalls.set(callId, { toolName, resolve, reject });
+      pendingToolCalls.set(callId, {
+        toolName,
+        resolve,
+        reject,
+        ...(workerData.codeShell ? { args, ...(line ? { line } : {}) } : {}),
+      });
       try {
         post({
           type: "tool-call",
@@ -694,20 +918,28 @@ const nodeReplWorkerMain = async (
       return callTool("$describe", { ...options, name });
     },
   );
+  const threadOf = (options: unknown) => {
+    const thread = (options as { thread?: unknown } | null | undefined)?.thread;
+    return typeof thread === "string" && thread.trim() ? { thread: thread.trim() } : {};
+  };
   const history = Object.freeze({
-    search: (text: string, options: Record<string, unknown> = {}) =>
-      callTool("$history", { op: "search", text, options }),
+    search: (text: string, options: Record<string, unknown> = {}) => {
+      const { thread: _thread, ...rest } = options ?? {};
+      return callTool("$history", { op: "search", text, options: rest, ...threadOf(options) });
+    },
     sql: (query: string, params: unknown[] = []) =>
       callTool("$history", { op: "sql", query, params }),
+    threads: () => callTool("$history", { op: "threads" }),
     read: (
       fromSeq: number,
       toSeq: number,
-      options: { raw?: boolean; kinds?: unknown; roles?: unknown; maxChars?: unknown } = {},
+      options: { raw?: boolean; kinds?: unknown; roles?: unknown; maxChars?: unknown; thread?: unknown } = {},
     ) =>
       callTool("$history", {
         op: "read",
         fromSeq,
         toSeq,
+        ...threadOf(options),
         ...(options?.raw === true ? { raw: true } : {}),
         ...(options?.kinds !== undefined ? { kinds: options.kinds } : {}),
         ...(options?.roles !== undefined ? { roles: options.roles } : {}),
@@ -730,8 +962,6 @@ const nodeReplWorkerMain = async (
     IDENTIFIER_RE.test(name)
       ? `tools.${name}`
       : `tools[${JSON.stringify(name)}]`;
-  // $list() gives the names, as models treat it (filtering with .includes, regex tests): tools[name] calls any of them.
-  // ALL_TOOLS (Codex's habit) keeps each one's access expression.
   const listTools = Object.freeze(() => [...toolFunctions.keys()].sort());
   const listToolDetails = () =>
     [...toolFunctions.keys()].sort().map((name) =>
@@ -763,10 +993,6 @@ const nodeReplWorkerMain = async (
     "nodeType",
     "@@__IMMUTABLE_ITERABLE__@@",
   ]);
-  // A name that isn't a tool is still callable: the parent runs it as the tool it clearly means (another
-  // harness's name for it) or fails with the nearest real tools and their signatures, and logs the guess.
-  // A tool whose result is JSON text hands code the value it describes, as models expect; String(value), a template
-  // literal and JSON.parse(value) still give the original text. (Defined here: this function ships as source.)
   const asCodeValue = (value: unknown): unknown => {
     if (typeof value !== "string") return value;
     const text = value.trim();
@@ -1026,155 +1252,6 @@ const nodeReplWorkerMain = async (
     help,
   });
 
-  const guardedRequire = (specifier: string) => {
-    if (isBlockedModuleSpecifier(specifier)) {
-      throw new Error(`Direct process access is blocked in code: ${specifier}`);
-    }
-    return kernelRequire(specifier);
-  };
-  const guardedDynamicImport = async (specifier: string): Promise<unknown> => {
-    if (isBlockedModuleSpecifier(specifier)) {
-      throw new Error(`Direct process access is blocked in code: ${specifier}`);
-    }
-    return await dynamicImport(specifier);
-  };
-
-  // Start with a lightweight vm.createContext() instead of eagerly booting node:repl (which loads
-  // ~60 Node builtins + readline + acorn and costs ~20ms & ~16MB RSS per worker). Only an explicit
-  // allowlist of safe Web/Node host globals is copied (never Bun, Deno, process, or internal host
-  // capabilities), plus lazy getters for safe Node builtins; node:repl is started lazily only when
-  // needed (e.g. multi-statement top-level await or Node dynamic import()).
-  const vmContext = vm.createContext();
-  const SAFE_HOST_GLOBALS = [
-    "AbortController",
-    "AbortSignal",
-    "atob",
-    "Blob",
-    "BroadcastChannel",
-    "btoa",
-    "Buffer",
-    "ByteLengthQueuingStrategy",
-    "clearImmediate",
-    "clearInterval",
-    "clearTimeout",
-    "CompressionStream",
-    "CountQueuingStrategy",
-    "crypto",
-    "Crypto",
-    "CryptoKey",
-    "CustomEvent",
-    "DecompressionStream",
-    "DOMException",
-    "Event",
-    "EventTarget",
-    "fetch",
-    "File",
-    "FormData",
-    "Headers",
-    "MessageChannel",
-    "MessageEvent",
-    "MessagePort",
-    "performance",
-    "Performance",
-    "PerformanceEntry",
-    "PerformanceMark",
-    "PerformanceMeasure",
-    "PerformanceObserver",
-    "PerformanceObserverEntryList",
-    "PerformanceResourceTiming",
-    "queueMicrotask",
-    "ReadableByteStreamController",
-    "ReadableStream",
-    "ReadableStreamBYOBReader",
-    "ReadableStreamBYOBRequest",
-    "ReadableStreamDefaultController",
-    "ReadableStreamDefaultReader",
-    "Request",
-    "Response",
-    "setImmediate",
-    "setInterval",
-    "setTimeout",
-    "structuredClone",
-    "SubtleCrypto",
-    "TextDecoder",
-    "TextDecoderStream",
-    "TextEncoder",
-    "TextEncoderStream",
-    "TransformStream",
-    "TransformStreamDefaultController",
-    "URL",
-    "URLPattern",
-    "URLSearchParams",
-    "WebSocket",
-    "WritableStream",
-    "WritableStreamDefaultController",
-    "WritableStreamDefaultWriter",
-  ] as const;
-  for (const name of SAFE_HOST_GLOBALS) {
-    if (name in vmContext || !(name in globalThis)) continue;
-    const desc = Object.getOwnPropertyDescriptor(globalThis, name);
-    if (!desc) continue;
-    try {
-      if (desc.get) {
-        // Host globals like Node's `crypto` and `performance` are lazy getters that must be
-        // evaluated against the host globalThis rather than the vm context receiver.
-        const hostName = name;
-        Object.defineProperty(vmContext, hostName, {
-          enumerable: desc.enumerable ?? false,
-          configurable: true,
-          get() {
-            return (globalThis as Record<string, unknown>)[hostName];
-          },
-          set(val: unknown) {
-            Object.defineProperty(vmContext, hostName, {
-              value: val,
-              writable: true,
-              enumerable: true,
-              configurable: true,
-            });
-          },
-        });
-      } else {
-        Object.defineProperty(vmContext, name, desc);
-      }
-    } catch {}
-  }
-  vmContext.global = vmContext;
-  for (const name of builtinModules) {
-    if (
-      name.startsWith("_") ||
-      name.includes("/") ||
-      name.includes(":") ||
-      BLOCKED_NODE_MODULES.has(name) ||
-      name in vmContext
-    ) {
-      continue;
-    }
-    const modName = name;
-    Object.defineProperty(vmContext, modName, {
-      configurable: true,
-      enumerable: false,
-      get() {
-        const loaded = guardedRequire(modName);
-        Object.defineProperty(vmContext, modName, {
-          value: loaded,
-          writable: true,
-          enumerable: false,
-          configurable: true,
-        });
-        return loaded;
-      },
-      set(val: unknown) {
-        Object.defineProperty(vmContext, modName, {
-          value: val,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-      },
-    });
-  }
-
   let lazyReplServerPromise: Promise<import("node:repl").REPLServer> | null =
     null;
   const getReplServer = (): Promise<import("node:repl").REPLServer> => {
@@ -1244,120 +1321,232 @@ const nodeReplWorkerMain = async (
     return lazyReplServerPromise;
   };
 
+  const shQuote = (value: unknown): string => {
+    if (Array.isArray(value)) return value.map(shQuote).join(" ");
+    const text = String(value);
+    switch (workerData.codeShell?.quoting) {
+      case "powershell":
+        return `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
+      case "cmd":
+        return `"${text.replace(/"/g, '""')}"`;
+      default:
+        return `'${text.replace(/'/g, `'\\''`)}'`;
+    }
+  };
+  type ShOptions = { cwd?: string; timeout?: number; background?: boolean; check?: boolean; login?: boolean };
+  type ShValue = {
+    stdout: string;
+    stderr: string;
+    exitCode: number | null;
+    running?: boolean;
+    sessionId?: string;
+    stopped?: boolean;
+    truncated?: boolean;
+  };
+  const runSh = async (command: string, options: ShOptions = {}) => {
+    const value = (await callTool("$sh", {
+      command,
+      ...(options.cwd ? { cwd: options.cwd } : {}),
+      ...(options.timeout ? { timeout: options.timeout } : {}),
+      ...(options.background ? { background: true } : {}),
+      ...(typeof options.login === "boolean" ? { login: options.login } : {}),
+    })) as ShValue;
+    const result = { ...value, ok: value.exitCode === 0 };
+    Object.defineProperty(result, "toString", { value: () => value.stdout, enumerable: false });
+    if (options.check && value.exitCode !== 0 && !value.running) {
+      throw new Error(
+        `sh exited ${value.exitCode}: ${command.slice(0, 200)}\n${value.stderr || value.stdout}`.slice(0, 4000),
+      );
+    }
+    return result;
+  };
+  const shOptions = (value: unknown): ShOptions => {
+    if (typeof value === "number") return { timeout: value };
+    if (!value || typeof value !== "object") return {};
+    const fields = value as Record<string, unknown>;
+    const timeout = [fields.timeout, fields.timeout_ms, fields.timeoutMs].find((entry) => typeof entry === "number");
+    const background = [fields.background, fields.run_in_background, fields.runInBackground].find(
+      (entry) => typeof entry === "boolean",
+    );
+    return {
+      ...(typeof fields.cwd === "string" ? { cwd: fields.cwd } : {}),
+      ...(typeof timeout === "number" ? { timeout } : {}),
+      ...(typeof background === "boolean" ? { background } : {}),
+      ...(typeof fields.check === "boolean" ? { check: fields.check } : {}),
+      ...(typeof fields.login === "boolean" ? { login: fields.login } : {}),
+    };
+  };
+  // An argv as one command line. PowerShell runs a quoted name only through `&`; cmd.exe expands %VAR% even inside
+  // quotes, so an argv part holding % can't pass there literally and is refused rather than changed.
+  const argvCommand = (parts: unknown[]): string => {
+    if (workerData.codeShell?.quoting === "cmd" && parts.some((part) => String(part).includes("%"))) {
+      throw new TypeError("sh: cmd.exe expands %…% even in quotes, so an argv part with % can't pass literally; write the command as a string.");
+    }
+    return (workerData.codeShell?.quoting === "powershell" ? "& " : "") + shQuote(parts);
+  };
+  const noShCommand = () =>
+    new TypeError("sh needs a command: sh`cmd`, sh(\"cmd\", { cwd, timeout, background, check }) or sh({ cmd, ...options }).");
+  const sh = (first: unknown, ...rest: unknown[]) => {
+    if (Array.isArray(first) && "raw" in (first as object)) {
+      const parts = first as unknown as string[];
+      const command = parts.reduce(
+        (acc, part, index) => acc + part + (index < rest.length ? shQuote(rest[index]) : ""),
+        "",
+      );
+      return runSh(command);
+    }
+    if (Array.isArray(first)) {
+      try {
+        return runSh(argvCommand(first), shOptions(rest[0]));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+    if (first && typeof first === "object") {
+      const fields = first as Record<string, unknown>;
+      const command = [fields.cmd, fields.command, fields.script].find((entry) => typeof entry === "string" || Array.isArray(entry));
+      if (command === undefined) {
+        return Promise.reject(noShCommand());
+      }
+      try {
+        return runSh(Array.isArray(command) ? argvCommand(command) : (command as string), {
+          ...shOptions(fields),
+          ...shOptions(rest[0]),
+        });
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+    if (typeof first !== "string" || first.trim() === "") {
+      return Promise.reject(noShCommand());
+    }
+    return runSh(first, shOptions(rest[0]));
+  };
+  const codeProcess = workerData.codeShell
+    ? Object.freeze({
+        env: Object.freeze({ ...(workerData.codeEnv ?? {}) }),
+        cwd: () => workerData.cwd,
+        platform: ipcProcess.platform,
+        arch: ipcProcess.arch,
+        version: ipcProcess.version,
+        versions: Object.freeze({ ...ipcProcess.versions }),
+      })
+    : undefined;
   Object.defineProperties(vmContext, {
-    codeRuntime: {
-      value: codeRuntime,
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    },
-    nodeRepl: {
-      value: codeRuntime,
-      enumerable: false,
-      writable: false,
-      configurable: false,
-    },
-    ...(workerData.deviceControl
+  codeRuntime: {
+    value: codeRuntime,
+    enumerable: true,
+    writable: false,
+    configurable: false,
+  },
+  nodeRepl: {
+    value: codeRuntime,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  },
+  ...(workerData.deviceControl
+    ? {
+        sky: {
+          get: getSky,
+          enumerable: true,
+          configurable: false,
+        },
+        browser: {
+          get: getBrowser,
+          enumerable: true,
+          configurable: false,
+        },
+      }
+    : cloudBrowser
       ? {
-          sky: {
-            get: getSky,
-            enumerable: true,
-            configurable: false,
-          },
           browser: {
-            get: getBrowser,
-            enumerable: true,
-            configurable: false,
-          },
-        }
-      : cloudBrowser
-        ? {
-            browser: {
-              value: cloudBrowser,
-              enumerable: true,
-              writable: false,
-              configurable: false,
-            },
-          }
-        : {}),
-    connect: {
-      get: getConnect,
-      enumerable: true,
-      configurable: false,
-    },
-    history: {
-      value: history,
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    },
-    ...(workerData.memory
-      ? {
-          memory: {
-            value: memory,
+            value: cloudBrowser,
             enumerable: true,
             writable: false,
             configurable: false,
           },
         }
       : {}),
-    tools: {
-      value: tools,
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    },
-    // What models trained on other harnesses write: OpenAI's functions.<name>, Gemini's default_api.<name>,
-    // Codex's text() and ALL_TOOLS. Writable, so a cell may still bind these names itself.
-    ...Object.fromEntries(
-      ["functions", "default_api"].map((name) => [
-        name,
-        { value: tools, enumerable: false, writable: true, configurable: true },
-      ]),
-    ),
-    text: {
-      value: consoleWrite,
-      enumerable: false,
-      writable: true,
-      configurable: true,
-    },
-    print: {
-      value: consoleWrite,
-      enumerable: false,
-      writable: true,
-      configurable: true,
-    },
-    ALL_TOOLS: {
-      get: () => listToolDetails(),
-      enumerable: false,
-      configurable: true,
-    },
-    console: {
-      value: Object.freeze({
-        ...console,
-        log: consoleWrite,
-        info: consoleWrite,
-        warn: consoleWrite,
-        error: consoleWrite,
-        debug: consoleWrite,
-      }),
-      enumerable: false,
-      writable: true,
-      configurable: true,
-    },
-    process: {
-      value: undefined,
-      enumerable: false,
-      writable: false,
-      configurable: false,
-    },
-    require: {
-      value: guardedRequire,
-      enumerable: false,
-      writable: false,
-      configurable: false,
-    },
-  });
+  connect: {
+    get: getConnect,
+    enumerable: true,
+    configurable: false,
+  },
+  history: {
+    value: history,
+    enumerable: true,
+    writable: false,
+    configurable: false,
+  },
+  ...(workerData.memory
+    ? {
+        memory: {
+          value: memory,
+          enumerable: true,
+          writable: false,
+          configurable: false,
+        },
+      }
+    : {}),
+  tools: {
+    value: tools,
+    enumerable: true,
+    writable: false,
+    configurable: false,
+  },
+  ...Object.fromEntries(
+    ["functions", "default_api"].map((name) => [
+      name,
+      { value: tools, enumerable: false, writable: true, configurable: true },
+    ]),
+  ),
+  text: {
+    value: consoleWrite,
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  },
+  print: {
+    value: consoleWrite,
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  },
+  ALL_TOOLS: {
+    get: () => listToolDetails(),
+    enumerable: false,
+    configurable: true,
+  },
+  console: {
+    value: Object.freeze({
+      ...console,
+      log: consoleWrite,
+      info: consoleWrite,
+      warn: consoleWrite,
+      error: consoleWrite,
+      debug: consoleWrite,
+    }),
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  },
+  process: {
+    value: codeProcess,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  },
+  ...(workerData.codeShell
+    ? { sh: { value: sh, enumerable: true, writable: true, configurable: true } }
+    : {}),
+  require: {
+    value: guardedRequire,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  },
+});
 
   const finishEvaluation = () => {
     activeEvaluationId = null;
@@ -1433,12 +1622,18 @@ const nodeReplWorkerMain = async (
       ? ""
       : typeof value === "string"
         ? value
-        : inspect(value, {
-            colors: false,
-            depth: 6,
-            maxArrayLength: 100,
-            maxStringLength: 100_000,
-          });
+        : typeof value === "boolean" || value === null
+          ? String(value)
+          : typeof value === "number"
+            ? Object.is(value, -0)
+              ? "-0"
+              : String(value)
+            : inspect(value, {
+                colors: false,
+                depth: 6,
+                maxArrayLength: 100,
+                maxStringLength: 100_000,
+              });
 
   const evalCellInRepl = async (source: string): Promise<string> => {
     const server = await getReplServer();
@@ -1481,7 +1676,6 @@ const nodeReplWorkerMain = async (
       : {}),
   });
 
-  // Strip leading whitespace and comments so statement/declaration guards cannot be bypassed by comments.
   const stripLeadingComments = (code: string): string => {
     let i = 0;
     const n = code.length;
@@ -1522,9 +1716,6 @@ const nodeReplWorkerMain = async (
     if (!ipcProcess.versions.bun && DYNAMIC_IMPORT_RE.test(source)) {
       return await evalCellInRepl(source);
     }
-    // Fast path 1: compile as a standard Script in program scope first. This handles all sync
-    // expressions, Promise-returning calls, and named `async function` / `class` declarations
-    // (preserving their bindings on vmContext!) without booting node:repl.
     if (!startsWithBrace) {
       let programScript: import("node:vm").Script | undefined;
       let syntaxError: unknown;
@@ -1538,8 +1729,6 @@ const nodeReplWorkerMain = async (
         const value = await programScript.runInContext(vmContext);
         return renderEvalValue(value);
       }
-      // Fast path 2: genuine single top-level `await` expression (never a declaration or statement)
-      // such as `await tools.Read(...)` or `await Promise.all(...)`.
       const hasAwait = /\bawait\b/.test(source);
       const hasReturn = /\breturn\b/.test(source);
       if (hasAwait && !hasReturn && !NON_EXPRESSION_START_RE.test(head)) {
@@ -1556,22 +1745,31 @@ const nodeReplWorkerMain = async (
           exprScript = undefined;
         }
         if (exprScript) {
+          cellLineOffset = 1;
           const value = await exprScript.runInContext(vmContext);
           return renderEvalValue(value);
         }
       }
-      // Fast path 3: top-level `return` cell (run as an async function body).
       if (hasReturn) {
         const body = asFunctionBody(source);
         if (body !== undefined) {
+          cellLineOffset = 1;
           const bodyScript = new vm.Script(body, vmScriptOptions());
           const value = await bodyScript.runInContext(vmContext);
           return renderEvalValue(value);
         }
       }
-      // If there is no top-level await, propagate the original SyntaxError directly.
       if (!hasAwait && syntaxError) {
         throw syntaxError;
+      }
+    }
+    if (workerData.codeShell) {
+      try {
+        new vm.Script(`async function stellaCell() {\n${source}\n}`, vmScriptOptions());
+      } catch (error) {
+        if ((error as Error | undefined)?.name !== "SyntaxError") throw error;
+        cellLineOffset = 1;
+        throw error;
       }
     }
     return await evalCellInRepl(source);
@@ -1589,6 +1787,9 @@ const nodeReplWorkerMain = async (
     }
 
     activeEvaluationId = evaluationId;
+    cellCalls = [];
+    lastToolFailure = undefined;
+    cellLineOffset = 0;
     const scope: EvaluationScope = Object.freeze({ evaluationId });
     activeScope = scope;
     content = [];
@@ -1609,6 +1810,7 @@ const nodeReplWorkerMain = async (
             ? asFunctionBody(code)
             : undefined;
         if (body === undefined) throw error;
+        cellLineOffset = 1;
         if (!ipcProcess.versions.bun && DYNAMIC_IMPORT_RE.test(code)) {
           rendered = await evalCellInRepl(`await ${body}`);
         } else {
@@ -1628,12 +1830,94 @@ const nodeReplWorkerMain = async (
       post({
         type: "evaluation-error",
         evaluationId,
-        error: serializeError(error),
+        error: serializeError(
+          workerData.codeShell ? typedCellError(error, cellLineOffset) : error,
+        ),
         finalCursor: contentCursor,
       });
     } finally {
       finishEvaluation();
     }
+  };
+
+  const typedCellError = (error: unknown, lineOffset: number): unknown => {
+    if ((error as { stellaTyped?: boolean } | null | undefined)?.stellaTyped) return error;
+    const kept = keepCellCalls();
+    // A cell's own errors come from the vm context's realm, so they aren't `instanceof Error` here.
+    if (!(error instanceof Error || utilBuiltin.types.isNativeError(error))) {
+      return thrownValueFailure(inspect(error, { depth: 2, breakLength: Infinity, maxStringLength: 2_000 }), kept);
+    }
+    if (error.name === "NodeReplUncaughtError") return error;
+    // An error thrown after an await reaches here as the REPL's printed `Uncaught <Name>: <message>` text.
+    let name = error.name;
+    let text = error.message;
+    let stack = error.stack;
+    if (/^Uncaught\b/.test(text)) {
+      stack = text;
+      const lines = text.replace(/^Uncaught:?\s*/, "").split("\n").filter((line) => !/^\s+at\s/.test(line));
+      // Node prints `Name: message`; Bun prints `[Name: message]`, followed by the error's own fields in braces.
+      const head = lines.join("\n").trim().replace(/^\[([\s\S]*?)\](?: \{[\s\S]*\})?$/, "$1");
+      const match = head.match(/^([A-Za-z_$][\w$]*)(?: \[[^\]]*\])?: ([\s\S]*)$/);
+      if (!match && !/^[A-Za-z_$][\w$]*Error$/.test(head)) return thrownValueFailure(head, kept);
+      name = match ? match[1]! : head;
+      text = match ? match[2]! : "";
+    }
+    const firstLine = (value: string) => value.split("\n")[0]!.slice(0, 200);
+    const tool =
+      (error as { stellaToolFailure?: { tool: string; line?: number } }).stellaToolFailure ??
+      (lastToolFailure && text.includes(firstLine(lastToolFailure.message)) ? lastToolFailure : undefined);
+    if (tool && lastToolFailure && tool.tool === lastToolFailure.tool) text = lastToolFailure.message;
+    const ownLine = cellLineOf(stack);
+    const line = tool?.line ?? (ownLine !== undefined ? ownLine - lineOffset : undefined);
+    const kind = tool
+      ? "ToolFailure"
+      : name === "SyntaxError"
+        ? "ParseError"
+        : /^Invalid arguments for /.test(text)
+          ? "InvalidToolInput"
+          : /^tools\.[\w$]+ is not a function|Unknown tool|is not a tool\b/.test(text)
+            ? "UnknownTool"
+            : "ExecutionFailure";
+    const what = tool
+      ? `${tool.tool === "$sh" ? "sh" : toolAccess(tool.tool)} failed: ${text}`
+      : kind === "ExecutionFailure" || kind === "ParseError"
+        ? `${name}: ${text}`
+        : text;
+    return typedFailure(kind, line, what, kept);
+  };
+
+  const keepCellCalls = (): string => {
+    const calls = cellCalls;
+    const finished = calls.filter((call) => call.ok);
+    if (calls.length > 0) {
+      Object.defineProperty(vmContext, "lastCalls", {
+        value: Object.freeze(calls.slice()),
+        enumerable: false,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return finished.length > 0
+      ? `\n${finished.length} tool call${finished.length === 1 ? "" : "s"} finished before this and ${finished.length === 1 ? "its result is" : "their results are"} kept in lastCalls (in order, each { tool, args, ok, result }): ${finished
+          .slice(0, 8)
+          .map((call) => (call.tool === "$sh" ? "sh" : toolAccess(call.tool)))
+          .join(", ")}${finished.length > 8 ? ", …" : ""}. Reuse them instead of calling again.`
+      : "";
+  };
+
+  const thrownValueFailure = (shown: string, kept: string): Error =>
+    typedFailure(
+      "ExecutionFailure",
+      undefined,
+      `Uncaught ${shown.slice(0, 4_000)} (a thrown value that isn't an Error has no line; throw new Error(...) for one)`,
+      kept,
+    );
+
+  const typedFailure = (kind: string, line: number | undefined, what: string, kept: string): Error => {
+    const typed = new Error(`${kind}${line ? ` at line ${line}` : ""}: ${what}${kept}`);
+    typed.name = kind;
+    Object.assign(typed, { stellaTyped: true });
+    return typed;
   };
 
   parentPort.on("message", (message: ParentToNodeReplWorkerMessage) => {
@@ -1656,6 +1940,14 @@ const nodeReplWorkerMain = async (
       }
       if (Array.isArray(message.toolNames)) {
         refreshToolNames(message.toolNames);
+      }
+      if (message.inputs && typeof message.inputs === "object") {
+        Object.defineProperty(vmContext, "inputs", {
+          value: Object.freeze({ ...message.inputs }),
+          enumerable: false,
+          writable: true,
+          configurable: true,
+        });
       }
       void evaluate(message.evaluationId, message.code);
       return;
@@ -1716,16 +2008,42 @@ const nodeReplWorkerMain = async (
       const pending = pendingToolCalls.get(message.callId);
       if (!pending) return;
       pendingToolCalls.delete(message.callId);
+      if (workerData.codeShell && content !== null) {
+        cellCalls.push({
+          tool: pending.toolName,
+          args: pending.args ?? {},
+          ok: message.ok,
+          ...(message.ok
+            ? { result: asCodeValue(message.value) }
+            : { error: message.error.message }),
+        });
+      }
       if (message.ok) pending.resolve(asCodeValue(message.value));
       else {
         const error = new Error(message.error.message);
         error.name = message.error.name;
         if (message.error.stack) error.stack = message.error.stack;
+        if (workerData.codeShell) {
+          // Not enumerable, so the REPL's printout of an uncaught error doesn't show it.
+          Object.defineProperty(error, "stellaToolFailure", {
+            value: { tool: pending.toolName, line: pending.line },
+            enumerable: false,
+          });
+          lastToolFailure = {
+            tool: pending.toolName,
+            ...(pending.line ? { line: pending.line } : {}),
+            message: message.error.message.slice(0, 4_000),
+          };
+        }
         pending.reject(error);
       }
     }
   });
 
+  if (!standbyMode) {
+    // Materialize Bun/JSC lazy vm.Context backing global object before reporting ready (zero bindings added).
+    new vm.Script("void 0").runInContext(vmContext);
+  }
   post({ type: "ready" });
 };
 

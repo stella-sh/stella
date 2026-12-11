@@ -1,298 +1,256 @@
 import Foundation
+import LauncherUI
+import Security
 
-extension TreeSigner {
-    /// Signs `commit`'s tree ahead of a move onto it (Stella's sign-commit, InterruptedMove.advance):
-    /// once HEAD gets there the version is already signed, so a move cut short after git moved the
-    /// branch never reads as changed outside Stella. Same trust as signHead: what Stella is about to
-    /// move to.
-    @discardableResult
-    func signCommit(git: GitTool, app: URL, commit: String) throws -> String {
-        guard !commit.isEmpty, !commit.hasPrefix("-") else { throw LauncherError("No commit to sign.") }
-        let resolved = try git.raw(["rev-parse", "--verify", "--quiet", "\(commit)^{commit}"], cwd: app)
-        let sha = resolved.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard resolved.code == 0, !sha.isEmpty else { throw LauncherError("\(commit.prefix(12)) is not a commit here.") }
-        let tree = try git.run(["rev-parse", "\(sha)^{tree}"], cwd: app)
-        if isSigned(git: git, app: app, commit: sha, tree: tree) { return sha }
-        let note = try signature(tree: tree)
-        try git.run(["notes", "--ref", TreeSigner.notesRef, "add", "-f", "-m", note, sha],
-                    cwd: app, extraEnv: GitTool.identityEnv)
-        log("signing: signed \(sha.prefix(12)) tree \(tree.prefix(12)) ahead of the move onto it")
-        return sha
+final class SharedHost {
+    let git: GitTool
+    let signer: TreeSigner
+    let app: URL
+    var progress: ((String, Double, Double) -> Void)?
+    var fetchPublished: (() throws -> String)?
+    var noteReturnedFrom: ((String) -> Void)?
+    var forgetDeps: (() -> Void)?
+    var root: URL? {
+        didSet {
+            free(rootPath)
+            rootPath = root.map { strdup($0.path)! }
+            raw.pointee.root = UnsafePointer(rootPath)
+        }
+    }
+    var hasKnownGood: (() -> Bool)?
+    var takePublished: ((String) throws -> Void)?
+    var knownGoodAllowed: ((String) -> Bool)?
+    var goBack: ((Bool) throws -> Bool)?
+    var restoring: ((String, Double, Double) -> Void)?
+    private var rootPath: UnsafeMutablePointer<CChar>?
+    var error = ""
+    private let appPath: UnsafeMutablePointer<CChar>
+    private let publishedRef: UnsafeMutablePointer<CChar>
+    private let raw: UnsafeMutablePointer<SkHost>
+
+    init(git: GitTool, signer: TreeSigner, app: URL) {
+        self.git = git
+        self.signer = signer
+        self.app = app
+        appPath = strdup(app.path)!
+        publishedRef = strdup("refs/remotes/\(Pins.upstreamRemoteName)/\(Pins.upstreamBranch)")!
+        raw = UnsafeMutablePointer<SkHost>.allocate(capacity: 1)
+        raw.initialize(to: SkHost())
+        raw.pointee.ctx = Unmanaged.passUnretained(self).toOpaque()
+        raw.pointee.kind = SK_HOST_MACOS
+        raw.pointee.app = UnsafePointer(appPath)
+        raw.pointee.sep = CChar(UInt8(ascii: "/"))
+        raw.pointee.pid = Int(getpid())
+        rootPath = strdup(signer.root.path)
+        raw.pointee.root = UnsafePointer(rootPath)
+        raw.pointee.git = { h, args, env, out in
+            let host = SharedHost.of(h)
+            guard let out else { return -1 }
+            var argv: [String] = [], extra: [String: String] = [:]
+            var i = 0
+            while let arg = args?[i] { argv.append(String(cString: arg)); i += 1 }
+            i = 0
+            while let pair = env?[i] {
+                let text = String(cString: pair)
+                if let eq = text.firstIndex(of: "=") { extra[String(text[..<eq])] = String(text[text.index(after: eq)...]) }
+                i += 1
+            }
+            do {
+                let result = try host.git.raw(argv, cwd: host.app, extraEnv: extra)
+                out.pointee.code = result.code
+                out.pointee.out = SharedHost.copy(result.stdoutBytes)
+                out.pointee.out_len = result.stdoutBytes.count
+                out.pointee.err = strdup(result.stderr)
+                guard out.pointee.out != nil, out.pointee.err != nil else {
+                    host.error = "out of memory"
+                    return -1
+                }
+                return 0
+            } catch {
+                host.error = "\(error)"
+                return -1
+            }
+        }
+        raw.pointee.sign = { h, tree in
+            let host = SharedHost.of(h)
+            do { return strdup(try host.signer.signature(tree: SharedHost.text(tree))) } catch {
+                host.error = "\(error)"
+                return nil
+            }
+        }
+        raw.pointee.verify = { h, tree, note in
+            SharedHost.of(h).signer.verify(tree: SharedHost.text(tree), note: SharedHost.text(note)) ? 1 : 0
+        }
+        raw.pointee.tree_key = { h, p256Public, seed in
+            guard let p256Public, let seed else { return 0 }
+            let key = SharedHost.of(h).signer.treeKey()
+            key.p256Public.copyBytes(to: p256Public, count: 65)
+            guard let secret = key.seed else { return 1 }
+            secret.copyBytes(to: seed, count: 32)
+            return 2
+        }
+        raw.pointee.p256_sign = { h, message, len, signature in
+            guard let message, let signature,
+                  let made = SharedHost.of(h).signer.p256Sign(Data(bytes: message, count: len)), made.count == 64
+            else { return 0 }
+            made.copyBytes(to: signature, count: 64)
+            return 1
+        }
+        raw.pointee.p256_verify = { h, message, len, signature in
+            guard let message, let signature else { return 0 }
+            return SharedHost.of(h).signer.p256Verify(Data(bytes: message, count: len), Data(bytes: signature, count: 64)) ? 1 : 0
+        }
+        raw.pointee.random = { _, out, len in
+            guard let out else { return 0 }
+            return SecRandomCopyBytes(kSecRandomDefault, len, out) == errSecSuccess ? 1 : 0
+        }
+        raw.pointee.log = { _, line in log(SharedHost.text(line)) }
+        raw.pointee.progress = { h, status, from, to in SharedHost.of(h).progress?(SharedHost.text(status), from, to) }
+        raw.pointee.fail = { h, message in SharedHost.of(h).error = SharedHost.text(message) }
+        raw.pointee.error = { h in SharedHost.of(h).errorText() }
+        raw.pointee.read_file = { _, path, len in
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: SharedHost.text(path))),
+                  let copied = SharedHost.copy(data) else { return nil }
+            len?.pointee = data.count
+            return copied
+        }
+        raw.pointee.write_file = { h, path, data, len in
+            do {
+                try (data.map { Data(bytes: $0, count: len) } ?? Data()).write(to: URL(fileURLWithPath: SharedHost.text(path)),
+                                                                              options: .atomic)
+                return 0
+            } catch {
+                SharedHost.of(h).error = "\(error)"
+                return -1
+            }
+        }
+        raw.pointee.remove_file = { h, path in
+            do { try FileManager.default.removeItem(atPath: SharedHost.text(path)) } catch let error as NSError {
+                if error.code == NSFileNoSuchFileError { return 1 }
+                SharedHost.of(h).error = "\(error)"
+                return -1
+            }
+            return 0
+        }
+        raw.pointee.remove_dir = { _, path in
+            let fm = FileManager.default, dir = SharedHost.text(path)
+            return (try? fm.contentsOfDirectory(atPath: dir))?.isEmpty == true && (try? fm.removeItem(atPath: dir)) != nil ? 0 : -1
+        }
+        raw.pointee.file_kind = { _, path in
+            guard let type = (try? FileManager.default.attributesOfItem(atPath: SharedHost.text(path)))?[.type]
+                as? FileAttributeType else { return Int32(SK_FILE_NONE) }
+            return Int32(type == .typeRegular ? SK_FILE_REGULAR : SK_FILE_OTHER)
+        }
+        raw.pointee.copy_file = { h, from, to in
+            do {
+                try FileManager.default.copyItem(atPath: SharedHost.text(from), toPath: SharedHost.text(to))
+                return 0
+            } catch {
+                SharedHost.of(h).error = "\(error)"
+                return -1
+            }
+        }
+        raw.pointee.now_ms = { _ in Date().timeIntervalSince1970 * 1000 }
+        raw.pointee.published_ref = UnsafePointer(publishedRef)
+        raw.pointee.fetch_published = { h in
+            let host = SharedHost.of(h)
+            do {
+                guard let fetch = host.fetchPublished else { throw LauncherError("nothing to fetch the published version with") }
+                return strdup(try fetch())
+            } catch {
+                host.error = "\(error)"
+                return nil
+            }
+        }
+        raw.pointee.note_returned_from = { h, head in SharedHost.of(h).noteReturnedFrom?(SharedHost.text(head)) }
+        raw.pointee.forget_deps = { h in SharedHost.of(h).forgetDeps?() }
+        raw.pointee.iso_now = { _ in strdup(ISO8601DateFormatter().string(from: Date())) }
+        raw.pointee.has_known_good = { h in SharedHost.of(h).hasKnownGood?() == true ? 1 : 0 }
+        raw.pointee.take_published = { h, tip in
+            let host = SharedHost.of(h)
+            do {
+                try host.takePublished?(SharedHost.text(tip))
+                return 0
+            } catch {
+                host.error = "\(error)"
+                return -1
+            }
+        }
+        raw.pointee.known_good_allowed = { h, commit in
+            SharedHost.of(h).knownGoodAllowed?(SharedHost.text(commit)) == false ? 0 : 1
+        }
+        raw.pointee.go_back = { h, automatic in
+            let host = SharedHost.of(h)
+            do {
+                guard let goBack = host.goBack else { throw LauncherError("nothing to go back with") }
+                return try goBack(automatic != 0) ? 0 : 1
+            } catch {
+                host.error = "\(error)"
+                return -1
+            }
+        }
+        raw.pointee.restoring = { h, status, from, to in SharedHost.of(h).restoring?(SharedHost.text(status), from, to) }
     }
 
-    func commitIsSigned(git: GitTool, app: URL, commit: String) -> Bool {
-        guard let tree = try? git.raw(["rev-parse", "--verify", "--quiet", "\(commit)^{tree}"], cwd: app),
-              tree.code == 0
-        else { return false }
-        let name = tree.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !name.isEmpty && isSigned(git: git, app: app, commit: commit, tree: name)
+    deinit {
+        free(errorBuffer)
+        free(appPath)
+        free(publishedRef)
+        free(rootPath)
+        raw.deinitialize(count: 1)
+        raw.deallocate()
+    }
+
+    private var errorBuffer: UnsafeMutablePointer<CChar>?
+    private static let outOfMemory: StaticString = "out of memory"
+    private func errorText() -> UnsafePointer<CChar> {
+        free(errorBuffer)
+        errorBuffer = strdup(error)
+        if let errorBuffer { return UnsafePointer(errorBuffer) }
+        return UnsafeRawPointer(SharedHost.outOfMemory.utf8Start).assumingMemoryBound(to: CChar.self)
+    }
+
+    private static func text(_ p: UnsafePointer<CChar>?) -> String { p.map { String(cString: $0) } ?? "" }
+
+    private static func of(_ h: UnsafePointer<SkHost>?) -> SharedHost {
+        Unmanaged<SharedHost>.fromOpaque(h!.pointee.ctx).takeUnretainedValue()
+    }
+
+    private static func copy(_ data: Data) -> UnsafeMutablePointer<CChar>? {
+        guard let out = malloc(data.count + 1)?.assumingMemoryBound(to: CChar.self) else { return nil }
+        data.withUnsafeBytes { bytes in if let base = bytes.baseAddress { memcpy(out, base, data.count) } }
+        out[data.count] = 0
+        return out
+    }
+
+    /// A shared step run with this host, kept alive until it returns (Swift may otherwise end a
+    /// host's life after its last use, freeing the vtable C still reads).
+    func call<T>(_ body: (UnsafePointer<SkHost>) throws -> T) rethrows -> T {
+        try withExtendedLifetime(self) { try body(UnsafePointer(raw)) }
+    }
+
+    func take(_ made: UnsafeMutablePointer<CChar>?) throws -> String {
+        guard let made else { throw LauncherError(error) }
+        defer { free(made) }
+        return String(cString: made)
     }
 }
 
-/// Moves of the checkout cut short.
-///
-/// `<git common dir>/stella-apply-journal.json` (app-source-service.ts ApplyJournal) is written before
-/// a move of HEAD starts, `{"from","to","phase","dirty","at"[,"receipt"]}`, and removed once the move
-/// was kept or put back. Stella (and `advance`) sign `to` before writing it, so a move they made runs
-/// between two signed versions. One cut short (Stella ended mid-move, the Mac shut down) leaves the
-/// journal and a checkout part `from`, part `to`: the launcher settles it (`settle`) before it looks
-/// for changes made outside Stella, so Stella's own half-done move is never offered as one, nor kept
-/// as a mix of two versions.
+extension TreeSigner {
+    @discardableResult
+    func signCommit(git: GitTool, app: URL, commit: String) throws -> String {
+        let host = SharedHost(git: git, signer: self, app: app)
+        return try host.take(host.call { sk_sign_commit($0, commit) })
+    }
+}
+
 enum InterruptedMove {
-    struct Journal {
-        let from: String
-        let to: String
-        let phase: String
-        let dirty: [String]
-        let hasReceipt: Bool
-    }
-
-    private static func isObjectName(_ s: String) -> Bool {
-        (s.count == 40 || s.count == 64) && s.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
-    }
-
-    /// A path git printed, relative to the checkout or absolute.
-    private static func here(_ printed: String, app: URL) -> URL {
-        printed.hasPrefix("/") ? URL(fileURLWithPath: printed) : app.appendingPathComponent(printed)
-    }
-
-    private static func journalURL(git: GitTool, app: URL) throws -> URL {
-        here(try git.run(["rev-parse", "--git-common-dir"], cwd: app), app: app)
-            .appendingPathComponent("stella-apply-journal.json")
-    }
-
-    /// The journal, or nil when there is none (or it can't be read: Stella logs and drops it too).
-    static func read(git: GitTool, app: URL) throws -> Journal? {
-        guard let data = try? Data(contentsOf: try journalURL(git: git, app: app)) else { return nil }
-        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let from = json["from"] as? String, isObjectName(from),
-              let to = json["to"] as? String, isObjectName(to),
-              let phase = json["phase"] as? String, ["moving", "moved", "kept", "taking-back"].contains(phase)
-        else {
-            log("settle: the apply journal can't be read; leaving it to Stella")
-            return nil
-        }
-        let dirty = (json["dirty"] as? [Any])?.compactMap { $0 as? String } ?? []
-        return Journal(from: from, to: to, phase: phase, dirty: dirty, hasReceipt: json["receipt"] is [String: Any])
-    }
-
-    private static func write(git: GitTool, app: URL, from: String, to: String) throws {
-        let body: [String: Any] = [
-            "from": from, "to": to, "phase": "moving", "dirty": [String](),
-            "at": (Date().timeIntervalSince1970 * 1000).rounded(),
-        ]
-        let data = try JSONSerialization.data(withJSONObject: body)
-        try data.write(to: try journalURL(git: git, app: app), options: .atomic)
-    }
-
-    private static func remove(git: GitTool, app: URL) {
-        guard let url = try? journalURL(git: git, app: app) else { return }
-        do { try FileManager.default.removeItem(at: url) } catch let error as NSError {
-            if error.code != NSFileNoSuchFileError { log("settle: could not remove \(url.path): \(error)") }
-        }
-    }
-
-    /// git with paths after "--" in batches.
-    private static func gitPaths(_ git: GitTool, app: URL, _ head: [String], _ paths: [String],
-                                 env: [String: String] = [:]) throws {
-        var at = 0
-        while at < paths.count {
-            let end = min(at + 200, paths.count)
-            try git.run(head + ["--"] + Array(paths[at..<end]), cwd: app, extraEnv: env)
-            at = end
-        }
-    }
-
-    /// git's -z output split at its NULs.
-    private static func nulList(_ git: GitTool, app: URL, _ args: [String], env: [String: String] = [:]) throws -> [String] {
-        let result = try git.raw(args, cwd: app, extraEnv: env)
-        guard result.code == 0 else { throw LauncherError("git \(args.first ?? "") failed: \(result.stderr)") }
-        var fields = result.stdout.components(separatedBy: "\0")
-        if fields.last == "" { fields.removeLast() }
-        return fields
-    }
-
-    /// A move cut short can leave git's lock files behind (git ended mid-write): nothing else runs
-    /// git here now (the launcher holds Stella's lock), and they would make every git step fail.
-    private static func removeStaleLocks(git: GitTool, app: URL) throws {
-        let gitDir = here(try git.run(["rev-parse", "--absolute-git-dir"], cwd: app), app: app)
-        var locks = [gitDir.appendingPathComponent("index.lock"), gitDir.appendingPathComponent("HEAD.lock")]
-        if let branch = try? git.run(["symbolic-ref", "-q", "HEAD"], cwd: app), !branch.isEmpty {
-            locks.append(gitDir.appendingPathComponent(branch + ".lock"))
-        }
-        for lock in locks where FileManager.default.fileExists(atPath: lock.path) {
-            if (try? FileManager.default.removeItem(at: lock)) != nil {
-                log("settle: removed \(lock.path) left by the interrupted move")
-            }
-        }
-    }
-
-    /// Each index entry's blob by path, from `ls-files -s -z` output.
-    private static func indexBlobs(_ listed: [String]) -> [String: String] {
-        var blobs: [String: String] = [:]
-        for line in listed {
-            // "<mode> <blob> <stage>\t<path>"
-            guard let tab = line.firstIndex(of: "\t") else { continue }
-            let fields = line[..<tab].split(separator: " ")
-            if fields.count >= 2 { blobs[String(line[line.index(after: tab)...])] = String(fields[1]) }
-        }
-        return blobs
-    }
-
-    /// Whether the file at `path` holds a strict prefix of `blob`'s content as git checks it out
-    /// (filters applied): a file git was still writing when it was stopped. Its content is in git.
-    private static func partialWrite(_ git: GitTool, app: URL, _ path: String, of blob: String) -> Bool {
-        guard !blob.isEmpty else { return false }
-        let url = app.appendingPathComponent(path)
-        guard let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType,
-              type == .typeRegular,
-              let data = try? Data(contentsOf: url),
-              let full = try? git.raw(["cat-file", "--filters", "--path=\(path)", blob], cwd: app),
-              full.code == 0
-        else { return false }
-        return data.count < full.stdoutBytes.count && full.stdoutBytes.prefix(data.count) == data
-    }
-
-    /// What each of `paths` holds in the working tree now, as git would store it (filters applied, a
-    /// symlink as its target): a scratch copy of the index takes them in. Absent files get "".
-    private static func workingBlobs(_ git: GitTool, app: URL, _ paths: [String]) throws -> [String] {
-        let fm = FileManager.default
-        let index = here(try git.run(["rev-parse", "--git-path", "index"], cwd: app), app: app)
-        let scratch = URL(fileURLWithPath: index.path + ".stella-settle-\(getpid())")
-        try? fm.removeItem(at: scratch)
-        defer { try? fm.removeItem(at: scratch) }
-        if fm.fileExists(atPath: index.path) { try fm.copyItem(at: index, to: scratch) }
-        let env = ["GIT_INDEX_FILE": scratch.path]
-        try gitPaths(git, app: app, ["update-index", "--add", "--remove", "--replace"], paths, env: env)
-        let blobs = indexBlobs(try nulList(git, app: app, ["ls-files", "-s", "-z"], env: env))
-        return paths.map { blobs[$0] ?? "" }
-    }
-
-    /// Settles a move of the checkout that was cut short, before the outside-changes check. Only a
-    /// move between two signed versions (both ends verified now) is settled: every path it touches
-    /// that holds exactly one end's content (or is missing) goes to the end the move settles on
-    /// (`from` for a torn or half-taken-back move, `to` once the branch got there); a path holding
-    /// anything else is someone's edit and is kept, so the check shows it; paths that had edits of
-    /// their own before the move ("dirty") are never touched. The journal goes once the move is
-    /// settled, unless Stella still owes its receipt (it writes that at launch, then drops it).
     static func settle(git: GitTool, signer: TreeSigner, app: URL) {
-        var journal: Journal?
-        do {
-            guard let j = try read(git: git, app: app) else { return }
-            journal = j
-            let head = try git.run(["rev-parse", "HEAD"], cwd: app)
-            if j.phase == "kept" {
-                log("settle: Stella's move \(j.from.prefix(12)) -> \(j.to.prefix(12)) went in; Stella finishes it")
-                return
-            }
-            guard head == j.from || head == j.to else {
-                log("settle: HEAD \(head.prefix(12)) is neither end of the move \(j.from.prefix(12)) -> \(j.to.prefix(12)); nothing of it to settle")
-                return
-            }
-            let targetIsFrom = j.phase == "taking-back" || head == j.from
-            let target = targetIsFrom ? j.from : j.to
-            guard signer.commitIsSigned(git: git, app: app, commit: j.from),
-                  signer.commitIsSigned(git: git, app: app, commit: j.to)
-            else {
-                log("settle: the move \(j.from.prefix(12)) -> \(j.to.prefix(12)) isn't between two signed versions; leaving it to the check")
-                return
-            }
-            try removeStaleLocks(git: git, app: app)
-            let raw = try nulList(git, app: app, ["diff", "--raw", "-z", "--no-abbrev", "--no-renames", j.from, j.to])
-            let dirty = Set(j.dirty)
-            let isNull = { (sha: String) in sha.allSatisfy { $0 == "0" } }
-            var paths: [String] = [], fromBlobs: [String] = [], toBlobs: [String] = []
-            // ":<mode> <mode> <from blob> <to blob> <status>", then the path.
-            var index = 0
-            while index + 1 < raw.count {
-                let fields = raw[index].split(separator: " ")
-                let file = raw[index + 1]
-                index += 2
-                guard fields.count >= 4, !dirty.contains(file) else { continue }
-                paths.append(file)
-                fromBlobs.append(isNull(String(fields[2])) ? "" : String(fields[2]))
-                toBlobs.append(isNull(String(fields[3])) ? "" : String(fields[3]))
-            }
-            let now = paths.isEmpty ? [] : try workingBlobs(git, app: app, paths)
-            let indexed = indexBlobs(try nulList(git, app: app, ["ls-files", "-s", "-z"]))
-            var ours: [String] = [], oursRestore: [String] = [], oursRemove: [String] = []
-            var theirsRestore: [String] = [], kept: [String] = []
-            for (i, file) in paths.enumerated() {
-                let t = targetIsFrom ? fromBlobs[i] : toBlobs[i]
-                let o = targetIsFrom ? toBlobs[i] : fromBlobs[i]
-                let n = now[i]
-                let restorable = !t.isEmpty || indexed[file] != nil
-                if n.isEmpty || n == t || n == o || partialWrite(git, app: app, file, of: o)
-                    || partialWrite(git, app: app, file, of: t) {
-                    // One end's content (or part of it, as git was writing it), or nothing: git's own
-                    // doing, or not done yet.
-                    ours.append(file)
-                    if n == t && (indexed[file] ?? "") == t { continue } // already the target's
-                    if restorable { oursRestore.append(file) } else if !n.isEmpty { oursRemove.append(file) }
-                } else {
-                    kept.append(file)
-                    if restorable { theirsRestore.append(file) }
-                }
-            }
-            if head != target { try git.run(["reset", "--quiet", "--soft", target], cwd: app) }
-            let literal = ["GIT_LITERAL_PATHSPECS": "1"]
-            try gitPaths(git, app: app, ["restore", "--source=\(target)", "--staged", "--worktree"], oursRestore, env: literal)
-            try gitPaths(git, app: app, ["restore", "--source=\(target)", "--staged"], theirsRestore, env: literal)
-            let fm = FileManager.default
-            for file in oursRemove {
-                let url = app.appendingPathComponent(file)
-                try? fm.removeItem(at: url)
-                // Folders the move made for it, now empty.
-                var dir = url.deletingLastPathComponent()
-                while dir.path.count > app.path.count,
-                      (try? fm.contentsOfDirectory(atPath: dir.path))?.isEmpty == true,
-                      (try? fm.removeItem(at: dir)) != nil {
-                    dir = dir.deletingLastPathComponent()
-                }
-            }
-            // Settled once HEAD is the target, every touched path's index entry is the target's, and
-            // every path of ours holds the target's content.
-            var off: [String] = []
-            let settled = try git.run(["rev-parse", "HEAD"], cwd: app) == target
-            if settled && !paths.isEmpty {
-                let touched = Set(paths), oursSet = Set(ours)
-                off += try nulList(git, app: app, ["diff", "--cached", "--name-only", "-z", "--no-renames", target])
-                    .filter { touched.contains($0) }
-                off += try nulList(git, app: app, ["diff", "--name-only", "-z", "--no-renames"])
-                    .filter { oursSet.contains($0) }
-                off += oursRemove.filter {
-                    (try? fm.attributesOfItem(atPath: app.appendingPathComponent($0).path)) != nil
-                }
-            }
-            guard settled, off.isEmpty else {
-                log("settle: the move \(j.from.prefix(12)) -> \(j.to.prefix(12)) is still not settled\(off.first.map { ": \($0)" } ?? ""); leaving it to the check")
-                return
-            }
-            log("settle: Stella's move \(j.from.prefix(12)) -> \(j.to.prefix(12)) (\(j.phase)) was cut short; settled on \(targetIsFrom ? "from" : "to") \(target.prefix(12)): \(oursRestore.count + oursRemove.count) file(s) put back, \(ours.count - oursRestore.count - oursRemove.count) already there, \(kept.count) with other edits kept")
-            if let first = kept.first { log("settle: kept edits in \(first)\(kept.count > 1 ? " and more" : "")") }
-            if targetIsFrom || !j.hasReceipt { remove(git: git, app: app) }
-        } catch {
-            log("settle: could not settle the move \(journal.map { "\($0.from.prefix(12)) -> \($0.to.prefix(12))" } ?? ""): \(error)")
-        }
+        SharedHost(git: git, signer: signer, app: app).call { sk_settle_interrupted_move($0) }
     }
 
-    /// Fast-forwards HEAD to `to` (a descendant) and signs it. `to` is signed and the move journaled
-    /// before git touches a file, as Stella's own moves are: one cut short is settled at the next
-    /// start (`settle`). Not while an earlier move is still unsettled (its journal would be lost).
     static func advance(git: GitTool, signer: TreeSigner, app: URL, to: String) throws {
-        if try read(git: git, app: app) != nil {
-            throw LauncherError("An earlier move of Stella's files is still being finished.")
-        }
-        let from = try git.run(["rev-parse", "HEAD"], cwd: app)
-        try signer.signCommit(git: git, app: app, commit: to)
-        try write(git: git, app: app, from: from, to: to)
-        let moved = try git.raw(["merge", "--ff-only", "--quiet", to], cwd: app)
-        guard moved.code == 0 else {
-            // git refused before or after writing files: put back what it wrote.
-            settle(git: git, signer: signer, app: app)
-            throw LauncherError("git merge failed: \(moved.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
-        }
-        try signer.signHead(git: git, app: app, expected: to)
-        remove(git: git, app: app)
+        let host = SharedHost(git: git, signer: signer, app: app)
+        guard host.call({ sk_advance_head($0, to) }) == 0 else { throw LauncherError(host.error) }
     }
 }

@@ -6,21 +6,23 @@ import { dismissClaudeLoginHeld, presentClaudeLoginHeld } from "@/features/claud
 import { presentAllowanceConnectPlan } from "@/features/chat/connect-plan/connect-plan";
 import { notify } from "@/features/notifications/notification-store";
 import { translateNow } from "@/shared/i18n/active-translator";
-import { desktopSendOutbox, runtimeUnavailable } from "./desktop-send-outbox";
+import { desktopSendOutbox, runtimeUnavailable, type QueuedSend, type SendHolder } from "./desktop-send-outbox";
 import {
   dismissUsageLimitCard,
   presentUsageLimitPaused,
   presentUsageLimitResumed,
-  usageLimitCardId,
 } from "@/features/chat/usage-limit-card";
+import { usageLimitNoticeId, type UsageLimitChoice } from "@stella/contracts/claude-usage-limit";
 import { presentSafeguardBlock } from "@/features/chat/safeguard-card";
 import {
   classifyStellaProviderError,
+  heldTurnCause,
   turnErrorCause,
 } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import { noteChatEvents, noteSendAccepted } from "@/features/anonymous-counts/answered-sends";
 import { noteStellaReply } from "@/features/nudges/usage-nudges-store";
+import { noteFirstAnswer } from "@/features/welcome/first-run";
 import { isSafeguardBlock, type SafeguardAction } from "@stella/contracts/safeguard-block";
 import {
   clearComposerNotices,
@@ -37,6 +39,7 @@ import {
   type PiChatEventsPayload,
   type PiChatPlacedResult,
   type PiChatSend,
+  type PiChatSendStatus,
   type PiChatState,
   type PiChatWatchResult,
 } from "@stella/contracts/pi-chat";
@@ -45,10 +48,16 @@ type Watched = {
   state: PiChatState;
   watchers: number;
   listeners: Set<() => void>;
-  /** Which watch owns `held` and may apply its snapshot; a newer watch, or the last unwatch, moves it on. */
   generation: number;
   held?: PiChatEvent[][];
+  // Whether the runtime counts a watch of ours. Only a watch it took is ours to give back: an unwatch for one that
+  // failed would end another watcher's (the voice feed's) instead.
+  acquired: boolean;
+  retry?: { timer: ReturnType<typeof setTimeout>; delayMs: number };
 };
+
+const WATCH_RETRY_FIRST_MS = 500;
+const WATCH_RETRY_MAX_MS = 15_000;
 
 const EMPTY: PiChatState = emptyPiChat();
 const watched = new Map<string, Watched>();
@@ -62,28 +71,67 @@ const publish = (entry: Watched) => {
   for (const listener of entry.listeners) listener();
 };
 
+const LATEST_ENTRY_MARKS = 64;
+const latestEntryMarks = new Map<string, number>();
+
+const latestEntryId = (state: PiChatState): number | undefined => {
+  let latest: number | undefined;
+  for (const entry of state.entries) if (latest === undefined || entry.id > latest) latest = entry.id;
+  return latest;
+};
+
+const releaseIfIdle = (conversationId: string, entry: Watched) => {
+  if (entry.watchers > 0 || entry.listeners.size > 0 || watched.get(conversationId) !== entry) return;
+  entry.generation += 1;
+  entry.held = undefined;
+  watched.delete(conversationId);
+  const latest = latestEntryId(entry.state);
+  latestEntryMarks.delete(conversationId);
+  if (latest === undefined) return;
+  latestEntryMarks.set(conversationId, latest);
+  if (latestEntryMarks.size > LATEST_ENTRY_MARKS) latestEntryMarks.delete(latestEntryMarks.keys().next().value!);
+};
+
 const entryFor = (conversationId: string): Watched => {
   let entry = watched.get(conversationId);
   if (!entry) {
-    entry = { state: EMPTY, watchers: 0, listeners: new Set(), generation: 0 };
+    entry = { state: EMPTY, watchers: 0, listeners: new Set(), generation: 0, acquired: false };
     watched.set(conversationId, entry);
   }
   return entry;
 };
 
+const stopRetry = (entry: Watched) => {
+  if (entry.retry) clearTimeout(entry.retry.timer);
+  entry.retry = undefined;
+};
+
+const release = (conversationId: string, entry: Watched): Promise<unknown> => {
+  if (!entry.acquired) return Promise.resolve();
+  entry.acquired = false;
+  return api()?.request({ op: "unwatch", conversationId }).catch(() => undefined) ?? Promise.resolve();
+};
+
 const attach = (conversationId: string, entry: Watched) => {
   const chat = api();
   if (!chat) return;
+  if (entry.retry) clearTimeout(entry.retry.timer);
   const generation = ++entry.generation;
   const held: PiChatEvent[][] = [];
   entry.held = held;
   void chat.request({ op: "watch", conversationId }).then(
     (result) => {
-      if (entry.generation !== generation) return;
+      if (entry.generation !== generation || entry.watchers === 0) {
+        // Superseded or left while it was on its way: the runtime still counted it.
+        void chat.request({ op: "unwatch", conversationId }).catch(() => undefined);
+        return;
+      }
+      entry.acquired = true;
       const { snapshot, hasOlder, remote } = result as PiChatWatchResult;
       let state = reducePiChat({ ...entry.state, hasOlder, remote: remote ?? [] }, [snapshot]);
       for (const events of held) state = reducePiChat(state, events);
       entry.held = undefined;
+      entry.retry = undefined;
       entry.state = state;
       publish(entry);
     },
@@ -92,6 +140,16 @@ const attach = (conversationId: string, entry: Watched) => {
       entry.held = undefined;
       entry.state = { ...entry.state, failure: error instanceof Error ? error.message : String(error) };
       publish(entry);
+      // Nothing reaches this window for a chat it isn't watching: runs, replies and tools would all go unseen while
+      // the chat stays open (the working indicator then ends when the send is placed). Keep asking until it's watched.
+      if (entry.watchers === 0) return;
+      const delayMs = entry.retry ? Math.min(entry.retry.delayMs * 2, WATCH_RETRY_MAX_MS) : WATCH_RETRY_FIRST_MS;
+      entry.retry = {
+        delayMs,
+        timer: setTimeout(() => {
+          if (entry.generation === generation && entry.watchers > 0) attach(conversationId, entry);
+        }, delayMs),
+      };
     },
   );
 };
@@ -100,7 +158,7 @@ const clearStaleNotices = (
   conversationId: string,
   options: { keepVoiceFailure?: boolean } = {},
 ) => {
-  const usageLimit = usageLimitCardId(conversationId);
+  const usageLimit = usageLimitNoticeId(conversationId);
   clearComposerNotices(
     conversationId,
     (notice) =>
@@ -110,10 +168,14 @@ const clearStaleNotices = (
   );
 };
 
-const resumeUsageLimit = async (conversationId: string) => {
+export const PI_RUNTIME_MISSING = "Stella's runtime isn't available.";
+export const PI_RUNTIME_UNAVAILABLE = "Stella's runtime is not available.";
+export const PI_SEND_HOLD_FAILED = "Couldn't hold this message behind the one before it. Send it again in a moment.";
+
+const resumeUsageLimit = async (conversationId: string, choice?: UsageLimitChoice) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime isn't available.");
-  await chat.request({ op: "resumeUsageLimit", conversationId });
+  if (!chat) throw new Error(PI_RUNTIME_MISSING);
+  await chat.request({ op: "resumeUsageLimit", conversationId, ...(choice ? { choice } : {}) });
 };
 
 const presentUsageLimit = (conversationId: string, event: PiChatEvent & { type: "engine_status" }) => {
@@ -121,7 +183,7 @@ const presentUsageLimit = (conversationId: string, event: PiChatEvent & { type: 
     presentUsageLimitPaused(
       conversationId,
       event.paused ?? { reply: true, tasks: 0, ...(event.until !== undefined ? { until: event.until } : {}) },
-      () => resumeUsageLimit(conversationId),
+      (choice) => resumeUsageLimit(conversationId, choice),
     );
     return;
   }
@@ -132,11 +194,10 @@ const presentUsageLimit = (conversationId: string, event: PiChatEvent & { type: 
 
 const resolveSafeguard = async (conversationId: string, action: SafeguardAction) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime isn't available.");
+  if (!chat) throw new Error(PI_RUNTIME_MISSING);
   await chat.request({ op: "safeguard", conversationId, action });
 };
 
-// Continuing is the person's call: the cut-off text stays as it is, and nothing is sent until they ask.
 const presentCutOff = (conversationId: string) => {
   const id = `cut-off:${conversationId}`;
   const label = translateNow("shell.notifications.cutOff.continue");
@@ -159,8 +220,6 @@ const presentCutOff = (conversationId: string) => {
 
 const providerErrorNoticeId = (conversationId: string) => `provider-error:${conversationId}`;
 
-// `retrying`: the runtime already said it will ask again, so the failed attempt that ends next
-// isn't where the turn stops; only the last attempt's failure is shown.
 const presentEvents = (conversationId: string, events: readonly PiChatEvent[], retrying: boolean) => {
   for (const event of events) {
     if (event.type === "auto_retry_start") {
@@ -169,7 +228,6 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
       continue;
     }
     if (event.type === "model_picked") {
-      // The runtime saved the pick; the pickers and the account's model re-read it.
       window.dispatchEvent(new CustomEvent("stella:local-model-preferences-changed"));
       continue;
     }
@@ -178,13 +236,12 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
       continue;
     }
     if (event.type === "engine_status" && (event.state === "usage-limit" || event.state === "usage-limit-end")) {
-      // Counted once, on the computer whose engine was paused: every open desktop shows the pause.
-      if (event.state === "usage-limit" && event.here) recordAnonymousCount({ type: "turn_error", kind: "usage-limit-paused" });
+      if (event.state === "usage-limit" && event.here) recordAnonymousCount({ type: "turn_error", kind: "usage-limit-paused", cause: heldTurnCause("usage-limit") });
       presentUsageLimit(conversationId, event);
       continue;
     }
     if (event.type === "engine_status" && event.state === "login-required") {
-      recordAnonymousCount({ type: "turn_error", kind: "login-required" });
+      recordAnonymousCount({ type: "turn_error", kind: "login-required", cause: heldTurnCause("login-required", event.cause) });
       presentClaudeLoginHeld(conversationId, event.email, event.cause);
       continue;
     }
@@ -208,7 +265,6 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
     if (message?.role !== "assistant") continue;
     if (isSafeguardBlock(message)) continue;
     if (message.stopReason === "error") {
-      // Counted where the turn ends: an attempt the runtime asks again isn't a failed turn.
       if (!askingAgain) {
         recordAnonymousCount({
           type: "turn_error",
@@ -223,7 +279,10 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
         });
       }
     } else if (message.stopReason !== "aborted") {
-      if (message.stopReason === "stop") noteStellaReply();
+      if (message.stopReason === "stop") {
+        noteStellaReply();
+        if (!("welcome" in message) && !("reminder" in message)) noteFirstAnswer();
+      }
       clearStaleNotices(conversationId, { keepVoiceFailure: true });
       if (message.stopReason === "length") presentCutOff(conversationId);
     }
@@ -234,13 +293,34 @@ const changesWhatShows = (event: PiChatEvent) => event.type !== "message_update"
 
 let runtimeReady = true;
 
+const ANSWERS_SEND = new Set<PiChatEvent["type"]>([
+  "submission",
+  "run_end",
+  "send_moved",
+  "snapshot",
+  "journal",
+  "entry_appended",
+  "message_end",
+]);
+
+const mayAnswerSend = (event: PiChatEvent) => ANSWERS_SEND.has(event.type);
+
+const holderOf = (result: unknown): SendHolder => {
+  const placed = (result as Partial<PiChatPlacedResult> | undefined)?.placed;
+  if (!placed) return {};
+  return {
+    ...(placed.runId.startsWith("placed:") ? { dispatchId: placed.runId.slice("placed:".length) } : {}),
+    userMessageId: placed.userMessageId,
+  };
+};
+
 const listen = () => {
   if (unsubscribeEvents) return;
   unsubscribeEvents = api()?.onEvents(({ conversationId, events }) => {
-    // A send the runtime took but couldn't run comes back as not sent, whichever chat is open.
     for (const event of events) {
       if (event.type === "send_failed") desktopSendOutbox.failedLater(event.requestId, event.message);
     }
+    if (events.some(mayAnswerSend)) desktopSendOutbox.observed(conversationId);
     const entry = watched.get(conversationId);
     if (!entry || entry.watchers === 0) return;
     presentEvents(conversationId, events, entry.state.retry !== undefined);
@@ -259,10 +339,12 @@ const listen = () => {
       desktopSendOutbox.wake();
       for (const [conversationId, entry] of watched) {
         if (entry.watchers === 0) continue;
-        void api()
-          ?.request({ op: "unwatch", conversationId })
-          .catch(() => undefined)
-          .then(() => attach(conversationId, entry));
+        const generation = ++entry.generation;
+        stopRetry(entry);
+        entry.held = undefined;
+        void release(conversationId, entry).then(() => {
+          if (entry.generation === generation && entry.watchers > 0) attach(conversationId, entry);
+        });
       }
     }
     runtimeReady = ready;
@@ -281,7 +363,9 @@ export const watchPiChat = (conversationId: string): (() => void) => {
     if (entry.watchers > 0) return;
     entry.generation += 1;
     entry.held = undefined;
-    void chat.request({ op: "unwatch", conversationId }).catch(() => undefined);
+    stopRetry(entry);
+    void release(conversationId, entry);
+    releaseIfIdle(conversationId, entry);
   };
 };
 
@@ -290,22 +374,27 @@ export const subscribePiChat = (conversationId: string, listener: () => void): (
   entry.listeners.add(listener);
   return () => {
     entry.listeners.delete(listener);
+    releaseIfIdle(conversationId, entry);
   };
 };
 
 export const piChatSnapshot = (conversationId: string | null): PiChatState =>
   (conversationId ? watched.get(conversationId)?.state : undefined) ?? EMPTY;
 
+export const piChatLatestEntryId = (conversationId: string): number | undefined => {
+  const entry = watched.get(conversationId);
+  return entry ? latestEntryId(entry.state) : latestEntryMarks.get(conversationId);
+};
+
 export const submitPiChat = async (
   conversationId: string,
   requestId: string,
   text: string,
   send?: PiChatSend,
-  /** When Send was pressed, if that was before now (a sent dictation, once its transcript is in). */
   sentAt?: number,
 ): Promise<PiChatPlacedResult["placed"] | undefined> => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   clearStaleNotices(conversationId);
   const sentAfterSequence = chatHead(conversationId);
   const kept = desktopSendOutbox.keep({
@@ -319,18 +408,14 @@ export const submitPiChat = async (
   if (desktopSendOutbox.behind(conversationId, requestId)) {
     void desktopSendOutbox.flush(conversationId);
     if (kept) return undefined;
-    // An earlier message to this chat is still waiting, and this one couldn't be saved to wait
-    // behind it (storage full, say): sending it now would put it first. It stays in the composer.
-    throw new Error("Couldn't hold this message behind the one before it. Send it again in a moment.");
+    throw new Error(PI_SEND_HOLD_FAILED);
   }
   desktopSendOutbox.claim(requestId);
-  // Whatever this offer's outcome, the chat's queue goes on after it, unless the runtime went away:
-  // then the outbox's retry owns the queue.
   let parked = false;
   try {
     const result = await chat.request({ op: "submit", conversationId, requestId, text, ...(send ? { send } : {}) });
     noteSendAccepted(requestId);
-    desktopSendOutbox.taken(requestId);
+    desktopSendOutbox.taken(requestId, holderOf(result));
     return (result as Partial<PiChatPlacedResult> | undefined)?.placed;
   } catch (error) {
     if (kept && runtimeUnavailable(error)) {
@@ -338,9 +423,7 @@ export const submitPiChat = async (
       desktopSendOutbox.later();
       return undefined;
     }
-    // Already shown as not sent while it hung: the row keeps its Retry instead of vanishing.
     if (kept && desktopSendOutbox.shownNotSent(requestId)) return undefined;
-    // Turned down: it stays in the chat as not sent, with Retry, rather than vanishing with a toast.
     if (kept) desktopSendOutbox.fail(requestId, error instanceof Error ? error.message : String(error));
     throw error;
   } finally {
@@ -349,12 +432,9 @@ export const submitPiChat = async (
   }
 };
 
-// A send offered before without an answer (the runtime restarted mid-request, say) is looked up by its
-// request id before it is offered again, so a reply lost on the way doesn't become a second turn. One a
-// Retry gave a fresh id is looked up under every id it went out under before.
 desktopSendOutbox.setRecheck(async (entry) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   for (const requestId of [...(entry.predecessors ?? []), entry.requestId]) {
     const result = (await chat.request({
       op: "journaled",
@@ -366,10 +446,26 @@ desktopSendOutbox.setRecheck(async (entry) => {
   return false;
 });
 
+const askSend = async (op: "sendStatus" | "sendFence", entry: QueuedSend, wake = true): Promise<PiChatSendStatus> => {
+  const chat = api();
+  if (!chat) return { status: "unknown" };
+  const answer = (await chat.request({
+    op,
+    conversationId: entry.conversationId,
+    requestId: entry.requestId,
+    ...(entry.taken?.dispatchId ? { dispatchId: entry.taken.dispatchId } : {}),
+    ...(op === "sendStatus" && !wake ? { wake: false } : {}),
+  })) as PiChatSendStatus | undefined;
+  return answer?.status ? answer : { status: "unknown" };
+};
+
+desktopSendOutbox.setStatus(async (entry, wake) => await askSend("sendStatus", entry, wake));
+desktopSendOutbox.setFence(async (entry) => await askSend("sendFence", entry));
+
 desktopSendOutbox.setDeliver(async (entry) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
-  await chat.request({
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
+  const result = await chat.request({
     op: "submit",
     conversationId: entry.conversationId,
     requestId: entry.requestId,
@@ -377,22 +473,21 @@ desktopSendOutbox.setDeliver(async (entry) => {
     ...(entry.send ? { send: entry.send } : {}),
   });
   noteSendAccepted(entry.requestId);
+  return holderOf(result);
 });
 
 export const importLocalPiChat = async (conversationId: string, fromConversationId: string): Promise<number> => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   const result = (await chat.request({ op: "importLocal", conversationId, fromConversationId })) as
     | { imported?: number }
     | undefined;
   return result?.imported ?? 0;
 };
 
-// Null when Stella's runtime isn't reachable yet, so the caller can try again.
 export const seedPiChatWelcome = async (conversationId: string): Promise<boolean | null> => {
   const chat = api();
   if (!chat) return null;
-  // The stella.sh guide this install came from, when there is one, shapes the welcome.
   const guide = await window.desktop?.system?.getInstallGuide?.().catch(() => null);
   const result = (await chat.request({ op: "welcome", conversationId, ...(guide ? { guide } : {}) })) as
     | { seeded?: boolean }
@@ -423,7 +518,7 @@ export const piChatAgents = async (conversationId: string): Promise<DesktopThrea
       agentType: "general",
       description: agent.description,
       status: agent.agentStatus === "canceled" ? "canceled" : agent.status === "waiting" ? "running" : agent.status,
-      ...(agent.status === "waiting" ? { waitingFor: agent.waitingFor?.trim() || "a message" } : {}),
+      ...(agent.status === "waiting" ? { waitingFor: agent.waitingFor?.trim() || translateNow("app.chat.activity.aMessage") } : {}),
       ...(agent.status === "running" && agent.paused ? { paused: agent.paused } : {}),
       ...(agent.status === "running" && agent.longCall ? { longCall: agent.longCall } : {}),
       startedAt: agent.startedAt,

@@ -1,14 +1,13 @@
 import { memo, type ReactNode } from "react";
 import { getCronTriggerKind, type LocalCronJobRecord } from "@stella/contracts/scheduling";
-import { formatNextRun } from "@stella/contracts/schedule-format";
 import { isEventIdle } from "@stella/contracts/schedule-triggers";
 import { openScheduleFocused } from "@/features/schedule/schedule-focus";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { useT } from "@/shared/i18n";
+import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { EmptyState, Icons, type IconData } from "../../kit";
-import { BODY_TEXT, TextScope } from "../../kit/compat";
 import { minimizedTray } from "../../shell/dock/minimized-tray-store";
+import { nextRunText } from "../../shell/sidebar-sections/schedule-labels";
 import { ACTIVITY_SCALE, ActivityScaleScope, type ActivityScale } from "../../shell/workspace/activity-rows";
 import { WorkspaceSections } from "../../shell/workspace/WorkspaceSections";
 import { look, useTokens } from "../../theme";
@@ -18,7 +17,6 @@ import { useLookText } from "../seams";
 import { MoreRow, QuietLine, RailRow, studioLook } from "./parts";
 import { WORDS } from "./words";
 
-/** Where a section's list is shown: in the rail (a few rows, a quiet line when empty) or in the collapsed rail's popover (more rows, the app's own empty state). */
 export type ListPlace = "rail" | "popover";
 
 type ListProps = { place: ListPlace; onNavigate?: () => void };
@@ -27,13 +25,11 @@ const LIMIT: Record<ListPlace, number> = { rail: 6, popover: 14 };
 
 const keyOf = (id: string) => id.replace(/[^\w-]/gu, "_").slice(-40);
 
-/** The activity rows at the rail's own density. */
 const RAIL_SCALE: ActivityScale = {
   ...ACTIVITY_SCALE.compact,
   title: 13,
   meta: 11.5,
   label: 11.5,
-  step: 12,
   icon: 14,
   iconBox: 16,
   rowPy: 5,
@@ -47,17 +43,16 @@ const RAIL_SCALE: ActivityScale = {
   pad: { top: 0, x: 8, bottom: 2 },
 };
 
-/** The running tasks: Activity's own rows, so a row unfolds its steps and opens its task exactly as Activity does. */
 export const TasksList = memo(function TasksList({ any }: { any: boolean }) {
   const words = useLookText(WORDS);
   if (!any) return <QuietLine id="studio-tasks-empty">{words.nothingRunning}</QuietLine>;
   return (
     <col id="studio-tasks" w="full" minW={0}>
-      <TextScope base={BODY_TEXT}>
+      <>
         <ActivityScaleScope scale={RAIL_SCALE}>
           <WorkspaceSections variant="overview" searchMode="quick" focus="progress" />
         </ActivityScaleScope>
-      </TextScope>
+      </>
     </col>
   );
 });
@@ -79,7 +74,6 @@ function AppLine({ row, onNavigate }: { row: AppRow; onNavigate?: () => void }) 
   );
 }
 
-/** The user's Apps, then their Views, opening as the Apps place opens them. */
 export const AppsList = memo(function AppsList({ rows, place, onNavigate }: ListProps & { rows: readonly AppRow[] }) {
   const t = useT();
   if (rows.length === 0) {
@@ -110,13 +104,13 @@ export const AppsList = memo(function AppsList({ rows, place, onNavigate }: List
 });
 
 
-const ageOf = (at: number, now: number): string => {
+const ageOf = (at: number, now: number, t: ReturnType<typeof useT>): string => {
   const mins = Math.round(Math.max(0, now - at) / 60_000);
   if (mins < 1) return "";
-  if (mins < 60) return `${mins}m`;
+  if (mins < 60) return t("app.looks.age.minutes", { count: mins });
   const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
+  if (hours < 24) return t("app.looks.age.hours", { count: hours });
+  return t("app.looks.age.days", { count: Math.round(hours / 24) });
 };
 
 export const FilesList = memo(function FilesList({ rows, place, onNavigate }: ListProps & { rows: readonly FileRow[] }) {
@@ -135,7 +129,7 @@ export const FilesList = memo(function FilesList({ rows, place, onNavigate }: Li
           id={`studio-file-${keyOf(row.id)}`}
           glyph={(color) => <DisplayTabIcon kind={row.kind} size={15} color={color} />}
           title={row.title}
-          meta={row.tabId ? undefined : ageOf(row.at, now)}
+          meta={row.tabId ? undefined : ageOf(row.at, now, t)}
           lit={row.lit}
           onPress={() => {
             onNavigate?.();
@@ -160,9 +154,10 @@ export const FilesList = memo(function FilesList({ rows, place, onNavigate }: Li
 
 const KIND_ICON: Record<string, IconData> = { reminder: Icons.stella.Clock, task: Icons.stella.Wand2, watch: Icons.stella.Eye };
 
-/** Upcoming scheduled tasks, reminders and watches; a row opens Schedule on that entry. */
 export const ScheduleList = memo(function ScheduleList({ jobs, place, onNavigate }: ListProps & { jobs: readonly LocalCronJobRecord[] }) {
   const t = useT();
+  const tPlural = useTPlural();
+  const locale = useLocale();
   const words = useLookText(WORDS);
   const now = useMinute();
   if (jobs.length === 0) {
@@ -181,7 +176,7 @@ export const ScheduleList = memo(function ScheduleList({ jobs, place, onNavigate
           id={`studio-schedule-${keyOf(job.id)}`}
           icon={KIND_ICON[getCronTriggerKind(job.payload)] ?? Icons.stella.Clock}
           title={job.name.trim() || t("global.schedule.untitledTask")}
-          meta={isEventIdle(job.nextRunAtMs) ? undefined : formatNextRun(job.nextRunAtMs, now)}
+          meta={isEventIdle(job.nextRunAtMs) ? undefined : nextRunText(job.nextRunAtMs, now, { t, tPlural, locale })}
           onPress={() => {
             onNavigate?.();
             openScheduleFocused(job.id);
@@ -202,7 +197,6 @@ export const ScheduleList = memo(function ScheduleList({ jobs, place, onNavigate
   );
 });
 
-/** A list in the collapsed rail's popover: its title, the way to all of it, and the rows scrolling under them. */
 export function PopoverList({ title, action, children }: { title: string; action?: { label: string; onPress: () => void }; children: ReactNode }) {
   return (
     <col w="full" pad={8} gap={2}>

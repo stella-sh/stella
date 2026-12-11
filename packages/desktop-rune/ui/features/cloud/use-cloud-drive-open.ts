@@ -2,8 +2,9 @@ import { useCallback } from "react";
 import { confirmedDriveEntry, type ConversationFileEntry } from "@/features/workspace-display/derive-conversation-files";
 import { resolveDrivePathKind } from "./drive-folder";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { deviceFilesCurrent, deviceFilesGeneration } from "@/features/workspace-display/device-files-generation";
+import { translateNow } from "@/shared/i18n";
 
 export type ConversationFileOpenKind =
   | "local"
@@ -31,9 +32,8 @@ export const openConversationFile = async (
   }
   if (kind === "cloud-not-stored") {
     showToast({
-      title: "File isn’t stored in Drive",
-      description:
-        "This output stayed in the task’s workspace and has no reusable cloud file to open.",
+      title: translateNow("cloudDrive.open.notStored"),
+      description: translateNow("cloudDrive.open.notStoredBody"),
       variant: "error",
     });
     return false;
@@ -42,7 +42,6 @@ export const openConversationFile = async (
   // (a phone's sign-out or account switch) opens nothing and goes into no one's Files.
   const generation = deviceFilesGeneration();
   try {
-    // A link that may name a file or a folder opens as whichever the Drive has at that path.
     const file = entry.cloudDriveFile!;
     const opened = file.kind === "link"
       ? confirmedDriveEntry(entry, await resolveDrivePathKind(file.path, entry.payload.cloudDriveOwner).catch(() => "missing" as const))
@@ -53,11 +52,11 @@ export const openConversationFile = async (
     return true;
   } catch (error) {
     showToast({
-      title: "Couldn’t open this Drive file",
+      title: translateNow("cloudDrive.open.failed"),
       description:
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Try again in a moment.",
+          : translateNow("cloudDrive.tryAgainSoon"),
       variant: "error",
     });
     return false;

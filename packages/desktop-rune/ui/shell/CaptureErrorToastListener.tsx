@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { useT } from "@/shared/i18n";
 
 export function CaptureErrorToastListener() {

@@ -4,11 +4,12 @@ import type {
   HelperFetchResult,
 } from "@stella/contracts/turn-plane/device-requests";
 import {
-  deviceFileMissingMessage,
+  deviceFileMissingText,
   type DeviceFileMissingReason,
 } from "@stella/contracts/device-files";
 import { REMOTE_VIEW_DENIAL_PREFIX } from "../api/display.js";
 import { EVIDENCE_THUMBNAIL_VARIANT } from "@stella/contracts/chat-evidence-thumbnails";
+import { t } from "./i18n-service.js";
 
 export type DeviceRequestHandlers = {
   readFile: (payload: {
@@ -61,7 +62,7 @@ const failure = (error: unknown): DeviceRequestAnswer => {
   const message =
     error instanceof Error && error.message.trim()
       ? error.message.trim()
-      : "Your computer could not answer that request.";
+      : t("devices.requests.couldNotAnswer");
   const forbidden =
     message.startsWith(REMOTE_VIEW_DENIAL_PREFIX) ||
     message.includes("from mobile is limited") ||
@@ -85,7 +86,7 @@ export const serveDeviceRequest = async (
     return {
       ok: false,
       code: "failed",
-      message: "Stella on your computer is still starting. Try again in a moment.",
+      message: t("devices.requests.stillStarting"),
     };
   }
   try {
@@ -106,7 +107,7 @@ export const serveDeviceRequest = async (
           return {
             ok: false,
             code: "not_found",
-            message: deviceFileMissingMessage(result.reason, result.path),
+            message: deviceFileMissingText(result.reason, result.path, t),
           };
         }
         return {
@@ -124,7 +125,7 @@ export const serveDeviceRequest = async (
         const handler =
           request.method === "file.stat" ? handlers.statPath : handlers.listFolder;
         if (!handler) {
-          return { ok: false, code: "failed", message: "This version of Stella can't do that." };
+          return { ok: false, code: "failed", message: t("devices.requests.unsupported") };
         }
         return json(
           await handler({
@@ -154,7 +155,7 @@ export const serveDeviceRequest = async (
       case "claude.login.cancel": {
         const login = handlers.claudeLogin;
         if (!login) {
-          return { ok: false, code: "failed", message: "Claude Code sign-in isn't available on this computer." };
+          return { ok: false, code: "failed", message: t("devices.requests.claudeSignInUnavailable") };
         }
         const run =
           request.method === "claude.login.start"
@@ -166,24 +167,24 @@ export const serveDeviceRequest = async (
       }
       case "helper.fetch": {
         if (!handlers.helperFetch) {
-          return { ok: false, code: "failed", message: "This version of Stella can't run Apps for other devices. Update Stella on this computer." };
+          return { ok: false, code: "failed", message: t("devices.requests.appsUnsupported") };
         }
         try {
           return json(await handlers.helperFetch(request.params));
         } catch (error) {
           const code = (error as { code?: unknown }).code;
-          const message = error instanceof Error && error.message ? error.message.slice(0, 2_000) : "The App's helper didn't answer.";
+          const message = error instanceof Error && error.message ? error.message.slice(0, 2_000) : t("devices.requests.helperNoAnswer");
           return { ok: false, code: code === "not_found" || code === "forbidden" || code === "too_large" || code === "timeout" ? code : "failed", message };
         }
       }
       case "savedValues.release": {
         if (!handlers.releaseSavedValue) {
-          return { ok: false, code: "failed", message: "Saved values aren't available on this computer." };
+          return { ok: false, code: "failed", message: t("devices.requests.savedValuesUnavailable") };
         }
         return json(await handlers.releaseSavedValue(request.params));
       }
       default:
-        return { ok: false, code: "bad_request", message: "Unknown request." };
+        return { ok: false, code: "bad_request", message: t("devices.requests.unknown") };
     }
   } catch (error) {
     return failure(error);

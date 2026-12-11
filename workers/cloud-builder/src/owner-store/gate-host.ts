@@ -71,6 +71,7 @@ export type GateHostDependencies = {
   relayDeviceRequest: OwnerHost["relayDeviceRequest"];
   cancelDispatch: (input: OwnerGateCancelInput) => Promise<OwnerGateStatusResult>;
   devices: () => Promise<{ devices: DeviceDestination[] }>;
+  waitForDeviceSettle?: (deviceId: string, maxWaitMs: number) => Promise<void>;
   homeChanged: (ownerGeneration: string, revision: number) => Promise<void>;
   changeMemoryPolicy: OwnerHost["changeMemoryPolicy"];
   applyOwnerEvents: (events: OwnerEvent[]) => Promise<void>;
@@ -103,6 +104,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   purgeOwner: deps.purgeOwner,
 
   deviceDestinations: async () => (await deps.devices()).devices,
+  ...(deps.waitForDeviceSettle ? { waitForDeviceSettle: deps.waitForDeviceSettle } : {}),
 
   relayDeviceRequest: (input) => deps.relayDeviceRequest(input),
 
@@ -132,6 +134,8 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
           ...(input.attachments?.length
             ? { attachments: [...input.attachments] }
             : {}),
+          ...(input.scheduled ? { scheduled: true } : {}),
+          ...(input.owesStarter ? { owesStarter: true } : {}),
         },
       },
       expectedGeneration: input.ownerGeneration,
@@ -309,18 +313,18 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
           [HEADER_CONVERSATION_ID]: input.conversationId,
           [TURN_OWNER_GENERATION_HEADER]: input.ownerGeneration,
         },
-        body: JSON.stringify({ since: input.since, until: input.until }),
+        body: JSON.stringify({ since: input.since, until: input.until, clientMsgIds: input.clientMsgIds ?? [] }),
       },
     );
     if (response.status === 404 || response.status === 410) {
       await response.body?.cancel().catch(() => undefined);
-      return { background: 0, posted: 0 };
+      return { background: 0, posted: 0, running: 0 };
     }
-    const body = (await response.json().catch(() => null)) as { background?: unknown; posted?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as { background?: unknown; posted?: unknown; running?: unknown } | null;
     if (!response.ok || typeof body?.background !== "number" || typeof body.posted !== "number") {
       throw new RpcError("UNAVAILABLE", `The conversation did not say what it held (${response.status}).`, { retryable: true });
     }
-    return { background: body.background, posted: body.posted };
+    return { background: body.background, posted: body.posted, running: typeof body.running === "number" ? body.running : 0 };
   },
 
   async startAgentMessageTurn(input) {
@@ -388,12 +392,22 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
             ? { originConversationId: input.originConversationId }
             : {}),
           ...(input.workspace ? { workspace: input.workspace } : {}),
+          ...(input.scheduled ? { scheduled: true as const } : {}),
         },
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new DispatchError(message, !(error instanceof CloudAgentDispatchRefused));
     }
+  },
+
+  async settleCloudAgentLog(input) {
+    const response = await deps.env.BUILD_SESSIONS.getByName(input.threadId).fetch("https://build-session/agent-log/settle", {
+      method: "POST",
+    });
+    const body = (await response.json().catch(() => null)) as { pending?: unknown } | null;
+    if (!response.ok || typeof body?.pending !== "number") throw new Error(`Agent log settle failed (${response.status}).`);
+    return { pending: body.pending };
   },
 
   async cancelAgentTurn(input) {

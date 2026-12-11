@@ -12,7 +12,6 @@ const BLOBS: { at: [number, number]; r: [number, number]; strong: number; soft: 
   { at: [0.25, 0.75], r: [0.5, 0.55], strong: 16, soft: 7 },
 ];
 
-/** The image-generation placeholder: four drifting blurred foreground glows under a grain layer. */
 export function GeneratingGlow({ drift = true }: { drift?: boolean }) {
   const tokens = useTokens();
   const [size, setSize] = useState<[number, number]>([0, 0]);

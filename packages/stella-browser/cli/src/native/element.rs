@@ -232,9 +232,6 @@ const REF_NAVIGATED: &str =
 const REF_GONE: &str = "This ref no longer resolves. Take a new snapshot.";
 const UNKNOWN_REF: &str = "Unknown ref: ";
 
-/// Ref failures that waiting cannot fix: the ref was never issued, belongs to
-/// another tab, or its document navigated. A detached node may come back, so
-/// that one keeps polling.
 pub fn is_permanent_ref_error(error: &str) -> bool {
     error.starts_with(UNKNOWN_REF) || error == REF_OTHER_TAB || error == REF_NAVIGATED
 }

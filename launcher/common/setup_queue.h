@@ -19,10 +19,8 @@
  * - Removed only when the worker says so: listed in `stored` or `rejected` of a
  *   2xx, or any 2xx from a worker that predates those lists (it answers
  *   {"accepted":n}). `deferred`, unlisted ids and every other answer keep it.
- * - A 400 is a legacy worker refusing something: the launcher first resends the
- *   same ids without the newer fields (setup_strip_newer), then halves the
- *   batch, and an event refused on its own is held back a while (this process
- *   only) so the rest go on. Nothing is dropped for a 400.
+ * - The worker rejects an event it can't take inside its 2xx answer, so a 400 or
+ *   413 (a body it can't read at all) keeps the batch and waits like any failure.
  * - Kept up to SETUP_QUEUE_MAX_BYTES (oldest dropped past that) and for 30 days
  *   from when it happened, as long as the worker takes it.
  * - Retried while the launcher runs, SETUP_QUEUE_RETRY_MIN_MS doubling to
@@ -42,25 +40,18 @@
 #include <string.h>
 #include "mini_json.h"
 
-#define SETUP_QUEUE_MAX_EVENTS 20                      /* ANONYMOUS_COUNTS_MAX_EVENTS */
-#define SETUP_QUEUE_MAX_BODY 8192                      /* ANONYMOUS_COUNTS_MAX_BODY_BYTES */
-#define SETUP_QUEUE_ENVELOPE 320                       /* room kept for the batch around the events */
-#define SETUP_QUEUE_MAX_AGE_MS (30LL * 24 * 60 * 60 * 1000) /* the worker takes events this old */
+#define SETUP_QUEUE_MAX_EVENTS 20
+#define SETUP_QUEUE_MAX_BODY 8192
+#define SETUP_QUEUE_ENVELOPE 320
+#define SETUP_QUEUE_MAX_AGE_MS (30LL * 24 * 60 * 60 * 1000)
 #define SETUP_QUEUE_MAX_BYTES (2L * 1024 * 1024)
 #define SETUP_QUEUE_RETRY_MIN_MS 5000LL
 #define SETUP_QUEUE_RETRY_MAX_MS (15LL * 60 * 1000)
 #define SETUP_QUEUE_RETRY_AFTER_MAX_MS (60LL * 60 * 1000)
-#define SETUP_QUEUE_HOLD_MIN_MS (60LL * 1000)
-#define SETUP_QUEUE_HOLD_MAX_MS (6LL * 60 * 60 * 1000)
-#define SETUP_QUEUE_HOLDS 64
-#define SETUP_GEN_MAX 64                               /* Stella's generations are UUIDs */
+#define SETUP_GEN_MAX 64
 #define SETUP_GEN_TAG "\tgen="
-#define SETUP_GEN_UNKNOWN "?"                          /* counted while the generation couldn't be read: never sent */
+#define SETUP_GEN_UNKNOWN "?"
 
-/* The generation in the text of Stella's anonymous-counts-consent file into out
- * (SETUP_GEN_MAX + 1 bytes): 1, or 0 when it doesn't name one the launcher can
- * keep (Stella's own rule: an object whose "gen" is a non-empty string, compared
- * exactly). A missing file is the first generation, "", which the caller knows. */
 static int setup_gen_parse(const char *text, size_t len, char *out) {
     mj_value *json = text ? mj_parse(text, len) : NULL;
     const char *gen = json && json->type == MJ_OBJECT ? mj_get_string(json, "gen") : NULL;
@@ -74,8 +65,6 @@ static int setup_gen_parse(const char *text, size_t len, char *out) {
     return ok;
 }
 
-/* A queued line's event (what is sent) is line[0..return); its generation is
- * *gen[0..*gen_len) ("" for a line from before generations). */
 static size_t setup_queue_line_body(const char *line, size_t len, const char **gen, size_t *gen_len) {
     size_t n = strlen(SETUP_GEN_TAG), i;
     for (i = 0; n <= len && i <= len - n; i++)
@@ -96,7 +85,6 @@ static int setup_queue_line_in(const char *line, size_t len, const char *gen) {
     return have_len == strlen(gen) && !memcmp(have, gen, have_len);
 }
 
-/* The next line of a queue's text from *p (without its newline); 0 at the end. */
 static int setup_queue_next(const char **p, const char **line, size_t *len) {
     while (**p == '\n' || **p == '\r') (*p)++;
     if (!**p) return 0;
@@ -107,7 +95,6 @@ static int setup_queue_next(const char **p, const char **line, size_t *len) {
     return 1;
 }
 
-/* Where needle is in line[0..len), or NULL. */
 static const char *setup_queue_find(const char *line, size_t len, const char *needle) {
     size_t n = strlen(needle), i;
     for (i = 0; n <= len && i <= len - n; i++)
@@ -115,7 +102,6 @@ static const char *setup_queue_find(const char *line, size_t len, const char *ne
     return NULL;
 }
 
-/* A queued line's eventId into out[37]; 0 when it has none the worker would take. */
 static int setup_queue_line_id(const char *line, size_t len, char out[37]) {
     const char *at = setup_queue_find(line, len, "\"eventId\":\"");
     if (!at) return 0;
@@ -143,12 +129,6 @@ static int setup_queue_has(const char *text, const char *id) {
     return 0;
 }
 
-/* The queue with `add` appended (unless its id is already there) as counted in
- * generation add_gen, lines the worker would never take (no valid id, older than
- * it keeps) left out, and the oldest dropped past SETUP_QUEUE_MAX_BYTES; with
- * gen (the current generation; NULL while it can't be read), every line from
- * another one left out too. *dropped counts what was left out, *stale (may be
- * NULL) how much of that was from another generation. Malloc'd. */
 static char *setup_queue_compact(const char *text, const char *add, const char *add_gen, long long now,
                                  const char *gen, int *dropped, int *stale) {
     const char *p = text ? text : "", *line;
@@ -162,7 +142,7 @@ static char *setup_queue_compact(const char *text, const char *add, const char *
     if (!out) abort();
     if (!add_gen) add_gen = "";
     if (has_add && gen && strcmp(add_gen, gen)) {
-        has_add = 0; /* counted before the last turn-off */
+        has_add = 0;
         other++;
     }
     while (setup_queue_next(&p, &line, &len)) {
@@ -176,7 +156,7 @@ static char *setup_queue_compact(const char *text, const char *add, const char *
             other++;
             continue;
         }
-        if (has_add && !strcmp(id, add_id)) has_add = 0; /* already queued: the same event */
+        if (has_add && !strcmp(id, add_id)) has_add = 0;
         memcpy(out + off, line, len);
         off += len;
         out[off++] = '\n';
@@ -212,7 +192,6 @@ static char *setup_queue_compact(const char *text, const char *add, const char *
     return out;
 }
 
-/* The queue without the lines whose ids are listed. Malloc'd. */
 static char *setup_queue_without(const char *text, char (*ids)[37], int count) {
     const char *p = text ? text : "", *line;
     size_t len, off = 0;
@@ -231,67 +210,40 @@ static char *setup_queue_without(const char *text, char (*ids)[37], int count) {
     return out;
 }
 
-/* A sender's state between rounds (one per process, used under its send lock). */
 typedef struct {
-    char id[37];
-    long long until;
-    int strikes;
-} SetupQueueHold;
-
-typedef struct {
-    int limit;          /* events per batch (0: SETUP_QUEUE_MAX_EVENTS); halved by a legacy worker's 400 */
-    int failures;       /* rounds in a row the worker didn't answer for anything */
-    int lone_refusals;  /* events refused on their own in a row: past a few it's the batch, not them */
+    int failures;
     unsigned seed;
-    SetupQueueHold holds[SETUP_QUEUE_HOLDS];
-    int holds_count;
 } SetupQueueSender;
 
 typedef struct {
     char ids[SETUP_QUEUE_MAX_EVENTS][37];
     int count;
-    int started;   /* a batch of install `started` events (an older worker refuses those) */
-    char *events;  /* the lines joined with commas, malloc'd */
+    int started;
+    char *events;
 } SetupQueueBatch;
 
-static long long setup_queue_held_until(const SetupQueueSender *s, const char *id) {
-    int i;
-    for (i = 0; i < s->holds_count; i++)
-        if (!strcmp(s->holds[i].id, id)) return s->holds[i].until;
-    return 0;
-}
-
-/* Up to the sender's limit of the oldest events of generation gen not held back, all
- * `started` or none, within the worker's body size. 0 when none can go now; *wake_at
- * is then when a held one can (0 if none is held). */
-static int setup_queue_pick(const char *text, const char *gen, const SetupQueueSender *s, long long now,
-                            SetupQueueBatch *b, long long *wake_at) {
+static int setup_queue_pick(const char *text, const char *gen, SetupQueueBatch *b) {
     const char *p = text ? text : "", *line;
     size_t len, off = 0, room = SETUP_QUEUE_MAX_BODY - SETUP_QUEUE_ENVELOPE;
-    int limit = s->limit > 0 && s->limit < SETUP_QUEUE_MAX_EVENTS ? s->limit : SETUP_QUEUE_MAX_EVENTS;
+    int limit = SETUP_QUEUE_MAX_EVENTS;
     char id[37];
     memset(b, 0, sizeof(*b));
     b->started = -1;
     b->events = (char *)malloc(room + 1);
     if (!b->events) abort();
     b->events[0] = 0;
-    *wake_at = 0;
     while (b->count < limit && setup_queue_next(&p, &line, &len)) {
-        long long held;
         int started;
         const char *line_gen;
         size_t gen_len;
         if (!setup_queue_line_id(line, len, id) || !setup_queue_line_in(line, len, gen)) continue;
-        len = setup_queue_line_body(line, len, &line_gen, &gen_len); /* the tag stays here */
-        if ((held = setup_queue_held_until(s, id)) > now) {
-            if (!*wake_at || held < *wake_at) *wake_at = held;
-            continue;
-        }
-        started = setup_queue_find(line, len, SETUP_STARTED_MARK) != NULL;
+        len = setup_queue_line_body(line, len, &line_gen, &gen_len);
+        started = setup_queue_find(line, len, SETUP_STARTED_MARK) != NULL ||
+                  setup_queue_find(line, len, SETUP_START_MARK) != NULL;
         if (b->started >= 0 && started != b->started) continue;
         if (off + len + 1 > room) {
             if (b->count) break;
-            continue; /* can't go in any batch; the worker would refuse it whole */
+            continue;
         }
         if (b->count) b->events[off++] = ',';
         memcpy(b->events + off, line, len);
@@ -309,9 +261,8 @@ static void setup_queue_batch_free(SetupQueueBatch *b) {
 }
 
 enum {
-    SETUP_QUEUE_ANSWERED = 0, /* the worker answered for the batch: remove what it listed */
-    SETUP_QUEUE_REFUSED = 1,  /* a legacy worker's 400 or a 413: split it */
-    SETUP_QUEUE_UNTAKEN = 2   /* not taken (unreachable, 5xx, 429, ...): keep it all and wait */
+    SETUP_QUEUE_ANSWERED = 0,
+    SETUP_QUEUE_UNTAKEN = 2
 };
 
 static int setup_queue_listed(const mj_value *list, const char *id) {
@@ -325,8 +276,6 @@ static int setup_queue_listed(const mj_value *list, const char *id) {
     return 0;
 }
 
-/* What the worker's answer means for a batch; for SETUP_QUEUE_ANSWERED, the ids to remove
- * into remove[] (*removed of them) and *deferred how many it asked to have again later. */
 static int setup_queue_answer(int status, const char *body, const SetupQueueBatch *b,
                               char (*remove)[37], int *removed, int *deferred) {
     *removed = 0;
@@ -336,7 +285,6 @@ static int setup_queue_answer(int status, const char *body, const SetupQueueBatc
         const mj_value *stored = mj_get(json, "stored");
         int i;
         if (!stored || stored->type != MJ_ARRAY) {
-            /* A worker from before the lists: a 2xx took the whole batch. */
             for (i = 0; i < b->count; i++) memcpy(remove[(*removed)++], b->ids[i], 37);
         } else {
             const mj_value *rejected = mj_get(json, "rejected"), *later = mj_get(json, "deferred");
@@ -350,16 +298,6 @@ static int setup_queue_answer(int status, const char *body, const SetupQueueBatc
         mj_free(json);
         return SETUP_QUEUE_ANSWERED;
     }
-    if (status == 413) return SETUP_QUEUE_REFUSED;
-    if (status == 400) {
-        /* Only a refusal of what was sent is split; a worker on another environment
-         * (environment_mismatch) refuses every event the same and just waits. */
-        mj_value *json = body && *body ? mj_parse(body, strlen(body)) : NULL;
-        const char *error = mj_get_string(json, "error");
-        int refused = !error || !strcmp(error, "invalid_payload") || !strcmp(error, "invalid_json");
-        mj_free(json);
-        return refused ? SETUP_QUEUE_REFUSED : SETUP_QUEUE_UNTAKEN;
-    }
     return SETUP_QUEUE_UNTAKEN;
 }
 
@@ -368,13 +306,11 @@ static unsigned setup_queue_random(SetupQueueSender *s) {
     return (s->seed >> 8) & 0xffffff;
 }
 
-/* d with up to a quarter more or less. */
 static long long setup_queue_jitter(SetupQueueSender *s, long long d) {
     long long spread = d / 4;
     return spread > 0 ? d - spread + (long long)(setup_queue_random(s) % (unsigned)(2 * spread + 1)) : d;
 }
 
-/* The wait after a round that sent nothing that was taken. */
 static long long setup_queue_backoff(SetupQueueSender *s, long long retry_after_ms) {
     long long d = SETUP_QUEUE_RETRY_MIN_MS;
     int i;
@@ -386,60 +322,16 @@ static long long setup_queue_backoff(SetupQueueSender *s, long long retry_after_
     return retry_after_ms > d ? retry_after_ms : d;
 }
 
-static void setup_queue_hold(SetupQueueSender *s, const char *id, long long now) {
-    int i, slot = -1;
-    long long d = SETUP_QUEUE_HOLD_MIN_MS;
-    for (i = 0; i < s->holds_count && slot < 0; i++)
-        if (!strcmp(s->holds[i].id, id)) slot = i;
-    if (slot < 0) {
-        if (s->holds_count < SETUP_QUEUE_HOLDS) slot = s->holds_count++;
-        else {
-            for (slot = 0, i = 1; i < s->holds_count; i++)
-                if (s->holds[i].until < s->holds[slot].until) slot = i;
-        }
-        memcpy(s->holds[slot].id, id, 37);
-        s->holds[slot].strikes = 0;
-    }
-    for (i = 0; i < s->holds[slot].strikes && d < SETUP_QUEUE_HOLD_MAX_MS; i++) d *= 4;
-    if (d > SETUP_QUEUE_HOLD_MAX_MS) d = SETUP_QUEUE_HOLD_MAX_MS;
-    s->holds[slot].strikes++;
-    s->holds[slot].until = now + setup_queue_jitter(s, d);
-}
-
-/* After a round: how long until the next (0: at once, more may go now). */
 static long long setup_queue_after(SetupQueueSender *s, int verdict, const SetupQueueBatch *b, int removed,
-                                   int deferred, long long retry_after_ms, long long now) {
-    if (verdict == SETUP_QUEUE_ANSWERED) {
-        s->lone_refusals = 0;
-        if (removed > 0) {
-            s->failures = 0;
-            if (s->limit > 0) s->limit = s->limit * 2 >= SETUP_QUEUE_MAX_EVENTS ? 0 : s->limit * 2;
-            /* What it deferred (ahead of its clock) or didn't list waits; the rest may go now. */
-            return removed < b->count ? setup_queue_backoff(s, retry_after_ms) : 0;
-        }
-        (void)deferred;
-        return setup_queue_backoff(s, retry_after_ms);
-    }
-    if (verdict == SETUP_QUEUE_REFUSED) {
-        if (b->count > 1) {
-            s->limit = b->count / 2;
-            return 0;
-        }
-        /* Refused on its own: held back so the others go on, never dropped. Several in
-         * a row is the batch's own fault (or the worker's), not the events'. */
-        setup_queue_hold(s, b->ids[0], now);
-        s->limit = 0;
-        if (++s->lone_refusals >= 3) {
-            s->lone_refusals = 0;
-            return setup_queue_backoff(s, retry_after_ms);
-        }
-        return 0;
+                                   long long retry_after_ms) {
+    if (verdict == SETUP_QUEUE_ANSWERED && removed > 0) {
+        s->failures = 0;
+        return removed < b->count ? setup_queue_backoff(s, retry_after_ms) : 0;
     }
     return setup_queue_backoff(s, retry_after_ms);
 }
 
 #ifndef _WIN32
-/* Retry-After in curl's dump of a response's headers (seconds only), in ms; 0 if none. */
 static long long setup_queue_retry_after(const char *headers) {
     const char *p = headers;
     while (p && *p) {
@@ -464,18 +356,6 @@ static long long setup_queue_retry_after(const char *headers) {
 }
 #endif
 
-/* ---- Stage files ----
- * setup-<stage>.json also carries the id its ending will be counted under
- * ("eventId", made at its start) and, until it is queued, an install's
- * `started` line ("pending"). Both are written and removed under the queue's
- * lock, so a launcher stopped anywhere in between leaves either the event in the
- * queue or the stage file to count it from, never both counted: a stage file
- * whose ending id is already queued was ended.
- * It also names the counts generation the stage started in ("gen"; none: the
- * first): its `started`, its ending and an `abandoned` for it belong to that
- * one, so a stage from before a turn-off is never counted after it. */
-
-/* A JSON string's content (the line has no characters that need escaping beyond \" and \\). */
 static char *setup_queue_json_string(const char *s) {
     size_t n = strlen(s), i, off = 0;
     char *out = (char *)malloc(n * 2 + 3);

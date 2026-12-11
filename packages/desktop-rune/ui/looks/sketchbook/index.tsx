@@ -22,7 +22,6 @@ const HAND = "Caveat";
 const flat = (color: string) => ({ angle: 180, stops: [[0, color], [1, color]] as [number, string][] });
 const rgba = (hex: string, a: number) => `${hex}${Math.round(a * 255).toString(16).padStart(2, "0")}`;
 
-/** A shadow as a pencil would lay it: a flat tone to one side, no blur. */
 const pencilled = (t: Tokens, depth: number, strength: number) => [{ x: depth * 0.7, y: depth, blur: 0, spread: 0, color: rgba(t.dark ? "#000000" : "#4a4336", strength) }];
 
 function tokens(t: Tokens): Tokens {
@@ -60,16 +59,13 @@ function tokens(t: Tokens): Tokens {
   };
 }
 
-/** What a teacher's pen leaves on a note: done, or not. */
 const TICK = "M12 54Q26 62 36 84Q54 40 92 12";
 const CROSS = "M18 16Q48 46 84 86M82 14Q54 46 16 84";
 
-/** A note stuck to the page is smaller than the page. */
 const NOTE_MAX_W = 560;
 
 const BARE = { fx: undefined, fill: undefined, gradient: undefined, border: undefined, shadows: undefined, shadow: undefined } as const;
 
-/** Paper gives under a finger and springs back. */
 const PAPER_PRESS = { down: { dur: 0.09, bounce: 0 }, up: { dur: 0.42, bounce: 0.55 } };
 
 const pill: SurfaceStyler = (props, { t }) => {
@@ -85,7 +81,6 @@ const round: SurfaceStyler = (_props, { t }) => {
   return { props: BARE, under: <Ink shape="round" ink={p.ink} wash={p.sheet} hatch={p.pencil} depth={3} /> };
 };
 
-/** A control that sits on a sheet of its own (the clipped card, the strip): no frame, a swipe of marker under the pointer. */
 const onSheet: SurfaceStyler = (_props, { t }) => {
   const p = page(t);
   return { props: { ...BARE, hoverFill: undefined, hoverGroup: true, pressScale: 0.92, pressMotion: PAPER_PRESS }, under: <Marker color={p.marker} opacity={p.markerOpacity} inset={3} /> };
@@ -186,7 +181,6 @@ const surfaces: LookDefinition["surfaces"] = {
 };
 
 const lopsided = new Map<number, [number, number, number, number]>();
-/** A corner radius as a hand rounds it: no two corners alike. */
 function corners(r: number) {
   let c = lopsided.get(r);
   if (!c) lopsided.set(r, (c = [r * 1.4, r * 0.65, r * 1.2, r * 0.55]));
@@ -200,7 +194,6 @@ type Written = {
   tableFrame?: object;
 };
 
-/** A reply's markdown as it sits in the sketchbook: lettered headings, marker over inline code and selections, pencil rules. */
 function written(from: Written, t: Tokens): object {
   const p = page(t);
   const marker = rgba(p.marker, t.dark ? 0.26 : 0.6);
@@ -224,11 +217,6 @@ function written(from: Written, t: Tokens): object {
 
 const HOVERED = ["hover", "hoverFill", "press", "focusFill"] as const;
 
-/**
- * The standard interface marks what is hovered, open or chosen with a faint tint of the text
- * colour; here each of those is a swipe of highlighter, heavier for what is chosen. A resting
- * fill that faint (a search field) stays pencil grey.
- */
 function highlighter(t: Tokens): { hovered: Map<string, string>; chosen: Map<string, string> } {
   const p = page(t);
   const hovered = new Map<string, string>();
@@ -289,7 +277,6 @@ function styler(t: Tokens): ElementStyler {
   };
 }
 
-/** Sketchbook: a page in an illustrator's sketchbook, every line drawn by hand and still moving. */
 const look: LookDefinition = {
   id: "sketchbook",
   modes: ["light", "dark"],

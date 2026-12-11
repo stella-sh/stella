@@ -30,7 +30,6 @@ const emptyFeeds: LocalConversationFeeds = {
   },
 };
 
-/** Web has no window.desktop.localChat bridge. The cloud feeds still supply the real conversation. */
 export function useLocalConversationFeeds(_conversationId?: string): LocalConversationFeeds {
   return emptyFeeds;
 }

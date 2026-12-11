@@ -1,14 +1,3 @@
-// Meeting notes: records a meeting on this computer, cuts it into pieces for the UI to transcribe
-// (with the same route dictation uses: Stella's own model on this computer first), and when it stops
-// has Stella write notes from the person's own notes and the transcript.
-//
-// Everything about a meeting lives in `<data>/meetings/<id>/` (`~/.stella/meetings/<id>/`):
-//   meeting.json      the record (MeetingRecord)
-//   transcript.jsonl  one MeetingLine per transcribed piece
-//   pieces/*.wav      audio still waiting to be transcribed, removed once it is
-//   notes.md          the notes, the person's own notes and the transcript, for Stella to read in chat
-// macOS and Windows recorders also write session.json and segments.jsonl there (meeting_capture).
-
 import { randomBytes } from "node:crypto";
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
@@ -27,9 +16,10 @@ import {
   type MeetingSummary,
 } from "@stella/contracts/desktop/meetings";
 import { MeetingCaptureController } from "../meeting-capture-controller.js";
-import { encodeWav } from "./meeting-audio.js";
+import { encodeWav, RATE } from "./meeting-audio.js";
 import { StreamChunker, type Piece } from "./meeting-chunker.js";
-import { HelperMeetingRecorder, LinuxMeetingRecorder, meetingRecorderAvailable, type MeetingRecorder, type RecorderSink } from "./meeting-recorders.js";
+import { HelperMeetingRecorder, LinuxMeetingRecorder, meetingRecorderAvailable, readHelperSession, type MeetingRecorder, type RecorderSink, type RecorderStart } from "./meeting-recorders.js";
+import { t } from "../i18n-service.js";
 
 export type MeetingCompletion = (request: { systemPrompt: string; userText: string; onDelta: (text: string) => void }) => Promise<string>;
 
@@ -42,14 +32,10 @@ export type MeetingsServiceOptions = {
   setCaptureController: (controller: MeetingCaptureController | null) => void;
 };
 
-/** A piece handed to the UI is offered again if no answer came back in this long. */
 const LEASE_MS = 3 * 60_000;
-/** A piece that failed this often is given up on, so the notes aren't held back by it forever. */
 const MAX_PIECE_ATTEMPTS = 4;
 const LEVEL_EVERY_MS = 200;
-/** A piece still failing this long after its first failure is set aside (its audio kept). */
 const GIVE_UP_AFTER_MS = 10 * 60_000;
-/** The transcript sent to the model is capped (about four hours of talk). */
 const MAX_TRANSCRIPT_CHARS = 400_000;
 const WRITING_EVENT_MS = 120;
 
@@ -58,7 +44,6 @@ type Active = {
   dir: string;
   recorder: MeetingRecorder;
   chunkers: Record<MeetingStream, StreamChunker>;
-  /** When the current stretch of recording began (null while paused). */
   runningSince: number | null;
   levels: ReturnType<typeof setInterval>;
   seq: number;
@@ -104,7 +89,6 @@ export const enhancePrompt = (record: MeetingRecord, transcript: readonly Meetin
   ].join("\n");
 };
 
-/** Splits the model's notes into the title (its first `# ` line) and the rest. */
 export const splitTitle = (markdown: string): { title: string; body: string } => {
   const text = markdown.trim().replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/u, "$1").trim();
   const match = /^#\s+(.+)\n?/u.exec(text);
@@ -114,19 +98,19 @@ export const splitTitle = (markdown: string): { title: string; body: string } =>
 
 export const meetingMarkdown = (record: MeetingRecord, transcript: readonly MeetingLine[]): string => {
   const start = new Date(record.startedAtMs);
-  const title = record.title || `Meeting, ${start.toLocaleString()}`;
+  const title = record.title || t("meetings.markdown.fallbackTitle", { date: start.toLocaleString() });
   const out = [
     `# ${title}`,
     "",
-    `${start.toLocaleString()} · ${Math.max(1, Math.round(record.recordedMs / 60_000))} min · recorded with Stella's Meetings app`,
+    t("meetings.markdown.header", { date: start.toLocaleString(), minutes: Math.max(1, Math.round(record.recordedMs / 60_000)) }),
     "",
   ];
-  if (record.enhanced) out.push("## Notes", "", record.enhanced, "");
-  if (record.notes.trim()) out.push("## My own notes", "", record.notes.trim(), "");
+  if (record.enhanced) out.push(`## ${t("meetings.markdown.notes")}`, "", record.enhanced, "");
+  if (record.notes.trim()) out.push(`## ${t("meetings.markdown.ownNotes")}`, "", record.notes.trim(), "");
   const lines = withoutEcho(transcript);
   if (lines.length > 0) {
-    out.push("## Transcript", "");
-    for (const line of lines) out.push(`[${meetingClock(line.startMs - record.startedAtMs)}] ${line.stream === "mic" ? "Me" : "Others"}: ${line.text}`);
+    out.push(`## ${t("meetings.markdown.transcript")}`, "");
+    for (const line of lines) out.push(`[${meetingClock(line.startMs - record.startedAtMs)}] ${line.stream === "mic" ? t("meetings.markdown.me") : t("meetings.markdown.others")}: ${line.text}`);
     out.push("");
   }
   return out.join("\n");
@@ -141,22 +125,72 @@ const previewOf = (record: MeetingRecord): string =>
     .trim()
     .slice(0, 140);
 
+const HELPER_FILES = new Set(["segments.jsonl", "segments.done.jsonl", "session.json"]);
+const HELPER_FOLDERS = new Set(["mic", "system", "pieces"]);
+const PIECE_NAME = /^\d+-(mic|system)-(\d+)-(\d+)\.wav$/;
+
+const syncFolder = async (dir: string): Promise<void> => {
+  if (process.platform === "win32") return;
+  const handle = await fs.open(dir, "r").catch(() => null);
+  if (!handle) return;
+  await handle.sync().catch(() => undefined);
+  await handle.close();
+};
+
+const writeDurably = async (file: string, data: string | Uint8Array, temp = `${file}.part`): Promise<void> => {
+  const handle = await fs.open(temp, "w");
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  await fs.rename(temp, file);
+  await syncFolder(path.dirname(file));
+};
+
+const readRecord = async (dir: string, id: string): Promise<MeetingRecord | null> => {
+  for (const name of ["meeting.json", "meeting.json.tmp"]) {
+    const record = await fs
+      .readFile(path.join(dir, name), "utf8")
+      .then((raw) => JSON.parse(raw) as MeetingRecord)
+      .catch(() => null);
+    if (record?.id === id && typeof record.startedAtMs === "number") return record;
+  }
+  return null;
+};
+
+const startOfId = (id: string): number | null => {
+  const stamp = Number.parseInt(/^mtg-([a-z0-9]+)-/.exec(id)?.[1] ?? "", 36);
+  return Number.isFinite(stamp) && stamp > Date.UTC(2020, 0) && stamp < Date.now() + 86_400_000 ? stamp : null;
+};
+
+export const readMeetingMarkdown = (markdown: string): { title: string; enhanced: string | null; notes: string } => {
+  const text = markdown.replace(/\r\n/g, "\n");
+  const title = /^# (.+)$/m.exec(text)?.[1]?.trim() ?? "";
+  const notesAt = text.indexOf("\n## Notes\n");
+  const ownAt = text.indexOf("\n## My own notes\n");
+  const transcriptAt = text.lastIndexOf("\n## Transcript\n");
+  const end = (from: number) => [ownAt, transcriptAt, text.length].filter((at) => at > from).reduce((a, b) => Math.min(a, b), text.length);
+  const enhanced = notesAt >= 0 ? text.slice(notesAt + "\n## Notes\n".length, end(notesAt)).trim() : "";
+  const notes = ownAt >= 0 ? text.slice(ownAt + "\n## My own notes\n".length, transcriptAt > ownAt ? transcriptAt : text.length).trim() : "";
+  return { title: /^Meeting, /.test(title) ? "" : title, enhanced: enhanced || null, notes };
+};
+
 export class MeetingsService {
   private records = new Map<string, MeetingRecord>();
   private loaded: Promise<void> | null = null;
   private active: Active | null = null;
-  private starting = false;
+  private transition: Promise<unknown> = Promise.resolve();
+  private transitions = 0;
   private writes = new Map<string, Promise<void>>();
   private leases = new Map<string, number>();
   private attempts = new Map<string, number>();
   private writing = new Set<string>();
-  /** Pieces whose transcript is being kept right now. */
   private finishing = new Set<string>();
   private pieceWrites = new Set<Promise<void>>();
   private quitting = false;
-  /** The meeting being stopped: its recorder's last audio still counts until it has drained. */
   private stopping: Active | null = null;
-  /** When a piece first failed, by `<meeting>/<piece>`. */
   private firstFailed = new Map<string, number>();
 
   constructor(private readonly options: MeetingsServiceOptions) {}
@@ -182,40 +216,34 @@ export class MeetingsService {
     const root = this.root();
     if (!root || !existsSync(root)) return;
     const resume: string[] = [];
-    let interrupted = false;
+    await this.settleCapture(null);
     for (const name of await fs.readdir(root)) {
       if (!SAFE_ID.test(name)) continue;
-      const record = await fs
-        .readFile(path.join(root, name, "meeting.json"), "utf8")
-        .then((raw) => JSON.parse(raw) as MeetingRecord)
-        .catch(() => null);
-      if (!record || record.id !== name) continue;
-      record.pending = (await this.pieceFiles(name)).length;
-      // Stella quit (or crashed) while this one was recording or being written up: finish it.
-      if (record.state === "recording" || record.state === "paused") {
-        interrupted = true;
-        // It ended when its folder last changed (its last piece), not at this launch.
-        const lastWrite = await this.lastWrite(name);
-        const endedAt = Math.max(record.resumedAtMs ?? record.startedAtMs, lastWrite ?? record.resumedAtMs ?? record.startedAtMs);
-        if (record.resumedAtMs) record.recordedMs += Math.max(0, endedAt - record.resumedAtMs);
-        record.endedAtMs ??= endedAt;
-        record.resumedAtMs = null;
-        record.state = "transcribing";
-      }
-      if (record.state === "writing") record.state = "transcribing";
-      this.records.set(name, record);
-      if (record.state === "transcribing") resume.push(name);
-    }
-    // macOS and Windows record in a helper of their own, which may have outlived a crash: end it.
-    if (interrupted && process.platform !== "linux") {
-      const data = this.options.getStellaDataDir();
-      const controller = this.options.getCaptureController() ?? (data ? new MeetingCaptureController(data) : null);
-      if (controller) {
-        const result = await controller.stop().catch(() => null);
-        if (!result?.ok) await controller.shutdown().catch(() => undefined);
+      try {
+        const record = await readRecord(path.join(root, name), name);
+        if (!record) {
+          if (await this.recoverUnsaved(name)) resume.push(name);
+          continue;
+        }
+        this.records.set(name, record);
+        if (!existsSync(path.join(root, name, "meeting.json"))) resume.push(name);
+        if (record.state === "recording" || record.state === "paused") {
+          const lastWrite = await this.lastWrite(name);
+          const endedAt = Math.max(record.resumedAtMs ?? record.startedAtMs, lastWrite ?? record.resumedAtMs ?? record.startedAtMs);
+          if (record.resumedAtMs) record.recordedMs += Math.max(0, endedAt - record.resumedAtMs);
+          record.endedAtMs ??= endedAt;
+          record.resumedAtMs = null;
+          record.state = "transcribing";
+        }
+        if (record.state === "writing") record.state = "transcribing";
+        await this.recoverSegments(name);
+        record.pending = (await this.pieceFiles(name)).length;
+        if (record.state === "transcribing") resume.push(name);
+      } catch (error) {
+        console.warn(`[meetings] reading ${name} failed:`, (error as Error).message);
       }
     }
-    for (const id of resume) void this.save(id).then(() => this.maybeWrite(id));
+    for (const id of new Set(resume)) void this.save(id).then(() => this.maybeWrite(id));
   }
 
   private async lastWrite(id: string): Promise<number | null> {
@@ -230,6 +258,161 @@ export class MeetingsService {
     return latest;
   }
 
+  private captureController(): MeetingCaptureController | null {
+    if (process.platform === "linux") return null;
+    const existing = this.options.getCaptureController();
+    if (existing) return existing;
+    const data = this.options.getStellaDataDir();
+    if (!data) return null;
+    const controller = new MeetingCaptureController(data);
+    this.options.setCaptureController(controller);
+    return controller;
+  }
+
+  private async settleCapture(liveId: string | null): Promise<string | null> {
+    const controller = this.captureController();
+    if (!controller) return null;
+    const live = await controller.probe().catch(() => null);
+    if (!live) return null;
+    const stopped = live.recording ? await controller.stop().catch(() => null) : null;
+    await controller.shutdown().catch(() => undefined);
+    const orphan = stopped?.sessionId ?? live.sessionId;
+    if (!orphan || orphan === liveId || !SAFE_ID.test(orphan)) return null;
+    console.warn(`[meetings] stopped a recording no meeting owned (${orphan})`);
+    return orphan;
+  }
+
+  private async recoverSegments(id: string): Promise<{ mic: boolean; system: boolean; firstMs: number | null; lastMs: number | null }> {
+    const dir = this.dirOf(id);
+    const heard = { mic: false, system: false, firstMs: null as number | null, lastMs: null as number | null };
+    if (!dir) return heard;
+    await this.dropRecoveredSegments(dir);
+    for (const name of await fs.readdir(path.join(dir, "pieces")).catch(() => [] as string[])) {
+      if (name.endsWith(".part")) await fs.rm(path.join(dir, "pieces", name), { force: true });
+    }
+    const pieces: Piece[] = [];
+    const chunkers = { mic: new StreamChunker("mic", (piece) => pieces.push(piece)), system: new StreamChunker("system", (piece) => pieces.push(piece)) };
+    const { files } = await readHelperSession(dir, 0, {
+      audio: (stream, pcm, atMs) => {
+        heard[stream] = true;
+        heard.firstMs = Math.min(heard.firstMs ?? atMs, atMs);
+        heard.lastMs = Math.max(heard.lastMs ?? 0, atMs + (pcm.length * 1000) / RATE);
+        chunkers[stream].push(pcm, atMs);
+      },
+      lost: () => undefined,
+    }, { keep: true });
+    chunkers.mic.flush();
+    chunkers.system.flush();
+    if (files.length === 0) return heard;
+    for (const piece of pieces) await this.keepPiece(id, piece, 0);
+    await fs.rename(path.join(dir, "segments.jsonl"), path.join(dir, "segments.done.jsonl"));
+    await syncFolder(dir);
+    await this.dropRecoveredSegments(dir);
+    return heard;
+  }
+
+  private async dropRecoveredSegments(dir: string): Promise<void> {
+    const done = path.join(dir, "segments.done.jsonl");
+    if (!existsSync(done)) return;
+    const raw = await fs.readFile(done, "utf8").catch(() => "");
+    for (const row of raw.split("\n")) {
+      try {
+        const entry = JSON.parse(row) as { stream?: string; file?: string };
+        if ((entry.stream === "mic" || entry.stream === "system") && entry.file) await fs.rm(path.join(dir, entry.stream, path.basename(entry.file)), { force: true });
+      } catch {}
+    }
+    await fs.rm(done, { force: true });
+  }
+
+  private async onlyHelperScratch(dir: string): Promise<boolean> {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null);
+    if (!entries) return false;
+    for (const entry of entries) {
+      if (entry.isFile() && HELPER_FILES.has(entry.name)) continue;
+      if (entry.isDirectory() && HELPER_FOLDERS.has(entry.name) && (await fs.readdir(path.join(dir, entry.name)).catch(() => ["?"])).length === 0) continue;
+      return false;
+    }
+    return true;
+  }
+
+  private async recoverUnsaved(id: string): Promise<boolean> {
+    const dir = this.dirOf(id);
+    if (!dir) return false;
+    const now = Date.now();
+    const record: MeetingRecord = {
+      id,
+      title: "",
+      startedAtMs: startOfId(id) ?? now,
+      endedAtMs: null,
+      recordedMs: 0,
+      resumedAtMs: null,
+      sources: { mic: false, system: false },
+      notes: "",
+      enhanced: null,
+      enhancedAtMs: null,
+      state: "transcribing",
+      pending: 0,
+    };
+    this.records.set(id, record);
+    const heard = await this.recoverSegments(id).catch((error: unknown) => {
+      this.records.delete(id);
+      throw error;
+    });
+    const spans: { stream: MeetingStream; startMs: number; endMs: number }[] = [];
+    if (heard.firstMs !== null) {
+      if (heard.mic) spans.push({ stream: "mic", startMs: heard.firstMs, endMs: heard.lastMs ?? heard.firstMs });
+      if (heard.system) spans.push({ stream: "system", startMs: heard.firstMs, endMs: heard.lastMs ?? heard.firstMs });
+    }
+    const pieces = await this.pieceFiles(id);
+    for (const name of pieces) {
+      const match = PIECE_NAME.exec(name);
+      if (match) spans.push({ stream: match[1] as MeetingStream, startMs: Number(match[2]), endMs: Number(match[3]) });
+    }
+    const transcript = await this.transcript(id);
+    spans.push(...transcript);
+    const notesFile = path.join(dir, "notes.md");
+    const written = readMeetingMarkdown(await fs.readFile(notesFile, "utf8").catch(() => ""));
+    if (spans.length === 0 && !written.notes && !written.enhanced) {
+      this.records.delete(id);
+      if (await this.onlyHelperScratch(dir)) await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      return false;
+    }
+    if (spans.length > 0) {
+      record.startedAtMs = Math.round(Math.min(...spans.map((span) => span.startMs)));
+      record.endedAtMs = Math.round(Math.max(...spans.map((span) => span.endMs)));
+      record.recordedMs = record.endedAtMs - record.startedAtMs;
+    } else {
+      record.endedAtMs = record.startedAtMs;
+    }
+    record.sources = { mic: spans.some((span) => span.stream === "mic"), system: spans.some((span) => span.stream === "system") };
+    record.title = written.title;
+    record.notes = written.notes;
+    record.enhanced = written.enhanced;
+    if (written.enhanced) record.enhancedAtMs = (await fs.stat(notesFile).catch(() => null))?.mtimeMs ?? now;
+    record.pending = pieces.length;
+    record.state = record.pending === 0 && (written.enhanced || transcript.length === 0) ? "ready" : "transcribing";
+    console.warn(`[meetings] rebuilt a meeting whose meeting.json was missing or unreadable (${id})`);
+    return true;
+  }
+
+  private async adopt(id: string): Promise<void> {
+    const record = this.records.get(id);
+    if (!record) {
+      if (await this.recoverUnsaved(id)) await this.save(id).then(() => this.maybeWrite(id));
+      return;
+    }
+    await this.recoverSegments(id);
+    record.pending = (await this.pieceFiles(id)).length;
+    if (record.state === "recording" || record.state === "paused") {
+      record.endedAtMs ??= Date.now();
+      record.resumedAtMs = null;
+      record.state = "transcribing";
+    }
+    await this.save(id);
+    this.changed(id);
+    void this.maybeWrite(id);
+  }
+
   private async pieceFiles(id: string): Promise<string[]> {
     const dir = this.dirOf(id);
     if (!dir) return [];
@@ -237,7 +420,6 @@ export class MeetingsService {
     return names.filter((name) => name.endsWith(".wav")).sort();
   }
 
-  /** Writes a meeting's record and its notes.md, one write at a time per meeting. */
   private save(id: string): Promise<void> {
     const previous = this.writes.get(id) ?? Promise.resolve();
     const next = previous.then(async () => {
@@ -245,12 +427,9 @@ export class MeetingsService {
       const dir = this.dirOf(id);
       if (!record || !dir || !existsSync(dir)) return;
       const json = path.join(dir, "meeting.json");
-      await fs.writeFile(`${json}.tmp`, JSON.stringify(record, null, 2));
-      await fs.rename(`${json}.tmp`, json);
-      const markdown = meetingMarkdown(record, await this.transcript(id));
+      await writeDurably(json, JSON.stringify(record, null, 2), `${json}.tmp`);
       const notes = path.join(dir, "notes.md");
-      await fs.writeFile(`${notes}.tmp`, markdown);
-      await fs.rename(`${notes}.tmp`, notes);
+      await writeDurably(notes, meetingMarkdown(record, await this.transcript(id)), `${notes}.tmp`);
     });
     const settled = next.catch((error) => {
       console.warn("[meetings] saving a meeting failed:", (error as Error).message);
@@ -269,7 +448,6 @@ export class MeetingsService {
     if (!dir) return [];
     const raw = await fs.readFile(path.join(dir, "transcript.jsonl"), "utf8").catch(() => "");
     const lines: MeetingLine[] = [];
-    // A piece is one line: a second copy (written again after a crash) is skipped.
     const seen = new Set<string>();
     for (const row of raw.split("\n")) {
       if (!row.trim()) continue;
@@ -304,120 +482,144 @@ export class MeetingsService {
   }
 
   isRecording(): boolean {
-    return this.active !== null || this.starting;
+    return this.active !== null || this.transitions > 0;
   }
 
-  async start(): Promise<MeetingStartResult> {
+  private fenced<T>(run: () => Promise<T>): Promise<T> {
+    this.transitions += 1;
+    const next = this.transition.then(run);
+    this.transition = next.catch(() => undefined);
+    return next.finally(() => {
+      this.transitions -= 1;
+    });
+  }
+
+  start(): Promise<MeetingStartResult> {
+    return this.fenced(() => this.startMeeting());
+  }
+
+  private async startMeeting(): Promise<MeetingStartResult> {
     await this.load();
     const root = this.root();
     if (!root || !meetingRecorderAvailable()) return { ok: false, reason: "unavailable" };
-    if (this.active || this.starting) return { ok: false, reason: "already-recording" };
-    this.starting = true;
-    try {
-      const now = Date.now();
-      const id = newId(now);
-      const dir = path.join(root, id);
-      await fs.mkdir(path.join(dir, "pieces"), { recursive: true });
-      const record: MeetingRecord = {
-        id,
-        title: "",
-        startedAtMs: now,
-        endedAtMs: null,
-        recordedMs: 0,
-        resumedAtMs: null,
-        sources: { mic: false, system: false },
-        notes: "",
-        enhanced: null,
-        enhancedAtMs: null,
-        state: "recording",
-        pending: 0,
-      };
-      const sink: RecorderSink = {
-        audio: (stream, pcm, atMs) => {
-          const owner = this.active?.record.id === id ? this.active : this.stopping?.record.id === id ? this.stopping : null;
-          owner?.chunkers[stream].push(pcm, atMs);
-        },
-        lost: (stream, message) => {
-          console.warn(`[meetings] the ${stream} stream ended:`, message);
-          const active = this.active;
-          if (active?.record.id !== id) return;
-          active.chunkers[stream].flush();
-          active.record.sources = { ...active.record.sources, [stream]: false };
-          if (!active.record.sources.mic && !active.record.sources.system) void this.stop();
-          else {
-            void this.save(id);
-            this.changed(id);
-          }
-        },
-      };
-      const recorder =
-        process.platform === "linux"
-          ? new LinuxMeetingRecorder(sink)
-          : new HelperMeetingRecorder(this.options.getStellaDataDir()!, sink, this.options.getCaptureController());
-      if (recorder instanceof HelperMeetingRecorder) this.options.setCaptureController(recorder.captureController);
-      const onPiece = (piece: Piece) => {
-        const write = this.addPiece(id, piece).catch((error: Error) => console.warn("[meetings] keeping a piece failed:", error.message));
-        this.pieceWrites.add(write);
-        void write.finally(() => this.pieceWrites.delete(write));
-      };
-      const active: Active = {
-        record,
-        dir,
-        recorder,
-        chunkers: { mic: new StreamChunker("mic", onPiece), system: new StreamChunker("system", onPiece) },
-        runningSince: now,
-        levels: setInterval(() => {
-          if (this.active !== active) return;
-          const running = active.runningSince !== null;
-          this.options.broadcastLevels({
-            meetingId: id,
-            mic: running && record.sources.mic ? levelOf(active.chunkers.mic.level) : 0,
-            system: running && record.sources.system ? levelOf(active.chunkers.system.level) : 0,
-          });
-        }, LEVEL_EVERY_MS),
-        seq: 0,
-      };
-      this.active = active;
-      this.records.set(id, record);
-      const started = await recorder.start(id, dir).catch((error: Error) => ({ mic: false, system: false, reason: error.message }));
-      if (!started.mic && !started.system) {
-        clearInterval(active.levels);
-        this.active = null;
-        this.records.delete(id);
-        await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
-        const reason = started.reason === "needs-screen-permission" ? "needs-permission" : started.reason === "no-recorder" ? "no-recorder" : started.reason === "no-audio" ? "no-audio" : "failed";
-        return { ok: false, reason, message: started.reason };
-      }
-      record.sources = { mic: started.mic, system: started.system };
-      record.startedAtMs = Date.now();
-      record.resumedAtMs = record.startedAtMs;
-      active.runningSince = record.startedAtMs;
-      await this.save(id);
-      this.changed(id);
-      return { ok: true, meeting: { ...record } };
-    } finally {
-      this.starting = false;
+    if (this.quitting) return { ok: false, reason: "unavailable" };
+    if (this.active) return { ok: false, reason: "already-recording" };
+    const now = Date.now();
+    const id = newId(now);
+    const dir = path.join(root, id);
+    await fs.mkdir(path.join(dir, "pieces"), { recursive: true });
+    const record: MeetingRecord = {
+      id,
+      title: "",
+      startedAtMs: now,
+      endedAtMs: null,
+      recordedMs: 0,
+      resumedAtMs: null,
+      sources: { mic: false, system: false },
+      notes: "",
+      enhanced: null,
+      enhancedAtMs: null,
+      state: "recording",
+      pending: 0,
+    };
+    const sink: RecorderSink = {
+      audio: (stream, pcm, atMs) => {
+        const owner = this.active?.record.id === id ? this.active : this.stopping?.record.id === id ? this.stopping : null;
+        owner?.chunkers[stream].push(pcm, atMs);
+      },
+      lost: (stream, message) => {
+        console.warn(`[meetings] the ${stream} stream ended:`, message);
+        const active = this.active;
+        if (active?.record.id !== id) return;
+        active.chunkers[stream].flush();
+        active.record.sources = { ...active.record.sources, [stream]: false };
+        active.record.lost = [...new Set([...(active.record.lost ?? []), stream])];
+        if (!active.record.sources.mic && !active.record.sources.system) void this.fenced(() => this.stopMeeting(id));
+        else {
+          void this.save(id);
+          this.changed(id);
+        }
+      },
+    };
+    const recorder =
+      process.platform === "linux"
+        ? new LinuxMeetingRecorder(sink)
+        : new HelperMeetingRecorder(this.options.getStellaDataDir()!, sink, this.options.getCaptureController());
+    if (recorder instanceof HelperMeetingRecorder) this.options.setCaptureController(recorder.captureController);
+    const onPiece = (piece: Piece) => {
+      const write = this.addPiece(id, piece).catch((error: Error) => console.warn("[meetings] keeping a piece failed:", error.message));
+      this.pieceWrites.add(write);
+      void write.finally(() => this.pieceWrites.delete(write));
+    };
+    const active: Active = {
+      record,
+      dir,
+      recorder,
+      chunkers: { mic: new StreamChunker("mic", onPiece), system: new StreamChunker("system", onPiece) },
+      runningSince: now,
+      levels: setInterval(() => {
+        if (this.active !== active) return;
+        const running = active.runningSince !== null;
+        this.options.broadcastLevels({
+          meetingId: id,
+          mic: running && record.sources.mic ? levelOf(active.chunkers.mic.level) : 0,
+          system: running && record.sources.system ? levelOf(active.chunkers.system.level) : 0,
+        });
+      }, LEVEL_EVERY_MS),
+      seq: 0,
+    };
+    this.active = active;
+    this.records.set(id, record);
+    const begin = () => recorder.start(id, dir).catch((error: Error): RecorderStart => ({ mic: false, system: false, reason: error.message }));
+    let started = await begin();
+    if (started.reason === "already-recording") {
+      const orphan = await this.settleCapture(id);
+      if (orphan) await this.adopt(orphan);
+      started = await begin();
     }
+    if (!started.mic && !started.system) {
+      clearInterval(active.levels);
+      this.active = null;
+      this.records.delete(id);
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      const reason = started.reason === "needs-screen-permission" ? "needs-permission" : started.reason === "no-recorder" ? "no-recorder" : started.reason === "no-audio" ? "no-audio" : "failed";
+      return { ok: false, reason, message: started.reason };
+    }
+    record.sources = { mic: started.mic, system: started.system };
+    record.startedAtMs = Date.now();
+    record.resumedAtMs = record.startedAtMs;
+    active.runningSince = record.startedAtMs;
+    await this.save(id);
+    this.changed(id);
+    return { ok: true, meeting: { ...record } };
   }
 
   private async addPiece(id: string, piece: Piece): Promise<void> {
+    const owner = this.active?.record.id === id ? this.active : this.stopping?.record.id === id ? this.stopping : null;
+    await this.keepPiece(id, piece, owner ? ++owner.seq : Date.now());
+  }
+
+  private async keepPiece(id: string, piece: Piece, seq: number): Promise<void> {
     const dir = this.dirOf(id);
     const record = this.records.get(id);
     if (!dir || !record) return;
-    const owner = this.active?.record.id === id ? this.active : this.stopping?.record.id === id ? this.stopping : null;
-    const seq = owner ? ++owner.seq : Date.now();
     const pieceId = `${String(seq).padStart(6, "0")}-${piece.stream}-${piece.startMs}-${piece.endMs}`;
     await fs.mkdir(path.join(dir, "pieces"), { recursive: true });
-    // Written aside and renamed in, so a half-written piece is never handed out.
-    const file = path.join(dir, "pieces", `${pieceId}.wav`);
-    await fs.writeFile(`${file}.part`, encodeWav(piece.pcm));
-    await fs.rename(`${file}.part`, file);
+    await writeDurably(path.join(dir, "pieces", `${pieceId}.wav`), encodeWav(piece.pcm));
     record.pending += 1;
     this.changed(id);
     this.options.broadcast({ kind: "pieces" });
   }
 
-  async pause(): Promise<boolean> {
+  pause(): Promise<boolean> {
+    return this.fenced(() => this.pauseMeeting());
+  }
+
+  resume(): Promise<boolean> {
+    return this.fenced(() => this.resumeMeeting());
+  }
+
+  private async pauseMeeting(): Promise<boolean> {
     const active = this.active;
     if (!active || active.runningSince === null) return false;
     if (!(await active.recorder.setPaused(true).then(() => true, () => false))) return false;
@@ -432,7 +634,7 @@ export class MeetingsService {
     return true;
   }
 
-  async resume(): Promise<boolean> {
+  private async resumeMeeting(): Promise<boolean> {
     const active = this.active;
     if (!active || active.runningSince !== null) return false;
     if (!(await active.recorder.setPaused(false).then(() => true, () => false))) return false;
@@ -444,9 +646,13 @@ export class MeetingsService {
     return true;
   }
 
-  async stop(): Promise<MeetingRecord | null> {
+  stop(): Promise<MeetingRecord | null> {
+    return this.fenced(() => this.stopMeeting(null));
+  }
+
+  private async stopMeeting(id: string | null): Promise<MeetingRecord | null> {
     const active = this.active;
-    if (!active) return null;
+    if (!active || (id !== null && active.record.id !== id)) return null;
     this.active = null;
     this.stopping = active;
     clearInterval(active.levels);
@@ -457,11 +663,9 @@ export class MeetingsService {
     record.state = "transcribing";
     this.changed(record.id);
     try {
-      // The recorder hands over what it still holds (the helpers' last segments) before it resolves.
       await active.recorder.stop().catch((error: Error) => console.warn("[meetings] stopping the recorder failed:", error.message));
       active.chunkers.mic.flush();
       active.chunkers.system.flush();
-      // The last pieces are on disk before the meeting counts as stopped.
       await Promise.all([...this.pieceWrites]);
     } finally {
       if (this.stopping === active) this.stopping = null;
@@ -473,7 +677,6 @@ export class MeetingsService {
     return { ...record };
   }
 
-  /** The oldest piece of audio no one is transcribing yet. */
   async nextPiece(): Promise<MeetingPiece | null> {
     await this.load();
     const now = Date.now();
@@ -542,8 +745,6 @@ export class MeetingsService {
     this.leases.delete(key);
     if (!this.firstFailed.has(key)) this.firstFailed.set(key, Date.now());
     console.warn(`[meetings] transcribing ${key} failed (${attempts}):`, message);
-    // A piece that keeps failing for a while is set aside so the notes aren't held back forever. Its
-    // audio is kept (`unheard/`); Rewrite (or Try again) puts it back in line.
     if (attempts < MAX_PIECE_ATTEMPTS || Date.now() - this.firstFailed.get(key)! < GIVE_UP_AFTER_MS) return;
     const dir = this.dirOf(meetingId);
     const record = this.records.get(meetingId);
@@ -558,7 +759,6 @@ export class MeetingsService {
     void this.maybeWrite(meetingId);
   }
 
-  /** Puts audio that couldn't be transcribed back in line; true when there was some. */
   private async requeueUnheard(id: string): Promise<boolean> {
     const dir = this.dirOf(id);
     const record = this.records.get(id);
@@ -574,14 +774,12 @@ export class MeetingsService {
     return true;
   }
 
-  /** Once a stopped meeting is fully transcribed, Stella writes its notes. */
   private async maybeWrite(id: string): Promise<void> {
     const record = this.records.get(id);
     if (!record || record.state !== "transcribing" || record.pending > 0 || this.quitting || this.stopping?.record.id === id) return;
     await this.writeNotes(id);
   }
 
-  /** Rewrite / Try again: audio that couldn't be transcribed goes back in line first. */
   async enhance(id: string): Promise<boolean> {
     await this.load();
     if (this.active?.record.id === id || this.stopping?.record.id === id) return false;
@@ -598,7 +796,6 @@ export class MeetingsService {
       this.changed(id);
       return false;
     }
-    // Held from here, so a second request can't start another write meanwhile.
     this.writing.add(id);
     const transcript = await this.transcript(id).catch((error: Error) => {
       this.writing.delete(id);
@@ -631,7 +828,7 @@ export class MeetingsService {
         },
       });
       const { title, body } = splitTitle(text || written);
-      if (!body && !title) throw new Error("Stella returned no notes.");
+      if (!body && !title) throw new Error(t("meetings.errors.noNotes"));
       record.title = title || record.title;
       record.enhanced = body;
       record.enhancedAtMs = Date.now();
@@ -654,7 +851,6 @@ export class MeetingsService {
     if (!record) return false;
     record.notes = notes.slice(0, 200_000);
     await this.save(id);
-    // Not broadcast: the window typing them has them, and a round trip would fight the caret.
     return true;
   }
 
@@ -685,10 +881,9 @@ export class MeetingsService {
     return this.root();
   }
 
-  /** Quitting: a recording stops and keeps what it has; it is written up at the next launch. */
   async dispose(): Promise<void> {
     this.quitting = true;
-    if (this.active) await this.stop();
+    await this.stop();
     await Promise.all([...this.writes.values()]);
   }
 }

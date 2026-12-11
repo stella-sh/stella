@@ -1,19 +1,15 @@
-// Builds the host and UI boot bundles (.cache/host, .cache/ui; HOST.md "Boot bundles") without
-// starting the app, as the first boot from source would. scripts/build-app-bundle.mjs runs it so
-// a first install opens from them. Run with the Bun and environment the app will run with: the
-// UI bundle's key holds the VITE_ environment (the launcher's backend) and the UI build mode.
-//
-//   bun packages/desktop-rune/scripts/build-boot-bundles.ts
-
 import path from "node:path";
 import type { UiBuildReply, UiBuildRequest } from "../host/services/ui-build-child";
 import { appUiSpec } from "../host/services/app-ui-spec";
-import { currentHostBundle } from "../host/services/host-bundle";
-import { validUiCache } from "../host/services/ui-cache";
+import { recordBuildInputs } from "../host/services/boot-bundle-adopt";
+import { currentHostBundle, HOST_CACHE_DIR } from "../host/services/host-bundle";
+import { UI_CACHE_DIR, validUiCache } from "../host/services/ui-cache";
 import { applyUiEnv } from "../host/services/ui-env";
 import { uiBuildMode } from "../host/services/ui-mode";
 
 const SERVICES = path.resolve(import.meta.dir, "../host/services");
+const uiOnly = process.argv.includes("--ui-only");
+const record = process.argv.includes("--record");
 const fail = (message: string): never => {
   console.error(`[boot-bundles] ${message}`);
   process.exit(1);
@@ -21,11 +17,13 @@ const fail = (message: string): never => {
 
 applyUiEnv();
 const started = performance.now();
-const host = Bun.spawn([process.execPath, path.join(SERVICES, "host-bundle-build.ts")], {
-  cwd: SERVICES,
-  env: process.env,
-  stdio: ["ignore", "inherit", "inherit"],
-});
+const host = uiOnly
+  ? null
+  : Bun.spawn([process.execPath, path.join(SERVICES, "host-bundle-build.ts")], {
+      cwd: SERVICES,
+      env: process.env,
+      stdio: ["ignore", "inherit", "inherit"],
+    });
 
 const spec = appUiSpec();
 let nextId = 0;
@@ -49,14 +47,18 @@ const ask = (request: Omit<UiBuildRequest, "id" | "entry" | "tsconfig" | "extern
     child.send({ id, entry: spec.entry, tsconfig: spec.tsconfig, external: spec.external, ...request } satisfies UiBuildRequest);
   });
 await childReady;
-// The boot build first, as boot does: its inputs are what the boot bundle is checked against.
 const built = await ask({ cache: true });
 if (!built.ok || !built.inputs) fail(`the UI did not build: ${built.ok ? "no inputs" : built.error}`);
 await ask({ writeCache: built.ok ? built.inputs! : [] });
 child.kill();
 
-if ((await host.exited) !== 0) fail("the host bundle did not build");
-if (!(await currentHostBundle())) fail("the host bundle is not current after its build");
+if (host && (await host.exited) !== 0) fail("the host bundle did not build");
+const hostCurrent = Boolean(await currentHostBundle());
+if (host && !hostCurrent) fail("the host bundle is not current after its build");
 if (!(await validUiCache())) fail("the UI boot bundle is not current after its build");
-console.error(`[boot-bundles] host and UI boot bundles built in ${((performance.now() - started) / 1000).toFixed(1)}s`);
+if (record) {
+  if (!recordBuildInputs(UI_CACHE_DIR)) fail("could not record what the UI boot bundle was built from");
+  if (hostCurrent && !recordBuildInputs(HOST_CACHE_DIR)) fail("could not record what the host bundle was built from");
+}
+console.error(`[boot-bundles] ${host ? "host and UI boot bundles" : "UI boot bundle"} built in ${((performance.now() - started) / 1000).toFixed(1)}s`);
 process.exit(0);

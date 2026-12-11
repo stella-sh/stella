@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { useT } from "@/shared/i18n";
-import type { LegalDocument } from "@/global/legal/legal-text";
+import type { LegalDocument } from "@stella/contracts/legal-text";
 import { glyph, type GlyphName } from "../../icons";
 import { onboardingGlyph } from "../glyphs";
 import { Card, CARD_TEXT, IconTile, rowEnter, SettledCard, useOnboardingColors } from "../card";

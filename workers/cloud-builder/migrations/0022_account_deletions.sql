@@ -1,6 +1,3 @@
--- Queued hosted-account deletions (src/auth/account-deletion.ts). A row is the
--- recorded request; the hourly cron cancels it on a newer sign-in, otherwise
--- purges the account after due_at and clears the email once it is done.
 CREATE TABLE account_deletions (
   user_id TEXT PRIMARY KEY,
   email TEXT,

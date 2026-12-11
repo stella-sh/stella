@@ -3,7 +3,7 @@ import type { GoogleProviderState } from "@stella/contracts/backend/integrations
 import { backendClient } from "@/platform/backend/backend-client";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { useT } from "@/shared/i18n";
-import { SettingsToggleCard } from "./settings-toggle-card";
+import { SettingsToggleCard } from "@/settings/tabs/settings-toggle-card";
 
 export function GoogleConnectionCard() {
   const t = useT();

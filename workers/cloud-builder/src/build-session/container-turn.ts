@@ -1,4 +1,5 @@
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
+import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import {
   agentContainerSize,
@@ -25,7 +26,7 @@ import {
 } from "../cloud-skill-materializer.js";
 import { devAcceptanceProbesEnabled } from "../dev-acceptance-probes.js";
 import { executorSessionEnvironment } from "../executor-session-env.js";
-import { cloudNativeStateRoot } from "@stella/contracts/cloud-native-state";
+import { cloudNativeStateRoot, type CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import {
   initialInstanceSize,
   INSTANCE_TIERS,
@@ -69,7 +70,12 @@ import {
   issueWorldCapability,
   WORLD_CAPABILITY_TTL_MS,
 } from "../world-capability.js";
+import { CODE_WAKE_PATH } from "@stella/executor-cloud/code-wake-protocol";
+import { issueCodeWakeCapability } from "../code-wake-capability.js";
 import { conversationWorldName } from "../slack/scope.js";
+import { takeBrokerCallCounts } from "./turn-broker.js";
+import { isSlackConversationId } from "../slack/conversation-id.js";
+import { slackSkillCatalog } from "../slack/workspace.js";
 import {
   SANDBOX_EXECUTOR,
 } from "../sandbox-code.js";
@@ -106,6 +112,7 @@ import {
   exactTurnIdentityMatches,
   json,
   log,
+  AGENT_DRIVE_MOVE_KEY,
   nativeStateIntegrityKeyFor,
   nativeStateIntegrityKeysFor,
   nativeStateThreadHash,
@@ -116,6 +123,7 @@ import {
 } from "./shared/keys.js";
 import {
   acquireAgentContainerSlot,
+  moveThreadOffStuckSandbox,
   turnSleepAfterMs,
 } from "./session-sandbox.js";
 import type {
@@ -126,7 +134,7 @@ import type {
   TurnRequest,
 } from "./shared/types.js";
 import type { ExecutionSession } from "../sandbox-client.js";
-import type { CloudCliTurnRoleInput } from "@stella/contracts/cloud-orchestrator-cli";
+import { CLOUD_CLI_SESSION_LOST_MARK, type CloudCliTurnRoleInput } from "@stella/contracts/cloud-orchestrator-cli";
 import {
   CLOUD_TURN_ATTEMPT_ANCHOR,
   CLOUD_TURN_ATTEMPT_DIRECTORY_FLAG,
@@ -137,7 +145,8 @@ import { sha256Hex } from "../hash.js";
 import type { AgentHistoryRow } from "@stella/executor-cloud/agent-history";
 import { attachedToolPaths } from "@stella/executor-cloud/attached-tool-protocol";
 import { cloudGeneralToolNames } from "@stella/executor-cloud/cloud-general-tools";
-import { renderCloudAgentPrompt } from "../prompts/bundled.js";
+import { renderStellaPrompt, stellaPromptTools } from "@stella/contracts/stella-prompts";
+import { WORKER_PROMPT } from "@stella/agent/stella/worker-prompt";
 import {
   runToolEffect,
   sleepWithAbort,
@@ -153,6 +162,7 @@ import {
 import { agentRulesSection } from "./agent-rules.js";
 import { CLOUD_AGENT_MOVE_TOOL } from "@stella/executor-cloud/cloud-agent-move-protocol";
 import { CLOUD_AGENT_MESSAGE_TOOL } from "@stella/executor-cloud/cloud-agent-message-protocol";
+import { CLOUD_AGENT_HELPER_TOOLS } from "@stella/executor-cloud/cloud-agent-helpers-protocol";
 
 export type ContainerTurnHost = Pick<
   BuildSessionInternals,
@@ -191,6 +201,35 @@ export type ContainerTurnHost = Pick<
   | "terminateCurrentAgentSession"
   | "unregisterTurn"
 >;
+
+const AGENT_SESSION_OPEN_DEADLINE_MS = 120_000;
+const AGENT_SESSION_STUCK_MESSAGE = "Agent container session did not settle.";
+
+const leaveSandboxWithoutDrive = async (
+  host: Pick<ContainerTurnHost, "ctx">,
+  turn: TurnRequest,
+  sandboxId: string,
+): Promise<void> => {
+  const movable =
+    turn.agentRole !== "orchestrator" &&
+    turn.threadId !== undefined &&
+    (await host.ctx.storage.get<string>(AGENT_DRIVE_MOVE_KEY)) !== sandboxId;
+  const next = movable
+    ? await moveThreadOffStuckSandbox(
+        host.ctx.storage,
+        { ownerId: turn.ownerId, threadId: turn.threadId! },
+        sandboxId,
+      ).catch(() => null)
+    : null;
+  if (next) await host.ctx.storage.put(AGENT_DRIVE_MOVE_KEY, next);
+  log("error", "agent_drive_view_missing", {
+    turnId: turn.turnId,
+    threadId: turn.threadId,
+    role: turn.agentRole ?? "agent",
+    sandbox: sandboxId.slice(0, 16),
+    next: next ? next.slice(0, 16) : null,
+  });
+};
 
 const turnWorldName = async (
   env: { DB?: D1Database },
@@ -256,13 +295,12 @@ export const buildCloudGeneralAgentSystemPrompt = (options: {
   rulesSection?: string;
 }): string =>
   [
-    renderCloudAgentPrompt("agents/general.md", {
-      names: [
-        ...cloudGeneralToolNames().filter((name) => name !== "write_stdin"),
-        CLOUD_AGENT_MOVE_TOOL,
-        CLOUD_AGENT_MESSAGE_TOOL,
-      ],
-      history: true,
+    renderStellaPrompt(WORKER_PROMPT, {
+      env: "cloud",
+      tools: stellaPromptTools(
+        [...cloudGeneralToolNames(), CLOUD_AGENT_MOVE_TOOL, CLOUD_AGENT_MESSAGE_TOOL, ...CLOUD_AGENT_HELPER_TOOLS],
+        { history: true, memory: false },
+      ),
     }),
     ...(options.rulesSection ? [options.rulesSection] : []),
   ].join("\n\n");
@@ -480,10 +518,6 @@ export const steerContainerAgent = async (
   });
 };
 
-/**
- * After an attempt ran out of memory: drops the attempt's container and raises the thread to the next size, so the
- * turn can run again from its start. Null when there is no larger size or the turn is no longer this session's.
- */
 const resizeAfterOutOfMemory = async (
   host: ContainerTurnHost,
   {
@@ -607,9 +641,24 @@ export const runContainerAgentTurn = async (
       const started = performance.now();
       const opened = await withInfrastructureDeadline(
         openAgentSession(sandbox, sessionOptions),
-        120_000,
-        "Agent container session did not settle.",
-      );
+        AGENT_SESSION_OPEN_DEADLINE_MS,
+        AGENT_SESSION_STUCK_MESSAGE,
+      ).catch(async (error: unknown) => {
+        if (!orchestrator && turn.threadId && error instanceof Error && error.message === AGENT_SESSION_STUCK_MESSAGE) {
+          const next = await moveThreadOffStuckSandbox(
+            host.ctx.storage,
+            { ownerId: turn.ownerId, threadId: turn.threadId },
+            sandboxId,
+          ).catch(() => null);
+          log("error", "agent_sandbox_abandoned", {
+            turnId: turn.turnId,
+            threadId: turn.threadId,
+            sandbox: sandboxId.slice(0, 16),
+            next: next ? next.slice(0, 16) : null,
+          });
+        }
+        throw error;
+      });
       prewarmMs = Math.round(performance.now() - started);
       return opened;
     });
@@ -635,10 +684,12 @@ export const runContainerAgentTurn = async (
               await host.assertAgentExecutionActive(turn, execution),
           })
         : undefined;
+    const slackSkills = isSlackConversationId(turn.conversationId ?? turn.originConversationId ?? "");
     const cloudSkillCatalogPromise = cloudSkillHome
-      ? turn.preclaimed?.generalSkills
-        ? Promise.resolve(turn.preclaimed.generalSkills)
-        : cloudSkillHome.loadSkillCatalog("general")
+      ? (turn.preclaimed?.generalSkills
+          ? Promise.resolve(turn.preclaimed.generalSkills)
+          : cloudSkillHome.loadSkillCatalog("general")
+        ).then((catalog) => (slackSkills ? slackSkillCatalog(catalog) : catalog))
       : Promise.resolve(undefined);
     cloudSkillCatalogPromise.catch(() => undefined);
 
@@ -837,6 +888,9 @@ export const runContainerAgentTurn = async (
       });
       execution.assertActive();
     }
+    if (!attempt.result.ok && attempt.result.error === CLOUD_DRIVE_VIEW_MISSING_ERROR) {
+      await leaveSandboxWithoutDrive(host, turn, sandboxId);
+    }
     await completeAgentTurn(host, {
       turn,
       execution,
@@ -886,7 +940,6 @@ const completeAgentTurn = async (
   }: AgentTurnCompletion,
 ): Promise<void> => {
   const { coldContainerStartMs, restoreMs } = attempt;
-  // Settled before the attempt is reported ended, so the owner doesn't offer a message this attempt took in again.
   await settleAdmittedMessages(host.env, turn, attempt.result.admitted);
   if (attempt.result.timings) {
     log("info", "agent_turn_timing", {
@@ -1158,6 +1211,18 @@ const completeAgentTurn = async (
     }
   }
   const delivered = await host.deliverTerminal(turn, pending);
+  const background =
+    result.backgroundWork && turn.agentRole !== "orchestrator" && turn.threadId
+      ? {
+          ownerId: turn.ownerId,
+          ownerGeneration: turn.ownerGeneration,
+          threadId: turn.threadId,
+          commands: result.backgroundWork.commands,
+          restartEventId: result.backgroundWork.restartEventId,
+          incarnation: result.backgroundWork.incarnation,
+          revision: result.backgroundWork.revision,
+        }
+      : undefined;
   await host
     .releaseAgentSessionResources({
       sandboxId,
@@ -1166,6 +1231,7 @@ const completeAgentTurn = async (
       sessionId,
       daemonDirectory,
       ...(pressure?.resizedTo ? { warm: false } : {}),
+      ...(background ? { background } : {}),
     })
     .catch(() => undefined);
   if (delivered && (await host.ownsExactTurn(turn))) {
@@ -1180,6 +1246,7 @@ const completeAgentTurn = async (
     threadId: turn.threadId,
     ok: result.ok,
     wallClockMs,
+    ...takeBrokerCallCounts(turn.turnId),
   });
   emitCloudTurnTelemetry(host.ctx, host.env, turn, {
     type: "cloud.turn",
@@ -1414,8 +1481,6 @@ const observeAdoptedAgentAttempt = async (
     };
   };
   try {
-    // A container read can fail transiently; only repeated failures to observe the
-    // executor mean it is gone, since declaring it lost discards its live work.
     let unobserved = 0;
     while (true) {
       turnExecution.assertActive();
@@ -1595,7 +1660,6 @@ export const runAdoptedAgentTurn = async (
       size,
     });
     execution.assertActive();
-    // An adopted attempt that ran out of memory runs the turn again in a larger container, as a fresh one would.
     if (attempt.oom && (await resizeAfterOutOfMemory(host, { turn, execution, sandboxId, size }))) {
       handedOff = true;
       await runContainerAgentTurn(host, turn, sandboxId, execution);
@@ -1617,24 +1681,16 @@ export const runAdoptedAgentTurn = async (
     if (handedOff) throw error;
     await failAgentTurn(host, turn, error);
   } finally {
-    // A turn handed to a fresh run is unregistered by that run.
     if (!handedOff) await host.unregisterTurn(turn);
   }
 };
 
-/**
- * A session that restarted after a turn's executor started but before it recorded that holds no marker, though the
- * executor may be running. Takes that executor back when it exists; sets the turn up again only when it never started.
- */
 export const runRestartedAgentTurn = async (
   host: ContainerTurnHost,
   turn: TurnRequest,
   sandboxId: string,
   execution: TurnExecutionContext,
 ): Promise<void> => {
-  // Setting the turn up again rotates its broker credential and recreates its attempt directory, which destroys a
-  // live executor's work, so it waits for positive absence. The durable watchdog alarm bounds an unknown that never
-  // resolves, and a restart before then probes again from storage.
   for (let probes = 1; ; probes += 1) {
     await host.assertAgentExecutionActive(turn, execution);
     const probe = await probeStartedExecutor(host, turn, sandboxId);
@@ -1785,9 +1841,6 @@ export const attachAgentWorld = async (
   turnExecution.assertActive();
   const coldContainerStartMs = phaseMs(coldStarted);
 
-  // When materializing the world, normalizeToolWorkspaceRootLines runs inside
-  // worldMaterializationCommand. For the orchestrator, ensureSession already
-  // validated the workspace boundary once per container boot.
   const initialNormalizeMs = 0;
   const restoreStarted = performance.now();
   const preparedName = await worldNamePreparation;
@@ -1813,6 +1866,7 @@ export const attachAgentWorld = async (
         ttlMs: Math.max(1, Math.min(30 * 60_000, args.commandTimeoutMs)),
         timeoutMs: args.commandTimeoutMs,
         view: turnSaveKey(turn),
+        background: args.commandTimeoutMs >= 10 * 60_000,
       });
       if (!materialized.ok) throw new AgentTurnError(materialized.message);
       await session.markWorldMaterialized?.(name).catch(() => undefined);
@@ -1843,8 +1897,6 @@ export const attachAgentWorld = async (
     const hydrateSession = orchestratorSpec?.hydrateSession;
     const adopt = orchestratorSpec?.startFresh || hydrateSession ? undefined : orchestratorSpec?.adoptSession;
     if (!hydrateSession && !adopt) {
-      // Preserve the pre-booted Claude keeper's stateRoot inode when this fresh turn matches
-      // the spare's prewarmed thread; executor verifies its root-owned prewarm digest before reuse.
       const prewarmedMatches =
         turn.agentRole !== "orchestrator" &&
         Boolean(turn.threadId) &&
@@ -1853,7 +1905,6 @@ export const attachAgentWorld = async (
       if (prewarmedMatches) {
         consumedPrewarmedKeeper = true;
       } else {
-        // Fold `rm -rf stateRoot` into runAgentAttempt's single prepareFiles RPC.
         deferredClearStateRoot = stateRoot;
       }
     } else {
@@ -1871,9 +1922,9 @@ export const attachAgentWorld = async (
         turnExecution.assertActive();
       };
       await clear();
-      if (hydrateSession && turn.conversationId) {
+      if (hydrateSession) {
         const hydrateStarted = performance.now();
-        adoptedSession = await writeHydratedClaudeSession({
+        adoptedSession = turn.conversationId ? await writeHydratedClaudeSession({
           bucket: host.env.BACKUP_BUCKET,
           ownerId: turn.ownerId,
           conversationId: turn.conversationId,
@@ -1886,9 +1937,14 @@ export const attachAgentWorld = async (
             message: errorMessage(error),
           });
           return undefined;
-        });
-        if (!adoptedSession) await clear();
+        }) : undefined;
         nativeRestoreMs = phaseMs(hydrateStarted);
+        if (!adoptedSession) {
+          await clear();
+          throw new AgentTurnError(
+            `${CLOUD_CLI_SESSION_LOST_MARK} The conversation handed to Claude Code in the cloud could not be loaded.`,
+          );
+        }
       } else if (adopt) {
         const adoptStarted = performance.now();
         adoptedSession = await writeAdoptedClaudeSession({
@@ -1971,7 +2027,7 @@ export const runAgentAttempt = async (
     ownerWorld?: string;
     sessionPromise?: Promise<ExecutionSession>;
     startedEvent?: Promise<number>;
-    claudeAccountPromise?: Promise<{ key: string; email: string } | null>;
+    claudeAccountPromise?: Promise<CloudClaudeAccountRef | null>;
     testClaudeSeedPromise?: Promise<{ dir: string; path: string; content: string } | null>;
     devicesAndRulesPromise?: Promise<[string | undefined, string | undefined]>;
     turnStateWorkspaceRestore?: TurnStateWorkspaceHead;
@@ -2089,36 +2145,46 @@ export const runAgentAttempt = async (
         entries: [],
       };
     }
-    const digest = skillsCatalogDigest(args.cloudSkillCatalog);
-    if (session.sessionHints?.skillsDigest === digest) {
-      skillsMs = 0;
-      return await materializedCloudSkillCatalogFor(args.cloudSkillCatalog);
-    }
+    const catalog = args.cloudSkillCatalog;
+    const home = args.cloudSkillHome;
+    const digest = skillsCatalogDigest(catalog);
     const started = performance.now();
     turnExecution.assertActive();
-    const materialized = await materializeCloudSkillSnapshot({
-      home: args.cloudSkillHome,
-      snapshot: args.cloudSkillCatalog,
-      session,
-      assertActive: () => turnExecution.assertActive(),
-    });
+    const stage = async () =>
+      await materializeCloudSkillSnapshot({
+        home,
+        snapshot: catalog,
+        session,
+        assertActive: () => turnExecution.assertActive(),
+      });
+    const mirror = async (materialized: Awaited<ReturnType<typeof stage>>) =>
+      await mirrorCloudSkillsIntoHome({ session, catalog: materialized }).then(
+        () => true,
+        (error: unknown) => {
+          log("error", "cloud_skills_home_mirror_failed", {
+            turnId: turn.turnId,
+            message: errorMessage(error),
+          });
+          return false;
+        },
+      );
+    const staged = session.sessionHints?.skillsDigest === digest;
+    let materialized = staged ? await materializedCloudSkillCatalogFor(catalog) : await stage();
     turnExecution.assertActive();
-    let mirrored = true;
-    await mirrorCloudSkillsIntoHome({ session, catalog: materialized }).catch(
-      (error: unknown) => {
-        mirrored = false;
-        log("error", "cloud_skills_home_mirror_failed", {
-          turnId: turn.turnId,
-          message: errorMessage(error),
-        });
-      },
-    );
-    if (mirrored) {
+    let mirrored = await mirror(materialized);
+    let fresh = !staged;
+    if (!mirrored && staged) {
+      materialized = await stage();
+      turnExecution.assertActive();
+      mirrored = await mirror(materialized);
+      fresh = true;
+    }
+    if (mirrored && fresh) {
       await session.markSkillsMaterialized?.(digest).catch(() => undefined);
     }
     turnExecution.assertActive();
     skillsMs = Math.round(performance.now() - started);
-    return materialized;
+    return mirrored ? materialized : undefined;
   })();
   skillsReady.catch(() => undefined);
 
@@ -2211,6 +2277,21 @@ export const runAgentAttempt = async (
       }
       roleInput = { role: "orchestrator", ...spec };
     }
+    const codeWakeSandboxId = orchestrator ? undefined : await host.ctx.storage.get<string>("sandboxId");
+    const codeWake =
+      codeWakeSandboxId && turn.threadId
+        ? {
+            url: `${host.env.CLOUD_BUILDER_PUBLIC_URL.replace(/\/+$/u, "")}${CODE_WAKE_PATH}`,
+            capability: await issueCodeWakeCapability({
+              secret: builderServiceSecret(host.env),
+              ownerId: turn.ownerId,
+              ownerGeneration: turn.ownerGeneration,
+              threadId: turn.threadId,
+              sandboxId: codeWakeSandboxId,
+              now: Date.now(),
+            }),
+          }
+        : undefined;
     const inputPayload = JSON.stringify({
       ...roleInput,
       kind: "agent",
@@ -2221,8 +2302,6 @@ export const runAgentAttempt = async (
       turnId: turn.turnId,
       attemptGeneration: turn.attemptGeneration,
       prompt: turn.prompt,
-      workspaceRestored: Boolean(args.turnStateWorkspaceRestore),
-      ...(turn.preclaimed?.driveEmpty ? { driveEmpty: true } : {}),
       nativeStateIntegrityKey,
       ...(nativeStatePreviousIntegrityKeys.length > 0
         ? { nativeStatePreviousIntegrityKeys }
@@ -2240,7 +2319,9 @@ export const runAgentAttempt = async (
       },
       ...(claudeAccount ? { claudeAccount } : {}),
       ...(handoffAtTokens !== undefined ? { handoffAtTokens } : {}),
-      resultFields: ["finished", "wakers", "admitted"],
+      ...(codeWake ? { codeWake } : {}),
+      resultFields: ["finished", "wakers", "admitted", ...(codeWake ? ["backgroundWork"] : [])],
+      ...(turn.scheduled ? { scheduled: true as const } : {}),
       history: args.history,
       ...(cloudSkills ? { skills: cloudSkills } : {}),
       ...(turn.execution ? { execution: turn.execution } : {}),
@@ -2315,7 +2396,6 @@ export const runAgentAttempt = async (
         CLOUD_TURN_ATTEMPT_DIRECTORY_FLAG,
         attemptPaths.directory,
       ],
-      // No fixed length: the session's liveness watchdog ends a turn that stops making progress.
       null,
       {
         cwd: "/opt/stella",
@@ -2648,11 +2728,6 @@ const agentAttemptOutcome = (
   };
 };
 
-/**
- * The durable copy of the attempt's admission receipts, from its result: settles each steered message its model took
- * in whose live receipt didn't get through. One that still fails here is offered again, which can repeat it but never
- * loses it.
- */
 const settleAdmittedMessages = async (
   env: Env,
   turn: TurnRequest,
@@ -2684,8 +2759,8 @@ const settleAdmittedMessages = async (
 };
 
 const resolveClaudeCloudAccountValue = (
-  value: { key: string; email: string } | { missing: true; email?: string },
-): { key: string; email: string } => {
+  value: CloudClaudeAccountRef | { missing: true; email?: string },
+): CloudClaudeAccountRef => {
   if ("missing" in value) {
     throw new AgentTurnError(
       value.email
@@ -2699,10 +2774,10 @@ const resolveClaudeCloudAccountValue = (
 const claudeCloudAccountFor = async (
   env: Env,
   turn: TurnRequest,
-): Promise<{ key: string; email: string }> => {
+): Promise<CloudClaudeAccountRef> => {
   const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
     name: "engines.claudeCloudAccount",
-    args: {},
+    args: { model: turn.execution?.engine === "anthropic" ? turn.execution.model : undefined },
     ownerGeneration: turn.ownerGeneration,
   })) as unknown as RpcResponse;
   if (!response.ok) {
@@ -2712,7 +2787,7 @@ const claudeCloudAccountFor = async (
     throw new Error("Your Claude account selection couldn't be read. Try again.");
   }
   const value = response.value as
-    | { key: string; email: string }
+    | CloudClaudeAccountRef
     | { missing: true; email?: string };
   return resolveClaudeCloudAccountValue(value);
 };

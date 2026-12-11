@@ -1,12 +1,8 @@
-import {
-  builtinViewsSkill,
-  VIEWS_SKILL_ID,
-  VIEWS_SKILL_SLUG,
-  viewsSkillSource,
-} from "./builtin-views-skill.js";
+import { BUILTIN_SKILL_SLUGS, builtinSkillFile, builtinSkills } from "./builtin-skills.js";
 import type { BackendError, RpcResponse } from "@stella/contracts/backend/protocol";
 import { sha256BytesHex, sha256Hex } from "./hash.js";
 import { ownerGateStub } from "./rpc-release.js";
+import { CLOUD_SKILL_RUNTIME_MAX_SKILLS } from "@stella/executor-cloud/general-agent-prompt";
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", {
@@ -18,7 +14,6 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const SAFE_SKILL_PATH =
   /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*\\)(?!.*(?:^|\/)\.)[^\u0000-\u001f\u007f]+$/u;
 
-export const CLOUD_SKILL_RUNTIME_MAX_SKILLS = 20;
 export const CLOUD_SKILL_RUNTIME_MAX_FILES = 1_000;
 export const CLOUD_SKILL_RUNTIME_MAX_BYTES = 50 * 1024 * 1024;
 
@@ -506,17 +501,17 @@ export class CloudHomeStore {
     }
     const parsed = payload
       .map(parseSkillEntry)
-      // Retired (Cloud Apps gave way to views), and the built-in views skill replaces mirrored copies.
       .filter(
         (entry) =>
           entry.slug !== "create-stella-cloud-app" &&
-          entry.slug !== VIEWS_SKILL_SLUG,
+          !BUILTIN_SKILL_SLUGS.has(entry.slug),
       );
+    const builtins = await builtinSkills();
     const identities = new Set<string>();
     const slugs = new Set<string>();
-    const entries: CloudSkillCatalogEntry[] = [];
-    let fileCount = 0;
-    let totalSizeBytes = 0;
+    const entries: CloudSkillCatalogEntry[] = [...builtins];
+    let fileCount = builtins.reduce((total, entry) => total + entry.fileCount, 0);
+    let totalSizeBytes = builtins.reduce((total, entry) => total + entry.totalSizeBytes, 0);
     for (const entry of parsed) {
       const identity = `${entry.skillId}\0${entry.versionId}`;
       if (identities.has(identity) || slugs.has(entry.slug)) {
@@ -544,11 +539,7 @@ export class CloudHomeStore {
       ownerGeneration: this.endpoint.ownerGeneration,
       agentType,
       loadedAt: Date.now(),
-      entries: Object.freeze(
-        [await builtinViewsSkill(), ...entries].map((entry) =>
-          Object.freeze(entry),
-        ),
-      ),
+      entries: Object.freeze(entries.map((entry) => Object.freeze(entry))),
     });
   }
 
@@ -600,8 +591,8 @@ export class CloudHomeStore {
         "That file is not in the pinned mirrored skill version.",
       );
     }
-    if (entry.skillId === VIEWS_SKILL_ID && safePath === "SKILL.md")
-      return new TextEncoder().encode(viewsSkillSource);
+    const shipped = builtinSkillFile(entry.skillId, safePath);
+    if (shipped) return shipped;
     return await this.verifyObject(file.r2Key, {
       sha256: file.sha256,
       sizeBytes: file.sizeBytes,

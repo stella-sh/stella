@@ -3,6 +3,7 @@
 // that is not on screen, and a background window counts as shown without a Stella window open.
 
 import { memo, useSyncExternalStore } from "react";
+import { fixed } from "@/theme";
 
 const MEDIA_WINDOW = "stella-media";
 const noSubscribe = () => () => {};
@@ -18,7 +19,7 @@ export const MediaWindow = memo(function MediaWindow() {
   const wanted = useMediaWanted();
   if (!media || !wanted) return null;
   return (
-    <window id={MEDIA_WINDOW} kind="background" title="Stella media" transparent bg="#00000000">
+    <window id={MEDIA_WINDOW} kind="background" title="Stella media" transparent bg={fixed.clear}>
       <webview
         id={media.elementId}
         w="full"

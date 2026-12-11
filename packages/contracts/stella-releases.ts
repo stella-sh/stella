@@ -1,33 +1,26 @@
+import type { Locale } from "./locales.js";
+
 export type StellaReleaseProduct = "Launcher" | "Mobile" | "Backend";
 
-export type StellaReleaseNote = string | { text: string; product: StellaReleaseProduct };
+export type StellaReleaseNote =
+  | string
+  | { text: string; product?: StellaReleaseProduct; title?: string; demo?: string };
 
-/**
- * A short animated demo of a release, drawn in code from Stella's real interface. Each one is a small
- * page served from stella.sh (`packages/website/whats-new-demos/scenes/<id>.ts`, built to
- * `/whats-new/demos/<id>.html`) that the app's What's New and stella.sh load only when the release is
- * shown. Add one only where there's something worth seeing.
- */
 export type StellaReleaseDemo = {
   id: string;
-  /** What the demo shows, for screen readers. */
   label: string;
 };
 
+export type StellaReleaseTranslation = {
+  title?: string;
+  summary?: string;
+  highlights?: StellaReleaseNote[];
+  more?: StellaReleaseNote[];
+};
+
 export type StellaRelease = {
-  /** The release's day (YYYY-MM-DD, or YYYY-MM for an era). Part of its key, so it never changes. */
   date: string;
-  /**
-   * When it was published, as a UTC instant ("2026-12-03T02:13:08Z"). Shown as a time beside the
-   * date, in the reader's own time zone, so releases on the same day can be told apart.
-   */
   at?: string;
-  /**
-   * The release number it shipped as (`--release <n>`, the published commit's `Stella-Release`
-   * trailer). Its publish time is only known after it goes live, so a release written before that
-   * gets `at` from the backend's record of that moment (`withPublishTimes`) until the next one
-   * writes it in.
-   */
   release?: number;
   from?: string;
   title?: string;
@@ -37,13 +30,9 @@ export type StellaRelease = {
   demos?: StellaReleaseDemo[];
   highlights?: StellaReleaseNote[];
   more?: StellaReleaseNote[];
+  translations?: Partial<Record<Exclude<Locale, "en">, StellaReleaseTranslation>>;
 };
 
-/**
- * Where a release demo plays, in the given look. `motion` is the app's own setting: "reduce" holds
- * the demo still on its last frame, "full" plays it whatever the system asks; left out, the page
- * follows the system.
- */
 export const releaseDemoUrl = (
   demo: StellaReleaseDemo,
   options: { origin?: string; theme?: "dark" | "light"; motion?: "reduce" | "full" } = {},
@@ -54,10 +43,6 @@ export const releaseDemoUrl = (
   return `${origin}/whats-new/demos/${encodeURIComponent(demo.id)}.html?${query}`;
 };
 
-/**
- * The releases with any missing publish time filled in from `times` (release number → UTC instant,
- * from `GET /api/app-source/releases`). Entries that carry their own `at` keep it.
- */
 export const withPublishTimes = (
   releases: readonly StellaRelease[],
   times: Readonly<Record<string, string>> | null | undefined,
@@ -73,13 +58,21 @@ export const withPublishTimes = (
   return changed ? filled : releases;
 };
 
+export const localizeRelease = (release: StellaRelease, locale: string): StellaRelease => {
+  const translation = release.translations?.[locale as Exclude<Locale, "en">];
+  if (!translation) return release;
+  return {
+    ...release,
+    title: translation.title ?? release.title,
+    summary: translation.summary ?? release.summary,
+    highlights: translation.highlights ?? release.highlights,
+    more: translation.more ?? release.more,
+  };
+};
+
 export const releaseKey = (release: StellaRelease): string =>
   `${release.from ? `${release.from}..` : ""}${release.date}:${release.title ?? release.era ?? ""}`;
 
-/**
- * A stable fragment id for a release (`2026-12-01-models-on-your-own-computer`): its date and title,
- * so a link to one release keeps pointing at it as newer releases are added above it.
- */
 export const releaseAnchor = (release: StellaRelease): string => {
   const words = (release.title ?? release.era ?? "")
     .toLowerCase()
@@ -103,18 +96,53 @@ export const noteText = (note: StellaReleaseNote): string =>
   typeof note === "string" ? note : note.text;
 
 export const noteProduct = (note: StellaReleaseNote): StellaReleaseProduct | null =>
-  typeof note === "string" ? null : note.product;
+  typeof note === "string" ? null : (note.product ?? null);
+
+export const noteTitle = (note: StellaReleaseNote): string | null =>
+  typeof note === "string" ? null : (note.title ?? null);
+
+export type StellaReleaseFeature = { note: StellaReleaseNote; demo: StellaReleaseDemo };
+
+export type StellaReleaseLayout = {
+  gallery: StellaReleaseDemo[];
+  features: StellaReleaseFeature[];
+  highlights: StellaReleaseNote[];
+  more: StellaReleaseNote[];
+};
+
+export const releaseLayout = (release: StellaRelease, options: { demos?: boolean } = {}): StellaReleaseLayout => {
+  const highlights = release.highlights ?? [];
+  const more = release.more ?? [];
+  const byId = new Map<string, StellaReleaseDemo>();
+  for (const demo of options.demos === false ? [] : (release.demos ?? [])) if (!byId.has(demo.id)) byId.set(demo.id, demo);
+  const demos = [...byId.values()];
+  if (demos.length === 0) return { gallery: [], features: [], highlights: [...highlights], more: [...more] };
+  const claimed = new Set<string>();
+  const features: StellaReleaseFeature[] = [];
+  const split = (notes: readonly StellaReleaseNote[]) =>
+    notes.filter((note) => {
+      const id = typeof note === "string" ? undefined : note.demo;
+      const demo = id === undefined || claimed.has(id) ? undefined : byId.get(id);
+      if (!demo) return true;
+      claimed.add(demo.id);
+      features.push({ note, demo });
+      return false;
+    });
+  const restHighlights = split(highlights);
+  const restMore = split(more);
+  return {
+    gallery: demos.filter((demo) => !claimed.has(demo.id)),
+    features,
+    highlights: restHighlights,
+    more: restMore,
+  };
+};
 
 const utcDate = (iso: string) => {
   const [year = 1970, month = 1, day = 1] = iso.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day));
 };
 
-/**
- * The release's date for a reader: "December 2, 2026, 7:13 PM" when its publish time is known, in
- * `timeZone` (the reader's own when left out), else its day alone. `time: false` gives the day
- * alone, the same anywhere (what a page rendered before it knows the reader's zone shows).
- */
 export const releaseDateLabel = (
   release: StellaRelease,
   locale = "en-US",
@@ -148,17 +176,11 @@ export const releaseDateLabel = (
     : format.format(utcDate(release.date));
 };
 
-/**
- * The releases shipped on one day (or one era / date range), newest first. What's New shows one of
- * these per date in a single scroll, so several releases on the same day read as one day's news.
- */
 export type StellaReleaseDay = {
-  /** `date`, or `from..date` for a range: what the releases in it share. */
   key: string;
   releases: readonly StellaRelease[];
 };
 
-/** Releases grouped by day, in their order (newest first); each release stays its own record. */
 export const releaseDays = (releases: readonly StellaRelease[]): StellaReleaseDay[] => {
   const days: { key: string; releases: StellaRelease[] }[] = [];
   for (const release of releases) {
@@ -170,19 +192,13 @@ export const releaseDays = (releases: readonly StellaRelease[]): StellaReleaseDa
   return days;
 };
 
-/** A stable fragment id for a day (`2026-12-03`, `2026-08-01-to-2026-08-09`). */
 export const releaseDayAnchor = (day: StellaReleaseDay): string => day.key.replace("..", "-to-");
 
-/** The day's heading: "December 3, 2026", the same in every time zone. */
 export const releaseDayLabel = (day: StellaReleaseDay, locale = "en-US", month: "long" | "short" = "long"): string => {
   const first = day.releases[0];
   return first ? releaseDateLabel(first, locale, month, { time: false }) : day.key;
 };
 
-/**
- * When a release went live, as a time of day ("11:43 PM") in `timeZone` (the reader's own when left
- * out), so releases under the same day heading read apart; null when its time isn't known.
- */
 export const releaseTimeLabel = (
   release: StellaRelease,
   locale = "en-US",
@@ -200,6 +216,2856 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-09",
+    release: 101,
+    at: "2026-12-09T08:35:56.000Z",
+    title: "A steadier Stella, and pages you can share",
+    summary: "Stella's working mark no longer flickers, full-page Views you share open from their link, and a View that misbehaves can't slow Stella down.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "A steady working mark", text: "The Stella mark that shows while she works no longer flickers or blanks out when her status changes. It moves smoothly from one pose to the next." },
+      { title: "Shared pages open from their link", text: "Full-page Views and Apps you share now open from their link in any browser, filling the page edge to edge." },
+      { title: "Views stay in their lane", text: "A View that uses too much memory or writes endless log lines now stops or quiets down with a clear message, and Stella stays quick around it." },
+    ],
+    translations: {
+      es: {
+        title: "Una Stella más estable y páginas que puedes compartir",
+        summary: "La marca de trabajo de Stella ya no parpadea, las vistas de página completa que compartes se abren desde su enlace y una vista que falla no puede ralentizar a Stella.",
+        highlights: [
+          { title: "Una marca de trabajo estable", text: "La marca de Stella que aparece mientras trabaja ya no parpadea ni desaparece cuando cambia su estado. Pasa con suavidad de una pose a la siguiente." },
+          { title: "Las páginas compartidas se abren desde su enlace", text: "Las vistas y apps de página completa que compartes ahora se abren desde su enlace en cualquier navegador y ocupan toda la página." },
+          { title: "Las vistas no se pasan de la raya", text: "Una vista que usa demasiada memoria o escribe registros sin fin ahora se detiene o se calma con un mensaje claro, y Stella sigue rápida a su alrededor." },
+        ],
+      },
+      fr: {
+        title: "Une Stella plus stable, et des pages à partager",
+        summary: "Le repère de travail de Stella ne clignote plus, les vues pleine page que vous partagez s'ouvrent depuis leur lien, et une vue qui se comporte mal ne peut plus ralentir Stella.",
+        highlights: [
+          { title: "Un repère de travail stable", text: "Le repère de Stella affiché pendant qu'elle travaille ne clignote plus et ne disparaît plus quand son statut change. Il passe en douceur d'une pose à l'autre." },
+          { title: "Les pages partagées s'ouvrent depuis leur lien", text: "Les vues et apps pleine page que vous partagez s'ouvrent maintenant depuis leur lien dans n'importe quel navigateur, en occupant toute la page." },
+          { title: "Les vues restent à leur place", text: "Une vue qui utilise trop de mémoire ou écrit des journaux sans fin s'arrête ou se calme désormais avec un message clair, et Stella reste rapide autour d'elle." },
+        ],
+      },
+      de: {
+        title: "Eine ruhigere Stella und Seiten zum Teilen",
+        summary: "Stellas Arbeitszeichen flackert nicht mehr, ganzseitige Ansichten, die du teilst, öffnen über ihren Link, und eine fehlerhafte Ansicht kann Stella nicht mehr ausbremsen.",
+        highlights: [
+          { title: "Ein ruhiges Arbeitszeichen", text: "Das Stella-Zeichen, das erscheint, während sie arbeitet, flackert nicht mehr und verschwindet nicht, wenn sich ihr Status ändert. Es wechselt weich von einer Pose zur nächsten." },
+          { title: "Geteilte Seiten öffnen über ihren Link", text: "Ganzseitige Ansichten und Apps, die du teilst, öffnen jetzt über ihren Link in jedem Browser und füllen die ganze Seite." },
+          { title: "Ansichten bleiben in ihren Grenzen", text: "Eine Ansicht, die zu viel Speicher braucht oder endlos Protokollzeilen schreibt, stoppt oder wird jetzt mit einer klaren Meldung leiser, und Stella bleibt dabei schnell." },
+        ],
+      },
+      it: {
+        title: "Una Stella più stabile e pagine da condividere",
+        summary: "Il segno di lavoro di Stella non sfarfalla più, le viste a pagina intera che condividi si aprono dal loro link e una vista che si comporta male non può rallentare Stella.",
+        highlights: [
+          { title: "Un segno di lavoro stabile", text: "Il segno di Stella che appare mentre lavora non sfarfalla più e non scompare quando cambia il suo stato. Passa con fluidità da una posa all'altra." },
+          { title: "Le pagine condivise si aprono dal loro link", text: "Le viste e le app a pagina intera che condividi ora si aprono dal loro link in qualsiasi browser e riempiono tutta la pagina." },
+          { title: "Le viste restano al loro posto", text: "Una vista che usa troppa memoria o scrive log senza fine ora si ferma o si calma con un messaggio chiaro, e Stella resta veloce intorno a lei." },
+        ],
+      },
+      pt: {
+        title: "Uma Stella mais estável e páginas para partilhar",
+        summary: "O sinal de trabalho da Stella já não pisca, as vistas de página inteira que partilhas abrem a partir do link e uma vista com problemas já não consegue tornar a Stella lenta.",
+        highlights: [
+          { title: "Um sinal de trabalho estável", text: "O sinal da Stella que aparece enquanto ela trabalha já não pisca nem desaparece quando o estado muda. Passa suavemente de uma pose para a seguinte." },
+          { title: "Páginas partilhadas abrem a partir do link", text: "As vistas e apps de página inteira que partilhas abrem agora a partir do link em qualquer navegador, ocupando a página toda." },
+          { title: "As vistas ficam no seu lugar", text: "Uma vista que usa memória a mais ou escreve registos sem fim agora para ou acalma com uma mensagem clara, e a Stella continua rápida à volta dela." },
+        ],
+      },
+      nl: {
+        title: "Een rustigere Stella en pagina's om te delen",
+        summary: "Stella's werkteken knippert niet meer, weergaven als volledige pagina die je deelt openen via hun link, en een weergave die misgaat kan Stella niet meer vertragen.",
+        highlights: [
+          { title: "Een rustig werkteken", text: "Het Stella-teken dat verschijnt terwijl ze werkt, knippert niet meer en valt niet weg als haar status verandert. Het gaat soepel van de ene pose naar de volgende." },
+          { title: "Gedeelde pagina's openen via hun link", text: "Weergaven en apps als volledige pagina die je deelt, openen nu via hun link in elke browser en vullen de hele pagina." },
+          { title: "Weergaven blijven binnen de lijntjes", text: "Een weergave die te veel geheugen gebruikt of eindeloos logregels schrijft, stopt nu of wordt rustiger met een duidelijke melding, en Stella blijft er snel omheen." },
+        ],
+      },
+      ru: {
+        title: "Более спокойная Stella и страницы, которыми можно поделиться",
+        summary: "Знак работы Stella больше не мерцает, полностраничные представления, которыми вы делитесь, открываются по ссылке, а сбойное представление больше не может замедлить Stella.",
+        highlights: [
+          { title: "Ровный знак работы", text: "Знак Stella, который виден, пока она работает, больше не мерцает и не пропадает при смене статуса. Он плавно переходит из одной позы в другую." },
+          { title: "Общие страницы открываются по ссылке", text: "Полностраничные представления и приложения, которыми вы делитесь, теперь открываются по ссылке в любом браузере и занимают всю страницу." },
+          { title: "Представления знают меру", text: "Представление, которое берёт слишком много памяти или пишет бесконечные строки журнала, теперь останавливается или затихает с понятным сообщением, а Stella остаётся быстрой." },
+        ],
+      },
+      ja: {
+        title: "より安定した Stella と、共有できるページ",
+        summary: "Stella の作業中マークがちらつかなくなり、共有したページ全体のビューはリンクから開けるようになり、不具合のあるビューが Stella を遅くすることもなくなりました。",
+        highlights: [
+          { title: "落ち着いた作業中マーク", text: "Stella が作業中に表示されるマークは、状態が変わってもちらついたり消えたりしなくなりました。ポーズから次のポーズへなめらかに移ります。" },
+          { title: "共有したページはリンクから開く", text: "共有したページ全体のビューやアプリは、どのブラウザでもリンクから開き、ページいっぱいに表示されるようになりました。" },
+          { title: "ビューは決まりを守る", text: "メモリを使いすぎたりログを延々と書き続けたりするビューは、わかりやすいメッセージとともに止まるか静かになり、Stella はその間も軽快なままです。" },
+        ],
+      },
+      "zh-Hans": {
+        title: "更稳定的 Stella，以及可以分享的页面",
+        summary: "Stella 的工作标志不再闪烁，你分享的整页视图可以通过链接打开，出问题的视图也不会再拖慢 Stella。",
+        highlights: [
+          { title: "稳定的工作标志", text: "Stella 工作时显示的标志在状态变化时不再闪烁或消失，而是从一个姿态平滑过渡到下一个。" },
+          { title: "分享的页面可通过链接打开", text: "你分享的整页视图和应用现在可以在任何浏览器中通过链接打开，并铺满整个页面。" },
+          { title: "视图守好自己的边界", text: "占用内存过多或不停写日志的视图，现在会停下或安静下来并给出清楚的提示，Stella 依然保持流畅。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "更穩定的 Stella，以及可以分享的頁面",
+        summary: "Stella 的工作標誌不再閃爍，你分享的整頁檢視可以透過連結開啟，出問題的檢視也不會再拖慢 Stella。",
+        highlights: [
+          { title: "穩定的工作標誌", text: "Stella 工作時顯示的標誌在狀態改變時不再閃爍或消失，而是從一個姿態平順過渡到下一個。" },
+          { title: "分享的頁面可透過連結開啟", text: "你分享的整頁檢視和應用程式現在可以在任何瀏覽器中透過連結開啟，並填滿整個頁面。" },
+          { title: "檢視守好自己的界線", text: "佔用太多記憶體或不停寫入記錄的檢視，現在會停止或安靜下來並給出清楚的訊息，Stella 依然保持流暢。" },
+        ],
+      },
+      ko: {
+        title: "더 안정된 Stella, 그리고 공유할 수 있는 페이지",
+        summary: "Stella의 작업 표시가 더 이상 깜박이지 않고, 공유한 전체 페이지 보기는 링크로 열리며, 문제가 있는 보기가 Stella를 느리게 만들지 못합니다.",
+        highlights: [
+          { title: "안정된 작업 표시", text: "Stella가 작업하는 동안 보이는 표시가 상태가 바뀌어도 깜박이거나 사라지지 않습니다. 한 자세에서 다음 자세로 부드럽게 넘어갑니다." },
+          { title: "공유한 페이지가 링크로 열립니다", text: "공유한 전체 페이지 보기와 앱이 이제 어느 브라우저에서나 링크로 열리고 페이지를 가득 채웁니다." },
+          { title: "보기는 정해진 선을 지킵니다", text: "메모리를 너무 많이 쓰거나 로그를 끝없이 쓰는 보기는 이제 분명한 메시지와 함께 멈추거나 조용해지고, Stella는 그동안에도 빠르게 움직입니다." },
+        ],
+      },
+      pl: {
+        title: "Spokojniejsza Stella i strony do udostępniania",
+        summary: "Znak pracy Stelli już nie migocze, udostępnione widoki pełnostronicowe otwierają się z linku, a źle działający widok nie spowolni Stelli.",
+        highlights: [
+          { title: "Spokojny znak pracy", text: "Znak Stelli widoczny, gdy pracuje, nie migocze już ani nie znika, gdy zmienia się jej status. Płynnie przechodzi z jednej pozy do następnej." },
+          { title: "Udostępnione strony otwierają się z linku", text: "Udostępniane widoki i aplikacje pełnostronicowe otwierają się teraz z linku w każdej przeglądarce i wypełniają całą stronę." },
+          { title: "Widoki trzymają się granic", text: "Widok, który zużywa za dużo pamięci albo bez końca pisze dziennik, teraz zatrzymuje się lub cichnie z jasnym komunikatem, a Stella pozostaje przy tym szybka." },
+        ],
+      },
+      sv: {
+        title: "En lugnare Stella och sidor du kan dela",
+        summary: "Stellas arbetsmärke flimrar inte längre, helsidesvyer du delar öppnas från sin länk och en vy som krånglar kan inte göra Stella långsam.",
+        highlights: [
+          { title: "Ett lugnt arbetsmärke", text: "Stellamärket som syns medan hon arbetar flimrar inte längre och försvinner inte när hennes status ändras. Det glider mjukt från en pose till nästa." },
+          { title: "Delade sidor öppnas från sin länk", text: "Helsidesvyer och appar som du delar öppnas nu från sin länk i vilken webbläsare som helst och fyller hela sidan." },
+          { title: "Vyer håller sig inom ramarna", text: "En vy som använder för mycket minne eller skriver loggrader i all oändlighet stannar nu eller tystnar med ett tydligt meddelande, och Stella förblir snabb runt den." },
+        ],
+      },
+      nb: {
+        title: "En roligere Stella og sider du kan dele",
+        summary: "Stellas arbeidsmerke flimrer ikke lenger, helsidevisninger du deler, åpnes fra lenken sin, og en visning som oppfører seg rart, kan ikke gjøre Stella treg.",
+        highlights: [
+          { title: "Et rolig arbeidsmerke", text: "Stella-merket som vises mens hun jobber, flimrer ikke lenger og forsvinner ikke når statusen endres. Det glir mykt fra én positur til den neste." },
+          { title: "Delte sider åpnes fra lenken sin", text: "Helsidevisninger og apper du deler, åpnes nå fra lenken sin i hvilken som helst nettleser og fyller hele siden." },
+          { title: "Visninger holder seg innenfor", text: "En visning som bruker for mye minne eller skriver loggeliner uten stopp, stanser nå eller roer seg med en tydelig melding, og Stella holder seg rask rundt den." },
+        ],
+      },
+      da: {
+        title: "En roligere Stella og sider, du kan dele",
+        summary: "Stellas arbejdsmærke flimrer ikke længere, helsidevisninger, du deler, åbner fra deres link, og en visning, der driller, kan ikke gøre Stella langsom.",
+        highlights: [
+          { title: "Et roligt arbejdsmærke", text: "Stella-mærket, der vises, mens hun arbejder, flimrer ikke længere og forsvinder ikke, når hendes status skifter. Det glider blødt fra én positur til den næste." },
+          { title: "Delte sider åbner fra deres link", text: "Helsidevisninger og apps, du deler, åbner nu fra deres link i enhver browser og fylder hele siden." },
+          { title: "Visninger holder sig inden for rammerne", text: "En visning, der bruger for meget hukommelse eller skriver loglinjer uden ende, stopper nu eller falder til ro med en tydelig besked, og Stella forbliver hurtig omkring den." },
+        ],
+      },
+      fi: {
+        title: "Rauhallisempi Stella ja jaettavia sivuja",
+        summary: "Stellan työmerkki ei enää välky, jakamasi koko sivun näkymät aukeavat linkistään, eikä huonosti toimiva näkymä voi hidastaa Stellaa.",
+        highlights: [
+          { title: "Rauhallinen työmerkki", text: "Stellan merkki, joka näkyy hänen työskennellessään, ei enää välky tai katoa tilan vaihtuessa. Se siirtyy pehmeästi asennosta seuraavaan." },
+          { title: "Jaetut sivut aukeavat linkistään", text: "Jakamasi koko sivun näkymät ja sovellukset aukeavat nyt linkistään missä tahansa selaimessa ja täyttävät koko sivun." },
+          { title: "Näkymät pysyvät rajoissaan", text: "Näkymä, joka käyttää liikaa muistia tai kirjoittaa lokia loputtomiin, pysähtyy tai hiljenee nyt selkeän viestin kera, ja Stella pysyy nopeana sen ympärillä." },
+        ],
+      },
+      cs: {
+        title: "Klidnější Stella a stránky ke sdílení",
+        summary: "Značka práce Stelly už nebliká, celostránková zobrazení, která sdílíte, se otevřou z odkazu, a zlobivé zobrazení už Stellu nezpomalí.",
+        highlights: [
+          { title: "Klidná značka práce", text: "Značka Stelly, která se ukazuje, když pracuje, už nebliká a nemizí, když se změní její stav. Plynule přechází z jedné pózy do další." },
+          { title: "Sdílené stránky se otevřou z odkazu", text: "Celostránková zobrazení a aplikace, které sdílíte, se teď otevřou z odkazu v libovolném prohlížeči a vyplní celou stránku." },
+          { title: "Zobrazení se drží v mezích", text: "Zobrazení, které spotřebuje příliš paměti nebo donekonečna zapisuje do protokolu, se teď zastaví nebo ztiší s jasnou zprávou a Stella zůstává rychlá." },
+        ],
+      },
+      el: {
+        title: "Μια πιο σταθερή Stella και σελίδες για κοινοποίηση",
+        summary: "Το σήμα εργασίας της Stella δεν τρεμοπαίζει πια, οι προβολές πλήρους σελίδας που μοιράζεστε ανοίγουν από τον σύνδεσμό τους και μια προβολή που δυσλειτουργεί δεν μπορεί να καθυστερήσει τη Stella.",
+        highlights: [
+          { title: "Ένα σταθερό σήμα εργασίας", text: "Το σήμα της Stella που εμφανίζεται όσο δουλεύει δεν τρεμοπαίζει και δεν εξαφανίζεται πια όταν αλλάζει η κατάστασή της. Περνά ομαλά από τη μία πόζα στην επόμενη." },
+          { title: "Οι κοινόχρηστες σελίδες ανοίγουν από τον σύνδεσμό τους", text: "Οι προβολές και οι εφαρμογές πλήρους σελίδας που μοιράζεστε ανοίγουν πλέον από τον σύνδεσμό τους σε οποιοδήποτε πρόγραμμα περιήγησης και γεμίζουν όλη τη σελίδα." },
+          { title: "Οι προβολές μένουν στα όριά τους", text: "Μια προβολή που χρησιμοποιεί υπερβολική μνήμη ή γράφει ατελείωτες γραμμές καταγραφής πλέον σταματά ή ησυχάζει με ένα σαφές μήνυμα, και η Stella μένει γρήγορη γύρω της." },
+        ],
+      },
+      tr: {
+        title: "Daha sakin bir Stella ve paylaşabileceğin sayfalar",
+        summary: "Stella'nın çalışma işareti artık titremiyor, paylaştığın tam sayfa görünümler bağlantılarından açılıyor ve sorunlu bir görünüm Stella'yı yavaşlatamıyor.",
+        highlights: [
+          { title: "Sakin bir çalışma işareti", text: "Stella çalışırken görünen işaret, durumu değiştiğinde artık titremiyor ya da kaybolmuyor. Bir pozdan diğerine yumuşakça geçiyor." },
+          { title: "Paylaşılan sayfalar bağlantılarından açılır", text: "Paylaştığın tam sayfa görünümler ve uygulamalar artık her tarayıcıda bağlantılarından açılıyor ve sayfanın tamamını kaplıyor." },
+          { title: "Görünümler sınırlarını biliyor", text: "Çok fazla bellek kullanan ya da durmadan günlük satırı yazan bir görünüm artık açık bir mesajla duruyor ya da sessizleşiyor ve Stella çevresinde hızlı kalıyor." },
+        ],
+      },
+      ro: {
+        title: "O Stella mai liniștită și pagini pe care le poți partaja",
+        summary: "Semnul de lucru al Stellei nu mai pâlpâie, vizualizările pe toată pagina pe care le partajezi se deschid din link și o vizualizare care se poartă urât nu mai poate încetini Stella.",
+        highlights: [
+          { title: "Un semn de lucru liniștit", text: "Semnul Stellei care apare cât timp lucrează nu mai pâlpâie și nu mai dispare când i se schimbă starea. Trece lin de la o poziție la următoarea." },
+          { title: "Paginile partajate se deschid din link", text: "Vizualizările și aplicațiile pe toată pagina pe care le partajezi se deschid acum din link în orice browser și umplu toată pagina." },
+          { title: "Vizualizările își știu limitele", text: "O vizualizare care folosește prea multă memorie sau scrie la nesfârșit în jurnal acum se oprește sau se liniștește cu un mesaj clar, iar Stella rămâne rapidă în jurul ei." },
+        ],
+      },
+      hu: {
+        title: "Nyugodtabb Stella és megosztható oldalak",
+        summary: "Stella munkajelzése már nem villog, a megosztott teljes oldalas nézetek a linkjükről nyílnak meg, és egy rosszul működő nézet nem lassíthatja le Stellát.",
+        highlights: [
+          { title: "Nyugodt munkajelzés", text: "A Stella-jel, amely munka közben látszik, már nem villog és nem tűnik el, amikor változik az állapota. Simán vált egyik pózból a következőbe." },
+          { title: "A megosztott oldalak a linkjükről nyílnak meg", text: "A megosztott teljes oldalas nézetek és alkalmazások most bármelyik böngészőben megnyílnak a linkjükről, és kitöltik az egész oldalt." },
+          { title: "A nézetek a helyükön maradnak", text: "Az a nézet, amely túl sok memóriát használ vagy vég nélkül naplósorokat ír, most egy világos üzenettel leáll vagy elcsendesedik, Stella pedig közben is gyors marad." },
+        ],
+      },
+      ar: {
+        title: "Stella أكثر ثباتًا، وصفحات يمكنك مشاركتها",
+        summary: "علامة العمل في Stella لم تعد تومض، والعروض بصفحة كاملة التي تشاركها تُفتح من رابطها، والعرض الذي يتعطل لم يعد يستطيع إبطاء Stella.",
+        highlights: [
+          { title: "علامة عمل ثابتة", text: "علامة Stella التي تظهر أثناء عملها لم تعد تومض أو تختفي عندما تتغير حالتها، بل تنتقل بسلاسة من وضعية إلى التالية." },
+          { title: "الصفحات المشتركة تُفتح من رابطها", text: "العروض والتطبيقات بصفحة كاملة التي تشاركها تُفتح الآن من رابطها في أي متصفح وتملأ الصفحة كلها." },
+          { title: "العروض تلتزم حدودها", text: "العرض الذي يستهلك ذاكرة كبيرة أو يكتب سطور سجل بلا نهاية يتوقف الآن أو يهدأ مع رسالة واضحة، وتبقى Stella سريعة من حوله." },
+        ],
+      },
+      hi: {
+        title: "ज़्यादा स्थिर Stella, और शेयर करने लायक पेज",
+        summary: "Stella का काम वाला निशान अब नहीं टिमटिमाता, आपके शेयर किए पूरे पेज वाले व्यू उनके लिंक से खुलते हैं, और गड़बड़ करने वाला व्यू Stella को धीमा नहीं कर सकता।",
+        highlights: [
+          { title: "स्थिर काम वाला निशान", text: "Stella के काम करते समय दिखने वाला निशान अब उसकी स्थिति बदलने पर न टिमटिमाता है न गायब होता है। वह एक मुद्रा से अगली मुद्रा में आराम से जाता है।" },
+          { title: "शेयर किए पेज उनके लिंक से खुलते हैं", text: "आपके शेयर किए पूरे पेज वाले व्यू और ऐप अब किसी भी ब्राउज़र में उनके लिंक से खुलते हैं और पूरा पेज भर देते हैं।" },
+          { title: "व्यू अपनी हद में रहते हैं", text: "जो व्यू बहुत ज़्यादा मेमोरी लेता है या बिना रुके लॉग लिखता रहता है, वह अब साफ़ संदेश के साथ रुक जाता है या शांत हो जाता है, और Stella उसके आसपास तेज़ बनी रहती है।" },
+        ],
+      },
+      id: {
+        title: "Stella yang lebih tenang, dan halaman yang bisa kamu bagikan",
+        summary: "Tanda kerja Stella tidak lagi berkedip, tampilan halaman penuh yang kamu bagikan terbuka dari tautannya, dan tampilan yang bermasalah tidak bisa lagi membuat Stella lambat.",
+        highlights: [
+          { title: "Tanda kerja yang tenang", text: "Tanda Stella yang muncul saat ia bekerja tidak lagi berkedip atau hilang ketika statusnya berubah. Ia berpindah mulus dari satu pose ke pose berikutnya." },
+          { title: "Halaman yang dibagikan terbuka dari tautannya", text: "Tampilan dan aplikasi halaman penuh yang kamu bagikan kini terbuka dari tautannya di browser mana pun dan memenuhi seluruh halaman." },
+          { title: "Tampilan tahu batasnya", text: "Tampilan yang memakai terlalu banyak memori atau menulis baris log tanpa henti kini berhenti atau mereda dengan pesan yang jelas, dan Stella tetap cepat di sekitarnya." },
+        ],
+      },
+      vi: {
+        title: "Stella ổn định hơn, và những trang bạn có thể chia sẻ",
+        summary: "Dấu hiệu làm việc của Stella không còn nhấp nháy, các chế độ xem toàn trang bạn chia sẻ mở được từ liên kết, và một chế độ xem gặp lỗi không thể làm Stella chậm đi.",
+        highlights: [
+          { title: "Dấu hiệu làm việc ổn định", text: "Dấu hiệu Stella hiện ra khi cô ấy làm việc không còn nhấp nháy hay biến mất khi trạng thái thay đổi. Nó chuyển mượt mà từ tư thế này sang tư thế tiếp theo." },
+          { title: "Trang chia sẻ mở từ liên kết", text: "Các chế độ xem và ứng dụng toàn trang bạn chia sẻ giờ mở được từ liên kết trên mọi trình duyệt và lấp đầy cả trang." },
+          { title: "Chế độ xem biết giới hạn", text: "Một chế độ xem dùng quá nhiều bộ nhớ hoặc ghi nhật ký không ngừng giờ sẽ dừng hoặc lắng xuống kèm thông báo rõ ràng, và Stella vẫn nhanh xung quanh nó." },
+        ],
+      },
+      th: {
+        title: "Stella ที่นิ่งขึ้น และหน้าที่คุณแชร์ได้",
+        summary: "สัญลักษณ์ตอนทำงานของ Stella ไม่กะพริบอีกต่อไป มุมมองแบบเต็มหน้าที่คุณแชร์เปิดได้จากลิงก์ และมุมมองที่ทำงานผิดพลาดไม่ทำให้ Stella ช้าลงอีก",
+        highlights: [
+          { title: "สัญลักษณ์ตอนทำงานที่นิ่ง", text: "สัญลักษณ์ Stella ที่แสดงขณะเธอทำงานไม่กะพริบหรือหายไปเมื่อสถานะเปลี่ยนอีกต่อไป แต่เปลี่ยนจากท่าหนึ่งไปอีกท่าอย่างนุ่มนวล" },
+          { title: "หน้าที่แชร์เปิดได้จากลิงก์", text: "มุมมองและแอปแบบเต็มหน้าที่คุณแชร์ ตอนนี้เปิดได้จากลิงก์ในทุกเบราว์เซอร์และเต็มทั้งหน้า" },
+          { title: "มุมมองอยู่ในขอบเขตของตัวเอง", text: "มุมมองที่ใช้หน่วยความจำมากเกินไปหรือเขียนบันทึกไม่หยุด ตอนนี้จะหยุดหรือเงียบลงพร้อมข้อความที่ชัดเจน และ Stella ยังเร็วเหมือนเดิม" },
+        ],
+      },
+      he: {
+        title: "Stella יציבה יותר, ודפים שאפשר לשתף",
+        summary: "סימן העבודה של Stella כבר לא מהבהב, תצוגות של עמוד מלא שאתה משתף נפתחות מהקישור שלהן, ותצוגה שמתנהגת לא טוב כבר לא יכולה להאט את Stella.",
+        highlights: [
+          { title: "סימן עבודה יציב", text: "הסימן של Stella שמופיע בזמן שהיא עובדת כבר לא מהבהב ולא נעלם כשהסטטוס שלה משתנה. הוא עובר בצורה חלקה מתנוחה אחת לבאה." },
+          { title: "דפים משותפים נפתחים מהקישור שלהם", text: "תצוגות ואפליקציות של עמוד מלא שאתה משתף נפתחות עכשיו מהקישור שלהן בכל דפדפן וממלאות את כל הדף." },
+          { title: "תצוגות נשארות בגבולות שלהן", text: "תצוגה שצורכת יותר מדי זיכרון או כותבת שורות יומן בלי סוף נעצרת עכשיו או נרגעת עם הודעה ברורה, ו-Stella נשארת מהירה סביבה." },
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-09",
+    release: 100,
+    at: "2026-12-09T05:31:55.000Z",
+    title: "Views drawn as full pages",
+    summary: "The Views, Apps and reports Stella makes are now full pages with drawings and charts, and Stella draws them itself, so they open in a blink.",
+    tags: ["New", "Improvements"],
+    highlights: [
+      { title: "Full pages, drawn by Stella", text: "Views, Apps and reports can now be whole pages with their own layout, drawings and charts. Stella draws them itself instead of starting a browser in the background, so they open almost at once and use less memory." },
+      { title: "Your pages open faster", text: "Reports and web pages saved in your files open right inside Stella much faster, buttons and menus on them work, and they follow your light or dark look." },
+    ],
+    translations: {
+      ar: {
+        title: "عروض مرسومة كصفحات كاملة",
+        summary: "العروض والتطبيقات والتقارير التي تصنعها Stella أصبحت صفحات كاملة فيها رسوم ومخططات، وStella ترسمها بنفسها، فتُفتح في لحظة.",
+        highlights: [
+          { title: "صفحات كاملة ترسمها Stella", text: "يمكن الآن أن تكون العروض والتطبيقات والتقارير صفحات كاملة بتخطيطها ورسومها ومخططاتها. ترسمها Stella بنفسها بدل تشغيل متصفح في الخلفية، فتُفتح فورًا تقريبًا وتستهلك ذاكرة أقل." },
+          { title: "صفحاتك تُفتح أسرع", text: "التقارير وصفحات الويب المحفوظة في ملفاتك تُفتح داخل Stella أسرع بكثير، وتعمل أزرارها وقوائمها، وتتبع مظهرك الفاتح أو الداكن." },
+        ],
+      },
+      cs: {
+        title: "Zobrazení kreslená jako celé stránky",
+        summary: "Zobrazení, aplikace a zprávy, které Stella vytváří, jsou teď celé stránky s kresbami a grafy a Stella je kreslí sama, takže se otevřou okamžitě.",
+        highlights: [
+          { title: "Celé stránky, které kreslí Stella", text: "Zobrazení, aplikace a zprávy teď mohou být celé stránky s vlastním rozvržením, kresbami a grafy. Stella je kreslí sama, místo aby na pozadí spouštěla prohlížeč, takže se otevřou téměř hned a spotřebují méně paměti." },
+          { title: "Vaše stránky se otevírají rychleji", text: "Zprávy a webové stránky uložené ve vašich souborech se otevírají přímo ve Stelle mnohem rychleji, jejich tlačítka a nabídky fungují a řídí se vaším světlým nebo tmavým vzhledem." },
+        ],
+      },
+      da: {
+        title: "Visninger tegnet som hele sider",
+        summary: "De visninger, apps og rapporter Stella laver, er nu hele sider med tegninger og diagrammer, og Stella tegner dem selv, så de åbner på et øjeblik.",
+        highlights: [
+          { title: "Hele sider, tegnet af Stella", text: "Visninger, apps og rapporter kan nu være hele sider med deres eget layout, tegninger og diagrammer. Stella tegner dem selv i stedet for at starte en browser i baggrunden, så de åbner næsten med det samme og bruger mindre hukommelse." },
+          { title: "Dine sider åbner hurtigere", text: "Rapporter og websider gemt i dine filer åbner meget hurtigere direkte i Stella, knapper og menuer på dem virker, og de følger dit lyse eller mørke udseende." },
+        ],
+      },
+      de: {
+        title: "Ansichten als ganze Seiten gezeichnet",
+        summary: "Die Ansichten, Apps und Berichte, die Stella erstellt, sind jetzt ganze Seiten mit Zeichnungen und Diagrammen, und Stella zeichnet sie selbst, sodass sie im Nu öffnen.",
+        highlights: [
+          { title: "Ganze Seiten, von Stella gezeichnet", text: "Ansichten, Apps und Berichte können jetzt ganze Seiten mit eigenem Layout, Zeichnungen und Diagrammen sein. Stella zeichnet sie selbst, statt im Hintergrund einen Browser zu starten, sodass sie fast sofort öffnen und weniger Speicher brauchen." },
+          { title: "Deine Seiten öffnen schneller", text: "Berichte und Webseiten in deinen Dateien öffnen direkt in Stella viel schneller, ihre Schaltflächen und Menüs funktionieren, und sie folgen deinem hellen oder dunklen Erscheinungsbild." },
+        ],
+      },
+      el: {
+        title: "Προβολές σχεδιασμένες ως ολόκληρες σελίδες",
+        summary: "Οι προβολές, οι εφαρμογές και οι αναφορές που φτιάχνει η Stella είναι πλέον ολόκληρες σελίδες με σχέδια και γραφήματα, και η Stella τις σχεδιάζει μόνη της, οπότε ανοίγουν αμέσως.",
+        highlights: [
+          { title: "Ολόκληρες σελίδες από τη Stella", text: "Οι προβολές, οι εφαρμογές και οι αναφορές μπορούν πλέον να είναι ολόκληρες σελίδες με δική τους διάταξη, σχέδια και γραφήματα. Η Stella τις σχεδιάζει μόνη της αντί να ανοίγει πρόγραμμα περιήγησης στο παρασκήνιο, έτσι ανοίγουν σχεδόν αμέσως και χρησιμοποιούν λιγότερη μνήμη." },
+          { title: "Οι σελίδες σας ανοίγουν γρηγορότερα", text: "Οι αναφορές και οι ιστοσελίδες στα αρχεία σας ανοίγουν μέσα στη Stella πολύ γρηγορότερα, τα κουμπιά και τα μενού τους λειτουργούν και ακολουθούν τη φωτεινή ή σκοτεινή εμφάνισή σας." },
+        ],
+      },
+      es: {
+        title: "Vistas dibujadas como páginas completas",
+        summary: "Las vistas, apps e informes que crea Stella ahora son páginas completas con dibujos y gráficos, y Stella las dibuja ella misma, así que se abren al instante.",
+        highlights: [
+          { title: "Páginas completas, dibujadas por Stella", text: "Las vistas, apps e informes ahora pueden ser páginas completas con su propio diseño, dibujos y gráficos. Stella las dibuja ella misma en lugar de abrir un navegador en segundo plano, así que se abren casi al momento y usan menos memoria." },
+          { title: "Tus páginas se abren más rápido", text: "Los informes y páginas web guardados en tus archivos se abren dentro de Stella mucho más rápido, sus botones y menús funcionan y siguen tu aspecto claro u oscuro." },
+        ],
+      },
+      fi: {
+        title: "Näkymät piirrettyinä kokonaisina sivuina",
+        summary: "Stellan tekemät näkymät, sovellukset ja raportit ovat nyt kokonaisia sivuja piirroksineen ja kaavioineen, ja Stella piirtää ne itse, joten ne aukeavat hetkessä.",
+        highlights: [
+          { title: "Kokonaisia sivuja, Stellan piirtämiä", text: "Näkymät, sovellukset ja raportit voivat nyt olla kokonaisia sivuja omalla asettelullaan, piirroksillaan ja kaavioillaan. Stella piirtää ne itse sen sijaan, että käynnistäisi selaimen taustalla, joten ne aukeavat lähes heti ja vievät vähemmän muistia." },
+          { title: "Sivusi aukeavat nopeammin", text: "Tiedostoihisi tallennetut raportit ja verkkosivut aukeavat suoraan Stellassa paljon nopeammin, niiden painikkeet ja valikot toimivat, ja ne seuraavat vaaleaa tai tummaa ulkoasuasi." },
+        ],
+      },
+      fr: {
+        title: "Des vues dessinées comme des pages entières",
+        summary: "Les vues, apps et rapports que crée Stella sont désormais des pages entières avec dessins et graphiques, et Stella les dessine elle-même : ils s'ouvrent en un clin d'œil.",
+        highlights: [
+          { title: "Des pages entières, dessinées par Stella", text: "Les vues, apps et rapports peuvent maintenant être des pages entières avec leur propre mise en page, leurs dessins et leurs graphiques. Stella les dessine elle-même au lieu de lancer un navigateur en arrière-plan : ils s'ouvrent presque aussitôt et utilisent moins de mémoire." },
+          { title: "Vos pages s'ouvrent plus vite", text: "Les rapports et pages web enregistrés dans vos fichiers s'ouvrent directement dans Stella bien plus vite, leurs boutons et menus fonctionnent, et ils suivent votre apparence claire ou sombre." },
+        ],
+      },
+      he: {
+        title: "תצוגות שמצוירות כדפים מלאים",
+        summary: "התצוגות, האפליקציות והדוחות ש-Stella יוצרת הם עכשיו דפים מלאים עם ציורים ותרשימים, ו-Stella מציירת אותם בעצמה, כך שהם נפתחים ברגע.",
+        highlights: [
+          { title: "דפים מלאים ש-Stella מציירת", text: "תצוגות, אפליקציות ודוחות יכולים עכשיו להיות דפים מלאים עם פריסה, ציורים ותרשימים משלהם. Stella מציירת אותם בעצמה במקום להפעיל דפדפן ברקע, כך שהם נפתחים כמעט מיד וצורכים פחות זיכרון." },
+          { title: "הדפים שלך נפתחים מהר יותר", text: "דוחות ודפי אינטרנט ששמורים בקבצים שלך נפתחים בתוך Stella הרבה יותר מהר, הכפתורים והתפריטים שבהם עובדים, והם מתאימים את עצמם למראה הבהיר או הכהה שלך." },
+        ],
+      },
+      hi: {
+        title: "पूरे पेज के रूप में बने व्यू",
+        summary: "Stella जो व्यू, ऐप और रिपोर्ट बनाती है, वे अब चित्रों और चार्ट वाले पूरे पेज हैं, और Stella उन्हें खुद बनाती है, इसलिए वे पल भर में खुलते हैं।",
+        highlights: [
+          { title: "पूरे पेज, Stella के बनाए हुए", text: "व्यू, ऐप और रिपोर्ट अब अपने लेआउट, चित्रों और चार्ट वाले पूरे पेज हो सकते हैं। Stella उन्हें बैकग्राउंड में ब्राउज़र चलाने के बजाय खुद बनाती है, इसलिए वे लगभग तुरंत खुलते हैं और कम मेमोरी लेते हैं।" },
+          { title: "आपके पेज तेज़ी से खुलते हैं", text: "आपकी फ़ाइलों में सेव रिपोर्ट और वेब पेज Stella के अंदर ही बहुत तेज़ी से खुलते हैं, उनके बटन और मेनू काम करते हैं, और वे आपके लाइट या डार्क रूप के हिसाब से दिखते हैं।" },
+        ],
+      },
+      hu: {
+        title: "Teljes oldalként rajzolt nézetek",
+        summary: "A Stella által készített nézetek, alkalmazások és jelentések mostantól rajzokkal és diagramokkal teli teljes oldalak, és a Stella maga rajzolja őket, így egy pillanat alatt megnyílnak.",
+        highlights: [
+          { title: "Teljes oldalak, a Stella rajzolja", text: "A nézetek, alkalmazások és jelentések mostantól saját elrendezésű, rajzokat és diagramokat tartalmazó teljes oldalak is lehetnek. A Stella maga rajzolja meg őket ahelyett, hogy a háttérben böngészőt indítana, így szinte azonnal megnyílnak, és kevesebb memóriát használnak." },
+          { title: "Az oldalaid gyorsabban nyílnak meg", text: "A fájljaid között mentett jelentések és weboldalak sokkal gyorsabban nyílnak meg közvetlenül a Stellában, a gombjaik és menüik működnek, és követik a világos vagy sötét megjelenésedet." },
+        ],
+      },
+      id: {
+        title: "Tampilan yang digambar sebagai halaman penuh",
+        summary: "Tampilan, aplikasi, dan laporan yang dibuat Stella kini berupa halaman penuh dengan gambar dan grafik, dan Stella menggambarnya sendiri, jadi terbuka dalam sekejap.",
+        highlights: [
+          { title: "Halaman penuh, digambar oleh Stella", text: "Tampilan, aplikasi, dan laporan kini bisa berupa halaman penuh dengan tata letak, gambar, dan grafiknya sendiri. Stella menggambarnya sendiri alih-alih menjalankan browser di latar belakang, jadi terbuka hampir seketika dan memakai lebih sedikit memori." },
+          { title: "Halamanmu terbuka lebih cepat", text: "Laporan dan halaman web yang tersimpan di filemu terbuka langsung di Stella jauh lebih cepat, tombol dan menunya berfungsi, dan mengikuti tampilan terang atau gelapmu." },
+        ],
+      },
+      it: {
+        title: "Viste disegnate come pagine intere",
+        summary: "Le viste, le app e i report che Stella crea ora sono pagine intere con disegni e grafici, e Stella li disegna da sé, così si aprono in un attimo.",
+        highlights: [
+          { title: "Pagine intere, disegnate da Stella", text: "Viste, app e report ora possono essere pagine intere con impaginazione, disegni e grafici propri. Stella li disegna da sé invece di avviare un browser in background, così si aprono quasi subito e usano meno memoria." },
+          { title: "Le tue pagine si aprono più in fretta", text: "I report e le pagine web salvati nei tuoi file si aprono direttamente in Stella molto più in fretta, i loro pulsanti e menu funzionano e seguono il tuo aspetto chiaro o scuro." },
+        ],
+      },
+      ja: {
+        title: "ページ全体として描かれるビュー",
+        summary: "Stella が作るビュー、アプリ、レポートは、図やグラフを含むページ全体になり、Stella が自分で描くので一瞬で開きます。",
+        highlights: [
+          { title: "Stella が描くページ全体", text: "ビュー、アプリ、レポートを、独自のレイアウトや図、グラフを持つページ全体として作れるようになりました。裏でブラウザを起動せずに Stella が自分で描くので、ほぼ瞬時に開き、メモリも少なくて済みます。" },
+          { title: "ページがより速く開く", text: "ファイルに保存したレポートやウェブページが Stella の中でずっと速く開き、ボタンやメニューも動き、ライト/ダークの見た目に合わせて表示されます。" },
+        ],
+      },
+      ko: {
+        title: "전체 페이지로 그려지는 뷰",
+        summary: "Stella가 만드는 뷰, 앱, 보고서가 이제 그림과 차트가 담긴 전체 페이지가 되었고, Stella가 직접 그려서 순식간에 열립니다.",
+        highlights: [
+          { title: "Stella가 그리는 전체 페이지", text: "뷰, 앱, 보고서를 이제 자체 레이아웃과 그림, 차트를 갖춘 전체 페이지로 만들 수 있습니다. 백그라운드에서 브라우저를 띄우는 대신 Stella가 직접 그리기 때문에 거의 바로 열리고 메모리도 덜 씁니다." },
+          { title: "페이지가 더 빨리 열립니다", text: "파일에 저장된 보고서와 웹 페이지가 Stella 안에서 훨씬 빨리 열리고, 버튼과 메뉴가 작동하며, 라이트 또는 다크 모양을 따릅니다." },
+        ],
+      },
+      nb: {
+        title: "Visninger tegnet som hele sider",
+        summary: "Visningene, appene og rapportene Stella lager, er nå hele sider med tegninger og diagrammer, og Stella tegner dem selv, så de åpnes på et øyeblikk.",
+        highlights: [
+          { title: "Hele sider, tegnet av Stella", text: "Visninger, apper og rapporter kan nå være hele sider med egen layout, tegninger og diagrammer. Stella tegner dem selv i stedet for å starte en nettleser i bakgrunnen, så de åpnes nesten med en gang og bruker mindre minne." },
+          { title: "Sidene dine åpnes raskere", text: "Rapporter og nettsider som er lagret i filene dine, åpnes mye raskere rett i Stella, knappene og menyene på dem virker, og de følger det lyse eller mørke utseendet ditt." },
+        ],
+      },
+      nl: {
+        title: "Weergaven getekend als hele pagina's",
+        summary: "De weergaven, apps en rapporten die Stella maakt, zijn nu hele pagina's met tekeningen en grafieken, en Stella tekent ze zelf, dus ze openen in een oogwenk.",
+        highlights: [
+          { title: "Hele pagina's, getekend door Stella", text: "Weergaven, apps en rapporten kunnen nu hele pagina's zijn met hun eigen opmaak, tekeningen en grafieken. Stella tekent ze zelf in plaats van op de achtergrond een browser te starten, dus ze openen bijna meteen en gebruiken minder geheugen." },
+          { title: "Je pagina's openen sneller", text: "Rapporten en webpagina's in je bestanden openen veel sneller direct in Stella, hun knoppen en menu's werken en ze volgen je lichte of donkere weergave." },
+        ],
+      },
+      pl: {
+        title: "Widoki rysowane jako całe strony",
+        summary: "Widoki, aplikacje i raporty, które tworzy Stella, są teraz całymi stronami z rysunkami i wykresami, a Stella rysuje je sama, więc otwierają się w mgnieniu oka.",
+        highlights: [
+          { title: "Całe strony rysowane przez Stellę", text: "Widoki, aplikacje i raporty mogą teraz być całymi stronami z własnym układem, rysunkami i wykresami. Stella rysuje je sama, zamiast uruchamiać przeglądarkę w tle, więc otwierają się niemal od razu i zużywają mniej pamięci." },
+          { title: "Twoje strony otwierają się szybciej", text: "Raporty i strony internetowe zapisane w Twoich plikach otwierają się bezpośrednio w Stelli znacznie szybciej, ich przyciski i menu działają, a wygląd dopasowuje się do jasnego lub ciemnego motywu." },
+        ],
+      },
+      pt: {
+        title: "Visualizações desenhadas como páginas inteiras",
+        summary: "As visualizações, apps e relatórios que a Stella cria agora são páginas inteiras com desenhos e gráficos, e a Stella as desenha sozinha, então abrem num instante.",
+        highlights: [
+          { title: "Páginas inteiras, desenhadas pela Stella", text: "Visualizações, apps e relatórios agora podem ser páginas inteiras com layout, desenhos e gráficos próprios. A Stella as desenha sozinha em vez de abrir um navegador em segundo plano, então abrem quase na hora e usam menos memória." },
+          { title: "Suas páginas abrem mais rápido", text: "Relatórios e páginas da web salvos nos seus arquivos abrem dentro da Stella muito mais rápido, seus botões e menus funcionam e seguem sua aparência clara ou escura." },
+        ],
+      },
+      ro: {
+        title: "Vizualizări desenate ca pagini întregi",
+        summary: "Vizualizările, aplicațiile și rapoartele pe care le face Stella sunt acum pagini întregi cu desene și grafice, iar Stella le desenează singură, așa că se deschid într-o clipă.",
+        highlights: [
+          { title: "Pagini întregi, desenate de Stella", text: "Vizualizările, aplicațiile și rapoartele pot fi acum pagini întregi cu aspect, desene și grafice proprii. Stella le desenează singură în loc să pornească un browser în fundal, așa că se deschid aproape imediat și folosesc mai puțină memorie." },
+          { title: "Paginile tale se deschid mai repede", text: "Rapoartele și paginile web salvate în fișierele tale se deschid direct în Stella mult mai repede, butoanele și meniurile lor funcționează și urmează aspectul tău luminos sau întunecat." },
+        ],
+      },
+      ru: {
+        title: "Виды, нарисованные как целые страницы",
+        summary: "Виды, приложения и отчёты, которые создаёт Stella, теперь — целые страницы с рисунками и графиками, и Stella рисует их сама, поэтому они открываются мгновенно.",
+        highlights: [
+          { title: "Целые страницы, нарисованные Stella", text: "Виды, приложения и отчёты теперь могут быть целыми страницами со своей вёрсткой, рисунками и графиками. Stella рисует их сама, а не запускает браузер в фоне, поэтому они открываются почти сразу и занимают меньше памяти." },
+          { title: "Ваши страницы открываются быстрее", text: "Отчёты и веб-страницы, сохранённые в ваших файлах, открываются прямо в Stella гораздо быстрее, их кнопки и меню работают, а оформление следует светлой или тёмной теме." },
+        ],
+      },
+      sv: {
+        title: "Vyer ritade som hela sidor",
+        summary: "Vyerna, apparna och rapporterna Stella gör är nu hela sidor med teckningar och diagram, och Stella ritar dem själv, så de öppnas på ett ögonblick.",
+        highlights: [
+          { title: "Hela sidor, ritade av Stella", text: "Vyer, appar och rapporter kan nu vara hela sidor med egen layout, teckningar och diagram. Stella ritar dem själv i stället för att starta en webbläsare i bakgrunden, så de öppnas nästan direkt och använder mindre minne." },
+          { title: "Dina sidor öppnas snabbare", text: "Rapporter och webbsidor som sparats i dina filer öppnas mycket snabbare direkt i Stella, deras knappar och menyer fungerar och de följer ditt ljusa eller mörka utseende." },
+        ],
+      },
+      th: {
+        title: "มุมมองที่วาดเป็นหน้าเต็ม",
+        summary: "มุมมอง แอป และรายงานที่ Stella สร้างตอนนี้เป็นหน้าเต็มที่มีภาพวาดและกราฟ และ Stella วาดเองทั้งหมด จึงเปิดได้ในพริบตา",
+        highlights: [
+          { title: "หน้าเต็มที่ Stella วาดเอง", text: "มุมมอง แอป และรายงานตอนนี้เป็นหน้าเต็มที่มีเลย์เอาต์ ภาพวาด และกราฟของตัวเองได้ Stella วาดเองแทนการเปิดเบราว์เซอร์อยู่เบื้องหลัง จึงเปิดได้แทบทันทีและใช้หน่วยความจำน้อยลง" },
+          { title: "หน้าของคุณเปิดเร็วขึ้น", text: "รายงานและหน้าเว็บที่บันทึกไว้ในไฟล์ของคุณเปิดใน Stella ได้เร็วขึ้นมาก ปุ่มและเมนูบนหน้าใช้งานได้ และแสดงตามธีมสว่างหรือมืดของคุณ" },
+        ],
+      },
+      tr: {
+        title: "Tam sayfa olarak çizilen görünümler",
+        summary: "Stella'nın hazırladığı görünümler, uygulamalar ve raporlar artık çizimler ve grafikler içeren tam sayfalar ve Stella bunları kendisi çiziyor, böylece göz açıp kapayıncaya kadar açılıyorlar.",
+        highlights: [
+          { title: "Stella'nın çizdiği tam sayfalar", text: "Görünümler, uygulamalar ve raporlar artık kendi düzeni, çizimleri ve grafikleri olan tam sayfalar olabilir. Stella arka planda bir tarayıcı başlatmak yerine bunları kendisi çizer; böylece neredeyse anında açılır ve daha az bellek kullanırlar." },
+          { title: "Sayfaların daha hızlı açılıyor", text: "Dosyalarında kayıtlı raporlar ve web sayfaları doğrudan Stella'da çok daha hızlı açılır, düğmeleri ve menüleri çalışır ve açık ya da koyu görünümüne uyar." },
+        ],
+      },
+      vi: {
+        title: "Chế độ xem được vẽ thành trang đầy đủ",
+        summary: "Các chế độ xem, ứng dụng và báo cáo Stella tạo giờ là những trang đầy đủ với hình vẽ và biểu đồ, và Stella tự vẽ chúng nên chúng mở ra trong nháy mắt.",
+        highlights: [
+          { title: "Trang đầy đủ do Stella vẽ", text: "Chế độ xem, ứng dụng và báo cáo giờ có thể là những trang đầy đủ với bố cục, hình vẽ và biểu đồ riêng. Stella tự vẽ chúng thay vì chạy trình duyệt ở chế độ nền, nên chúng mở gần như ngay lập tức và dùng ít bộ nhớ hơn." },
+          { title: "Trang của bạn mở nhanh hơn", text: "Báo cáo và trang web lưu trong tệp của bạn mở ngay trong Stella nhanh hơn nhiều, các nút và menu trên đó hoạt động, và chúng theo giao diện sáng hoặc tối của bạn." },
+        ],
+      },
+      "zh-Hans": {
+        title: "以整页绘制的视图",
+        summary: "Stella 制作的视图、应用和报告现在是带有图画和图表的完整页面，而且由 Stella 亲自绘制，一眨眼就能打开。",
+        highlights: [
+          { title: "由 Stella 绘制的完整页面", text: "视图、应用和报告现在可以是拥有自己布局、图画和图表的完整页面。Stella 亲自绘制它们，而不是在后台启动浏览器，所以几乎瞬间打开，占用的内存也更少。" },
+          { title: "你的页面打开得更快", text: "保存在你文件里的报告和网页在 Stella 中打开得快得多，上面的按钮和菜单都能用，并跟随你的浅色或深色外观。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "以整頁繪製的檢視",
+        summary: "Stella 製作的檢視、App 和報告現在是帶有圖畫和圖表的完整頁面，而且由 Stella 親自繪製，一眨眼就能開啟。",
+        highlights: [
+          { title: "由 Stella 繪製的完整頁面", text: "檢視、App 和報告現在可以是擁有自己版面、圖畫和圖表的完整頁面。Stella 親自繪製它們，而不是在背景啟動瀏覽器，所以幾乎瞬間開啟，佔用的記憶體也更少。" },
+          { title: "你的頁面開得更快", text: "儲存在你檔案裡的報告和網頁在 Stella 中開啟得快得多，上面的按鈕和選單都能用，並跟隨你的淺色或深色外觀。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-08",
+    release: 99,
+    at: "2026-12-08T19:05:58.000Z",
+    title: "Answers you can see and tap",
+    summary: "Stella draws charts, tables and buttons right inside its answers when that helps, and updates no longer get stuck.",
+    tags: ["New", "Fixes"],
+    highlights: [
+      { title: "Drawn right in the answer", text: "When a chart, a table or a few buttons say it better than words, Stella puts them right in its reply. Replies with tables or drawings use the full width of the chat, and small ones stay compact." },
+      { title: "Updates don't get stuck", text: "If Stella was closed at the wrong moment while updating, it could stop seeing new versions. It now cleans that up by itself and closes more gently." },
+    ],
+    translations: {
+      ar: {
+        title: "إجابات تراها وتنقر عليها",
+        summary: "ترسم Stella الرسوم البيانية والجداول والأزرار داخل إجاباتها مباشرةً عندما يفيد ذلك، ولم تعد التحديثات تتعطل.",
+        highlights: [
+          { title: "مرسومة داخل الإجابة", text: "عندما يعبّر رسم بياني أو جدول أو بضعة أزرار أفضل من الكلمات، تضعها Stella داخل ردّها مباشرةً. الردود التي فيها جداول أو رسوم تستخدم عرض الدردشة كاملًا، والصغيرة تبقى مدمجة." },
+          { title: "التحديثات لا تتعطل", text: "إذا أُغلقت Stella في لحظة غير مناسبة أثناء التحديث، كانت قد تتوقف عن رؤية الإصدارات الجديدة. الآن تصلح ذلك بنفسها وتُغلق بلطف أكبر." },
+        ],
+      },
+      cs: {
+        title: "Odpovědi, které uvidíte a můžete klepnout",
+        summary: "Stella kreslí grafy, tabulky a tlačítka přímo do odpovědí, když to pomůže, a aktualizace se už nezasekávají.",
+        highlights: [
+          { title: "Nakreslené přímo v odpovědi", text: "Když graf, tabulka nebo pár tlačítek řeknou víc než slova, Stella je dá přímo do odpovědi. Odpovědi s tabulkami nebo kresbami využijí celou šířku chatu a ty malé zůstanou kompaktní." },
+          { title: "Aktualizace se nezaseknou", text: "Když se Stella zavřela v nevhodnou chvíli během aktualizace, mohla přestat vidět nové verze. Teď si to uklidí sama a zavírá se šetrněji." },
+        ],
+      },
+      da: {
+        title: "Svar du kan se og trykke på",
+        summary: "Stella tegner diagrammer, tabeller og knapper direkte i sine svar, når det hjælper, og opdateringer går ikke længere i stå.",
+        highlights: [
+          { title: "Tegnet direkte i svaret", text: "Når et diagram, en tabel eller et par knapper siger det bedre end ord, sætter Stella dem direkte i svaret. Svar med tabeller eller tegninger bruger hele chattens bredde, og små forbliver kompakte." },
+          { title: "Opdateringer går ikke i stå", text: "Hvis Stella blev lukket på et uheldigt tidspunkt under en opdatering, kunne den holde op med at se nye versioner. Nu rydder den selv op og lukker mere skånsomt." },
+        ],
+      },
+      de: {
+        title: "Antworten zum Ansehen und Antippen",
+        summary: "Stella zeichnet Diagramme, Tabellen und Schaltflächen direkt in ihre Antworten, wenn das hilft, und Updates bleiben nicht mehr hängen.",
+        highlights: [
+          { title: "Direkt in der Antwort gezeichnet", text: "Wenn ein Diagramm, eine Tabelle oder ein paar Schaltflächen mehr sagen als Worte, setzt Stella sie direkt in die Antwort. Antworten mit Tabellen oder Zeichnungen nutzen die volle Breite des Chats, kleine bleiben kompakt." },
+          { title: "Updates bleiben nicht hängen", text: "Wurde Stella während eines Updates im falschen Moment geschlossen, konnte sie neue Versionen nicht mehr sehen. Jetzt räumt sie das selbst auf und beendet sich schonender." },
+        ],
+      },
+      el: {
+        title: "Απαντήσεις που βλέπετε και πατάτε",
+        summary: "Η Stella σχεδιάζει γραφήματα, πίνακες και κουμπιά μέσα στις απαντήσεις της όταν βοηθά, και οι ενημερώσεις δεν κολλάνε πια.",
+        highlights: [
+          { title: "Σχεδιασμένα μέσα στην απάντηση", text: "Όταν ένα γράφημα, ένας πίνακας ή λίγα κουμπιά τα λένε καλύτερα από λέξεις, η Stella τα βάζει κατευθείαν στην απάντησή της. Οι απαντήσεις με πίνακες ή σχέδια πιάνουν όλο το πλάτος της συνομιλίας, ενώ οι μικρές μένουν συμπαγείς." },
+          { title: "Οι ενημερώσεις δεν κολλάνε", text: "Αν η Stella έκλεινε τη λάθος στιγμή κατά την ενημέρωση, μπορούσε να σταματήσει να βλέπει νέες εκδόσεις. Τώρα το διορθώνει μόνη της και κλείνει πιο ομαλά." },
+        ],
+      },
+      es: {
+        title: "Respuestas que puedes ver y tocar",
+        summary: "Stella dibuja gráficos, tablas y botones dentro de sus respuestas cuando ayuda, y las actualizaciones ya no se atascan.",
+        highlights: [
+          { title: "Dibujado en la respuesta", text: "Cuando un gráfico, una tabla o unos botones lo dicen mejor que las palabras, Stella los pone directamente en su respuesta. Las respuestas con tablas o dibujos usan todo el ancho del chat, y las pequeñas siguen compactas." },
+          { title: "Las actualizaciones no se atascan", text: "Si Stella se cerraba en mal momento durante una actualización, podía dejar de ver versiones nuevas. Ahora lo arregla sola y se cierra con más cuidado." },
+        ],
+      },
+      fi: {
+        title: "Vastauksia, joita voi katsoa ja napauttaa",
+        summary: "Stella piirtää kaaviot, taulukot ja painikkeet suoraan vastauksiinsa, kun siitä on apua, eivätkä päivitykset enää jää jumiin.",
+        highlights: [
+          { title: "Piirretty suoraan vastaukseen", text: "Kun kaavio, taulukko tai pari painiketta kertoo asian sanoja paremmin, Stella laittaa ne suoraan vastaukseensa. Taulukoita tai piirroksia sisältävät vastaukset käyttävät koko keskustelun leveyden, ja pienet pysyvät tiiviinä." },
+          { title: "Päivitykset eivät jää jumiin", text: "Jos Stella suljettiin väärällä hetkellä päivityksen aikana, se saattoi lakata näkemästä uusia versioita. Nyt se korjaa sen itse ja sulkeutuu hellävaraisemmin." },
+        ],
+      },
+      fr: {
+        title: "Des réponses à voir et à toucher",
+        summary: "Stella dessine des graphiques, des tableaux et des boutons directement dans ses réponses quand c'est utile, et les mises à jour ne restent plus bloquées.",
+        highlights: [
+          { title: "Dessiné dans la réponse", text: "Quand un graphique, un tableau ou quelques boutons en disent plus que des mots, Stella les place directement dans sa réponse. Les réponses avec des tableaux ou des dessins prennent toute la largeur du chat, les petites restent compactes." },
+          { title: "Les mises à jour ne bloquent plus", text: "Si Stella était fermée au mauvais moment pendant une mise à jour, elle pouvait ne plus voir les nouvelles versions. Elle règle désormais cela toute seule et se ferme plus en douceur." },
+        ],
+      },
+      he: {
+        title: "תשובות שאפשר לראות וללחוץ עליהן",
+        summary: "Stella מציירת תרשימים, טבלאות וכפתורים בתוך התשובות שלה כשזה עוזר, ועדכונים כבר לא נתקעים.",
+        highlights: [
+          { title: "מצויר בתוך התשובה", text: "כשתרשים, טבלה או כמה כפתורים אומרים את זה טוב יותר ממילים, Stella שמה אותם ישירות בתשובה. תשובות עם טבלאות או ציורים משתמשות בכל רוחב הצ'אט, וקטנות נשארות קומפקטיות." },
+          { title: "עדכונים לא נתקעים", text: "אם Stella נסגרה ברגע הלא נכון במהלך עדכון, היא עלולה הייתה להפסיק לראות גרסאות חדשות. עכשיו היא מסדרת את זה בעצמה ונסגרת בעדינות רבה יותר." },
+        ],
+      },
+      hi: {
+        title: "जवाब जिन्हें आप देख और टैप कर सकें",
+        summary: "जब मदद मिले, Stella अपने जवाबों में ही चार्ट, टेबल और बटन बनाती है, और अपडेट अब अटकते नहीं।",
+        highlights: [
+          { title: "जवाब के अंदर ही बना हुआ", text: "जब कोई चार्ट, टेबल या कुछ बटन शब्दों से बेहतर बात कहें, तो Stella उन्हें सीधे अपने जवाब में रखती है। टेबल या ड्रॉइंग वाले जवाब चैट की पूरी चौड़ाई लेते हैं, और छोटे जवाब छोटे ही रहते हैं।" },
+          { title: "अपडेट अटकते नहीं", text: "अगर अपडेट के दौरान Stella गलत समय पर बंद हो जाती, तो उसे नए वर्शन दिखना बंद हो सकते थे। अब वह इसे खुद ठीक कर लेती है और ज़्यादा आराम से बंद होती है।" },
+        ],
+      },
+      hu: {
+        title: "Válaszok, amiket láthatsz és megérinthetsz",
+        summary: "Stella diagramokat, táblázatokat és gombokat rajzol közvetlenül a válaszaiba, ha az segít, és a frissítések már nem akadnak el.",
+        highlights: [
+          { title: "Rajzolva a válaszban", text: "Ha egy diagram, egy táblázat vagy néhány gomb jobban elmondja, mint a szavak, Stella közvetlenül a válaszába teszi őket. A táblázatos vagy rajzos válaszok a csevegés teljes szélességét használják, a kicsik kompaktak maradnak." },
+          { title: "A frissítések nem akadnak el", text: "Ha Stellát frissítés közben rossz pillanatban zárták be, előfordulhatott, hogy nem látta többé az új verziókat. Most ezt magától rendbe hozza, és kíméletesebben zár be." },
+        ],
+      },
+      id: {
+        title: "Jawaban yang bisa dilihat dan diketuk",
+        summary: "Stella menggambar grafik, tabel, dan tombol langsung di dalam jawabannya bila membantu, dan pembaruan tidak lagi macet.",
+        highlights: [
+          { title: "Digambar langsung di jawaban", text: "Saat grafik, tabel, atau beberapa tombol menjelaskan lebih baik daripada kata-kata, Stella menaruhnya langsung di balasannya. Balasan dengan tabel atau gambar memakai seluruh lebar obrolan, dan yang kecil tetap ringkas." },
+          { title: "Pembaruan tidak macet", text: "Jika Stella ditutup di saat yang salah ketika memperbarui, Stella bisa berhenti melihat versi baru. Kini Stella membereskannya sendiri dan menutup dengan lebih halus." },
+        ],
+      },
+      it: {
+        title: "Risposte da vedere e toccare",
+        summary: "Stella disegna grafici, tabelle e pulsanti direttamente nelle risposte quando serve, e gli aggiornamenti non si bloccano più.",
+        highlights: [
+          { title: "Disegnato nella risposta", text: "Quando un grafico, una tabella o qualche pulsante dicono più delle parole, Stella li mette direttamente nella risposta. Le risposte con tabelle o disegni usano tutta la larghezza della chat, quelle piccole restano compatte." },
+          { title: "Gli aggiornamenti non si bloccano", text: "Se Stella veniva chiusa nel momento sbagliato durante un aggiornamento, poteva smettere di vedere le nuove versioni. Ora risolve da sola e si chiude in modo più delicato." },
+        ],
+      },
+      ja: {
+        title: "見て、タップできる回答",
+        summary: "役に立つときは、Stella が回答の中にグラフや表、ボタンを直接描きます。アップデートが止まることもなくなりました。",
+        highlights: [
+          { title: "回答の中に描く", text: "言葉よりグラフや表、いくつかのボタンのほうが伝わるときは、Stella がそれを回答の中に直接置きます。表や図を含む回答はチャットの幅いっぱいに、小さなものはコンパクトに表示されます。" },
+          { title: "アップデートが止まらない", text: "アップデート中に悪いタイミングで Stella を閉じると、新しいバージョンが見えなくなることがありました。今は自分で直し、より穏やかに終了します。" },
+        ],
+      },
+      ko: {
+        title: "보고 탭할 수 있는 답변",
+        summary: "도움이 될 때 Stella가 답변 안에 차트, 표, 버튼을 바로 그리고, 업데이트도 더 이상 멈추지 않습니다.",
+        highlights: [
+          { title: "답변 안에 바로 그리기", text: "차트나 표, 버튼 몇 개가 말보다 잘 전달될 때 Stella는 그것을 답변 안에 바로 넣습니다. 표나 그림이 있는 답변은 채팅 너비를 모두 쓰고, 작은 것은 아담하게 유지됩니다." },
+          { title: "업데이트가 멈추지 않음", text: "업데이트 중 좋지 않은 순간에 Stella가 닫히면 새 버전을 보지 못하게 될 수 있었습니다. 이제 스스로 정리하고 더 부드럽게 종료합니다." },
+        ],
+      },
+      nb: {
+        title: "Svar du kan se og trykke på",
+        summary: "Stella tegner diagrammer, tabeller og knapper rett i svarene sine når det hjelper, og oppdateringer setter seg ikke lenger fast.",
+        highlights: [
+          { title: "Tegnet rett i svaret", text: "Når et diagram, en tabell eller noen knapper sier det bedre enn ord, legger Stella dem rett i svaret. Svar med tabeller eller tegninger bruker hele bredden av chatten, og små holder seg kompakte." },
+          { title: "Oppdateringer setter seg ikke fast", text: "Hvis Stella ble lukket i et uheldig øyeblikk under en oppdatering, kunne den slutte å se nye versjoner. Nå rydder den opp selv og lukkes mer skånsomt." },
+        ],
+      },
+      nl: {
+        title: "Antwoorden om te zien en aan te tikken",
+        summary: "Stella tekent grafieken, tabellen en knoppen direct in haar antwoorden als dat helpt, en updates blijven niet meer hangen.",
+        highlights: [
+          { title: "Getekend in het antwoord", text: "Als een grafiek, een tabel of een paar knoppen het beter zeggen dan woorden, zet Stella ze direct in haar antwoord. Antwoorden met tabellen of tekeningen gebruiken de volle breedte van de chat, kleine blijven compact." },
+          { title: "Updates blijven niet hangen", text: "Werd Stella op een ongelukkig moment tijdens een update gesloten, dan kon ze nieuwe versies niet meer zien. Nu ruimt ze dat zelf op en sluit ze rustiger af." },
+        ],
+      },
+      pl: {
+        title: "Odpowiedzi, które widać i można dotknąć",
+        summary: "Stella rysuje wykresy, tabele i przyciski bezpośrednio w odpowiedziach, gdy to pomaga, a aktualizacje już się nie zacinają.",
+        highlights: [
+          { title: "Narysowane w odpowiedzi", text: "Gdy wykres, tabela lub kilka przycisków powiedzą więcej niż słowa, Stella umieszcza je prosto w odpowiedzi. Odpowiedzi z tabelami lub rysunkami zajmują całą szerokość czatu, a małe pozostają zwarte." },
+          { title: "Aktualizacje się nie zacinają", text: "Jeśli Stella została zamknięta w złym momencie podczas aktualizacji, mogła przestać widzieć nowe wersje. Teraz sama to naprawia i zamyka się łagodniej." },
+        ],
+      },
+      pt: {
+        title: "Respostas para ver e tocar",
+        summary: "A Stella desenha gráficos, tabelas e botões dentro das respostas quando isso ajuda, e as atualizações não travam mais.",
+        highlights: [
+          { title: "Desenhado na resposta", text: "Quando um gráfico, uma tabela ou alguns botões dizem mais que palavras, a Stella os coloca direto na resposta. Respostas com tabelas ou desenhos usam toda a largura do chat, e as pequenas continuam compactas." },
+          { title: "Atualizações não travam", text: "Se a Stella fosse fechada na hora errada durante uma atualização, podia deixar de ver novas versões. Agora ela resolve isso sozinha e fecha com mais cuidado." },
+        ],
+      },
+      ro: {
+        title: "Răspunsuri pe care le vezi și le atingi",
+        summary: "Stella desenează grafice, tabele și butoane direct în răspunsuri când ajută, iar actualizările nu se mai blochează.",
+        highlights: [
+          { title: "Desenat direct în răspuns", text: "Când un grafic, un tabel sau câteva butoane spun mai mult decât cuvintele, Stella le pune direct în răspuns. Răspunsurile cu tabele sau desene folosesc toată lățimea chatului, iar cele mici rămân compacte." },
+          { title: "Actualizările nu se blochează", text: "Dacă Stella era închisă într-un moment nepotrivit în timpul unei actualizări, putea să nu mai vadă versiunile noi. Acum rezolvă singură asta și se închide mai blând." },
+        ],
+      },
+      ru: {
+        title: "Ответы, которые можно увидеть и нажать",
+        summary: "Stella рисует графики, таблицы и кнопки прямо в ответах, когда это помогает, а обновления больше не застревают.",
+        highlights: [
+          { title: "Прямо в ответе", text: "Когда график, таблица или пара кнопок скажут больше слов, Stella помещает их прямо в ответ. Ответы с таблицами или рисунками занимают всю ширину чата, а маленькие остаются компактными." },
+          { title: "Обновления не застревают", text: "Если Stella закрывалась в неудачный момент во время обновления, она могла перестать видеть новые версии. Теперь она сама это исправляет и закрывается бережнее." },
+        ],
+      },
+      sv: {
+        title: "Svar du kan se och trycka på",
+        summary: "Stella ritar diagram, tabeller och knappar direkt i sina svar när det hjälper, och uppdateringar fastnar inte längre.",
+        highlights: [
+          { title: "Ritat direkt i svaret", text: "När ett diagram, en tabell eller några knappar säger det bättre än ord lägger Stella dem direkt i svaret. Svar med tabeller eller ritningar använder hela chattens bredd, och små förblir kompakta." },
+          { title: "Uppdateringar fastnar inte", text: "Om Stella stängdes i fel ögonblick under en uppdatering kunde den sluta se nya versioner. Nu rättar den till det själv och stänger mer varsamt." },
+        ],
+      },
+      th: {
+        title: "คำตอบที่ดูและแตะได้",
+        summary: "Stella วาดกราฟ ตาราง และปุ่มลงในคำตอบโดยตรงเมื่อช่วยได้ และการอัปเดตไม่ค้างอีกต่อไป",
+        highlights: [
+          { title: "วาดในคำตอบเลย", text: "เมื่อกราฟ ตาราง หรือปุ่มไม่กี่ปุ่มสื่อได้ดีกว่าคำพูด Stella จะใส่ไว้ในคำตอบโดยตรง คำตอบที่มีตารางหรือภาพวาดจะใช้ความกว้างเต็มของแชต ส่วนชิ้นเล็กจะยังกะทัดรัด" },
+          { title: "การอัปเดตไม่ค้าง", text: "ถ้า Stella ถูกปิดผิดจังหวะระหว่างอัปเดต อาจทำให้มองไม่เห็นเวอร์ชันใหม่ ตอนนี้ Stella จัดการเองได้และปิดตัวอย่างนุ่มนวลขึ้น" },
+        ],
+      },
+      tr: {
+        title: "Görüp dokunabileceğin yanıtlar",
+        summary: "Stella işe yaradığında grafikleri, tabloları ve düğmeleri doğrudan yanıtlarının içine çiziyor; güncellemeler de artık takılmıyor.",
+        highlights: [
+          { title: "Doğrudan yanıtın içinde", text: "Bir grafik, bir tablo ya da birkaç düğme sözcüklerden iyi anlattığında Stella onları doğrudan yanıtına koyar. Tablo veya çizim içeren yanıtlar sohbetin tüm genişliğini kullanır, küçükler derli toplu kalır." },
+          { title: "Güncellemeler takılmıyor", text: "Stella güncelleme sırasında yanlış anda kapatılırsa yeni sürümleri görmeyi bırakabiliyordu. Artık bunu kendisi düzeltiyor ve daha nazik kapanıyor." },
+        ],
+      },
+      vi: {
+        title: "Câu trả lời bạn có thể xem và chạm",
+        summary: "Stella vẽ biểu đồ, bảng và nút ngay trong câu trả lời khi hữu ích, và các bản cập nhật không còn bị kẹt.",
+        highlights: [
+          { title: "Vẽ ngay trong câu trả lời", text: "Khi một biểu đồ, một bảng hay vài nút bấm nói rõ hơn lời, Stella đặt chúng ngay trong câu trả lời. Câu trả lời có bảng hoặc hình vẽ dùng toàn bộ chiều rộng khung chat, còn những cái nhỏ vẫn gọn gàng." },
+          { title: "Cập nhật không bị kẹt", text: "Nếu Stella bị đóng sai thời điểm trong lúc cập nhật, nó có thể không còn thấy phiên bản mới. Giờ Stella tự dọn dẹp việc đó và đóng nhẹ nhàng hơn." },
+        ],
+      },
+      "zh-Hans": {
+        title: "看得见、点得了的回答",
+        summary: "在有帮助时，Stella 会直接在回答里画出图表、表格和按钮，更新也不会再卡住。",
+        highlights: [
+          { title: "直接画在回答里", text: "当一张图表、一个表格或几个按钮比文字更清楚时，Stella 会把它们直接放进回复里。带表格或图的回复会用满聊天的宽度，小的则保持紧凑。" },
+          { title: "更新不再卡住", text: "如果 Stella 在更新时恰好在不对的时刻被关闭，它可能再也看不到新版本。现在它会自己清理好，并且关闭得更温和。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "看得見、點得了的回答",
+        summary: "在有幫助時，Stella 會直接在回答裡畫出圖表、表格和按鈕，更新也不會再卡住。",
+        highlights: [
+          { title: "直接畫在回答裡", text: "當一張圖表、一個表格或幾個按鈕比文字更清楚時，Stella 會把它們直接放進回覆裡。帶表格或圖的回覆會用滿聊天的寬度，小的則保持精簡。" },
+          { title: "更新不再卡住", text: "如果 Stella 在更新時恰好在不對的時刻被關閉，它可能再也看不到新版本。現在它會自己清理好，並且關閉得更溫和。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-08",
+    release: 98,
+    at: "2026-12-08T10:19:26.000Z",
+    title: "Web and phone stay up to date",
+    summary: "If you've changed your own Stella, Stella on the web and your phone now gets every update again.",
+    tags: ["Fixes"],
+    translations: {
+      ar: { title: "الويب والهاتف محدّثان دائمًا", summary: "إذا غيّرت نسختك من Stella، فإن Stella على الويب وعلى هاتفك يحصل الآن على كل تحديث من جديد." },
+      cs: { title: "Web a telefon zase držíte aktuální", summary: "Pokud jste si Stellu upravili, Stella na webu a v telefonu teď opět dostává každou aktualizaci." },
+      da: { title: "Nettet og telefonen holder sig opdateret", summary: "Har du ændret din egen Stella, får Stella på nettet og din telefon nu hver opdatering igen." },
+      de: { title: "Web und Handy bleiben aktuell", summary: "Wenn du deine eigene Stella angepasst hast, bekommt Stella im Web und auf dem Handy jetzt wieder jedes Update." },
+      el: { title: "Web και κινητό μένουν ενημερωμένα", summary: "Αν έχετε αλλάξει τη δική σας Stella, η Stella στο web και στο κινητό σας παίρνει ξανά κάθε ενημέρωση." },
+      es: { title: "La web y el móvil siguen al día", summary: "Si has cambiado tu propia Stella, Stella en la web y en tu móvil vuelve a recibir cada actualización." },
+      fi: { title: "Verkko ja puhelin pysyvät ajan tasalla", summary: "Jos olet muokannut omaa Stellaasi, Stella verkossa ja puhelimessa saa taas jokaisen päivityksen." },
+      fr: { title: "Le web et le téléphone restent à jour", summary: "Si vous avez modifié votre propre Stella, Stella sur le web et sur votre téléphone reçoit de nouveau chaque mise à jour." },
+      he: { title: "הרשת והטלפון נשארים מעודכנים", summary: "אם שינית את Stella שלך, Stella ברשת ובטלפון מקבלת שוב כל עדכון." },
+      hi: { title: "वेब और फ़ोन अप टू डेट रहते हैं", summary: "अगर आपने अपनी Stella बदली है, तो वेब और आपके फ़ोन पर Stella को अब फिर से हर अपडेट मिलता है।" },
+      hu: { title: "A web és a telefon naprakész marad", summary: "Ha módosítottad a saját Stelládat, a weben és a telefonodon futó Stella most újra megkap minden frissítést." },
+      id: { title: "Web dan ponsel tetap terbaru", summary: "Jika Anda mengubah Stella Anda sendiri, Stella di web dan ponsel kini kembali mendapat setiap pembaruan." },
+      it: { title: "Web e telefono restano aggiornati", summary: "Se hai modificato la tua Stella, Stella sul web e sul telefono riceve di nuovo ogni aggiornamento." },
+      ja: { title: "Web とスマホも最新に", summary: "自分用に Stella を変更している場合も、Web とスマホの Stella に再び毎回のアップデートが届くようになりました。" },
+      ko: { title: "웹과 휴대폰도 최신 상태로", summary: "직접 Stella를 바꿨다면, 이제 웹과 휴대폰의 Stella도 다시 모든 업데이트를 받습니다." },
+      nb: { title: "Nettet og telefonen holder seg oppdatert", summary: "Har du endret din egen Stella, får Stella på nettet og telefonen nå hver oppdatering igjen." },
+      nl: { title: "Web en telefoon blijven bij", summary: "Heb je je eigen Stella aangepast, dan krijgt Stella op het web en je telefoon nu weer elke update." },
+      pl: { title: "Wersja w sieci i na telefonie znów aktualna", summary: "Jeśli zmieniłeś własną Stellę, Stella w przeglądarce i na telefonie znów dostaje każdą aktualizację." },
+      pt: { title: "Web e celular sempre atualizados", summary: "Se você alterou a sua própria Stella, a Stella na web e no celular volta a receber cada atualização." },
+      ro: { title: "Web-ul și telefonul rămân la zi", summary: "Dacă ți-ai modificat propria Stella, Stella pe web și pe telefon primește din nou fiecare actualizare." },
+      ru: { title: "Веб и телефон снова обновляются", summary: "Если вы меняли свою Stella, Stella в браузере и на телефоне снова получает каждое обновление." },
+      sv: { title: "Webben och telefonen håller sig uppdaterade", summary: "Har du ändrat din egen Stella får Stella på webben och i telefonen nu varje uppdatering igen." },
+      th: { title: "เว็บและโทรศัพท์อัปเดตอยู่เสมอ", summary: "ถ้าคุณปรับแต่ง Stella ของตัวเอง ตอนนี้ Stella บนเว็บและโทรศัพท์จะได้รับทุกอัปเดตอีกครั้ง" },
+      tr: { title: "Web ve telefon güncel kalıyor", summary: "Kendi Stella'nızı değiştirdiyseniz, web'deki ve telefonunuzdaki Stella artık yine her güncellemeyi alıyor." },
+      vi: { title: "Web và điện thoại luôn được cập nhật", summary: "Nếu bạn đã chỉnh Stella của riêng mình, Stella trên web và điện thoại giờ lại nhận được mọi bản cập nhật." },
+      "zh-Hans": { title: "网页和手机保持最新", summary: "如果你改过自己的 Stella，网页和手机上的 Stella 现在会重新收到每次更新。" },
+      "zh-Hant": { title: "網頁和手機保持最新", summary: "如果你改過自己的 Stella，網頁和手機上的 Stella 現在會重新收到每次更新。" },
+    },
+  },
+  {
+    date: "2026-12-08",
+    release: 97,
+    at: "2026-12-08T09:48:09.000Z",
+    title: "Start chatting right away",
+    summary: "A new Stella opens straight into the chat, with things to try and a next step to tap.",
+    tags: ["New"],
+    highlights: [
+      { title: "Straight into the chat", text: "A new Stella opens right in the chat, with no setup card first. Tap one of three things to try, like finding out what's slowing your computer, or just say what you need. The welcome now comes in your language." },
+      { title: "See what Stella can do", text: "The welcome plays short demos of errands, shopping, work and building things, so you can see what to ask for." },
+      { title: "One next step to tap", text: "Your first answers end with one suggested next step. Tap it to keep going." },
+    ],
+    translations: {
+      ar: {
+        title: "ابدأ الدردشة فورًا",
+        summary: "تفتح Stella الجديدة مباشرةً على الدردشة، مع أشياء لتجربتها وخطوة تالية تنقر عليها.",
+        highlights: [
+          { title: "مباشرةً إلى الدردشة", text: "تفتح Stella الجديدة على الدردشة مباشرةً، دون بطاقة إعداد أولًا. انقر على واحد من ثلاثة أشياء لتجربتها، مثل معرفة ما يبطئ حاسوبك، أو قل ببساطة ما تحتاجه. والترحيب الآن بلغتك." },
+          { title: "اكتشف ما تستطيع Stella فعله", text: "يعرض الترحيب عروضًا قصيرة للمهام اليومية والتسوق والعمل وبناء الأشياء، لترى ما يمكنك طلبه." },
+          { title: "خطوة تالية بنقرة واحدة", text: "تنتهي إجاباتك الأولى بخطوة تالية مقترحة واحدة. انقر عليها لتتابع." },
+        ],
+      },
+      cs: {
+        title: "Začněte chatovat hned",
+        summary: "Nová Stella se otevře rovnou v chatu, s nápady k vyzkoušení a dalším krokem na klepnutí.",
+        highlights: [
+          { title: "Rovnou do chatu", text: "Nová Stella se otevře přímo v chatu, bez úvodní karty nastavení. Klepněte na jednu ze tří věcí k vyzkoušení, třeba zjistit, co zpomaluje váš počítač, nebo prostě řekněte, co potřebujete. Uvítání je teď ve vašem jazyce." },
+          { title: "Podívejte se, co Stella umí", text: "Uvítání přehraje krátké ukázky pochůzek, nakupování, práce a tvoření, abyste viděli, o co si můžete říct." },
+          { title: "Další krok na klepnutí", text: "Vaše první odpovědi končí jedním navrženým dalším krokem. Klepněte na něj a pokračujte." },
+        ],
+      },
+      da: {
+        title: "Kom i gang med det samme",
+        summary: "En ny Stella åbner direkte i chatten, med ting at prøve og et næste skridt at trykke på.",
+        highlights: [
+          { title: "Direkte ind i chatten", text: "En ny Stella åbner lige i chatten uden et opsætningskort først. Tryk på en af tre ting at prøve, som at finde ud af, hvad der gør din computer langsom, eller sig bare, hvad du har brug for. Velkomsten er nu på dit sprog." },
+          { title: "Se hvad Stella kan", text: "Velkomsten viser korte demoer af ærinder, indkøb, arbejde og at bygge ting, så du kan se, hvad du kan bede om." },
+          { title: "Et næste skridt at trykke på", text: "Dine første svar slutter med ét foreslået næste skridt. Tryk på det for at fortsætte." },
+        ],
+      },
+      de: {
+        title: "Sofort loschatten",
+        summary: "Eine neue Stella öffnet direkt im Chat, mit Ideen zum Ausprobieren und einem nächsten Schritt zum Antippen.",
+        highlights: [
+          { title: "Direkt in den Chat", text: "Eine neue Stella öffnet direkt im Chat, ohne Einrichtungskarte vorab. Tippe auf eine von drei Ideen zum Ausprobieren, etwa herausfinden, was deinen Computer bremst, oder sag einfach, was du brauchst. Die Begrüßung kommt jetzt in deiner Sprache." },
+          { title: "Sieh, was Stella kann", text: "Die Begrüßung zeigt kurze Demos zu Erledigungen, Einkaufen, Arbeit und Bauen, damit du siehst, worum du bitten kannst." },
+          { title: "Ein nächster Schritt zum Antippen", text: "Deine ersten Antworten enden mit einem vorgeschlagenen nächsten Schritt. Tipp ihn an, um weiterzumachen." },
+        ],
+      },
+      el: {
+        title: "Ξεκινήστε να συνομιλείτε αμέσως",
+        summary: "Η νέα Stella ανοίγει κατευθείαν στη συνομιλία, με πράγματα να δοκιμάσετε και ένα επόμενο βήμα με ένα πάτημα.",
+        highlights: [
+          { title: "Κατευθείαν στη συνομιλία", text: "Η νέα Stella ανοίγει απευθείας στη συνομιλία, χωρίς κάρτα ρύθμισης πρώτα. Πατήστε ένα από τρία πράγματα για δοκιμή, όπως να βρείτε τι επιβραδύνει τον υπολογιστή σας, ή απλώς πείτε τι χρειάζεστε. Το καλωσόρισμα είναι πλέον στη γλώσσα σας." },
+          { title: "Δείτε τι μπορεί να κάνει η Stella", text: "Το καλωσόρισμα δείχνει σύντομα demo με δουλειές, ψώνια, εργασία και κατασκευές, ώστε να δείτε τι μπορείτε να ζητήσετε." },
+          { title: "Ένα επόμενο βήμα με ένα πάτημα", text: "Οι πρώτες σας απαντήσεις τελειώνουν με ένα προτεινόμενο επόμενο βήμα. Πατήστε το για να συνεχίσετε." },
+        ],
+      },
+      es: {
+        title: "Empieza a chatear al instante",
+        summary: "Una Stella nueva se abre directamente en el chat, con cosas para probar y un siguiente paso para tocar.",
+        highlights: [
+          { title: "Directo al chat", text: "Una Stella nueva se abre directamente en el chat, sin tarjeta de configuración previa. Toca una de tres cosas para probar, como averiguar qué ralentiza tu ordenador, o simplemente di lo que necesitas. La bienvenida ahora está en tu idioma." },
+          { title: "Mira lo que Stella puede hacer", text: "La bienvenida muestra demos cortas de recados, compras, trabajo y creación, para que veas qué puedes pedir." },
+          { title: "Un siguiente paso para tocar", text: "Tus primeras respuestas terminan con un siguiente paso sugerido. Tócalo para seguir." },
+        ],
+      },
+      fi: {
+        title: "Aloita keskustelu heti",
+        summary: "Uusi Stella avautuu suoraan keskusteluun, ja siinä on kokeiltavaa ja napautettava seuraava askel.",
+        highlights: [
+          { title: "Suoraan keskusteluun", text: "Uusi Stella avautuu suoraan keskusteluun ilman käyttöönottokorttia. Napauta yhtä kolmesta kokeiltavasta asiasta, esimerkiksi selvitä, mikä hidastaa tietokonettasi, tai kerro vain, mitä tarvitset. Tervetulotoivotus on nyt sinun kielelläsi." },
+          { title: "Katso, mitä Stella osaa", text: "Tervetulotoivotus näyttää lyhyitä esittelyjä asioinnista, ostoksista, työstä ja rakentamisesta, jotta näet, mitä voit pyytää." },
+          { title: "Seuraava askel napautuksella", text: "Ensimmäiset vastauksesi päättyvät yhteen ehdotettuun seuraavaan askeleeseen. Napauta sitä jatkaaksesi." },
+        ],
+      },
+      fr: {
+        title: "Discutez tout de suite",
+        summary: "Une nouvelle Stella s'ouvre directement dans le chat, avec des choses à essayer et une prochaine étape à toucher.",
+        highlights: [
+          { title: "Directement dans le chat", text: "Une nouvelle Stella s'ouvre directement dans le chat, sans carte de configuration au préalable. Touchez l'une des trois choses à essayer, comme découvrir ce qui ralentit votre ordinateur, ou dites simplement ce dont vous avez besoin. L'accueil est maintenant dans votre langue." },
+          { title: "Découvrez ce que Stella sait faire", text: "L'accueil montre de courtes démos de courses, d'achats, de travail et de création, pour voir ce que vous pouvez demander." },
+          { title: "Une prochaine étape à toucher", text: "Vos premières réponses se terminent par une prochaine étape suggérée. Touchez-la pour continuer." },
+        ],
+      },
+      he: {
+        title: "מתחילים לשוחח מיד",
+        summary: "Stella חדשה נפתחת ישר בצ'אט, עם דברים לנסות וצעד הבא שאפשר להקיש עליו.",
+        highlights: [
+          { title: "ישר לצ'אט", text: "Stella חדשה נפתחת ישר בצ'אט, בלי כרטיס הגדרה קודם. הקש על אחד משלושה דברים לנסות, למשל לגלות מה מאט את המחשב שלך, או פשוט אמור מה אתה צריך. קבלת הפנים מגיעה עכשיו בשפה שלך." },
+          { title: "ראו מה Stella יודעת לעשות", text: "קבלת הפנים מציגה הדגמות קצרות של סידורים, קניות, עבודה ובנייה, כדי שתראו מה אפשר לבקש." },
+          { title: "צעד הבא בהקשה", text: "התשובות הראשונות שלך מסתיימות בצעד הבא מוצע אחד. הקש עליו כדי להמשיך." },
+        ],
+      },
+      hi: {
+        title: "तुरंत चैट शुरू करें",
+        summary: "नई Stella सीधे चैट में खुलती है, आज़माने के लिए कुछ चीज़ों और टैप करने लायक एक अगले कदम के साथ।",
+        highlights: [
+          { title: "सीधे चैट में", text: "नई Stella पहले किसी सेटअप कार्ड के बिना सीधे चैट में खुलती है। आज़माने के लिए तीन में से एक चीज़ पर टैप करें, जैसे यह पता लगाना कि आपका कंप्यूटर धीमा क्यों है, या बस बताइए कि आपको क्या चाहिए। स्वागत अब आपकी भाषा में है।" },
+          { title: "देखें Stella क्या कर सकती है", text: "स्वागत में काम-काज, खरीदारी, काम और चीज़ें बनाने के छोटे डेमो चलते हैं, ताकि आप देख सकें कि क्या माँगना है।" },
+          { title: "टैप करने लायक अगला कदम", text: "आपके पहले जवाब एक सुझाए गए अगले कदम के साथ खत्म होते हैं। आगे बढ़ने के लिए उस पर टैप करें।" },
+        ],
+      },
+      hu: {
+        title: "Csevegj azonnal",
+        summary: "Az új Stella egyenesen a csevegésben nyílik meg, kipróbálnivalókkal és egy koppintható következő lépéssel.",
+        highlights: [
+          { title: "Egyenesen a csevegésbe", text: "Az új Stella közvetlenül a csevegésben nyílik meg, beállítókártya nélkül. Koppints a három kipróbálnivaló egyikére, például derítsd ki, mi lassítja a számítógépedet, vagy egyszerűen mondd el, mire van szükséged. Az üdvözlés most már a te nyelveden szól." },
+          { title: "Nézd meg, mire képes Stella", text: "Az üdvözlés rövid bemutatókat játszik le ügyintézésről, vásárlásról, munkáról és alkotásról, hogy lásd, mit kérhetsz." },
+          { title: "Egy koppintható következő lépés", text: "Az első válaszaid egy javasolt következő lépéssel zárulnak. Koppints rá a folytatáshoz." },
+        ],
+      },
+      id: {
+        title: "Langsung mulai mengobrol",
+        summary: "Stella baru langsung terbuka di obrolan, dengan hal untuk dicoba dan satu langkah berikutnya untuk diketuk.",
+        highlights: [
+          { title: "Langsung ke obrolan", text: "Stella baru langsung terbuka di obrolan, tanpa kartu penyiapan lebih dulu. Ketuk salah satu dari tiga hal untuk dicoba, misalnya mencari tahu apa yang memperlambat komputer Anda, atau cukup katakan apa yang Anda butuhkan. Sambutannya kini dalam bahasa Anda." },
+          { title: "Lihat apa yang bisa dilakukan Stella", text: "Sambutan memutar demo singkat tentang urusan sehari-hari, belanja, pekerjaan, dan membuat sesuatu, agar Anda tahu apa yang bisa diminta." },
+          { title: "Satu langkah berikutnya untuk diketuk", text: "Jawaban pertama Anda diakhiri dengan satu saran langkah berikutnya. Ketuk untuk melanjutkan." },
+        ],
+      },
+      it: {
+        title: "Inizia subito a chattare",
+        summary: "Una nuova Stella si apre direttamente nella chat, con cose da provare e un passo successivo da toccare.",
+        highlights: [
+          { title: "Dritti nella chat", text: "Una nuova Stella si apre direttamente nella chat, senza una scheda di configurazione prima. Tocca una di tre cose da provare, come scoprire cosa rallenta il tuo computer, oppure di' semplicemente di cosa hai bisogno. Il benvenuto ora è nella tua lingua." },
+          { title: "Scopri cosa sa fare Stella", text: "Il benvenuto mostra brevi demo di commissioni, acquisti, lavoro e creazione, così vedi cosa puoi chiedere." },
+          { title: "Un passo successivo da toccare", text: "Le tue prime risposte finiscono con un passo successivo suggerito. Toccalo per continuare." },
+        ],
+      },
+      ja: {
+        title: "すぐにチャットを始められます",
+        summary: "新しい Stella はすぐにチャットが開き、試せることと、タップできる次の一歩が表示されます。",
+        highlights: [
+          { title: "すぐにチャットへ", text: "新しい Stella は設定カードを挟まず、そのままチャットで開きます。パソコンが遅い原因を調べるなど、試せる 3 つのことから 1 つをタップするか、やりたいことをそのまま伝えてください。ウェルカムメッセージもあなたの言語で表示されます。" },
+          { title: "Stella にできることを見る", text: "ウェルカム画面で、用事、買い物、仕事、ものづくりの短いデモが流れるので、何を頼めるかがわかります。" },
+          { title: "タップできる次の一歩", text: "最初のいくつかの回答の最後に、おすすめの次の一歩が 1 つ表示されます。タップすると続けられます。" },
+        ],
+      },
+      ko: {
+        title: "바로 채팅을 시작하세요",
+        summary: "새 Stella는 바로 채팅으로 열리고, 해볼 만한 일과 탭할 수 있는 다음 단계를 보여 줍니다.",
+        highlights: [
+          { title: "바로 채팅으로", text: "새 Stella는 설정 카드 없이 바로 채팅으로 열립니다. 컴퓨터가 느린 이유 찾기처럼 해볼 만한 세 가지 중 하나를 탭하거나, 필요한 것을 그냥 말해 보세요. 환영 인사도 이제 사용자의 언어로 나옵니다." },
+          { title: "Stella가 할 수 있는 일 보기", text: "환영 화면에서 심부름, 쇼핑, 업무, 만들기에 대한 짧은 데모가 재생되어 무엇을 부탁할 수 있는지 알 수 있습니다." },
+          { title: "탭 한 번으로 다음 단계", text: "처음 몇 번의 답변은 추천 다음 단계 하나로 끝납니다. 탭해서 계속 진행하세요." },
+        ],
+      },
+      nb: {
+        title: "Kom i gang med en gang",
+        summary: "En ny Stella åpner rett i chatten, med ting å prøve og et neste steg å trykke på.",
+        highlights: [
+          { title: "Rett inn i chatten", text: "En ny Stella åpner rett i chatten, uten et oppsettkort først. Trykk på én av tre ting å prøve, som å finne ut hva som gjør datamaskinen din treg, eller bare si hva du trenger. Velkomsten er nå på ditt språk." },
+          { title: "Se hva Stella kan", text: "Velkomsten viser korte demoer av ærend, handling, arbeid og å bygge ting, så du ser hva du kan be om." },
+          { title: "Et neste steg å trykke på", text: "De første svarene dine slutter med ett foreslått neste steg. Trykk på det for å fortsette." },
+        ],
+      },
+      nl: {
+        title: "Meteen beginnen met chatten",
+        summary: "Een nieuwe Stella opent direct in de chat, met dingen om te proberen en een volgende stap om op te tikken.",
+        highlights: [
+          { title: "Meteen de chat in", text: "Een nieuwe Stella opent direct in de chat, zonder eerst een instelkaart. Tik op een van drie dingen om te proberen, zoals uitzoeken wat je computer vertraagt, of zeg gewoon wat je nodig hebt. Het welkom is nu in jouw taal." },
+          { title: "Zie wat Stella kan", text: "Het welkom speelt korte demo's van boodschappen, winkelen, werk en dingen bouwen, zodat je ziet wat je kunt vragen." },
+          { title: "Een volgende stap om op te tikken", text: "Je eerste antwoorden eindigen met één voorgestelde volgende stap. Tik erop om verder te gaan." },
+        ],
+      },
+      pl: {
+        title: "Zacznij rozmowę od razu",
+        summary: "Nowa Stella otwiera się od razu w czacie, z rzeczami do wypróbowania i kolejnym krokiem do stuknięcia.",
+        highlights: [
+          { title: "Prosto do czatu", text: "Nowa Stella otwiera się od razu w czacie, bez karty konfiguracji na początek. Stuknij jedną z trzech rzeczy do wypróbowania, na przykład sprawdzenie, co spowalnia komputer, albo po prostu powiedz, czego potrzebujesz. Powitanie jest teraz w Twoim języku." },
+          { title: "Zobacz, co potrafi Stella", text: "Powitanie pokazuje krótkie dema sprawunków, zakupów, pracy i tworzenia, żebyś wiedział, o co możesz poprosić." },
+          { title: "Kolejny krok do stuknięcia", text: "Twoje pierwsze odpowiedzi kończą się jednym proponowanym kolejnym krokiem. Stuknij go, aby kontynuować." },
+        ],
+      },
+      pt: {
+        title: "Comece a conversar na hora",
+        summary: "Uma Stella nova abre direto no chat, com coisas para experimentar e um próximo passo para tocar.",
+        highlights: [
+          { title: "Direto para o chat", text: "Uma Stella nova abre direto no chat, sem um cartão de configuração antes. Toque em uma de três coisas para experimentar, como descobrir o que está deixando seu computador lento, ou simplesmente diga do que precisa. As boas-vindas agora vêm no seu idioma." },
+          { title: "Veja o que a Stella sabe fazer", text: "As boas-vindas mostram demos curtas de tarefas, compras, trabalho e criação, para você ver o que pode pedir." },
+          { title: "Um próximo passo para tocar", text: "Suas primeiras respostas terminam com um próximo passo sugerido. Toque nele para continuar." },
+        ],
+      },
+      ro: {
+        title: "Începe conversația imediat",
+        summary: "O Stella nouă se deschide direct în chat, cu lucruri de încercat și un pas următor pe care să apeși.",
+        highlights: [
+          { title: "Direct în chat", text: "O Stella nouă se deschide direct în chat, fără un card de configurare la început. Apasă pe unul dintre cele trei lucruri de încercat, cum ar fi să afli ce îți încetinește computerul, sau spune pur și simplu de ce ai nevoie. Mesajul de bun venit este acum în limba ta." },
+          { title: "Vezi ce poate face Stella", text: "Mesajul de bun venit arată demonstrații scurte despre treburi, cumpărături, muncă și construit lucruri, ca să vezi ce poți cere." },
+          { title: "Un pas următor la o apăsare", text: "Primele tale răspunsuri se încheie cu un pas următor sugerat. Apasă pe el ca să continui." },
+        ],
+      },
+      ru: {
+        title: "Начинайте общаться сразу",
+        summary: "Новая Stella открывается сразу в чате: с идеями, что попробовать, и следующим шагом, который можно нажать.",
+        highlights: [
+          { title: "Сразу в чат", text: "Новая Stella открывается прямо в чате, без карточки настройки. Нажмите одну из трёх идей, например узнать, что тормозит компьютер, или просто скажите, что вам нужно. Приветствие теперь на вашем языке." },
+          { title: "Посмотрите, что умеет Stella", text: "В приветствии идут короткие демо: дела, покупки, работа и создание, чтобы было видно, о чём можно попросить." },
+          { title: "Следующий шаг одним нажатием", text: "Первые ответы заканчиваются одним предложенным следующим шагом. Нажмите на него, чтобы продолжить." },
+        ],
+      },
+      sv: {
+        title: "Börja chatta direkt",
+        summary: "En ny Stella öppnas direkt i chatten, med saker att prova och ett nästa steg att trycka på.",
+        highlights: [
+          { title: "Direkt in i chatten", text: "En ny Stella öppnas direkt i chatten, utan ett inställningskort först. Tryck på en av tre saker att prova, till exempel att ta reda på vad som gör datorn långsam, eller säg bara vad du behöver. Välkomnandet är nu på ditt språk." },
+          { title: "Se vad Stella kan", text: "Välkomnandet visar korta demos av ärenden, shopping, arbete och att bygga saker, så att du ser vad du kan be om." },
+          { title: "Ett nästa steg att trycka på", text: "Dina första svar slutar med ett föreslaget nästa steg. Tryck på det för att fortsätta." },
+        ],
+      },
+      th: {
+        title: "เริ่มแชตได้ทันที",
+        summary: "Stella ใหม่เปิดเข้าสู่แชตทันที พร้อมสิ่งที่ลองทำได้และขั้นตอนถัดไปให้แตะ",
+        highlights: [
+          { title: "เข้าสู่แชตทันที", text: "Stella ใหม่จะเปิดเข้าสู่แชตโดยตรง ไม่มีการ์ดตั้งค่าก่อน แตะหนึ่งในสามสิ่งที่ลองทำได้ เช่น หาว่าอะไรทำให้คอมพิวเตอร์ช้า หรือบอกสิ่งที่คุณต้องการได้เลย และตอนนี้ข้อความต้อนรับเป็นภาษาของคุณแล้ว" },
+          { title: "ดูว่า Stella ทำอะไรได้บ้าง", text: "หน้าต้อนรับจะเล่นเดโมสั้น ๆ เรื่องธุระ การช้อปปิ้ง งาน และการสร้างสิ่งต่าง ๆ เพื่อให้คุณเห็นว่าขออะไรได้บ้าง" },
+          { title: "ขั้นตอนถัดไปแค่แตะ", text: "คำตอบแรก ๆ ของคุณจะจบด้วยขั้นตอนถัดไปที่แนะนำหนึ่งอย่าง แตะเพื่อทำต่อ" },
+        ],
+      },
+      tr: {
+        title: "Hemen sohbete başlayın",
+        summary: "Yeni bir Stella doğrudan sohbette açılır; denenecek şeyler ve dokunulacak bir sonraki adımla.",
+        highlights: [
+          { title: "Doğrudan sohbete", text: "Yeni bir Stella, önce bir kurulum kartı olmadan doğrudan sohbette açılır. Bilgisayarınızı neyin yavaşlattığını bulmak gibi denenecek üç şeyden birine dokunun ya da neye ihtiyacınız olduğunu söyleyin. Karşılama artık sizin dilinizde." },
+          { title: "Stella'nın neler yapabildiğini görün", text: "Karşılama ekranı işler, alışveriş, çalışma ve bir şeyler yapma üzerine kısa demolar oynatır; böylece ne isteyebileceğinizi görürsünüz." },
+          { title: "Dokunarak bir sonraki adım", text: "İlk yanıtlarınız önerilen tek bir sonraki adımla biter. Devam etmek için ona dokunun." },
+        ],
+      },
+      vi: {
+        title: "Bắt đầu trò chuyện ngay",
+        summary: "Stella mới mở thẳng vào cuộc trò chuyện, với vài điều để thử và một bước tiếp theo để chạm.",
+        highlights: [
+          { title: "Thẳng vào cuộc trò chuyện", text: "Stella mới mở ngay trong cuộc trò chuyện, không có thẻ thiết lập trước. Chạm vào một trong ba điều để thử, như tìm xem điều gì làm máy tính chậm, hoặc chỉ cần nói bạn cần gì. Lời chào giờ đã có bằng ngôn ngữ của bạn." },
+          { title: "Xem Stella làm được gì", text: "Màn chào mừng phát các bản demo ngắn về việc vặt, mua sắm, công việc và tạo dựng, để bạn thấy mình có thể nhờ gì." },
+          { title: "Một bước tiếp theo để chạm", text: "Những câu trả lời đầu tiên kết thúc bằng một bước tiếp theo được gợi ý. Chạm vào để tiếp tục." },
+        ],
+      },
+      "zh-Hans": {
+        title: "马上开始聊天",
+        summary: "新的 Stella 直接打开聊天，附带可以尝试的事情和一个点一下就能继续的下一步。",
+        highlights: [
+          { title: "直接进入聊天", text: "新的 Stella 直接在聊天中打开，不再先显示设置卡片。点一下三件可尝试的事情之一，比如找出电脑变慢的原因，或者直接说出你需要什么。欢迎语现在也会用你的语言显示。" },
+          { title: "看看 Stella 能做什么", text: "欢迎界面会播放跑腿、购物、工作和动手创建的简短演示，让你知道可以让它做什么。" },
+          { title: "点一下就是下一步", text: "你最初的几个回答会以一个建议的下一步结尾。点一下即可继续。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "馬上開始聊天",
+        summary: "新的 Stella 直接開啟聊天，附上可以嘗試的事情和一個點一下就能繼續的下一步。",
+        highlights: [
+          { title: "直接進入聊天", text: "新的 Stella 直接在聊天中開啟，不再先顯示設定卡片。點一下三件可嘗試的事情之一，例如找出電腦變慢的原因，或直接說出你需要什麼。歡迎詞現在也會以你的語言顯示。" },
+          { title: "看看 Stella 能做什麼", text: "歡迎畫面會播放跑腿、購物、工作和動手打造的簡短示範，讓你知道可以請它做什麼。" },
+          { title: "點一下就是下一步", text: "你最初的幾個回答會以一個建議的下一步作結。點一下即可繼續。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-08",
+    release: 96,
+    at: "2026-12-08T08:19:00.000Z",
+    title: "Your Apps work from your phone and the web",
+    summary: "Apps that run on your computer now work from your phone and the web.",
+    tags: ["New"],
+    highlights: [
+      { title: "Your Apps work from your phone and the web", text: "Apps that run a helper on one of your computers now work from your phone, the web and your other computers too: Stella sends their requests to that computer. If it's turned off, the App tells you which computer to turn on." },
+    ],
+    translations: {
+      ar: {
+        title: "تطبيقاتك تعمل من هاتفك ومن الويب",
+        summary: "التطبيقات التي تعمل على حاسوبك تعمل الآن من هاتفك ومن الويب.",
+        highlights: [
+          { title: "تطبيقاتك تعمل من هاتفك ومن الويب", text: "التطبيقات التي تشغّل مساعدًا على أحد حواسيبك تعمل الآن أيضًا من هاتفك ومن الويب ومن حواسيبك الأخرى: ترسل Stella طلباتها إلى ذلك الحاسوب. وإذا كان مطفأً، يخبرك التطبيق بالحاسوب الذي عليك تشغيله." },
+        ],
+      },
+      cs: {
+        title: "Vaše aplikace fungují z telefonu i z webu",
+        summary: "Aplikace, které běží na vašem počítači, teď fungují i z telefonu a z webu.",
+        highlights: [
+          { title: "Vaše aplikace fungují z telefonu i z webu", text: "Aplikace, které mají pomocníka na některém z vašich počítačů, teď fungují i z telefonu, z webu a z vašich dalších počítačů: Stella posílá jejich požadavky na ten počítač. Když je vypnutý, aplikace vám řekne, který počítač máte zapnout." },
+        ],
+      },
+      da: {
+        title: "Dine apps virker fra din telefon og på nettet",
+        summary: "Apps, der kører på din computer, virker nu også fra din telefon og på nettet.",
+        highlights: [
+          { title: "Dine apps virker fra din telefon og på nettet", text: "Apps, der kører en hjælper på en af dine computere, virker nu også fra din telefon, på nettet og fra dine andre computere: Stella sender deres forespørgsler til den computer. Er den slukket, fortæller appen, hvilken computer du skal tænde." },
+        ],
+      },
+      de: {
+        title: "Deine Apps laufen auf dem Handy und im Web",
+        summary: "Apps, die auf deinem Computer laufen, funktionieren jetzt auch auf dem Handy und im Web.",
+        highlights: [
+          { title: "Deine Apps laufen auf dem Handy und im Web", text: "Apps, die einen Helfer auf einem deiner Computer nutzen, funktionieren jetzt auch auf deinem Handy, im Web und auf deinen anderen Computern: Stella schickt ihre Anfragen an diesen Computer. Ist er ausgeschaltet, sagt dir die App, welchen Computer du einschalten musst." },
+        ],
+      },
+      el: {
+        title: "Οι εφαρμογές σας λειτουργούν από το κινητό και το web",
+        summary: "Οι εφαρμογές που τρέχουν στον υπολογιστή σας λειτουργούν τώρα και από το κινητό σας και το web.",
+        highlights: [
+          { title: "Οι εφαρμογές σας λειτουργούν από το κινητό και το web", text: "Οι εφαρμογές που τρέχουν έναν βοηθό σε κάποιον από τους υπολογιστές σας λειτουργούν τώρα και από το κινητό σας, το web και τους άλλους υπολογιστές σας: η Stella στέλνει τα αιτήματά τους σε εκείνον τον υπολογιστή. Αν είναι κλειστός, η εφαρμογή σάς λέει ποιον υπολογιστή να ανοίξετε." },
+        ],
+      },
+      es: {
+        title: "Tus apps funcionan desde el móvil y la web",
+        summary: "Las apps que se ejecutan en tu ordenador ahora funcionan desde tu móvil y la web.",
+        highlights: [
+          { title: "Tus apps funcionan desde el móvil y la web", text: "Las apps que usan un ayudante en uno de tus ordenadores ahora también funcionan desde tu móvil, la web y tus otros ordenadores: Stella envía sus peticiones a ese ordenador. Si está apagado, la app te dice qué ordenador tienes que encender." },
+        ],
+      },
+      fi: {
+        title: "Sovelluksesi toimivat puhelimella ja verkossa",
+        summary: "Tietokoneellasi toimivat sovellukset toimivat nyt myös puhelimella ja verkossa.",
+        highlights: [
+          { title: "Sovelluksesi toimivat puhelimella ja verkossa", text: "Sovellukset, joiden apuri toimii jollakin tietokoneellasi, toimivat nyt myös puhelimella, verkossa ja muilla tietokoneillasi: Stella lähettää niiden pyynnöt sille tietokoneelle. Jos se on sammutettu, sovellus kertoo, mikä tietokone pitää käynnistää." },
+        ],
+      },
+      fr: {
+        title: "Vos apps fonctionnent depuis le téléphone et le web",
+        summary: "Les apps qui tournent sur votre ordinateur fonctionnent désormais depuis votre téléphone et le web.",
+        highlights: [
+          { title: "Vos apps fonctionnent depuis le téléphone et le web", text: "Les apps qui utilisent un assistant sur l'un de vos ordinateurs fonctionnent désormais aussi depuis votre téléphone, le web et vos autres ordinateurs : Stella envoie leurs requêtes à cet ordinateur. S'il est éteint, l'app vous indique quel ordinateur allumer." },
+        ],
+      },
+      he: {
+        title: "האפליקציות שלך עובדות מהטלפון ומהרשת",
+        summary: "אפליקציות שרצות על המחשב שלך עובדות עכשיו גם מהטלפון ומהרשת.",
+        highlights: [
+          { title: "האפליקציות שלך עובדות מהטלפון ומהרשת", text: "אפליקציות שמפעילות עוזר על אחד המחשבים שלך עובדות עכשיו גם מהטלפון, מהרשת ומהמחשבים האחרים שלך: Stella שולחת את הבקשות שלהן למחשב הזה. אם הוא כבוי, האפליקציה אומרת לך איזה מחשב להדליק." },
+        ],
+      },
+      hi: {
+        title: "आपके ऐप अब फ़ोन और वेब से चलते हैं",
+        summary: "आपके कंप्यूटर पर चलने वाले ऐप अब आपके फ़ोन और वेब से भी काम करते हैं।",
+        highlights: [
+          { title: "आपके ऐप अब फ़ोन और वेब से चलते हैं", text: "जो ऐप आपके किसी कंप्यूटर पर एक हेल्पर चलाते हैं, वे अब आपके फ़ोन, वेब और आपके दूसरे कंप्यूटरों से भी काम करते हैं: Stella उनके अनुरोध उसी कंप्यूटर पर भेजती है। अगर वह बंद है, तो ऐप बता देता है कि कौन-सा कंप्यूटर चालू करना है।" },
+        ],
+      },
+      hu: {
+        title: "Az appjaid a telefonodról és a webről is működnek",
+        summary: "A számítógépeden futó appok mostantól a telefonodról és a webről is működnek.",
+        highlights: [
+          { title: "Az appjaid a telefonodról és a webről is működnek", text: "Azok az appok, amelyek valamelyik számítógépeden segédet futtatnak, mostantól a telefonodról, a webről és a többi számítógépedről is működnek: a Stella arra a számítógépre küldi a kéréseiket. Ha ki van kapcsolva, az app megmondja, melyik számítógépet kell bekapcsolnod." },
+        ],
+      },
+      id: {
+        title: "Aplikasi Anda berjalan dari ponsel dan web",
+        summary: "Aplikasi yang berjalan di komputer Anda kini juga bisa dipakai dari ponsel dan web.",
+        highlights: [
+          { title: "Aplikasi Anda berjalan dari ponsel dan web", text: "Aplikasi yang menjalankan pembantu di salah satu komputer Anda kini juga bisa dipakai dari ponsel, web, dan komputer Anda yang lain: Stella mengirim permintaannya ke komputer itu. Jika komputer itu mati, aplikasi memberi tahu komputer mana yang perlu dinyalakan." },
+        ],
+      },
+      it: {
+        title: "Le tue app funzionano dal telefono e dal web",
+        summary: "Le app che girano sul tuo computer ora funzionano anche dal telefono e dal web.",
+        highlights: [
+          { title: "Le tue app funzionano dal telefono e dal web", text: "Le app che usano un assistente su uno dei tuoi computer ora funzionano anche dal telefono, dal web e dagli altri tuoi computer: Stella invia le loro richieste a quel computer. Se è spento, l'app ti dice quale computer accendere." },
+        ],
+      },
+      ja: {
+        title: "アプリがスマホとウェブから使えるように",
+        summary: "パソコンで動くアプリが、スマホやウェブからも使えるようになりました。",
+        highlights: [
+          { title: "アプリがスマホとウェブから使えるように", text: "お使いのパソコンでヘルパーを動かすアプリが、スマホやウェブ、ほかのパソコンからも使えるようになりました。Stella がそのアプリのリクエストをそのパソコンに届けます。パソコンの電源が切れているときは、どのパソコンをつければよいかをアプリが知らせます。" },
+        ],
+      },
+      ko: {
+        title: "이제 휴대폰과 웹에서도 앱이 작동합니다",
+        summary: "컴퓨터에서 실행되는 앱을 이제 휴대폰과 웹에서도 쓸 수 있습니다.",
+        highlights: [
+          { title: "이제 휴대폰과 웹에서도 앱이 작동합니다", text: "내 컴퓨터 중 하나에서 도우미를 실행하는 앱을 이제 휴대폰, 웹, 다른 컴퓨터에서도 쓸 수 있습니다. Stella가 앱의 요청을 그 컴퓨터로 보내 줍니다. 그 컴퓨터가 꺼져 있으면 어떤 컴퓨터를 켜야 하는지 앱이 알려 줍니다." },
+        ],
+      },
+      nb: {
+        title: "Appene dine virker fra telefonen og på nettet",
+        summary: "Apper som kjører på datamaskinen din, virker nå også fra telefonen og på nettet.",
+        highlights: [
+          { title: "Appene dine virker fra telefonen og på nettet", text: "Apper som kjører en hjelper på en av datamaskinene dine, virker nå også fra telefonen, på nettet og fra de andre datamaskinene dine: Stella sender forespørslene deres til den datamaskinen. Er den slått av, sier appen hvilken datamaskin du må slå på." },
+        ],
+      },
+      nl: {
+        title: "Je apps werken vanaf je telefoon en het web",
+        summary: "Apps die op je computer draaien, werken nu ook vanaf je telefoon en het web.",
+        highlights: [
+          { title: "Je apps werken vanaf je telefoon en het web", text: "Apps die een helper op een van je computers gebruiken, werken nu ook vanaf je telefoon, het web en je andere computers: Stella stuurt hun verzoeken naar die computer. Staat die uit, dan vertelt de app welke computer je moet aanzetten." },
+        ],
+      },
+      pl: {
+        title: "Twoje aplikacje działają z telefonu i z sieci",
+        summary: "Aplikacje działające na Twoim komputerze działają teraz także z telefonu i z sieci.",
+        highlights: [
+          { title: "Twoje aplikacje działają z telefonu i z sieci", text: "Aplikacje, które uruchamiają pomocnika na jednym z Twoich komputerów, działają teraz także z telefonu, z sieci i z Twoich innych komputerów: Stella przesyła ich żądania do tego komputera. Gdy jest wyłączony, aplikacja mówi, który komputer trzeba włączyć." },
+        ],
+      },
+      pt: {
+        title: "Seus apps funcionam no celular e na web",
+        summary: "Os apps que rodam no seu computador agora funcionam também no celular e na web.",
+        highlights: [
+          { title: "Seus apps funcionam no celular e na web", text: "Os apps que usam um assistente em um dos seus computadores agora funcionam também no celular, na web e nos seus outros computadores: a Stella envia as solicitações deles para esse computador. Se ele estiver desligado, o app diz qual computador ligar." },
+        ],
+      },
+      ro: {
+        title: "Aplicațiile tale merg de pe telefon și de pe web",
+        summary: "Aplicațiile care rulează pe computerul tău merg acum și de pe telefon și de pe web.",
+        highlights: [
+          { title: "Aplicațiile tale merg de pe telefon și de pe web", text: "Aplicațiile care rulează un ajutor pe unul dintre computerele tale merg acum și de pe telefon, de pe web și de pe celelalte computere ale tale: Stella trimite cererile lor către acel computer. Dacă e oprit, aplicația îți spune ce computer să pornești." },
+        ],
+      },
+      ru: {
+        title: "Ваши приложения работают с телефона и в вебе",
+        summary: "Приложения, которые работают на вашем компьютере, теперь доступны и с телефона, и в вебе.",
+        highlights: [
+          { title: "Ваши приложения работают с телефона и в вебе", text: "Приложения, которые запускают помощника на одном из ваших компьютеров, теперь работают и с телефона, и в вебе, и с других ваших компьютеров: Stella отправляет их запросы на этот компьютер. Если он выключен, приложение подскажет, какой компьютер нужно включить." },
+        ],
+      },
+      sv: {
+        title: "Dina appar fungerar från mobilen och webben",
+        summary: "Appar som körs på din dator fungerar nu även från mobilen och webben.",
+        highlights: [
+          { title: "Dina appar fungerar från mobilen och webben", text: "Appar som kör en hjälpare på någon av dina datorer fungerar nu även från mobilen, webben och dina andra datorer: Stella skickar deras förfrågningar till den datorn. Är den avstängd säger appen vilken dator du ska slå på." },
+        ],
+      },
+      th: {
+        title: "แอปของคุณใช้งานได้จากโทรศัพท์และเว็บ",
+        summary: "แอปที่ทำงานบนคอมพิวเตอร์ของคุณ ตอนนี้ใช้งานจากโทรศัพท์และเว็บได้แล้ว",
+        highlights: [
+          { title: "แอปของคุณใช้งานได้จากโทรศัพท์และเว็บ", text: "แอปที่ใช้ตัวช่วยบนคอมพิวเตอร์เครื่องใดเครื่องหนึ่งของคุณ ตอนนี้ใช้งานได้จากโทรศัพท์ เว็บ และคอมพิวเตอร์เครื่องอื่นของคุณด้วย โดย Stella จะส่งคำขอของแอปไปยังคอมพิวเตอร์เครื่องนั้น ถ้าเครื่องปิดอยู่ แอปจะบอกว่าต้องเปิดคอมพิวเตอร์เครื่องไหน" },
+        ],
+      },
+      tr: {
+        title: "Uygulamalarınız telefondan ve webden çalışıyor",
+        summary: "Bilgisayarınızda çalışan uygulamalar artık telefonunuzdan ve webden de çalışıyor.",
+        highlights: [
+          { title: "Uygulamalarınız telefondan ve webden çalışıyor", text: "Bilgisayarlarınızdan birinde yardımcı çalıştıran uygulamalar artık telefonunuzdan, webden ve diğer bilgisayarlarınızdan da çalışıyor: Stella isteklerini o bilgisayara gönderir. Bilgisayar kapalıysa uygulama hangi bilgisayarı açmanız gerektiğini söyler." },
+        ],
+      },
+      vi: {
+        title: "Ứng dụng của bạn chạy được từ điện thoại và web",
+        summary: "Các ứng dụng chạy trên máy tính của bạn giờ dùng được cả từ điện thoại và web.",
+        highlights: [
+          { title: "Ứng dụng của bạn chạy được từ điện thoại và web", text: "Các ứng dụng chạy một trình trợ giúp trên một trong các máy tính của bạn giờ cũng dùng được từ điện thoại, web và các máy tính khác của bạn: Stella gửi yêu cầu của chúng đến máy tính đó. Nếu máy đang tắt, ứng dụng sẽ cho bạn biết cần bật máy tính nào." },
+        ],
+      },
+      "zh-Hans": {
+        title: "你的应用可在手机和网页上使用",
+        summary: "在你电脑上运行的应用，现在也能在手机和网页上使用。",
+        highlights: [
+          { title: "你的应用可在手机和网页上使用", text: "在你某台电脑上运行助手的应用，现在也能在手机、网页和你的其他电脑上使用：Stella 会把它们的请求发送到那台电脑。如果那台电脑关着，应用会告诉你需要打开哪台电脑。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "你的應用程式可在手機和網頁上使用",
+        summary: "在你電腦上執行的應用程式，現在也能在手機和網頁上使用。",
+        highlights: [
+          { title: "你的應用程式可在手機和網頁上使用", text: "在你某台電腦上執行助手的應用程式，現在也能在手機、網頁和你的其他電腦上使用：Stella 會把它們的請求傳送到那台電腦。如果那台電腦關著，應用程式會告訴你需要開啟哪台電腦。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-08",
+    release: 95,
+    at: "2026-12-08T02:51:06.000Z",
+    title: "Attachments stay reliable",
+    summary: "Files you attach are kept safe until you send, and if one can't be read, the rest of your message still goes.",
+    tags: ["Fixes"],
+    highlights: [
+      { title: "Attachments stay reliable", text: "Stella keeps a copy of each file the moment you attach it, so a file that's moved or deleted before you send, like one dragged from Outlook or a zip, no longer stops your message. If a file still can't be read, only that one is left out and Stella tells you." },
+    ],
+    translations: {
+      ar: {
+        title: "مرفقات يمكنك الاعتماد عليها",
+        summary: "تبقى الملفات التي ترفقها محفوظة حتى ترسل، وإذا تعذّرت قراءة أحدها تُرسل بقية رسالتك على أي حال.",
+        highlights: [
+          { title: "مرفقات يمكنك الاعتماد عليها", text: "تحتفظ Stella بنسخة من كل ملف لحظة إرفاقه، فلم يعد نقل الملف الأصلي أو حذفه قبل الإرسال، كملف مسحوب من Outlook أو من ملف zip، يوقف رسالتك. وإذا تعذّرت قراءة ملف رغم ذلك، يُستبعد هذا الملف وحده وتخبرك Stella بذلك." },
+        ],
+      },
+      cs: {
+        title: "Přílohy, na které se můžete spolehnout",
+        summary: "Soubory, které přiložíte, zůstanou v bezpečí až do odeslání, a když některý nejde přečíst, zbytek zprávy se stejně odešle.",
+        highlights: [
+          { title: "Přílohy, na které se můžete spolehnout", text: "Stella si každý soubor zkopíruje hned, jak ho přiložíte, takže soubor přesunutý nebo smazaný před odesláním, třeba přetažený z Outlooku nebo ze zipu, už zprávu nezastaví. Pokud soubor přesto nejde přečíst, vynechá se jen ten jeden a Stella vám to řekne." },
+        ],
+      },
+      da: {
+        title: "Vedhæftede filer, du kan regne med",
+        summary: "Filer, du vedhæfter, bliver gemt sikkert, indtil du sender, og hvis én ikke kan læses, sendes resten af din besked alligevel.",
+        highlights: [
+          { title: "Vedhæftede filer, du kan regne med", text: "Stella gemmer en kopi af hver fil, i samme øjeblik du vedhæfter den, så en fil, der flyttes eller slettes, før du sender, fx en trukket fra Outlook eller en zip-fil, ikke længere stopper din besked. Kan en fil stadig ikke læses, udelades kun den, og Stella fortæller dig det." },
+        ],
+      },
+      de: {
+        title: "Anhänge, auf die Verlass ist",
+        summary: "Dateien, die du anhängst, bleiben bis zum Senden sicher, und wenn eine nicht gelesen werden kann, geht der Rest deiner Nachricht trotzdem raus.",
+        highlights: [
+          { title: "Anhänge, auf die Verlass ist", text: "Stella legt von jeder Datei eine Kopie an, sobald du sie anhängst. Wird das Original vor dem Senden verschoben oder gelöscht, etwa eine aus Outlook oder einer ZIP-Datei gezogene Datei, hält das deine Nachricht nicht mehr auf. Lässt sich eine Datei trotzdem nicht lesen, bleibt nur diese weg, und Stella sagt dir Bescheid." },
+        ],
+      },
+      el: {
+        title: "Συνημμένα που μπορείτε να εμπιστευτείτε",
+        summary: "Τα αρχεία που επισυνάπτετε φυλάσσονται με ασφάλεια μέχρι να στείλετε, και αν κάποιο δεν διαβάζεται, το υπόλοιπο μήνυμα στέλνεται κανονικά.",
+        highlights: [
+          { title: "Συνημμένα που μπορείτε να εμπιστευτείτε", text: "Η Stella κρατά αντίγραφο κάθε αρχείου τη στιγμή που το επισυνάπτετε, οπότε ένα αρχείο που μετακινείται ή διαγράφεται πριν στείλετε, όπως ένα που σύρατε από το Outlook ή από ένα zip, δεν σταματά πια το μήνυμά σας. Αν ένα αρχείο και πάλι δεν διαβάζεται, παραλείπεται μόνο αυτό και η Stella σας ενημερώνει." },
+        ],
+      },
+      es: {
+        title: "Archivos adjuntos en los que puedes confiar",
+        summary: "Los archivos que adjuntas se guardan a salvo hasta que envías, y si uno no se puede leer, el resto de tu mensaje se envía igualmente.",
+        highlights: [
+          { title: "Archivos adjuntos en los que puedes confiar", text: "Stella guarda una copia de cada archivo en cuanto lo adjuntas, así que un archivo que se mueve o se borra antes de enviar, como uno arrastrado desde Outlook o un zip, ya no detiene tu mensaje. Si aun así un archivo no se puede leer, solo se deja fuera ese y Stella te lo dice." },
+        ],
+      },
+      fi: {
+        title: "Liitteet, joihin voi luottaa",
+        summary: "Liittämäsi tiedostot pysyvät tallessa lähettämiseen asti, ja jos jotakin ei voi lukea, muu viesti lähtee silti.",
+        highlights: [
+          { title: "Liitteet, joihin voi luottaa", text: "Stella ottaa jokaisesta tiedostosta kopion heti, kun liität sen, joten ennen lähettämistä siirretty tai poistettu tiedosto, kuten Outlookista tai zip-tiedostosta vedetty, ei enää pysäytä viestiäsi. Jos tiedostoa ei silti voi lukea, vain se jätetään pois ja Stella kertoo siitä." },
+        ],
+      },
+      fr: {
+        title: "Des pièces jointes fiables",
+        summary: "Les fichiers que vous joignez sont mis à l'abri jusqu'à l'envoi, et si l'un d'eux ne peut pas être lu, le reste de votre message part quand même.",
+        highlights: [
+          { title: "Des pièces jointes fiables", text: "Stella garde une copie de chaque fichier dès que vous le joignez : un fichier déplacé ou supprimé avant l'envoi, comme un fichier glissé depuis Outlook ou une archive zip, ne bloque plus votre message. Si un fichier reste illisible, seul celui-ci est laissé de côté et Stella vous le signale." },
+        ],
+      },
+      he: {
+        title: "קבצים מצורפים שאפשר לסמוך עליהם",
+        summary: "קבצים שמצרפים נשמרים בבטחה עד השליחה, ואם אחד מהם לא ניתן לקריאה, שאר ההודעה נשלחת בכל זאת.",
+        highlights: [
+          { title: "קבצים מצורפים שאפשר לסמוך עליהם", text: "Stella שומרת עותק של כל קובץ ברגע שמצרפים אותו, כך שקובץ שהועבר או נמחק לפני השליחה, למשל קובץ שנגרר מ-Outlook או מקובץ zip, כבר לא עוצר את ההודעה. אם עדיין אי אפשר לקרוא קובץ, רק הוא נשאר בחוץ ו-Stella מספרת על כך." },
+        ],
+      },
+      hi: {
+        title: "अटैचमेंट जिन पर भरोसा किया जा सके",
+        summary: "आप जो फ़ाइलें अटैच करते हैं वे भेजने तक सुरक्षित रहती हैं, और अगर कोई फ़ाइल पढ़ी न जा सके, तो भी आपका बाकी संदेश चला जाता है।",
+        highlights: [
+          { title: "अटैचमेंट जिन पर भरोसा किया जा सके", text: "Stella हर फ़ाइल अटैच करते ही उसकी एक कॉपी रख लेती है, इसलिए भेजने से पहले दूसरी जगह ले जाई गई या मिटाई गई फ़ाइल, जैसे Outlook या किसी zip से खींची गई फ़ाइल, अब आपके संदेश को नहीं रोकती। अगर कोई फ़ाइल फिर भी पढ़ी न जा सके, तो सिर्फ़ वही छोड़ी जाती है और Stella आपको बता देती है।" },
+        ],
+      },
+      hu: {
+        title: "Mellékletek, amelyekre számíthatsz",
+        summary: "A csatolt fájlok biztonságban maradnak a küldésig, és ha valamelyik nem olvasható, az üzenet többi része akkor is elmegy.",
+        highlights: [
+          { title: "Mellékletek, amelyekre számíthatsz", text: "A Stella minden fájlról másolatot készít, amint csatolod, így ha az eredetit küldés előtt áthelyezik vagy törlik, például egy Outlookból vagy zip-fájlból áthúzott fájlt, az már nem akasztja meg az üzenetedet. Ha egy fájl mégsem olvasható, csak az marad ki, és a Stella szól róla." },
+        ],
+      },
+      id: {
+        title: "Lampiran yang bisa diandalkan",
+        summary: "File yang Anda lampirkan disimpan aman sampai Anda mengirim, dan jika satu tidak bisa dibaca, sisa pesan Anda tetap terkirim.",
+        highlights: [
+          { title: "Lampiran yang bisa diandalkan", text: "Stella menyimpan salinan setiap file saat Anda melampirkannya, jadi file yang dipindahkan atau dihapus sebelum Anda mengirim, seperti yang diseret dari Outlook atau dari zip, tidak lagi menghentikan pesan Anda. Jika sebuah file tetap tidak bisa dibaca, hanya file itu yang ditinggalkan dan Stella memberi tahu Anda." },
+        ],
+      },
+      it: {
+        title: "Allegati su cui contare",
+        summary: "I file che alleghi restano al sicuro fino all'invio, e se uno non si può leggere, il resto del messaggio parte comunque.",
+        highlights: [
+          { title: "Allegati su cui contare", text: "Stella conserva una copia di ogni file appena lo alleghi, così un file spostato o eliminato prima dell'invio, come uno trascinato da Outlook o da uno zip, non blocca più il messaggio. Se un file non si riesce comunque a leggere, viene escluso solo quello e Stella te lo dice." },
+        ],
+      },
+      ja: {
+        title: "添付ファイルが確実に届くように",
+        summary: "添付したファイルは送信まで安全に保たれ、読み込めないファイルがあってもメッセージの残りはそのまま送られます。",
+        highlights: [
+          { title: "添付ファイルが確実に届くように", text: "Stella は添付した瞬間に各ファイルのコピーを保存するため、送信前に元のファイルが移動・削除されても（Outlook や zip からドラッグしたファイルなど）、メッセージが止まることはなくなりました。それでも読み込めないファイルがあれば、そのファイルだけを除いて送り、Stella がお知らせします。" },
+        ],
+      },
+      ko: {
+        title: "믿을 수 있는 첨부 파일",
+        summary: "첨부한 파일은 보낼 때까지 안전하게 보관되고, 읽을 수 없는 파일이 있어도 나머지 메시지는 그대로 전송됩니다.",
+        highlights: [
+          { title: "믿을 수 있는 첨부 파일", text: "Stella는 파일을 첨부하는 순간 사본을 보관하므로, Outlook이나 zip에서 끌어온 파일처럼 보내기 전에 원본이 옮겨지거나 삭제되어도 더 이상 메시지가 막히지 않습니다. 그래도 읽을 수 없는 파일이 있으면 그 파일만 빼고 보내며 Stella가 알려 드립니다." },
+        ],
+      },
+      nb: {
+        title: "Vedlegg du kan stole på",
+        summary: "Filer du legger ved, holdes trygt til du sender, og hvis én ikke kan leses, sendes resten av meldingen likevel.",
+        highlights: [
+          { title: "Vedlegg du kan stole på", text: "Stella tar en kopi av hver fil i det øyeblikket du legger den ved, så en fil som flyttes eller slettes før du sender, for eksempel en dratt fra Outlook eller en zip-fil, stopper ikke lenger meldingen din. Hvis en fil fortsatt ikke kan leses, utelates bare den, og Stella sier ifra." },
+        ],
+      },
+      nl: {
+        title: "Bijlagen waar je op kunt rekenen",
+        summary: "Bestanden die je bijvoegt blijven veilig tot je verstuurt, en als er één niet gelezen kan worden, wordt de rest van je bericht toch verstuurd.",
+        highlights: [
+          { title: "Bijlagen waar je op kunt rekenen", text: "Stella bewaart een kopie van elk bestand zodra je het bijvoegt, dus een bestand dat vóór het versturen wordt verplaatst of verwijderd, zoals een bestand uit Outlook of een zip, houdt je bericht niet meer tegen. Kan een bestand toch niet worden gelezen, dan blijft alleen dat bestand weg en laat Stella het je weten." },
+        ],
+      },
+      pl: {
+        title: "Załączniki, na których można polegać",
+        summary: "Pliki, które załączasz, są bezpieczne aż do wysłania, a jeśli któregoś nie da się odczytać, reszta wiadomości i tak zostanie wysłana.",
+        highlights: [
+          { title: "Załączniki, na których można polegać", text: "Stella zapisuje kopię każdego pliku w chwili załączenia, więc plik przeniesiony lub usunięty przed wysłaniem, na przykład przeciągnięty z Outlooka lub z archiwum zip, nie blokuje już wiadomości. Jeśli pliku nadal nie da się odczytać, pomijany jest tylko on, a Stella Cię o tym informuje." },
+        ],
+      },
+      pt: {
+        title: "Anexos em que você pode confiar",
+        summary: "Os arquivos que você anexa ficam guardados até o envio, e se algum não puder ser lido, o resto da sua mensagem é enviado mesmo assim.",
+        highlights: [
+          { title: "Anexos em que você pode confiar", text: "A Stella guarda uma cópia de cada arquivo assim que você o anexa, então um arquivo movido ou apagado antes do envio, como um arrastado do Outlook ou de um zip, não impede mais sua mensagem. Se ainda assim um arquivo não puder ser lido, só ele fica de fora e a Stella avisa você." },
+        ],
+      },
+      ro: {
+        title: "Atașamente pe care te poți baza",
+        summary: "Fișierele pe care le atașezi sunt păstrate în siguranță până la trimitere, iar dacă unul nu poate fi citit, restul mesajului pleacă oricum.",
+        highlights: [
+          { title: "Atașamente pe care te poți baza", text: "Stella păstrează o copie a fiecărui fișier chiar în momentul în care îl atașezi, așa că un fișier mutat sau șters înainte de trimitere, cum ar fi unul tras din Outlook sau dintr-o arhivă zip, nu îți mai oprește mesajul. Dacă un fișier tot nu poate fi citit, doar acela este lăsat deoparte, iar Stella îți spune." },
+        ],
+      },
+      ru: {
+        title: "Вложения, на которые можно положиться",
+        summary: "Прикреплённые файлы надёжно сохраняются до отправки, а если какой-то из них не читается, остальное сообщение всё равно уходит.",
+        highlights: [
+          { title: "Вложения, на которые можно положиться", text: "Stella сохраняет копию каждого файла в момент прикрепления, поэтому файл, перемещённый или удалённый до отправки, например перетащенный из Outlook или из zip-архива, больше не останавливает сообщение. Если файл всё же не удаётся прочитать, пропускается только он, и Stella сообщает об этом." },
+        ],
+      },
+      sv: {
+        title: "Bilagor du kan lita på",
+        summary: "Filer du bifogar hålls säkra tills du skickar, och om en inte kan läsas skickas resten av meddelandet ändå.",
+        highlights: [
+          { title: "Bilagor du kan lita på", text: "Stella sparar en kopia av varje fil i samma stund som du bifogar den, så en fil som flyttas eller raderas innan du skickar, till exempel en som dragits från Outlook eller en zip-fil, stoppar inte längre ditt meddelande. Om en fil ändå inte kan läsas utelämnas bara den, och Stella berättar det för dig." },
+        ],
+      },
+      th: {
+        title: "ไฟล์แนบที่ไว้ใจได้",
+        summary: "ไฟล์ที่คุณแนบจะถูกเก็บไว้อย่างปลอดภัยจนกว่าจะส่ง และถ้ามีไฟล์ใดอ่านไม่ได้ ข้อความส่วนที่เหลือก็ยังส่งออกไปได้",
+        highlights: [
+          { title: "ไฟล์แนบที่ไว้ใจได้", text: "Stella จะเก็บสำเนาของแต่ละไฟล์ทันทีที่คุณแนบ ดังนั้นไฟล์ที่ถูกย้ายหรือลบก่อนส่ง เช่น ไฟล์ที่ลากมาจาก Outlook หรือจากไฟล์ zip จะไม่ทำให้ข้อความของคุณติดขัดอีกต่อไป ถ้ายังมีไฟล์ที่อ่านไม่ได้ จะเว้นไว้เฉพาะไฟล์นั้น และ Stella จะแจ้งให้คุณทราบ" },
+        ],
+      },
+      tr: {
+        title: "Güvenebileceğiniz ekler",
+        summary: "Eklediğiniz dosyalar siz gönderene kadar güvende tutulur ve biri okunamazsa mesajınızın geri kalanı yine de gider.",
+        highlights: [
+          { title: "Güvenebileceğiniz ekler", text: "Stella her dosyanın bir kopyasını eklediğiniz anda saklar; böylece gönderimden önce taşınan ya da silinen bir dosya, örneğin Outlook'tan veya bir zip'ten sürüklenen bir dosya, artık mesajınızı durdurmaz. Bir dosya yine de okunamazsa yalnızca o dosya dışarıda kalır ve Stella size haber verir." },
+        ],
+      },
+      vi: {
+        title: "Tệp đính kèm đáng tin cậy",
+        summary: "Các tệp bạn đính kèm được giữ an toàn cho đến khi gửi, và nếu một tệp không đọc được, phần còn lại của tin nhắn vẫn được gửi đi.",
+        highlights: [
+          { title: "Tệp đính kèm đáng tin cậy", text: "Stella lưu một bản sao của từng tệp ngay khi bạn đính kèm, nên một tệp bị di chuyển hoặc xóa trước khi gửi, như tệp kéo từ Outlook hay từ tệp zip, không còn làm tin nhắn của bạn bị dừng lại. Nếu một tệp vẫn không đọc được, chỉ tệp đó bị bỏ ra và Stella sẽ cho bạn biết." },
+        ],
+      },
+      "zh-Hans": {
+        title: "附件更可靠",
+        summary: "你附加的文件会被妥善保存到发送为止；即使某个文件无法读取，消息的其余部分也会照常发出。",
+        highlights: [
+          { title: "附件更可靠", text: "Stella 会在你附加文件的那一刻保存一份副本，因此在发送前原文件被移动或删除（例如从 Outlook 或 zip 中拖入的文件），也不会再让消息发不出去。如果某个文件仍然无法读取，只会略过那一个，并由 Stella 告诉你。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "附件更可靠",
+        summary: "你附加的檔案會妥善保存到送出為止；即使某個檔案無法讀取，訊息的其餘部分也會照常送出。",
+        highlights: [
+          { title: "附件更可靠", text: "Stella 會在你附加檔案的當下保存一份副本，因此在送出前原檔案被移動或刪除（例如從 Outlook 或 zip 拖入的檔案），也不會再讓訊息送不出去。如果某個檔案仍然無法讀取，只會略過那一個，並由 Stella 告訴你。" },
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-07",
+    release: 94,
+    at: "2026-12-07T23:09:12.000Z",
+    title: "No input lag on Mac, and steadier everywhere",
+    summary: "On a Mac, what you type and click shows up with no added delay, chat text holds still on scaled screens, Views use less memory, and two Windows problems are fixed.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "No input lag on Mac", text: "Typing, clicks and scrolling on a Mac show up on the very next frame, without the wait of up to 33 ms that used to sit in between." },
+      { title: "Steadier chat text", text: "On screens with display scaling, chat text stays still while a reply comes in instead of shifting slightly." },
+      { title: "Lighter Views", text: "Views give back most of the memory they used after a busy moment, and keep much smaller snapshots." },
+      { title: "Windows fixes", text: "Stella no longer crashes on some Windows 11 graphics setups, and no sign-in window pops up when Stella syncs in the background." },
+    ],
+    translations: {
+      ar: {
+        title: "بلا تأخير في الإدخال على Mac، وثبات أكبر في كل مكان",
+        summary: "على Mac يظهر ما تكتبه وتنقره دون أي تأخير إضافي، ويبقى نص المحادثة ثابتًا على الشاشات المكبَّرة، وتستهلك العروض ذاكرة أقل، وأُصلحت مشكلتان في Windows.",
+        highlights: [
+          { title: "بلا تأخير في الإدخال على Mac", text: "تظهر الكتابة والنقرات والتمرير على Mac في الإطار التالي مباشرةً، دون الانتظار الذي كان يصل إلى 33 مللي ثانية." },
+          { title: "نص محادثة أكثر ثباتًا", text: "على الشاشات التي تستخدم تكبير العرض، يبقى نص المحادثة ثابتًا أثناء وصول الرد بدل أن يتحرك قليلًا." },
+          { title: "عروض أخف", text: "تعيد العروض معظم الذاكرة التي استخدمتها بعد لحظات الضغط، وتحتفظ بلقطات أصغر بكثير." },
+          { title: "إصلاحات Windows", text: "لم تعد Stella تتعطل مع بعض إعدادات الرسوميات في Windows 11، ولم تعد نافذة تسجيل دخول تظهر فجأة حين تجري Stella المزامنة في الخلفية." },
+        ],
+      },
+      cs: {
+        title: "Žádné zpoždění vstupu na Macu a víc stability všude",
+        summary: "Na Macu se to, co píšete a na co klikáte, ukáže bez přidaného zpoždění, text chatu na škálovaných obrazovkách drží na místě, Zobrazení berou méně paměti a dvě potíže ve Windows jsou opravené.",
+        highlights: [
+          { title: "Žádné zpoždění vstupu na Macu", text: "Psaní, kliknutí a posouvání se na Macu ukážou hned v dalším snímku, bez čekání až 33 ms, které tam dřív bylo." },
+          { title: "Klidnější text chatu", text: "Na obrazovkách se škálováním zůstává text chatu při přicházející odpovědi na místě a neposouvá se." },
+          { title: "Lehčí Zobrazení", text: "Zobrazení po náročnější chvíli vrátí většinu paměti, kterou použila, a ukládají mnohem menší snímky." },
+          { title: "Opravy pro Windows", text: "Stella už nepadá na některých grafických sestavách ve Windows 11 a při synchronizaci na pozadí už nevyskakuje okno pro přihlášení." },
+        ],
+      },
+      da: {
+        title: "Ingen inputforsinkelse på Mac og mere stabilt overalt",
+        summary: "På en Mac vises det, du skriver og klikker på, uden ekstra forsinkelse, chattekst står stille på skalerede skærme, Visninger bruger mindre hukommelse, og to problemer i Windows er rettet.",
+        highlights: [
+          { title: "Ingen inputforsinkelse på Mac", text: "Skrivning, klik og rulning på en Mac vises allerede i næste billede, uden den ventetid på op til 33 ms, der før lå imellem." },
+          { title: "Roligere chattekst", text: "På skærme med skalering står chatteksten stille, mens et svar kommer ind, i stedet for at flytte sig en smule." },
+          { title: "Lettere Visninger", text: "Visninger giver det meste af den hukommelse tilbage, de brugte i et travlt øjeblik, og gemmer meget mindre øjebliksbilleder." },
+          { title: "Rettelser til Windows", text: "Stella går ikke længere ned på visse grafikopsætninger i Windows 11, og der dukker ikke længere et login-vindue op, når Stella synkroniserer i baggrunden." },
+        ],
+      },
+      de: {
+        title: "Keine Eingabeverzögerung auf dem Mac, und überall stabiler",
+        summary: "Auf dem Mac erscheint, was du tippst und klickst, ohne zusätzliche Verzögerung, Chattext bleibt auf skalierten Bildschirmen ruhig, Ansichten brauchen weniger Speicher, und zwei Windows-Probleme sind behoben.",
+        highlights: [
+          { title: "Keine Eingabeverzögerung auf dem Mac", text: "Tippen, Klicks und Scrollen erscheinen auf dem Mac schon im nächsten Bild, ohne die Wartezeit von bis zu 33 ms, die früher dazwischen lag." },
+          { title: "Ruhigerer Chattext", text: "Auf Bildschirmen mit Skalierung bleibt der Chattext stehen, während eine Antwort eintrifft, statt leicht zu verrutschen." },
+          { title: "Leichtere Ansichten", text: "Ansichten geben nach einem arbeitsreichen Moment den Großteil ihres Speichers zurück und halten viel kleinere Schnappschüsse." },
+          { title: "Korrekturen für Windows", text: "Stella stürzt bei manchen Grafik-Konfigurationen unter Windows 11 nicht mehr ab, und beim Synchronisieren im Hintergrund springt kein Anmeldefenster mehr auf." },
+        ],
+      },
+      el: {
+        title: "Χωρίς καθυστέρηση εισόδου στο Mac, και πιο σταθερά παντού",
+        summary: "Στο Mac ό,τι πληκτρολογείτε και πατάτε εμφανίζεται χωρίς πρόσθετη καθυστέρηση, το κείμενο της συνομιλίας μένει σταθερό σε οθόνες με κλιμάκωση, οι Προβολές χρησιμοποιούν λιγότερη μνήμη και διορθώθηκαν δύο προβλήματα στα Windows.",
+        highlights: [
+          { title: "Χωρίς καθυστέρηση εισόδου στο Mac", text: "Η πληκτρολόγηση, τα κλικ και η κύλιση στο Mac εμφανίζονται ήδη στο επόμενο καρέ, χωρίς την αναμονή έως 33 ms που υπήρχε πριν." },
+          { title: "Πιο σταθερό κείμενο συνομιλίας", text: "Σε οθόνες με κλιμάκωση, το κείμενο της συνομιλίας μένει ακίνητο όσο έρχεται μια απάντηση, αντί να μετακινείται ελαφρά." },
+          { title: "Πιο ελαφριές Προβολές", text: "Οι Προβολές επιστρέφουν το μεγαλύτερο μέρος της μνήμης που χρησιμοποίησαν μετά από μια απαιτητική στιγμή και κρατούν πολύ μικρότερα στιγμιότυπα." },
+          { title: "Διορθώσεις για Windows", text: "Η Stella δεν κλείνει πια απρόσμενα σε ορισμένες ρυθμίσεις γραφικών των Windows 11, και δεν εμφανίζεται πια παράθυρο σύνδεσης όταν η Stella συγχρονίζει στο παρασκήνιο." },
+        ],
+      },
+      es: {
+        title: "Sin retraso al escribir en Mac, y más estable en todas partes",
+        summary: "En un Mac, lo que escribes y pulsas aparece sin retraso añadido, el texto del chat se queda quieto en pantallas escaladas, las Vistas usan menos memoria y se corrigen dos problemas de Windows.",
+        highlights: [
+          { title: "Sin retraso al escribir en Mac", text: "Escribir, hacer clic y desplazarte en un Mac se ve ya en el siguiente fotograma, sin la espera de hasta 33 ms que había antes." },
+          { title: "Texto del chat más estable", text: "En pantallas con escalado, el texto del chat se queda quieto mientras llega una respuesta en lugar de moverse un poco." },
+          { title: "Vistas más ligeras", text: "Las Vistas devuelven casi toda la memoria que usaron tras un momento de mucho trabajo y guardan instantáneas mucho más pequeñas." },
+          { title: "Correcciones en Windows", text: "Stella ya no se cierra con algunas configuraciones gráficas de Windows 11, y ya no aparece una ventana de inicio de sesión cuando Stella sincroniza en segundo plano." },
+        ],
+      },
+      fi: {
+        title: "Ei syöttöviivettä Macilla, ja vakaampaa kaikkialla",
+        summary: "Macilla kirjoittamasi ja klikkaamasi näkyy ilman lisäviivettä, keskusteluteksti pysyy paikallaan skaalatuilla näytöillä, Näkymät käyttävät vähemmän muistia ja kaksi Windows-ongelmaa on korjattu.",
+        highlights: [
+          { title: "Ei syöttöviivettä Macilla", text: "Kirjoitus, klikkaukset ja vieritys näkyvät Macilla jo seuraavassa ruudussa ilman aiempaa enintään 33 ms:n odotusta." },
+          { title: "Rauhallisempi keskusteluteksti", text: "Skaalausta käyttävillä näytöillä keskusteluteksti pysyy paikallaan vastauksen saapuessa eikä siirry hieman." },
+          { title: "Kevyemmät Näkymät", text: "Näkymät palauttavat suurimman osan käyttämästään muistista kiireisen hetken jälkeen ja säilyttävät paljon pienempiä tilannevedoksia." },
+          { title: "Korjauksia Windowsiin", text: "Stella ei enää kaadu joillakin Windows 11:n grafiikka-asetuksilla, eikä kirjautumisikkuna enää ponnahda esiin, kun Stella synkronoi taustalla." },
+        ],
+      },
+      fr: {
+        title: "Plus aucun délai de saisie sur Mac, et plus stable partout",
+        summary: "Sur Mac, ce que vous tapez et cliquez s'affiche sans délai ajouté, le texte des conversations reste immobile sur les écrans mis à l'échelle, les Vues utilisent moins de mémoire et deux problèmes sous Windows sont corrigés.",
+        highlights: [
+          { title: "Plus aucun délai de saisie sur Mac", text: "La saisie, les clics et le défilement sur Mac s'affichent dès l'image suivante, sans l'attente de jusqu'à 33 ms qu'il y avait avant." },
+          { title: "Un texte de conversation plus stable", text: "Sur les écrans mis à l'échelle, le texte de la conversation reste immobile pendant qu'une réponse arrive au lieu de bouger légèrement." },
+          { title: "Des Vues plus légères", text: "Les Vues rendent l'essentiel de la mémoire utilisée après un moment chargé et conservent des instantanés bien plus petits." },
+          { title: "Corrections pour Windows", text: "Stella ne plante plus avec certaines configurations graphiques de Windows 11, et aucune fenêtre de connexion ne s'ouvre plus quand Stella synchronise en arrière-plan." },
+        ],
+      },
+      he: {
+        title: "בלי השהיית קלט ב-Mac, ויציבות רבה יותר בכל מקום",
+        summary: "ב-Mac מה שמקלידים ולוחצים מופיע בלי השהיה נוספת, טקסט השיחה נשאר יציב במסכים עם הגדלה, תצוגות צורכות פחות זיכרון, ושתי בעיות ב-Windows תוקנו.",
+        highlights: [
+          { title: "בלי השהיית קלט ב-Mac", text: "הקלדה, לחיצות וגלילה ב-Mac מופיעות כבר בפריים הבא, בלי ההמתנה של עד 33 אלפיות שנייה שהייתה קודם." },
+          { title: "טקסט שיחה יציב יותר", text: "במסכים עם הגדלת תצוגה, טקסט השיחה נשאר במקומו בזמן שתשובה מגיעה, במקום לזוז מעט." },
+          { title: "תצוגות קלות יותר", text: "תצוגות מחזירות את רוב הזיכרון שהשתמשו בו אחרי רגע עמוס, ושומרות תמונות מצב קטנות בהרבה." },
+          { title: "תיקונים ל-Windows", text: "Stella כבר לא קורסת בחלק מהגדרות הגרפיקה של Windows 11, וחלון התחברות כבר לא קופץ כש-Stella מסנכרנת ברקע." },
+        ],
+      },
+      hi: {
+        title: "Mac पर इनपुट में कोई देरी नहीं, और हर जगह ज़्यादा स्थिर",
+        summary: "Mac पर आप जो टाइप और क्लिक करते हैं वह बिना अतिरिक्त देरी के दिखता है, स्केल की गई स्क्रीन पर चैट का टेक्स्ट स्थिर रहता है, व्यू कम मेमोरी लेते हैं, और Windows की दो समस्याएँ ठीक हो गई हैं।",
+        highlights: [
+          { title: "Mac पर इनपुट में कोई देरी नहीं", text: "Mac पर टाइप करना, क्लिक और स्क्रॉल अब अगले ही फ़्रेम में दिखते हैं, पहले वाले 33 ms तक के इंतज़ार के बिना।" },
+          { title: "ज़्यादा स्थिर चैट टेक्स्ट", text: "डिस्प्ले स्केलिंग वाली स्क्रीन पर जवाब आते समय चैट का टेक्स्ट हल्का-सा खिसकने के बजाय अपनी जगह पर रहता है।" },
+          { title: "हल्के व्यू", text: "व्यू व्यस्त पल के बाद इस्तेमाल की गई ज़्यादातर मेमोरी लौटा देते हैं, और कहीं छोटे स्नैपशॉट रखते हैं।" },
+          { title: "Windows के लिए सुधार", text: "Windows 11 की कुछ ग्राफ़िक्स सेटिंग्स पर Stella अब क्रैश नहीं होती, और Stella के बैकग्राउंड में सिंक करते समय अब कोई साइन-इन विंडो नहीं खुलती।" },
+        ],
+      },
+      hu: {
+        title: "Nincs bemeneti késés Macen, és minden stabilabb",
+        summary: "Macen, amit begépelsz és amire kattintasz, plusz késés nélkül jelenik meg, a csevegés szövege nyugton marad a skálázott kijelzőkön, a Nézetek kevesebb memóriát használnak, és két Windows-hiba is javítva lett.",
+        highlights: [
+          { title: "Nincs bemeneti késés Macen", text: "A gépelés, a kattintás és a görgetés Macen már a következő képkockában megjelenik, a korábbi legfeljebb 33 ms-os várakozás nélkül." },
+          { title: "Nyugodtabb csevegésszöveg", text: "Skálázást használó kijelzőkön a csevegés szövege a helyén marad, amíg megérkezik a válasz, ahelyett hogy kicsit elmozdulna." },
+          { title: "Könnyebb Nézetek", text: "A Nézetek egy megterhelő pillanat után visszaadják a használt memória nagy részét, és sokkal kisebb pillanatképeket tárolnak." },
+          { title: "Javítások Windowsra", text: "A Stella már nem omlik össze egyes Windows 11-es grafikus beállításokon, és nem ugrik fel bejelentkezési ablak, amikor a Stella a háttérben szinkronizál." },
+        ],
+      },
+      id: {
+        title: "Tanpa jeda input di Mac, dan lebih stabil di mana saja",
+        summary: "Di Mac, yang Anda ketik dan klik muncul tanpa jeda tambahan, teks obrolan tetap diam di layar berskala, Tampilan memakai lebih sedikit memori, dan dua masalah di Windows sudah diperbaiki.",
+        highlights: [
+          { title: "Tanpa jeda input di Mac", text: "Mengetik, klik, dan menggulir di Mac langsung muncul di bingkai berikutnya, tanpa jeda hingga 33 ms seperti sebelumnya." },
+          { title: "Teks obrolan lebih stabil", text: "Di layar dengan penskalaan tampilan, teks obrolan tetap di tempatnya saat balasan masuk, tidak sedikit bergeser." },
+          { title: "Tampilan lebih ringan", text: "Tampilan mengembalikan sebagian besar memori yang dipakai setelah momen sibuk, dan menyimpan cuplikan yang jauh lebih kecil." },
+          { title: "Perbaikan Windows", text: "Stella tidak lagi mogok pada beberapa pengaturan grafis Windows 11, dan jendela masuk tidak lagi muncul saat Stella menyinkronkan di latar belakang." },
+        ],
+      },
+      it: {
+        title: "Nessun ritardo di input su Mac, e più stabilità ovunque",
+        summary: "Su Mac ciò che scrivi e clicchi appare senza ritardi aggiuntivi, il testo della chat resta fermo sugli schermi scalati, le Viste usano meno memoria e due problemi di Windows sono stati risolti.",
+        highlights: [
+          { title: "Nessun ritardo di input su Mac", text: "Digitazione, clic e scorrimento su Mac appaiono già al fotogramma successivo, senza l'attesa fino a 33 ms che c'era prima." },
+          { title: "Testo della chat più stabile", text: "Sugli schermi con ridimensionamento, il testo della chat resta fermo mentre arriva una risposta invece di spostarsi leggermente." },
+          { title: "Viste più leggere", text: "Le Viste restituiscono gran parte della memoria usata dopo un momento intenso e conservano istantanee molto più piccole." },
+          { title: "Correzioni per Windows", text: "Stella non si chiude più in modo anomalo con alcune configurazioni grafiche di Windows 11, e non compare più una finestra di accesso quando Stella sincronizza in background." },
+        ],
+      },
+      ja: {
+        title: "Mac で入力の遅れがゼロに、そしてどこでもより安定",
+        summary: "Mac では入力やクリックが余計な遅れなく表示され、拡大縮小された画面でもチャットの文字が揺れず、ビューのメモリ使用量が減り、Windows の問題が 2 つ修正されました。",
+        highlights: [
+          { title: "Mac で入力の遅れがゼロに", text: "Mac での入力、クリック、スクロールが次のフレームですぐに表示され、以前あった最大 33 ms の待ち時間がなくなりました。" },
+          { title: "より安定したチャットの文字", text: "表示の拡大縮小を使っている画面でも、返信が届く間にチャットの文字が少しずれることがなくなりました。" },
+          { title: "より軽いビュー", text: "ビューは負荷の高い場面のあとに使ったメモリのほとんどを返し、スナップショットもずっと小さくなりました。" },
+          { title: "Windows の修正", text: "Windows 11 の一部のグラフィックス構成で Stella がクラッシュしなくなり、Stella がバックグラウンドで同期するときにサインイン画面が表示されることもなくなりました。" },
+        ],
+      },
+      ko: {
+        title: "Mac에서 입력 지연 없음, 어디서나 더 안정적으로",
+        summary: "Mac에서 입력하고 클릭한 내용이 추가 지연 없이 표시되고, 배율이 적용된 화면에서도 채팅 텍스트가 흔들리지 않으며, 뷰의 메모리 사용량이 줄고, Windows 문제 두 가지가 해결되었습니다.",
+        highlights: [
+          { title: "Mac에서 입력 지연 없음", text: "Mac에서 입력, 클릭, 스크롤이 바로 다음 프레임에 표시되며, 예전에 있던 최대 33ms의 대기가 사라졌습니다." },
+          { title: "더 안정적인 채팅 텍스트", text: "디스플레이 배율을 쓰는 화면에서도 답장이 들어오는 동안 채팅 텍스트가 살짝 움직이지 않고 제자리에 있습니다." },
+          { title: "더 가벼운 뷰", text: "뷰는 바쁜 순간이 지나면 사용한 메모리 대부분을 돌려주고, 훨씬 작은 스냅숏을 보관합니다." },
+          { title: "Windows 수정", text: "일부 Windows 11 그래픽 환경에서 Stella가 더 이상 비정상 종료되지 않으며, Stella가 백그라운드에서 동기화할 때 로그인 창이 뜨지 않습니다." },
+        ],
+      },
+      nb: {
+        title: "Ingen inndataforsinkelse på Mac, og stødigere overalt",
+        summary: "På en Mac vises det du skriver og klikker på uten ekstra forsinkelse, chatteksten står stille på skalerte skjermer, Visninger bruker mindre minne, og to problemer i Windows er rettet.",
+        highlights: [
+          { title: "Ingen inndataforsinkelse på Mac", text: "Skriving, klikk og rulling på en Mac vises allerede i neste bilde, uten ventetiden på opptil 33 ms som lå imellom før." },
+          { title: "Roligere chattekst", text: "På skjermer med skalering står chatteksten stille mens et svar kommer inn, i stedet for å flytte seg litt." },
+          { title: "Lettere Visninger", text: "Visninger gir tilbake det meste av minnet de brukte etter et travelt øyeblikk, og tar vare på mye mindre øyeblikksbilder." },
+          { title: "Rettelser for Windows", text: "Stella krasjer ikke lenger på enkelte grafikkoppsett i Windows 11, og det spretter ikke lenger opp et påloggingsvindu når Stella synkroniserer i bakgrunnen." },
+        ],
+      },
+      nl: {
+        title: "Geen invoervertraging op de Mac, en overal stabieler",
+        summary: "Op een Mac verschijnt wat je typt en klikt zonder extra vertraging, chattekst blijft stil op geschaalde schermen, Weergaven gebruiken minder geheugen en twee problemen in Windows zijn opgelost.",
+        highlights: [
+          { title: "Geen invoervertraging op de Mac", text: "Typen, klikken en scrollen op een Mac verschijnen al in het volgende beeld, zonder de wachttijd van tot 33 ms die er eerst tussen zat." },
+          { title: "Rustigere chattekst", text: "Op schermen met schaling blijft de chattekst stilstaan terwijl er een antwoord binnenkomt, in plaats van een beetje te verschuiven." },
+          { title: "Lichtere Weergaven", text: "Weergaven geven na een druk moment het meeste geheugen terug dat ze gebruikten en bewaren veel kleinere momentopnamen." },
+          { title: "Oplossingen voor Windows", text: "Stella crasht niet meer bij sommige grafische instellingen in Windows 11, en er springt geen aanmeldvenster meer open wanneer Stella op de achtergrond synchroniseert." },
+        ],
+      },
+      pl: {
+        title: "Bez opóźnień wprowadzania na Macu i stabilniej wszędzie",
+        summary: "Na Macu to, co piszesz i klikasz, pojawia się bez dodatkowego opóźnienia, tekst czatu stoi w miejscu na skalowanych ekranach, Widoki zużywają mniej pamięci, a dwa problemy w systemie Windows zostały naprawione.",
+        highlights: [
+          { title: "Bez opóźnień wprowadzania na Macu", text: "Pisanie, kliknięcia i przewijanie na Macu pojawiają się już w następnej klatce, bez dawnego czekania do 33 ms." },
+          { title: "Stabilniejszy tekst czatu", text: "Na ekranach ze skalowaniem tekst czatu pozostaje w miejscu, gdy napływa odpowiedź, zamiast lekko się przesuwać." },
+          { title: "Lżejsze Widoki", text: "Widoki po intensywnej chwili oddają większość użytej pamięci i przechowują znacznie mniejsze migawki." },
+          { title: "Poprawki dla Windows", text: "Stella nie zawiesza się już przy niektórych konfiguracjach graficznych Windows 11 i nie wyskakuje już okno logowania, gdy Stella synchronizuje w tle." },
+        ],
+      },
+      pt: {
+        title: "Sem atraso ao digitar no Mac, e mais estável em todo lugar",
+        summary: "No Mac, o que você digita e clica aparece sem atraso extra, o texto do chat fica parado em telas com escala, as Visualizações usam menos memória e dois problemas do Windows foram corrigidos.",
+        highlights: [
+          { title: "Sem atraso ao digitar no Mac", text: "Digitação, cliques e rolagem no Mac aparecem já no quadro seguinte, sem a espera de até 33 ms que havia antes." },
+          { title: "Texto do chat mais estável", text: "Em telas com escala de exibição, o texto do chat fica parado enquanto uma resposta chega, em vez de se mexer um pouco." },
+          { title: "Visualizações mais leves", text: "As Visualizações devolvem a maior parte da memória que usaram depois de um momento intenso e guardam instantâneos bem menores." },
+          { title: "Correções para Windows", text: "A Stella não trava mais em algumas configurações gráficas do Windows 11, e nenhuma janela de login aparece quando a Stella sincroniza em segundo plano." },
+        ],
+      },
+      ro: {
+        title: "Fără întârziere la introducere pe Mac și mai stabil peste tot",
+        summary: "Pe Mac, ce tastezi și pe ce dai clic apare fără întârziere în plus, textul conversației stă pe loc pe ecranele scalate, Vizualizările folosesc mai puțină memorie, iar două probleme din Windows sunt rezolvate.",
+        highlights: [
+          { title: "Fără întârziere la introducere pe Mac", text: "Tastarea, clicurile și derularea pe Mac apar chiar în cadrul următor, fără așteptarea de până la 33 ms de dinainte." },
+          { title: "Text de conversație mai stabil", text: "Pe ecranele cu scalare, textul conversației rămâne pe loc cât timp sosește un răspuns, în loc să se miște puțin." },
+          { title: "Vizualizări mai ușoare", text: "Vizualizările dau înapoi cea mai mare parte din memoria folosită după un moment aglomerat și păstrează instantanee mult mai mici." },
+          { title: "Remedieri pentru Windows", text: "Stella nu se mai blochează pe unele configurații grafice din Windows 11, iar o fereastră de conectare nu mai apare când Stella sincronizează în fundal." },
+        ],
+      },
+      ru: {
+        title: "Без задержки ввода на Mac и стабильнее везде",
+        summary: "На Mac всё, что вы печатаете и нажимаете, появляется без лишней задержки, текст чата не дрожит на экранах с масштабированием, представления расходуют меньше памяти, а две проблемы в Windows исправлены.",
+        highlights: [
+          { title: "Без задержки ввода на Mac", text: "Набор текста, нажатия и прокрутка на Mac появляются уже в следующем кадре, без прежнего ожидания до 33 мс." },
+          { title: "Более стабильный текст чата", text: "На экранах с масштабированием текст чата остаётся на месте, пока приходит ответ, и больше не смещается." },
+          { title: "Более лёгкие представления", text: "После напряжённого момента представления возвращают бо́льшую часть использованной памяти и хранят гораздо меньшие снимки." },
+          { title: "Исправления для Windows", text: "Stella больше не падает при некоторых графических настройках Windows 11, и при фоновой синхронизации больше не всплывает окно входа." },
+        ],
+      },
+      sv: {
+        title: "Ingen inmatningsfördröjning på Mac, och stabilare överallt",
+        summary: "På en Mac syns det du skriver och klickar på utan extra fördröjning, chattexten står still på skalade skärmar, Vyer använder mindre minne och två problem i Windows är åtgärdade.",
+        highlights: [
+          { title: "Ingen inmatningsfördröjning på Mac", text: "Skrivande, klick och rullning på en Mac syns redan i nästa bildruta, utan den väntan på upp till 33 ms som fanns tidigare." },
+          { title: "Lugnare chattext", text: "På skärmar med skalning står chattexten still medan ett svar kommer in, i stället för att flytta sig lite." },
+          { title: "Lättare Vyer", text: "Vyer lämnar tillbaka det mesta av minnet de använde efter en intensiv stund och sparar mycket mindre ögonblicksbilder." },
+          { title: "Korrigeringar för Windows", text: "Stella kraschar inte längre med vissa grafikinställningar i Windows 11, och inget inloggningsfönster dyker upp när Stella synkroniserar i bakgrunden." },
+        ],
+      },
+      th: {
+        title: "ไม่มีความหน่วงในการป้อนข้อมูลบน Mac และเสถียรขึ้นทุกที่",
+        summary: "บน Mac สิ่งที่คุณพิมพ์และคลิกจะแสดงผลโดยไม่มีความหน่วงเพิ่ม ข้อความแชตนิ่งบนหน้าจอที่ปรับสเกล มุมมองใช้หน่วยความจำน้อยลง และแก้ปัญหาบน Windows สองข้อแล้ว",
+        highlights: [
+          { title: "ไม่มีความหน่วงในการป้อนข้อมูลบน Mac", text: "การพิมพ์ การคลิก และการเลื่อนบน Mac แสดงผลในเฟรมถัดไปทันที โดยไม่ต้องรอถึง 33 มิลลิวินาทีเหมือนเดิม" },
+          { title: "ข้อความแชตนิ่งขึ้น", text: "บนหน้าจอที่ปรับสเกลการแสดงผล ข้อความแชตจะอยู่นิ่งระหว่างที่คำตอบเข้ามา แทนที่จะขยับเล็กน้อย" },
+          { title: "มุมมองที่เบาลง", text: "มุมมองคืนหน่วยความจำส่วนใหญ่ที่ใช้ไปหลังช่วงที่ทำงานหนัก และเก็บสแนปช็อตที่เล็กลงมาก" },
+          { title: "การแก้ไขสำหรับ Windows", text: "Stella ไม่ขัดข้องอีกต่อไปบนการตั้งค่ากราฟิกบางแบบของ Windows 11 และจะไม่มีหน้าต่างลงชื่อเข้าใช้เด้งขึ้นมาเมื่อ Stella ซิงค์อยู่เบื้องหลัง" },
+        ],
+      },
+      tr: {
+        title: "Mac'te giriş gecikmesi yok, her yerde daha kararlı",
+        summary: "Mac'te yazdıklarınız ve tıkladıklarınız ek gecikme olmadan görünür, ölçeklenmiş ekranlarda sohbet metni yerinde durur, Görünümler daha az bellek kullanır ve Windows'taki iki sorun düzeltildi.",
+        highlights: [
+          { title: "Mac'te giriş gecikmesi yok", text: "Mac'te yazma, tıklama ve kaydırma hemen bir sonraki karede görünür; eskiden araya giren 33 ms'ye kadar bekleme artık yok." },
+          { title: "Daha sakin sohbet metni", text: "Ekran ölçeklendirmesi kullanan ekranlarda, yanıt gelirken sohbet metni hafifçe kaymak yerine yerinde kalır." },
+          { title: "Daha hafif Görünümler", text: "Görünümler yoğun bir anın ardından kullandıkları belleğin çoğunu geri verir ve çok daha küçük anlık görüntüler tutar." },
+          { title: "Windows düzeltmeleri", text: "Stella bazı Windows 11 grafik yapılandırmalarında artık çökmüyor ve Stella arka planda eşitleme yaparken artık bir oturum açma penceresi açılmıyor." },
+        ],
+      },
+      vi: {
+        title: "Không còn độ trễ nhập liệu trên Mac, ổn định hơn ở mọi nơi",
+        summary: "Trên Mac, những gì bạn gõ và nhấp hiện ra mà không có độ trễ thêm, chữ trong cuộc trò chuyện đứng yên trên màn hình có tỉ lệ thu phóng, Chế độ xem dùng ít bộ nhớ hơn và hai sự cố trên Windows đã được khắc phục.",
+        highlights: [
+          { title: "Không còn độ trễ nhập liệu trên Mac", text: "Gõ phím, nhấp chuột và cuộn trên Mac hiện ra ngay ở khung hình kế tiếp, không còn phải chờ tới 33 ms như trước." },
+          { title: "Chữ trò chuyện ổn định hơn", text: "Trên màn hình có tỉ lệ thu phóng, chữ trong cuộc trò chuyện đứng yên trong lúc câu trả lời đến thay vì xê dịch nhẹ." },
+          { title: "Chế độ xem nhẹ hơn", text: "Chế độ xem trả lại phần lớn bộ nhớ đã dùng sau những lúc bận rộn và giữ ảnh chụp nhanh nhỏ hơn nhiều." },
+          { title: "Sửa lỗi trên Windows", text: "Stella không còn bị dừng đột ngột trên một số cấu hình đồ họa của Windows 11, và cửa sổ đăng nhập không còn bật lên khi Stella đồng bộ ở chế độ nền." },
+        ],
+      },
+      "zh-Hans": {
+        title: "Mac 上输入零延迟，处处更稳定",
+        summary: "在 Mac 上，你输入和点击的内容会立即显示，没有额外延迟；在缩放的屏幕上聊天文字保持稳定；视图占用更少内存；还修复了 Windows 上的两个问题。",
+        highlights: [
+          { title: "Mac 上输入零延迟", text: "在 Mac 上打字、点击和滚动会在下一帧立即显示，不再有过去最多 33 毫秒的等待。" },
+          { title: "更稳定的聊天文字", text: "在使用显示缩放的屏幕上，回复传入时聊天文字会保持不动，不再轻微移动。" },
+          { title: "更轻量的视图", text: "视图在繁忙过后会归还大部分用过的内存，保存的快照也小得多。" },
+          { title: "Windows 修复", text: "Stella 在某些 Windows 11 图形配置上不再崩溃，后台同步时也不会再弹出登录窗口。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "Mac 上輸入零延遲，處處更穩定",
+        summary: "在 Mac 上，你輸入和點按的內容會立即顯示，沒有額外延遲；在縮放的螢幕上聊天文字保持穩定；檢視佔用更少記憶體；並修正了 Windows 上的兩個問題。",
+        highlights: [
+          { title: "Mac 上輸入零延遲", text: "在 Mac 上打字、點按和捲動會在下一個畫格立即顯示，不再有過去最多 33 毫秒的等待。" },
+          { title: "更穩定的聊天文字", text: "在使用顯示縮放的螢幕上，回覆傳入時聊天文字會保持不動，不再輕微移動。" },
+          { title: "更輕巧的檢視", text: "檢視在忙碌過後會歸還大部分用過的記憶體，儲存的快照也小得多。" },
+          { title: "Windows 修正", text: "Stella 在某些 Windows 11 圖形設定上不再當機，背景同步時也不會再跳出登入視窗。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-07",
+    release: 93,
+    at: "2026-12-07T21:38:00.000Z",
+    title: "Steadier chats and calmer Views",
+    summary: "Your chat stays on screen after a long sleep, and a View that runs into trouble shows a short, plain message instead of a technical error.",
+    tags: ["Fixes"],
+    highlights: [
+      { title: "Chats stay on screen after a long sleep", text: "When your computer wakes after a long time away, the chat you had open stays put while Stella catches up, instead of going blank." },
+      { title: "Calmer Views", text: "If a View runs into a problem, you see a short, plain message with a way to reload it instead of a technical error." },
+    ],
+    translations: {
+      ar: {
+        title: "محادثات أكثر ثباتًا وعروض أهدأ",
+        summary: "تبقى محادثتك على الشاشة بعد سكون طويل، وحين يواجه أحد العروض مشكلة تظهر رسالة قصيرة وواضحة بدل خطأ تقني.",
+        highlights: [
+          { title: "المحادثات تبقى على الشاشة بعد سكون طويل", text: "حين يستيقظ حاسوبك بعد غياب طويل، تبقى المحادثة المفتوحة في مكانها بينما تلحق Stella بما فاتها، بدل أن تصبح فارغة." },
+          { title: "عروض أهدأ", text: "إذا واجه أحد العروض مشكلة، تظهر لك رسالة قصيرة وواضحة مع طريقة لإعادة تحميله بدل خطأ تقني." },
+        ],
+      },
+      cs: {
+        title: "Stabilnější chaty a klidnější Zobrazení",
+        summary: "Váš chat zůstane na obrazovce i po dlouhém spánku a Zobrazení, které narazí na potíž, ukáže krátkou srozumitelnou zprávu místo technické chyby.",
+        highlights: [
+          { title: "Chaty zůstanou na obrazovce i po dlouhém spánku", text: "Když se počítač probudí po dlouhé době, otevřený chat zůstane na místě, zatímco Stella dohání zmeškané, a nezmizí." },
+          { title: "Klidnější Zobrazení", text: "Když Zobrazení narazí na problém, uvidíte krátkou srozumitelnou zprávu s možností ho znovu načíst místo technické chyby." },
+        ],
+      },
+      da: {
+        title: "Mere stabile chats og roligere Visninger",
+        summary: "Din chat bliver på skærmen efter en lang dvale, og en Visning, der løber ind i problemer, viser en kort, enkel besked i stedet for en teknisk fejl.",
+        highlights: [
+          { title: "Chats bliver på skærmen efter en lang dvale", text: "Når din computer vågner efter lang tid, bliver den åbne chat stående, mens Stella indhenter det forsømte, i stedet for at blive tom." },
+          { title: "Roligere Visninger", text: "Hvis en Visning løber ind i et problem, ser du en kort, enkel besked med mulighed for at genindlæse den i stedet for en teknisk fejl." },
+        ],
+      },
+      de: {
+        title: "Stabilere Chats und ruhigere Ansichten",
+        summary: "Dein Chat bleibt nach langem Ruhezustand auf dem Bildschirm, und eine Ansicht mit einem Problem zeigt eine kurze, verständliche Meldung statt eines technischen Fehlers.",
+        highlights: [
+          { title: "Chats bleiben nach langem Ruhezustand sichtbar", text: "Wenn dein Computer nach langer Zeit aufwacht, bleibt der offene Chat stehen, während Stella aufholt, statt leer zu werden." },
+          { title: "Ruhigere Ansichten", text: "Wenn eine Ansicht auf ein Problem stößt, siehst du eine kurze, verständliche Meldung mit der Möglichkeit, sie neu zu laden, statt eines technischen Fehlers." },
+        ],
+      },
+      el: {
+        title: "Πιο σταθερές συνομιλίες και πιο ήρεμες Προβολές",
+        summary: "Η συνομιλία σας μένει στην οθόνη μετά από μεγάλη αναστολή, και μια Προβολή που αντιμετωπίζει πρόβλημα δείχνει ένα σύντομο, απλό μήνυμα αντί για τεχνικό σφάλμα.",
+        highlights: [
+          { title: "Οι συνομιλίες μένουν στην οθόνη μετά από μεγάλη αναστολή", text: "Όταν ο υπολογιστής σας ξυπνά μετά από πολύ καιρό, η ανοιχτή συνομιλία μένει στη θέση της όσο η Stella ενημερώνεται, αντί να αδειάζει." },
+          { title: "Πιο ήρεμες Προβολές", text: "Αν μια Προβολή αντιμετωπίσει πρόβλημα, βλέπετε ένα σύντομο, απλό μήνυμα με τρόπο να τη φορτώσετε ξανά αντί για τεχνικό σφάλμα." },
+        ],
+      },
+      es: {
+        title: "Chats más estables y Vistas más tranquilas",
+        summary: "Tu chat se queda en pantalla tras una suspensión larga, y una Vista que tiene un problema muestra un mensaje breve y claro en lugar de un error técnico.",
+        highlights: [
+          { title: "Los chats se quedan en pantalla tras una suspensión larga", text: "Cuando tu ordenador despierta después de mucho tiempo, el chat que tenías abierto se queda en su sitio mientras Stella se pone al día, en lugar de quedarse en blanco." },
+          { title: "Vistas más tranquilas", text: "Si una Vista tiene un problema, ves un mensaje breve y claro con una forma de recargarla en lugar de un error técnico." },
+        ],
+      },
+      fi: {
+        title: "Vakaammat keskustelut ja rauhallisemmat Näkymät",
+        summary: "Keskustelusi pysyy näytöllä pitkän lepotilan jälkeen, ja ongelmiin törmäävä Näkymä näyttää lyhyen, selkeän viestin teknisen virheen sijaan.",
+        highlights: [
+          { title: "Keskustelut pysyvät näytöllä pitkän lepotilan jälkeen", text: "Kun tietokone herää pitkän tauon jälkeen, avoinna ollut keskustelu pysyy paikallaan sillä aikaa, kun Stella ottaa kiinni, eikä tyhjene." },
+          { title: "Rauhallisemmat Näkymät", text: "Jos Näkymä kohtaa ongelman, näet lyhyen, selkeän viestin ja tavan ladata se uudelleen teknisen virheen sijaan." },
+        ],
+      },
+      fr: {
+        title: "Des conversations plus stables et des Vues plus sereines",
+        summary: "Votre conversation reste à l'écran après une longue veille, et une Vue qui rencontre un problème affiche un message court et clair au lieu d'une erreur technique.",
+        highlights: [
+          { title: "Les conversations restent à l'écran après une longue veille", text: "Quand votre ordinateur se réveille après une longue absence, la conversation ouverte reste en place pendant que Stella rattrape son retard, au lieu de devenir vide." },
+          { title: "Des Vues plus sereines", text: "Si une Vue rencontre un problème, vous voyez un message court et clair avec un moyen de la recharger au lieu d'une erreur technique." },
+        ],
+      },
+      he: {
+        title: "שיחות יציבות יותר ותצוגות רגועות יותר",
+        summary: "השיחה שלך נשארת על המסך אחרי שינה ארוכה, ותצוגה שנתקלת בבעיה מציגה הודעה קצרה ופשוטה במקום שגיאה טכנית.",
+        highlights: [
+          { title: "שיחות נשארות על המסך אחרי שינה ארוכה", text: "כשהמחשב מתעורר אחרי זמן רב, השיחה שהייתה פתוחה נשארת במקומה בזמן ש-Stella משלימה את מה שפספסה, במקום להתרוקן." },
+          { title: "תצוגות רגועות יותר", text: "אם תצוגה נתקלת בבעיה, תופיע הודעה קצרה ופשוטה עם אפשרות לטעון אותה מחדש במקום שגיאה טכנית." },
+        ],
+      },
+      hi: {
+        title: "ज़्यादा स्थिर चैट और शांत व्यू",
+        summary: "लंबी स्लीप के बाद भी आपकी चैट स्क्रीन पर बनी रहती है, और किसी व्यू में दिक्कत आने पर तकनीकी त्रुटि की जगह एक छोटा, सरल संदेश दिखता है।",
+        highlights: [
+          { title: "लंबी स्लीप के बाद भी चैट स्क्रीन पर रहती है", text: "जब आपका कंप्यूटर लंबे समय बाद जागता है, तो खुली हुई चैट अपनी जगह बनी रहती है जबकि Stella छूटी हुई बातें पकड़ती है, वह खाली नहीं होती।" },
+          { title: "शांत व्यू", text: "अगर किसी व्यू में कोई दिक्कत आती है, तो तकनीकी त्रुटि की जगह आपको एक छोटा, सरल संदेश और उसे फिर से लोड करने का तरीका दिखता है।" },
+        ],
+      },
+      hu: {
+        title: "Stabilabb csevegések és nyugodtabb Nézetek",
+        summary: "A csevegés hosszú alvás után is a képernyőn marad, és egy hibába futó Nézet technikai hiba helyett rövid, érthető üzenetet mutat.",
+        highlights: [
+          { title: "A csevegések hosszú alvás után is a képernyőn maradnak", text: "Amikor a számítógép hosszú idő után felébred, a megnyitott csevegés a helyén marad, amíg Stella behozza a lemaradást, ahelyett hogy kiürülne." },
+          { title: "Nyugodtabb Nézetek", text: "Ha egy Nézet hibába fut, technikai hiba helyett rövid, érthető üzenetet látsz, és újra is töltheted." },
+        ],
+      },
+      id: {
+        title: "Obrolan lebih stabil dan Tampilan lebih tenang",
+        summary: "Obrolan Anda tetap di layar setelah tidur lama, dan Tampilan yang mengalami masalah menampilkan pesan singkat yang jelas, bukan galat teknis.",
+        highlights: [
+          { title: "Obrolan tetap di layar setelah tidur lama", text: "Saat komputer Anda bangun setelah lama ditinggal, obrolan yang terbuka tetap di tempatnya selagi Stella menyusul, tidak menjadi kosong." },
+          { title: "Tampilan lebih tenang", text: "Jika sebuah Tampilan mengalami masalah, Anda melihat pesan singkat yang jelas beserta cara memuatnya ulang, bukan galat teknis." },
+        ],
+      },
+      it: {
+        title: "Chat più stabili e Viste più tranquille",
+        summary: "La chat resta sullo schermo dopo una lunga sospensione, e una Vista che incontra un problema mostra un messaggio breve e chiaro invece di un errore tecnico.",
+        highlights: [
+          { title: "Le chat restano sullo schermo dopo una lunga sospensione", text: "Quando il computer si riattiva dopo tanto tempo, la chat aperta resta al suo posto mentre Stella si rimette in pari, invece di svuotarsi." },
+          { title: "Viste più tranquille", text: "Se una Vista incontra un problema, vedi un messaggio breve e chiaro con un modo per ricaricarla invece di un errore tecnico." },
+        ],
+      },
+      ja: {
+        title: "より安定したチャットと、落ち着いたビュー",
+        summary: "長いスリープの後もチャットが画面に残り、問題が起きたビューには技術的なエラーではなく短くわかりやすいメッセージが表示されます。",
+        highlights: [
+          { title: "長いスリープの後もチャットが画面に残ります", text: "しばらくぶりにコンピューターが復帰しても、開いていたチャットは空にならず、Stella が追いつく間もそのまま表示されます。" },
+          { title: "落ち着いたビュー", text: "ビューで問題が起きたときは、技術的なエラーではなく、短くわかりやすいメッセージと再読み込みの方法が表示されます。" },
+        ],
+      },
+      ko: {
+        title: "더 안정적인 채팅, 더 차분한 뷰",
+        summary: "오랜 절전 후에도 채팅이 화면에 그대로 남고, 문제가 생긴 뷰는 기술적인 오류 대신 짧고 쉬운 메시지를 보여 줍니다.",
+        highlights: [
+          { title: "오랜 절전 후에도 채팅이 화면에 남습니다", text: "컴퓨터가 오랜만에 깨어나도 열려 있던 채팅이 비지 않고, Stella가 밀린 내용을 따라잡는 동안 그대로 남아 있습니다." },
+          { title: "더 차분한 뷰", text: "뷰에 문제가 생기면 기술적인 오류 대신 짧고 쉬운 메시지와 다시 불러오는 방법이 표시됩니다." },
+        ],
+      },
+      nb: {
+        title: "Stødigere chatter og roligere Visninger",
+        summary: "Chatten din blir værende på skjermen etter lang dvale, og en Visning som får problemer viser en kort, enkel melding i stedet for en teknisk feil.",
+        highlights: [
+          { title: "Chatter blir på skjermen etter lang dvale", text: "Når datamaskinen våkner etter lang tid, blir den åpne chatten stående mens Stella tar igjen det den har gått glipp av, i stedet for å bli tom." },
+          { title: "Roligere Visninger", text: "Hvis en Visning får et problem, ser du en kort, enkel melding med mulighet til å laste den inn på nytt i stedet for en teknisk feil." },
+        ],
+      },
+      nl: {
+        title: "Stabielere chats en rustigere Weergaven",
+        summary: "Je chat blijft op het scherm na een lange slaapstand, en een Weergave die tegen een probleem aanloopt toont een korte, duidelijke melding in plaats van een technische fout.",
+        highlights: [
+          { title: "Chats blijven op het scherm na een lange slaapstand", text: "Als je computer na lange tijd ontwaakt, blijft de geopende chat staan terwijl Stella bijwerkt, in plaats van leeg te worden." },
+          { title: "Rustigere Weergaven", text: "Loopt een Weergave tegen een probleem aan, dan zie je een korte, duidelijke melding met een manier om hem opnieuw te laden in plaats van een technische fout." },
+        ],
+      },
+      pl: {
+        title: "Stabilniejsze czaty i spokojniejsze Widoki",
+        summary: "Czat zostaje na ekranie po długim uśpieniu, a Widok, który napotka problem, pokazuje krótki, zrozumiały komunikat zamiast błędu technicznego.",
+        highlights: [
+          { title: "Czaty zostają na ekranie po długim uśpieniu", text: "Gdy komputer budzi się po długiej przerwie, otwarty czat zostaje na miejscu, a Stella w tym czasie nadrabia zaległości, zamiast znikać." },
+          { title: "Spokojniejsze Widoki", text: "Jeśli Widok napotka problem, zobaczysz krótki, zrozumiały komunikat z możliwością ponownego wczytania zamiast błędu technicznego." },
+        ],
+      },
+      pt: {
+        title: "Chats mais estáveis e Visualizações mais tranquilas",
+        summary: "Seu chat continua na tela depois de uma longa suspensão, e uma Visualização com problema mostra uma mensagem curta e clara em vez de um erro técnico.",
+        highlights: [
+          { title: "Os chats continuam na tela depois de uma longa suspensão", text: "Quando o computador desperta depois de muito tempo, o chat aberto fica no lugar enquanto a Stella se atualiza, em vez de ficar em branco." },
+          { title: "Visualizações mais tranquilas", text: "Se uma Visualização tiver um problema, você vê uma mensagem curta e clara com uma forma de recarregá-la em vez de um erro técnico." },
+        ],
+      },
+      ro: {
+        title: "Conversații mai stabile și Vizualizări mai liniștite",
+        summary: "Conversația rămâne pe ecran după un somn lung, iar o Vizualizare care întâmpină o problemă afișează un mesaj scurt și clar în locul unei erori tehnice.",
+        highlights: [
+          { title: "Conversațiile rămân pe ecran după un somn lung", text: "Când calculatorul se trezește după mult timp, conversația deschisă rămâne pe loc cât timp Stella recuperează, în loc să se golească." },
+          { title: "Vizualizări mai liniștite", text: "Dacă o Vizualizare întâmpină o problemă, vezi un mesaj scurt și clar, cu o modalitate de a o reîncărca, în locul unei erori tehnice." },
+        ],
+      },
+      ru: {
+        title: "Более стабильные чаты и спокойные представления",
+        summary: "Чат остаётся на экране после долгого сна, а представление, столкнувшееся с проблемой, показывает короткое понятное сообщение вместо технической ошибки.",
+        highlights: [
+          { title: "Чаты остаются на экране после долгого сна", text: "Когда компьютер просыпается после долгого перерыва, открытый чат остаётся на месте, пока Stella наверстывает упущенное, и не становится пустым." },
+          { title: "Спокойные представления", text: "Если в представлении что-то пошло не так, вы увидите короткое понятное сообщение и сможете перезагрузить его — вместо технической ошибки." },
+        ],
+      },
+      sv: {
+        title: "Stabilare chattar och lugnare Vyer",
+        summary: "Din chatt stannar kvar på skärmen efter långt viloläge, och en Vy som stöter på problem visar ett kort, tydligt meddelande i stället för ett tekniskt fel.",
+        highlights: [
+          { title: "Chattar stannar kvar efter långt viloläge", text: "När datorn vaknar efter lång tid stannar den öppna chatten kvar medan Stella kommer ikapp, i stället för att bli tom." },
+          { title: "Lugnare Vyer", text: "Om en Vy stöter på ett problem ser du ett kort, tydligt meddelande med ett sätt att läsa in den igen i stället för ett tekniskt fel." },
+        ],
+      },
+      th: {
+        title: "แชตเสถียรขึ้น และมุมมองที่สงบขึ้น",
+        summary: "แชตของคุณยังอยู่บนหน้าจอหลังพักเครื่องเป็นเวลานาน และมุมมองที่เจอปัญหาจะแสดงข้อความสั้น ๆ ที่เข้าใจง่ายแทนข้อผิดพลาดทางเทคนิค",
+        highlights: [
+          { title: "แชตยังอยู่บนหน้าจอหลังพักเครื่องนาน", text: "เมื่อคอมพิวเตอร์ตื่นหลังจากห่างไปนาน แชตที่เปิดอยู่จะยังอยู่ที่เดิมระหว่างที่ Stella ตามข้อมูลให้ทัน แทนที่จะว่างเปล่า" },
+          { title: "มุมมองที่สงบขึ้น", text: "หากมุมมองเจอปัญหา คุณจะเห็นข้อความสั้น ๆ ที่เข้าใจง่ายพร้อมวิธีโหลดใหม่ แทนข้อผิดพลาดทางเทคนิค" },
+        ],
+      },
+      tr: {
+        title: "Daha kararlı sohbetler ve daha sakin Görünümler",
+        summary: "Sohbetiniz uzun bir uykudan sonra ekranda kalır ve sorun yaşayan bir Görünüm teknik bir hata yerine kısa, anlaşılır bir mesaj gösterir.",
+        highlights: [
+          { title: "Sohbetler uzun bir uykudan sonra ekranda kalır", text: "Bilgisayarınız uzun bir aradan sonra uyandığında, açık sohbet boşalmak yerine Stella eksikleri tamamlarken yerinde kalır." },
+          { title: "Daha sakin Görünümler", text: "Bir Görünüm sorunla karşılaşırsa, teknik bir hata yerine kısa, anlaşılır bir mesaj ve onu yeniden yükleme seçeneği görürsünüz." },
+        ],
+      },
+      vi: {
+        title: "Cuộc trò chuyện ổn định hơn, Chế độ xem nhẹ nhàng hơn",
+        summary: "Cuộc trò chuyện vẫn ở trên màn hình sau khi máy ngủ lâu, và Chế độ xem gặp sự cố sẽ hiện một thông báo ngắn, dễ hiểu thay vì lỗi kỹ thuật.",
+        highlights: [
+          { title: "Cuộc trò chuyện vẫn ở trên màn hình sau khi ngủ lâu", text: "Khi máy tính thức dậy sau thời gian dài, cuộc trò chuyện đang mở vẫn giữ nguyên trong lúc Stella cập nhật, thay vì trống trơn." },
+          { title: "Chế độ xem nhẹ nhàng hơn", text: "Nếu một Chế độ xem gặp sự cố, bạn sẽ thấy một thông báo ngắn, dễ hiểu kèm cách tải lại thay vì lỗi kỹ thuật." },
+        ],
+      },
+      "zh-Hans": {
+        title: "更稳定的聊天，更安静的视图",
+        summary: "长时间休眠后聊天仍留在屏幕上，视图出现问题时会显示一条简短易懂的提示，而不是技术错误。",
+        highlights: [
+          { title: "长时间休眠后聊天仍留在屏幕上", text: "电脑在长时间离开后唤醒时，打开的聊天会保持原样，Stella 在后台补上进度，不会变成空白。" },
+          { title: "更安静的视图", text: "视图出现问题时，你会看到一条简短易懂的提示和重新加载的方法，而不是技术错误。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "更穩定的聊天，更安靜的檢視",
+        summary: "長時間休眠後聊天仍留在螢幕上，檢視出現問題時會顯示一則簡短易懂的提示，而不是技術錯誤。",
+        highlights: [
+          { title: "長時間休眠後聊天仍留在螢幕上", text: "電腦在長時間離開後喚醒時，開啟的聊天會保持原樣，Stella 在背景補上進度，不會變成空白。" },
+          { title: "更安靜的檢視", text: "檢視出現問題時，你會看到一則簡短易懂的提示和重新載入的方法，而不是技術錯誤。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-07",
+    release: 92,
+    at: "2026-12-07T09:33:41.000Z",
+    title: "Post-quantum security, and faster everywhere",
+    summary: "Stella's encryption now protects you against future quantum computers, syncing, search, typing and scrolling are faster, and your Apps and Views sit in one clean bar under the message box.",
+    tags: ["New", "Improvements", "Fixes"],
+    demos: [
+      { id: "post-quantum", label: "Post-quantum encryption is live: your account, saved logins and the links between your devices are protected against future quantum computers." },
+    ],
+    highlights: [
+      { title: "Post-quantum security is live", text: "Your account, saved logins and the links between your devices are now protected against future quantum computers. There's nothing to set up: it's already on.", demo: "post-quantum" },
+      { title: "Faster everywhere", text: "Syncing, your Drive, search, typing and scrolling are all quicker, and long chats stay smooth." },
+      { title: "Apps and Views in one clean bar", text: "Files, Views, Search, Email, Music and your Apps sit in one row under the message box. When the row fills up, the rest are one click away." },
+      { title: "A simpler Share menu", text: "Share a View, page or Drive file from one button: copy the link, open it in your browser, or stop sharing." },
+      { title: "Apps, Views and Files kept apart", text: "In the viewer, Apps, Views and Files each get their own strip, and every tile shows its name." },
+      { title: "A crisper look", text: "Light mode's glass stands out clearly on white, and Views and charts get bolder headings and Stella's own colours." },
+      "Bug fixes and reliability improvements.",
+    ],
+    translations: {
+      ar: {
+        title: "أمان ما بعد الكم، وسرعة في كل مكان",
+        summary: "أصبح تشفير Stella يحميك من حواسيب الكم المستقبلية، وصارت المزامنة والبحث والكتابة والتمرير أسرع، وتجتمع تطبيقاتك وعروضك في شريط واحد مرتب أسفل مربع الرسالة.",
+        highlights: [
+          { title: "أمان ما بعد الكم مفعّل الآن", text: "حسابك وبيانات تسجيل الدخول المحفوظة والروابط بين أجهزتك محمية الآن من حواسيب الكم المستقبلية. لا حاجة لأي إعداد: إنه مفعّل بالفعل.", demo: "post-quantum" },
+          { title: "أسرع في كل مكان", text: "المزامنة وDrive والبحث والكتابة والتمرير كلها أسرع، وتبقى المحادثات الطويلة سلسة." },
+          { title: "التطبيقات والعروض في شريط واحد", text: "الملفات والعروض والبحث والبريد والموسيقى وتطبيقاتك في صف واحد أسفل مربع الرسالة. وحين يمتلئ الصف، يكون الباقي على بُعد نقرة." },
+          { title: "قائمة مشاركة أبسط", text: "شارك عرضًا أو صفحة أو ملفًا من Drive بزر واحد: انسخ الرابط، أو افتحه في المتصفح، أو أوقف المشاركة." },
+          { title: "التطبيقات والعروض والملفات منفصلة", text: "في العارض، لكل من التطبيقات والعروض والملفات شريطه الخاص، وتعرض كل بطاقة اسمها." },
+          { title: "مظهر أوضح", text: "يظهر الزجاج في الوضع الفاتح بوضوح فوق الأبيض، وتحصل العروض والمخططات على عناوين أبرز وألوان Stella الخاصة." },
+          "إصلاحات للأخطاء وتحسينات في الموثوقية.",
+        ],
+      },
+      cs: {
+        title: "Postkvantová bezpečnost a rychlost všude",
+        summary: "Šifrování Stelly vás nyní chrání před budoucími kvantovými počítači, synchronizace, hledání, psaní i posouvání jsou rychlejší a vaše aplikace a Zobrazení jsou v jedné čisté liště pod polem zprávy.",
+        highlights: [
+          { title: "Postkvantová bezpečnost je zapnutá", text: "Váš účet, uložená přihlášení a spojení mezi vašimi zařízeními jsou nyní chráněny před budoucími kvantovými počítači. Nic nemusíte nastavovat: už to funguje.", demo: "post-quantum" },
+          { title: "Rychlejší všude", text: "Synchronizace, váš Drive, hledání, psaní i posouvání jsou rychlejší a dlouhé chaty zůstávají plynulé." },
+          { title: "Aplikace a Zobrazení v jedné liště", text: "Soubory, Zobrazení, Hledat, E-mail, Hudba a vaše aplikace jsou v jedné řadě pod polem zprávy. Když se řada zaplní, zbytek je na jedno kliknutí." },
+          { title: "Jednodušší nabídka Sdílet", text: "Sdílejte Zobrazení, stránku nebo soubor z Drive jedním tlačítkem: zkopírujte odkaz, otevřete ho v prohlížeči nebo přestaňte sdílet." },
+          { title: "Aplikace, Zobrazení a Soubory zvlášť", text: "V prohlížeči mají aplikace, Zobrazení a Soubory každé svůj vlastní pruh a každá dlaždice ukazuje svůj název." },
+          { title: "Ostřejší vzhled", text: "Sklo ve světlém režimu je na bílé dobře vidět a Zobrazení i grafy dostaly výraznější nadpisy a vlastní barvy Stelly." },
+          "Opravy chyb a vyšší spolehlivost.",
+        ],
+      },
+      da: {
+        title: "Kvantesikker kryptering, og hurtigere overalt",
+        summary: "Stellas kryptering beskytter dig nu mod fremtidige kvantecomputere, synkronisering, søgning, skrivning og rulning er hurtigere, og dine apps og Visninger sidder i én ryddelig bjælke under beskedfeltet.",
+        highlights: [
+          { title: "Kvantesikker kryptering er slået til", text: "Din konto, dine gemte logins og forbindelserne mellem dine enheder er nu beskyttet mod fremtidige kvantecomputere. Du skal ikke indstille noget: det er allerede slået til.", demo: "post-quantum" },
+          { title: "Hurtigere overalt", text: "Synkronisering, dit Drive, søgning, skrivning og rulning er hurtigere, og lange chats forbliver glidende." },
+          { title: "Apps og Visninger i én bjælke", text: "Filer, Visninger, Søg, E-mail, Musik og dine apps står på én række under beskedfeltet. Når rækken er fuld, er resten ét klik væk." },
+          { title: "En enklere Del-menu", text: "Del en Visning, side eller Drive-fil fra én knap: kopiér linket, åbn det i browseren, eller stop deling." },
+          { title: "Apps, Visninger og Filer hver for sig", text: "I fremviseren får apps, Visninger og Filer hver deres strimmel, og hver flise viser sit navn." },
+          { title: "Et skarpere udseende", text: "Glasset i lys tilstand står tydeligt frem mod hvidt, og Visninger og diagrammer får kraftigere overskrifter og Stellas egne farver." },
+          "Fejlrettelser og forbedret pålidelighed.",
+        ],
+      },
+      de: {
+        title: "Post-Quanten-Sicherheit und überall schneller",
+        summary: "Stellas Verschlüsselung schützt dich jetzt vor künftigen Quantencomputern, Synchronisierung, Suche, Tippen und Scrollen sind schneller, und deine Apps und Ansichten sitzen in einer aufgeräumten Leiste unter dem Nachrichtenfeld.",
+        highlights: [
+          { title: "Post-Quanten-Sicherheit ist aktiv", text: "Dein Konto, deine gespeicherten Anmeldedaten und die Verbindungen zwischen deinen Geräten sind jetzt vor künftigen Quantencomputern geschützt. Du musst nichts einrichten: Es ist schon an.", demo: "post-quantum" },
+          { title: "Überall schneller", text: "Synchronisierung, dein Drive, Suche, Tippen und Scrollen sind schneller, und lange Chats bleiben flüssig." },
+          { title: "Apps und Ansichten in einer Leiste", text: "Dateien, Ansichten, Suche, E-Mail, Musik und deine Apps sitzen in einer Reihe unter dem Nachrichtenfeld. Wird die Reihe voll, ist der Rest einen Klick entfernt." },
+          { title: "Ein einfacheres Teilen-Menü", text: "Teile eine Ansicht, Seite oder Drive-Datei über einen Knopf: Link kopieren, im Browser öffnen oder Teilen beenden." },
+          { title: "Apps, Ansichten und Dateien getrennt", text: "Im Viewer bekommen Apps, Ansichten und Dateien jeweils eine eigene Leiste, und jede Kachel zeigt ihren Namen." },
+          { title: "Ein klareres Aussehen", text: "Das Glas im hellen Modus hebt sich deutlich vom Weiß ab, und Ansichten und Diagramme bekommen kräftigere Überschriften und Stellas eigene Farben." },
+          "Fehlerbehebungen und Verbesserungen der Zuverlässigkeit.",
+        ],
+      },
+      el: {
+        title: "Μετακβαντική ασφάλεια και ταχύτητα παντού",
+        summary: "Η κρυπτογράφηση της Stella σάς προστατεύει πλέον από τους μελλοντικούς κβαντικούς υπολογιστές, ο συγχρονισμός, η αναζήτηση, η πληκτρολόγηση και η κύλιση έγιναν πιο γρήγορα, και οι εφαρμογές και οι Προβολές σας βρίσκονται σε μία καθαρή γραμμή κάτω από το πλαίσιο μηνύματος.",
+        highlights: [
+          { title: "Η μετακβαντική ασφάλεια είναι ενεργή", text: "Ο λογαριασμός σας, οι αποθηκευμένες συνδέσεις και οι συνδέσεις μεταξύ των συσκευών σας προστατεύονται πλέον από τους μελλοντικούς κβαντικούς υπολογιστές. Δεν χρειάζεται καμία ρύθμιση: είναι ήδη ενεργή.", demo: "post-quantum" },
+          { title: "Πιο γρήγορα παντού", text: "Ο συγχρονισμός, το Drive σας, η αναζήτηση, η πληκτρολόγηση και η κύλιση είναι πιο γρήγορα, και οι μεγάλες συνομιλίες παραμένουν ομαλές." },
+          { title: "Εφαρμογές και Προβολές σε μία γραμμή", text: "Αρχεία, Προβολές, Αναζήτηση, Email, Μουσική και οι εφαρμογές σας βρίσκονται σε μία σειρά κάτω από το πλαίσιο μηνύματος. Όταν η σειρά γεμίσει, τα υπόλοιπα είναι ένα κλικ μακριά." },
+          { title: "Ένα πιο απλό μενού Κοινοποίησης", text: "Κοινοποιήστε μια Προβολή, σελίδα ή αρχείο του Drive από ένα κουμπί: αντιγράψτε τον σύνδεσμο, ανοίξτε τον στο πρόγραμμα περιήγησης ή διακόψτε την κοινοποίηση." },
+          { title: "Εφαρμογές, Προβολές και Αρχεία χωριστά", text: "Στο πρόγραμμα προβολής, οι εφαρμογές, οι Προβολές και τα Αρχεία έχουν το καθένα τη δική του λωρίδα, και κάθε πλακίδιο δείχνει το όνομά του." },
+          { title: "Πιο καθαρή εμφάνιση", text: "Το γυαλί στη φωτεινή λειτουργία ξεχωρίζει καθαρά πάνω στο λευκό, και οι Προβολές και τα γραφήματα αποκτούν πιο έντονους τίτλους και τα χρώματα της Stella." },
+          "Διορθώσεις σφαλμάτων και βελτιώσεις αξιοπιστίας.",
+        ],
+      },
+      es: {
+        title: "Seguridad poscuántica y más rapidez en todo",
+        summary: "El cifrado de Stella ya te protege frente a los futuros ordenadores cuánticos, la sincronización, la búsqueda, la escritura y el desplazamiento son más rápidos, y tus apps y Vistas están en una barra limpia bajo el cuadro de mensaje.",
+        highlights: [
+          { title: "La seguridad poscuántica ya está activa", text: "Tu cuenta, tus inicios de sesión guardados y los vínculos entre tus dispositivos ya están protegidos frente a los futuros ordenadores cuánticos. No tienes que configurar nada: ya está activada.", demo: "post-quantum" },
+          { title: "Más rapidez en todo", text: "La sincronización, tu Drive, la búsqueda, la escritura y el desplazamiento son más rápidos, y los chats largos siguen fluidos." },
+          { title: "Apps y Vistas en una barra limpia", text: "Archivos, Vistas, Buscar, Email, Música y tus apps están en una sola fila bajo el cuadro de mensaje. Cuando la fila se llena, el resto está a un clic." },
+          { title: "Un menú Compartir más sencillo", text: "Comparte una Vista, una página o un archivo del Drive desde un solo botón: copia el enlace, ábrelo en el navegador o deja de compartir." },
+          { title: "Apps, Vistas y Archivos por separado", text: "En el visor, las apps, las Vistas y los Archivos tienen cada uno su propia tira, y cada miniatura muestra su nombre." },
+          { title: "Un aspecto más nítido", text: "El cristal del modo claro destaca con claridad sobre el blanco, y las Vistas y los gráficos estrenan títulos más marcados y los colores propios de Stella." },
+          "Corrección de errores y mejoras de fiabilidad.",
+        ],
+      },
+      fi: {
+        title: "Kvanttiturvallinen salaus ja vauhtia kaikkialle",
+        summary: "Stellan salaus suojaa sinua nyt tulevilta kvanttitietokoneilta, synkronointi, haku, kirjoittaminen ja vierittäminen ovat nopeampia, ja sovelluksesi ja Näkymäsi ovat yhdessä siistissä palkissa viestikentän alla.",
+        highlights: [
+          { title: "Kvanttiturvallinen salaus on käytössä", text: "Tilisi, tallennetut kirjautumisesi ja laitteidesi väliset yhteydet on nyt suojattu tulevilta kvanttitietokoneilta. Mitään ei tarvitse asettaa: se on jo päällä.", demo: "post-quantum" },
+          { title: "Nopeampi kaikkialla", text: "Synkronointi, Drive, haku, kirjoittaminen ja vierittäminen ovat nopeampia, ja pitkät keskustelut pysyvät sujuvina." },
+          { title: "Sovellukset ja Näkymät yhdessä palkissa", text: "Tiedostot, Näkymät, Haku, Sähköposti, Musiikki ja sovelluksesi ovat yhdessä rivissä viestikentän alla. Kun rivi täyttyy, loput löytyvät yhdellä napsautuksella." },
+          { title: "Yksinkertaisempi Jaa-valikko", text: "Jaa Näkymä, sivu tai Drive-tiedosto yhdestä painikkeesta: kopioi linkki, avaa se selaimessa tai lopeta jakaminen." },
+          { title: "Sovellukset, Näkymät ja Tiedostot erikseen", text: "Katseluohjelmassa sovelluksilla, Näkymillä ja Tiedostoilla on kullakin oma nauhansa, ja jokainen ruutu näyttää nimensä." },
+          { title: "Terävämpi ulkoasu", text: "Vaalean tilan lasi erottuu selvästi valkoista vasten, ja Näkymät ja kaaviot saavat vahvemmat otsikot ja Stellan omat värit." },
+          "Virhekorjauksia ja parempaa luotettavuutta.",
+        ],
+      },
+      fr: {
+        title: "Sécurité post-quantique, et plus rapide partout",
+        summary: "Le chiffrement de Stella vous protège désormais contre les futurs ordinateurs quantiques, la synchronisation, la recherche, la saisie et le défilement sont plus rapides, et vos apps et Vues tiennent dans une barre épurée sous la zone de message.",
+        highlights: [
+          { title: "La sécurité post-quantique est active", text: "Votre compte, vos identifiants enregistrés et les liens entre vos appareils sont désormais protégés contre les futurs ordinateurs quantiques. Rien à configurer : c'est déjà activé.", demo: "post-quantum" },
+          { title: "Plus rapide partout", text: "La synchronisation, votre Drive, la recherche, la saisie et le défilement sont plus rapides, et les longues conversations restent fluides." },
+          { title: "Apps et Vues dans une barre épurée", text: "Fichiers, Vues, Recherche, E-mail, Musique et vos apps tiennent sur une seule ligne sous la zone de message. Quand la ligne est pleine, le reste est à un clic." },
+          { title: "Un menu Partager plus simple", text: "Partagez une Vue, une page ou un fichier du Drive depuis un seul bouton : copiez le lien, ouvrez-le dans le navigateur ou arrêtez le partage." },
+          { title: "Apps, Vues et Fichiers bien séparés", text: "Dans la visionneuse, les apps, les Vues et les Fichiers ont chacun leur propre bande, et chaque vignette affiche son nom." },
+          { title: "Un rendu plus net", text: "Le verre du mode clair ressort nettement sur fond blanc, et les Vues et graphiques gagnent des titres plus affirmés et les couleurs de Stella." },
+          "Corrections de bugs et améliorations de la fiabilité.",
+        ],
+      },
+      he: {
+        title: "אבטחה פוסט-קוונטית, ומהירות בכל מקום",
+        summary: "ההצפנה של Stella מגינה עליך עכשיו מפני מחשבים קוונטיים עתידיים, הסנכרון, החיפוש, ההקלדה והגלילה מהירים יותר, והאפליקציות והתצוגות שלך נמצאות בסרגל אחד נקי מתחת לתיבת ההודעה.",
+        highlights: [
+          { title: "אבטחה פוסט-קוונטית פעילה", text: "החשבון שלך, פרטי ההתחברות השמורים והקישורים בין המכשירים שלך מוגנים עכשיו מפני מחשבים קוונטיים עתידיים. אין מה להגדיר: זה כבר פועל.", demo: "post-quantum" },
+          { title: "מהיר יותר בכל מקום", text: "הסנכרון, ה-Drive שלך, החיפוש, ההקלדה והגלילה מהירים יותר, וצ'אטים ארוכים נשארים חלקים." },
+          { title: "אפליקציות ותצוגות בסרגל אחד", text: "קבצים, תצוגות, חיפוש, אימייל, מוזיקה והאפליקציות שלך נמצאים בשורה אחת מתחת לתיבת ההודעה. כשהשורה מתמלאת, השאר במרחק לחיצה." },
+          { title: "תפריט שיתוף פשוט יותר", text: "שתף תצוגה, דף או קובץ מה-Drive מכפתור אחד: העתק את הקישור, פתח אותו בדפדפן או הפסק לשתף." },
+          { title: "אפליקציות, תצוגות וקבצים בנפרד", text: "במציג, לאפליקציות, לתצוגות ולקבצים יש פס משלהם, וכל אריח מציג את שמו." },
+          { title: "מראה חד יותר", text: "הזכוכית במצב בהיר בולטת בבירור על רקע לבן, ותצוגות ותרשימים מקבלים כותרות בולטות יותר ואת הצבעים של Stella." },
+          "תיקוני באגים ושיפורי אמינות.",
+        ],
+      },
+      hi: {
+        title: "क्वांटम-सुरक्षित एन्क्रिप्शन, और हर जगह ज़्यादा तेज़",
+        summary: "Stella का एन्क्रिप्शन अब आपको भविष्य के क्वांटम कंप्यूटरों से बचाता है, सिंक, खोज, टाइपिंग और स्क्रॉलिंग तेज़ हो गए हैं, और आपके ऐप्स और व्यू मैसेज बॉक्स के नीचे एक साफ़ बार में रहते हैं।",
+        highlights: [
+          { title: "क्वांटम-सुरक्षित एन्क्रिप्शन चालू है", text: "आपका खाता, सहेजे गए लॉगिन और आपके डिवाइसों के बीच के कनेक्शन अब भविष्य के क्वांटम कंप्यूटरों से सुरक्षित हैं। कुछ भी सेट करने की ज़रूरत नहीं: यह पहले से चालू है।", demo: "post-quantum" },
+          { title: "हर जगह ज़्यादा तेज़", text: "सिंक, आपका Drive, खोज, टाइपिंग और स्क्रॉलिंग सब तेज़ हैं, और लंबी चैट भी सहज रहती हैं।" },
+          { title: "ऐप्स और व्यू एक साफ़ बार में", text: "फ़ाइलें, व्यू, खोज, ईमेल, म्यूज़िक और आपके ऐप्स मैसेज बॉक्स के नीचे एक ही पंक्ति में हैं। पंक्ति भर जाने पर बाकी बस एक क्लिक दूर हैं।" },
+          { title: "आसान शेयर मेन्यू", text: "किसी व्यू, पेज या Drive फ़ाइल को एक बटन से शेयर करें: लिंक कॉपी करें, ब्राउज़र में खोलें, या शेयर करना बंद करें।" },
+          { title: "ऐप्स, व्यू और फ़ाइलें अलग-अलग", text: "व्यूअर में ऐप्स, व्यू और फ़ाइलों की अपनी-अपनी पट्टी है, और हर टाइल पर उसका नाम दिखता है।" },
+          { title: "और साफ़ रूप", text: "लाइट मोड का ग्लास सफ़ेद पर साफ़ दिखता है, और व्यू व चार्ट को ज़्यादा उभरे हुए शीर्षक और Stella के अपने रंग मिले हैं।" },
+          "बग सुधार और विश्वसनीयता में सुधार।",
+        ],
+      },
+      hu: {
+        title: "Kvantumbiztos titkosítás, és minden gyorsabb",
+        summary: "A Stella titkosítása mostantól a jövő kvantumszámítógépeitől is véd, a szinkronizálás, a keresés, a gépelés és a görgetés gyorsabb, az appjaid és Nézeteid pedig egyetlen letisztult sávban vannak az üzenetmező alatt.",
+        highlights: [
+          { title: "A kvantumbiztos titkosítás bekapcsolva", text: "A fiókod, a mentett bejelentkezéseid és az eszközeid közötti kapcsolatok mostantól a jövő kvantumszámítógépeitől is védve vannak. Semmit nem kell beállítanod: már be van kapcsolva.", demo: "post-quantum" },
+          { title: "Minden gyorsabb", text: "A szinkronizálás, a Drive, a keresés, a gépelés és a görgetés gyorsabb, a hosszú csevegések pedig gördülékenyek maradnak." },
+          { title: "Appok és Nézetek egy sávban", text: "A Fájlok, Nézetek, Keresés, E-mail, Zene és az appjaid egy sorban vannak az üzenetmező alatt. Ha a sor megtelik, a többi egy kattintásra van." },
+          { title: "Egyszerűbb Megosztás menü", text: "Ossz meg egy Nézetet, oldalt vagy Drive-fájlt egyetlen gombbal: másold a hivatkozást, nyisd meg a böngészőben, vagy állítsd le a megosztást." },
+          { title: "Appok, Nézetek és Fájlok külön", text: "A megjelenítőben az appok, a Nézetek és a Fájlok külön sávot kapnak, és minden csempén látszik a neve." },
+          { title: "Élesebb megjelenés", text: "A világos mód üvegeffektje jól látszik a fehéren, a Nézetek és diagramok pedig hangsúlyosabb címsorokat és a Stella saját színeit kapják." },
+          "Hibajavítások és megbízhatósági fejlesztések.",
+        ],
+      },
+      id: {
+        title: "Keamanan pascakuantum, dan lebih cepat di mana-mana",
+        summary: "Enkripsi Stella kini melindungimu dari komputer kuantum masa depan, sinkronisasi, pencarian, mengetik, dan menggulir jadi lebih cepat, dan aplikasi serta Tampilanmu ada di satu bilah rapi di bawah kotak pesan.",
+        highlights: [
+          { title: "Keamanan pascakuantum sudah aktif", text: "Akunmu, login yang tersimpan, dan tautan antarperangkatmu kini terlindungi dari komputer kuantum masa depan. Tidak ada yang perlu diatur: sudah aktif.", demo: "post-quantum" },
+          { title: "Lebih cepat di mana-mana", text: "Sinkronisasi, Drive-mu, pencarian, mengetik, dan menggulir semuanya lebih cepat, dan obrolan panjang tetap lancar." },
+          { title: "Aplikasi dan Tampilan dalam satu bilah", text: "Berkas, Tampilan, Cari, Email, Musik, dan aplikasimu ada dalam satu baris di bawah kotak pesan. Saat baris penuh, sisanya cukup satu klik." },
+          { title: "Menu Bagikan yang lebih sederhana", text: "Bagikan Tampilan, halaman, atau berkas Drive dari satu tombol: salin tautan, buka di browser, atau berhenti berbagi." },
+          { title: "Aplikasi, Tampilan, dan Berkas terpisah", text: "Di penampil, aplikasi, Tampilan, dan Berkas masing-masing punya jalurnya sendiri, dan setiap ubin menampilkan namanya." },
+          { title: "Tampilan yang lebih tajam", text: "Kaca di mode terang terlihat jelas di atas putih, dan Tampilan serta grafik mendapat judul yang lebih tegas dan warna khas Stella." },
+          "Perbaikan bug dan peningkatan keandalan.",
+        ],
+      },
+      it: {
+        title: "Sicurezza post-quantistica e più velocità ovunque",
+        summary: "La crittografia di Stella ora ti protegge dai futuri computer quantistici, sincronizzazione, ricerca, digitazione e scorrimento sono più veloci, e le tue app e Viste stanno in una barra pulita sotto il campo del messaggio.",
+        highlights: [
+          { title: "La sicurezza post-quantistica è attiva", text: "Il tuo account, gli accessi salvati e i collegamenti tra i tuoi dispositivi sono ora protetti dai futuri computer quantistici. Non devi configurare nulla: è già attiva.", demo: "post-quantum" },
+          { title: "Più veloce ovunque", text: "Sincronizzazione, il tuo Drive, ricerca, digitazione e scorrimento sono più rapidi, e le chat lunghe restano fluide." },
+          { title: "App e Viste in una barra pulita", text: "File, Viste, Cerca, Email, Musica e le tue app stanno in un'unica fila sotto il campo del messaggio. Quando la fila è piena, il resto è a un clic." },
+          { title: "Un menu Condividi più semplice", text: "Condividi una Vista, una pagina o un file del Drive da un solo pulsante: copia il link, aprilo nel browser o interrompi la condivisione." },
+          { title: "App, Viste e File separati", text: "Nel visualizzatore, app, Viste e File hanno ciascuno la propria striscia, e ogni riquadro mostra il suo nome." },
+          { title: "Un aspetto più nitido", text: "Il vetro della modalità chiara risalta bene sul bianco, e Viste e grafici hanno titoli più decisi e i colori di Stella." },
+          "Correzioni di bug e miglioramenti dell'affidabilità.",
+        ],
+      },
+      ja: {
+        title: "耐量子セキュリティと、あらゆる場面での高速化",
+        summary: "Stella の暗号化が将来の量子コンピューターからもあなたを守るようになり、同期・検索・入力・スクロールが速くなりました。アプリとビューはメッセージ欄の下のすっきりした1本のバーにまとまります。",
+        highlights: [
+          { title: "耐量子セキュリティが有効に", text: "アカウント、保存したログイン情報、デバイス間の接続が、将来の量子コンピューターからも守られるようになりました。設定は不要で、すでに有効です。", demo: "post-quantum" },
+          { title: "あらゆる場面で高速に", text: "同期、Drive、検索、入力、スクロールがすべて速くなり、長いチャットもなめらかなままです。" },
+          { title: "アプリとビューを1本のバーに", text: "ファイル、ビュー、検索、メール、ミュージック、そしてあなたのアプリが、メッセージ欄の下の1列に並びます。並びきらない分もワンクリックで開けます。" },
+          { title: "シンプルになった共有メニュー", text: "ビュー、ページ、Drive のファイルを1つのボタンから共有できます。リンクをコピー、ブラウザで開く、共有を停止から選べます。" },
+          { title: "アプリ・ビュー・ファイルを分けて表示", text: "ビューアーではアプリ、ビュー、ファイルがそれぞれ専用の列に並び、各タイルに名前が表示されます。" },
+          { title: "よりくっきりした見た目", text: "ライトモードのガラスが白い背景でもはっきり見えるようになり、ビューとグラフの見出しはより力強く、Stella 独自の色になりました。" },
+          "バグの修正と信頼性の向上。",
+        ],
+      },
+      ko: {
+        title: "양자 내성 보안, 그리고 모든 곳에서 더 빠르게",
+        summary: "이제 Stella의 암호화가 미래의 양자 컴퓨터로부터 사용자를 보호하고, 동기화·검색·입력·스크롤이 더 빨라졌으며, 앱과 뷰가 메시지 입력란 아래의 깔끔한 바 하나에 모였습니다.",
+        highlights: [
+          { title: "양자 내성 보안이 적용되었습니다", text: "계정, 저장된 로그인 정보, 기기 간 연결이 이제 미래의 양자 컴퓨터로부터 보호됩니다. 따로 설정할 것은 없습니다. 이미 켜져 있습니다.", demo: "post-quantum" },
+          { title: "모든 곳에서 더 빠르게", text: "동기화, Drive, 검색, 입력, 스크롤이 모두 빨라졌고, 긴 채팅도 부드럽게 유지됩니다." },
+          { title: "앱과 뷰를 깔끔한 바 하나에", text: "파일, 뷰, 검색, 이메일, 음악, 그리고 내 앱이 메시지 입력란 아래 한 줄에 놓입니다. 줄이 가득 차면 나머지는 클릭 한 번이면 열 수 있습니다." },
+          { title: "더 간단해진 공유 메뉴", text: "뷰, 페이지, Drive 파일을 버튼 하나로 공유하세요. 링크 복사, 브라우저에서 열기, 공유 중지를 고를 수 있습니다." },
+          { title: "앱, 뷰, 파일을 따로따로", text: "뷰어에서 앱, 뷰, 파일이 각자 자기 줄을 갖고, 모든 타일에 이름이 표시됩니다." },
+          { title: "더 선명한 모습", text: "라이트 모드의 유리 효과가 흰 배경에서도 또렷하게 보이고, 뷰와 차트는 더 굵은 제목과 Stella 고유의 색을 갖추었습니다." },
+          "버그 수정 및 안정성 개선.",
+        ],
+      },
+      nb: {
+        title: "Kvantesikker kryptering, og raskere overalt",
+        summary: "Stellas kryptering beskytter deg nå mot fremtidige kvantedatamaskiner, synkronisering, søk, skriving og rulling går raskere, og appene og Visningene dine ligger i én ryddig linje under meldingsfeltet.",
+        highlights: [
+          { title: "Kvantesikker kryptering er på", text: "Kontoen din, lagrede pålogginger og koblingene mellom enhetene dine er nå beskyttet mot fremtidige kvantedatamaskiner. Du trenger ikke stille inn noe: det er allerede på.", demo: "post-quantum" },
+          { title: "Raskere overalt", text: "Synkronisering, Drive, søk, skriving og rulling går raskere, og lange samtaler holder seg jevne." },
+          { title: "Apper og Visninger i én ryddig linje", text: "Filer, Visninger, Søk, E-post, Musikk og appene dine står på én rad under meldingsfeltet. Når raden er full, er resten ett klikk unna." },
+          { title: "En enklere Del-meny", text: "Del en Visning, side eller Drive-fil fra én knapp: kopier lenken, åpne den i nettleseren eller slutt å dele." },
+          { title: "Apper, Visninger og Filer hver for seg", text: "I visningsprogrammet får apper, Visninger og Filer hver sin stripe, og hver flis viser navnet sitt." },
+          { title: "Et skarpere utseende", text: "Glasset i lys modus skiller seg tydelig ut mot hvitt, og Visninger og diagrammer får kraftigere overskrifter og Stellas egne farger." },
+          "Feilrettinger og bedre pålitelighet.",
+        ],
+      },
+      nl: {
+        title: "Post-kwantumbeveiliging, en overal sneller",
+        summary: "Stella's versleuteling beschermt je nu tegen toekomstige kwantumcomputers, synchroniseren, zoeken, typen en scrollen gaan sneller, en je apps en Weergaven staan in één overzichtelijke balk onder het berichtvak.",
+        highlights: [
+          { title: "Post-kwantumbeveiliging is actief", text: "Je account, opgeslagen inloggegevens en de verbindingen tussen je apparaten zijn nu beschermd tegen toekomstige kwantumcomputers. Je hoeft niets in te stellen: het staat al aan.", demo: "post-quantum" },
+          { title: "Overal sneller", text: "Synchroniseren, je Drive, zoeken, typen en scrollen gaan allemaal sneller, en lange chats blijven soepel." },
+          { title: "Apps en Weergaven in één balk", text: "Bestanden, Weergaven, Zoeken, E-mail, Muziek en je apps staan in één rij onder het berichtvak. Is de rij vol, dan is de rest één klik verwijderd." },
+          { title: "Een eenvoudiger Delen-menu", text: "Deel een Weergave, pagina of Drive-bestand met één knop: kopieer de link, open hem in je browser of stop met delen." },
+          { title: "Apps, Weergaven en Bestanden apart", text: "In de viewer krijgen apps, Weergaven en Bestanden elk hun eigen strook, en elke tegel toont zijn naam." },
+          { title: "Een scherpere look", text: "Het glas in de lichte modus valt duidelijk op tegen wit, en Weergaven en grafieken krijgen krachtigere koppen en Stella's eigen kleuren." },
+          "Bugfixes en verbeteringen in betrouwbaarheid.",
+        ],
+      },
+      pl: {
+        title: "Bezpieczeństwo postkwantowe i szybciej wszędzie",
+        summary: "Szyfrowanie Stelli chroni Cię teraz przed przyszłymi komputerami kwantowymi, synchronizacja, wyszukiwanie, pisanie i przewijanie działają szybciej, a Twoje aplikacje i Widoki mieszczą się w jednym czystym pasku pod polem wiadomości.",
+        highlights: [
+          { title: "Bezpieczeństwo postkwantowe jest włączone", text: "Twoje konto, zapisane dane logowania i połączenia między Twoimi urządzeniami są teraz chronione przed przyszłymi komputerami kwantowymi. Nie musisz niczego ustawiać: to już działa.", demo: "post-quantum" },
+          { title: "Szybciej wszędzie", text: "Synchronizacja, Twój Drive, wyszukiwanie, pisanie i przewijanie działają szybciej, a długie czaty pozostają płynne." },
+          { title: "Aplikacje i Widoki w jednym pasku", text: "Pliki, Widoki, Szukaj, E-mail, Muzyka i Twoje aplikacje stoją w jednym rzędzie pod polem wiadomości. Gdy rząd się zapełni, reszta jest o jedno kliknięcie." },
+          { title: "Prostsze menu Udostępnij", text: "Udostępnij Widok, stronę lub plik z Drive jednym przyciskiem: skopiuj link, otwórz go w przeglądarce albo przestań udostępniać." },
+          { title: "Aplikacje, Widoki i Pliki osobno", text: "W przeglądarce plików aplikacje, Widoki i Pliki mają osobne paski, a każdy kafelek pokazuje swoją nazwę." },
+          { title: "Wyraźniejszy wygląd", text: "Szkło w trybie jasnym wyraźnie odcina się od bieli, a Widoki i wykresy dostały mocniejsze nagłówki i kolory Stelli." },
+          "Poprawki błędów i większa niezawodność.",
+        ],
+      },
+      pt: {
+        title: "Segurança pós-quântica e mais rapidez em tudo",
+        summary: "A criptografia da Stella agora protege você contra os futuros computadores quânticos, a sincronização, a pesquisa, a digitação e a rolagem estão mais rápidas, e seus apps e Visualizações ficam numa barra limpa abaixo da caixa de mensagem.",
+        highlights: [
+          { title: "A segurança pós-quântica está ativa", text: "Sua conta, seus logins salvos e as conexões entre seus dispositivos agora estão protegidos contra os futuros computadores quânticos. Não há nada para configurar: já está ativada.", demo: "post-quantum" },
+          { title: "Mais rapidez em tudo", text: "A sincronização, seu Drive, a pesquisa, a digitação e a rolagem estão mais rápidas, e conversas longas continuam fluidas." },
+          { title: "Apps e Visualizações numa barra limpa", text: "Arquivos, Visualizações, Pesquisar, E-mail, Música e seus apps ficam numa só fileira abaixo da caixa de mensagem. Quando a fileira enche, o resto está a um clique." },
+          { title: "Um menu Compartilhar mais simples", text: "Compartilhe uma Visualização, página ou arquivo do Drive com um só botão: copie o link, abra no navegador ou pare de compartilhar." },
+          { title: "Apps, Visualizações e Arquivos separados", text: "No visualizador, apps, Visualizações e Arquivos ganham cada um sua própria faixa, e cada miniatura mostra seu nome." },
+          { title: "Um visual mais nítido", text: "O vidro do modo claro se destaca bem sobre o branco, e as Visualizações e os gráficos ganham títulos mais marcantes e as cores da Stella." },
+          "Correções de bugs e melhorias de confiabilidade.",
+        ],
+      },
+      ro: {
+        title: "Securitate post-cuantică și mai rapid peste tot",
+        summary: "Criptarea Stella te protejează acum de viitoarele computere cuantice, sincronizarea, căutarea, tastarea și derularea sunt mai rapide, iar aplicațiile și Vizualizările tale stau într-o singură bară curată sub caseta de mesaj.",
+        highlights: [
+          { title: "Securitatea post-cuantică este activă", text: "Contul tău, autentificările salvate și legăturile dintre dispozitivele tale sunt acum protejate de viitoarele computere cuantice. Nu trebuie să configurezi nimic: este deja activă.", demo: "post-quantum" },
+          { title: "Mai rapid peste tot", text: "Sincronizarea, Drive-ul tău, căutarea, tastarea și derularea sunt mai rapide, iar conversațiile lungi rămân fluide." },
+          { title: "Aplicații și Vizualizări într-o singură bară", text: "Fișiere, Vizualizări, Căutare, E-mail, Muzică și aplicațiile tale stau pe un singur rând sub caseta de mesaj. Când rândul se umple, restul sunt la un clic distanță." },
+          { title: "Un meniu Partajează mai simplu", text: "Partajează o Vizualizare, o pagină sau un fișier din Drive dintr-un singur buton: copiază linkul, deschide-l în browser sau oprește partajarea." },
+          { title: "Aplicații, Vizualizări și Fișiere separat", text: "În vizualizator, aplicațiile, Vizualizările și Fișierele au fiecare propria bandă, iar fiecare miniatură își arată numele." },
+          { title: "Un aspect mai clar", text: "Sticla din modul luminos se vede clar pe alb, iar Vizualizările și graficele primesc titluri mai pronunțate și culorile Stella." },
+          "Remedieri de erori și îmbunătățiri ale fiabilității.",
+        ],
+      },
+      ru: {
+        title: "Постквантовая защита и скорость во всём",
+        summary: "Шифрование Stella теперь защищает вас от будущих квантовых компьютеров, синхронизация, поиск, набор текста и прокрутка стали быстрее, а ваши приложения и представления собраны в одной аккуратной панели под полем сообщения.",
+        highlights: [
+          { title: "Постквантовая защита включена", text: "Ваш аккаунт, сохранённые данные для входа и связи между вашими устройствами теперь защищены от будущих квантовых компьютеров. Ничего настраивать не нужно: всё уже работает.", demo: "post-quantum" },
+          { title: "Быстрее во всём", text: "Синхронизация, ваш Drive, поиск, набор текста и прокрутка стали быстрее, а длинные чаты остаются плавными." },
+          { title: "Приложения и представления в одной панели", text: "Файлы, представления, поиск, почта, музыка и ваши приложения стоят в одном ряду под полем сообщения. Когда ряд заполнен, остальное — в одном клике." },
+          { title: "Простое меню «Поделиться»", text: "Делитесь представлением, страницей или файлом из Drive одной кнопкой: скопируйте ссылку, откройте её в браузере или закройте доступ." },
+          { title: "Приложения, представления и файлы — отдельно", text: "В окне просмотра у приложений, представлений и файлов своя полоса, и на каждой плитке видно её название." },
+          { title: "Более чёткий вид", text: "Стекло в светлой теме хорошо видно на белом, а представления и графики получили более выразительные заголовки и фирменные цвета Stella." },
+          "Исправления ошибок и повышение надёжности.",
+        ],
+      },
+      sv: {
+        title: "Kvantsäker kryptering, och snabbare överallt",
+        summary: "Stellas kryptering skyddar dig nu mot framtida kvantdatorer, synkning, sökning, skrivande och scrollning går snabbare, och dina appar och Vyer finns i ett rent fält under meddelanderutan.",
+        highlights: [
+          { title: "Kvantsäker kryptering är på", text: "Ditt konto, dina sparade inloggningar och kopplingarna mellan dina enheter skyddas nu mot framtida kvantdatorer. Du behöver inte ställa in något: det är redan på.", demo: "post-quantum" },
+          { title: "Snabbare överallt", text: "Synkning, din Drive, sökning, skrivande och scrollning går snabbare, och långa chattar flyter på." },
+          { title: "Appar och Vyer i ett rent fält", text: "Filer, Vyer, Sök, E-post, Musik och dina appar ligger i en rad under meddelanderutan. När raden är full finns resten ett klick bort." },
+          { title: "En enklare Dela-meny", text: "Dela en Vy, sida eller Drive-fil från en knapp: kopiera länken, öppna den i webbläsaren eller sluta dela." },
+          { title: "Appar, Vyer och Filer för sig", text: "I visaren får appar, Vyer och Filer var sin remsa, och varje ruta visar sitt namn." },
+          { title: "Ett skarpare utseende", text: "Glaset i ljust läge syns tydligt mot vitt, och Vyer och diagram får tydligare rubriker och Stellas egna färger." },
+          "Buggfixar och förbättrad tillförlitlighet.",
+        ],
+      },
+      th: {
+        title: "ความปลอดภัยหลังควอนตัม และเร็วขึ้นทุกที่",
+        summary: "การเข้ารหัสของ Stella ปกป้องคุณจากคอมพิวเตอร์ควอนตัมในอนาคตแล้ว การซิงค์ การค้นหา การพิมพ์ และการเลื่อนเร็วขึ้น และแอปกับมุมมองของคุณอยู่รวมในแถบเดียวที่เรียบร้อยใต้ช่องข้อความ",
+        highlights: [
+          { title: "ความปลอดภัยหลังควอนตัมเปิดใช้แล้ว", text: "บัญชี ข้อมูลเข้าสู่ระบบที่บันทึกไว้ และการเชื่อมต่อระหว่างอุปกรณ์ของคุณได้รับการปกป้องจากคอมพิวเตอร์ควอนตัมในอนาคตแล้ว ไม่ต้องตั้งค่าอะไร: เปิดใช้อยู่แล้ว", demo: "post-quantum" },
+          { title: "เร็วขึ้นทุกที่", text: "การซิงค์ Drive การค้นหา การพิมพ์ และการเลื่อนเร็วขึ้นทั้งหมด และแชทยาวๆ ก็ยังลื่นไหล" },
+          { title: "แอปและมุมมองในแถบเดียว", text: "ไฟล์ มุมมอง ค้นหา อีเมล เพลง และแอปของคุณอยู่ในแถวเดียวใต้ช่องข้อความ เมื่อแถวเต็ม ที่เหลือก็อยู่ห่างแค่คลิกเดียว" },
+          { title: "เมนูแชร์ที่ง่ายขึ้น", text: "แชร์มุมมอง หน้า หรือไฟล์ใน Drive ได้จากปุ่มเดียว: คัดลอกลิงก์ เปิดในเบราว์เซอร์ หรือหยุดแชร์" },
+          { title: "แยกแอป มุมมอง และไฟล์ออกจากกัน", text: "ในตัวแสดงผล แอป มุมมอง และไฟล์ต่างมีแถบของตัวเอง และทุกไทล์แสดงชื่อของมัน" },
+          { title: "หน้าตาคมชัดขึ้น", text: "กระจกในโหมดสว่างโดดเด่นชัดเจนบนพื้นขาว และมุมมองกับกราฟได้หัวข้อที่เด่นขึ้นพร้อมสีประจำของ Stella" },
+          "แก้ไขข้อบกพร่องและปรับปรุงความเสถียร",
+        ],
+      },
+      tr: {
+        title: "Kuantum sonrası güvenlik ve her yerde daha hız",
+        summary: "Stella'nın şifrelemesi artık seni gelecekteki kuantum bilgisayarlarına karşı koruyor; eşitleme, arama, yazma ve kaydırma daha hızlı, uygulamaların ve Görünümlerin de mesaj kutusunun altındaki tek ve sade bir çubukta.",
+        highlights: [
+          { title: "Kuantum sonrası güvenlik etkin", text: "Hesabın, kayıtlı girişlerin ve cihazların arasındaki bağlantılar artık gelecekteki kuantum bilgisayarlarına karşı korunuyor. Ayarlaman gereken bir şey yok: zaten açık.", demo: "post-quantum" },
+          { title: "Her yerde daha hızlı", text: "Eşitleme, Drive'ın, arama, yazma ve kaydırma daha hızlı; uzun sohbetler de akıcı kalıyor." },
+          { title: "Uygulamalar ve Görünümler tek çubukta", text: "Dosyalar, Görünümler, Ara, E-posta, Müzik ve uygulamaların mesaj kutusunun altında tek sırada. Sıra dolduğunda geri kalanı bir tık uzağında." },
+          { title: "Daha basit bir Paylaş menüsü", text: "Bir Görünümü, sayfayı ya da Drive dosyasını tek düğmeyle paylaş: bağlantıyı kopyala, tarayıcıda aç ya da paylaşımı durdur." },
+          { title: "Uygulamalar, Görünümler ve Dosyalar ayrı ayrı", text: "Görüntüleyicide uygulamalar, Görünümler ve Dosyalar kendi şeritlerinde duruyor ve her kutucuk adını gösteriyor." },
+          { title: "Daha net bir görünüm", text: "Açık moddaki cam efekti beyaz üzerinde net seçiliyor; Görünümler ve grafikler daha belirgin başlıklar ve Stella'nın kendi renklerini alıyor." },
+          "Hata düzeltmeleri ve güvenilirlik iyileştirmeleri.",
+        ],
+      },
+      vi: {
+        title: "Bảo mật hậu lượng tử, và nhanh hơn ở mọi nơi",
+        summary: "Mã hóa của Stella giờ bảo vệ bạn trước máy tính lượng tử trong tương lai, đồng bộ, tìm kiếm, gõ phím và cuộn đều nhanh hơn, còn ứng dụng và Chế độ xem của bạn nằm gọn trong một thanh dưới ô tin nhắn.",
+        highlights: [
+          { title: "Bảo mật hậu lượng tử đã bật", text: "Tài khoản, thông tin đăng nhập đã lưu và kết nối giữa các thiết bị của bạn giờ được bảo vệ trước máy tính lượng tử trong tương lai. Không cần thiết lập gì: tính năng đã bật sẵn.", demo: "post-quantum" },
+          { title: "Nhanh hơn ở mọi nơi", text: "Đồng bộ, Drive, tìm kiếm, gõ phím và cuộn đều nhanh hơn, và các cuộc trò chuyện dài vẫn mượt mà." },
+          { title: "Ứng dụng và Chế độ xem trong một thanh", text: "Tệp, Chế độ xem, Tìm kiếm, Email, Nhạc và ứng dụng của bạn nằm trên một hàng dưới ô tin nhắn. Khi hàng đầy, phần còn lại chỉ cách một cú nhấp." },
+          { title: "Menu Chia sẻ đơn giản hơn", text: "Chia sẻ một Chế độ xem, trang hoặc tệp Drive từ một nút: sao chép liên kết, mở trong trình duyệt hoặc dừng chia sẻ." },
+          { title: "Ứng dụng, Chế độ xem và Tệp tách riêng", text: "Trong trình xem, ứng dụng, Chế độ xem và Tệp mỗi loại có dải riêng, và mỗi ô đều hiện tên." },
+          { title: "Giao diện sắc nét hơn", text: "Hiệu ứng kính ở chế độ sáng nổi rõ trên nền trắng, còn Chế độ xem và biểu đồ có tiêu đề đậm hơn và màu riêng của Stella." },
+          "Sửa lỗi và cải thiện độ tin cậy.",
+        ],
+      },
+      "zh-Hans": {
+        title: "抗量子安全，全面提速",
+        summary: "Stella 的加密现在能抵御未来的量子计算机，同步、搜索、输入和滚动都更快了，你的应用和视图都放在消息框下方一条简洁的栏里。",
+        highlights: [
+          { title: "抗量子安全已启用", text: "你的账户、已保存的登录信息以及设备之间的连接，现在都能抵御未来的量子计算机。无需任何设置：已经默认开启。", demo: "post-quantum" },
+          { title: "全面提速", text: "同步、你的 Drive、搜索、输入和滚动都更快了，长对话也依然流畅。" },
+          { title: "应用和视图集中在一条栏里", text: "文件、视图、搜索、邮件、音乐和你的应用排成一行，位于消息框下方。一行放不下时，其余的点一下就能找到。" },
+          { title: "更简单的分享菜单", text: "通过一个按钮分享视图、页面或 Drive 文件：复制链接、在浏览器中打开，或停止共享。" },
+          { title: "应用、视图和文件分开显示", text: "在查看器中，应用、视图和文件各有自己的一栏，每个缩略图都会显示名称。" },
+          { title: "更清晰的外观", text: "浅色模式下的玻璃效果在白色背景上清晰可见，视图和图表也有了更醒目的标题和 Stella 自己的配色。" },
+          "错误修复和可靠性改进。",
+        ],
+      },
+      "zh-Hant": {
+        title: "抗量子安全，全面加速",
+        summary: "Stella 的加密現在能抵禦未來的量子電腦，同步、搜尋、輸入和捲動都更快了，你的應用程式和檢視都放在訊息框下方一條簡潔的列中。",
+        highlights: [
+          { title: "抗量子安全已啟用", text: "你的帳號、已儲存的登入資訊以及裝置之間的連線，現在都能抵禦未來的量子電腦。無需任何設定：已經預設開啟。", demo: "post-quantum" },
+          { title: "全面加速", text: "同步、你的 Drive、搜尋、輸入和捲動都更快了，長對話也依然流暢。" },
+          { title: "應用程式和檢視集中在一條列中", text: "檔案、檢視、搜尋、郵件、音樂和你的應用程式排成一列，位於訊息框下方。一列放不下時，其餘的點一下就能找到。" },
+          { title: "更簡單的分享選單", text: "透過一個按鈕分享檢視、頁面或 Drive 檔案：複製連結、在瀏覽器中開啟，或停止共享。" },
+          { title: "應用程式、檢視和檔案分開顯示", text: "在檢視器中，應用程式、檢視和檔案各有自己的一列，每個縮圖都會顯示名稱。" },
+          { title: "更清晰的外觀", text: "淺色模式下的玻璃效果在白色背景上清楚可見，檢視和圖表也有了更醒目的標題和 Stella 自己的配色。" },
+          "錯誤修正和可靠性改進。",
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-06",
+    release: 91,
+    at: "2026-12-07T05:09:46.034Z",
+    title: "Faster, lighter, and Apps that open instantly",
+    summary: "Stella uses far less memory and responds faster, Apps open instantly over your chat, folders show previews, and search finds what you describe.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Faster and lighter", text: "Stella uses far less memory when it's sitting idle, and responds faster." },
+      { title: "Apps open instantly", text: "Open an App and it's right there over your chat, ready to use. Send Stella a message and it steps aside so you can see the answer." },
+      { title: "See your folders", text: "Folders open as a grid of previews: photos, the first page of each PDF, and videos marked with a play badge. Open any file without leaving Stella." },
+      { title: "Search that understands you", text: "Find past conversations and files by describing them, not just by the exact words." },
+      { title: "Send feedback anonymously", text: "A new option in Send feedback leaves your name and email off." },
+      "Bug fixes and reliability improvements.",
+    ],
+    translations: {
+      ar: {
+        title: "أسرع وأخف، وتطبيقات تفتح فورًا",
+        summary: "تستخدم Stella ذاكرة أقل بكثير وتستجيب أسرع، وتفتح التطبيقات فورًا فوق محادثتك، وتعرض المجلدات معاينات، ويجد البحث ما تصفه.",
+        highlights: [
+          { title: "أسرع وأخف", text: "تستخدم Stella ذاكرة أقل بكثير وهي في وضع الخمول، وتستجيب أسرع." },
+          { title: "تطبيقات تفتح فورًا", text: "افتح تطبيقًا وستجده فوق محادثتك مباشرةً، جاهزًا للاستخدام. أرسل رسالة إلى Stella وسيتنحى التطبيق جانبًا لترى الإجابة." },
+          { title: "شاهد مجلداتك", text: "تُفتح المجلدات كشبكة من المعاينات: الصور، والصفحة الأولى من كل ملف PDF، ومقاطع الفيديو مع شارة تشغيل. افتح أي ملف دون مغادرة Stella." },
+          { title: "بحث يفهمك", text: "اعثر على المحادثات والملفات السابقة بوصفها، لا بالكلمات المطابقة فقط." },
+          { title: "ملاحظات دون الكشف عن الهوية", text: "خيار جديد في «أرسل ملاحظات» يرسلها دون اسمك وبريدك الإلكتروني." },
+          "إصلاحات للأخطاء وتحسينات في الموثوقية.",
+        ],
+      },
+      cs: {
+        title: "Rychlejší, lehčí a aplikace, které se otevřou hned",
+        summary: "Stella využívá mnohem méně paměti a odpovídá rychleji, aplikace se otevírají hned nad chatem, složky ukazují náhledy a vyhledávání najde, co popíšeš.",
+        highlights: [
+          { title: "Rychlejší a lehčí", text: "Stella v nečinnosti využívá mnohem méně paměti a odpovídá rychleji." },
+          { title: "Aplikace hned", text: "Otevři aplikaci a je hned nad tvým chatem, připravená k použití. Pošli Stelle zprávu a aplikace ustoupí stranou, aby byla vidět odpověď." },
+          { title: "Náhledy složek", text: "Složky se otevírají jako mřížka náhledů: fotky, první stránka každého PDF a videa označená ikonou přehrávání. Jakýkoli soubor otevřeš přímo ve Stelle." },
+          { title: "Vyhledávání, které ti rozumí", text: "Najdi dřívější konverzace a soubory tím, že je popíšeš, ne jen podle přesných slov." },
+          { title: "Anonymní zpětná vazba", text: "Nová možnost v „Odeslat zpětnou vazbu“ vynechá tvé jméno a e-mail." },
+          "Opravy chyb a vyšší spolehlivost.",
+        ],
+      },
+      da: {
+        title: "Hurtigere, lettere og apps, der åbner med det samme",
+        summary: "Stella bruger langt mindre hukommelse og svarer hurtigere, apps åbner med det samme oven på din chat, mapper viser forhåndsvisninger, og søgningen finder det, du beskriver.",
+        highlights: [
+          { title: "Hurtigere og lettere", text: "Stella bruger langt mindre hukommelse i tomgang og svarer hurtigere." },
+          { title: "Apps åbner med det samme", text: "Åbn en app, og den ligger lige oven på din chat, klar til brug. Send Stella en besked, og appen træder til side, så du kan se svaret." },
+          { title: "Se dine mapper", text: "Mapper åbner som et gitter af forhåndsvisninger: fotos, første side af hver PDF og videoer markeret med et afspilningsmærke. Åbn enhver fil uden at forlade Stella." },
+          { title: "Søgning, der forstår dig", text: "Find tidligere samtaler og filer ved at beskrive dem, ikke kun med de præcise ord." },
+          { title: "Send feedback anonymt", text: "En ny mulighed i \"Send feedback\" udelader dit navn og din e-mail." },
+          "Fejlrettelser og forbedret pålidelighed.",
+        ],
+      },
+      de: {
+        title: "Schneller, leichter und Apps, die sofort öffnen",
+        summary: "Stella braucht viel weniger Speicher und antwortet schneller, Apps öffnen sich sofort über deinem Chat, Ordner zeigen Vorschauen, und die Suche findet, was du beschreibst.",
+        highlights: [
+          { title: "Schneller und leichter", text: "Stella braucht im Leerlauf viel weniger Arbeitsspeicher und antwortet schneller." },
+          { title: "Apps öffnen sofort", text: "Öffne eine App, und sie ist sofort über deinem Chat da, bereit zur Nutzung. Schreib Stella eine Nachricht, und die App tritt beiseite, damit du die Antwort siehst." },
+          { title: "Deine Ordner im Blick", text: "Ordner öffnen sich als Raster mit Vorschauen: Fotos, die erste Seite jeder PDF und Videos mit einem Play-Symbol. Öffne jede Datei, ohne Stella zu verlassen." },
+          { title: "Eine Suche, die dich versteht", text: "Finde frühere Unterhaltungen und Dateien, indem du sie beschreibst, nicht nur über die genauen Wörter." },
+          { title: "Anonymes Feedback", text: "Eine neue Option unter „Feedback senden“ lässt deinen Namen und deine E-Mail-Adresse weg." },
+          "Fehlerbehebungen und Verbesserungen der Zuverlässigkeit.",
+        ],
+      },
+      el: {
+        title: "Πιο γρήγορη, πιο ελαφριά και Εφαρμογές που ανοίγουν αμέσως",
+        summary: "Η Stella χρησιμοποιεί πολύ λιγότερη μνήμη και απαντά πιο γρήγορα, οι Εφαρμογές ανοίγουν αμέσως πάνω από τη συνομιλία σου, οι φάκελοι δείχνουν προεπισκοπήσεις και η αναζήτηση βρίσκει ό,τι περιγράφεις.",
+        highlights: [
+          { title: "Πιο γρήγορη και πιο ελαφριά", text: "Η Stella χρησιμοποιεί πολύ λιγότερη μνήμη όταν είναι σε αδράνεια και απαντά πιο γρήγορα." },
+          { title: "Εφαρμογές αμέσως", text: "Άνοιξε μια Εφαρμογή και είναι αμέσως εκεί, πάνω από τη συνομιλία σου, έτοιμη για χρήση. Στείλε ένα μήνυμα στη Stella και η Εφαρμογή παραμερίζει για να δεις την απάντηση." },
+          { title: "Δες τους φακέλους σου", text: "Οι φάκελοι ανοίγουν ως πλέγμα προεπισκοπήσεων: φωτογραφίες, η πρώτη σελίδα κάθε PDF και βίντεο με σήμα αναπαραγωγής. Άνοιξε οποιοδήποτε αρχείο χωρίς να φύγεις από τη Stella." },
+          { title: "Αναζήτηση που σε καταλαβαίνει", text: "Βρες παλιές συνομιλίες και αρχεία περιγράφοντάς τα, όχι μόνο με τις ακριβείς λέξεις." },
+          { title: "Ανώνυμα σχόλια", text: "Μια νέα επιλογή στην «Αποστολή σχολίων» παραλείπει το όνομα και το email σου." },
+          "Διορθώσεις σφαλμάτων και βελτιώσεις αξιοπιστίας.",
+        ],
+      },
+      es: {
+        title: "Más rápida, más ligera y Apps que se abren al instante",
+        summary: "Stella usa mucha menos memoria y responde más rápido, las Apps se abren al instante sobre tu chat, las carpetas muestran vistas previas y la búsqueda encuentra lo que describes.",
+        highlights: [
+          { title: "Más rápida y ligera", text: "Stella usa mucha menos memoria cuando está en reposo y responde más rápido." },
+          { title: "Apps al instante", text: "Abre una App y aparece sobre tu chat, lista para usar. Envía un mensaje a Stella y la App se aparta para que veas la respuesta." },
+          { title: "Tus carpetas a la vista", text: "Las carpetas se abren como una cuadrícula de vistas previas: fotos, la primera página de cada PDF y vídeos marcados con un icono de reproducción. Abre cualquier archivo sin salir de Stella." },
+          { title: "Una búsqueda que te entiende", text: "Encuentra conversaciones y archivos anteriores describiéndolos, no solo con las palabras exactas." },
+          { title: "Comentarios anónimos", text: "Una nueva opción en «Enviar comentarios» deja fuera tu nombre y tu correo electrónico." },
+          "Correcciones de errores y mejoras de fiabilidad.",
+        ],
+      },
+      fi: {
+        title: "Nopeampi, kevyempi ja heti aukeavat sovellukset",
+        summary: "Stella käyttää paljon vähemmän muistia ja vastaa nopeammin, sovellukset aukeavat heti keskustelusi päälle, kansiot näyttävät esikatselut ja haku löytää sen, mitä kuvailet.",
+        highlights: [
+          { title: "Nopeampi ja kevyempi", text: "Stella käyttää joutokäynnillä paljon vähemmän muistia ja vastaa nopeammin." },
+          { title: "Sovellukset aukeavat heti", text: "Avaa sovellus, ja se on heti keskustelusi päällä käyttövalmiina. Lähetä Stellalle viesti, niin sovellus siirtyy sivuun ja näet vastauksen." },
+          { title: "Näe kansiosi", text: "Kansiot aukeavat esikatseluruudukkona: valokuvat, jokaisen PDF:n ensimmäinen sivu ja videot toistomerkillä. Avaa mikä tahansa tiedosto poistumatta Stellasta." },
+          { title: "Haku, joka ymmärtää sinua", text: "Löydä aiemmat keskustelut ja tiedostot kuvailemalla niitä, ei vain tarkoilla sanoilla." },
+          { title: "Palautetta nimettömänä", text: "Uusi vaihtoehto kohdassa ”Lähetä palautetta” jättää nimesi ja sähköpostiosoitteesi pois." },
+          "Virhekorjauksia ja parempaa luotettavuutta.",
+        ],
+      },
+      fr: {
+        title: "Plus rapide, plus léger, et des Apps qui s'ouvrent instantanément",
+        summary: "Stella utilise beaucoup moins de mémoire et répond plus vite, les Apps s'ouvrent instantanément par-dessus ta conversation, les dossiers affichent des aperçus et la recherche trouve ce que tu décris.",
+        highlights: [
+          { title: "Plus rapide et plus léger", text: "Stella utilise beaucoup moins de mémoire au repos et répond plus vite." },
+          { title: "Des Apps instantanées", text: "Ouvre une App et elle est là, par-dessus ta conversation, prête à l'emploi. Envoie un message à Stella et l'App s'écarte pour que tu voies la réponse." },
+          { title: "Tes dossiers en aperçu", text: "Les dossiers s'ouvrent en grille d'aperçus : photos, première page de chaque PDF et vidéos marquées d'un badge de lecture. Ouvre n'importe quel fichier sans quitter Stella." },
+          { title: "Une recherche qui te comprend", text: "Retrouve tes anciennes conversations et tes fichiers en les décrivant, pas seulement avec les mots exacts." },
+          { title: "Avis anonyme", text: "Une nouvelle option dans « Envoyer un avis » laisse de côté ton nom et ton adresse e-mail." },
+          "Corrections de bugs et fiabilité améliorée.",
+        ],
+      },
+      he: {
+        title: "מהירה יותר, קלה יותר, ואפליקציות שנפתחות מיד",
+        summary: "Stella צורכת הרבה פחות זיכרון ומגיבה מהר יותר, אפליקציות נפתחות מיד מעל הצ'אט, תיקיות מציגות תצוגות מקדימות, והחיפוש מוצא את מה שמתארים לו.",
+        highlights: [
+          { title: "מהירה וקלה יותר", text: "Stella צורכת הרבה פחות זיכרון כשהיא במצב המתנה, ומגיבה מהר יותר." },
+          { title: "אפליקציות שנפתחות מיד", text: "פותחים אפליקציה והיא מופיעה מיד מעל הצ'אט, מוכנה לשימוש. שולחים הודעה ל-Stella והאפליקציה זזה הצידה כדי שאפשר יהיה לראות את התשובה." },
+          { title: "לראות את התיקיות", text: "תיקיות נפתחות כרשת של תצוגות מקדימות: תמונות, העמוד הראשון של כל PDF וסרטונים עם סימן הפעלה. אפשר לפתוח כל קובץ בלי לצאת מ-Stella." },
+          { title: "חיפוש שמבין אותך", text: "מוצאים שיחות וקבצים קודמים לפי תיאור, ולא רק לפי המילים המדויקות." },
+          { title: "משוב אנונימי", text: "אפשרות חדשה ב\"שלח משוב\" משמיטה את השם ואת כתובת האימייל שלך." },
+          "תיקוני באגים ושיפורי אמינות.",
+        ],
+      },
+      hi: {
+        title: "ज़्यादा तेज़, ज़्यादा हल्की, और तुरंत खुलने वाले ऐप्स",
+        summary: "Stella अब बहुत कम मेमोरी इस्तेमाल करती है और तेज़ी से जवाब देती है, ऐप्स आपकी चैट के ऊपर तुरंत खुलते हैं, फ़ोल्डर प्रीव्यू दिखाते हैं, और सर्च वह ढूँढ लेता है जिसका आप वर्णन करते हैं।",
+        highlights: [
+          { title: "ज़्यादा तेज़ और हल्की", text: "खाली बैठे होने पर Stella अब बहुत कम मेमोरी इस्तेमाल करती है और तेज़ी से जवाब देती है।" },
+          { title: "ऐप्स तुरंत खुलते हैं", text: "कोई ऐप खोलें और वह तुरंत आपकी चैट के ऊपर इस्तेमाल के लिए तैयार मिलेगा। Stella को मैसेज भेजें, तो ऐप किनारे हो जाता है ताकि आप जवाब देख सकें।" },
+          { title: "अपने फ़ोल्डर देखें", text: "फ़ोल्डर प्रीव्यू के ग्रिड के रूप में खुलते हैं: फ़ोटो, हर PDF का पहला पेज, और प्ले बैज वाले वीडियो। Stella छोड़े बिना कोई भी फ़ाइल खोलें।" },
+          { title: "आपको समझने वाला सर्च", text: "पुरानी बातचीत और फ़ाइलें सिर्फ़ सटीक शब्दों से नहीं, बल्कि उनका वर्णन करके ढूँढें।" },
+          { title: "गुमनाम रूप से फ़ीडबैक भेजें", text: "\"प्रतिक्रिया भेजें\" में एक नया विकल्प आपका नाम और ईमेल शामिल नहीं करता।" },
+          "बग फ़िक्स और विश्वसनीयता में सुधार।",
+        ],
+      },
+      hu: {
+        title: "Gyorsabb, könnyebb, és azonnal nyíló alkalmazások",
+        summary: "A Stella sokkal kevesebb memóriát használ és gyorsabban válaszol, az alkalmazások azonnal megnyílnak a csevegésed fölött, a mappák előnézeteket mutatnak, a keresés pedig megtalálja, amit leírsz.",
+        highlights: [
+          { title: "Gyorsabb és könnyebb", text: "A Stella üresjáratban sokkal kevesebb memóriát használ, és gyorsabban válaszol." },
+          { title: "Azonnal nyíló alkalmazások", text: "Nyiss meg egy alkalmazást, és máris ott van a csevegésed fölött, használatra készen. Küldj üzenetet a Stellának, és az alkalmazás félreáll, hogy lásd a választ." },
+          { title: "Lásd a mappáidat", text: "A mappák előnézetek rácsaként nyílnak meg: fotók, minden PDF első oldala és lejátszásjelzéssel ellátott videók. Bármelyik fájlt megnyithatod a Stella elhagyása nélkül." },
+          { title: "Keresés, amely megért", text: "Korábbi beszélgetéseket és fájlokat úgy is megtalálsz, hogy leírod őket, nem csak a pontos szavakkal." },
+          { title: "Névtelen visszajelzés", text: "A „Visszajelzés küldése” új lehetősége kihagyja a neved és az e-mail-címed." },
+          "Hibajavítások és megbízhatósági fejlesztések.",
+        ],
+      },
+      id: {
+        title: "Lebih cepat, lebih ringan, dan Aplikasi yang langsung terbuka",
+        summary: "Stella memakai jauh lebih sedikit memori dan merespons lebih cepat, Aplikasi langsung terbuka di atas chatmu, folder menampilkan pratinjau, dan pencarian menemukan apa yang kamu gambarkan.",
+        highlights: [
+          { title: "Lebih cepat dan ringan", text: "Stella memakai jauh lebih sedikit memori saat menganggur dan merespons lebih cepat." },
+          { title: "Aplikasi langsung terbuka", text: "Buka Aplikasi dan langsung muncul di atas chatmu, siap dipakai. Kirim pesan ke Stella dan Aplikasi akan menyingkir agar kamu bisa melihat jawabannya." },
+          { title: "Lihat foldermu", text: "Folder terbuka sebagai kisi pratinjau: foto, halaman pertama setiap PDF, dan video bertanda lencana putar. Buka file apa pun tanpa meninggalkan Stella." },
+          { title: "Pencarian yang memahamimu", text: "Temukan percakapan dan file lama dengan menggambarkannya, bukan hanya dengan kata yang persis." },
+          { title: "Kirim masukan secara anonim", text: "Opsi baru di \"Kirim masukan\" tidak menyertakan nama dan emailmu." },
+          "Perbaikan bug dan peningkatan keandalan.",
+        ],
+      },
+      it: {
+        title: "Più veloce, più leggera e App che si aprono all'istante",
+        summary: "Stella usa molta meno memoria e risponde più in fretta, le App si aprono all'istante sopra la chat, le cartelle mostrano le anteprime e la ricerca trova ciò che descrivi.",
+        highlights: [
+          { title: "Più veloce e leggera", text: "Stella usa molta meno memoria quando è inattiva e risponde più in fretta." },
+          { title: "App all'istante", text: "Apri un'App ed è subito lì sopra la chat, pronta all'uso. Invia un messaggio a Stella e l'App si sposta di lato per farti vedere la risposta." },
+          { title: "Le tue cartelle in anteprima", text: "Le cartelle si aprono come una griglia di anteprime: foto, la prima pagina di ogni PDF e video segnati con un'icona di riproduzione. Apri qualsiasi file senza uscire da Stella." },
+          { title: "Una ricerca che ti capisce", text: "Trova conversazioni e file passati descrivendoli, non solo con le parole esatte." },
+          { title: "Feedback anonimo", text: "Una nuova opzione in «Invia feedback» omette il tuo nome e la tua email." },
+          "Correzioni di bug e maggiore affidabilità.",
+        ],
+      },
+      ja: {
+        title: "より速く、より軽く、アプリはすぐに開く",
+        summary: "Stella はメモリの使用量が大幅に減り、応答も速くなりました。アプリはチャットの上にすぐ開き、フォルダはプレビューで表示され、検索は説明するだけで見つかります。",
+        highlights: [
+          { title: "より速く、より軽く", text: "待機中の Stella のメモリ使用量が大幅に減り、応答も速くなりました。" },
+          { title: "アプリがすぐに開く", text: "アプリを開くと、チャットの上にすぐ表示され、そのまま使えます。Stella にメッセージを送ると、返信が見えるようにアプリが脇に寄ります。" },
+          { title: "フォルダをひと目で", text: "フォルダはプレビューのグリッドで開きます。写真、各 PDF の最初のページ、再生バッジ付きの動画が並びます。Stella から離れずにどのファイルも開けます。" },
+          { title: "意味がわかる検索", text: "過去の会話やファイルを、正確な言葉だけでなく、内容を説明して探せます。" },
+          { title: "匿名でフィードバック", text: "「フィードバックを送る」の新しいオプションで、名前とメールアドレスを含めずに送れます。" },
+          "バグの修正と信頼性の向上。",
+        ],
+      },
+      ko: {
+        title: "더 빠르고 가벼워졌고, 앱이 바로 열려요",
+        summary: "Stella가 메모리를 훨씬 적게 쓰고 더 빠르게 응답해요. 앱은 채팅 위에 바로 열리고, 폴더는 미리보기로 보이며, 검색은 설명만으로 찾아 줘요.",
+        highlights: [
+          { title: "더 빠르고 가볍게", text: "쉬고 있을 때 Stella가 쓰는 메모리가 훨씬 줄었고, 응답도 더 빨라졌어요." },
+          { title: "앱이 바로 열려요", text: "앱을 열면 채팅 위에 바로 나타나 곧바로 쓸 수 있어요. Stella에게 메시지를 보내면 답변이 보이도록 앱이 옆으로 비켜나요." },
+          { title: "폴더를 한눈에", text: "폴더가 미리보기 격자로 열려요. 사진, 각 PDF의 첫 페이지, 재생 배지가 붙은 동영상이 보여요. Stella를 떠나지 않고 어떤 파일이든 열 수 있어요." },
+          { title: "나를 이해하는 검색", text: "정확한 단어가 아니어도, 설명만으로 지난 대화와 파일을 찾을 수 있어요." },
+          { title: "익명으로 피드백 보내기", text: "'피드백 보내기'의 새 옵션을 쓰면 이름과 이메일 없이 보낼 수 있어요." },
+          "버그 수정 및 안정성 개선.",
+        ],
+      },
+      nb: {
+        title: "Raskere, lettere og apper som åpnes med en gang",
+        summary: "Stella bruker langt mindre minne og svarer raskere, apper åpnes med en gang over chatten, mapper viser forhåndsvisninger, og søket finner det du beskriver.",
+        highlights: [
+          { title: "Raskere og lettere", text: "Stella bruker langt mindre minne i hvilemodus og svarer raskere." },
+          { title: "Apper åpnes med en gang", text: "Åpne en app, og den ligger rett over chatten, klar til bruk. Send Stella en melding, så flytter appen seg til side slik at du ser svaret." },
+          { title: "Se mappene dine", text: "Mapper åpnes som et rutenett med forhåndsvisninger: bilder, første side av hver PDF og videoer merket med et avspillingsmerke. Åpne hvilken som helst fil uten å forlate Stella." },
+          { title: "Søk som forstår deg", text: "Finn tidligere samtaler og filer ved å beskrive dem, ikke bare med de nøyaktige ordene." },
+          { title: "Send tilbakemelding anonymt", text: "Et nytt valg i «Send tilbakemelding» utelater navnet og e-postadressen din." },
+          "Feilrettinger og bedre pålitelighet.",
+        ],
+      },
+      nl: {
+        title: "Sneller, lichter en Apps die meteen openen",
+        summary: "Stella gebruikt veel minder geheugen en reageert sneller, Apps openen meteen boven je chat, mappen tonen voorbeelden en zoeken vindt wat je beschrijft.",
+        highlights: [
+          { title: "Sneller en lichter", text: "Stella gebruikt veel minder geheugen als ze niets doet, en reageert sneller." },
+          { title: "Apps openen meteen", text: "Open een App en hij staat meteen boven je chat, klaar voor gebruik. Stuur Stella een bericht en de App gaat opzij zodat je het antwoord ziet." },
+          { title: "Zie je mappen", text: "Mappen openen als een raster met voorbeelden: foto's, de eerste pagina van elke pdf en video's met een afspeelsymbool. Open elk bestand zonder Stella te verlaten." },
+          { title: "Zoeken dat je begrijpt", text: "Vind eerdere gesprekken en bestanden door ze te beschrijven, niet alleen met de exacte woorden." },
+          { title: "Anoniem feedback sturen", text: "Een nieuwe optie in 'Feedback sturen' laat je naam en e-mailadres weg." },
+          "Bugfixes en betere betrouwbaarheid.",
+        ],
+      },
+      pl: {
+        title: "Szybciej, lżej i aplikacje, które otwierają się od razu",
+        summary: "Stella zużywa znacznie mniej pamięci i odpowiada szybciej, aplikacje otwierają się od razu nad czatem, foldery pokazują podglądy, a wyszukiwanie znajduje to, co opiszesz.",
+        highlights: [
+          { title: "Szybciej i lżej", text: "Stella zużywa znacznie mniej pamięci w bezczynności i odpowiada szybciej." },
+          { title: "Aplikacje od razu", text: "Otwórz aplikację, a pojawi się od razu nad Twoim czatem, gotowa do użycia. Wyślij Stelli wiadomość, a aplikacja odsunie się na bok i pokaże odpowiedź." },
+          { title: "Podgląd folderów", text: "Foldery otwierają się jako siatka podglądów: zdjęcia, pierwsza strona każdego PDF-a i filmy oznaczone ikoną odtwarzania. Otwórz dowolny plik bez wychodzenia ze Stelli." },
+          { title: "Wyszukiwanie, które Cię rozumie", text: "Znajduj wcześniejsze rozmowy i pliki, opisując je, a nie tylko wpisując dokładne słowa." },
+          { title: "Anonimowa opinia", text: "Nowa opcja w „Wyślij opinię” pomija Twoje imię i adres e-mail." },
+          "Poprawki błędów i większa niezawodność.",
+        ],
+      },
+      pt: {
+        title: "Mais rápida, mais leve e Apps que abrem na hora",
+        summary: "A Stella usa muito menos memória e responde mais rápido, os Apps abrem na hora sobre o seu chat, as pastas mostram prévias e a busca encontra o que você descreve.",
+        highlights: [
+          { title: "Mais rápida e mais leve", text: "A Stella usa muito menos memória quando está ociosa e responde mais rápido." },
+          { title: "Apps na hora", text: "Abra um App e ele aparece sobre o seu chat, pronto para usar. Envie uma mensagem para a Stella e o App sai da frente para você ver a resposta." },
+          { title: "Veja suas pastas", text: "As pastas abrem como uma grade de prévias: fotos, a primeira página de cada PDF e vídeos marcados com um selo de reprodução. Abra qualquer arquivo sem sair da Stella." },
+          { title: "Uma busca que entende você", text: "Encontre conversas e arquivos anteriores descrevendo-os, não só pelas palavras exatas." },
+          { title: "Comentário anônimo", text: "Uma nova opção em \"Enviar comentário\" deixa de fora seu nome e seu e-mail." },
+          "Correções de bugs e melhorias de confiabilidade.",
+        ],
+      },
+      ro: {
+        title: "Mai rapidă, mai ușoară și aplicații care se deschid instant",
+        summary: "Stella folosește mult mai puțină memorie și răspunde mai repede, aplicațiile se deschid instant peste chat, folderele arată previzualizări, iar căutarea găsește ce descrii.",
+        highlights: [
+          { title: "Mai rapidă și mai ușoară", text: "Stella folosește mult mai puțină memorie când stă inactivă și răspunde mai repede." },
+          { title: "Aplicații instant", text: "Deschide o aplicație și e chiar acolo, peste chat, gata de folosit. Trimite-i un mesaj Stellei și aplicația se dă la o parte ca să vezi răspunsul." },
+          { title: "Vezi-ți folderele", text: "Folderele se deschid ca o grilă de previzualizări: fotografii, prima pagină a fiecărui PDF și videoclipuri marcate cu o insignă de redare. Deschide orice fișier fără să părăsești Stella." },
+          { title: "O căutare care te înțelege", text: "Găsește conversații și fișiere mai vechi descriindu-le, nu doar după cuvintele exacte." },
+          { title: "Feedback anonim", text: "O nouă opțiune în „Trimite feedback” îți omite numele și adresa de e-mail." },
+          "Remedieri de erori și fiabilitate îmbunătățită.",
+        ],
+      },
+      ru: {
+        title: "Быстрее, легче и приложения, которые открываются мгновенно",
+        summary: "Stella расходует гораздо меньше памяти и отвечает быстрее, приложения мгновенно открываются поверх чата, папки показывают превью, а поиск находит то, что вы описываете.",
+        highlights: [
+          { title: "Быстрее и легче", text: "В режиме ожидания Stella расходует гораздо меньше памяти и отвечает быстрее." },
+          { title: "Приложения открываются мгновенно", text: "Откройте приложение, и оно сразу появится поверх чата, готовое к работе. Отправьте Stella сообщение, и приложение отойдёт в сторону, чтобы вы увидели ответ." },
+          { title: "Папки с превью", text: "Папки открываются сеткой превью: фотографии, первая страница каждого PDF и видео со значком воспроизведения. Открывайте любой файл, не выходя из Stella." },
+          { title: "Поиск, который вас понимает", text: "Находите прошлые разговоры и файлы, описывая их, а не только по точным словам." },
+          { title: "Анонимный отзыв", text: "Новый вариант в «Отправить отзыв» не передаёт ваше имя и адрес электронной почты." },
+          "Исправления ошибок и повышение надёжности.",
+        ],
+      },
+      sv: {
+        title: "Snabbare, lättare och appar som öppnas direkt",
+        summary: "Stella använder mycket mindre minne och svarar snabbare, appar öppnas direkt ovanpå chatten, mappar visar förhandsvisningar och sökningen hittar det du beskriver.",
+        highlights: [
+          { title: "Snabbare och lättare", text: "Stella använder mycket mindre minne i viloläge och svarar snabbare." },
+          { title: "Appar öppnas direkt", text: "Öppna en app så ligger den direkt ovanpå chatten, redo att användas. Skicka ett meddelande till Stella så flyttar sig appen åt sidan så att du ser svaret." },
+          { title: "Se dina mappar", text: "Mappar öppnas som ett rutnät av förhandsvisningar: foton, första sidan i varje PDF och videor märkta med en uppspelningsikon. Öppna vilken fil som helst utan att lämna Stella." },
+          { title: "Sökning som förstår dig", text: "Hitta tidigare konversationer och filer genom att beskriva dem, inte bara med de exakta orden." },
+          { title: "Skicka feedback anonymt", text: "Ett nytt alternativ i ”Skicka feedback” utelämnar ditt namn och din e-postadress." },
+          "Buggfixar och förbättrad tillförlitlighet.",
+        ],
+      },
+      th: {
+        title: "เร็วขึ้น เบาขึ้น และแอปที่เปิดได้ทันที",
+        summary: "Stella ใช้หน่วยความจำน้อยลงมากและตอบเร็วขึ้น แอปเปิดขึ้นทันทีเหนือแชทของคุณ โฟลเดอร์แสดงภาพตัวอย่าง และการค้นหาเจอสิ่งที่คุณอธิบาย",
+        highlights: [
+          { title: "เร็วขึ้นและเบาขึ้น", text: "Stella ใช้หน่วยความจำน้อยลงมากขณะไม่ได้ทำงาน และตอบได้เร็วขึ้น" },
+          { title: "แอปเปิดได้ทันที", text: "เปิดแอปแล้วแอปจะขึ้นมาเหนือแชทของคุณทันที พร้อมใช้งาน ส่งข้อความถึง Stella แล้วแอปจะหลบไปด้านข้างให้คุณเห็นคำตอบ" },
+          { title: "ดูโฟลเดอร์ของคุณ", text: "โฟลเดอร์เปิดเป็นตารางภาพตัวอย่าง: รูปภาพ หน้าแรกของ PDF แต่ละไฟล์ และวิดีโอที่มีป้ายปุ่มเล่น เปิดไฟล์ใดก็ได้โดยไม่ต้องออกจาก Stella" },
+          { title: "การค้นหาที่เข้าใจคุณ", text: "ค้นหาบทสนทนาและไฟล์เก่าๆ ได้ด้วยการอธิบาย ไม่ใช่แค่คำที่ตรงกันเท่านั้น" },
+          { title: "ส่งความคิดเห็นโดยไม่ระบุตัวตน", text: "ตัวเลือกใหม่ใน \"ส่งความคิดเห็น\" จะไม่แนบชื่อและอีเมลของคุณ" },
+          "แก้ไขข้อบกพร่องและปรับปรุงความเสถียร",
+        ],
+      },
+      tr: {
+        title: "Daha hızlı, daha hafif ve anında açılan uygulamalar",
+        summary: "Stella çok daha az bellek kullanıyor ve daha hızlı yanıt veriyor; uygulamalar sohbetinin üzerinde anında açılıyor, klasörler önizleme gösteriyor ve arama tarif ettiğin şeyi buluyor.",
+        highlights: [
+          { title: "Daha hızlı ve daha hafif", text: "Stella boşta beklerken çok daha az bellek kullanıyor ve daha hızlı yanıt veriyor." },
+          { title: "Anında açılan uygulamalar", text: "Bir uygulama aç, hemen sohbetinin üzerinde kullanıma hazır olsun. Stella'ya bir mesaj gönder, yanıtı görebilmen için uygulama kenara çekilsin." },
+          { title: "Klasörlerini gör", text: "Klasörler önizleme ızgarası olarak açılır: fotoğraflar, her PDF'in ilk sayfası ve oynatma rozetiyle işaretlenmiş videolar. Stella'dan çıkmadan istediğin dosyayı aç." },
+          { title: "Seni anlayan arama", text: "Geçmiş sohbetleri ve dosyaları yalnızca tam kelimelerle değil, tarif ederek bul." },
+          { title: "Anonim geri bildirim", text: "\"Geri bildirim gönder\" içindeki yeni bir seçenek adını ve e-posta adresini dışarıda bırakır." },
+          "Hata düzeltmeleri ve güvenilirlik iyileştirmeleri.",
+        ],
+      },
+      vi: {
+        title: "Nhanh hơn, nhẹ hơn và Ứng dụng mở tức thì",
+        summary: "Stella dùng ít bộ nhớ hơn nhiều và phản hồi nhanh hơn, Ứng dụng mở tức thì ngay trên cuộc trò chuyện, thư mục hiển thị bản xem trước và tìm kiếm tìm ra thứ bạn mô tả.",
+        highlights: [
+          { title: "Nhanh hơn, nhẹ hơn", text: "Stella dùng ít bộ nhớ hơn nhiều khi đang rảnh và phản hồi nhanh hơn." },
+          { title: "Ứng dụng mở tức thì", text: "Mở một Ứng dụng và nó hiện ngay trên cuộc trò chuyện, sẵn sàng để dùng. Gửi tin nhắn cho Stella và Ứng dụng sẽ tránh sang một bên để bạn thấy câu trả lời." },
+          { title: "Xem thư mục của bạn", text: "Thư mục mở ra dưới dạng lưới bản xem trước: ảnh, trang đầu của mỗi tệp PDF và video có huy hiệu phát. Mở bất kỳ tệp nào mà không cần rời Stella." },
+          { title: "Tìm kiếm hiểu bạn", text: "Tìm lại các cuộc trò chuyện và tệp trước đây bằng cách mô tả chúng, không chỉ bằng đúng từ ngữ." },
+          { title: "Gửi phản hồi ẩn danh", text: "Một tùy chọn mới trong \"Gửi phản hồi\" sẽ bỏ tên và email của bạn." },
+          "Sửa lỗi và cải thiện độ ổn định.",
+        ],
+      },
+      "zh-Hans": {
+        title: "更快、更轻，应用即开即用",
+        summary: "Stella 占用的内存大幅减少，响应更快；应用在聊天上方即时打开，文件夹显示预览，搜索能按你的描述找到内容。",
+        highlights: [
+          { title: "更快、更轻", text: "Stella 闲置时占用的内存大幅减少，响应也更快。" },
+          { title: "应用即开即用", text: "打开一个应用，它会立即出现在聊天上方，随时可用。给 Stella 发消息时，应用会让到一旁，方便你看到回复。" },
+          { title: "一眼看清文件夹", text: "文件夹以预览网格打开：照片、每个 PDF 的第一页，以及带播放标记的视频。无需离开 Stella 即可打开任何文件。" },
+          { title: "懂你的搜索", text: "通过描述来找到过去的对话和文件，而不只靠精确的字词。" },
+          { title: "匿名发送反馈", text: "“发送反馈”中的新选项不会附上你的姓名和邮箱。" },
+          "错误修复和可靠性改进。",
+        ],
+      },
+      "zh-Hant": {
+        title: "更快、更輕巧，應用程式即開即用",
+        summary: "Stella 使用的記憶體大幅減少，回應更快；應用程式在聊天上方即時開啟，資料夾顯示預覽，搜尋能依你的描述找到內容。",
+        highlights: [
+          { title: "更快、更輕巧", text: "Stella 閒置時使用的記憶體大幅減少，回應也更快。" },
+          { title: "應用程式即開即用", text: "開啟應用程式，它會立即出現在聊天上方，隨時可用。傳訊息給 Stella 時，應用程式會讓到一旁，方便你看到回覆。" },
+          { title: "一眼看清資料夾", text: "資料夾以預覽網格開啟：照片、每個 PDF 的第一頁，以及帶有播放標記的影片。不必離開 Stella 就能開啟任何檔案。" },
+          { title: "懂你的搜尋", text: "透過描述找到過去的對話和檔案，而不只靠精確的字詞。" },
+          { title: "匿名傳送回饋", text: "「傳送回饋」中的新選項不會附上你的姓名和電子郵件。" },
+          "錯誤修正與可靠性改善。",
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-06",
+    release: 90.2,
+    at: "2026-12-06T16:23:34.347Z",
+    title: "Updates go through again",
+    summary: "If Stella stopped taking updates on your computer and kept saying a new version wouldn't start, it updates again.",
+    tags: ["Fixes"],
+    highlights: [
+      {
+        title: "Updates go through again",
+        text: "Some computers kept saying a new version of Stella wouldn't start and stayed on an older one. They now update to the latest version on their own.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-06",
+    release: 90.1,
+    at: "2026-12-06T13:59:37.776Z",
+    title: "Stella keeps working through an update",
+    summary: "If Stella updates while it's replying, the computer doing the work keeps showing it's still working, and links in Views open again.",
+    tags: ["Fixes"],
+    highlights: [
+      {
+        title: "Keeps working through an update",
+        text: "If Stella updates and relaunches in the middle of a reply, the computer doing the work keeps showing that Stella is working until the reply is done.",
+      },
+    ],
+    more: [
+      "Links in Views open again, and a link to a file in your Drive opens its preview.",
+      "A prompt you answer for your whole account on one device, like the Claude sync notice or Connect your plan, stays closed on every device.",
+      "A change that can't be installed no longer shows an Update button that does nothing.",
+      "When an update merges with changes you made to Stella, it keeps what those changes were for.",
+      "A message sent from another device while you press Stop is kept and answered.",
+      "Your welcome-back summary waits for everything that arrived while you were away.",
+    ],
+  },
+  {
+    date: "2026-12-06",
+    release: 90,
+    at: "2026-12-06T11:21:04.608Z",
+    title: "No lost messages, and one Update button",
+    summary: "A message you send while Stella is thinking is never lost, Notifications gather everything that's ready behind a single Update, and updates no longer get stuck.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      {
+        title: "No lost messages",
+        text: "A message you send while Stella is still thinking always gets through, even if you stop the reply or it fails, and it never stays stuck as sending.",
+      },
+      {
+        title: "One Update button",
+        text: "Notifications show a single Update for everything that's ready, only when something is waiting on you. If you press Update while changes are still being prepared, Stella remembers and brings them in when they're ready.",
+      },
+    ],
+    more: [
+      "Updates no longer get stuck when a stray file is in the way.",
+      "Buttons, cards and fields inside interactive replies are easier to see in light, dark and every Look.",
+      "Gemini replies through your Google plan try once more on their own and never show a raw error.",
+      "Your Drive folder keeps every file safe when a sync is interrupted or two copies conflict.",
+    ],
+  },
+  {
+    date: "2026-12-05",
+    release: 89,
+    at: "2026-12-06T03:01:33.000Z",
+    title: "Charts and buttons in your chat, and post-quantum security",
+    summary: "Stella's replies can carry a live chart and buttons you tap to answer, your Drive is also a folder on your computer, and updates, sign-ins and secrets are protected with post-quantum cryptography.",
+    tags: ["New", "Improvements"],
+    demos: [
+      { id: "inline-views", label: "A reply about Lisbon fares carries a live bar chart: pointing at October shows its fare, and tapping Watch October marks it picked and sends it as the answer." },
+    ],
+    highlights: [
+      {
+        title: "Charts and buttons in your chat",
+        text: "When an answer compares a few numbers, Stella draws a live chart right in its reply, and a quick question comes with buttons you tap to answer. Your pick stays marked on all your devices.",
+        demo: "inline-views",
+      },
+      "Updates, sign-ins, the links between your devices and your saved secrets are now also protected by post-quantum cryptography, so they stay safe against future quantum computers.",
+      "Your Stella Drive is also a folder on your computer, .stella/drive in your home folder, kept in sync both ways: add, change or delete a file there and your Drive follows on every device.",
+    ],
+    more: ["When you've scrolled up, a new reply's preview shows in a solid bubble that's easy to read."],
+  },  {
+    date: "2026-12-05",
+    release: 88,
+    at: "2026-12-06T00:16:54.000Z",
+    title: "Tasks you can watch, and a model switch when you hit a limit",
+    summary: "Each running task draws its work as a stroke of ink in Activity, Stella offers to switch models when a Claude or Gemini model reaches its limit, and ChatGPT plan sign-ins renew on their own.",
+    tags: ["New", "Improvements", "Fixes"],
+    demos: [
+      { id: "activity-ink", label: "Three tasks in Activity, sped up about 50 times: a burst of work swells its stroke, steady work flows evenly, and a task waiting on you trails off into dots." },
+      { id: "model-switch", label: "A reply pauses at the Claude plan's Opus limit; Continue with Sonnet carries the same reply on, without sending the message again." },
+    ],
+    highlights: [
+      {
+        title: "Watch your tasks work",
+        text: "Each running task in Activity draws its last few minutes as a stroke of ink: a burst of work swells it, steady work flows evenly, and quiet stretches thin to a straight hairline, with dots while a task waits on you.",
+        demo: "activity-ink",
+      },
+      {
+        title: "Switch models in one click",
+        text: "When a Claude or Gemini model reaches its limit, Stella asks before switching: carry on with another model your plan still has room for in one click, or wait for the limit to reset.",
+        demo: "model-switch",
+      },
+      "ChatGPT plan sign-ins renew on their own when they run out, and Stella tells you plainly when you need to sign in again.",
+    ],
+    more: [
+      "On Claude plans where Fable would be charged as extra usage credits, Stella no longer offers it, so you're never charged by surprise.",
+      "Escape closes the Models menu, clearing its search first.",
+      "On Windows, the first start after an update is faster.",
+    ],
+  },  {
+    date: "2026-12-05",
+    release: 87,
+    at: "2026-12-05T13:08:31.000Z",
+    title: "\"Hey Stella\", and a desktop that opens instantly",
+    summary: "Say \"Hey Stella\" to start talking hands-free, Stella opens on its last screen at once, and you can drop text from any app into a chat.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      "Say \"Hey Stella\" to start talking without touching anything, on Mac, Windows and Linux. In Settings you can make it start dictation instead.",
+      "Stella opens straight onto your last screen and your chat is ready from the first frame, instead of loading in pieces.",
+      "Drag text from any app into a chat and it lands in the message box. A long piece of text becomes an attachment.",
+      "Music has a Start button, a timeline you can scrub, and a library of every song made for you, so you can play any of them again.",
+    ],
+    more: [
+      "Each running task shows one live line about what it's doing, plus a trace of its last few minutes, instead of a checklist.",
+      "Files opens on the files you actually open. Code, logs, archives and programs move to Other files and search.",
+      "Dictation on Windows and Linux starts faster, and its bubble grows smoothly while you talk.",
+      "Views open faster, and big views no longer hit their size limit.",
+      "When Stella changes itself, it tries the change in a draft copy that runs on your own AI before you update.",
+      "Stella asks once before its first automatic Computer cleanup or Memory upkeep.",
+      "File uploads work in your own Chrome when Stella uses it.",
+      "An update that arrives while Stella is minimized keeps it minimized, and one that arrives while it's behind other windows keeps it there.",
+      "Stella uses less memory and power, and hands its graphics memory back after it's been hidden for a while.",
+      "What's New shows each demo under the change it's about.",
+      "The Meet Stella guide that welcomes new users has been redesigned, and you can try Stella right from it.",
+    ],
+  },  {
+    date: "2026-12-04",
+    release: 86,
+    at: "2026-12-04T19:19:50.245Z",
+    title: "Music, made for you as you listen",
+    summary: "A new built-in Music app plays songs Stella makes in the genres you pick, Windows opens faster after an update, and big files in cloud tasks save reliably.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      "Music is a new built-in app: pick a genre and Stella keeps making and playing new songs in it, with a field that moves with the music.",
+      "Music plays from your system's media controls, so the title shows there and Next skips to a song that's already made.",
+      "On Windows, Stella opens in a few seconds after an update instead of rebuilding itself first.",
+    ],
+    more: [
+      "Single files up to 20 GB save in cloud tasks, and a save that's retried is applied only once.",
+      "Email reads no longer fail when more than 100 new messages are waiting.",
+      "Stella stops asking the cloud about chats from another account you were signed in to.",
+    ],
+  },
+  {
+    date: "2026-12-04",
+    release: 85,
+    at: "2026-12-04T15:52:03.698Z",
+    title: "Faster copies between your computers, and a lighter desktop",
+    summary: "Files copy between your computers on the same network much faster, glass effects and hidden windows use less of your computer, and big files in cloud tasks save in seconds.",
+    tags: ["Improvements"],
+    highlights: [
+      "Copying a file from another of your computers on the same network uses several streams at once, so big files arrive much faster.",
+      "Stella's glass effects redraw only what changed, and a hidden Stella window gives back the memory it kept for them.",
+      "Big files in cloud tasks save in seconds, and a task that picks up again can start before every large file has come back.",
+    ],
+    more: [
+      "Stella's engine includes the latest Rune and PsychoScript improvements.",
+      "stella.sh lists Ubuntu 22.04 and Debian 12 as the Linux minimums.",
+    ],
+  },
+  {
+    date: "2026-12-04",
+    release: 84,
+    at: "2026-12-04T12:45:24.570Z",
+    title: "Helpers that keep working, and Recently deleted in Drive",
+    summary: "Stella's helpers do their work in code and pick up long jobs when they finish, Drive files can be deleted and restored, and dictation on this computer uses far less memory.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      "Stella's helpers, on this computer and in the cloud, now work through code: they get more done per step, start long jobs in the background and pick back up when those finish.",
+      "Delete files and folders in Drive from Files or the viewer; they go to Recently deleted, where you can restore them or delete them for good.",
+      "Dictation on this computer loads almost instantly and uses about 100 MB of memory, and the new voice model arrives in the background without interrupting you.",
+    ],
+    more: [
+      "Stella installs and runs on Ubuntu 22.04, Debian 12 and Chromebooks.",
+      "Cloud tasks can make Views and use Drive, just like on your computer.",
+      "A View's preview in chat always matches its latest version.",
+      "Web chat says plainly what it can do before you sign in, and its notices fit narrow screens.",
+    ],
+  },
+  {
+    date: "2026-12-04",
+    at: "2026-12-04T11:06:05Z",
+    release: 83,
+    title: "Steadier updates, and your message survives sign-in",
+    summary: "Updates keep your work and recover on their own, a message you send before signing in or upgrading goes through once, and the browser fills and navigates faster.",
+    tags: ["Fixes", "Improvements"],
+    highlights: [
+      "Updates hold on to everything a merge has done, set leftovers aside instead of deleting them, and reinstall what an undone update needs, so Stella keeps starting cleanly.",
+      "A message you send before signing in is sent once your account's chat opens, and upgrading or connecting a plan at the free limit carries on with your request without sending it twice.",
+      "The browser fills fields in one go, waits for the right page after a click, and Linux computer use reads the screen more reliably.",
+    ],
+    more: [
+      "A message is answered once, by one computer, even when a computer drops off and another takes over.",
+      "On Windows, Stella starts with fewer system dependencies and picks up an interrupted install where it left off.",
+      "Typing fast in a shared or web View keeps every letter, charts keep their labels inside, and four-column tables fit on phones.",
+      "After checkout, stella.sh confirms the payment and points you back to Stella.",
+    ],
+  },
+  {
     date: "2026-12-04",
     at: "2026-12-04T09:56:46Z",
     release: 82,
@@ -212,8 +3078,21 @@ export const stellaReleases: readonly StellaRelease[] = [
       { id: "local-dictation", label: "Dictating in the message box; pressing stop puts the words in the box 121 ms later, transcribed on this computer." },
     ],
     highlights: [
-      "Cloud tasks now start in about 2 seconds with a clean workspace. Each task keeps its own files between turns, and earlier tasks' files stay searchable for 30 days after last use; keep anything permanent in Drive.",
-      "The desktop draws with less work on your graphics card, opens views up to 10 times faster, and handles big files, PDFs and long chats with far less memory.",
+      {
+        title: "Cloud tasks in two seconds",
+        text: "Cloud tasks now start in about 2 seconds with a clean workspace. Each task keeps its own files between turns, and earlier tasks' files stay searchable for 30 days after last use; keep anything permanent in Drive.",
+        demo: "cloud-start",
+      },
+      {
+        title: "Views open up to 10 times faster",
+        text: "The desktop draws with less work on your graphics card, opens views up to 10 times faster, and handles big files, PDFs and long chats with far less memory.",
+        demo: "view-speed",
+      },
+      {
+        title: "Dictation on your computer",
+        text: "Dictation is transcribed on this computer, so your words are in the message box a split second after you press stop.",
+        demo: "local-dictation",
+      },
       "No more pause after Start chatting, and on Hyprland the window keeps its layout while you resize it.",
     ],
     more: [
@@ -389,7 +3268,11 @@ export const stellaReleases: readonly StellaRelease[] = [
     tags: ["Files", "Fixes"],
     highlights: [
       "Every file in the viewer has one Download and one Share, Drive files included.",
-      "A Drive folder linked in chat opens with everything in it, however many files it holds.",
+      {
+        title: "Everything in a Drive folder",
+        text: "A Drive folder linked in chat opens with everything in it, however many files it holds.",
+        demo: "drive-folder",
+      },
       "On Linux, read-aloud starts speaking as soon as the first words arrive.",
     ],
     demos: [
@@ -426,7 +3309,11 @@ export const stellaReleases: readonly StellaRelease[] = [
       "Tasks in the cloud start working several seconds sooner.",
       "Menus and popovers open as you press, not a click later.",
       "Free chats and every plan's tasks run on DeepSeek V4.1 Flash. Muse Ember is still in the picker.",
-      "Change how Stella looks from one menu.",
+      {
+        title: "How Stella looks, from one menu",
+        text: "Change how Stella looks from one menu, which opens the moment you press it.",
+        demo: "look-menu",
+      },
     ],
     more: [
       "A long reply, or one that arrives after a reconnect, opens at its start.",
@@ -437,7 +3324,11 @@ export const stellaReleases: readonly StellaRelease[] = [
       "Repair uses only the accounts you chose in Stella.",
       "On Linux, read-aloud is no longer silent, text copied in another app pastes into Stella, and web pages on NVIDIA graphics no longer flash an older frame.",
       "Dictation that ends without any words costs nothing.",
-      "A voice message you send shows in the chat at its full size while it's transcribed, and its words take its place without a jump.",
+      {
+        title: "Voice messages, steady in the chat",
+        text: "A voice message you send shows in the chat at its full size while it's transcribed, and its words take its place without a jump.",
+        demo: "voice-send",
+      },
       "A file from your other computer's Drive can be shared from the viewer.",
       "Working and finished tasks on the Activity board no longer show a remove button.",
     ],
@@ -518,8 +3409,16 @@ export const stellaReleases: readonly StellaRelease[] = [
       { id: "inbox", label: "A dot lands on the Inbox beside the message box, which opens into what needs you." },
     ],
     highlights: [
-      "The top bar shows what's running and what's done; tap it to see each task.",
-      "Files, Apps and Search sit in a floating rail on the left, and your Inbox sits beside the message box.",
+      {
+        title: "What's running, at the top",
+        text: "The top bar shows what's running and what's done; tap it to see each task.",
+        demo: "stella-bubble",
+      },
+      {
+        title: "Your Inbox, beside the message box",
+        text: "Files, Apps and Search sit in a floating rail on the left, and your Inbox sits beside the message box.",
+        demo: "inbox",
+      },
       "Apps Stella builds for you can run a small helper on your computer, checked when they're saved.",
       "A new chat offers three starters, and you can connect Claude, ChatGPT or Gemini at no extra cost.",
       "Dictation starts as soon as your microphone hears you on Windows and Linux.",
@@ -578,7 +3477,11 @@ export const stellaReleases: readonly StellaRelease[] = [
     tags: ["New"],
     demos: [{ id: "local-models", label: "Searching the model picker finds models from Ollama on this computer, under Local." }],
     highlights: [
-      "Pick a model you've installed locally and chat with it; if its server isn't running, Stella says so plainly.",
+      {
+        title: "Local models in the picker",
+        text: "Pick a model you've installed locally and chat with it; if its server isn't running, Stella says so plainly.",
+        demo: "local-models",
+      },
       "Cloud chats and tasks start sooner, and a task that's already running keeps going while Stella updates.",
       "Views Stella makes show as a card under its reply, tables read better, and links inside a view open.",
       "Dictation keeps the last word you said before you stop or send.",
@@ -597,7 +3500,11 @@ export const stellaReleases: readonly StellaRelease[] = [
     tags: ["New"],
     demos: [{ id: "connect-plan", label: "Stella offers ChatGPT, Claude and Gemini in the chat; one tap signs in and the request carries on." }],
     highlights: [
-      "Tap one, sign in, and the same request carries on with your plan.",
+      {
+        title: "Connect a plan in the chat",
+        text: "When a job needs Claude, ChatGPT or Gemini, Stella puts the connect buttons in the chat: tap one, sign in, and the same request carries on with your plan.",
+        demo: "connect-plan",
+      },
       "Download Stella from a guide on stella.sh, and its first message starts on that job.",
       "Before you sign in, Stella can search the web and keep its board, and a message it couldn't send yet is still in the box after a restart.",
       "Long chats load their history much faster, and the phone reads back past 3,000 messages.",
@@ -856,7 +3763,7 @@ export const stellaReleases: readonly StellaRelease[] = [
       "Stopping a task always sticks now, even when a message or a move to another computer is on its way at the same moment.",
     ],
     more: [
-      "Stella no longer makes new cloud apps; the apps you already have keep working.",
+      "Cloud apps are retired: Stella no longer makes them, and ones made before no longer open. Ask for an app and Stella builds it as a view.",
       "If an update leaves Stella broken, Undo now also puts back the packages the older version needs.",
       { text: "The launcher checks for a newer version of itself every few hours and moves onto it the next time Stella starts.", product: "Launcher" },
       "On Windows, websites inside Stella keep you signed in after Stella's engine updates.",

@@ -19,7 +19,6 @@ const MOST = 7;
 
 type Entry = { key: string; title: string; state: "working" | "done"; open?: () => void };
 
-/** A task as a line of a hand-kept list: a box, ticked when it is done and shaded in pencil while it is worked on. */
 function Line({ entry, p }: { entry: Entry; p: Page }) {
   const t = useTokens();
   const done = entry.state === "done";
@@ -41,7 +40,6 @@ function Line({ entry, p }: { entry: Entry; p: Page }) {
   );
 }
 
-/** What Stella has on the go, kept as a ticked list down the margin; each line opens its task. */
 function Checklist({ p }: { p: Page }) {
   const t = useTokens();
   const words = useLookText(WORDS);
@@ -83,7 +81,6 @@ function Checklist({ p }: { p: Page }) {
   );
 }
 
-/** The page's ruled margin as a real column beside the writing: the checklist when there is room to keep one. */
 export function Margin() {
   const p = page(useTokens());
   const margin = usePageMargin();

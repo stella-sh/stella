@@ -1,3 +1,4 @@
+import { RGI_EMOJI } from "@stella/contracts/rgi-emoji-data";
 import { SYSTEM_REMINDER_TAG } from "@stella/contracts/system-reminders";
 
 export const REPLY_REFS_FENCE_TAG = "refs";
@@ -52,24 +53,69 @@ const FENCE_RE = new RegExp(
 
 export type ReplyReaction = { sequence: number; emoji: string };
 
+export const REACTION_ENTRY_KIND = "stella.reaction";
+
+export type ReactionEntryData = ReplyReaction & { at: number; clientMsgId?: string; journalSeq?: number };
+
+export const reactionEntryData = (entry: { kind: string; data?: unknown }): ReactionEntryData | undefined => {
+  if (entry.kind !== REACTION_ENTRY_KIND) return undefined;
+  const data = entry.data as Partial<ReactionEntryData> | undefined;
+  return typeof data?.sequence === "number" && typeof data.emoji === "string" && typeof data.at === "number"
+    ? (data as ReactionEntryData)
+    : undefined;
+};
+
 export type MessageReaction = { emoji: string; at: number };
 
 const REACTION_LINE_RE =
   /^react(?:ion)?s?\s*[:=]?\s*(?:#|m(?:essage)?\s*#?)?\s*(\d{1,9})\s*[:=]?\s*(\S+)$/i;
-const EMOJI_CHAR_RE =
+/** What a reaction looked like before RGI matching: any short run with one of these and no letters. Readers keep it so reactions already stored still show. */
+const LEGACY_EMOJI_CHAR_RE =
   /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{3030}\u{303D}\u{3297}\u{3299}\u{00A9}\u{00AE}\u{203C}\u{2049}\u{2122}\u{2139}\u{20E3}]/u;
 const MAX_REACTION_CHARS = 32;
 
 const EMOTE_REACTION_RE = /^:?([A-Za-z0-9_]{2,32}):?$/;
+const WRITE_EMOTE_RE = /^:([A-Za-z0-9_]{2,32}):$/;
 
-/** An emoji, or an emote as its `:name:` shortcode (a bare name is taken as one). */
-const normalizeReactionEmoji = (value: string): string | null => {
-  const emoji = value.trim().replace(/^[`'"]+|[`'"]+$/g, "");
+/**
+ * One RGI emoji (Unicode's recommended set, pinned in rgi-emoji-data.ts) by its code points without U+FE0F, to its
+ * fully-qualified form. A plain table rather than property escapes, so every engine (Bun, V8, Hermes) agrees and
+ * emoji-shaped text that isn't one emoji (🍕🏽, 🐱‍🍕, unassigned code points, 👍👍) never matches.
+ */
+let rgiEmoji: Map<string, string> | undefined;
+const rgiEmojiOf = (value: string): string | undefined => {
+  if (!rgiEmoji) {
+    rgiEmoji = new Map();
+    for (const emoji of RGI_EMOJI.split(" ")) rgiEmoji.set(emoji.split("\uFE0F").join(""), emoji);
+  }
+  return rgiEmoji.get(value.split("\uFE0F").join(""));
+};
+
+const stripReactionQuotes = (value: string): string => value.trim().replace(/^[`'"]+|[`'"]+$/g, "");
+
+/**
+ * Reads a stored or model-written reaction. Everything earlier builds accepted still reads (several code points,
+ * a literal FE0F, keycaps), and so does any RGI emoji in any qualification (◾, ⤴, ⤴️, Ⓜ️).
+ */
+export const normalizeReactionEmoji = (value: string): string | null => {
+  const emoji = stripReactionQuotes(value);
   if (!emoji || emoji.length > MAX_REACTION_CHARS) return null;
   const emote = EMOTE_REACTION_RE.exec(emoji);
   if (emote && /[A-Za-z]/.test(emote[1]!)) return `:${emote[1]}:`;
-  if (!EMOJI_CHAR_RE.test(emoji) || /[A-Za-z]/.test(emoji)) return null;
-  return emoji;
+  if ((LEGACY_EMOJI_CHAR_RE.test(emoji) && !/[A-Za-z]/.test(emoji)) || rgiEmojiOf(emoji)) return emoji;
+  return null;
+};
+
+/**
+ * The reaction a new write stores: exactly one RGI emoji in its fully-qualified form (❤ → ❤️, 1⃣ → 1️⃣), or an
+ * emote as `:name:`.
+ */
+export const reactionEmojiForWrite = (value: string): string | null => {
+  const emoji = stripReactionQuotes(value);
+  if (!emoji || emoji.length > MAX_REACTION_CHARS) return null;
+  const emote = WRITE_EMOTE_RE.exec(emoji);
+  if (emote) return /[A-Za-z]/.test(emote[1]!) ? `:${emote[1]}:` : null;
+  return rgiEmojiOf(emoji) ?? null;
 };
 
 const parseReactionLine = (line: string): ReplyReaction | null => {
@@ -80,6 +126,41 @@ const parseReactionLine = (line: string): ReplyReaction | null => {
   return Number.isSafeInteger(sequence) && sequence >= 0 && emoji
     ? { sequence, emoji }
     : null;
+};
+
+const USAGE_NONE = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+export const reactionReply = (reaction: ReplyReaction, at: number) => ({
+  role: "assistant" as const,
+  content: [
+    {
+      type: "text" as const,
+      text: `\`\`\`${REPLY_REFS_FENCE_TAG}\nreact #${reaction.sequence} ${reaction.emoji}\n\`\`\``,
+    },
+  ],
+  reacted: { sequence: reaction.sequence, emoji: reaction.emoji },
+  api: "stella-reaction",
+  provider: "stella",
+  model: "reaction",
+  usage: USAGE_NONE,
+  stopReason: "stop" as const,
+  timestamp: at,
+});
+
+export const reactionOfReply = (message: unknown): ReplyReaction | undefined => {
+  const reacted = (message as { role?: unknown; reacted?: unknown } | null)?.role === "assistant"
+    ? ((message as { reacted?: unknown }).reacted as { sequence?: unknown; emoji?: unknown } | undefined)
+    : undefined;
+  if (!reacted || typeof reacted.sequence !== "number" || typeof reacted.emoji !== "string") return undefined;
+  const emoji = normalizeReactionEmoji(reacted.emoji);
+  return emoji && Number.isSafeInteger(reacted.sequence) ? { sequence: reacted.sequence, emoji } : undefined;
 };
 
 export const readMessageReaction = (
@@ -223,6 +304,13 @@ export const appendMessageRefTag = (text: string, sequence: number): string => {
   const body = text.replace(/\s+$/, "");
   if (!body) return text;
   return `${body}\n\n${formatMessageRefTag(sequence)}`;
+};
+
+const MESSAGE_REF_TAG_SEQ_RE = new RegExp(`<${SYSTEM_REMINDER_TAG}>message #(\\d+)<\\/${SYSTEM_REMINDER_TAG}>`, "gi");
+
+export const messageRefTagSeq = (text: string): number | undefined => {
+  const seq = [...text.matchAll(MESSAGE_REF_TAG_SEQ_RE)].at(-1)?.[1];
+  return seq === undefined ? undefined : Number.parseInt(seq, 10);
 };
 
 export const stripMessageRefTag = (text: string): string =>

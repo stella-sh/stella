@@ -25,7 +25,6 @@ type CompanionComposerProps = {
 
 const hasAttachments = (context: ChatContext | null) => Boolean(context?.files?.length || context?.regionScreenshots?.length || context?.pastedTexts?.length);
 
-/** desktop-ui's `CompanionComposer`: the chat composer's shell, popping in above the mark. */
 export function CompanionComposer({ message, setMessage, attachments, setAttachments, dictation, focusRequestId, onSend, onEscape, onHoldOpen }: CompanionComposerProps) {
   const t = useT();
   const inputId = `companion-composer-input:${useId()}`;

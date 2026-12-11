@@ -1,5 +1,5 @@
 import React from "react";
-import { CHAT, type SkinProps } from "./content";
+import { useChat, type SkinProps } from "./content";
 import { F, STAR, hash, ovalLines, starEyes } from "./kit";
 
 const INK = "#1c1a2b";
@@ -284,6 +284,7 @@ const TopBar: React.FC<{ t: number; w: number; hBar: number }> = ({ t, w, hBar }
 );
 
 const Composer: React.FC<{ t: number; x: number; y: number; w: number; h: number }> = ({ t, x, y, w, h }) => {
+  const CHAT = useChat();
   const caret = Math.floor(t * 2.2 + 0.3) % 2 === 0;
   return (
     <div style={{ position: "absolute", left: x, top: y, width: w, height: h }}>
@@ -316,6 +317,7 @@ const Composer: React.FC<{ t: number; x: number; y: number; w: number; h: number
 };
 
 export const AnimeSkin: React.FC<SkinProps> = ({ t, w, h }) => {
+  const CHAT = useChat();
   const tall = h > w;
   const hBar = 58;
   const pan = t * 9;

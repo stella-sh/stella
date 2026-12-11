@@ -120,9 +120,7 @@ export const runClaudeCodeAgentTextCompletion = async (args: {
     signal?: AbortSignal,
   ) => Promise<ToolResult>;
   onModelRound?: (args: { messageId?: string; toolCallCount: number }) => void;
-  /** Images sent with the prompt, as image blocks. */
   images?: readonly { data: string; mimeType: string }[];
-  /** Each piece of the reply as it is written. */
   onStream?: (chunk: string) => void;
 }): Promise<string> => {
   const runId =

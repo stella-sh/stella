@@ -11,7 +11,6 @@ import path from "node:path";
  * and Node it starts keeps the startup speed of cached bytecode on disk, and trims that folder itself.
  */
 
-/** Stella's per-user cache directory: the OS's own place for caches, never synced or backed up. */
 export const stellaCacheRoot = (
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
@@ -28,7 +27,6 @@ export const stellaCacheRoot = (
 export const stellaNodeCompileCacheDir = (env: NodeJS.ProcessEnv = process.env): string =>
   path.join(stellaCacheRoot(env), "node-compile-cache");
 
-/** Node's and Bun's own default when nothing names a folder. */
 export const tmpNodeCompileCacheDir = (): string => path.join(os.tmpdir(), "node-compile-cache");
 
 const TMP_ROOTS = ["/tmp", "/var/tmp", "/dev/shm", "/run/user"];
@@ -43,10 +41,6 @@ const isTemporaryLocation = (dir: string): boolean => {
   return [os.tmpdir(), ...(process.platform === "win32" ? [] : TMP_ROOTS)].some((root) => isInside(resolved, root));
 };
 
-/**
- * Points `NODE_COMPILE_CACHE` at Stella's disk cache in `env`, unless the person already chose a folder that isn't a
- * temporary one (or turned the cache off with `NODE_DISABLE_COMPILE_CACHE`). Returns the folder in use, if any.
- */
 export const applyStellaNodeCompileCache = (env: NodeJS.ProcessEnv = process.env): string | undefined => {
   if (env.NODE_DISABLE_COMPILE_CACHE) return undefined;
   const chosen = env.NODE_COMPILE_CACHE?.trim();
@@ -57,12 +51,9 @@ export const applyStellaNodeCompileCache = (env: NodeJS.ProcessEnv = process.env
 };
 
 export type CompileCachePruneLimits = {
-  /** Entries neither written nor read for this long are removed. */
   maxIdleMs: number;
-  /** Past this many bytes, the least recently used entries go until the folder is back under {@link targetBytes}. */
   maxBytes: number;
   targetBytes: number;
-  /** Anything touched this recently is never removed, whatever the size. */
   keepRecentMs: number;
 };
 
@@ -104,11 +95,6 @@ const collect = async (dir: string, depth: number, entries: Entry[], dirs: strin
   }
 };
 
-/**
- * Trims one compile or transpiler cache folder: drops entries idle past `maxIdleMs`, then the least recently used
- * ones while it is over `maxBytes`, never anything touched within `keepRecentMs`. Empty version folders left behind
- * by an older Node or Bun go too. Caches rebuild themselves, so a removed entry only costs one recompile.
- */
 export const pruneCompileCache = async (
   dir: string,
   limits: CompileCachePruneLimits = COMPILE_CACHE_PRUNE_LIMITS,

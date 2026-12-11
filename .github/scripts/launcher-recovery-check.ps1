@@ -1,25 +1,3 @@
-# Installs that can't start recover by themselves, on a real Windows install.
-#
-# A local repository stands in for the published app source, with the history installs saw:
-# #50 (works on Windows), #55 (stops before ready on Windows), #56 (works again), each a
-# child of the one before as published versions are. A local server answers the launcher's
-# bootstrap with it and serves a launcher update channel with the launcher just built.
-#
-#   stuck  An install on #55 with a published launcher (-Old) shows "couldn't start". #56 is
-#          published; opening Stella again takes the new launcher from the channel, which
-#          moves to #56 and starts it with no choice made: HEAD is #56 itself.
-#   undo   An install on #55 pressed "Undo last change" with launcher 146 (-Old), which added
-#          a "Return to the last working version" commit with #50's files. #56 is published;
-#          the new launcher brings back what that commit took out and takes #56: the files
-#          are #56's.
-#   reset  The new launcher on #55 with nothing newer published shows "couldn't start";
-#          Undo goes back to #50 itself (no new commit) and #50 starts.
-#   electron
-#          An install on #35, the last version before Stella pinned an engine (Electron), with
-#          a published launcher (-Old). #57 (pins a stella-engine) is published. First the
-#          install's own Electron-era update code gets its chance (Stella minimized, so the
-#          update may apply); what it did is recorded, not judged. Then, back on #35, the new
-#          launcher moves to #57 at start by itself and starts it on the engine.
 param(
     [Parameter(Mandatory)][ValidateSet('stuck', 'undo', 'reset', 'electron')][string]$Scenario,
     [Parameter(Mandatory)][string]$NewExe,
@@ -52,7 +30,6 @@ function Git([string[]]$GitArgs) {
     return ($output | Out-String).Trim()
 }
 
-# The published history.
 Git @('-C', $ws, 'fetch', '--quiet', '--no-tags', '--depth', '1', 'origin',
     '+refs/heads/release-only/stella-50:refs/recovery/50',
     '+refs/heads/release-only/stella-55:refs/recovery/55',
@@ -78,7 +55,6 @@ function Publish([string]$commit, [string]$name) {
 }
 Note "history: #50 $c50, #55 $c55, #56 $c56 (tree $t56); #35 $c35, #57 $c57"
 
-# The update channel holds the launcher just built.
 Copy-Item $NewExe "$channel\Stella.exe"
 Set-Content "$channel\VERSION" $NewVersion -NoNewline
 $hash = (Get-FileHash "$channel\Stella.exe" -Algorithm SHA256).Hash.ToLower()
@@ -137,8 +113,6 @@ public static class RecoveryWindows {
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int command);
 }
 "@
-# Minimizes every window of this install's processes (Stella and the launcher): the person
-# stepped away, which is when Stella's own update code applies an update that restarts it.
 function MinimizeInstall {
     Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($work, 'OrdinalIgnoreCase') -and $_.MainWindowHandle -ne 0 } |
         ForEach-Object { [RecoveryWindows]::ShowWindowAsync($_.MainWindowHandle, 6) | Out-Null }
@@ -174,7 +148,6 @@ try {
         if (-not (Since $from | Select-String -SimpleMatch 'recovery: shown')) { Fail "launcher $Old did not show couldn't start on #55" }
         $head = Head
         if ($head -ne $c55) { Fail "install is at $head, not #55" }
-        # It ran #50 for a while before the update.
         Git @('-C', (AppDir), 'update-ref', 'refs/stella/known-good', $c50) | Out-Null
         Note "stuck on #55 ($head) with launcher $Old; last working version #50"
         EndStep

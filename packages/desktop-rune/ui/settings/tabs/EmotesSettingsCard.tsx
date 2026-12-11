@@ -6,7 +6,6 @@ import { setEmotesEnabled } from "@/features/emotes/emotes-store";
 import { useT } from "@/shared/i18n";
 import { SettingsToggleCard } from "./settings-toggle-card";
 
-/** Emotes: Stella writes and reacts with 7TV and BetterTTV emotes instead of emoji. An account setting. */
 export function EmotesSettingsCard() {
   const t = useT();
   const { isCloudConversationReady } = useCloudConversationSession();

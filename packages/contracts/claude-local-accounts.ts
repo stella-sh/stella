@@ -4,6 +4,7 @@ export type ClaudeLocalConfig = {
   loggedIn: boolean;
   email?: string;
   plan?: string;
+  seatTier?: string;
   /** A Claude login lasts a fixed time from signing in, however often it is used. */
   loginExpiresAt?: number;
   ended?: boolean;

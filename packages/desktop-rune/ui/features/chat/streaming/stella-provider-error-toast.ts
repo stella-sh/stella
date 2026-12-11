@@ -10,10 +10,10 @@ import {
   resolveDeniedCapability,
   type Capability,
 } from '@/global/billing/capabilities'
-import { i18nFallback } from '@/shared/i18n/I18nProvider'
 import { translateNow } from '@/shared/i18n/active-translator'
-import { showToast, type ToastOptions } from '@/ui/toast'
+import { showToast, type ToastOptions } from "@/kit";
 import { modelUnavailableNamesModel } from '@stella/contracts/gateway/model-unavailable'
+import { modelUnavailableDetailText } from '@/features/chat/turn-notice-text'
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from '@/shared/lib/stella-send-message'
 import { planUsageDialog } from '@/global/billing/plan-usage-dialog-store'
 import {
@@ -21,10 +21,7 @@ import {
   detectLlmRouteFailureKind,
 } from "@stella/contracts/llm-route-failure"
 import { getProviderDisplayName } from "@stella/contracts/provider-display"
-import {
-  STELLA_USAGE_LIMIT_DESCRIPTIONS,
-  STELLA_USAGE_LIMIT_TITLES,
-} from '@stella/contracts/stella-usage-limit'
+import { stellaFreeAllowanceOnOtherAccount } from '@stella/contracts/stella-usage-limit'
 import {
   presentComposerNotice,
   type ComposerNoticeKind,
@@ -43,6 +40,7 @@ import {
   isStellaLimitOrAuthClassification,
   type StellaProviderErrorKind,
 } from './stella-provider-error-classifier'
+import { openSignInDialogFrom } from '@/global/auth/sign-in-from'
 
 type Translate = (
   key: string,
@@ -57,7 +55,6 @@ export type StellaProviderErrorToastOptions = {
 const stripClaudeCodeMark = (message: string) =>
   message.replace(/^\s*\[claude-code\/[a-z-]+\]\s*/i, '').trim()
 
-// A toast shows plain text, so a command in the message loses its code marks.
 const stripEngineMark = (message: string) =>
   message.replace(/^\s*\[[a-z-]+\/[a-z-]+\]\s*/i, '').replace(/`/g, '').trim()
 
@@ -67,17 +64,8 @@ const claudeLoginEmailOf = (message: string): string | undefined =>
   )?.[1]
 
 const openBilling = () => planUsageDialog.openPlans()
-const openSignInDialog = () => {
-  void import('@/router').then(({ router }) => {
-    void router.navigate({
-      to: '.',
-      search: (prev: { dialog?: 'auth' | 'connect' }) => ({
-        ...prev,
-        dialog: 'auth' as const,
-      }),
-    })
-  })
-}
+const openSignInDialog = () => openSignInDialogFrom('error_toast')
+const openHeldSendSignIn = () => openSignInDialogFrom('trial_used')
 
 const openModelPicker = () => {
   if (typeof window === 'undefined') return
@@ -92,40 +80,39 @@ const openAiSettings = () => {
 
 const CHATGPT_PROVIDER = 'chatgpt'
 
-const chooseModelAction = {
-  label: 'Choose model',
+const chooseModelAction = () => ({
+  label: translateNow('chat.providerError.chooseModel'),
   onClick: openModelPicker,
-}
+})
 
-const STELLA_COULDNT_ANSWER_TITLE = "Stella couldn't answer just now"
-
-// Asks again in the open conversation, as the cut-off notice's Continue does.
-const tryAgainAction = {
-  label: 'Try again',
+const tryAgainAction = () => ({
+  label: translateNow('common.tryAgain'),
   onClick: () => {
     window.dispatchEvent(
-      new CustomEvent<StellaSendMessageDetail>(STELLA_SEND_MESSAGE_EVENT, { detail: { text: 'Try again' } }),
+      new CustomEvent<StellaSendMessageDetail>(STELLA_SEND_MESSAGE_EVENT, { detail: { text: translateNow('common.tryAgain') } }),
     )
   },
-}
+})
 
-const chooseLocalModelAction = {
-  label: 'Choose model',
+const chooseLocalModelAction = () => ({
+  label: translateNow('chat.providerError.chooseModel'),
   onClick: () => openModelPickerAt('local'),
-}
+})
 
-// Only for the kinds a Stella mark alone produces ('billing',
-// 'free-allowance-exhausted', 'capability-required'): see the rule in
-// stella-provider-error-classifier.ts.
-const upgradeAction = {
-  label: 'Upgrade',
+const upgradeAction = () => ({
+  label: translateNow('chat.providerError.upgrade'),
   onClick: openBilling,
-}
+})
 
-const signInAction = {
-  label: 'Sign in',
+const signInAction = () => ({
+  label: translateNow('common.signIn'),
   onClick: openSignInDialog,
-}
+})
+
+const openAiPlansAction = () => ({
+  label: translateNow('chat.providerError.openAiPlans'),
+  onClick: openAiSettings,
+})
 
 export const isStellaLimitOrAuthReason = (
   reason: string | null | undefined,
@@ -148,7 +135,7 @@ export const resolveStellaProviderErrorToast = (
   reason: string | null | undefined,
   options: StellaProviderErrorToastOptions = {},
 ): ToastOptions => {
-  const t = options.t ?? ((key, params) => i18nFallback.t(key, params))
+  const t = options.t ?? translateNow
   const classification = classifyStellaProviderError(reason)
   const message = classification.message
   const onChatGptPlan = isChatGptPlanError(message)
@@ -159,27 +146,26 @@ export const resolveStellaProviderErrorToast = (
     const provider = routeFailure?.provider
     if (provider === CHATGPT_PROVIDER) {
       return {
-        title: 'Sign in to ChatGPT on this computer',
-        description:
-          'Your selected ChatGPT model needs ChatGPT signed in here. Sign in under Settings › AI plans, or pick another model.',
+        title: translateNow('chat.providerError.chatGptMissing.title'),
+        description: translateNow('chat.providerError.chatGptMissing.description'),
         variant: 'error',
         duration: 10000,
-        action: { label: 'Open AI plans', onClick: openAiSettings },
-        secondaryAction: chooseModelAction,
+        action: openAiPlansAction(),
+        secondaryAction: chooseModelAction(),
       }
     }
     const name = provider ? getProviderDisplayName(provider) : null
     return {
-      title: 'Provider key needed',
+      title: translateNow('chat.providerError.keyNeeded.title'),
       description: name
-        ? `Stella could not use your selected model because its ${name} API key is missing or unreadable. Add or re-check it in Models, or pick another model.`
-        : 'Stella could not use your selected model because its API key is missing or unreadable. Add or re-check it in Models, or pick another model.',
+        ? translateNow('chat.providerError.keyNeeded.descriptionNamed', { name })
+        : translateNow('chat.providerError.keyNeeded.description'),
       variant: 'error',
       duration: 8000,
       action: name
-        ? { label: `Add ${name} key`, onClick: () => openModelPickerAt(provider) }
-        : chooseModelAction,
-      secondaryAction: name ? chooseModelAction : BYOK_TOAST_ACTION,
+        ? { label: translateNow('chat.providerError.keyNeeded.addKey', { name }), onClick: () => openModelPickerAt(provider) }
+        : chooseModelAction(),
+      secondaryAction: name ? chooseModelAction() : BYOK_TOAST_ACTION,
     }
   }
   if (
@@ -187,22 +173,20 @@ export const resolveStellaProviderErrorToast = (
     routeFailureKind === 'unsupported-provider'
   ) {
     return {
-      title: 'Model unavailable',
-      description:
-        'Stella could not use your selected model. Choose a different model to continue.',
+      title: translateNow('chat.providerError.modelUnavailable.title'),
+      description: translateNow('chat.providerError.modelUnavailable.routeDescription'),
       variant: 'error',
       duration: 8000,
-      action: chooseModelAction,
+      action: chooseModelAction(),
     }
   }
   if (routeFailureKind === 'no-stella-route') {
     return {
-      title: 'No model available',
-      description:
-        'Sign in to use Stella, or add your own provider key to keep going.',
+      title: translateNow('chat.providerError.noModel.title'),
+      description: translateNow('chat.providerError.noModel.description'),
       variant: 'error',
       duration: 8000,
-      action: signInAction,
+      action: signInAction(),
       secondaryAction: BYOK_TOAST_ACTION,
     }
   }
@@ -236,21 +220,21 @@ export const resolveStellaProviderErrorToast = (
         }
       }
       return {
-        title: "Claude Code can't start",
+        title: translateNow('chat.providerError.claudeCodeUnusable.title'),
         description: stripClaudeCodeMark(message),
         variant: 'error',
         duration: 15000,
       }
     case 'claude-code-usage-limit':
       return {
-        title: 'Claude usage limit reached',
+        title: translateNow('chat.providerError.claudeUsageLimit.title'),
         description:
           stripClaudeCodeMark(message) ||
-          'Your Claude plan reached its usage limit. Try again after it resets.',
+          translateNow('chat.providerError.claudeUsageLimit.description'),
         variant: 'error',
         duration: 10000,
-        action: chooseModelAction,
-        secondaryAction: { label: 'Open AI plans', onClick: openAiSettings },
+        action: chooseModelAction(),
+        secondaryAction: openAiPlansAction(),
       }
     case 'sign-in-required':
       return {
@@ -258,7 +242,7 @@ export const resolveStellaProviderErrorToast = (
         description: translateNow('chat.heldSend.description'),
         variant: 'error',
         duration: 8000,
-        action: { label: translateNow('chat.heldSend.signIn'), onClick: openSignInDialog },
+        action: { label: translateNow('chat.heldSend.signIn'), onClick: openHeldSendSignIn },
         secondaryAction: {
           label: translateNow('chat.connectPlan.pillAction'),
           onClick: () =>
@@ -271,53 +255,48 @@ export const resolveStellaProviderErrorToast = (
       }
     case 'chatgpt-auth':
       return {
-        title: 'Reconnect ChatGPT',
-        description:
-          'Your ChatGPT sign-in has expired. Reconnect it from the model picker, or choose another model.',
+        title: translateNow('chat.providerError.chatGptAuth.title'),
+        description: translateNow('chat.providerError.chatGptAuth.description'),
         variant: 'error',
-        duration: 10000,
-        action: chooseModelAction,
-        secondaryAction: BYOK_TOAST_ACTION,
+        duration: 12000,
+        action: openAiPlansAction(),
+        secondaryAction: chooseModelAction(),
       }
     case 'chatgpt-plan-unavailable':
       return {
-        title: "ChatGPT won't run Stella on this account",
-        description:
-          "ChatGPT says this account or workspace can't use its plan in other apps. Connect a ChatGPT account whose plan includes Codex, or choose another model.",
+        title: translateNow('chat.providerError.chatGptPlanUnavailable.title'),
+        description: translateNow('chat.providerError.chatGptPlanUnavailable.description'),
         variant: 'error',
         duration: 12000,
-        action: chooseModelAction,
-        secondaryAction: { label: 'Open AI plans', onClick: openAiSettings },
+        action: chooseModelAction(),
+        secondaryAction: openAiPlansAction(),
       }
     case 'chatgpt-usage-limit':
       return {
-        title: 'ChatGPT usage limit reached',
-        description:
-          "Your ChatGPT plan's usage limit has been reached. Choose another model now, or try again after it resets.",
+        title: translateNow('chat.providerError.chatGptUsageLimit.title'),
+        description: translateNow('chat.providerError.chatGptUsageLimit.description'),
         variant: 'error',
         duration: 10000,
-        action: chooseModelAction,
+        action: chooseModelAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'gemini-usage-limit':
       return {
-        title: 'Gemini usage limit reached',
-        description:
-          "Your Google account's Gemini quota or AI credits ran out. Choose another model now, or try again after Google resets it.",
+        title: translateNow('chat.providerError.geminiUsageLimit.title'),
+        description: translateNow('chat.providerError.geminiUsageLimit.description'),
         variant: 'error',
         duration: 10000,
-        action: chooseModelAction,
+        action: chooseModelAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'gemini-login':
       return {
-        title: 'Gemini is signed out on this computer',
-        description:
-          'Sign in with Google under Settings › AI plans, or choose another model.',
+        title: translateNow('chat.providerError.geminiLogin.title'),
+        description: translateNow('chat.providerError.geminiLogin.description'),
         variant: 'error',
         duration: 10000,
-        action: { label: 'Open AI plans', onClick: openAiSettings },
-        secondaryAction: chooseModelAction,
+        action: openAiPlansAction(),
+        secondaryAction: chooseModelAction(),
       }
     case 'capability-required': {
       const precise = resolveCapabilityToast(classification.capability, options)
@@ -327,12 +306,14 @@ export const resolveStellaProviderErrorToast = (
         description: t('billing.capabilityRestriction.genericDescription'),
         variant: 'error',
         duration: 8000,
-        action: upgradeAction,
+        action: upgradeAction(),
       }
     }
     case 'free-allowance-exhausted':
       if (connectPlanOfferEnabled()) {
-        const copy = connectPlanCopy('allowance')
+        const copy = connectPlanCopy('allowance', {
+          onOtherAccount: stellaFreeAllowanceOnOtherAccount(classification.message),
+        })
         return {
           title: copy.title,
           description: copy.description,
@@ -343,182 +324,170 @@ export const resolveStellaProviderErrorToast = (
         }
       }
       return {
-        title: STELLA_USAGE_LIMIT_TITLES.free_allowance,
-        description: STELLA_USAGE_LIMIT_DESCRIPTIONS.free_allowance,
+        title: translateNow('chat.connectPlan.outTitle'),
+        description: translateNow('chat.connectPlan.outBody'),
         variant: 'default',
         duration: 10000,
-        action: upgradeAction,
+        action: upgradeAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'billing':
       return {
-        title: STELLA_USAGE_LIMIT_TITLES.plan_limit,
-        description: STELLA_USAGE_LIMIT_DESCRIPTIONS.plan_limit,
+        title: translateNow('billing.v3.usage.outTitle'),
+        description: translateNow('chat.providerError.planLimit.description'),
         variant: 'default',
         duration: 8000,
-        action: upgradeAction,
+        action: upgradeAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'provider-usage-limit':
       return {
-        title: "Your model provider's limit was reached",
-        description:
-          "The selected model's provider says your plan, quota or credits ran out. Choose another model, or check that account.",
+        title: translateNow('chat.providerError.providerUsageLimit.title'),
+        description: translateNow('chat.providerError.providerUsageLimit.description'),
         variant: 'error',
         duration: 10000,
-        action: chooseModelAction,
-        secondaryAction: { label: 'Open AI plans', onClick: openAiSettings },
+        action: chooseModelAction(),
+        secondaryAction: openAiPlansAction(),
       }
     case 'rate-limit':
       return {
         title: classification.detail
-          ? 'Too many requests at once'
-          : 'Model usage limit reached',
+          ? translateNow('chat.providerError.rateLimit.tooManyTitle')
+          : translateNow('chat.providerError.rateLimit.title'),
         description:
           classification.detail ??
-          'This model has reached a temporary usage limit. Choose another model or try again shortly.',
+          translateNow('chat.providerError.rateLimit.description'),
         variant: 'error',
         duration: 8000,
-        action: chooseModelAction,
+        action: chooseModelAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'account-auth':
       return {
-        title: 'Please sign in again',
-        description:
-          'Stella needs you to reconnect your account before continuing.',
+        title: translateNow('chat.providerError.accountAuth.title'),
+        description: translateNow('chat.providerError.accountAuth.description'),
         variant: 'error',
         duration: 8000,
-        action: signInAction,
+        action: signInAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'provider-access':
       return {
-        title: 'Provider access needed',
-        description:
-          'Reconnect the selected provider or choose another model to continue.',
+        title: translateNow('chat.providerError.providerAccess.title'),
+        description: translateNow('chat.providerError.providerAccess.description'),
         variant: 'error',
         duration: 9000,
-        action: chooseModelAction,
+        action: chooseModelAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'model-restriction':
       if (onChatGptPlan) {
         return {
-          title: "This model isn't on your ChatGPT plan",
-          description:
-            "ChatGPT doesn't offer the selected model to this account. Choose one of your plan's models.",
+          title: translateNow('chat.providerError.chatGptModelRestriction.title'),
+          description: translateNow('chat.providerError.chatGptModelRestriction.description'),
           variant: 'error',
           duration: 10000,
-          action: chooseModelAction,
+          action: chooseModelAction(),
         }
       }
-      // Any provider's "model not found": never a Stella plan's doing.
       return {
-        title: 'Model unavailable',
-        description:
-          "Stella couldn't use the selected model with its provider. Choose another model to continue.",
+        title: translateNow('chat.providerError.modelUnavailable.title'),
+        description: translateNow('chat.providerError.modelUnavailable.description'),
         variant: 'error',
         duration: 8000,
-        action: chooseModelAction,
+        action: chooseModelAction(),
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'context-limit':
       return {
-        title: 'This chat is too long',
-        description:
-          'Start a new chat or remove some attachments, then try again.',
+        title: translateNow('chat.providerError.contextLimit.title'),
+        description: translateNow('chat.providerError.contextLimit.description'),
         variant: 'error',
         duration: 9000,
       }
     case 'content-blocked':
       return {
-        title: 'The model could not answer that',
-        description:
-          'The model blocked this request. Try rewording it or choose another model.',
+        title: translateNow('chat.providerError.contentBlocked.title'),
+        description: translateNow('chat.providerError.contentBlocked.description'),
         variant: 'error',
         duration: 9000,
-        action: chooseModelAction,
+        action: chooseModelAction(),
       }
     case 'local-model-unreachable':
       return {
-        title: "Your local model isn't running",
+        title: translateNow('chat.providerError.localModelUnreachable.title'),
         description: stripEngineMark(message),
         variant: 'error',
         duration: 15000,
-        action: chooseLocalModelAction,
+        action: chooseLocalModelAction(),
       }
     case 'local-model-missing':
       return {
-        title: "That local model isn't installed",
+        title: translateNow('chat.providerError.localModelMissing.title'),
         description: stripEngineMark(message),
         variant: 'error',
         duration: 15000,
-        action: chooseLocalModelAction,
+        action: chooseLocalModelAction(),
       }
     case 'timeout':
       return {
-        title: 'The response timed out',
-        description: 'The model took too long to respond. Please try again.',
+        title: translateNow('chat.providerError.timeout.title'),
+        description: translateNow('chat.providerError.timeout.description'),
         variant: 'error',
         duration: 8000,
       }
     case 'network':
       return {
-        title: 'Stella could not connect',
-        description: 'Check your internet connection and try again.',
+        title: translateNow('chat.providerError.network.title'),
+        description: translateNow('chat.providerError.network.description'),
         variant: 'error',
         duration: 8000,
       }
     case 'model-unavailable':
-      // A model the user chose is named, with another to choose; Stella's own model never is.
       if (modelUnavailableNamesModel(classification.detail)) {
         return {
-          title: 'This model is unavailable right now',
-          description: classification.detail,
+          title: translateNow('chat.providerError.modelUnavailableNow.title'),
+          description: modelUnavailableDetailText(classification.detail!),
           variant: 'error',
           duration: 10000,
-          action: chooseModelAction,
+          action: chooseModelAction(),
         }
       }
       return {
-        title: STELLA_COULDNT_ANSWER_TITLE,
+        title: translateNow('chat.providerError.couldntAnswer.title'),
         variant: 'error',
         duration: 10000,
-        action: tryAgainAction,
+        action: tryAgainAction(),
       }
     case 'service-unavailable':
       return {
-        title: 'Stella is having trouble connecting',
-        description:
-          'The model service is temporarily unavailable. Please try again in a moment.',
+        title: translateNow('chat.providerError.serviceUnavailable.title'),
+        description: translateNow('chat.providerError.serviceUnavailable.description'),
         variant: 'error',
         duration: 7000,
       }
     case 'malformed-request':
       if (onChatGptPlan) {
         return {
-          title: "ChatGPT didn't accept that request",
-          description:
-            'ChatGPT refused this request on your plan. Try again, or choose another model.',
+          title: translateNow('chat.providerError.chatGptMalformed.title'),
+          description: translateNow('chat.providerError.chatGptMalformed.description'),
           variant: 'error',
           duration: 10000,
-          action: chooseModelAction,
+          action: chooseModelAction(),
         }
       }
       return {
-        title: 'Stella could not send that request',
-        description:
-          'Something about the request format was not accepted. Please try again.',
+        title: translateNow('chat.providerError.malformed.title'),
+        description: translateNow('chat.providerError.malformed.description'),
         variant: 'error',
         duration: 7000,
       }
     case 'unknown':
       return {
-        title: 'Stella could not finish',
+        title: translateNow('chat.providerError.unknown.title'),
         description:
           classification.detail ??
-          'Stella could not finish this response. Please try again.',
+          translateNow('chat.providerError.unknown.description'),
         variant: 'error',
         duration: 10000,
       }
@@ -568,7 +537,6 @@ export const presentStellaProviderError = (
   reason: string | null | undefined,
   options: StellaProviderErrorToastOptions & {
     conversationId?: string | null
-    /** A stable id, so the caller can take the notice down again. */
     noticeId?: string
   } = {},
 ): void => {

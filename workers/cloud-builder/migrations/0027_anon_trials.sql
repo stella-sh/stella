@@ -1,4 +1,3 @@
--- Signed-out desktops' first chats on Stella's model: one small allowance per device key.
 CREATE TABLE anon_trials (
   device_key_hash TEXT PRIMARY KEY,
   started_at INTEGER NOT NULL,
@@ -12,7 +11,6 @@ CREATE TABLE anon_trials (
 
 CREATE INDEX anon_trials_ip ON anon_trials (ip_hash, started_at);
 
--- One row per settled model request, so a retried usage delivery counts once.
 CREATE TABLE anon_trial_usage (
   id TEXT PRIMARY KEY,
   device_key_hash TEXT NOT NULL,
@@ -24,7 +22,6 @@ CREATE TABLE anon_trial_usage (
 
 CREATE INDEX anon_trial_usage_created ON anon_trial_usage (created_at);
 
--- Running cost of every trial, and when the team was told it passed the alert line.
 CREATE TABLE anon_trial_totals (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   provider_cost_micro_cents INTEGER NOT NULL DEFAULT 0,

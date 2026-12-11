@@ -64,3 +64,5 @@ export const cloudAgentCaps = (env: unknown): { monthlyHours: number; maxConcurr
     ),
   };
 };
+
+export const SELFHOST_OWNER_EMAIL_DOMAIN = "@selfhost.stella.local";

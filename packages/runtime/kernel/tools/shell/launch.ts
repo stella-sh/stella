@@ -1,6 +1,6 @@
 import path from "path";
 import os from "os";
-import { existsSync, realpathSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "fs";
 import { toolStateEnvironment } from "@stella/contracts/cloud-tool-home";
 import type { ToolContext, ToolProcessIdentity } from "../types.js";
 import { purgeExpiredDeferredDeletes } from "@stella/node-shared/tools/deferred-delete.js";
@@ -71,6 +71,50 @@ const DETERMINISTIC_PIPE_ENV: NodeJS.ProcessEnv = {
   GH_PAGER: "cat",
 };
 
+const GIT_HELPER_SELECTOR = /^(\s*helper\s*=\s*)helper-selector\s*$/m;
+let gitSystemConfigCopy: { source: string; stamp: string; copy: string } | null = null;
+
+/**
+ * Stella's git on Windows is PortableGit, whose own system config names `credential.helper = helper-selector`:
+ * a picker window ("CredentialHelperSelector") that opens for every credential lookup, so an agent's `git push`
+ * or a clone of a private repository put it over the person's screen. A Git for Windows install uses Git
+ * Credential Manager (`manager`) there instead. Shells get PortableGit's system config with `manager` in the
+ * selector's place, through GIT_CONFIG_SYSTEM, so the person's global and repository config (their own helpers)
+ * still apply as usual. Stella's own git never uses a helper at all (node-shared/app-source/git-env.ts).
+ */
+const windowsGitSystemConfig = (env: NodeJS.ProcessEnv, stateRoot: string | undefined): string | undefined => {
+  if (!stateRoot || env.GIT_CONFIG_SYSTEM?.trim() || env.GIT_CONFIG_NOSYSTEM?.trim()) return undefined;
+  const bin = env.STELLA_GIT_BIN?.trim();
+  const root =
+    env.LOCAL_GIT_DIRECTORY?.trim() || (bin ? path.win32.dirname(path.win32.dirname(bin)) : "");
+  if (!root) return undefined;
+  const source = path.win32.join(root, "etc", "gitconfig");
+  try {
+    const info = statSync(source);
+    const stamp = `${info.mtimeMs}:${info.size}`;
+    if (gitSystemConfigCopy?.source === source && gitSystemConfigCopy.stamp === stamp && existsSync(gitSystemConfigCopy.copy)) {
+      return gitSystemConfigCopy.copy;
+    }
+    const text = readFileSync(source, "utf8");
+    if (!GIT_HELPER_SELECTOR.test(text)) return undefined;
+    const copy = path.join(stateRoot, "git", "gitconfig");
+    const wanted = text.replace(GIT_HELPER_SELECTOR, "$1manager");
+    let current: string | null = null;
+    try {
+      current = readFileSync(copy, "utf8");
+    } catch {}
+    if (current !== wanted) {
+      mkdirSync(path.dirname(copy), { recursive: true });
+      const scratch = `${copy}.${process.pid}`;
+      writeFileSync(scratch, wanted);
+      renameSync(scratch, copy);
+    }
+    gitSystemConfigCopy = { source, stamp, copy };
+    return copy;
+  } catch {
+    return undefined;
+  }
+};
 export const buildShellEnv = (
   envOverrides?: Record<string, string>,
   options?: {
@@ -100,6 +144,10 @@ export const buildShellEnv = (
   if (options?.stellaMediaCliPath) mergedEnv.STELLA_MEDIA_CLI = options.stellaMediaCliPath;
   if (options?.stellaXApiCliPath) mergedEnv.STELLA_X_API_CLI = options.stellaXApiCliPath;
   if (options?.cliBridgeSocketPath) mergedEnv.STELLA_CLI_BRIDGE_SOCK = options.cliBridgeSocketPath;
+  if (process.platform === "win32") {
+    const gitSystemConfig = windowsGitSystemConfig(mergedEnv, options?.secretStateRoot);
+    if (gitSystemConfig) mergedEnv.GIT_CONFIG_SYSTEM = gitSystemConfig;
+  }
   delete mergedEnv.STELLA_SITE_AUTH_TOKEN;
   delete mergedEnv.STELLA_NATIVE_OAUTH_BACKEND_AUTH_TOKEN;
   delete mergedEnv.STELLA_LLM_PROXY_TOKEN;

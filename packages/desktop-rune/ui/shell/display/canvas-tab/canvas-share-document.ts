@@ -7,12 +7,6 @@ import type { CanvasHtmlItem } from "./canvas-items";
 
 const HTML_TOOL_CANVAS = /[\\/]outputs[\\/]html[\\/]([^\\/]+)\.html$/u;
 
-/**
- * The page a canvas's link is kept for: a paired computer's Drive page by that computer and its
- * path, an account Drive page by its full path, the html tool's canvas by its slug, any other file
- * by this computer and its full path. Never a file's name alone, which another page can share.
- * Null when the page can't be named (its computer isn't known): it then can't be shared.
- */
 export const canvasShareDocument = (
   item: CanvasHtmlItem,
   source: DisplayFileSource | null,
@@ -33,10 +27,8 @@ export const canvasShareDocument = (
   return deviceId ? shareDocumentId({ kind: "local", device: deviceId, path: item.filePath }) : null;
 };
 
-// @reloadable this computer's id, read once
 let knownDeviceId: string | null = null;
 
-/** `canvasShareDocument` for a canvas shown here; undefined while this computer's id is being read. */
 export const useCanvasShareDocument = (item: CanvasHtmlItem, source: DisplayFileSource | null): string | null | undefined => {
   const [deviceId, setDeviceId] = useState<string | null | undefined>(knownDeviceId ?? undefined);
   useEffect(() => {

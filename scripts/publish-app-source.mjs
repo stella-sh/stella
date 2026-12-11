@@ -15,6 +15,7 @@ import {
   requireApproval,
   treeAt,
 } from "./lib/release-approval.mjs";
+import { ensureReleaseNote, releaseSigner } from "./lib/app-release.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UPSTREAM_REPO = "upstream";
@@ -52,33 +53,53 @@ const option = (name, fallback) => {
   const index = args.indexOf(`--${name}`);
   return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
 };
-const namespace = option("namespace", "stella-app-dev");
+const namespace = option("namespace", "");
+if (!namespace) {
+  console.error("usage: publish-app-source.mjs --namespace <stella-app-dev|stella-app-prod|...> [--ref <sha>] [--release <n>] [--stage] [--out <dir>] [--backend <url>] [--release-key <file>] [--remote <git url>]");
+  process.exit(1);
+}
 const ref = option("ref", "HEAD");
 const outDir = option("out", "");
-// Dependency seeds (scripts/build-deps-seeds.mjs) go to the public R2 bucket,
-// so they're opt-in: --deps-seed builds them, uploads them unless --out is
-// given, and points the tree's packages/desktop/deps-seed.json at them.
 const depsSeed = args.includes("--deps-seed");
-// The release number ("--release 60") goes into the published commit as a
-// Stella-Release trailer, so counts can name the release an install runs.
 let releaseNumber = option("release", "");
 if (releaseNumber && !/^\d{1,6}$/.test(releaseNumber)) throw new Error(`--release must be a number, got ${releaseNumber}`);
-// Production publishes only a commit approved for release (scripts/approve-release.mjs mints
-// release-approval/<label> on origin; scripts/lib/release-approval.mjs). --approval <label> names
-// it (default: the one approval of this commit); --release, when given, must be the approved one.
 const approvalLabel = option("approval", "");
 const production = PRODUCTION_NAMESPACES.has(namespace) && !outDir;
 const depsSeedBaseUrl = option("deps-seed-base-url", "");
-// The upstream branch (packages/contracts/app-source-channel.ts): a tree with Electron goes to main,
-// one without goes to rune, which starts from main's tip the first time. --branch overrides, but a
-// tree without Electron never goes to main: every older launcher and Stella fetches main.
+// The install tree's bun.lock is re-saved below with `bun install --lockfile-only`, and Bun versions write it
+// differently (1.4.0 drops the `hasInstallScript` flags 1.4.4+ keep). A release published with another Bun than the
+// last one then moves bun.lock for nothing, and every install takes it as a dependency change (a restart that installs
+// packages, no prepared boot bundles, the Update button on Windows). So the lock is always written by the Bun the
+// installs run: packages/desktop/launcher.json at the published ref, from STELLA_PUBLISH_BUN or PATH.
+const lockBun = (() => {
+  const bun = process.env.STELLA_PUBLISH_BUN?.trim() || "bun";
+  const pin = JSON.parse(execFileSync("git", ["show", `${ref}:packages/desktop/launcher.json`], { cwd: repoRoot, encoding: "utf8" })).bun;
+  const label = Object.values(pin.assets ?? {}).map((asset) => asset.url?.match(/\/runtimes\/bun\/([^/]+)\//)?.[1]).find(Boolean) ?? pin.version;
+  let revision = "";
+  try {
+    revision = execFileSync(bun, ["--revision"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {}
+  if (revision !== label && !revision.startsWith(`${label}+`)) {
+    const message = `bun.lock must be written by the Bun installs run (${label}, packages/desktop/launcher.json), but ${bun} is ${revision || "not runnable"}. Put that Bun first on PATH or set STELLA_PUBLISH_BUN to it (Stella keeps it in its runtimes folder as bun-${pin.version}).`;
+    if (production) {
+      console.error(message);
+      process.exit(1);
+    }
+    console.warn(message);
+  }
+  return bun;
+})();
 let branch = option("branch", "");
-// --stage publishes the commit beside the branch, at refs/stella/staged/<branch> (on top of the
-// branch's tip), and tells no desktop: nothing installs or updates to it yet. Its bundles are built
-// from it (publish-app-bundle.mjs build --staged), and `publish-app-bundle.mjs assemble --promote`
-// then moves the branch, the bundle manifest and the release notice to it together, so a first
-// install never opens the previous version (or clones) while bundles build.
 const stage = args.includes("--stage");
+let signer = null;
+if (!outDir) {
+  try {
+    signer = releaseSigner({ keyFile: option("release-key", ""), required: production, namespace, log: (line) => console.log(line) });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
 
 const NAMESPACE_BACKENDS = {
   "stella-app-dev": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev",
@@ -86,10 +107,8 @@ const NAMESPACE_BACKENDS = {
   "stella-app-acceptance": "https://stella-v2-cloud-builder-basic-nightingale-118.fromyou.workers.dev",
 };
 const backend = option("backend", NAMESPACE_BACKENDS[namespace]);
+const remoteOverride = production ? "" : option("remote", "");
 
-// The launchers fetch the Bun a tree's launcher.json asks for from Stella's R2
-// mirror first (runtimes/github/<GitHub path>), falling back to GitHub. A
-// publish mirrors any it lacks; that failing costs speed, not the release.
 const MIRROR_BASE = "https://dl.stella.sh/runtimes/github/";
 const ensureBunMirrored = async (dir) => {
   const assets = Object.values(
@@ -208,7 +227,7 @@ const shapeInstallManifest = (dir) => {
     }
   }
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-  run("bun", ["install", "--lockfile-only"], { cwd: dir });
+  run(lockBun, ["install", "--lockfile-only"], { cwd: dir });
 
   const locked = lockedVersions(dir);
   for (const [spec, patch] of Object.entries(manifest.patchedDependencies ?? {})) {
@@ -224,12 +243,9 @@ const shapeInstallManifest = (dir) => {
   );
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(path.join(dir, "bunfig.toml"), "[install]\n# The self-modification tools come with a draft's package set.\ndev = false\n");
-  run("bun", ["install", "--lockfile-only"], { cwd: dir });
+  run(lockBun, ["install", "--lockfile-only"], { cwd: dir });
 };
 
-// A first install without a seed still works (a plain bun install), so a
-// failure here never stops the publish.
-// With --out the seeds stay beside the tree (<out>.deps-seed/<lock>/) to serve.
 const addDepsSeed = (dir) => {
   const seedOut = outDir ? `${path.resolve(outDir)}.deps-seed` : mkdtempSync(path.join(tmpdir(), "stella-deps-seed-"));
   try {
@@ -245,9 +261,6 @@ const addDepsSeed = (dir) => {
 
 const sourceSha = run("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: repoRoot });
 
-// The engine the launchers run this source on must be the one built from it (launcher.json's pin
-// names its engine tree), with every platform published. Production refuses anything else;
-// other namespaces are told.
 {
   const launcher = JSON.parse(run("git", ["show", `${sourceSha}:packages/desktop/launcher.json`], { cwd: repoRoot }));
   const problems = enginePinProblems(launcher, engineKeyOf(repoRoot, sourceSha));
@@ -301,17 +314,20 @@ try {
     rmSync(workDir, { recursive: true, force: true });
     process.exit(0);
   }
-  await ensureBunMirrored(workDir);
-
-  let upstream = wrangler(["repos", "get", UPSTREAM_REPO, "--namespace", namespace]);
-  if (!upstream.ok) {
-    upstream = wrangler(["repos", "create", UPSTREAM_REPO, "--namespace", namespace, "--default-branch", "main"]);
-    if (!upstream.ok) throw new Error(`Could not create the upstream repo:\n${upstream.output}`);
+  let remote = remoteOverride;
+  let token = "";
+  if (!remote) {
+    await ensureBunMirrored(workDir);
+    let upstream = wrangler(["repos", "get", UPSTREAM_REPO, "--namespace", namespace]);
+    if (!upstream.ok) {
+      upstream = wrangler(["repos", "create", UPSTREAM_REPO, "--namespace", namespace, "--default-branch", "main"]);
+      if (!upstream.ok) throw new Error(`Could not create the upstream repo:\n${upstream.output}`);
+    }
+    remote = upstream.value.remote;
+    const issued = wrangler(["repos", "issue-token", UPSTREAM_REPO, "--namespace", namespace, "--scope", "write", "--ttl", "900"]);
+    if (!issued.ok) throw new Error(`Could not issue a token:\n${issued.output}`);
+    token = issued.value.plaintext ?? issued.value.token;
   }
-  const remote = upstream.value.remote;
-  const issued = wrangler(["repos", "issue-token", UPSTREAM_REPO, "--namespace", namespace, "--scope", "write", "--ttl", "900"]);
-  if (!issued.ok) throw new Error(`Could not issue a token:\n${issued.output}`);
-  const token = issued.value.plaintext ?? issued.value.token;
   const git = (gitArgs) =>
     run("git", ["-c", `http.extraHeader=Authorization: Bearer ${token}`, ...gitArgs], {
       cwd: workDir,
@@ -323,6 +339,25 @@ try {
         GIT_COMMITTER_EMAIL: "release@stella.sh",
       },
     });
+
+  const gitTry = (gitArgs, input) => {
+    const result = spawnSync("git", ["-c", `http.extraHeader=Authorization: Bearer ${token}`, ...gitArgs], {
+      cwd: workDir,
+      input,
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+      env: {
+        ...process.env,
+        GIT_COMMITTER_NAME: "Stella",
+        GIT_COMMITTER_EMAIL: "release@stella.sh",
+        GIT_AUTHOR_NAME: "Stella",
+        GIT_AUTHOR_EMAIL: "release@stella.sh",
+      },
+    });
+    return { status: result.status, stdout: result.stdout ?? "", stderr: `${result.stderr ?? ""}${result.error ? `\n${result.error.message}` : ""}` };
+  };
+  const signTip = (commit) =>
+    ensureReleaseNote({ git: gitTry, remote, commit, branch, namespace, signer, log: (line) => console.log(line) });
 
   const hasElectron = existsSync(path.join(workDir, "packages", "desktop", "electron", "start.mjs"));
   branch ||= hasElectron ? "main" : "rune";
@@ -345,11 +380,28 @@ try {
   }
   if (fetched) git(["reset", "-q", "--soft", "FETCH_HEAD"]);
   git(["add", "-A"]);
+  // Installs before #90.2 check an update that needs a restart by building it against the packages they
+  // already have, so a version that adds an npm package fails there and they refuse every release that
+  // carries it (#89 added one and stranded #86 to #87.1 until #90.2 vendored it). A new package going to
+  // prod is a decision: vendor the code instead, or pass --new-packages knowing installs older than #90.2
+  // that still update won't take this release.
+  if (fetched && production) {
+    const lockPackages = (text) => new Set([...text.matchAll(/^ {4}"((?:[^"\\]|\\.)+)": \[/gm)].map((match) => match[1]));
+    const before = spawnSync("git", ["show", "FETCH_HEAD:bun.lock"], { cwd: workDir, encoding: "utf8", maxBuffer: 1 << 28 });
+    const lockFile = path.join(workDir, "bun.lock");
+    if (before.status === 0 && existsSync(lockFile)) {
+      const had = lockPackages(before.stdout);
+      const added = [...lockPackages(readFileSync(lockFile, "utf8"))].filter((name) => !had.has(name));
+      if (added.length > 0 && !args.includes("--new-packages")) {
+        throw new Error(
+          `This release adds ${added.length} package(s) the live ${branch} doesn't have: ${added.slice(0, 10).join(", ")}${added.length > 10 ? ", …" : ""}.\n` +
+            "Installs before #90.2 build an update against the packages they already have and refuse one that adds any. Vendor the code, or pass --new-packages to publish anyway.",
+        );
+      }
+      if (added.length > 0) console.log(`New packages over the live ${branch} (--new-packages): ${added.join(", ")}`);
+    }
+  }
   git(["add", "-f", "AGENTS.md"]);
-  // The engine's source folders (engine and the ../p2p crate it links) go up exactly as the source
-  // has them, including tracked files a .gitignore matches (engine/.cargo/config.toml): together
-  // they are the engine key launcher.json pins, and the bundle build and approval refuse a pin
-  // that isn't the published tree's.
   const sourceTrees = ENGINE_SOURCE_DIRS.map((dir) => [dir, treeAt(repoRoot, sourceSha, dir)]).filter(([, tree]) => tree);
   if (sourceTrees.length) {
     git(["add", "-f", "--", ...sourceTrees.map(([dir]) => dir)]);
@@ -367,6 +419,7 @@ try {
   const stagedRef = `refs/stella/staged/${branch}`;
   if (fetched && spawnSync("git", ["diff", "--cached", "--quiet", "FETCH_HEAD"], { cwd: workDir }).status === 0) {
     publishedTip = git(["rev-parse", "HEAD"]);
+    signTip(publishedTip);
     if (stage) {
       git(["push", "-q", remote, `+HEAD:${stagedRef}`]);
       console.log(`${branch}${branchExists ? "" : " (main's tip)"} already matches ${sourceSha.slice(0, 12)}; staged ${publishedTip} as it is.`);
@@ -385,8 +438,9 @@ try {
       "-m",
       [`Stella-Source: ${sourceSha}`, ...(releaseNumber ? [`Stella-Release: ${releaseNumber}`] : [])].join("\n"),
     ]);
-    git(["push", "-q", remote, stage ? `+HEAD:${stagedRef}` : `HEAD:refs/heads/${branch}`]);
     publishedTip = git(["rev-parse", "HEAD"]);
+    signTip(publishedTip);
+    git(["push", "-q", remote, stage ? `+HEAD:${stagedRef}` : `HEAD:refs/heads/${branch}`]);
     console.log(stage
       ? `Staged ${sourceSha.slice(0, 12)} in ${namespace}/${UPSTREAM_REPO} as ${publishedTip} (${stagedRef}, on ${branch}'s tip); no desktop sees it yet.`
       : `Published ${sourceSha.slice(0, 12)} to ${namespace}/${UPSTREAM_REPO} ${branch} as ${publishedTip}.`);

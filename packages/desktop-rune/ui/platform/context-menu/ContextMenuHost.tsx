@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useChatComposer } from "@/context/use-chat-runtime";
-import { installContextMenus } from "./context-menu";
+import { installContextMenus } from "@/chat/context-menu";
 import { registerSharedMenus, setContextMenuComposer } from "./menus";
 
 export function ContextMenuHost() {

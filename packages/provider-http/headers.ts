@@ -1,4 +1,3 @@
-/** Header input the provider clients accept: a record (undefined skips, null removes), a Headers, or entries. */
 export type HeadersLike =
   | Headers
   | ReadonlyArray<readonly [string, string | null | undefined]>
@@ -35,7 +34,6 @@ function* iterate(headers: HeadersLike): Generator<readonly [string, string | nu
     let cleared = false;
     for (const value of values as Array<string | null | undefined>) {
       if (value === undefined) continue;
-      // A record key replaces what earlier sources set, it never appends to it.
       if (!cleared) {
         cleared = true;
         yield [name, null];

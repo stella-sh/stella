@@ -151,7 +151,6 @@ export function responseToSse(response: unknown): string {
   return sse(frames);
 }
 
-/** A stored response ends the way it ended: only a completed one replays as completed. */
 const responseTerminalEvent = (status: unknown): string => {
   switch (status) {
     case undefined:

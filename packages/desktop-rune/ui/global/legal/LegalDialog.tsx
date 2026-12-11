@@ -1,10 +1,10 @@
-import { Dialog, DialogBody, DialogCloseButton, DialogContent, DialogDescription, DialogTitle, T, tx, VisuallyHidden } from "../../kit/compat";
+import { Dialog, DialogBody, DialogCloseButton } from "../../kit";
 import { useLegalDialog } from "./legal-dialog.styles";
 import {
   TERMS_OF_SERVICE,
   PRIVACY_POLICY,
   type LegalDocument,
-} from "@/global/legal/legal-text";
+} from "@stella/contracts/legal-text";
 import { useT } from "@/shared/i18n";
 
 const CONTENT: Record<LegalDocument, string> = {
@@ -33,27 +33,21 @@ export const LegalDialog = ({ document, onOpenChange }: LegalDialogProps) => {
   const title = document ? t(TITLE_KEYS[document]) : "";
   const subtitle = document ? t(SUBTITLE_KEYS[document]) : "";
   return (
-    <Dialog open={document !== null} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" {...s.legalDialogContent}>
-        <VisuallyHidden asChild>
-          <DialogTitle>{title}</DialogTitle>
-        </VisuallyHidden>
-        <VisuallyHidden asChild>
-          <DialogDescription>{subtitle}</DialogDescription>
-        </VisuallyHidden>
-        <DialogCloseButton {...s.legalDialogClose} />
-        <DialogBody {...s.legalDialogBody}>
+    <Dialog id="legal-dialog" open={document !== null} onOpenChange={onOpenChange} size="lg" label={title}>
+        <row {...s.legalDialogClose}>
+          <DialogCloseButton />
+        </row>
+        <DialogBody><col w="full" {...s.legalDialogBody}>
           <col {...s.legalDialogHeader}>
-            <T {...tx(s.legalDialogHeader)} w="full" {...s.legalDialogTitle}>{title}</T>
-            {subtitle ? <T {...tx(s.legalDialogHeader)} w="full" {...s.legalDialogSub}>{subtitle}</T> : null}
+            <text w="full" textAlign="center" {...s.legalDialogTitle}>{title}</text>
+            {subtitle ? <text w="full" textAlign="center" {...s.legalDialogSub}>{subtitle}</text> : null}
           </col>
           <col w="full" {...s.legalDialogScroll} scrollFade={{ top: { size: 18, linear: true }, bottom: { size: 18, linear: true } }}>
-            <T {...s.legalDialogText}>
+            <text {...s.legalDialogText}>
               {document ? CONTENT[document] : ""}
-            </T>
+            </text>
           </col>
-        </DialogBody>
-      </DialogContent>
+        </col></DialogBody>
     </Dialog>
   );
 };

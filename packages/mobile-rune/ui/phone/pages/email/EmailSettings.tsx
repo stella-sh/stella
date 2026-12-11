@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import type { EmailPageState, EmailRuleKind } from "@stella/contracts/backend/email";
+import type { EmailPageState } from "@stella/contracts/backend/email";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useLocale, useT } from "@/shared/i18n";
 import { Icon } from "../../../../../desktop-rune/ui/kit";
@@ -8,12 +8,6 @@ import { glyph } from "../../icons";
 import { GUTTER } from "../../kit";
 import { BackButton } from "../../kit";
 import { Btn, formatWhen, HAIR, T, tapLight, useEmailColors } from "./parts";
-
-const RULE_KIND_LABEL_KEY: Record<EmailRuleKind, string> = {
-  wake: "email.workspace.rules.wake",
-  act: "email.workspace.rules.act",
-  ignore: "email.workspace.rules.ignore",
-};
 
 const TOP = 4 + 6;
 
@@ -61,24 +55,12 @@ function RowCopy({ main, sub }: { main: string; sub: string }) {
   );
 }
 
-/** NativeEmailView's settings page: your rules, the inboxes read, and turning email off. */
+/** NativeEmailView's settings page: the inboxes read, and turning email off. */
 export function EmailSettings({ state, bottom, onBack }: { state: EmailPageState; bottom: number; onBack: () => void }) {
   const c = useEmailColors();
   const t = useT();
   const locale = useLocale();
-  const [removingRuleId, setRemovingRuleId] = useState<string | null>(null);
   const [turningOff, setTurningOff] = useState(false);
-
-  const removeRule = useCallback(async (ruleId: string) => {
-    tapLight();
-    setRemovingRuleId(ruleId);
-    try {
-      await backendClient.call("email.tool", { action: "rules", op: "remove", rule: ruleId });
-    } catch {
-    } finally {
-      setRemovingRuleId((current) => (current === ruleId ? null : current));
-    }
-  }, []);
 
   const confirmTurnOff = useCallback(async () => {
     tapLight();
@@ -106,31 +88,6 @@ export function EmailSettings({ state, bottom, onBack }: { state: EmailPageState
           {t("email.workspace.rules.settingsTitle")}
         </text>
       </row>
-
-      <Group title={t("email.workspace.rules.yours")}>
-        {state.rules.length > 0 ? (
-          <HairlineList>
-            {state.rules.map((rule) => {
-              const removing = removingRuleId === rule.ruleId;
-              return (
-                <SettingsRow key={rule.ruleId}>
-                  <RowCopy main={rule.text} sub={RULE_KIND_LABEL_KEY[rule.kind] ? t(RULE_KIND_LABEL_KEY[rule.kind]) : ""} />
-                  <Btn
-                    variant="ghost"
-                    label={t("email.workspace.rules.remove", { rule: rule.text })}
-                    text={removing ? t("global.schedule.removing") : t("email.section.remove")}
-                    disabled={removing}
-                    onPress={() => void removeRule(rule.ruleId)}
-                  />
-                </SettingsRow>
-              );
-            })}
-          </HairlineList>
-        ) : null}
-        <text {...T.footnote} mt={12} color={c.textWeaker}>
-          {t("email.workspace.rules.hint")}
-        </text>
-      </Group>
 
       <Group title={t("email.workspace.inboxes.title")}>
         <HairlineList>

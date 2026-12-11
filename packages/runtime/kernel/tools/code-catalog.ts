@@ -1,3 +1,4 @@
+import { BUILTIN_NAMESPACE_SUMMARIES, type BuiltinNamespace } from "@stella/contracts/native-api-tools";
 import { rankTools } from "./tool-search-rank.js";
 
 export type DemotedToolCatalogEntry = {
@@ -15,6 +16,7 @@ export type DemotedToolCatalogEntry = {
   demoted?: {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
+    namespace?: BuiltinNamespace;
   };
 };
 
@@ -85,8 +87,6 @@ const renderSchema = (schema: unknown, depth: number): string => {
     : Array.isArray(record.oneOf)
       ? record.oneOf
       : null;
-  // An object whose variants only pick required fields (web: exactly one of query or url) renders as one
-  // object type per variant, each with the shared properties and that variant's required and forbidden keys.
   if (variants && record.properties && typeof record.properties === "object") {
     const { anyOf: _anyOf, oneOf: _oneOf, ...base } = record;
     const baseProperties = record.properties as Record<string, unknown>;
@@ -219,24 +219,10 @@ const namespaceOf = (tool: DemotedToolCatalogEntry): string => {
   return head && head.length > 0 ? head : tool.name;
 };
 
-/**
- * The few code-only tools whose signature is always shown, picked by how often Stella and her tasks call them
- * (30 days of code cells on one install, 2026-12-02: drive_download 216, view 194, drive_upload 139, schedule_list
- * 127, schedule_add 70 from Stella; the same five lead for tasks). Every other one is listed by name and one line,
- * and tools.$describe(name) gives its schema and guidance, as Anthropic's and OpenAI's tool search defer tools.
- */
 export const CODE_CATALOG_SIGNATURE_TOOLS: ReadonlySet<string> = new Set([
-  "drive_download",
-  "drive_upload",
-  "schedule_add",
-  "schedule_list",
+  "schedule",
   "view",
 ]);
-
-/** Families of deferred tools that read best as one line. */
-const GROUP_LINES: Readonly<Record<string, string>> = {
-  schedule: "change or delete a reminder, task or watch by its jobId",
-};
 
 const DEFERRED_LINE_CHARS = 100;
 const GROUP_NAMES_SHOWN = 12;
@@ -248,8 +234,6 @@ const renderToolBlock = (tool: DemotedToolCatalogEntry): string => {
 
 const deferredLines = (namespace: string, tools: readonly DemotedToolCatalogEntry[]): string[] => {
   const names = tools.map((tool) => tool.name);
-  const group = GROUP_LINES[namespace];
-  if (tools.length > 1 && group) return [`- ${names.join(", ")}: ${group}`];
   if (tools.length > 1 && tools.some((tool) => tool.demoted?.requiredConnectorProvider)) {
     const shown = names.slice(0, GROUP_NAMES_SHOWN).join(", ");
     const more = names.length > GROUP_NAMES_SHOWN ? `, +${names.length - GROUP_NAMES_SHOWN} more (tools.$search)` : "";
@@ -259,6 +243,14 @@ const deferredLines = (namespace: string, tools: readonly DemotedToolCatalogEntr
     const line = firstDescriptionLine(tool.description, DEFERRED_LINE_CHARS);
     return `- ${tool.name}${line ? `: ${line}` : ""}`;
   });
+};
+
+const builtinNamespaceLine = (tools: readonly DemotedToolCatalogEntry[]): string[] => {
+  const present = new Set(tools.flatMap((tool) => (tool.demoted?.namespace ? [tool.demoted.namespace] : [])));
+  const families = (Object.keys(BUILTIN_NAMESPACE_SUMMARIES) as BuiltinNamespace[])
+    .filter((namespace) => present.has(namespace))
+    .map((namespace) => `${namespace}_* (${BUILTIN_NAMESPACE_SUMMARIES[namespace]})`);
+  return families.length > 0 ? [`- ${families.join(", ")}: find them with tools.$search`] : [];
 };
 
 export const buildCatalogSection = (
@@ -276,7 +268,7 @@ export const buildCatalogSection = (
     const signed = valid.filter((tool) => CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name)).sort(byName);
     const namespaces = new Map<string, DemotedToolCatalogEntry[]>();
     for (const tool of valid) {
-      if (CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name)) continue;
+      if (CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name) || tool.demoted?.namespace) continue;
       const namespace = namespaceOf(tool);
       let group = namespaces.get(namespace);
       if (!group) {
@@ -285,7 +277,11 @@ export const buildCatalogSection = (
       }
       group.push(tool);
     }
-    const lines = [`## Tools in code (all ${valid.length})`, ...signed.map(renderToolBlock)];
+    const lines = [
+      `## Tools in code (all ${valid.length})`,
+      ...signed.map(renderToolBlock),
+      ...builtinNamespaceLine(valid),
+    ];
     let remaining = Number.isFinite(budgetTokens) ? Math.max(0, budgetTokens) : DEFAULT_CATALOG_TOKEN_BUDGET;
     remaining -= estimateTokens(lines.join("\n"));
     let left = 0;

@@ -31,6 +31,8 @@ export type StellaHostRunnerOptions = {
   stellaMediaCliPath?: string;
   stellaXApiCliPath?: string;
   cliBridgeSocketPath?: string;
+  requestMedia?: import("../tools/types.js").ToolHostOptions["requestMedia"];
+  requestXApi?: import("../tools/types.js").ToolHostOptions["requestXApi"];
   askUser?: import("../tools/user.js").UserToolsConfig["askUser"];
   requestSecureInput?: import("../tools/user.js").UserToolsConfig["requestSecureInput"];
   useSecureValue?: import("../tools/user.js").UserToolsConfig["useSecureValue"];
@@ -125,6 +127,7 @@ export type RunnerState = {
 
 export type RunnerContext = {
   loadExecutionContext?: () => Promise<import("@stella/contracts/execution-context").ExecutionContextSnapshot>;
+  loadAccountStanding?: () => Promise<import("@stella/contracts/account-standing").AccountStanding | undefined>;
   backend: import("./backend-session.js").BackendSession;
   deviceId: string;
   stellaAppDir: string;
@@ -135,6 +138,8 @@ export type RunnerContext = {
   stellaMediaCliPath?: string;
   stellaXApiCliPath?: string;
   cliBridgeSocketPath?: string;
+  requestMedia?: import("../tools/types.js").ToolHostOptions["requestMedia"];
+  requestXApi?: import("../tools/types.js").ToolHostOptions["requestXApi"];
   askUser?: StellaHostRunnerOptions["askUser"];
   requestSecureInput?: StellaHostRunnerOptions["requestSecureInput"];
   useSecureValue?: StellaHostRunnerOptions["useSecureValue"];
@@ -184,6 +189,8 @@ export type RunnerContext = {
     ) => Record<string, string>;
     setToolCallHooks: (hooks: Pick<HookEmitter, "emit"> | undefined) => void;
     releaseAgentComputerSessions: (agentId: string) => Promise<number>;
+    endAgentCodeRuntime: (agentId: string) => Promise<number>;
+    traceTask: (args: { conversationId: string; agentId: string } & import("@stella/contracts/backend/activity").TraceUpdate) => void;
     browserTaskStarted: (agentId: string) => void;
     browserTaskEnded: (agentId: string, keepTabs: boolean, report?: string) => void;
     registerExtensionTools: (tools: ToolDefinition[]) => void;
@@ -201,7 +208,9 @@ export type RunnerContext = {
       onIdle: (notice: import("../shared/command-idle-watch.js").CommandIdleNotice) => void,
     ) => () => void;
     readRunningShell: (sessionId: string) => import("../tools/shell.js").RunningShellSnapshot | null;
+    ackShellExit: (sessionId: string) => void;
     listRunningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
+    listUntoldTaskExits: () => import("../tools/shell.js").ShellExitSnapshot[];
     onTaskShellsChanged: (listener: (() => void) | undefined) => void;
     killAllShells: () => Promise<void>;
     stopTaskShell: (sessionId: string) => Promise<void> | void;
@@ -222,7 +231,7 @@ export type BackgroundExitTarget = {
 
 export type AgentHistoryQuery = (request: {
   conversationId: string;
-  threadId: string;
+  threadId?: string;
   args: Record<string, unknown>;
 }) => Promise<unknown>;
 
@@ -231,7 +240,6 @@ export type PiReportDelivery = (report: {
   requestId: string;
   text: string;
   agentReport?: import("@stella/contracts/agent-wake-prompt").AgentReportEnvelope;
-  /** Resolve only once the input is in Stella's transcript, for a sender that keeps it until then. */
   untilPlaced?: true;
 }) => Promise<void>;
 
@@ -299,18 +307,18 @@ export type RunnerPublicApi = {
   stop: () => Promise<void>;
   waitUntilInitialized: () => Promise<void>;
   getStellaSiteAuth: () => { baseUrl: string; authToken: string } | null;
-  /** Signed out: the Stella backend a trial of Stella's model comes from. */
   getStellaTrialSite: () => { baseUrl: string } | null;
   pushedDevices: () => import("@stella/contracts/turn-plane/placement").DeviceDestination[] | undefined;
   loadExecutionContext: () => Promise<
     import("@stella/contracts/execution-context").ExecutionContextSnapshot | undefined
   >;
+  loadAccountStanding: () => Promise<import("@stella/contracts/account-standing").AccountStanding | undefined>;
   killAllShells: () => Promise<void>;
   runningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
+  untoldTaskExits: () => Promise<import("../tools/shell.js").ShellExitSnapshot[]>;
   onTaskShellsChanged: (listener: (() => void) | undefined) => void;
   piTools: import("./pi-tools.js").RunnerPiTools;
   agentHealthCheck: () => AgentHealth;
-  /** Applies a live edit to built-in tools in place, or says why the worker must restart. */
   hotSwapTools: (
     changedPaths: readonly string[],
   ) => Promise<
@@ -363,6 +371,10 @@ export type RunnerPublicApi = {
       conversationId: string,
       threadIds?: string[],
     ) => Promise<AgentThreadCalls["agentThreads.directory"]["result"]>;
+    history: (
+      args: import("@stella/contracts/backend/agent-logs").AgentLogCalls["agentLogs.history"]["args"],
+    ) => Promise<import("@stella/contracts/backend/agent-logs").AgentLogCalls["agentLogs.history"]["result"]>;
+    sessionHistory: (conversationId: string, query: Record<string, unknown>) => Promise<unknown>;
     message: (
       args: Omit<AgentThreadCalls["agentThreads.message"]["args"], "ownerGeneration">,
     ) => Promise<AgentThreadCalls["agentThreads.message"]["result"]>;

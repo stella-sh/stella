@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { prefersReducedMotion } from "@/components/landing/motion";
 import { StellaCharacter, type StellaMarkHandle } from "@/components/landing/stella-character";
-import { chatItems, type DemoStep } from "@/lib/demo";
+import { DEMO_UI, chatItems, type DemoStep, type DemoUi } from "@/lib/demo";
 import { APP_TIMING } from "./app-timing.generated";
 import { AppIcon, ChatRow, ComposerView, columnStyle, manrope, rowGap } from "./demo-view";
 import { playDemo, type DemoParts, type DemoPlayer } from "./player";
@@ -11,7 +11,21 @@ import s from "./stella-demo.module.css";
 
 type Status = "idle" | "playing" | "paused" | "done";
 
-export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: DemoStep[]; theme?: "dark" | "light"; label: string }) {
+export function StellaDemoPlayer({
+  steps,
+  theme = "dark",
+  label,
+  ui = DEMO_UI,
+  locale,
+}: {
+  steps: DemoStep[];
+  theme?: "dark" | "light";
+  label: string;
+  /** The mock app's words in the page's language. */
+  ui?: DemoUi;
+  /** The page's language, for the clock; the browser's when unset. */
+  locale?: string;
+}) {
   const items = chatItems(steps);
   const frameRef = useRef<HTMLElement>(null);
   const parts = useRef<Partial<DemoParts>>({ rows: new Map() });
@@ -34,7 +48,7 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
     let inView = false;
     const start = () => {
       playerRef.current?.destroy();
-      playerRef.current = playDemo(steps, { ...(parts.current as DemoParts), indicatorMark, topMark }, setStatus, inView);
+      playerRef.current = playDemo(steps, { ...(parts.current as DemoParts), indicatorMark, topMark }, setStatus, inView, ui, locale);
     };
     start();
     const io = new IntersectionObserver(
@@ -52,7 +66,7 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
       playerRef.current?.destroy();
       playerRef.current = null;
     };
-  }, [steps]);
+  }, [steps, ui, locale]);
 
   const control = () => {
     const player = playerRef.current;
@@ -75,7 +89,7 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
                   <span className={s.lights} />
                   <span className="shell-topbar-tab">
                     <AppIcon name="MessageSquare" size={16} strokeWidth={1.5} />
-                    Chat
+                    {ui.chat}
                   </span>
                   <span className={s.tabPlus}>
                     <AppIcon name="Plus" size={16} strokeWidth={1.5} />
@@ -98,11 +112,11 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
                   </span>
                   <span className={s.topButton}>
                     <AppIcon name="SlidersHorizontal" size={18} strokeWidth={1.5} />
-                    <span>Models</span>
+                    <span>{ui.models}</span>
                   </span>
                   <span className={s.topButton}>
                     <AppIcon name="Settings" size={15} strokeWidth={1.5} />
-                    <span>Account</span>
+                    <span>{ui.account}</span>
                   </span>
                 </div>
               </div>
@@ -117,7 +131,7 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
                         <div className={s.list}>
                           <div className="chat-time-divider" aria-hidden="true">
                             <span ref={(el) => void (parts.current.divider = el ?? undefined)} suppressHydrationWarning>
-                              Today
+                              {ui.today}
                             </span>
                           </div>
                           {items.map((item, i) => (
@@ -125,6 +139,7 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
                               key={item.step}
                               item={item}
                               gap={rowGap(items[i - 1], item)}
+                              ui={ui}
                               rowRef={(el) => {
                                 if (el) parts.current.rows!.set(item.step, el);
                               }}
@@ -146,6 +161,7 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
                   </div>
                   <div className="composer-wrap">
                     <ComposerView
+                      placeholder={ui.placeholder}
                       fieldRef={(el) => void (parts.current.dockField = el ?? undefined)}
                       formRef={(el) => void (parts.current.dockForm = el ?? undefined)}
                       submitRef={(el) => void (parts.current.dockSubmit = el ?? undefined)}
@@ -160,7 +176,7 @@ export function StellaDemoPlayer({ steps, theme = "dark", label }: { steps: Demo
       </div>
       <div className={s.controls} data-status={status}>
         <button type="button" className={s.control} onClick={control} disabled={status === "idle"}>
-          {status === "done" ? "Play again" : status === "paused" ? "Play" : "Pause"}
+          {status === "done" ? ui.playAgain : status === "paused" ? ui.play : ui.pause}
         </button>
       </div>
     </figure>

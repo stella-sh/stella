@@ -1,0 +1,12 @@
+1
+00:00:00,250 --> 00:00:01,500
+The demo starts here.
+
+2
+00:00:02,125 --> 00:00:03,875
+Keep the timing with the text.
+
+3
+00:00:04,000 --> 00:00:05,250
+No video file needed.
+

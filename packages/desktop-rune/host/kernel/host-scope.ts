@@ -1,28 +1,19 @@
-// Lexical + AsyncLocalStorage resource scoping for reloadable host+main generations (Kernel anchor).
-// Every timer, process listener, Kernel EventEmitter listener, engine event subscription, fs.watch,
-// browser scheme, and non-kernel server created by host generation N belongs to its HostGenerationScope
-// and is cleanly torn down when generation N is replaced, allowing JSC to garbage-collect all old code.
-
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { EventEmitter } from "node:events";
 import * as nodeFs from "node:fs";
 import * as nodeHttp from "node:http";
 import * as nodeNet from "node:net";
+import { setHibernateHoldOwner } from "@stella/node-shared/shared/hibernate-holds";
+import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTimeout } from "./native-timers";
 
 type Disposer = () => void;
 
-// Runtime patches land on a builtin's default export (installFdSockets replaces `net.Socket` there so
-// the launcher's fd-3 channel works under Bun), not on its frozen module namespace. The scoped
-// facades read through to that live object, and answer `default` with themselves, so code in a
-// host generation sees the same patched module, with tracking, however it imports it.
+// Runtime patches land on a builtin's default export, not on its frozen module namespace. The
+// scoped facades read through to that live object, and answer `default` with themselves, so code in
+// a host generation sees the same module, with tracking, however it imports it.
 const liveBuiltin = <M extends object>(namespace: M): M =>
   ((namespace as { default?: M }).default ?? namespace) as M;
 
-// Captured at module load before ui-scope patches globalThis timers (zero stack-walk overhead).
-const nativeSetTimeout = globalThis.setTimeout;
-const nativeClearTimeout = globalThis.clearTimeout;
-const nativeSetInterval = globalThis.setInterval;
-const nativeClearInterval = globalThis.clearInterval;
 
 export const KERNEL_SCOPE_SENTINEL = Symbol("stella.kernelScope");
 
@@ -36,16 +27,15 @@ export const currentHostScope = (): HostGenerationScope | null => {
   return s && s !== KERNEL_SCOPE_SENTINEL ? s : null;
 };
 
+setHibernateHoldOwner(() => currentHostScope());
+
 export function runInHostScope<T>(scope: HostGenerationScope | null, fn: () => T): T {
   return scopeStorage.run(scope ?? KERNEL_SCOPE_SENTINEL, fn);
 }
 
-/** Runs permanent Kernel-internal setup so listeners it registers are never owned by a host generation. */
 export function runAsKernel<T>(fn: () => T): T {
   return scopeStorage.run(KERNEL_SCOPE_SENTINEL, fn);
 }
-
-// ------------------------------------------------------------------ GC tracking
 
 const aliveGens = new Set<number>();
 const activeScopes = new Map<number, HostGenerationScope>();
@@ -58,7 +48,6 @@ export function trackHostGeneration(id: number, sentinel: object): void {
   genRegistry.register(sentinel, id);
 }
 
-/** Host generations not yet garbage collected (after a settled swap, only the live generation remains). */
 export function liveHostGenerations(): number[] {
   return [...aliveGens].sort((a, b) => a - b);
 }
@@ -79,8 +68,6 @@ export function hostScopeDiagnostics(): HostScopeCounts[] {
   return [...activeScopes.values()].map((s) => s.counts());
 }
 
-// ------------------------------------------------------------------ Kernel EventEmitter instrumentation
-
 const PATCHED = Symbol("stella.hostScopePatched");
 const ONCE_WRAP = Symbol("stella.onceOriginal");
 
@@ -99,7 +86,6 @@ function wrapEmitter(emitter: EventEmitter, kind: "emitter" | "process", fixedSc
   const origRemove = emitter.removeListener.bind(emitter);
   const origOff = emitter.off.bind(emitter);
 
-  // Maps (scope -> event -> originalFn -> wrappedFn[]) so removeListener/off still matches by identity.
   const wrappedByScope = new WeakMap<HostGenerationScope, Map<string | symbol, Map<Function, Array<{ wrapped: EmitterListenerFn; untrack: Disposer }>>>>();
 
   const listFor = (scope: HostGenerationScope, event: string | symbol, fn: Function) => {
@@ -235,13 +221,9 @@ function wrapEmitter(emitter: EventEmitter, kind: "emitter" | "process", fixedSc
   void origOn;
 }
 
-/** Instruments a Kernel-lifetime EventEmitter (app, BrowserWindow, WebContents, Session, screen, nativeTheme, powerMonitor, hostDialogs)
- *  so listeners added while a HostGenerationScope is active are automatically removed when that generation is disposed. */
 export function attachHostScopeToEmitter(emitter: EventEmitter): void {
   wrapEmitter(emitter, "emitter");
 }
-
-// ------------------------------------------------------------------ HostGenerationScope
 
 type BucketName = "timeouts" | "intervals" | "processListeners" | "emitterListeners" | "fsWatchers" | "servers" | "customDisposers";
 
@@ -259,6 +241,7 @@ const inertTimer = () => {
 export class HostGenerationScope {
   readonly id: number;
   private _disposed = false;
+  private _revoked = false;
   private readonly buckets: Record<BucketName, Set<Disposer>> = {
     timeouts: new Set(),
     intervals: new Set(),
@@ -351,7 +334,15 @@ export class HostGenerationScope {
     return this._disposed;
   }
 
-  /** Tracks a disposer in a named bucket; returns an untrack function that forgets it without running it. */
+  /** No longer allowed to publish bindings (its swap timed out or was rolled back); disposal implies it. */
+  get revoked(): boolean {
+    return this._revoked || this._disposed;
+  }
+
+  revoke(): void {
+    this._revoked = true;
+  }
+
   track(bucket: BucketName, dispose: Disposer): Disposer {
     if (this._disposed) {
       try { dispose(); } catch {}
@@ -364,12 +355,10 @@ export class HostGenerationScope {
     };
   }
 
-  /** Convenience for custom resource disposers registered by reloadable code or kernel wrappers. */
   onDispose(dispose: Disposer): Disposer {
     return this.track("customDisposers", dispose);
   }
 
-  /** Wraps an EventEmitter (like process, process.stdout, process.stderr) in a lexical proxy scoped to THIS generation. */
   private wrapEmitterProxy<T extends EventEmitter>(target: T, bucket: "processListeners" | "emitterListeners"): T {
     const scope = this;
     const map = new Map<string | symbol, Map<Function, Array<{ wrapped: EmitterListenerFn; untrack: Disposer }>>>();
@@ -485,7 +474,6 @@ export class HostGenerationScope {
     });
   }
 
-  /** Creates a generation-scoped facade over `node:fs` (tracks `watch` and `watchFile`). */
   createScopedFs(): typeof nodeFs {
     const scope = this;
     const watchWrapped = ((filename: nodeFs.PathLike, optionsOrListener?: any, maybeListener?: any) => {
@@ -548,7 +536,6 @@ export class HostGenerationScope {
     return facade;
   }
 
-  /** Creates a generation-scoped facade over `node:net` (tracks `createServer`). */
   createScopedNet(): typeof nodeNet {
     const scope = this;
     const createServerWrapped = ((...args: any[]) => {
@@ -573,7 +560,6 @@ export class HostGenerationScope {
     return facade;
   }
 
-  /** Creates a generation-scoped facade over `node:http` (tracks `createServer`). */
   createScopedHttp(): typeof nodeHttp {
     const scope = this;
     const createServerWrapped = ((...args: any[]) => {
@@ -601,7 +587,6 @@ export class HostGenerationScope {
     return facade;
   }
 
-  /** Wraps an unsubscribe-returning subscription call (e.g. `onEngineEvent`, `hostWindows.subscribe`, `serveInBrowser`) for THIS generation. */
   trackSubscription<F extends (...args: any[]) => () => void>(fn: F): F {
     const scope = this;
     return (function (this: unknown, ...args: any[]) {
@@ -645,7 +630,6 @@ export class HostGenerationScope {
     };
   }
 
-  /** Releases every resource owned by this generation; idempotent. */
   dispose(): HostScopeCounts {
     const before = this.counts();
     if (this._disposed) return before;

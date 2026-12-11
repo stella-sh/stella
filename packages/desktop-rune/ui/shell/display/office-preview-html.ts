@@ -1,3 +1,6 @@
+import { translateNow } from "@/shared/i18n";
+import { HtmlWalker, type HtmlRewriterLike } from "./html-walker";
+
 export type OfficeOutlineKind = "presentation" | "document";
 export type OfficeOutlineEntry = { label: string; level: number };
 export type OfficeSheetTab = { index: number; name: string };
@@ -9,6 +12,9 @@ const SLIDE_HEADING_SELECTOR = "h1, h2, h3, .title, [class*='title']";
 const PAGE_SELECTOR = "section, article, .page, [data-page]";
 const MAX_ENTRIES = 80;
 
+const inEngineVm = typeof (globalThis as { __stellaNative?: unknown }).__stellaNative === "object";
+const rewriter = (): HtmlRewriterLike => (inEngineVm ? new HtmlWalker() : (new HTMLRewriter() as unknown as HtmlRewriterLike));
+
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
 const decode = (text: string) =>
@@ -19,13 +25,11 @@ const decode = (text: string) =>
     return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " } as Record<string, string>)[key] ?? entity;
   });
 
-/** Every element opened so far, in document order: what tells one element's matches from another's. */
 const counter = () => {
   let index = 0;
   return { handler: { element: () => void index++ }, current: () => index };
 };
 
-/** desktop-ui's `parsePreviewMeta` (DOMParser) with Bun's HTMLRewriter. */
 export function parseOfficePreviewMeta(html: string | undefined, kind: "document" | "spreadsheet" | "presentation"): OfficePreviewMeta {
   const empty: OfficePreviewMeta = { count: 0, sheets: [], activeSheet: null };
   if (!html) return empty;
@@ -33,7 +37,7 @@ export function parseOfficePreviewMeta(html: string | undefined, kind: "document
   if (kind === "spreadsheet") {
     const tabs: { index: number; active: boolean; text: string }[] = [];
     let open: { index: number; active: boolean; text: string } | null = null;
-    new HTMLRewriter()
+    rewriter()
       .on("*", order.handler)
       .on(".sheet-tab[data-sheet]", {
         element(el) {
@@ -60,14 +64,13 @@ export function parseOfficePreviewMeta(html: string | undefined, kind: "document
     return { count: sheets.length, sheets, activeSheet: activeSheet ?? sheets[0]?.index ?? null };
   }
   const seen = new Set<number>();
-  new HTMLRewriter()
+  rewriter()
     .on("*", order.handler)
     .on(kind === "presentation" ? SLIDE_SELECTOR : PAGE_SELECTOR, { element: () => void seen.add(order.current()) })
     .transform(html);
   return { ...empty, count: seen.size };
 }
 
-/** desktop-ui's `parseOfficeOutline` (DOMParser) with Bun's HTMLRewriter. */
 export function parseOfficeOutline(html: string | undefined, kind: OfficeOutlineKind): OfficeOutlineEntry[] {
   if (!html) return [];
   const order = counter();
@@ -77,7 +80,7 @@ export function parseOfficeOutline(html: string | undefined, kind: OfficeOutline
     const openSlides: Slide[] = [];
     let lastAll: unknown = null;
     let lastHeading: unknown = null;
-    new HTMLRewriter()
+    rewriter()
       .on("*", order.handler)
       .on(SLIDE_SELECTOR, {
         element(el) {
@@ -118,13 +121,13 @@ export function parseOfficeOutline(html: string | undefined, kind: OfficeOutline
     return slides.slice(0, MAX_ENTRIES).map((slide, index) => {
       const heading = clean(squash(decode(slide.heading ?? "")));
       const fallback = clean(squash(decode(slide.all))).slice(0, 60);
-      return { label: heading || fallback || `Slide ${index + 1}`, level: 1 };
+      return { label: heading || fallback || translateNow("shell.display.office.slideFallback", { number: index + 1 }), level: 1 };
     });
   }
   const headings: { level: number; text: string }[] = [];
   let open: { level: number; text: string } | null = null;
   let last: unknown = null;
-  new HTMLRewriter()
+  rewriter()
     .on(HEADING_SELECTOR, {
       element(el) {
         const heading = { level: Number(el.tagName.slice(1)) || 1, text: "" };
@@ -194,7 +197,6 @@ export type OfficeParsedDocument = {
 
 const EMPTY_META: OfficePreviewMeta = { count: 0, sheets: [], activeSheet: null };
 
-/** Single-pass HTMLRewriter parse for both preview metadata and outline (avoids scanning multi-MB HTML twice). */
 export function parseOfficePreviewDocument(
   html: string | undefined,
   kind: "document" | "spreadsheet" | "presentation",
@@ -210,7 +212,7 @@ export function parseOfficePreviewDocument(
     const openSlides: Slide[] = [];
     let lastAll: unknown = null;
     let lastHeading: unknown = null;
-    new HTMLRewriter()
+    rewriter()
       .on("*", order.handler)
       .on(SLIDE_SELECTOR, {
         element(el) {
@@ -252,7 +254,7 @@ export function parseOfficePreviewDocument(
     const outline = slides.slice(0, MAX_ENTRIES).map((slide, index) => {
       const heading = clean(squash(decode(slide.heading ?? "")));
       const fallback = clean(squash(decode(slide.all))).slice(0, 60);
-      return { label: heading || fallback || `Slide ${index + 1}`, level: 1 };
+      return { label: heading || fallback || translateNow("shell.display.office.slideFallback", { number: index + 1 }), level: 1 };
     });
     return {
       meta: { count: slides.length, sheets: [], activeSheet: null },
@@ -260,12 +262,11 @@ export function parseOfficePreviewDocument(
     };
   }
 
-  // Document: count pages and collect headings in one pass.
   const seenPages = new Set<number>();
   const headings: { level: number; text: string }[] = [];
   let open: { level: number; text: string } | null = null;
   let last: unknown = null;
-  new HTMLRewriter()
+  rewriter()
     .on("*", order.handler)
     .on(PAGE_SELECTOR, { element: () => void seenPages.add(order.current()) })
     .on(HEADING_SELECTOR, {
@@ -296,7 +297,6 @@ export function parseOfficePreviewDocument(
   };
 }
 
-/** The viewer's injected script inside the WebView: live zoom/sheet updates without reloading, plus rAF-throttled outline tracking. */
 export const officeOutlinePreload = (kind: OfficeOutlineKind | null) => `(() => {
   const updateViewStyle = (zoomPercent, sheet) => {
     const el = document.getElementById("stella-artifact-preview-style");

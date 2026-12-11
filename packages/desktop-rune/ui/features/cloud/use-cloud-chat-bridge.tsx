@@ -24,6 +24,7 @@ import type { SendMessageArgs } from "@/features/chat/streaming/chat-types";
 import {
   normalizePastedText,
   PASTED_TEXT_ONLY_PROMPT,
+  QUOTED_TEXT_ONLY_PROMPT,
   pastedTextsContextText,
   quotedTextContextText,
   toPastedTextDescriptor,
@@ -33,7 +34,7 @@ import {
   TURN_PROMPT_MAX_CHARS,
   type CloudTurnContext,
 } from "@stella/contracts/turn-plane/turn-start";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import {
   cloudAttachmentsStore,
   isWebShell,
@@ -87,6 +88,7 @@ import {
 } from "@/features/chat/lib/sent-message-content";
 import { buildAllLocalAttachments, toDisplayAttachments } from "@/features/chat/streaming/message-context";
 import type { MessageMetadata } from "@/features/chat/lib/event-transforms";
+import { translateNow } from "@/shared/i18n";
 
 const EMPTY_EVENTS: EventRecord[] = [];
 const EMPTY_MESSAGES: MessageRecord[] = [];
@@ -132,11 +134,6 @@ const pendingAttachments = (
   }),
 ];
 
-/**
- * What a message to a paired computer showed for its files when it was sent, by its id: its bubble
- * shows these previews (as a message sent here does) rather than bare file chips, for as long as
- * it waits to be recorded. A send restored from the outbox after a restart shows the chips.
- */
 const pairedSendPreviews = new Map<string, SentMessageShown["attachments"]>();
 const MAX_PAIRED_SEND_PREVIEWS = 40;
 
@@ -235,19 +232,15 @@ export const cloudSendFromSendArgs = (
     (pasted.length
       ? PASTED_TEXT_ONLY_PROMPT
       : captures.length
-        ? "Look at this capture."
+        ? translateNow("app.chat.sendPrompt.capture")
         : quoted
-        ? "(Quoted text)"
+        ? QUOTED_TEXT_ONLY_PROMPT
         : args.chatContext && !options.filesCarryIt
-          ? "Help me with the attached context."
+          ? translateNow("app.chat.sendPrompt.attachedContext")
           : "");
   return { prompt, ...(context ? { context } : {}) };
 };
 
-/**
- * What this route's bubble shows for a message (`cloudPendingPromptsToEvents`): a paired computer's
- * chat shows the files going with it; the website's tray files show from the tray itself.
- */
 export const journalSentMessageShown = (
   sent: Parameters<SendPreview>[0],
   remote: boolean,
@@ -336,10 +329,8 @@ export type CloudChatBridge = {
   loadOlderActivity: () => void;
   optimisticEvents: EventRecord[];
   isWebShell: boolean;
-  /** Sends go through this conversation's outbox (the web shell, or a chat on another computer). */
   sendsThroughJournal: boolean;
   awaitingAdmission: boolean;
-  /** This chat is on another computer that can't be reached now: nothing runs until it's back. */
   remoteAway: boolean;
   activeToolName: string | null;
   activeToolCallId: string | null;
@@ -347,7 +338,6 @@ export type CloudChatBridge = {
   pendingUserMessageId: string | null;
   isInitialLoading: boolean;
   sendMessage: (args: SendMessageArgs) => Promise<boolean>;
-  /** What this chat's bubble shows for a message sent with these args. */
   previewSend: SendPreview;
   cancelCurrentStream: () => void;
   /** Lets go of the oldest history held past `bound` where nothing the chat shows would change. */
@@ -566,8 +556,6 @@ export function useCloudChatBridge({
         : EMPTY_EVENTS,
     [conversation.pending, enabled, uploads, sendsHere],
   );
-  // Once the stored message (with its Drive refs) replaces a pending one, its bubble keeps the
-  // tiles it drew from the first frame instead of dropping them until Drive answers.
   useEffect(() => {
     for (const event of optimisticEvents) {
       const attachments = (event.payload as { attachments?: Attachment[] } | undefined)?.attachments;
@@ -583,7 +571,6 @@ export function useCloudChatBridge({
     });
   }, [dismissSend, enabled, retrySend, sendsHere]);
   const remoteAway = useRemoteAway(remote ? conversationId : null);
-  // A send held for a computer that's away isn't being worked on: the chat says it waits instead.
   const awaitingAdmission =
     enabled &&
     sendsHere &&
@@ -609,21 +596,23 @@ export function useCloudChatBridge({
           files = await remoteTurnFiles(args);
         } catch (error) {
           showToast({
-            title: "That image couldn't be sent",
+            title: translateNow("cloudPlacement.send.imageFailed"),
             description: error instanceof Error ? error.message : String(error),
             variant: "error",
           });
           return false;
         }
       }
-      // Files sent on their own carry the message: no words are made up for the user.
       const { prompt, context } = cloudSendFromSendArgs(args, { filesCarryIt: Boolean(files?.length) });
       const carriesUploads = args.uploadIds ? args.uploadIds.length > 0 : hasUnsentBrowserAttachments();
       if (!prompt && !files?.length && (remote || !carriesUploads)) return false;
       if (context?.text && context.text.length > TURN_CONTEXT_TEXT_MAX_CHARS) {
         showToast({
-          title: "That paste is too long to send",
-          description: `It is ${context.text.length.toLocaleString()} characters; the limit is ${TURN_CONTEXT_TEXT_MAX_CHARS.toLocaleString()}. Attach it as a file instead.`,
+          title: translateNow("cloudPlacement.send.pasteTooLong"),
+          description: translateNow("cloudPlacement.send.pasteTooLongBody", {
+            length: context.text.length.toLocaleString(),
+            limit: TURN_CONTEXT_TEXT_MAX_CHARS.toLocaleString(),
+          }),
           variant: "error",
         });
         return false;
@@ -666,8 +655,8 @@ export function useCloudChatBridge({
     void cancellation.then((delivered) => {
       if (delivered) return;
       showToast({
-        title: "Couldn’t stop this cloud turn",
-        description: "The stop could not be delivered. Try again in a moment.",
+        title: translateNow("cloudPlacement.send.stopFailed"),
+        description: translateNow("cloudPlacement.send.stopFailedBody"),
         variant: "error",
       });
     });

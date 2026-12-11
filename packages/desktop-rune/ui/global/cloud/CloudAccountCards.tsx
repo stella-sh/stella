@@ -1,22 +1,23 @@
 import { SettingsCard, SettingsRow } from "../../settings/parts";
-import { T } from "../../kit/compat";
 import { useSettings } from "../../settings/settings.styles";
 import { CloudProjectsCard } from "./CloudProjectsCard";
 import { CloudBrowserDataCard } from "./CloudBrowserDataCard";
 import { CloudBoundary } from "@/features/cloud/CloudBoundary";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
+import { useT } from "@/shared/i18n";
 
-const unavailable = (label: string) => <Unavailable label={label} />;
+const unavailable = (labelKey: string) => <Unavailable labelKey={labelKey} />;
 
-function Unavailable({ label }: { label: string }) {
+function Unavailable({ labelKey }: { labelKey: string }) {
   const s = useSettings();
+  const t = useT();
   return (
   <SettingsCard role="alert">
-    <T role="heading" {...s.settingsCardTitle}>{label}</T>
+    <text role="heading" {...s.settingsCardTitle}>{t(labelKey)}</text>
     <SettingsRow>
-      <T {...s.settingsRowSublabel}>
-        This cloud control is unavailable right now.
-      </T>
+      <text {...s.settingsRowSublabel}>
+        {t("settings.cloudProjects.controlUnavailable")}
+      </text>
     </SettingsRow>
   </SettingsCard>
   );
@@ -25,10 +26,10 @@ function Unavailable({ label }: { label: string }) {
 function AccountScopedCloudCards() {
   return (
     <>
-      <CloudBoundary fallback={unavailable("Cloud projects")}>
+      <CloudBoundary fallback={unavailable("settings.cloudProjects.title")}>
         <CloudProjectsCard />
       </CloudBoundary>
-      <CloudBoundary fallback={unavailable("Cloud browser data")}>
+      <CloudBoundary fallback={unavailable("cloudBrowser.settings.title")}>
         <CloudBrowserDataCard />
       </CloudBoundary>
     </>

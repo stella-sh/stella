@@ -1,10 +1,10 @@
-import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
+import { openSignInDialogFrom } from "./sign-in-from";
 
 let pending: (() => void) | null = null;
 
 export const signInThen = (action: () => void): void => {
   pending = action;
-  SIGN_IN_TOAST_ACTION.onClick();
+  openSignInDialogFrom("capability");
 };
 
 export const runAfterSignIn = (): void => {

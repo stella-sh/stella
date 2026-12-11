@@ -1,3 +1,4 @@
+import type { CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import { ownerFenceClient, type OwnerFenceClient } from "../owner-fence-client.js";
 import type { ExecutionSession } from "../sandbox-client.js";
 import type { AgentContainerState } from "../agent-container.js";
@@ -17,6 +18,7 @@ import {
   type ExactTurnCancellationRequest,
 } from "../execution-placement-turn-cancellation.js";
 import type { SandboxHandle } from "../sandbox-client.js";
+import type { SandboxBackgroundHold } from "../sandbox-container.js";
 import type { InstanceSize } from "../instance-size.js";
 import type { OwnerGate } from "../owner-gate.js";
 import type { SandboxTarget, SandboxWorkload } from "../sandbox-lifecycle.js";
@@ -316,6 +318,7 @@ export interface BuildSessionInternals {
     sessionId: string;
     daemonDirectory: string;
     warm?: boolean;
+    background?: Omit<SandboxBackgroundHold, "sandboxId" | "holder">;
   }): Promise<void>;
   ownsExactTurn(turn: TurnRequest): Promise<boolean>;
   mutateExactTurn(
@@ -413,7 +416,7 @@ export interface BuildSessionInternals {
     ownerWorld?: string;
     sessionPromise?: Promise<ExecutionSession>;
     startedEvent?: Promise<number>;
-    claudeAccountPromise?: Promise<{ key: string; email: string } | null>;
+    claudeAccountPromise?: Promise<CloudClaudeAccountRef | null>;
     testClaudeSeedPromise?: Promise<{ dir: string; path: string; content: string } | null>;
     devicesAndRulesPromise?: Promise<[string | undefined, string | undefined]>;
     turnStateWorkspaceRestore?: TurnStateWorkspaceHead;

@@ -1,25 +1,29 @@
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useState, type ReactNode } from "react";
 import { useAppSourceState, versionOffer } from "@/features/app-source/app-source-store";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
-import { Icons } from "../../kit";
+import { Button, IconButton, Icons, PopoverHeader } from "../../kit";
 import { useViewport } from "../../kit/viewport";
-import { fontSize, look, mixOklch, useTokens } from "../../theme";
-import { GroupIcon, Panel, TopbarButton } from "./chrome";
+import { useMenuTriggerPress } from "../../kit/menu-switch";
+import { useT } from "@/shared/i18n";
+import { useTokens } from "../../theme";
+import { Panel } from "./chrome";
 import { UpdatesSection } from "../sidebar-sections/UpdatesSection";
 import { ScheduleSection } from "../sidebar-sections/ScheduleSection";
 import { minimizedTray } from "../dock/minimized-tray-store";
 
-const HEAD = look(fontSize.base, 600, { em: -0.01 });
-const ACTION = look(fontSize.xs, 500);
+const PanelHead = ({ id, title, trailing }: { id: string; title: string; trailing?: ReactNode }) => (
+  <box w="full" pt={10} px={14} pb={8} shrink={false}>
+    <PopoverHeader id={id} title={title} trailing={trailing} />
+  </box>
+);
 
 export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
-  roomy = false,
   align = "start",
 }: {
-  roomy?: boolean;
   align?: "start" | "end";
 }) {
   const tk = useTokens();
+  const t = useT();
   const state = useAppSourceState();
   const [open, setOpen] = useState(false);
   const hasOffer = Boolean(state && versionOffer(state));
@@ -27,27 +31,22 @@ export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
   const panelMaxH = useViewport((_, h) => Math.min(460, h - 84), open);
   const toggle = useCallback(() => setOpen((v) => !v), []);
   const close = useCallback(() => setOpen(false), []);
-  const hover = mixOklch(tk.c.foreground, 6, "transparent");
+  useMenuTriggerPress("topbar-updates-button", toggle);
 
   return (
     <>
-      <TopbarButton
+      <IconButton
         id="topbar-updates-button"
-        label="Updates"
-        title="Updates"
+        slot="topbar.button"
+        about={{ id: "topbar-updates-button" }}
+        icon={Icons.stella.RotateCcw}
+        label={t("shell.sections.updates")}
+        titleSide="bottom"
+        noWindowDrag
         active={open}
-        roomy={roomy}
+        dot={hasOffer ? tk.c.primary : undefined}
         onPress={toggle}
-      >
-        {(color) => (
-          <>
-            <GroupIcon icon={Icons.stella.RotateCcw} size={17} strokeWidth={1.6} color={color} hoverColor={tk.c.textStrong} />
-            {hasOffer ? (
-              <box absolute={{ top: 4, right: roomy ? 7 : 4 }} w={6} h={6} radius={3} fill={tk.c.primary} shadows={[{ spread: 1.5, color: tk.c.background }]} inert />
-            ) : null}
-          </>
-        )}
-      </TopbarButton>
+      />
       <Panel
         id="topbar-updates-panel"
         anchor="topbar-updates-button"
@@ -57,31 +56,27 @@ export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
         align={align}
         w={panelW}
         maxH={panelMaxH}
-        label="Updates"
+        label={t("shell.sections.updates")}
       >
-        <row w="full" pt={12} px={16} pb={10} align="center" justify="between" gap={10} shrink={false}>
-          <text {...HEAD} color={tk.c.textStrong}>Updates</text>
-          {!state || state.recent.length === 0 ? (
-            <box
-              id="topbar-updates-whats-new"
-              role="button"
-              focusable
-              px={7}
-              py={3}
-              radius={6}
-              hover={hover}
-              hoverGroup
-              onPress={() => {
-                setOpen(false);
-                whatsNewDialog.open();
-              }}
-            >
-              <text {...ACTION} color={tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap>
-                What's New
-              </text>
-            </box>
-          ) : null}
-        </row>
+        <PanelHead
+          id="topbar-updates-head"
+          title={t("shell.sections.updates")}
+          trailing={
+            !state || state.recent.length === 0 ? (
+              <Button
+                id="topbar-updates-whats-new"
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  setOpen(false);
+                  whatsNewDialog.open();
+                }}
+              >
+                {t("shell.topbar.whatsNew")}
+              </Button>
+            ) : null
+          }
+        />
         <box w="full" h={1} fill={tk.c.borderWeak} shrink={false} />
         <col w="full" minH={160} maxH={panelMaxH - 44} grow={1} clip={0}>
           <UpdatesSection compact />
@@ -92,34 +87,32 @@ export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
 });
 
 export const TopBarScheduleControl = memo(function TopBarScheduleControl({
-  roomy = false,
   align = "start",
 }: {
-  roomy?: boolean;
   align?: "start" | "end";
 }) {
   const tk = useTokens();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const panelW = useViewport((w) => Math.min(392, w - 24), open);
   const panelMaxH = useViewport((_, h) => Math.min(480, h - 84), open);
   const toggle = useCallback(() => setOpen((v) => !v), []);
   const close = useCallback(() => setOpen(false), []);
-  const hover = mixOklch(tk.c.foreground, 6, "transparent");
+  useMenuTriggerPress("topbar-schedule-button", toggle);
 
   return (
     <>
-      <TopbarButton
+      <IconButton
         id="topbar-schedule-button"
-        label="Schedule"
-        title="Schedule"
+        slot="topbar.button"
+        about={{ id: "topbar-schedule-button" }}
+        icon={Icons.stella.Clock}
+        label={t("shell.sections.schedule")}
+        titleSide="bottom"
+        noWindowDrag
         active={open}
-        roomy={roomy}
         onPress={toggle}
-      >
-        {(color) => (
-          <GroupIcon icon={Icons.stella.Clock} size={17} strokeWidth={1.6} color={color} hoverColor={tk.c.textStrong} />
-        )}
-      </TopbarButton>
+      />
       <Panel
         id="topbar-schedule-panel"
         anchor="topbar-schedule-button"
@@ -129,30 +122,24 @@ export const TopBarScheduleControl = memo(function TopBarScheduleControl({
         align={align}
         w={panelW}
         maxH={panelMaxH}
-        label="Schedule"
+        label={t("shell.sections.schedule")}
       >
-        <row w="full" pt={12} px={16} pb={10} align="center" justify="between" gap={10} shrink={false}>
-          <text {...HEAD} color={tk.c.textStrong}>Schedule</text>
-          <box
-            id="topbar-schedule-expand"
-            role="button"
-            label="Open full schedule"
-            title="Open full schedule"
-            focusable
-            w={24}
-            h={24}
-            radius={6}
-            center
-            hover={hover}
-            hoverGroup
-            onPress={() => {
-              setOpen(false);
-              minimizedTray.openSection("schedule");
-            }}
-          >
-            <GroupIcon icon={Icons.stella.Maximize2} size={13} strokeWidth={1.8} color={tk.c.textWeak} hoverColor={tk.c.textStrong} />
-          </box>
-        </row>
+        <PanelHead
+          id="topbar-schedule-head"
+          title={t("shell.sections.schedule")}
+          trailing={
+            <IconButton
+              id="topbar-schedule-expand"
+              icon={Icons.stella.Maximize2}
+              label={t("shell.topbar.openFullSchedule")}
+              size="sm"
+              onPress={() => {
+                setOpen(false);
+                minimizedTray.openSection("schedule");
+              }}
+            />
+          }
+        />
         <box w="full" h={1} fill={tk.c.borderWeak} shrink={false} />
         <col w="full" minH={180} maxH={panelMaxH - 44} grow={1} clip={0}>
           <ScheduleSection active={open} compact />

@@ -1,4 +1,3 @@
-# Windows CI: lists visible top-level windows, minimizes the runner's own console, and saves the screen.
 param([Parameter(Mandatory)][string]$Png, [Parameter(Mandatory)][string]$List)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'

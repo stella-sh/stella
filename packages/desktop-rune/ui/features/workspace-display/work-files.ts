@@ -15,15 +15,6 @@ import { useFileEntries, type FileEntry } from "./files-index";
 import { displayTabKindForPayload } from "./payload-kind";
 import type { DisplayTabKind } from "./types";
 
-/**
- * The files Files, Search and the rail's Files menu list: this computer's own files (what Stella made and
- * opened here) and the account's Drive, each file once.
- *
- * A file linked in a reply is also copied to Drive (`Devices/<computer>/<digest>/<name>`) so the user's
- * other devices can open it. On the computer that has the file, that copy is the same file again, so it
- * is left out here; other devices still list it.
- */
-
 const DRIVE_LIST_LIMIT = 200;
 const DRIVE_VIEW_ARGS = { limit: DRIVE_LIST_LIMIT };
 
@@ -80,8 +71,8 @@ const sha256Hex = async (value: string): Promise<string> => {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-/** Digest folder per local path, kept across renders: a path's copy folder never changes. */
 const copyFolderByPath = new Map<string, string>();
+let knownDeviceId: string | null = null;
 
 const copyFolderFor = async (deviceId: string, sourcePath: string): Promise<string> => {
   const key = deviceFileCopyDigestInput(deviceId, sourcePath);
@@ -92,35 +83,46 @@ const copyFolderFor = async (deviceId: string, sourcePath: string): Promise<stri
   return folder;
 };
 
+const knownCopyFolders = (pathsKey: string): ReadonlySet<string> | null => {
+  if (!knownDeviceId) return null;
+  const folders = new Set<string>();
+  for (const filePath of pathsKey.split("\0")) {
+    const folder = copyFolderByPath.get(deviceFileCopyDigestInput(knownDeviceId, filePath));
+    if (!folder) return null;
+    folders.add(folder);
+  }
+  return folders;
+};
+
 const isComputerPath = (filePath: string | undefined): filePath is string =>
   !!filePath && (filePath.startsWith("/") || /^[A-Za-z]:[\\/]/u.test(filePath));
 
-/** The Drive copy folders of this computer's own listed files; empty until they are known, and off a computer. */
 const useOwnCopyFolders = (localEntries: readonly FileEntry[], needed: boolean): ReadonlySet<string> => {
-  // One string for the sorted paths, so the effect reruns only when the set of paths changes.
   const pathsKey = useMemo(() => {
     if (!needed) return "";
     const unique = new Set<string>();
     for (const entry of localEntries) if (isComputerPath(entry.filePath)) unique.add(entry.filePath);
     return [...unique].sort().join("\0");
   }, [localEntries, needed]);
-  const [folders, setFolders] = useState<ReadonlySet<string>>(NO_FOLDERS);
+  const known = useMemo(() => (pathsKey ? knownCopyFolders(pathsKey) : null), [pathsKey]);
+  const [folders, setFolders] = useState<ReadonlySet<string>>(() => known ?? NO_FOLDERS);
 
   useEffect(() => {
-    if (!pathsKey) return;
+    if (!pathsKey || known) return;
     let live = true;
     void (async () => {
       const deviceId = await getDeviceIdOrNull();
       if (!deviceId) return;
+      knownDeviceId = deviceId;
       const next = new Set(await Promise.all(pathsKey.split("\0").map((filePath) => copyFolderFor(deviceId, filePath))));
       if (live) setFolders(next);
     })().catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [pathsKey]);
+  }, [pathsKey, known]);
 
-  return pathsKey ? folders : NO_FOLDERS;
+  return pathsKey ? (known ?? folders) : NO_FOLDERS;
 };
 
 const SEARCH_LIST_PAGE = 500;
@@ -130,12 +132,11 @@ const SEARCH_LIST_MAX_PAGES = 40;
 // re-emits on every Drive change). Newest first, like drive.files.
 let searchListing: { key: readonly DriveFile[]; files: Promise<DriveFile[]> } | null = null;
 
-// An `after` (even "") lists by path, so pages follow on from the last path.
 const listWholeDrive = async (): Promise<DriveFile[]> => {
   const files: DriveFile[] = [];
   let after: string | undefined;
   for (let page = 0; page < SEARCH_LIST_MAX_PAGES; page += 1) {
-    const read: { files: DriveFile[]; more?: boolean } = await backendClient.call("drive.list", { limit: SEARCH_LIST_PAGE, after: after ?? "" });
+    const read: { files: DriveFile[]; more?: boolean } = await backendClient.call("drive.list", { order: "path", limit: SEARCH_LIST_PAGE, ...(after !== undefined ? { after } : {}) });
     files.push(...read.files);
     const last = read.files.at(-1)?.path;
     if (!read.more || !last) break;

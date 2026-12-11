@@ -16,8 +16,8 @@ import {
 } from "@stella/contracts/user-ask-deck";
 import { useT } from "@/shared/i18n";
 import { answerUserAsk, recordUserAskAnswer } from "@/features/user-ask/user-ask-store";
-import { Icon, Icons, withStroke, type IconData } from "../../kit";
-import { fontSize, useTokens } from "../../theme";
+import { Button, Icon, IconButton, Icons, withStroke } from "../../kit";
+import { fontSize, useTokens, radius } from "../../theme";
 import { AskTextArea, UserAskError, UserAskFrame, UserAskTiming, useUserAskLook } from "./UserAskCard";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -40,7 +40,7 @@ function OptionRow({ label, hint, selected, isDefault, busy, divider, onPress, o
       px={12}
       gap={12}
       align="center"
-      radius={12}
+      radius={radius.xl}
       fill={selected ? tokens.c.selectFill : undefined}
       hoverFill={busy || selected ? undefined : look.optionHover}
       focusRing={{ width: 2, offset: -2, color: tokens.c.ring }}
@@ -109,7 +109,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
             onHover={(inside) => setHovered((current) => (inside ? index : current === index ? null : current))}
           />
         ))}
-        <row w="full" minH={46} pt={4} pb={4} pl={12} pr={6} gap={8} align="end" radius={12} fill={textChosen ? tokens.c.selectFill : undefined}>
+        <row w="full" minH={46} pt={4} pb={4} pl={12} pr={6} gap={8} align="end" radius={radius.xl} fill={textChosen ? tokens.c.selectFill : undefined}>
           {options.length > 0 && !otherQuiet ? <box absolute={{ top: 0, left: 12, right: 12 }} h={1} fill={look.divider} inert /> : null}
           <AskTextArea
             value={draft.text}
@@ -125,23 +125,8 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
             }}
           />
           {typed ? (
-            <box
-              role="button"
-              label={t("userAsk.question.confirm")}
-              focusable={!busy}
-              w={32}
-              h={32}
-              mb={3}
-              center
-              radius={999}
-              fill={tokens.c.interactive}
-              opacity={busy ? 0.6 : 1}
-              cursor={busy ? undefined : "pointer"}
-              focusRing={{ width: 2, offset: 2, color: tokens.c.ring }}
-              enter={{ opacity: 0, scale: 0.85, dur: 0.14, bounce: 0 }}
-              onPress={busy ? undefined : onConfirmText}
-            >
-              <Icon icon={withStroke(Icons.stella.Check, 2.5)} size={16} color={tokens.c.interactiveForeground} />
+            <box mb={3} shrink={false} enter={{ opacity: 0, scale: 0.85, dur: 0.14, bounce: 0 }}>
+              <IconButton variant="primary" size="lg" icon={withStroke(Icons.stella.Check, 2.5)} label={t("userAsk.question.confirm")} busy={busy} onPress={onConfirmText} />
             </box>
           ) : null}
         </row>
@@ -150,33 +135,9 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
   );
 }
 
-function PagerButton({ label, icon, disabled, onPress }: { label: string; icon: IconData; disabled: boolean; onPress: () => void }) {
-  const tokens = useTokens();
-  const look = useUserAskLook();
-  return (
-    <box
-      role="button"
-      label={label}
-      focusable={!disabled}
-      disabled={disabled}
-      w={30}
-      h={30}
-      center
-      radius={999}
-      hoverFill={disabled ? undefined : look.navHover}
-      cursor={disabled ? undefined : "pointer"}
-      focusRing={{ width: 2, offset: 2, color: tokens.c.ring }}
-      onPress={disabled ? undefined : onPress}
-    >
-      <Icon icon={icon} size={16} color={disabled ? tokens.c.textWeaker : tokens.c.textBase} />
-    </box>
-  );
-}
-
 export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
   const t = useT();
   const tokens = useTokens();
-  const look = useUserAskLook();
   const entries = useMemo(() => userAskDeckEntries(asks), [asks]);
   const [drafts, setDrafts] = useState<UserAskDrafts>({});
   const [currentKey, setCurrentKey] = useState<string | null>(null);
@@ -265,60 +226,27 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
         </row>
         {total > 1 ? (
           <row align="center" gap={4} shrink={false}>
-            <PagerButton label={t("userAsk.question.previous")} icon={Icons.stella.ChevronLeft} disabled={index === 0} onPress={() => goTo(index - 1)} />
+            <IconButton icon={Icons.stella.ChevronLeft} label={t("userAsk.question.previous")} disabled={index === 0} onPress={() => goTo(index - 1)} />
             <text minW={58.5} textAlign="center" size={fontSize.base} color={tokens.c.textWeak} features="'tnum' 1">
               {t("userAsk.question.progress", { current: index + 1, total })}
             </text>
-            <PagerButton label={t("userAsk.question.next")} icon={Icons.stella.ChevronRight} disabled={index === total - 1} onPress={() => goTo(index + 1)} />
+            <IconButton icon={Icons.stella.ChevronRight} label={t("userAsk.question.next")} disabled={index === total - 1} onPress={() => goTo(index + 1)} />
           </row>
         ) : null}
         <row grow={1} w={0} minW={0} align="center" justify="end" gap={8}>
-          <row
-            role="button"
+          <Button
+            variant={draft.skipped ? "secondary" : "ghost"}
+            icon={draft.skipped ? Icons.stella.Check : undefined}
             selected={draft.skipped === true}
-            label={draft.skipped ? t("userAsk.question.skipped") : t("userAsk.question.skip")}
-            focusable={!busy}
             disabled={busy}
-            align="center"
-            gap={5}
-            h={34}
-            px={14 + 1}
-            radius={999}
-            border={draft.skipped ? tokens.c.border : undefined}
-            hoverFill={busy ? undefined : look.skipHover}
-            hoverGroup
-            opacity={busy ? 0.6 : 1}
-            cursor={busy ? undefined : "pointer"}
-            focusRing={{ width: 2, offset: 2, color: tokens.c.ring }}
-            onPress={busy ? undefined : () => commit(skipUserAskQuestion(draft))}
+            onPress={() => commit(skipUserAskQuestion(draft))}
           >
-            {draft.skipped ? <Icon icon={Icons.stella.Check} size={14} color={tokens.c.textStrong} /> : null}
-            <text size={fontSize.md} weight={500} color={draft.skipped ? tokens.c.textStrong : tokens.c.textWeak} hoverColor={tokens.c.textStrong} nowrap>
-              {draft.skipped ? t("userAsk.question.skipped") : t("userAsk.question.skip")}
-            </text>
-          </row>
+            {draft.skipped ? t("userAsk.question.skipped") : t("userAsk.question.skip")}
+          </Button>
           {total > 1 && complete ? (
-            <box
-              role="button"
-              label={t("userAsk.question.submit")}
-              focusable={!busy}
-              disabled={busy}
-              h={34}
-              px={14 + 1}
-              center
-              radius={999}
-              fill={tokens.c.interactive}
-              border={tokens.c.interactive}
-              hoverFill={busy ? undefined : look.submitHover}
-              opacity={busy ? 0.6 : 1}
-              cursor={busy ? undefined : "pointer"}
-              focusRing={{ width: 2, offset: 2, color: tokens.c.ring }}
-              onPress={busy ? undefined : () => void submit(drafts)}
-            >
-              <text size={fontSize.md} weight={500} color={tokens.c.interactiveForeground} nowrap>
-                {busy ? t("userAsk.question.sending") : t("userAsk.question.submit")}
-              </text>
-            </box>
+            <Button variant="primary" busy={busy} label={busy ? t("userAsk.question.sending") : t("userAsk.question.submit")} onPress={() => void submit(drafts)}>
+              {t("userAsk.question.submit")}
+            </Button>
           ) : null}
         </row>
       </row>

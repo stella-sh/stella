@@ -9,6 +9,7 @@ import type {
   LocalCloudHomeScan,
   LocalCloudSkillPackage,
 } from "@stella/contracts/cloud-home-sync";
+import { translateNow } from "@/shared/i18n";
 
 const CURSOR_SCHEMA_VERSION = 1 as const;
 const HTTP_TIMEOUT_MS = 20_000;
@@ -65,7 +66,7 @@ class CloudHomeHttpError extends Error {
     readonly status: number,
     readonly protocolCode?: string,
   ) {
-    super("Cloud Home request failed.");
+    super(translateNow("cloudHome.sync.requestFailed"));
   }
 }
 
@@ -402,25 +403,23 @@ const safeIssue = (
 const skillIdempotencyKey = async (
   accountScope: string,
   skill: LocalCloudSkillPackage,
+  base: CloudSkillHead | null,
 ): Promise<string> =>
   `desktop-skill-${(
-    await sha256Text(`${accountScope}\0${skill.slug}\0${skill.treeSha256}`)
+    await sha256Text(
+      `${accountScope}\0${skill.slug}\0${skill.treeSha256}${
+        base ? `\0${base.revision}\0${base.versionId ?? ""}` : ""
+      }`,
+    )
   ).slice(0, 48)}`;
 
 const scanIsComplete = (scan: LocalCloudHomeScan): boolean =>
   scan.observedSlugs !== undefined &&
   !scan.warnings.some((warning) => SKILL_SCAN_INCOMPLETE_CODES.has(warning.code));
 
-/** Skills still on this computer, packaged or not: none of them was deleted here. */
 const presentSlugs = (scan: LocalCloudHomeScan): Set<string> =>
   new Set([...scan.skills.map((local) => local.slug), ...(scan.observedSlugs ?? [])]);
 
-/**
- * Only a skill this computer verifiably mirrored (its local tree equal to the cloud's at that
- * exact revision), and that is gone from the same skills folder now, was deleted here. A skill
- * another computer brought, one whose copies differed (a conflict this computer lost), or one
- * changed since, isn't this computer's to remove.
- */
 const mayDeleteMirror = (
   cursor: CloudHomeSyncCursor,
   cloud: CloudSkillHead,
@@ -432,6 +431,20 @@ const mayDeleteMirror = (
       known.localTreeSha256 === cloud.treeSha256 &&
       known.cloudRevision === cloud.revision &&
       known.cloudVersionId === cloud.versionId,
+  );
+};
+
+const cloudAtSyncedBase = (
+  cursor: CloudHomeSyncCursor,
+  cloud: CloudSkillHead,
+): boolean => {
+  const prior = cursor.skills[cloud.slug];
+  return Boolean(
+    prior &&
+      cloud.treeSha256 !== undefined &&
+      prior.localTreeSha256 === cloud.treeSha256 &&
+      prior.cloudRevision === cloud.revision &&
+      prior.cloudVersionId === cloud.versionId,
   );
 };
 
@@ -471,7 +484,7 @@ export const runCloudHomeSync = async (
         safeIssue(
           "not_authenticated",
           undefined,
-          "Sign in again to synchronize Cloud Home.",
+          translateNow("cloudHome.sync.signInAgain"),
         ),
       ],
     };
@@ -503,12 +516,12 @@ export const runCloudHomeSync = async (
               : "local_owner_mismatch",
           undefined,
           confirmationRequired
-            ? "Confirm which account owns this computer's custom skills before importing them."
+            ? translateNow("cloudHome.sync.confirmOwner")
             : importOwnership === "anonymous"
-              ? "Sign in to a connected account before importing this computer's custom skills."
+              ? translateNow("cloudHome.sync.signInToImport")
               : importOwnership === "corrupt"
-                ? "Stella could not verify this computer's durable local-import owner record, so no local skills were uploaded."
-                : "This computer's custom skills are already bound to another account and were not uploaded.",
+                ? translateNow("cloudHome.sync.ownerUnverified")
+                : translateNow("cloudHome.sync.boundElsewhere"),
         ),
       ],
     };
@@ -527,7 +540,7 @@ export const runCloudHomeSync = async (
         safeIssue(
           "not_available",
           undefined,
-          "Cloud Home is not available in this deployment.",
+          translateNow("cloudHome.sync.notAvailable"),
         ),
       ],
     };
@@ -561,7 +574,7 @@ export const runCloudHomeSync = async (
         safeIssue(
           "cloud_unavailable",
           undefined,
-          "Cloud Home could not be synchronized. Try again.",
+          translateNow("cloudHome.sync.failed"),
         ),
       ],
     };
@@ -577,10 +590,6 @@ export const runCloudHomeSync = async (
     scan.skillsGeneration === undefined ||
     cursor.skillsGeneration !== scan.skillsGeneration
   ) {
-    // Observations made in another skills folder (or before folders were identified) grant
-    // nothing in this one, not even to an entry that only shares a name: an entry keeps its
-    // deletion grant only when this folder holds the very tree it recorded, and every other
-    // skill is granted again only after its contents are verified against the cloud copy.
     const packaged = new Map(scan.skills.map((local) => [local.slug, local.treeSha256]));
     for (const [slug, known] of Object.entries(cursor.skills)) {
       if (packaged.get(slug) !== known.localTreeSha256) delete cursor.skills[slug];
@@ -618,7 +627,8 @@ export const runCloudHomeSync = async (
       publishStatus();
       continue;
     }
-    if (cloud) {
+    const base = cloud && cloudAtSyncedBase(cursor, cloud) ? cloud : null;
+    if (cloud && !base) {
       if (cursorMatchesSkill(cursor, local, cloud)) {
         status = { ...status, skipped: status.skipped + 1 };
       } else {
@@ -630,7 +640,7 @@ export const runCloudHomeSync = async (
             safeIssue(
               "cloud_conflict",
               local.slug,
-              "The cloud skill changed, so the local package was not uploaded.",
+              translateNow("cloudHome.sync.skillChanged"),
             ),
           ],
         };
@@ -659,13 +669,13 @@ export const runCloudHomeSync = async (
           description: local.description,
           source: local.source,
           availability: local.availability,
-          expectedRevision: 0,
+          expectedRevision: base?.revision ?? 0,
           files: local.files.map(({ path, contentType, base64 }) => ({
             path,
             contentType,
             base64,
           })),
-          idempotencyKey: await skillIdempotencyKey(accountScope, local),
+          idempotencyKey: await skillIdempotencyKey(accountScope, local, base),
         },
         signal: options.signal,
       });
@@ -688,6 +698,22 @@ export const runCloudHomeSync = async (
         };
         status = { ...status, skillsUploaded: status.skillsUploaded + 1 };
         persistCursor();
+      } else if (
+        base &&
+        verified?.revision === base.revision &&
+        verified.versionId === base.versionId
+      ) {
+        status = {
+          ...status,
+          issues: [
+            ...status.issues,
+            safeIssue(
+              "verification_failed",
+              local.slug,
+              translateNow("cloudHome.sync.uploadRetry"),
+            ),
+          ],
+        };
       } else if (verified) {
         status = {
           ...status,
@@ -697,7 +723,7 @@ export const runCloudHomeSync = async (
             safeIssue(
               "cloud_conflict",
               local.slug,
-              "The cloud skill won a concurrent update; the local package was kept only on this device.",
+              translateNow("cloudHome.sync.concurrentUpdate"),
             ),
           ],
         };
@@ -709,7 +735,7 @@ export const runCloudHomeSync = async (
             safeIssue(
               "verification_failed",
               local.slug,
-              "The cloud skill could not be verified after upload.",
+              translateNow("cloudHome.sync.unverifiedAfterUpload"),
             ),
           ],
         };
@@ -722,7 +748,7 @@ export const runCloudHomeSync = async (
           safeIssue(
             "verification_failed",
             local.slug,
-            "The cloud skill could not be verified after upload.",
+            translateNow("cloudHome.sync.unverifiedAfterUpload"),
           ),
         ],
       };
@@ -739,8 +765,6 @@ export const runCloudHomeSync = async (
       )
     : [];
   if (deletable.length > 0) {
-    // Deleting acts on a scan taken before the uploads: the folder is read again so a skill
-    // that came back, or a folder moved or replaced meanwhile, never turns into a deletion.
     let recheck: LocalCloudHomeScan | null = null;
     try {
       recheck = await awaitBounded({
@@ -792,7 +816,7 @@ export const runCloudHomeSync = async (
                 safeIssue(
                   "cloud_conflict",
                   cloud.slug,
-                  "The cloud skill changed, so it was not removed from Cloud Home.",
+                  translateNow("cloudHome.sync.changedNotRemoved"),
                 ),
               ],
             }
@@ -803,7 +827,7 @@ export const runCloudHomeSync = async (
                 safeIssue(
                   "verification_failed",
                   cloud.slug,
-                  "The cloud skill could not be removed after it was deleted on this computer.",
+                  translateNow("cloudHome.sync.removeFailed"),
                 ),
               ],
             };

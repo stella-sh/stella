@@ -1,3 +1,4 @@
+import { unlink } from "node:fs/promises";
 import path from "node:path";
 import { app } from "../../host/platform/index.ts";
 import type { TelemetryEnvironment } from "@stella/contracts/telemetry";
@@ -9,16 +10,15 @@ type MainTelemetryOptions = {
   stellaDataDirPath: string;
   environment: Extract<TelemetryEnvironment, "development" | "production">;
   getAuthToken: () => Promise<string | null>;
+  hasAccount: () => boolean;
 };
 
 export const initMainProcessTelemetry = (options: MainTelemetryOptions) => {
   const environment = options.environment;
+  const telemetryDir = path.join(options.stellaDataDirPath, "telemetry");
+  void unlink(path.join(telemetryDir, "desktop-main-v1.jsonl")).catch(() => undefined);
   const client = new RemoteTelemetryClient({
-    spoolPath: path.join(
-      options.stellaDataDirPath,
-      "telemetry",
-      "desktop-main-v1.jsonl",
-    ),
+    spoolPath: path.join(telemetryDir, "desktop-main-v2.jsonl"),
     getContext: () => ({
       environment,
       source: "desktop-main",
@@ -29,7 +29,13 @@ export const initMainProcessTelemetry = (options: MainTelemetryOptions) => {
       const endpoint = authToken ? telemetryHttpEndpoint(environment, authToken) : null;
       return authToken && endpoint ? { endpoint, authToken } : null;
     },
-    isEnabled: () => getTelemetryEnabled(options.stellaDataDirPath),
+    isEnabled: () => {
+      try {
+        return options.hasAccount() && getTelemetryEnabled(options.stellaDataDirPath);
+      } catch {
+        return false;
+      }
+    },
   });
 
   void client.record({

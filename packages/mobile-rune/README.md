@@ -28,6 +28,7 @@ packages/mobile-rune/scripts/build-ios.sh [--skip-engine] [--skip-js] [--dist]
 - Typecheck with `bun scripts/typecheck.ts`.
 - Dev builds poll `Documents/driver.txt`, one command per line: `tap?x=&y=`, `drag?…`, `type?text=`, `key?name=return`, `dark?on=0|1`, `perf?start=L` / `perf?stop=L`, `open`, `shot?name=` (the screen to `Documents/shot-<name>.png`).
 - Launch and catch-up timing: `STELLA_TRACE=1` writes `Documents/marks.json` (ms after process start; each mark also gets a `.frame` mark when it reached the screen): `chat.ready`, the cloud readiness phases (`cloud.shell-live`, `cloud.cache-read`, `cloud.identity-confirmed`, `cloud.socket-ready`…) and every request and socket frame as `net.*`. `STELLA_NET_DELAY_MS=<ms>` holds each request and socket frame that long (a phone's round trip on the sim's fast network); `STELLA_NET_SUSPEND_DROP=1` kills every open socket without a close when the app is hidden, as iOS does to a suspended app. `chat.tail <count> <text>` marks each time the newest message shown changes, so a catch-up's end is the `.frame` of the mark carrying the last message's text. `STELLA_TRACE_UNTIL_MS=<ms>` records JS task times for that long as `Documents/jstrace-catchup.json` instead of stopping the launch recording at `chat.ready` (a cached chat is ready long before it has caught up). Real iPhones run JavaScriptCore without its JIT: add `SIMCTL_CHILD_JSC_useJIT=0` when timing JS on the sim.
+- `STELLA_NET_LEDGER=1` counts every byte the JS sends and receives, per host and path and per socket frame kind (live views by name), and writes `Documents/net-ledger.json` every 10 s (`minutes`: per-minute totals). It is what found the agent lists sent whole on each change (2026-12).
 - Don't use `simctl openurl` on a running app. iOS shows an "Open in …?" prompt that blocks input until the sim reboots.
 
 ## TestFlight
@@ -115,6 +116,8 @@ Android (`android/.../Diagnostics.kt`) keeps the same folders, opt-in, 20-report
 ## The lag recorder
 
 On in every build, TestFlight included (`ios/StellaRune/LagRecorder.swift`, `js/lag-report.ts`). It watches every display-link tick and the JS thread, and when the app stops keeping up it writes one JSON line to the signed-in account's file, `Documents/lag/<owner>.jsonl` (the newest 300 lines; `<owner>` as in Diagnostics). When that account shares diagnostics and its file has new lines, the app saves it to that account's own Drive as `Diagnostics/Stella Rune/lag-log-<install>.jsonl`, at most every two minutes and whenever the app leaves the screen. It holds numbers and the app's own code only, nothing from a chat.
+
+It costs about 11 µs of main-thread time per display-link tick (measured on the simulator with `-O`, 2026-12-10: under 1% of a tick's own work, about 0.1% of a 120 Hz frame) and nothing while the app rests; the JS side sends nothing for idle two-second windows.
 
 Line kinds (every line has `at`, `build`, `device` and `state`):
 

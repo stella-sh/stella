@@ -29,7 +29,6 @@ export const recallHandoff = <T>(key: string): T | undefined => {
   return readHandedOver()?.[key] as T | undefined;
 };
 
-/** Drops everything remembered for the next window, so a data reset doesn't carry the old account's state across its reload. */
 export const forgetHandoffs = (): void => {
   remembered.clear();
   handedOver = null;

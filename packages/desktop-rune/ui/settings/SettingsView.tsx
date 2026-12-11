@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { LegalDocument } from "@/global/legal/legal-text";
+import type { LegalDocument } from "@stella/contracts/legal-text";
 import { SettingsPanel } from "./SettingsPanel";
 import { SettingsSearch } from "./SettingsSearch";
 import { SettingsBarNav, SettingsRailNav } from "./SettingsNav";

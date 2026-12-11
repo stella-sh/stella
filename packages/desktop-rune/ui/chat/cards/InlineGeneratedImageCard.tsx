@@ -134,7 +134,7 @@ export const InlineGeneratedImageStrip = ({ payloads, conversationId }: { payloa
   }
   if (isStripPending) {
     return (
-      <box mt={10} maxW="full" w={tiles.length * STRIP_TILE_W + (tiles.length - 1) * STRIP_GAP} radius={12} clip={12} role="group" label={t("app.chat.generatedImage.stripLabel")}>
+      <box mt={10} maxW="full" w={tiles.length * STRIP_TILE_W + (tiles.length - 1) * STRIP_GAP} radius={radius.xl} clip={radius.xl} role="group" label={t("app.chat.generatedImage.stripLabel")}>
         <GeneratingGlow />
         <row gap={STRIP_GAP} pb={4} inert>
           {cards}
@@ -189,7 +189,6 @@ export const InlineGeneratedImageCardFrame = ({
 }: InlineGeneratedImageCardProps & {
   job: MediaJobLookup | undefined;
   materializedPayload: DisplayPayload | null;
-  /** Offered on a failed generation that running again could fix. */
   onRetry?: () => void;
   retrying?: boolean;
 }) => {
@@ -263,7 +262,7 @@ export const InlineGeneratedImageCardFrame = ({
       {...chrome}
     >
       {primaryFile ? (
-        <image src={primaryFile.url} w="full" h={frameH} aspect={frameH ? undefined : aspect} fit="cover" radius={12} />
+        <image src={primaryFile.url} w="full" h={frameH} aspect={frameH ? undefined : aspect} fit="cover" radius={radius.xl} />
       ) : (
         <box w="full" h={frameH} aspect={frameH ? undefined : aspect} fill={jobFailed ? look.failedFrame : sharedStripPending ? undefined : tokens.c.surfaceInset} center clip={0}>
           {jobFailed || sharedStripPending ? null : <GeneratingGlow />}

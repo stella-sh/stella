@@ -51,7 +51,7 @@ await rows.count();
 
 Use the cheapest observation that answers the question: `url()`/`title()` (async), `count()`/`isVisible()`/`isEnabled()`, `innerText()`/`inputValue()`/`getAttribute()`; `tab.axSnapshot()` (incremental diffs; not in cloud sessions, where `tab.snapshot()` serves) when you need structure to decide; `tab.screenshot()` when pixels matter. Don't snapshot after every action.
 
-A screenshot is attached to the tool result; its return value is a receipt with a `path` that later `Bash`, `Read` or `drive_upload` calls can use. Default copies are deleted after 7 days; pass `path` (e.g. `"~/.stella/outputs/report/home.png"`) for one that is kept.
+A screenshot is attached to the tool result; its return value is a receipt with a `path` that later `Bash` or `Read` calls can use (copy it into `$STELLA_DRIVE` to put it in the user's Drive). Default copies are deleted after 7 days; pass `path` (e.g. `"~/.stella/outputs/report/home.png"`) for one that is kept.
 
 ## Secrets in browser output
 

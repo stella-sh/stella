@@ -10,11 +10,11 @@ import {
   fetchWithInactivity,
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
+import { t } from "./i18n-service.js";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const LOCATION_CACHE_TTL_MS = 30_000;
 const COPY_URL_EXPIRY_MARGIN_MS = 60_000;
-const SIGNED_OUT_MESSAGE = "Sign in to open files from your other devices.";
 
 type Deps = {
   getBackendUrl: () => string | null;
@@ -60,7 +60,7 @@ export const createDeviceFileLocator = (deps: Deps): DeviceFileLocator => {
   const call = async <T>(name: string, args: unknown): Promise<T> => {
     const baseUrl = deps.getBackendUrl()?.trim().replace(/\/+$/, "");
     const token = await deps.getAuthToken().catch(() => null);
-    if (!baseUrl || !token) throw new Error(SIGNED_OUT_MESSAGE);
+    if (!baseUrl || !token) throw new Error(t("desktop.deviceFiles.signedOut"));
     const response = await fetchImpl(`${baseUrl}${rpcPath(name)}`, {
       method: "POST",
       headers: {
@@ -82,7 +82,7 @@ export const createDeviceFileLocator = (deps: Deps): DeviceFileLocator => {
   const candidates = async (sourcePath: string): Promise<Candidates> => {
     const baseUrl = deps.getBackendUrl()?.trim() ?? "";
     const owner = await currentOwner();
-    if (!baseUrl || !owner) return { ok: false, message: SIGNED_OUT_MESSAGE };
+    if (!baseUrl || !owner) return { ok: false, message: t("desktop.deviceFiles.signedOut") };
     const cacheKey = `${baseUrl}\0${owner}\0${sourcePath}`;
     const now = steadyNow();
     const cached = cache.get(cacheKey);

@@ -1,12 +1,3 @@
-// Activity-aware, debounced memory reclamation for the Rune Bun host:
-// - Runs full GC + mimalloc shrink (`Bun.gc(true); Bun.shrink()`) once boot settles, after heavy
-//   bursts (image previews, View stops, prolonged chat streams), when all windows hide/minimize,
-//   on system suspend/lock, or when idle heap/RSS/external memory grows materially above the
-//   settled floor.
-// - Never runs synchronous stop-the-world GC during active user input, window reopen/resume, or
-//   live React commit bursts: defers until input and commits go quiet so typing/scrolling stay
-//   jank-free.
-
 import { onEngineEvent, stats } from "../kernel/bridge-io";
 import { hostWindows } from "../platform/browser-window";
 
@@ -69,8 +60,6 @@ function armTimer(waitMs: number, bypassQuiet: boolean): void {
   timer.unref();
 }
 
-/** Records foreground interaction/resume: clears any suspend quiet-bypass and pushes any pending
- *  shrink past the quiet window instead of dropping it (preserving boot/post-burst reclamation). */
 function deferPendingOnForeground(): void {
   lastInputAt = Date.now();
   pendingBypassQuiet = false;
@@ -97,8 +86,6 @@ function runShrink(): void {
     const inputRecent = now - lastInputAt < INPUT_QUIET_MS;
     const commitsRecent = now - lastCommitActivityAt < COMMIT_QUIET_MS;
     if (inputRecent || commitsRecent) {
-      // Never block active typing, scrolling, or streaming with a synchronous full GC.
-      // If RSS is significantly elevated, nudge an asynchronous collection (~0.3 ms) and defer.
       if (settledRss > 0 && now - lastAsyncGcAt >= ASYNC_GC_COOLDOWN_MS) {
         const mem = process.memoryUsage();
         if (mem.rss - settledRss >= PRESSURE_ASYNC_GC_RSS_BYTES) {
@@ -127,8 +114,6 @@ function checkIdleGrowth(): void {
   const mem = process.memoryUsage();
   const externalNow = mem.external + mem.arrayBuffers;
   if (settledRss === 0) {
-    // If boot shrink has not completed yet (e.g., deferred or unscheduled), establish a
-    // baseline once quiet rather than disabling idle reclamation for the whole session.
     if (isHiddenState() || now - Math.max(lastInputAt, lastCommitActivityAt) >= WATCHDOG_QUIET_MS) {
       scheduleHostShrink(500, true);
     }
@@ -154,9 +139,6 @@ function checkIdleGrowth(): void {
 
   if (now - lastInputAt < WATCHDOG_QUIET_MS) return;
 
-  // If a sparse commit happened sometime during the last 10s poll window, arm a short quiet
-  // recheck (`COMMIT_QUIET_MS`) instead of skipping the whole 10s interval; `runShrink()` will
-  // verify commits stayed quiet over that window before reclaiming.
   if (commitsMoved || now - lastCommitActivityAt < COMMIT_QUIET_MS) {
     armTimer(COMMIT_QUIET_MS, false);
     return;

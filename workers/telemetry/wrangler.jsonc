@@ -59,8 +59,6 @@
   "analytics_engine_datasets": [
     { "binding": "COUNTS", "dataset": "stella_anonymous_counts_dev" }
   ],
-  // The counts ledger: each anonymous count exactly once (Analytics Engine samples).
-  // Its own database, never joined to accounts. Apply migrations before deploying.
   "d1_databases": [
     {
       "binding": "COUNTS_DB",

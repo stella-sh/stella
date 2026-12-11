@@ -119,7 +119,6 @@ const sendTurn = async (socket, conversationId, prompt) => {
   t0 = performance.now();
   let body;
   if (via === "dispatch") {
-    // The web chat's path: placement dispatch, then the cloud turn it starts.
     const response = await fetch(`${builderUrl}/owners/me/dispatches`, {
       method: "POST",
       headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json" },

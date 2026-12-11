@@ -55,6 +55,12 @@ export class PcmRecording {
     this.samples += take;
   }
 
+  tail(samples: number): Int16Array {
+    if (!this.buffer || this.samples === 0) return new Int16Array(0);
+    const take = Math.min(samples, this.samples);
+    return new Int16Array(this.buffer, HEADER_BYTES + (this.samples - take) * 2, take).slice();
+  }
+
   hasSpeech(): boolean {
     if (!this.buffer || this.samples < WINDOW_SAMPLES) return false;
     const pcm = new Int16Array(this.buffer, HEADER_BYTES, this.samples);

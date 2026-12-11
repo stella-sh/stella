@@ -1,5 +1,10 @@
-// Sucrase's parser (its CommonJS build ships no declaration at this path): what src/compact.ts reads.
+// Sucrase's parser (its CommonJS build ships no declaration at this path): what src/rows.ts reads.
 declare module "sucrase/dist/parser" {
   export type ParsedToken = { type: number; start: number; end: number; identifierRole: number | null | undefined };
-  export function parse(input: string, isJSXEnabled: boolean, isTypeScriptEnabled: boolean, isFlowEnabled: boolean): { tokens: ParsedToken[] };
+  export type ParsedScope = { startTokenIndex: number; endTokenIndex: number; isFunctionScope: boolean };
+  export function parse(input: string, isJSXEnabled: boolean, isTypeScriptEnabled: boolean, isFlowEnabled: boolean): { tokens: ParsedToken[]; scopes: ParsedScope[] };
+}
+
+declare module "sucrase/dist/parser/tokenizer/types" {
+  export const TokenType: { readonly string: number; readonly template: number; readonly regexp: number };
 }

@@ -26,8 +26,7 @@ and prod moves when someone runs `promote-stella-browser.yml`.
 **Logins differ per machine and change; check instead of assuming.**
 `env -u CLOUDFLARE_API_TOKEN bunx wrangler whoami` lists the scopes
 (`artifacts (write)` for app-source publish; stored Workers Logs are read
-with a separate token, see "Reading Worker logs"), and `bunx eas-cli whoami`
-shows the EAS account. When a login is
+with a separate token, see "Reading Worker logs"). When a login is
 missing, hand the step to the computer that has it or ask the user to sign in
 there; never copy credentials between machines. A secret only the user has
 (a provider key such as dev's `COMPOSIO_API_KEY`) is collected with
@@ -76,7 +75,11 @@ How it is isolated:
   values, and `STELLA_ADMIN_API_SECRET` and `BUILDER_SERVICE_SECRET` equal
   dev's, so existing tooling works unchanged. `CAPABILITY_SIGNING_KEY` is the
   `builder-preview-1` key, which the dev model gateway trusts (its
-  `CAPABILITY_JWKS`) for the Preview's cloud turns and desktop sessions. To give one Preview a third-party key (fal,
+  `CAPABILITY_JWKS`) for the Preview's cloud turns and desktop sessions; once
+  the hybrid rollout reaches dev, `CAPABILITY_HYBRID_SIGNING_KEY` (kid
+  `builder-preview-pq-1`) joins it. A Preview that needs hybrid session JWTs gets
+  its own `SESSION_JWT_HYBRID_KEY` (`wrangler preview secret put … --name <name>`),
+  never the base config's: each Preview is its own issuer. To give one Preview a third-party key (fal,
   Stripe test, …):
   `... | bunx wrangler preview secret put NAME --worker-name stella-v2-cloud-builder-preview --name <name>`.
 - **Web search** needs no secret anywhere: every environment and Preview
@@ -96,9 +99,9 @@ What a Preview cannot do yet (Cloudflare limits, 2026-10):
   (`scheduling_policy: "durable_object"`), which Wrangler refuses under
   `previews`. Chat turns, the orchestrator, auth, billing and every HTTP or RPC
   route work. Anything that starts a container (background agents, cloud
-  shell, app builds) still needs dev.
+  shell) still needs dev.
 - **Service bindings reach the dev Workers**: model gateway, browser gateway,
-  app-compiler, telemetry. A Preview can't bind to another Worker's Preview, so a change
+  telemetry. A Preview can't bind to another Worker's Preview, so a change
   that spans cloud-builder and the gateway still needs a dev gateway deploy.
   The gateway's calls back into cloud-builder (`BillingControl`: owner
   enforcement and usage) go to **dev** cloud-builder. For a Preview's owners,
@@ -128,20 +131,20 @@ buckets and KV namespace named in the `previews` block. Set the preview Worker's
 without it the URL answers error 1042). Then put the base secrets:
 `bun run preview -- setup-secrets --capability-key-file <pem>`. It reads
 `STELLA_ADMIN_API_SECRET` and `BUILDER_SERVICE_SECRET` from the environment
-or `.dev.vars`. To rotate the capability key, generate a P-256 key, put its
-public JWK as `builder-preview-1` in the model gateway's dev
-`CAPABILITY_JWKS`, deploy the gateway, and rerun `setup-secrets`. Base
+or `.dev.vars`. To rotate the capability key, generate one with
+`bun scripts/generate-capability-keys.mjs capability builder-preview-pq-1`, put
+its public entry in the model gateway's dev `CAPABILITY_JWKS_PREVIEW`, deploy the
+gateway, and put the secret on the base config as `CAPABILITY_HYBRID_SIGNING_KEY`. Base
 secrets only reach Previews created afterwards.
 
 ## What ships how
 
 | You changed | Ship it with | Users get it |
 |---|---|---|
-| Desktop app (interface, host, main services) and runtime (`packages/desktop*`, `packages/runtime`, …) | `app-source:publish` to `stella-app-dev` / `stella-app-prod` | Update pill; applies itself (restarts only while Stella is unfocused) or on Update |
+| Desktop app (interface, host, main services) and runtime (`packages/desktop*`, `packages/runtime`, …) | `app-source:publish` to `stella-app-dev` / `stella-app-prod` | Update pill; applies itself (restarts only while Stella is unfocused or left alone) or on Update |
 | Backend, including prompts (`workers/cloud-builder`) | cloud-builder deploy | Immediately (desktops refetch prompts on their next turn) |
 | Other workers | That worker's deploy | Immediately |
-| Mobile JS/TS | OTA (`publish-ota.sh`) | Downloaded on launch, applied on the next cold start |
-| Mobile native (`app.json`, native modules, plugins, `patches/`) | EAS store build + submit | Store update |
+| Phone app (`packages/mobile-rune`, on `rune/mobile-p2p`) | JS: OTA (`scripts/ota.ts`); native: a store build (see its README) | JS on the next launch; native by store update |
 | First-install app bundles (after each app-source publish) | `scripts/publish-app-bundle.mjs` / `publish-app-bundles.yml` | New installs open from them instead of cloning first |
 | `launcher/` | `build-launchers.yml` with `publish=true` | Installed launchers self-update; new downloads |
 | `packages/native/` | Push to master (workflow publishes to R2) | Next launcher prepare (see below) |
@@ -164,10 +167,10 @@ a git checkout run from source by the native launchers.
 | D1 counts ledger (telemetry worker; anonymous counts only, never joined to accounts) | `stella-v2-counts-dev` | `stella-v2-counts` |
 | App source (Artifacts) | `stella-app-dev` | `stella-app-prod` |
 | Website + web chat | Worker `stella-website-dev` (`stella-website-dev.fromyou.workers.dev`) | Worker `stella-website-prod` on `stella.sh` (Vercel kept as fallback, see the cutover below) |
-| Mobile OTA channel | `preview` | `production` |
+| Phone OTA channel (`dl.stella.sh/mobile-ota/<channel>/`) | `development` | `production` |
 | Desktop | Source checkout / verify harness; dev-backend launchers read `stella-app-dev` | `stella-app-prod` upstream via launchers from R2 `launcher/stable/` |
 
-Other workers: `app-compiler`, `telemetry`, `browser-gateway`, `apps-host` (dev and prod envs),
+Other workers: `telemetry`, `browser-gateway`, `sites-host` (dev and prod envs),
 `canvas-share` (one deployment, `stellashare.app`). Which app-source namespace a
 launcher reads is set by the backend it talks to (`ARTIFACTS` binding in
 cloud-builder's `wrangler.jsonc`).
@@ -192,24 +195,12 @@ its patch or when workspaces link different copies of one patched package (two
 copies of `@earendil-works/pi-durable` in one bundle fail every cloud chat turn
 with "Not a Harness").
 
-Order: **D1 migrations → app-compiler → cloud-builder → model-gateway → the rest.** The gateway
+Order: **D1 migrations → cloud-builder → model-gateway → the rest.** The gateway
 refuses any model it has no price for, and it prices models from
 cloud-builder's catalog. When a release adds or changes a model, deploy
 cloud-builder, wait a couple of minutes for the gateway to refresh its price
 list, then deploy the gateway; skipping the wait failed dev turns for 2–4
 minutes. A deploy kills in-flight container agent turns.
-
-`app-compiler` builds cloud apps (it holds esbuild) and has no public URL:
-cloud-builder calls it over its `APP_COMPILER` Service Binding. Wrangler refuses
-a cloud-builder deploy whose app-compiler doesn't exist, so deploy it first the
-first time, and afterwards whenever `workers/app-compiler`,
-`workers/shared/workspace-app-compiler.ts` or its dependencies change. The two
-run different versions during a deploy, so change the contract in that shared
-file only in ways both can read. Rolling back cloud-builder needs nothing from
-it. While it can't answer, apps that are already open keep working, opening
-another shows "try again in a moment", and a new revision is retried up to
-five times (`workspace_app_compiler_failed` in cloud-builder's logs,
-`app_compile_unavailable` in its own).
 
 model-gateway and telemetry verify desktop sign-ins with keys from
 cloud-builder's `AuthKeys` entrypoint (service binding `AUTH_KEYS`), so
@@ -220,20 +211,18 @@ log `user_jwks_refresh_failed` with the cause.
 
 ```bash
 # dev
-cd workers/app-compiler && env -u CLOUDFLARE_API_TOKEN bun run deploy:dev
-cd ../cloud-builder && bunx wrangler d1 migrations apply stella-v2-dev --remote
+cd workers/cloud-builder && bunx wrangler d1 migrations apply stella-v2-dev --remote
 env -u CLOUDFLARE_API_TOKEN bun run deploy:dev            # cloud-builder
 cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:dev
-# then telemetry, browser-gateway, apps-host: bun run deploy:dev
+# then telemetry, browser-gateway, sites-host: bun run deploy:dev
 #   telemetry's counts ledger first, from workers/telemetry:
 #   bunx wrangler d1 migrations apply stella-v2-counts-dev --remote
 
 # prod
-cd workers/app-compiler && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
-cd ../cloud-builder && bunx wrangler d1 migrations apply stella-v2-prod --env production --remote
+cd workers/cloud-builder && bunx wrangler d1 migrations apply stella-v2-prod --env production --remote
 env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
-# then telemetry, browser-gateway, apps-host: bun run deploy:production
+# then telemetry, browser-gateway, sites-host: bun run deploy:production
 #   telemetry's counts ledger first, from workers/telemetry:
 #   bunx wrangler d1 migrations apply stella-v2-counts --env production --remote
 # canvas-share (only when it changed): bun run deploy
@@ -312,6 +301,23 @@ put back (revert the Pi 1.8 commit, not the way-back commit); cloud logs
 way-back commit in a release before the Pi 1.8 bump and plain rollbacks to
 that release work too.
 
+### Pi 1.9's `pi.live` version (desktop and cloud)
+
+pi-durable 1.9 stores each conversation's `pi.live` document at version 4 the
+first time a turn writes it (a retry backoff also records `from`). pi-durable
+1.8 throws on a newer document version, so **a build released before the Pi
+1.9 bump fails every turn of a conversation that had a turn on 1.9**. The
+SQLite schema stays at 3.
+
+The way back is `piLiveWayBack` in `packages/agent/src/storage/pi-way-back.ts`
+(run by `openBunSqliteStorage` and the cloud's `stepBackPiTables` before pi
+opens a store): in a build whose `pi.live` stops at version 3 it labels the
+version 4 revisions 3 again (the added field is never read by 3) and keeps
+everything written since. As for 1.8: a rollback is a build with this code and
+the Pi pin put back (revert the Pi 1.9 commit, not the way-back commit); cloud
+logs `pi_tables_stepped_back`, desktop `[pi] … stepped back`. Ship the way-back
+commit in a release before the Pi 1.9 bump and plain rollbacks to that release
+work too.
 ### Sandbox image and code bundle (cloud-builder)
 
 The sandbox image (`workers/cloud-builder/Dockerfile`) holds the OS, tools,
@@ -363,7 +369,7 @@ logs `claude_cli_refreshed`, `claude_cli_refresh_failed` or
 `claude_cli_image_fallback`; `cat /opt/stella/claude-cli/refresh.json` in a
 container shows its last check.
 
-Which code a container runs: `bunx wrangler tail --format json` shows
+Which code a container runs: the stored logs (`scripts/worker-logs.mjs`, below) show
 `sandbox_container_started` with `source` (`snapshot` or `image`, plus
 `snapshotSkipped: "image_changed"` when the image moved), `codeBundle` (the
 bundle's sha256) and `codeSource` (`fetched`, or `cached` when a snapshot
@@ -456,7 +462,10 @@ owner writes the new token.
 
 ### Reading Worker logs
 
-`wrangler tail` samples, needs a live shell, and doesn't show Durable Object
+Never `wrangler tail` prod: attaching a tail to cloud-builder resets every one of its Durable
+Objects ("code was updated"), so running tasks lose their sessions. On dev it does the same to dev's.
+
+`wrangler tail` also samples, needs a live shell, and doesn't show Durable Object
 logs (the owner store, BuildSession), and Wrangler's OAuth login has no scope
 for stored logs. Query the stored ones instead:
 `node scripts/worker-logs.mjs --worker stella-v2-cloud-builder-dev --minutes 30 --search <event or text>`
@@ -586,7 +595,7 @@ used to verify and decrypt. With `NAME_V2` unset nothing changes.
 | Secret | With `_V2` set | Still needs the old name |
 |---|---|---|
 | `BETTER_AUTH_SECRET` | Sessions, JWKS (`$ba$2$` envelope), sign-in handoffs and Slack tokens (`v2.`) use `_V2`. `/api/auth/*` re-signs a session bearer or cookie signed with the old key before Better Auth sees it, and answers with the re-signed token in `set-auth-token`, which desktop, mobile and the website store. A session also re-signs on its daily refresh. | Bare-hex `jwks` rows and `v1.` Slack rows until the admin re-encrypt runs; session tokens not yet re-signed (any session idle 7 days has expired). |
-| `BUILDER_SERVICE_SECRET` | Service bearer, socket tickets, world capabilities, workspace-app URLs, Slack signed tokens and repo capabilities are signed with `_V2` and verified against either. Native-state integrity: the Worker and the container accept a checkpoint sealed under either key and seal the next one under `_V2`. | Capabilities issued before (12 h at most, the Slack repo capability), operator scripts that send the old bearer, native state that has not run a turn since. |
+| `BUILDER_SERVICE_SECRET` | Service bearer, socket tickets, world capabilities, Slack signed tokens and repo capabilities are signed with `_V2` and verified against either. Native-state integrity: the Worker and the container accept a checkpoint sealed under either key and seal the next one under `_V2`. | Capabilities issued before (12 h at most, the Slack repo capability), operator scripts that send the old bearer, native state that has not run a turn since. |
 | `OWNER_SECRETS_KEK` | Provider and engine credentials are written as `v2.` under `_V2`, and a `v1.` row is re-encrypted the next time it is used. A conversation's or thread's journal DEK is re-wrapped (`kek2.`) when that object next starts. | Every credential and journal not touched since. There is no sweep across owners, so keep the old KEK until one exists. |
 
 To rehearse on a Preview, `env -u CLOUDFLARE_API_TOKEN bun run preview -- rotation-secrets --name <name>`
@@ -642,12 +651,147 @@ Steps (production, from `workers/cloud-builder`):
    The next rotation after that writes a fresh value into the old name with
    the roles swapped, which is a code change in `src/secret-rotation.ts`.
 
+### Hybrid (post-quantum) signed tokens
+
+The two kinds of token Stella signs with a private key are hybrid: P-256 and
+ML-DSA-44 (`packages/contracts/hybrid-jws.ts`, built on `pq-hybrid.ts`). A token
+is accepted only when both halves verify, and neither half verifies as an ES256
+or RS256 signature. Header `alg` is `ES256+ML-DSA-44`; a token is about 3.7–4 KB
+(it travels in `Authorization`, cap 8 KB at cloud-builder and 16 KB at the
+gateway, and in `Sec-WebSocket-Protocol` for older clients' sockets).
+
+| Token | Signer secret / var (cloud-builder) | Where verifiers get the public key |
+|---|---|---|
+| Gateway capability | `CAPABILITY_HYBRID_SIGNING_KEY` / `CAPABILITY_HYBRID_SIGNING_KID` | model-gateway `CAPABILITY_JWKS` (an `AKP` entry) |
+| Session JWT | `SESSION_JWT_HYBRID_KEY` / `SESSION_JWT_HYBRID_KID`, `SESSION_JWT_HYBRID_ROLLOUT` | `/api/auth/jwks` and the `AuthKeys` binding (an `AKP` entry beside Better Auth's RS256 keys) |
+
+Keys come from `bun scripts/generate-capability-keys.mjs capability <kid>` and
+`bun scripts/generate-capability-keys.mjs session <kid>`. Kids: `builder-pq-1` /
+`session-pq-1` (dev), `builder-prod-pq-1` / `session-prod-pq-1` (prod),
+`builder-bn118-pq-1` (bn118), `builder-preview-pq-1` (Previews' base config;
+session keys only per Preview). Keep each secret's value in the keychain like the
+other signing keys.
+
+The ratchet is configuration, per issuer. A capability `AKP` entry without
+`"staged": true` makes the gateway refuse every ES256 capability from that issuer
+(`capability_invalid`). The session key is served `staged` while
+`SESSION_JWT_HYBRID_ROLLOUT` is `publish` or `sign`; with the var removed it is
+served unstaged, and from then on cloud-builder, the gateway and telemetry refuse
+that issuer's RS256 JWTs (`classical_refused`). A gateway or telemetry isolate
+that has seen an unstaged hybrid session key keeps refusing RS256 from that issuer
+even if a later JWKS lacks it.
+
+Rollout, per environment (dev first, prod after a day of dev turns):
+
+1. Deploy model-gateway and telemetry with this code (they accept both formats;
+   nothing changes yet).
+2. Put the two secrets on cloud-builder. They stay unused until their kids are set.
+3. Add the capability key's public entry with `"staged": true` to the gateway's
+   `CAPABILITY_JWKS`; deploy the gateway. Cloudflare refuses a text var over
+   5 KiB and one ML-DSA-44 entry is about 2 kB, so further entries go in
+   `CAPABILITY_JWKS_<NAME>` vars: the gateway merges `CAPABILITY_JWKS` with
+   every `CAPABILITY_JWKS_*` var, refuses every capability if any part is
+   malformed or a kid appears twice, and `check-deploy-config` refuses a part
+   over 5120 bytes. Dev's gateway trusts three signers under the one issuer
+   (dev in `CAPABILITY_JWKS`, bn118 in `CAPABILITY_JWKS_BN118`, the Preview
+   base config in `CAPABILITY_JWKS_PREVIEW`): each gets its own hybrid key and
+   staged entry, and dev's step 6 waits until all three sign
+   hybrid (`check-deploy-config` refuses an unstaged entry while one of them
+   still signs ES256).
+4. Deploy cloud-builder with `SESSION_JWT_HYBRID_KID` and
+   `SESSION_JWT_HYBRID_ROLLOUT: "publish"` (the key is served; JWTs stay RS256).
+   Wait 10 minutes (verifiers' JWKS cache).
+5. Deploy cloud-builder with `CAPABILITY_HYBRID_SIGNING_KID` and
+   `SESSION_JWT_HYBRID_ROLLOUT: "sign"`. New capabilities and JWTs are hybrid; old
+   ones still verify. Check: `/api/auth/token` returns a JWT whose header says
+   `ES256+ML-DSA-44`, and a desktop chat turn and a cloud turn finish.
+6. After at least 2 hours (the longest classical token, the session capability, lives 1 hour),
+   remove `"staged"` from the gateway entry and deploy the gateway; remove
+   `SESSION_JWT_HYBRID_ROLLOUT` and deploy cloud-builder. That is the ratchet.
+   Backing out of it keeps the signers on hybrid: re-stage the gateway entry and
+   set `SESSION_JWT_HYBRID_ROLLOUT: "sign"`, then redeploy model-gateway and
+   telemetry so no warm isolate still remembers the enforced issuer, and only
+   then unset the hybrid kids.
+7. The classical `CAPABILITY_SIGNING_KEY` stays set: it also salts the watch
+   workers' names. Its ES256 public entry can leave `CAPABILITY_JWKS` after step 6.
+### App release signing (post-quantum)
+
+Every published app version carries the publisher's `ed25519+mldsa65`
+signature (`packages/contracts/app-release.ts`, which documents the bytes):
+
+- An app-source commit gets a note on `refs/notes/stella-release`, pushed
+  before its branch or staged ref moves. The note holds one envelope per
+  upstream branch.
+- Every bundle entry gets a receipt when its archive is uploaded.
+- Every app-bundle manifest carries a `release` field that binds the commit,
+  its tree, the note's issuedAt, each archive's sha256 and engine, and the
+  history pack's sha256.
+
+Desktops check the note of the exact upstream version a change brings before
+they prepare, take or apply it. Launchers check manifests and notes.
+
+Keys are pinned per namespace: desktops through `packages/contracts/app-release-keys.ts`
+(`{ keyId, publicKey, namespace: "stella-app-prod" }`), launchers through the
+build-time `STELLA_APP_RELEASE_PUBLIC_KEY`. The environment variable of the
+same name adds a key only in checkouts, test copies and unpublished
+launchers. A statement is accepted only for the namespace in the install's
+`stella-upstream` remote (`…/<namespace>/upstream.git`).
+
+Without a pinned key nothing is checked. With one, an install accepts
+unsigned versions until it applies its first signed one. After that,
+`<launcher root>/app-release-state` (shared by the launcher and the app)
+records the key and a floor per namespace and branch, and
+`app-release-floors` keeps the same floors where launchers and desktops
+from before it can't overwrite them. From then on the install refuses any
+version without a valid signature, any statement older than the floor, and
+every version once no key is pinned. Reinstall and repair keep both files.
+The write protocol (an OS lock, durable writes, the re-read around the
+rename) is documented in `packages/contracts/app-release.ts`.
+
+The secret is `STELLA_APP_RELEASE_SIGNING_KEY` (`<keyId>:<base64 64-byte secret>`),
+or a file passed with `--release-key <file>`.
+
+- **Production:** `publish-app-source.mjs`, `publish-app-bundle.mjs upload`
+  and `assemble` refuse to publish to `stella-app-prod` without it.
+  Production `assemble` signs only when the commit already carries a
+  publish-app-source note naming an approved source, and every entry carries
+  a receipt matching the bytes it downloads.
+- **Other namespaces:** they sign when given a key and print a one-line
+  notice when not.
+- **Key scope:** a key pinned for a namespace never signs another one.
+- **The bundle workflow:** its publish job runs in the `Production`
+  environment for `stella-app-prod` and in `Preview` otherwise. Each
+  environment has its own `STELLA_APP_RELEASE_SIGNING_KEY`, and build runners
+  never get one.
+
+Make each key once with
+`bun scripts/app-release.ts keygen --key-id app-prod-<yyyy-mm> --out <file>` (and
+`app-dev-<yyyy-mm>` for dev). It writes the secret mode 0600 and prints the
+public key line. Keep the secrets in the keychain beside the other signing
+keys. Rollout:
+
+1. Set the `Production` environment secret `STELLA_APP_RELEASE_SIGNING_KEY`
+   (and dev's in `Preview`). Add the public key to `app-release-keys.ts` with
+   `namespace: "stella-app-prod"`. Set the GitHub variable
+   `STELLA_APP_RELEASE_PUBLIC_KEY` that launcher builds pin.
+2. Ship the next release from a checkout that has that key in
+   `app-release-keys.ts`, signed. Desktops on older code take it as before.
+   Once they run it, they verify the next signed version and engage the
+   ratchet when they apply it.
+3. Publish launchers built with the key.
+4. From then on, every prod publish and assemble is signed (they refuse
+   otherwise). Hotfixes too: publish them with scripts from this change on,
+   never from an older release branch, because desktops that have engaged
+   the ratchet refuse an unsigned version.
+
+Check a note: `git notes --ref refs/notes/stella-release show <commit> | bun scripts/app-release.ts note-verify --branch rune --key <keyId:base64>`.
+Check a manifest: `jq -c .release app-bundle-rune.json | bun scripts/app-release.ts verify stella-app-bundle --key …`.
 ### Prompts
 
 Edit `packages/runtime/extensions/stella-runtime/{agent-metadata,prompts}/*.md`,
 run `bun run prompts:sync-defaults`, commit. Deploying cloud-builder publishes
-them to cloud turns and to desktops, which fetch `/api/stella/prompts/v2`; no
-app-source publish is needed. Check: `curl -s <backend>/api/stella/prompts/v2`
+them to cloud turns and to desktops, which fetch `/api/stella/prompts/v3`; no
+app-source publish is needed. Check: `curl -s <backend>/api/stella/prompts/v3`
 revision equals `bun run prompts:check-defaults`.
 
 ## Desktop
@@ -661,13 +805,16 @@ Updates tab; `autoUpdate` in `.git/stella-update-intent.json`, on by
 default). A version that only changes the interface in place goes in after
 1.5 s without input, focused or not; one that relaunches, restarts the
 runtime or reloads the window goes in only while no Stella window is focused
-(another app in front, minimized or hidden), and the relaunched window comes
-back where it was (behind, minimized or hidden) without taking focus. Neither
+(another app in front, minimized or hidden) or after 5 minutes with no input
+anywhere, and the relaunched window comes back where it was (behind,
+minimized or hidden) without taking focus. Neither
 goes in during a reply or a recording. A version that clashes with the user's
 changes starts the same merge as Update (rerere, the model, then a merge
 task with the build check) and applies on the same rule when it succeeds.
-Each version is tried automatically once (`autoTried`); after a failed
-install or merge only Update applies it. After an update the bell shows
+A finished personal draft that fast-forwards goes in by itself on the same
+rule once its task stops (never an undo draft). Each version is tried
+automatically once (`autoTried`); after a failed install or merge only Update
+applies it. After an update the bell shows
 "Stella updated" with the newest release note and More, which opens What's
 new.
 
@@ -693,6 +840,10 @@ after the app-source publish; stella.sh after the website deploy.
    goes into the published commit as `Stella-Release: <n>`, which is how
    install counts name a release). It publishes `HEAD` by default
    (`--ref` to choose). An unchanged tree publishes nothing.
+   It re-saves the install tree's `bun.lock` with the Bun installs run (the version
+   in `packages/desktop/launcher.json`), from `STELLA_PUBLISH_BUN` or PATH; production
+   refuses another Bun, because older ones write the lock differently and every install
+   would take that as a dependency change.
    **Production releases are staged** (`--stage`), so the version, its
    bundles and the release notice go live together and a first install
    never opens the previous version (or clones) while bundles build:
@@ -862,6 +1013,13 @@ after the app-source publish; stella.sh after the website deploy.
    official self-extractor. After changing the PortableGit pin, run
    `env -u CLOUDFLARE_API_TOKEN node scripts/publish-portable-git.mjs --upload`
    (needs 7-Zip, `7zz`, off Windows) and paste the `kGitArchives` it prints.
+   The Linux launcher uses the machine's git when it is at least
+   `GIT_MINIMUM` (2.40: the updater's `merge-tree --write-tree --merge-base`),
+   else Stella's own git 2.53 (Ubuntu 22.04 ships 2.34, Debian 12 2.39), which
+   `launcher/linux/git-runtime/build.sh all --upload` builds in Ubuntu 22.04
+   (static zlib/OpenSSL/curl, RUNTIME_PREFIX, glibc floor checked) and puts on
+   R2 as immutable `git-runtime/objects/<sha256>.tar.gz`; paste the
+   `GIT_ASSETS` it prints. Upload before the launcher that names them builds.
    Two steps now do this on their own: the launcher workflow's `publish` job
    runs `mirror-runtimes.mjs --launcher-only` (the launchers' pins and
    `launcher.json`'s Bun, through the R2 S3 secrets) before it uploads, and
@@ -1033,138 +1191,25 @@ fallback until the switch is confirmed.
 
 ## Mobile
 
-**OTA is the default.** Run per platform, from `packages/mobile`, with a clean tree:
+The phone app is the Rune app (`packages/mobile-rune`, on `rune/mobile-p2p`); its
+builds, store packages and OTAs are described in that package's README. The
+React Native app it replaced is no longer in this repo: its last store build is
+1.0.49 (iOS build 180, Android 30, from `0b9d71b19`), and its last OTA was built
+from `release-only/ota-61`.
 
-```bash
-STELLA_OTA_PIN_STORE_RUNTIME=1 scripts/publish-ota.sh production ios
-STELLA_OTA_PIN_STORE_RUNTIME=1 scripts/publish-ota.sh production android
-```
-
-(`preview` instead of `production` for dev builds.) The script targets the build
-the stores actually serve. `STELLA_OTA_PIN_STORE_RUNTIME=1` is needed because the
-fingerprint drifts with bun's store paths; it refuses if any native package or
-native input changed since the store build, and then only a store build can ship it.
-**The bundle's `EXPO_PUBLIC_*` come from the EAS environment, not from this repo.**
-`eas.json`'s per-profile `env` applies to EAS *builds*; `eas update` reads the named
-environment on the server (`eas env:list --environment production`). So editing a
-hostname in the tree changes nothing an OTA ships. Changing a backend URL means
-`eas env:set --name EXPO_PUBLIC_STELLA_BACKEND_URL --value <url> --environment
-production` (and `preview`/`development`), then a republish; read the exported
-bundle back (`strings dist/_expo/static/js/ios/*.hbc | rg workers.dev`) before
-believing it. Missing this on the 2026-10-07 `fromyou.workers.dev` move left every
-production bundle pointed at a hostname that no longer resolved, and the phone
-could not sign in.
-
-`--native-match`, which `STELLA_OTA_PIN_STORE_RUNTIME=1` runs, compares this tree's
-native inputs against the *store build's commit*: `packages/mobile/app.json`,
-`plugins`, `modules`, `widgets`, `targets`, `patches/`, plus native package versions
-in `bun.lock`. **Deletions count exactly like additions** — the diff has no status
-filter — so removing a native module trips it; patches of non-native packages are
-ignored. When master has moved natively but its JS is what you want to ship, publish
-from a release-only commit, never pushed to master, whose native inputs match the
-target build exactly: revert the native-only patch, restore files the target still
-has, and put `app.json` back to the target's version. Prove two things before
-publishing — the exported bundle really carries the change, and an export differing
-only by the restored files is byte-identical.
-
-A *new native dependency* is the harder version of this, because its JS is in
-the bundle: master's JS imports a module the store binary cannot load. Removing
-the dependency is not enough — the call site has to go too, and the release-only
-commit stands or falls on how contained it is. Check with
-`rg "<package>|<ExportName>"` before assuming the whole feature is stranded:
-one call site behind an existing failure path is a two-line change, while a
-module used across screens means waiting for the store build. On 2026-10-08
-`expo-video-thumbnails` (added by `b7a12c812` for the reply attachment strip)
-had exactly one call, in `src/lib/chat-evidence-previews.ts`, whose caller
-already turns a thrown preview into a pill row — the same fallback an
-unreadable codec takes. Replacing that call with the throw, dropping the
-dependency from `packages/mobile/package.json`, re-resolving `bun.lock`, and
-restoring the store build's CarPlay plugin let **all** of the day's mobile JS
-ride the OTA, costing only video poster frames. Confirm `bun install` reports
-`Removed: 1` and nothing else moved, and re-run `--native-match`: it is the
-only thing that actually proves the tree is publishable.
-
-
-**Runtimes, not versions, decide who receives an update.** A binary asks for its
-channel and its own fingerprint runtime, so every live build needs its own group. The
-script pins to the build the stores serve, so once a newer build goes live the older
-runtime can no longer be targeted through it: those stragglers keep the last group they
-got and catch up when the store updates them. `STELLA_OTA_IOS_TESTFLIGHT_BUILD=<n>`
-targets an iOS build that exists in App Store Connect but is not live yet, so a binary
-in review already has its update waiting the moment it is approved.
-
-**`eas.json` pins bun** (`"bun"` in each build profile). The fingerprint hashes bun's
-store paths, so if the builders' bun differs from the one that resolved `bun.lock`,
-every build dies in `CONFIGURE_EXPO_UPDATES` with a local-vs-EAS runtime mismatch. Keep
-the pin equal to the bun that owns the lockfile, and install and build with exactly
-that bun: `bun run eas:check-bun` in `packages/mobile` checks it (`publish-ota.sh`
-runs it) and prints the fix. The pin stays 1.4.0 (the store builds' bun) while the rest
-of Stella runs 1.4.4; 1.4.0 installs the 1.4.4-written `bun.lock` with the same store
-paths. A copy is at `~/.local/share/stella/runtimes/bun-1.4.0/bun` on machines that ran it.
-
-`publish-ota.sh` invokes `bunx`, which Stella's bundled bun does not ship; put a shim
-on `PATH` rather than editing the script.
-
-**App Store / Play release: only when explicitly asked.** `eas build --profile
-production` then `eas submit`, per platform. Apple rejects a submission that reuses
-`expo.version`, so bump it in `app.json` first; build numbers come from EAS
-(`appVersionSource: remote`). Confirm the Android submit prints
-`Release track: production` — it falls back to internal when the profile says nothing.
 ASC app id `6761148311`, Apple team `7UVYHQ763X`, Android package `com.fromyou.stella`.
-
-### App Store review contact
-
-The App Store listing is pushed with `eas metadata:push` (iOS only). The listing
-text lives in `packages/mobile/store.config.json`; `eas.json` points the submit
-profiles' `metadataPath` at `packages/mobile/store.config.js`, which adds the App
-Review contact (first name, last name, phone, optionally email) at push time. That
-contact is a person, so it is **not in the repo**. It comes from, field by field:
-
-1. `STELLA_ASC_REVIEW_FIRST_NAME`, `STELLA_ASC_REVIEW_LAST_NAME`,
-   `STELLA_ASC_REVIEW_PHONE`, `STELLA_ASC_REVIEW_EMAIL` (email defaults to the
-   one in `store.config.json`), then
-2. a JSON file `{ "firstName", "lastName", "phone", "email"? }` at
-   `$STELLA_ASC_REVIEW_CONTACT_FILE`, default
-   `~/.config/stella-dev/app-store-review-contact.json` (mode 600, outside the repo).
-
-Each machine that pushes the listing needs that file (or the env vars); one without gets a clear error from
-`eas metadata:push` / `eas metadata:lint`, never a blank contact. `eas metadata:pull`
-writes the live contact back into `store.config.json`: delete
-`apple.review.{firstName,lastName,phone}` from it before committing — `store.config.js`
-refuses to push while they are there. Check the merged config with
-`bunx eas-cli metadata:lint --profile production` from `packages/mobile`.
 
 Whether a submission happened is the **App Store version's** review state, not the
 build's: a build row can read "Ready to Submit" in TestFlight while the version itself
 is "Waiting for Review", and the public-build resolver only ever reports what is already
 live. Read the version.
 
-`eas submit` only uploads the binary. Creating the App Store version, attaching
-the build, setting "What's New" and actually submitting for review are App Store
-Connect API calls, and the Play release notes are a Play API call — `eas submit`
-leaves them empty, so a Play release otherwise goes live with no "What's new" at
-all. Both private keys can be read back out of EAS through Expo's GraphQL
-(`appStoreConnectApiKey { keyP8 issuerIdentifier }`,
-`googleServiceAccountKey { keyJson }`), so neither needs a key on disk.
-`~/.stella/outputs/mobile-release-tools/{asc,play}.mjs` drive the rest and are
-the fastest way to run or re-read a submission.
-
-Two traps there. **The ASC key EAS submits with is not allowed to create a
-version**: the `stella-ai` key (`V5TBYBR59A`) can read, but `POST
-/v1/appStoreVersions` answers 403 `the API key in use does not allow this
-request`. The ADMIN key lives on the owner's personal Expo account (`3K28358BZB`) on the
-same issuer, so pick the key whose `roles` contain `ADMIN` rather than the one
-the submit profile uses. And review submission is the modern three-call flow —
-`reviewSubmissions`, then `reviewSubmissionItems`, then PATCH `submitted: true` —
-not the retired `appStoreVersionSubmissions`.
-
-**Keep the `expo.version` bump off `master` until the store build is live.**
-`app.json` is an OTA native input, so bumping master to 1.0.44 makes
-`--native-match` refuse every OTA aimed at the 1.0.43 builds the stores are
-still serving. Carry the bump on a release branch, build both platforms from
-that one commit so the stores agree, and merge it to master only once the new
-build is the one being served. Android needs its own build and submit; an iOS
-release covers nothing on Play.
+**The `stella-ai` ASC key (`V5TBYBR59A`) is not allowed to create a version**: it can
+read, but `POST /v1/appStoreVersions` answers 403 `the API key in use does not allow
+this request`. The ADMIN key lives on the owner's personal Expo account (`3K28358BZB`)
+on the same issuer, so pick the key whose `roles` contain `ADMIN`. Review submission
+is the three-call flow (`reviewSubmissions`, then `reviewSubmissionItems`, then PATCH
+`submitted: true`), not the retired `appStoreVersionSubmissions`.
 
 
 ## Smoke check after a prod deploy

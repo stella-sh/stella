@@ -12,7 +12,6 @@ export type TelemetrySource =
   | "runtime-worker"
   | "cloud-builder"
   | "executor-cloud"
-  | "apps-host"
   | "browser-gateway"
   | "mobile";
 
@@ -170,7 +169,6 @@ const SOURCES = new Set<TelemetrySource>([
   "runtime-worker",
   "cloud-builder",
   "executor-cloud",
-  "apps-host",
   "browser-gateway",
   "mobile",
 ]);

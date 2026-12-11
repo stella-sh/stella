@@ -1,37 +1,40 @@
-import { Press, T, tx } from "../../kit/compat";
+import { useMemo } from "react";
+import { Button } from "../../kit";
 import { useLocalMode } from "./local-mode.styles";
 import { useT } from "@/shared/i18n";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import {
   removeWaitingMessage,
   useWaitingMessagesFor,
+  waitsFor,
 } from "@/features/cloud/paused-account";
 
 export function WaitingMessages({ conversationId }: { conversationId: string | null }) {
   const s = useLocalMode();
   const t = useT();
   const { accountScope, isCloudConversationReady } = useCloudConversationSession();
-  const waiting = useWaitingMessagesFor(accountScope, conversationId);
+  const all = useWaitingMessagesFor(accountScope, conversationId);
+  const waiting = useMemo(() => all.filter((message) => waitsFor(message, conversationId)), [all, conversationId]);
   if (!waiting.length) return null;
   return (
     <col {...s.waitingMessages}>
       {waiting.map((message) => (
-        <T w="full" {...s.waitingMessage} maxLines={6} truncate="end" key={message.id}>
+        <text w="full" {...s.waitingMessage} maxLines={6} truncate="end" key={message.id}>
           {message.text}
-        </T>
+        </text>
       ))}
       <row {...s.waitingMessagesNote}>
-        <T {...tx(s.waitingMessagesNote)}>
+        <text {...s.waitingMessagesNoteText}>
           {isCloudConversationReady
             ? t("global.sessionPaused.sending")
             : t("global.sessionPaused.waiting")}
-        </T>
+        </text>
         {isCloudConversationReady ? null : (
-          <Press text={tx(s.waitingMessagesNote)} {...s.waitingMessagesRemove} onPress={() => {
+          <Button variant="ghost" size="sm" onPress={() => {
               for (const message of waiting) removeWaitingMessage(accountScope, message.id);
             }}>
             {t("global.sessionPaused.dontSend")}
-          </Press>
+          </Button>
         )}
       </row>
     </col>

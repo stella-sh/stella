@@ -1,3 +1,5 @@
+import type { MediaOperation, XApiOperation } from "@stella/contracts/native-api-tools";
+import type { ToolHostOptions } from "../../../kernel/tools/types.js";
 import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import {
   METHOD_NAMES,
@@ -58,6 +60,8 @@ const lazyConnectorBroker = <Args extends unknown[], Result>(
 
 export interface Interface {
   readonly socketPath: string | undefined;
+  readonly requestMedia: NonNullable<ToolHostOptions["requestMedia"]>;
+  readonly requestXApi: NonNullable<ToolHostOptions["requestXApi"]>;
 }
 
 export const make = async (args: {
@@ -284,11 +288,17 @@ export const make = async (args: {
   } else {
     cliBridgeServer = await startBridge();
   }
-  if (!cliBridgeServer) return { socketPath: undefined };
+  const nativeApis = {
+    requestMedia: (operation: MediaOperation, signal?: AbortSignal) =>
+      requestMedia({ ...operation, ...(signal ? { signal } : {}) }),
+    requestXApi: (operation: XApiOperation, signal?: AbortSignal) =>
+      requestXApi({ ...operation, ...(signal ? { signal } : {}) }),
+  };
+  if (!cliBridgeServer) return { socketPath: undefined, ...nativeApis };
 
   addFinalizer(async () => {
     await cliBridgeServer.stop().catch(() => undefined);
   });
 
-  return { socketPath };
+  return { socketPath, ...nativeApis };
 };

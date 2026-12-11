@@ -1,3 +1,35 @@
+import { WORKING_INDICATOR_THINKING_TEXT } from "@stella/contracts/working-status";
+import { APP_COMPOSER_PLACEHOLDER } from "@/components/stella-demo/app-timing.generated";
+
+/** Captions between the steps of a demo; translated pages pass their own to demoFrom. */
+export const DEMO_CAPTIONS = {
+  ask: "Ask in your own words.",
+  work: "Stella does it on your computer.",
+  report: "Then tells you what it did.",
+  answer: "And answers.",
+};
+
+export type DemoCaptions = typeof DEMO_CAPTIONS;
+
+/** The mock app's own words (tabs, buttons, status, placeholder); translated pages pass their own. */
+export const DEMO_UI = {
+  chat: "Chat",
+  models: "Models",
+  account: "Account",
+  today: "Today",
+  todayAt: "Today {time}",
+  thinking: WORKING_INDICATOR_THINKING_TEXT,
+  working: "Working on it",
+  placeholder: APP_COMPOSER_PLACEHOLDER,
+  you: "You:",
+  stella: "Stella:",
+  play: "Play",
+  pause: "Pause",
+  playAgain: "Play again",
+};
+
+export type DemoUi = typeof DEMO_UI;
+
 export type DemoCard = {
   kind?: string;
   title: string;
@@ -12,25 +44,28 @@ export type DemoStep =
   | { card: DemoCard }
   | { caption: string };
 
-export function demoFrom({
-  prompt,
-  ack,
-  task,
-  rows,
-  reply,
-  files,
-}: {
-  prompt: string;
-  ack?: string;
-  task?: string;
-  rows?: string[];
-  reply: string;
-  files?: string[];
-}): DemoStep[] {
-  const steps: DemoStep[] = [{ caption: "Ask in your own words." }, { you: prompt }];
+export function demoFrom(
+  {
+    prompt,
+    ack,
+    task,
+    rows,
+    reply,
+    files,
+  }: {
+    prompt: string;
+    ack?: string;
+    task?: string;
+    rows?: string[];
+    reply: string;
+    files?: string[];
+  },
+  captions: DemoCaptions = DEMO_CAPTIONS,
+): DemoStep[] {
+  const steps: DemoStep[] = [{ caption: captions.ask }, { you: prompt }];
   if (ack) steps.push({ stella: ack });
-  if (task) steps.push({ caption: "Stella does it on your computer." }, { task, rows: rows ?? [] });
-  steps.push({ caption: task ? "Then tells you what it did." : "And answers." }, { stella: reply, ...(files?.length ? { files } : {}) });
+  if (task) steps.push({ caption: captions.work }, { task, rows: rows ?? [] });
+  steps.push({ caption: task ? captions.report : captions.answer }, { stella: reply, ...(files?.length ? { files } : {}) });
   return steps;
 }
 

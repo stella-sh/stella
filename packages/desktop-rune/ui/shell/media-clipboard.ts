@@ -1,3 +1,5 @@
+import { translateNow } from "@/shared/i18n";
+
 const blobToPngBlob = (blob: Blob): Promise<Blob> =>
   new Promise((resolve, reject) => {
     if (blob.type === "image/png") {
@@ -16,7 +18,7 @@ const blobToPngBlob = (blob: Blob): Promise<Blob> =>
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         URL.revokeObjectURL(url);
-        reject(new Error("Could not encode image"));
+        reject(new Error(translateNow("shell.mediaClipboard.encodeFailed")));
         return;
       }
 
@@ -26,14 +28,14 @@ const blobToPngBlob = (blob: Blob): Promise<Blob> =>
         if (next) {
           resolve(next);
         } else {
-          reject(new Error("Could not encode image"));
+          reject(new Error(translateNow("shell.mediaClipboard.encodeFailed")));
         }
       }, "image/png");
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Could not load image for copy"));
+      reject(new Error(translateNow("shell.mediaClipboard.loadFailed")));
     };
 
     img.src = url;
@@ -49,5 +51,5 @@ const blobToBase64 = async (blob: Blob): Promise<string> => {
 export const copyImageBlob = async (blob: Blob): Promise<void> => {
   const pngBase64 = await blobToBase64(await blobToPngBlob(blob));
   const result = await window.desktop?.media?.copyImage?.(pngBase64);
-  if (!result?.ok) throw new Error(result?.error ?? "Could not copy");
+  if (!result?.ok) throw new Error(result?.error ?? translateNow("shell.display.media.copyFailed"));
 };

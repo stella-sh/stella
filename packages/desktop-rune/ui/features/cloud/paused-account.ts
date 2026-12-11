@@ -6,20 +6,24 @@ import { pendingPrompts } from "./conversation-outbox";
 import { browserAttachmentUploads } from "./browser-chat-attachments";
 import { cloudConversationCacheClient } from "./cloud-conversation-cache-client";
 import { forgetNotificationHistory } from "@/features/notifications/notification-store";
+import {
+  ACTIVE_CONVERSATION_PREFIX,
+  LAST_ACCOUNT_SCOPE_KEY,
+  OWNER_GENERATION_PREFIX as GENERATION_PREFIX,
+  accountScopedKey as scopeKey,
+  isAccountScope,
+  lastAccountScope,
+  readOwnerGeneration,
+} from "./cloud-conversation-cache";
 
-const GENERATION_PREFIX = "stella:cloudOwnerGeneration:";
+export { isAccountScope, lastAccountScope, readOwnerGeneration };
+
 const OUTBOX_PREFIX = "stella:paused-outbox:";
-const ACTIVE_CONVERSATION_PREFIX = "stella:activeCloudConversationId:";
-const LAST_ACCOUNT_SCOPE_KEY = "stella:lastAccountScope";
 const SIGNED_OUT_SCOPE = "signed-out";
 const MAX_WAITING = 20;
 const MAX_ENTRY_BYTES = 512_000;
+export const MAX_WAITING_TEXT = 8_000;
 
-const scopeKey = (prefix: string, accountScope: string) =>
-  `${prefix}${encodeURIComponent(accountScope)}`;
-
-export const isAccountScope = (scope: string | null | undefined): scope is string =>
-  Boolean(scope?.startsWith("account:"));
 
 export const rememberOwnerGeneration = (
   accountScope: string,
@@ -33,10 +37,6 @@ export const rememberOwnerGeneration = (
   uiState.setItem(key, ownerGeneration);
 };
 
-export const readOwnerGeneration = (accountScope: string): string | null =>
-  isAccountScope(accountScope)
-    ? uiState.getItem(scopeKey(GENERATION_PREFIX, accountScope))
-    : null;
 
 export const forgetOwnerResume = (accountScope: string): void => {
   if (!isAccountScope(accountScope)) return;
@@ -161,6 +161,9 @@ export const addWaitingMessage = (
   return "queued";
 };
 
+export const waitsFor = (message: WaitingMessage, conversationId: string | null): boolean =>
+  Boolean(conversationId) && (message.conversationId === undefined || message.conversationId === conversationId);
+
 export const removeWaitingMessage = (accountScope: string, id: string): void => {
   const current = waitingMessages(accountScope);
   const next = current.filter((message) => message.id !== id);
@@ -189,10 +192,6 @@ export const useWaitingMessagesFor = (
   }, [all, conversationId]);
 };
 
-export const lastAccountScope = (): string | null => {
-  const value = uiState.getItem(LAST_ACCOUNT_SCOPE_KEY);
-  return isAccountScope(value) ? value : null;
-};
 
 export const rememberAccountScope = (accountScope: string): void => {
   if (isAccountScope(accountScope) && lastAccountScope() !== accountScope) {

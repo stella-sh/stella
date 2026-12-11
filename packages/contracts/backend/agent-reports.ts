@@ -11,6 +11,15 @@ export const AGENT_REPORT_RECEIPT_MAX_CHARS = 64;
 export const AGENT_REPORT_MAX_CHARS = 200_000;
 export const AGENT_REPORT_NOTE_MAX_CHARS = 1_000;
 
+export const agentReportBody = (report: string): string | undefined => {
+  const head = /\n(?:result|error): /.exec(report);
+  if (!head) return undefined;
+  const lines = report.slice(head.index + head[0].length).split("\n");
+  while (lines.length > 1 && (REPORT_FOOTER_LINE.test(lines[lines.length - 1]!) || !lines[lines.length - 1]!.trim())) lines.pop();
+  return lines.join("\n").trim();
+};
+const REPORT_FOOTER_LINE = /^(?:agent_state|routing|presentation): /;
+
 const TWO_32 = 0x1_0000_0000;
 
 const fnv1a64 = (text: string): string => {
@@ -31,7 +40,6 @@ export const agentReportReceipt = (reportId: string): string =>
     ? reportId
     : `report:${fnv1a64(reportId)}:${reportId.length}`;
 
-/** A note about a report (`kind` a short prefix such as "note:late"), as an id that fits a receipt and never reads as a report's. */
 export const agentReportNoteId = (kind: string, reportId: string): string => {
   const plain = `${kind}:${reportId}`;
   return plain.length <= AGENT_REPORT_RECEIPT_MAX_CHARS ? plain : `${kind}:${fnv1a64(reportId)}:${reportId.length}`;
@@ -91,13 +99,8 @@ export type AgentReportViews = {
   };
 };
 
-/** The ledger event a task's View version makes (`conversations.publishView`), with `detail.slug`. */
 export const AGENT_VIEW_EVENT = "view_published";
 
-/**
- * Appended to an agent's message to Stella that comes with Views it wrote since its last one.
- * `presentation:` ends a report's body, so it never shows as part of the task's result.
- */
 export const withAgentViews = (text: string, slugs: readonly string[]): string => {
   if (slugs.length === 0) return text;
   const names = slugs.map((slug) => `"${slug}"`).join(", ");
@@ -122,7 +125,7 @@ export const silentRunReport = (args: {
         : "It wrote no message at all.",
     args.stillWorking
       ? "It is still working on a newer message; its next report follows."
-      : "Check its work (agent_status, or message it) before relying on this.",
+      : "Check its work before relying on this: read its thread (history with its thread_id) or message it.",
   ].join("\n\n");
 };
 

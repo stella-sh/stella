@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
+import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
 
 /**
  * Whether this computer is signed in to Google Antigravity, as Google's CLI
@@ -18,6 +19,10 @@ const ASK_TIMEOUT_MS = 20_000;
 const CLOSE_TIMEOUT_MS = 3_000;
 const SIGNED_IN_FRESH_MS = 5 * 60_000;
 const SIGNED_OUT_FRESH_MS = 20_000;
+const TIER_NOTED_MS = 60 * 60_000;
+const TIER_RETRY_MS = 60 * 60_000;
+const TIER_REFRESH_MS = 24 * 60 * 60_000;
+const TIER_TRUSTED_MS = 3 * TIER_REFRESH_MS;
 const AUTH_REQUIRED = -32000;
 
 export const ACP_INITIALIZE = {
@@ -29,11 +34,15 @@ export const ACP_INITIALIZE = {
 export const antigravityHomeFor = (dataDir: string): string =>
   process.env.STELLA_ANTIGRAVITY_CLI_HOME?.trim() || path.join(dataDir, "antigravity-cli", "default");
 
+/**
+ * The CLI runs as Antigravity ships it, launched the way other Antigravity clients (T3 Code) launch it: its own
+ * profile folder, no update checks of its own (Stella keeps it up to date), and no changes to its agent, compaction or
+ * telemetry.
+ */
 export const antigravityCliEnv = (home: string): Record<string, string> => ({
   GEMINI_HOME: home,
-  AGY_CLI_DISABLE_AUTO_UPDATE: "1",
-  // Antigravity otherwise compacts at its server's default, well before Stella's own handoff.
-  AGY_CLI_AUTO_COMPACT_OVERRIDE: "90%",
+  // agy's troubleshooting docs spell it "true"; the interactive CLI keeps updating itself with "1".
+  AGY_CLI_DISABLE_AUTO_UPDATE: "true",
   // A sign-in prints Google's page and takes its code, as it does over SSH.
   SSH_CONNECTION: process.env.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0",
   BROWSER: process.platform === "win32" ? "rem" : "true",
@@ -45,7 +54,6 @@ export const antigravityAcpArgs = (home: string): string[] => [
   home,
   "--app-data-dir",
   ANTIGRAVITY_APP_DATA_DIR,
-  "--disable-telemetry",
 ];
 
 export type AntigravityCliAnswer =
@@ -57,7 +65,7 @@ type AcpReply = { id?: unknown; result?: any; error?: { code?: unknown; message?
 export const callAntigravityAcp = async (
   executable: string,
   home: string,
-  calls: { method: string; params: unknown }[],
+  calls: { method: string; params: unknown | ((replies: readonly AcpReply[]) => unknown) }[],
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs = ASK_TIMEOUT_MS,
 ): Promise<{ replies: AcpReply[]; problem?: string }> => {
@@ -66,7 +74,8 @@ export const callAntigravityAcp = async (
     const replies: AcpReply[] = [];
     let stderr = "";
     let settled = false;
-    const child = spawn(executable, antigravityAcpArgs(home), {
+    const command = antigravityCommand(executable, antigravityAcpArgs(home));
+    const child = spawn(command.command, command.args, {
       cwd: home,
       env: { ...env, ...antigravityCliEnv(home) },
       stdio: ["pipe", "pipe", "pipe"],
@@ -75,11 +84,12 @@ export const callAntigravityAcp = async (
     const finish = (problem?: string) => {
       if (settled) return;
       settled = true;
+      const answered = [...replies];
       stopTimer();
       const done = () => {
         stopClose();
         const detail = stderr.trim().split(/\r?\n/u).at(-1)?.slice(0, 300);
-        resolve({ replies, ...(problem ? { problem: detail ? `${problem} ${detail}` : problem } : {}) });
+        resolve({ replies: answered, ...(problem ? { problem: detail ? `${problem} ${detail}` : problem } : {}) });
       };
       // Closing its input lets it end by itself; killing it leaves a crash file on Windows.
       const stopClose = forkTimeoutFiber(CLOSE_TIMEOUT_MS, () => {
@@ -94,7 +104,8 @@ export const callAntigravityAcp = async (
     const send = (index: number) => {
       const call = calls[index];
       if (!call) return finish();
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
+      const params = typeof call.params === "function" ? call.params(replies) : call.params;
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params })}\n`);
     };
     child.stdin.on("error", () => undefined);
     child.on("error", (error) => finish(`can't be run (${error.message}).`));
@@ -105,6 +116,10 @@ export const callAntigravityAcp = async (
     let buffer = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
+      // Ending the call closes agy's input, which cancels whatever it was still doing: a reply written after that
+      // (an "Authentication required" from a boot cut short, as seen when the computer was too busy to answer in time)
+      // says nothing about the sign-in, so only replies that came before the call ended count.
+      if (settled) return;
       buffer += chunk;
       for (let newline = buffer.indexOf("\n"); newline >= 0; newline = buffer.indexOf("\n")) {
         const line = buffer.slice(0, newline);
@@ -137,11 +152,16 @@ export const isAntigravityAuthRequired = (error: unknown): boolean => {
 const ANTIGRAVITY_USAGE_LIMIT_TEXT =
   /exhausted your quota|individual quota|quota (?:is )?(?:reached|exhausted|exceeded|used up)|credits balance|out of credits|prepaid balance|payment required|resource_exhausted|\(code 402\)|\bhttp 402\b|usage limit reached/iu;
 
-export const isAntigravityUsageLimit = (error: unknown): boolean => {
+const antigravityQuotaDetail = (error: unknown): string => {
   const { message, data } = (error ?? {}) as { message?: unknown; data?: unknown };
   const detail = data === undefined ? "" : typeof data === "string" ? data : JSON.stringify(data);
-  return ANTIGRAVITY_USAGE_LIMIT_TEXT.test(`${String(message ?? "")} ${detail}`);
+  return `${String(message ?? "")} ${detail}`;
 };
+
+export const isAntigravityUsageLimit = (error: unknown): boolean => ANTIGRAVITY_USAGE_LIMIT_TEXT.test(antigravityQuotaDetail(error));
+
+export const isAntigravityModelQuota = (error: unknown): boolean =>
+  /\bquota (?:on|for) (?:this model|(?:the )?model\b)|\b(?:per[- ]model|model(?:'s)?) quota\b/iu.test(antigravityQuotaDetail(error));
 
 export const askAntigravityCli = async (
   executable: string,
@@ -161,7 +181,7 @@ export const askAntigravityCli = async (
   if (!initialized || !listed) return { ok: false, problem: problem ?? "didn't answer Stella." };
   if (initialized.error) return { ok: false, problem: `refused Stella: ${String(initialized.error.message ?? "")}` };
   const capabilities = initialized.result?.agentCapabilities;
-  const usable = capabilities?._meta?.antigravity?.systemPrompt?.append === true && Boolean(capabilities?.sessionCapabilities?.resume);
+  const usable = Boolean(capabilities?.sessionCapabilities?.resume);
   if (!listed.error) return { ok: true, signedIn: true, usable };
   if (isAntigravityAuthRequired(listed.error)) return { ok: true, signedIn: false, usable };
   return { ok: false, problem: `answered Stella with "${String(listed.error.message ?? "an error")}".` };
@@ -218,7 +238,79 @@ const readModels = (home: string): ModelsRecord => {
 
 export const knownAntigravityModels = (home: string): string[] => readModels(home).models;
 
-/** `agy`'s models with their thinking tiers (`gemini-4-neon-xhigh`), which say what each level runs at. */
+type PlanRecord = { tier?: string; name?: string; at: number; asked?: number };
+
+const planFile = (home: string): string => path.join(home, "stella-plan.json");
+
+const readPlan = (home: string): PlanRecord | undefined => {
+  try {
+    const parsed = JSON.parse(readFileSync(planFile(home), "utf8")) as PlanRecord;
+    return typeof parsed?.at === "number" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The Google plan id (`paidTier.id`, e.g. `g1-ultra-tier`) Antigravity reported for the account signed in now. */
+export const knownAntigravityTier = (home: string): string | undefined => {
+  const plan = readPlan(home);
+  return plan?.tier && plan.at >= antigravityAccountEpoch(home) && savedAgeMs(plan.at) < TIER_TRUSTED_MS ? plan.tier : undefined;
+};
+
+/**
+ * Notes the plan Antigravity reports with a session (`_meta.antigravity.tier` of session/new, resume or load); a
+ * session opened before `since` is dropped when the account signed out after it started.
+ */
+export const noteAntigravityTier = (home: string, result: unknown, since?: number): void => {
+  if (since !== undefined && antigravitySignedOutSince(home, since)) return;
+  const tier = (result as { _meta?: { antigravity?: { tier?: { id?: unknown; name?: unknown } } } } | undefined)?._meta?.antigravity?.tier;
+  if (typeof tier?.id !== "string" || !tier.id) return;
+  const last = readPlan(home);
+  if (last?.tier === tier.id && last.at >= antigravityAccountEpoch(home) && savedAgeMs(last.at) < TIER_NOTED_MS) return;
+  writeJson(planFile(home), { tier: tier.id, ...(typeof tier.name === "string" && tier.name ? { name: tier.name } : {}), at: Date.now() });
+};
+
+const antigravityTierDue = (home: string): boolean => {
+  const last = readPlan(home);
+  if (last && last.at >= antigravityAccountEpoch(home) && savedAgeMs(last.at) < TIER_REFRESH_MS) return false;
+  return !(last?.asked !== undefined && last.asked >= antigravityAccountEpoch(home) && savedAgeMs(last.asked) < TIER_RETRY_MS);
+};
+
+/**
+ * Asks Antigravity for the plan of this sign-in when it isn't known or was last heard a day ago: it reports it only
+ * with a session, so this opens one and closes it, as the CLI does at its own start.
+ */
+const askAntigravityTier = async (executable: string, home: string): Promise<void> => {
+  if (!antigravityTierDue(home)) return;
+  const started = Date.now();
+  const last = readPlan(home);
+  writeJson(planFile(home), { ...(last ?? {}), at: last?.at ?? 0, asked: started });
+  const { replies, problem } = await callAntigravityAcp(executable, home, [
+    { method: "initialize", params: ACP_INITIALIZE },
+    { method: "session/new", params: { cwd: home, mcpServers: [] } },
+    {
+      method: "session/close",
+      params: (earlier: readonly AcpReply[]) => ({ sessionId: earlier[1]?.result?.sessionId ?? "" }),
+    },
+  ]);
+  const opened = replies[1]?.result;
+  if (!opened) {
+    if (problem) console.warn("[antigravity-cli] couldn't read the plan", { problem });
+    return;
+  }
+  if (antigravitySignedOutSince(home, started)) return;
+  noteAntigravityTier(home, opened, started);
+  if (!knownAntigravityTier(home)) writeJson(planFile(home), { at: Date.now() });
+};
+
+/** Rechecks the plan of a signed-in Antigravity in the background when it is due. */
+export const revalidateAntigravityTier = (home: string, executable: () => Promise<string | undefined>): void => {
+  if (asking.has(home) || !knownAntigravitySignIn(home) || !antigravityTierDue(home)) return;
+  void (async () => {
+    const binary = await executable();
+    if (binary) await askAntigravityTier(binary, home);
+  })().catch(() => undefined);
+};
 export const noteAntigravityModels = (home: string, reported: readonly string[]): void => {
   const models = antigravityReportedOf(reported);
   const last = readModels(home);
@@ -236,12 +328,13 @@ export const claimAntigravityRemovalNotice = (home: string, model: string): bool
 /** Where `agy` before 1.5.16, and later ones off macOS, keep a sign-in: the only trace of one made before Stella kept a record. */
 export const antigravityTokenFile = (home: string): string => path.join(home, ANTIGRAVITY_APP_DATA_DIR, "antigravity-oauth-token");
 
-export const knownAntigravitySignIn = (home: string): boolean => readRecord(home)?.signedIn ?? existsSync(antigravityTokenFile(home));
+export const knownAntigravitySignIn = (home: string): boolean =>
+  isAntigravityStandIn() || (readRecord(home)?.signedIn ?? existsSync(antigravityTokenFile(home)));
 
 export const noteAntigravitySignIn = (home: string, signedIn: boolean): void => {
   const last = readRecord(home);
   if (last?.signedIn === signedIn && savedAgeMs(last.at) < 10_000) return;
-  const signedOutAt = last?.signedOutAt;
+  const signedOutAt = !signedIn && last?.signedIn ? Date.now() : last?.signedOutAt;
   writeRecord(home, { signedIn, at: Date.now(), ...(signedOutAt ? { signedOutAt } : {}) });
 };
 
@@ -251,8 +344,10 @@ export const noteAntigravitySignedOut = (home: string): void => {
   if (last.models.length > 0) writeJson(modelsFile(home), { ...last, models: [] });
 };
 
+export const antigravityAccountEpoch = (home: string): number => readRecord(home)?.signedOutAt ?? 0;
+
 export const antigravitySignedOutSince = (home: string, since: number): boolean => {
-  const at = readRecord(home)?.signedOutAt ?? 0;
+  const at = antigravityAccountEpoch(home);
   return at >= since && Number.isFinite(savedAgeMs(at));
 };
 
@@ -272,6 +367,7 @@ export const refreshAntigravitySignIn = (home: string, executable: () => Promise
     }
     if (antigravitySignedOutSince(home, started)) return false;
     noteAntigravitySignIn(home, answer.signedIn);
+    if (answer.signedIn) void askAntigravityTier(binary, home).catch(() => undefined);
     return answer.signedIn;
   })().finally(() => asking.delete(home));
   asking.set(home, ask);
@@ -280,6 +376,12 @@ export const refreshAntigravitySignIn = (home: string, executable: () => Promise
 
 export const currentAntigravitySignIn = async (home: string, executable: () => Promise<string | undefined>): Promise<boolean> => {
   const record = readRecord(home);
-  if (record && savedAgeMs(record.at) < (record.signedIn ? SIGNED_IN_FRESH_MS : SIGNED_OUT_FRESH_MS)) return record.signedIn;
+  if (record?.signedIn) {
+    if (savedAgeMs(record.at) >= SIGNED_IN_FRESH_MS) {
+      void refreshAntigravitySignIn(home, executable).catch(() => undefined);
+    }
+    return true;
+  }
+  if (record && savedAgeMs(record.at) < SIGNED_OUT_FRESH_MS) return false;
   return await refreshAntigravitySignIn(home, executable);
 };

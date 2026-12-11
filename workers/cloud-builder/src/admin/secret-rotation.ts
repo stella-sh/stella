@@ -70,6 +70,7 @@ const run = async (env: Cloudflare.Env, migrate: boolean): Promise<Response> => 
       if (!migrate || isCurrentTokenVersion(env, sealed)) continue;
       try {
         const next = await encryptToken(env, await decryptToken(env, sealed));
+        // sql-binds: a fixed SLACK_COLUMNS target's key columns plus 2
         const updated = await db
           .prepare(
             `UPDATE ${target.table} SET ${target.column} = ? WHERE ${target.keys.map((key) => `${key} = ?`).join(" AND ")} AND ${target.column} = ?`,

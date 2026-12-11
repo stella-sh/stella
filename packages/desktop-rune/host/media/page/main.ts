@@ -1,6 +1,3 @@
-// The media page: the browser-only audio modules (host/media/page/dom), driven by the host over the
-// WebView's message channel (host/media/protocol.ts).
-
 import { WebRTCMediaSession } from "./dom/features/voice/services/realtime/transports/webrtc-media-session";
 import { playVoiceCue, type VoiceCue } from "./dom/features/voice/services/voice-cues";
 import {
@@ -60,7 +57,6 @@ const callHost = (handle: number, name: string, args: unknown[]) =>
   });
 const emit = (handle: number, name: string, ...args: unknown[]) => send({ t: "event", handle, name, args });
 
-/** Host-pulled byte streams: a `Response` body the page reads while the host forwards the network's chunks. */
 const streams = new Map<number, ReadableStreamDefaultController<Uint8Array>>();
 const pulledStream = (stream: number) =>
   new ReadableStream<Uint8Array>({
@@ -100,7 +96,6 @@ declare const DICTATION_PCM_WORKLET: string;
 const WORKLETS: Record<string, string> = { "dictation-pcm-worklet.js": DICTATION_PCM_WORKLET };
 const PCM_BATCH_SAMPLES = 320;
 
-/** An AudioContext feeding a microphone stream into a PCM worklet (`{pcm: Int16Array, rms}` per message), for the UI's AudioContext stand-in: frames go out in ~20 ms batches. */
 class PcmWorkletPipeline {
   private readonly context = new AudioContext({ latencyHint: "interactive" });
   private source: MediaStreamAudioSourceNode | null = null;

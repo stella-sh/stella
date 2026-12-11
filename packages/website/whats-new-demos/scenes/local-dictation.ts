@@ -1,11 +1,7 @@
-// #82: dictation on Windows and Linux runs on your computer. While you talk the message box records
-// as it always has; press stop and the words are in the box 121 ms later (the measured median from
-// key-up to text), with no API key and nothing sent anywhere to be transcribed.
 import { dictationWaveformBarCount, dictationWaveformBarLook, DICTATION_WAVEFORM_BAR_MS, DICTATION_WAVEFORM_BAR_WIDTH, DICTATION_WAVEFORM_STRIDE } from "../../../contracts/dictation-waveform";
 import { at, chatBubble, composer, COMPOSER, demo, div, font, icon, press, springSamples, text, ticker, v } from "../kit";
 
 const WIN = { w: 640, h: 750 };
-/** The composer while dictating (Composer.tsx): field 36, its + row 40 and the dictation bar 54, 8 apart, inside a 1pt glass edge. */
 const FIELD_H = 36;
 const EXPANDED_H = 1 + FIELD_H + 8 + 40 + 8 + 54 + 1;
 const RADIUS = 20;
@@ -14,7 +10,6 @@ const SPOKEN = "Turn Thursday's meeting notes into a to-do list and send it to m
 const STOP_AT = 2300;
 const TEXT_MS = 121;
 
-/** A spoken sentence as the recorder hears it: words of a few syllables, short pauses between. */
 function speechLevel(bar: number) {
   const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   const cycle = 9;
@@ -35,7 +30,6 @@ demo({
     const plus = c.pill.firstElementChild as HTMLElement;
     const shell = { x: c.box.x, w: c.box.w, bottom: c.box.y + c.box.h };
 
-    // The words as they'll sit in the field, measured so the box can make room for them.
     const fieldW = shell.w - 2 - 32;
     const words = div({ ...at(1 + 16, 1 + 7, fieldW), ...font(15, 400, 22), color: v("text-strong"), whiteSpace: "normal", opacity: "0" });
     words.textContent = SPOKEN;
@@ -50,7 +44,6 @@ demo({
     const earlier = chatBubble(root, "user", "Where did I put Thursday's meeting notes?", 0, 420);
     earlier.el.style.top = `${above - ask.h - 14 - earlier.h}px`;
 
-    // Dictating: the field (placeholder) and its + above, then the recording bar under a rule.
     const top = shell.bottom - EXPANDED_H;
     Object.assign(c.pill.style, { top: `${top}px`, height: `${EXPANDED_H}px`, borderRadius: `${RADIUS}px` });
     const fieldPos = { x: 1 + 16, y: 1 + 7 };
@@ -107,7 +100,6 @@ demo({
     };
     drawWave(0);
 
-    // The tag that says where the words came from, beside the box once they land.
     const tag = text(`On this computer · ${TEXT_MS} ms`, { ...at(shell.x + 18, shell.bottom - typedH - 22), ...font(12, 500, 16), color: v("text-weaker"), opacity: "0" });
     root.append(tag);
     return { c, plus, words, recording, stop, shell, fieldPos, plusPos, typedH, drawWave, tag, rows: [ask, earlier] };
@@ -115,7 +107,6 @@ demo({
   async play({ clock }, r) {
     ticker(clock, STOP_AT, r.drawWave, STOP_AT);
     await clock.wait(STOP_AT);
-    // Stop and transcribe: the recording ends and the words are in the box a moment later.
     press(clock, r.stop);
     await clock.wait(TEXT_MS);
     r.recording.style.display = "none";

@@ -1,12 +1,11 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import {
   setNotificationPanelOpen,
   useNotificationSource,
   type NotificationInput,
 } from "@/features/notifications/notification-store";
 import { useI18n } from "@/shared/i18n";
-import { sidebarSections, useSidebarOpenTabs } from "@/features/workspace-display/sidebar-sections";
-import { useEmailFeatureState } from "./email-feature";
+import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
 import { useEmailPageView, useEmailSeenAt } from "./email-unseen";
 
 const DETAIL_CHARS = 140;
@@ -23,23 +22,7 @@ const openFromBell = () => {
   openEmailPage();
 };
 
-function CloseEmailTabsWhenDisabled() {
-  const tabs = useSidebarOpenTabs();
-  useEffect(() => {
-    for (const tab of sidebarSections.getSnapshot().tabs) {
-      if (tab.kind === "email") sidebarSections.closeTab(tab.id);
-    }
-  }, [tabs]);
-  return null;
-}
-
 export function EmailNotifications() {
-  const { on, known } = useEmailFeatureState();
-  if (on) return <UrgentEmailNotifications />;
-  return known ? <CloseEmailTabsWhenDisabled /> : null;
-}
-
-function UrgentEmailNotifications() {
   const { t } = useI18n();
   const page = useEmailPageView().value?.page;
   const seenAt = useEmailSeenAt();

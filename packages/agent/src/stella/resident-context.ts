@@ -17,6 +17,7 @@ import { SYSTEM_REMINDER_TAG, wrapSystemReminder } from "@stella/contracts/syste
 import { ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID } from "../engine/selection.ts";
 import { accountProviderOfRegistryId } from "../provider/account-byok-ids.ts";
 import { CHATGPT_PROVIDER_ID } from "../provider/chatgpt.ts";
+import { LOCAL_MODEL_PROVIDER_ID } from "@stella/contracts/local-model";
 import { parseStellaModelId, STELLA_PROVIDER_ID } from "../provider/stella.ts";
 
 export const RESIDENT_SECTION_KEYS: ReadonlySet<string> = new Set([
@@ -33,6 +34,7 @@ export const RESIDENT_SECTION_KEYS: ReadonlySet<string> = new Set([
   "media-access",
   "email",
   "emotes",
+  "always-on",
   "response-language",
   // The conversation board's section, gone since the board was removed: kept so stored turns from
   // before still read as resident context, and its removal shows once as "No longer applies".
@@ -41,7 +43,6 @@ export const RESIDENT_SECTION_KEYS: ReadonlySet<string> = new Set([
 
 export const ENGINE_MODEL_SECTION = "engine-model";
 
-/** The agent prompt itself (orchestrator.md / general.md, rendered): the system prompt the model reads. */
 export const SYSTEM_PROMPT_SECTION = "preamble";
 
 export type RunsOn = { engine: "Stella" | "Claude Code" | "Google Antigravity"; model: string; reasoning?: string };
@@ -55,18 +56,9 @@ export const engineModelText = (run: RunsOn): string => `You run on ${describeRu
 
 export const BUILT_IN_MODEL_SECTION = "built-in-model";
 
-/** Stella's own hosted model (the `stella/…` aliases), as opposed to one reached through Stella's gateway. */
 export const isBuiltInStellaModel = (provider: string, modelId: string): boolean =>
   provider === STELLA_PROVIDER_ID && (parseStellaModelId(modelId)?.alias ?? modelId).startsWith("stella/");
 
-/**
- * Said to every conversation on a built-in Stella model, whatever the user's
- * plan: the gateway picks the actual model per plan (Free and paid resolve to
- * different upstreams, and near a limit a paid chat can move to a lighter
- * one), and the prompt can't see that choice. So it names neither the
- * upstream model nor the plan; a paid user must not be told they are on a
- * free model.
- */
 export const BUILT_IN_MODEL_TEXT = [
   "This conversation runs on Stella's built-in AI, which Stella chooses for the user's plan. It does everyday and concrete work well: downloads, files, conversions, and setups with known steps and tools.",
   "Claude, ChatGPT and Gemini do better at open-ended technical work: research where the facts are recent or murky, long debugging, reverse engineering, game ports and mods, emulator and sideloading chains.",
@@ -97,9 +89,22 @@ const replyRunsOn = (message: Message): RunsOn | undefined => {
   return runsOn(message.provider, message.model);
 };
 
+const LOCAL_PREFIX = `${LOCAL_MODEL_PROVIDER_ID}/`;
+
+const localRoute = (model: string): string => {
+  const rest = model.slice(LOCAL_PREFIX.length);
+  const slash = rest.indexOf("/");
+  if (slash <= 0 || !/^https?%3A/i.test(rest.slice(0, slash))) return model;
+  return `${LOCAL_PREFIX}${rest.slice(slash + 1)}`;
+};
+
 // A ChatGPT-plan reply is stamped with pi-ai's own "openai" provider: the plan adapter calls the model as OpenAI.
 const routeOf = (model: string): string =>
-  model.startsWith(`${CHATGPT_PROVIDER_ID}/`) ? `openai/${model.slice(CHATGPT_PROVIDER_ID.length + 1)}` : model;
+  model.startsWith(`${CHATGPT_PROVIDER_ID}/`)
+    ? `openai/${model.slice(CHATGPT_PROVIDER_ID.length + 1)}`
+    : model.startsWith(LOCAL_PREFIX)
+      ? localRoute(model)
+      : model;
 
 const sameRun = (a: RunsOn, b: RunsOn): boolean => {
   if (a.engine !== b.engine) return false;
@@ -117,6 +122,63 @@ const SHORTENED_MIN_SAVED = 20;
 
 type DiffLine = { kind: "same" | "removed" | "added"; text: string };
 
+// Edit scripts within this many inserted/deleted lines take the bounded Myers path below; larger ones the packed table.
+const MYERS_MAX_EDITS = 64;
+
+/**
+ * `F[d][k]`: the furthest reversed old-line count `x` on diagonal `k = x - y` reachable from the ends of
+ * `a`/`b` with at most `d` insertions/deletions (layers keep their own parity; -1 = unreachable), so
+ * `covers(d, rx, ry)` says whether the suffixes `a[n-rx..]`/`b[m-ry..]` are within `d` edits. Stops at
+ * the first layer that reaches `(n, m)`, or returns undefined past `MYERS_MAX_EDITS`.
+ */
+const suffixEditFrontier = (
+  a: readonly string[],
+  b: readonly string[],
+): { distance: number; frontier: Int32Array } | undefined => {
+  const n = a.length;
+  const m = b.length;
+  const frontier = new Int32Array(((MYERS_MAX_EDITS + 1) * (MYERS_MAX_EDITS + 2)) / 2).fill(-1);
+  const slot = (d: number, k: number) => (d * (d + 1)) / 2 + (k + d) / 2;
+  const at = (d: number, k: number) => (d < 0 || k < -d || k > d ? -1 : frontier[slot(d, k)]!);
+  const goal = n - m;
+  for (let d = 0; d <= MYERS_MAX_EDITS; d += 1) {
+    for (let k = -d; k <= d; k += 2) {
+      const low = Math.max(0, k);
+      const high = Math.min(n, m + k);
+      let x = -1;
+      if (low <= high) {
+        // A deletion from diagonal k-1 (old line consumed), clipped to the grid: prefix-closed diagonals mean
+        // every point before a reachable extent is reachable too.
+        const fromDelete = at(d - 1, k - 1);
+        if (fromDelete >= 0) {
+          const candidate = Math.min(fromDelete + 1, high);
+          if (candidate >= low && candidate - 1 >= Math.max(0, k - 1)) x = Math.max(x, candidate);
+        }
+        // An insertion from diagonal k+1 (new line consumed).
+        const fromInsert = at(d - 1, k + 1);
+        if (fromInsert >= 0) {
+          const candidate = Math.min(fromInsert, high);
+          if (candidate >= low && candidate >= Math.max(0, k + 1)) x = Math.max(x, candidate);
+        }
+        if (d === 0) x = 0;
+        x = Math.max(x, at(d - 2, k));
+        if (x >= 0) {
+          let y = x - k;
+          while (x < n && y < m && a[n - 1 - x] === b[m - 1 - y]) {
+            x += 1;
+            y += 1;
+          }
+        }
+      }
+      frontier[slot(d, k)] = x;
+    }
+    if (Math.abs(goal) <= d && ((d - goal) & 1) === 0 && at(d, goal) >= n) {
+      return { distance: d, frontier };
+    }
+  }
+  return undefined;
+};
+
 const lineDiff = (before: readonly string[], after: readonly string[]): DiffLine[] | undefined => {
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
@@ -129,27 +191,84 @@ const lineDiff = (before: readonly string[], after: readonly string[]): DiffLine
   const a = before.slice(start, endBefore);
   const b = after.slice(start, endAfter);
   if (a.length * b.length > PATCH_MAX_CELLS) return undefined;
-  const width = b.length + 1;
-  const table = new Uint32Array((a.length + 1) * width);
-  for (let i = a.length - 1; i >= 0; i -= 1) {
-    for (let j = b.length - 1; j >= 0; j -= 1) {
-      table[i * width + j] = a[i] === b[j] ? table[(i + 1) * width + j + 1]! + 1 : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!);
-    }
-  }
+  const n = a.length;
+  const m = b.length;
   const middle: DiffLine[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      middle.push({ kind: "same", text: a[i]! });
-      i += 1;
-      j += 1;
-    } else if (j < b.length && (i === a.length || table[i * width + j + 1]! >= table[(i + 1) * width + j]!)) {
-      middle.push({ kind: "added", text: b[j]! });
-      j += 1;
+  if (n === 0 || m === 0) {
+    for (const text of b) middle.push({ kind: "added", text });
+    for (const text of a) middle.push({ kind: "removed", text });
+  } else {
+    // The script the suffix-LCS table always chose: equal lines pair up; otherwise a line is added whenever
+    // adding it still leaves an optimal script (LCS(i, j+1) >= LCS(i+1, j)), else one is removed.
+    const bounded = suffixEditFrontier(a, b);
+    if (bounded) {
+      const { frontier } = bounded;
+      const covers = (d: number, rx: number, ry: number): boolean => {
+        const k = rx - ry;
+        if (d < 0 || Math.abs(k) > d) return false;
+        const layer = ((d - k) & 1) === 0 ? d : d - 1;
+        if (Math.abs(k) > layer) return false;
+        return frontier[(layer * (layer + 1)) / 2 + (k + layer) / 2]! >= rx;
+      };
+      let i = 0;
+      let j = 0;
+      let remaining = bounded.distance;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          middle.push({ kind: "same", text: a[i]! });
+          i += 1;
+          j += 1;
+        } else if (j < m && (i === n || covers(remaining - 1, n - i, m - j - 1))) {
+          middle.push({ kind: "added", text: b[j]! });
+          j += 1;
+          remaining -= 1;
+        } else {
+          middle.push({ kind: "removed", text: a[i]! });
+          i += 1;
+          remaining -= 1;
+        }
+      }
     } else {
-      middle.push({ kind: "removed", text: a[i]! });
-      i += 1;
+      // Many edits: the same suffix-LCS recurrence with two rolling score rows, keeping only the one bit
+      // the walk reads at each cell (LCS(i, j+1) >= LCS(i+1, j)).
+      const addFirst = new Uint8Array(Math.ceil((n * m) / 8));
+      let next = new Uint32Array(m + 1);
+      let row = new Uint32Array(m + 1);
+      for (let i = n - 1; i >= 0; i -= 1) {
+        row[m] = 0;
+        const base = i * m;
+        for (let j = m - 1; j >= 0; j -= 1) {
+          const right = row[j + 1]!;
+          const down = next[j]!;
+          if (a[i] === b[j]) {
+            row[j] = next[j + 1]! + 1;
+          } else {
+            row[j] = right >= down ? right : down;
+            if (right >= down) {
+              const cell = base + j;
+              addFirst[cell >> 3] = addFirst[cell >> 3]! | (1 << (cell & 7));
+            }
+          }
+        }
+        const swap = next;
+        next = row;
+        row = swap;
+      }
+      let i = 0;
+      let j = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          middle.push({ kind: "same", text: a[i]! });
+          i += 1;
+          j += 1;
+        } else if (j < m && (i === n || (addFirst[(i * m + j) >> 3]! & (1 << ((i * m + j) & 7))) !== 0)) {
+          middle.push({ kind: "added", text: b[j]! });
+          j += 1;
+        } else {
+          middle.push({ kind: "removed", text: a[i]! });
+          i += 1;
+        }
+      }
     }
   }
   return [
@@ -158,14 +277,12 @@ const lineDiff = (before: readonly string[], after: readonly string[]): DiffLine
     ...before.slice(endBefore).map((text): DiffLine => ({ kind: "same", text })),
   ];
 };
-
 const PATCH_LEAD = (name: string) =>
   `Changed lines of ${name} only (- old line, cut to its start where it ends in …; + new line; a leading space marks an unchanged line, for place).`;
 
 const partName = (key: string, text: string): string =>
   key === SYSTEM_PROMPT_SECTION ? "your system prompt" : (text.match(/<startup_doc path="([^"]+)">/)?.[1] ?? `<${key}>`);
 
-/** A whole part as a change note shows it: the system prompt has no tag of its own, so it gets one. */
 const wholePart = (key: string, text: string): string =>
   key === SYSTEM_PROMPT_SECTION ? `<system-prompt>\n${text}\n</system-prompt>` : text;
 
@@ -348,15 +465,10 @@ const residentStateSnapshots = new WeakMap<Message, StateSnapshot>();
 const residentOrder = [...RESIDENT_SECTION_KEYS];
 const residentOrderIndex = new Map<string, number>(residentOrder.map((key, idx) => [key, idx]));
 
-/** `seen` holds every part as the model now has it; `base` the instruction parts the system prompt still carries. */
 const recordState = (message: Message, seen: ReadonlyMap<string, string>, base: ReadonlyMap<string, string>) => {
   residentStateSnapshots.set(message, { seen: new Map(seen), base });
 };
 
-/**
- * The context as of `messages` in one piece, for a session that starts over from it: the resident parts whole, and
- * the instruction parts changed since the system prompt's baseline as their change, since that prompt still leads.
- */
 export const residentContextAsOf = (messages: readonly Message[]): string | undefined => {
   const last = messages.findLast((message) => residentContextKind(message) !== undefined);
   if (last === undefined) return undefined;
@@ -435,7 +547,6 @@ export const withResidentContext = (messages: readonly Message[]): readonly Mess
   const out: Message[] = canResume ? existing.cpOut.slice() : [];
   const residentMessages = new Set<Message>();
   const seen = canResume ? new Map(existing.seen) : new Map<string, string>();
-  // Instruction parts as the system prompt carries them; replaced whole, never changed in place.
   let base: ReadonlyMap<string, string> = canResume ? existing.base : new Map();
   const pending = canResume ? new Map(existing.pending) : new Map<string, string | null>();
   let pendingTimestamp = canResume ? existing.pendingTimestamp : 0;
@@ -550,7 +661,6 @@ export const withResidentContext = (messages: readonly Message[]): readonly Mess
       continue;
     }
     changed = true;
-    // After the baseline an instruction change goes as a change note too; the system prompt keeps its wording.
     const staticSections = baselineSeen ? [] : instructions;
     const { sections: _sections, ...rest } = message;
     const system: SystemMessage =
@@ -574,8 +684,6 @@ export const withResidentContext = (messages: readonly Message[]): readonly Mess
     }
     let at = 0;
     while (at < out.length && out[at]!.role === "system") at += 1;
-    // A baseline written after kept history (a handoff keeps the steps after its cutoff) goes in front of them, inside
-    // the output the checkpoint covers: that checkpoint no longer matches its input, so the next call starts over.
     if (at < safeOutLen) {
       safeInputLen = 0;
       safeOutLen = 0;

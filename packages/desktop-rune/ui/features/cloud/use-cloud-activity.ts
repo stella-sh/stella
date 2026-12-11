@@ -12,12 +12,17 @@ import {
 } from "@stella/contracts/conversation-agent-activity";
 import type { TaskItem } from "@/features/chat/lib/event-transforms";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
-import { useBackendView } from "@/platform/backend/use-backend-view";
+import { isUnknownBackendView, useBackendView } from "@/platform/backend/use-backend-view";
 import { cloudConversationBelongsToOwnerSubject } from "./cloud-conversation-selection";
 import type { CloudAgentThread } from "./cloud-api";
+import type { ViewResult } from "@stella/contracts/backend/api";
+import { compareIds } from "@stella/contracts/compare-ids";
+import { translateNow } from "@/shared/i18n";
 
 export const cloudPlacementLabel = (placement: string): string =>
-  placement === "computer" ? "Computer" : "Cloud";
+  placement === "computer"
+    ? translateNow("cloudActivity.placement.computer")
+    : translateNow("cloudActivity.placement.cloud");
 
 export const cloudThreadReport = (
   thread: CloudAgentThread,
@@ -42,7 +47,7 @@ export const cloudThreadToTask = (
   const status = ledgerThreadTaskStatus(thread.status);
   const report = cloudThreadReport(thread);
   const waitingFor =
-    thread.status === "waiting" ? resultWaitingFor(thread.resultJson) ?? "a message" : undefined;
+    thread.status === "waiting" ? resultWaitingFor(thread.resultJson) ?? translateNow("cloudActivity.aMessage") : undefined;
   const paused = agentThreadPause(thread, devices);
   return {
     id: thread.threadId,
@@ -51,7 +56,7 @@ export const cloudThreadToTask = (
     ...(thread.parentThreadId ? { parentAgentId: thread.parentThreadId } : {}),
     source: "stella",
     status,
-    ...(waitingFor ? { waitingFor, statusText: `Waiting for ${waitingFor}` } : {}),
+    ...(waitingFor ? { waitingFor, statusText: translateNow("app.chat.activity.waitingFor", { name: waitingFor }) } : {}),
     ...(thread.status === "waiting_for_helpers" ? { waitingForHelpers: true } : {}),
     ...(paused ? { paused } : {}),
     startedAtMs: thread.createdAt,
@@ -134,8 +139,48 @@ export const mergeCloudThreadSnapshots = (
     }
   }
   return [...byId.values()].sort(
-    (a, b) => b.updatedAt - a.updatedAt || a.threadId.localeCompare(b.threadId),
+    (a, b) => b.updatedAt - a.updatedAt || compareIds(a.threadId, b.threadId),
   );
+};
+
+type AgentThreadPage = {
+  status: "loading" | "ready" | "error";
+  value: ViewResult<"agentThreads.forConversation"> | undefined;
+};
+
+/**
+ * The conversation's newest `limit` threads and whether there are older ones. `agentThreads.recent` goes
+ * as row changes (one more row than shown says there are more); a server without it gets
+ * `agentThreads.forConversation`, the whole page again on each change, as before.
+ */
+const useAgentThreadPage = (
+  conversationId: string | null,
+  limit: number,
+): AgentThreadPage => {
+  const recent = useBackendView(
+    "agentThreads.recent",
+    conversationId ? { conversationId, limit: limit + 1 } : "skip",
+    { keepPreviousValue: true },
+  );
+  const unknown = isUnknownBackendView(recent);
+  const legacy = useBackendView(
+    "agentThreads.forConversation",
+    conversationId && unknown ? { conversationId, limit } : "skip",
+    { keepPreviousValue: true },
+  );
+  const rows = recent.value;
+  // A value kept from an earlier limit is read at the limit it was asked with.
+  const shown = useMemo(() => {
+    const asked = recent.valueFor ? (JSON.parse(recent.valueFor) as { limit?: number }).limit : undefined;
+    return typeof asked === "number" ? asked - 1 : limit;
+  }, [limit, recent.valueFor]);
+  const value = useMemo(
+    () =>
+      rows ? { threads: rows.slice(0, shown), hasMore: rows.length > shown } : undefined,
+    [rows, shown],
+  );
+  if (unknown) return { status: legacy.status, value: legacy.value };
+  return { status: recent.status, value };
 };
 
 export const useCloudConversationActivity = (
@@ -146,11 +191,7 @@ export const useCloudConversationActivity = (
   const enabled = isCloudConversationReady && Boolean(conversationId);
   const [limit, setLimit] = useState(CLOUD_ACTIVITY_PAGE_SIZE);
   useEffect(() => setLimit(CLOUD_ACTIVITY_PAGE_SIZE), [conversationId]);
-  const page = useBackendView(
-    "agentThreads.forConversation",
-    enabled && conversationId ? { conversationId, limit } : "skip",
-    { keepPreviousValue: true },
-  );
+  const page = useAgentThreadPage(enabled ? conversationId : null, limit);
   const running = useBackendView(
     "agentThreads.running",
     enabled && conversationId ? { conversationId } : "skip",
@@ -204,7 +245,7 @@ export const useCloudConversationActivity = (
     pageScopeIsCurrent &&
     ((page.value?.hasMore ?? false) || isLoadingOlder) &&
     limit < CONVERSATION_AGENT_THREADS_MAX;
-  const canLoadMore = page.status === "ready" && page.value.hasMore;
+  const canLoadMore = page.status === "ready" && page.value?.hasMore === true;
   const ledgerReady =
     enabled &&
     pageScopeIsCurrent &&
@@ -252,7 +293,7 @@ export const mergeCloudConversationTasks = (
       ...task,
       ...(paused ? { paused } : {}),
       ...(overlay.statusText ? { statusText: overlay.statusText } : {}),
-      ...(waitingFor ? { waitingFor, statusText: `Waiting for ${waitingFor}` } : {}),
+      ...(waitingFor ? { waitingFor, statusText: translateNow("app.chat.activity.waitingFor", { name: waitingFor }) } : {}),
       ...(!waitingFor && !paused && overlay.longCall ? { longCall: overlay.longCall } : {}),
       ...(overlay.reasoningText
         ? { reasoningText: overlay.reasoningText }

@@ -9,7 +9,6 @@ import { DOCKED, fileViewer, VIEWER_SELECTION_SURFACE, type ViewerSurface } from
 import type { FileEntry } from "@/features/workspace-display/files-index";
 import { useViewerItem, viewerItems } from "@/features/workspace-display/viewer-items";
 import type { DisplayTab } from "@/features/workspace-display/types";
-import { publicDriveLink, publicFileLink, publicPeerDriveLink } from "@/features/cloud/file-share-link";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { translateNow, useLocale, useT } from "@/shared/i18n";
 import { fileMenu, linkMenu, type MenuBuilder, type MenuSection } from "@/platform/context-menu";
@@ -22,18 +21,24 @@ import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { Icon, Icons, RetainedSurface, withStroke, type IconData } from "../../kit";
 import { setViewKind, useIndexedView, viewKindOf } from "../../apps/view-kind";
 import { MENU_GLASS_RADIUS, menuGlass } from "../../kit/menu-glass";
-import { alpha, AppModeScope, derive, layer, look, mix, mixOklch, useTokens, type Tokens } from "../../theme";
+import { alpha, AppModeScope, derive, layer, look, mix, mixOklch, useTokens, type Tokens, fixed, fontSize, radius } from "../../theme";
 import { chromeGlass, COMPOSER_GLASS_ID, GlassSheen } from "../glass";
 import { CHAT_GLIDE } from "../../chat/glide";
 import { notePhoneMoment, notePhoneViewerRowTop, PHONE_COMPOSER_ABOVE_ID, phoneBottomBarBase, phoneFileSaver, setPhoneViewerCovers, usePhoneComposerHasAbove, usePhoneComposerReach, usePhoneSafeBottom, usePhoneSafeTop, ViewerInsetsContext } from "../phone";
 import { DeferredDisplayContent } from "../sidebar-sections/DeferredDisplayContent";
-import { SharedLinksPanel, useViewId, ViewLinkPanel } from "../display/canvas-tab/CanvasShareBar";
+import { SharedLinksPanel, shareMenuSection, useFileShareControl, useViewId, useViewShareControl, type ShareControl } from "../display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { undoTarget, type ViewVersion } from "@stella/views/history";
 import { restoreViewVersion, useViewHistory, versionAuthor, versionTime } from "../../views/ViewHistory";
 import { isViewFile } from "../../views/ViewTabContent";
 import { FLUSH_SET_GAP, FlushSheetEdge, FlushTileMarks, flushCorners, flushRadius, shortWhen, type Corners } from "./flush-cuts";
 import { deferStripThumbnails, pngAspect, useDriveStripThumbnail, useStripThumbnail } from "./strip-thumbnails";
+
+// The phone viewer's own type and corners, matched to iOS (between the shared tokens).
+const TILE_MARK_SIZE = 8.5;
+const BAR_PILL_RADIUS = 22;
+const BAR_META_SIZE = 12.5;
+const MENU_TITLE_SIZE = 14.5;
 
 type DragEvent = { phase: string; dx: number; dy: number; x: number; y: number };
 type ChatAppSelection = NonNullable<ChatContext["appSelections"]>[number];
@@ -118,14 +123,6 @@ const payloadPath = (payload: DisplayTabPayload | undefined): string | null => {
 
 const localFilePath = (payload: DisplayTabPayload | undefined): string | null => (payload?.kind === "url" ? null : payloadPath(payload));
 
-const readFileBlob = async (path: string): Promise<Blob | null> => {
-  const read = await window.desktop?.display?.readFile?.(path, { conversationId: null });
-  if (!read || read.missing) return null;
-  const bytes = read.bytes;
-  const part = bytes.buffer instanceof ArrayBuffer ? (bytes as Uint8Array<ArrayBuffer>) : new Uint8Array(bytes);
-  return new Blob([part], { type: read.mimeType || "application/octet-stream" });
-};
-
 const errorText = (err: unknown, fallback: string): string => (err instanceof Error && err.message ? err.message : fallback);
 
 const withViewerSelection = (prev: ChatContext | null, itemId: string, selection: ChatAppSelection | null): ChatContext | null => {
@@ -197,7 +194,7 @@ function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
   if (!url) return null;
   const aspect = pngAspect(url);
   return (
-    <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill="#ffffff" clip={0}>
+    <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={fixed.white} clip={0}>
       {aspect && aspect > 1 ? <image src={url} w={size} h={size * aspect} /> : <image src={url} fit="cover" w="full" h="full" />}
     </box>
   );
@@ -234,7 +231,7 @@ function FilmstripTile({ entry, current, fromId, near, corners, cut }: { entry: 
         <col align="center" gap={2}>
           <DisplayTabIcon kind={entry.kind} size={16} color={t.c.textWeak} />
           {ext ? (
-            <text size={8.5} weight={600} tracking={0.34} lineHeight={8.5} color={t.c.textWeak}>
+            <text size={TILE_MARK_SIZE} weight={600} tracking={0.34} lineHeight={TILE_MARK_SIZE} color={t.c.textWeak}>
               {ext}
             </text>
           ) : null}
@@ -242,8 +239,8 @@ function FilmstripTile({ entry, current, fromId, near, corners, cut }: { entry: 
       )}
       {source?.kind === "pdf" && near ? <PageThumb source={source} size={STRIP_TILE} /> : null}
       {source?.kind === "video" ? (
-        <box absolute={{ right: 3, bottom: 3 }} w={15} h={15} radius={8} center fill="#0000008c">
-          <Icon icon={Icons.stella.Play} size={9} color="#ffffff" />
+        <box absolute={{ right: 3, bottom: 3 }} w={15} h={15} radius={radius.md} center fill={fixed.shade(0.55)}>
+          <Icon icon={Icons.stella.Play} size={9} color={fixed.white} />
         </box>
       ) : null}
       <FlushTileMarks t={t} current={current} corners={corners} cut={cut} vertical={false} />
@@ -290,7 +287,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
       selfAlign="center"
       maxW={maxWidth}
       mb={8}
-      radius={22}
+      radius={BAR_PILL_RADIUS}
       px={7}
       py={4}
       fx={material.fx}
@@ -301,7 +298,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
       exit={{ opacity: 0, y: 10, scale: 0.97, dur: 0.16 }}
       onLayout={onLayout}
     >
-      <GlassSheen radius={22} />
+      <GlassSheen radius={BAR_PILL_RADIUS} />
       {/* Items joining or leaving land at once (`instant`), preventing scroll-anchoring creep. */}
       <row id="phone-viewer-filmstrip-list" role="list" align="center" gap={FLUSH_SET_GAP} px={6} py={6} minW={0} shrink clip={14} scrollX instant>
         {sets.map((run) => {
@@ -326,7 +323,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
       </row>
       {caption ? (
         <row id="phone-viewer-filmstrip-when" selfAlign="center" shrink={false} minW={52} justify="start" pl={2} pr={4} inert>
-          <text size={10} weight={500} lineHeight={12} color={t.c.textWeak} nowrap>
+          <text size={fontSize["2xs"]} weight={500} lineHeight={12} color={t.c.textWeak} nowrap>
             {caption}
           </text>
         </row>
@@ -451,11 +448,11 @@ function OptionsMenuRow({
       onPress={disabled ? undefined : onPress}
     >
       <Icon icon={withStroke(icon, 1.8)} size={17} color={iconFg} spin={spin ? 0.85 : undefined} />
-      <text {...look(15, 500, { em: -0.015 })} color={fg} grow={1} minW={0} nowrap truncate>
+      <text {...look(fontSize.lg, 500, { em: -0.015 })} color={fg} grow={1} minW={0} nowrap truncate>
         {label}
       </text>
       {trailing ? (
-        <text {...look(13, 500)} color={t.c.textWeak} nowrap shrink={false}>
+        <text {...look(fontSize.base, 500)} color={t.c.textWeak} nowrap shrink={false}>
           {trailing}
         </text>
       ) : null}
@@ -508,12 +505,12 @@ function FloatingThumbBar({
   const path = drivePath ?? payloadPath(item.payload);
   const filePath = drivePath ? null : localFilePath(item.payload);
   const attachment = useViewerChatAttachment(item);
-  const [sharing, setSharing] = useState(false);
+  const fileShare = useFileShareControl({ kind: "file", drivePath, driveOwner, filePath });
+  const sharing = fileShare.busy;
   const [saving, setSaving] = useState(false);
   const [armed, setArmed] = useState(false);
 
   useEffect(() => {
-    setSharing(false);
     setSaving(false);
     setArmed(false);
   }, [item.id]);
@@ -558,31 +555,17 @@ function FloatingThumbBar({
       .finally(() => setSaving(false));
   }, [closeMenu, driveOwner, drivePath, filePath, onStatus, saving]);
 
+  // One state-aware Share for the file: not shared copies a new public link; shared copies its link.
   const share = useCallback(() => {
     closeMenu();
-    if (sharing) return;
-    // A paired computer's Drive file is shared from its own bytes: the same path in this account's Drive is another file.
-    const link = drivePath
-      ? driveOwner
-        ? publicPeerDriveLink(drivePath, driveOwner)
-        : publicDriveLink(drivePath)
-      : filePath
-        ? publicFileLink(filePath, null).catch(async () => publicFileLink(filePath, await readFileBlob(filePath)))
-        : null;
-    if (!link) return;
-    setSharing(true);
-    const copiedLink = copyTextToClipboard(link);
-    void (async () => {
-      try {
-        await link;
-        onStatus((await copiedLink) ? "Link copied" : "Link ready");
-      } catch (err) {
-        onStatus(errorText(err, "Couldn't share"));
-      } finally {
-        setSharing(false);
-      }
-    })();
-  }, [closeMenu, driveOwner, drivePath, filePath, onStatus, sharing]);
+    if (fileShare.busy) return;
+    if (fileShare.status === "public") fileShare.copyLink();
+    else if (fileShare.status === "private") fileShare.copyPublicLink();
+  }, [closeMenu, fileShare]);
+  const stopSharing = useCallback(() => {
+    closeMenu();
+    fileShare.stopSharing();
+  }, [closeMenu, fileShare]);
 
   const openInBrowser = useCallback(() => {
     closeMenu();
@@ -627,7 +610,8 @@ function FloatingThumbBar({
             : null,
         })()),
       );
-      if (canShare) sections.push([{ label: translateNow("contextMenu.copyPublicLink"), run: share }]);
+      const shareSection = canShare ? shareMenuSection(fileShare, translateNow) : null;
+      if (shareSection) sections.push(shareSection);
     }
     sections.push([{ label: t("contextMenu.closeViewer"), run: onClose }]);
     return sections;
@@ -680,7 +664,9 @@ function FloatingThumbBar({
             onAttach={handleAttach}
             canShare={canShare}
             sharing={sharing}
+            shareStatus={fileShare.status}
             onShare={share}
+            onStopShare={stopSharing}
             copyLabel={actions?.copy ? (actions.copyLabel ?? "Copy") : null}
             onCopy={() => void copyBody()}
             canSave={canSave}
@@ -752,13 +738,13 @@ function FilenameMenuTrigger({
       <GlassSheen radius={BAR_CONTROL_H / 2} />
       <row grow={1} minW={0} align="center" gap={7}>
         <DisplayTabIcon kind={item.kind} size={15} color={t.c.textWeak} />
-        <text {...look(14, 600, { em: -0.015 })} color={t.c.textStrong} nowrap truncate shrink minW={0}>
+        <text {...look(fontSize.md, 600, { em: -0.015 })} color={t.c.textStrong} nowrap truncate shrink minW={0}>
           {item.title}
         </text>
       </row>
       <row align="center" gap={6} shrink={false}>
         {subtitle ? (
-          <text {...look(12.5, 500)} color={status || attached ? t.c.primary : t.c.textWeak} nowrap enter="fade">
+          <text {...look(BAR_META_SIZE, 500)} color={status || attached ? t.c.primary : t.c.textWeak} nowrap enter="fade">
             {subtitle}
           </text>
         ) : null}
@@ -782,7 +768,9 @@ function FilenameOptionsMenu({
   onAttach,
   canShare,
   sharing,
+  shareStatus,
   onShare,
+  onStopShare,
   copyLabel,
   onCopy,
   canSave,
@@ -806,7 +794,9 @@ function FilenameOptionsMenu({
   onAttach: () => void;
   canShare: boolean;
   sharing: boolean;
+  shareStatus: ShareControl["status"];
   onShare: () => void;
+  onStopShare: () => void;
   copyLabel: string | null;
   onCopy: () => void;
   canSave: boolean;
@@ -894,12 +884,15 @@ function FilenameOptionsMenu({
       {canShare ? (
         <OptionsMenuRow
           id="phone-viewer-menu-share-link"
-          icon={sharing ? Icons.stella.LoaderCircle : Icons.stella.Share}
-          label="Share link"
-          disabled={sharing}
+          icon={sharing ? Icons.stella.LoaderCircle : shareStatus === "public" ? Icons.stella.Copy : Icons.stella.Share}
+          label={tr(shareStatus === "public" ? "shell.display.canvasShare.copyLink" : "contextMenu.copyPublicLink")}
+          disabled={sharing || shareStatus === "loading"}
           spin={sharing}
           onPress={onShare}
         />
+      ) : null}
+      {canShare && shareStatus === "public" ? (
+        <OptionsMenuRow id="phone-viewer-menu-stop-sharing" icon={Icons.stella.Lock} label={tr("shell.display.canvasShare.stopSharing")} disabled={sharing} onPress={onStopShare} />
       ) : null}
       {copyLabel ? <OptionsMenuRow id="phone-viewer-menu-copy" icon={Icons.stella.Copy} label={copyLabel} onPress={onCopy} /> : null}
       {canSave ? (
@@ -960,7 +953,7 @@ function MenuSubPage({ title, onBack, children }: { title: string; onBack: () =>
         onPress={onBack}
       >
         <Icon icon={withStroke(Icons.stella.ChevronLeft, 2)} size={17} color={t.c.textWeak} />
-        <text {...look(15, 600, { em: -0.015 })} color={t.c.textStrong} grow={1} minW={0} nowrap truncate>
+        <text {...look(fontSize.lg, 600, { em: -0.015 })} color={t.c.textStrong} grow={1} minW={0} nowrap truncate>
           {title}
         </text>
       </row>
@@ -990,8 +983,29 @@ function AppsMenuRow({ filePath, onDone }: { filePath: string; onDone: () => voi
   );
 }
 
+/** The view's Share actions, the same state-aware ones as the desktop Share menu. */
 function ViewSharePage({ filePath }: { filePath: string }) {
-  return <ViewLinkPanel viewId={useViewId(filePath)} />;
+  const tr = useT();
+  const control = useViewShareControl(filePath);
+  if (control.status === "public") {
+    return (
+      <>
+        <OptionsMenuRow id="phone-viewer-share-copy" icon={Icons.stella.Copy} label={tr("shell.display.canvasShare.copyLink")} onPress={control.copyLink} />
+        <OptionsMenuRow id="phone-viewer-share-open" icon={Icons.stella.ExternalLink} label={tr("shell.display.canvasShare.openInBrowser")} onPress={control.openInBrowser} />
+        <OptionsMenuRow id="phone-viewer-share-stop" icon={Icons.stella.Lock} label={tr("shell.display.canvasShare.stopSharing")} disabled={control.busy} onPress={control.stopSharing} />
+      </>
+    );
+  }
+  return (
+    <OptionsMenuRow
+      id="phone-viewer-share-copy-public"
+      icon={control.busy ? Icons.stella.LoaderCircle : Icons.stella.Globe}
+      label={tr("contextMenu.copyPublicLink")}
+      disabled={control.status === "loading" || control.busy}
+      spin={control.busy}
+      onPress={control.copyPublicLink}
+    />
+  );
 }
 
 /** The view's versions, newest first; choosing an older one previews it over the view (its bar offers Restore). */
@@ -1014,7 +1028,7 @@ function ViewVersionsPage({ filePath, versions, preview, onPicked }: { filePath:
           px={4}
           gap={10}
           align="center"
-          radius={10}
+          radius={radius.lg}
           pressFill={mixOklch(t.c.foreground, t.dark ? 11 : 7, "transparent")}
           onPress={() => {
             globalThis.stella.views?.setPreview?.(filePath, version.id === latest.id ? null : version.id);
@@ -1022,10 +1036,10 @@ function ViewVersionsPage({ filePath, versions, preview, onPicked }: { filePath:
           }}
         >
           <col grow={1} minW={0} gap={1}>
-            <text {...look(14.5, 500, { em: -0.015 })} color={t.c.textStrong} nowrap truncate>
+            <text {...look(MENU_TITLE_SIZE, 500, { em: -0.015 })} color={t.c.textStrong} nowrap truncate>
               {versionAuthor(tr, version)}
             </text>
-            <text {...look(12.5, 400)} color={t.c.textWeak} nowrap truncate>
+            <text {...look(BAR_META_SIZE, 400)} color={t.c.textWeak} nowrap truncate>
               {version.id === latest.id ? tr("shell.display.viewHistory.current") : versionTime(version.createdAt)}
             </text>
           </col>
@@ -1241,7 +1255,7 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
       fill={pulled.uncovered ? "transparent" : t.c.background}
       radius={corner}
       clip={corner}
-      shadows={dragging ? [{ y: -4, blur: 28, color: alpha("#000000", 0.24) }] : undefined}
+      shadows={dragging ? [{ y: -4, blur: 28, color: alpha(fixed.black, 0.24) }] : undefined}
       hidden={!open}
       inert={!open}
       onPress={NOTHING}

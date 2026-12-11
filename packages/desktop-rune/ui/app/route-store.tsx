@@ -1,8 +1,3 @@
-// The app's router: one location in an in-memory history, matched against a flat route table and
-// read through `useSyncExternalStore`. It keeps the contract desktop-ui's TanStack router gives its
-// shared modules (`router.state.location`, `router.navigate`, `router.subscribe("onResolved")`,
-// `routesByPath`), including how search params are written to and read from an href.
-
 import { Component, createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import { viewAtom } from "@/platform/view-state/view-state";
 
@@ -19,11 +14,9 @@ export type RouteLocation = {
 export type ErrorComponentProps = { error: unknown; info?: { componentStack: string }; reset: () => void };
 
 export type RouteDefinition = {
-  /** `/apps/$slug`: a `$name` segment is a param. */
   path: string;
   component?: ComponentType;
   validateSearch?: (search: Search) => Search;
-  /** Where the route sends its visitor instead (a replace, as TanStack's `beforeLoad` redirect is). */
   redirect?: () => NavigateOptions;
 };
 
@@ -35,27 +28,21 @@ export type RouteTree = {
 };
 
 export type NavigateOptions = {
-  /** An absolute path or a route path with `$params`; `.` or none is the current path. */
   to?: string;
   params?: Record<string, string>;
-  /** `true` keeps the current search, a function maps it; none clears it. */
   search?: true | Search | ((previous: Search) => Search);
   replace?: boolean;
 };
 
 export type RouterState = {
   location: RouteLocation;
-  /** The matched route's path (`/apps/$slug`), or null when nothing matches. */
   routePath: string | null;
   params: Record<string, string>;
-  /** Bumped by every navigation: error boundaries start over on it, as TanStack's do. */
   resolvedAt: number;
 };
 
 type ResolvedListener = (event: { fromLocation: RouteLocation | undefined; toLocation: RouteLocation }) => void;
 
-// TanStack's search serialisation (router-core searchParams.ts / qss.ts): values that read as JSON
-// are JSON, strings that would parse as JSON are quoted, and bare values become numbers or booleans.
 const JSON_START = /^(?:\s|["[{\d-]|fa|nu|tr)/;
 
 const toValue = (text: string): unknown => {
@@ -139,7 +126,6 @@ function matchPath(pattern: string, pathname: string): Record<string, string> | 
 const interpolate = (path: string, params: Record<string, string>) =>
   path.replace(/\$(\w+)/g, (_, name: string) => encodeURIComponent(params[name] ?? ""));
 
-/** The route the router shows, kept across UI generations and launches as desktop-ui keeps it. */
 const shownRoute = viewAtom("route", "/chat", (value) => typeof value === "string" && value.startsWith("/"));
 
 const MAX_REDIRECTS = 10;
@@ -167,7 +153,6 @@ export class RouteStore {
     this.state = this.stateFor(locationOf(initialHref));
   }
 
-  /** Each route by its path (`/apps/$slug`), as TanStack's `routesByPath`. */
   get routesByPath(): Record<string, RouteDefinition> {
     return this.byPath;
   }
@@ -176,7 +161,6 @@ export class RouteStore {
     return this.tree;
   }
 
-  /** Installs the routes (each UI generation brings its own) and resolves the current location over them. */
   setRoutes(tree: RouteTree): void {
     if (this.tree === tree) return;
     this.tree = tree;
@@ -200,14 +184,12 @@ export class RouteStore {
     return { location, routePath: route?.path ?? null, params, resolvedAt: ++this.resolvedCount };
   }
 
-  /** The search the root and the matched route validate: their keys over the raw ones. */
   matchSearch(location: RouteLocation = this.state.location): Search {
     let search: Search = { ...location.search };
     for (const validate of this.validators(location.pathname)) search = { ...search, ...validate(search) };
     return search;
   }
 
-  /** The root's and the route's `validateSearch`, which own separate keys. */
   private validators(pathname: string): Array<(search: Search) => Search> {
     const validate = [this.tree?.root.validateSearch, this.match(pathname).route?.validateSearch];
     return validate.filter((v): v is (search: Search) => Search => !!v);
@@ -263,13 +245,11 @@ export class RouteStore {
     for (const listener of this.resolvedListeners) listener({ fromLocation: from, toLocation: this.state.location });
   }
 
-  /** After each navigation, with where it came from and went to. */
   onResolved(listener: ResolvedListener): () => void {
     this.resolvedListeners.add(listener);
     return () => this.resolvedListeners.delete(listener);
   }
 
-  /** For `useSyncExternalStore`. */
   readonly listen = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -291,7 +271,6 @@ const shallowEqual = (a: unknown, b: unknown) => {
 
 export const useRouter = (): RouteStore => useContext(RouterContext);
 
-/** The router's state, or what `select` picks from it (re-rendering only when that changes, shallowly). */
 export function useRouterState(): RouterState;
 export function useRouterState<T>(options: { select: (state: RouterState) => T }): T;
 export function useRouterState<T>(options?: { select: (state: RouterState) => T }): T | RouterState {
@@ -318,7 +297,6 @@ export const useNavigate = (): ((options: NavigateOptions) => Promise<void>) => 
 
 export const usePathname = (): string => useRouterState({ select: (state) => state.location.pathname });
 
-/** The matched route's search, as its validators read it. */
 export const useSearch = <T extends Search>(): T => {
   const store = useRouter();
   return useRouterState({ select: (state) => store.matchSearch(state.location) }) as T;
@@ -329,7 +307,6 @@ export const useParams = (): Record<string, string> => useRouterState({ select: 
 type BoundaryProps = { resetKey: number; fallback: ComponentType<ErrorComponentProps>; children: ReactNode };
 type BoundaryState = { error: unknown; info: ErrorInfo | null; resetKey: number; failed: boolean };
 
-/** A route's error boundary: its error component until the next navigation, or until `reset`. */
 class RouteBoundary extends Component<BoundaryProps, BoundaryState> {
   state: BoundaryState = { error: null, info: null, resetKey: this.props.resetKey, failed: false };
 
@@ -357,7 +334,6 @@ class RouteBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 }
 
-/** The matched route's component, inside its error boundary. */
 export function Outlet() {
   const store = useRouter();
   const state = useRouterState();
@@ -365,7 +341,6 @@ export function Outlet() {
   const route = state.routePath === null ? null : store.routesByPath[trimPath(state.routePath)];
   const Leaf = route ? route.component : tree?.notFound;
   const pathname = state.location.pathname;
-  // One instance per path, as TanStack keys a match by its params; a search change keeps it.
   const leaf = useMemo(() => (Leaf ? <Leaf key={pathname} /> : null), [Leaf, pathname]);
   if (!tree || !leaf) return null;
   return (
@@ -375,12 +350,10 @@ export function Outlet() {
   );
 }
 
-/** The root route's component (which places the `Outlet`), inside the root error boundary. */
 export function RouterProvider({ router: store = router }: { router?: RouteStore }) {
   const state = useSyncExternalStore(store.listen, store.snapshot, store.snapshot);
   const tree = store.routeTree;
   const Root = tree?.root.component;
-  // The root redraws on what it reads from the router, not on every navigation.
   const root = useMemo(() => (Root ? <Root /> : null), [Root]);
   if (!tree) return null;
   return (

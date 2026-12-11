@@ -45,9 +45,8 @@ import {
   journalTerminalNotice,
   journalMirroredWake,
   journalTurnSeq,
-  journalUserReactions,
-  resolveJournalReplyRefs,
 } from "@stella/contracts/conversation-journal-projection";
+import { journalUserReactions, resolveJournalReplyRefs } from "@stella/contracts/conversation-journal-projection-phone";
 import {
   splitMessageReplyRefs,
   type MessageReaction,

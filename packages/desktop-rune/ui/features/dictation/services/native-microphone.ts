@@ -1,10 +1,10 @@
 import type { DictationCaptureEvent } from "@stella/contracts/desktop/desktop-types";
+import { translateNow } from "@/shared/i18n";
 
 const DRAIN_TIMEOUT_MS = 500;
 
 type NativeCaptureHandlers = {
   onAudio: (pcm: Int16Array) => void;
-  /** The device delivered sound: the microphone works, however quiet the audio so far. */
   onSignal: () => void;
   onFailed: (message: string) => void;
 };
@@ -28,8 +28,6 @@ const subscribe = (): boolean => {
   return true;
 };
 
-// The host captures the microphone natively on every platform (host/services/microphone-capture.ts),
-// so dictation never needs the media page's WebView for it.
 export const nativeMicrophoneSupported = (): boolean => true;
 
 let nativeReady = false;
@@ -37,7 +35,6 @@ let nativeProbeSettled = false;
 
 export const nativeMicrophoneReady = (): boolean => nativeReady;
 
-/** True only after `reportDictationReady` confirmed native capture is unavailable (e.g. non-default mic selected). */
 export const nativeMicrophoneUnavailable = (): boolean => nativeProbeSettled && !nativeReady;
 
 export const reportDictationReady = async (ready: boolean): Promise<void> => {
@@ -51,7 +48,6 @@ export const reportDictationReady = async (ready: boolean): Promise<void> => {
 export const armNativeMicrophone = (captureId: string): void =>
   api()?.captureArm?.({ captureId });
 
-/** A dictation is likely soon: the host opens the device ahead of the press where that is slow. */
 export const warmNativeMicrophone = (): void => api()?.captureWarm?.();
 
 /** Opens where the person allows the microphone again, when this app can (the phone apps); null otherwise. */
@@ -101,7 +97,7 @@ export class NativeCapture {
     }
     const expected = this.settleDrain !== null || !this.opened;
     this.finish();
-    if (!expected) this.handlers.onFailed(event.message ?? "The microphone stopped.");
+    if (!expected) this.handlers.onFailed(event.message ?? translateNow("features.dictation.errors.microphoneStopped"));
   }
 
   async drain(): Promise<void> {

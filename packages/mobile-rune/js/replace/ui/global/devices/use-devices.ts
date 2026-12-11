@@ -10,6 +10,9 @@ export const p2p = (): P2pApi | null => phoneP2p;
 
 export const useDevices = (): P2pPeers => useSyncExternalStore(phoneP2p.subscribe, phoneP2p.peers, () => EMPTY);
 
+/** Whether the link reaches computers on this Wi-Fi directly (the phone's link answers false: it goes through the relay). */
+export const useLocalNetwork = (): boolean => useSyncExternalStore(phoneP2p.subscribeLocalNetwork, phoneP2p.localNetwork, () => false);
+
 /** The computer whose chat this is, when it's a paired computer's. */
 export const useChatComputer = (conversationId: string | null | undefined): P2pComputer | null => {
   const { computers } = useDevices();

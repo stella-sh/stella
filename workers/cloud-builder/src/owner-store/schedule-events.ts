@@ -8,10 +8,6 @@ import type {
 import { RpcError } from "./errors.js";
 import { sha256Hex } from "../hash.js";
 
-/**
- * An event watch's source as the owner store keeps it. A webhook's token and secret stay here: lists carry the
- * URL built from the token and never the secret.
- */
 export type StoredWebhookVerify = WebhookVerify & { secret: string };
 
 export type StoredTrigger =
@@ -20,7 +16,6 @@ export type StoredTrigger =
 
 export const HOOK_PATH_PREFIX = "/api/hooks/";
 export const HOOK_BODY_MAX_BYTES = 256 * 1024;
-/** What one stored event may take; a larger body is kept as clipped text and marked `truncated`. */
 const EVENT_MAX_CHARS = 64_000;
 const SIGNATURE_TOLERANCE_MS = 5 * 60_000;
 const HEADER_MAX = 40;
@@ -71,7 +66,6 @@ const normalizeVerify = (value: unknown): WebhookVerify | undefined => {
   return bad("verify.type is github, stripe, slack, standard, hmac or token.");
 };
 
-/** The event sources the cloud receives. The others need a computer and never reach the cloud. */
 export const normalizeEventSource = (value: unknown): CloudEventSource => {
   if (!isRecord(value)) return bad("on must be an object with a source.");
   const source = text(value.source, 16);
@@ -193,7 +187,6 @@ const fresh = (seconds: string | undefined, now: number): boolean => {
   return Number.isFinite(at) && Math.abs(now - at * 1000) <= SIGNATURE_TOLERANCE_MS;
 };
 
-/** Whether the request proves it came from the holder of the watch's secret. The body is the raw bytes as sent. */
 export const verifyHook = async (
   verify: StoredWebhookVerify,
   request: { headers: Record<string, string>; body: string },
@@ -247,7 +240,6 @@ export const verifyHook = async (
   }
 };
 
-/** Headers a sender's proof travels in: checked, then left out of the event a script or a model sees. */
 const proofHeaders = (verify: StoredWebhookVerify | undefined): string[] => {
   switch (verify?.type) {
     case "github":
@@ -269,7 +261,6 @@ const proofHeaders = (verify: StoredWebhookVerify | undefined): string[] => {
 const DROPPED_HEADERS =
   /^(?:cookie|authorization|proxy-authorization|host|connection|content-length|accept-encoding|cdn-loop|true-client-ip|x-real-ip|x-forwarded-.*|cf-.*)$/u;
 
-/** A request's headers as an event carries them: lower-case names, bounded, without credentials or proxy noise. */
 export const eventHeaders = (
   headers: Record<string, string>,
   verify: StoredWebhookVerify | undefined,
@@ -309,10 +300,6 @@ const ID_HEADERS = [
   "idempotency-key",
 ] as const;
 
-/**
- * The id a sender gave the event, so its retry of the same event is dropped. A request without one is always a
- * new event: two posts with the same body are two events.
- */
 const senderEventId = (headers: Record<string, string>, data: unknown): string | null => {
   for (const name of ID_HEADERS) {
     const value = headers[name]?.trim();
@@ -325,7 +312,6 @@ const senderEventId = (headers: Record<string, string>, data: unknown): string |
   return null;
 };
 
-/** A sender's setup handshake: answering with the challenge proves the URL is live. */
 export const hookChallenge = (data: unknown): string | null =>
   isRecord(data) &&
   (data.type === "url_verification" || data.type === "verification") &&
@@ -372,7 +358,6 @@ export const webhookEvent = (input: {
   verified: boolean;
 }): WatchEvent & { truncated?: true } => serializeWebhookEvent(input).event;
 
-/** A stand-in for what the source would deliver, to try a script on before any real event arrives. */
 export const sampleEvent = (
   source: { source: "webhook"; verify?: unknown } | { source: "gmail" },
   data: unknown,
@@ -409,7 +394,6 @@ export const gmailEvent = (data: GmailEventData, receivedAt: number): WatchEvent
 
 const clip = (value: string, max: number): string => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 
-/** A watch without a script hands every event on; this is the event as the finding shows it. */
 export const renderEvent = (event: WatchEvent & { truncated?: true }): string => {
   if (event.source === "gmail" && isRecord(event.data)) {
     const mail = event.data as GmailEventData;

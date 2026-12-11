@@ -22,11 +22,6 @@ const guideFromPath = (pathname: string): string | null => {
   return match ? `${match[1]}/${match[2]}` : null;
 };
 
-/**
- * The guide named by a URL the browser recorded on the download: the
- * download URL's `from` (on stella.sh or dl.stella.sh), or a referrer that is
- * itself a /how guide page. Anything else is no guide.
- */
 export const installGuideFromUrl = (raw: string | null | undefined): string | null => {
   if (!raw) return null;
   let url: URL;
@@ -41,17 +36,10 @@ export const installGuideFromUrl = (raw: string | null | undefined): string | nu
   return guideFromPath(url.pathname);
 };
 
-// A request the visitor asked Stella for in stella.sh's Ask Stella chat rides
-// the same way, as the download URL's `ask`: the first run opens with it one
-// tap away. Running installs get it as a `stella://ask?text=` link instead.
-
-/** The most of a carried request kept; Ask Stella's requests are far shorter. */
 export const INSTALL_ASK_MAX = 300;
 
-/** The guide id an install from an Ask Stella request reports (anonymous counts). */
 export const ASK_GUIDE_ID = "stella-sh/ask";
 
-/** A carried request as the app keeps it: one line of plain text, or null. */
 export const cleanAskText = (value: unknown): string | null => {
   if (typeof value !== "string") return null;
   const text = value
@@ -65,7 +53,6 @@ export const cleanAskText = (value: unknown): string | null => {
   return text && text.length <= INSTALL_ASK_MAX ? text : null;
 };
 
-/** The Ask Stella request on a URL the browser recorded on the download, if any. */
 export const installAskFromUrl = (raw: string | null | undefined): string | null => {
   if (!raw) return null;
   try {
@@ -76,7 +63,6 @@ export const installAskFromUrl = (raw: string | null | undefined): string | null
   }
 };
 
-/** The request in a `<protocol>://ask?text=…` link, if that's what the link is. */
 export const askLinkText = (raw: string, protocol = "stella"): string | null => {
   try {
     const url = new URL(raw.trim());
@@ -87,22 +73,17 @@ export const askLinkText = (raw: string, protocol = "stella"): string | null => 
   }
 };
 
-/** What the welcome needs to know about the guide, from stella.sh's /how/<guide>/start.json. */
 export type InstallGuide = {
   id: string;
-  /** The guide's short task title, e.g. "Install GTA 6 mods". */
   title: string;
-  /** What the person would ask Stella, in their words. */
   prompt: string;
-  /** The guide's jobs go best on a top model. */
   needsTopModel: boolean;
-  /** The plan the guide recommends, when it names one. */
   recommended?: InstallSourcePlan;
-  /** Not a guide: `prompt` is what the visitor asked in stella.sh's Ask Stella chat. */
   ask?: true;
+  /** A catalog App this install was downloaded for (contracts/catalog-apps.ts), open beside the chat; `file` is its source here. */
+  app?: { id: string; file: string };
 };
 
-/** The welcome's "guide" for an install that carried an Ask Stella request. */
 export const askInstallGuide = (text: string): InstallGuide => ({
   id: ASK_GUIDE_ID,
   title: "Ask Stella",
@@ -115,6 +96,14 @@ const TEXT_MAX = 600;
 
 const cleanText = (value: unknown, max = TEXT_MAX): string | null =>
   typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null;
+
+const appOf = (value: unknown): InstallGuide["app"] | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const id = typeof raw.id === "string" && /^[a-z0-9-]{1,100}$/.test(raw.id) ? raw.id : null;
+  const file = cleanText(raw.file, 1024);
+  return id && file ? { id, file } : null;
+};
 
 export const parseInstallGuide = (value: unknown): InstallGuide | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -133,6 +122,7 @@ export const parseInstallGuide = (value: unknown): InstallGuide | null => {
     needsTopModel: raw.needsTopModel === true,
     ...(recommended ? { recommended } : {}),
     ...(raw.ask === true ? { ask: true as const } : {}),
+    ...(appOf(raw.app) ? { app: appOf(raw.app)! } : {}),
   };
 };
 

@@ -3,6 +3,7 @@ import type {
   BrowserViewOwnerState,
   BrowserViewTabState,
 } from "@stella/contracts/desktop/browser-view";
+import { t } from "../i18n-service.js";
 
 export const DEFAULT_URL = "about:blank";
 export const MANUAL_OWNER_ID = "stella:manual";
@@ -45,7 +46,7 @@ const tabState = (tab: ManagedTab): BrowserViewTabState => {
     id: tab.id,
     ownerId: tab.ownerId,
     url: readTabUrl(tab),
-    title: tab.title || tab.view.webContents.getTitle() || "New Tab",
+    title: tab.title || tab.view.webContents.getTitle() || t("desktop.browser.newTab"),
     ...(tab.faviconUrl ? { faviconUrl: tab.faviconUrl } : {}),
     loading: tab.loading,
     canGoBack: history.canGoBack(),

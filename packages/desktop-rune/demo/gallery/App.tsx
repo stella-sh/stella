@@ -1,5 +1,3 @@
-// Engine gallery: every element family and engine API on one screen, for checking the engine.
-// Run with STELLA_RUNE_APP=demo/gallery/App.tsx.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 const c = {

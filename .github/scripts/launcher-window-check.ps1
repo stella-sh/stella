@@ -1,4 +1,3 @@
-# The launcher's self-test captures render offscreen; this checks what the window shows on screen.
 param([string]$Out, [int]$TimeoutSeconds = 180)
 Add-Type -AssemblyName System.Drawing
 Add-Type @"

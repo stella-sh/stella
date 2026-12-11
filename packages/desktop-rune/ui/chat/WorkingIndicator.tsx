@@ -1,23 +1,25 @@
 import { steadyNow } from "@stella/contracts/server-clock";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
-import { StellaCharacter } from "@/ui/stella-character/StellaCharacter";
-import { computeStillStatus } from "@stella/contracts/working-status";
+import { StellaCharacter } from "../kit/StellaCharacter";
 import {
   getWorkingIndicatorCharacterState,
   getWorkingIndicatorDisplayStatus,
+  getWorkingIndicatorStillText,
   getWorkingIndicatorThinkingText,
   pickWorkingIndicatorToolPose,
   INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS,
-  WORKING_INDICATOR_COMPACTING_TEXT,
+  WORKING_INDICATOR_COMPACTING_KEY,
+  WORKING_INDICATOR_DOTS_SETTLE_MS,
   WORKING_INDICATOR_LONG_THINKING_MS,
   WORKING_INDICATOR_LONG_TOOL_MS,
   WORKING_INDICATOR_POSE_ROTATE_MS,
   WORKING_INDICATOR_THINKING_LABEL_MS,
   type WorkingIndicatorCharacterState,
 } from "@/features/chat/working-indicator-state";
-import { radius, useTokens } from "../theme";
+import { useT } from "@/shared/i18n";
+import { radius, useTokens, fontSize } from "../theme";
 import { onPhone } from "../shell/phone";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
@@ -29,11 +31,10 @@ const INDICATOR_MARK_SIZE_PX = 24;
  * the sides, 8 pt to the label) with a hairline border, the label 14 pt medium on a 20 pt line.
  */
 const PHONE_HAIRLINE = 1 / (globalThis.devicePixelRatio || 3);
-const PHONE_PILL = { mark: 28, py: 4, px: 13, dotsPx: 8, gap: 8, text: { size: 14, weight: 500, lineHeight: 20, tracking: -0.1 } } as const;
+const PHONE_PILL = { mark: 28, py: 4, px: 13, dotsPx: 8, gap: 8, text: { size: fontSize.md, weight: 500, lineHeight: 20, tracking: -0.1 } } as const;
 
 interface WorkingIndicatorProps {
   status?: string;
-  /** What the turn waits on, shown in place of the thinking text. */
   waitingOn?: string;
   toolName?: string;
   toolCallId?: string;
@@ -62,7 +63,6 @@ function useStretchElapsedMs(stretch: string | null): number {
   return steadyNow() - started.at;
 }
 
-/** desktop-ui's `WorkingIndicator`: Stella in the assistant bubble, with the current activity in shimmering text. */
 export function WorkingIndicator({
   status,
   waitingOn,
@@ -75,7 +75,7 @@ export function WorkingIndicator({
   minimumVisibleMs = INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS,
 }: WorkingIndicatorProps) {
   const t = useTokens();
-  // Not focus: a window left beside the one in use still shows Stella working, as its shimmer does.
+  const tr = useT();
   const windowVisible = useDocumentVisible();
   const animationPaused = !animationActive || !windowVisible;
   const [poseEpoch, setPoseEpoch] = useState(0);
@@ -84,27 +84,40 @@ export function WorkingIndicator({
     const timer = setInterval(() => setPoseEpoch((epoch) => epoch + 1), WORKING_INDICATOR_POSE_ROTATE_MS);
     return () => clearInterval(timer);
   }, [animationPaused]);
-  const previousPoseRef = useRef<WorkingIndicatorCharacterState | undefined>(undefined);
-
   const waiting = !toolName && !compacting ? waitingOn : undefined;
   const thinking = !toolName && Boolean(isReasoning) && !compacting && !waiting;
   const stretchMs = useStretchElapsedMs(toolName ? `tool:${toolCallId ?? toolName}` : thinking ? "thinking" : null);
   const thinkingText = thinking ? getWorkingIndicatorThinkingText(stretchMs) : "";
   const longTool = Boolean(toolName) && stretchMs >= WORKING_INDICATOR_LONG_TOOL_MS;
 
+  // The pose belongs to its stretch (a tool call, a labelled think, a pose turn), never to the words beside it:
+  // a new status line keeps the pose, and a new stretch only steps away from the one before it.
+  const lastPoseRef = useRef<WorkingIndicatorCharacterState | undefined>(undefined);
+  const poseSeed = `${toolCallId ?? reasoningSeed ?? ""}:${poseEpoch}`;
+  const reasoning = !toolName?.trim() && Boolean(isReasoning);
+  const labelledThinking = reasoning && Boolean(thinkingText || compacting || waiting);
+  const characterState = useMemo(() => {
+    const basePose = getWorkingIndicatorCharacterState({ toolName, isReasoning, seed: poseSeed, avoid: lastPoseRef.current });
+    return basePose === "thinking" && labelledThinking ? pickWorkingIndicatorToolPose(poseSeed, lastPoseRef.current) : basePose;
+  }, [toolName, isReasoning, poseSeed, labelledThinking]);
+  useLayoutEffect(() => {
+    lastPoseRef.current = characterState;
+  }, [characterState]);
+
   const liveDisplay = useMemo(() => {
-    const seed = `${toolCallId ?? reasoningSeed ?? ""}:${poseEpoch}`;
-    const basePose = getWorkingIndicatorCharacterState({ toolName, isReasoning, seed, avoid: previousPoseRef.current });
-    const reasoning = basePose === "thinking";
-    const characterState = reasoning && (thinkingText || compacting || waiting) ? pickWorkingIndicatorToolPose(seed, previousPoseRef.current) : basePose;
     return {
       reasoning,
-      status: waiting ? waiting : reasoning ? thinkingText : longTool && toolName ? computeStillStatus(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
+      status: waiting ? waiting : reasoning ? thinkingText : longTool && toolName ? getWorkingIndicatorStillText(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
       characterState,
     };
-  }, [status, waiting, toolName, toolCallId, isReasoning, reasoningSeed, poseEpoch, thinkingText, compacting, longTool]);
-  previousPoseRef.current = liveDisplay.characterState;
-  const held = useMinimumVisibleValue(liveDisplay, liveDisplay.reasoning ? 0 : minimumVisibleMs, (a, b) => a.status === b.status && a.characterState === b.characterState);
+  }, [reasoning, status, waiting, toolName, toolCallId, thinkingText, longTool, characterState, tr]);
+  const liveDotsOnly = liveDisplay.characterState === "thinking" && !liveDisplay.status && !compacting;
+  const held = useMinimumVisibleValue(
+    liveDisplay,
+    liveDisplay.reasoning ? 0 : minimumVisibleMs,
+    (a, b) => a.status === b.status && a.characterState === b.characterState,
+    liveDotsOnly ? WORKING_INDICATOR_DOTS_SETTLE_MS : 0,
+  );
   const dotsOnly = held.characterState === "thinking" && !held.status && !compacting;
   const surface = useChatSurfaceLook();
   const pill = onPhone() ? PHONE_PILL : null;
@@ -130,7 +143,7 @@ export function WorkingIndicator({
       </box>
       {dotsOnly ? null : (
         <SwapText
-          text={compacting ? WORKING_INDICATOR_COMPACTING_TEXT : held.status}
+          text={compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status}
           look={pill ? pill.text : { ...surface.text, weight: 500 }}
           active={animationActive}
           animateInitial={false}

@@ -1,31 +1,33 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useMessages } from "@/i18n/client";
+import type { Messages } from "@/i18n/messages/en";
 import { prefersReducedMotion } from "./motion";
 import type { Look } from "./redesigns";
 import p from "./design-player.module.css";
 
 type Redesigns = typeof import("./redesigns");
 
-type Step = { look: string; label: string; ask: string; hold: number };
+type StepKey = keyof Messages["landing"]["design"]["steps"];
+type Step = { look: StepKey; hold: number };
 
-// 6 real onboarding looks (all except Sidebar/Studio) + 9 kept redesigns = 15 looks (6-for-6 swap).
 const STEPS: Step[] = [
-  { look: "horizon", label: "Horizon", ask: "Match the sky outside my window.", hold: 1600 },
-  { look: "blockWorld", label: "Block World", ask: "Build it out of blocks.", hold: 1800 },
-  { look: "sketchbook", label: "Sketchbook", ask: "Turn it into a spiral sketchbook.", hold: 1600 },
-  { look: "cozyIsland", label: "Cozy Island", ask: "Make it a cozy island getaway.", hold: 1700 },
-  { look: "spiritGarden", label: "Spirit Garden", ask: "Paint it like a quiet spirit garden.", hold: 1800 },
-  { look: "commandCenter", label: "Command Center", ask: "Now a 90s anime command center.", hold: 1700 },
-  { look: "tangerine", label: "Tangerine", ask: "Make your accent tangerine.", hold: 1200 },
-  { look: "paper", label: "Warm paper", ask: "Light mode. Warm, like paper.", hold: 1200 },
-  { look: "pin", label: "Always on top", ask: "Stay on top. Fade when I'm not using you.", hold: 1700 },
-  { look: "pet", label: "Desktop pet", ask: "Make a little you that lives on my desktop.", hold: 2000 },
-  { look: "pen", label: "Draw on screen", ask: "Give me a pen so I can draw right on you.", hold: 1400 },
-  { look: "penReal", label: "Make it real", ask: "Make this real.", hold: 1300 },
-  { look: "crayon", label: "Kid drawing", ask: "Make it look like my kid drew it.", hold: 1400 },
-  { look: "anime", label: "90s anime", ask: "Make it a 90s anime opening.", hold: 1500 },
-  { look: "platformer", label: "Platformer", ask: "Make it a platformer.", hold: 1500 },
+  { look: "horizon", hold: 1600 },
+  { look: "blockWorld", hold: 1800 },
+  { look: "sketchbook", hold: 1600 },
+  { look: "cozyIsland", hold: 1700 },
+  { look: "spiritGarden", hold: 1800 },
+  { look: "commandCenter", hold: 1700 },
+  { look: "tangerine", hold: 1200 },
+  { look: "paper", hold: 1200 },
+  { look: "pin", hold: 1700 },
+  { look: "pet", hold: 2000 },
+  { look: "pen", hold: 1400 },
+  { look: "penReal", hold: 1300 },
+  { look: "crayon", hold: 1400 },
+  { look: "anime", hold: 1500 },
+  { look: "platformer", hold: 1500 },
 ];
 
 const SWAP_MS = 900;
@@ -140,7 +142,6 @@ export function DesignPlayer() {
   const fillRef = useRef<HTMLSpanElement>(null);
   const [mod, setMod] = useState<Redesigns | null>(null);
   const [visible, setVisible] = useState(false);
-  // Start static at rest on Standard Stella (blue message bubbles), never auto-morphing on load.
   const [touring, setTouring] = useState(false);
   const [view, setView] = useState<View>(IDLE);
   const [clock] = useState(createClock);
@@ -150,6 +151,7 @@ export function DesignPlayer() {
     layoutRef.current = layout;
   });
   const reduced = useReducedMotion();
+  const m = useMessages("landing").design;
 
   const viewRef = useRef(view);
   useLayoutEffect(() => {
@@ -226,11 +228,14 @@ export function DesignPlayer() {
     void Promise.all([mod.loadFonts(look.fonts), warmed]).then(() => readyRef.current.add(step.look));
   };
 
-  useEffect(() => {
-    if (!mod) return;
-    void mod.loadFonts(mod.START.fonts);
+  const prepareFirstLooks = useEffectEvent((loaded: Redesigns) => {
+    void loaded.loadFonts(loaded.START.fonts);
     for (let i = 0; i < 6; i++) prepare(i);
-  }, [mod]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+
+  useEffect(() => {
+    if (mod) prepareFirstLooks(mod);
+  }, [mod]);
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -310,10 +315,35 @@ export function DesignPlayer() {
 
   const needsClock = visible && !reduced && (touring || view.step >= 0);
 
+  const startTour = useEffectEvent(() => say(0, LEAD_MS));
+
+  const advance = useEffectEvent((dt: number, fps: number) => {
+    const time = timeRef.current;
+    const v = viewRef.current;
+    time.total += dt;
+    if (v.step >= 0) {
+      const step = STEPS[v.step]!;
+      const lead = time.leadMs;
+      time.elapsed += dt;
+      const ready = readyRef.current.has(step.look);
+      if (!time.premounted && !time.swapping && ready && time.elapsed >= Math.max(0, lead - PREMOUNT_MS)) premount();
+      if (!time.swapping && time.elapsed >= lead) {
+        if (ready) swap();
+        else time.elapsed = lead;
+      }
+      if (touring && time.elapsed >= durOf(step)) {
+        say(v.step + 1, LEAD_MS);
+      }
+      const fill = fillRef.current;
+      if (fill && touring) fill.style.transform = `scaleX(${Math.min(1, time.elapsed / durOf(step)).toFixed(4)})`;
+    }
+    const skinT = SKIN_T0 + (time.total - time.lookStart) / 1000;
+    clock.set(Math.round(skinT * fps) / fps);
+  });
+
   useEffect(() => {
     if (!mod || !needsClock) return;
-    const time = timeRef.current;
-    if (touring && viewRef.current.step < 0) say(0, LEAD_MS);
+    if (touring && viewRef.current.step < 0) startTour();
     const fps = window.matchMedia("(pointer: coarse)").matches ? 30 : 60;
     let raf = 0;
     let last = performance.now();
@@ -321,30 +351,11 @@ export function DesignPlayer() {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(100, now - last);
       last = now;
-      const v = viewRef.current;
-      time.total += dt;
-      if (v.step >= 0) {
-        const step = STEPS[v.step]!;
-        const lead = time.leadMs;
-        time.elapsed += dt;
-        const ready = readyRef.current.has(step.look);
-        if (!time.premounted && !time.swapping && ready && time.elapsed >= Math.max(0, lead - PREMOUNT_MS)) premount();
-        if (!time.swapping && time.elapsed >= lead) {
-          if (ready) swap();
-          else time.elapsed = lead;
-        }
-        if (touring && time.elapsed >= durOf(step)) {
-          say(v.step + 1, LEAD_MS);
-        }
-        const fill = fillRef.current;
-        if (fill && touring) fill.style.transform = `scaleX(${Math.min(1, time.elapsed / durOf(step)).toFixed(4)})`;
-      }
-      const skinT = SKIN_T0 + (time.total - time.lookStart) / 1000;
-      clock.set(Math.round(skinT * fps) / fps);
+      advance(dt, fps);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [mod, needsClock, touring]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mod, needsClock, touring]);
 
   const go = (i: number) => {
     if (!mod) {
@@ -403,16 +414,16 @@ export function DesignPlayer() {
         })}
         <div className={p.asks}>
           {view.prevStep !== null ? (
-            <Bubble key={`a${view.prevStep}-out`} text={STEPS[view.prevStep]!.ask} leaving />
+            <Bubble key={`a${view.prevStep}-out`} text={m.steps[STEPS[view.prevStep]!.look].ask} leaving />
           ) : null}
           {view.step >= 0 ? (
-            <Bubble key={`a${view.step}`} text={STEPS[view.step]!.ask} follows={view.prevStep !== null} />
+            <Bubble key={`a${view.step}`} text={m.steps[STEPS[view.step]!.look].ask} follows={view.prevStep !== null} />
           ) : null}
         </div>
       </div>
 
       <div className={p.controls}>
-        <div className={p.picker} role="tablist" aria-label="Stella looks">
+        <div className={p.picker} role="tablist" aria-label={m.looksLabel}>
           <button
             type="button"
             role="tab"
@@ -421,7 +432,7 @@ export function DesignPlayer() {
             data-active={view.step === -1 ? "1" : "0"}
             onClick={resetStandard}
           >
-            Standard
+            {m.standard}
           </button>
           {STEPS.map((step, i) => {
             const active = i === view.step;
@@ -435,7 +446,7 @@ export function DesignPlayer() {
                 data-active={active ? "1" : "0"}
                 onClick={() => go(i)}
               >
-                <span>{step.label}</span>
+                <span>{m.steps[step.look].label}</span>
                 {active && touring && !reduced ? <span ref={fillRef} className={p.chipFill} aria-hidden="true" /> : null}
               </button>
             );
@@ -446,12 +457,12 @@ export function DesignPlayer() {
               className={p.tour}
               onClick={toggleTour}
               aria-pressed={touring}
-              aria-label={touring ? "Pause look tour" : "Play look tour"}
+              aria-label={touring ? m.pauseTourLabel : m.playTourLabel}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 {touring ? <path d="M5 3.5v9M11 3.5v9" /> : <path d="M5 3.5v9l7.5-4.5z" />}
               </svg>
-              <span>{touring ? "Pause" : "Play tour"}</span>
+              <span>{touring ? m.pause : m.playTour}</span>
             </button>
           )}
         </div>

@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { useEmailUnseenCount } from "@/features/email/email-unseen";
 import { translateNow, useT } from "@/shared/i18n";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { openIndexedView } from "../../../../desktop-rune/ui/apps/open-indexed-view";

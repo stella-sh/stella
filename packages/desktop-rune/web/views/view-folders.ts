@@ -15,7 +15,6 @@ type Movable = FileSystemHandle & { move?: (dir: FileSystemDirectoryHandle, name
 type Grant = { id: string; name: string; handle: Dir; at: number };
 
 const picker = () => (globalThis as { showDirectoryPicker?: (o?: { mode?: string }) => Promise<Dir> }).showDirectoryPicker;
-/** Entries one `list` call may look at, and that one `copy` may make. */
 const LIST_VISITS = 200_000;
 const COPY_ENTRIES = 20_000;
 const UNSUPPORTED = "This browser can't open folders for a view: use Stella on a computer, or Chrome or Edge";
@@ -31,7 +30,6 @@ export function browserFolderCapabilities(store: BrowserFileStore): ViewCapabili
     return grant;
   };
 
-  /** The folder holding `segments`' last name, made on the way when `create`. */
   const parentOf = async (grant: Grant, segments: string[], create: boolean): Promise<Dir> => {
     let dir = grant.handle;
     for (const name of segments.slice(0, -1)) {
@@ -45,7 +43,6 @@ export function browserFolderCapabilities(store: BrowserFileStore): ViewCapabili
     }
     return dir;
   };
-  /** What's at `segments`, or null. */
   const handleAt = async (grant: Grant, segments: string[]): Promise<{ parent: Dir | null; handle: FileSystemHandle } | null> => {
     if (!segments.length) return { parent: null, handle: grant.handle };
     let parent: Dir;
@@ -222,7 +219,6 @@ export function browserFolderCapabilities(store: BrowserFileStore): ViewCapabili
           }
           if (op === "move" && typeof movable.move === "function" && !there) await movable.move(dest, name);
           else {
-            // A folder moves only as itself: copying a tree and deleting the original could lose what changed meanwhile.
             if (op === "move" && source.handle.kind === "directory") throw new Error(`This browser can't move the folder "${folderPath(from)}"`);
             await copyInto(source.handle, dest, name, { entries: 0 });
             if (op === "move") await source.parent!.removeEntry(source.handle.name, { recursive: true });

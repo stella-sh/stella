@@ -119,7 +119,7 @@ Use the least expensive observation that answers the question:
 - Unknown structure at a branch or recovery point: `tab.axSnapshot()` (incremental; see below). It is not available in cloud browser sessions; there, and whenever the full DOM snapshot format is wanted, use `tab.snapshot()` or `page.domSnapshot()`.
 - Visual appearance, coordinates, or rendering: `tab.screenshot()`. The image is attached to the tool result automatically; the JavaScript return value is only a compact `{ attached, path, format, mimeType }` receipt. Do not pass that receipt to `codeRuntime.emitImage()`.
 
-Screenshot files stay on disk after the `code` call returns, so later `Bash`, `Read` or `drive_upload` calls can use the returned `path`. By default they go to `~/.stella/media/screenshots/<agent or conversation>/` and are deleted after 7 days (or sooner, oldest first, once that folder passes 1 GB). To keep one or put it somewhere specific, pass `path`: `await tab.screenshot({ path: "~/.stella/outputs/report/home.png" })` writes there (a relative path is relative to your working directory, `~` is your home, `.png`/`.jpg` picks the format) and that file is never cleaned up.
+Screenshot files stay on disk after the `code` call returns, so later `Bash` or `Read` calls can use the returned `path` (copy the file into `$STELLA_DRIVE` to put it in the user's Drive). By default they go to `~/.stella/media/screenshots/<agent or conversation>/` and are deleted after 7 days (or sooner, oldest first, once that folder passes 1 GB). To keep one or put it somewhere specific, pass `path`: `await tab.screenshot({ path: "~/.stella/outputs/report/home.png" })` writes there (a relative path is relative to your working directory, `~` is your home, `.png`/`.jpg` picks the format) and that file is never cleaned up.
 
 Do not take a snapshot after every action. Snapshot only when page structure is needed to choose the next step. Use a screenshot only when pixels matter.
 
@@ -193,7 +193,7 @@ A download never opens a save dialog, in Stella's browser or the user's own (eve
 
 ```js
 var file = await tab.waitForDownload(async () => await page.getByRole("button", { name: "Export MP4" }).click());
-file.path; // absolute path of the saved file, e.g. for Bash, Read or drive_upload
+file.path; // absolute path of the saved file, e.g. for Bash or Read
 ```
 
 `waitForDownload()` resolves once a download started after the action finishes (default timeout 60 s, `{ timeoutMs }` up to 600 s) and throws if it was cancelled. `await browser.downloads()` lists this session's recent downloads, newest first. Clicking a file input opens no picker: use `locator.setInputFiles([absolutePath])`. `window.print()` does nothing; take `tab.screenshot({ fullPage: true })` instead. In the user's own browser this covers files the server sends as downloads and `<a download>` links (blob:, data: and same-origin); a download that opens in a new tab or window, or a site's own "Save as" picker (`showSaveFilePicker`), still goes through Chrome as usual.

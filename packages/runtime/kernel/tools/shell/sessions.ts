@@ -17,6 +17,11 @@ import { runToolEffect } from "../effect-runtime.js";
 import { acquireAbortLatch } from "../../agent-core/abort-bridge.js";
 import { watchChildStdio } from "../../shared/child-stdio.js";
 import { sanitizeToolVisibleText } from "../safety.js";
+import { ShellChannelCapture, type ShellChannel } from "./channel-capture.js";
+import {
+  applyLoginShellSnapshot,
+  type LoginShellSnapshot,
+} from "./login-snapshot.js";
 import {
   buildShellEnv,
   describeShellSpawnFailure,
@@ -107,7 +112,20 @@ export type ManagedShellRecord = ShellRecord & {
   interactionTail: Promise<void>;
   acceptedWriteIds: Map<string, { fingerprint: string; acceptedAt: number }>;
   untold?: boolean;
+  claimed?: boolean;
   stoppedWithTask?: boolean;
+  /** stdout and stderr kept apart for the call that started it (pipe launches that asked for them). */
+  channels?: ShellChannelCapture;
+};
+
+/** How a trusted caller (a `code` cell's `sh`) shapes one launch; never from tool arguments. */
+export type ShellStartInternals = {
+  /** Keep stdout and stderr apart in `record.channels` (pipe launches only). */
+  channels?: boolean;
+  /** The environment buildShellEnv already produced for this launch. */
+  env?: NodeJS.ProcessEnv;
+  /** Start from this proven login-shell replay with a plain `-c` instead of sourcing the profile. */
+  loginSnapshot?: LoginShellSnapshot;
 };
 
 type PrunedShellSession = {
@@ -121,7 +139,6 @@ type PrunedShellSession = {
 };
 
 export const MAX_RETAINED_COMPLETED_SHELLS = 64;
-/** How long a finished command whose task hasn't heard about it yet is kept for that task. */
 export const UNTOLD_EXIT_KEPT_MS = 2 * 60 * 60_000;
 const MAX_PRUNED_SESSION_RECEIPTS = 16;
 export const COMPLETED_SHELL_TTL_MS = 30 * 60_000;
@@ -191,7 +208,7 @@ export const pruneCompletedShellSessions = (
     const expired = now - completedAt >= COMPLETED_SHELL_TTL_MS;
     if (!expired && retainedCompleted <= MAX_RETAINED_COMPLETED_SHELLS) break;
     if (record.pendingInteractions > 0) continue;
-    if (record.untold && now - completedAt < UNTOLD_EXIT_KEPT_MS) continue;
+    if ((record.untold || record.claimed) && now - completedAt < UNTOLD_EXIT_KEPT_MS) continue;
 
     retainPrunedSessionReceipt(state, record, now);
     state.shells.delete(record.id);
@@ -212,14 +229,11 @@ export function createShellState(
     throw new Error("createShellState requires a secretStateRoot.");
   }
 
-  const nodeShimDir =
-    options?.enableShellShims === false
-      ? undefined
-      : ensureNodeShim(secretStateRoot, options);
-  const windowsCliShimDir =
-    options?.enableShellShims !== false && process.platform === "win32"
-      ? ensureWindowsCliShims(secretStateRoot, options)
-      : undefined;
+  const shimsEnabled = options?.enableShellShims !== false;
+  let nodeShimResolved = false;
+  let cachedNodeShimDir: string | undefined;
+  let windowsCliShimResolved = false;
+  let cachedWindowsCliShimDir: string | undefined;
 
   return {
     shells: new Map(),
@@ -232,10 +246,24 @@ export function createShellState(
     stellaComputerCliPath: options?.stellaComputerCliPath,
     stellaMediaCliPath: options?.stellaMediaCliPath,
     stellaXApiCliPath: options?.stellaXApiCliPath,
-    ...(nodeShimDir ? { nodeShimDir } : {}),
+    get nodeShimDir(): string | undefined {
+      if (!shimsEnabled) return undefined;
+      if (!nodeShimResolved) {
+        nodeShimResolved = true;
+        cachedNodeShimDir = ensureNodeShim(secretStateRoot, options);
+      }
+      return cachedNodeShimDir;
+    },
     getStellaSiteAuth: options?.getStellaSiteAuth,
     getCloudBackendAuth: options?.getCloudBackendAuth,
-    ...(windowsCliShimDir ? { windowsCliShimDir } : {}),
+    get windowsCliShimDir(): string | undefined {
+      if (!shimsEnabled || process.platform !== "win32") return undefined;
+      if (!windowsCliShimResolved) {
+        windowsCliShimResolved = true;
+        cachedWindowsCliShimDir = ensureWindowsCliShims(secretStateRoot, options);
+      }
+      return cachedWindowsCliShimDir;
+    },
     cliBridgeSocketPath: options?.cliBridgeSocketPath,
     shellsEndWithTurn: options?.shellsEndWithTurn === true,
     lastDeferredDeleteSweepAt: 0,
@@ -378,6 +406,12 @@ export const listUntoldTaskShells = (
       ...(shell.stoppedWithTask ? { stoppedWithTask: true } : {}),
     }));
 
+export const listUntoldTaskExits = (state: ShellState): ShellExitSnapshot[] =>
+  [...state.shells.values()]
+    .filter((shell) => (shell.untold || shell.claimed) && !shell.running && shell.pendingInteractions === 0 && shell.owner?.agentId)
+    .map((shell) => readShellExitSnapshot(state, shell.id))
+    .filter((exit): exit is ShellExitSnapshot => exit !== null);
+
 export const claimShellExit = (
   state: ShellState,
   sessionId: string,
@@ -385,7 +419,10 @@ export const claimShellExit = (
   const record = state.shells.get(sessionId);
   if (!record?.untold || record.pendingInteractions > 0) return null;
   const snapshot = readShellExitSnapshot(state, sessionId);
-  if (snapshot) record.untold = false;
+  if (snapshot) {
+    record.untold = false;
+    record.claimed = true;
+  }
   return snapshot;
 };
 
@@ -394,7 +431,14 @@ export const releaseShellExit = (
   sessionId: string,
 ): void => {
   const record = state.shells.get(sessionId);
-  if (record) record.untold = true;
+  if (!record) return;
+  record.untold = true;
+  record.claimed = false;
+};
+
+export const ackShellExit = (state: ShellState, sessionId: string): void => {
+  const record = state.shells.get(sessionId);
+  if (record) record.claimed = false;
 };
 
 export type RunningShellSnapshot = {
@@ -403,7 +447,6 @@ export type RunningShellSnapshot = {
   cwd: string;
   startedAt: number;
   pid?: number;
-  /** Bytes the command has printed so far. */
   printed: number;
   tail: string;
 };
@@ -688,10 +731,17 @@ export const startShell = (
   onActivity?: (record: ManagedShellRecord, delta?: ShellOutputDelta) => void,
   launchOptions: ShellLaunchOptions = {},
   processIdentity?: ToolProcessIdentity,
+  internals: ShellStartInternals = {},
 ) => {
   maybeSweepDeferredDeletes(state);
   const id = crypto.randomUUID();
-  const launch = resolveStateShellLaunch(command, state, launchOptions);
+  const loginSnapshot = launchOptions.tty ? undefined : internals.loginSnapshot;
+  const launch = loginSnapshot
+    ? resolveStateShellLaunch(`${loginSnapshot.prefix}${command}`, state, {
+        ...launchOptions,
+        login: false,
+      })
+    : resolveStateShellLaunch(command, state, launchOptions);
 
   const failedRecord = (message: string, exitCode: number) => {
     const safeLaunchError = sanitizeToolVisibleText(message);
@@ -738,8 +788,6 @@ export const startShell = (
     id,
     command,
     cwd,
-    // Only an explicit status read or background-exit snapshot needs the full text.
-    // Normal progress and the final interaction use the delta or the unread buffer.
     get output() {
       return this.outputBuffer.snapshot().text;
     },
@@ -765,13 +813,15 @@ export const startShell = (
     acceptedWriteIds: new Map(),
   };
 
-  const append = (chunk: string, sanitizeImmediately: boolean) => {
+  const append = (
+    chunk: string,
+    sanitizeImmediately: boolean,
+    channel?: ShellChannel,
+  ) => {
     if (!chunk) return;
-    const delta = appendShellOutput(
-      record,
-      sanitizeImmediately ? sanitizeToolVisibleText(chunk) : chunk,
-      sanitizeImmediately,
-    );
+    const text = sanitizeImmediately ? sanitizeToolVisibleText(chunk) : chunk;
+    if (channel) record.channels?.push(channel, text);
+    const delta = appendShellOutput(record, text, sanitizeImmediately);
     if (!delta) return;
     notifyShellActivity(record);
     onActivity?.(record, delta);
@@ -793,39 +843,52 @@ export const startShell = (
     if (record.owner?.agentId) noteTaskShellsChanged(state);
   };
 
-  const shellEnv = buildShellEnv(
-    envOverrides,
-    state,
-    launchOptions.tty === true,
-  );
+  const baseEnv =
+    internals.env ??
+    buildShellEnv(envOverrides, state, launchOptions.tty === true);
+  const shellEnv = loginSnapshot
+    ? applyLoginShellSnapshot(baseEnv, loginSnapshot)
+    : baseEnv;
   if (launchOptions.tty) {
     let pendingExit: { exitCode: number | null; error?: Error } | undefined;
     let settleDeadlineAt = 0;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    // The terminal's own exit means its output has ended: Bun reports it once the PTY reads EOF, and the
+    // adapter delivers it after the decoder's last chunk and every earlier data delivery (one FIFO
+    // microtask queue). With it seen, a process exit has nothing left to wait for.
+    let terminalOutputEnded = false;
+
+    const finishPty = () => {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = undefined;
+      if (!pendingExit) return;
+      const { exitCode, error } = pendingExit;
+      pendingExit = undefined;
+      if (error) {
+        append(
+          describeShellSpawnFailure(
+            error,
+            launch,
+            cwd,
+            launchOptions,
+            "bun:terminal",
+          ),
+          true,
+        );
+      }
+      finish(error ? (exitCode ?? 1) : exitCode);
+    };
 
     const schedulePtyFinish = () => {
       if (!pendingExit || !record.running) return;
+      if (terminalOutputEnded) {
+        finishPty();
+        return;
+      }
       if (settleTimer) clearTimeout(settleTimer);
       const remaining = Math.max(0, settleDeadlineAt - performance.now());
       settleTimer = setTimeout(
-        () => {
-          if (!pendingExit) return;
-          const { exitCode, error } = pendingExit;
-          pendingExit = undefined;
-          if (error) {
-            append(
-              describeShellSpawnFailure(
-                error,
-                launch,
-                cwd,
-                launchOptions,
-                "bun:terminal",
-              ),
-              true,
-            );
-          }
-          finish(error ? (exitCode ?? 1) : exitCode);
-        },
+        finishPty,
         Math.min(PTY_OUTPUT_SETTLE_MS, remaining),
       );
       settleTimer.unref?.();
@@ -849,19 +912,17 @@ export const startShell = (
             schedulePtyFinish();
           },
           onTerminalExit: (terminalExitCode) => {
+            terminalOutputEnded = true;
             record.stdinOpen = false;
             notifyShellActivity(record);
             if (pendingExit) {
-              if (settleTimer) clearTimeout(settleTimer);
-              settleDeadlineAt = performance.now();
-              schedulePtyFinish();
+              finishPty();
             } else if (terminalExitCode !== 0 && record.running) {
               append("PTY stream closed unexpectedly.\n", true);
               if (record.pty) terminatePtyShellProcess(record.pty);
             }
           },
-        },
-        processIdentity,
+        },        processIdentity,
       );
       record.pty = pty;
       record.stdinOpen = true;
@@ -903,15 +964,18 @@ export const startShell = (
     record.child = child;
     record.stdinOpen = Boolean(child.stdin);
     record.kill = () => terminateShellProcess(child);
+    if (internals.channels) record.channels = new ShellChannelCapture();
 
     const stdoutDecoder = new StringDecoder("utf8");
     const stderrDecoder = new StringDecoder("utf8");
-    const appendPipe = (decoder: StringDecoder, data: Buffer) =>
-      append(decoder.write(data), true);
-    child.stdout?.on("data", (data: Buffer) => appendPipe(stdoutDecoder, data));
-    child.stderr?.on("data", (data: Buffer) => appendPipe(stderrDecoder, data));
-    child.stdout?.on("end", () => append(stdoutDecoder.end(), true));
-    child.stderr?.on("end", () => append(stderrDecoder.end(), true));
+    child.stdout?.on("data", (data: Buffer) =>
+      append(stdoutDecoder.write(data), true, "stdout"),
+    );
+    child.stderr?.on("data", (data: Buffer) =>
+      append(stderrDecoder.write(data), true, "stderr"),
+    );
+    child.stdout?.on("end", () => append(stdoutDecoder.end(), true, "stdout"));
+    child.stderr?.on("end", () => append(stderrDecoder.end(), true, "stderr"));
     child.stdin?.on("close", () => {
       record.stdinOpen = false;
       notifyShellActivity(record);
@@ -923,6 +987,7 @@ export const startShell = (
       append(
         describeShellSpawnFailure(error, launch, cwd, launchOptions),
         true,
+        "stderr",
       );
       finish(record.exitCode ?? 1);
     });

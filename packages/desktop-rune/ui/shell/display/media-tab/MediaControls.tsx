@@ -3,9 +3,12 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "
 import type { Insets, KeyEvent, SurfacePointer } from "../../../../host/rune-jsx/props";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons, useRetainedSurfaceActive } from "../../../kit";
-import { alpha, look, radius, useTokens } from "../../../theme";
+import { alpha, look, radius, useTokens, fixed, fontSize } from "../../../theme";
 import { systemFontFamily } from "../../../theme/system-font";
 import { useViewerPager } from "../../workspace-stage/viewer-pager";
+
+/** The phone audio panel's corner. */
+const MEDIA_PANEL_RADIUS = 16;
 
 const PLAYING_POLL_MS = 33;
 const IDLE_POLL_MS = 250;
@@ -400,7 +403,7 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
       pl={18}
       pr={10}
       py={16}
-      radius={16}
+      radius={MEDIA_PANEL_RADIUS}
       fill={alpha(tk.c.foreground, 0.04)}
       onDrag={pageDrag}
       keys={PLAYER_KEYS}
@@ -427,7 +430,7 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
       </box>
       <col grow={1} minW={0} gap={9}>
         {title ? (
-          <text {...look(13, 500)} color={tk.c.textStrong} truncate>
+          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} truncate>
             {title}
           </text>
         ) : null}
@@ -465,10 +468,10 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
           />
         </box>
         <row justify="between">
-          <text {...look(11, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
+          <text {...look(fontSize.xs, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
             {formatTime(clock.current)}
           </text>
-          <text {...look(11, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
+          <text {...look(fontSize.xs, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
             -{formatTime(remaining)}
           </text>
         </row>
@@ -485,13 +488,13 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
 export function AudioPlayerFace({ title }: { title?: string }) {
   const tk = useTokens();
   return (
-    <row w="full" align="center" gap={16} pl={18} pr={10} py={16} radius={16} fill={alpha(tk.c.foreground, 0.04)} inert>
+    <row w="full" align="center" gap={16} pl={18} pr={10} py={16} radius={MEDIA_PANEL_RADIUS} fill={alpha(tk.c.foreground, 0.04)} inert>
       <box shrink={false} w={42} h={42} radius={radius.full} center fill={alpha(tk.c.foreground, 0.09)}>
         <icon svg={PLAY_FILLED} view={24} size={17} color={tk.c.textStrong} />
       </box>
       <col grow={1} minW={0} gap={9}>
         {title ? (
-          <text {...look(13, 500)} color={tk.c.textStrong} truncate>
+          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} truncate>
             {title}
           </text>
         ) : null}
@@ -499,10 +502,10 @@ export function AudioPlayerFace({ title }: { title?: string }) {
           <box w="full" h={4} radius={radius.full} fill={alpha(tk.c.foreground, 0.14)} />
         </box>
         <row justify="between">
-          <text {...look(11, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
+          <text {...look(fontSize.xs, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
             {formatTime(0)}
           </text>
-          <text {...look(11, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
+          <text {...look(fontSize.xs, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
             -{formatTime(0)}
           </text>
         </row>
@@ -518,12 +521,14 @@ export function AudioPlayerFace({ title }: { title?: string }) {
 export function VideoPlayFace() {
   return (
     <box w={CENTER_PLAY} h={CENTER_PLAY} center radius={radius.full} fill="rgba(0,0,0,0.55)" inert>
-      <icon svg={PLAY_FILLED} view={24} size={26} color="#ffffff" x={1.5} />
+      <icon svg={PLAY_FILLED} view={24} size={26} color={fixed.white} x={1.5} />
     </box>
   );
 }
 
-const CHROME_LABEL = look(13.2, 400, { family: systemFontFamily() });
+/** The system player's chrome label size, matched to iOS. */
+const CHROME_LABEL_SIZE = 13.2;
+const CHROME_LABEL = look(CHROME_LABEL_SIZE, 400, { family: systemFontFamily() });
 const CHROME_THUMB_RADIUS = 6;
 const CENTER_PLAY = 56;
 
@@ -549,7 +554,7 @@ const ChromeButton = memo(function ChromeButton({ id, svg, size, label, onPress 
   const pageDrag = useViewerPager()?.drag;
   return (
     <box id={id} role="button" label={label} focusable shrink={false} w={40} h={40} center radius={radius.full} onPress={onPress} onDrag={pageDrag}>
-      <icon svg={svg} view={24} size={size} color="#ffffff" />
+      <icon svg={svg} view={24} size={size} color={fixed.white} />
     </box>
   );
 });
@@ -668,7 +673,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
       id={`${id}-player`}
       role="group"
       label={t("shell.audioPlayer.video")}
-      {...(frame ?? { grow: 1, minH: 0, w: "full", radius: 8, clip: 8 })}
+      {...(frame ?? { grow: 1, minH: 0, w: "full", radius: radius.md, clip: 8 })}
       onSize={(r: { w: number; h: number }) => setBox((b) => (b.w === r.w && b.h === r.h ? b : { w: r.w, h: r.h }))}
       {...(controls
         ? {
@@ -724,7 +729,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
           onPress={press}
           onDrag={pageDrag}
         >
-          <icon svg={PLAY_FILLED} view={24} size={26} color="#ffffff" x={1.5} />
+          <icon svg={PLAY_FILLED} view={24} size={26} color={fixed.white} x={1.5} />
         </box>
       ) : null}
       {controls ? (
@@ -738,12 +743,12 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
           <row h={40} align="center" pl={5} pr={4}>
             <ChromeButton id={`${id}-play`} svg={clock.playing ? CHROME_PAUSE : CHROME_PLAY} size={22} label={clock.playing ? t("shell.audioPlayer.pause") : t("shell.audioPlayer.play")} onPress={press} />
             {roomy ? (
-              <text {...CHROME_LABEL} color="#ffffff" features="'tnum' 1" ml={3} nowrap>
+              <text {...CHROME_LABEL} color={fixed.white} features="'tnum' 1" ml={3} nowrap>
                 {`${formatTime(clock.current)} / ${formatTime(clock.duration)}`}
               </text>
             ) : null}
             <box grow={1} />
-            <VolumeControl id={id} volume={volume} color="#ffffff" track="rgba(255,255,255,0.3)" />
+            <VolumeControl id={id} volume={volume} color={fixed.white} track="rgba(255,255,255,0.3)" />
             {onFullSize ? (
               <>
                 <box w={4} />
@@ -753,7 +758,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
             {onMore ? (
               <>
                 <box w={4} />
-                <ChromeButton svg={CHROME_MORE} size={21} label="More options" onPress={onMore} />
+                <ChromeButton svg={CHROME_MORE} size={21} label={t("shell.audioPlayer.moreOptions")} onPress={onMore} />
               </>
             ) : null}
           </row>
@@ -770,8 +775,8 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
             onSize={(r) => setBarWidth((prev) => (prev === r.w ? prev : r.w))}
           >
             <box absolute={{ left: Math.max(0, loadedLeft * barWidth - 2), top: 0, bottom: 0 }} w={loadedWidth * barWidth + Math.min(2, loadedLeft * barWidth)} corners={loadedLeft * barWidth > 2 ? [0, 2, 2, 0] : [2, 2, 2, 2]} fill="rgba(255,255,255,0.54)" instant />
-            <box absolute={{ left: 0, top: 0, bottom: 0 }} w={`${played * 100}%`} radius={radius.full} fill="#ffffff" instant />
-            <box absolute={{ left: 0, top: -4 }} x={played * barWidth - CHROME_THUMB_RADIUS} w={CHROME_THUMB_RADIUS * 2} h={CHROME_THUMB_RADIUS * 2} radius={radius.full} fill="#ffffff" instant />
+            <box absolute={{ left: 0, top: 0, bottom: 0 }} w={`${played * 100}%`} radius={radius.full} fill={fixed.white} instant />
+            <box absolute={{ left: 0, top: -4 }} x={played * barWidth - CHROME_THUMB_RADIUS} w={CHROME_THUMB_RADIUS * 2} h={CHROME_THUMB_RADIUS * 2} radius={radius.full} fill={fixed.white} instant />
             <ScrubArea
               inset={{ left: 0, right: 0, top: -12, bottom: -12 }}
               onScrub={(x, phase) => {

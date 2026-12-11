@@ -108,14 +108,10 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
   /// ("Maximum update depth exceeded").
   func perform(_ block: @escaping () -> Void) {
     guard let rl = runLoop, !stopped else { return }
-    #if STELLA_DEV
     let queued = CACurrentMediaTime()
-    #endif
     CFRunLoopPerformBlock(rl, CFRunLoopMode.defaultMode.rawValue) { [weak self] in
       guard let self, !self.stopped else { return }
-      #if STELLA_DEV
       self.waited(since: queued)
-      #endif
       self.fireDueTimers()
       block()
     }
@@ -180,9 +176,7 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
         }
       }
       guard let id = bestId, let t = bestTimer else { return }
-      #if STELLA_DEV
       stallMs = max(stallMs, (now - bestDate) * 1000)
-      #endif
       t.invalidate()
       if timers.removeValue(forKey: id) != nil { oneShotCount = max(0, oneShotCount - 1) }
       call("__timerFire", [id])
@@ -285,9 +279,9 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
   }
   #endif
 
-  #if STELLA_DEV
-  /// This thread's work since `lagBusy` last asked, for the dev builds' lag recorder: every call
-  /// into JS is timed here, and a call returns only once the microtasks it queued have run.
+  /// This thread's work since `lagBusy` last asked, for the lag recorder (every build): every
+  /// call into JS is timed here (two clock reads), and a call returns only once the microtasks it
+  /// queued have run.
   private var busyMs = 0.0, longestMs = 0.0, longestWhat = "", socketMessages = 0
   /// The longest a task (an event from outside, a timer) waited for this thread past its time:
   /// a stall, whatever kept the thread, measured without waking it.
@@ -296,7 +290,6 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
   private func waited(since t: CFTimeInterval) {
     stallMs = max(stallMs, (CACurrentMediaTime() - t) * 1000)
   }
-  #endif
 
   private func call(_ name: String, _ args: [Any]) {
     // A bundle that threw before it defined its handlers (an OTA being rolled back) gets nothing.
@@ -310,7 +303,6 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
       if !evaluating { cachedCallbacks[name] = looked }
       f = looked
     }
-    #if STELLA_DEV
     let t0 = CACurrentMediaTime()
     f.call(withArguments: args)
     let ms = (CACurrentMediaTime() - t0) * 1000
@@ -320,9 +312,6 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
       longestMs = ms
       longestWhat = ms < 30 ? String(name.dropFirst(2)) : describe(name, args)
     }
-    #else
-    f.call(withArguments: args)
-    #endif
   }
 
   /// What a long call was, from the app's own code and sizes only, never an event's contents
@@ -383,9 +372,7 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
       let t = Timer(timeInterval: interval, repeats: repeats) { [weak self] _ in
         guard let self else { return }
         let now = CACurrentMediaTime()
-        #if STELLA_DEV
         self.waited(since: due)
-        #endif
         if repeats {
           let step = max(interval, 0.0001)
           due += step * max(1, ((now - due) / step).rounded(.up))
@@ -425,7 +412,6 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
     set("storageGet", { [weak self] (k: String) -> Any in self?.storage.string(forKey: k) ?? NSNull() } as @convention(block) (String) -> Any)
     set("storageSet", { [weak self] (k: String, v: String) in self?.storage.set(v, forKey: k) } as @convention(block) (String, String) -> Void)
     set("storageRemove", { [weak self] (k: String) in self?.storage.removeObject(forKey: k) } as @convention(block) (String) -> Void)
-    #if STELLA_DEV
     set("lagBusy", { [weak self] () -> [Any] in
       guard let self else { return [0, 0, "", 0, 0] }
       defer { (self.busyMs, self.longestMs, self.longestWhat, self.socketMessages, self.stallMs) = (0, 0, "", 0, 0) }
@@ -440,7 +426,6 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
       guard let m = LagRecorder.Moment(rawValue: kind) else { return }
       DispatchQueue.main.async { LagRecorder.shared.mark(m, seconds: seconds) }
     } as @convention(block) (String, Double) -> Void)
-    #endif
     set("storageKeys", { [weak self] () -> [String] in
       guard let self else { return [] }
       return Array(self.storage.dictionaryRepresentation().keys).filter { self.storage.string(forKey: $0) != nil }

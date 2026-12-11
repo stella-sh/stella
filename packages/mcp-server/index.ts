@@ -134,7 +134,6 @@ const pick = (value: JsonObject, keys: readonly string[]) => {
   return out;
 };
 
-/** A result block in the SDK's schema shape: known keys only, in schema order. */
 const contentBlock = (block: unknown, index: number): ContentBlock | JsonObject => {
   if (!isObject(block)) throw new Error(`content[${index}] must be an object`);
   const annotations = isObject(block.annotations) ? pick(block.annotations, ANNOTATION_KEYS) : undefined;

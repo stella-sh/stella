@@ -1,5 +1,3 @@
-// Props of the Rune host elements. Each maps onto a Rune builder in engine/src (style.rs,
-// text.rs, input.rs, media.rs, webview.rs, windows.rs); host/ELEMENTS.md documents them.
 import type {} from "react";
 import type { Mods } from "../bridge";
 
@@ -28,6 +26,8 @@ export type Loop = {
   ease?: "linear" | "ease" | "easeIn" | "easeOut" | "easeInOut" | "step";
   /** A status indicator (working dots, a spinner, a progress bar, Stella's mark): keeps playing when the system asks for reduced motion, as the system's own spinners do. Only Stella's Reduce motion set to On stills it. */
   essential?: boolean;
+  /** Plays on while the window rests, where other decorative loops land on a still pose; a window whose GPU sleeps keeps drawing it without the GPU. For a small stepped flip-book (`ease: "step"` with a `beat`) that is the window's life, as Stella's mark is. */
+  live?: boolean;
   /** `sequence`: starts on the animation clock's next multiple of this many seconds, so sequences on the same beat change on the same frames (one frame for all, not one each). */
   beat?: number;
 };
@@ -114,10 +114,11 @@ export type Lit = { raised?: number; floating?: [number, number]; bevel?: [numbe
 export type BoxProps = {
   /** Stable identity: Rune key, memo id, anchor target and command target. */
   id?: string;
+  /** The document this subtree shows (a conversation, a View): input held while the host slept reaches a control only inside the same scopes. */
+  inputScope?: string;
   /** Drawn as written under any look: the look's element styler (`ui/looks`) skips it. Not inherited by children. */
   noLook?: boolean;
   children?: React.ReactNode;
-  // Layout
   w?: Size; h?: Size; minW?: Size; maxW?: Size; minH?: Size; maxH?: Size;
   grow?: number;
   /** Flex basis: `"auto"` starts from the content size (CSS `flex: 1 1 auto` with `grow`), a number is points, `"40%"` a fraction. With `grow` and no basis it is 0 (CSS `flex: 1`). */
@@ -141,7 +142,6 @@ export type BoxProps = {
    * toggling it doesn't rebuild the element (its glass, native field and state stay). */
   raise?: boolean | number | { order: number };
   dir?: "ltr" | "rtl";
-  // Paint
   fill?: Color; gradient?: Gradient; radial?: Radial;
   border?: Color; borderWidth?: number;
   /** Per-side widths in CSS order: top, right, bottom, left. */
@@ -160,7 +160,6 @@ export type BoxProps = {
   light?: Lighting;
   /** This element casts shadows and catches light under an enclosing `light`. */
   lit?: Lit;
-  // States
   hover?: Color; press?: Color; hoverFill?: Color; pressFill?: Color; hoverBorder?: Color; pressBorder?: Color;
   /** This element's colour while its nearest hover group is hovered. */
   hoverColor?: Color; hoverOpacity?: [number, number]; hoverGroup?: boolean;
@@ -178,7 +177,6 @@ export type BoxProps = {
   textScale?: number;
   /** Cache this settled subtree as a GPU bitmap tile across scrolls and repaints. */
   cache?: boolean;
-  // Transform and motion
   x?: number; y?: number; scale?: number; origin?: [number, number];
   /** Radians, clockwise; `Frame.rotate` too. */
   rotate?: number;
@@ -235,7 +233,6 @@ export type BoxProps = {
   matched?: string;
   /** The `matched` element moves in its destination's paint order and clips (under the labels drawn after it) rather than above the window. */
   matchedInPlace?: boolean;
-  // Interaction
   cursor?: Cursor;
   /** pointer-events:none for the whole subtree. */
   inert?: boolean;
@@ -246,13 +243,11 @@ export type BoxProps = {
   keys?: string[];
   windowDrag?: boolean; noWindowDrag?: boolean;
   windowResize?: "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
-  /** Tooltip. */
   title?: string; titleSide?: Side;
   /** Dragging this element out drags files or text to other apps. */
   dragOut?: { paths?: string[]; text?: string };
   /** Restrict `onDropFiles` to these extensions. */
   dropExts?: string[];
-  // Scroll
   scrollY?: boolean; scrollX?: boolean;
   /** Follow the end as content grows (chat). */
   stickBottom?: boolean;
@@ -278,13 +273,10 @@ export type BoxProps = {
   scrollIndicator?: { of: string; top: number; bottom: number; width: number; min: number; squeezed: number; hold: number; fade: { dur?: number; bounce?: number }; fill: string };
   /** Selectable texts inside select as one (drag across paragraphs, Cmd+A). */
   selectionGroup?: boolean;
-  // Accessibility
   role?: string; label?: string; checked?: boolean; expanded?: boolean; selected?: boolean;
-  // Overlays
   anchor?: { to: string; side?: Side; align?: "start" | "center" | "end"; gap?: number; fit?: boolean };
   /** Escape and (optionally) an outside click call `onDismiss`; traps focus, makes the rest inert. */
   modal?: { clickOutside?: boolean; wheelOutside?: boolean; /** `false`: closing leaves nothing focused (a Radix `onCloseAutoFocus` that prevents the return). */ returnFocus?: boolean; /** Native pages under it stay live and take their own presses, as under a non-modal Radix popover. */ livePages?: boolean };
-  // Events
   onPress?: () => void;
   /** A menu trigger: the mouse's primary button presses it as it goes down, not on release (as native menus and Radix/Kobalte triggers open). Keys, touch and assistive tech still press on the click. Set for you on every element a menu registers as its trigger (`useMenuTriggerPress`). */
   pressOnDown?: boolean;
@@ -298,6 +290,7 @@ export type BoxProps = {
   /** The element's size, on its first layout and whenever it changes; unlike `onLayout`, never for moving (scrolling) alone. */
   onSize?: (s: { w: number; h: number }) => void;
   onScroll?: (p: ScrollPos) => void;
+  onScrollEdge?: (p: ScrollPos & { handStart?: boolean; userAway?: boolean; nearTop?: boolean; nearBottom?: boolean; overscrolledEnd?: boolean; first?: boolean }) => void;
   onAtBottom?: (atBottom: boolean) => void;
   /** What a `glass` element sees behind it: mean luminance and its contrast (standard deviation), 0..1, sent when either moves by 0.04, at most every 120 ms. */
   onBackdrop?: (b: Backdrop) => void;
@@ -305,6 +298,8 @@ export type BoxProps = {
   onKey?: (e: KeyEvent) => void;
   onDismiss?: () => void;
   onDropFiles?: (paths: string[]) => void;
+  /** Plain text dropped from another app; on an element that also takes files, a drag carrying files drops as files. */
+  onDropText?: (text: string) => void;
   onDropHover?: (over: boolean) => void;
   onDrag?: (d: Drag) => void;
   /** A swipe from an `edgeDrag` zone: `edge` is the edge it moves away from. */
@@ -334,6 +329,8 @@ export type TextProps = BoxProps & {
   wrapAnywhere?: boolean;
   textAlign?: "start" | "center" | "end"; textCase?: "upper" | "lower";
   onLink?: (href: string) => void;
+  /** Right-click (control-click) on a link run, at window points: `href` is the link's id, as `onLink` gets it. It takes the press from the menus around the text. */
+  onLinkContextMenu?: (e: { href: string; x: number; y: number }) => void;
 };
 
 export type InputProps = Omit<TextProps, "onKey"> & {
@@ -390,6 +387,12 @@ export type VectorProps = BoxProps & {
   cache?: boolean;
   /** A whole `<svg>` document (gradients, clipPath, transforms), rasterized at 2x into this element on each change, replaced in place. Takes precedence over `paths`. */
   svg?: string;
+  /**
+   * With `svg`: once the raster of its current drawing is in its pixels (or couldn't be made), so it draws from the next
+   * frame on. A new element shows nothing until then, since big drawings rasterize off the UI thread. Engines with
+   * the `vector-drawn` feature only.
+   */
+  onDrawn?: () => void;
 };
 
 export type SurfacePointer = { kind: "move" | "down" | "up" | "leave"; x: number; y: number; button: "left" | "right" | "middle" | "back" | "forward" | "other" | null; buttons: number; clicks: number; mods: Mods; cancelled?: boolean };
@@ -436,6 +439,10 @@ export type MarkdownProps = BoxProps & {
   onTableAction?: (a: TableAction) => void;
   /** Right-click (control-click) on a link, at window points. */
   onLinkContextMenu?: (e: { href: string; x: number; y: number }) => void;
+  /** Right-click (control-click) on a code block outside its links (needs `mdStyle.codeFrame`), at window points. It takes the press from the menus around the Markdown. */
+  onCodeContextMenu?: (e: { index: number; language: string | null; source: string; x: number; y: number }) => void;
+  /** Right-click (control-click) on an image, with its source as written, at window points. */
+  onImageContextMenu?: (e: { src: string; alt: string; x: number; y: number }) => void;
   /** Looks for links whose href starts with `prefix`; the first match wins. */
   linkStyles?: LinkStyle[];
   /** Image sources as written → what to load (path, `file://`, `blob:N`). Sources not listed load as written. */
@@ -505,6 +512,10 @@ export type WebviewMessage = {
 };
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body: string | null };
 
+/** What a native HTML page reports: its first frame, that it must leave for a `<webview>`, or a link it was asked to follow. */
+
+/** An HTML document drawn by the engine itself (Blitz + Hermes), with no WebView: `html`, or a `file:` `url` to read. `url` is also what relative links resolve against. */
+
 export type WebviewProps = BoxProps & {
   url?: string; html?: string; transparent?: boolean; devtools?: boolean; userAgent?: string;
   /** JS run before the page's own scripts. */
@@ -545,6 +556,8 @@ export type WindowProps = {
   /** A click-through window still hears the pointer move over it (Electron's `setIgnoreMouseEvents(true, { forward: true })`). Windows only; macOS and Linux deliver no moves to it. */
   forwardMouse?: boolean;
   visible?: boolean;
+  /** Whether a show (`visible` turning true) takes the focus; false leaves it where it is (Electron's `showInactive`). Default true. */
+  activate?: boolean;
   /** Leaves the window out of screen captures and recordings (macOS sharingType none, Windows WDA_EXCLUDEFROMCAPTURE; Linux has none). */
   contentProtection?: boolean;
   /** The window's element keys are its own: a command that names a key without naming this window never reaches inside it, so another window (the draft preview's copy of the app) can hold the same keys. */

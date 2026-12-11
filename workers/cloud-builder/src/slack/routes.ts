@@ -345,7 +345,7 @@ const commands = async (
     await setInstallationOwner(env, teamId, null);
     await publishHome(env, { ...installation, ownerId: null }, userId);
     return ephemeral(
-      "Disconnected. Stella won't answer in this workspace until you connect a Stella account again.",
+      "Disconnected. Stella won't answer in this workspace and her previews are paused until you connect a Stella account again.",
     );
   }
   if (action === "connect" && installer) {

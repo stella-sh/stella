@@ -1,0 +1,17 @@
+{
+  "name": "@stella/hermes-host",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "What the Stella host runs on inside the engine's Hermes VM: Node, Bun and web APIs as JS shims over the engine's native functions (src/native.ts).",
+  "exports": {
+    ".": "./src/install.ts",
+    "./*": "./src/*.ts"
+  },
+  "devDependencies": {
+    "bun-types": "1.4.4"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

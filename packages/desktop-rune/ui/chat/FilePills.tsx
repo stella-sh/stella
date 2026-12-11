@@ -1,6 +1,7 @@
 import { memo, useState } from "react";
 import { fileDisplayName } from "@stella/contracts/file-display-name";
-import { getDisplayPayloadTitle } from "@stella/contracts/desktop/display-payload";
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
+import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-payload";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
 import { basenameOf, localFilePathForPayload } from "@/features/workspace-display/path-to-viewer";
@@ -11,20 +12,18 @@ import { contextMenu } from "./context-menu";
 import { translateNow, useT, useTPlural } from "@/shared/i18n";
 import { Icon, Icons, withStroke } from "../kit";
 import { Surface } from "../looks/seams";
-import { APP_TRACKING } from "../kit/compat";
-import { derive, fontSize, mix, radius, useTokens } from "../theme";
+import { APP_TRACKING, derive, fontSize, mix, radius, useTokens } from "../theme";
 import { useChatTextColor } from "./chat-text";
 import { OpenWithMenu } from "./OpenWithMenu";
 
 const PILL_CAP = 5;
 
-const pillName = (entry: ConversationFileEntry): string => (entry.payload.kind === "canvas-html" ? getDisplayPayloadTitle(entry.payload) : fileDisplayName(basenameOf(entry.path)));
+const pillName = (entry: ConversationFileEntry): string => (entry.payload.kind === "canvas-html" ? getDisplayPayloadTitleText(entry.payload, translateNow) : fileDisplayName(basenameOf(entry.path)));
 
 const FilePillView = ({ entry, onOpen, localFilePath }: { entry: ConversationFileEntry; onOpen: () => void; localFilePath?: string | null }) => (
   <FilePillButton kind={displayTabKindForPayload(entry.payload)} name={pillName(entry)} title={entry.path} onOpen={onOpen} localFilePath={localFilePath} />
 );
 
-/** desktop-ui's `FilePillButton`: one file pill, for a file that isn't a conversation entry (the Meet Stella guide). */
 export const FilePillButton = memo(function FilePillButton({ kind, name, title, onOpen, localFilePath }: { kind: string; name: string; title: string; onOpen: () => void; localFilePath?: string | null }) {
   const tokens = useTokens();
   const color = useChatTextColor(tokens.c.textStrong);
@@ -58,7 +57,8 @@ export const FilePillButton = memo(function FilePillButton({ kind, name, title, 
 
 const CloudFilePill = ({ entry }: { entry: ConversationFileEntry }) => {
   const openFile = useOpenConversationFile();
-  return <FilePillView entry={entry} onOpen={() => void openFile(entry)} />;
+  const drive = entry.cloudDriveFile;
+  return <FilePillView entry={entry} onOpen={() => void openFile(entry)} localFilePath={drive ? driveLinkTarget(drive.path) : null} />;
 };
 
 export const FilePill = memo(function FilePill({ entry }: { entry: ConversationFileEntry }) {
@@ -118,13 +118,13 @@ export const FilePills = memo(function FilePills({ files, variant = "row" }: { f
           gap={4}
           py={2}
           px={4}
-          radius={6}
+          radius={radius.sm}
           hoverGroup
           focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }}
           onPress={() => setExpanded((value) => !value)}
         >
           <box rotate={expanded ? Math.PI : 0} motion={{ dur: 0.2, bounce: 0 }}>
-            <Icon icon={withStroke(Icons.stella.ChevronDown, 2)} size={13} color={tokens.c.textWeak} />
+            <Icon icon={withStroke(Icons.stella.ChevronDown, 2)} size={13} color={tokens.c.textMuted} />
           </box>
           <text size={fontSize.xs} weight={500} color={tokens.c.textWeak} hoverColor={tokens.c.textStrong}>
             {expanded ? t("app.chat.agentCompletion.showLess") : tPlural("app.chat.agentCompletion.showMore", rest.length)}

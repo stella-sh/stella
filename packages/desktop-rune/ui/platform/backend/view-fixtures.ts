@@ -35,6 +35,5 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** A dev-only stand-in value for a backend view, set from devtools or a verify harness through `globalThis.__stellaViewFixtures`. */
 export const useViewFixture = (view: ViewName): unknown =>
   useSyncExternalStore(subscribe, () => fixtures.get(view));

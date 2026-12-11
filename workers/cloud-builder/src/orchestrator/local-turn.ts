@@ -4,6 +4,7 @@ import {
   isPiBrainClear,
   parsePiBrainFailoverBasis,
   parsePiBrainHost,
+  parsePiBrainMover,
   PI_BRAIN_ELSEWHERE_CODE,
   piBrainHostName,
   samePiBrainHost,
@@ -264,7 +265,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       (body as { failover?: unknown } | null)?.failover === true;
     const record = failover
       ? await this.failOverPiBrainTo(owner.ownerId, host, parsePiBrainFailoverBasis(body))
-      : await this.setPiBrain(host);
+      : await this.setPiBrain(host, parsePiBrainMover((body as { by?: unknown } | null)?.by));
     return json({ record } satisfies PiBrainResponse);
   }
 
@@ -343,9 +344,11 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       ) {
         throw new Error("history.read requires integer fromSeq and toSeq.");
       }
+      const head = this.journal.meta().next_seq - 1;
+      const at = (seq: number) => (seq < 0 ? Math.max(0, head + 1 + seq) : seq);
       const range = await this.archive.readRange(
-        Math.max(0, body.fromSeq as number),
-        body.toSeq as number,
+        Math.max(0, at(body.fromSeq as number)),
+        at(body.toSeq as number),
         BACKFILL_BATCH_RECORDS,
       );
       return forModel ? this.journal.withoutRemoved(range) : range;

@@ -1,5 +1,7 @@
+import { showToast } from "../../kit";
 import {
   driveLinkPath,
+  driveLinkTarget,
   isCloudWorkspacePath,
 } from "@stella/contracts/cloud-world-paths";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
@@ -12,7 +14,6 @@ import {
   openUrlInStellaBrowser,
 } from "@/features/chat/lib/stella-web-links";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
-import { showToast } from "@/ui/toast";
 import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 export { revealLabel };
 
@@ -21,7 +22,7 @@ import {
   type MenuAction,
   type MenuContext,
   type MenuSection,
-} from "./context-menu";
+} from "@/chat/context-menu";
 
 const nameOf = (path: string): string => path.split(/[\\/]/).pop() || path;
 
@@ -144,6 +145,8 @@ export type FileMenuOptions = {
   open?: () => void;
   image?: boolean;
   addToChat?: MenuAction | null;
+  /** Leave out "Copy link" for a Drive file where a Share menu already offers one. */
+  copyLink?: boolean;
 };
 
 type Presence = "here" | "missing" | "elsewhere";
@@ -185,6 +188,20 @@ export const fileMenu =
         { label: t("contextMenu.copyImage"), run: () => copyImage({ path }) },
       ]);
     }
+    const drive = driveLinkPath(path);
+    if (drive) {
+      const link = driveLinkTarget(drive);
+      const keep: MenuSection = options.copyLink === false ? [] : [{ label: t("contextMenu.copyLink"), run: () => copyText(link) }];
+      const add =
+        options.addToChat === undefined
+          ? canAddToChat()
+            ? { label: t("contextMenu.addToChat"), run: () => quoteInChat(link) }
+            : null
+          : options.addToChat;
+      if (add) keep.push(add);
+      if (keep.length > 0) sections.push(keep);
+      return sections;
+    }
     if (here) {
       sections.push([
         {
@@ -214,12 +231,22 @@ export const fileMenu =
   };
 
 export const linkMenu = (url: string): MenuSection => [
-  { label: t("contextMenu.open"), run: () => openInStellaBrowser(url) },
+  { label: t("contextMenu.openInStellaBrowser"), run: () => openInStellaBrowser(url) },
   {
     label: t("contextMenu.openInYourBrowser"),
     run: () => window.desktop?.system?.openExternal?.(url),
   },
   { label: t("contextMenu.copyLink"), run: () => copyText(url) },
+];
+
+export const otherLinkMenu = (href: string): MenuSection => [
+  { label: t("contextMenu.open"), run: () => window.desktop?.system?.openExternal?.(href) },
+  { label: t("contextMenu.copyLink"), run: () => copyText(href) },
+];
+
+export const webImageMenu = (url: string): MenuSection[] => [
+  [{ label: t("contextMenu.copyImage"), run: () => copyImage({ src: url }) }],
+  linkMenu(url),
 ];
 
 const selectionGroup = ({ selectionText, isEditable }: MenuContext) => {

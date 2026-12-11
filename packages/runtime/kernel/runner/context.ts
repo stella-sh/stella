@@ -1,5 +1,4 @@
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
-import { loadDeviceExecutionContext, loadEmailAccess, loadEmoteAccess, loadMediaAccess } from "./execution-context.js";
 import { resolveRuntimeSourceAsset } from "../shared/runtime-paths.js";
 import { createCloudTranscriptWriter } from "./cloud-transcript-write.js";
 import { createRuntimeLogger } from "../debug.js";
@@ -19,8 +18,6 @@ import type {
   PiCloudAgentThreads,
   StellaHostRunnerOptions,
 } from "./types.js";
-import { parseSpawnAgentModel } from "../tools/spawn-model.js";
-import { getCodexSubscriptionPreferences } from "../integrations/codex-subscription.js";
 import { computerOnlyInCloudMessage, computerOnlyProviderOf, isAccountProviderId } from "@stella/contracts/backend/providers";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { parseReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
@@ -65,7 +62,6 @@ import { readLocalOwnerEndpoint } from "../local-owner-endpoint.js";
 const AGENT_MESSAGE_TIMEOUT_MS = 15_000;
 const AGENT_SPAWN_TIMEOUT_MS = 30_000;
 
-/** An unanswered request may still have been carried out, which callers must tell from one never sent. */
 const cloudTimeout = (message: string) => new BackendRequestError({ code: "UNAVAILABLE", message, retryable: true, reason: "timeout" });
 
 export const createRunnerContext = ({
@@ -78,6 +74,8 @@ export const createRunnerContext = ({
   stellaMediaCliPath,
   stellaXApiCliPath,
   cliBridgeSocketPath,
+  requestMedia,
+  requestXApi,
   askUser,
   requestSecureInput,
   useSecureValue,
@@ -213,7 +211,7 @@ export const createRunnerContext = ({
       engine === "codex_cli"
         ? (spawnEngine?.model?.trim() ||
           (configuredModel?.startsWith("chatgpt/") ? configuredModel.slice("chatgpt/".length) : undefined) ||
-          getCodexSubscriptionPreferences(stellaDataDir, configuredModel).model)
+          (await import("../integrations/codex-subscription.js")).getCodexSubscriptionPreferences(stellaDataDir, configuredModel).model)
         : undefined;
     const resolvedLlm =
       engine === "default"
@@ -261,7 +259,7 @@ export const createRunnerContext = ({
         controlRequestId: sanitized.slice(0, 128),
       }))(),
       AGENT_MESSAGE_TIMEOUT_MS,
-      () => cloudTimeout("Stella's cloud did not answer, so the stop may not have reached the agent. Check agent_status, then try again."),
+      () => cloudTimeout("Stella's cloud did not answer, so the stop may not have reached the agent. Read history.threads() for it, then try again."),
     );
   };
 
@@ -276,6 +274,7 @@ export const createRunnerContext = ({
         return false;
       }
     };
+    const { parseSpawnAgentModel } = await import("../tools/spawn-model.js");
     const selection = parseSpawnAgentModel(model, validModel);
     const configured = getConfiguredModel(context, AGENT_IDS.GENERAL, resolveAgent(context, AGENT_IDS.GENERAL));
     const reference =
@@ -389,6 +388,8 @@ export const createRunnerContext = ({
     stellaMediaCliPath,
     stellaXApiCliPath,
     cliBridgeSocketPath,
+    ...(requestMedia ? { requestMedia } : {}),
+    ...(requestXApi ? { requestXApi } : {}),
     askUser,
     requestSecureInput,
     useSecureValue,
@@ -410,10 +411,15 @@ export const createRunnerContext = ({
     },
     agentHistoryQuery: async (args, toolContext) => {
       const query = context.state?.agentHistoryQuery;
-      if (!query || !toolContext.agentId) {
+      const orchestrator = toolContext.agentType === AGENT_IDS.ORCHESTRATOR;
+      if (!query || (!toolContext.agentId && !orchestrator)) {
         throw new Error("Your history is unavailable in this session.");
       }
-      return await query({ conversationId: toolContext.conversationId, threadId: toolContext.agentId, args });
+      return await query({
+        conversationId: toolContext.conversationId,
+        ...(toolContext.agentId && !orchestrator ? { threadId: toolContext.agentId } : {}),
+        args,
+      });
     },
     getCloudBackendAuth: () => {
       const baseUrl = context.state?.backendUrl?.trim();
@@ -465,6 +471,13 @@ export const createRunnerContext = ({
     cloudOwnerGeneration: getCloudOwnerGeneration,
     linkedFilePublisher,
     loadExecutionContext: async () => {
+      const {
+        loadAlwaysOn,
+        loadDeviceExecutionContext,
+        loadEmailAccess,
+        loadEmoteAccess,
+        loadMediaAccess,
+      } = await import("./execution-context.js");
       const authToken = context.state.authToken;
       const baseUrl = authToken ? await cloudRealtimeBaseUrl() : null;
       return loadDeviceExecutionContext({
@@ -480,7 +493,15 @@ export const createRunnerContext = ({
           }),
         loadEmail: () => loadEmailAccess(authToken ? context.backend.client() : null),
         loadEmotes: () => loadEmoteAccess(authToken ? context.backend.client() : null, baseUrl),
+        loadAlwaysOn: () => loadAlwaysOn(authToken ? context.backend.client() : null),
       });
+    },
+    loadAccountStanding: async () => {
+      if (context.state.hasConnectedAccount !== true || !context.state.authToken?.trim()) {
+        return undefined;
+      }
+      const { loadAccountStanding } = await import("./execution-context.js");
+      return await loadAccountStanding(context.backend.client());
     },
     paths: {
       extensionsPath: resolveRuntimeSourceAsset("extensions"),
@@ -508,6 +529,7 @@ export const createRunnerContext = ({
     releaseShellExit: toolHost.releaseShellExit,
     watchShellIdle: toolHost.watchShellIdle,
     readRunningShell: toolHost.readRunningShell,
+    ackShellExit: toolHost.ackShellExit,
     getThreadStatus: async (agentId: string, conversationId: string) =>
       (await context.state.backgroundExitTarget?.status(agentId, conversationId)) ??
       "canceled",

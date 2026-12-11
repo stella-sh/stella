@@ -8,6 +8,9 @@ import {
 import {
   RUNTIME_CLIENT_METHODS,
   type RuntimeClientAttachParams,
+  type RuntimeSleepAnswer,
+  type RuntimeSleepRequest,
+  type RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import type { RuntimeServerIdentity } from "../worker/server-identity.js";
@@ -27,10 +30,13 @@ import { forkDelayed, type WorkerTimerHandle } from "../worker/effect-runtime.js
 
 export type RuntimeClientServerHost = {
   start(): Promise<void>;
-  stop(): Promise<unknown>;
+  stop(options?: { restarting?: boolean; sleeping?: boolean }): Promise<unknown>;
+  noteRestarting?(): void;
+  noteClientsChanged?(clients: { count: number; held: readonly string[] | null; holdsPresence?: boolean }): void;
   ensureWorkerStarted(): Promise<unknown>;
   checkRuntimeStaleness(): Promise<void>;
   onAny(listener: (eventName: string, payload: unknown) => void): () => void;
+  sleepState?(): { blockers: string[]; ticket: RuntimeSleepTicket };
 };
 
 export type RuntimeHostHandlers = Record<
@@ -47,6 +53,7 @@ export type RuntimeClientServerOptions = {
   onShutdownRequested?: () => void;
   onQuitRequested?: () => Promise<void>;
   onRelaunching?: () => void;
+  onActivity?: () => void;
   identity?: RuntimeServerIdentity;
 };
 
@@ -82,10 +89,23 @@ const readAttachParams = (value: unknown): RuntimeClientAttachParams => {
   ) {
     throw invalidParams("runtime.attach needs initializeParams.");
   }
+  const sleep = params.sleep;
   return {
     initializeParams: init,
     ...(params.disableLocalScheduler === true
       ? { disableLocalScheduler: true }
+      : {}),
+    ...(sleep && typeof sleep === "object" && sleep.capable === true
+      ? {
+          sleep: {
+            capable: true as const,
+            ...(Array.isArray(sleep.heldSockets)
+              ? { heldSockets: sleep.heldSockets.filter((id): id is string => typeof id === "string") }
+              : {}),
+            ...(sleep.config && typeof sleep.config === "object" ? { config: sleep.config } : {}),
+            ...(sleep.resume && typeof sleep.resume === "object" ? { resume: sleep.resume } : {}),
+          },
+        }
       : {}),
   };
 };
@@ -123,8 +143,65 @@ export class RuntimeClientServer {
   private hostReady: Promise<void> | null = null;
   private stalenessTimer: WorkerTimerHandle | null = null;
   private closed = false;
+  private draining = false;
+  private closeComingBack = false;
+  private readonly sleepCapable = new WeakSet<JsonRpcPeer>();
+  private inFlight = 0;
 
   constructor(private readonly options: RuntimeClientServerOptions) {}
+
+  private noteActivity(): void {
+    this.options.onActivity?.();
+  }
+
+  beginDrain(): void {
+    if (this.draining) return;
+    this.draining = true;
+    getFileLogger()?.process("runtime.draining", { clients: this.clients.length, inFlight: this.inFlight });
+  }
+
+  private notAdmitted(what: string): RpcError {
+    return createRuntimeUnavailableError(
+      `The Stella runtime is shutting down; the ${what} was not admitted.`,
+      { notAdmitted: true },
+    );
+  }
+
+  sleepBlockers(): string[] {
+    const blockers: string[] = [];
+    if (this.closed) blockers.push("closing");
+    if (this.clients.length !== 1 || this.connections.size !== 1) blockers.push("clients");
+    else if (!this.sleepCapable.has(this.clients[0]!)) blockers.push("client-not-sleep-capable");
+    if (this.inFlight > 0) blockers.push("calls");
+    if (!this.host) blockers.push("host-not-ready");
+    else if (!this.host.sleepState) blockers.push("host-not-sleep-capable");
+    else blockers.push(...this.host.sleepState().blockers);
+    return blockers;
+  }
+
+  sleepTicket(): RuntimeSleepTicket {
+    return this.host?.sleepState?.().ticket ?? { wakeAt: null };
+  }
+
+  async proposeSleep(ticket: RuntimeSleepTicket, timeoutMs: number): Promise<boolean> {
+    const client = this.clients.length === 1 ? this.clients[0] : undefined;
+    if (!client || client.isClosed() || !this.sleepCapable.has(client)) return false;
+    const answer = await client.request<RuntimeSleepAnswer>(
+      RUNTIME_CLIENT_METHODS.SLEEP,
+      { ticket } satisfies RuntimeSleepRequest,
+      { timeoutMs },
+    );
+    return answer?.accept === true;
+  }
+
+  cancelSleep(): void {
+    for (const client of this.clients) {
+      try {
+        client.notify(RUNTIME_CLIENT_METHODS.SLEEP_CANCEL, {});
+      } catch {
+      }
+    }
+  }
 
   attach(peer: JsonRpcPeer): void {
     if (this.closed) {
@@ -142,11 +219,12 @@ export class RuntimeClientServer {
       if (!this.attachments.has(peer)) {
         throw invalidParams("Attach before stopping the runtime.");
       }
-      // Stop routing new host-handler RPCs to the quitting host immediately so in-flight worker
-      // tasks park in `waitForClient()` (and pause cleanly when `onQuitRequested` seals harnesses)
-      // instead of receiving `runtime-attachment-stale` errors.
       this.detachClient(peer);
       const quit = (params as { mode?: unknown } | null)?.mode === "quit";
+      if (!quit || (params as { comingBack?: unknown } | null)?.comingBack === true) {
+        this.closeComingBack = true;
+        this.noteRestarting();
+      }
       if (quit && this.options.onQuitRequested) {
         await this.options.onQuitRequested();
         return { ok: true };
@@ -158,8 +236,6 @@ export class RuntimeClientServer {
       if (!this.attachments.has(peer)) {
         throw invalidParams("Attach before relaunching.");
       }
-      // Remove the departing host from `clients` right away so worker host-handler RPCs wait for
-      // the next generation / relaunched host to attach rather than racing a closing socket.
       this.detachClient(peer);
       this.options.onRelaunching?.();
       return { ok: true };
@@ -173,7 +249,10 @@ export class RuntimeClientServer {
 
   private detachClient(peer: JsonRpcPeer): void {
     const index = this.clients.indexOf(peer);
-    if (index >= 0) this.clients.splice(index, 1);
+    if (index >= 0) {
+      this.clients.splice(index, 1);
+      this.host?.noteClientsChanged?.({ count: this.clients.length, held: null });
+    }
   }
 
   private wakeClientWaiters(): void {
@@ -186,7 +265,11 @@ export class RuntimeClientServer {
     return this.clients.length;
   }
 
-  async close(): Promise<void> {
+  noteRestarting(): void {
+    this.host?.noteRestarting?.();
+  }
+
+  async close(options: { restarting?: boolean; sleeping?: boolean } = {}): Promise<void> {
     if (this.closed) return;
     this.closed = true;
     this.stalenessTimer?.cancel();
@@ -195,7 +278,10 @@ export class RuntimeClientServer {
     const host = this.host;
     this.host = null;
     this.hostReady = null;
-    await host?.stop().catch(() => undefined);
+    const restarting = options.restarting === true || this.closeComingBack;
+    await host
+      ?.stop(options.sleeping ? { sleeping: true } : restarting ? { restarting: true } : undefined)
+      .catch(() => undefined);
     for (const peer of [...this.connections]) peer.dispose();
     this.wakeClientWaiters();
   }
@@ -204,6 +290,7 @@ export class RuntimeClientServer {
     peer: JsonRpcPeer,
     value: unknown,
   ): Promise<FencedRuntimeAttachResult> {
+    if (this.draining) throw this.notAdmitted("attach");
     const params = readAttachParams(value);
     const fence = readAttachFence(value);
     const identity = this.options.identity;
@@ -244,6 +331,10 @@ export class RuntimeClientServer {
     }
     this.attachments.set(peer, attachmentId);
     if (!this.clients.includes(peer)) this.clients.push(peer);
+    if (params.sleep?.capable) this.sleepCapable.add(peer);
+    else this.sleepCapable.delete(peer);
+    this.noteActivity();
+    const heldSockets = params.sleep?.heldSockets ?? [];
     this.wakeClientWaiters();
 
     const hostCreated = !this.hostReady;
@@ -258,6 +349,11 @@ export class RuntimeClientServer {
         }`,
       );
     }
+    this.host?.noteClientsChanged?.({
+      count: this.clients.length,
+      held: this.sleepCapable.has(peer) ? heldSockets : [],
+      holdsPresence: this.sleepCapable.has(peer),
+    });
     if (!hostCreated) {
       this.stalenessTimer?.cancel();
       this.stalenessTimer = forkDelayed(250, () => {
@@ -288,6 +384,7 @@ export class RuntimeClientServer {
       }
       this.host = host;
       host.onAny((name, payload) => {
+        this.noteActivity();
         for (const client of this.clients) {
           try {
             client.notify(RUNTIME_CLIENT_METHODS.EVENT, {
@@ -339,17 +436,26 @@ export class RuntimeClientServer {
         `Unknown runtime call: ${String(params?.method)}`,
       );
     }
+    if (this.draining) throw this.notAdmitted(`call ${params.method}`);
     const args = Array.isArray(params.args) ? params.args : [];
-    await this.hostReady;
-    const host = this.host as unknown as Record<
-      string,
-      (...args: unknown[]) => unknown
-    > | null;
-    const method = host?.[params.method];
-    if (!host || typeof method !== "function") {
-      throw createRuntimeUnavailableError("The Stella runtime is not running.");
+    const keepalive = params.method === "presenceSocketEvents";
+    this.inFlight += 1;
+    if (!keepalive) this.noteActivity();
+    try {
+      await this.hostReady;
+      const host = this.host as unknown as Record<
+        string,
+        (...args: unknown[]) => unknown
+      > | null;
+      const method = host?.[params.method];
+      if (!host || typeof method !== "function") {
+        throw createRuntimeUnavailableError("The Stella runtime is not running.");
+      }
+      return await method.apply(host, args);
+    } finally {
+      this.inFlight -= 1;
+      if (!keepalive) this.noteActivity();
     }
-    return await method.apply(host, args);
   }
 
   private hostHandlers(): RuntimeHostHandlers {
@@ -364,6 +470,21 @@ export class RuntimeClientServer {
   }
 
   private async requestClient(
+    name: RuntimeHostHandler,
+    args: unknown[],
+  ): Promise<unknown> {
+    const keepalive = name === "presenceSocket";
+    this.inFlight += 1;
+    if (!keepalive) this.noteActivity();
+    try {
+      return await this.requestClientNow(name, args);
+    } finally {
+      this.inFlight -= 1;
+      if (!keepalive) this.noteActivity();
+    }
+  }
+
+  private async requestClientNow(
     name: RuntimeHostHandler,
     args: unknown[],
   ): Promise<unknown> {
@@ -395,8 +516,6 @@ export class RuntimeClientServer {
         ) {
           throw error;
         }
-        // The host detached or rejected this route during a relaunch/swap: drop it and wait
-        // for the replacement host attachment to replay the request cleanly.
         if (stale) {
           this.detachClient(client);
           excludedPeer = client;

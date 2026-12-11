@@ -1,9 +1,3 @@
-/**
- * The marks Stella's own engines put in front of a failure's text,
- * "[<engine>/<reason>] …". Only these exact pairs are trusted: a provider's
- * or a tool's own text can start with something that looks like one, and it
- * must never be read as Stella's mark or copied into an anonymous count.
- */
 export const ENGINE_FAILURE_MARKS = {
   "claude-code": [
     "login-required",
@@ -28,7 +22,6 @@ export const ENGINE_FAILURE_MARKS = {
 
 const MARK = /^\s*\[([a-z-]+)\/([a-z-]+)\]/;
 
-/** Stella's own mark at the start of `text`, or null when it has none (or only a look-alike). */
 export const engineFailureMarkOf = (text: string): { engine: string; reason: string } | null => {
   const match = MARK.exec(text.toLowerCase());
   if (!match) return null;

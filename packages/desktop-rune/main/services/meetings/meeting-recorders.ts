@@ -1,14 +1,3 @@
-// Where a meeting's sound comes from, on each system. Both streams are recorded on this computer,
-// with no bot joining the call: the microphone (what the person says) and what the computer plays
-// (everyone else on the call). Either can be missing (no permission, no device); the recording goes on
-// with what there is.
-//
-// - Linux: PipeWire's `pw-record` (or PulseAudio's `parec`) for the default input, and the default
-//   output's monitor for what plays.
-// - macOS and Windows: the `meeting_capture` helper (ScreenCaptureKit / WASAPI loopback plus the
-//   microphone), which writes short WAV segments into the meeting's folder; they are read as they
-//   close and removed.
-
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { promises as fs, existsSync } from "node:fs";
 import path from "node:path";
@@ -16,10 +5,10 @@ import { testMicrophone, type MicEvent } from "../../../host/services/test-micro
 import { MeetingCaptureController } from "../meeting-capture-controller.js";
 import { decodeWav, RATE, toMono16k } from "./meeting-audio.js";
 import type { StreamName } from "./meeting-chunker.js";
+import { t } from "../i18n-service.js";
 
 export type RecorderSink = {
   audio(stream: StreamName, pcm: Int16Array, atMs: number): void;
-  /** A stream stopped by itself mid-meeting (its device went away). */
   lost(stream: StreamName, message: string): void;
 };
 
@@ -28,11 +17,9 @@ export type RecorderStart = { mic: boolean; system: boolean; reason?: string };
 export interface MeetingRecorder {
   start(sessionId: string, sessionDir: string): Promise<RecorderStart>;
   setPaused(paused: boolean): Promise<void>;
-  /** Resolves once every sample recorded before the stop has been handed to the sink. */
   stop(): Promise<void>;
 }
 
-/** How long a stream may take to deliver its first sound before it counts as unavailable. */
 const FIRST_AUDIO_MS = 3_000;
 
 const which = (command: string): boolean => {
@@ -41,7 +28,6 @@ const which = (command: string): boolean => {
   return result.status === 0;
 };
 
-/** Turns a byte stream of s16le into timed 16 kHz samples. */
 class PcmClock {
   private carry: Buffer | null = null;
   private baseMs = 0;
@@ -200,9 +186,55 @@ export class LinuxMeetingRecorder implements MeetingRecorder {
   }
 }
 
-type SegmentEntry = { stream?: string; file?: string; startedAtMs?: number };
+type SegmentEntry = { stream?: string; event?: string; error?: string; file?: string; startedAtMs?: number; endedAtMs?: number };
 
-/** macOS and Windows: the native helper records; its closed segments are read and removed. */
+const withoutBorrowedSilence = (pcm: Int16Array, startedAtMs: number, endedAtMs: number | undefined): Int16Array => {
+  if (typeof endedAtMs !== "number" || endedAtMs <= startedAtMs) return pcm;
+  let excess = pcm.length - Math.ceil(((endedAtMs - startedAtMs) * RATE) / 1000);
+  if (excess < RATE / 4) return pcm;
+  const out = new Int16Array(pcm.length);
+  let kept = 0;
+  for (const sample of pcm) {
+    if (sample === 0 && excess > 0) {
+      excess--;
+      continue;
+    }
+    out[kept++] = sample;
+  }
+  return out.subarray(0, kept);
+};
+
+export const readHelperSession = async (dir: string, fromLine: number, sink: RecorderSink, options: { keep?: boolean } = {}): Promise<{ next: number; files: string[] }> => {
+  const log = path.join(dir, "segments.jsonl");
+  const files: string[] = [];
+  if (!existsSync(log)) return { next: fromLine, files };
+  const lines = (await fs.readFile(log, "utf8")).split("\n").filter((line) => line.trim());
+  let read = fromLine;
+  for (; read < lines.length; read++) {
+    let entry: SegmentEntry;
+    try {
+      entry = JSON.parse(lines[read]!) as SegmentEntry;
+    } catch {
+      continue;
+    }
+    const stream = entry.stream === "system" ? "system" : entry.stream === "mic" ? "mic" : null;
+    if (!stream) continue;
+    if (entry.event === "lost") {
+      sink.lost(stream, entry.error || "the device stopped");
+      continue;
+    }
+    if (!entry.file || typeof entry.startedAtMs !== "number") continue;
+    const file = path.join(dir, stream, path.basename(entry.file));
+    const bytes = await fs.readFile(file).catch(() => null);
+    if (!bytes) continue;
+    const wav = decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    if (wav && wav.samples.length > 0) sink.audio(stream, withoutBorrowedSilence(toMono16k(wav), entry.startedAtMs, entry.endedAtMs), entry.startedAtMs);
+    files.push(file);
+    if (!options.keep) await fs.rm(file, { force: true }).catch(() => undefined);
+  }
+  return { next: read, files };
+};
+
 export class HelperMeetingRecorder implements MeetingRecorder {
   private controller: MeetingCaptureController;
   private dir: string | null = null;
@@ -235,15 +267,14 @@ export class HelperMeetingRecorder implements MeetingRecorder {
   async setPaused(paused: boolean): Promise<void> {
     const ok = paused ? await this.controller.pause() : await this.controller.resume();
     this.drain();
-    if (!ok) throw new Error(paused ? "The recording couldn't pause." : "The recording couldn't resume.");
+    if (!ok) throw new Error(paused ? t("meetings.errors.pauseFailed") : t("meetings.errors.resumeFailed"));
   }
 
   async stop(): Promise<void> {
     if (this.poll) clearInterval(this.poll);
     this.poll = null;
-    const result = await this.controller.stop().catch(() => null);
-    // A stop that didn't confirm ends the helper itself, so it can't go on recording.
-    if (!result?.ok) await this.controller.shutdown().catch(() => undefined);
+    await this.controller.stop().catch(() => null);
+    await this.controller.shutdown().catch(() => undefined);
     this.drain();
     await this.reading;
   }
@@ -257,25 +288,7 @@ export class HelperMeetingRecorder implements MeetingRecorder {
   private async readSegments(): Promise<void> {
     const dir = this.dir;
     if (!dir) return;
-    const log = path.join(dir, "segments.jsonl");
-    if (!existsSync(log)) return;
-    const lines = (await fs.readFile(log, "utf8")).split("\n").filter((line) => line.trim());
-    for (; this.readLines < lines.length; this.readLines++) {
-      let entry: SegmentEntry;
-      try {
-        entry = JSON.parse(lines[this.readLines]!) as SegmentEntry;
-      } catch {
-        continue;
-      }
-      const stream = entry.stream === "system" ? "system" : entry.stream === "mic" ? "mic" : null;
-      if (!stream || !entry.file || typeof entry.startedAtMs !== "number") continue;
-      const file = path.join(dir, stream, path.basename(entry.file));
-      const bytes = await fs.readFile(file).catch(() => null);
-      if (!bytes) continue;
-      const wav = decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-      if (wav && wav.samples.length > 0) this.sink.audio(stream, toMono16k(wav), entry.startedAtMs);
-      await fs.rm(file, { force: true }).catch(() => undefined);
-    }
+    this.readLines = (await readHelperSession(dir, this.readLines, this.sink)).next;
   }
 }
 

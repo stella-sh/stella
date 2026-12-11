@@ -30,7 +30,6 @@ const publish = () => {
   for (const listener of listeners) listener();
 };
 
-/** Fetches the approved list from Stella's backend: once a session, again hourly or when Emotes is turned on. */
 export const refreshEmoteList = (force = false): Promise<void> => {
   if (!backendUrl) return Promise.resolve();
   if (inflight) return inflight;
@@ -53,7 +52,6 @@ export const refreshEmoteList = (force = false): Promise<void> => {
   return inflight;
 };
 
-/** The account's Emotes setting, as the bridge reads it (off when signed out). */
 export const setEmotesEnabled = (value: boolean): void => {
   if (value === enabled) return;
   enabled = value;
@@ -66,10 +64,8 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** How `:name:` shortcodes show: drawn when Emotes is on, as a bare name when the list knows it, else as written. */
 export const useEmoteLookup = (): EmoteLookup => useSyncExternalStore(subscribe, () => lookup);
 
-/** Image URLs for the emotes drawn right now (name → provider CDN), or undefined while none are. */
 export const useEmoteSources = (): Record<string, string> | undefined => useSyncExternalStore(subscribe, () => sources);
 
 export const emoteNamed = (name: string): Emote | undefined => lookup.shown.get(name);

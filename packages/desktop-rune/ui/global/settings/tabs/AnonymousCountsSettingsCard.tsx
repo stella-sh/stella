@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ANONYMOUS_COUNTS_ENABLED } from "@stella/contracts/telemetry/anonymous-counts";
 import { useT } from "@/shared/i18n";
-import { SettingsToggleCard } from "./settings-toggle-card";
+import { SettingsToggleCard } from "@/settings/tabs/settings-toggle-card";
 
 export function AnonymousCountsSettingsCard() {
   const t = useT();

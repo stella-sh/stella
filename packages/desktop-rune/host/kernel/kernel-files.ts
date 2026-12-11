@@ -1,24 +1,19 @@
-// Single source of truth for the immutable Kernel boundary in Desktop Rune.
-// Used BOTH by the reloadable host+main bundler (to leave Kernel modules external so Gen N+1 binds
-// directly to live Kernel singletons) AND by update-plan.ts (to decide which file changes truly
-// require a process restart).
-
 import path from "node:path";
 
-/** Normalized paths relative to `packages/desktop-rune/` that live in the immutable Kernel. */
 export const KERNEL_MODULE_REL_PATHS = [
-  // Kernel infrastructure
   "host/kernel/bridge-io.ts",
   "host/kernel/host-scope.ts",
+  "host/kernel/native-timers.ts",
   "host/kernel/handover.ts",
   "host/kernel/kernel-files.ts",
   "host/kernel/platform-vault.ts",
   "host/kernel/kernel-registry.ts",
   "host/kernel/host-swapper.ts",
+  "host/kernel/checkout-move.ts",
   "host/kernel/index.ts",
 
-  // Process entry & React reconciler / DOM shell
   "host/main.tsx",
+  "host/hermes-main.ts",
   "host/app.tsx",
   "host/reconciler.ts",
   "host/store.ts",
@@ -30,7 +25,6 @@ export const KERNEL_MODULE_REL_PATHS = [
   "host/dom/intl.ts",
   "host/dom/websocket.ts",
 
-  // Kernel-owned host services (boot, UI loader/registry/scope, stamps, memory trim)
   "host/services/stdio.ts",
   "host/services/bun-guard.ts",
   "host/services/boot-trace.ts",
@@ -39,6 +33,7 @@ export const KERNEL_MODULE_REL_PATHS = [
   "host/services/memory-trim.ts",
   "host/services/host-modules.ts",
   "host/services/ui-scope.ts",
+  "host/services/transparent-frames.ts",
   "host/services/ui-loader.ts",
   "host/services/ui-registry.ts",
   "host/services/ui-cache.ts",
@@ -51,8 +46,9 @@ export const KERNEL_MODULE_REL_PATHS = [
   "host/services/drawn-menus.ts",
   "host/services/update-transition-scene.ts",
   "host/services/host-bundle.ts",
+  "host/services/shared-exe.ts",
+  "host/services/hermes-modules.ts",
 
-  // Core platform anchors owning process-lifetime OS handles, windows, sessions & Chromium
   "host/platform/engine.ts",
   "host/platform/ui-events.ts",
   "host/platform/clone.ts",
@@ -75,7 +71,16 @@ export const KERNEL_MODULE_REL_PATHS = [
 
 const KERNEL_REL_SET = new Set<string>(KERNEL_MODULE_REL_PATHS);
 
-/** Packages pinned in the immutable Kernel (shared with React reconciler); changing them requires a real restart. */
+export const KERNEL_PRIVATE_REL_PATHS = [
+  "host/kernel/kernel-registry.ts",
+  "host/kernel/host-swapper.ts",
+  "host/main.tsx",
+  "host/hermes-main.ts",
+  "host/app.tsx",
+  "host/services/stdio.ts",
+  "host/services/bun-guard.ts",
+] as const;
+
 export const KERNEL_PINNED_PACKAGES = new Set<string>([
   "react",
   "react-dom",
@@ -83,15 +88,12 @@ export const KERNEL_PINNED_PACKAGES = new Set<string>([
   "scheduler",
 ]);
 
-/** Explicit escape hatch marker a file/diff can carry when it reshapes in-memory state incompatibly. */
 export const REQUIRES_RESTART_MARKER = "@stella-requires-restart";
 
 const RUNE_PREFIX = "packages/desktop-rune/";
 
-/** Normalize any repo-relative path to forward slashes. */
 export const normalizeRepoPath = (relPath: string): string => relPath.replaceAll("\\", "/").replace(/^\.\//, "");
 
-/** Whether a repo-relative path belongs to the immutable Kernel (requires a real restart to apply). */
 export function isKernelSourcePath(repoRelPath: string): boolean {
   const norm = normalizeRepoPath(repoRelPath);
   if (norm.startsWith(`${RUNE_PREFIX}host/kernel/`)) return true;
@@ -106,7 +108,6 @@ export function isKernelSourcePath(repoRelPath: string): boolean {
   return false;
 }
 
-/** Whether a file inside `packages/desktop-rune/` is a child-process build script (auto-reloaded on next child spawn, no restart needed). */
 export function isChildBuildScriptPath(repoRelPath: string): boolean {
   const norm = normalizeRepoPath(repoRelPath);
   return (
@@ -115,23 +116,26 @@ export function isChildBuildScriptPath(repoRelPath: string): boolean {
     norm === `${RUNE_PREFIX}host/services/host-swap-child.ts` ||
     norm === `${RUNE_PREFIX}host/services/host-bundle-build.ts` ||
     norm === `${RUNE_PREFIX}host/services/host-bundle-plugin.ts` ||
+    norm === `${RUNE_PREFIX}host/services/workspace-packages.ts` ||
     norm === `${RUNE_PREFIX}host/vite-compat.ts`
   );
 }
 
-/** Given an absolute file path inside `repoRoot`, returns its canonical Kernel module ID (`@stella-kernel/<rel>`) if it is a Kernel module, else null. */
 export function kernelModuleIdForAbsolute(absFile: string, repoRoot: string): string | null {
   const rel = normalizeRepoPath(path.relative(repoRoot, absFile));
   if (!rel.startsWith(RUNE_PREFIX)) return null;
   const inside = rel.slice(RUNE_PREFIX.length);
   if (inside.startsWith("host/kernel/") || inside.startsWith("host/dom/") || KERNEL_REL_SET.has(inside)) {
-    // Strip extension so imports with or without `.ts`/`.tsx` resolve to the exact same key.
-    return `@stella-kernel/${inside.replace(/\.(tsx?|mjs|cjs|js)$/, "")}`;
+    return kernelModuleId(inside);
   }
   return null;
 }
 
-/** Whether a repo-relative path lives in the reloadable host+main generation (can hot-swap without restart). */
+const kernelModuleId = (inside: string) => `@stella-kernel/${inside.replace(/\.(tsx?|mjs|cjs|js)$/, "")}`;
+const KERNEL_PRIVATE_IDS = new Set<string>(KERNEL_PRIVATE_REL_PATHS.map(kernelModuleId));
+
+export const isKernelPrivateModuleId = (id: string): boolean => KERNEL_PRIVATE_IDS.has(id);
+
 export function isReloadableHostMainPath(repoRelPath: string): boolean {
   const norm = normalizeRepoPath(repoRelPath);
   if (isKernelSourcePath(norm) || isChildBuildScriptPath(norm)) return false;

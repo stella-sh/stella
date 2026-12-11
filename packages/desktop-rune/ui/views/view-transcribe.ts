@@ -1,6 +1,3 @@
-// `stella.transcribe` for views, wherever the chat UI runs (desktop, web, phone): the recording goes through the same
-// dictation routes as the composer (Stella's own, a key someone added, or this computer's model), cut at pauses for
-// long audio (show-stella/capture-transcript), and comes back as text with segments timed in seconds.
 import type { StellaViewTranscript } from "@/shared/lib/stella-view-transcribe";
 
 export async function viewTranscript(wav: ArrayBuffer): Promise<StellaViewTranscript> {

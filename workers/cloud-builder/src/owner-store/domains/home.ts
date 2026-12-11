@@ -342,6 +342,7 @@ const readState = (db: OwnerDbReader): StateRow => stateRow(db) ?? DEFAULT_STATE
 
 const writeState = (db: OwnerDb, ownerGeneration: string, patch: Partial<StateRow>): StateRow => {
   const next: StateRow = { ...readState(db), ...patch, owner_generation: ownerGeneration };
+  // sql-binds: one value per home_state column
   db.run(
     `INSERT INTO home_state (id, ${STATE_COLUMNS.join(", ")})
        VALUES (1, ${STATE_COLUMNS.map(() => "?").join(", ")})
@@ -611,8 +612,12 @@ const memorySync = (ctx: OwnerContext, expectedEpoch?: string) =>
     async () => assertSyncOpen(ctx.db, expectedEpoch).memory_epoch,
   );
 
-/** The account's memory files, or null while memory is off, being erased or unreadable (no upkeep then). */
-const upkeepMemoryFiles = async (ctx: OwnerContext): Promise<MemoryFileInfo[] | null> => {
+export const memoryIsOpen = (db: OwnerDbReader): boolean => {
+  const state = readState(db);
+  return state.memory_state === "open" && state.memory_enabled === 1;
+};
+
+export const upkeepMemoryFiles = async (ctx: OwnerContext): Promise<MemoryFileInfo[] | null> => {
   const state = readState(ctx.db);
   if (state.memory_state !== "open" || state.memory_enabled !== 1) return null;
   return await memorySync(ctx).list().catch(() => null);
@@ -1117,6 +1122,7 @@ const skillCatalog = (db: OwnerDbReader, agentType: "orchestrator" | "general") 
   );
   if (rows.length === 0) return [];
   const versionIds = rows.map((row) => row.version_id!);
+  // sql-binds: at most MAX_SKILLS (50) versions, the LIMIT of the query above
   const placeholders = versionIds.map(() => "?").join(", ");
   const allFiles = db.all<{
     version_id: string;

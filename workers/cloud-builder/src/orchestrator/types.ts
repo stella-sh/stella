@@ -1,13 +1,14 @@
 import type { AgentActivityEntry } from "@stella/contracts/conversation-agent-activity";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { ManagedModelAudience } from "@stella/contracts/gateway/capability";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 import type {
   CloudTurnContext,
   CloudTurnLane,
   CloudTurnSource,
 } from "@stella/contracts/turn-plane/turn-start";
 import type { MintedTurnCapability } from "../capability-signer.js";
-import type { CloudAgentControlReceipt } from "../cloud-agent-dispatch.js";
+import type { CloudAgentControlReceipt, PiAgentExecution } from "../cloud-agent-dispatch.js";
 import type { TurnPhase } from "../conversation-types.js";
 import type { LocalTerminalPhase } from "../local-turn-protocol.js";
 
@@ -56,8 +57,8 @@ export type ChatTurnRequest = {
   execution: CloudExecutionSelection;
   audience: ManagedModelAudience;
   budgetMicroCents: number;
-  /** Near a paid limit: new conversations use the lighter model until then (ms). */
   lighterUntil?: number;
+  standing?: AccountStanding;
   lane: CloudTurnLane;
   source?: CloudTurnSource;
   title?: string;
@@ -75,7 +76,6 @@ export type ChatTurnRequest = {
   ownerPurgeGeneration?: string;
   ownerPurgeLeaseId?: string;
   queuedAt?: number;
-  /** The journal's newest row when this message arrived while another turn was still running. */
   sentAfterSeq?: number;
 };
 
@@ -191,6 +191,7 @@ export type PiThreadRecord = {
   ownerGeneration: string;
   threadId: string;
   description: string;
+  execution?: PiAgentExecution;
   originDeviceId?: string;
   attempts: PiThreadAttemptRecord[];
   settledThrough: number;

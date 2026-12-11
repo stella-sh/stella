@@ -9,8 +9,6 @@ export type CloudConversation = {
   activity?: string;
 };
 
-export type { WorkspaceApp as CloudApp } from "@stella/contracts/workspace-apps";
-
 export type CloudAgentThread = {
   threadId: string;
   ownerId: string;

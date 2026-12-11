@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useMessages } from "@/i18n/client";
+import { rich } from "@/i18n/format";
 import { prefersReducedMotion } from "./motion";
 import f from "./models-act.module.css";
 
@@ -22,6 +24,7 @@ const MORE = [
 ];
 
 export function ModelsAct() {
+  const m = useMessages("landing").models;
   const sectionRef = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
   const [running, setRunning] = useState(false);
@@ -50,7 +53,7 @@ export function ModelsAct() {
   return (
     <section ref={sectionRef} className={f.act} data-tone="dark" data-bg="#000000" aria-labelledby="models-title">
       <h2 id="models-title" className={f.title}>
-        Your <span>plan.</span>
+        {rich(m.title, { span: (c, k) => <span key={k}>{c}</span> })}
       </h2>
       <ul className={f.leads}>
         {LEADS.map((lead, i) => (
@@ -67,7 +70,7 @@ export function ModelsAct() {
           </li>
         ))}
       </ul>
-      <ul className={f.more} aria-label="And other models">
+      <ul className={f.more} aria-label={m.otherModels}>
         {MORE.map((m, i) => (
           <li key={m.name} style={{ ["--i" as string]: i }}>
             <span

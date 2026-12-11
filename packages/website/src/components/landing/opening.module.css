@@ -6,7 +6,6 @@
   --cta-h: 64px;
   position: relative;
   height: var(--h);
-  /* Sideways only: the Linux install menu under the CTA opens past the hero's bottom edge. */
   overflow-x: clip;
 }
 
@@ -57,7 +56,7 @@
 
 .mascot {
   position: absolute;
-  right: clamp(24px, 9vw, 240px);
+  inset-inline-end: clamp(24px, 9vw, 240px);
   top: clamp(52px, 5svh, 90px);
   width: min(42vw, 64svh, 680px);
   aspect-ratio: 1;
@@ -100,12 +99,19 @@
 .title {
   margin: 0;
   font-family: var(--l-sans);
-  font-size: var(--title);
+  font-size: calc(var(--title) * var(--title-fit, 1));
   font-weight: 820;
   line-height: 0.84;
   letter-spacing: -0.062em;
   color: #0a0a0d;
   transition: color 900ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* CJK glyphs run wider than the Latin the hero size was tuned for. */
+@media (max-width: 700px) {
+  :global(html:is([lang="ja"], [lang="ko"], [lang="zh-Hans"], [lang="zh-Hant"])) .title {
+    font-size: calc(var(--title) * 0.8 * var(--title-fit, 1));
+  }
 }
 
 :global([data-scene="dark"]) .title {
@@ -129,6 +135,7 @@
 
 .sub {
   max-width: 48ch;
+  text-wrap: balance;
   margin: clamp(16px, 2.6svh, 30px) 0 0;
   font-size: clamp(18px, 1.75vw, 28px);
   font-weight: 520;
@@ -145,23 +152,20 @@
 
 .cta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 22px;
+  gap: 14px 22px;
   min-height: var(--cta-h);
   margin-top: var(--cta-gap);
   animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 260ms both;
 }
 
-.free {
-  font-family: var(--l-sans), system-ui, sans-serif;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+.cta :global(.free-note) {
   color: rgba(10, 10, 13, 0.55);
   transition: color 900ms ease;
 }
 
-:global([data-scene="dark"]) .free {
+:global([data-scene="dark"]) .cta :global(.free-note) {
   color: rgba(255, 255, 255, 0.6);
 }
 
@@ -195,10 +199,12 @@
 @media (max-width: 700px) {
   .hero {
     --title: 14.6vw;
-    --h: max(92svh, 640px);
+    --hero-top: 92px;
+    --h: auto;
     --cta-gap: clamp(22px, 3.4svh, 34px);
     display: flex;
     flex-direction: column;
+    padding-bottom: 36px;
   }
 
   .copy {
@@ -213,22 +219,20 @@
     font-size: 18px;
   }
 
+  .copy {
+    z-index: 2;
+  }
+
   .mascot {
-    position: relative;
-    inset: auto;
-    order: 1;
-    flex: 1 1 0;
-    min-height: 0;
-    width: auto;
-    max-width: 64vw;
-    margin: 14px auto 24px;
-    align-self: center;
+    top: calc(var(--hero-top) + var(--title) * 0.62);
+    inset-inline-end: 8px;
+    width: 29vw;
+    z-index: 0;
   }
 
   .cta {
     flex-wrap: wrap;
     row-gap: 14px;
-    min-height: 142px;
     align-content: flex-start;
   }
 }

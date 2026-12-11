@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { checkpointConnectionOffThread } from "@stella/node-shared/storage/wal-checkpoints";
 import {
   getDesktopDatabasePath,
   initializeDesktopDatabase,
@@ -20,6 +21,7 @@ import type {
   CloudConversationCacheLifecycleAuthority,
   CloudConversationCachePurgeResult,
   CloudConversationCacheReplaceResult,
+  CloudConversationCacheSerializedSnapshot,
   CloudConversationCacheSnapshot,
 } from "@stella/contracts/cloud-conversation-cache";
 import type {
@@ -59,10 +61,10 @@ export class LocalChatHistoryService {
   }
 
   private open(): void {
-    const db = openNodeSqliteDatabase(
-      getDesktopDatabasePath(this.stellaAppDir),
-    );
+    const dbPath = getDesktopDatabasePath(this.stellaAppDir);
+    const db = openNodeSqliteDatabase(dbPath);
     initializeDesktopDatabase(db);
+    checkpointConnectionOffThread(db, dbPath);
     this.db = db;
     this.store = new SessionStore(db);
   }
@@ -306,6 +308,21 @@ export class LocalChatHistoryService {
     payload: unknown,
   ): Promise<CloudConversationCacheSnapshot | null> {
     return this.getCloudConversationCacheStore().request("read", payload);
+  }
+
+  readCloudConversationCacheSerialized(
+    payload: unknown,
+  ): Promise<CloudConversationCacheSerializedSnapshot | null> {
+    return this.getCloudConversationCacheStore().request(
+      "read-serialized",
+      payload,
+    );
+  }
+
+  peekCloudConversationCache(
+    payload: unknown,
+  ): Promise<CloudConversationCacheSerializedSnapshot | null> {
+    return this.getCloudConversationCacheStore().request("peek", payload);
   }
 
   replaceCloudConversationCache(

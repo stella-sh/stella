@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { COPY_PROMPT_LABELS, type CopyPromptLabels } from "@/components/copy-prompt-labels";
 
 async function copyText(text: string) {
   try {
@@ -30,10 +31,17 @@ async function copyText(text: string) {
 export function CopyPromptButton({
   text,
   className,
+  what = "prompt",
+  labels = COPY_PROMPT_LABELS,
 }: {
   text: string;
   className?: string;
+  /** What is being copied, for screen readers: "prompt" or "command". */
+  what?: "prompt" | "command";
+  /** Translated words for the prompt button (commands keep English). */
+  labels?: CopyPromptLabels;
 }) {
+  const command = what === "command";
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -60,17 +68,17 @@ export function CopyPromptButton({
         type="button"
         className={className}
         onClick={handleCopy}
-        aria-label={copied ? "Prompt copied" : "Copy prompt"}
+        aria-label={command ? (copied ? "Command copied" : "Copy command") : copied ? labels.promptCopied : labels.copyPrompt}
       >
         {copied ? (
           <Check size={14} strokeWidth={2.4} aria-hidden="true" />
         ) : (
           <Copy size={14} strokeWidth={2.2} aria-hidden="true" />
         )}
-        <span>{copied ? "Copied" : "Copy"}</span>
+        <span>{copied ? labels.copied : labels.copy}</span>
       </button>
       <span className="visually-hidden" aria-live="polite">
-        {copied ? "Prompt copied to clipboard" : ""}
+        {copied ? (command ? "Command copied to clipboard" : labels.promptCopiedLive) : ""}
       </span>
     </span>
   );

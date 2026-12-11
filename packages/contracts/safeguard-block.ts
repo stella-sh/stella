@@ -182,6 +182,7 @@ export const safeguardEventOfRecord = (record: {
 
 export type SafeguardNotice = {
   turnId: string;
+  model?: string;
   title: string;
   description: string;
   remove: { label: string };
@@ -199,6 +200,7 @@ export const safeguardNotice = (fold: SafeguardFold): SafeguardNotice | null => 
   const who = block.model ? `${block.model}'s safety system stopped it. ` : "";
   return {
     turnId: block.turnId,
+    ...(block.model ? { model: block.model } : {}),
     title: block.afterRemoval ? "Still stopped by the safety system" : "This reply was stopped",
     description: block.afterRemoval
       ? "Something earlier in the conversation is probably setting it off. Remove these messages too, or start fresh: your history stays, and Stella begins again without the earlier context."
@@ -243,18 +245,6 @@ export const withoutSafeguardRemoved = <Record extends { seq: number; kind: stri
   return records.filter(
     (record) => !spans.some((span) => record.seq === span.cardSeq) && !inRemovedSpan(spans, record),
   );
-};
-
-export const safeguardRemovedClientMsgIds = (
-  records: readonly { seq: number; kind: string; card?: unknown; role?: string; clientMsgId?: string }[],
-): ReadonlySet<string> => {
-  const spans = removedSpans(records);
-  const ids = new Set<string>();
-  if (spans.length === 0) return ids;
-  for (const record of records) {
-    if (record.role === "user" && record.clientMsgId && inRemovedSpan(spans, record)) ids.add(record.clientMsgId);
-  }
-  return ids;
 };
 
 export const SAFEGUARD_TERMINAL_NOTICE = "The model's safety system stopped this reply.";

@@ -18,21 +18,17 @@ export type ComposerShellProps = {
   inputId?: string;
   leading?: ReactNode;
   trailing?: ReactNode;
-  /** The shell alone, without `.composer`'s padded column (the companion's composer). */
   bare?: boolean;
-  /** Above the field, inside the shell (attachment tiles). */
   header?: ReactNode;
-  /** In place of the field and its buttons (the dictation recording bar). */
   replace?: ReactNode;
   keys?: string[];
   onKey?: ComposerTextareaProps["onKey"];
+  marks?: ComposerTextareaProps["marks"];
+  /** Holds the shell expanded at this many lines whatever its text (a demo that must not change height); unset, it follows its text. */
+  lines?: number;
 };
 
-/**
- * desktop-ui's bare `.composer > .composer-shell > form.composer-form`: the pill that springs to a
- * two-row card once the text wraps, with an add button (`leading`) and the animated submit button.
- */
-export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey }: ComposerShellProps) {
+export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey, marks, lines }: ComposerShellProps) {
   const tokens = useTokens();
   const fallbackId = `composer-shell-input:${useId()}`;
   const id = inputId ?? fallbackId;
@@ -44,9 +40,9 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
   const allowAsciiFastPath = !tokens.look?.fonts;
   const asciiUpperW = !hasNewline && allowAsciiFastPath && pillFieldW > 0 ? upperBoundPrintableAsciiLineWidth(value, fontSize.md) : null;
   const plainlyShort = asciiUpperW !== null && asciiUpperW < measureW;
-  const needsMeasure = !replace && value.length > 0 && pillFieldW > 0 && !hasNewline && !plainlyShort;
+  const needsMeasure = !replace && lines === undefined && value.length > 0 && pillFieldW > 0 && !hasNewline && !plainlyShort;
   if ((!needsMeasure || value.length === 0) && pillTextH !== 0) setPillTextH(0);
-  const expanded = !replace && value.length > 0 && pillFieldW > 0 && (hasNewline || (!plainlyShort && pillTextH > LINE + 0.5));
+  const expanded = !replace && (lines !== undefined || (value.length > 0 && pillFieldW > 0 && (hasNewline || (!plainlyShort && pillTextH > LINE + 0.5))));
   const look = composerShellLook(tokens);
   const submittable = canSubmit ?? (!disabled && value.trim().length > 0);
   const lead = leading ?? <ComposerAddButton disabled />;
@@ -87,6 +83,7 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
               placeholder={placeholder}
               disabled={disabled}
               minH={expanded ? 36 : 28}
+              {...(lines !== undefined ? { minLines: lines } : {})}
               pt={expanded ? 10 : 3.5}
               pb={expanded ? 2 : 3.5}
               px={expanded ? 16 : PILL_INPUT_PAD_X}
@@ -94,6 +91,7 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
               onSubmit={() => {
                 if (submittable) onSubmit();
               }}
+              {...(marks ? { marks } : {})}
               {...(keys ? { keys } : {})}
               {...(onKey ? { onKey } : {})}
             />

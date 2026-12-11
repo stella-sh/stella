@@ -1,16 +1,15 @@
 import type { AnswerPage } from "@/lib/answers";
 
-// Generated from the reviewed drafts; edit the copy here directly.
 type AppPage = Omit<AnswerPage, "kind">;
 
-const FREE = "Free with the ChatGPT, Claude or Gemini plan you already pay for.";
+const FREE = "Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.";
 
 export const APP_PAGES_DATA: AppPage[] = [
   {
     slug: "free-headliner-alternative",
     queries: ["free Headliner alternative", "Headliner alternative no watermark", "make audiograms on Mac for free", "batch podcast audiograms", "audiogram maker without subscription"],
     metaTitle: "A free Headliner alternative for podcast audiograms",
-    metaDescription: "Ask Stella (stella.sh) for an audiogram maker and it makes one on your computer: episode, cover and timestamps in, waveform clips out. Free on your AI plan.",
+    metaDescription: "Ask Stella (stella.sh) for an audiogram maker and it makes one on your computer: episode, cover and timestamps in, waveform clips out. Free, no AI plan needed.",
     eyebrow: "Headliner alternative",
     headline: "A free Headliner alternative.",
     lede: "Ask Stella for an audiogram maker. It makes one on your computer.",
@@ -31,7 +30,7 @@ export const APP_PAGES_DATA: AppPage[] = [
       { title: "Runs on your computer.", body: "Episodes stay on your computer and the clips render right there. No uploads and no queue." },
     ],
     questions: [
-      { q: "Is it really free?", a: "Yes. Stella runs on the ChatGPT, Claude or Gemini plan you already pay for, and the app it makes is yours to keep." },
+      { q: "Is it really free?", a: "Yes. Stella needs no account or AI plan, your ChatGPT, Claude or Gemini plan works too, and the app it makes is yours to keep." },
       { q: "Can it make a whole month of clips at once?", a: "Yes. Give it a list of timestamps and it renders every clip in one go." },
     ],
   },
@@ -97,6 +96,7 @@ export const APP_PAGES_DATA: AppPage[] = [
   },
   {
     slug: "free-timebolt-alternative",
+    app: "silence-cutter",
     queries: ["free TimeBolt alternative", "remove silence and export an editable timeline", "free jump cutter for talking head videos", "trim long pauses and keep selected gaps"],
     metaTitle: "A free TimeBolt alternative for an editable jump cut",
     metaDescription: "Turn long pauses into cuts you can still change. Stella (stella.sh) makes a desktop app to preview the gaps, keep a beat you like and export a timeline.",
@@ -319,7 +319,7 @@ export const APP_PAGES_DATA: AppPage[] = [
     slug: "free-textexpander-alternative",
     queries: ["free TextExpander alternative", "TextExpander alternative for canned email replies", "email reply shortcuts with fill-in fields", "turn saved email replies into snippets"],
     metaTitle: "A free TextExpander alternative for fill-in email replies",
-    metaDescription: "Ask Stella (stella.sh) for a saved-replies app: type ;refund, fill in the blanks and copy the finished email. A free TextExpander alternative on your AI plan.",
+    metaDescription: "Ask Stella (stella.sh) for a saved-replies app: type ;refund, fill in the blanks and copy the finished email. A free TextExpander alternative, no AI plan needed.",
     eyebrow: "TextExpander alternative",
     headline: "A free TextExpander alternative.",
     lede: "Keep the reply. Change the details. Ask Stella and it makes the app.",
@@ -647,6 +647,7 @@ export const APP_PAGES_DATA: AppPage[] = [
   },
   {
     slug: "fix-srt-subtitle-drift",
+    app: "subtitle-sync-fixer",
     queries: ["fix SRT subtitle drift with two timestamps", "Kapwing alternative for retiming subtitles", "subtitles start in sync then get later", "shift SRT timing and export VTT free"],
     metaTitle: "A Kapwing alternative for fixing SRT subtitle drift",
     metaDescription: "Subtitles start close but drift by the last line? Ask Stella (stella.sh) for an app that uses two timestamps to retime your SRT and save a corrected file.",
@@ -674,6 +675,7 @@ export const APP_PAGES_DATA: AppPage[] = [
   },
   {
     slug: "free-duplicate-photo-cleaner-alternative",
+    app: "duplicate-file-finder",
     queries: ["free Duplicate Photo Cleaner alternative", "offline duplicate photo finder with large previews", "compare similar photos on a recovered drive", "review duplicate photos side by side on Mac"],
     metaTitle: "Duplicate Photo Cleaner alternative with large previews",
     metaDescription: "Ask Stella (stella.sh) for a photo reviewer that finds matching and similar pictures on a recovered drive. Compare large previews before setting copies aside.",

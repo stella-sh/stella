@@ -8,6 +8,8 @@ import {
   budgetRequiredMicroCents,
 } from "@stella/contracts/gateway/api";
 import {
+  CAPABILITY_RETRY_DELAYS_MS,
+  capabilityRefusalRetryable,
   createGatewaySessionClient,
   dpopHeadersForSessionCapability,
   gatewayDeviceVerificationError,
@@ -25,13 +27,13 @@ import {
 import type { DeviceSigner } from "@stella/node-shared/home/device";
 import { fetchWithDeadline, fetchWithInactivity, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import type { StellaAgentType, StellaGatewayAccess, StellaModelSpec } from "../provider/stella.ts";
+import { standInActive, standInStellaSpecs } from "../provider/stand-in.ts";
 
 export type DesktopGatewayOptions = {
   gatewayOrigin: string;
   getAuthToken(): Promise<string | undefined> | string | undefined;
   refreshAuthToken?(): Promise<string | undefined> | string | undefined;
   getDeviceSigner(): Promise<DeviceSigner> | DeviceSigner;
-  /** While signed out: the Stella backend that gives this device a trial. */
   trialBackendUrl?(): string | null | undefined;
 };
 
@@ -56,8 +58,18 @@ const capabilityExhausted = async (response: Response): Promise<boolean> => {
 const dpopInvalid = async (response: Response): Promise<boolean> =>
   (response.status === 400 || response.status === 401) && (await errorCode(response)) === "dpop_invalid";
 
+const KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES = 16_384;
+// A `"stream": true` member right after `{` or `,`. Inside a JSON string every `"` is escaped, so this
+// only matches object members, never prompt text; a nested match only costs a keepalive (the safe side).
+const STREAM_TRUE_MEMBER = /[{,]\s*"stream"\s*:\s*true\b/u;
+
 const wantsKeepalive = (request: Request, body: ArrayBuffer | undefined): boolean => {
   if (!body || request.method !== "POST" || !isKeepaliveRelayPath(new URL(request.url).pathname)) return false;
+  if (body.byteLength > KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES) {
+    // Scan the whole body without JSON.parse: SDKs put `stream` after `messages`, so it sits mid-body,
+    // and a streamed reply wrapped in a keepalive envelope arrives only when the model has finished.
+    return !STREAM_TRUE_MEMBER.test(new TextDecoder().decode(body));
+  }
   try {
     const parsed = JSON.parse(new TextDecoder().decode(body)) as { stream?: unknown } | null;
     return parsed?.stream !== true;
@@ -176,8 +188,25 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
       throw error;
     }
     if (!fresh) return response;
-    const retried = await send(request, body, fresh);
-    return trial && (await capabilityExhausted(retried)) ? trialSignInRequiredResponse() : retried;
+    let current = fresh;
+    let retried = await send(request, body, current);
+    if (trial) return (await capabilityExhausted(retried)) ? trialSignInRequiredResponse() : retried;
+    for (const delayMs of CAPABILITY_RETRY_DELAYS_MS) {
+      if (!(await capabilityRefusalRetryable(retried))) break;
+      await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, delayMs)), request.signal);
+      const required =
+        retried.status === 402 ? budgetRequiredMicroCents(await retried.clone().json().catch(() => null)) : undefined;
+      const next = (
+        await raceAbort(
+          session.refreshCapability(current, required === undefined ? {} : { minimumMicroCents: required }),
+          request.signal,
+        )
+      )?.trim();
+      if (!next) break;
+      current = next;
+      retried = await send(request, body, current);
+    }
+    return retried;
   };
 
   return {
@@ -187,7 +216,6 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
       if (!capability) throw new Error("Stella is not signed in.");
       return capability;
     },
-    // Stella's own plan refusals carry its mark from here on (see markStellaGatewayRefusal).
     fetch: async (input, init) =>
       markStellaGatewayRefusal(
         await relayFetch(input, init),
@@ -196,17 +224,26 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
   };
 }
 
+const MODEL_RESOLVE_CACHE_TTL_MS = 5 * 60_000;
+const modelResolveCache = new Map<string, { spec: StellaModelSpec; expiresAt: number }>();
+
 export async function resolveStellaModels(
   access: StellaGatewayAccess,
   gatewayOrigin: string,
   alias: string,
   agentTypes: readonly StellaAgentType[],
 ): Promise<StellaModelSpec[]> {
+  if (standInActive()) return standInStellaSpecs(alias, agentTypes);
+  const origin = gatewayOrigin.replace(/\/+$/, "");
+  const now = Date.now();
   return Promise.all(
     agentTypes.map(async (agentType) => {
+      const cacheKey = `${origin}\0${alias}\0${agentType}`;
+      const cached = modelResolveCache.get(cacheKey);
+      if (cached && cached.expiresAt > now) return cached.spec;
       const response = await fetchWithDeadline(
         (url, init) => access.fetch(url, init),
-        `${gatewayOrigin.replace(/\/+$/, "")}${GATEWAY_RESOLVE_PATH}`,
+        `${origin}${GATEWAY_RESOLVE_PATH}`,
         {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/json" },
@@ -218,7 +255,7 @@ export async function resolveStellaModels(
         throw new Error(`Stella gateway could not resolve ${alias} for ${agentType}: ${response.status} ${await response.text()}`);
       }
       const resolution = (await response.json()) as GatewayModelResolution;
-      return {
+      const spec: StellaModelSpec = {
         agentType,
         alias,
         protocol: resolution.protocol,
@@ -226,7 +263,9 @@ export async function resolveStellaModels(
         supportsImages: resolution.supportsImages,
         ...(resolution.contextWindow !== undefined ? { contextWindow: resolution.contextWindow } : {}),
         ...(resolution.maxOutputTokens !== undefined ? { maxOutputTokens: resolution.maxOutputTokens } : {}),
-      } satisfies StellaModelSpec;
+      };
+      modelResolveCache.set(cacheKey, { spec, expiresAt: Date.now() + MODEL_RESOLVE_CACHE_TTL_MS });
+      return spec;
     }),
   );
 }

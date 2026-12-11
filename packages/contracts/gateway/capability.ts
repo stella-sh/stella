@@ -1,5 +1,6 @@
 import type { CloudExecutionSelection } from "../agent-engine.js";
-import type { StellaUsageLimitReason } from "../stella-usage-limit.js";
+import type { StellaUsageLimitCause, StellaUsageLimitReason } from "../stella-usage-limit.js";
+import { HYBRID_JWS_ALGORITHM, type HybridPublicJwk } from "../hybrid-jws.js";
 
 export const GATEWAY_CAPABILITY_AUDIENCE = "stella-model-gateway" as const;
 
@@ -13,6 +14,7 @@ export type GatewayCapabilityIssuer =
   (typeof GATEWAY_CAPABILITY_ISSUERS)[keyof typeof GATEWAY_CAPABILITY_ISSUERS];
 
 export const GATEWAY_CAPABILITY_ALGORITHM = "ES256" as const;
+export const GATEWAY_CAPABILITY_HYBRID_ALGORITHM = HYBRID_JWS_ALGORITHM;
 
 export type GatewayCapabilityKind = "session" | "turn";
 
@@ -44,14 +46,12 @@ export type GatewayCapabilityClaims = {
   budgetMicroCents: number;
   maxRequests?: number;
   dpk?: string;
+  dpq?: string;
   turn?: GatewayTurnBinding;
   credential?: GatewayNativeCredentialProvider;
   ledgerScope?: "owner-relay-v2";
   usageLimit?: StellaUsageLimitReason;
-  /**
-   * Near a paid limit: until this time (ms), conversations the gateway hasn't
-   * seen on the plan's model start on the lighter one.
-   */
+  usageCause?: StellaUsageLimitCause;
   lighterUntil?: number;
 };
 
@@ -62,8 +62,14 @@ export const GATEWAY_CAPABILITY_CLOCK_SKEW_S = 60;
 // Derive from the host's WebCrypto definitions: Node/Bun expose the JWK type
 type GatewayJsonWebKey = Exclude<Awaited<ReturnType<typeof crypto.subtle.exportKey>>, ArrayBuffer>;
 
+/** `staged` on a hybrid key keeps its issuer's ES256 keys accepted; a hybrid key without it retires them. */
 export type GatewayJwks = {
-  keys: Array<{ kid: string; jwk: GatewayJsonWebKey; issuer: GatewayCapabilityIssuer }>;
+  keys: Array<{
+    kid: string;
+    jwk: GatewayJsonWebKey | HybridPublicJwk;
+    issuer: GatewayCapabilityIssuer;
+    staged?: boolean;
+  }>;
 };
 
 export const isManagedModelAudience = (
@@ -72,17 +78,14 @@ export const isManagedModelAudience = (
   typeof value === "string" &&
   (MANAGED_MODEL_AUDIENCES as readonly string[]).includes(value);
 
-/** Cloud-builder asks the gateway to stop a replaced session capability taking new requests. */
 export type GatewayCapabilityCloseRequest = {
   jti: string;
   budgetMicroCents: number;
   expiresAt: number;
-  /** The owner and generation it was minted for: a capability the owner's relay gate accounts is closed there. */
   ownerId?: string;
   generation?: string;
 };
 
-/** What the closed capability had spent and still holds for requests in flight. */
 export type GatewayCapabilityCloseResult = {
   spentMicroCents: number;
   reservedMicroCents: number;

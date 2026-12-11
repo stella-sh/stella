@@ -1,6 +1,8 @@
-import { promises as fs } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, promises as fs, readFileSync } from "node:fs";
 import path from "node:path";
-import { removeScratchDir } from "@stella/node-shared/app-source/dir-links.js";
+import { dlopen, FFIType } from "bun:ffi";
+import { removeScratchDir, removeTree } from "@stella/node-shared/app-source/dir-links.js";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import {
   buildOnScratch,
@@ -8,15 +10,24 @@ import {
   stageAndClassifyDependencies,
   warmDependencies,
   type GateResult,
+  engineRunsNextBoot,
+  type KeepBootBundles,
+  type WarmUnits,
 } from "./update-gate.js";
 import { classifyChangeSet, classifyUpdate, installs, type UpdatePlan } from "./update-plan.js";
 import { mergeInBackground, type ModelResolve } from "./update-merge.js";
 import { preparingProgress, type AppSourcePreparing } from "@stella/contracts/desktop/app-source";
+import { launchEnv } from "../../../host/services/ui-env.ts";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 export type ResolveLevel = "none" | "rerere" | "model";
 
 const LEVELS: ResolveLevel[] = ["none", "rerere", "model"];
 const rank = (level: ResolveLevel | undefined) => LEVELS.indexOf(level ?? "none");
+
+/** Versions from Stella's own release line: the only candidates whose build scripts run before the user applies them. */
+const UPSTREAM_REF_PREFIX = "refs/remotes/stella-upstream/";
 
 export type PrepareJob = {
   head: string;
@@ -35,9 +46,13 @@ export type PreparedUpdate = {
   to: string | null;
   gate: GateResult | null;
   bundles: boolean;
+  bootBundles?: string;
   depsPureJs?: boolean;
   depsReason?: string;
   dir: string;
+  job: string;
+  tree: string | null;
+  at: number;
   ms: number;
   resolve?: ResolveLevel;
   resolvedBy?: "rerere" | "model";
@@ -49,26 +64,334 @@ type Log = (event: string, data: Record<string, unknown>) => void;
 const RECORD = "record.json";
 const RETRY_MIN_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
-/** Failures in a row after which a version is shown anyway (Update classifies it afresh); nothing takes it by itself. */
 const SHOW_AFTER_FAILURES = 3;
 
+
+const warmedEngineVersions = new Set<string>();
+const RELEASE_VERSION_RE = /^[0-9a-f]{12,64}$/i;
+const TRUSTED_RELEASE_ORIGINS = new Set(["https://dl.stella.sh", "https://releases.stella.sh"]);
+
+function isTrustedReleaseUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && TRUSTED_RELEASE_ORIGINS.has(u.origin);
+  } catch {
+    return false;
+  }
+}
+
+async function runBoundedChild(
+  cmd: string[],
+  signal: AbortSignal,
+  lowPriority = false,
+): Promise<number> {
+  if (signal.aborted) return -1;
+  const proc = Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore", windowsHide: true });
+  if (lowPriority) {
+    try {
+      const osMod = await import("node:os");
+      osMod.setPriority(proc.pid, 10);
+    } catch {}
+  }
+  const stop = () => { try { proc.kill(); } catch {} };
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await proc.exited;
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
+function enginePrewarmTarget(): {
+  key: string;
+  member: string;
+  supports: (engineMain: string) => boolean;
+  binarySupports: (bin: string) => Promise<boolean>;
+  warms: () => boolean;
+} | null {
+  if (process.platform === "win32") {
+    return {
+      key: process.arch === "arm64" ? "win-arm64" : "win-x64",
+      member: "stella-engine.exe",
+      supports: (engineMain) => engineMain.includes("--warm-gpu-cache"),
+      binarySupports: async () => true,
+      warms: () => true,
+    };
+  }
+  if (process.platform === "linux") {
+    return {
+      key: process.arch === "arm64" ? "linux-arm64" : "linux-x64",
+      member: "stella-engine",
+      supports: (engineMain) => /const ENGINE_FEATURES: &str = "[^"]*\bwarm-gpu-cache\b/.test(engineMain),
+      binarySupports: (bin) => fileContains(bin, Buffer.from("--warm-gpu-cache")),
+      // NVIDIA's shader cache is per executable; Mesa's is not, so there the warm run gains nothing.
+      warms: () => existsSync("/proc/driver/nvidia/version"),
+    };
+  }
+  return null;
+}
+
+async function fileContains(file: string, needle: Buffer): Promise<boolean> {
+  const handle = await fs.open(file, "r").catch(() => null);
+  if (!handle) return false;
+  try {
+    const chunk = Buffer.alloc(4 << 20);
+    let carry = Buffer.alloc(0);
+    for (;;) {
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+      if (bytesRead === 0) return false;
+      const seen = Buffer.concat([carry, chunk.subarray(0, bytesRead)]);
+      if (seen.includes(needle)) return true;
+      carry = seen.subarray(Math.max(0, seen.length - needle.length + 1));
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+async function extractZip(archive: string, dir: string, member: string, signal: AbortSignal): Promise<boolean> {
+  // Windows' own tar.exe (bsdtar, which reads zips), as the launcher runs it: the first tar.exe on PATH
+  // can be Git's GNU tar, which can't.
+  if (process.platform === "win32") {
+    const tar = path.join(process.env.SystemRoot || process.env.windir || "C:\\Windows", "System32", "tar.exe");
+    return (await runBoundedChild([tar, "-xf", archive, "-C", dir, member], signal)) === 0;
+  }
+  for (const cmd of [
+    ["unzip", "-q", "-o", archive, member, "-d", dir],
+    ["bsdtar", "-xf", archive, "-C", dir, member],
+    ["python3", "-I", "-m", "zipfile", "-e", archive, dir],
+  ]) {
+    if (signal.aborted) return false;
+    const code = await runBoundedChild(cmd, signal).catch(() => -1);
+    if (code === 0) return true;
+  }
+  return false;
+}
+
+async function prewarmStagedEngine(
+  cwd: string,
+  commit: string,
+  ref: string,
+  log: Log,
+  parentSignal: AbortSignal,
+): Promise<void> {
+  const target = enginePrewarmTarget();
+  if (!target || parentSignal.aborted) return;
+  if (!ref.startsWith(UPSTREAM_REF_PREFIX)) return;
+  const launcherRoot = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
+  if (!launcherRoot) return;
+  const started = Date.now();
+  const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(45_000)]);
+  try {
+    const [manifestText, engineMain] = await Promise.all([
+      git(cwd, ["show", `${commit}:packages/desktop/launcher.json`], { signal }),
+      git(cwd, ["show", `${commit}:packages/desktop-rune/engine/src/main.rs`], { signal }).catch(() => ""),
+    ]);
+    if (!target.supports(engineMain)) return;
+    const manifest = JSON.parse(manifestText) as {
+      stellaEngine?: {
+        version?: string;
+        assets?: Record<string, { url?: string; sha256?: string; member?: string }>;
+      };
+    };
+    const eng = manifest.stellaEngine;
+    const version = eng?.version?.trim() ?? "";
+    if (!RELEASE_VERSION_RE.test(version) || warmedEngineVersions.has(version)) return;
+    const asset = eng?.assets?.[target.key];
+    const member = asset?.member?.trim() || target.member;
+    if (!asset?.url || !asset?.sha256 || !isTrustedReleaseUrl(asset.url) || member !== target.member) return;
+
+    const runtimes = path.join(launcherRoot, "runtimes");
+    const targetDir = path.join(runtimes, `stella-engine-${version}`);
+    const targetBin = path.join(targetDir, target.member);
+    let downloaded = false;
+
+    const exists = await fs.access(targetBin).then(() => true, () => false);
+    if (!exists) {
+      await fs.mkdir(runtimes, { recursive: true });
+      const unique = `${process.pid}-${randomBytes(4).toString("hex")}`;
+      const dlFile = path.join(runtimes, `.stella-engine-${version}.${unique}.download`);
+      const stageDir = path.join(runtimes, `.stella-engine-${version}.${unique}.partial`);
+      try {
+        const res = await fetch(asset.url, { signal });
+        if (!res.ok) return;
+        const buf = Buffer.from(await res.arrayBuffer());
+        const hash = new Bun.CryptoHasher("sha256").update(buf).digest("hex");
+        if (hash.toLowerCase() !== asset.sha256.toLowerCase()) {
+          log("app-source.engine-prewarm-skip", { version, reason: "sha256-mismatch" });
+          return;
+        }
+        await fs.writeFile(dlFile, buf);
+        await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+        await fs.mkdir(stageDir, { recursive: true });
+        if (!(await extractZip(dlFile, stageDir, member, signal)) || signal.aborted) return;
+        const extracted = path.join(stageDir, member);
+        const st = await fs.lstat(extracted).catch(() => null);
+        if (!st || !st.isFile() || st.isSymbolicLink()) return;
+        await fs.mkdir(targetDir, { recursive: true });
+        if (process.platform !== "win32") await fs.chmod(extracted, 0o755);
+        try {
+          await fs.rename(extracted, targetBin);
+          downloaded = true;
+        } catch {
+          // Do not execute an unverified pre-existing file if rename failed.
+          return;
+        }
+      } finally {
+        await fs.rm(dlFile, { force: true }).catch(() => {});
+        await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+
+    if (signal.aborted || !target.warms() || !(await target.binarySupports(targetBin))) {
+      if (downloaded) log("app-source.engine-staged", { version, ms: Date.now() - started });
+      return;
+    }
+    const exitCode = await runBoundedChild([targetBin, "--warm-gpu-cache"], signal, true);
+    if (exitCode === 0) warmedEngineVersions.add(version);
+    log("app-source.engine-prewarmed", {
+      version,
+      downloaded,
+      warmed: exitCode === 0,
+      ms: Date.now() - started,
+    });
+  } catch (error) {
+    if (!signal.aborted) {
+      log("app-source.engine-prewarm-failed", {
+        error: error instanceof Error ? error.message : String(error),
+        ms: Date.now() - started,
+      });
+    }
+  }
+}
+
+function bunAssetKey(): string | null {
+  const arch = process.arch;
+  if (process.platform === "darwin") return arch === "arm64" ? "darwin-arm64" : arch === "x64" ? "darwin-x64" : null;
+  if (process.platform !== "linux" && process.platform !== "win32") return null;
+  const os = process.platform === "win32" ? "win" : "linux";
+  if (arch === "arm64") return `${os}-arm64`;
+  if (arch !== "x64") return null;
+  // Bun's default x64 build needs AVX2; the launchers take the baseline build without it.
+  const avx2 = cpuHasAvx2();
+  return avx2 === null ? null : avx2 ? `${os}-x64` : `${os}-x64-baseline`;
+}
+
+function cpuHasAvx2(): boolean | null {
+  try {
+    if (process.platform === "linux") {
+      const flags = /^flags\s*:(.*)$/m.exec(readFileSync("/proc/cpuinfo", "utf8"))?.[1];
+      return flags === undefined ? null : flags.split(/\s+/).includes("avx2");
+    }
+    if (process.platform === "win32") {
+      const platform = engineNative()?.platform;
+      if (platform) return platform.isProcessorFeaturePresent(40 /* PF_AVX2_INSTRUCTIONS_AVAILABLE */);
+      const kernel32 = dlopen("kernel32.dll", { IsProcessorFeaturePresent: { args: [FFIType.u32], returns: FFIType.i32 } });
+      try {
+        return kernel32.symbols.IsProcessorFeaturePresent(40 /* PF_AVX2_INSTRUCTIONS_AVAILABLE */) !== 0;
+      } finally {
+        kernel32.close();
+      }
+    }
+  } catch {}
+  return null;
+}
+
+const fileSha256 = async (file: string): Promise<string> => {
+  const hasher = new Bun.CryptoHasher("sha256");
+  for await (const chunk of Bun.file(file).stream()) hasher.update(chunk);
+  return hasher.digest("hex");
+};
+
+const BUN_ORIGINS = ["https://dl.stella.sh/", "https://releases.stella.sh/", "https://github.com/oven-sh/bun/releases/download/"];
+
+export async function nextVersionBun(
+  cwd: string,
+  commit: string,
+  ref: string | null,
+  log: Log,
+  parentSignal?: AbortSignal,
+): Promise<string | null> {
+  const started = Date.now();
+  const skip = (reason: string, version?: string) => {
+    log("app-source.bun-stage-skip", { ...(version ? { version } : {}), reason });
+    return null;
+  };
+  let pin: { version?: string; assets?: Record<string, { url?: string; sha256?: string; member?: string; memberSha256?: string }> } | undefined;
+  try {
+    pin = (JSON.parse(await git(cwd, ["show", `${commit}:packages/desktop/launcher.json`], { signal: parentSignal })) as { bun?: typeof pin }).bun;
+  } catch {
+    return skip("no launcher.json pin");
+  }
+  const version = pin?.version?.trim() ?? "";
+  if (!/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)) return skip("no bun version pinned");
+  if (!hostRunsInEngine() && version === Bun.version) return process.execPath;
+  const root = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
+  if (!root) return skip("not under a launcher", version);
+  const exe = process.platform === "win32" ? "bun.exe" : "bun";
+  const dir = path.join(root, "runtimes", `bun-${version}`);
+  const bin = path.join(dir, exe);
+  const key = bunAssetKey();
+  const asset = key ? pin?.assets?.[key] : undefined;
+  const memberSha256 = /^[0-9a-f]{64}$/i.test(asset?.memberSha256 ?? "") ? asset!.memberSha256!.toLowerCase() : null;
+  if (existsSync(bin)) {
+    return memberSha256 && (await fileSha256(bin)) === memberSha256 ? bin : skip("the cached bun isn't the pinned build", version);
+  }
+  if (!ref?.startsWith(UPSTREAM_REF_PREFIX)) return skip(ref ? "not an upstream version" : "not fetched while applying", version);
+  if (!asset?.url || !/^[0-9a-f]{64}$/i.test(asset.sha256 ?? "") || !BUN_ORIGINS.some((origin) => asset.url!.startsWith(origin))) {
+    return skip(`no trusted bun archive for ${key ?? "this computer"}`, version);
+  }
+  const member = asset.member?.trim() || exe;
+  const timeout = AbortSignal.timeout(5 * 60_000);
+  const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout;
+  const runtimes = path.dirname(dir);
+  const unique = `${process.pid}-${randomBytes(4).toString("hex")}`;
+  const download = path.join(runtimes, `.bun-${version}.${unique}.download`);
+  const staging = path.join(runtimes, `.bun-${version}.${unique}.partial`);
+  try {
+    await fs.mkdir(runtimes, { recursive: true });
+    const res = await fetch(asset.url, { signal });
+    if (!res.ok) return skip(`download answered ${res.status}`, version);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (new Bun.CryptoHasher("sha256").update(buf).digest("hex") !== asset.sha256!.toLowerCase()) return skip("sha256 mismatch", version);
+    await fs.writeFile(download, buf);
+    await fs.rm(staging, { recursive: true, force: true });
+    await fs.mkdir(staging, { recursive: true });
+    if (!(await extractZip(download, staging, member, signal)) || signal.aborted) return skip("could not unpack the archive", version);
+    const extracted = path.join(staging, member);
+    const st = await fs.lstat(extracted).catch(() => null);
+    if (!st?.isFile() || st.isSymbolicLink()) return skip(`the archive has no ${member}`, version);
+    if (memberSha256 && (await fileSha256(extracted)) !== memberSha256) return skip(`the archive's ${member} isn't the pinned build`, version);
+    if (process.platform !== "win32") await fs.chmod(extracted, 0o755);
+    const probe = Bun.spawn([extracted, "--version"], { stdout: "pipe", stderr: "ignore", windowsHide: true });
+    const said = (await new Response(probe.stdout).text()).trim();
+    if ((await probe.exited) !== 0 || said !== version) return skip(`the archive's bun says ${said || "nothing"}`, version);
+    await fs.mkdir(dir, { recursive: true });
+    if (existsSync(bin)) {
+      return memberSha256 && (await fileSha256(bin)) === memberSha256 ? bin : skip("the cached bun isn't the pinned build", version);
+    }
+    await fs.rename(extracted, bin);
+    log("app-source.bun-staged", { version, key, ms: Date.now() - started });
+    return bin;
+  } catch (error) {
+    return parentSignal?.aborted ? null : skip(error instanceof Error ? error.message : String(error), version);
+  } finally {
+    await fs.rm(download, { force: true }).catch(() => {});
+    await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+  }
+}
 export const prepareKey = (head: string, tip: string) => `${head}:${tip}`;
 
 const dirName = (head: string, tip: string) => `${head.slice(0, 20)}-${tip.slice(0, 20)}`;
 
 type Step = "merge" | "check" | "download";
 
-/** Each step's share of the bar and its usual length on an ordinary computer. */
 const STEPS: Record<Step, { weight: number; expectMs: number; shows: AppSourcePreparing["step"] }> = {
   merge: { weight: 3, expectMs: 90_000, shows: "prepare" },
   check: { weight: 2, expectMs: 45_000, shows: "prepare" },
   download: { weight: 3, expectMs: 90_000, shows: "download" },
 };
 
-/**
- * The steps one preparation will take, as the bar shows them. A step that turns out to be needed
- * after all joins the plan; the bar never moves back.
- */
 class StepPlan {
   private steps: Step[] = [];
   private shown: AppSourcePreparing | null = null;
@@ -105,10 +428,46 @@ class StepPlan {
   }
 }
 
+const PROCESS_TAG = `${process.pid.toString(36)}-${Math.round(performance.timeOrigin).toString(36)}`;
+const JOB_TAG = /^([0-9a-z]+)-([0-9a-z]+)-[0-9a-f]{8}$/;
+
+const processAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+const abandonedTag = (tag: string) => {
+  const owner = JOB_TAG.exec(tag);
+  if (!owner) return false;
+  const pid = Number.parseInt(owner[1]!, 36);
+  if (pid === process.pid) return `${owner[1]}-${owner[2]}` !== PROCESS_TAG;
+  return !processAlive(pid);
+};
+
+const tagOf = (name: string) => name.split("-").slice(-3).join("-");
+
+const readRecord = async (dir: string): Promise<PreparedUpdate | null> => {
+  try {
+    const record = JSON.parse(await fs.readFile(path.join(dir, RECORD), "utf8")) as Partial<PreparedUpdate>;
+    if (record.dir !== dir || !record.plan || typeof record.job !== "string" || record.tree === undefined) return null;
+    if (typeof record.at !== "number" || path.basename(dir) !== `${dirName(record.head ?? "", record.tip ?? "")}-${record.job}`) {
+      return null;
+    }
+    return record as PreparedUpdate;
+  } catch {
+    return null;
+  }
+};
+
 export class UpdatePreparer {
   private readonly cwd: string;
   private readonly root: string;
-  private readonly scratch: string;
+  private readonly work: string;
+  private readonly legacyScratch: string | null;
   private readonly log: Log;
   private readonly onPrepared: () => void;
   private readonly onProgress: () => void;
@@ -119,14 +478,15 @@ export class UpdatePreparer {
   private wanted: PrepareJob[] = [];
   private running: { key: string; abort: AbortController; level: ResolveLevel } | null = null;
   private paused = 0;
-  /** Preparations that failed for a reason other than being stopped: tried again with backoff, never cached as done. */
+  private disposed = false;
   private failed = new Map<string, { failures: number; at: number }>();
   private retryTimer: NodeJS.Timeout | null = null;
 
   constructor(options: {
     cwd: string;
     root: string;
-    scratch: string;
+    work: string;
+    legacyScratch?: string;
     log: Log;
     onPrepared: () => void;
     onProgress?: () => void;
@@ -134,7 +494,8 @@ export class UpdatePreparer {
   }) {
     this.cwd = options.cwd;
     this.root = options.root;
-    this.scratch = options.scratch;
+    this.work = options.work;
+    this.legacyScratch = options.legacyScratch ?? null;
     this.log = options.log;
     this.onPrepared = options.onPrepared;
     this.onProgress = options.onProgress ?? (() => undefined);
@@ -149,25 +510,38 @@ export class UpdatePreparer {
 
   private load() {
     this.loading ??= (async () => {
-      await Promise.all(
-        [this.scratch, `${this.scratch}.index`, `${this.scratch}-deps`].map((leftover) =>
-          removeScratchDir(leftover).catch(() => undefined),
-        ),
-      );
+      const legacy = this.legacyScratch;
+      if (legacy) {
+        await Promise.all(
+          [legacy, `${legacy}.index`, `${legacy}-deps`, `${legacy}-merge`].map((leftover) =>
+            removeScratchDir(leftover).catch(() => undefined),
+          ),
+        );
+      }
+      const tags = await fs.readdir(this.work).catch(() => [] as string[]);
+      const abandoned = tags.filter(abandonedTag);
+      await Promise.all(abandoned.map((tag) => removeTree(path.join(this.work, tag)).catch(() => undefined)));
+      if (legacy || abandoned.length > 0) await gitRaw(this.cwd, ["worktree", "prune"]).catch(() => undefined);
       const names = await fs.readdir(this.root).catch(() => [] as string[]);
       await Promise.all(
         names.map(async (name) => {
           const dir = path.join(this.root, name);
-          try {
-            const record = JSON.parse(
-              await fs.readFile(path.join(dir, RECORD), "utf8"),
-            ) as PreparedUpdate;
-            if (record.dir !== dir) throw new Error("moved");
-            if (!record.plan) throw new Error("never prepared");
-            this.records.set(prepareKey(record.head, record.tip), record);
-          } catch {
-            await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+          const record = await readRecord(dir);
+          if (!record) {
+            const tag = tagOf(name);
+            if (abandonedTag(tag) || (legacy && !JOB_TAG.test(tag))) {
+              await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+            }
+            return;
           }
+          const key = prepareKey(record.head, record.tip);
+          const known = this.records.get(key);
+          if (known && known.at >= record.at) {
+            await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+            return;
+          }
+          this.records.set(key, record);
+          if (known) await fs.rm(known.dir, { recursive: true, force: true }).catch(() => undefined);
         }),
       );
     })();
@@ -190,6 +564,7 @@ export class UpdatePreparer {
 
   async want(jobs: PrepareJob[]) {
     await this.load();
+    if (this.disposed) return;
     const keys = new Set(jobs.map((job) => prepareKey(job.head, job.tip)));
     this.wanted = jobs;
     for (const key of this.failed.keys()) if (!keys.has(key)) this.failed.delete(key);
@@ -218,7 +593,14 @@ export class UpdatePreparer {
     this.next();
   }
 
-  /** How far getting `tip` ready on `head` is, while it runs. */
+  dispose() {
+    this.disposed = true;
+    this.wanted = [];
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.running?.abort.abort();
+  }
+
   progressFor(head: string, tip: string): AppSourcePreparing | null {
     const key = prepareKey(head, tip);
     return this.running?.key === key && this.progress?.key === key ? this.progress.preparing : null;
@@ -228,13 +610,27 @@ export class UpdatePreparer {
     await this.load();
     const record = this.records.get(prepareKey(head, tip));
     if (!record?.to) return null;
-    const exists = await gitRaw(this.cwd, ["cat-file", "-e", `${record.to}^{commit}`]);
-    if (exists.code !== 0) return null;
-    return record;
+    const [tree, published] = await Promise.all([
+      gitRaw(this.cwd, ["rev-parse", "--verify", "--quiet", `${record.to}^{tree}`]),
+      readRecord(record.dir),
+    ]);
+    const why =
+      record.head !== head || record.tip !== tip
+        ? "key"
+        : tree.code !== 0
+          ? "missing"
+          : tree.stdout.trim() !== record.tree
+            ? "tree"
+            : !published || published.job !== record.job || published.to !== record.to || published.tree !== record.tree
+              ? "unpublished"
+              : null;
+    if (!why) return record;
+    this.log("app-source.prepare-record-refused", { tip: tip.slice(0, 12), job: record.job, why });
+    return null;
   }
 
   private next() {
-    if (this.running || this.paused > 0) return;
+    if (this.disposed || this.running || this.paused > 0) return;
     const now = Date.now();
     const unsettled = this.wanted.filter(
       (candidate) => !this.settles(candidate, this.records.get(prepareKey(candidate.head, candidate.tip))),
@@ -253,49 +649,65 @@ export class UpdatePreparer {
     }
     const key = prepareKey(job.head, job.tip);
     const abort = new AbortController();
-    this.running = { key, abort, level: job.resolve ?? "none" };
-    void this.prepare(job, abort.signal)
-      .then(
-        async (record) => {
-          if (abort.signal.aborted || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key)) {
-            await fs.rm(record.dir, { recursive: true, force: true }).catch(() => undefined);
-            return;
-          }
-          await fs
-            .writeFile(path.join(record.dir, RECORD), JSON.stringify(record))
-            .catch(() => undefined);
-          this.records.set(key, record);
-          this.failed.delete(key);
-          this.onPrepared();
-        },
-        (error: unknown) => {
-          if (abort.signal.aborted) return;
-          const failures = (this.failed.get(key)?.failures ?? 0) + 1;
-          const inMs = Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-          this.failed.set(key, { failures, at: Date.now() + inMs });
-          this.log("app-source.prepare-failed", {
-            tip: job.tip.slice(0, 12),
-            message: error instanceof Error ? error.message : String(error),
-            failures,
-            inMs,
-          });
-          if (failures === SHOW_AFTER_FAILURES) this.onPrepared();
-        },
-      )
-      .finally(() => {
-        if (this.running?.key === key) this.running = null;
+    const tag = `${PROCESS_TAG}-${randomBytes(4).toString("hex")}`;
+    const workRoot = path.join(this.work, tag);
+    const dir = path.join(this.root, `${dirName(job.head, job.tip)}-${tag}`);
+    const running = { key, abort, level: job.resolve ?? "none" };
+    this.running = running;
+    const fenced = () => this.disposed || abort.signal.aborted || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key);
+    void (async () => {
+      let kept = false;
+      try {
+        const record = await this.prepare(job, abort.signal, workRoot, dir, tag);
+        if (fenced()) return;
+        const pending = path.join(dir, `${RECORD}.pending`);
+        await fs.writeFile(pending, JSON.stringify(record));
+        if (fenced()) return;
+        await fs.rename(pending, path.join(dir, RECORD));
+        if (fenced()) return;
+        kept = true;
+        const replaced = this.records.get(key);
+        this.records.set(key, record);
+        if (replaced && replaced.dir !== dir) await fs.rm(replaced.dir, { recursive: true, force: true }).catch(() => undefined);
+        this.failed.delete(key);
+        this.onPrepared();
+      } catch (error) {
+        if (abort.signal.aborted || this.disposed) return;
+        const failures = (this.failed.get(key)?.failures ?? 0) + 1;
+        const inMs = Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+        this.failed.set(key, { failures, at: Date.now() + inMs });
+        this.log("app-source.prepare-failed", {
+          tip: job.tip.slice(0, 12),
+          message: error instanceof Error ? error.message : String(error),
+          failures,
+          inMs,
+        });
+        if (failures === SHOW_AFTER_FAILURES) this.onPrepared();
+      } finally {
+        await Promise.all([
+          removeTree(workRoot).catch(() => undefined),
+          kept ? undefined : fs.rm(dir, { recursive: true, force: true }).catch(() => undefined),
+        ]);
+        if (this.running === running) this.running = null;
         if (this.progress?.key === key) {
           this.progress = null;
           this.onProgress();
         }
         this.next();
-      });
+      }
+    })();
   }
 
-  private async prepare(job: PrepareJob, signal: AbortSignal): Promise<PreparedUpdate> {
+  private async prepare(
+    job: PrepareJob,
+    signal: AbortSignal,
+    workRoot: string,
+    dir: string,
+    tag: string,
+  ): Promise<PreparedUpdate> {
     const startedAt = Date.now();
     const cwd = this.cwd;
-    const dir = path.join(this.root, dirName(job.head, job.tip));
+    const scratch = path.join(workRoot, "g");
     const options = { background: true, signal };
     const key = prepareKey(job.head, job.tip);
     const steps = new StepPlan(startedAt, (preparing) => {
@@ -307,162 +719,184 @@ export class UpdatePreparer {
       head: job.head,
       tip: job.tip,
       to: null,
+      tree: null,
       gate: null,
       bundles: false,
       dir,
+      job: tag,
+      at: Date.now(),
       ms: Date.now() - startedAt,
       ...fields,
     });
-    try {
-      await fs.rm(dir, { recursive: true, force: true });
-      await fs.mkdir(dir, { recursive: true });
-      const plan = await classifyUpdate(cwd, job.head, job.tip);
-      if (plan.kind === "none" || plan.tip !== job.tip) {
-        throw new Error("The version changed while it was being prepared.");
-      }
-      const level = job.resolve ?? "none";
-      let to: string;
-      let resolvedBy: "rerere" | "model" | undefined;
-      if (plan.kind === "conflict") {
-        if (level === "none") return record({ plan, resolve: level });
-        // What the merge will bring is what the new version changed since the two met.
-        const coming = (await git(cwd, ["diff", "--name-only", `${job.head}...${job.tip}`], options))
-          .split("\n")
-          .filter(Boolean);
-        steps.expect(["merge", "check", ...(installs(coming) ? (["download"] as const) : [])]);
-        steps.enter("merge");
-        const merged = await mergeInBackground({
-          cwd,
-          head: job.head,
-          tip: job.tip,
-          subject: job.subject,
-          dir: `${this.scratch}-merge`,
-          identityEnv: await job.identityEnv(),
-          model: level === "model" ? this.model() : null,
-          log: this.log,
-          signal,
-        });
-        if (!merged.ok) {
-          return record({ plan, resolve: level, unresolved: merged.unresolved });
-        }
-        to = merged.to;
-        resolvedBy = merged.how;
-      } else {
-        to =
-          plan.kind === "fast-forward"
-            ? plan.tip
-            : await git(
-                cwd,
-                ["commit-tree", plan.tree, "-p", job.head, "-p", plan.tip, "-m", job.subject],
-                { env: await job.identityEnv(), ...options },
-              );
-      }
-      const paths = (await git(cwd, ["diff", "--name-only", "-z", "--no-renames", job.head, to], options))
-        .split("\0")
+    await Promise.all([fs.mkdir(workRoot, { recursive: true }), fs.mkdir(dir, { recursive: true })]);
+    const plan = await classifyUpdate(cwd, job.head, job.tip);
+    if (plan.kind === "none" || plan.tip !== job.tip) {
+      throw new Error("The version changed while it was being prepared.");
+    }
+    const level = job.resolve ?? "none";
+    let to: string;
+    let resolvedBy: "rerere" | "model" | undefined;
+    if (plan.kind === "conflict") {
+      if (level === "none") return record({ plan, resolve: level });
+      const coming = (await git(cwd, ["diff", "--name-only", `${job.head}...${job.tip}`], options))
+        .split("\n")
         .filter(Boolean);
-      const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
-      const install = cls.hasDeps;
-      const needsHostBuild = cls.mode === "restart" || cls.mode === "host-swap";
-      const checked =
-        plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical));
-      steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(install ? (["download"] as const) : [])]);
-      let gate: GateResult | null = null;
-      let bundles = false;
-      let depsPureJs: boolean | undefined;
-      let depsReason: string | undefined;
+      steps.expect(["merge", "check", ...(installs(coming) ? (["download"] as const) : [])]);
+      steps.enter("merge");
+      const merged = await mergeInBackground({
+        cwd,
+        head: job.head,
+        tip: job.tip,
+        subject: job.subject,
+        dir: path.join(workRoot, "m"),
+        identityEnv: await job.identityEnv(),
+        model: level === "model" ? this.model() : null,
+        log: this.log,
+        signal,
+      });
+      if (!merged.ok) {
+        return record({ plan, resolve: level, unresolved: merged.unresolved });
+      }
+      to = merged.to;
+      resolvedBy = merged.how;
+    } else {
+      to =
+        plan.kind === "fast-forward"
+          ? plan.tip
+          : await git(
+              cwd,
+              ["commit-tree", plan.tree, "-p", job.head, "-p", plan.tip, "-m", job.subject],
+              { env: await job.identityEnv(), ...options },
+            );
+    }
+    const [tree, paths] = await Promise.all([
+      git(cwd, ["rev-parse", `${to}^{tree}`], options),
+      git(cwd, ["diff", "--name-only", "-z", "--no-renames", job.head, to], options).then((out) =>
+        out.split("\0").filter(Boolean),
+      ),
+    ]);
+    const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
+    const install = cls.hasDeps;
+    const runsCandidateBuild = job.ref.startsWith(UPSTREAM_REF_PREFIX);
+    const needsHostBuild = runsCandidateBuild && (cls.mode === "restart" || cls.mode === "host-swap");
+    const checked =
+      runsCandidateBuild &&
+      (plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical)));
+    steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(install ? (["download"] as const) : [])]);
+    let gate: GateResult | null = null;
+    let bundles = false;
+    let bootBundles: string | undefined;
+    let depsPureJs: boolean | undefined;
+    let depsReason: string | undefined;
 
-      if (install && cls.mode === "host-swap") {
-        steps.enter("download");
-        const staged = await stageAndClassifyDependencies({
-          cwd,
-          to,
-          scratch: `${this.scratch}-deps`,
-          targets: cls.depTargets,
-          allowEmptyForRemovalOnly: cls.depRemovedCount > 0,
-          log: this.log,
-          background: true,
-          signal,
-        });
-        if (!staged.ok) {
-          gate = { ok: false, output: staged.output };
-        } else if (!staged.pureJs) {
-          depsPureJs = false;
-          depsReason = staged.reason;
-          if (checked) {
-            steps.enter("check");
-            gate = await checkMergedUpdate(cwd, to, this.scratch, this.log, options);
-            bundles = gate.ok;
-          }
-        } else {
-          depsPureJs = true;
-          try {
-            steps.enter("check");
-            if (checked) {
-              gate = await checkMergedUpdate(cwd, to, this.scratch, this.log, {
-                ...options,
-                nodeModulesSource: staged.stagedDir,
-              });
-              bundles = gate.ok;
-            } else {
-              const built = await buildOnScratch({
-                cwd,
-                commit: to,
-                scratch: this.scratch,
-                nodeModulesSource: staged.stagedDir,
-                ...options,
-              });
-              bundles = built.ok;
-              if (!built.ok) gate = { ok: false, output: built.output };
-            }
-          } finally {
-            await staged.cleanup();
-          }
-        }
-      } else {
+    if (install && cls.mode === "host-swap") {
+      steps.enter("download");
+      const staged = await stageAndClassifyDependencies({
+        cwd,
+        to,
+        scratch: `${scratch}-deps`,
+        targets: cls.depTargets,
+        allowEmptyForRemovalOnly: cls.depRemovedCount > 0,
+        log: this.log,
+        background: true,
+        signal,
+      });
+      if (!staged.ok) {
+        gate = { ok: false, output: staged.output };
+      } else if (!staged.pureJs) {
+        depsPureJs = false;
+        depsReason = staged.reason;
         if (checked) {
           steps.enter("check");
-          gate = await checkMergedUpdate(cwd, to, this.scratch, this.log, options);
-          bundles = needsHostBuild && !install && gate.ok;
-        } else if (needsHostBuild && !install) {
-          steps.enter("check");
-          const built = await buildOnScratch({ cwd, commit: to, scratch: this.scratch, ...options });
-          bundles = built.ok;
+          gate = await checkMergedUpdate(cwd, to, scratch, this.log, options);
+          bundles = gate.ok;
         }
-        if (install && (gate?.ok ?? true)) {
-          steps.enter("download");
-          await warmDependencies({
-            cwd,
-            from: job.head,
-            to,
-            scratch: `${this.scratch}-deps`,
-            log: this.log,
-            signal,
-          });
+      } else if (!needsHostBuild) {
+        depsPureJs = true;
+        await staged.cleanup();
+      } else {
+        depsPureJs = true;
+        try {
+          steps.enter("check");
+          if (checked) {
+            gate = await checkMergedUpdate(cwd, to, scratch, this.log, {
+              ...options,
+              nodeModulesSource: staged.stagedDir,
+            });
+            bundles = gate.ok;
+          } else {
+            const built = await buildOnScratch({
+              cwd,
+              commit: to,
+              scratch,
+              nodeModulesSource: staged.stagedDir,
+              ...options,
+            });
+            bundles = built.ok;
+            if (!built.ok) gate = { ok: false, output: built.output };
+          }
+        } finally {
+          await staged.cleanup();
         }
       }
-      if (signal.aborted) throw new Error("Stopped.");
-      const done = record({
-        plan,
-        to,
-        gate,
-        bundles,
-        ...(depsPureJs !== undefined ? { depsPureJs } : {}),
-        ...(depsReason ? { depsReason } : {}),
-        ...(resolvedBy ? { resolve: level, resolvedBy } : {}),
-      });
-      this.log("app-source.prepared", {
-        tip: job.tip.slice(0, 12),
-        kind: plan.kind,
-        files: paths.length,
-        gate: gate ? gate.ok : null,
-        bundles,
-        install,
-        ms: done.ms,
-      });
-      return done;
-    } catch (error) {
-      await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
-      throw error;
+    } else {
+      const nextBun = needsHostBuild && cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
+      const keepBootBundles: KeepBootBundles | undefined = nextBun && !hostRunsInEngine()
+        ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
+        : undefined;
+      const warmUnits: WarmUnits | undefined = engineRunsNextBoot(cls.mode, paths, install) ? { engine: process.execPath, log: this.log } : undefined;
+      if (checked) {
+        steps.enter("check");
+        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles, warmUnits });
+        bundles = needsHostBuild && !install && gate.ok;
+        if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
+      } else if (needsHostBuild && !install) {
+        steps.enter("check");
+        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles, warmUnits });
+        bundles = built.ok;
+        if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
+      }
+      if (install && (gate?.ok ?? true)) {
+        steps.enter("download");
+        if (keepBootBundles) {
+          const built = await buildOnScratch({ cwd, commit: to, scratch, installPackages: true, ...options, keepBootBundles });
+          if (built.ok) {
+            bundles = needsHostBuild;
+            if (built.bootBundles) bootBundles = built.bootBundles;
+          } else {
+            this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
+          }
+        } else {
+          await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
+        }
+      }
     }
+    if (signal.aborted) throw new Error("Stopped.");
+    const done = record({
+      plan,
+      to,
+      tree,
+      gate,
+      bundles,
+      ...(bootBundles ? { bootBundles } : {}),
+      ...(depsPureJs !== undefined ? { depsPureJs } : {}),
+      ...(depsReason ? { depsReason } : {}),
+      ...(resolvedBy ? { resolve: level, resolvedBy } : {}),
+    });
+    this.log("app-source.prepared", {
+      tip: job.tip.slice(0, 12),
+      job: tag,
+      kind: plan.kind,
+      files: paths.length,
+      gate: gate ? gate.ok : null,
+      bundles,
+      bootBundles: Boolean(bootBundles),
+      install,
+      ms: done.ms,
+    });
+    if ((gate?.ok ?? true) && paths.includes("packages/desktop/launcher.json")) {
+      void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
+    }
+    return done;
   }
 }

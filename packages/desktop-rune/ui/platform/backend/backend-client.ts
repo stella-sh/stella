@@ -1,4 +1,5 @@
 import { BackendClient, BackendRequestError, backendTokenSubject } from "@stella/contracts/backend/client";
+import { translateNow } from "@/shared/i18n";
 import { getAuthToken } from "@/global/auth/services/auth-token";
 import { getAuthSessionSnapshot } from "@/global/auth/services/auth-session";
 import { backendUrl } from "./backend-url";
@@ -27,15 +28,8 @@ let accountKey: string | null = null;
 let accountSubject: string | null = null;
 
 let localOwnerMode = false;
-/** What this computer kept while no one was signed in, on its way into the signed-in account. */
 let localOwnerImport: { epoch: number; stop: () => void } | null = null;
 
-/**
- * A signed-in account whose token can't be had right now (the backend briefly answering 503, as it
- * does while it deploys) is a retryable failure, never "no one is signed in": a missing token sends
- * calls unauthenticated, and their 401 reads as signed out, which loads such as the chat's owner
- * lookup take as final. Only a session that is gone (signed out, or rejected) gives no token.
- */
 const getToken = async (options?: { force?: boolean }) => {
   const token = await getAuthToken(options?.force ? { forceRefresh: true } : {});
   if (token || localOwnerMode) return token;
@@ -44,23 +38,17 @@ const getToken = async (options?: { force?: boolean }) => {
   if (!signedIn) return null;
   throw new BackendRequestError({
     code: "UNAVAILABLE",
-    message: "Stella is still confirming your sign-in.",
+    message: translateNow("ui.backend.signInUnconfirmed"),
     retryable: true,
     reason: "sign_in_unconfirmed",
   });
 };
 
-// The account's live views go through Electron main when it carries them, else over this client's
-// own socket. Rune attaches `stella.host` after the UI loads, so the local store is looked up per use.
 const cloudLive =
   createMainLiveTransport(baseUrl, () => accountSubject) ??
   socketLiveTransport(new BackendClient({ baseUrl, getToken }));
 const liveTransport = routeLiveTransport(localOwnerHost, cloudLive, () => localOwnerMode);
 
-/**
- * The account's backend while signed in. With no one signed in, a computer that keeps its own store
- * (the Rune desktop: `stella.host.localOwner`) answers the same calls and views itself.
- */
 export const backendClient = new BackendClient({
   baseUrl,
   getToken,
@@ -93,44 +81,61 @@ export const setBackendAccount = (
   syncLocalOwnerImport();
 };
 
-/**
- * On every signed-in start, and at each sign-in, what this computer kept while no one was signed
- * in goes into the account that took it (local-owner-import.ts); it stops when that account leaves.
- */
 const syncLocalOwnerImport = (): void => {
   const subject = accountKey && !localOwnerMode ? accountSubject : null;
   if (localOwnerImport && subject && localOwnerImport.epoch === accountEpoch) return;
   localOwnerImport?.stop();
   localOwnerImport = null;
   if (!subject) return;
-  const epoch = accountEpoch;
-  const current = () => accountEpoch === epoch && accountSubject === subject && accountKey !== null && !localOwnerMode;
-  const changed = () => new Error("The account changed.");
-  // Every request is sent only with a token that is this account's own, checked after it resolves
-  // (a lookup begun before another account signed in can return that account's token) and again on
-  // every retry; requests still out when the account changes are cancelled.
-  const ownToken = async (options?: { force?: boolean }) => {
-    if (!current()) throw changed();
-    const token = await getToken(options);
-    if (!current() || backendTokenSubject(token) !== subject) throw changed();
-    return token;
-  };
+  const bound = accountBoundClient(subject);
+  if (!bound) return;
   localOwnerImport = {
-    epoch,
+    epoch: accountEpoch,
     stop: startLocalOwnerImport({
       owner: localOwnerHost,
       subject,
-      current,
-      // Its own client, which never reaches this computer's store.
-      client: () =>
-        new BackendClient({
-          baseUrl,
-          getToken: ownToken,
-          fetch: (input: string, init: RequestInit) => (current() ? fetch(input, init) : Promise.reject(changed())),
-        }),
+      current: bound.current,
+      client: bound.newClient,
     }),
   };
 };
+
+export class AccountChangedError extends BackendRequestError {
+  constructor() {
+    super({ code: "UNAVAILABLE", message: translateNow("ui.backend.accountChanged"), retryable: false, reason: "account_changed" });
+    this.name = "AccountChangedError";
+  }
+}
+
+export const accountBoundClient = (
+  subject: string,
+): { current: () => boolean; newClient: () => BackendClient } | null => {
+  const epoch = accountEpoch;
+  const current = () => accountEpoch === epoch && accountSubject === subject && accountKey !== null && !localOwnerMode;
+  if (!current()) return null;
+  const ownToken = async (options?: { force?: boolean }) => {
+    if (!current()) throw new AccountChangedError();
+    let token = await getToken(options);
+    if (current() && backendTokenSubject(token) !== subject && !options?.force) token = await getToken({ force: true });
+    if (!current() || backendTokenSubject(token) !== subject) throw new AccountChangedError();
+    return token;
+  };
+  return {
+    current,
+    newClient: () =>
+      new BackendClient({
+        baseUrl,
+        getToken: ownToken,
+        fetch: (input: string, init: RequestInit) =>
+          current() ? fetch(input, init) : Promise.reject(new AccountChangedError()),
+      }),
+  };
+};
+
+export const readBackendAccountOwner = (): string | null =>
+  localOwnerMode ? LOCAL_OWNER : accountKey !== null ? accountSubject : null;
+
+export const LOCAL_OWNER = "local";
 
 export const subscribeBackendAccount = (listener: () => void): (() => void) => {
   epochListeners.add(listener);
@@ -143,14 +148,7 @@ export const readBackendAccountEpoch = (): number => accountEpoch;
 export const readBackendAccountSubject = (): string | null =>
   accountKey !== null && !localOwnerMode ? accountSubject : null;
 
-/** Whether the backend client reaches this computer's own store (no one is signed in). */
 export const readLocalOwnerMode = (): boolean => localOwnerMode;
-
-/** Whose data the backend client reaches now: the account's subject, LOCAL_OWNER for this computer's own store, or null (as on master). */
-export const readBackendAccountOwner = (): string | null =>
-  localOwnerMode ? LOCAL_OWNER : accountKey !== null ? accountSubject : null;
-
-export const LOCAL_OWNER = "local";
 
 /**
  * A short-lived BackendClient bound to one concrete account epoch + subject (or local-owner mode).

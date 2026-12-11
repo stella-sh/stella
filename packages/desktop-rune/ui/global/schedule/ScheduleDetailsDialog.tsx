@@ -1,23 +1,18 @@
-import { Button, Dialog, T, tx } from "../../kit/compat";
 import { useScheduleDetailsDialog } from "./schedule-details-dialog.styles";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type {
   LocalCronJobRecord,
+  LocalCronSchedule,
   LocalHeartbeatConfigRecord,
   ScheduleToolAffectedRef,
 } from "@stella/contracts/scheduling";
-import {
-  formatNextRun,
-  summarizeSchedule,
-} from "@stella/contracts/schedule-format";
-import {
-  describeEventSource,
-  describeWebhookVerify,
-  type ScheduleEventSource,
-} from "@stella/contracts/schedule-triggers";
+import { describeScheduleTiming } from "@stella/contracts/schedule-format";
+import { scheduleTimingText } from "@stella/contracts/schedule-notice";
+import type { ScheduleEventSource, WebhookVerifyType } from "@stella/contracts/schedule-triggers";
+import { eventSourceText, localizeTimingClocks, nextRunText } from "@/shell/sidebar-sections/schedule-labels";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { useT, useTPlural } from "@/shared/i18n";
-import { Icons, Pill } from "../../kit";
+import { useI18n, useT, useTPlural } from "@/shared/i18n";
+import { Button, Button as KitButton, ConfirmDialog, Dialog, DialogBody, DialogCloseButton, DialogDescription, DialogHeader, DialogTitle, Icons } from "../../kit";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -49,12 +44,36 @@ type DialogRow = {
   name: string;
   enabled: boolean;
   nextRunAtMs: number;
-  recurrence: string;
+  schedule?: LocalCronSchedule;
+  zone?: string;
   on?: ScheduleEventSource;
   conversationId?: string;
 };
 
 type Translate = ReturnType<typeof useT>;
+type TimingI18n = Parameters<typeof scheduleTimingText>[1];
+const webhookVerifyText = (verify: { type: WebhookVerifyType; header?: string }, t: Translate): string => {
+  const method = t(`global.schedule.webhookVerify.methods.${verify.type}`);
+  return verify.header && (verify.type === "hmac" || verify.type === "token")
+    ? t("global.schedule.webhookVerify.withHeader", { method, header: verify.header })
+    : t("global.schedule.webhookVerify.plain", { method });
+};
+
+const recurrenceText = (row: DialogRow, nowMs: number, i18n: TimingI18n): string => {
+  if (row.on) return eventSourceText(row.on, i18n.t);
+  if (!row.schedule) return "";
+  return scheduleTimingText(
+    localizeTimingClocks(
+      describeScheduleTiming(row.schedule, {
+        nowMs,
+        nextRunAtMs: row.nextRunAtMs,
+        ...(row.zone ? { zone: row.zone } : {}),
+      }),
+      i18n.locale,
+    ),
+    i18n,
+  );
+};
 
 const cronToRow = (record: LocalCronJobRecord, t: Translate): DialogRow => {
   const on = record.payload.kind === "watch" ? record.payload.on : undefined;
@@ -64,15 +83,8 @@ const cronToRow = (record: LocalCronJobRecord, t: Translate): DialogRow => {
     name: record.name?.trim() || t("global.schedule.untitledTask"),
     enabled: record.enabled,
     nextRunAtMs: record.nextRunAtMs,
-    recurrence: on
-      ? describeEventSource(on)
-      : summarizeSchedule(
-          record.schedule,
-          undefined,
-          record.nextRunAtMs,
-          record.zone,
-        ),
-    ...(on ? { on } : {}),
+    ...(on ? { on } : { schedule: record.schedule }),
+    ...(record.zone ? { zone: record.zone } : {}),
     conversationId: record.conversationId,
   };
 };
@@ -90,7 +102,7 @@ const heartbeatToRow = (
   })(),
   enabled: record.enabled,
   nextRunAtMs: record.nextRunAtMs,
-  recurrence: summarizeSchedule(null, record.intervalMs),
+  ...(record.intervalMs > 0 ? { schedule: { kind: "every" as const, everyMs: record.intervalMs } } : {}),
   conversationId: record.conversationId,
 });
 
@@ -214,8 +226,10 @@ const ScheduleDialogRow = memo(function ScheduleDialogRow({
   onMutation: () => void;
 }) {
   const s = useScheduleDetailsDialog();
-  const t = useT();
+  const { t, tPlural, locale } = useI18n();
+  const recurrence = useMemo(() => recurrenceText(row, nowMs, { t, tPlural, locale }), [row, nowMs, t, tPlural, locale]);
   const [state, setState] = useState<RowActionsState>(initialActionState);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const api = window.desktop?.schedule;
 
   const callMutation = async (
@@ -266,61 +280,55 @@ const ScheduleDialogRow = memo(function ScheduleDialogRow({
     );
   };
 
-  const onDelete = () => {
+  const onDelete = async () => {
     if (!api || row.kind !== "cron") return;
-    void callMutation("delete", () => api.removeCronJob({ jobId: row.id }));
+    await api.removeCronJob({ jobId: row.id });
+    onMutation();
   };
 
   const badge = row.enabled
-    ? formatNextRun(row.nextRunAtMs, nowMs)
+    ? nextRunText(row.nextRunAtMs, nowMs, { t, tPlural, locale })
     : t("global.schedule.paused");
   const webhook = row.on?.source === "webhook" ? row.on : null;
 
   return (
     <col {...s.scheduleDetailsDialogRow} {...(row.enabled ? null : s.scheduleDetailsDialogRowEnabledFalse)}>
       <col {...s.scheduleDetailsDialogRowMain}>
-        <T {...s.scheduleDetailsDialogRowName}>{row.name}</T>
+        <text {...s.scheduleDetailsDialogRowName}>{row.name}</text>
         <row {...s.scheduleDetailsDialogRowMeta}>
-          {row.recurrence ? (
+          {recurrence ? (
             <>
-              <T {...tx(s.scheduleDetailsDialogRowMeta)}>{row.recurrence}</T>
-              {badge ? <T {...tx(s.scheduleDetailsDialogRowMeta)} {...s.scheduleDetailsDialogRowMetaSep}>·</T> : null}
+              <text {...s.scheduleDetailsDialogRowMetaText}>{recurrence}</text>
+              {badge ? <text {...s.scheduleDetailsDialogRowMetaText} {...s.scheduleDetailsDialogRowMetaSep}>·</text> : null}
             </>
           ) : null}
-          {badge ? <T {...tx(s.scheduleDetailsDialogRowMeta)}>{badge}</T> : null}
+          {badge ? <text {...s.scheduleDetailsDialogRowMetaText}>{badge}</text> : null}
         </row>
         {webhook?.url ? <WebhookUrl url={webhook.url} /> : null}
-        {webhook?.verify ? <T {...tx(s.scheduleDetailsDialogRowMeta)}>{describeWebhookVerify(webhook.verify)}</T> : null}
+        {webhook?.verify ? <text {...s.scheduleDetailsDialogRowMetaText}>{webhookVerifyText(webhook.verify, t)}</text> : null}
       </col>
       <row {...s.scheduleDetailsDialogRowActions}>
         {row.on ? null : (
-          <Button className="pill-btn" disabled={state.busy !== "none" || !row.enabled} onClick={onRunNow}>
-            {state.busy === "run"
+          <Button size="sm" disabled={state.busy !== "none" || !row.enabled} onPress={onRunNow}>{state.busy === "run"
               ? t("global.schedule.running")
-              : t("global.schedule.runNow")}
-          </Button>
+              : t("global.schedule.runNow")}</Button>
         )}
-        <Button className="pill-btn" disabled={state.busy !== "none"} onClick={onTogglePause}>
-          {state.busy === "pause"
+        <Button size="sm" disabled={state.busy !== "none"} onPress={onTogglePause}>{state.busy === "pause"
             ? t("global.schedule.pausing")
             : state.busy === "resume"
               ? t("global.schedule.resuming")
               : row.enabled
                 ? t("global.schedule.pause")
-                : t("global.schedule.resume")}
-        </Button>
+                : t("global.schedule.resume")}</Button>
         {row.kind === "cron" ? (
-          <Button className="pill-btn pill-btn--danger" disabled={state.busy !== "none"} onClick={onDelete}>
-            {state.busy === "delete"
-              ? t("global.schedule.removing")
-              : t("global.schedule.delete")}
-          </Button>
+          <Button variant="danger" size="sm" disabled={state.busy !== "none"} onPress={() => setConfirmDelete(true)}>{t("global.schedule.delete")}</Button>
         ) : null}
       </row>
+      <ConfirmDialog id={`schedule-details-delete-${row.id}`} open={confirmDelete} onOpenChange={setConfirmDelete} title={t("schedule.deleteTitle", { name: row.name })} body={t("schedule.deleteBody")} confirmLabel={t("schedule.delete")} onConfirm={onDelete} />
       {state.error && (
-        <T w="full" {...s.scheduleDetailsDialogRowError} role="alert">
+        <text w="full" {...s.scheduleDetailsDialogRowError} role="alert">
           {state.error}
-        </T>
+        </text>
       )}
     </col>
   );
@@ -332,12 +340,12 @@ function WebhookUrl({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <row {...s.scheduleDetailsDialogRowUrl}>
-      <T {...tx(s.scheduleDetailsDialogRowMeta)} mono selectable nowrap truncate grow={1} minW={0} title={url}>
+      <text {...s.scheduleDetailsDialogRowMetaText} mono selectable nowrap truncate grow={1} minW={0} title={url}>
         {url}
-      </T>
-      <Pill icon={copied ? Icons.stella.Check : Icons.stella.Copy} gap={5} onPress={() => void copyTextToClipboard(url).then(setCopied)}>
+      </text>
+      <KitButton size="sm" icon={copied ? Icons.stella.Check : Icons.stella.Copy} onPress={() => void copyTextToClipboard(url).then(setCopied)}>
         {t("common.copy")}
-      </Pill>
+      </KitButton>
     </row>
   );
 }
@@ -368,20 +376,17 @@ export function ScheduleDetailsDialog({
   }, [rows, t, tPlural]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <Dialog.Content size="md" fit {...s.scheduleDetailsDialog}>
-        <Dialog.Header {...s.scheduleDetailsDialog_dialogHeader}>
-          <Dialog.Title>{title}</Dialog.Title>
-          <Dialog.CloseButton />
-        </Dialog.Header>
-        {summary && (
-          <Dialog.Description {...s.scheduleDetailsDialog_dialogDescription}>{summary}</Dialog.Description>
-        )}
-        <Dialog.Body {...s.scheduleDetailsDialog_dialogBody}>
+    <Dialog id="schedule-details-dialog" open={open} onOpenChange={onOpenChange} fit>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogCloseButton />
+        </DialogHeader>
+        {summary ? <DialogDescription>{summary}</DialogDescription> : null}
+        <DialogBody><col w="full" {...s.scheduleDetailsDialog_dialogBody}>
           {rows.length === 0 ? (
-            <T w="full" {...s.scheduleDetailsDialogEmpty}>
+            <text w="full" {...s.scheduleDetailsDialogEmpty}>
               {t("global.schedule.missing")}
-            </T>
+            </text>
           ) : (
             <col {...s.scheduleDetailsDialogRows}>
               {rows.map((row) => (
@@ -389,8 +394,7 @@ export function ScheduleDetailsDialog({
               ))}
             </col>
           )}
-        </Dialog.Body>
-      </Dialog.Content>
+        </col></DialogBody>
     </Dialog>
   );
 }

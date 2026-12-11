@@ -176,7 +176,6 @@ export class CompanionWindowController {
     return Boolean(this.visible && mark && mark.isVisible());
   }
 
-  /** False once destroyed: its windows' calls are then ignored. */
   isLive(): boolean {
     return !this.destroyed;
   }

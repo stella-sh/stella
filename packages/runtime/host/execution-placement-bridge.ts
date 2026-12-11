@@ -1,4 +1,6 @@
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
+import { isHybridDpopAlgorithm } from "@stella/contracts/gateway/dpop";
+import { backoff } from "@stella/contracts/backoff";
 import type { AgentInputSender } from "@stella/contracts/agent-rules";
 import {
   AGENT_STOPPED_ERROR_CODE,
@@ -19,6 +21,8 @@ import {
   DEVICE_PRESENCE_PING_INTERVAL_MS,
   DEVICE_PRESENCE_PROOF_PREFIX,
   DEVICE_PRESENCE_PROTOCOL_VERSION,
+  DEVICE_PRESENCE_RESTART_CLOSE_CODE,
+  DEVICE_PRESENCE_RESTART_CLOSE_REASON,
   DEVICE_PRESENCE_SUBPROTOCOL,
   DEVICE_TERMINAL_RESULT_MAX_BYTES,
   DISPATCH_OFFER_WINDOW_MS,
@@ -70,25 +74,19 @@ const CLAIM_RESPONSE_TIMEOUT_MS = DISPATCH_OFFER_WINDOW_MS + 1_000;
 const COMPLETE_ACK_TIMEOUT_MS = 10_000;
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const MIN_TOKEN_REFRESH_DELAY_MS = 30_000;
-/** How long a sign-in refresh sent on the open presence connection may go unconfirmed before redialing instead. */
 const REAUTH_ACK_TIMEOUT_MS = 15_000;
 const HTTP_TIMEOUT_MS = 15_000;
 const CANCELLATION_RPC_TIMEOUT_MS = 60_000;
 const AGENT_RUN_RETRY_WINDOW_MS = 10 * 60_000;
 const AGENT_RUN_RETRY_MS = 3_000;
 const AGENT_RUN_RETRY_MAX_MS = 60_000;
-/**
- * A chat's storage failing again on the run after it reopened (`desktop-chats` reopens a failed one, and replay heals
- * what it can) is not a runtime that is away and coming back: the same stored state fails the same way on every try.
- */
 const STORAGE_FAILURE = /Session failed after a storage error/;
 const STORAGE_FAILURES_BEFORE_ENDING = 2;
 export const AGENT_RUN_INTERRUPTED_ERROR_CODE = "LOCAL_RUN_INTERRUPTED";
 const DISPATCH_WATCH_POLL_MS = 750;
-// While the gate pushes every change to a dispatch this device placed, a watch
-// only re-reads it this often (in case a frame was lost) and once after each
-// reconnect; without pushes it polls every DISPATCH_WATCH_POLL_MS.
 const DISPATCH_WATCH_PUSHED_POLL_MS = 30_000;
+const DISPATCH_WATCH_MAX_BACKOFF_MS = 60_000;
+const DISPATCH_WATCH_MAX_AGE_MS = 24 * 3_600_000;
 const UNWATCHED_DISPATCHES_KEPT = 32;
 const DEVICE_PRESENCE_SILENCE_MS = 3 * DEVICE_PRESENCE_PING_INTERVAL_MS + 2_000;
 const DEVICE_PRESENCE_PROBE_MS = 5_000;
@@ -128,14 +126,16 @@ const remoteEnded = (
     : fallback;
 
 export type ExecutionPlacementRunResult = {
-  status: "ok" | "error" | "canceled";
+  status: "ok" | "error" | "canceled" | "returned";
   stopped?: boolean;
   interrupted?: boolean;
   finalText?: string;
   error?: string;
   waitingFor?: string;
-  /** A finished task's run that added nothing: it stays finished, with no report. */
+  wakers?: string[];
   finished?: true;
+  /** Starter inputs (Stella's cloud's ids) this computer's ledger counts as answered by the run. */
+  starterAnswered?: string[];
 };
 
 export type ExecutionPlacementClient = Pick<BackendClient, "call">;
@@ -159,11 +159,47 @@ type DeviceIdentity = {
   publicKey: string;
 };
 
+export type DevicePresenceProof = { alg: string; signature: string; publicKey?: string };
+
+export type PlacementSleepResume = {
+  deviceId: string;
+  principal: string;
+  ownerId: string;
+  ownerGeneration: string;
+  builderOrigin: string;
+  presenceSessionId: string;
+  redialAttempt?: number;
+  socket?: {
+    id: string;
+    token: string;
+    reauth: boolean;
+    restartNotice: boolean;
+    returns: boolean;
+    dispatchUpdates: boolean;
+    availability: string;
+  };
+};
+
+export type PlacementSleepState =
+  | { quiescent: false; reason: string }
+  | { quiescent: true; wakeAt: number | null; resume: PlacementSleepResume };
+
+export type HeldPlacementSocket = ExecutionPlacementSocket & { readonly heldId: string };
+
+export type PlacementSocketHolder = {
+  create(url: string, protocols: string[]): HeldPlacementSocket | null;
+  adopt(id: string): HeldPlacementSocket | null;
+  discard(id: string, reason: string): void;
+};
+
 type PlacementBridgeOptions = {
+  socketHolder?: PlacementSocketHolder;
+  principal?: string | null;
+  resume?: PlacementSleepResume;
   client: ExecutionPlacementClient;
   database: SqliteConnection;
   deviceIdentity: DeviceIdentity;
-  signPresenceProof: (message: string) => Promise<string>;
+  signPresenceProof: (message: string, hybrid: boolean) => Promise<DevicePresenceProof>;
   appVersion: string;
   deviceName?: string;
   platform?: string;
@@ -175,6 +211,7 @@ type PlacementBridgeOptions = {
     dispatch: DispatchSummary;
     payload: Record<string, unknown>;
     ownerGeneration: string;
+    returnable: boolean;
   }) => Promise<ExecutionPlacementRunResult>;
   cancelExecution: (args: {
     dispatchId: string;
@@ -205,10 +242,10 @@ type PlacementBridgeOptions = {
     requestedAt: number;
     requesterLabel?: string;
   }) => void;
-  /** Called each time the owner's store has this device's row. */
   onRegistered?: () => void;
   serveDeviceRequest?: ServeDeviceRequest;
   log?: (level: "warn" | "error", message: string, error?: unknown) => void;
+  event?: (name: string, data: Record<string, unknown>) => void;
   now?: () => number;
   leaseRenewalGraceMs?: number;
   claimAckRetryBaseMs?: number;
@@ -276,12 +313,21 @@ const withOmissionNote = (text: string, omittedChars: number) =>
 const boundedResult = (value: string | undefined) =>
   value ? fitWithinBytes(value, withOmissionNote) : undefined;
 
-const terminalResultJson = (finalText: string, waitingFor?: string, finished?: true) =>
+/** Adds the answered starter inputs to a result's JSON; the cloud credits exactly those ids. */
+const withStarterAnswered = (json: string, starterAnswered?: readonly string[]): string => {
+  if (!starterAnswered?.length) return json;
+  const parsed = JSON.parse(json) as Record<string, unknown>;
+  const withIds = JSON.stringify({ ...parsed, starterAnswered: starterAnswered.slice(-200) });
+  // Without room for them the cloud credits less (it may ask again), never more.
+  return utf8Bytes(withIds) <= DEVICE_TERMINAL_RESULT_MAX_BYTES ? withIds : json;
+};
+
+const terminalResultJson = (finalText: string, waitingFor?: string, finished?: true, wakers?: readonly string[]) =>
   finished
     ? finishedAgainResultJson()
     : fitWithinBytes(finalText, (text, omittedChars) =>
     waitingFor
-      ? waitingResultJson(withOmissionNote(text, omittedChars), waitingFor)
+      ? waitingResultJson(withOmissionNote(text, omittedChars), waitingFor, undefined, wakers)
       : JSON.stringify({ finalText: withOmissionNote(text, omittedChars) }),
   );
 
@@ -355,6 +401,10 @@ type PendingFrameWait<T> = {
   timer: HostTimerHandle;
 };
 
+type PendingSettle = PendingFrameWait<DispatchSummary> & {
+  settles: (dispatch: DispatchSummary) => boolean;
+};
+
 export type DispatchWatchHandle = { unsubscribe(): void };
 
 type ServerFrameHandlers = {
@@ -380,17 +430,20 @@ export class ExecutionPlacementBridge {
   private lifecycleEpoch = 0;
   private socket: ExecutionPlacementSocket | null = null;
   private socketProven = false;
-  /** When the current socket was proven with `dispatchUpdates`; null without them. */
   private dispatchUpdatesAt: number | null = null;
-  /** Latest status heard for dispatches nobody watches yet, replayed when a watch starts. */
   private readonly unwatchedDispatches = new Map<string, DispatchSummary>();
   private pendingConsent: boolean | null = null;
   private socketPingTimer: HostTimerHandle | null = null;
   private socketProbeTimer: HostTimerHandle | null = null;
   private socketHeardAt = 0;
+  private socketDialedAt = 0;
   private socketTokenTimer: HostTimerHandle | null = null;
-  /** The gate takes a fresh sign-in on the open connection (`connected.reauth`), so a refresh never hangs up. */
+  private socketTokenRefreshAt: number | null = null;
+  private socketToken: string | null = null;
   private socketReauth = false;
+  private socketRestartNotice = false;
+  private gateTakesReturns = false;
+  private restartNoticeSent = false;
   private pendingReauth: { socket: ExecutionPlacementSocket; token: string } | null = null;
   private reauthAckTimer: HostTimerHandle | null = null;
   private advertisedAvailability = "";
@@ -401,10 +454,7 @@ export class ExecutionPlacementBridge {
   private readonly executionTasks = new Map<string, Promise<void>>();
   private readonly terminalFlushes = new Map<string, Promise<void>>();
   private readonly pendingClaims = new Map<string, PendingFrameWait<number>>();
-  private readonly pendingCompletes = new Map<
-    string,
-    PendingFrameWait<DispatchSummary>
-  >();
+  private readonly pendingCompletes = new Map<string, PendingSettle>();
   private readonly dispatchWatchers = new Map<
     string,
     Set<(dispatch: DispatchSummary) => void>
@@ -434,6 +484,63 @@ export class ExecutionPlacementBridge {
 
   get isRegistered() {
     return this.isRunning && this.sessionReady;
+  }
+
+  sleepState(): PlacementSleepState {
+    const busy: Array<[boolean, string]> = [
+      [!this.started || this.stopped, "stopped"],
+      [!this.sessionReady, "registering"],
+      [this.openingSocket, "dialing"],
+      [this.offerTasks.size > 0 || this.offersInFlight.size > 0, "offers"],
+      [this.executing.size > 0 || this.executionTasks.size > 0, "executing"],
+      [this.terminalFlushes.size > 0 || this.pendingCompletes.size > 0, "completing"],
+      [this.pendingClaims.size > 0, "claiming"],
+      [this.dispatchWatchers.size > 0 || this.unwatchedDispatches.size > 0, "watching"],
+      [this.pendingReauth !== null, "reauth"],
+      [this.pendingConsent !== null, "consent"],
+      [this.leases.busy, "leases"],
+      [this.deviceRequests.busy, "device-requests"],
+    ];
+    for (const [blocked, reason] of busy) {
+      if (blocked) return { quiescent: false, reason };
+    }
+    if (this.inbox.listAllUnfinished().length > 0) return { quiescent: false, reason: "inbox" };
+    const session = this.requireSession();
+    if (!this.options.principal) return { quiescent: false, reason: "principal" };
+    const base = {
+      deviceId: this.options.deviceIdentity.deviceId,
+      principal: this.options.principal,
+      ownerId: session.ownerId,
+      ownerGeneration: session.ownerGeneration,
+      builderOrigin: this.builderOrigin!,
+      presenceSessionId: session.presenceSessionId,
+    };
+    const socket = this.socket;
+    if (!socket) {
+      const redialAt = this.leases.pendingReconnectAt;
+      if (redialAt === null) return { quiescent: false, reason: "socket-closed" };
+      return { quiescent: true, wakeAt: redialAt, resume: { ...base, redialAttempt: this.leases.reconnectAttempts } };
+    }
+    const heldId = (socket as Partial<HeldPlacementSocket>).heldId;
+    if (!heldId || !this.socketProven || socket.readyState !== 1 || !this.socketToken) {
+      return { quiescent: false, reason: "socket" };
+    }
+    return {
+      quiescent: true,
+      wakeAt: this.socketTokenRefreshAt,
+      resume: {
+        ...base,
+        socket: {
+          id: heldId,
+          token: this.socketToken,
+          reauth: this.socketReauth,
+          restartNotice: this.socketRestartNotice,
+          returns: this.gateTakesReturns,
+          dispatchUpdates: this.dispatchUpdatesAt !== null,
+          availability: this.advertisedAvailability,
+        },
+      },
+    };
   }
 
   get ownerGateOrigin(): string | null {
@@ -624,12 +731,15 @@ export class ExecutionPlacementBridge {
   watchDispatch(
     dispatchId: string,
     onStatus: (dispatch: DispatchSummary) => void,
+    known?: DispatchSummary,
   ): DispatchWatchHandle {
     let active = true;
+    let last: DispatchSummary | undefined;
     const listeners =
       this.dispatchWatchers.get(dispatchId) ??
       new Set<(dispatch: DispatchSummary) => void>();
     const listener = (dispatch: DispatchSummary) => {
+      last = dispatch;
       if (active) onStatus(dispatch);
     };
     listeners.add(listener);
@@ -639,30 +749,69 @@ export class ExecutionPlacementBridge {
       this.unwatchedDispatches.delete(dispatchId);
       queueMicrotask(() => listener(heard));
     }
-    let readAt = this.steady();
-    const poll = forkInterval(DISPATCH_WATCH_POLL_MS, () => {
+    const startedAt = this.steady();
+    let readAt = startedAt;
+    let failures = 0;
+    let poll: HostTimerHandle | null = null;
+    const schedule = () => {
+      if (!active) return;
+      poll = forkDelayed(
+        failures
+          ? backoff(failures, DISPATCH_WATCH_POLL_MS, DISPATCH_WATCH_MAX_BACKOFF_MS)
+          : DISPATCH_WATCH_POLL_MS,
+        tick,
+      );
+    };
+    const tick = () => {
       if (!active) return;
       const now = this.steady();
+      if (now - startedAt > DISPATCH_WATCH_MAX_AGE_MS) {
+        this.log("warn", `Stopped polling dispatch ${dispatchId}: it has not ended after ${Math.round(DISPATCH_WATCH_MAX_AGE_MS / 3_600_000)} hours.`);
+        return;
+      }
       const pushedSince = this.socketProven ? this.dispatchUpdatesAt : null;
       if (
         pushedSince !== null &&
         readAt >= pushedSince &&
         now - readAt < DISPATCH_WATCH_PUSHED_POLL_MS
       ) {
+        schedule();
         return;
       }
       readAt = now;
-      void this.getDispatchStatus(dispatchId)
-        .then((dispatch) => {
-          if (dispatch && isTerminalState(dispatch.state)) handle.unsubscribe();
-        })
-        .catch(() => undefined);
-    });
+      void this.getDispatchStatus(dispatchId).then(
+        (dispatch) => {
+          failures = 0;
+          if (dispatch) {
+            if (isTerminalState(dispatch.state)) handle.unsubscribe();
+            else schedule();
+            return;
+          }
+          const base = last ?? known;
+          if (base && active) {
+            onStatus({
+              ...base,
+              state: "failed",
+              errorCode: "not_found",
+              errorMessage: "This request is no longer on Stella's servers.",
+            });
+          }
+          handle.unsubscribe();
+        },
+        (error: unknown) => {
+          if (error instanceof PlacementRouteError && !error.retryable && failures === 0) {
+            this.log("warn", `Dispatch ${dispatchId} status refused (${error.status} ${error.code}); asking again later.`);
+          }
+          failures += 1;
+          schedule();
+        },
+      );
+    };
     const handle: DispatchWatchHandle = {
       unsubscribe: () => {
         if (!active) return;
         active = false;
-        poll.cancel();
+        poll?.cancel();
         const current = this.dispatchWatchers.get(dispatchId);
         current?.delete(listener);
         if (current && current.size === 0) {
@@ -670,6 +819,7 @@ export class ExecutionPlacementBridge {
         }
       },
     };
+    schedule();
     return handle;
   }
 
@@ -722,7 +872,7 @@ export class ExecutionPlacementBridge {
     }
   }
 
-  private closeSocket(code = 1000, reason = "desktop_stopped") {
+  private closeSocket(code = 1000, reason = "desktop_stopped", keepHeld = false) {
     this.leases.cancelReconnect();
     this.socketPingTimer?.cancel();
     this.socketPingTimer = null;
@@ -732,11 +882,21 @@ export class ExecutionPlacementBridge {
     this.socketTokenTimer = null;
     this.clearPendingReauth();
     this.socketReauth = false;
+    this.socketRestartNotice = false;
     const socket = this.socket;
     this.socket = null;
     this.socketProven = false;
     this.advertisedAvailability = "";
-    if (socket && socket.readyState < 2) socket.close(code, reason);
+    this.socketToken = null;
+    this.socketTokenRefreshAt = null;
+    if (keepHeld && socket && (socket as Partial<HeldPlacementSocket>).heldId) {
+      this.options.event?.("placement.presence-held", {});
+      return;
+    }
+    if (socket && socket.readyState < 2) {
+      this.options.event?.("placement.presence-closing", { code, reason });
+      socket.close(code, reason);
+    }
   }
 
   private scheduleReconnect() {
@@ -806,13 +966,16 @@ export class ExecutionPlacementBridge {
     credential: string,
     presenceSessionId: string,
   ) {
-    const create =
+    const holder = this.options.socketHolder;
+    const direct =
       this.options.createSocket ??
       ((target: string, protocols: string[]) =>
         new WebSocket(
           target,
           protocols,
         ) as unknown as ExecutionPlacementSocket);
+    const create = (target: string, protocols: string[]): ExecutionPlacementSocket =>
+      holder?.create(target, protocols) ?? direct(target, protocols);
     let socket: ExecutionPlacementSocket;
     try {
       socket = create(url, [DEVICE_PRESENCE_SUBPROTOCOL, credential]);
@@ -823,7 +986,39 @@ export class ExecutionPlacementBridge {
     }
     this.socket = socket;
     this.socketProven = false;
+    this.socketDialedAt = this.steady();
+    this.options.event?.("placement.presence-dial", { presenceSessionId });
+    this.wireSocket(socket, token, presenceSessionId);
+  }
+
+  private adoptHeldSocket(
+    held: NonNullable<PlacementSleepResume["socket"]>,
+    presenceSessionId: string,
+  ): boolean {
+    const socket = this.options.socketHolder?.adopt(held.id) ?? null;
+    if (!socket || socket.readyState !== 1) return false;
+    this.socket = socket;
+    this.socketProven = true;
+    this.socketReauth = held.reauth;
+    this.socketRestartNotice = held.restartNotice;
+    this.gateTakesReturns = held.returns;
+    this.restartNoticeSent = false;
+    this.dispatchUpdatesAt = held.dispatchUpdates ? this.steady() : null;
+    this.advertisedAvailability = held.availability;
+    this.socketDialedAt = this.steady();
+    this.leases.resetReconnectBackoff();
+    this.wireSocket(socket, held.token, presenceSessionId);
+    this.sendKeepalive();
+    return true;
+  }
+
+  private wireSocket(
+    socket: ExecutionPlacementSocket,
+    token: string,
+    presenceSessionId: string,
+  ) {
     this.socketHeardAt = this.steady();
+    this.socketToken = token;
     this.socketPingTimer?.cancel();
     this.socketPingTimer = forkInterval(DEVICE_PRESENCE_PING_INTERVAL_MS, () => {
       if (this.socket !== socket) return;
@@ -878,6 +1073,9 @@ export class ExecutionPlacementBridge {
         void this.proveConnection(socket, presenceSessionId, {
           connectionId,
           nonce,
+          hybrid:
+            Array.isArray(frame.proofAlgs) &&
+            frame.proofAlgs.some((alg) => isHybridDpopAlgorithm(alg)),
         }).catch((error) => {
           this.log("warn", "The device presence handshake failed.", error);
           socket.close(4500, "handshake_failed");
@@ -888,7 +1086,16 @@ export class ExecutionPlacementBridge {
         this.log("error", "A device presence frame failed.", error),
       );
     });
-    socket.on("close", () => this.dropSocket(socket));
+    socket.on("close", (code?: unknown, reason?: unknown) => {
+      if (this.socket === socket) {
+        this.options.event?.("placement.presence-closed", {
+          code: typeof code === "number" ? code : null,
+          reason: reason ? String(reason).slice(0, 80) : "",
+          proven: this.socketProven,
+        });
+      }
+      this.dropSocket(socket);
+    });
     socket.on("error", (error: unknown) => {
       this.log("warn", "The device presence socket disconnected.", error);
     });
@@ -900,6 +1107,7 @@ export class ExecutionPlacementBridge {
     delayMs: number,
   ) {
     this.socketTokenTimer?.cancel();
+    this.socketTokenRefreshAt = Date.now() + delayMs;
     this.socketTokenTimer = forkDelayed(delayMs, () => {
       if (this.socket !== socket) return;
       const current = this.options.getAuthToken?.()?.trim();
@@ -922,7 +1130,6 @@ export class ExecutionPlacementBridge {
     });
   }
 
-  /** The older way to refresh the connection's sign-in: hang up and reconnect with a fresh ticket. */
   private redialForToken(socket: ExecutionPlacementSocket) {
     this.clearPendingReauth();
     if (this.socket !== socket) return;
@@ -936,11 +1143,19 @@ export class ExecutionPlacementBridge {
     this.reauthAckTimer = null;
   }
 
+  rehomeSocket(): void {
+    const socket = this.socket;
+    if (!socket || (socket as Partial<HeldPlacementSocket>).heldId) return;
+    this.options.event?.("placement.presence-rehome", {});
+    this.dropSocket(socket, 4002, "presence_holder_changed");
+  }
+
   private dropSocket(socket: ExecutionPlacementSocket, code?: number, reason?: string) {
     if (this.socket !== socket) return;
     this.socket = null;
     this.socketProven = false;
     this.socketReauth = false;
+    this.socketRestartNotice = false;
     this.clearPendingReauth();
     this.advertisedAvailability = "";
     this.socketPingTimer?.cancel();
@@ -949,6 +1164,8 @@ export class ExecutionPlacementBridge {
     this.socketProbeTimer = null;
     this.socketTokenTimer?.cancel();
     this.socketTokenTimer = null;
+    this.socketToken = null;
+    this.socketTokenRefreshAt = null;
     if (code !== undefined) {
       try {
         if (socket.terminate) socket.terminate();
@@ -964,7 +1181,7 @@ export class ExecutionPlacementBridge {
   private async proveConnection(
     socket: ExecutionPlacementSocket,
     presenceSessionId: string,
-    challenge: { connectionId: string; nonce: string },
+    challenge: { connectionId: string; nonce: string; hybrid: boolean },
   ) {
     const availability = await this.currentAvailability();
     if (this.socket !== socket || socket.readyState !== 1) return;
@@ -980,14 +1197,16 @@ export class ExecutionPlacementBridge {
       challenge.connectionId,
       challenge.nonce,
     ].join("\u0000");
-    let signature: string;
+    let signed: DevicePresenceProof;
     try {
-      signature = await this.options.signPresenceProof(message);
+      signed = await this.options.signPresenceProof(message, challenge.hybrid);
     } catch (error) {
       this.log("warn", "The device presence proof could not be signed.", error);
       return;
     }
-    const proof: DevicePresenceDeviceFrame = { type: "proof", signature };
+    const proof: DevicePresenceDeviceFrame = signed.publicKey
+      ? { type: "proof", signature: signed.signature, alg: signed.alg, publicKey: signed.publicKey }
+      : { type: "proof", signature: signed.signature };
     if (this.socket !== socket || socket.readyState !== 1) return;
     socket.send(JSON.stringify(proof));
     this.advertisedAvailability = JSON.stringify(availability);
@@ -995,8 +1214,16 @@ export class ExecutionPlacementBridge {
 
   private readonly serverFrameHandlers: ServerFrameHandlers = {
     connected: async (frame) => {
+      this.options.event?.("placement.presence-connected", {
+        reauth: frame.reauth === true,
+        restartNotice: frame.restartNotice === true,
+        sinceDialMs: Math.round(this.steady() - this.socketDialedAt),
+      });
       this.socketProven = true;
       this.socketReauth = frame.reauth === true;
+      this.socketRestartNotice = frame.restartNotice === true;
+      this.gateTakesReturns = frame.returns === true;
+      this.restartNoticeSent = false;
       this.dispatchUpdatesAt = frame.dispatchUpdates === true ? this.steady() : null;
       this.leases.resetReconnectBackoff();
       this.sendKeepalive();
@@ -1054,6 +1281,7 @@ export class ExecutionPlacementBridge {
       const pending = this.pendingReauth;
       if (!pending || pending.socket !== socket || this.socket !== socket) return;
       this.clearPendingReauth();
+      this.socketToken = pending.token;
       this.armTokenRefresh(
         socket,
         pending.token,
@@ -1204,14 +1432,24 @@ export class ExecutionPlacementBridge {
     });
   }
 
-  private waitForCompletion(dispatchId: string): Promise<DispatchSummary> {
+  private waitForCompletion(
+    dispatchId: string,
+    settles: (dispatch: DispatchSummary) => boolean,
+  ): Promise<DispatchSummary> {
     return new Promise<DispatchSummary>((resolve, reject) => {
       const timer = forkDelayed(COMPLETE_ACK_TIMEOUT_MS, () => {
         this.pendingCompletes.delete(dispatchId);
         reject(new Error("The owner gate did not acknowledge the outcome."));
       });
-      this.pendingCompletes.set(dispatchId, { resolve, reject, timer });
+      this.pendingCompletes.set(dispatchId, { resolve, reject, timer, settles });
     });
+  }
+
+  private handedBack(dispatch: DispatchSummary): boolean {
+    return (
+      isTerminalState(dispatch.state) ||
+      dispatch.executorDeviceId !== this.options.deviceIdentity.deviceId
+    );
   }
 
   private async applyDispatchUpdate(value: unknown) {
@@ -1224,7 +1462,7 @@ export class ExecutionPlacementBridge {
     }
     this.notifyDispatchWatchers(dispatch);
     const pending = this.pendingCompletes.get(dispatch.dispatchId);
-    if (pending && isTerminalState(dispatch.state)) {
+    if (pending?.settles(dispatch)) {
       this.pendingCompletes.delete(dispatch.dispatchId);
       pending.timer.cancel();
       pending.resolve(dispatch);
@@ -1253,8 +1491,10 @@ export class ExecutionPlacementBridge {
     }
     if (
       dispatch.placement === "computer" &&
+      dispatch.executorDeviceId === this.options.deviceIdentity.deviceId &&
       (dispatch.state === "computer_accepted" ||
         dispatch.state === "computer_running") &&
+      (local.state === "claimed" || local.state === "accepted" || local.state === "running") &&
       !this.executing.has(dispatch.dispatchId) &&
       !local.cancelRpcPending
     ) {
@@ -1268,7 +1508,12 @@ export class ExecutionPlacementBridge {
       ready: availability.ready,
       capabilities: [...new Set(availability.capabilities)].sort(),
       ...(availability.antigravityModels ? { antigravityModels: availability.antigravityModels } : {}),
+      ...(availability.topTierPlans ? { topTierPlans: availability.topTierPlans } : {}),
     };
+  }
+
+  availabilityChanged(): void {
+    void this.publishAvailability().catch(() => undefined);
   }
 
   async answerRemoteExecutionRequest(allow: boolean): Promise<void> {
@@ -1351,7 +1596,27 @@ export class ExecutionPlacementBridge {
     }
     this.stopped = false;
     const epoch = ++this.lifecycleEpoch;
-    const identity = await this.readIdentity();
+    const offered = this.options.resume;
+    const resume =
+      offered &&
+      offered.deviceId === this.options.deviceIdentity.deviceId &&
+      Boolean(this.options.principal) &&
+      offered.principal === this.options.principal
+        ? offered
+        : undefined;
+    if (offered && !resume) {
+      if (offered.socket) this.options.socketHolder?.discard(offered.socket.id, "presence_authority_changed");
+      this.options.event?.("placement.resume-discarded", {
+        reason: offered.deviceId !== this.options.deviceIdentity.deviceId ? "device" : "principal",
+      });
+    }
+    const identity = resume
+      ? {
+          ownerId: resume.ownerId,
+          ownerGeneration: resume.ownerGeneration,
+          builderOrigin: resume.builderOrigin,
+        }
+      : await this.readIdentity();
     if (this.stopped || epoch !== this.lifecycleEpoch) {
       throw new Error("Execution placement stopped while starting.");
     }
@@ -1366,12 +1631,21 @@ export class ExecutionPlacementBridge {
     this.presenceSessionId = session.presenceSessionId;
     await this.stageRestartCancellations();
     this.started = true;
-    await this.registerDevice();
+    if (!resume) await this.registerDevice();
     if (this.stopped || epoch !== this.lifecycleEpoch) {
       throw new Error("Execution placement stopped while registering.");
     }
     this.markRegistered();
-    this.openSocket();
+    if (resume?.redialAttempt) this.leases.resumeReconnectBackoff(resume.redialAttempt);
+    const adopted =
+      resume?.socket && resume.presenceSessionId === session.presenceSessionId
+        ? this.adoptHeldSocket(resume.socket, session.presenceSessionId)
+        : false;
+    this.options.event?.("placement.bridge-resume", {
+      resumed: Boolean(resume),
+      adopted,
+    });
+    if (!adopted) this.openSocket();
     this.leases.startHeartbeat(() => {
       void this.heartbeat();
     });
@@ -1389,9 +1663,9 @@ export class ExecutionPlacementBridge {
     );
   }
 
-  async stop(): Promise<void> {
+  async stop(options: { restarting?: boolean; sleeping?: boolean } = {}): Promise<void> {
     if (this.stopTask) return await this.stopTask;
-    const task = this.stopAndQuiesce();
+    const task = this.stopAndQuiesce(options.restarting === true, options.sleeping === true);
     this.stopTask = task;
     try {
       await task;
@@ -1401,7 +1675,15 @@ export class ExecutionPlacementBridge {
     }
   }
 
-  private async stopAndQuiesce(): Promise<void> {
+  noteRestarting(): void {
+    if (this.restartNoticeSent || !this.socketProven || !this.socketRestartNotice) return;
+    this.restartNoticeSent = this.send({ type: "restarting" });
+    this.options.event?.("placement.presence-restart-notice", { sent: this.restartNoticeSent });
+  }
+
+  private async stopAndQuiesce(restarting: boolean, sleeping = false): Promise<void> {
+    if (restarting && !sleeping) this.noteRestarting();
+    this.options.event?.("placement.bridge-stopping", { restarting });
     this.stopped = true;
     this.started = false;
     this.sessionReady = false;
@@ -1455,7 +1737,13 @@ export class ExecutionPlacementBridge {
         );
       }
     }
-    this.closeSocket(1000, "desktop_stopped");
+    if (sleeping) {
+      this.closeSocket(1000, "desktop_sleeping", true);
+    } else if (restarting) {
+      this.closeSocket(DEVICE_PRESENCE_RESTART_CLOSE_CODE, DEVICE_PRESENCE_RESTART_CLOSE_REASON);
+    } else {
+      this.closeSocket(1000, "desktop_stopped");
+    }
     this.rejectPendingWaits("The execution placement bridge stopped.");
     this.lifecycleEpoch += 1;
     if (!cancellationsAcknowledged) {
@@ -1813,6 +2101,8 @@ export class ExecutionPlacementBridge {
     payloadJson: string;
     payloadHash: string;
     offerExpiresAt: number;
+    preclaimedForDeviceId?: string;
+    claimExpiresAt?: number;
   }) {
     if (!this.started || this.stopped) return;
     const epoch = this.lifecycleEpoch;
@@ -1839,7 +2129,13 @@ export class ExecutionPlacementBridge {
   }
 
   private async claimOffer(
-    frame: { payloadJson: string; payloadHash: string },
+    frame: {
+      payloadJson: string;
+      payloadHash: string;
+      offerExpiresAt: number;
+      preclaimedForDeviceId?: string;
+      claimExpiresAt?: number;
+    },
     dispatch: DispatchSummary,
     epoch: number,
   ) {
@@ -1850,29 +2146,45 @@ export class ExecutionPlacementBridge {
     }
     const availability = await this.currentAvailability();
     if (!this.isLiveEpoch(epoch)) return;
-    if (!availability.ready) return;
-
-    const claimRequestId = `claim:${this.presenceSessionId}:${dispatch.dispatchId}`;
-    const claimed = this.waitForClaim(dispatch.dispatchId);
-    if (
-      !this.send({
-        type: "claim",
-        dispatchId: dispatch.dispatchId,
-        claimRequestId,
-      })
-    ) {
-      this.settleClaim(dispatch.dispatchId, {
-        error: new Error("The presence socket was not connected."),
-      });
-      await claimed.catch(() => undefined);
+    const isPreclaimed =
+      frame.preclaimedForDeviceId === this.options.deviceIdentity.deviceId;
+    if (!availability.ready) {
+      if (isPreclaimed) {
+        this.send({
+          type: "release",
+          dispatchId: dispatch.dispatchId,
+          reason: "runtime unavailable",
+        });
+      }
       return;
     }
+
+    const claimRequestId = `claim:${this.presenceSessionId}:${dispatch.dispatchId}`;
     let claimExpiresAt: number;
-    try {
-      claimExpiresAt = await claimed;
-    } catch (error) {
-      this.log("warn", "Execution placement claim lost its race.", error);
-      return;
+    if (isPreclaimed) {
+      // Server already pre-claimed this single-candidate dispatch: 0-RTT straight to local persist & launch!
+      claimExpiresAt = frame.claimExpiresAt ?? frame.offerExpiresAt;
+    } else {
+      const claimed = this.waitForClaim(dispatch.dispatchId);
+      if (
+        !this.send({
+          type: "claim",
+          dispatchId: dispatch.dispatchId,
+          claimRequestId,
+        })
+      ) {
+        this.settleClaim(dispatch.dispatchId, {
+          error: new Error("The presence socket was not connected."),
+        });
+        await claimed.catch(() => undefined);
+        return;
+      }
+      try {
+        claimExpiresAt = await claimed;
+      } catch (error) {
+        this.log("warn", "Execution placement claim lost its race.", error);
+        return;
+      }
     }
     const session = this.requireSession();
     try {
@@ -1907,7 +2219,7 @@ export class ExecutionPlacementBridge {
       await this.retryCancellation(dispatch.dispatchId);
       return;
     }
-    this.launchLocal(local, dispatch);
+    this.launchLocal(local, dispatch, { coalesceAckIntoRunning: isPreclaimed });
   }
 
   private async adoptCommittedDispatch(
@@ -2044,11 +2356,12 @@ export class ExecutionPlacementBridge {
   private launchLocal(
     row: ExecutionPlacementInboxRow,
     remote: DispatchSummary,
+    options?: { coalesceAckIntoRunning?: boolean },
   ): Promise<void> | undefined {
     if (this.executing.has(row.dispatchId) || this.stopped) return;
     this.executing.add(row.dispatchId);
     const epoch = this.lifecycleEpoch;
-    const task = this.resumeLocal(row, remote, epoch);
+    const task = this.resumeLocal(row, remote, epoch, options);
     this.executionTasks.set(row.dispatchId, task);
     const clear = () => {
       if (this.executionTasks.get(row.dispatchId) === task) {
@@ -2065,6 +2378,7 @@ export class ExecutionPlacementBridge {
     row: ExecutionPlacementInboxRow,
     remote: DispatchSummary,
     epoch: number,
+    options?: { coalesceAckIntoRunning?: boolean },
   ) {
     try {
       if (row.cancelRpcPending) {
@@ -2075,8 +2389,15 @@ export class ExecutionPlacementBridge {
         await this.cancelAccepted(row, remote);
         return;
       }
+      let sentCoalescedRunning = false;
       if (row.state === "claimed") {
-        if (!this.send({ type: "ack", dispatchId: row.dispatchId })) {
+        if (options?.coalesceAckIntoRunning) {
+          if (!this.send({ type: "running", dispatchId: row.dispatchId, ack: true })) {
+            this.leases.noteClaimAckFailure(row.dispatchId);
+            return;
+          }
+          sentCoalescedRunning = true;
+        } else if (!this.send({ type: "ack", dispatchId: row.dispatchId })) {
           this.leases.noteClaimAckFailure(row.dispatchId);
           return;
         }
@@ -2118,7 +2439,9 @@ export class ExecutionPlacementBridge {
         return;
       }
       this.inbox.markRunning(row.dispatchId, this.now());
-      this.send({ type: "running", dispatchId: row.dispatchId });
+      if (!sentCoalescedRunning) {
+        this.send({ type: "running", dispatchId: row.dispatchId });
+      }
       void this.publishAvailability().catch(() => undefined);
       row = this.inbox.get(row.dispatchId)!;
       if (!this.isLiveEpoch(epoch)) {
@@ -2166,12 +2489,23 @@ export class ExecutionPlacementBridge {
         }
         return;
       }
+      if (result.status === "returned") {
+        this.inbox.markTerminalPending(row.dispatchId, {
+          outcome: "returned",
+          ...(result.error ? { errorMessage: boundedResult(result.error) } : {}),
+          now: this.now(),
+        });
+        await this.flushTerminal(this.inbox.get(row.dispatchId)!).catch((error) =>
+          this.log("warn", "Handing the chat back to the owner gate was deferred.", error),
+        );
+        return;
+      }
       const stopped = result.status === "canceled" && result.stopped === true;
       const canceled = result.status === "canceled";
       const failed = result.status === "error";
       const resultJson =
         result.status === "ok"
-          ? terminalResultJson(result.finalText ?? "", result.waitingFor, result.finished)
+          ? withStarterAnswered(terminalResultJson(result.finalText ?? "", result.waitingFor, result.finished, result.wakers), result.starterAnswered)
           : undefined;
       this.inbox.markTerminalPending(row.dispatchId, {
         outcome: canceled ? "canceled" : failed ? "failed" : "completed",
@@ -2244,6 +2578,7 @@ export class ExecutionPlacementBridge {
           dispatch: remote,
           payload,
           ownerGeneration: row.ownerGeneration,
+          returnable: this.gateTakesReturns,
         });
         if (row.kind === "agent" && !this.isLiveEpoch(epoch)) return null;
         if (firstLostAt !== undefined) {
@@ -2282,10 +2617,9 @@ export class ExecutionPlacementBridge {
             error: `It was interrupted on this computer: Stella's runtime here stopped (an update, restart or crash) and didn't come back within ${Math.round(AGENT_RUN_RETRY_WINDOW_MS / 60_000)} minutes to carry it on (last error: ${error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300)}). It keeps its context: send it a message to carry on where it was.`,
           };
         }
-        // A storage failure retries at once: the chat reopens on the next use, and that reopen is the repair.
         const wait = storageFailures > 0
           ? 0
-          : Math.min(AGENT_RUN_RETRY_MS * 2 ** (attempt - 1), AGENT_RUN_RETRY_MAX_MS, AGENT_RUN_RETRY_WINDOW_MS - elapsed);
+          : Math.min(backoff(attempt, AGENT_RUN_RETRY_MS, AGENT_RUN_RETRY_MAX_MS), AGENT_RUN_RETRY_WINDOW_MS - elapsed);
         this.log(
           "warn",
           `Execution placement task ${row.dispatchId} lost its local run (attempt ${attempt}, ${Math.round(elapsed / 1000)}s since the first); resuming it in ${Math.round(wait / 1000)}s.`,
@@ -2342,16 +2676,38 @@ export class ExecutionPlacementBridge {
     }
     row = current;
     const outcome = current.terminalOutcome;
-    const acknowledged = this.waitForCompletion(row.dispatchId);
+    const returning = outcome === "returned";
+    if (returning && !this.gateTakesReturns) {
+      if (!this.socketProven) throw new Error("The presence socket is not connected.");
+      this.inbox.markTerminalPending(row.dispatchId, {
+        outcome: "failed",
+        errorCode: "LOCAL_TAKEOVER_REFUSED",
+        errorMessage: row.errorMessage ?? "The computer this chat failed over to was refused it.",
+        now: this.now(),
+      });
+      await this.flushTerminalOnce(this.inbox.get(row.dispatchId)!);
+      return;
+    }
+    const settles = returning ? (dispatch: DispatchSummary) => this.handedBack(dispatch) : (dispatch: DispatchSummary) => isTerminalState(dispatch.state);
+    const acknowledged = this.waitForCompletion(row.dispatchId, settles);
     if (
-      !this.send({
-        type: "complete",
-        dispatchId: row.dispatchId,
-        outcome,
-        ...(row.resultJson ? { resultJson: row.resultJson } : {}),
-        ...(row.errorCode ? { errorCode: row.errorCode } : {}),
-        ...(row.errorMessage ? { errorMessage: row.errorMessage } : {}),
-      })
+      !this.send(
+        returning
+          ? {
+              type: "return",
+              dispatchId: row.dispatchId,
+              payload: JSON.parse(row.payloadJson) as unknown,
+              ...(row.errorMessage ? { reason: row.errorMessage.slice(0, 160) } : {}),
+            }
+          : {
+              type: "complete",
+              dispatchId: row.dispatchId,
+              outcome: outcome as Exclude<typeof outcome, "returned">,
+              ...(row.resultJson ? { resultJson: row.resultJson } : {}),
+              ...(row.errorCode ? { errorCode: row.errorCode } : {}),
+              ...(row.errorMessage ? { errorMessage: row.errorMessage } : {}),
+            },
+      )
     ) {
       const pending = this.pendingCompletes.get(row.dispatchId);
       this.pendingCompletes.delete(row.dispatchId);
@@ -2382,14 +2738,23 @@ export class ExecutionPlacementBridge {
         );
         return;
       }
-      if (dispatch && !isTerminalState(dispatch.state)) dispatch = null;
+      if (dispatch && !settles(dispatch)) dispatch = null;
     }
     if (!dispatch) {
       throw new Error(
         "The owner gate has not acknowledged the terminal receipt yet.",
       );
     }
-    this.inbox.markTerminal(row.dispatchId, dispatch, this.now());
+    if (returning && !isTerminalState(dispatch.state)) {
+      this.inbox.markOrphaned(row.dispatchId, this.now());
+      this.options.event?.("placement.handed-back", {
+        dispatchId: row.dispatchId,
+        state: dispatch.state,
+        ...(dispatch.requestedExecutorDeviceId ? { to: dispatch.requestedExecutorDeviceId } : {}),
+      });
+    } else {
+      this.inbox.markTerminal(row.dispatchId, dispatch, this.now());
+    }
     void this.publishAvailability().catch(() => undefined);
   }
 }

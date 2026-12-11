@@ -1,6 +1,7 @@
 import { translateNow as t } from "@/shared/i18n";
 import type { NativeMenuItem } from "./engine";
 import { rune } from "./engine";
+import { copyTextToClipboard } from "@/shared/lib/clipboard";
 
 export type MenuAction = {
   label: string;
@@ -32,7 +33,6 @@ type Capture = { at: Point; contributions: Contribution[] };
 const BUILD_TIMEOUT_MS = 260;
 const isMac = process.platform === "darwin";
 
-/** Rune has no DOM under the press: shared builders that look for an element (link, code, image, tab) find none, and elements contribute their own items. */
 const NO_DOM_TARGET = { closest: () => null } as unknown as Element;
 
 const globals = new Map<string, GlobalBuilder>();
@@ -76,7 +76,10 @@ const selectionText = async (): Promise<string> => {
   }
 };
 
-const copySelection = () => rune().request("selection.copy").catch(() => undefined);
+const copySelection = async (text: string) => {
+  if (await copyTextToClipboard(text)) return;
+  await rune().request("selection.copy").catch(() => undefined);
+};
 
 function toNative(items: MenuSection, handlers: Map<string, MenuAction["run"]>): NativeMenuItem[] {
   const out: NativeMenuItem[] = [];
@@ -106,7 +109,8 @@ async function flush() {
   const current = capture;
   capture = null;
   if (!current) return;
-  const selection = (await selectionText()).trim();
+  const selected = await selectionText();
+  const selection = selected.trim();
   const claimed = new Set<string>();
   for (const c of current.contributions) for (const claim of c.claims) claimed.add(claim);
   const context: MenuContext = { target: NO_DOM_TARGET, selectionText: selection, isEditable: false, claimed };
@@ -115,7 +119,7 @@ async function flush() {
   const selectionExtras = await Promise.all([...globals.values()].filter((g) => g.slot === "selection").map((g) => runBuilder(g.build, context)));
   const selectionSection: MenuSection = selection
     ? [
-        { label: t("contextMenu.copy"), run: copySelection },
+        { label: t("contextMenu.copy"), run: () => copySelection(selected) },
         ...(isMac ? [{ label: t("contextMenu.lookUp", { text: quoted(selection) }), run: () => rune().request("selection.lookUp").catch(() => undefined) }] : []),
         ...selectionExtras.flat().flat(),
       ]
@@ -134,7 +138,6 @@ async function flush() {
 
 export const hasPendingContextMenu = (): boolean => capture !== null;
 
-/** Adds this element's items to the menu its right-click opens; elements under it may add theirs in the same press. */
 export const addContextMenu = (at: Point, build: MenuBuilder, options?: { claims?: readonly string[] }): void => {
   if (!capture) {
     capture = { at, contributions: [] };
@@ -143,7 +146,6 @@ export const addContextMenu = (at: Point, build: MenuBuilder, options?: { claims
   capture.contributions.push({ build, claims: options?.claims ?? [] });
 };
 
-/** An `onContextMenu` handler: the engine reports the press point, and the native menu opens there. */
 export const contextMenu =
   (build: MenuBuilder, options?: { claims?: readonly string[] }) =>
   (at: Point): void =>

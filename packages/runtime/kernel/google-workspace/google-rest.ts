@@ -236,7 +236,6 @@ export type GoogleCredentials = {
 };
 
 export type GoogleOAuthClientOptions = {
-  /** Replaces the access token the client holds through the credential authority's refresh turn. */
   refresh: (replacing: string | null) => Promise<GoogleCredentials>;
 };
 

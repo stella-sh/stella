@@ -6,7 +6,7 @@ import type { DisplayTab } from "@/features/workspace-display/types";
 import { CloudFileSource } from "@/features/cloud/CloudFileSource";
 import { showSibling } from "@/shell/workspace-stage/viewer-siblings";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
-import { look, useTokens } from "../../theme";
+import { look, useTokens, fontSize } from "../../theme";
 import { useViewerInsets } from "../phone";
 import { MediaPagePreview } from "../display/media-tab/MediaTabContent";
 import { PhonePictureFallback, usePhonePicture } from "../display/media-tab/phone-picture";
@@ -405,7 +405,7 @@ function FilePagePreview({ entry }: { entry: FileEntry }) {
   return (
     <col grow={1} w="full" center gap={12} px={32} pt={insets.top} pb={insets.bottom}>
       <DisplayTabIcon kind={entry.kind} size={40} color={t.c.textWeak} />
-      <text {...look(15, 500)} color={t.c.textBase} textAlign="center" maxLines={2} truncate>
+      <text {...look(fontSize.lg, 500)} color={t.c.textBase} textAlign="center" maxLines={2} truncate>
         {entry.title}
       </text>
     </col>

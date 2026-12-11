@@ -32,16 +32,29 @@ export const setChatStorageMode = async (mode: "cloud" | "local") => {
   if (mode === "cloud") uiState.removeItem(MEMORY_KEPT_LOCAL_KEY);
   window.dispatchEvent(new Event(EVENT));
 };
+const isRemoteConversation = (id: string | null | undefined): boolean => parseRemoteConversationId(id) !== null;
+// The local conversation the last selection settled on, kept with the UI state so a launch knows it before the host answers.
+const ACTIVE_PRIVATE_KEY = "stella:active-private-conversation";
+const rememberPrivateSelection = (id: string) => {
+  if (isPrivateConversationId(id) && !isRemoteConversation(id)) uiState.setItem(ACTIVE_PRIVATE_KEY, id);
+  return id;
+};
 export const createPrivateConversation = async () => {
   const id = `local_${crypto.randomUUID()}`;
   await window.desktop!.localChat.setActiveConversationId({
     conversationId: id,
   });
-  return id;
+  return rememberPrivateSelection(id);
 };
 const onPhone = () => Boolean((globalThis as { stella?: { phone?: unknown } }).stella?.phone);
 /** Another computer's chat, by its id alone: the device link may not have listed its computers yet. */
-const isRemoteConversation = (id: string | null | undefined): boolean => parseRemoteConversationId(id) !== null;
+/** What `selectPrivateConversation(requested)` will settle on, known without asking the host (null when it can't be): the
+ * first frame shows that conversation, with a composer that takes typing, instead of waiting a turn for the answer. */
+export const peekPrivateConversation = (requested: string | null): string | null => {
+  if (isPrivateConversationId(requested)) return requested;
+  const last = uiState.getItem(ACTIVE_PRIVATE_KEY);
+  return isPrivateConversationId(last) && !isRemoteConversation(last) ? last : null;
+};
 
 export const selectPrivateConversation = async (requested: string | null) => {
   // Another computer's chat stays its own: opening one needs (and changes) nothing on this device.
@@ -60,12 +73,11 @@ export const selectPrivateConversation = async (requested: string | null) => {
       ? cached
       : null;
   if (!id) return createPrivateConversation();
-  // Another computer's chat stays its own: opening one leaves this device's chat as it is.
   if (isRemoteConversation(id)) return id;
   await window.desktop!.localChat.setActiveConversationId({
     conversationId: id,
   });
-  return id;
+  return rememberPrivateSelection(id);
 };
 
 const hasLocalChat = () =>
@@ -108,22 +120,15 @@ export const clearLocalChatSync = () => {
   window.dispatchEvent(new Event(EVENT));
 };
 
-/**
- * Where signing in took the signed-out chat (`SignedOutLocalSync`): its `local_` id, then the one
- * account chat it moved into once that move is done. A message held in the signed-out chat goes
- * only there (`retryHeld` in `useFullShellChat`); with no finished move it stays the draft.
- */
 let signedOutMove: { from: string; to: string | null } | null = null;
 export const noteSignedOutMoveFrom = (from: string) => {
   signedOutMove = { from, to: null };
 };
-/** The move from the signed-out chat finished into `to`: the first account chat it settles in, kept after. */
 export const noteSignedOutMoveTo = (to: string) => {
   if (signedOutMove && signedOutMove.to === null && !isPrivateConversationId(to)) signedOutMove = { ...signedOutMove, to };
 };
 export const signedOutMoveTarget = (from: string): string | null =>
   signedOutMove?.from === from ? signedOutMove.to : null;
 const localChatSyncPending = () => pendingLocalChatSync() !== null;
-/** Whether the chat kept here while signed out is still being copied into the account's chat. */
 export const useLocalChatSyncPending = () =>
   useSyncExternalStore(subscribe, localChatSyncPending, () => false);

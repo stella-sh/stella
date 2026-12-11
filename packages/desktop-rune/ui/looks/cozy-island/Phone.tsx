@@ -1,5 +1,4 @@
 import { memo, useEffect, useRef, type ReactNode } from "react";
-import { formatNextRun } from "@stella/contracts/schedule-format";
 import { isEventIdle } from "@stella/contracts/schedule-triggers";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
@@ -8,7 +7,8 @@ import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state"
 import type { HostElement } from "../../../host/reconciler";
 import { Icon, Icons, type IconData } from "../../kit";
 import type { VectorPath } from "../../rune";
-import { useLocale, useT } from "../../shared/i18n";
+import { useLocale, useT, useTPlural } from "../../shared/i18n";
+import { nextRunText } from "../../shell/sidebar-sections/schedule-labels";
 import { useActivity } from "../../shell/workspace/ActivityParts";
 import { useTokens } from "../../theme";
 import { useMinute, useRecentlyDoneTasks, useUpcomingSchedules } from "../live";
@@ -80,7 +80,6 @@ const Unseen = memo(function Unseen({ p, small }: { p: Paper; small: boolean }) 
   );
 });
 
-/** What one of the phone's own apps shows on its tile, in place of the top-bar button's drawing. */
 export const TileFace = memo(function TileFace({ id }: { id: string }) {
   const { p } = kit(useTokens());
   const small = usePhoneMode() === "bar";
@@ -100,7 +99,6 @@ function AppLabel({ children, color }: { children: string; color: string }) {
   );
 }
 
-/** The places as the first apps on the phone's screen. They sit in the conversation's own layer, so they are pinned to the window at the phone's slots. */
 export function Places({ places }: { places: LookPlace[] }) {
   const t = useTokens();
   const { p, tileLips } = kit(t);
@@ -143,7 +141,6 @@ export function Places({ places }: { places: LookPlace[] }) {
   );
 }
 
-/** The day, the hour and the sky's own sun or moon across the top of the screen. */
 const Clock = memo(function Clock({ p, dark }: { p: Paper; dark: boolean }) {
   const locale = useLocale();
   const now = clock(locale, useMinute());
@@ -204,8 +201,10 @@ function StampSlot({ p, kind, slot }: { p: Paper; kind: Stamp; slot: number }) {
 
 type Day = { stamps: Stamp[]; lines: { key: string; text: string; meta?: string }[] };
 
-/** The day's stamp card: one stamp for each thing Stella finished, one being inked for each she is doing, and what comes next. */
 function useDay(): Day {
+  const t = useT();
+  const tPlural = useTPlural();
+  const locale = useLocale();
   const chat = useChatRuntime();
   const conversationId = useUiState().state.conversationId;
   const running = useActivity(conversationId, chat.conversation.tasks).workingEntries;
@@ -219,7 +218,7 @@ function useDay(): Day {
   const lines: Day["lines"] = [];
   const first = running[0] ?? done[0];
   if (first) lines.push({ key: first.id, text: first.title });
-  if (next) lines.push({ key: next.id, text: next.name, meta: isEventIdle(next.nextRunAtMs) ? undefined : formatNextRun(next.nextRunAtMs, now) });
+  if (next) lines.push({ key: next.id, text: next.name, meta: isEventIdle(next.nextRunAtMs) ? undefined : nextRunText(next.nextRunAtMs, now, { t, tPlural, locale }) });
   return { stamps, lines };
 }
 
@@ -268,7 +267,7 @@ function useApps(controls: TopBarParts["controls"]): App[] {
   const apps: App[] = [
     { key: "notifications", label: tr("shell.notifications.title"), node: controls.notifications },
     { key: "schedule", label: tr("global.schedule.dialogTitle"), node: controls.schedule },
-    { key: "models", label: "AI", node: controls.models },
+    { key: "models", label: tr("shell.models.aiLabel"), node: controls.models },
     { key: "account", label: tr(hasConnectedAccount ? "sidebar.account" : "sidebar.signIn"), node: controls.account },
   ];
   if (controls.settings) apps.push({ key: "settings", label: tr("settings.title"), node: controls.settings });
@@ -277,7 +276,6 @@ function useApps(controls: TopBarParts["controls"]): App[] {
 
 const noPress = () => {};
 
-/** The phone standing at the window's start edge: clock, the grid of apps, and the day's stamps. */
 function Standing({ controls }: { controls: TopBarParts["controls"] }) {
   const t = useTokens();
   const k = kit(t);
@@ -312,7 +310,6 @@ function Standing({ controls }: { controls: TopBarParts["controls"] }) {
   );
 }
 
-/** The phone folded flat along the top of a small window: its apps in one row, without their names. */
 function Folded({ controls }: { controls: TopBarParts["controls"] }) {
   const k = kit(useTokens());
   const apps = useApps(controls);
@@ -334,7 +331,6 @@ function Folded({ controls }: { controls: TopBarParts["controls"] }) {
   );
 }
 
-/** The top bar's controls as the phone's own apps, with the window's buttons alone in the far corner. */
 export function PhoneBar({ controls }: TopBarParts) {
   const mode = usePhoneMode();
   const mac = phoneTop() > 20;
@@ -350,7 +346,6 @@ export function PhoneBar({ controls }: TopBarParts) {
   );
 }
 
-/** The room the standing phone keeps beside the conversation. */
 export function PhoneRoom() {
   return usePhoneMode() === "phone" ? <box w={PHONE.room} h="full" shrink={false} inert /> : null;
 }

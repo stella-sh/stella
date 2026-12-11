@@ -362,11 +362,26 @@ type SearchReindex = {
   ceilingSeq: number;
   reindexedThrough: number;
   full?: boolean;
-  /** Re-index the user messages that kept pasted text, which search once left out. */
   pasted?: boolean;
 };
 
 const EPOCH_WITNESS_KEY = "conversationEpoch";
+// Bump the version when foldAgentActivity's meaning changes, so a wake refolds from the journal.
+const AGENT_ACTIVITY_CHECKPOINT_KEY = "agentActivityCheckpoint";
+const AGENT_ACTIVITY_CHECKPOINT_VERSION = 1;
+// A wake refolds at most this many rows past the stored checkpoint.
+const AGENT_ACTIVITY_CHECKPOINT_ROWS = 200;
+
+type StoredAgentActivity = {
+  v: number;
+  epoch: number;
+  throughSeq: number;
+  entries: AgentActivityEntry[];
+  generations: Array<[string, number]>;
+  settledGenerations: Array<[string, number]>;
+  carded: string[];
+  toolCalls: Array<[string, AgentActivityToolCall]>;
+};
 
 export type MetaRow = {
   schema_version: number;
@@ -446,7 +461,6 @@ export type AppendTurnInput = {
   promptSeq?: number;
   wallClockMs?: number;
   safeguard?: SafeguardBlockInfo;
-  /** A turn Stella's own plan refused (see JournalTurnRecord.stellaLimit). */
   stellaLimit?: StellaUsageLimitReason;
   createdAt?: number;
 };
@@ -534,6 +548,7 @@ export type WindowSelection = {
     toolCallId: string | null;
   }>;
 };
+
 
 export class JournalContextIntegrityError extends Error {
   readonly code = "CLOUD_CONTEXT_UNAVAILABLE";
@@ -898,6 +913,7 @@ export class Journal {
 
   private currentBootstrapMeta(): { epoch: number } | null {
     try {
+      // sql-binds: the fixed CURRENT_SCHEMA_OBJECT_NAMES list
       const row = this.sql
         .exec<{ schema_version: number; epoch: number; object_count: number }>(
           `SELECT meta.schema_version, meta.epoch,
@@ -1045,6 +1061,7 @@ export class Journal {
     const limit = historySearchLimit(options);
     const where = [`journal_fts MATCH ?`];
     const params: SqlStorageValue[] = [match];
+    // sql-binds: each history-search kind at most once (historySearchKinds dedupes), plus 3 values
     if (kinds.length > 0) {
       where.push(`role IN (${kinds.map(() => "?").join(", ")})`);
       params.push(...kinds);
@@ -1284,6 +1301,7 @@ export class Journal {
         seq,
         ...Object.values(columns),
       ];
+      // sql-binds: one value per journal column
       this.sql.exec(
         `INSERT INTO journal (${names.join(", ")}) VALUES (${names
           .map(() => "?")
@@ -1807,7 +1825,8 @@ export class Journal {
     }>;
     more: boolean;
   } {
-    const placeholders = args.excludeWriters.map(() => "?").join(", ");
+    // One bound JSON list, however many writers are left out (Durable Object SQLite allows 100 values a statement).
+    const excluded = args.excludeWriters.length > 0 ? [JSON.stringify(args.excludeWriters)] : [];
     const selected = this.sql
       .exec<{
         seq: number;
@@ -1818,11 +1837,11 @@ export class Journal {
       }>(
         `SELECT seq, role, hidden, payload_json, spill_key FROM journal
           WHERE seq > ? AND seq < ? AND kind = 'message' AND model_skip = 0
-            ${args.excludeWriters.length > 0 ? `AND writer NOT IN (${placeholders})` : ""}
+            ${excluded.length > 0 ? "AND writer NOT IN (SELECT value FROM json_each(?))" : ""}
           ORDER BY seq DESC LIMIT ?`,
         args.afterSeq,
         args.beforeSeq,
-        ...args.excludeWriters,
+        ...excluded,
         args.limit + 1,
       )
       .toArray();
@@ -1909,7 +1928,6 @@ export class Journal {
     return start < scan.length ? scan[start]!.seq : this.meta().next_seq;
   }
 
-  /** The seq to read from so cards before the first message (a welcome, a fired reminder) reach the model too. */
   importStartSeq(contextStartSeq: number): number {
     if (this.meta().hot_min_seq > 0) return contextStartSeq;
     const earlier = this.sql
@@ -2206,12 +2224,97 @@ export class Journal {
     epoch: number;
   } | null = null;
 
+  private agentActivityStoredThrough = -1;
+
+  /**
+   * The running-agents list rides on every socket's ready frame. Folding it is a scan of the
+   * journal, so a fresh instance (each wake after the object went idle) used to read, decrypt
+   * and parse every resident row from seq 0 before it could answer a socket: hundreds of ms of
+   * CPU on a long conversation, paid on every catch-up. The fold's state is small and bounded
+   * (trimAgentActivity), so it is kept in storage and a wake folds only the rows after it.
+   */
+  private loadAgentActivityCheckpoint(epoch: number, headSeq: number): {
+    state: AgentActivityState;
+    toolCalls: Map<string, AgentActivityToolCall>;
+    throughSeq: number;
+    epoch: number;
+  } | null {
+    try {
+      const kv = this.ctx.storage.kv;
+      if (!kv) return null;
+      const sealed = kv.get<string>(AGENT_ACTIVITY_CHECKPOINT_KEY);
+      if (typeof sealed !== "string") return null;
+      const crypto = this.ensureCrypto();
+      const stored = JSON.parse(
+        crypto ? crypto.decryptText(sealed) : sealed,
+      ) as StoredAgentActivity | null;
+      if (
+        !stored ||
+        stored.v !== AGENT_ACTIVITY_CHECKPOINT_VERSION ||
+        stored.epoch !== epoch ||
+        !Number.isSafeInteger(stored.throughSeq) ||
+        stored.throughSeq > headSeq
+      ) {
+        return null;
+      }
+      this.agentActivityStoredThrough = stored.throughSeq;
+      return {
+        state: {
+          entries: new Map(stored.entries.map((entry) => [entry.agentId, entry])),
+          generations: new Map(stored.generations),
+          settledGenerations: new Map(stored.settledGenerations),
+          carded: new Set(stored.carded),
+        },
+        toolCalls: new Map(stored.toolCalls),
+        throughSeq: stored.throughSeq,
+        epoch: stored.epoch,
+      };
+    } catch (error) {
+      this.log("info", "agent_activity_checkpoint_unreadable", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  private storeAgentActivityCheckpoint(cached: {
+    state: AgentActivityState;
+    toolCalls: Map<string, AgentActivityToolCall>;
+    throughSeq: number;
+    epoch: number;
+  }): void {
+    const kv = this.ctx.storage.kv;
+    if (!kv) return;
+    const stored: StoredAgentActivity = {
+      v: AGENT_ACTIVITY_CHECKPOINT_VERSION,
+      epoch: cached.epoch,
+      throughSeq: cached.throughSeq,
+      entries: [...cached.state.entries.values()],
+      generations: [...cached.state.generations],
+      settledGenerations: [...cached.state.settledGenerations],
+      carded: [...cached.state.carded],
+      toolCalls: [...cached.toolCalls],
+    };
+    try {
+      // Agent titles come from the conversation, so the checkpoint is sealed like its payloads.
+      const crypto = this.ensureCrypto();
+      const text = JSON.stringify(stored);
+      kv.put(AGENT_ACTIVITY_CHECKPOINT_KEY, crypto ? crypto.encryptText(text) : text);
+      this.agentActivityStoredThrough = cached.throughSeq;
+    } catch (error) {
+      this.log("error", "agent_activity_checkpoint_write_failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   runningAgents(limit = READY_RUNNING_AGENTS_LIMIT): AgentActivityEntry[] {
     const meta = this.meta();
     const headSeq = meta.next_seq - 1;
     let cached = this.agentActivity;
     if (!cached || cached.epoch !== meta.epoch || cached.throughSeq > headSeq) {
-      cached = {
+      this.agentActivityStoredThrough = -1;
+      cached = this.loadAgentActivityCheckpoint(meta.epoch, headSeq) ?? {
         state: emptyAgentActivityState(),
         toolCalls: new Map(),
         throughSeq: -1,
@@ -2219,6 +2322,7 @@ export class Journal {
       };
       this.agentActivity = cached;
     }
+    const foldedFrom = cached.throughSeq;
     while (cached.throughSeq < headSeq) {
       const rows = this.selectRows(
         `WHERE seq > ? ORDER BY seq ASC LIMIT ?`,
@@ -2228,9 +2332,14 @@ export class Journal {
       if (!rows.length) break;
       this.foldAgentActivityRows(cached, rows, headSeq);
     }
+    if (
+      cached.throughSeq > foldedFrom &&
+      cached.throughSeq - this.agentActivityStoredThrough >= AGENT_ACTIVITY_CHECKPOINT_ROWS
+    ) {
+      this.storeAgentActivityCheckpoint(cached);
+    }
     return runningAgentEntries(cached.state, limit);
   }
-
 
   private foldAgentActivityRows(
     cached: {
@@ -2510,12 +2619,12 @@ export class Journal {
     return null;
   }
 
-  /**
-   * Stella's turns between `since` and `until` that the user didn't start (a task report, message or
-   * scheduled run came in hidden), and how many of those posted text the user sees (a reply that is only
-   * `<no-reply/>` or a reaction posts nothing).
-   */
-  backgroundTurnsBetween(since: number, until: number, limit = 5_000): { background: number; posted: number } {
+  backgroundTurnsBetween(
+    since: number,
+    until: number,
+    expected: readonly string[] = [],
+    limit = 5_000,
+  ): { background: number; posted: number; running: number } {
     const rows = this.sql
       .exec<{ kind: string; turn_id: string; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
         `SELECT kind, turn_id, role, hidden, lane, payload_json, spill_key FROM journal
@@ -2527,12 +2636,41 @@ export class Journal {
         limit,
       )
       .toArray();
+    const arrived = new Set<string>();
+    const awaited = new Set(expected);
+    if (expected.length > 0) {
+      for (const row of this.sql
+        .exec<{ turn_id: string; client_msg_id: string }>(
+          `SELECT turn_id, client_msg_id FROM journal
+            WHERE kind = 'message' AND role = 'user' AND client_msg_id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(expected),
+        )
+        .toArray()) {
+        awaited.delete(row.client_msg_id);
+        arrived.add(row.turn_id);
+      }
+    }
+    const inWindow = new Set(rows.map((row) => row.turn_id));
+    const late = [...arrived].filter((turnId) => !inWindow.has(turnId));
+    if (late.length > 0) {
+      rows.push(
+        ...this.sql
+          .exec<{ kind: string; turn_id: string; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
+            `SELECT kind, turn_id, role, hidden, lane, payload_json, spill_key FROM journal
+              WHERE turn_id IN (SELECT value FROM json_each(?))
+                AND ((kind = 'message' AND role IN ('user', 'assistant')) OR (kind = 'turn' AND lane IS NOT NULL))
+              ORDER BY seq ASC LIMIT ?`,
+            JSON.stringify(late),
+            limit,
+          )
+          .toArray(),
+      );
+    }
     const turns = new Map<string, { woke: boolean; hiddenInput: boolean; userInput: boolean; posted: boolean }>();
     for (const row of rows) {
       let turn = turns.get(row.turn_id);
       if (!turn) turns.set(row.turn_id, (turn = { woke: false, hiddenInput: false, userInput: false, posted: false }));
       if (row.kind === "turn") {
-        // A task's report or message, or a scheduled run, woke Stella here.
         if (row.lane !== "chat") turn.woke = true;
         continue;
       }
@@ -2541,30 +2679,51 @@ export class Journal {
         else turn.userInput = true;
         continue;
       }
-      if (row.hidden || turn.posted) continue;
-      // A reply too big to keep inline was long text: posted.
-      if (row.spill_key) {
-        turn.posted = true;
-        continue;
-      }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(this.decodePayload(row.payload_json));
-      } catch {
-        continue;
-      }
-      if (splitReplyRefs(extractMessageText(parsed)).text.trim()) turn.posted = true;
+      if (!row.hidden && !turn.posted && this.postsReply(row)) turn.posted = true;
     }
     let background = 0;
     let posted = 0;
-    for (const turn of turns.values()) {
-      // A turn answering the user is neither held nor told: only what they didn't start counts (a
-      // computer's turns arrive as chat turns, where what came in hidden is what the user didn't send).
+    let running = 0;
+    for (const [turnId, turn] of turns) {
       if (!turn.woke && (!turn.hiddenInput || turn.userInput)) continue;
       background += 1;
-      if (turn.posted) posted += 1;
+      if (turn.posted || (inWindow.has(turnId) && this.postedAfter(turnId, until))) posted += 1;
+      else if (!this.turnEnded(turnId)) running += 1;
     }
-    return { background, posted };
+    return { background, posted, running: running + awaited.size };
+  }
+
+  private postsReply(row: { payload_json: string; spill_key: string | null }): boolean {
+    if (row.spill_key) return true;
+    try {
+      return splitReplyRefs(extractMessageText(JSON.parse(this.decodePayload(row.payload_json)))).text.trim() !== "";
+    } catch {
+      return false;
+    }
+  }
+
+  private postedAfter(turnId: string, until: number): boolean {
+    return this.sql
+      .exec<{ payload_json: string; spill_key: string | null }>(
+        `SELECT payload_json, spill_key FROM journal
+          WHERE turn_id = ? AND kind = 'message' AND role = 'assistant' AND hidden = 0 AND created_at > ?
+          ORDER BY seq ASC LIMIT 50`,
+        turnId,
+        until,
+      )
+      .toArray()
+      .some((row) => this.postsReply(row));
+  }
+
+  private turnEnded(turnId: string): boolean {
+    return (
+      this.sql
+        .exec<{ seq: number }>(
+          `SELECT seq FROM journal WHERE turn_id = ? AND kind = 'turn' AND phase IN ('completed','failed','canceled','timeout') LIMIT 1`,
+          turnId,
+        )
+        .toArray().length > 0
+    );
   }
 
   hotStats(): { rows: number; bytes: number; tokens: number } {

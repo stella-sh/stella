@@ -1,8 +1,3 @@
-// tsc over the desktop app (host, main, ui, web), then main's JavaScript checked against the typed
-// platform and services (tsconfig.main-js.json). That second project is loose (no strict null
-// checks), which would misreport the strict TypeScript it imports, so only its .js diagnostics
-// count there; the first project checks the TypeScript strictly.
-
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dir, "..");

@@ -1,6 +1,13 @@
-// Built-in memory upkeep: after enough memory changed (wherever it was written: a computer's sync or the cloud),
-// and no sooner than once a day, Stella tidies the account's memory in one quiet task on the user's own plan.
-import { MEMORY_UPKEEP_DESCRIPTION } from "@stella/contracts/upkeep";
+import {
+  BACKGROUND_UPKEEP_PREFERENCE_KEY,
+  backgroundUpkeepChoiceOf,
+  MEMORY_UPKEEP_DESCRIPTION,
+  UPKEEP_MODELS,
+  UPKEEP_REASONING,
+  type BackgroundUpkeepChoice,
+} from "@stella/contracts/upkeep";
+import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import { fitChatGptModel } from "@stella/contracts/engine-model-catalog";
 import type { MemoryFileInfo } from "@stella/node-shared/memory/memory-client.js";
 import { runsOnOwnAccountPlan } from "@stella/contracts/agent-engine";
 import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, ScheduledTurnStarted } from "../registry.js";
@@ -8,19 +15,16 @@ import { ScheduledTurnError, scheduledAgentThreadId } from "../scheduled-turn.js
 import { agentChangeHooks } from "./agent-events.js";
 import { readMainConversationId } from "./conversations.js";
 import { resolveCurrentDeviceId } from "./devices.js";
+import { chatGptPlanModels } from "./engines.js";
+import { accountBackgroundUpkeep, backgroundUpkeepTurnedOnHooks } from "./preferences.js";
 
 export const MEMORY_UPKEEP_JOB = "home.memoryUpkeep";
 const JOB_ID = "home.memoryUpkeep";
-/** Activity is looked at this long after it starts, so a burst of writes is one look. */
 const CHECK_DELAY_MS = 10 * 60_000;
-/** Bytes of memory that changed since the last tidy before the next one: roughly 40 lines. */
 export const MEMORY_UPKEEP_CHANGED_BYTES = 6_000;
 export const MEMORY_UPKEEP_COOLDOWN_MS = 24 * 60 * 60_000;
-/** A tidy on a computer is presumed finished this long after its agent started there. */
 const REBASELINE_AFTER_MS = 2 * 60 * 60_000;
-/** How long a started tidy may run before it is presumed lost and its trigger counts again. */
 const PENDING_TIMEOUT_MS = 6 * 60 * 60_000;
-/** A tidy that could not start is tried again this much later, even with no new memory activity. */
 const START_RETRY_MS = 60 * 60_000;
 const UPKEEP_JOB_PREFIX = "upkeep-memory-";
 
@@ -37,10 +41,6 @@ export const MEMORY_UPKEEP_MIGRATION: Migration = {
   ],
 };
 
-/**
- * The tidy in flight: its idempotency key, the agent thread it runs in (cloud), and when it is presumed lost.
- * The baseline moves only when that exact tidy reports success.
- */
 export const MEMORY_UPKEEP_PENDING_MIGRATION: Migration = {
   id: "home.4-memory-upkeep-pending",
   statements: [
@@ -99,7 +99,6 @@ const writeRow = (ctx: { db: OwnerDb }, row: UpkeepRow): void => {
 
 const NOT_PENDING = { pending_job: null, pending_thread_id: null, pending_until: null } as const;
 
-/** Queues the check from inside a transaction that has only the database (an agent change hook). */
 const queueCheck = (db: OwnerDb, at: number): void => {
   db.run(
     `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts) VALUES (?, ?, ?, '{}', 0)
@@ -110,12 +109,6 @@ const queueCheck = (db: OwnerDb, at: number): void => {
   );
 };
 
-/**
- * The outcome of a tidy, reported by its own key. `tidied`: its agent finished, so the baseline is retaken from the
- * tidied files at once. `started`: a computer took the run and started its agent, whose end the account doesn't see,
- * so the baseline is retaken once the tidy has had time to finish. `failed`: the baseline stays, so the changes that
- * triggered it still count.
- */
 const settleUpkeep = (db: OwnerDb, now: number, outcome: "tidied" | "started" | "failed"): void => {
   const row = readRow({ db });
   const rebaselineAt =
@@ -135,7 +128,6 @@ const settleUpkeep = (db: OwnerDb, now: number, outcome: "tidied" | "started" | 
 export const isMemoryUpkeepJob = (clientMsgId: string): boolean =>
   clientMsgId.startsWith(UPKEEP_JOB_PREFIX);
 
-/** A tidy dispatched to a computer settled; `state` is its dispatch's terminal state. */
 export const memoryUpkeepSettled = (
   ctx: Pick<OwnerContext, "db" | "now">,
   clientMsgId: string,
@@ -161,7 +153,6 @@ agentChangeHooks.push((db, threadId, now) => {
 const log = (event: string, data: Record<string, unknown>): void =>
   console.log(JSON.stringify({ event, ...data }));
 
-/** Memory changed or work started: look at memory once, a little later. Nothing is looked at for an idle account. */
 export const noteMemoryActivity = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">): void => {
   const row = readRow(ctx);
   if (row.check_at !== null && row.check_at > ctx.now) return;
@@ -169,6 +160,36 @@ export const noteMemoryActivity = (ctx: Pick<OwnerContext, "db" | "jobs" | "now"
   writeRow(ctx, { ...row, check_at: at });
   ctx.jobs.schedule(MEMORY_UPKEEP_JOB, at, {}, { id: JOB_ID });
 };
+
+export const wakeMemoryUpkeep = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">): void => {
+  const row = readRow(ctx);
+  if (row.pending_job !== null) return;
+  const at = ctx.now + 60_000;
+  if (row.check_at !== null && row.check_at > ctx.now && row.check_at <= at) return;
+  writeRow(ctx, { ...row, check_at: at });
+  ctx.jobs.schedule(MEMORY_UPKEEP_JOB, at, {}, { id: JOB_ID });
+};
+
+const upkeepChoice = (ctx: Pick<OwnerContext, "db" | "now">): BackgroundUpkeepChoice => {
+  const known = accountBackgroundUpkeep(
+    ctx.db,
+    ctx.db.one<{ value: string }>("SELECT value FROM preferences WHERE key = ?", BACKGROUND_UPKEEP_PREFERENCE_KEY)?.value,
+  );
+  if (known === "ask") return known;
+  const choice = known ?? "ask";
+  ctx.db.run(
+    `INSERT INTO preferences (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (key) DO NOTHING`,
+    BACKGROUND_UPKEEP_PREFERENCE_KEY,
+    choice,
+    ctx.now,
+  );
+  return backgroundUpkeepChoiceOf(
+    ctx.db.one<{ value: string }>("SELECT value FROM preferences WHERE key = ?", BACKGROUND_UPKEEP_PREFERENCE_KEY)?.value,
+  ) ?? choice;
+};
+
+backgroundUpkeepTurnedOnHooks.push(wakeMemoryUpkeep);
 
 const baselineOf = (files: readonly MemoryFileInfo[]): Baseline =>
   Object.fromEntries(files.map((file) => [file.path, { sha: file.sha, size: file.size }]));
@@ -183,7 +204,6 @@ const parseBaseline = (json: string | null): Baseline | null => {
   }
 };
 
-/** How much memory changed: a changed file counts its growth or shrinkage (at least a line), a new or gone file all of it. */
 export const memoryChangedBytes = (baseline: Baseline, files: readonly MemoryFileInfo[]): number => {
   let changed = 0;
   const seen = new Set<string>();
@@ -199,11 +219,6 @@ export const memoryChangedBytes = (baseline: Baseline, files: readonly MemoryFil
 
 type Place = { kind: "device"; deviceId: string } | { kind: "cloud" };
 
-/**
- * Where the tidy can run on the user's own plan: the computer Stella runs on when it is online and runs Stella on its
- * own Claude, ChatGPT or Gemini plan (capability `upkeep`), else the cloud when the account's model there is the
- * user's Claude or ChatGPT plan. Never a Stella model.
- */
 const placeUpkeep = async (
   ctx: OwnerContext,
   snapshot: Awaited<ReturnType<OwnerContext["host"]["snapshot"]>>,
@@ -219,6 +234,13 @@ const placeUpkeep = async (
   }
   if (runsOnOwnAccountPlan(snapshot.execution)) return { kind: "cloud" };
   return { skipped: target?.kind === "device" ? "stella_computer_not_on_own_plan" : "not_on_own_plan" };
+};
+
+const cloudUpkeepModel = async (ctx: OwnerContext, execution: CloudExecutionSelection): Promise<string | undefined> => {
+  if (execution.engine === "anthropic") return `claude-code/${UPKEEP_MODELS["claude-code"]}:${UPKEEP_REASONING}`;
+  if (execution.engine !== "chatgpt") return undefined;
+  const wanted = UPKEEP_MODELS.chatgpt ?? execution.model;
+  return `codex/${fitChatGptModel(wanted, await chatGptPlanModels(ctx))}:${UPKEEP_REASONING}`;
 };
 
 export const runMemoryUpkeepCheck = async (
@@ -261,6 +283,12 @@ export const runMemoryUpkeepCheck = async (
     log("memory_upkeep_skipped", { owner, changed, reason: "skipped" in place ? place.skipped : "no_chat" });
     return;
   }
+  const choice = upkeepChoice(ctx);
+  if (choice !== "on") {
+    writeRow(ctx, row);
+    log("memory_upkeep_skipped", { owner, changed, reason: choice === "ask" ? "waiting_for_choice" : "turned_off" });
+    return;
+  }
   const clientMsgId = `${UPKEEP_JOB_PREFIX}${crypto.randomUUID()}`;
   const pendingUntil = ctx.now + PENDING_TIMEOUT_MS;
   writeRow(ctx, {
@@ -271,6 +299,7 @@ export const runMemoryUpkeepCheck = async (
     check_at: pendingUntil,
   });
   ctx.jobs.schedule(MEMORY_UPKEEP_JOB, pendingUntil, {}, { id: JOB_ID });
+  const cloudModel = place.kind === "cloud" ? await cloudUpkeepModel(ctx, snapshot.execution) : undefined;
   let started: ScheduledTurnStarted;
   try {
     started = await ctx.host.startScheduledTurn({
@@ -280,7 +309,11 @@ export const runMemoryUpkeepCheck = async (
       prompt: memoryUpkeepBrief(changed),
       title: MEMORY_UPKEEP_DESCRIPTION,
       ...(place.kind === "device" ? { targetDeviceId: place.deviceId } : {}),
-      agent: { description: MEMORY_UPKEEP_DESCRIPTION, ownPlan: true },
+      agent: {
+        description: MEMORY_UPKEEP_DESCRIPTION,
+        ownPlan: true,
+        ...(cloudModel ? { cloudModel } : {}),
+      },
     });
   } catch (error) {
     const admission = error instanceof ScheduledTurnError ? error.admission : "unknown";
@@ -301,12 +334,13 @@ export const runMemoryUpkeepCheck = async (
 
 const memoryUpkeepBrief = (changed: number): string => `Routine upkeep of Stella's memory, started by Stella on her own because about ${Math.round(changed / 1000)} KB of it changed since it was last tidied. Nobody is waiting on it and the user isn't watching.
 
-Stella's memory is the Markdown files in ~/.stella/memories: main.md (read on every turn, so it stays short), rules.md (the user's standing rules, which reach every task; at most 6,000 characters) and the area files in ~/.stella/memories/areas (one per area of the user's work or life). Tidy them:
+Stella's memory is the Markdown files in ~/.stella/memories: main.md (read on every turn), rules.md (the user's standing rules, which reach every task; at most 6,000 characters) and the area files in ~/.stella/memories/areas (one per area of the user's work or life). In code, \`history.search(text, { thread: "stella" })\` and \`history.read(from, to, { thread: "stella" })\` read the user's conversation with Stella. Tidy them:
 
 1. First copy ~/.stella/memories to ~/.stella/backups/memory-upkeep/<YYYY-MM-DD-HHMM>/, and delete all but the newest 4 copies there.
-2. Merge duplicate lines, and rewrite lines that contradict each other into one current line (the newer one wins when it is clear which is newer).
-3. Compress long progress logs into a short record of what lasts. Before dropping something as finished or out of date, make sure it is; never drop a fact that may still be true. When unsure, keep it.
-4. Move detail that crept into main.md or rules.md down to the area file it belongs in, and keep main.md's list of area files (if it has one) matching the files. Split an area file over about 32,000 characters by topic rather than cutting facts.
-5. Keep each file's layout and the user's own wording of their rules and preferences. Touch nothing outside ~/.stella/memories except the backup. Read a file just before you rewrite it and write it in one go from that read, since Stella and other tasks write memory too; if the write says the file changed since you read it, read it again and redo that file.
+2. Every turn pays for main.md, so keep it under about 7,000 characters: who the user is, how they want Stella to work, what is open now, and its list of area files (matching the files). Move other detail in main.md or rules.md down to the area file it belongs in. Split an area file over about 32,000 characters by topic rather than cutting facts.
+3. Merge duplicate lines, rewrite lines that contradict each other into one current line (the newer one wins when it is clear which is newer), and compress long progress logs into a short record of what lasts.
+4. Lines saying something is pending, held, waiting on the user, in review, paused or not shipped go stale quietly, and a stale one misleads Stella more than a missing one. Check each against the latest word on it (Stella's history, newest first, then the repo or live state) and rewrite it to what is true now.
+5. Before dropping something as finished or out of date, make sure it is; never drop a fact that may still be true. When unsure, keep it.
+6. Keep each file's layout and the user's own wording of their rules and preferences. Touch nothing outside ~/.stella/memories except the backup. Read a file just before you rewrite it and write it in one go from that read, since Stella and other tasks write memory too; if the write says the file changed since you read it, read it again and redo that file.
 
-Finish with send_message to "stella" and done: true, in one line: what you merged, moved or removed, or that nothing needed changing. It is routine upkeep: mention something that needs the user only if something does, such as a contradiction only they can settle.`;
+Finish with send_message to "stella" and done: true, in one line: what you merged, moved, corrected or removed, or that nothing needed changing. It is routine upkeep: mention something that needs the user only if something does, such as a contradiction only they can settle.`;

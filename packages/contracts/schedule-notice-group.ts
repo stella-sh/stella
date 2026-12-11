@@ -5,11 +5,10 @@ import {
   type ScheduleNoticeAction,
   type ScheduleNoticeCard,
   type ScheduleNoticeKind,
+  type ScheduleTimingI18n,
 } from "./schedule-notice.js";
 
-type Translate = (key: string, params?: Record<string, string | number>) => string;
-type TranslatePlural = (key: string, count: number, params?: Record<string, string | number>) => string;
-export type ScheduleNoticeI18n = { t: Translate; tPlural: TranslatePlural; locale: string };
+export type ScheduleNoticeI18n = ScheduleTimingI18n;
 
 export type ScheduleNoticeNet = "created" | "updated" | "removed";
 
@@ -42,7 +41,7 @@ export type ScheduleNoticeSummary = {
   agentThreads: number;
 };
 
-export const isAgentScheduleNotice = (card: ScheduleNoticeCard): boolean =>
+const isAgentScheduleNotice = (card: ScheduleNoticeCard): boolean =>
   card.kind !== "reminder" && Boolean(card.threadId);
 
 export const showsAsSingleScheduleCard = (cards: readonly ScheduleNoticeCard[]): boolean =>

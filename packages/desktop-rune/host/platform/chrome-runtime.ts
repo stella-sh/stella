@@ -1,8 +1,3 @@
-// The Chrome Stella downloads when the computer has none, the way the launchers install Bun and
-// the engine: a pinned Chrome for Testing archive, checked against its sha256 and unpacked into
-// `<launcher root>/runtimes/chrome-<version>/` on first use. Electron ships its own Chromium; this
-// is Rune's stand-in for it (the in-app browser, agent browsing, Linux voice).
-
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
@@ -23,7 +18,6 @@ const CHROME = {
 
 const asset = CHROME.assets[`${process.platform}-${process.arch}`] ?? null;
 
-/** The launcher's install root (it passes it as STELLA_LAUNCHER_DATA_DIR), else where it would be. */
 export function stellaRuntimesDir(): string {
   const launcherRoot = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
   if (launcherRoot) return path.join(launcherRoot, "runtimes");
@@ -35,7 +29,6 @@ export function stellaRuntimesDir(): string {
 
 const installDir = () => path.join(stellaRuntimesDir(), `chrome-${CHROME.version}`);
 
-/** The downloaded Chrome, if it is installed. */
 export function managedChrome(): string | null {
   if (!asset) return null;
   const binary = path.join(installDir(), asset.binary);
@@ -46,7 +39,6 @@ export const managedChromeAvailable = () => asset !== null;
 
 let installing: Promise<string> | null = null;
 
-/** The downloaded Chrome, downloading and unpacking it first if needed. */
 export function installManagedChrome(): Promise<string> {
   const ready = managedChrome();
   if (ready) return Promise.resolve(ready);

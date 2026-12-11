@@ -1,6 +1,4 @@
-// The shared microphone lives in the media page, next to the WebRTC and capture code that reads it:
-// a lease here holds the page's lease and a stand-in for its stream.
-
+import { translateNow } from "@/shared/i18n";
 import type { MediaPage } from "../../../../host/media/media-page";
 import type { SharedMicrophoneLease } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 import { isMicrophoneEnabled } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
@@ -16,7 +14,7 @@ let keepWarmQueue: Promise<void> = Promise.resolve();
 
 export async function acquireSharedMicrophone(): Promise<SharedMicrophoneLease> {
   if (!isMicrophoneEnabled()) {
-    throw new Error("Microphone access is disabled in settings.");
+    throw new Error(translateNow("features.voice.errors.microphoneDisabled"));
   }
   const { media, release } = await useMediaPage();
   let lease: { lease: HandleRef; stream: HandleRef };

@@ -19,7 +19,7 @@ import {
   type TranslateParams,
 } from "./catalogs";
 import { uiState } from "@/platform/ui-state";
-import { setActiveTranslator } from "./active-translator";
+import { setActiveTranslators } from "./active-translator";
 import {
   DEFAULT_LOCALE,
   isRtlLocale,
@@ -122,7 +122,6 @@ export function I18nProviderBase({
     });
   }, []);
 
-  // Load initial non-en catalog on boot if not eagerly loaded.
   useEffect(() => {
     if (catalog !== undefined) return;
     const seq = ++loadSeqRef.current;
@@ -170,7 +169,6 @@ export function I18nProviderBase({
     (key: string, params?: TranslateParams) => translate(catalog, key, params),
     [catalog],
   );
-  useEffect(() => setActiveTranslator(t), [t]);
 
   const tArray = useCallback(
     (key: string, params?: TranslateParams) =>
@@ -183,6 +181,7 @@ export function I18nProviderBase({
       translatePlural(catalog, locale, key, count, params),
     [catalog, locale],
   );
+  useEffect(() => setActiveTranslators({ t, tPlural, tArray }), [t, tPlural, tArray]);
 
   const value = useMemo<I18nContextValue>(
     () => ({

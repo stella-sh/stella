@@ -80,9 +80,6 @@ const etagMatches = (ifNoneMatch: string | null, etag: string | null): boolean =
   return trimmed.split(",").some((part) => part.trim().replace(/^W\//u, "") === target);
 };
 
-// Stored outside `<treeSha>/` (and `_complete` never matches TREE_SHA_PATTERN), so it is never
-// publicly served, is purged with `webRendererPrefix(forkName)`, and is written only after every
-// asset object in the tree has succeeded.
 const completionMarkerKey = (forkName: string, treeSha: string) =>
   `${webRendererPrefix(forkName)}_complete/${treeSha}.json`;
 
@@ -251,8 +248,6 @@ const upload = async (
 
     let recorded: RecordWebRendererResult;
     if (alreadyStored) {
-      // Never skip atomic DO activation: if another upload rotated `treeSha` out before we reached
-      // the DO, `requireReferenced` refuses activation so we perform a full upload before activating.
       recorded = (await ownerInternal(env, caller.ownerId, ownerGeneration, "appSource.recordWebRenderer", {
         treeSha,
         requireReferenced: true,
@@ -312,15 +307,12 @@ const sweepRetired = async (
   retired: string,
   retiredAt: number,
 ) => {
-  // Re-verify live DO state right before deleting so a concurrently reactivated or re-uploading
-  // renderer tree is never wiped by a delayed retirement sweep.
   if (!(await isRetiredStillSafeToSweep(env, ownerId, ownerGeneration, forkName, retired))) return;
 
   const markerKey = completionMarkerKey(forkName, retired);
   const markerHead = await env.APP_BUILDS.head(markerKey);
   if (markerHead && (!markerHead.uploaded || markerHead.uploaded.getTime() <= retiredAt)) {
     if (!(await isRetiredStillSafeToSweep(env, ownerId, ownerGeneration, forkName, retired))) return;
-    // Delete completion marker first so an interrupted sweep never leaves a partial tree dedupable.
     await env.APP_BUILDS.delete(markerKey);
   }
 

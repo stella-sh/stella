@@ -21,7 +21,6 @@ export type DesktopLocalChatApi = DesktopApi["localChat"];
 
 declare global {
   interface Window {
-    /** The desktop services' API (host/services/desktop-api.ts); absent in the web chat. */
     desktop?: DesktopApi;
     __stellaUiState?: Record<string, string>;
   }

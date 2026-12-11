@@ -159,6 +159,7 @@ export const splitTtsText = (text: string): string[] => {
 
 type ChunkAudio = {
   parts: Uint8Array[];
+  emitted: boolean;
   done: boolean;
   error: { cause: unknown } | null;
   wake: (() => void) | null;
@@ -186,7 +187,7 @@ const chunkedAudio = (
   const fill = () => {
     while (queue.length < CHUNKS_IN_FLIGHT && next < chunks.length) {
       const chunk = chunks[next++]!;
-      const audio: ChunkAudio = { parts: [], done: false, error: null, wake: null };
+      const audio: ChunkAudio = { parts: [], emitted: false, done: false, error: null, wake: null };
       queue.push(audio);
       onSend(chunk.length);
       const fiber = Effect.runFork(synthesize(chunk, audio));
@@ -257,11 +258,11 @@ export const openTtsAudio = async (
       try: async (interrupted) => {
         const signal = AbortSignal.any([args.signal, interrupted]);
         const input = { text, voice: args.voice, language: ttsLanguage(text, args.text) };
-        let counted = 0;
         for (let attempt = 0; ; attempt += 1) {
           try {
             const reader = (await openRouterSpeech(picked.apiKey, input, signal, attribution)).getReader();
             const framer = createMp3Framer();
+            let counted = 0;
             for (;;) {
               const { done, value } = await reader.read();
               if (done) return;
@@ -269,13 +270,14 @@ export const openTtsAudio = async (
               if (frames.length === 0) continue;
               seconds += framer.seconds - counted;
               counted = framer.seconds;
+              audio.emitted = true;
               audio.parts.push(frames);
               const resume = audio.wake;
               audio.wake = null;
               resume?.();
             }
           } catch (error) {
-            if (attempt > 0 || audio.parts.length > 0 || signal.aborted) throw error;
+            if (attempt > 0 || audio.emitted || signal.aborted) throw error;
           }
         }
       },

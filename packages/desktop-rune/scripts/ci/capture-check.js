@@ -1,6 +1,3 @@
-// Body for `session.ts eval`: lists capture sources, records the primary screen for three seconds
-// through the engine's capture API (Show Stella's recorder path), and runs the global input hook
-// while PowerShell moves the pointer and taps a key. Reports the MP4, frames and hook events.
 const { mkdtempSync, readdirSync, statSync } = await import("node:fs");
 const { spawnSync } = await import("node:child_process");
 const os = await import("node:os");
@@ -30,7 +27,6 @@ if (screen) {
   };
 }
 
-// Not `events`: /eval already passes that name in (the service→UI events).
 const hookEvents = [];
 const off = stella.on("inputhook", (ev) => hookEvents.push({ type: ev.type, rawcode: ev.rawcode, x: ev.x, y: ev.y }));
 try {

@@ -1,7 +1,4 @@
-// desktop-ui's WebRTCMediaSession runs unchanged in the voice media page (host.voice);
-// this stand-in carries its calls there, its data-channel events back, the SDP exchange to the
-// transport's fetcher here, and its analysers as page analysers.
-
+import { translateNow } from "@/shared/i18n";
 import {
   abortReason,
   type WebRTCMediaSessionHandlers,
@@ -85,7 +82,7 @@ export class WebRTCMediaSession {
       const wasOpen = this.channelOpen;
       this.channelOpen = false;
       this.object = null;
-      if (wasOpen) this.handlers?.onChannelDown("Data channel failed", "error");
+      if (wasOpen) this.handlers?.onChannelDown(translateNow("features.voice.errors.dataChannelFailed"), "error");
     }
   }
 

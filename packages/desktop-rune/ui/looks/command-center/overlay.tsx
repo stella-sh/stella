@@ -14,13 +14,10 @@ import { ALERT_SLAB, Sheet } from "./sheet";
 import { useSent } from "./signals";
 import { WORDS, type Words } from "./words";
 
-/** The hazard bands an alert lays under the header and over the deck. */
 export const BAND = 28;
 const PITCH = 40;
-/** Points the stripes march in a frame: 36 a second. */
 const MARCH = 1.2;
 
-/** A band of hazard stripes, marching. */
 export function HazardBand() {
   const w = useViewport((width) => Math.ceil(width / PITCH) * PITCH);
   const band = useEl();
@@ -52,11 +49,6 @@ function Action({ id, tone, children, jp, en, onPress }: { id: string; tone: "pr
   );
 }
 
-/**
- * An alert as it holds the window: the log dimmed under a plate that names the danger in the
- * console's largest lettering and says, in the app's own words, what failed. Pressing anywhere on
- * the dimmed log gives the window back, as does the plate's own key, and so does waiting.
- */
 function Takeover({ t }: { t: Words }) {
   const { w, h, bay, strip } = useColumns();
   const { isRTL } = useI18n();
@@ -162,11 +154,6 @@ function Takeover({ t }: { t: Words }) {
   );
 }
 
-/**
- * What takes the window for a moment: the arrival, and an alert, which cuts to a red slab and
- * then holds as the danger plate until it is read. One flat frame of the phase's colour marks a
- * directive going out.
- */
 export function Overlay() {
   const t = useLookText(WORDS);
   const width = useViewport((w) => Math.ceil(w / 80) * 80);
@@ -209,7 +196,6 @@ export function Overlay() {
 const CARD = 540;
 const LEADING = 0.9;
 
-/** Sets `words` on as few lines as their count allows, at most `most`, balancing their lengths. */
 function stack(words: string[], most: number): string[] {
   if (words.length <= most) return words;
   const lines: string[] = [];
@@ -225,11 +211,6 @@ function stack(words: string[], most: number): string[] {
   return lines;
 }
 
-/**
- * The empty log: a title card. The console's name and its standing order in a heavy serif, white
- * on black, each line set to the card's full width and stacked tight, between the channel's name
- * and its condition.
- */
 export function AwaitingDirective() {
   const t = useLookText(WORDS);
   const sent = useSent();

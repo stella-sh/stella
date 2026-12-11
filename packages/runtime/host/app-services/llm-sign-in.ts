@@ -5,6 +5,7 @@ import type {
   ChatGptSavedRegistration,
 } from "../../kernel/integrations/chatgpt-sign-in.js";
 import { createCancelableRegistry } from "./cancelable.js";
+import { registerSleepHold } from "../../kernel/shared/sleep-holds.js";
 
 const loadProviders = () => import("../../kernel/storage/llm-oauth-providers.js");
 
@@ -106,6 +107,22 @@ export const signInChatGpt = async (
 };
 
 const chatGptListeners = new Map<string, ChatGptLoopback>();
+const unsettledChatGptListeners = new Set<ChatGptLoopback>();
+let releaseChatGptListenerHold: (() => void) | null = null;
+
+const holdSleepUntilSettled = (listener: ChatGptLoopback): void => {
+  unsettledChatGptListeners.add(listener);
+  releaseChatGptListenerHold ??= registerSleepHold({
+    key: "chatgpt-callback",
+    blocker: () => (unsettledChatGptListeners.size > 0 ? "sign-in-callback" : null),
+  });
+  void listener.settled.then(() => {
+    unsettledChatGptListeners.delete(listener);
+    if (unsettledChatGptListeners.size > 0) return;
+    releaseChatGptListenerHold?.();
+    releaseChatGptListenerHold = null;
+  });
+};
 
 export const openChatGptCallbackListener = async (
   request: { listenerId?: unknown } | null | undefined,
@@ -115,6 +132,7 @@ export const openChatGptCallbackListener = async (
   chatGptListeners.get(listenerId)?.close();
   const { listenForChatGptCallback } = await loadChatGptSignIn();
   const listener = await listenForChatGptCallback();
+  holdSleepUntilSettled(listener);
   chatGptListeners.set(listenerId, listener);
   return { port: listener.port, redirectUri: listener.redirectUri };
 };

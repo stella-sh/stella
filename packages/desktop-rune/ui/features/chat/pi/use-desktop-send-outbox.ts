@@ -51,14 +51,12 @@ export function useDesktopSendOutbox(args: {
     }
     const byId = new Map(mine.map((entry) => [entry.requestId, entry]));
     const accepted = acceptedUserMessageIds(persisted);
-    // A message a Retry sent again under a fresh id has arrived once any of its ids is in the transcript.
     const arrived = (requestId: string) =>
       desktopSendOutbox.idsOf(requestId).some((id) => accepted.has(id));
     const shown = new Set<string>();
     const events: EventRecord[] = [];
     for (const event of optimistic) {
       if (desktopSendOutbox.wasRemoved(event._id)) continue;
-      // Shown under the id it goes by now, so its Retry and Remove act on the send that is waiting.
       const id = desktopSendOutbox.currentId(event._id);
       if (id !== event._id && arrived(event._id)) continue;
       const entry = byId.get(id);

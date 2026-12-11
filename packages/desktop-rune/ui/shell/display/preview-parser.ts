@@ -3,6 +3,7 @@ import {
   rowsForDelimitedPreview,
 } from "./parse-delimited-rows";
 import type { DiffLine } from "./parse-diff-preview";
+import { splitMarkdownDocument, type MarkdownDocument } from "./markdown-document";
 
 export const DIFF_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
 export const DIFF_PREVIEW_MAX_LINES = 10_000;
@@ -31,6 +32,7 @@ export type PreviewResult = {
   rows: string[][];
   lines: (DiffLine | { kind: "header"; text: string })[];
   text?: string;
+  document?: MarkdownDocument;
   limited: boolean;
 };
 
@@ -65,10 +67,12 @@ export function parsePreview(request: PreviewRequest): PreviewResult {
     let text = utf8Decoder.decode(request.bytes);
     const lastNewline = request.truncated ? text.lastIndexOf("\n") : -1;
     if (lastNewline > 0) text = text.slice(0, lastNewline);
+    const empty = text.trim().length === 0;
     return {
       rows: [],
       lines: [],
-      text: text.trim().length > 0 ? text : "",
+      text: empty ? "" : text,
+      ...(empty ? {} : { document: splitMarkdownDocument(text) }),
       limited: request.truncated,
     };
   }
@@ -102,7 +106,6 @@ export function parsePreview(request: PreviewRequest): PreviewResult {
     endPos = lastNl > 0 ? lastNl : 0;
   }
 
-  // Single-pass line scan with inline line-count & line-length capping (avoids split -> map -> join -> replace -> split).
   if (!isPatch) {
     const lines: PreviewResult["lines"] = [{ kind: "header", text: request.filePath }];
     let pos = 0;
@@ -127,7 +130,6 @@ export function parsePreview(request: PreviewRequest): PreviewResult {
     return { rows: [], lines, limited };
   }
 
-  // Patch mode: single-pass line scan feeding apply-patch section structure directly.
   const sections: { title: string; lines: DiffLine[] }[] = [];
   let current: { title: string; lines: DiffLine[] } | null = null;
   const ensure = (title: string) => {

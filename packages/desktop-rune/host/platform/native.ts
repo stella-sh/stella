@@ -1,7 +1,3 @@
-// shell, dialog, clipboard, nativeTheme, powerMonitor, powerSaveBlocker, globalShortcut, Menu,
-// MenuItem, Tray and Notification over the engine platform API. Message boxes have no native
-// engine path: they are queued in `hostDialogs` for the UI to draw and answer.
-
 import { EventEmitter } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
@@ -10,6 +6,9 @@ import { request } from "../bridge";
 import { portalShortcut } from "./portal-shortcut-ids";
 import { NativeImage, nativeImage } from "./native-image";
 import { app } from "./app";
+import { onMainLocaleChanged, t } from "../../main/services/i18n-service.js";
+import { engineKeep, engineKept, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import type { BrowserWindow } from "./browser-window";
 import {
   hostDialogs,
@@ -145,7 +144,6 @@ export const clipboard = {
   read(format: string) { return format.startsWith("text/") ? clipboardText : ""; },
 };
 
-/** Electron's main-process ClipboardItem: MIME type → Blob (or a promise of one). */
 export class ClipboardItem {
   readonly types: string[];
   constructor(readonly items: Record<string, Blob | string | Promise<Blob | string>>) { this.types = Object.keys(items); }
@@ -168,13 +166,10 @@ const writeClipboardItems = async (items: ClipboardItem[]) => {
   }
 };
 
-/** A child that holds sleep off until it, or this process, exits. */
 const blockerChild = (type: string, reason: string): ChildProcess | null => {
   const cmd = process.platform === "darwin"
     ? ["caffeinate", type === "prevent-display-sleep" ? "-d" : "-i", "-w", String(process.pid)]
     : process.platform === "linux"
-      // Fallback only (no engine, or logind refused it over the bus): the wait loop ends the
-      // inhibitor once this process is gone, which `sleep infinity` never did after a crash.
       ? ["systemd-inhibit", `--what=${type === "prevent-display-sleep" ? "idle:sleep" : "sleep"}`, "--who=Stella", `--why=${reason}`, "--mode=block",
         "sh", "-c", `while kill -0 ${process.pid} 2>/dev/null; do sleep 5; done`]
       : null;
@@ -191,7 +186,7 @@ const blockerChild = (type: string, reason: string): ChildProcess | null => {
 export const powerSaveBlocker = {
   start(type: "prevent-app-suspension" | "prevent-display-sleep") {
     const id = powerBlockerVault.nextId++;
-    const reason = "Stella is working";
+    const reason = t("desktop.power.working");
     if (process.platform !== "win32" && process.platform !== "linux") {
       powerBlockerVault.blockers.set(id, { type, child: blockerChild(type, reason), engine: false });
       return id;
@@ -208,12 +203,22 @@ export const powerSaveBlocker = {
   },
   stop(id: number) { return powerBlockerVault.stop(id); },
   isStarted(id: number) { return powerBlockerVault.blockers.has(id); },
+  lease(name: string, type: "prevent-app-suspension" | "prevent-display-sleep", held: boolean) {
+    const id = powerBlockerVault.leases.get(name);
+    const current = id !== undefined && powerBlockerVault.blockers.get(id)?.type === type ? id : undefined;
+    if (id !== undefined && current === undefined) powerBlockerVault.stop(id);
+    if (!held) {
+      if (current !== undefined) powerBlockerVault.stop(current);
+      return;
+    }
+    if (current === undefined) powerBlockerVault.leases.set(name, this.start(type));
+  },
 };
 
 export const globalShortcut = {
-  register(accelerator: string, callback: () => void): boolean {
+  register(accelerator: string, callback: () => void, owner?: string): boolean {
     const named = process.platform === "linux" ? portalShortcut(accelerator) : null;
-    const registered = (e: EngineApi) => (named ? request<boolean>("shortcut.register", { accelerator, ...named }) : e.shortcut.register(accelerator));
+    const registered = () => request<boolean>("shortcut.register", { accelerator, owner, ...named });
     return shortcutVault.register(accelerator, callback, () => viaEngine("shortcut.register", registered, () => true));
   },
   registerAll(accelerators: string[], callback: () => void) { for (const a of accelerators) globalShortcut.register(a, callback); },
@@ -313,82 +318,81 @@ type Role = {
   accelerator?: string;
   submenu?(): MenuItemOptions[];
   run?(win: BrowserWindow | null): void;
-  /** False where the host has nothing behind the role: its item shows disabled. */
   available?: boolean;
 };
 
-const fixed = (label: string) => () => label;
+const fixed = (key: string) => () => t(key);
 const sep: MenuItemOptions = { type: "separator" };
 const zoomBy = (win: BrowserWindow | null, step: number) => { if (win) win.webContents.zoomLevel = step === 0 ? 0 : win.webContents.zoomLevel + step; };
 
 // Electron 44's roles (lib/browser/api/menu-item-roles.ts): labels, accelerators and default submenus.
 const roles: Record<RoleId, Role> = {
-  about: { label: () => (isLinux ? "About" : `About ${app.getName()}`) },
-  close: { label: fixed(isMac ? "Close Window" : "Close"), accelerator: "CommandOrControl+W", run: (w) => w?.close() },
-  copy: { label: fixed("Copy"), accelerator: "CommandOrControl+C" },
-  cut: { label: fixed("Cut"), accelerator: "CommandOrControl+X" },
-  delete: { label: fixed("Delete") },
-  forcereload: { label: fixed("Force Reload"), accelerator: "Shift+CmdOrCtrl+R", run: (w) => w?.webContents.reloadIgnoringCache() },
-  front: { label: fixed("Bring All to Front") },
-  help: { label: fixed("Help") },
-  hide: { label: () => `Hide ${app.getName()}`, accelerator: "Command+H" },
-  hideothers: { label: fixed("Hide Others"), accelerator: "Command+Alt+H" },
-  minimize: { label: fixed("Minimize"), accelerator: "CommandOrControl+M", run: (w) => w?.minimize() },
-  paste: { label: fixed("Paste"), accelerator: "CommandOrControl+V" },
-  pasteandmatchstyle: { label: fixed("Paste and Match Style"), accelerator: isMac ? "Cmd+Option+Shift+V" : "Shift+CommandOrControl+V" },
-  quit: { label: () => (isMac ? `Quit ${app.getName()}` : isWindows ? "Exit" : "Quit"), accelerator: isWindows ? undefined : "CommandOrControl+Q", run: () => app.quit() },
-  redo: { label: fixed("Redo"), accelerator: isWindows ? "Control+Y" : "Shift+CommandOrControl+Z" },
-  reload: { label: fixed("Reload"), accelerator: "CmdOrCtrl+R", run: (w) => w?.webContents.reload() },
-  resetzoom: { label: fixed("Actual Size"), accelerator: "CommandOrControl+0", run: (w) => zoomBy(w, 0) },
-  selectall: { label: fixed("Select All"), accelerator: "CommandOrControl+A" },
-  services: { label: fixed("Services") },
-  recentdocuments: { label: fixed("Open Recent") },
-  clearrecentdocuments: { label: fixed("Clear Menu") },
-  showsubstitutions: { label: fixed("Show Substitutions") },
-  togglesmartquotes: { label: fixed("Smart Quotes") },
-  togglesmartdashes: { label: fixed("Smart Dashes") },
-  toggletextreplacement: { label: fixed("Text Replacement") },
-  startspeaking: { label: fixed("Start Speaking") },
-  stopspeaking: { label: fixed("Stop Speaking") },
-  toggledevtools: { label: fixed("Toggle Developer Tools"), accelerator: isMac ? "Alt+Command+I" : "Ctrl+Shift+I", available: false },
-  togglefullscreen: { label: fixed("Toggle Full Screen"), accelerator: isMac ? "Control+Command+F" : "F11", run: (w) => w?.setFullScreen(!w.isFullScreen()) },
-  undo: { label: fixed("Undo"), accelerator: "CommandOrControl+Z" },
-  unhide: { label: fixed("Show All") },
-  window: { label: fixed("Window") },
-  zoom: { label: fixed("Zoom") },
-  zoomin: { label: fixed("Zoom In"), accelerator: "CommandOrControl+Plus", run: (w) => zoomBy(w, 0.5) },
-  zoomout: { label: fixed("Zoom Out"), accelerator: "CommandOrControl+-", run: (w) => zoomBy(w, -0.5) },
-  togglespellchecker: { label: fixed("Check Spelling While Typing") },
+  about: { label: () => (isLinux ? t("desktop.menu.about") : t("desktop.menu.aboutApp", { app: app.getName() })) },
+  close: { label: fixed(isMac ? "desktop.menu.closeWindow" : "desktop.menu.close"), accelerator: "CommandOrControl+W", run: (w) => w?.close() },
+  copy: { label: fixed("contextMenu.copy"), accelerator: "CommandOrControl+C" },
+  cut: { label: fixed("contextMenu.cut"), accelerator: "CommandOrControl+X" },
+  delete: { label: fixed("desktop.menu.delete") },
+  forcereload: { label: fixed("desktop.menu.forceReload"), accelerator: "Shift+CmdOrCtrl+R", run: (w) => w?.webContents.reloadIgnoringCache() },
+  front: { label: fixed("desktop.menu.bringAllToFront") },
+  help: { label: fixed("desktop.menu.help") },
+  hide: { label: () => t("desktop.menu.hideApp", { app: app.getName() }), accelerator: "Command+H" },
+  hideothers: { label: fixed("desktop.menu.hideOthers"), accelerator: "Command+Alt+H" },
+  minimize: { label: fixed("desktop.menu.minimize"), accelerator: "CommandOrControl+M", run: (w) => w?.minimize() },
+  paste: { label: fixed("contextMenu.paste"), accelerator: "CommandOrControl+V" },
+  pasteandmatchstyle: { label: fixed("desktop.menu.pasteAndMatchStyle"), accelerator: isMac ? "Cmd+Option+Shift+V" : "Shift+CommandOrControl+V" },
+  quit: { label: () => (isMac ? t("desktop.menu.quitApp", { app: app.getName() }) : isWindows ? t("desktop.menu.exit") : t("desktop.menu.quit")), accelerator: isWindows ? undefined : "CommandOrControl+Q", run: () => app.quit() },
+  redo: { label: fixed("desktop.menu.redo"), accelerator: isWindows ? "Control+Y" : "Shift+CommandOrControl+Z" },
+  reload: { label: fixed("contextMenu.reload"), accelerator: "CmdOrCtrl+R", run: (w) => w?.webContents.reload() },
+  resetzoom: { label: fixed("desktop.menu.actualSize"), accelerator: "CommandOrControl+0", run: (w) => zoomBy(w, 0) },
+  selectall: { label: fixed("desktop.menu.selectAll"), accelerator: "CommandOrControl+A" },
+  services: { label: fixed("desktop.menu.services") },
+  recentdocuments: { label: fixed("desktop.menu.openRecent") },
+  clearrecentdocuments: { label: fixed("desktop.menu.clearMenu") },
+  showsubstitutions: { label: fixed("desktop.menu.showSubstitutions") },
+  togglesmartquotes: { label: fixed("desktop.menu.smartQuotes") },
+  togglesmartdashes: { label: fixed("desktop.menu.smartDashes") },
+  toggletextreplacement: { label: fixed("desktop.menu.textReplacement") },
+  startspeaking: { label: fixed("desktop.menu.startSpeaking") },
+  stopspeaking: { label: fixed("desktop.menu.stopSpeaking") },
+  toggledevtools: { label: fixed("desktop.menu.toggleDeveloperTools"), accelerator: isMac ? "Alt+Command+I" : "Ctrl+Shift+I", available: false },
+  togglefullscreen: { label: fixed("desktop.menu.toggleFullScreen"), accelerator: isMac ? "Control+Command+F" : "F11", run: (w) => w?.setFullScreen(!w.isFullScreen()) },
+  undo: { label: fixed("desktop.menu.undo"), accelerator: "CommandOrControl+Z" },
+  unhide: { label: fixed("desktop.menu.showAll") },
+  window: { label: fixed("desktop.menu.window") },
+  zoom: { label: fixed("desktop.menu.zoom") },
+  zoomin: { label: fixed("desktop.menu.zoomIn"), accelerator: "CommandOrControl+Plus", run: (w) => zoomBy(w, 0.5) },
+  zoomout: { label: fixed("desktop.menu.zoomOut"), accelerator: "CommandOrControl+-", run: (w) => zoomBy(w, -0.5) },
+  togglespellchecker: { label: fixed("desktop.menu.checkSpellingWhileTyping") },
   appmenu: {
     label: () => app.getName(),
     submenu: () => [{ role: "about" }, sep, { role: "services" }, sep, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, sep, { role: "quit" }],
   },
-  filemenu: { label: fixed("File"), submenu: () => [isMac ? { role: "close" } : { role: "quit" }] },
+  filemenu: { label: fixed("desktop.menu.file"), submenu: () => [isMac ? { role: "close" } : { role: "quit" }] },
   editmenu: {
-    label: fixed("Edit"),
+    label: fixed("desktop.menu.edit"),
     submenu: () => [
       { role: "undo" }, { role: "redo" }, sep, { role: "cut" }, { role: "copy" }, { role: "paste" },
       ...(isMac
         ? [
             { role: "pasteAndMatchStyle" }, { role: "delete" }, { role: "selectAll" }, sep,
-            { label: "Substitutions", submenu: [{ role: "showSubstitutions" }, sep, { role: "toggleSmartQuotes" }, { role: "toggleSmartDashes" }, { role: "toggleTextReplacement" }] },
-            { label: "Speech", submenu: [{ role: "startSpeaking" }, { role: "stopSpeaking" }] },
+            { label: t("desktop.menu.substitutions"), submenu: [{ role: "showSubstitutions" }, sep, { role: "toggleSmartQuotes" }, { role: "toggleSmartDashes" }, { role: "toggleTextReplacement" }] },
+            { label: t("desktop.menu.speech"), submenu: [{ role: "startSpeaking" }, { role: "stopSpeaking" }] },
           ]
         : [{ role: "delete" }, sep, { role: "selectAll" }]),
     ],
   },
   viewmenu: {
-    label: fixed("View"),
+    label: fixed("desktop.menu.view"),
     submenu: () => [
       { role: "reload" }, { role: "forceReload" }, { role: "toggleDevTools" }, sep,
       { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, sep, { role: "togglefullscreen" },
     ],
   },
   windowmenu: {
-    label: fixed("Window"),
+    label: fixed("desktop.menu.window"),
     submenu: () => [{ role: "minimize" }, { role: "zoom" }, ...(isMac ? [sep, { role: "front" }] : [{ role: "close" }])],
   },
-  sharemenu: { label: fixed("Share"), submenu: () => [] },
+  sharemenu: { label: fixed("desktop.menu.share"), submenu: () => [] },
 };
 
 const runRole = (role: string, win: BrowserWindow | null) => roles[role.toLowerCase() as RoleId]?.run?.(win);
@@ -396,17 +400,28 @@ const runRole = (role: string, win: BrowserWindow | null) => roles[role.toLowerC
 let applicationMenuWasSet = false;
 
 // Electron's lib/browser/default-menu.ts, installed at will-finish-launching.
-const setDefaultApplicationMenu = () => {
-  if (applicationMenuWasSet) return;
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
+let defaultApplicationMenu: Menu | null = null;
+
+const installDefaultApplicationMenu = () => {
+  const menu = Menu.buildFromTemplate([
     ...(isMac ? [{ role: "appMenu" }] : []),
     { role: "fileMenu" },
     { role: "editMenu" },
     { role: "viewMenu" },
     { role: "windowMenu" },
-  ]));
+  ]);
+  Menu.setApplicationMenu(menu);
+  defaultApplicationMenu = menu;
+};
+
+const setDefaultApplicationMenu = () => {
+  if (applicationMenuWasSet) return;
+  installDefaultApplicationMenu();
 };
 app.once("will-finish-launching", setDefaultApplicationMenu);
+onMainLocaleChanged(() => {
+  if (defaultApplicationMenu && Menu.applicationMenu === defaultApplicationMenu) installDefaultApplicationMenu();
+});
 
 export class Menu extends EventEmitter {
   static applicationMenu: Menu | null = null;
@@ -501,10 +516,18 @@ export class Tray extends EventEmitter {
 
 const notifications = new Map<string, Notification>();
 let nextNotification = 1;
+const NOTIFICATION_RUN_KEY = "notification-run";
+const notificationRun = (() => {
+  const kept = engineKept(NOTIFICATION_RUN_KEY);
+  if (kept) return kept;
+  const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36)}`;
+  engineKeep(NOTIFICATION_RUN_KEY, run);
+  return run;
+})();
 
 export class Notification extends EventEmitter {
   static isSupported() { return true; }
-  readonly id = `n${nextNotification++}`;
+  readonly id = `n${notificationRun}.${engineVmGeneration()}.${nextNotification++}`;
   title: string;
   subtitle: string;
   body: string;
@@ -520,7 +543,9 @@ export class Notification extends EventEmitter {
     this.urgency = options.urgency ?? "normal";
     this.icon = typeof options.icon === "string" ? options.icon : undefined;
   }
+  shownAt = 0;
   show() {
+    this.shownAt = Date.now();
     notifications.set(this.id, this);
     void viaEngine("notify", (e) => e.notify({ id: this.id, title: this.title, body: this.body, icon: this.icon, silent: this.silent, urgency: this.urgency }), () => {
       console.error(`[notification] ${this.title}: ${this.body}`);
@@ -536,4 +561,21 @@ export class Notification extends EventEmitter {
   }
 }
 
-onEngine("notification", (event) => notifications.get(event.id)?.handleEngineEvent(event.action));
+const CLICK_HOLD_MS = 10 * 60_000;
+registerHibernateHold({
+  key: "notifications",
+  blocker: () => {
+    const now = Date.now();
+    for (const n of notifications.values()) if (n.listenerCount("click") > 0 && now - n.shownAt < CLICK_HOLD_MS) return "notification awaiting click";
+    return null;
+  },
+});
+
+onEngine("notification", (event) => {
+  const n = notifications.get(event.id);
+  if (n) {
+    n.handleEngineEvent(event.action);
+    return;
+  }
+  if (event.action === "click") app.emit("activate", {}, true);
+});

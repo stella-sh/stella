@@ -1,7 +1,9 @@
+import { sendNewerFields } from "@stella/contracts/scheduled-runs";
 import { computerOnlyProviderOf } from "@stella/contracts/backend/providers";
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
 import { takeEndedCommands, writeBackgroundExitLog } from "./runner/background-exit-wake.js";
+import { redactSecureValues } from "./shared/secure-value-redaction.js";
 import {
   createRunnerContext,
   getConfiguredModel,
@@ -9,11 +11,9 @@ import {
   resolveAgentModelRoute,
 } from "./runner/context.js";
 import type { WebSearchResult } from "@stella/contracts/backend/search";
-import { trialWebSearch } from "./trial-web-search.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./runner/cloud-effect-runtime.js";
 import { scheduleRemotePromptRevalidation } from "./prompts/remote-prompts.js";
 import { createRunnerPiTools } from "./runner/pi-tools.js";
-import { isExtensionSource, loadToolCatalogGeneration, planToolHotSwap } from "./tools/hot-swap.js";
 import { pushedDevices } from "./runner/execution-context.js";
 import { createRuntimeInitialization } from "./runner/runtime-initialization.js";
 import { createAgentReportInbox } from "./runner/agent-report-inbox.js";
@@ -22,22 +22,21 @@ import {
   createComputerAgentCloudRecords,
 } from "./runner/computer-agent-cloud-records.js";
 import { createClaudeSessionSync } from "./runner/claude-session-sync.js";
+import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
 import {
   claudeSessionSyncSink,
   setClaudeSessionSyncSink,
 } from "./integrations/claude-code-session-sync-sink.js";
 import { getClaudeCodeConfig } from "./storage/local-llm-credential-access.js";
-import { resolveAgentWorkingDirectory } from "./agent-runtime/shared.js";
-import {
-  listConnectorAccounts,
-  removeAllConnectorAccounts,
-} from "./connectors/accounts.js";
-import { GOOGLE_WORKSPACE_ACCOUNTS } from "./google-workspace/accounts.js";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
-import { canResolveRunnerLlmRoute } from "./runner/model-selection.js";
+import {
+  canResolveRunnerLlmRoute,
+  resolveRunnerLlmRouteWithMetadata,
+} from "./runner/model-selection.js";
 import { sanitizeStellaBase } from "./runner/shared.js";
-import { reconcileComputerAgents } from "./runner/computer-agent-reconcile.js";
-import { loadGoogleWorkspaceTools } from "./google-workspace/load-google-workspace-tools.js";
+import { readLocalOwnerEndpoint } from "./local-owner-endpoint.js";
+import { hostname } from "node:os";
+import path from "node:path";
 import type {
   AgentHealth,
   PiReportDelivery,
@@ -144,6 +143,53 @@ export const createStellaHostRunner = (
 ): RunnerPublicApi => {
   const context = createRunnerContext(options);
   context.toolHost.setToolCallHooks(context.hookEmitter);
+  process.env.STELLA_DRIVE = path.join(context.stellaDataDir, "drive");
+  let driveSyncStopped = false;
+  let driveSyncHandle: { nudge: () => void; stop: () => Promise<void> } | null = null;
+  let driveSyncStartPromise: Promise<void> | null = null;
+  const resolveDriveAuth = () => {
+    const baseUrl = context.state?.backendUrl?.trim();
+    const authToken = context.state?.authToken?.trim();
+    if (baseUrl && authToken) {
+      const scope = resolveJwtOwnerScope(authToken);
+      return scope ? { baseUrl, authToken, owner: `${baseUrl}\0${scope}` } : null;
+    }
+    const local = readLocalOwnerEndpoint(context.stellaDataDir);
+    return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
+  };
+  const ensureDriveSyncStarted = () => {
+    if (driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
+    if (!resolveDriveAuth()) return;
+    driveSyncStartPromise = import("./drive-sync/drive-sync.js")
+      .then(({ startDriveSync }) => {
+        if (driveSyncStopped) return;
+        driveSyncHandle = startDriveSync({
+          stellaDataDir: context.stellaDataDir,
+          deviceName: hostname().trim() || context.deviceId,
+          getAuth: resolveDriveAuth,
+          onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
+        });
+      })
+      .catch((error: unknown) => {
+        driveSyncStartPromise = null;
+        console.warn("[drive-sync] lazy start failed:", error instanceof Error ? error.message : String(error));
+      });
+  };
+  const driveSync = {
+    nudge: () => {
+      if (driveSyncHandle) {
+        driveSyncHandle.nudge();
+        return;
+      }
+      ensureDriveSyncStarted();
+    },
+    stop: async () => {
+      driveSyncStopped = true;
+      await driveSyncStartPromise?.catch(() => undefined);
+      await driveSyncHandle?.stop();
+    },
+  };
+  ensureDriveSyncStarted();
   let restartReportInbox = () => {};
   let resumeComputerAgentCloudRecords = () => {};
   let resumeClaudeSessionSync = () => {};
@@ -154,6 +200,7 @@ export const createStellaHostRunner = (
     if (next === prev) return;
     context.state.authToken = value;
     context.backend.noteAuthToken();
+    driveSync.nudge();
     if (next) {
       restartReportInbox();
       resumeComputerAgentCloudRecords();
@@ -172,6 +219,7 @@ export const createStellaHostRunner = (
     try {
       const trialBackendUrl = context.state.authToken?.trim() ? null : context.state.backendUrl?.trim();
       if (trialBackendUrl && context.getDeviceSigner) {
+        const { trialWebSearch } = await import("./trial-web-search.js");
         return await trialWebSearch({
           backendUrl: trialBackendUrl,
           signer: await context.getDeviceSigner(),
@@ -221,7 +269,7 @@ export const createStellaHostRunner = (
     getAuthToken: () => context.state.authToken?.trim() || null,
     backend: {
       start: async (args) =>
-        await context.backend.require().call("computerThreads.start", args as never),
+        await sendNewerFields(args as { scheduled?: true }, async (sent) => await context.backend.require().call("computerThreads.start", sent as never)),
       complete: async (args) =>
         await context.backend.require().call("computerThreads.complete", args as never),
       cancel: async (args) =>
@@ -257,8 +305,8 @@ export const createStellaHostRunner = (
     leaseSuperseded: (conversationId, epoch) =>
       context.brainLeases.superseded(conversationId, epoch),
     getAuthToken: () => context.state.authToken?.trim() || null,
-    getBackend: () => {
-      const client = context.backend.client();
+    getBackend: (ownerScope) => {
+      const client = context.backend.fencedClient(ownerScope, resolveJwtOwnerScope);
       if (!client) return null;
       return {
         append: async (args) => await client.call("claudeSessions.append", args),
@@ -333,13 +381,24 @@ export const createStellaHostRunner = (
     return { ready: false, reason: "No usable model route", engine: "pi" };
   };
   const warmModelCatalog = async (): Promise<void> => {
-    await resolveAgentModelRoute(context, AGENT_IDS.ORCHESTRATOR);
+    await resolveRunnerLlmRouteWithMetadata(
+      context,
+      AGENT_IDS.ORCHESTRATOR,
+      getConfiguredModel(
+        context,
+        AGENT_IDS.ORCHESTRATOR,
+        resolveAgent(context, AGENT_IDS.ORCHESTRATOR),
+      ),
+      undefined,
+      { fetchUnknownModel: false },
+    );
   };
 
   const runtimeInitialization = createRuntimeInitialization(context, {
     disposeBackendClient: () => context.backend.dispose(),
     flushBeforeStop: () => claudeSessionSync.flushForShutdown(),
     shutdownTasks: async () => {
+      await driveSync.stop();
       computerAgentCloudRecords.stop();
       claudeSessionSync.stop();
       if (claudeSessionSyncSink() === claudeSessionSync) {
@@ -353,6 +412,7 @@ export const createStellaHostRunner = (
     hookEmitter: context.hookEmitter,
     setBackendUrl: (value) => {
       context.backend.setBackendUrl(value);
+      driveSync.nudge();
       scheduleRemotePromptRevalidation();
       queueMicrotask(() => agentReportInbox.start());
       computerAgentCloudRecords.resume();
@@ -414,15 +474,17 @@ export const createStellaHostRunner = (
     pushedDevices: () =>
       context.state.authToken?.trim() ? pushedDevices(context.backend.client()) : undefined,
     loadExecutionContext: async () => await context.loadExecutionContext?.(),
+    loadAccountStanding: async () => await context.loadAccountStanding?.(),
     killAllShells: () => context.toolHost.killAllShells(),
     runningTaskShells: () => context.toolHost.listRunningTaskShells(),
+    untoldTaskExits: async () => await redactSecureValues(context.toolHost.listUntoldTaskExits()),
     onTaskShellsChanged: (listener) => context.toolHost.onTaskShellsChanged(listener),
     piTools: createRunnerPiTools(context),
     agentHealthCheck,
     hotSwapTools: async (changedPaths) => {
       const startedAt = performance.now();
-      // Extensions load from disk and reload in place already (their watcher);
-      // an update that changes them reloads them now rather than restarting.
+      const { isExtensionSource, loadToolCatalogGeneration, planToolHotSwap } =
+        await import("./tools/hot-swap.js");
       const extensionFiles = changedPaths.filter((file) => isExtensionSource(file));
       const toolFiles = changedPaths.filter((file) => !isExtensionSource(file));
       const plan = toolFiles.length > 0 ? planToolHotSwap(context.stellaAppDir, toolFiles) : null;
@@ -436,9 +498,6 @@ export const createStellaHostRunner = (
           }
           tools = context.toolHost.replaceBuiltinTools(catalog.buildBuiltinTools).tools;
         }
-        // A restart would load the same files, so an extension that fails to
-        // load (or a reload put off while a turn runs, which the watcher
-        // retries) never restarts the worker; the reload logs what happened.
         if (extensionFiles.length > 0) await runtimeInitialization.reloadUserExtensions();
         return {
           swapped: true,
@@ -474,7 +533,10 @@ export const createStellaHostRunner = (
       context.linkedFilePublisher.publishText(text);
     },
     restoreClaudeCodeSession: async ({ threadId, cwd, atJournalSeq }) => {
-      const claudeConfig = await getClaudeCodeConfig();
+      const [claudeConfig, { resolveAgentWorkingDirectory }] = await Promise.all([
+        getClaudeCodeConfig(),
+        import("./agent-runtime/shared.js"),
+      ]);
       const workingFolder =
         cwd?.trim() ||
         resolveAgentWorkingDirectory({
@@ -521,6 +583,7 @@ export const createStellaHostRunner = (
         if (!backend || !context.state.authToken?.trim()) return { settled: [] };
         const ownerGeneration = await context.cloudOwnerGeneration();
         const fence = { originDeviceId: context.deviceId, ownerGeneration };
+        const { reconcileComputerAgents } = await import("./runner/computer-agent-reconcile.js");
         return await reconcileComputerAgents({
           running: async () =>
             await backend.call("computerThreads.running", fence),
@@ -559,6 +622,34 @@ export const createStellaHostRunner = (
             .call("agentThreads.directory", { conversationId, ...(threadIds?.length ? { threadIds } : {}) }),
           "Stella's cloud did not list your agents and sessions within 20s.",
         ),
+      history: async (args) =>
+        await withinAgentControlTimeout(
+          context.backend.require().call("agentLogs.history", args),
+          "Stella's cloud did not answer within 20s with that thread's history.",
+        ),
+      sessionHistory: async (conversationId, query) => {
+        const baseUrl = context.state.backendUrl?.trim();
+        const authToken = (context.state.authToken ?? "").trim();
+        if (!baseUrl || !authToken) throw new Error("Sign in to Stella to read another chat's history.");
+        const response = await fetch(
+          `${baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}/history/query`,
+          {
+            method: "POST",
+            headers: { authorization: `Bearer ${authToken}`, "content-type": "application/json" },
+            body: JSON.stringify({ ...query, forModel: true }),
+            signal: AbortSignal.timeout(30_000),
+          },
+        );
+        const body = (await response.json().catch(() => null)) as unknown;
+        if (!response.ok) {
+          throw new Error(
+            body && typeof body === "object" && "error" in body
+              ? String((body as { error: unknown }).error)
+              : `history request failed (${response.status}).`,
+          );
+        }
+        return body;
+      },
       message: async (args) =>
         readAgentMessageDelivery(
           await withinAgentControlTimeout(
@@ -567,7 +658,7 @@ export const createStellaHostRunner = (
                 ...args,
                 ownerGeneration: await context.cloudOwnerGeneration(),
               }))(),
-            "Stella's cloud did not answer within 20s, so the message may not have been delivered. Check agent_status before sending it again.",
+            "Stella's cloud did not answer within 20s, so the message may not have been delivered. Read its thread (history) before sending it again.",
           ),
         ),
       stop: async (args) =>
@@ -578,7 +669,7 @@ export const createStellaHostRunner = (
                 ...args,
                 ownerGeneration: await context.cloudOwnerGeneration(),
               }))(),
-            "Stella's cloud did not answer within 20s, so the stop may not have reached the agent. Check agent_status, then try again.",
+            "Stella's cloud did not answer within 20s, so the stop may not have reached the agent. Read history.threads() for it, then try again.",
           ),
         ),
       note: async (args) => {
@@ -604,24 +695,25 @@ export const createStellaHostRunner = (
               ownerGeneration: await context.cloudOwnerGeneration(),
             });
           })(),
-          "Stella's cloud did not answer within 20s, so the move may not have happened. Check agent_status before trying again.",
+          "Stella's cloud did not answer within 20s, so the move may not have happened. Read history.threads() for it before trying again.",
         ),
       handoff: async (args) => {
         const execution =
           args.targetDeviceId === "cloud"
             ? await context.piCloudAgentThreads.execution(computerOnlyProviderOf(args.model) ? undefined : args.model)
             : undefined;
-        // One copy per call: a lost answer is the mover's to settle (agentThreads.settleMove), so a refusal it sees is
-        // the cloud's answer to the only copy it sent, never one that follows a copy lost on the way.
-        return await context.backend.require().call(
-          "agentThreads.handoff",
-          {
-            ...args,
-            ...(execution ? { execution } : {}),
-            fromDeviceId: context.deviceId,
-            ownerGeneration: await context.cloudOwnerGeneration(),
-          },
-          { idempotent: false },
+        const ownerGeneration = await context.cloudOwnerGeneration();
+        return await sendNewerFields(args, async (sent) =>
+          await context.backend.require().call(
+            "agentThreads.handoff",
+            {
+              ...sent,
+              ...(execution ? { execution } : {}),
+              fromDeviceId: context.deviceId,
+              ownerGeneration,
+            },
+            { idempotent: false },
+          ),
         );
       },
       settleMove: async (args) =>
@@ -635,6 +727,11 @@ export const createStellaHostRunner = (
       read: async (args) => await context.backend.require().call("agentLogs.read", args),
     },
     googleWorkspaceGetAuthStatus: async () => {
+      const [{ listConnectorAccounts }, { GOOGLE_WORKSPACE_ACCOUNTS }] =
+        await Promise.all([
+          import("./connectors/accounts.js"),
+          import("./google-workspace/accounts.js"),
+        ]);
       const accounts = await listConnectorAccounts(
         context.stellaDataDir,
         GOOGLE_WORKSPACE_ACCOUNTS,
@@ -647,6 +744,9 @@ export const createStellaHostRunner = (
     },
 
     googleWorkspaceConnect: async () => {
+      const { loadGoogleWorkspaceTools } = await import(
+        "./google-workspace/load-google-workspace-tools.js"
+      );
       const { callTool, disconnect } = await loadGoogleWorkspaceTools({
         stellaAppDir: context.stellaDataDir,
       });
@@ -659,6 +759,11 @@ export const createStellaHostRunner = (
     },
 
     googleWorkspaceDisconnect: async () => {
+      const [{ removeAllConnectorAccounts }, { GOOGLE_WORKSPACE_ACCOUNTS }] =
+        await Promise.all([
+          import("./connectors/accounts.js"),
+          import("./google-workspace/accounts.js"),
+        ]);
       await removeAllConnectorAccounts(
         context.stellaDataDir,
         GOOGLE_WORKSPACE_ACCOUNTS,

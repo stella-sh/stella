@@ -1,10 +1,3 @@
--- Stella Crew: any number of repositories per Slack workspace, each with its
--- own environment, preview settings and rules (`src/slack/repos.ts`).
--- A workspace's single repository (0011/0013) becomes its first row here,
--- with its environment, secrets and preview settings, so nothing is set up
--- again. The old columns on slack_workspace_settings are left in place and
--- no longer read.
-
 CREATE TABLE slack_repos (
   team_id TEXT NOT NULL,
   id TEXT NOT NULL,

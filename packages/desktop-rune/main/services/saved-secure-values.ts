@@ -16,10 +16,10 @@ import {
 } from "@stella/contracts/user-ask";
 import {
   protectValue,
-  unprotectValue,
+  readProtectedValue,
 } from "@stella/node-shared/shared/protected-storage";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
-import { readPrivateJsonValueSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
+import { readPrivateJsonFileSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
 import {
   SAVED_VALUES_FORMAT_VERSION,
   matchSavedFields,
@@ -84,7 +84,7 @@ const ownedBy = (owner: SecureValueOwner, requester: SecureValueOwner): boolean 
   return true;
 };
 
-type CommandResult = { code: number | null; stdout: string };
+type CommandResult = { code: number | null; stdout: string; stderr: string };
 
 const runCommand = async (
   command: string,
@@ -93,15 +93,16 @@ const runCommand = async (
 ): Promise<CommandResult> =>
   await new Promise((resolve) => {
     let stdout = "";
+    let stderr = "";
     let settled = false;
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(command, args, {
-        stdio: ["pipe", "pipe", "ignore"],
+        stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
       });
     } catch {
-      resolve({ code: null, stdout: "" });
+      resolve({ code: null, stdout: "", stderr: "" });
       return;
     }
     const finish = (result: CommandResult) => {
@@ -112,17 +113,24 @@ const runCommand = async (
     };
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      finish({ code: null, stdout: "" });
+      finish({ code: null, stdout: "", stderr: "" });
     }, COMMAND_TIMEOUT_MS);
     timer.unref?.();
     child.stdout?.on("data", (chunk) => {
       stdout += String(chunk);
     });
-    child.on("error", () => finish({ code: null, stdout: "" }));
-    child.on("close", (code) => finish({ code, stdout }));
+    child.stderr?.on("data", (chunk) => {
+      stderr += String(chunk);
+    });
+    child.on("error", () => finish({ code: null, stdout: "", stderr: "" }));
+    child.on("close", (code) => finish({ code, stdout, stderr }));
     child.stdin?.on("error", () => undefined);
     child.stdin?.end(stdin);
   });
+
+type PayloadRead = { kind: "ok"; payload: string } | { kind: "missing" } | { kind: "failed" };
+
+const KEYCHAIN_ITEM_NOT_FOUND = 44;
 
 const keychainQuote = (value: string): string =>
   `"${value.replace(/["\\]/g, "")}"`;
@@ -175,7 +183,7 @@ const macKeychain = {
     }
     return chunks.length;
   },
-  async read(id: string, chunks: number): Promise<string | null> {
+  async read(id: string, chunks: number): Promise<PayloadRead> {
     let payload = "";
     for (let index = 0; index < Math.max(1, chunks); index += 1) {
       const result = await runCommand(
@@ -183,10 +191,11 @@ const macKeychain = {
         ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", keychainAccount(id, index), "-w", ...loginKeychain()],
         "",
       );
-      if (result.code !== 0) return null;
+      if (result.code === KEYCHAIN_ITEM_NOT_FOUND && index === 0) return { kind: "missing" };
+      if (result.code !== 0) return { kind: "failed" };
       payload += result.stdout.replace(/\r?\n$/, "");
     }
-    return payload;
+    return { kind: "ok", payload };
   },
   async remove(id: string, chunks: number) {
     for (let index = 0; index < Math.max(1, chunks); index += 1) {
@@ -215,15 +224,18 @@ const linuxSecretService = {
     );
     if (result.code !== 0) return null;
     const check = await linuxSecretService.read(id);
-    return check === payload ? 1 : null;
+    return check.kind === "ok" && check.payload === payload ? 1 : null;
   },
-  async read(id: string): Promise<string | null> {
+  async read(id: string): Promise<PayloadRead> {
     const result = await runCommand(
       "secret-tool",
       ["lookup", ...secretServiceAttributes(id)],
       "",
     );
-    return result.code === 0 && result.stdout ? result.stdout : null;
+    if (result.code === 0 && result.stdout) return { kind: "ok", payload: result.stdout };
+    // secret-tool exits 1 silently when nothing matches; a keyring it can't reach or unlock says why on stderr.
+    if ((result.code === 0 || result.code === 1) && !result.stderr.trim()) return { kind: "missing" };
+    return { kind: "failed" };
   },
   async remove(id: string) {
     await runCommand("secret-tool", ["clear", ...secretServiceAttributes(id)], "");
@@ -263,6 +275,7 @@ export class SavedSecureValues {
   private readonly expired = new Set<string>();
   private ready: Promise<void> | null = null;
   private readyDir: string | null = null;
+  private commits: Promise<unknown> = Promise.resolve();
 
   constructor(getDir: () => string | null) {
     this.getDir = getDir;
@@ -285,16 +298,46 @@ export class SavedSecureValues {
     return path.join(dir, INDEX_FILE);
   }
 
+  private loadIndex(dir: string): IndexFile {
+    let read: ReturnType<typeof readPrivateJsonFileSync>;
+    try {
+      read = readPrivateJsonFileSync(this.indexPath(dir));
+    } catch (error) {
+      console.warn("[saved-values] Could not read the index:", (error as Error).message);
+      throw new Error("Stella couldn't read your saved values, so it left them as they are. Try again.");
+    }
+    if (read.kind === "missing") return { version: 1, entries: {} };
+    if (read.kind === "damaged" && read.recovered === undefined) {
+      if (read.damagedCopy) return { version: 1, entries: {} };
+      throw new Error("Stella couldn't read your saved values, so it left them as they are. Try again.");
+    }
+    const parsed = (read.kind === "ok" ? read.value : read.recovered) as Partial<IndexFile> | undefined;
+    if (
+      parsed?.version === 1 &&
+      parsed.entries &&
+      typeof parsed.entries === "object" &&
+      !Array.isArray(parsed.entries)
+    ) {
+      return parsed as IndexFile;
+    }
+    throw new Error("Your saved values are in a format this version of Stella can't change, so it left them as they are.");
+  }
+
   private readIndex(dir: string): IndexFile {
     try {
-      const parsed = readPrivateJsonValueSync(this.indexPath(dir)) as Partial<IndexFile> | undefined;
-      if (parsed?.version === 1 && parsed.entries && typeof parsed.entries === "object") {
-        return parsed as IndexFile;
-      }
-    } catch {
+      return this.loadIndex(dir);
+    } catch (error) {
+      console.warn("[saved-values]", (error as Error).message);
       return { version: 1, entries: {} };
     }
-    return { version: 1, entries: {} };
+  }
+
+  private async commit<T>(change: (dir: string) => Promise<T>, dir?: string): Promise<T | null> {
+    const target = dir ?? (await this.ensureReady());
+    if (!target) return null;
+    const run = this.commits.then(() => change(target));
+    this.commits = run.catch(() => undefined);
+    return await run;
   }
 
   private writeIndex(dir: string, index: IndexFile) {
@@ -311,13 +354,21 @@ export class SavedSecureValues {
     if (!dir) return null;
     if (!this.ready || this.readyDir !== dir) {
       this.readyDir = dir;
-      this.ready = this.migrateLegacy(dir).catch(() => undefined);
+      const ready = this.migrateLegacy(dir).then(
+        (done) => {
+          if (!done && this.ready === ready) this.ready = null;
+        },
+        () => {
+          if (this.ready === ready) this.ready = null;
+        },
+      );
+      this.ready = ready;
     }
     await this.ready;
     return dir;
   }
 
-  private async migrateLegacy(dir: string) {
+  private async migrateLegacy(dir: string): Promise<boolean> {
     const legacyPath = path.join(dir, LEGACY_FILE);
     let legacy: Record<string, Record<string, unknown>> | null = null;
     try {
@@ -325,30 +376,45 @@ export class SavedSecureValues {
       if (parsed?.version === 1 && parsed.secrets && typeof parsed.secrets === "object") {
         legacy = parsed.secrets;
       }
-    } catch {
-      return;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
     }
-    if (!legacy) return;
+    if (!legacy) return true;
+    const left: Record<string, Record<string, unknown>> = {};
     for (const [handle, entry] of Object.entries(legacy)) {
-      const value =
-        typeof entry?.valueProtected === "string"
-          ? unprotectValue(`${LEGACY_SCOPE_PREFIX}:${handle}`, entry.valueProtected)
-          : null;
-      if (value === null) continue;
+      if (typeof entry?.valueProtected !== "string") continue;
+      const read = readProtectedValue(`${LEGACY_SCOPE_PREFIX}:${handle}`, entry.valueProtected);
+      if (!read.ok) {
+        left[handle] = entry;
+        continue;
+      }
       const fieldId = typeof entry.fieldId === "string" && entry.fieldId ? entry.fieldId : "value";
       const fieldLabel = typeof entry.label === "string" && entry.label ? entry.label : fieldId;
       const createdAt = typeof entry.createdAt === "number" ? entry.createdAt : Date.now();
-      await this.writeEntry(dir, {
-        existing: null,
-        service: "",
-        account: "",
-        label: fieldLabel,
-        fields: [{ id: fieldId, label: fieldLabel, type: "secret", sensitive: true, handle }],
-        values: { [fieldId]: value },
-        createdAt,
-      });
+      await this.commit(async () => {
+        const copied = Object.values(this.loadIndex(dir).entries).some((saved) =>
+          saved.fields.some((field) => field.handle === handle),
+        );
+        if (copied) return;
+        await this.writeEntry(dir, {
+          existing: null,
+          service: "",
+          account: "",
+          label: fieldLabel,
+          fields: [{ id: fieldId, label: fieldLabel, type: "secret", sensitive: true, handle }],
+          values: { [fieldId]: read.value },
+          createdAt,
+        });
+      }, dir);
     }
-    fs.rmSync(legacyPath, { force: true });
+    if (Object.keys(left).length === 0) {
+      fs.rmSync(legacyPath, { force: true });
+      return true;
+    }
+    if (Object.keys(left).length < Object.keys(legacy).length) {
+      writePrivateFileSync(legacyPath, JSON.stringify({ version: 1, secrets: left }));
+    }
+    return false;
   }
 
   private async storeKinds(): Promise<SecureValueStoreKind[]> {
@@ -388,12 +454,12 @@ export class SavedSecureValues {
     throw new Error("This computer has no secure store for that value.");
   }
 
-  private async readPayload(entry: SavedEntry): Promise<string | null> {
+  private async readPayload(entry: SavedEntry): Promise<PayloadRead> {
     if (entry.store === "keychain") return await macKeychain.read(entry.id, entry.chunks ?? 1);
     if (entry.store === "secret_service") return await linuxSecretService.read(entry.id);
-    return typeof entry.valueProtected === "string"
-      ? unprotectValue(fileScope(entry.id), entry.valueProtected)
-      : null;
+    if (typeof entry.valueProtected !== "string") return { kind: "missing" };
+    const read = readProtectedValue(fileScope(entry.id), entry.valueProtected);
+    return read.ok ? { kind: "ok", payload: read.value } : { kind: "failed" };
   }
 
   private async removePayload(entry: SavedEntry) {
@@ -439,7 +505,7 @@ export class SavedSecureValues {
     }
     const { chunks: _chunks, valueProtected: _valueProtected, ...rest } = base;
     const entry: SavedEntry = { ...rest, ...placed };
-    const index = this.readIndex(dir);
+    const index = this.loadIndex(dir);
     index.entries[entry.id] = entry;
     this.writeIndex(dir, index);
     return entry;
@@ -493,7 +559,8 @@ export class SavedSecureValues {
   }
 
   async readValues(entry: SavedEntry): Promise<Record<string, string> | null> {
-    return decodePayload(await this.readPayload(entry));
+    const read = await this.readPayload(entry);
+    return read.kind === "ok" ? decodePayload(read.payload) : null;
   }
 
   async save(input: {
@@ -502,25 +569,46 @@ export class SavedSecureValues {
     account: string;
     fields: readonly { field: UserAskField; value: string }[];
   }): Promise<{ entry: SavedEntry; handles: Record<string, string> }> {
-    const dir = await this.ensureReady();
-    if (!dir) throw new Error("This computer has no secure store for that value.");
+    const saved = await this.commit((dir) => this.saveNow(dir, input));
+    if (!saved) throw new Error("This computer has no secure store for that value.");
+    this.emit({ kind: "saved", id: saved.entry.id });
+    return saved;
+  }
+
+  private async saveNow(
+    dir: string,
+    input: {
+      existingId?: string;
+      service: string;
+      account: string;
+      fields: readonly { field: UserAskField; value: string }[];
+    },
+  ): Promise<{ entry: SavedEntry; handles: Record<string, string> }> {
     const service = normalizeSavedValuePart(input.service);
     const account = normalizeSavedValuePart(input.account);
-    const existing = input.existingId
-      ? (this.readIndex(dir).entries[input.existingId] ?? null)
-      : null;
-    const previousValues = existing ? ((await this.readValues(existing)) ?? {}) : {};
+    const current = this.loadIndex(dir);
+    const existing = input.existingId ? (current.entries[input.existingId] ?? null) : null;
     const fields: SavedField[] = existing
       ? existing.fields.map((field) => ({ ...field }))
       : [];
-    const values: Record<string, string> = {};
-    for (const field of fields) {
-      if (field.id in previousValues) values[field.id] = previousValues[field.id]!;
-    }
     const previous = matchSavedFields(
       fields,
       input.fields.map(({ field }) => field),
     );
+    const values: Record<string, string> = {};
+    const replaced = new Set([...previous.values()].map((field) => field.id));
+    if (existing && fields.some((field) => !replaced.has(field.id))) {
+      const read = await this.readPayload(existing);
+      const previousValues = read.kind === "ok" ? decodePayload(read.payload) : read.kind === "missing" ? {} : null;
+      if (!previousValues) {
+        throw new Error(
+          `Stella couldn't read the saved ${existing.label} from this computer's keystore, so it left it unchanged. Try again.`,
+        );
+      }
+      for (const field of fields) {
+        if (field.id in previousValues) values[field.id] = previousValues[field.id]!;
+      }
+    }
     const placed = new Map<string, SavedField>();
     for (const { field, value } of input.fields) {
       const current = previous.get(field.id) ?? null;
@@ -550,7 +638,6 @@ export class SavedSecureValues {
       fields,
       values,
     });
-    this.emit({ kind: "saved", id: entry.id });
     const handles: Record<string, string> = {};
     for (const { field } of input.fields) {
       const stored = placed.get(field.id);
@@ -622,7 +709,7 @@ export class SavedSecureValues {
     const values = await this.readValues(found.entry);
     const value = values?.[found.field.id];
     if (typeof value !== "string") return { ok: false, reason: "missing" };
-    this.touch(found.dir, found.entry.id);
+    void this.touch(found.dir, found.entry.id);
     return { ok: true, value, label: found.field.label, fresh: false };
   }
 
@@ -644,21 +731,25 @@ export class SavedSecureValues {
 
   async markUsed(id: string) {
     const dir = await this.ensureReady();
-    if (dir) this.touch(dir, id);
+    if (dir) await this.touch(dir, id);
   }
 
-  private touch(dir: string, id: string) {
-    const index = this.readIndex(dir);
-    const entry = index.entries[id];
-    if (!entry) return;
-    entry.lastUsedAt = Date.now();
-    this.writeIndex(dir, index);
+  private async touch(dir: string, id: string) {
+    await this.commit(async () => {
+      const index = this.loadIndex(dir);
+      const entry = index.entries[id];
+      if (!entry) return;
+      entry.lastUsedAt = Date.now();
+      this.writeIndex(dir, index);
+    }, dir).catch((error) => console.warn("[saved-values]", (error as Error).message));
   }
 
   async remove(payload: { id?: string; all?: boolean }): Promise<number> {
-    const dir = await this.ensureReady();
-    if (!dir) return 0;
-    const index = this.readIndex(dir);
+    return (await this.commit((dir) => this.removeNow(dir, payload))) ?? 0;
+  }
+
+  private async removeNow(dir: string, payload: { id?: string; all?: boolean }): Promise<number> {
+    const index = this.loadIndex(dir);
     const targets = payload.all === true
       ? Object.values(index.entries)
       : typeof payload.id === "string" && index.entries[payload.id]
@@ -680,17 +771,19 @@ export class SavedSecureValues {
   }
 
   async rename(id: string, label: string): Promise<boolean> {
-    const dir = await this.ensureReady();
     const next = normalizeSavedValuePart(label, 120);
-    if (!dir || !next) return false;
-    const index = this.readIndex(dir);
-    const entry = index.entries[id];
-    if (!entry) return false;
-    entry.label = next;
-    entry.updatedAt = Math.max(serverNow(), entry.updatedAt + 1);
-    this.writeIndex(dir, index);
-    this.emit({ kind: "saved", id });
-    return true;
+    if (!next) return false;
+    const renamed = await this.commit(async (dir) => {
+      const index = this.loadIndex(dir);
+      const entry = index.entries[id];
+      if (!entry) return false;
+      entry.label = next;
+      entry.updatedAt = Math.max(serverNow(), entry.updatedAt + 1);
+      this.writeIndex(dir, index);
+      return true;
+    });
+    if (renamed) this.emit({ kind: "saved", id });
+    return renamed === true;
   }
 
   async heads(): Promise<{ id: string; updatedAt: number }[]> {
@@ -725,9 +818,12 @@ export class SavedSecureValues {
   }
 
   async applySynced(payload: SavedValuePayload): Promise<void> {
-    const dir = await this.ensureReady();
-    if (!dir) return;
-    const existing = this.readIndex(dir).entries[payload.id] ?? null;
+    await this.commit((dir) => this.applySyncedNow(dir, payload));
+  }
+
+  private async applySyncedNow(dir: string, payload: SavedValuePayload): Promise<void> {
+    const existing = this.loadIndex(dir).entries[payload.id] ?? null;
+    if (existing && existing.updatedAt >= payload.updatedAt) return;
     const base: SavedEntry = {
       id: payload.id,
       service: normalizeSavedValuePart(payload.service),
@@ -749,20 +845,21 @@ export class SavedSecureValues {
     const placed = await this.writePayload(base, encodePayload({ ...payload.values }));
     if (existing && existing.store !== placed.store) await this.removePayload(existing);
     const { chunks: _chunks, valueProtected: _valueProtected, ...rest } = base;
-    const index = this.readIndex(dir);
+    const index = this.loadIndex(dir);
     index.entries[payload.id] = { ...rest, ...placed };
     this.writeIndex(dir, index);
   }
 
-  async removeSynced(id: string): Promise<void> {
-    const dir = await this.ensureReady();
-    if (!dir) return;
-    const index = this.readIndex(dir);
-    const entry = index.entries[id];
-    if (!entry) return;
-    await this.removePayload(entry);
-    delete index.entries[id];
-    this.writeIndex(dir, index);
+  async removeSynced(id: string, deletedAt?: number): Promise<void> {
+    await this.commit(async (dir) => {
+      const index = this.loadIndex(dir);
+      const entry = index.entries[id];
+      if (!entry) return;
+      if (deletedAt !== undefined && entry.updatedAt > deletedAt) return;
+      await this.removePayload(entry);
+      delete index.entries[id];
+      this.writeIndex(dir, index);
+    });
   }
 
   async valuesKey(): Promise<string> {

@@ -99,6 +99,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected current: {
     turnId: string;
     execution: TurnExecution<Response> | undefined;
+    offerModelSwitch?: boolean;
   } | null = null;
   protected finalizedTurnId: string | null = null;
 
@@ -135,8 +136,6 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // A Stop for a turn still queued here (behind a computer's long-held turn, say) is that turn's
-    // cancellation: it stays until the turn is gone, so it can never start after its Stop was taken.
     this.exactTurnCancellations = new ExactTurnCancellationLedger(
       ctx.storage,
       async (turnId) => (await ctx.storage.get(`queued:${turnId}`)) !== undefined,
@@ -509,4 +508,5 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   ): Promise<import("../pi-runtime.js").PiConversationRuntime>;
   protected abstract piGatewayOrigin(): string;
   protected abstract reconcileRunningAgentsSoon(): void;
+  protected abstract runHistoryOp(request: unknown): Promise<unknown>;
 }

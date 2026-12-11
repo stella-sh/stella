@@ -1,15 +1,16 @@
 import {
   loadLocalPreferences,
   updateLocalPreferences,
+  type WakeWordAction,
 } from "@stella/node-shared/preferences/local-preferences";
 import { BrowserWindow } from "../../host/platform/index.ts";
 import { subscribe } from "./define.js";
-import { preferencesWakeWordChanged } from "./events.js";
+import { preferencesWakeWordActionChanged, preferencesWakeWordChanged } from "./events.js";
 
 export const createWakeWordApi = (options: {
   getStellaDataDir: () => string | null;
-  /** Turns the running wake word listener on or off, if it has started. */
   setListening: (enabled: boolean) => void;
+  onActionChanged: (action: WakeWordAction) => void;
 }) => ({
   system: {
     getWakeWordEnabled: (): boolean => {
@@ -28,5 +29,21 @@ export const createWakeWordApi = (options: {
       return { enabled: next };
     },
     onWakeWordEnabledChanged: subscribe(preferencesWakeWordChanged),
+    getWakeWordAction: (): WakeWordAction => {
+      const root = options.getStellaDataDir();
+      if (!root) return "voice";
+      return loadLocalPreferences(root).wakeWordAction;
+    },
+    setWakeWordAction: (action: WakeWordAction): { action: WakeWordAction } => {
+      const next: WakeWordAction = action === "dictate" ? "dictate" : "voice";
+      const root = options.getStellaDataDir();
+      if (root) {
+        updateLocalPreferences(root, { wakeWordAction: next });
+      }
+      options.onActionChanged(next);
+      preferencesWakeWordActionChanged.broadcast(BrowserWindow.getAllWindows(), next);
+      return { action: next };
+    },
+    onWakeWordActionChanged: subscribe(preferencesWakeWordActionChanged),
   },
 });

@@ -6,6 +6,7 @@ import type {
   ShowStellaRecorderStart,
 } from "@stella/contracts/desktop/show-stella";
 import { PcmRecording } from "@/features/dictation/services/pcm-recording";
+import { translateNow } from "@/shared/i18n";
 import type { engine as BridgeEngine } from "../../../host/bridge";
 
 const SAMPLE_RATE = 16_000;
@@ -53,7 +54,6 @@ export class ShowStellaRecorder {
   private activeFrameReads = 0;
   private frameDrainWaiters: Array<() => void> = [];
 
-  /** `api` is the overlay window's own `showStella` API: the main process takes recorder calls only from the overlay. */
   constructor(
     private readonly start: ShowStellaRecorderStart,
     private readonly api: ShowStellaApi | undefined = window.desktop?.showStella,
@@ -73,7 +73,7 @@ export class ShowStellaRecorder {
 
   private async beginInternal(): Promise<void> {
     const stella = host();
-    if (!stella) throw new Error("This window can't record the screen.");
+    if (!stella) throw new Error(translateNow("features.showStella.cantRecordHere"));
     const { captureId, display } = this.start;
     await fsp.rm(this.dir, { recursive: true, force: true });
     if (this.stopping || this.discarded) return;
@@ -102,8 +102,6 @@ export class ShowStellaRecorder {
       throw error;
     });
     this.started = true;
-    // If stop() was called while native capture.start was in flight, let stop() perform native
-    // capture.stop() and cleanup after awaiting startPromise; do not fire recorderStarted.
     if (this.stopping || this.discarded) {
       if (!this.stopPromise) {
         await stella.engine.capture.stop(captureId).catch(() => undefined);
@@ -123,8 +121,6 @@ export class ShowStellaRecorder {
       void fsp.unlink(event.path).catch(() => undefined);
       return;
     }
-    // Keep queued frame paths on disk and cap concurrent in-memory reads at MAX_IN_FLIGHT_FRAMES
-    // so saturation bounds RAM without ever dropping an admitted frame on normal recording.
     this.frameQueue.push(event);
     this.pumpFrames();
   }
@@ -248,7 +244,6 @@ export class ShowStellaRecorder {
       try {
         const out = await stella.engine.capture.stop(this.start.captureId);
         this.started = false;
-        // Unsubscribe only after native capture.stop finishes so final frames are still admitted.
         this.off?.();
         this.off = null;
         if (!this.discarded) {

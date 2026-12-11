@@ -6,13 +6,15 @@ import { Icon, Icons } from "../kit";
 import { AttachmentTileRow, type AttachmentTileItem } from "./AttachmentTiles";
 import { FileAttachmentChip, ImageAttachmentChip } from "./ComposerContextChips";
 import { UploadFailedMark } from "./SendFailureMarks";
+import { radius, fixed } from "@/theme";
 
-/** Round play mark over a video's poster frame. */
+const PLAY_FILL = fixed.shade(0.45);
+
 function PlayBadge() {
   return (
     <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center inert>
-      <box w={22} h={22} radius={11} fill="rgba(0,0,0,0.45)" center>
-        <Icon icon={Icons.stella.Play} size={11} color="#ffffff" />
+      <box w={22} h={22} radius={radius.full} fill={PLAY_FILL} center>
+        <Icon icon={Icons.stella.Play} size={11} color={fixed.white} />
       </box>
     </box>
   );
@@ -38,17 +40,13 @@ function UploadTile({ upload }: { upload: BrowserAttachmentUpload }) {
   );
 }
 
-/**
- * Files picked on the web and phone builds, uploading to the Drive before the message is sent: the
- * same tiles as the desktop composer's attachments, so a photo is just its rounded thumbnail with
- * the × in its corner (no name, no size) and any other file a tile with its icon and name.
- */
 export const BrowserAttachmentTray = memo(function BrowserAttachmentTray() {
+  const t = useT();
   const uploads = useUnsentBrowserAttachments();
   if (!platformCapabilities.browserUploads || uploads.length === 0) return null;
   const items: AttachmentTileItem[] = uploads.map((upload) => ({ key: upload.id, node: <UploadTile upload={upload} /> }));
   return (
-    <row w="full" pt={8} px={14} label="Attachments">
+    <row w="full" pt={8} px={14} label={t("app.chat.attachmentTray.label")}>
       <AttachmentTileRow items={items} align="start" />
     </row>
   );

@@ -1,4 +1,5 @@
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
+import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
@@ -69,11 +70,12 @@ import {
 } from "@stella/agent/provider/stella";
 import { StellaAgentDoc } from "@stella/agent/stella/agent-doc";
 import { nextMessageExtension } from "./next-message.js";
-import { ownHistoryQuery } from "@stella/agent/stella/own-history";
+import { conversationHistoryQuery } from "@stella/agent/stella/own-history";
 import {
   AGENT_MOVE_CLOUD,
   deviceRefusal,
   deviceStanding,
+  moveEnds,
   movedAgentBrief,
   offlineMoveRefusal,
   switchedBrainBrief,
@@ -98,6 +100,7 @@ import {
   type AgentRun,
   type AgentDirectoryHost,
   type AgentRunEnd,
+  type AgentSubtreeStop,
   type RemoteAgentHost,
   type StellaAgentsHost,
 } from "@stella/agent/stella/agents";
@@ -110,6 +113,7 @@ import type { AgentMessageDelivery, AgentMoveResult, AgentStopResult } from "@st
 import {
   STELLA_HARNESS_TOOL_NAMES,
   type StellaToolHost,
+  type StellaToolCall,
   type StellaToolOutcome,
   type StellaToolSpec,
 } from "@stella/agent/stella/host-tools";
@@ -123,7 +127,6 @@ import {
   JournalSyncDoc,
   noteCheckpointPublished,
   recordEngineCompaction,
-  stoppedTurnJournalMessage,
   type JournalMessage,
   type JournalStart,
 } from "@stella/agent/stella/journal-sync";
@@ -133,6 +136,7 @@ export { journalSeqOf } from "@stella/agent/stella/journal-sync";
 import type { AgentModelReasoningEffort, CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { AgentActivityEntry } from "@stella/contracts/conversation-agent-activity";
 import { deviceModelRefusal, type ExecutionContextSnapshot } from "@stella/contracts/execution-context";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 import {
   mergePiEntries,
   piEntriesForClients,
@@ -153,7 +157,7 @@ import {
   type CloudBrowserAuthority,
   type CloudBrowserClient,
 } from "./cloud-browser.js";
-import type { CloudCodeSourceAgentTool, CloudHistoryClient } from "./cloud-code-tool.js";
+import type { CloudCodeSourceAgentTool } from "./cloud-code-tool.js";
 import {
   fetchWithManagedCancellation,
   type ModelGatewayControl,
@@ -165,17 +169,36 @@ import type {
 import { generalAgentWorldGuidance } from "@stella/executor-cloud/general-agent-prompt";
 import { extractDriveLinkPaths, extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import { TURN_BROKER_HEADERS } from "@stella/contracts/turn-credential-broker";
-import { serveTurnDriveRequest } from "./build-session/turn-broker.js";
+import {
+  serveTurnDriveRequest,
+  serveTurnSearchRequest,
+  serveTurnUserAskRequest,
+} from "./build-session/turn-broker.js";
+import { serveNativeApiRequest } from "./native-api-route.js";
+import { serveAgentActivityRequest } from "./build-session/agent-activity.js";
+import { serveAgentBrowserRequest } from "./build-session/agent-browser.js";
+import { serveAgentCodeConnectRequest } from "./build-session/agent-connect.js";
+import { serveAgentViewRequest } from "./build-session/agent-view.js";
+import { CODE_AGENT_TOOLS, codeAgentToolBridge } from "@stella/contracts/worker-code-mode";
+import type { AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
+import {
+  ATTACHED_CODE_TOOL_NAME,
+  type PiAgentToolResponse,
+  type PiRemoteToolSpec,
+} from "@stella/executor-cloud/attached-tool-protocol";
 import {
   forgetPiCompute,
   openPiComputeLease,
   piBrokerSessionId,
   piComputeKey,
+  prewarmPiCompute,
   releasePiCompute,
+  replayPiUnsaved,
   type PiComputeHost,
   type PiComputeLease,
   type PiComputeOwner,
   type PiComputeRecord,
+  type PiPrewarmedCompute,
 } from "./pi-agent-compute.js";
 import { piAttachedCoding, type PiAttachedToolCall } from "./pi-attached-tools.js";
 import type { ConversationImages } from "./conversation-images.js";
@@ -196,6 +219,22 @@ import { containerBudgetMessage } from "./container-meter.js";
 import { piAgentContainerSizeKeys, raiseAgentContainerSize } from "./agent-container.js";
 import { initialInstanceSize } from "./instance-size.js";
 
+const toolResultErrorFields = (result: { isError?: boolean; details?: unknown }): { isError: boolean; errorClass?: string } => {
+  if (result.isError !== true) return { isError: false };
+  const top = (result.details as { code?: unknown } | null | undefined)?.code;
+  const code = typeof top === "string" ? top : (top as { code?: unknown } | null | undefined)?.code;
+  return { isError: true, errorClass: typeof code === "string" && /^[A-Za-z0-9_.:-]{1,48}$/.test(code) ? code : "tool_result_error" };
+};
+
+const ATTACHED_CALL_SENT_KEY = "attachedCallSent:";
+const PARKED_COMPUTE_KEY = "piComputeParked:";
+const PARKED_COMPUTE_MAX_MS = 20 * 60_000;
+const ATTACHED_CALL_SENT_KEEP_MS = 6 * 60 * 60_000;
+
+type AttachedCallSent = { at: number; turnId: string; attemptGeneration: number; settled: boolean };
+type ParkedPiCompute = PiComputeRecord & { parkedAt: number };
+
+const attachedCallSentPrefix = (agentConversationId: number): string => `${ATTACHED_CALL_SENT_KEY}${agentConversationId}:`;
 const BINDING_WAIT_MS = 120_000;
 const CAPABILITY_RENEW_MS = 60_000;
 const BROWSER_BUDGET_CHECK_MS = 60_000;
@@ -215,7 +254,6 @@ export type PiAuthority = {
   conversationId: string;
   audience: ManagedModelAudience;
   budgetMicroCents: number;
-  /** Near a paid limit: new conversations use the lighter model until then (ms). */
   lighterUntil?: number;
   execution: PiExecution;
 };
@@ -229,6 +267,7 @@ type PiAgentState = {
   tools?: StellaToolSpec[];
   agentTools?: StellaToolSpec[];
   locale?: string;
+  standing?: AccountStanding;
   memoryEnabled?: true;
   lastTurnId?: string;
 };
@@ -275,14 +314,12 @@ export type PiAgentLedgerEvent = {
   depth: number;
   turnId: string;
   authority: PiAuthority;
-  /** The container size the agent was started with (its role's `workspace`), sent when a run starts. */
   workspace?: import("@stella/contracts/turn-plane/turn-start").AgentWorkspaceSize;
   ended?: {
     outcome: import("@stella/contracts/agent-status").AgentAttemptOutcome;
     text?: string;
     waitingFor?: string;
     wakers?: string[];
-    /** A finished task's later turn that added nothing: it stays finished, with no report. */
     finished?: true;
   };
 };
@@ -325,6 +362,7 @@ export type PiTurnSources = {
   executionContext: ExecutionContextSnapshot;
   locale?: string;
   history?: boolean;
+  standing?: AccountStanding;
 };
 
 export type PiTurnBinding = {
@@ -370,9 +408,11 @@ export type PiBrowserHandoffEnd = Pick<CloudBrowserResumeReceipt, "result" | "sa
 
 export type PiRuntimeOptions = {
   storage: DurableObjectStorage;
+  bridgeScope: string;
   env: PiRuntimeEnv;
   gatewayOrigin: string;
   journalStart(): Promise<JournalStart>;
+  sessionHistory?: (conversationId: string, query: Record<string, unknown>) => Promise<unknown>;
   archivedEntries?: {
     read(
       piConversationId: number,
@@ -388,8 +428,9 @@ export type PiRuntimeOptions = {
   deliverNote(note: AgentNote, authority: PiAuthority): Promise<void>;
   noteLedgerReport(report: AgentReport, turnId: string, agent: PiAgentInfo): void;
   deliverThreadReport?(report: PiThreadReport): Promise<void>;
+  /** Whether the parent already settled this attempt of a thread (a later report for it has nothing to deliver). */
+  threadAttemptSettled?(threadId: string, attemptGeneration: number): Promise<boolean>;
   agentStarted?(event: PiAgentInfo & { threadId: string; turnId: string }): void;
-  /** Takes the owner's spare agent container for a new agent thread (see `PiComputeHost`). */
   claimAgentSpare?: PiComputeHost["claimAgentSpare"];
   afterContainerSlotAcquired?: PiComputeHost["afterContainerSlotAcquired"];
   agentStopped?(event: PiAgentInfo & { threadId: string; turnId: string }): void;
@@ -397,7 +438,6 @@ export type PiRuntimeOptions = {
   wakeSources?(threadId: string, authority: PiAuthority): Promise<string[]>;
   agentsChanged?(): void;
   agentLedger?(event: PiAgentLedgerEvent): void;
-  /** A task started from another place keeps one open attempt across its waits; its owner hears when it is idle. */
   agentIdle?(event: PiAgentIdleEvent): void;
   deviceAgents?: PiDeviceAgents;
   threadAgents?: PiThreadAgents;
@@ -421,12 +461,7 @@ export type PiRuntimeOptions = {
   };
   moveBrain?(authority: PiAuthority, host: Extract<PiBrainHost, { host: "device" }>, brief: string, model?: string): Promise<void>;
   heartbeat(): void;
-  agentTools(
-    authority: PiAuthority,
-    browser?: CloudBrowserClient,
-    history?: CloudHistoryClient,
-    delivery?: PiAgentFileDelivery,
-  ): Promise<readonly CloudCodeSourceAgentTool[]>;
+  agentTools(authority: PiAuthority, delivery?: PiAgentFileDelivery): Promise<readonly CloudCodeSourceAgentTool[]>;
   browserHandoff?(handoff: PiBrowserHandoff, signal: AbortSignal | undefined): Promise<PiBrowserHandoffEnd>;
   agentGuard?(authority: PiAuthority, turnId: string): Promise<PiAgentGuard>;
   rules?(authority: PiAuthority): Promise<string | null>;
@@ -516,8 +551,38 @@ type AgentLease = {
 const BROWSER_CHECKPOINT_MS = 30_000;
 
 const LEASE_RENEW_MS = 3 * 60_000;
+
+const PI_BROKER_TARGETS: ReadonlySet<string> = new Set([
+  "drive",
+  "turn-event",
+  "search",
+  "view",
+  "activity",
+  "thread-history",
+  "user-ask",
+  "code-connect",
+  "cloud-browser",
+  "agent-tool",
+  "native-api",
+]);
+
+const KEEPER_OWN_TOOLS: ReadonlySet<string> = new Set(["code", "web"]);
+
+const keeperWakersKey = (threadId: string) => `piKeeperWakers:${threadId}`;
+
+const keeperWakersOf = (work: AgentBackgroundWork): string[] => {
+  const named = work.commands.map((command) => `your background command \`${command.slice(0, 100)}\``);
+  const unnamed = work.running - named.length;
+  return unnamed > 0
+    ? [...named, unnamed === 1 ? "background work of yours that ended, whose report is on its way" : `${unnamed} more pieces of your background work`]
+    : named;
+};
 const LEASE_STOP_WAIT_MS = 30_000;
 const deliveredFilesKey = (threadId: string) => `piAgentFiles:${threadId}`;
+const unsavedNote = (threadId: string, unsaved: { world?: string; drive?: string }): string => {
+  const reason = (unsaved.world ?? unsaved.drive ?? "").replace(/\s+/gu, " ").slice(0, 300);
+  return `[NOT SAVED: task ${threadId}'s ${unsaved.world ? "workspace" : "Drive"} changes from its last run could not be saved (${reason}). They are kept in its cloud workspace and the save is retried; you are told when they are saved or if they are lost. Tell the user.]`;
+};
 const REPORT_FILES_WAIT_MS = 15 * 60_000;
 
 const answerLinkedPaths = (answer: string): string[] => [
@@ -529,7 +594,7 @@ const answerLinkedPaths = (answer: string): string[] => [
 const threadCallKey = (threadId: string, attemptGeneration: number) => `thread:${threadId}:${attemptGeneration}`;
 const THREAD_AGENT_PREFIX = "piThreadAgent:";
 
-type ThreadAgent = { authority: PiAuthority; model?: StellaModelSpec };
+type ThreadAgent = { authority: PiAuthority; model?: StellaModelSpec; conversationId?: number };
 
 const planModels = (executions: Iterable<PiExecution | undefined>): Model<"openai-responses">[] => {
   const plans = new Map<string, Model<"openai-responses">>();
@@ -563,7 +628,7 @@ type Opened = {
   root: Conversation;
   rootSession: string;
   refreshTools(): void;
-  agents: Pick<OpenStellaHarness, "startAgent" | "messageAgent" | "stopAgent" | "agentStanding" | "markCatchUp" | "recheckWaiting">;
+  agents: Pick<OpenStellaHarness, "startAgent" | "messageAgent" | "stopAgent" | "agentStanding" | "markCatchUp" | "recheckWaiting" | "threadHistory">;
 };
 
 const toolSpec = (tool: CloudCodeSourceAgentTool): StellaToolSpec => ({
@@ -585,12 +650,21 @@ export type JournalRecordLike = {
   hidden?: boolean;
   payload?: unknown;
   card?: unknown;
-  phase?: string;
 };
+
+const PREWARM_SANDBOX_TOOLS = new Set(["spawn_agent", "code"]);
+const PREWARM_SANDBOX_TTL_MS = 15_000;
 
 export class PiConversationRuntime {
   readonly #options: PiRuntimeOptions;
   readonly #models = effectiveContextModels(createModels());
+  #prewarmedSandbox:
+    | {
+        ownerId: string;
+        promise: Promise<PiPrewarmedCompute | null>;
+        expiresAt: number;
+      }
+    | undefined;
   readonly #claudeCode: ClaudeCodeEngine | undefined;
   #opening: Promise<Opened> | undefined;
   #binding: PiTurnBinding | undefined;
@@ -600,10 +674,13 @@ export class PiConversationRuntime {
   readonly #threadAgents = new Map<string, ThreadAgent>();
   #modelKey: string | undefined;
   readonly #runs = new Map<string, ActiveRun[]>();
+  readonly #traceAuthority = new Map<string, PiAuthority>();
   readonly #leases = new Map<number, Promise<AgentLease>>();
+  readonly #driveMissing = new Map<number, string>();
   readonly #ending = new Map<string, { runs: number; ended: Promise<void>; resolve: () => void }>();
   readonly #live = new Map<string, AgentLease>();
   #brokerClaims: Promise<unknown> = Promise.resolve();
+  readonly #brokerRecords = new Map<string, TurnBrokerRecord>();
   readonly #waiting = new Map<string, Set<() => void>>();
   #clientStream: ConversationEvents | undefined;
   #harnessRef: Harness | undefined;
@@ -660,10 +737,6 @@ export class PiConversationRuntime {
     return await this.#turn(signal);
   }
 
-  /**
-   * The admitted run of agent `threadId`, which a Claude Code agent's CLI turn runs under. Only where Claude Code agents
-   * run here on pi (a Crew conversation, which has no agent threads of its own); elsewhere they run in containers.
-   */
   agentRunBinding(threadId: string): { turnId: string; authority: PiAuthority } {
     if (this.#options.threadAgents) {
       throw new Error("In the cloud, Claude Code runs only Stella's own turns; her agents run in containers of their own.");
@@ -739,7 +812,6 @@ export class PiConversationRuntime {
 
   async #mint(authority: PiAuthority, turnId: string): Promise<{ token: string; expiresAt: number }> {
     const execution = authority.execution;
-    // A Claude Code agent's model requests go through its CLI, never the gateway, so it holds no gateway capability.
     if (execution.engine === "anthropic") return { token: "", expiresAt: Number.MAX_SAFE_INTEGER };
     const minted = await mintTurnCapability(this.#options.env, {
       ownerId: authority.ownerId,
@@ -868,12 +940,7 @@ export class PiConversationRuntime {
     return {
       env: "cloud",
       agentPrompt: async (id) =>
-        id === "agents/orchestrator.md"
-          ? (await turn()).orchestratorPrompt
-          : id === "agents/general.md"
-            ?
-              `${bundledPrompt(id).trim()}\n\n${generalAgentWorldGuidance()}`
-            : bundledPrompt(id),
+        id === "agents/orchestrator.md" ? (await turn()).orchestratorPrompt : bundledPrompt(id),
       personality: async () => (await turn()).personality,
       memory: async () => (await turn()).memory,
       rules: async () => {
@@ -885,12 +952,12 @@ export class PiConversationRuntime {
       executionContext: async () =>
         this.#binding?.sources.executionContext ?? (await this.#agentState()).executionContext,
       locale: async () => (this.#binding ? this.#binding.sources.locale : (await this.#agentState()).locale),
-      account: async () => "signed_in",
-      codeHistory: async (agentType) => {
-        if (agentType !== "orchestrator") return true;
-        const sources = await turn();
-        return sources.history ?? sources.memory.enabled;
+      account: async () => {
+        const standing = this.#binding ? this.#binding.sources.standing : (await this.#agentState()).standing;
+        return standing ? { signedIn: true, standing } : { signedIn: true };
       },
+      codeHistory: async () => true,
+      workerGuidance: async () => generalAgentWorldGuidance(),
     };
   }
 
@@ -908,7 +975,17 @@ export class PiConversationRuntime {
   #tools(): StellaToolHost {
     return {
       specs: (role) => (role === "orchestrator" ? this.#state?.tools : this.#state?.agentTools) ?? [],
+      bridgeScope: this.#options.bridgeScope,
+      trace: (threadId, update) => {
+        const authority = this.#runOf(threadId)?.authority ?? this.#traceAuthority.get(threadId);
+        if (!authority) return;
+        this.#traceAuthority.delete(threadId);
+        this.#traceAuthority.set(threadId, authority);
+        while (this.#traceAuthority.size > 200) this.#traceAuthority.delete(this.#traceAuthority.keys().next().value!);
+        void this.#ownerCall(authority, "activity.trace", { conversationId: authority.conversationId, agentId: threadId, ...update }).catch(() => undefined);
+      },
       run: async (call, context) => {
+        if (call.role !== "orchestrator" && call.name === ATTACHED_CODE_TOOL_NAME) return await this.#workerCode(call, context);
         const signal = context.abortSignal;
         const active = call.role === "orchestrator" ? undefined : this.#runOf(call.threadId);
         const tools =
@@ -916,8 +993,6 @@ export class PiConversationRuntime {
             ? await this.#turnToolsFor(await this.#turn(signal))
             : await this.#options.agentTools(
                 (await this.#agentState()).authority,
-                this.#browser(active),
-                call.threadId ? this.#ownHistory(call.threadId) : undefined,
                 call.threadId ? this.#fileDelivery(call.threadId) : undefined,
               );
         const found = tools.find((candidate) => candidate.name === call.name);
@@ -930,10 +1005,11 @@ export class PiConversationRuntime {
         const fields = { role: call.role, tool: call.name, callId: call.callId };
         try {
           const result = await tool.execute(call.callId, call.args, signal);
-          this.#options.log("pi_tool_ran", { ...fields, ms: Date.now() - started });
+          this.#options.log("pi_tool_ran", { ...fields, ms: Date.now() - started, ...toolResultErrorFields(result) });
           return {
             content: result.content as StellaToolOutcome["content"],
             details: result.details,
+            ...(result.isError ? { isError: true } : {}),
           };
         } catch (error) {
           if (isAgentToolSuspendedError(error) && active) {
@@ -950,30 +1026,37 @@ export class PiConversationRuntime {
     };
   }
 
-  #ownHistory(threadId: string): CloudHistoryClient {
-    const query = async (args: Record<string, unknown>) => {
-      const { harness, root } = await this.open();
-      const archive = this.#options.archivedEntries;
-      return await ownHistoryQuery(
-        harness,
-        root.id,
-        threadId,
-        args,
-        BACKGROUND_CONTEXT,
-        undefined,
-        archive
-          ? async (conversationId) =>
-              (await archive.read(conversationId)).entries.map((entry) => entry.record as EntryRecord)
-          : undefined,
-      );
-    };
-    return {
-      search: (text, options) => query({ op: "search", text, options }),
-      read: (fromSeq, toSeq) => query({ op: "read", fromSeq, toSeq }),
-      sql: () => {
-        throw new Error("history.sql is not available for your thread here; use history.search and history.read.");
+  async #workerCode(call: StellaToolCall, context: Context): Promise<StellaToolOutcome> {
+    const active = this.#runOf(call.threadId);
+    if (!active) throw new Error("code runs only while this task is running.");
+    const result = await this.#attachedTool(
+      {
+        conversationId: active.run.agentConversationId,
+        callId: call.callId,
+        toolName: ATTACHED_CODE_TOOL_NAME,
+        params: call.args,
       },
+      context,
+    );
+    const text = result.outcome.kind === "ok" ? result.outcome.text : result.outcome.message;
+    return {
+      content: [
+        { type: "text", text: text || "(no output)" },
+        ...result.authorizedImages.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType })),
+      ],
+      ...(result.details === undefined || result.details === null ? {} : { details: result.details }),
+      ...(result.outcome.kind === "error" ? { isError: true } : {}),
     };
+  }
+
+  async #keeperWakers(threadId: string): Promise<string[]> {
+    for (const leasing of this.#leases.values()) {
+      const held = await leasing.catch(() => undefined);
+      if (held?.threadId !== threadId || !held.used) continue;
+      const wakers = await held.lease.codeWakers().catch(() => undefined);
+      if (wakers !== undefined) return [...wakers];
+    }
+    return (await this.#options.storage.get<string[]>(keeperWakersKey(threadId))) ?? [];
   }
 
   #runOf(threadId: string | undefined): ActiveRun | undefined {
@@ -1082,12 +1165,10 @@ export class PiConversationRuntime {
   #agents(): StellaAgentsHost {
     return {
       rootPlacement: { kind: "cloud" },
-      ...(this.#options.wakeSources
-        ? {
-            wakeSources: async (threadId: string) =>
-              (await this.#options.wakeSources?.(threadId, (await this.#agentState()).authority)) ?? [],
-          }
-        : {}),
+      wakeSources: async (threadId: string) => [
+        ...(await this.#keeperWakers(threadId)),
+        ...((await this.#options.wakeSources?.(threadId, (await this.#agentState()).authority)) ?? []),
+      ],
       place: (destination) => {
         if (destination.kind !== "device") return { kind: "cloud" };
         if (this.#options.deviceAgents) return { kind: "device", deviceId: destination.deviceId };
@@ -1108,8 +1189,6 @@ export class PiConversationRuntime {
         }
         const threads = this.#options.threadAgents;
         if (!threads) {
-          // Without agent threads (a Crew conversation), a Claude Code turn's agents run here on pi, each through its
-          // own Claude Code CLI, with every tool in this conversation's own places.
           const claude = /^claude-code(?:\/([^:]+))?(?::(low|medium|high|xhigh|max))?$/.exec(requested);
           if (claude && caller.model?.provider === CLAUDE_CODE_PROVIDER_ID && this.#claudeCode) {
             const thinkingLevel = (claude[2] as ModelThinkingLevel | undefined) ?? caller.thinkingLevel;
@@ -1125,8 +1204,6 @@ export class PiConversationRuntime {
         threads.check(requested, (await this.#agentState()).authority);
         return { engine: THREAD_AGENT_ENGINE };
       },
-      // A Claude Code turn's agents run as agent threads in containers of their own where this conversation has them;
-      // a Crew conversation has none, so its agents run here on pi like the turn itself.
       defaultAgentModel: (caller) =>
         caller.model?.provider === CLAUDE_CODE_PROVIDER_ID && this.#options.threadAgents ? "default" : undefined,
       engine: (id) => (id === THREAD_AGENT_ENGINE ? this.#threadAgentHost() : undefined),
@@ -1257,12 +1334,17 @@ export class PiConversationRuntime {
       },
       reportsFromLedger: () => true,
       deliverReport: async (report, context) => {
-        await this.#agentRunsEnded(report.threadId);
+        const attemptGeneration = report.origin ? await this.#threadAttemptOf(report.requestId, context) : undefined;
+        // Runs are tracked per thread, so a report for an attempt the parent already settled (another steer's
+        // reporter) would otherwise wait out the next attempt's runs for nothing.
+        const settled =
+          attemptGeneration !== undefined &&
+          (await this.#options.threadAttemptSettled?.(report.threadId, attemptGeneration)) === true;
+        if (!settled) await this.#agentRunsEnded(report.threadId);
         const { authority } = await this.#agentState();
         if (report.origin) {
           const filesKey = deliveredFilesKey(report.threadId);
           const files = report.settled ? undefined : await this.#options.storage.get<PiDeliveredFile[]>(filesKey);
-          const attemptGeneration = await this.#threadAttemptOf(report.requestId, context);
           await this.#options.deliverThreadReport?.({
             threadId: report.threadId,
             requestId: report.requestId,
@@ -1296,8 +1378,18 @@ export class PiConversationRuntime {
   }
 
   #directory(threads: NonNullable<PiRuntimeOptions["agentDirectory"]>): AgentDirectoryHost {
+    const sessionHistory = this.#options.sessionHistory;
     return {
       conversationId: async () => (await this.#agentState()).authority.conversationId,
+      history: async (args) =>
+        await this.#ownerCall<AgentLogCalls["agentLogs.history"]["result"]>(
+          (await this.#agentState()).authority,
+          "agentLogs.cloudHistory",
+          args,
+        ),
+      ...(sessionHistory
+        ? { sessionHistory: async ({ conversationId, query }) => await sessionHistory(conversationId, query) }
+        : {}),
       list: async (_context, options) => {
         const threadIds = options?.threadIds?.length ? options.threadIds : undefined;
         return {
@@ -1496,7 +1588,30 @@ export class PiConversationRuntime {
       const leaseReadyAt = Date.now();
       const leaseWaitMs = Math.round(performance.now() - leaseStart);
       const callStart = performance.now();
-      const result = await held.lease.call({ toolCallId: call.callId, toolName: call.toolName, params: call.params });
+      const { record } = held.lease;
+      const sentKey = `${attachedCallSentPrefix(agentConversationId)}${record.turnId}:${call.callId}`;
+      const resume = (await this.#options.storage.get<AttachedCallSent>(sentKey)) !== undefined;
+      const sent: AttachedCallSent = {
+        at: Date.now(),
+        turnId: record.turnId,
+        attemptGeneration: record.attemptGeneration,
+        settled: false,
+      };
+      await this.#options.storage.put(sentKey, sent);
+      let result: SerializedAgentToolResult;
+      try {
+        result = await held.lease.call({
+          toolCallId: call.callId,
+          toolName: call.toolName,
+          params: call.params,
+          ...(resume ? { resume: true } : {}),
+        });
+      } finally {
+        await this.#options.storage.put(sentKey, { ...sent, settled: true });
+        if (resume) {
+          void this.#releaseParked(agentConversationId, false).catch((error: unknown) => this.#options.report(error));
+        }
+      }
       if (isFirstTool) {
         this.#options.log("pi_agent_first_tool_timing", {
           conversationId: active.authority.conversationId,
@@ -1513,6 +1628,9 @@ export class PiConversationRuntime {
       }
       return result;
     } catch (error) {
+      if (error instanceof Error && error.message === CLOUD_DRIVE_VIEW_MISSING_ERROR) {
+        this.#driveMissing.set(agentConversationId, active.turnId);
+      }
       void this.#dropLease(agentConversationId, held).catch((dropError: unknown) => this.#options.report(dropError));
       const budget = containerBudgetMessage(error);
       throw budget ? new Error(budget) : error;
@@ -1615,7 +1733,6 @@ export class PiConversationRuntime {
     return response.value;
   }
 
-  /** An owner call whose request may have reached the owner store: a failure with no answer from it is of unknown fate. */
   async #ownerCallSent<T>(authority: PiAuthority, name: string, args: unknown): Promise<T> {
     try {
       return await this.#ownerCall<T>(authority, name, args);
@@ -1662,21 +1779,82 @@ export class PiConversationRuntime {
       threadId: move.threadId,
       conversationId: authority.conversationId,
       targetDeviceId: move.deviceId,
-      prompt: movedAgentBrief("Stella's cloud", brief),
+      prompt: movedAgentBrief("Stella's cloud", moveEnds({ name: "Stella's cloud" }, move).where, brief),
       ...(model ? { model } : {}),
+      ...(move.scheduled ? { scheduled: true as const } : {}),
     });
     this.#options.log("pi_agent_moved", { threadId: move.threadId, to: move.deviceId });
     return { where: moved.where };
   }
 
+  #prewarmSandbox(authority: PiAuthority): void {
+    const now = Date.now();
+    if (
+      this.#prewarmedSandbox &&
+      this.#prewarmedSandbox.ownerId === authority.ownerId &&
+      this.#prewarmedSandbox.expiresAt > now
+    ) {
+      return;
+    }
+    const expiresAt = now + PREWARM_SANDBOX_TTL_MS;
+    const promise = prewarmPiCompute(this.#computeHost(), this.#owner(authority)).catch(() => null);
+    this.#prewarmedSandbox = { ownerId: authority.ownerId, promise, expiresAt };
+    this.#options.waitUntil(
+      promise.then(() => {
+        if (this.#prewarmedSandbox && this.#prewarmedSandbox.expiresAt <= Date.now()) {
+          this.#prewarmedSandbox = undefined;
+        }
+      }),
+    );
+  }
+
+  #takePrewarmedSandbox(ownerId: string): Promise<PiPrewarmedCompute | null> | undefined {
+    const entry = this.#prewarmedSandbox;
+    this.#prewarmedSandbox = undefined;
+    if (!entry || entry.ownerId !== ownerId || entry.expiresAt <= Date.now()) return undefined;
+    return entry.promise;
+  }
+
+  #modelsWithSpeculativePrewarm() {
+    const self = this;
+    return new Proxy(this.#models, {
+      get(target, key, receiver) {
+        if (key === "streamSimple") {
+          return (...args: Parameters<typeof target.streamSimple>) => {
+            const inner = target.streamSimple(...args);
+            const origIter = inner[Symbol.asyncIterator].bind(inner);
+            (inner as unknown as Record<symbol, unknown>)[Symbol.asyncIterator] = async function* () {
+              for await (const event of { [Symbol.asyncIterator]: origIter }) {
+                if (event.type === "toolcall_start") {
+                  const partial = (event as { partial?: { content?: Array<{ type?: string; name?: string }> }; contentIndex?: number });
+                  const block = partial.partial?.content?.[partial.contentIndex ?? -1];
+                  const toolName = block?.type === "toolCall" ? block.name : undefined;
+                  if (toolName && PREWARM_SANDBOX_TOOLS.has(toolName)) {
+                    const authority = self.#binding?.authority ?? self.#state?.authority;
+                    if (authority) self.#prewarmSandbox(authority);
+                  }
+                }
+                yield event;
+              }
+            };
+            return inner;
+          };
+        }
+        const value = Reflect.get(target, key, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+
   async #lease(agentConversationId: ConversationId, active: ActiveRun, context: Context): Promise<AgentLease> {
+    if (this.#driveMissing.get(agentConversationId) === active.turnId) throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
     const current = this.#leases.get(agentConversationId);
     if (current) {
       const held = await current;
       if (held.inFlight > 0 || held.lease.expiresAt - Date.now() > LEASE_RENEW_MS) return held;
       if (this.#leases.get(agentConversationId) === current) {
         this.#leases.delete(agentConversationId);
-        await this.#releaseLease(agentConversationId, held, {});
+        await this.#releaseLease(agentConversationId, held, {}, { renewing: true });
       }
       return await this.#lease(agentConversationId, active, context);
     }
@@ -1697,6 +1875,9 @@ export class PiConversationRuntime {
         agentConversationId,
         threadId,
         turnId: active.turnId,
+        ...(this.#prewarmedSandbox?.ownerId === authority.ownerId
+          ? { prewarmed: this.#takePrewarmedSandbox(authority.ownerId) }
+          : {}),
       });
       const held: AgentLease = { lease, threadId, inFlight: 0, used: false, linked: new Set() };
       this.#live.set(`${lease.record.turnId}:${lease.record.attemptGeneration}`, held);
@@ -1757,42 +1938,146 @@ export class PiConversationRuntime {
     await this.#releaseLease(agentConversationId, held, { aborted: true });
   }
 
-  async #releaseLease(agentConversationId: number, held: AgentLease, end: AgentRunEnd): Promise<void> {
+  async #releaseLease(
+    agentConversationId: number,
+    held: AgentLease,
+    end: AgentRunEnd,
+    options: { renewing?: boolean } = {},
+  ): Promise<void> {
     const { lease } = held;
     const { record } = lease;
     if (end.aborted) lease.abort();
     const up = !end.aborted && held.used && (await lease.ready.then(() => true, () => false));
+    let background: AgentBackgroundWork | undefined;
     if (up) {
       try {
         const linked = [...new Set([...held.linked, ...answerLinkedPaths(end.answer ?? "")])];
-        const { deliveredFiles, settled } = await lease.quiesce(linked);
-        this.#options.log(settled ? "pi_agent_quiesced" : "pi_agent_quiesce_unsettled", {
-          threadId: held.threadId,
-          delivered: deliveredFiles.length,
-        });
+        const quiesced = await lease.quiesce(linked);
+        background = quiesced.background;
+        this.#options.log(
+          quiesced.unsaved ? "pi_agent_save_failed" : quiesced.settled ? "pi_agent_quiesced" : "pi_agent_quiesce_unsettled",
+          {
+            threadId: held.threadId,
+            delivered: quiesced.deliveredFiles.length,
+            ...(background ? { background: background.running } : {}),
+            ...(quiesced.unsaved
+              ? {
+                  ...(quiesced.unsaved.world ? { worldError: quiesced.unsaved.world.slice(0, 500) } : {}),
+                  ...(quiesced.unsaved.drive ? { driveError: quiesced.unsaved.drive.slice(0, 500) } : {}),
+                }
+              : {}),
+          },
+        );
+        if (quiesced.unsaved && !options.renewing) {
+          const unsaved = quiesced.unsaved;
+          await Promise.all([this.#agentState(), this.open()])
+            .then(([{ authority }, { root }]) =>
+              this.#options.deliverNote(
+                {
+                  rootConversationId: root.id,
+                  threadId: held.threadId,
+                  text: unsavedNote(held.threadId, unsaved),
+                  requestId: `unsaved:${record.turnId}:${record.attemptGeneration}`,
+                },
+                authority,
+              ),
+            )
+            .catch((error: unknown) => this.#options.report(error));
+        }
       } catch (error) {
         this.#options.report(error);
       }
     }
+    const holds = background !== undefined && !options.renewing;
+    if (up && !options.renewing) {
+      await (holds
+        ? this.#options.storage.put(keeperWakersKey(held.threadId), keeperWakersOf(background!))
+        : this.#options.storage.delete(keeperWakersKey(held.threadId))
+      ).catch((error: unknown) => this.#options.report(error));
+    }
     const resized = held.resized === true;
     lease.abort();
     await Promise.race([lease.ready.catch(() => undefined), scheduler.wait(LEASE_STOP_WAIT_MS)]);
-    await lease.release({ warm: !end.aborted && !resized }).catch((error: unknown) => this.#options.report(error));
+    await lease
+      .release({ warm: !end.aborted && !resized, ...(holds ? { background } : {}) })
+      .catch((error: unknown) => this.#options.report(error));
     this.#live.delete(`${record.turnId}:${record.attemptGeneration}`);
     await forgetPiCompute(this.#computeHost(), piComputeKey(agentConversationId), record).catch((error: unknown) =>
       this.#options.report(error),
     );
+    await this.#releaseParked(agentConversationId, true).catch((error: unknown) => this.#options.report(error));
+    const sent = await this.#options.storage.list<AttachedCallSent>({ prefix: attachedCallSentPrefix(agentConversationId) });
+    const done = [...sent].filter(([, marker]) => marker.settled).map(([key]) => key);
+    if (done.length > 0) await this.#options.storage.delete(done);
+  }
+
+  async #callInFlight(agentConversationId: number, record: PiComputeRecord, now: number): Promise<boolean> {
+    const sent = await this.#options.storage.list<AttachedCallSent>({ prefix: attachedCallSentPrefix(agentConversationId) });
+    return [...sent.values()].some(
+      (marker) =>
+        !marker.settled &&
+        marker.turnId === record.turnId &&
+        marker.attemptGeneration === record.attemptGeneration &&
+        now - marker.at < PARKED_COMPUTE_MAX_MS,
+    );
+  }
+
+  async #releaseParked(agentConversationId: number, all: boolean): Promise<void> {
+    const parked = await this.#options.storage.list<ParkedPiCompute>({ prefix: `${PARKED_COMPUTE_KEY}${agentConversationId}:` });
+    const now = Date.now();
+    for (const [key, record] of parked) {
+      if (!all && now - record.parkedAt < PARKED_COMPUTE_MAX_MS && (await this.#callInFlight(agentConversationId, record, now))) {
+        continue;
+      }
+      await this.#options.storage.delete(key);
+      await releasePiCompute(this.#computeHost(), record).catch((error: unknown) => this.#options.report(error));
+      await forgetPiCompute(this.#computeHost(), key, record).catch(() => undefined);
+      this.#options.log("pi_agent_parked_lease_released", {
+        turnId: record.turnId,
+        attemptGeneration: record.attemptGeneration,
+        parkedMs: now - record.parkedAt,
+      });
+    }
   }
 
   async #sweepLeases(): Promise<void> {
+    await replayPiUnsaved(this.#computeHost()).catch((error: unknown) => this.#options.report(error));
+    const now = Date.now();
     const left = await this.#options.storage.list<PiComputeRecord>({ prefix: "piCompute:" });
     for (const [key, record] of left) {
-      if (this.#leases.has(Number(key.slice("piCompute:".length))) || record?.version !== 1) continue;
+      const agentConversationId = Number(key.slice("piCompute:".length));
+      if (this.#leases.has(agentConversationId) || record?.version !== 1) continue;
+      if (await this.#callInFlight(agentConversationId, record, now)) {
+        const parked: ParkedPiCompute = { ...record, parkedAt: now };
+        await this.#options.storage.put(
+          `${PARKED_COMPUTE_KEY}${agentConversationId}:${record.turnId}:${record.attemptGeneration}`,
+          parked,
+        );
+        await this.#options.storage.delete(key);
+        this.#options.log("pi_agent_lease_parked", { turnId: record.turnId, attemptGeneration: record.attemptGeneration });
+        continue;
+      }
       const released = releasePiCompute(this.#computeHost(), record).catch((error: unknown) => this.#options.report(error));
       await Promise.race([released, scheduler.wait(20_000)]);
       await forgetPiCompute(this.#computeHost(), key, record).catch(() => undefined);
       this.#options.log("pi_agent_lease_swept", { turnId: record.turnId, attemptGeneration: record.attemptGeneration });
     }
+    const parked = await this.#options.storage.list<ParkedPiCompute>({ prefix: PARKED_COMPUTE_KEY });
+    for (const [key, record] of parked) {
+      if (now - record.parkedAt < PARKED_COMPUTE_MAX_MS) continue;
+      await this.#options.storage.delete(key);
+      const released = releasePiCompute(this.#computeHost(), record).catch((error: unknown) => this.#options.report(error));
+      await Promise.race([released, scheduler.wait(20_000)]);
+      await forgetPiCompute(this.#computeHost(), key, record).catch(() => undefined);
+      this.#options.log("pi_agent_parked_lease_released", {
+        turnId: record.turnId,
+        attemptGeneration: record.attemptGeneration,
+        parkedMs: now - record.parkedAt,
+      });
+    }
+    const sent = await this.#options.storage.list<AttachedCallSent>({ prefix: ATTACHED_CALL_SENT_KEY });
+    const stale = [...sent].filter(([, marker]) => now - marker.at > ATTACHED_CALL_SENT_KEEP_MS).map(([key]) => key);
+    for (let index = 0; index < stale.length; index += 128) await this.#options.storage.delete(stale.slice(index, index + 128));
   }
 
   async handleBroker(request: Request): Promise<Response> {
@@ -1809,7 +2094,7 @@ export class PiConversationRuntime {
     const held = this.#live.get(`${turnId}:${attemptGeneration}`);
     if (!held) return brokerFailure(410);
     const engine = this.#state?.authority.execution.engine ?? "stella";
-    if ((target.kind !== "drive" && target.kind !== "turn-event") || !turnBrokerTargetMatchesEngine(target, engine)) {
+    if (!PI_BROKER_TARGETS.has(target.kind) || !turnBrokerTargetMatchesEngine(target, engine)) {
       return brokerFailure(403);
     }
     let body: Uint8Array;
@@ -1823,7 +2108,9 @@ export class PiConversationRuntime {
       .join("");
     const { owner } = held.lease.record;
     const claim = this.#brokerClaims.then(async () => {
-      const record = await this.#options.storage.get<TurnBrokerRecord>(recordKey);
+      const record =
+        this.#brokerRecords.get(recordKey) ??
+        (await this.#options.storage.get<TurnBrokerRecord>(recordKey));
       if (!record) return undefined;
       const claimed = await claimTurnBrokerRequest({
         record,
@@ -1842,7 +2129,13 @@ export class PiConversationRuntime {
         bodyBytes: body.byteLength,
         bodySha256,
       });
-      if (claimed.ok && claimed.disposition === "claim") await this.#options.storage.put(recordKey, claimed.record);
+      if (claimed.ok && claimed.disposition === "claim") {
+        if (this.#brokerRecords.size >= 64) this.#brokerRecords.clear();
+        this.#brokerRecords.set(recordKey, claimed.record);
+        await this.#options.storage.put(recordKey, claimed.record);
+      } else if (!claimed.ok && (claimed.status === 410 || claimed.status === 401)) {
+        this.#brokerRecords.delete(recordKey);
+      }
       return claimed;
     });
     this.#brokerClaims = claim.catch(() => undefined);
@@ -1858,8 +2151,40 @@ export class PiConversationRuntime {
     }
     if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) return brokerFailure(400);
     const payload = decoded as Record<string, unknown>;
+    const turn = {
+      ownerId: owner.ownerId,
+      ownerGeneration: owner.ownerGeneration,
+      turnId,
+      attemptGeneration,
+      kind: "agent" as const,
+      conversationId: owner.conversationId,
+      threadId: held.threadId,
+    };
+    if (target.kind === "search") {
+      try {
+        return await serveTurnSearchRequest(this.#options.env, turn, payload);
+      } catch (error) {
+        this.#options.report(error);
+        return brokerFailure(502);
+      }
+    }
     if (payload.turnId !== turnId) return brokerFailure(403);
     try {
+      if (target.kind === "agent-tool") return await this.#serveAgentTool(held, payload, request.signal);
+      if (target.kind === "thread-history") return await this.#serveOwnHistory(held.threadId, payload);
+      if (target.kind === "activity") return await serveAgentActivityRequest(this.#options.env, turn, payload);
+      if (target.kind === "code-connect") return await serveAgentCodeConnectRequest(this.#options.env, turn, payload);
+      if (target.kind === "native-api") return await serveNativeApiRequest(this.#options.env, turn, payload);
+      if (target.kind === "cloud-browser") {
+        return await serveAgentBrowserRequest(this.#options.env, undefined, turn, payload, request.signal);
+      }
+      if (target.kind === "view" || target.kind === "user-ask") {
+        const info = await this.#agentInfo(held.threadId, BACKGROUND_CONTEXT).catch(() => undefined);
+        const described = { ...turn, ...(info?.description ? { description: info.description } : {}) };
+        return target.kind === "view"
+          ? await serveAgentViewRequest(this.#options.env, described, payload)
+          : await serveTurnUserAskRequest(this.#options.env, described, payload);
+      }
       if (target.kind === "drive") {
         return await serveTurnDriveRequest(
           this.#options.env,
@@ -1881,6 +2206,124 @@ export class PiConversationRuntime {
     } catch (error) {
       this.#options.report(error);
       return brokerFailure(502);
+    }
+  }
+
+  async threadHistory(
+    threadId: string | undefined,
+    args: Record<string, unknown>,
+    options: { agentsOnly?: boolean } = {},
+  ): Promise<unknown> {
+    const { harness, agents } = await this.open();
+    const archive = this.#options.archivedEntries;
+    return await agents.threadHistory(
+      threadId,
+      args,
+      async (conversationId, query) =>
+        await conversationHistoryQuery(
+          harness,
+          conversationId,
+          query,
+          BACKGROUND_CONTEXT,
+          undefined,
+          archive
+            ? async (archived) => (await archive.read(archived)).entries.map((entry) => entry.record as EntryRecord)
+            : undefined,
+        ),
+      BACKGROUND_CONTEXT,
+      {
+        hosted: (hostedThreadId) => this.#threadAgents.get(hostedThreadId)?.conversationId as ConversationId | undefined,
+        ...(options.agentsOnly ? { agentsOnly: true } : {}),
+      },
+    );
+  }
+
+  async #serveOwnHistory(threadId: string, payload: Record<string, unknown>): Promise<Response> {
+    const headers = { "cache-control": "no-store" };
+    const args =
+      payload.args && typeof payload.args === "object" && !Array.isArray(payload.args)
+        ? (payload.args as Record<string, unknown>)
+        : {};
+    try {
+      return Response.json({ ok: true, result: await this.threadHistory(threadId, args) }, { headers });
+    } catch (error) {
+      return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { headers });
+    }
+  }
+
+  async #codeAgentTools(threadId: string): Promise<PiRemoteToolSpec[] | undefined> {
+    const active = this.#runOf(threadId);
+    if (!active) return undefined;
+    try {
+      const { harness } = await this.open();
+      const conversation = await harness.conversation(active.run.agentConversationId as ConversationId, BACKGROUND_CONTEXT);
+      const agent = await conversation?.agent(BACKGROUND_CONTEXT);
+      return (agent?.callable ?? [])
+        .filter((tool) => CODE_AGENT_TOOLS.includes(tool.name))
+        .map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          parameters: JSON.parse(JSON.stringify(tool.parameters ?? {})) as Record<string, unknown>,
+        }));
+    } catch (error) {
+      this.#options.report(error);
+      return undefined;
+    }
+  }
+
+  async #serveAgentTool(held: AgentLease, payload: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+    const headers = { "cache-control": "no-store" };
+    const answer = (body: PiAgentToolResponse) => Response.json(body, { headers });
+    const tools = async () =>
+      await this.#options.agentTools((await this.#agentState()).authority, this.#fileDelivery(held.threadId));
+    if (payload.op === "list") {
+      const listed: PiRemoteToolSpec[] = (await tools())
+        .filter((tool) => !KEEPER_OWN_TOOLS.has(tool.name) && !STELLA_HARNESS_TOOL_NAMES.has(tool.name))
+        .map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters as unknown as Record<string, unknown>,
+        }));
+      const agentTools = await this.#codeAgentTools(held.threadId);
+      return answer({ ok: true, tools: listed, ...(agentTools ? { agentTools } : {}) });
+    }
+    const name = typeof payload.name === "string" ? payload.name : "";
+    const callId = typeof payload.callId === "string" ? payload.callId : "";
+    const args =
+      payload.args && typeof payload.args === "object" && !Array.isArray(payload.args)
+        ? (payload.args as Record<string, unknown>)
+        : {};
+    if (payload.op !== "call" || !name || !callId) return answer({ ok: false, error: "Bad request." });
+    if (payload.kind === "agent") {
+      const bridge = codeAgentToolBridge({ threadId: held.threadId, callId });
+      if (!bridge) {
+        return answer({ ok: false, error: `${name} runs only during the code call that called it.` });
+      }
+      const replied = await bridge(name, args);
+      return answer({ ok: true, text: replied.text, isError: replied.isError });
+    }
+    const tool = (await tools()).find((candidate) => candidate.name === name && !KEEPER_OWN_TOOLS.has(candidate.name));
+    if (!tool) return answer({ ok: false, error: `${name} is not available here.` });
+    const started = Date.now();
+    try {
+      const result = await tool.execute(`${callId}:${name}:${crypto.randomUUID().slice(0, 8)}`, args, signal);
+      this.#options.log("pi_tool_ran", { role: "general", tool: name, callId, ms: Date.now() - started, from: "code", ...toolResultErrorFields(result) });
+      const content = (result.content ?? []) as Array<{ type: string; text?: string }>;
+      const text = content
+        .map((part) => (part.type === "text" ? (part.text ?? "") : `[${part.type} omitted]`))
+        .join("\n")
+        .trim();
+      return answer({ ok: true, text: text || "(no output)", isError: result.isError === true });
+    } catch (error) {
+      this.#options.log("pi_tool_failed", {
+        role: "general",
+        tool: name,
+        callId,
+        ms: Date.now() - started,
+        from: "code",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return answer({ ok: true, text: error instanceof Error ? error.message : String(error), isError: true });
     }
   }
 
@@ -1929,14 +2372,14 @@ export class PiConversationRuntime {
       } else if (snapshotPiTablesBeforeUpgrade(this.#options.storage) === "taken") {
         this.#options.log("pi_tables_kept_before_upgrade", {});
       }
-      if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
+      if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION, LiveDoc.definition.version) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
       const storage = await openDurableObjectSqliteStorage(this.#options.storage);
       const handoffAt = parseHandoffTokens(this.#options.env.STELLA_HANDOFF_AT_TOKENS);
       let rootId: ConversationId | undefined;
-      const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting } = await openStellaHarness(
+      const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory } = await openStellaHarness(
         {
           storage,
-          models: this.#models,
+          models: this.#modelsWithSpeculativePrewarm(),
           ...(this.#options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
           ...(handoffAt !== undefined ? { handoffAtTokens: handoffAt } : {}),
           sources: this.#sources(),
@@ -1982,7 +2425,7 @@ export class PiConversationRuntime {
         root,
         rootSession,
         refreshTools,
-        agents: { startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting },
+        agents: { startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory },
       };
     })().catch((error: unknown) => {
       this.#opening = undefined;
@@ -1995,7 +2438,7 @@ export class PiConversationRuntime {
     const offered = (tools: readonly CloudCodeSourceAgentTool[]) =>
       tools.filter((tool) => !STELLA_HARNESS_TOOL_NAMES.has(tool.name)).map(toolSpec);
     const tools = offered(await this.#turnToolsFor(binding));
-    const agentTools = offered(await this.#options.agentTools(binding.authority, this.#browser(undefined)));
+    const agentTools = offered(await this.#options.agentTools(binding.authority));
     const state: PiAgentState = {
       version: 1,
       authority: binding.authority,
@@ -2005,6 +2448,7 @@ export class PiConversationRuntime {
       tools,
       agentTools,
       ...(binding.sources.locale ? { locale: binding.sources.locale } : {}),
+      ...(binding.sources.standing ? { standing: binding.sources.standing } : {}),
       ...(binding.sources.memory.enabled ? { memoryEnabled: true as const } : {}),
       lastTurnId: binding.turnId,
     };
@@ -2059,7 +2503,7 @@ export class PiConversationRuntime {
   }
 
   async scheduledAgent(
-    request: { threadId: string; description?: string },
+    request: { threadId: string; description?: string; model?: string },
     prompt: string,
     turnId: string,
     context: Context,
@@ -2079,6 +2523,8 @@ export class PiConversationRuntime {
         description: request.description ?? request.threadId,
         prompt,
         threadId: request.threadId,
+        scheduled: true,
+        ...(request.model ? { requestedModel: request.model } : {}),
       },
       context,
     );
@@ -2091,6 +2537,7 @@ export class PiConversationRuntime {
       attemptGeneration: number;
       lineage: AgentLineage;
       workspace?: import("@stella/contracts/turn-plane/turn-start").AgentWorkspaceSize;
+      scheduled?: true;
       authority: PiAuthority;
       model?: StellaModelSpec;
       executionContext: ExecutionContextSnapshot;
@@ -2115,15 +2562,21 @@ export class PiConversationRuntime {
       this.#threadAgents.set(attempt.threadId, agent);
     }
     this.#state ??= await this.#options.storage.get<PiAgentState>(PI_AGENT_STATE_KEY);
+    const offered = await this.#options.agentTools(attempt.authority);
+    const agentTools = offered.filter((tool) => !STELLA_HARNESS_TOOL_NAMES.has(tool.name)).map(toolSpec);
     if (!this.#state) {
-      const offered = await this.#options.agentTools(attempt.authority, this.#browser(undefined));
       const state: PiAgentState = {
         version: 1,
         authority: attempt.authority,
         models: [],
         executionContext: attempt.executionContext,
-        agentTools: offered.filter((tool) => !STELLA_HARNESS_TOOL_NAMES.has(tool.name)).map(toolSpec),
+        agentTools,
       };
+      await this.#options.storage.put(PI_AGENT_STATE_KEY, state);
+      this.#state = state;
+      refreshTools();
+    } else if (JSON.stringify(agentTools) !== JSON.stringify(this.#state.agentTools)) {
+      const state: PiAgentState = { ...this.#state, agentTools };
       await this.#options.storage.put(PI_AGENT_STATE_KEY, state);
       this.#state = state;
       refreshTools();
@@ -2132,10 +2585,22 @@ export class PiConversationRuntime {
     const key = threadCallKey(attempt.threadId, attempt.attemptGeneration);
     const state = await harness.snapshot(StellaAgentsDoc, root.id, context);
     if (state?.calls[`host:${key}`] || state?.calls[`user:${key}`]) return;
-    if (state?.agents[attempt.threadId]) {
+    const known = state?.agents[attempt.threadId];
+    if (known && !known.remote) {
       await agents.markCatchUp(attempt.threadId, context);
       await agents.messageAgent(
         { key, threadId: attempt.threadId, message: prompt, fromOrchestrator: true },
+        context,
+      );
+      return;
+    }
+    if (known) {
+      const hostedConversationId = this.#threadAgents.get(attempt.threadId)?.conversationId;
+      if (hostedConversationId === undefined) {
+        throw new Error(`${attempt.threadId} runs in its own container, not as an agent thread here.`);
+      }
+      await agents.messageAgent(
+        { key, threadId: attempt.threadId, message: prompt, fromOrchestrator: true, hostedConversationId },
         context,
       );
       return;
@@ -2149,11 +2614,19 @@ export class PiConversationRuntime {
         catchUp: true,
         origin: { agentThread: true },
         lineage: attempt.lineage,
+        ...(attempt.scheduled ? { scheduled: true as const } : {}),
         model: this.#threadModel(attempt.authority.execution, attempt.model),
         thinkingLevel: thinkingLevelFor(attempt.authority.execution.reasoningEffort),
       },
       context,
     );
+    const started = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[attempt.threadId];
+    const hosted = this.#threadAgents.get(attempt.threadId);
+    if (started && !started.remote && started.conversationId >= 0 && hosted && hosted.conversationId !== started.conversationId) {
+      const next: ThreadAgent = { ...hosted, conversationId: started.conversationId };
+      await this.#options.storage.put(`${THREAD_AGENT_PREFIX}${attempt.threadId}`, next);
+      this.#threadAgents.set(attempt.threadId, next);
+    }
   }
 
   #threadModel(execution: PiExecution, model: StellaModelSpec | undefined) {
@@ -2181,18 +2654,36 @@ export class PiConversationRuntime {
     return (await this.#agentState()).authority;
   }
 
+  async #hostedConversation(threadId: string, context: Context): Promise<number | undefined> {
+    const hosted = this.#threadAgents.get(threadId);
+    if (!hosted) return undefined;
+    if (hosted.conversationId !== undefined) return hosted.conversationId;
+    const { harness, root } = await this.open();
+    if ((await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.remote) {
+      throw new Error(`${threadId} runs as an agent thread here, but its conversation here isn't known.`);
+    }
+    return undefined;
+  }
+
   async steerThreadAgent(
     args: { threadId: string; attemptGeneration: number; messageId: string; text: string },
     context: Context,
   ): Promise<void> {
     const { agents } = await this.open();
-    if (isScheduleGoneText(args.text) && (await agents.agentStanding(args.threadId, context))?.status !== "waiting") return;
+    const hostedConversationId = await this.#hostedConversation(args.threadId, context);
+    if (
+      isScheduleGoneText(args.text) &&
+      (await agents.agentStanding(args.threadId, context, hostedConversationId))?.status !== "waiting"
+    ) {
+      return;
+    }
     await agents.messageAgent(
       {
         key: `${threadCallKey(args.threadId, args.attemptGeneration)}:steer:${args.messageId}`,
         threadId: args.threadId,
         message: args.text,
         fromOrchestrator: true,
+        ...(hostedConversationId !== undefined ? { hostedConversationId } : {}),
       },
       context,
     );
@@ -2253,11 +2744,15 @@ export class PiConversationRuntime {
     await (await harness.conversation(conversationId, context))?.abort(context);
   }
 
-  async stopThreadAgent(threadId: string, context: Context): Promise<void> {
+  async stopThreadAgent(threadId: string, context: Context): Promise<AgentSubtreeStop | undefined> {
     const { agents } = await this.open();
-    const stopped = agents.stopAgent(threadId, context);
+    const hostedConversationId = await this.#hostedConversation(threadId, context);
+    const stopped = agents.stopAgent(threadId, context, undefined, hostedConversationId);
     stopped.catch((error: unknown) => this.#options.report(error));
-    await Promise.race([stopped, waitFor(ORIGIN_STOP_HOLD_MS)]);
+    return await Promise.race([
+      stopped.then((stop) => (stop && "here" in stop.root ? stop : undefined)),
+      waitFor(ORIGIN_STOP_HOLD_MS).then(() => undefined),
+    ]);
   }
 
   async controlHarnessAgent(
@@ -2270,25 +2765,29 @@ export class PiConversationRuntime {
       text?: string;
     },
     context: Context,
-  ): Promise<"steered" | "resumed" | "stopped" | "not_running" | "not_found"> {
+  ): Promise<"steered" | "resumed" | "stopped" | "pending" | "not_running" | "not_found"> {
     const kept = this.#state ?? (await this.#options.storage.get<PiAgentState>(PI_AGENT_STATE_KEY));
     if (!kept || kept.authority.ownerId !== input.ownerId || kept.authority.ownerGeneration !== input.ownerGeneration) {
       return "not_found";
     }
     const { agents } = await this.open();
-    const standing = await agents.agentStanding(input.threadId, context);
+    const hostedConversationId = await this.#hostedConversation(input.threadId, context);
+    const standing = await agents.agentStanding(input.threadId, context, hostedConversationId);
     if (!standing) return "not_found";
     const running = standing.status === "running";
     if (input.kind === "stop") {
       if (!running) return "not_running";
-      const stopped = agents.stopAgent(input.threadId, context);
-      stopped.catch((error: unknown) => this.#options.report(error));
-      await Promise.race([stopped, waitFor(ORIGIN_STOP_HOLD_MS)]);
-      return "stopped";
+      return (await this.stopThreadAgent(input.threadId, context)) ? "stopped" : "pending";
     }
     if (isScheduleGoneText(input.text ?? "") && standing.status !== "waiting") return running ? "steered" : "resumed";
     await agents.messageAgent(
-      { key: `control:${input.commandId}`, threadId: input.threadId, message: input.text ?? "", fromOrchestrator: true },
+      {
+        key: `control:${input.commandId}`,
+        threadId: input.threadId,
+        message: input.text ?? "",
+        fromOrchestrator: true,
+        ...(hostedConversationId !== undefined ? { hostedConversationId } : {}),
+      },
       context,
     );
     return running ? "steered" : "resumed";
@@ -2296,12 +2795,12 @@ export class PiConversationRuntime {
 
   async recheckWaiting(threadId: string, context: Context): Promise<"told" | "live" | "unknown" | "not_waiting"> {
     const { agents } = await this.open();
-    return await agents.recheckWaiting(threadId, context);
+    return await agents.recheckWaiting(threadId, context, await this.#hostedConversation(threadId, context));
   }
 
   async threadAgentRunning(threadId: string, context: Context): Promise<boolean> {
     const { agents } = await this.open();
-    return (await agents.agentStanding(threadId, context))?.status === "running";
+    return (await agents.agentStanding(threadId, context, await this.#hostedConversation(threadId, context)))?.status === "running";
   }
 
   async harnessAgentAttemptState(
@@ -2313,7 +2812,7 @@ export class PiConversationRuntime {
       return "gone";
     }
     const { agents } = await this.open();
-    const standing = await agents.agentStanding(input.threadId, context);
+    const standing = await agents.agentStanding(input.threadId, context, await this.#hostedConversation(input.threadId, context));
     if (!standing || standing.attempt > input.attemptGeneration) return "gone";
     if (standing.status === "running") return "running";
     const ended = standing.agentStatus;
@@ -2381,7 +2880,6 @@ export class PiConversationRuntime {
           });
           continue;
         }
-        // The user restored an earlier version of a view: Stella's own view calls hold an older one.
         const viewCard = record.kind === "card" ? parseViewCard(record.card) : null;
         if (viewCard?.restoredFrom !== undefined) {
           messages.push({
@@ -2391,11 +2889,6 @@ export class PiConversationRuntime {
             hidden: false,
             message: viewRestoreAssistantMessage(viewCard, record.createdAtMs ?? Date.now()) as JournalMessage["message"],
           });
-          continue;
-        }
-        // A turn the user stopped, here or on another brain: what it was answering is withdrawn.
-        if (record.kind === "turn" && record.phase === "canceled" && record.turnId !== currentTurnId) {
-          messages.push(stoppedTurnJournalMessage(record.seq, record.turnId, record.createdAtMs ?? Date.now()));
           continue;
         }
         if (record.kind !== "message" || !record.role || record.turnId === currentTurnId) continue;

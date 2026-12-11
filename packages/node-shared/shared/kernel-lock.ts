@@ -50,7 +50,6 @@ export type KernelLockHold = {
   readonly release: () => void;
 };
 
-/** The lock database kept beside `lockFile`; it never holds rows. */
 export const kernelLockPath = (lockFile: string) => `${lockFile}.sqlite`;
 
 const closeQuietly = (database: LockDatabase) => {
@@ -59,10 +58,6 @@ const closeQuietly = (database: LockDatabase) => {
   } catch {}
 };
 
-/**
- * Takes the exclusive claim on `lockFile` without waiting, or returns null
- * while another holder (in this or any other process) has it.
- */
 export const tryHoldKernelLock = (lockFile: string): KernelLockHold | null => {
   const Database = loadDatabaseCtor();
   const database = new Database(kernelLockPath(lockFile));

@@ -1,4 +1,3 @@
-/** One continuous aurora strip runs behind the whole set; each slide shows its own segment. */
 export function SetAura({ index, count }: { index: number; count: number }) {
   return (
     <span className="slide-aura" aria-hidden="true">

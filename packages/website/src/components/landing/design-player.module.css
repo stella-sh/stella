@@ -309,3 +309,12 @@
     opacity: 0;
   }
 }
+
+/* The scene is choreographed in fixed coordinates (drawn looks, the ask flying into the composer), so it keeps its
+   left-to-right geometry on right-to-left pages; each piece of text still runs in its own direction. */
+:global([dir="rtl"]) .frame {
+  direction: ltr;
+}
+:global([dir="rtl"]) .frame * {
+  unicode-bidi: plaintext;
+}

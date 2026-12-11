@@ -1,7 +1,5 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  // The mailbox behind short pairing codes (packages/desktop-rune/p2p/src/short.rs): a slot holds
-  // a few opaque key-exchange blobs for five minutes, then is gone. No accounts, nothing kept.
   "name": "stella-p2p-rendezvous-dev",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-30",

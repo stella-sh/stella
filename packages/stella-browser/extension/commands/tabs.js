@@ -705,6 +705,7 @@ async function cleanupStaleTabsInternal({ now = Date.now() } = {}) {
 
   const staleCutoff = now - STALE_TAB_TIMEOUT_MS;
   const staleTabIds = [];
+  const leftTabIds = [];
   let changed = false;
 
   for (const [ownerId, state] of Object.entries(ownerTabState)) {
@@ -722,7 +723,10 @@ async function cleanupStaleTabsInternal({ now = Date.now() } = {}) {
         state.lastTouchedAtByTabId?.[String(tabId)] ?? now,
       );
       if (lastTouchedAt <= staleCutoff) {
-        staleTabIds.push({ ownerId, tabId });
+        const handedOver =
+          ownerLeaseState[ownerId]?.markedTabs?.[String(tabId)] !== undefined ||
+          (await isTakenOver(ownerId, tab));
+        (handedOver ? leftTabIds : staleTabIds).push({ ownerId, tabId });
         changed = true;
         continue;
       }
@@ -754,6 +758,12 @@ async function cleanupStaleTabsInternal({ now = Date.now() } = {}) {
     }
   }
 
+  for (const { ownerId, tabId } of leftTabIds) {
+    delete ownerLeaseState[ownerId]?.markedTabs?.[String(tabId)];
+    delete tabViewedAt[String(tabId)];
+    forget(ownerId, tabId);
+  }
+
   if (staleTabIds.length > 0) {
     for (const { ownerId, tabId } of staleTabIds) {
       forget(ownerId, tabId);
@@ -768,7 +778,7 @@ async function cleanupStaleTabsInternal({ now = Date.now() } = {}) {
     await saveState();
   }
 
-  return { closed: staleTabIds.length };
+  return { closed: staleTabIds.length, released: leftTabIds.length };
 }
 
 export async function cleanupStaleTabs(options) {
@@ -782,11 +792,6 @@ export async function cleanupStaleTabs(options) {
   return staleTabCleanupPromise;
 }
 
-/**
- * Ungroups a group styled the way extension 1.2.17 and older made Stella's, so
- * Chrome drops the saved group it pinned for it. Its tabs stay open: nothing
- * proves which of them were Stella's.
- */
 export async function releaseLegacyStellaGroups() {
   let groups = [];
   try {

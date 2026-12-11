@@ -4,6 +4,10 @@ import {
   type GatewayErrorCode,
   type GatewayQuotaScope,
 } from "@stella/contracts/gateway/api";
+import {
+  DEVICE_PROOF_ALGS_HEADER,
+  DEVICE_PROOF_ALGS_VALUE,
+} from "@stella/contracts/gateway/dpop";
 
 const RESPONSE_HEADERS = {
   "cache-control": "no-store",
@@ -37,7 +41,10 @@ export class GatewayError extends Error {
     this.retryable = options.retryable ?? false;
     this.upstreamStatus = options.upstreamStatus;
     this.quota = options.quota;
-    this.extraHeaders = options.headers ?? {};
+    this.extraHeaders =
+      code === "dpop_invalid"
+        ? { [DEVICE_PROOF_ALGS_HEADER]: DEVICE_PROOF_ALGS_VALUE, ...options.headers }
+        : (options.headers ?? {});
   }
 
   body(): GatewayErrorBody {

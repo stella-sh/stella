@@ -22,3 +22,9 @@ export const isInstalledProduct = (options: AppIdentityOptions = {}): boolean =>
 
 export const isDevHarness = (options: AppIdentityOptions = {}): boolean =>
   resolveAppInstall(options) === "harness";
+
+export const isDraftCopy = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.STELLA_DRAFT_COPY?.trim() === "1";
+
+export const DRAFT_COPY_SIGN_IN_REFUSED =
+  "This draft copy of Stella can't sign in. It runs on the AI of the Stella that started it.";

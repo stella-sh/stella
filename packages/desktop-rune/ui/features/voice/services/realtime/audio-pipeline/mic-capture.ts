@@ -1,6 +1,3 @@
-// desktop-ui's MicCapture (ScriptProcessor PCM capture) runs in the media page on the page's
-// microphone stream; its chunks come back here.
-
 import type { MicCaptureOptions } from "../../../../../../host/media/page/dom/features/voice/services/realtime/audio-pipeline/mic-capture";
 import type { PageObject } from "../../../../../../host/media/media-page";
 import { analyserOf, pageRef, useMediaPage, type PageAnalyser } from "../../../../../host/media-client";

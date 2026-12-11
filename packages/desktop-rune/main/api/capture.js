@@ -86,8 +86,6 @@ export const createCaptureApi = (options) => {
                 if (!(await ensureScreenCapturePermission())) {
                     return { cancelled: /** @type {const} */ (true) };
                 }
-                // Stella stays on screen: the always-on-top overlay takes the selection, and only
-                // focus (which the overlay took) goes back to Stella afterwards.
                 const wm = options.windowManager;
                 const wasFocused = wm.isWindowFocused();
                 const result = await options.captureService.startRegionCapture();

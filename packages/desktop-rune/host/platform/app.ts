@@ -1,6 +1,3 @@
-// `app`: identity, paths, lifecycle (ready / before-quit / will-quit / quit), single instance,
-// relaunch and the command line. Quitting ends the host; the engine exits when the host does.
-
 import { EventEmitter } from "node:events";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,6 +9,9 @@ import { isLowMemoryWindowsDevice } from "@stella/node-shared/shared/resource-pr
 import { engine, onEngine, warnOnce } from "./engine";
 import { ProcessSingleton } from "./process-singleton";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
+import { noteSharedExeStale } from "../services/shared-exe";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { engineNative, enginePid } from "@stella/node-shared/shared/engine-native";
 
 const home = os.homedir();
 
@@ -31,7 +31,6 @@ const xdgUserDir = (name: string, fallback: string) => {
   return path.join(home, fallback);
 };
 
-/** An event a listener can cancel with `preventDefault()`. */
 export type PreventableEvent = { preventDefault(): void; defaultPrevented: boolean };
 export const preventable = (): PreventableEvent => {
   const e: PreventableEvent = { defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
@@ -39,7 +38,6 @@ export const preventable = (): PreventableEvent => {
 };
 
 export type AppHooks = {
-  /** Ends the process (engine and host); the host wires this to the engine's quit command. */
   exit(code: number): void;
   focus?(): void;
 };
@@ -60,11 +58,6 @@ class App extends EventEmitter {
   private quitting = false;
   private relaunchRequest: { args?: string[]; execPath?: string } | null = null;
   private lockServer: net.Server | null = null;
-  /**
-   * Windows, after requestSingleInstanceLock() returned false: whether the Stella holding the lock
-   * answered ("answered": it took the command line and shows itself) or never did ("silent").
-   * Not an Electron API: bootstrap reads it to tell a second launch from one that can't start.
-   */
   singleInstanceHolder: "answered" | "silent" | null = null;
   private singleton: ProcessSingleton | null = null;
   private appPath = process.cwd();
@@ -132,7 +125,6 @@ class App extends EventEmitter {
     return new Promise((resolve) => this.readyWaiters.push(resolve));
   }
 
-  /** Called by the host once the engine is attached and Electron main has evaluated. */
   markReady() {
     if (this.ready) return;
     this.ready = true;
@@ -140,6 +132,9 @@ class App extends EventEmitter {
     this.emit("ready", {}, {});
     for (const resolve of this.readyWaiters.splice(0)) resolve();
   }
+
+  /** Whether a quit got past before-quit and will-quit (or `exit` was called): the process is on its way out. */
+  isQuitting() { return this.quitting; }
 
   quit() {
     if (this.quitting) return;
@@ -157,6 +152,7 @@ class App extends EventEmitter {
   exit(code = 0) {
     this.quitting = true;
     this.releaseSingleInstanceLock();
+    noteSharedExeStale();
     if (this.relaunchRequest) this.spawnRelaunch(this.relaunchRequest);
     this.hooks.exit(code);
   }
@@ -186,32 +182,65 @@ class App extends EventEmitter {
         this.emit("second-instance", preventable(), m.argv, m.cwd, m.data);
         return true;
       });
-      const lockPid = process.env.STELLA_RUNE_BRIDGE_OUT_FD ? process.ppid : process.pid;
-      if (!singleton.acquire(process.argv, process.cwd(), additionalData, lockPid)) return false;
+      if (!singleton.acquire(process.argv, process.cwd(), additionalData, enginePid())) return false;
       this.singleton = singleton;
       return true;
     }
-    // One pipe per user data folder. The name once took only the path's last 20 bytes
-    // ("pData\\Roaming\\Stella" for every Windows user), so one Stella anywhere on the computer,
-    // another account's or a leftover test copy, made every other one quit at start.
     const lockPath = `\\\\.\\pipe\\stella-rune-${createHash("sha256").update(path.resolve(userData).toLowerCase()).digest("hex").slice(0, 40)}`;
     const message = JSON.stringify({ argv: process.argv, cwd: process.cwd(), data: additionalData ?? null });
     // The holder answers "ACK" once it has taken the message (exit 0). A holder that accepts the
     // connection but never answers (stuck, or a host whose engine is gone) is exit 2: this
     // instance can't start either, and says so (bootstrap reports it to the launcher).
-    const probe = Bun.spawnSync([process.execPath, "-e", `
-      let connected = false, got = "";
-      const s = require("node:net").connect(${JSON.stringify(lockPath)});
-      s.setEncoding("utf8");
-      s.on("connect", () => { connected = true; s.write(${JSON.stringify(`${message}\n`)}); });
-      s.on("data", (d) => { got += d; if (got.includes("ACK")) process.exit(0); });
-      s.on("error", () => process.exit(connected ? 2 : 1));
-      s.on("close", () => process.exit(connected ? 2 : 1));
-      setTimeout(() => process.exit(connected ? 2 : 1), 4000);
-    `], { stdout: "ignore", stderr: "ignore", env: process.env });
-    if (probe.exitCode === 0 || probe.exitCode === 2) {
-      this.singleInstanceHolder = probe.exitCode === 0 ? "answered" : "silent";
-      return false;
+    // Atomic in-process probe: FILE_FLAG_FIRST_PIPE_INSTANCE succeeds iff no other instance
+    // owns this pipe (zero GetLastError dependency, zero timeout, zero connection to a live server).
+    const native = engineNative();
+    let pipeAbsent = native?.net.carries?.(lockPath) === true;
+    if (!pipeAbsent && native) {
+      try {
+        pipeAbsent = native.platform.firstPipeInstance(lockPath);
+      } catch {}
+    } else if (!pipeAbsent) {
+      try {
+        const ffi = require("bun:ffi") as {
+          dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => bigint | number> };
+          ptr: (b: ArrayBufferView) => number;
+        };
+        const k32 = ffi.dlopen("kernel32.dll", {
+          CreateNamedPipeW: { args: ["ptr", "u32", "u32", "u32", "u32", "u32", "u32", "ptr"], returns: "i64" },
+          CloseHandle: { args: ["i64"], returns: "i32" },
+        });
+        const wideName = Buffer.from(`${lockPath}\0`, "utf16le");
+        const PIPE_ACCESS_DUPLEX = 0x3;
+        const FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
+        const h = k32.symbols.CreateNamedPipeW!(ffi.ptr(wideName), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 0, 0, 0, 0) as bigint;
+        if (h !== -1n && h !== 0n) {
+          k32.symbols.CloseHandle!(h);
+          pipeAbsent = true;
+        }
+      } catch {}
+    }
+    if (!pipeAbsent) {
+      let answer: number | null;
+      if (native) {
+        const r = native.net.requestSync(lockPath, `${message}\n`, 4000, "ACK");
+        answer = !r.connected ? 1 : new TextDecoder().decode(r.reply).includes("ACK") ? 0 : 2;
+      } else {
+        const probe = Bun.spawnSync([bunExecutable(), "-e", `
+          let connected = false, got = "";
+          const s = require("node:net").connect(${JSON.stringify(lockPath)});
+          s.setEncoding("utf8");
+          s.on("connect", () => { connected = true; s.write(${JSON.stringify(`${message}\n`)}); });
+          s.on("data", (d) => { got += d; if (got.includes("ACK")) process.exit(0); });
+          s.on("error", () => process.exit(connected ? 2 : 1));
+          s.on("close", () => process.exit(connected ? 2 : 1));
+          setTimeout(() => process.exit(connected ? 2 : 1), 4000);
+        `], { stdout: "ignore", stderr: "ignore", env: process.env });
+        answer = probe.exitCode;
+      }
+      if (answer === 0 || answer === 2) {
+        this.singleInstanceHolder = answer === 0 ? "answered" : "silent";
+        return false;
+      }
     }
     const server = net.createServer((socket) => {
       let body = "";
@@ -259,10 +288,17 @@ class App extends EventEmitter {
     return true;
   }
 
-  /** The Dock label on macOS, the main window's taskbar count on Windows (engine `app.setBadge`). */
   showBadge(label: string, count?: number, description?: string) {
     this.badgeLabel = label;
     void engine()?.app.setBadge(label || null, count, description).catch((error: Error) => warnOnce("app.setBadge", `engine app.setBadge failed: ${error.message}`));
+  }
+
+  keepLastFrame(witness: { hash: string[]; exists: string[] }) {
+    engine()?.command({ cmd: "lastFrame.config", ...witness });
+  }
+
+  forgetLastFrame() {
+    engine()?.command({ cmd: "lastFrame.forget" });
   }
 
   getAppMetrics() {
@@ -283,10 +319,6 @@ class App extends EventEmitter {
 
 export const app = new App();
 
-// A link the system opened Stella with (engine `open-url`: macOS Launch Services, or on Windows and
-// Linux a `stella://` argument the engine was started with). A cold launch's link arrives before
-// main listens, so links wait until it does. The launch's own link is also in this process's
-// arguments, which main reads itself (captureInitialAuthUrl): that copy is delivered once.
 const pendingOpenUrls: string[] = [];
 let launchUrlSeen = false;
 const deliverOpenUrl = (url: string) => {
@@ -308,8 +340,5 @@ runAsKernel(() => {
     });
   });
   onEngine("open-url", (event) => deliverOpenUrl(event.url));
-  // The app was reopened (macOS: its Dock icon, or opening it again while it runs). Main owns which
-  // window is primary and shows it again (a close only hides it), so the engine hands the reopen
-  // here instead of unhiding a native window itself: Electron's "activate".
   onEngine("reopen", (event) => app.emit("activate", preventable(), event.visible));
 });

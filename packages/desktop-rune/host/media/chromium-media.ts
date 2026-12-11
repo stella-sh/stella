@@ -20,8 +20,6 @@ const BRIDGE_SCRIPT = `(() => {
   window.__stellaBridge = { post, receive(data, origin) { window.dispatchEvent(new MessageEvent("message", { data, origin: origin ?? "stella://host" })); } };
 })();`;
 
-// A test copy's stand-in microphone (services/test-microphone.ts) reaches voice too: Chromium's fake
-// capture device plays the same WAV (silence otherwise), so no real device is opened.
 const testMicArgs = (): string[] => {
   const setting = process.env.RUNE_TEST_MIC?.trim();
   if (!setting || setting === "real") return [];
@@ -46,7 +44,6 @@ const CHROMIUM_ARGS = [
   "--disable-gpu",
 ];
 
-/** Binaries that could not start sandboxed in this host process. */
 const UNSANDBOXED = new Set<string>();
 const NO_USABLE_SANDBOX = /No usable sandbox|apparmor-userns-restrictions|SUID sandbox|try using --no-sandbox/;
 
@@ -54,7 +51,6 @@ export type ChromiumMediaCallbacks = {
   source(): Promise<string>;
   message(data: unknown): void;
   failed(error: string): void;
-  /** Chromium is being started a second time (without its sandbox): the page gets a fresh start window. */
   relaunching?(): void;
 };
 
@@ -225,7 +221,6 @@ export class ChromiumMediaHost {
       });
   }
 
-  /** Evaluates `expression` in the page (promises awaited, value by JSON); for checks from a session. */
   async evaluate(expression: string): Promise<unknown> {
     const proc = this.proc;
     const sessionId = this.sessionId;
@@ -244,7 +239,6 @@ export class ChromiumMediaHost {
     };
   }
 
-  /** The end of Chromium's stderr while it runs. */
   stderrTail() {
     return this.proc?.stderrTail() ?? "";
   }

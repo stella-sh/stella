@@ -1,12 +1,5 @@
 import type { Emote } from "@stella/contracts/emotes";
 
-/**
- * The approved emotes every install starts from: 7TV's and BetterTTV's global sets and
- * well-known current 7TV emotes, without real people's faces, brands and logos, gachi emotes,
- * zero-width overlays, or anything 7TV flags (sexual, flashing, edgy, unlisted). A name here
- * always means this provider and id; `emote_overrides` (D1) adds, re-approves or blocks one
- * without a deploy. `w`×`h` is the provider's 1x size.
- */
 export const DEFAULT_EMOTES: readonly Emote[] = [
   { name: "catJAM", provider: "7tv", id: "01F6MQ33FG000FFJ97ZB8MWV52", animated: true, w: 32, h: 32 },
   { name: "pepeJAM", provider: "7tv", id: "01EZY967K0000CYST6006V20T8", animated: true, w: 33, h: 32 },

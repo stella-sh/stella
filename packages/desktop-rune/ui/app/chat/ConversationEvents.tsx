@@ -1,13 +1,13 @@
-import type { ChatListBinding } from "@/shell/use-chat-scroll-management";
+import type { ChatListBinding } from "@/chat/use-chat-scroll-management";
 import { memo, useEffect, useMemo, useRef } from "react";
 import type { MessageRecord } from "@stella/contracts/local-chat";
 import { useEventRows } from "@/features/chat/hooks/use-event-rows";
 import { useThreadActivity } from "@/features/chat/hooks/use-thread-activity";
 import { useAgentParents } from "@/features/chat/hooks/use-agent-parents";
 import { useDriveAttachmentPreviews } from "@/features/cloud/drive-attachment-previews";
-import { ChatTimeline, type LegendContentStyle } from "./ChatTimeline";
+import { ChatTimeline, type LegendContentStyle } from "@/chat/ChatTimeline";
 import { publishRelayedAgents } from "@/features/app-source/app-source-store";
-import type { InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
+import type { InlineWorkingIndicatorMountProps } from "@/chat/InlineWorkingIndicator";
 import {
   caughtUpThroughSeq,
   messageArrivalKnown,
@@ -36,7 +36,6 @@ type Props = {
   contentContainerStyle?: LegendContentStyle;
   estimatedItemSize?: number;
   extraTail?: React.ReactNode;
-  /** Why the history stops where it does, shown at its top. */
   historyNotice?: string | null;
   alignItemsAtEnd?: boolean;
 };

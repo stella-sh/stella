@@ -9,7 +9,6 @@ const RING = spreadLoop(0.95);
 
 type Swimmer = { x: number; lane: number; dir: 1 | -1; speed: number; phase: number };
 
-/** The water's edge lapping at the sand, fish passing under it, and rings where it is touched. */
 export function Sea() {
   const { s, w, top, onTick } = useIsland();
   const wave = useRef<HostElement | null>(null);

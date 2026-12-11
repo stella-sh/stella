@@ -1,4 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
+import { translateNow } from "@/shared/i18n";
 import { getAuthToken } from "@/global/auth/services/auth-token";
 import { backendUrl } from "@/platform/backend/backend-url";
 import {
@@ -41,7 +42,6 @@ export class DictationRequestError extends Error {
 let managedAvailability: { value: Promise<ManagedAvailability | null>; at: number } | null = null;
 let routeGeneration = 0;
 let lastRoute: DictationRoute | null = null;
-/** The plan `lastRoute` was chosen for: a free account dictates on this computer, a paid one through Stella. */
 let lastRouteAudience: ReturnType<typeof readBillingAudience> = null;
 
 const loadManagedAvailability = (): Promise<ManagedAvailability | null> => {
@@ -74,13 +74,6 @@ const hasOpenRouterKey = async (): Promise<boolean> =>
 export const cachedDictationRoute = (): DictationRoute | null =>
   lastRoute !== null && lastRouteAudience !== readBillingAudience() ? null : lastRoute;
 
-/**
- * Linux and Windows dictate with Stella's own model on this computer (free, no key; its download may
- * still be under way) unless the account is on a paid plan, which dictates through Stella. Until the
- * plan is known it stays on this computer, so a Free account's speech never goes to the cloud. A key
- * someone added still wins over it. macOS is unchanged: Stella when signed in, then a key, then
- * Apple's speech.
- */
 export const resolveDictationRoute = async (): Promise<DictationRoute> => {
   const generation = routeGeneration;
   const audience = readBillingAudience();
@@ -117,13 +110,9 @@ export const invalidateDictationRoute = (): void => {
   invalidateOnDeviceDictation();
 };
 
-/**
- * `recording`: the press's recording id, which its live stream also started with, so a backup transcription of
- * the same audio is paid for once.
- */
 const transcribeManaged = async (wav: ArrayBuffer, signal?: AbortSignal, recording?: string): Promise<string> => {
   const token = await getAuthToken();
-  if (!token) throw new DictationRequestError("Sign in to Stella to use dictation.", 401);
+  if (!token) throw new DictationRequestError(translateNow("features.dictation.errors.signInRequired"), 401);
   const response = await fetchWithDeadline(
     fetch,
     `${backendUrl}${TRANSCRIBE_PATH}`,
@@ -145,7 +134,7 @@ const transcribeManaged = async (wav: ArrayBuffer, signal?: AbortSignal, recordi
   };
   if (!response.ok) {
     throw new DictationRequestError(
-      typeof body.error === "string" ? body.error : `Dictation failed (${response.status}).`,
+      typeof body.error === "string" ? body.error : translateNow("features.dictation.errors.failedStatus", { status: response.status }),
       response.status,
       typeof body.code === "string" ? body.code : undefined,
     );
@@ -156,7 +145,7 @@ const transcribeManaged = async (wav: ArrayBuffer, signal?: AbortSignal, recordi
 const transcribeWithOwnKey = async (wav: ArrayBuffer, signal?: AbortSignal): Promise<string> => {
   const api = window.desktop?.dictation;
   if (!api?.transcribeWithOpenRouter) {
-    throw new DictationRequestError("Dictation isn't available in this window.", 503);
+    throw new DictationRequestError(translateNow("features.dictation.errors.unavailableHere"), 503);
   }
   signal?.throwIfAborted();
   const requestId = crypto.randomUUID();

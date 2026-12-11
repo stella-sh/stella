@@ -1,7 +1,3 @@
-// HTMLMediaElement / HTMLAudioElement / Audio for audio files: playback through the native player
-// (AVPlayer on macOS, the engine's player elsewhere) with Chromium's setSinkId semantics over the
-// output device ids `enumerateDevices` lists. Without a player, play() ends at once.
-
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";

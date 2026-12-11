@@ -65,6 +65,5 @@ const queuedRowView = (message: MessageRecord): QueuedRowView => {
   return { kind: "message", ...(sequence !== undefined ? { sentAfter: { sequence } } : {}) };
 };
 
-/** `keepRepliesBelowQueuedRows` for the chat's records. */
 export const keepRepliesBelowQueuedMessages = (messages: MessageRecord[]): MessageRecord[] =>
   keepRepliesBelowQueuedRows(messages, queuedRowView);

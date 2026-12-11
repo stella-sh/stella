@@ -15,7 +15,6 @@ const KINDS = {
   runtime: { filters: ["@stella/runtime", "@stella/agent"] },
   backend: { filters: ["./workers/*", "@stella/executor-cloud", "@stella/model-catalog", "@stella/owner-store"] },
   desktop: { filters: desktop },
-  mobile: { filters: ["stella-mobile"] },
   website: { filters: [...desktop, "stella-website"] },
   full: { filters: null },
 };
@@ -54,8 +53,6 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 
-// A checkout installed by an older deps (with `--omit peer`) can still hold
-// unpatched or split copies; repair the former, refuse the latter.
 const problems = ensurePatchedDeps({ fix: true });
 if (problems.length > 0) {
   for (const problem of problems) console.error(`[deps] ${problem}`);

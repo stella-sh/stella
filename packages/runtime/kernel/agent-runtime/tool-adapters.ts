@@ -6,6 +6,7 @@ import type {
 import type { HookEmitter } from "../extensions/hook-emitter.js";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { AgentModelConfigSnapshot } from "@stella/contracts/agent-engine";
+import type { CodeAgentToolSpec } from "@stella/contracts/worker-code-mode";
 import type {
   AuthorizedToolImage,
   ToolContext,
@@ -751,6 +752,7 @@ type RuntimeToolContextArgs = {
   maxAgentDepth?: number;
   modelConfigSnapshot?: AgentModelConfigSnapshot;
   allowedToolNames?: string[];
+  codeAgentTools?: readonly CodeAgentToolSpec[];
   deferImageDeliveryAck?: boolean;
   connectorDeliveryTarget?: {
     requestId: string;
@@ -801,6 +803,9 @@ export const buildRuntimeToolContext = (
       : {}),
     ...(Array.isArray(args.allowedToolNames) && args.allowedToolNames.length > 0
       ? { allowedToolNames: args.allowedToolNames }
+      : {}),
+    ...(args.codeAgentTools && args.codeAgentTools.length > 0
+      ? { codeAgentTools: args.codeAgentTools }
       : {}),
     ...(args.deferImageDeliveryAck ? { deferImageDeliveryAck: true } : {}),
     ...(args.connectorDeliveryTarget
@@ -898,6 +903,7 @@ export type ModelToolCallOptions = {
   hookEmitter?: HookEmitter;
   imageCapTarget?: ImageCapTarget;
   allowedToolNames: string[];
+  codeAgentTools?: readonly CodeAgentToolSpec[];
 };
 
 export const executeModelToolCall = async (
@@ -936,6 +942,7 @@ export const executeModelToolCall = async (
     modelConfigSnapshot: opts.modelConfigSnapshot,
     connectorDeliveryTarget: opts.connectorDeliveryTarget,
     allowedToolNames: opts.allowedToolNames,
+    ...(opts.codeAgentTools ? { codeAgentTools: opts.codeAgentTools } : {}),
     store: opts.store,
     toolExecutor: opts.toolExecutor,
     hookEmitter: opts.hookEmitter,
@@ -967,7 +974,6 @@ export const executeModelToolCall = async (
     opts.executionHost === "sandbox"
       ? []
       : await extractCodeImageBlocks(formatted.details, opts.imageCapTarget);
-  // A model that takes no images reads a picture's own text instead, where it has one.
   const textOnly = opts.imageCapTarget?.acceptsImages === false;
   const pictures = toolResult[TOOL_RESULT_AUTHORIZED_IMAGES];
   const authorizedImages = await prepareAuthorizedToolImageBlocks(
