@@ -577,6 +577,8 @@ export type VideoPlayerProps = {
   referrer?: "none";
   /** Drawn under the picture until the clip has loaded (a poster), so a player that just mounted is never an empty frame. */
   underlay?: ReactNode;
+  /** What the phone's media controls (shade, lock screen) show while the app's player plays it in the background. */
+  nowPlaying?: NowPlaying;
 };
 
 /**
@@ -585,7 +587,7 @@ export type VideoPlayerProps = {
  * button while paused. Press the picture to play or pause, double-press for full size. Keys:
  * Space/K play and pause, ←/→ 5 s, J/L 10 s, ↑/↓ volume, M mute, F full size, 0–9 jump.
  */
-export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, autoplay, loop = true, muted: startMuted = false, fit = "contain", controls = true, frame, referrer, underlay }: VideoPlayerProps) {
+export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, autoplay, loop = true, muted: startMuted = false, fit = "contain", controls = true, frame, referrer, underlay, nowPlaying }: VideoPlayerProps) {
   const t = useT();
   const surfaceActive = useRetainedSurfaceActive();
   const [hover, setHover] = useState(false);
@@ -694,6 +696,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
         id={id}
         src={src}
         {...(referrer ? { referrer } : {})}
+        {...(nowPlaying ? { nowPlaying } : {})}
         fit={fit}
         loopMedia={loop}
         muted={volume.muted}

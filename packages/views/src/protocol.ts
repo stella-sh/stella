@@ -3,6 +3,8 @@
 // side is `runtime/runtime.js`. Change it here and in the runtime together, and raise
 // VIEW_PROTOCOL when either side changes shape.
 
+import type { ViewZone } from "./zone";
+
 export const VIEW_PROTOCOL = 1;
 
 /** A host node: what renderers draw. Text children are plain strings. */
@@ -90,6 +92,8 @@ export type ViewInput = {
   restore?: ViewHookState;
   /** What the host's renderer can do beyond the basics (VIEW_HOST_FEATURES). */
   features?: ViewHostFeature[];
+  /** The host's time zone, which the view's dates are formatted in (a phone's VM can't read the device's; zone.ts). */
+  zone?: ViewZone;
 };
 
 /**

@@ -14,6 +14,7 @@ import {
   subscribeBackendAccount,
 } from "@/platform/backend/backend-client";
 import { useDriveFileVersions } from "@/features/cloud/drive-file-versions";
+import { deviceFilesCurrent, deviceFilesGeneration } from "@/features/workspace-display/device-files-generation";
 
 const NO_PATHS: readonly string[] = [];
 const EMPTY: readonly EvidenceCard[] = [];
@@ -100,11 +101,16 @@ const requestCards = (key: string): Promise<Resolved | null> => {
   if (!drive) return Promise.resolve(null);
   const bridge = window.desktop?.chatEvidence;
   const epoch = readBackendAccountEpoch();
+  // Taken before the first lookup: links that answer after the account has left this device (a
+  // phone's sign-out or account switch) make no cards, and the host makes none for them either.
+  const generation = deviceFilesGeneration();
+  const stillThisAccount = () => epoch === readBackendAccountEpoch() && deviceFilesCurrent(generation);
   const scope = driveScopeFor(owner);
-  const work = (async (): Promise<Resolved> => {
+  const work = (async (): Promise<Resolved | null> => {
     if (!bridge?.driveCards) {
       const next = await requestPagePreviews(drivePaths, drive);
-      if (epoch === readBackendAccountEpoch()) resolved.set(key, next);
+      if (!stillThisAccount()) return null;
+      resolved.set(key, next);
       return next;
     }
     const located = await Promise.all(
@@ -112,6 +118,7 @@ const requestCards = (key: string): Promise<Resolved | null> => {
         drive.call("drive.fileUrl", { path }).catch(() => null),
       ),
     );
+    if (!stillThisAccount()) return null;
     const files = located.flatMap((file) =>
       file
         ? [
@@ -129,9 +136,10 @@ const requestCards = (key: string): Promise<Resolved | null> => {
     );
     const next: Resolved = {
       versions: located.map((file) => file?.version ?? null),
-      cards: files.length === 0 ? EMPTY : await bridge.driveCards(files),
+      cards: files.length === 0 ? EMPTY : await bridge.driveCards(files, { generation }),
     };
-    if (epoch === readBackendAccountEpoch()) resolved.set(key, next);
+    if (!stillThisAccount()) return null;
+    resolved.set(key, next);
     return next;
   })()
     .catch(() => null)

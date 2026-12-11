@@ -1,34 +1,19 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  createPrivateKey,
-  createPublicKey,
-  diffieHellman,
-  generateKeyPairSync,
-  hkdfSync,
-  randomBytes,
-  type KeyObject,
-} from "node:crypto";
+import { createPrivateKey, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
 import path from "node:path";
 import { hostname } from "node:os";
 import type { TokenProvider } from "@stella/contracts/backend/client";
 import { leaseBackendClient, type BackendClientLease } from "@stella/contracts/backend/shared-client";
-import type { SavedValuesState } from "@stella/contracts/backend/saved-values";
+import { SAVED_VALUES_HYBRID_CAPABILITY, type SavedValuesState } from "@stella/contracts/backend/saved-values";
+import { hybridPinServer } from "@stella/contracts/user-ask-seal";
 import {
   SAVED_VALUES_DEVICE_REFRESH_MS,
-  SAVED_VALUE_IV_BYTES,
-  SAVED_VALUE_KEY_BYTES,
+  SAVED_VALUE_MAX_ENVELOPE_BYTES,
   SAVED_VALUE_MAX_PAYLOAD_BYTES,
   SAVED_VALUE_PUBLIC_KEY_BYTES,
-  SAVED_VALUE_SEAL_ALGORITHM,
   parseSavedValuePayload,
-  savedValueSealAad,
-  savedValueSealSalt,
   type SavedValueHead,
   type SavedValuePayload,
   type SavedValueSeal,
-  type SavedValueSealBinding,
   type SavedValueReleaseLogEntry,
   type SavedValuesJoinRequest,
   type SavedValuesListedDevice,
@@ -42,9 +27,13 @@ import {
   foundRoster,
   joinCode,
   joinCommit,
+  memberIsHybrid,
+  newHybridSigningSeed,
   onRoster,
   openEnvelope,
   removeFromRoster,
+  rosterEntryHash,
+  rosterLacksHybridKeys,
   savedValueRecipients,
   signDeletion,
   signedEnvelope,
@@ -55,16 +44,20 @@ import {
   type SavedValuesSigningKey,
   type SavedValuesJoin,
 } from "@stella/contracts/saved-values-trust";
+import { openSavedValueWith, sealSavedValueFor } from "@stella/contracts/saved-values-seal";
+import { XWING_SECRET_KEY_BYTES, generateXWingKey, xwingPublicKey } from "@stella/contracts/pq-hybrid";
 import { serverNow, toDeviceTime } from "@stella/contracts/server-clock";
 import { protectValue, unprotectValue } from "@stella/node-shared/shared/protected-storage";
 import { readPrivateJsonValueSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
 import type { SavedSecureValues, SavedValuesChange } from "./saved-secure-values.js";
 
 const STATE_FILE = "saved-values-sync.json";
+const PQ_KEYS_FILE = "saved-values-pq-keys.json";
 const PROTECT_SCOPE = "saved-values-sync";
-const SPKI_X25519_PREFIX = Buffer.from("302a300506032b656e032100", "hex");
 const PKCS8_SCOPE = `${PROTECT_SCOPE}:device-key`;
 const SIGN_SCOPE = `${PROTECT_SCOPE}:sign-key`;
+const HYBRID_SEAL_SCOPE = `${PROTECT_SCOPE}:hybrid-seal-key`;
+const HYBRID_SIGN_SCOPE = `${PROTECT_SCOPE}:hybrid-sign-seed`;
 const RECONCILE_DEBOUNCE_MS = 1_500;
 const RETRY_MS = 60_000;
 const UNLOCK_WAIT_MS = 30 * 60_000;
@@ -89,6 +82,21 @@ type SyncState = {
   joinPaused?: "declined" | "removed" | "skipped";
   ownJoin?: OwnJoin;
   signers?: Record<string, string>;
+  hybridPublicKey?: string;
+  hybridSealSecretProtected?: string;
+  hybridSignSeedProtected?: string;
+  classicalTo?: Record<string, string[]>;
+  pins?: Record<string, SavedValuesRosterPin>;
+  founding?: string;
+  hsigned?: Record<string, number>;
+  hybridBackends?: string[];
+};
+
+type PqKeys = {
+  v: 1;
+  deviceId: string;
+  hybridSealSecretProtected: string;
+  hybridSignSeedProtected: string;
 };
 
 
@@ -131,75 +139,48 @@ const computerName = () =>
   hostname().trim().replace(/\.(local|localdomain|lan|home)$/i, "").slice(0, 120) || "Computer";
 
 const toBase64Url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
-const fromBase64Url = (value: string) => Buffer.from(value, "base64url");
-const sha256Hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 const rawPublicKey = (key: KeyObject): string =>
   toBase64Url(key.export({ type: "spki", format: "der" }).subarray(-SAVED_VALUE_PUBLIC_KEY_BYTES));
 
-const publicKeyFromRaw = (raw: string): KeyObject => {
-  const bytes = fromBase64Url(raw);
-  if (bytes.length !== SAVED_VALUE_PUBLIC_KEY_BYTES) throw new Error("Malformed device key.");
-  return createPublicKey({ key: Buffer.concat([SPKI_X25519_PREFIX, bytes]), format: "der", type: "spki" });
-};
-
-const sealKey = (shared: Buffer, binding: SavedValueSealBinding) => {
-  const aad = savedValueSealAad(binding);
-  const key = Buffer.from(
-    hkdfSync("sha256", shared, savedValueSealSalt(sha256Hex(aad)), aad, SAVED_VALUE_KEY_BYTES),
-  );
-  return { aad, key };
-};
-
-export const sealSavedValue = (
-  plaintext: string,
-  recipientPublicKey: string,
-  binding: SavedValueSealBinding,
-): SavedValueSeal => {
-  const ephemeral = generateKeyPairSync("x25519");
-  const shared = diffieHellman({ privateKey: ephemeral.privateKey, publicKey: publicKeyFromRaw(recipientPublicKey) });
-  const { aad, key } = sealKey(shared, binding);
-  const iv = randomBytes(SAVED_VALUE_IV_BYTES);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(aad);
-  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final(), cipher.getAuthTag()]);
-  key.fill(0);
-  return {
-    algorithm: SAVED_VALUE_SEAL_ALGORITHM,
-    clientPublicKey: rawPublicKey(ephemeral.publicKey),
-    iv: toBase64Url(iv),
-    ciphertext: toBase64Url(ciphertext),
-  };
-};
-
-export const openSavedValue = (
-  seal: SavedValueSeal,
-  privateKey: KeyObject,
-  binding: SavedValueSealBinding,
-): string | null => {
-  try {
-    if (seal.algorithm !== SAVED_VALUE_SEAL_ALGORITHM) return null;
-    const shared = diffieHellman({ privateKey, publicKey: publicKeyFromRaw(seal.clientPublicKey) });
-    const { aad, key } = sealKey(shared, binding);
-    const body = fromBase64Url(seal.ciphertext);
-    const decipher = createDecipheriv("aes-256-gcm", key, fromBase64Url(seal.iv));
-    decipher.setAAD(aad);
-    decipher.setAuthTag(body.subarray(body.length - 16));
-    const plaintext = Buffer.concat([decipher.update(body.subarray(0, body.length - 16)), decipher.final()]);
-    key.fill(0);
-    return plaintext.toString("utf8");
-  } catch {
-    return null;
-  }
-};
+const rawPrivateKey = (key: KeyObject): Uint8Array =>
+  new Uint8Array(key.export({ type: "pkcs8", format: "der" }).subarray(-SAVED_VALUE_PUBLIC_KEY_BYTES));
 
 
 const randomNonce = () => toBase64Url(randomBytes(32));
 
 export class SavedValuesSync {
   private state: SyncState | null = null;
-  private privateKey: KeyObject | null = null;
-  private signing: SavedValuesSigningKey | null = null;
+  private privateKey: Uint8Array | null = null;
+  private hybridSecretKey: Uint8Array | null = null;
+  private fullSigning: SavedValuesSigningKey | null = null;
+
+  private get signing(): SavedValuesSigningKey | null {
+    const key = this.fullSigning;
+    if (!key?.hybrid || this.backendSealsHybrid()) return key;
+    return { secretKey: key.secretKey, publicKey: key.publicKey };
+  }
+
+  backendSealsHybrid(): boolean {
+    if (this.latest?.hybrid === SAVED_VALUES_HYBRID_CAPABILITY) return true;
+    const backend = this.options.getBackendUrl();
+    return !!backend && !!this.state?.hybridBackends?.includes(hybridPinServer(backend));
+  }
+
+  private scope(ownerId: string): string {
+    return `${hybridPinServer(this.options.getBackendUrl() ?? "")}|${ownerId}`;
+  }
+
+  private setPin(state: SyncState, pin: SavedValuesRosterPin | null) {
+    const pins = (state.pins ??= {});
+    if (pin) {
+      state.pin = pin;
+      if (state.ownerId) pins[this.scope(state.ownerId)] = pin;
+    } else {
+      delete state.pin;
+      if (state.ownerId) delete pins[this.scope(state.ownerId)];
+    }
+  }
   private lease: { baseUrl: string; value: BackendClientLease } | null = null;
   private stopWatch: (() => void) | null = null;
   private latest: SavedValuesState | null = null;
@@ -255,7 +236,9 @@ export class SavedValuesSync {
         ? unprotectValue(PKCS8_SCOPE, stored.privateKeyProtected)
         : null;
     if (stored?.v === 1 && privatePkcs8 && stored.deviceId === deviceId && typeof stored.publicKey === "string") {
-      this.privateKey = createPrivateKey({ key: Buffer.from(privatePkcs8, "base64"), format: "der", type: "pkcs8" });
+      this.privateKey = rawPrivateKey(
+        createPrivateKey({ key: Buffer.from(privatePkcs8, "base64"), format: "der", type: "pkcs8" }),
+      );
       this.state = {
         v: 1,
         enabled: stored.enabled !== false,
@@ -272,10 +255,22 @@ export class SavedValuesSync {
         ...(stored.joinPaused ? { joinPaused: stored.joinPaused } : {}),
         ...(stored.ownJoin ? { ownJoin: stored.ownJoin } : {}),
         signers: { ...(stored.signers ?? {}) },
+        ...(typeof stored.hybridPublicKey === "string" ? { hybridPublicKey: stored.hybridPublicKey } : {}),
+        ...(typeof stored.hybridSealSecretProtected === "string"
+          ? { hybridSealSecretProtected: stored.hybridSealSecretProtected }
+          : {}),
+        ...(typeof stored.hybridSignSeedProtected === "string"
+          ? { hybridSignSeedProtected: stored.hybridSignSeedProtected }
+          : {}),
+        ...(stored.classicalTo ? { classicalTo: { ...stored.classicalTo } } : {}),
+        ...(stored.pins ? { pins: { ...stored.pins } } : {}),
+        ...(typeof stored.founding === "string" ? { founding: stored.founding } : {}),
+        ...(stored.hsigned ? { hsigned: { ...stored.hsigned } } : {}),
+        ...(Array.isArray(stored.hybridBackends) ? { hybridBackends: [...stored.hybridBackends] } : {}),
       };
     } else {
       const pair = generateKeyPairSync("x25519");
-      this.privateKey = pair.privateKey;
+      this.privateKey = rawPrivateKey(pair.privateKey);
       this.state = {
         v: 1,
         enabled: stored?.enabled !== false,
@@ -291,14 +286,60 @@ export class SavedValuesSync {
         signers: {},
       };
     }
+    const pqFile = path.join(path.dirname(file), PQ_KEYS_FILE);
+    const unprotectBytes = (scope: string, value: string | undefined, length: number): Uint8Array | null => {
+      const text = value ? unprotectValue(scope, value) : null;
+      const bytes = text ? new Uint8Array(Buffer.from(text, "base64")) : null;
+      return bytes?.length === length ? bytes : null;
+    };
+    let pq: PqKeys | null = null;
+    try {
+      const value = readPrivateJsonValueSync(pqFile) as Partial<PqKeys> | undefined;
+      if (
+        value?.v === 1 &&
+        value.deviceId === deviceId &&
+        typeof value.hybridSealSecretProtected === "string" &&
+        typeof value.hybridSignSeedProtected === "string"
+      ) {
+        pq = value as PqKeys;
+      }
+    } catch {
+      pq = null;
+    }
+    if (!pq && this.state.hybridSealSecretProtected && this.state.hybridSignSeedProtected) {
+      pq = {
+        v: 1,
+        deviceId,
+        hybridSealSecretProtected: this.state.hybridSealSecretProtected,
+        hybridSignSeedProtected: this.state.hybridSignSeedProtected,
+      };
+    }
+    let hybridSealSecret = pq ? unprotectBytes(HYBRID_SEAL_SCOPE, pq.hybridSealSecretProtected, XWING_SECRET_KEY_BYTES) : null;
+    let hybridSeed = pq ? unprotectBytes(HYBRID_SIGN_SCOPE, pq.hybridSignSeedProtected, 32) : null;
+    if (!hybridSealSecret || !hybridSeed) {
+      hybridSealSecret = generateXWingKey().secretKey;
+      hybridSeed = newHybridSigningSeed();
+      pq = {
+        v: 1,
+        deviceId,
+        hybridSealSecretProtected: protectValue(HYBRID_SEAL_SCOPE, Buffer.from(hybridSealSecret).toString("base64")),
+        hybridSignSeedProtected: protectValue(HYBRID_SIGN_SCOPE, Buffer.from(hybridSeed).toString("base64")),
+      };
+    }
+    writePrivateFileSync(pqFile, JSON.stringify(pq, null, 2));
+    this.hybridSecretKey = hybridSealSecret;
+    this.state.hybridPublicKey = toBase64Url(xwingPublicKey(hybridSealSecret));
+    this.state.hybridSealSecretProtected = pq!.hybridSealSecretProtected;
+    this.state.hybridSignSeedProtected = pq!.hybridSignSeedProtected;
     const secret = this.state.signSecretProtected ? unprotectValue(SIGN_SCOPE, this.state.signSecretProtected) : null;
     if (secret) {
-      this.signing = signingKeyFromSecret(new Uint8Array(Buffer.from(secret, "base64")));
+      this.fullSigning = signingKeyFromSecret(new Uint8Array(Buffer.from(secret, "base64")), hybridSeed);
     } else {
       const bytes = randomBytes(32);
-      this.signing = signingKeyFromSecret(new Uint8Array(bytes));
+      this.fullSigning = signingKeyFromSecret(new Uint8Array(bytes), hybridSeed);
       this.state.signSecretProtected = protectValue(SIGN_SCOPE, bytes.toString("base64"));
       delete this.state.pin;
+      delete this.state.pins;
       delete this.state.ownJoin;
     }
     this.saveState();
@@ -319,6 +360,9 @@ export class SavedValuesSync {
       name: computerName(),
       signKey: this.signing.publicKey,
       sealKey: state.publicKey,
+      ...(this.signing.hybrid && state.hybridPublicKey
+        ? { hybridSignKey: this.signing.hybrid.publicKey, hybridSealKey: state.hybridPublicKey }
+        : {}),
     };
   }
 
@@ -641,6 +685,7 @@ export class SavedValuesSync {
   async askAgain(): Promise<{ ok: boolean; error?: string }> {
     const state = this.loadState();
     if (!state) return { ok: false, error: "Saved values aren't syncing here." };
+    if (state.pin && (!this.latest || !checkRoster(this.latest.roster, state.pin).ok)) this.setPin(state, null);
     delete state.joinPaused;
     delete state.ownJoin;
     this.posted = null;
@@ -675,10 +720,11 @@ export class SavedValuesSync {
     const self = this.self();
     if (!state || !client || !self || !this.signing) return { ok: false, error: "Saved values aren't syncing here." };
     await this.cancelOwnJoin();
-    await client.call("savedValues.rosterReset", {
-      entry: foundRoster({ self, key: this.signing, at: serverNow() }),
-    });
-    delete state.pin;
+    const entry = foundRoster({ self, key: this.signing, at: serverNow() });
+    state.founding = rosterEntryHash(entry);
+    this.setPin(state, null);
+    this.saveState();
+    await client.call("savedValues.rosterReset", { entry });
     delete state.joinPaused;
     state.synced = {};
     this.saveState();
@@ -762,11 +808,23 @@ export class SavedValuesSync {
     const self = this.self();
     if (!state?.enabled || !client || !remote || !this.privateKey || !this.signing || !self) return;
     const { ownerId } = await client.call("owner.identity", {});
+    const backend = this.options.getBackendUrl();
+    if (remote.hybrid === SAVED_VALUES_HYBRID_CAPABILITY && backend) {
+      const origin = hybridPinServer(backend);
+      if (!state.hybridBackends?.includes(origin)) {
+        state.hybridBackends = [...(state.hybridBackends ?? []), origin];
+        this.saveState();
+      }
+    }
     if (state.ownerId !== ownerId) {
+      if (state.ownerId && state.pin) (state.pins ??= {})[this.scope(state.ownerId)] = state.pin;
       state.ownerId = ownerId;
       state.synced = {};
       state.cardAt = undefined;
-      delete state.pin;
+      const kept = state.pins?.[this.scope(ownerId)];
+      if (kept) state.pin = kept;
+      else delete state.pin;
+      delete state.founding;
       delete state.joinPaused;
       delete state.ownJoin;
       this.answered.clear();
@@ -775,29 +833,40 @@ export class SavedValuesSync {
     }
     const now = serverNow();
     const card = remote.devices.find((device) => device.deviceId === state.deviceId);
-    if (!card || card.publicKey !== state.publicKey || !state.cardAt || state.cardAt > now || now - state.cardAt > SAVED_VALUES_DEVICE_REFRESH_MS) {
+    const cardCurrent = !!card && card.publicKey === state.publicKey && card.hybridPublicKey === self.hybridSealKey;
+    if (!cardCurrent || !state.cardAt || state.cardAt > now || now - state.cardAt > SAVED_VALUES_DEVICE_REFRESH_MS) {
       await client.call("savedValues.putDevice", {
         deviceId: state.deviceId,
         kind: "computer",
         publicKey: state.publicKey,
+        ...(self.hybridSealKey ? { hybridPublicKey: self.hybridSealKey } : {}),
         name: self.name,
       });
       state.cardAt = now;
       this.saveState();
-      if (!card || card.publicKey !== state.publicKey) return;
+      if (!cardCurrent) return;
     }
 
     this.waitForExpiry(remote.joins, now, state.deviceId);
-    let check = checkRoster(remote.roster, state.pin);
+    const check = checkRoster(remote.roster, state.pin);
     if (!check.ok && check.reason === "reset") {
-      delete state.pin;
-      this.saveState();
       this.roster = null;
-      check = checkRoster(remote.roster);
+      this.wanted = null;
+      if (state.joinPaused !== "removed") {
+        state.joinPaused = "removed";
+        delete state.ownJoin;
+        this.saveState();
+        this.options.log?.("saved_values_list_replaced", { pinned: state.pin?.seq });
+      }
+      this.setStatus({ standing: "waiting", waiting: { code: null, removed: true }, devices: [], requests: [] });
+      return;
     }
     if (!check.ok && check.reason === "empty") {
+      const entry = foundRoster({ self, key: this.signing, at: now });
+      state.founding = rosterEntryHash(entry);
+      this.saveState();
       await client
-        .call("savedValues.rosterAppend", { entry: foundRoster({ self, key: this.signing, at: now }) })
+        .call("savedValues.rosterAppend", { entry })
         .catch((error: { code?: string }) => {
           if (error?.code !== "CONFLICT") throw error;
         });
@@ -810,9 +879,11 @@ export class SavedValuesSync {
       return;
     }
     if (check.roster.members.size === 0) {
-      await client.call("savedValues.rosterReset", { entry: foundRoster({ self, key: this.signing, at: now }) });
-      delete state.pin;
+      const entry = foundRoster({ self, key: this.signing, at: now });
+      state.founding = rosterEntryHash(entry);
+      this.setPin(state, null);
       this.saveState();
+      await client.call("savedValues.rosterReset", { entry });
       return;
     }
     const roster = check.roster;
@@ -822,7 +893,8 @@ export class SavedValuesSync {
       return;
     }
 
-    state.pin = roster.head;
+    this.setPin(state, roster.head);
+    delete state.founding;
     delete state.joinPaused;
     this.wanted = null;
     if (state.ownJoin) {
@@ -835,13 +907,30 @@ export class SavedValuesSync {
     this.showListed(state, roster, remote, now);
     await this.releaseLostAnswers(state, remote);
     await this.syncRecords(state, roster, remote, ownerId, now);
+    if (rosterLacksHybridKeys(roster, self) && (await this.hybridSignOwnHeads(state, roster, remote, ownerId, now))) {
+      await client
+        .call("savedValues.rosterAppend", {
+          entry: addToRoster({ roster, device: self, by: self.deviceId, key: this.signing, at: now }),
+        })
+        .catch((error: { code?: string }) => {
+          if (error?.code !== "CONFLICT") throw error;
+        });
+    }
   }
 
   private accepted(state: SyncState, roster: SavedValuesRoster, remote: SavedValuesState, self: SavedValuesMember): boolean {
     if (!onRoster(roster, self)) return false;
     if (state.pin) return true;
     const first = [...remote.roster].sort((left, right) => left.seq - right.seq)[0];
-    if (first?.op === "found" && first.device.deviceId === self.deviceId && first.device.signKey === self.signKey) return true;
+    if (
+      first?.op === "found" &&
+      state.founding !== undefined &&
+      rosterEntryHash(first) === state.founding &&
+      first.device.deviceId === self.deviceId &&
+      first.device.signKey === self.signKey
+    ) {
+      return true;
+    }
     const own = state.ownJoin;
     if (!own?.answer || !own.confirmed) return false;
     const join = remote.joins.find((candidate) => candidate.joinId === own.joinId);
@@ -857,9 +946,8 @@ export class SavedValuesSync {
     now: number,
   ) {
     const client = this.client()!;
-    if (state.pin && roster.removed.has(state.deviceId)) {
+    if (state.pin && roster.removed.has(state.deviceId) && state.joinPaused !== "removed") {
       await this.forgetSynced(state);
-      delete state.pin;
       delete state.ownJoin;
       state.joinPaused = "removed";
       this.saveState();
@@ -997,7 +1085,12 @@ export class SavedValuesSync {
 
   private isQuiet(member: SavedValuesMember, remote: SavedValuesState, now: number): boolean {
     const card = remote.devices.find((device) => device.deviceId === member.deviceId);
-    return !card || card.publicKey !== member.sealKey || now - card.updatedAt >= SAVED_VALUES_QUIET_MS;
+    return (
+      !card ||
+      card.publicKey !== member.sealKey ||
+      (memberIsHybrid(member) && card.hybridPublicKey !== member.hybridSealKey) ||
+      now - card.updatedAt >= SAVED_VALUES_QUIET_MS
+    );
   }
 
   private async releaseLostAnswers(state: SyncState, remote: SavedValuesState) {
@@ -1059,6 +1152,139 @@ export class SavedValuesSync {
     this.options.onSyncedChange?.();
   }
 
+  private async putSigned(
+    state: SyncState,
+    payload: SavedValuePayload,
+    recipients: readonly SavedValuesMember[],
+    ownerId: string,
+  ): Promise<"accepted" | "refused" | "skipped"> {
+    const plaintext = JSON.stringify(payload);
+    if (Buffer.byteLength(plaintext, "utf8") > SAVED_VALUE_MAX_PAYLOAD_BYTES) {
+      this.options.log?.("saved_values_sync_too_large", { id: payload.id });
+      return "skipped";
+    }
+    const key = this.signing!;
+    const envelope = signedEnvelope({ payload: plaintext, by: state.deviceId, key });
+    if (Buffer.byteLength(envelope, "utf8") > SAVED_VALUE_MAX_ENVELOPE_BYTES) {
+      this.options.log?.("saved_values_sync_too_large", { id: payload.id, signed: true });
+      return "skipped";
+    }
+    const sealed: Record<string, SavedValueSeal> = {};
+    for (const device of recipients) {
+      try {
+        sealed[device.deviceId] = sealSavedValueFor(envelope, device, {
+          recordId: payload.id,
+          recipientId: device.deviceId,
+          updatedAt: payload.updatedAt,
+        });
+      } catch {}
+    }
+    if (Object.keys(sealed).length === 0) return "skipped";
+    const result = await this.client()!.call("savedValues.put", {
+      id: payload.id,
+      updatedAt: payload.updatedAt,
+      updatedBy: state.deviceId,
+      sealed,
+    });
+    if (!result.accepted) return "refused";
+    state.synced[payload.id] = payload.updatedAt;
+    state.owners[payload.id] = ownerId;
+    (state.signers ??= {})[payload.id] = state.deviceId;
+    if (key.hybrid) (state.hsigned ??= {})[payload.id] = payload.updatedAt;
+    const classical = Object.keys(sealed).filter((recipient) => !("encapsulation" in sealed[recipient]!));
+    const classicalTo = (state.classicalTo ??= {});
+    if (classical.length > 0) classicalTo[payload.id] = classical;
+    else delete classicalTo[payload.id];
+    return "accepted";
+  }
+
+  private async hybridSignOwnHeads(
+    state: SyncState,
+    roster: SavedValuesRoster,
+    remote: SavedValuesState,
+    ownerId: string,
+    now: number,
+  ): Promise<boolean> {
+    const self = this.self();
+    const listed = roster.members.get(state.deviceId);
+    const client = this.client();
+    if (!self?.hybridSignKey || !self.hybridSealKey || !listed || !client || !this.signing?.hybrid) return false;
+    const hsigned = (state.hsigned ??= {});
+    const members = new Map(roster.members);
+    members.set(state.deviceId, { ...listed, hybridSignKey: self.hybridSignKey, hybridSealKey: self.hybridSealKey });
+    const asHybrid: SavedValuesRoster = { ...roster, members };
+    const recipients = savedValueRecipients({ roster, devices: remote.devices, selfId: state.deviceId, now });
+    let complete = true;
+    let unverifiable = 0;
+    const toOpen: SavedValueHead[] = [];
+    for (const head of remote.records) {
+      if (head.updatedBy !== state.deviceId || hsigned[head.id] === head.updatedAt) continue;
+      if (!head.deleted) {
+        if (head.recipients.includes(state.deviceId)) toOpen.push(head);
+        else unverifiable += 1;
+        continue;
+      }
+      const base = { id: head.id, updatedAt: head.updatedAt, by: state.deviceId, sig: head.deleteSig };
+      if (deletionValid({ ...base, hsig: head.deleteHsig, roster: asHybrid })) {
+        hsigned[head.id] = head.updatedAt;
+        continue;
+      }
+      if (!deletionValid({ ...base, hsig: undefined, roster })) {
+        unverifiable += 1;
+        continue;
+      }
+      const updatedAt = head.updatedAt + 1;
+      const result = await client.call("savedValues.put", {
+        id: head.id,
+        updatedAt,
+        updatedBy: state.deviceId,
+        deleted: true,
+        ...signDeletion({ id: head.id, updatedAt, key: this.signing }),
+      });
+      if (!result.accepted) {
+        complete = false;
+        continue;
+      }
+      hsigned[head.id] = updatedAt;
+      state.synced[head.id] = result.head.updatedAt;
+    }
+    for (let start = 0; start < toOpen.length; start += GET_BATCH) {
+      const { records } = await client.call("savedValues.get", {
+        ids: toOpen.slice(start, start + GET_BATCH).map((head) => head.id),
+      });
+      for (const record of records) {
+        const seal = record.sealed?.[state.deviceId];
+        const text = seal && !record.deleted
+          ? openSavedValueWith(seal, { privateKey: this.privateKey!, hybridSecretKey: this.hybridSecretKey }, {
+              recordId: record.id,
+              recipientId: state.deviceId,
+              updatedAt: record.updatedAt,
+            })
+          : null;
+        if (!text) {
+          unverifiable += 1;
+          continue;
+        }
+        if (openEnvelope(text, asHybrid) !== null) {
+          hsigned[record.id] = record.updatedAt;
+          continue;
+        }
+        const inner = (JSON.parse(text) as { by?: string }).by === state.deviceId ? openEnvelope(text, roster) : null;
+        const payload = inner ? parseSavedValuePayload(inner) : null;
+        if (!payload || payload.id !== record.id || payload.updatedAt !== record.updatedAt) {
+          unverifiable += 1;
+          continue;
+        }
+        if ((await this.putSigned(state, { ...payload, updatedAt: record.updatedAt + 1 }, recipients, ownerId)) !== "accepted") {
+          complete = false;
+        }
+      }
+    }
+    this.saveState();
+    if (unverifiable > 0) this.options.log?.("saved_values_upgrade_unverifiable", { count: unverifiable });
+    return complete;
+  }
+
   private async syncRecords(
     state: SyncState,
     roster: SavedValuesRoster,
@@ -1072,13 +1298,21 @@ export class SavedValuesSync {
     const heads = new Map(remote.records.map((head) => [head.id, head]));
     const local = new Map((await this.options.saved.heads()).map((head) => [head.id, head.updatedAt]));
     const signers = (state.signers ??= {});
+    const classicalTo = (state.classicalTo ??= {});
     let changedHere = false;
 
     const toFetch: SavedValueHead[] = [];
     for (const head of heads.values()) {
       const mine = local.get(head.id);
       if (head.deleted) {
-        const signed = deletionValid({ id: head.id, updatedAt: head.updatedAt, by: head.updatedBy, sig: head.deleteSig, roster });
+        const signed = deletionValid({
+          id: head.id,
+          updatedAt: head.updatedAt,
+          by: head.updatedBy,
+          sig: head.deleteSig,
+          hsig: head.deleteHsig,
+          roster,
+        });
         if (signed && mine !== undefined && mine <= head.updatedAt) {
           await this.options.saved.removeSynced(head.id);
           local.delete(head.id);
@@ -1101,7 +1335,7 @@ export class SavedValuesSync {
       for (const record of records) {
         const seal = record.sealed?.[state.deviceId];
         if (!seal || record.deleted) continue;
-        const text = openSavedValue(seal, this.privateKey!, {
+        const text = openSavedValueWith(seal, { privateKey: this.privateKey!, hybridSecretKey: this.hybridSecretKey }, {
           recordId: record.id,
           recipientId: state.deviceId,
           updatedAt: record.updatedAt,
@@ -1133,6 +1367,28 @@ export class SavedValuesSync {
       signers[id] = state.deviceId;
     }
 
+    const stale = new Set(
+      Object.entries(classicalTo)
+        .filter(([, to]) => to.some((recipient) => {
+          const member = roster.members.get(recipient);
+          return !!member && memberIsHybrid(member);
+        }))
+        .map(([id]) => id),
+    );
+    for (const id of stale) {
+      const head = heads.get(id);
+      delete classicalTo[id];
+      if (!head || head.updatedBy !== state.deviceId || head.deleted) continue;
+      if (state.owners[id] !== undefined && state.owners[id] !== ownerId) continue;
+      if (local.get(id) !== head.updatedAt) continue;
+      const payload = await this.options.saved.payloadOf(id);
+      if (!payload) continue;
+      const bumped = head.updatedAt + 1;
+      await this.options.saved.applySynced({ ...payload, updatedAt: bumped });
+      local.set(id, bumped);
+      signers[id] = state.deviceId;
+    }
+
     for (const [id, at] of Object.entries(state.removed)) {
       const head = heads.get(id);
       if (head && (head.deleted || head.updatedAt > at)) {
@@ -1144,15 +1400,17 @@ export class SavedValuesSync {
         continue;
       }
       const updatedAt = Math.max(at, (head?.updatedAt ?? 0) + 1);
+      const signed = signDeletion({ id, updatedAt, key: this.signing! });
       const result = await client.call("savedValues.put", {
         id,
         updatedAt,
         updatedBy: state.deviceId,
         deleted: true,
-        deleteSig: signDeletion({ id, updatedAt, key: this.signing! }),
+        ...signed,
       });
       delete state.removed[id];
       state.synced[id] = result.head.updatedAt;
+      if (signed.deleteHsig && result.accepted) (state.hsigned ??= {})[id] = updatedAt;
     }
     for (const [id, updatedAt] of local) {
       const head = heads.get(id);
@@ -1167,34 +1425,7 @@ export class SavedValuesSync {
       if (state.owners[id] !== undefined && state.owners[id] !== ownerId) continue;
       const payload = await this.options.saved.payloadOf(id);
       if (!payload) continue;
-      const plaintext = JSON.stringify(payload);
-      if (Buffer.byteLength(plaintext, "utf8") > SAVED_VALUE_MAX_PAYLOAD_BYTES) {
-        this.options.log?.("saved_values_sync_too_large", { id });
-        continue;
-      }
-      const envelope = signedEnvelope({ payload: plaintext, by: state.deviceId, key: this.signing! });
-      const sealed: Record<string, SavedValueSeal> = {};
-      for (const device of recipients) {
-        try {
-          sealed[device.deviceId] = sealSavedValue(envelope, device.sealKey, {
-            recordId: id,
-            recipientId: device.deviceId,
-            updatedAt: payload.updatedAt,
-          });
-        } catch {}
-      }
-      if (Object.keys(sealed).length === 0) continue;
-      const result = await client.call("savedValues.put", {
-        id,
-        updatedAt: payload.updatedAt,
-        updatedBy: state.deviceId,
-        sealed,
-      });
-      if (result.accepted) {
-        state.synced[id] = payload.updatedAt;
-        state.owners[id] = ownerId;
-        signers[id] = state.deviceId;
-      }
+      await this.putSigned(state, payload, recipients, ownerId);
     }
     this.caughtUp = [...heads.values()].every(
       (head) => head.deleted || state.removed[head.id] !== undefined || (head.recipients.includes(state.deviceId) && local.has(head.id)),

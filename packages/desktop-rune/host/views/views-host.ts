@@ -8,8 +8,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
-import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewRun, type ViewSnapshot, type ViewStorage, type ViewVm } from "@stella/views/session";
-import type { ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
+import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewDispatchOptions, type ViewRelease, type ViewRun, type ViewSnapshot, type ViewStorage, type ViewVm } from "@stella/views/session";
+import type { ViewCallMethod, ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
 import {
@@ -43,6 +43,8 @@ import {
 import { requireViewOpenableUrl } from "@stella/views/links";
 import { publicFetch, publicFetchBytes } from "./public-fetch";
 import { HELPER_TOKEN_HEADER, createViewHelpers, type ViewHelpers } from "./view-helpers";
+import { remoteHelperCalls } from "./helper-remote";
+import { withRemoteHelpers, type RemoteHelpers } from "@stella/views/remote-helper";
 import { isLoopbackHost } from "@stella/views/network";
 import { VIEW_ASK_SYSTEM, askImageFromBytes, runViewAsk, viewAskPlan, type AskImage } from "@stella/views/ask";
 import { disposeImageWorker, viewFileCapabilities, viewFileStore, type ViewFileStore } from "./view-files";
@@ -58,7 +60,7 @@ import { VIEW_ASK_IMAGE_LIMITS, VIEW_ASK_LIMITS, VIEW_SEND_TRIGGER, viewDrivePat
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "../../ui/shared/lib/stella-send-message";
 import { LLM_ROUTE_FAILURE_MARKERS } from "@stella/contracts/llm-route-failure";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
-import { isInlineViewPath } from "@stella/contracts/inline-views";
+import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 
 type Engine = typeof BridgeEngine;
 type On = typeof BridgeOn;
@@ -118,7 +120,7 @@ function engineVm(engine: Engine, on: On): ViewVm {
 }
 
 /** Where a view kept its storage before it synced: by its file's path (still used for a file no conversation names). */
-const legacyStorageFile = (filePath: string) => join(dataDir(), "views", `${basename(filePath).replace(/[^\w.-]+/gu, "_").slice(0, 60)}-${hash(filePath)}`, "storage.json");
+const legacyStorageFile = (viewPath: string, filePath = inlineViewLegacyPath(viewPath) ?? viewPath) => join(dataDir(), "views", `${basename(filePath).replace(/[^\w.-]+/gu, "_").slice(0, 60)}-${hash(filePath)}`, "storage.json");
 
 const readJsonFile = (file: string): unknown => {
   try {
@@ -683,6 +685,13 @@ export function createViewsHost(engine: Engine, on: On) {
   let lastOfferedTail: Message | undefined = undefined;
   let lastOfferedConversation: string | null | undefined = undefined;
   const sync = new ViewStorageSync(syncedDisk(), (message, detail) => console.error(`[views] ${message}:`, detail instanceof Error ? detail.message : (detail ?? "")));
+  // Views' changes wait for typing or a drag to pause before they're saved and sent: the app's
+  // window going out of sight or losing focus saves and sends them at once.
+  if (typeof document !== "undefined")
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") void sync.flush();
+    });
+  if (typeof window !== "undefined") window.addEventListener("blur", () => void sync.flush());
   const remotes = new WeakMap<ViewStorageBackend, ViewStorageRemote>();
   const remoteFor = (client: ViewStorageBackend): ViewStorageRemote => {
     let remote = remotes.get(client);
@@ -736,7 +745,7 @@ export function createViewsHost(engine: Engine, on: On) {
     entry.liveOff?.();
     entry.liveOff = null;
     entry.live = null;
-    if (!entry.viewId || entry.preview !== undefined) return;
+    if (!entry.viewId || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return;
     entry.live = liveData.current(entry.viewId);
     entry.liveOff = liveData.watch(entry.viewId, (live) => {
       entry.live = live;
@@ -791,6 +800,8 @@ export function createViewsHost(engine: Engine, on: On) {
   });
   const noticeListeners = new Set<(notice: ViewNotice) => void>();
   const helpers = createViewHelpers(dataDir);
+  const remoteCalls = remoteHelperCalls(helpers, dataDir);
+  let remoteHelpers: RemoteHelpers | null = null;
   /** A local view of this computer's: not a reply's block, a preview, or a view from elsewhere. */
   const isLocalFile = (entry: Entry): boolean => !entry.remote && entry.preview === undefined && !isInlineViewPath(entry.filePath) && isLocalViewFile(entry.filePath);
   /** A desktop App of this computer's: a local view with a helper beside it that Stella saved here, unchanged since (helpers.has). */
@@ -814,7 +825,7 @@ export function createViewsHost(engine: Engine, on: On) {
       return entry && entry.preview === undefined && !isInlineViewPath(entry.filePath) ? entry.filePath : null;
     },
   });
-  const caps = capabilities(engine, (viewId, kind) => {
+  const caps = withRemoteHelpers(capabilities(engine, (viewId, kind) => {
     const entry = entriesBySessionId.get(viewId);
     if (entry) for (const listener of noticeListeners) listener({ filePath: entry.filePath, kind });
   }, () => (backend && "call" in backend ? (backend as unknown as ViewDriveClient) : null), {
@@ -831,7 +842,19 @@ export function createViewsHost(engine: Engine, on: On) {
       const entry = entriesBySessionId.get(viewId);
       if (entry) holdHelper(entry);
     },
-  }, files, { ...folders, ...media.capabilities });
+  }, files, { ...folders, ...media.capabilities }), {
+    // An App saved on another computer reaches its helper there; one whose file is here keeps answering as before.
+    appOf: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      if (!entry || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return null;
+      return { filePath: entry.filePath, conversationId: history.conversationOf(entry.filePath) };
+    },
+    here: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      return entry ? isLocalFile(entry) : false;
+    },
+    remote: () => remoteHelpers,
+  });
   const now = () => performance.now();
   const requestFrame = displayFrameClock(engine, on, now);
 
@@ -945,9 +968,9 @@ export function createViewsHost(engine: Engine, on: On) {
         source = null;
       }
     }
-    const viewId = inline ? null : identities.lookup(filePath, source);
+    const viewId = inline ? inlineViewStorageId(filePath) : identities.lookup(filePath, source);
     const storage = new MovableViewStorage(viewId ? sync.storage(viewId, async () => readLegacy(filePath)) : fileStorage(filePath));
-    if (viewId) identities.remember(filePath, viewId, source);
+    if (viewId && !inline) identities.remember(filePath, viewId, source);
     let self: Entry | null = null;
     const session = new ViewSession({
       id: hash(filePath),
@@ -1289,6 +1312,12 @@ export function createViewsHost(engine: Engine, on: On) {
     },
     /** A local desktop App's helper: its state, port, PID and last output lines (null when it has none running here). */
     helperStatus: (filePath: string) => helpers.status(filePath),
+    /** A call to an App's helper here from another of the person's devices (`helper.fetch`). */
+    helperFetch: (params: Record<string, unknown>) => remoteCalls.fetch(params),
+    /** How this computer's Apps reach helpers on the person's other computers (from the UI, null while signed out). */
+    connectRemoteHelpers(next: RemoteHelpers | null) {
+      remoteHelpers = next;
+    },
     /** The view's versions, oldest first (what the conversation carries, and restores made here). */
     history: (filePath: string): readonly ViewVersion[] => history.versions(filePath),
     /** The older version the view's surfaces show instead of the live one, or null. */
@@ -1318,8 +1347,16 @@ export function createViewsHost(engine: Engine, on: On) {
     onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest(listener),
     /** What that window drew for a request (or why it couldn't). */
     finishShot: (id: string, drawn: DrawnViewShot): Promise<void> => shots.finish(id, drawn),
-    dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => e.session.dispatch(handler, value)),
+    dispatch: (filePath: string, handler: number, value?: unknown, opts?: ViewDispatchOptions) => withEntry(filePath, (e) => e.session.dispatch(handler, value, opts)),
     key: (filePath: string, chord: string) => withEntry(filePath, (e) => e.session.key(chord)),
+    /** A call from an HTML view's page (its `window.stella`), answered by the view's session. */
+    call: async (filePath: string, method: string, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> => {
+      const entry = entries.get(filePath);
+      if (!entry) throw new Error("This view isn't open.");
+      return await entry.session.call(method as ViewCallMethod, args, progress);
+    },
+    /** The person pressed something in an HTML view's page (seen by the renderer, not reported by the page). */
+    press: (filePath: string) => withEntry(filePath, (e) => e.session.press()),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
     theme: (filePath: string, theme: ViewTheme) => withEntry(filePath, (e) => e.session.setTheme(theme)),
     restart: (filePath: string) => withEntry(filePath, (e) => void e.session.restart()),
@@ -1389,6 +1426,11 @@ export function createViewsHost(engine: Engine, on: On) {
      */
     connectBackend(client: DesktopViewsBackend | null, account?: string | null) {
       backend = client;
+      const claimer = client && "call" in client && typeof account === "string" ? (client as unknown as { call(name: string, args: unknown): Promise<unknown> }) : null;
+      remoteCalls.claimFor(claimer, () => {
+        const id = (mainContext()?.state as { deviceId?: unknown } | undefined)?.deviceId;
+        return typeof id === "string" && id ? id : null;
+      });
       liveData.connect(client && account !== null ? client : null);
       const remote = client ? remoteFor(client) : null;
       if (account === undefined) return sync.setRemote(remote);
@@ -1420,6 +1462,7 @@ export function createViewsHost(engine: Engine, on: On) {
     dispose() {
       try { outputsWatcher?.(); } catch {}
       shots.dispose();
+      remoteCalls.dispose();
       // Its helpers go with it (a live host swap): the next views host starts its own for the Apps still open.
       helpers.stopAll();
       disposeImageWorker();

@@ -6,7 +6,12 @@ import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
 import { openWebLink } from "@/features/chat/lib/stella-web-links";
 import { driveLinkEntry } from "@/features/workspace-display/derive-conversation-files";
 
-export const openCanvasLink = (link: CanvasLink): void => {
+/**
+ * `owner`: the page is in a paired computer's own Drive (its chat). Its Drive links name that
+ * computer's files, opened from there; a path on its device names that computer's disk, which this
+ * device can't open as such, so it opens nothing rather than whatever this device has at that path.
+ */
+export const openCanvasLink = (link: CanvasLink, owner: string | null = null): void => {
   switch (link.kind) {
     case "web":
       openWebLink(link.url);
@@ -20,11 +25,12 @@ export const openCanvasLink = (link: CanvasLink): void => {
       return;
     case "drive": {
       // A page's Drive link opens as the file or folder the Drive has there.
-      const entry = driveLinkEntry(driveLinkTarget(link.path), Date.now());
+      const entry = driveLinkEntry(driveLinkTarget(link.path), Date.now(), owner);
       if (entry) void openConversationFile(entry);
       return;
     }
     case "device":
+      if (owner) return;
       openLocalPathOrExplain(link.path, { fromDocument: true });
       return;
     case "app":

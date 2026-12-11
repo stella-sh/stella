@@ -156,6 +156,8 @@ type ChatScrollManagementOptions = {
   onLoadNewer?: () => boolean | void | Promise<boolean>;
   /** `"busy"`: another read is running; the jump stays pending and is tried again once it ends. */
   onLoadLatest?: () => boolean | "busy" | void | Promise<boolean>;
+  /** A phone's list read back all it holds to fill its screen: a bound on its history keeps at least that much. */
+  onHoldHistory?: () => void;
   paginationKey?: string | null;
   surface?: "full" | "compact";
 };
@@ -201,6 +203,7 @@ export function useChatScrollManagement({
   isLoadingNewer = false,
   onLoadNewer,
   onLoadLatest,
+  onHoldHistory,
   paginationKey = null,
   surface = "full",
 }: ChatScrollManagementOptions = {}) {
@@ -209,8 +212,8 @@ export function useChatScrollManagement({
   const paginationGateRef = useRef(newOlderGate());
   const newerPaginationGateRef = useRef(new ChatHistoryPaginationGate("end"));
   const jumpToLatestPendingRef = useRef(false);
-  const historyOptionsRef = useRef({ hasOlderEvents, isLoadingOlder, onLoadOlder, hasNewerEvents, isLoadingNewer, onLoadNewer, onLoadLatest });
-  historyOptionsRef.current = { hasOlderEvents, isLoadingOlder, onLoadOlder, hasNewerEvents, isLoadingNewer, onLoadNewer, onLoadLatest };
+  const historyOptionsRef = useRef({ hasOlderEvents, isLoadingOlder, onLoadOlder, hasNewerEvents, isLoadingNewer, onLoadNewer, onLoadLatest, onHoldHistory });
+  historyOptionsRef.current = { hasOlderEvents, isLoadingOlder, onLoadOlder, hasNewerEvents, isLoadingNewer, onLoadNewer, onLoadLatest, onHoldHistory };
 
   // Flags flip while the user scrolls: a store, so whoever holds this hook doesn't render with them.
   const [flags] = useState(() => {
@@ -244,8 +247,11 @@ export function useChatScrollManagement({
    */
   const landingRef = useRef<{ maxY: number; until: number } | null>(null);
   const wasLoadingOlderRef = useRef(false);
-  /** Asks made for a phone's list too short to scroll far, and how tall the list was at the last one. */
-  const fillRef = useRef({ tries: 0, content: 0 });
+  /**
+   * Asks made for a phone's list too short to scroll far, how tall the list was at the last one, and
+   * whether it has read back since its history was last held (`onHoldHistory`).
+   */
+  const fillRef = useRef({ tries: 0, content: 0, readBack: false });
   const [releaseListeners] = useState(() => new Set<() => void>());
   const released = useMemo(
     () => ({
@@ -342,7 +348,7 @@ export function useChatScrollManagement({
 
   useEffect(() => {
     paginationGateRef.current = newOlderGate();
-    fillRef.current = { tries: 0, content: 0 };
+    fillRef.current = { tries: 0, content: 0, readBack: false };
     landingRef.current = null;
     newerPaginationGateRef.current = new ChatHistoryPaginationGate("end");
     jumpToLatestPendingRef.current = false;
@@ -912,21 +918,31 @@ export function useChatScrollManagement({
   );
 
   // A phone's list too short to scroll far (its newest records were mostly a turn's hidden work)
-  // gets its earlier messages before anyone scrolls, so the first swipe up has somewhere to go.
+  // gets its earlier messages before anyone scrolls, so the first swipe up has somewhere to go. Once
+  // it has read back what it needs (or all there is), that history is held: the phone's bound on its
+  // history (use-phone-history-bound) letting it go again would leave the list as short as before,
+  // and the two would read back and let go of the same pages for as long as the chat stayed open.
   useEffect(() => {
-    if (!onPhone() || !hasOlderEvents || isLoadingOlder || isLoadingNewer) return;
+    if (!onPhone() || isLoadingOlder || isLoadingNewer) return;
     const check = () => {
       const m = metricsRef.current;
-      const load = historyOptionsRef.current.onLoadOlder;
-      if (!m || m.viewport <= 0 || !load) return;
-      const content = m.maxY + m.viewport;
-      if (content >= PHONE_HISTORY_MIN_VIEWPORTS * m.viewport) return;
+      const { onLoadOlder: load, onHoldHistory: hold } = historyOptionsRef.current;
+      if (!m || m.viewport <= 0) return;
       const fill = fillRef.current;
-      if (content > fill.content + 1) fill.tries = 0;
-      if (fill.tries >= PHONE_HISTORY_FILL_TRIES) return;
-      fill.tries += 1;
-      fill.content = content;
-      settleLoad(load, () => {});
+      const content = m.maxY + m.viewport;
+      if (content < PHONE_HISTORY_MIN_VIEWPORTS * m.viewport && hasOlderEvents && load) {
+        if (content > fill.content + 1) fill.tries = 0;
+        if (fill.tries < PHONE_HISTORY_FILL_TRIES) {
+          fill.tries += 1;
+          fill.content = content;
+          fill.readBack = true;
+          settleLoad(load, () => {});
+          return;
+        }
+      }
+      if (!fill.readBack) return;
+      fill.readBack = false;
+      hold?.();
     };
     // The list reports its size a frame or two after its rows change.
     const timer = setTimeout(check, 250);

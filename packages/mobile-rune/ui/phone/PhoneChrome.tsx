@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { PHONE_BOTTOM_BAR_ROW, phoneBottomBarBase, phoneBottomBarPad, setChatCovered, setPhoneSafeBottom, setPhoneSafeTop, usePhoneChatScrollId, usePhoneViewerCovers } from "../../../desktop-rune/ui/shell/phone";
+import { PHONE_BOTTOM_BAR_ROW, phoneBottomBarBase, phoneBottomBarPad, setChatCovered, setPhoneComposerRoom, setPhoneSafeBottom, setPhoneSafeTop, usePhoneChatScrollId, usePhoneViewerCovers } from "../../../desktop-rune/ui/shell/phone";
 import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 import { useT } from "@/shared/i18n";
 import { Icon, RetainedSurface } from "../../../desktop-rune/ui/kit";
@@ -25,6 +25,7 @@ import { AppsPage } from "./pages/AppsPage";
 import { FilesPage } from "./pages/FilesPage";
 import { topBarOverride, useTopBarOverride } from "./topbar-override";
 import { FilesTopBarAccessory } from "./pages/files/top-bar";
+import { MiniPlayer, useMiniPlayerSpace } from "./MiniPlayer";
 
 // The phone's navigation over the shared Stella UI, in place of the desktop's top bar (the phone
 // build swaps `ui/shell/ShellTopBarFull` for this), laid out as packages/mobile's main layout:
@@ -45,9 +46,10 @@ const PILL_H = 38;
 const SHEET_RAISE = 40;
 /** Above tab pages (40), top bar (41) and the full-bleed viewer of files and views (44/45/46), below dialogs (50) and drawer veil (60). */
 const BOTTOM_BAR_RAISE = 48;
-const TAPER_TAIL = 24;
-/** How far past the bar's foot the top taper stays solid: the row's glass rims, shadows and Stella's halo. */
-const TAPER_PAST_ROW = 6;
+/** How much of the status bar the top taper keeps solid, so the clock and status icons always read. */
+const TAPER_SOLID = 0.7;
+/** How far past the status bar the taper's fade ends: just into the top of the button row's glass. */
+const TAPER_PAST_STATUS = 4;
 /** How far under the top bar's buttons its tap shield reaches over the chat. */
 const TOPBAR_SHIELD_BELOW = 6;
 /** The floating chevron that a drawer's button becomes: over the page's veil (PhoneRoot) and its chrome. */
@@ -59,6 +61,8 @@ export const barPad = phoneBottomBarPad;
 export const barBase = (i: PhoneInsets) => phoneBottomBarBase(i.bottom);
 /** useTabBottomInset: a tab page's free space at its bottom (the bar and 10 pt over it). */
 export const tabBottomInset = (i: PhoneInsets) => barBase(i) + 10;
+/** Kept clear between the top bar (or the mini player under it) and the tallest composer stack. */
+const COMPOSER_ROOM_GAP = 8;
 
 const TITLE_KEYS: Record<Exclude<PhoneTab, "chat">, string> = { schedule: "mobile.activityHub.tabs.schedule", apps: "mobile.nav.apps", files: "mobile.activityHub.tabs.files" };
 
@@ -125,19 +129,19 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   );
 }
 
-/** The app's background behind the top bar: solid through the status bar and the whole button row
- * (Stella's status and the round buttons, with their glass and halo), then easing out below it. What
- * scrolls up (the day's time stamp, a reply's first lines) is faded away before it reaches the row,
- * so nothing ever reads behind Stella's status or the buttons. */
+/** A short fade at the very top of the chat, behind the status bar: solid behind the clock and
+ * status icons so they always read, gone by the top of the button row. The chat stays visible
+ * behind and between the floating buttons and Stella's status, whose glass carries them. */
 function TopTaper({ insets, tab, st }: { insets: PhoneInsets; tab: PhoneTab; st: Stage }) {
   const bg = useTokens().c.background;
-  const solid = insets.top + PHONE_TOPBAR_H + TAPER_PAST_ROW;
-  const h = solid + TAPER_TAIL;
+  const solid = Math.round(insets.top * TAPER_SOLID);
+  const h = insets.top + TAPER_PAST_STATUS;
+  const fade = h - solid;
   // Eased (1 - smoothstep) rather than linear, so the fade has no visible edge where it starts.
-  const at = (f: number): [number, string] => [(solid + TAPER_TAIL * f) / h, alpha(bg, 1 - f * f * (3 - 2 * f))];
+  const at = (f: number): [number, string] => [(solid + fade * f) / h, alpha(bg, 1 - f * f * (3 - 2 * f))];
   const covered = usePhoneViewerCovers();
   const follow = useMemo(() => stageFollow(st, 0, h), [st.travel, st.size.h, h]);
-  return <box id="phone-top-taper" fixed absolute={{ left: 0, top: 0, right: 0 }} h={h} {...follow} raise={SHEET_RAISE - 1} motion={INSTANT} hidden={tab !== "chat" || covered} inert gradient={{ angle: 180, stops: [[0, bg], at(0), at(1 / 3), at(2 / 3), at(1)] }} />;
+  return <box id="phone-top-taper" fixed absolute={{ left: 0, top: 0, right: 0 }} h={h} {...follow} raise={SHEET_RAISE - 1} motion={INSTANT} hidden={tab !== "chat" || covered || insets.top <= 0} inert gradient={{ angle: 180, stops: [[0, bg], at(0), at(1 / 3), at(2 / 3), at(1)] }} />;
 }
 
 function BottomBar({ insets, tab, st }: { insets: PhoneInsets; tab: PhoneTab; st: Stage }) {
@@ -213,7 +217,8 @@ function TabPages({ insets, tab, st }: { insets: PhoneInsets; tab: PhoneTab; st:
   const t = useTokens();
   const [visited, setVisited] = useState<ReadonlySet<PhoneTab>>(() => new Set([tab]));
   useEffect(() => setVisited((v) => (v.has(tab) ? v : new Set([...v, tab]))), [tab]);
-  const top = insets.top + PHONE_TOPBAR_H + 4;
+  // A docked sound or video's bar sits under the top bar's buttons: the page starts below it.
+  const top = insets.top + PHONE_TOPBAR_H + 4 + useMiniPlayerSpace();
   const bottom = tabBottomInset(insets);
   const covered = usePhoneViewerCovers();
   const follow = useMemo(() => {
@@ -463,12 +468,21 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
   const host = useDrawerHost();
   const st = useStage();
   const bg = useTokens().c.background;
+  const focused = usePhoneFocusOpen();
   useDropUnaskedViews();
   useEffect(() => setStageBackground(bg), [bg]);
   // A tab page is opaque over the chat: the chat isn't drawn under it.
   useLayoutEffect(() => setChatCovered(tab !== "chat"), [tab]);
   useLayoutEffect(() => setPhoneSafeTop(insets.top), [insets.top]);
   useLayoutEffect(() => setPhoneSafeBottom(insets.bottom), [insets.bottom]);
+  // The chat's composer stack stands on the keyboard (or the bottom bar) and may reach up to just
+  // under the top bar's buttons and a docked mini player, never over them.
+  const miniSpace = useMiniPlayerSpace();
+  useLayoutEffect(() => {
+    if (size.h <= 0) return;
+    const top = insets.top + PHONE_TOPBAR_H + 4 + miniSpace + COMPOSER_ROOM_GAP;
+    setPhoneComposerRoom(size.h - Math.max(insets.keyboard, barBase(insets)) - top);
+  }, [size.h, insets, miniSpace]);
   // The chat-settings drawer belongs to the chat; leaving it closes the drawer (RN's MainLayout).
   useEffect(() => {
     if (tab !== "chat" && phoneNav.get().drawer === "chat-settings") phoneNav.closeDrawer();
@@ -478,6 +492,7 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
       <TabPages insets={insets} tab={tab} st={st} />
       <TopTaper insets={insets} tab={tab} st={st} />
       <TopBar width={size.w} insets={insets} tab={tab} shown={shown} st={st} />
+      <MiniPlayer insets={insets} st={st} hidden={focused} />
       <BottomBar insets={insets} tab={tab} st={st} />
       <StageVeil st={st} />
       {host ? elementPortal(<Drawers insets={insets} />, host, "phone-drawers") : null}

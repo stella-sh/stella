@@ -11,7 +11,7 @@ import { T } from "../../../../../../desktop-rune/ui/kit/compat";
 import { useMagicLinkAuth } from "@/global/auth/useMagicLinkAuth";
 import { detectEmailProvider, openEmailProvider } from "@/global/auth/lib/email-providers";
 import { nativeSignIn, type NativeSignInResult } from "../../../../../../desktop-rune/ui/global/auth/native-sign-in";
-import { alpha, font, look, radius, sheet, useTokens } from "../../../../../../desktop-rune/ui/theme";
+import { alpha, font, look, radius, readableMuted, sheet, useTokens } from "../../../../../../desktop-rune/ui/theme";
 import { appleColors, CapsLabel, Field, PrimaryButton, DISABLED } from "../../../../../ui/phone/kit";
 import { usePhoneInsets } from "../../../../../ui/phone/insets";
 import { SignedOutOfServer } from "../../../../../ui/servers/ConnectServer";
@@ -77,7 +77,8 @@ function HostedSignIn() {
   const apple = nativeSignIn?.apple ?? null;
   const google = nativeSignIn?.google ?? null;
   const busy = pending !== null;
-  const muted = tokens.c.mutedForeground;
+  // The lead, the divider and the legal line are small: the theme's muted grey only where it reads (4.5:1).
+  const muted = readableMuted(tokens, tokens.c.mutedForeground);
   // Above the keyboard, moving with it frame by frame (the engine applies `keyboard`).
   const height = useViewport((_width, h) => h);
   const available = Math.max(0, height - insets.top - Math.max(insets.bottom, insets.keyboard) - 16);

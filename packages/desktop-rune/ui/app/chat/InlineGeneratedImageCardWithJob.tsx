@@ -10,6 +10,7 @@ import {
 import { extractOutput, saveOutputToStella } from "@/app/media/media-output";
 import { mediaModel } from "@stella/contracts/media-models";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
+import { deviceFilesCurrent, deviceFilesGeneration } from "@/features/workspace-display/device-files-generation";
 import {
   InlineGeneratedImageCardFrame,
   requestedSizeFromInput,
@@ -34,7 +35,10 @@ const mediaPayloadFromJob = async (
   if (job.output === undefined) return null;
   const extracted = extractOutput(job.output);
   if (extracted.kind === "unknown") return null;
+  const generation = deviceFilesGeneration();
   const saved = await saveOutputToStella(extracted, job.jobId);
+  // Saved for an account that has since gone (a phone's sign-out or account switch): not shown or listed.
+  if (!deviceFilesCurrent(generation)) return null;
   switch (saved.kind) {
     case "image": {
       const filePaths = saved.localPaths?.filter(

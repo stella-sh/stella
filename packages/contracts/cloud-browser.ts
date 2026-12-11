@@ -90,6 +90,10 @@ export type CloudBrowserLiveViewCapability = Readonly<{
 
 export const CLOUD_BROWSER_SESSION_TRANSFER_ALGORITHM =
   "x25519-hkdf-sha256-aes-256-gcm-v1" as const;
+export const CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM =
+  "xwing-mlkem768-x25519-hkdf-sha256-aes-256-gcm-v1" as const;
+export const CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_PUBLIC_KEY_CHARS = 1622;
+export const CLOUD_BROWSER_SESSION_TRANSFER_ENCAPSULATION_CHARS = 1494;
 
 export type CloudBrowserSessionTransferCapability = Readonly<{
   schemaVersion: 1;
@@ -98,17 +102,27 @@ export type CloudBrowserSessionTransferCapability = Readonly<{
   interactionId: string;
   revision: number;
   publicKey: string;
+  hybridPublicKey?: string;
   expiresAt: number;
 }>;
 
-export type CloudBrowserEncryptedSessionTransfer = Readonly<{
-  schemaVersion: 1;
-  algorithm: typeof CLOUD_BROWSER_SESSION_TRANSFER_ALGORITHM;
-  capabilityId: string;
-  clientPublicKey: string;
-  iv: string;
-  ciphertext: string;
-}>;
+export type CloudBrowserEncryptedSessionTransfer =
+  | Readonly<{
+      schemaVersion: 1;
+      algorithm: typeof CLOUD_BROWSER_SESSION_TRANSFER_ALGORITHM;
+      capabilityId: string;
+      clientPublicKey: string;
+      iv: string;
+      ciphertext: string;
+    }>
+  | Readonly<{
+      schemaVersion: 1;
+      algorithm: typeof CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM;
+      capabilityId: string;
+      encapsulation: string;
+      iv: string;
+      ciphertext: string;
+    }>;
 
 export type CloudBrowserSuspension = Readonly<{
   schemaVersion: 1;

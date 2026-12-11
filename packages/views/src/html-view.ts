@@ -1,0 +1,501 @@
+/**
+ * HTML Views: a View or App whose source is a complete HTML document (HTML + CSS + JS, with a native
+ * 2D `<canvas>`), drawn by the engine's own HTML renderer on desktop (Blitz + Hermes) and by the
+ * platform WebView where that can't take it (web, phones, pages the native check refuses). It keeps
+ * a View's identity, kind, data, history, storage and calls: the document gets `window.stella`
+ * (this file's bridge), whose calls go to the same view session a TSX view's do.
+ *
+ * Transport: every Stella WebView (desktop wry, iOS, Android) and the engine's native page define
+ * `window.__stellaBridge = { post(data), receive(data) }`; the web app shows the page in an iframe
+ * whose parent is the app. Messages are `{ type: "stella:view-…" }` objects both ways.
+ */
+
+import { VIEW_LIMITS } from "./protocol";
+
+const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
+
+/** A source is an HTML view when it is a whole document: `<!doctype html>` or `<html>` first. */
+export const isHtmlViewSource = (source: string | null | undefined): boolean => typeof source === "string" && DOC_START.test(source.slice(0, 4096));
+
+export type HtmlViewInsets = { top: number; right: number; bottom: number; left: number };
+
+export type HtmlViewInit = {
+  storage: Record<string, unknown>;
+  data: unknown;
+  theme: { dark: boolean; accent: string; platform: "desktop" | "web" | "ios" | "android" };
+  insets?: HtmlViewInsets;
+  kind?: "view" | "app";
+  title?: string;
+  /** False where the page is shown read-only (a card's still picture): calls are refused. */
+  live?: boolean;
+};
+
+/** What the page sends. */
+export type HtmlViewPageMessage =
+  | { type: "stella:view-hello"; nonce: string }
+  | { type: "stella:view-press"; nonce: string }
+  | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
+  | { type: "stella:view-ready"; height?: number };
+
+/** What the page is sent. */
+export type HtmlViewHostMessage =
+  | { type: "stella:view-reply"; id: number; ok: true; v: unknown }
+  | { type: "stella:view-reply"; id: number; ok: false; e: string }
+  | { type: "stella:view-progress"; id: number; v: unknown }
+  | { type: "stella:view-storage"; key: string; value: unknown }
+  | { type: "stella:view-data"; data: unknown }
+  | { type: "stella:view-theme"; theme: HtmlViewInit["theme"] }
+  | { type: "stella:view-insets"; insets: HtmlViewInsets };
+
+export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessage => {
+  if (!data || typeof data !== "object") return false;
+  const type = (data as { type?: unknown }).type;
+  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-ready";
+};
+
+/** Why an HTML view can't be saved, or none. */
+export function htmlViewProblems(source: string): string[] {
+  const problems: string[] = [];
+  if (!isHtmlViewSource(source)) problems.push("An HTML view is a whole document: start it with <!doctype html>.");
+  if (source.length > VIEW_LIMITS.maxSourceBytes) problems.push(`It is ${Math.round(source.length / 1024)} KB; an HTML view can be at most ${VIEW_LIMITS.maxSourceBytes / 1024} KB. Draw with <canvas> and keep data in the view's data instead of inlining it.`);
+  if (!/<\/html\s*>/iu.test(source) && !/<body[\s>]/iu.test(source)) problems.push("The document has no <body>.");
+  const external = [...source.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\//giu)].length;
+  if (external > 0) problems.push("Scripts load from nowhere: an HTML view runs only its own inline <script>s (draw charts on a <canvas> yourself).");
+  if (/<script\b[^>]*\btype\s*=\s*["']?module/iu.test(source)) problems.push("ES module scripts (type=\"module\") don't run in a view: use a plain <script>.");
+  if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
+  if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b|getContext\(\s*["']webgl/iu.test(source)) problems.push("WebSocket, Worker and WebGL don't work in a view; use stella.fetch and a 2D <canvas>.");
+  return problems;
+}
+
+const safeJson = (value: unknown): string =>
+  JSON.stringify(value === undefined ? null : value)
+    .replace(/</gu, "\\u003c")
+    .replace(/\u2028/gu, "\\u2028")
+    .replace(/\u2029/gu, "\\u2029");
+
+/**
+ * The document with the bridge as its first script (so `window.stella` and the saved values are
+ * there when the page's own scripts run). Insert-only: the page's text is otherwise as written.
+ */
+export function injectHtmlViewBridge(html: string, init: HtmlViewInit): string {
+  const tag = `<script data-stella-view-bridge>window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}</script>`;
+  const head = /<head\b[^>]*>/iu.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
+  const root = /<html\b[^>]*>/iu.exec(html);
+  if (root) return html.slice(0, root.index + root[0].length) + `<head>${tag}</head>` + html.slice(root.index + root[0].length);
+  const doctype = /<!doctype[^>]*>/iu.exec(html);
+  if (doctype) return html.slice(0, doctype.index + doctype[0].length) + tag + html.slice(doctype.index + doctype[0].length);
+  return tag + html;
+}
+
+/** The page side: `window.stella`, the same API a TSX view has, over the message bridge. */
+export const HTML_VIEW_BRIDGE = String.raw`(function () {
+  "use strict";
+  if (window.stella && window.stella.__bridge) return;
+  var init = window.__stellaViewInit || {};
+  try { delete window.__stellaViewInit; } catch (e) { window.__stellaViewInit = undefined; }
+  var live = init.live !== false;
+  var storage = {};
+  var given = init.storage && typeof init.storage === "object" ? init.storage : {};
+  for (var k in given) if (Object.prototype.hasOwnProperty.call(given, k)) storage[k] = given[k];
+  var data = init.data === undefined ? null : init.data;
+  var theme = init.theme || { dark: false, accent: "#4878db", platform: "desktop" };
+  var insets = init.insets || { top: 0, right: 0, bottom: 0, left: 0 };
+  var nonce = (function () {
+    var out = "";
+    try {
+      var bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      for (var i = 0; i < bytes.length; i++) out += (bytes[i] + 256).toString(16).slice(1);
+    } catch (e) {
+      for (var j = 0; j < 4; j++) out += Math.random().toString(36).slice(2);
+    }
+    return out;
+  })();
+
+  var native = window.__stellaBridge || null;
+  var framed = !native && window.parent && window.parent !== window;
+  var toHost = native
+    ? function (m) { native.post(m, "*"); }
+    : framed
+      ? function (m) { window.parent.postMessage(m, "*"); }
+      : function () {};
+
+  var nextId = 1;
+  var waiting = {};
+  var listeners = { storage: [], data: [], theme: [] };
+  function emit(kind, a, b) {
+    var list = listeners[kind].slice();
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](a, b); } catch (error) { setTimeout(function () { throw error; }, 0); }
+    }
+    try { window.dispatchEvent(new CustomEvent("stella:" + kind, { detail: kind === "storage" ? { key: a, value: b } : a })); } catch (e) {}
+  }
+  function on(kind) {
+    return function (fn) {
+      if (typeof fn !== "function") return function () {};
+      listeners[kind].push(fn);
+      return function () {
+        var i = listeners[kind].indexOf(fn);
+        if (i >= 0) listeners[kind].splice(i, 1);
+      };
+    };
+  }
+  function applyInsets() {
+    var root = document.documentElement;
+    if (!root || !root.style) return;
+    root.style.setProperty("--stella-inset-top", (insets.top || 0) + "px");
+    root.style.setProperty("--stella-inset-right", (insets.right || 0) + "px");
+    root.style.setProperty("--stella-inset-bottom", (insets.bottom || 0) + "px");
+    root.style.setProperty("--stella-inset-left", (insets.left || 0) + "px");
+  }
+  function applyTheme() {
+    var root = document.documentElement;
+    if (!root) return;
+    if (root.classList) {
+      root.classList.toggle("stella-dark", !!theme.dark);
+      root.classList.toggle("stella-light", !theme.dark);
+    }
+    if (root.style) root.style.setProperty("--stella-accent", theme.accent || "#4878db");
+    if (root.setAttribute) root.setAttribute("data-stella-platform", theme.platform || "desktop");
+  }
+  applyInsets();
+  applyTheme();
+
+  function receive(m) {
+    if (!m || typeof m !== "object" || typeof m.type !== "string" || m.type.indexOf("stella:view-") !== 0) return false;
+    switch (m.type) {
+      case "stella:view-reply": {
+        var w = waiting[m.id];
+        if (!w) return true;
+        delete waiting[m.id];
+        if (m.ok) w.resolve(m.v === null ? undefined : m.v);
+        else w.reject(new Error(String(m.e || "failed")));
+        return true;
+      }
+      case "stella:view-progress": {
+        var p = waiting[m.id];
+        if (p && p.progress) {
+          try { p.progress(m.v); } catch (error) { setTimeout(function () { throw error; }, 0); }
+        }
+        return true;
+      }
+      case "stella:view-storage": {
+        var key = String(m.key);
+        if (m.value === null || m.value === undefined) delete storage[key];
+        else storage[key] = m.value;
+        emit("storage", key, storage[key]);
+        return true;
+      }
+      case "stella:view-data":
+        data = m.data === undefined ? null : m.data;
+        emit("data", data);
+        return true;
+      case "stella:view-theme":
+        if (m.theme && typeof m.theme === "object") {
+          theme = m.theme;
+          applyTheme();
+          emit("theme", theme);
+        }
+        return true;
+      case "stella:view-insets":
+        if (m.insets && typeof m.insets === "object") {
+          insets = m.insets;
+          applyInsets();
+        }
+        return true;
+    }
+    return true;
+  }
+
+  if (native) {
+    var before = typeof native.receive === "function" ? native.receive : null;
+    native.receive = function (m, origin) {
+      if (receive(m)) return;
+      if (before) before.call(native, m, origin);
+    };
+  } else if (framed) {
+    window.addEventListener("message", function (event) {
+      if (event.source !== window.parent) return;
+      if (receive(event.data) && event.stopImmediatePropagation) event.stopImmediatePropagation();
+    }, true);
+  }
+
+  function call(method, args, progress) {
+    if (!live) return Promise.reject(new Error("This is a picture of the view; open it to use it."));
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      waiting[id] = { resolve: resolve, reject: reject, progress: progress || null };
+      try {
+        toHost({ type: "stella:view-call", id: id, method: method, args: args, progress: !!progress });
+      } catch (error) {
+        delete waiting[id];
+        reject(error);
+      }
+    });
+  }
+
+  if (!native || framed) {
+    toHost({ type: "stella:view-hello", nonce: nonce });
+    var pressed = function (event) {
+      if (!event.isTrusted) return;
+      if (event.type === "keydown" && (event.key === "Shift" || event.key === "Control" || event.key === "Alt" || event.key === "Meta")) return;
+      toHost({ type: "stella:view-press", nonce: nonce });
+    };
+    window.addEventListener("pointerdown", pressed, true);
+    window.addEventListener("keydown", pressed, true);
+  }
+
+  var toBase64 = function (bytes) {
+    var parts = [];
+    for (var i = 0; i < bytes.length; i += 8192) parts.push(String.fromCharCode.apply(null, Array.prototype.slice.call(bytes.subarray(i, i + 8192))));
+    return btoa(parts.join(""));
+  };
+  var fromBase64 = function (text) {
+    var s = atob(text);
+    var out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  };
+  var hidden = function (target, name, value) { Object.defineProperty(target, name, { value: value, enumerable: false }); };
+  var fileIds = new Map();
+  var rememberFile = function (key, id) {
+    if (typeof key !== "string" || !key) return;
+    fileIds.delete(key);
+    fileIds.set(key, id);
+    if (fileIds.size > 2000) fileIds.delete(fileIds.keys().next().value);
+  };
+  function pickedFile(reply) {
+    if (!reply || typeof reply !== "object") return null;
+    var file = {};
+    for (var k in reply) if (k !== "id") file[k] = reply[k];
+    var id = reply.id;
+    rememberFile(reply.src, id);
+    rememberFile(reply.path, id);
+    var read = function () { return call("file.read", [id]); };
+    hidden(file, "$file", id);
+    hidden(file, "base64", read);
+    hidden(file, "bytes", function () { return read().then(fromBase64); });
+    return file;
+  }
+  function fileContent(content) {
+    if (content instanceof Uint8Array) return { $bytes: toBase64(content) };
+    if (typeof ArrayBuffer === "function" && content instanceof ArrayBuffer) return { $bytes: toBase64(new Uint8Array(content)) };
+    if (content && typeof content === "object" && !Array.isArray(content)) {
+      if (typeof content.$file === "string") return { $file: content.$file };
+      var known = (typeof content.src === "string" && fileIds.get(content.src)) || (typeof content.path === "string" && fileIds.get(content.path));
+      if (known) return { $file: known };
+      if (typeof content.name === "string" && typeof content.size === "number") {
+        if (typeof content.dataUrl === "string") return content.dataUrl;
+        if (typeof content.text === "string") return content.text;
+      }
+    }
+    return content;
+  }
+  var fileName = function (content, fallback) { return content && typeof content === "object" && typeof content.name === "string" && content.name ? content.name : fallback; };
+  function response(r) {
+    var o = r && typeof r === "object" ? r : {};
+    var body = typeof o.body === "string" ? o.body : typeof o.text === "string" ? o.text : "";
+    return {
+      ok: !!o.ok,
+      status: o.status || 0,
+      statusText: o.statusText || "",
+      headers: o.headers || {},
+      url: o.url || "",
+      text: function () { return Promise.resolve(body); },
+      json: function () { return Promise.resolve().then(function () { return JSON.parse(body); }); },
+    };
+  }
+  function playSound(sound, options) {
+    return call("sound.play", [sound === undefined || sound === null ? "chime" : sound, options || {}]).then(function () {}, function () {});
+  }
+  var sound = function (s, options) { return playSound(s, options); };
+  sound.play = playSound;
+  function askImage(image) {
+    if (image instanceof Uint8Array) return { $bytes: toBase64(image) };
+    if (image && typeof image === "object") {
+      if (typeof image.dataUrl === "string") return image.dataUrl;
+      if (typeof image.src === "string") return image.src;
+      if (typeof image.url === "string") return image.url;
+    }
+    return image;
+  }
+  function ask(prompt, options) {
+    var o = options && typeof options === "object" && !Array.isArray(options) ? options : typeof options === "string" ? { system: options } : {};
+    var onStream = typeof o.onStream === "function" ? o.onStream : null;
+    var send = {};
+    for (var key in o) if (typeof o[key] !== "function" && key !== "signal") send[key] = o[key];
+    if (o.images !== undefined || o.image !== undefined) {
+      var given = o.images !== undefined ? o.images : o.image;
+      send.images = (Array.isArray(given) ? given : [given]).map(askImage);
+      delete send.image;
+    }
+    if (onStream) send.stream = true;
+    var text = "";
+    var streamed = false;
+    var progress = onStream
+      ? function (v) {
+          if (!v || typeof v !== "object") return;
+          streamed = true;
+          var delta = typeof v.delta === "string" ? v.delta : "";
+          text = typeof v.text === "string" ? v.text : text + delta;
+          onStream(text, delta, v.partial);
+        }
+      : undefined;
+    return call("ask", [String(prompt === undefined || prompt === null ? "" : prompt), send], progress).then(function (value) {
+      if (onStream && !streamed) {
+        var all = typeof value === "string" ? value : JSON.stringify(value);
+        onStream(all, all, typeof value === "string" ? undefined : value);
+      }
+      return value;
+    });
+  }
+  function folderHandle(reply) {
+    if (!reply || typeof reply !== "object") return null;
+    var folder = {};
+    for (var k in reply) folder[k] = reply[k];
+    var id = reply.id;
+    var op = function (name, args) { return call("folder", [id, name].concat(args)); };
+    var rel = function (path) { return path === undefined || path === null ? "" : String(path); };
+    hidden(folder, "list", function (path, options) { return path && typeof path === "object" ? op("list", ["", path]) : op("list", [rel(path), options || {}]); });
+    hidden(folder, "stat", function (path) { return op("stat", [rel(path)]); });
+    hidden(folder, "exists", function (path) { return op("stat", [rel(path)]).then(function (entry) { return entry !== null && entry !== undefined; }); });
+    hidden(folder, "readText", function (path) { return op("readText", [rel(path)]); });
+    hidden(folder, "readBytes", function (path) { return op("readBytes", [rel(path)]).then(fromBase64); });
+    hidden(folder, "file", function (path, options) { return op("file", [rel(path), options || {}]).then(pickedFile); });
+    hidden(folder, "writeText", function (path, text) { return op("writeText", [rel(path), String(text === undefined || text === null ? "" : text)]); });
+    hidden(folder, "writeBytes", function (path, content) { return op("writeBytes", [rel(path), fileContent(content)]); });
+    hidden(folder, "mkdir", function (path) { return op("mkdir", [rel(path)]); });
+    var move = function (from, to, options) { return op("move", [rel(from), rel(to), options || {}]); };
+    hidden(folder, "move", move);
+    hidden(folder, "rename", move);
+    hidden(folder, "copy", function (from, to, options) { return op("copy", [rel(from), rel(to), options || {}]); });
+    hidden(folder, "remove", function (path) { return op("remove", [rel(path)]); });
+    return folder;
+  }
+  function record(options) {
+    var o = options && typeof options === "object" ? options : {};
+    var onLevel = typeof o.onLevel === "function" ? o.onLevel : null;
+    var onState = typeof o.onState === "function" ? o.onState : null;
+    var send = {};
+    if (typeof o.maxSeconds === "number") send.maxSeconds = o.maxSeconds;
+    return new Promise(function (resolve, reject) {
+      var recorder = null;
+      var setState = function (state) {
+        if (!recorder || recorder.state === state) return;
+        recorder.state = state;
+        if (onState) onState(state);
+      };
+      var done;
+      var progress = function (v) {
+        if (!v || typeof v !== "object") return;
+        if (v.started && !recorder) {
+          var id = v.id;
+          var control = function (name) { return call("record.control", [id, name]).then(function () {}); };
+          recorder = {
+            state: "recording",
+            ms: 0,
+            pause: function () { return control("pause"); },
+            resume: function () { return control("resume"); },
+            stop: function () { return control("stop").then(function () { return done; }); },
+            cancel: function () { return control("cancel").then(function () { return done; }).then(function () {}); },
+          };
+          hidden(recorder, "done", done);
+          resolve(recorder);
+          return;
+        }
+        if (!recorder) return;
+        if (typeof v.ms === "number") recorder.ms = v.ms;
+        if (typeof v.state === "string") setState(v.state);
+        if (typeof v.level === "number" && onLevel) onLevel(v.level, recorder.ms);
+      };
+      done = call("record", [send], progress).then(
+        function (reply) { setState("stopped"); return reply ? pickedFile(reply) : null; },
+        function (error) { setState("stopped"); throw error; },
+      );
+      done.then(function () { if (!recorder) resolve(null); }, function (error) { if (!recorder) reject(error); });
+      done.catch(function () {});
+    });
+  }
+  function audioContent(audio) {
+    if (typeof ArrayBuffer === "function" && audio instanceof ArrayBuffer) return { $bytes: toBase64(new Uint8Array(audio)) };
+    if (audio && typeof audio === "object" && !(audio instanceof Uint8Array) && typeof audio.$file !== "string" && typeof audio.dataUrl !== "string" && typeof audio.src === "string" && /^(stella:\/\/drive\/|https?:\/\/)/i.test(audio.src)) return audio.src;
+    return fileContent(audio);
+  }
+
+  var stella = {
+    storage: {
+      get: function (key) { return storage[String(key)]; },
+      set: function (key, value) {
+        var k = String(key);
+        if (value === undefined || value === null) delete storage[k];
+        else storage[k] = value;
+        return call(value === undefined || value === null ? "storage.remove" : "storage.set", value === undefined || value === null ? [k] : [k, value]);
+      },
+      remove: function (key) {
+        var k = String(key);
+        delete storage[k];
+        return call("storage.remove", [k]);
+      },
+      keys: function () { return Object.keys(storage); },
+      all: function () { var out = {}; for (var k in storage) out[k] = storage[k]; return out; },
+      clear: function () {
+        storage = {};
+        return call("storage.clear", []);
+      },
+      onChange: on("storage"),
+    },
+    get data() { return data; },
+    onData: on("data"),
+    get theme() { return theme; },
+    onTheme: on("theme"),
+    get platform() { return theme.platform; },
+    get kind() { return init.kind === "app" ? "app" : "view"; },
+    fetch: function (url, options) { return call("fetch", [String(url), options || {}]).then(response); },
+    clipboard: {
+      writeText: function (text) { return call("clipboard.writeText", [String(text)]); },
+      readText: function () { return call("clipboard.readText", []); },
+    },
+    openUrl: function (url) { return call("openUrl", [String(url)]); },
+    notify: function (title, options) { return call("notify", [String(title), options || {}]); },
+    haptic: function (kind) { return call("haptic", [kind || "light"]).catch(function () {}); },
+    share: function (content) { return call("share", [content]); },
+    pickFile: function (options) {
+      return call("pickFile", [options || {}, false]).then(function (reply) { return Array.isArray(reply) ? reply.map(pickedFile).filter(Boolean) : pickedFile(reply); });
+    },
+    pickFiles: function (options) {
+      return call("pickFile", [options || {}, true]).then(function (reply) { return (Array.isArray(reply) ? reply : reply ? [reply] : []).map(pickedFile).filter(Boolean); });
+    },
+    saveFile: function (name, content, options) {
+      if (content === undefined && name && typeof name === "object") return call("saveFile", [fileName(name, "file"), fileContent(name), options || {}]);
+      return call("saveFile", [String(name), fileContent(content), options || {}]);
+    },
+    keepFile: function (content, options) {
+      var o = options && typeof options === "object" ? options : typeof options === "string" ? { name: options } : {};
+      var sendOptions = {};
+      for (var k in o) sendOptions[k] = o[k];
+      sendOptions.name = o.name ? String(o.name) : fileName(content, "");
+      return call("keepFile", [fileContent(content), sendOptions]);
+    },
+    removeFile: function (src) { return call("removeFile", [src && typeof src === "object" ? src.src : src]); },
+    sound: sound,
+    ask: ask,
+    send: function (message) { return call("send", [String(message)]); },
+    location: function () { return call("location", []); },
+    helper: function () { return call("helper.url", []); },
+    pickFolder: function () { return call("pickFolder", []).then(folderHandle); },
+    folders: function () { return call("folders", []).then(function (list) { return Array.isArray(list) ? list.map(folderHandle).filter(Boolean) : []; }); },
+    record: record,
+    transcribe: function (audio, options) { return call("transcribe", [audioContent(audio), options && typeof options === "object" ? options : {}]); },
+  };
+  hidden(stella, "__bridge", true);
+  window.stella = stella;
+
+  var ready = function () {
+    var body = document.body;
+    try { document.documentElement.setAttribute("data-view-ready", "true"); } catch (e) {}
+    toHost({ type: "stella:view-ready", height: body && body.scrollHeight ? body.scrollHeight : 0 });
+  };
+  if (document.readyState === "complete") setTimeout(ready, 0);
+  else window.addEventListener("load", ready);
+})();`;

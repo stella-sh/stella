@@ -1,15 +1,17 @@
-import { memo, useCallback, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskField, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
 import { USER_ASK_MAX_NOTE, userAskFieldInputKind, userAskOffersRemember } from "@stella/contracts/user-ask";
 import { userAskSecureRecord } from "@stella/contracts/user-ask-deck";
 import { useT } from "@/shared/i18n";
 import { settingsPlace } from "@/global/settings/settings-place";
-import { answerUserAsk, declineUserAsk, recordUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
+import { declineUserAsk, recordUserAskAnswer, sendUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
 import { formatRemaining } from "@/features/user-ask/format-remaining";
 import { APP_TRACKING, Button, Form, NativeCheckbox, Select, T, TextField } from "../../kit/compat";
 import { Icon, Icons } from "../../kit";
-import { derive, fontSize, mix, mixOklch, useTokens } from "../../theme";
+import { derive, fontSize, mix, mixOklch, radius, useTokens } from "../../theme";
 import { floatingCard } from "../surfaces";
+import { onPhone } from "../../shell/phone";
+import type { Layout } from "../../../host/rune-jsx/props";
 
 const NARROW_W = 600;
 const ACTION_TEXT = { size: fontSize.md, weight: 500, lineHeight: 24, tracking: 0 };
@@ -30,7 +32,9 @@ export const useUserAskLook = () => {
 };
 
 /** `.user-ask`: the card centred over the composer at min(50rem, 100% − 96px), in legible glass so the chat behind never reads through. */
-export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, children }: { label?: string; gap?: number; onLayoutNarrow?: (narrow: boolean) => void; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; children: ReactNode }) {
+/** `shrinks`: the card may get shorter than its content, which then scrolls inside it (the phone's
+ *  composer stack, which stops under the top bar). `overlay` floats over the card without taking room. */
+export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, shrinks, overlay, children }: { label?: string; gap?: number; onLayoutNarrow?: (narrow: boolean) => void; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; shrinks?: boolean; overlay?: ReactNode; children: ReactNode }) {
   const t = useTokens();
   const surface = floatingCard(t);
   const [narrow, setNarrow] = useState(false);
@@ -40,6 +44,8 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, chi
       justify="center"
       px={narrow ? 8 : 48}
       mb={10}
+      shrink={shrinks}
+      minH={shrinks ? 0 : undefined}
       onSize={(r) => {
         const next = r.w < NARROW_W;
         if (next !== narrow) {
@@ -53,6 +59,8 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, chi
         label={label}
         w="full"
         maxW={800}
+        shrink={shrinks}
+        minH={shrinks ? 0 : undefined}
         gap={gap}
         pt={narrow ? 16 + 1 : 18 + 1}
         pb={narrow ? 10 + 1 : 12 + 1}
@@ -68,6 +76,7 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, chi
         enter={surface.enter}
       >
         {children}
+        {overlay}
       </col>
     </row>
   );
@@ -143,10 +152,17 @@ const UserAskHeaderTiming = memo(function UserAskHeaderTiming({ ask, narrow }: {
   );
 });
 
+/** A phone shows this many lines of a long request's title until it's tapped, so the fields and the
+ *  buttons stay in view above the keyboard. */
+const PHONE_TITLE_LINES = 3;
+const LONG_TITLE_CHARS = 90;
+
 const UserAskHeader = memo(function UserAskHeader({ ask, title, detail, narrow }: { ask: UserAsk; title: string; detail?: string; narrow: boolean }) {
   const t = useT();
   const tokens = useTokens();
   const look = useUserAskLook();
+  const clamps = onPhone() && title.length > LONG_TITLE_CHARS;
+  const [titleOpen, setTitleOpen] = useState(false);
   return (
     <row w="full" align="start" wrap gap={12} rowGap={6}>
       <box w={32} h={32} radius={10} fill={look.iconFill} center shrink={false}>
@@ -156,7 +172,18 @@ const UserAskHeader = memo(function UserAskHeader({ ask, title, detail, narrow }
         <text size={fontSize.base} weight={500} lineHeight={fontSize.base * 1.45} tracking={APP_TRACKING} color={tokens.c.textWeak}>
           {ask.agentLabel ?? t("userAsk.eyebrow.secureInput")}
         </text>
-        <text mt={2} size={fontSize.xl} weight={600} lineHeight={fontSize.xl * 1.35} tracking={-0.17} color={tokens.c.textStrong} role="heading">
+        <text
+          mt={2}
+          size={fontSize.xl}
+          weight={600}
+          lineHeight={fontSize.xl * 1.35}
+          tracking={-0.17}
+          color={tokens.c.textStrong}
+          role="heading"
+          maxLines={clamps && !titleOpen ? PHONE_TITLE_LINES : undefined}
+          truncate={clamps && !titleOpen ? "end" : undefined}
+          onPress={clamps ? () => setTitleOpen((open) => !open) : undefined}
+        >
           {title}
         </text>
         {detail ? (
@@ -189,8 +216,54 @@ function PrivacyBadge({ sensitive, relayed }: { sensitive: boolean; relayed: boo
   );
 }
 
-function UserAskFieldRow({ field, value, busy, relayed, onValueChange }: { field: UserAskField; value: string; busy: boolean; relayed: boolean; onValueChange: (next: string) => void }) {
+/**
+ * The phone card's scroll viewport in window points, null while nothing scrolls. A phone field is a
+ * native text view laid over the card, and a native view isn't clipped by the card's scroll: one
+ * scrolled out of sight would still draw (and take taps) over the buttons, the composer or the
+ * chat. So a field is the real native field only while it's wholly in view (or has focus), and
+ * otherwise a drawn look-alike that turns into the real one, focused, when tapped.
+ */
+const PhoneCardViewport = createContext<{ top: number; bottom: number } | null>(null);
+
+function useWhollyInView(): [(r: Layout) => void, boolean] {
+  const viewport = useContext(PhoneCardViewport);
+  const rect = useRef<Layout | null>(null);
+  const [inView, setInView] = useState(true);
+  const judge = (r: Layout | null) => !viewport || !r || (r.y >= viewport.top - 0.5 && r.y + r.h <= viewport.bottom + 0.5);
+  const onLayout = (r: Layout) => {
+    rect.current = r;
+    const next = judge(r);
+    setInView((was) => (was === next ? was : next));
+  };
+  // The viewport itself moved (the keyboard, the card's room): judge the last rect against it.
+  const now = judge(rect.current);
+  return [onLayout, viewport ? inView && now : true];
+}
+
+/** A field's look while it's out of view: its frame, and its text, dots or placeholder, drawn. */
+function FieldLookalike({ text, placeholder, masked, mono, minH = 34, px = 13, radius: r = 8, border, onPress }: { text: string; placeholder?: string; masked: boolean; mono?: boolean; minH?: number; px?: number; radius?: number; border?: boolean; onPress: () => void }) {
+  const tokens = useTokens();
+  const shown = text ? (masked ? "\u2022".repeat(text.length) : text) : (placeholder ?? "");
+  return (
+    <row w="full" minH={minH} px={px} align="center" radius={r} fill={border ? tokens.c.background : undefined} border={border ? tokens.c.border : undefined} onPress={onPress}>
+      <text size={border ? fontSize.md : fontSize.base} family={mono && text ? "mono" : "sans"} tracking={mono && text ? 0.14 * fontSize.md : APP_TRACKING} color={text ? tokens.c.foreground : tokens.c.mutedForeground} maxLines={1} truncate>
+        {shown}
+      </text>
+    </row>
+  );
+}
+
+const CODE_INPUT = { family: "mono", em: 0.14 } as const;
+const PHONE_FIELD_FRAME = { pl: 13, pr: 13 } as const;
+const PHONE_INPUT = { px: 0 } as const;
+const PHONE_CODE_INPUT = { ...CODE_INPUT, px: 0 } as const;
+
+function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }: { field: UserAskField; value: string; busy: boolean; relayed: boolean; narrow: boolean; onValueChange: (next: string) => void }) {
   const t = useT();
+  const phone = onPhone();
+  const [trackView, inView] = useWhollyInView();
+  const [focused, setFocused] = useState(false);
+  const [wantFocus, setWantFocus] = useState(false);
   const tokens = useTokens();
   const label = field.optional ? `${field.label} · ${t("userAsk.secureInput.optional")}` : field.label;
   const input = inputPropsForField(field);
@@ -213,7 +286,10 @@ function UserAskFieldRow({ field, value, busy, relayed, onValueChange }: { field
           onValueChange={onValueChange}
         />
       ) : (
-        <box w="full" maxW={field.type === "code" ? 176 : undefined}>
+        <box w="full" maxW={field.type === "code" && !narrow ? 176 : undefined} onLayout={phone ? trackView : undefined}>
+          {phone && !inView && !focused && !wantFocus ? (
+            <FieldLookalike text={value} placeholder={field.placeholder} masked={input.type === "password"} mono={field.type === "code"} radius={radius.md} border onPress={busy ? () => {} : () => setWantFocus(true)} />
+          ) : (
           <TextField
             label={label}
             hideLabel
@@ -225,9 +301,20 @@ function UserAskFieldRow({ field, value, busy, relayed, onValueChange }: { field
             placeholder={field.placeholder}
             value={value}
             disabled={busy}
-            inputStyle={field.type === "code" ? { family: "mono", em: 0.14 } : undefined}
+            // On a phone the field's side padding sits on its frame, not in the input: iOS's one-line
+            // native field (UITextField, 1.1.8) draws its text from its own left edge whatever the
+            // padding, so the code sat on the border and jumped 12 pt as the field took focus.
+            wrapperStyle={phone ? PHONE_FIELD_FRAME : undefined}
+            inputStyle={field.type === "code" ? (phone ? PHONE_CODE_INPUT : CODE_INPUT) : phone ? PHONE_INPUT : undefined}
+            autoFocus={wantFocus || undefined}
+            onFocus={() => setFocused(true)}
+            onBlur={() => {
+              setFocused(false);
+              setWantFocus(false);
+            }}
             onChange={(event) => onValueChange(event.target.value)}
           />
+          )}
         </box>
       )}
     </col>
@@ -235,7 +322,7 @@ function UserAskFieldRow({ field, value, busy, relayed, onValueChange }: { field
 }
 
 /** `.user-ask__other-input` in its `.user-ask__note` row, or as the deck's "something else" field. */
-export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
+export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, autoFocus, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; autoFocus?: boolean; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
   const tokens = useTokens();
   return (
     <input
@@ -250,6 +337,7 @@ export function AskTextArea({ value, placeholder, disabled, maxLength, size = fo
       placeholderColor={tokens.c.textWeak}
       label={placeholder}
       readOnly={disabled}
+      autoFocus={autoFocus || undefined}
       size={size}
       lineHeight={size * 1.4}
       family="sans"
@@ -264,6 +352,7 @@ export function AskTextArea({ value, placeholder, disabled, maxLength, size = fo
 }
 
 function UserAskSecureInputBody({
+  header,
   detail,
   relayed,
   busy,
@@ -271,6 +360,7 @@ function UserAskSecureInputBody({
   onAnswerFields,
   onDecline,
 }: {
+  header: ReactNode;
   detail: UserAskSecureInputDetail;
   relayed: boolean;
   busy: boolean;
@@ -286,8 +376,6 @@ function UserAskSecureInputBody({
   const [remember, setRemember] = useState(true);
   const [note, setNote] = useState("");
   const [missing, setMissing] = useState<string | null>(null);
-  const [noteFocused, setNoteFocused] = useState(false);
-  const [noteHovered, setNoteHovered] = useState(false);
 
   const submit = () => {
     if (busy) return;
@@ -313,88 +401,190 @@ function UserAskSecureInputBody({
       ? t("userAsk.secureInput.usingSaved", { label: detail.save.label })
       : null;
 
+  // On a phone the card can be squeezed under the top bar (the composer stack's room): the header,
+  // fields and note then scroll inside it and the buttons stay put under them.
+  const phone = onPhone();
+  const [viewport, setViewport] = useState<{ top: number; bottom: number } | null>(null);
+  const trackViewport = useCallback((r: Layout) => {
+    setViewport((was) => (was && Math.abs(was.top - r.y) < 0.5 && Math.abs(was.bottom - (r.y + r.h)) < 0.5 ? was : { top: r.y, bottom: r.y + r.h }));
+  }, []);
   return (
-    <Form onSubmit={submit}>
-      <col w="full" gap={10} pl={narrow ? 0 : 44}>
-        {saveNote ? (
-          <row role="note" align="center" gap={6}>
-            <Icon icon={Icons.stella.KeyRound} size={12} color={tokens.c.textBase} />
-            <text size={fontSize.sm} lineHeight={fontSize.sm * 1.45} color={tokens.c.textBase}>
-              {saveNote}
-            </text>
-          </row>
-        ) : null}
-        <row w="full" wrap gap={12} rowGap={10}>
-          {detail.fields.map((field) => (
-            <UserAskFieldRow
-              key={field.id}
-              field={field}
-              busy={busy}
-              relayed={relayed}
-              value={values[field.id] ?? ""}
-              onValueChange={(next) => setValues((current) => ({ ...current, [field.id]: next }))}
-            />
-          ))}
-        </row>
-        {missing ? <UserAskError size={12}>{missing}</UserAskError> : null}
-        <row w="full" minH={36} mt={-2} px={12} radius={12} fill={noteFocused || noteHovered ? tokens.c.selectFill : undefined} onHover={setNoteHovered} motion={{ dur: 0.12, bounce: 0 }}>
-          <AskTextArea value={note} placeholder={t("userAsk.secureInput.note")} disabled={busy} maxLength={USER_ASK_MAX_NOTE} size={fontSize.base} py={8} onChange={setNote} onEnter={submit} onFocus={setNoteFocused} />
-        </row>
-        <row w="full" align="center" justify="end" gap={6} wrap>
-          {offersRemember ? (
-            <row grow={1} minW={0} shrink>
-            <row
-              align="center"
-              gap={7}
-              minW={0}
-              shrink
-              cursor="pointer"
-              title={
-                remember
-                  ? t("userAsk.secureInput.rememberOn", { label: detail.save?.label ?? "", place: settingsPlace(t, "settings.secureValues.title") })
-                  : t("userAsk.secureInput.rememberOff")
-              }
-              onPress={busy ? undefined : () => setRemember((on) => !on)}
-            >
-              <NativeCheckbox w={14} h={14} checked={remember} disabled={busy} accent={tokens.c.textStrong} onChange={setRemember} label={t(relayed ? "userAsk.secureInput.rememberRelayed" : "userAsk.secureInput.remember")} />
-              <text size={fontSize.sm} lineHeight={fontSize.sm * 1.45} tracking={APP_TRACKING} color={tokens.c.textBase} truncate nowrap minW={0}>
-                {t(relayed ? "userAsk.secureInput.rememberRelayed" : "userAsk.secureInput.remember")}
+    <PhoneCardViewport.Provider value={phone ? viewport : null}>
+    <Form onSubmit={submit} gap={10} shrink={phone} minH={phone ? 0 : undefined}>
+      {/* The scroll clips at its edges: 3 pt each side (given back by the margin) keep a field's focus ring whole. */}
+      <col w="full" gap={12} scrollY={phone} shrink={phone} minH={phone ? 0 : undefined} px={phone ? 3 : undefined} mx={phone ? -3 : undefined} onLayout={phone ? trackViewport : undefined}>
+        {header}
+        <col w="full" gap={narrow ? 8 : 10} pl={narrow ? 0 : 44}>
+          {saveNote ? (
+            <row role="note" align="center" gap={6}>
+              <Icon icon={Icons.stella.KeyRound} size={12} color={tokens.c.textBase} />
+              <text size={fontSize.sm} lineHeight={fontSize.sm * 1.45} color={tokens.c.textBase}>
+                {saveNote}
               </text>
             </row>
-            </row>
           ) : null}
-          <row align="center" gap={6} shrink={false}>
-            <Button
-              type="button"
-              variant="ghost"
-              className="pill-btn user-ask__decline-btn"
-              disabled={busy}
-              minH={32}
-              h={32}
-              px={16 + 1}
-              border="transparent"
-              fill={look.declineFill}
-              hover={look.declineHover}
-              press={look.declinePress}
-              color={tokens.c.textBase}
-              onClick={() => onDecline(note.trim())}
-            >
-              <T {...ACTION_TEXT} nowrap>
-                {t("userAsk.secureInput.decline")}
-              </T>
-            </Button>
-            <Button type="submit" variant="primary" className="pill-btn pill-btn--primary" disabled={busy} minH={32} h={32} px={16 + 1}>
-              <T {...ACTION_TEXT} nowrap>
-                {busy ? t("userAsk.secureInput.submitting") : t("userAsk.secureInput.submit")}
-              </T>
-            </Button>
-          </row>
-        </row>
+          {narrow ? (
+            // One field to a line, each the card's full width.
+            <col w="full" gap={12}>
+              {detail.fields.map((field) => (
+                <UserAskFieldRow
+                  key={field.id}
+                  field={field}
+                  busy={busy}
+                  relayed={relayed}
+                  narrow
+                  value={values[field.id] ?? ""}
+                  onValueChange={(next) => setValues((current) => ({ ...current, [field.id]: next }))}
+                />
+              ))}
+            </col>
+          ) : (
+            <row w="full" wrap gap={12} rowGap={10}>
+              {detail.fields.map((field) => (
+                <UserAskFieldRow
+                  key={field.id}
+                  field={field}
+                  busy={busy}
+                  relayed={relayed}
+                  narrow={false}
+                  value={values[field.id] ?? ""}
+                  onValueChange={(next) => setValues((current) => ({ ...current, [field.id]: next }))}
+                />
+              ))}
+            </row>
+          )}
+          {missing ? <UserAskError size={12}>{missing}</UserAskError> : null}
+          <UserAskNoteRow note={note} busy={busy} narrow={narrow} onChange={setNote} onEnter={submit} />
+        </col>
       </col>
+      <row w="full" align="center" justify="end" gap={6} wrap shrink={false} pl={narrow ? 0 : 44}>
+        {offersRemember ? (
+          <row grow={1} minW={0} shrink>
+          <row
+            align="center"
+            gap={7}
+            minW={0}
+            shrink
+            cursor="pointer"
+            title={
+              remember
+                ? t("userAsk.secureInput.rememberOn", { label: detail.save?.label ?? "", place: settingsPlace(t, "settings.secureValues.title") })
+                : t("userAsk.secureInput.rememberOff")
+            }
+            onPress={busy ? undefined : () => setRemember((on) => !on)}
+          >
+            <NativeCheckbox w={14} h={14} checked={remember} disabled={busy} accent={tokens.c.textStrong} onChange={setRemember} label={t(relayed ? "userAsk.secureInput.rememberRelayed" : "userAsk.secureInput.remember")} />
+            <text size={fontSize.sm} lineHeight={fontSize.sm * 1.45} tracking={APP_TRACKING} color={tokens.c.textBase} truncate nowrap minW={0}>
+              {t(relayed ? "userAsk.secureInput.rememberRelayed" : "userAsk.secureInput.remember")}
+            </text>
+          </row>
+          </row>
+        ) : null}
+        <row align="center" gap={6} shrink={false}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="pill-btn user-ask__decline-btn"
+            disabled={busy}
+            minH={32}
+            h={32}
+            px={16 + 1}
+            border="transparent"
+            fill={look.declineFill}
+            hover={look.declineHover}
+            press={look.declinePress}
+            color={tokens.c.textBase}
+            onClick={() => onDecline(note.trim())}
+          >
+            <T {...ACTION_TEXT} nowrap>
+              {t("userAsk.secureInput.decline")}
+            </T>
+          </Button>
+          <Button type="submit" variant="primary" className="pill-btn pill-btn--primary" disabled={busy} minH={32} h={32} px={16 + 1}>
+            <T {...ACTION_TEXT} nowrap>
+              {busy ? t("userAsk.secureInput.submitting") : t("userAsk.secureInput.submit")}
+            </T>
+          </Button>
+        </row>
+      </row>
     </Form>
+    </PhoneCardViewport.Provider>
   );
 }
 
+/** The note under the fields; its text lines up with theirs, close under them on a narrow card. */
+function UserAskNoteRow({ note, busy, narrow, onChange, onEnter }: { note: string; busy: boolean; narrow: boolean; onChange: (next: string) => void; onEnter: () => void }) {
+  const t = useT();
+  const tokens = useTokens();
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [wantFocus, setWantFocus] = useState(false);
+  const [trackView, inView] = useWhollyInView();
+  const phone = onPhone();
+  const placeholder = t("userAsk.secureInput.note");
+  return (
+    <row w="full" minH={narrow ? 34 : 36} mt={narrow ? -4 : -2} px={narrow ? 13 : 12} radius={12} fill={focused || hovered ? tokens.c.selectFill : undefined} onHover={setHovered} motion={{ dur: 0.12, bounce: 0 }} onLayout={phone ? trackView : undefined}>
+      {phone && !inView && !focused && !wantFocus ? (
+        <FieldLookalike text={note} placeholder={placeholder} masked={false} minH={narrow ? 34 : 36} px={0} onPress={busy ? () => {} : () => setWantFocus(true)} />
+      ) : (
+        <AskTextArea
+          value={note}
+          placeholder={placeholder}
+          disabled={busy}
+          maxLength={USER_ASK_MAX_NOTE}
+          size={fontSize.base}
+          py={narrow ? 7 : 8}
+          autoFocus={wantFocus}
+          onChange={onChange}
+          onEnter={onEnter}
+          onFocus={(next) => {
+            setFocused(next);
+            if (!next) setWantFocus(false);
+          }}
+        />
+      )}
+    </row>
+  );
+}
+
+/** A send that didn't go: a short banner over the card's top edge with ×, so the card keeps its height. */
+function UserAskErrorBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  const t = useT();
+  const tokens = useTokens();
+  const look = derive(tokens, "user-ask-error-banner", (k) => ({
+    fill: mix(k.c.danger, k.dark ? 18 : 9, k.c.background),
+    border: mix(k.c.danger, 35, "transparent"),
+    closeHover: mix(k.c.danger, 14, "transparent"),
+  }));
+  return (
+    <row
+      absolute={{ left: 8, right: 8, top: 8 }}
+      raise={3}
+      role="alert"
+      label={message}
+      align="center"
+      gap={8}
+      pl={12}
+      pr={4}
+      py={4}
+      minH={36}
+      radius={14}
+      fill={look.fill}
+      border={look.border}
+      shadows={tokens.shadow.md}
+      enter={{ opacity: 0, y: -4, dur: 0.18, bounce: 0 }}
+      exit={{ opacity: 0, dur: 0.12, bounce: 0 }}
+    >
+      <Icon icon={Icons.stella.AlertCircle} size={15} color={tokens.c.danger} />
+      <text grow={1} shrink minW={0} size={fontSize.sm} lineHeight={fontSize.sm * 1.4} tracking={APP_TRACKING} color={tokens.c.danger} maxLines={2} truncate="end">
+        {message}
+      </text>
+      <box role="button" label={t("userAsk.errors.dismiss")} focusable w={28} h={28} radius={14} center shrink={false} hover={look.closeHover} pressScale={0.92} onPress={onDismiss}>
+        <Icon icon={Icons.stella.X} size={14} color={tokens.c.danger} />
+      </box>
+    </row>
+  );
+}
 export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: UserAskSecureInputDetail }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -406,9 +596,9 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       if (busy) return;
       setBusy(true);
       setError(null);
-      const ok = await answerUserAsk({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
-      if (!ok) {
-        setError(t("userAsk.errors.answer"));
+      const sent = await sendUserAskAnswer({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
+      if (!sent.ok) {
+        setError(sent.reason ?? t("userAsk.errors.answer"));
         setBusy(false);
         return;
       }
@@ -432,12 +622,21 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
     [ask, busy, t],
   );
 
-  return (
+  const phone = onPhone();
+  const header = <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />;
+  const body = (
+    <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+  );
+  // On a phone a failed send floats over the card's top edge with × instead of adding a line under
+  // the buttons, which pushed the card up past the top bar.
+  return phone ? (
+    <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow} shrinks overlay={error ? <UserAskErrorBanner message={error} onDismiss={() => setError(null)} /> : null}>
+      {body}
+    </UserAskFrame>
+  ) : (
     <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow}>
-      <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />
-      <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+      {body}
       {error ? <UserAskError>{error}</UserAskError> : null}
     </UserAskFrame>
   );
 }
-

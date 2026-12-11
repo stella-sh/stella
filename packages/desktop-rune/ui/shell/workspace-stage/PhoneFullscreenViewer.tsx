@@ -159,14 +159,16 @@ function useViewerChatAttachment(item: DisplayTab): { added: boolean; toggle: ()
   return { added, toggle };
 }
 
-type ThumbSource = { kind: "image" | "video" | "pdf"; filePath: string; drivePath: string | null };
+/** `owner`: a Drive file in a paired computer's own Drive (its chat), whose picture comes only from there. */
+type ThumbSource = { kind: "image" | "video" | "pdf"; filePath: string; drivePath: string | null; owner: string | null };
 
 const thumbSourceOf = (entry: FileEntry): ThumbSource | null => {
   const payload = entry.payload;
   const drivePath = payload.cloudDrivePath ?? null;
-  if (payload.kind === "media" && payload.asset.kind === "image" && payload.asset.filePaths[0]) return { kind: "image", filePath: payload.asset.filePaths[0], drivePath };
-  if (payload.kind === "media" && payload.asset.kind === "video") return { kind: "video", filePath: payload.asset.filePath, drivePath };
-  if (payload.kind === "pdf") return { kind: "pdf", filePath: payload.filePath, drivePath };
+  const owner = drivePath ? (payload.cloudDriveOwner ?? null) : null;
+  if (payload.kind === "media" && payload.asset.kind === "image" && payload.asset.filePaths[0]) return { kind: "image", filePath: payload.asset.filePaths[0], drivePath, owner };
+  if (payload.kind === "media" && payload.asset.kind === "video") return { kind: "video", filePath: payload.asset.filePath, drivePath, owner };
+  if (payload.kind === "pdf") return { kind: "pdf", filePath: payload.filePath, drivePath, owner };
   return null;
 };
 
@@ -184,13 +186,13 @@ function ThumbImage({ url }: { url: string | null }) {
 
 function Thumb({ source }: { source: ThumbSource }) {
   const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
-  const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath));
+  const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath), source.owner);
   return <ThumbImage url={source.drivePath ? drive : local} />;
 }
 
 function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
   const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
-  const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath));
+  const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath), source.owner);
   const url = source.drivePath ? drive : local;
   if (!url) return null;
   const aspect = pngAspect(url);
@@ -250,7 +252,7 @@ function FilmstripTile({ entry, current, fromId, near, corners, cut }: { entry: 
 }
 
 /** Floating horizontal Liquid Glass filmstrip: 0 px when closed, smoothly revealed above the 3-element row on tap. */
-function FloatingFilmstrip({ item, items, index, sets, set, viewportWidth }: { item: DisplayTab; items: readonly FileEntry[]; index: number; sets: readonly StripSet[]; set: StripSet | null; viewportWidth: number }) {
+function FloatingFilmstrip({ item, items, index, sets, set, viewportWidth, onLayout }: { item: DisplayTab; items: readonly FileEntry[]; index: number; sets: readonly StripSet[]; set: StripSet | null; viewportWidth: number; onLayout: (r: { y: number }) => void }) {
   const current = items[index] ?? null;
   // Reveal the open item once: when it opens or another takes its place. Keyed by the tile id,
   // not the entry object: every chat event and file-index change rebuilds the entries, and
@@ -266,14 +268,16 @@ function FloatingFilmstrip({ item, items, index, sets, set, viewportWidth }: { i
   }, [currentTile]);
 
   return (
-    <FloatingFilmstripShell item={item} items={items} index={index} sets={sets} set={set} maxWidth={viewportWidth - STRIP_SIDE_MARGIN * 2} />
+    <FloatingFilmstripShell item={item} items={items} index={index} sets={sets} set={set} maxWidth={viewportWidth - STRIP_SIDE_MARGIN * 2} onLayout={onLayout} />
   );
 }
 
 const STRIP_RADIUS = flushRadius(STRIP_TILE);
 const STRIP_SIDE_MARGIN = 8;
+/** The line the filmstrip stands on: the row's top (the row is BAR_CONTROL_H tall with 8 pt under it; the strip keeps its own 8 pt gap). */
+const STRIP_SLOT = { left: 0, right: 0, bottom: BAR_CONTROL_H + 8 } as const;
 
-function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth }: { item: DisplayTab; items: readonly FileEntry[]; index: number; sets: readonly StripSet[]; set: StripSet | null; maxWidth: number }) {
+function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLayout }: { item: DisplayTab; items: readonly FileEntry[]; index: number; sets: readonly StripSet[]; set: StripSet | null; maxWidth: number; onLayout: (r: { y: number }) => void }) {
   const t = useTokens();
   const locale = useLocale();
   const caption = sets.length > 1 && set ? shortWhen(set.at, locale) : null;
@@ -295,6 +299,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth }: { i
       border={material.border}
       enter={{ opacity: 0, y: 12, scale: 0.96, dur: 0.24, bounce: 0.08 }}
       exit={{ opacity: 0, y: 10, scale: 0.97, dur: 0.16 }}
+      onLayout={onLayout}
     >
       <GlassSheen radius={22} />
       {/* Items joining or leaving land at once (`instant`), preventing scroll-anchoring creep. */}
@@ -1032,10 +1037,10 @@ function ViewVersionsPage({ filePath, versions, preview, onPicked }: { filePath:
 }
 
 /** Memoized: the pager moves its slot every frame of a drag without the content inside re-rendering. */
-const ViewerBody = memo(function ViewerBody({ item, surface, active }: { item: DisplayTab; surface: ViewerSurface; active: boolean }) {
+const ViewerBody = memo(function ViewerBody({ item, surface, active, drawn }: { item: DisplayTab; surface: ViewerSurface; active: boolean; drawn?: boolean }) {
   useLayoutEffect(() => () => viewerItems.setMenu(item.id, null), [item.id]);
   return (
-    <RetainedSurface id={`file-viewer-item-${surface === DOCKED ? "docked" : "window"}-${item.id}`} active={active} layered>
+    <RetainedSurface id={`file-viewer-item-${surface === DOCKED ? "docked" : "window"}-${item.id}`} active={active} drawn={drawn} layered>
       <ViewerSurfaceContext value={surface}>
         <ViewerItemContext value={item.id}>
           <DeferredDisplayContent render={item.render} immediate={IMMEDIATE_KINDS.has(item.kind)} />
@@ -1045,7 +1050,7 @@ const ViewerBody = memo(function ViewerBody({ item, surface, active }: { item: D
   );
 });
 
-const renderDockedBody = (body: PagerBody) => <ViewerBody item={body.item} surface={DOCKED} active={body.active} />;
+const renderDockedBody = (body: PagerBody) => <ViewerBody item={body.item} surface={DOCKED} active={body.active} drawn={body.drawn} />;
 
 /**
  * Full-bleed edge-to-edge Mobile Rune viewer for every file and Stella View (V4 thumb-zone layout),
@@ -1098,16 +1103,37 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
   // Where the bottom row starts, for the chat's new-reply peek to sit above (ChatColumn); none
   // while the viewer is closed. The row and the composer stay up the whole time a file is open:
   // tapping a picture or video doesn't hide them.
+  // The row's top is the filmstrip's while it shows, since it floats over the row.
   const rowShown = Boolean(shown && open);
-  const noteRowTop = useCallback((r: { y: number }) => notePhoneViewerRowTop(r.y), []);
+  const rowTops = useRef<{ row: number | null; strip: number | null }>({ row: null, strip: null });
+  const publishRowTop = useCallback(() => {
+    const { row, strip } = rowTops.current;
+    notePhoneViewerRowTop(row === null ? null : strip === null ? row : Math.min(row, strip));
+  }, []);
+  const noteRowTop = useCallback((r: { y: number }) => {
+    rowTops.current.row = r.y;
+    publishRowTop();
+  }, [publishRowTop]);
+  const noteStripTop = useCallback((r: { y: number }) => {
+    rowTops.current.strip = r.y;
+    publishRowTop();
+  }, [publishRowTop]);
   useEffect(() => {
-    if (!rowShown) notePhoneViewerRowTop(null);
+    if (rowShown) return;
+    rowTops.current = { row: null, strip: null };
+    notePhoneViewerRowTop(null);
   }, [rowShown]);
   useEffect(() => () => notePhoneViewerRowTop(null), []);
 
   const { detail: meta } = useViewerItem(shown?.id ?? null);
   const { items: siblings, index: siblingIndex, sets: siblingSets, set: siblingSet } = useViewerSiblings(shown?.id ?? "", shown?.kind ?? "text");
   const hasSiblings = siblingIndex !== -1 && siblings.length > 1;
+  const stripShown = stripOpen && hasSiblings;
+  useEffect(() => {
+    if (stripShown || rowTops.current.strip === null) return;
+    rowTops.current.strip = null;
+    publishRowTop();
+  }, [stripShown, publishRowTop]);
   // A pull down on the page: away from full screen (the backdrop and row go), and until it is home or gone.
   const [pulled, setPulled] = useState({ away: false, uncovered: false });
   const onPulled = useCallback((next: { away: boolean; uncovered: boolean }) => setPulled((was) => (was.away === next.away && was.uncovered === next.uncovered ? was : next)), []);
@@ -1147,12 +1173,12 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
   // Top is completely free of chrome — inset only clears the status bar cleanly.
   const topInset = safeTop + 8;
   // Bottom clears the tab bar, the composer, the 3-piece row (and the filmstrip when open).
-  const bottomInset = rowBottom + BAR_CONTROL_H + (stripOpen && hasSiblings ? 84 : 20);
+  const bottomInset = rowBottom + BAR_CONTROL_H + (stripShown ? 84 : 20);
   // Media (images/videos) fit cleanly above the resting 3-piece row with 10 pt breathing room so 100% is visible by default.
   const mediaBottom = rowBottom + BAR_CONTROL_H + 10;
   const viewerInsets = useMemo(
-    () => ({ top: topInset, bottom: bottomInset, safeTop, mediaBottom }),
-    [topInset, bottomInset, safeTop, mediaBottom],
+    () => ({ top: topInset, bottom: bottomInset, safeTop, mediaBottom, keyboardBase: barBase }),
+    [topInset, bottomInset, safeTop, mediaBottom, barBase],
   );
   const nativeScrollFeather = Boolean(shown && shown.kind !== "image" && shown.kind !== "video" && shown.kind !== "canvas" && shown.kind !== "url" && safeTop > 0);
   const featherH = safeTop + 12;
@@ -1270,8 +1296,8 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
         // frame for frame; an anchored box keeps 8 pt inside the window, so it is 16 pt narrower
         // and its content reaches back out. Until the composer has laid out it stands `rowBottom`
         // over the outer, a zero-height line (a frame springs against its parent's top, and a
-        // parent that grew from its bottom would move that top at once). The inner carries the
-        // filmstrip's spring.
+        // parent that grew from its bottom would move that top at once). The inner fades the row
+        // on a pull; the filmstrip stands over it in a slot of its own and only it moves.
         <col
           id="phone-viewer-bottom-stack"
           absolute={{ left: 0, right: 0, bottom: 0 }}
@@ -1297,14 +1323,21 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
           inert={pulled.away}
           onLayout={noteRowTop}
         >
-          {stripOpen && hasSiblings ? <FloatingFilmstrip item={shown} items={siblings} index={siblingIndex} sets={siblingSets} set={siblingSet} viewportWidth={geo.viewportWidth} /> : null}
+          {/* The filmstrip floats over the row, out of its layout: in the column it pushed the row
+              down a strip's height in the frame it came or went, and the row sprang back (the
+              column's spring), so the row and the composer under it seemed to move with it. It stands
+              on a zero-height line at the row's top that never moves, so it rises and fades in, and
+              fades out, in place (a slot sized to it would drop the leaving strip onto the row). */}
+          <col absolute={STRIP_SLOT} h={0} justify="end" align="center">
+            {stripShown ? <FloatingFilmstrip item={shown} items={siblings} index={siblingIndex} sets={siblingSets} set={siblingSet} viewportWidth={geo.viewportWidth} onLayout={noteStripTop} /> : null}
+          </col>
           <FloatingThumbBar
             item={shown}
             viewportWidth={geo.viewportWidth}
             status={status}
             meta={meta}
             hasSiblings={hasSiblings}
-            stripOpen={stripOpen && hasSiblings}
+            stripOpen={stripShown}
             menuOpen={menuOpen}
             onToggleStrip={toggleStrip}
             onSetMenuOpen={setOptionsMenu}

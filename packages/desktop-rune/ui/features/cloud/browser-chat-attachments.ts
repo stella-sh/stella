@@ -731,6 +731,38 @@ export const browserAttachmentUploads = {
       posterFor(id, file);
     }
   },
+  /**
+   * Adds files picked as one batch (a share from another app) whole or not at all, keyed by each
+   * file's local path: a file already here (in this draft or any other, or sent) isn't added again,
+   * so adding the same batch twice adds only what's missing. Adds nothing when the chat's tray has
+   * no room for all that's missing. `already` says how many were here before.
+   */
+  addBatch(
+    files: readonly File[],
+    owner: string = currentOwner,
+  ): { ok: true; already: number } | { ok: false; needed: number; room: number } {
+    restore();
+    const pathOf = (file: File) => {
+      const localPath = Reflect.get(file, "path");
+      return typeof localPath === "string" && localPath ? localPath : null;
+    };
+    const here = () => new Set(uploads.flatMap((entry) => (entry.localPath ? [entry.localPath] : [])));
+    const before = here();
+    const missing = files.filter((file) => {
+      const localPath = pathOf(file);
+      return !localPath || !before.has(localPath);
+    });
+    const room = Math.max(0, BROWSER_ATTACHMENT_MAX_FILES - unsentFor(owner).length);
+    if (missing.length > room) return { ok: false, needed: missing.length, room };
+    browserAttachmentUploads.add(missing, owner);
+    const after = here();
+    const added = missing.every((file) => {
+      const localPath = pathOf(file);
+      return !localPath || after.has(localPath);
+    });
+    if (!added) return { ok: false, needed: missing.length, room };
+    return { ok: true, already: files.length - missing.length };
+  },
   retry(id: string) {
     const entry = uploads.find((upload) => upload.id === id);
     if (entry?.status !== "error" || !entry.file || rejectReason(entry.file)) return;
@@ -786,6 +818,18 @@ export const browserAttachmentUploads = {
       gone.forEach(revokePreview);
       gone.forEach(discardStaged);
     }, PREVIEW_RELEASE_DELAY_MS);
+  },
+  /**
+   * Forgets every other account's uploads (an account removed from this device), letting go of
+   * their staged copies; `keep` null forgets every account's.
+   */
+  retainAccount(keep: string | null) {
+    restore();
+    const gone = uploads.filter((entry) => {
+      const scope = ownerAccountScope(entry.owner);
+      return scope !== keep && scope.startsWith("account:");
+    });
+    for (const entry of gone) browserAttachmentUploads.remove(entry.id);
   },
   /** Lets go of this account's uploads whose send is no longer waiting (accepted or dismissed). */
   releaseSent(accountScope: string, waitingClientMsgIds: ReadonlySet<string>) {

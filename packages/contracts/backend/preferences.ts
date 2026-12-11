@@ -96,6 +96,8 @@ export type PreferenceCalls = {
       contact?: string;
       appVersion?: string;
       platform?: string;
+      /** Leaves out the sender's name, email, contact and account; nothing on the note can be answered. */
+      anonymous?: boolean;
     };
     result: null;
   };

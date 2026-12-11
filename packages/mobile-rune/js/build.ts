@@ -149,7 +149,7 @@ const COMPUTER_CHAT_FILES = new Map<string, (text: string) => string>([
     (text) => {
       const read = "window.desktop?.chatEvidence";
       if (text.split(read).length !== 3) throw new Error("drive evidence: use-drive-evidence-cards.ts no longer reads window.desktop?.chatEvidence twice as before");
-      return text.replaceAll(read, "(globalThis as { __stellaChatEvidence?: { driveCards?: (files: unknown[]) => Promise<EvidenceCard[]> } }).__stellaChatEvidence");
+      return text.replaceAll(read, "(globalThis as { __stellaChatEvidence?: { driveCards?: (files: unknown[], options?: { generation?: number }) => Promise<EvidenceCard[]> } }).__stellaChatEvidence");
     },
   ],
   [

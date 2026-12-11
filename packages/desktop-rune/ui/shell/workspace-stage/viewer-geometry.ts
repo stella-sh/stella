@@ -100,7 +100,19 @@ export const reportComposerArea = (area: ComposerArea | null): void => {
   if (same) return;
   composerArea = area;
   refreshGeometry();
+  for (const listener of composerTopListeners) listener();
 };
+
+const composerTopListeners = new Set<() => void>();
+const readComposerTop = (): number | null => (composerArea ? Math.round(composerArea.top) : null);
+const subscribeComposerTop = (listener: () => void) => {
+  composerTopListeners.add(listener);
+  return () => {
+    composerTopListeners.delete(listener);
+  };
+};
+/** The top edge (window points) of the shown composer area, whatever sits above the composer included; null while no composer shows. */
+export const useComposerAreaTop = (): number | null => useSyncExternalStore(subscribeComposerTop, readComposerTop, readComposerTop);
 
 /** The frame a look gives the stage and the viewers (`layout.viewerFrame`); `undefined` puts them back under the top bar, window wide. */
 export const reportStageFrame = (source: StageFrameSource | undefined, rtl: boolean): void => {

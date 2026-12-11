@@ -6,6 +6,7 @@
 /// <reference path="./natives.d.ts" />
 
 import { isOnline, noteNetworkFailure, noteResponse, setConnectivityFetch } from "./connectivity";
+import { httpCacheInvalidate, httpCachePlan, httpCacheRevalidated, httpCacheStorable, httpCacheStore, type HttpCachePlan } from "./http-cache";
 
 const g = globalThis as any;
 const N = __native;
@@ -876,7 +877,14 @@ class RequestPoly {
   async arrayBuffer() { const b = await bodyBytes(this._body, this.headers); return (typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array()).slice().buffer; }
 }
 
-type Pending = { resolve: (r: ResponsePoly) => void; reject: (e: unknown) => void; controller?: any; response?: ResponsePoly; sent?: (loaded: number, total: number) => void; url?: string; quiet?: boolean };
+type Pending = {
+  resolve: (r: ResponsePoly) => void; reject: (e: unknown) => void; controller?: any; response?: ResponsePoly; sent?: (loaded: number, total: number) => void; url?: string; quiet?: boolean;
+  /** The HTTP cache's part in a GET (js/http-cache.ts), and the body being kept as it streams. */
+  cache?: HttpCachePlan; keep?: { status: number; headers: Record<string, string>; chunks: Uint8Array[]; bytes: number } | null;
+  /** An unsafe request: what is kept for its URL goes once it succeeds. */
+  unsafe?: boolean;
+};
+const KEEP_MAX_BYTES = 2 * 1024 * 1024;
 const fetches = new Map<number, Pending>();
 let nextFetch = 1;
 g.__fetchEvent = (id: number, kind: string, a?: any, b?: any, c?: any) => {
@@ -884,6 +892,23 @@ g.__fetchEvent = (id: number, kind: string, a?: any, b?: any, c?: any) => {
   if (!p) return;
   if (kind === "head") {
     noteResponse();
+    if (p.unsafe && a >= 200 && a < 400 && p.url) httpCacheInvalidate(p.url);
+    if (p.cache && a === 304) {
+      // Our own conditional request: the kept response answers it; the 304 has no body to read.
+      const kept = httpCacheRevalidated(p.cache, new HeadersPoly(b).toObject());
+      if (kept) {
+        const r = new ResponsePoly(kept.body, { status: kept.status, headers: kept.headers });
+        r.url = c ?? p.url ?? "";
+        p.response = r;
+        p.controller = null;
+        p.resolve(r);
+        return;
+      }
+    }
+    if (p.cache) {
+      const headers = new HeadersPoly(b).toObject();
+      p.keep = httpCacheStorable(a, headers) ? { status: a, headers, chunks: [], bytes: 0 } : null;
+    }
     let controller: any;
     const stream = new ReadableStreamPoly({ start: (ctl: any) => { controller = ctl; }, cancel: () => { N.fetchAbort(id); fetches.delete(id); } });
     const r = new ResponsePoly(stream, { status: a, headers: b });
@@ -895,9 +920,20 @@ g.__fetchEvent = (id: number, kind: string, a?: any, b?: any, c?: any) => {
     p.sent?.(a, b);
   } else if (kind === "data") {
     p.controller?.enqueue(a);
+    if (p.keep) {
+      const chunk = toBytes(a);
+      p.keep.bytes += chunk.byteLength;
+      if (p.keep.bytes > KEEP_MAX_BYTES) p.keep = null;
+      else p.keep.chunks.push(chunk);
+    }
   } else if (kind === "end") {
     p.controller?.close();
     fetches.delete(id);
+    if (p.keep && p.cache) {
+      const { status, headers, chunks } = p.keep;
+      p.keep = null;
+      try { httpCacheStore(p.cache, p.url ?? "", status, headers, concat(chunks)); } catch (e) { console.warn("[http-cache] keep failed", e); }
+    }
   } else if (kind === "error") {
     const err = new TypeError(`Network request failed: ${a}`);
     if (p.response) p.controller?.error(err);
@@ -908,9 +944,23 @@ g.__fetchEvent = (id: number, kind: string, a?: any, b?: any, c?: any) => {
   }
 };
 
+/**
+ * Answers for URL schemes the app itself serves (js/link-drive.ts's `stella-link-drive:`), set with
+ * `globalThis.__fetchScheme(scheme, answer)`: their requests never reach the network.
+ */
+const ownSchemes = new Map<string, (request: RequestPoly) => Promise<ResponsePoly>>();
+g.__fetchScheme = (scheme: string, answer: (request: RequestPoly) => Promise<ResponsePoly>) => void ownSchemes.set(scheme, answer);
+
 g.fetch = async (input: string | URLPoly | RequestPoly, init: any = {}): Promise<ResponsePoly> => {
   const req = new RequestPoly(input, init);
   const url = String(req.url);
+  const own = ownSchemes.get(url.slice(0, url.indexOf(":") + 1));
+  if (own) {
+    if (req.signal?.aborted) throw req.signal.reason;
+    const response = await own(req);
+    response.url = url;
+    return response;
+  }
   if (url.startsWith("data:")) {
     const m = /^data:([^,]*?)(;base64)?,(.*)$/s.exec(url);
     const raw = m?.[2] ? atob(m[3]!) : decodeURIComponent(m?.[3] ?? "");
@@ -933,9 +983,18 @@ g.fetch = async (input: string | URLPoly | RequestPoly, init: any = {}): Promise
   const bodyFile = req._body instanceof BlobPoly ? req._body._file : null;
   if (bodyFile && (req._body as BlobPoly).type && !req.headers.has("content-type")) req.headers.set("content-type", (req._body as BlobPoly).type);
   const body = bodyFile ? undefined : await bodyBytes(req._body, req.headers);
+  const cache = body === undefined && !bodyFile ? httpCachePlan(req.method, url, req.headers, req.cache) : null;
+  if (cache?.serve && cache.stored && cache.body) {
+    if (cache.revalidate) revalidateBehind(url, init, cache.key);
+    const r = new ResponsePoly(cache.body, { status: cache.stored.status, headers: cache.stored.headers });
+    r.url = url;
+    return r;
+  }
+  if (cache?.conditional) for (const [k, v] of Object.entries(cache.conditional)) req.headers.set(k, v);
+  const unsafe = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
   const id = nextFetch++;
   return new Promise<ResponsePoly>((resolve, reject) => {
-    fetches.set(id, { resolve, reject, sent: init.__onUploadProgress, url, quiet: init.__connectivityCheck === true });
+    fetches.set(id, { resolve, reject, sent: init.__onUploadProgress, url, quiet: init.__connectivityCheck === true, ...(cache ? { cache } : {}), ...(unsafe ? { unsafe } : {}) });
     req.signal?.addEventListener("abort", () => {
       const p = fetches.get(id);
       fetches.delete(id);
@@ -947,6 +1006,18 @@ g.fetch = async (input: string | URLPoly | RequestPoly, init: any = {}): Promise
     N.fetch(id, { url, method: req.method, headers: req.headers.toObject(), redirect: req.redirect, credentials: req.credentials, ...(bodyFile ? { bodyFile } : {}) }, body);
   });
 };
+
+/** A kept response served within its stale-while-revalidate window is checked again behind it, once at a time per entry. */
+const revalidating = new Set<string>();
+function revalidateBehind(url: string, init: any, key: string) {
+  if (revalidating.has(key)) return;
+  revalidating.add(key);
+  const { signal: _signal, ...rest } = init ?? {};
+  void g.fetch(url, { ...rest, cache: "no-cache" })
+    .then((r: ResponsePoly) => r.bytes())
+    .catch(() => undefined)
+    .finally(() => revalidating.delete(key));
+}
 
 // The connectivity checks go through the same natives, marked so their own failures don't start another.
 setConnectivityFetch((url, init) => g.fetch(url, { ...init, __connectivityCheck: true }));
@@ -1105,6 +1176,7 @@ g.__wsEvent = (id: number, kind: string, a?: any, b?: any) => {
   else if (kind === "error") { ws.dispatchEvent(new EventPoly("error")); ws._closed(1006, String(a ?? "")); }
 };
 g.WebSocket = WebSocketPoly;
+g.__wsPolyfill = WebSocketPoly;
 
 // ------------------------------------------------------------------ crypto
 

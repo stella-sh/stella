@@ -6,12 +6,12 @@ import type {
   UserAskAnswerFieldValue,
 } from "@stella/contracts/user-ask";
 import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
-import { userAskAwaitsAnswer } from "@stella/contracts/user-ask";
+import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer } from "@stella/contracts/user-ask";
 import { getDesktopApi } from "@/platform/desktop/api";
 import { isWebsiteHost } from "@/platform/capabilities";
 import { backendClient, backendUrl } from "@/platform/backend/backend-client";
 import { getAuthHeaders } from "@/global/auth/services/auth-token";
-import { sealUserAskValueOnWeb } from "./web-user-ask-seal";
+import { hybridPinKey, hybridPinServer, sealUserAskValue, type UserAskHybridPeers } from "@stella/contracts/user-ask-seal";
 import {
   fetchWithDeadline,
   REQUEST_BUDGET_MS,
@@ -156,6 +156,32 @@ const refreshWebAsks = async (): Promise<void> => {
   if (body && Array.isArray(body.open)) replaceAsks(relayedRows(body.open));
 };
 
+const LEGACY_HYBRID_PEERS_KEY = "stella.userAsk.hybridPeers.v1";
+
+const legacyHybridPeer = (peer: string): boolean => {
+  const stored = window.localStorage.getItem(LEGACY_HYBRID_PEERS_KEY);
+  if (stored === null) return false;
+  try {
+    const parsed = JSON.parse(stored) as unknown;
+    return !Array.isArray(parsed) || parsed.includes(peer);
+  } catch {
+    return true;
+  }
+};
+
+const webHybridPeers = (server: string): UserAskHybridPeers => ({
+  has: (peer) =>
+    window.localStorage.getItem(hybridPinKey({ server, peer, purpose: "user-ask" })) === "1" || legacyHybridPeer(peer),
+  add: (peer) => {
+    const key = hybridPinKey({ server, peer, purpose: "user-ask" });
+    if (window.localStorage.getItem(key) === "1") return;
+    window.localStorage.setItem(key, "1");
+    if (window.localStorage.getItem(key) !== "1") {
+      throw new Error("Stella couldn't remember that this device sent a post-quantum key, so the value was not sent.");
+    }
+  },
+});
+
 const sealWebFields = async (
   ask: UserAsk,
   fields: readonly UserAskAnswerFieldValue[],
@@ -169,28 +195,48 @@ const sealWebFields = async (
       return {
         fieldId: entry.fieldId,
         kind: "sealed",
-        sealed: await sealUserAskValueOnWeb({
+        sealed: sealUserAskValue({
           askId: ask.askId,
           fieldId: entry.fieldId,
           value: entry.value,
           recipientKey: ask.recipientKey,
+          ...(ask.originDeviceId === USER_ASK_CLOUD_ORIGIN_DEVICE_ID
+            ? {}
+            : { ratchet: { peer: ask.originDeviceId, peers: webHybridPeers(hybridPinServer(backendUrl ?? "")) } }),
         }),
       };
     }),
   );
 };
 
-const answerWebAsk = async (answer: UserAskAnswer): Promise<boolean> => {
+/** What became of an answer: sent, or why not. `reason` is a sentence the person can act on, when there is one. */
+export type UserAskSendResult = { ok: true } | { ok: false; reason?: string };
+
+// A failed send says why in the device's log: the card shows a short line, and without this a
+// failure that never left the device (say, sealing) looked the same as one the server refused.
+const notSent = (askId: string, why: string, reason?: string): UserAskSendResult => {
+  console.warn(`[user-ask] ${askId}: answer not sent: ${why}`);
+  return reason ? { ok: false, reason } : { ok: false };
+};
+
+const refusal = async (response: Response): Promise<string | undefined> => {
+  if (response.status < 400 || response.status >= 500) return undefined;
+  const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof body?.error === "string" && body.error.trim() ? body.error.trim() : undefined;
+};
+
+const answerWebAsk = async (answer: UserAskAnswer): Promise<UserAskSendResult> => {
   const ask = openAsks.find((candidate) => candidate.askId === answer.askId);
-  if (!ask) return false;
+  if (!ask) return notSent(answer.askId, "the ask is no longer open here");
   let sealed: UserAskAnswer;
   try {
     sealed =
       answer.kind === "fields"
         ? { ...answer, fields: await sealWebFields(ask, answer.fields) }
         : answer;
-  } catch {
-    return false;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return notSent(answer.askId, `sealing failed: ${message}`, message);
   }
   const post = async (revision: number) =>
     await webAsksRequest(`/${encodeURIComponent(answer.askId)}/answer`, {
@@ -201,10 +247,15 @@ const answerWebAsk = async (answer: UserAskAnswer): Promise<boolean> => {
   if (response?.status === 409) {
     await refreshWebAsks();
     const current = openAsks.find((candidate) => candidate.askId === answer.askId);
-    if (!current) return false;
+    if (!current) return notSent(answer.askId, "the ask closed while it was being answered");
     response = await post(current.revision);
   }
-  return response?.ok === true;
+  if (!response) return notSent(answer.askId, "no response (offline, signed out or timed out)");
+  if (!response.ok) {
+    const reason = await refusal(response);
+    return notSent(answer.askId, `the server answered ${response.status}${reason ? `: ${reason}` : ""}`, reason);
+  }
+  return { ok: true };
 };
 
 const attachBridge = () => {
@@ -265,33 +316,38 @@ export const refreshUserAsks = async (): Promise<void> => {
   return await refreshInFlight;
 };
 
-export const answerUserAsk = async (answer: UserAskAnswer): Promise<boolean> => {
-  if (answered.has(answer.askId)) return true;
+/** Sends an answer and says why when it didn't go (`answerUserAsk` for a yes or no). */
+export const sendUserAskAnswer = async (answer: UserAskAnswer): Promise<UserAskSendResult> => {
+  if (answered.has(answer.askId)) return { ok: true };
   if (isWebsiteHost()) {
     answered.add(answer.askId);
-    if (!(await answerWebAsk(answer))) {
+    const result = await answerWebAsk(answer);
+    if (!result.ok) {
       answered.delete(answer.askId);
-      return false;
+      return result;
     }
     dropAsk(answer.askId);
-    return true;
+    return result;
   }
   const bridge = userAskBridge();
-  if (!bridge?.answer) return false;
+  if (!bridge?.answer) return notSent(answer.askId, "this window has no way to answer");
   answered.add(answer.askId);
   try {
-    const result = await bridge.answer(answer);
+    const result = (await bridge.answer(answer)) as { ok?: boolean; error?: unknown } | undefined;
     if (result?.ok === false) {
       answered.delete(answer.askId);
-      return false;
+      return notSent(answer.askId, typeof result.error === "string" ? result.error : "refused");
     }
     dropAsk(answer.askId);
-    return true;
-  } catch {
+    return { ok: true };
+  } catch (error) {
     answered.delete(answer.askId);
-    return false;
+    return notSent(answer.askId, error instanceof Error ? error.message : String(error));
   }
 };
+
+export const answerUserAsk = async (answer: UserAskAnswer): Promise<boolean> =>
+  (await sendUserAskAnswer(answer)).ok;
 
 export const declineUserAsk = async (
   askId: string,

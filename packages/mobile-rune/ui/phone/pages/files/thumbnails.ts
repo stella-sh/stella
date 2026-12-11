@@ -3,6 +3,9 @@ import { backendClient } from "@/platform/backend/backend-client";
 import { setPhoneDrivePictures, setPhoneDriveThumbnails } from "../../../../../desktop-rune/ui/shell/phone";
 import { fileExtension, type ThumbnailKind } from "./model";
 import { phoneRequest } from "../../../native/app";
+import { diagnosticsOwner } from "../../../../js/diagnostics";
+import { remoteConversations } from "@stella/contracts/remote-conversations";
+import { deviceFilesCurrent, deviceFilesGeneration, deviceFilesToken } from "@/features/workspace-display/device-files-generation";
 
 // packages/mobile's file-thumbnails in Rune: a Drive file's picture, a video's poster frame, a
 // recording's waveform, a document's first page (Quick Look's, as RN renders PDFs and Office
@@ -27,7 +30,8 @@ const CONCURRENCY = 3;
 const RETRY_AFTER_MS = 60_000;
 const MAX_KEPT = 600;
 const SAVE_AFTER_MS = 1_500;
-const INDEX_VERSION = 3;
+/** 4: keys carry the server and account they were made under (thumbnailOwner). */
+const INDEX_VERSION = 4;
 
 const PENDING: ThumbnailState = { status: "pending" };
 const NONE: ThumbnailState = { status: "none" };
@@ -44,8 +48,45 @@ const failed = new Map<string, number>();
 /** Files that have no picture (an Office document Android can't draw), by the version found so: not downloaded again for it. */
 const pictureless = new Map<string, number>();
 const listeners = new Map<string, Set<() => void>>();
-const queue: { id: string; version: number; run: () => Promise<Thumbnail | null> }[] = [];
-const running = new Set<string>();
+/**
+ * One thumbnail being made: the account generation it started under (device-files-generation),
+ * the stop for its downloads, and every file it writes or has the phone write. Work that outlives
+ * its account (a sign-out, another account signing in) keeps none of it: its files are removed,
+ * and it neither keeps an index entry nor publishes a picture.
+ */
+type Work = { started: number; controller: AbortController; wrote: Set<string> };
+type Job = { id: string; version: number; run: (work: Work) => Promise<Thumbnail | null> };
+const queue: Job[] = [];
+const running = new Map<string, Work>();
+/** Every piece of work under way, the file viewer's strip's included: stopped when the account's files go. */
+const working = new Set<Work>();
+
+class StaleWork extends Error {}
+
+const startWork = (): Work => {
+  const work: Work = { started: deviceFilesGeneration(), controller: new AbortController(), wrote: new Set() };
+  working.add(work);
+  return work;
+};
+
+/** Throws once the account the work started for is gone, before it writes anything more. */
+const stillCurrent = (work: Work) => {
+  if (!deviceFilesCurrent(work.started)) throw new StaleWork();
+};
+
+/** A file this work writes (or has the phone write): removed if the work turns out to be stale. */
+const writing = (work: Work, path: string): string => {
+  work.wrote.add(path);
+  return path;
+};
+
+/** The work is over. True when it is still the signed-in account's; else everything it wrote is removed. */
+const finishWork = (work: Work): boolean => {
+  working.delete(work);
+  if (deviceFilesCurrent(work.started)) return true;
+  for (const path of work.wrote) __native.removeFile(path);
+  return false;
+};
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const keptEntries = (): Map<string, Kept> => {
@@ -54,9 +95,25 @@ const keptEntries = (): Map<string, Kept> => {
   try {
     const parsed = JSON.parse(__native.readText(indexPath()) ?? "{}") as { version?: number; entries?: [string, Kept][] };
     if (parsed.version === INDEX_VERSION && Array.isArray(parsed.entries)) for (const [id, entry] of parsed.entries) kept.set(id, entry);
+    else if (parsed.version !== undefined) dropUnownedPictures();
   } catch {}
   return kept;
 };
+
+/** An older index's pictures were kept by Drive path alone, whoever's they were: gone, never shown to whoever signs in next. */
+const dropUnownedPictures = () => {
+  for (const name of __native.listFiles?.(folder()) ?? []) if (name !== "index.json") __native.removeFile(`${folder()}/${name}`);
+};
+
+/**
+ * Whose Drive a thumbnail is of: this server and its signed-in account (diagnostics' owner tag).
+ * Two accounts on one phone can have files at the same path; a picture is only ever found again
+ * under the account it was made for. Null while the session is unknown or signed out: no Drive.
+ */
+const thumbnailOwner = (): string | null => diagnosticsOwner() ?? null;
+const thumbnailId = (owner: string, kind: ThumbnailKind, drivePath: string) => `${owner}|${kind}|${drivePath}`;
+/** A paired computer's file (`peer`: that computer's chat), kept apart from the account Drive's file at the same path. */
+const peerThumbnailId = (owner: string, peer: string, kind: ThumbnailKind, drivePath: string) => `${owner}|computer:${peer}|${kind}|${drivePath}`;
 
 const save = () => {
   saveTimer = null;
@@ -72,7 +129,9 @@ const restored = (thumbnail: Stored): Thumbnail => (thumbnail.kind === "image" ?
 
 /** The picture this cache keeps for a Drive image, if any (the file viewer's strip shows it). */
 export const keptDrivePicture = (drivePath: string): string | null => {
-  const known = keptEntries().get(`image|${drivePath}`)?.thumbnail;
+  const owner = thumbnailOwner();
+  if (!owner) return null;
+  const known = keptEntries().get(thumbnailId(owner, "image", drivePath))?.thumbnail;
   return known?.kind === "image" ? `${folder()}/${known.file}` : null;
 };
 
@@ -104,21 +163,23 @@ const publish = (id: string, state: ThumbnailState) => {
   for (const listener of listeners.get(id) ?? []) listener();
 };
 
-const pathFor = (id: string, version: number, extension: string) => `${folder()}/${hashOf(`${id}|${version}`)}.${extension}`;
+/** A file this work makes. Named by the account generation too: a stale job's clean-up never removes what newer work wrote for the same file. */
+const pathFor = (work: Work, id: string, version: number, extension: string) => `${folder()}/${hashOf(`${id}|${version}|${work.started}`)}.${extension}`;
 
 /** A file's bytes into the cache folder, or null when it is empty or larger than `max`. */
-const fetchTo = async (url: string, path: string, max: number): Promise<string | null> => {
-  const response = await fetch(url);
+const fetchTo = async (work: Work, url: string, path: string, max: number): Promise<string | null> => {
+  const response = await fetch(url, { signal: work.controller.signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const length = Number(response.headers.get("content-length") ?? 0);
   if (length > max) return null;
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength === 0 || bytes.byteLength > max) return null;
-  return __native.writeFile(path, bytes) ? path : null;
+  stillCurrent(work);
+  return __native.writeFile(writing(work, path), bytes) ? path : null;
 };
 
-const download = async (url: string, id: string, version: number, extension: string): Promise<Thumbnail | null> => {
-  const path = await fetchTo(url, pathFor(id, version, extension), MAX_IMAGE_BYTES);
+const download = async (work: Work, url: string, id: string, version: number, extension: string): Promise<Thumbnail | null> => {
+  const path = await fetchTo(work, url, pathFor(work, id, version, extension), MAX_IMAGE_BYTES);
   return path ? { kind: "image", path } : null;
 };
 
@@ -126,10 +187,10 @@ const download = async (url: string, id: string, version: number, extension: str
 const QUICK_LOOK_IMAGES = new Set(["heic", "heif", "avif", "tif", "tiff"]);
 
 /** Quick Look's picture of a downloaded file, written beside it as a JPEG; the download is dropped. */
-const quickLook = async (source: string, id: string, version: number): Promise<{ path: string; aspect: number } | null> => {
-  const out = pathFor(id, version, "jpg");
+const quickLook = async (work: Work, source: string, id: string, version: number): Promise<{ path: string; aspect: number } | null> => {
+  const out = writing(work, pathFor(work, id, version, "jpg"));
   try {
-    const result = await phoneRequest<{ path: string; width: number; height: number }>("media.thumbnail", { path: source, out, ...TILE });
+    const result = await phoneRequest<{ path: string; width: number; height: number }>("media.thumbnail", { path: source, out, token: deviceFilesToken(work.started), ...TILE });
     return { path: result.path, aspect: result.height > 0 ? result.width / result.height : 1 };
   } catch {
     return null;
@@ -138,25 +199,32 @@ const quickLook = async (source: string, id: string, version: number): Promise<{
   }
 };
 
-const load = async (kind: ThumbnailKind, drivePath: string, id: string, version: number, extension: string): Promise<Thumbnail | null> => {
+/** A Drive file's signed link, asked for this work: none once its account has gone. */
+const fileUrl = async (work: Work, drivePath: string): Promise<string> => {
+  const { url } = await backendClient.call("drive.fileUrl", { path: drivePath });
+  stillCurrent(work);
+  return url;
+};
+
+const load = async (work: Work, kind: ThumbnailKind, drivePath: string, id: string, version: number, extension: string): Promise<Thumbnail | null> => {
   if (kind === "image") {
-    const { url } = await backendClient.call("drive.fileUrl", { path: drivePath });
+    const url = await fileUrl(work, drivePath);
     if (QUICK_LOOK_IMAGES.has(extension)) {
-      const source = await fetchTo(url, pathFor(id, version, `src.${extension}`), MAX_IMAGE_BYTES);
-      const picture = source ? await quickLook(source, id, version) : null;
+      const source = await fetchTo(work, url, pathFor(work, id, version, `src.${extension}`), MAX_IMAGE_BYTES);
+      const picture = source ? await quickLook(work, source, id, version) : null;
       return picture ? { kind: "image", path: picture.path } : null;
     }
-    return await download(url, id, version, extension || "img");
+    return await download(work, url, id, version, extension || "img");
   }
   if (kind === "video") {
     // Streamed: AVFoundation reads only what the frame needs from the signed link.
-    const { url } = await backendClient.call("drive.fileUrl", { path: drivePath });
-    const poster = await phoneRequest<{ path: string }>("media.videoPoster", { url, out: pathFor(id, version, "jpg"), ...TILE });
+    const url = await fileUrl(work, drivePath);
+    const poster = await phoneRequest<{ path: string }>("media.videoPoster", { url, out: writing(work, pathFor(work, id, version, "jpg")), token: deviceFilesToken(work.started), ...TILE });
     return { kind: "image", path: poster.path };
   }
   if (kind === "audio") {
-    const { url } = await backendClient.call("drive.fileUrl", { path: drivePath });
-    const source = await fetchTo(url, pathFor(id, version, `src.${extension || "audio"}`), MAX_AUDIO_BYTES);
+    const url = await fileUrl(work, drivePath);
+    const source = await fetchTo(work, url, pathFor(work, id, version, `src.${extension || "audio"}`), MAX_AUDIO_BYTES);
     if (!source) return null;
     try {
       const { peaks } = await phoneRequest<{ peaks: number[] }>("media.audioPeaks", { path: source, count: PEAKS });
@@ -166,18 +234,19 @@ const load = async (kind: ThumbnailKind, drivePath: string, id: string, version:
     }
   }
   if (kind === "document") {
-    const { url } = await backendClient.call("drive.fileUrl", { path: drivePath });
-    const source = await fetchTo(url, pathFor(id, version, `src.${extension}`), MAX_DOCUMENT_BYTES);
-    const picture = source ? await quickLook(source, id, version) : null;
+    const url = await fileUrl(work, drivePath);
+    const source = await fetchTo(work, url, pathFor(work, id, version, `src.${extension}`), MAX_DOCUMENT_BYTES);
+    const picture = source ? await quickLook(work, source, id, version) : null;
     return picture ? { kind: "image", path: picture.path, page: picture.aspect } : null;
   }
   if (kind === "html") {
     const preview = await backendClient.call("drive.pagePreview", { path: drivePath, shape: "page" }).catch(() => backendClient.call("drive.pagePreview", { path: drivePath }));
-    return await download(preview.url, id, version, "jpg");
+    stillCurrent(work);
+    return await download(work, preview.url, id, version, "jpg");
   }
   if (kind === "text") {
-    const { url } = await backendClient.call("drive.fileUrl", { path: drivePath });
-    const response = await fetch(url, { headers: { Range: `bytes=0-${TEXT_BYTES - 1}` } });
+    const url = await fileUrl(work, drivePath);
+    const response = await fetch(url, { headers: { Range: `bytes=0-${TEXT_BYTES - 1}` }, signal: work.controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
     return { kind: "text", text: text.slice(0, TEXT_CHARS) };
@@ -188,10 +257,12 @@ const load = async (kind: ThumbnailKind, drivePath: string, id: string, version:
 const pump = () => {
   while (running.size < CONCURRENCY && queue.length > 0) {
     const job = queue.shift()!;
-    running.add(job.id);
+    const work = startWork();
+    running.set(job.id, work);
     void job
-      .run()
+      .run(work)
       .then((thumbnail) => {
+        if (!finishWork(work)) return;
         if (!thumbnail) {
           pictureless.set(job.id, job.version);
           return publish(job.id, NONE);
@@ -200,18 +271,18 @@ const pump = () => {
         publish(job.id, { status: "ready", thumbnail });
       })
       .catch(() => {
+        if (!finishWork(work)) return;
         failed.set(job.id, Date.now());
         publish(job.id, NONE);
       })
       .finally(() => {
-        running.delete(job.id);
+        if (running.get(job.id) === work) running.delete(job.id);
         pump();
       });
   }
 };
 
-const request = (kind: ThumbnailKind, drivePath: string, version: number, extension: string) => {
-  const id = `${kind}|${drivePath}`;
+const request = (id: string, kind: ThumbnailKind, drivePath: string, version: number, extension: string) => {
   if (running.has(id) || queue.some((job) => job.id === id)) return;
   const known = keptEntries().get(id);
   if (known && known.version === version) {
@@ -224,7 +295,7 @@ const request = (kind: ThumbnailKind, drivePath: string, version: number, extens
   const failedAt = failed.get(id);
   if (failedAt && Date.now() - failedAt < RETRY_AFTER_MS) return;
   failed.delete(id);
-  queue.push({ id, version, run: () => load(kind, drivePath, id, version, extension) });
+  queue.push({ id, version, run: (work) => load(work, kind, drivePath, id, version, extension) });
   pump();
 };
 
@@ -270,32 +341,122 @@ export function useThumbnailFade(ready: boolean): typeof FADE_IN | undefined {
 }
 
 export function useFileThumbnail(kind: ThumbnailKind, drivePath: string, version: number, extension: string, wanted: boolean): ThumbnailState {
-  const id = `${kind}|${drivePath}`;
-  const loadable = kind !== "none";
+  const owner = thumbnailOwner();
+  const id = owner ? thumbnailId(owner, kind, drivePath) : "";
+  const loadable = kind !== "none" && !!owner;
   const state = useSyncExternalStore(subscriberFor(id), () => (loadable && drivePath ? stateOf(id, version) : NONE));
   useEffect(() => {
     if (!loadable || !drivePath || !wanted) return;
-    request(kind, drivePath, version, extension);
-  }, [drivePath, extension, kind, loadable, version, wanted]);
+    request(id, kind, drivePath, version, extension);
+  }, [drivePath, extension, id, kind, loadable, version, wanted]);
   return state;
 }
 
 /** Version of a thumbnail made for the file viewer's strip, which doesn't know the file's: the Files tab makes its own over it. */
 const STRIP_VERSION = -1;
 
+/** A paired computer's file in the strip: that computer's chat, and the version of the file it names. */
+export type PeerDriveFile = { owner: string; version: string };
+
+/**
+ * A paired computer's file, read only from that computer over the device link at exactly
+ * `version` into `out`: never from the account's Drive, which may hold another file at that path.
+ */
+const readFromComputer = async (work: Work, peer: PeerDriveFile, drivePath: string, out: string, max: number): Promise<string | null> => {
+  const read = remoteConversations()?.readDrive;
+  if (!read) return null;
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  await read(peer.owner, drivePath, (bytes) => {
+    stillCurrent(work);
+    size += bytes.length;
+    if (size > max) throw new Error("That file is too large for a thumbnail.");
+    parts.push(bytes);
+  }, { version: peer.version });
+  stillCurrent(work);
+  if (size === 0) return null;
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return __native.writeFile(writing(work, out), all) ? out : null;
+};
+
+/** The strip's picture of a paired computer's picture or PDF. A video's poster would need the whole file first: none. */
+const loadFromComputer = async (work: Work, peer: PeerDriveFile, kind: ThumbnailKind, drivePath: string, id: string, extension: string): Promise<Thumbnail | null> => {
+  if (kind === "image" && !QUICK_LOOK_IMAGES.has(extension)) {
+    const path = await readFromComputer(work, peer, drivePath, pathFor(work, id, STRIP_VERSION, extension || "img"), MAX_IMAGE_BYTES);
+    return path ? { kind: "image", path } : null;
+  }
+  if (kind !== "image" && kind !== "document") return null;
+  const max = kind === "image" ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES;
+  const source = await readFromComputer(work, peer, drivePath, pathFor(work, id, STRIP_VERSION, `src.${extension}`), max);
+  const picture = source ? await quickLook(work, source, id, STRIP_VERSION) : null;
+  if (!picture) return null;
+  return kind === "image" ? { kind: "image", path: picture.path } : { kind: "image", path: picture.path, page: picture.aspect };
+};
+
 /**
  * The file viewer's strip's picture of a Drive file: what the Files tab keeps for it, else made
- * now the same way (a video's poster, a PDF's first page) and kept.
+ * now the same way (a video's poster, a PDF's first page) and kept. `peer`: the file is in a paired
+ * computer's own Drive, kept apart from the account's file at the same path and read only from it.
  */
-const stripThumbnail = async (stripKind: "image" | "video" | "pdf", drivePath: string): Promise<string | null> => {
+const stripThumbnail = async (stripKind: "image" | "video" | "pdf", drivePath: string, peer?: PeerDriveFile | null): Promise<string | null> => {
   const kind: ThumbnailKind = stripKind === "pdf" ? "document" : stripKind;
-  const id = `${kind}|${drivePath}`;
+  const owner = thumbnailOwner();
+  if (!owner) return null;
+  if (peer && !peer.version) return null;
+  const id = peer ? peerThumbnailId(owner, peer.owner, kind, `${drivePath}|${peer.version}`) : thumbnailId(owner, kind, drivePath);
   const known = keptEntries().get(id)?.thumbnail;
   if (known?.kind === "image") return `${folder()}/${known.file}`;
-  const thumbnail = await load(kind, drivePath, id, STRIP_VERSION, fileExtension(drivePath));
+  const work = startWork();
+  let thumbnail: Thumbnail | null;
+  try {
+    thumbnail = peer
+      ? await loadFromComputer(work, peer, kind, drivePath, id, fileExtension(drivePath))
+      : await load(work, kind, drivePath, id, STRIP_VERSION, fileExtension(drivePath));
+  } catch (error) {
+    if (finishWork(work)) throw error;
+    return null;
+  }
+  if (!finishWork(work)) return null;
   if (thumbnail?.kind !== "image") return null;
   if (!keptEntries().has(id)) keep(id, STRIP_VERSION, thumbnail);
   return thumbnail.path;
+};
+
+/**
+ * Leaving an account or server: its pictures go from the phone, not only out of reach. Called
+ * after `retireDeviceFiles` (account-files.ts): work under way is stopped, and whatever it still
+ * makes is removed rather than kept or shown.
+ */
+export const forgetFileThumbnails = (): void => {
+  for (const work of working) work.controller.abort();
+  working.clear();
+  running.clear();
+  queue.length = 0;
+  keptEntries().clear();
+  states.clear();
+  failed.clear();
+  pictureless.clear();
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  dropUnownedPictures();
+  save();
+};
+
+/**
+ * Once the phone's native writers have retired the old account's token (account-files.ts): any
+ * picture one of them committed for it before then, which no index entry or work of today names, goes.
+ */
+export const sweepFileThumbnails = (): void => {
+  const keep = new Set<string>(["index.json"]);
+  for (const entry of keptEntries().values()) if (entry.thumbnail.kind === "image") keep.add(entry.thumbnail.file);
+  for (const work of working) for (const path of work.wrote) keep.add(path.slice(path.lastIndexOf("/") + 1));
+  // A dot file is a native write under way (Android's `.<name>.tmp`): its own writer renames or removes it.
+  for (const name of __native.listFiles?.(folder()) ?? []) if (!keep.has(name) && !name.startsWith(".")) __native.removeFile(`${folder()}/${name}`);
 };
 
 setPhoneDrivePictures(keptDrivePicture);

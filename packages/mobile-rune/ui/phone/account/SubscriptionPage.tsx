@@ -141,7 +141,8 @@ function UsageTrack({ metrics, height, danger }: { metrics: Metrics; height: num
   // offscreen isolated layer when sliced by the drawer reveal clip): round the bounded fill bars directly.
   return (
     <row role="progressbar" label={`${Math.round(metrics.percent)}%`} h={height} radius={r} fill={trackFill(c)}>
-      {metrics.percent > 0 ? <box w={`${metrics.percent}%`} h="full" radius={r} fill={danger ? c.danger : c.text} /> : null}
+      {/* Any use shows: a sliver at 1 % is narrower than the bar is tall, so it never drew (the label says "1% used"). */}
+      {metrics.percent > 0 ? <box w={`${metrics.percent}%`} minW={height} h="full" radius={r} fill={danger ? c.danger : c.text} /> : null}
       {metrics.heldPercent > 0 ? <box w={`${metrics.heldPercent}%`} h="full" radius={r} fill={c.textMuted} opacity={0.45} /> : null}
     </row>
   );

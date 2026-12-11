@@ -152,13 +152,19 @@ const canvasSelection = (data: { [key: string]: unknown }, frame: Layout | null,
   };
 };
 
+/**
+ * What the page posted, and whether the user's tap or key in it made it, where the web view can
+ * tell (the phone's: `WebviewMessage.activated`); `undefined` where it can't.
+ */
+export type CanvasFrameListener = (data: unknown, activated: boolean | undefined) => void;
+
 /** The page side of a canvas frame: post to it, or hand it the action port. */
 export type CanvasFrameHost = {
   post: (data: unknown) => void;
-  openPort: (onMessage: (data: unknown) => void) => { post: (data: unknown) => void; close: () => void };
+  openPort: (onMessage: CanvasFrameListener) => { post: (data: unknown) => void; close: () => void };
 };
 
-const frameHost = (id: string, portListener: { current: ((data: unknown) => void) | null }): CanvasFrameHost => ({
+const frameHost = (id: string, portListener: { current: CanvasFrameListener | null }): CanvasFrameHost => ({
   post: (data) => void stella.engine.webview.post(id, data).catch(() => {}),
   openPort: (onMessage) => {
     portListener.current = onMessage;
@@ -186,10 +192,10 @@ export function CanvasFrame({
   title: string;
   onDocument?: (host: CanvasFrameHost) => void;
   onNavigatedAway?: () => void;
-  onMessage?: (data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost) => void;
+  onMessage?: (data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost, activated: boolean | undefined) => void;
 }) {
   const viewerWindow = useViewerWindow();
-  const portListener = useRef<((data: unknown) => void) | null>(null);
+  const portListener = useRef<CanvasFrameListener | null>(null);
   const host = useMemo(() => frameHost(id, portListener), [id]);
   const loads = useRef(0);
   const latest = useRef({ onDocument, onNavigatedAway, onMessage });
@@ -253,7 +259,7 @@ export function CanvasFrame({
       const data = messageData(m);
       if (!data) return;
       if (data.type === "stella:rune-canvas-port-out") {
-        portListener.current?.(data.data);
+        portListener.current?.(data.data, m.activated);
         return;
       }
       if (data.type === "stella:rune-canvas-color-scheme") {
@@ -276,7 +282,7 @@ export function CanvasFrame({
         if (selection || showsChip.current) publishCanvasSelection(selection);
         showsChip.current = selection !== null;
       }
-      latest.current.onMessage?.(data, host);
+      latest.current.onMessage?.(data, host, m.activated);
     },
     [host, id, isMain],
   );

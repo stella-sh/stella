@@ -32,10 +32,10 @@ import {
   type CloudSecureValueStore,
 } from "./cloud-secure-values.js";
 import {
-  createTaskRecipientKey,
-  openSealedValue,
-  type TaskRecipientKey,
-} from "./user-ask-seal.js";
+  createUserAskRecipientKey,
+  openUserAskSealedValue,
+  type UserAskRecipientSecret,
+} from "@stella/contracts/user-ask-seal";
 
 export const CLOUD_USER_ASK_PATH = "/api/cloud/user-ask";
 
@@ -370,15 +370,16 @@ export const createCloudUserAskHost = (args: {
   };
 
   const openField = (
-    key: TaskRecipientKey,
+    key: UserAskRecipientSecret,
     askId: string,
     fieldId: string,
     sealed: UserAskSealedValue,
-  ): string => openSealedValue({ sealed, key, askId, fieldId });
+  ): string =>
+    openUserAskSealedValue({ sealed, secret: key, askId, fieldId });
 
   const release = async (input: {
     releaseId: string;
-    key: TaskRecipientKey;
+    key: UserAskRecipientSecret;
     secureRequest: SecureInputRequest;
     fields: readonly UserAskField[];
     service: string;
@@ -422,7 +423,7 @@ export const createCloudUserAskHost = (args: {
     let prefill: { opened: Opened; covered: string[]; saved: UserAskSavedValueNote } | null = null;
     if (service && !replace && store) {
       const releaseId = randomUUID();
-      const key = createTaskRecipientKey();
+      const key = createUserAskRecipientKey();
       const released = await release({
         releaseId,
         key,
@@ -483,7 +484,7 @@ export const createCloudUserAskHost = (args: {
       return { outcome: "not_saved", savedHere: [], reason: "not_saved" };
     }
 
-    const key = createTaskRecipientKey();
+    const key = createUserAskRecipientKey();
     const askFields = prefill ? fields.filter((field) => !prefill!.covered.includes(field.id)) : fields;
     const label = service ? savedValueLabel(service, account) || secureRequest.purpose : "";
     const askId = await register({

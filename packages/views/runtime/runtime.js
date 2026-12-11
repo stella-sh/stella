@@ -2512,6 +2512,8 @@ const __sv_main = (() => {
     }
     if (input.viewport) viewport = input.viewport;
     if (input.theme) theme = input.theme;
+    // The host's time zone, for the Intl layer's dates (intl.js): a phone's VM can't find the device's own.
+    main.zone = input.zone && typeof input.zone === "object" ? input.zone : null;
     storage = input.storage && typeof input.storage === "object" ? { ...input.storage } : {};
     data = input.data === undefined ? null : input.data;
     restore = input.restore || {};

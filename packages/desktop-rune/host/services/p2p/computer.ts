@@ -42,6 +42,8 @@ export type ComputerDeps = {
   signedIn(): boolean;
   /** Fires when someone may have signed in or out here. */
   onAccountChange(listener: () => void): () => void;
+  /** A desktop App's call to its helper from a paired device (views-host `helperFetch`). */
+  helperFetch?(params: Record<string, unknown>): Promise<unknown>;
   /** Where files devices sent end up, one folder per device; only whole files are ever here. */
   inboxDir: string;
   /** Where files still arriving are written (`<id>.part`), on the same disk as the inbox; nothing else is kept here, so whatever is left at start is an upload cut short. */
@@ -858,6 +860,12 @@ export function serveDevices(transport: P2pTransport, deps: ComputerDeps) {
         if (typeof body.name !== "string" || !body.name) throw new Error("Bad call.");
         if (!ownerOpen()) return { ok: false, error: ACCOUNT_OWNS } satisfies RpcResponse;
         return await deps.owner!.call(body.name, body.args ?? {});
+      }
+      case "helper.fetch": {
+        if (!deps.helperFetch) throw new Error("This computer's Stella can't run Apps for other devices yet. Update Stella on it.");
+        const params = (body as { params?: unknown }).params;
+        if (!params || typeof params !== "object" || Array.isArray(params)) throw new Error("Bad call.");
+        return await deps.helperFetch(params as Record<string, unknown>);
       }
       case "live.sub":
         return watchLive(device, body);

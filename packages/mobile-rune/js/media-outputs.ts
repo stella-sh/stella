@@ -7,6 +7,8 @@
 // desktop-ui's media-output.ts and use-display-file-data.ts reach this through
 // `globalThis.__stellaMediaOutputs` (js/build.ts).
 
+import { deviceFilesCurrent, deviceFilesGeneration } from "@/features/workspace-display/device-files-generation";
+
 type SaveResult = { ok: boolean; path?: string; error?: string };
 type ReadResult = { bytes: Uint8Array; mimeType: string; truncated: boolean; missing: false };
 
@@ -51,17 +53,24 @@ const dataUriBytes = (uri: string): Uint8Array | null => {
   return bytes;
 };
 
-const inFlight = new Map<string, Promise<SaveResult>>();
+type Saving = { promise: Promise<SaveResult>; controller: AbortController };
+const inFlight = new Map<string, Saving>();
 
-const download = async (url: string, path: string): Promise<SaveResult> => {
+/** A save that started for an account that has since gone: nothing of it may stay on this phone. */
+const STALE: SaveResult = { ok: false, error: "The account this was saved for isn't signed in anymore." };
+
+const download = async (url: string, path: string, started: number, signal: AbortSignal): Promise<SaveResult> => {
   let bytes: Uint8Array | null;
   if (url.startsWith("data:")) {
     bytes = dataUriBytes(url);
   } else {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal });
     if (!response.ok) return { ok: false, error: `The file didn't download (HTTP ${response.status}).` };
     bytes = new Uint8Array(await response.arrayBuffer());
   }
+  // Checked right before the write (which is synchronous): a save that outlived its account never
+  // lands in the folder the next account's cards read from.
+  if (!deviceFilesCurrent(started)) return STALE;
   if (!bytes || bytes.length === 0) return { ok: false, error: "The file was empty." };
   // `writeFile` creates the folder and writes atomically on both phones, so a card never reads half a file.
   if (!__native.writeFile(path, bytes)) return { ok: false, error: "The file couldn't be saved on this phone." };
@@ -74,14 +83,23 @@ const saveOutput = (url: string, fileName: string): Promise<SaveResult> => {
   const path = `${folder()}/${name}`;
   if (__native.fileSize(path) > 0) return Promise.resolve({ ok: true, path });
   const running = inFlight.get(path);
-  if (running) return running;
-  const saving = download(url, path)
-    .catch((caught: unknown): SaveResult => ({ ok: false, error: caught instanceof Error ? caught.message : String(caught) }))
-    .finally(() => inFlight.delete(path));
-  inFlight.set(path, saving);
-  return saving;
+  if (running) return running.promise;
+  const started = deviceFilesGeneration();
+  const controller = new AbortController();
+  const promise = download(url, path, started, controller.signal)
+    .catch((caught: unknown): SaveResult => (deviceFilesCurrent(started) ? { ok: false, error: caught instanceof Error ? caught.message : String(caught) } : STALE))
+    .then((result) => {
+      // Belt and braces: whatever a stale save left at its path goes.
+      if (deviceFilesCurrent(started)) return result;
+      if (result.ok) __native.removeFile(path);
+      return STALE;
+    })
+    .finally(() => {
+      if (inFlight.get(path)?.promise === promise) inFlight.delete(path);
+    });
+  inFlight.set(path, { promise, controller });
+  return promise;
 };
-
 const SAVED_IN = "/media-outputs/";
 
 /** Where a saved file is now. iOS moves the app's data folder on an update (and a reinstall), so a
@@ -112,6 +130,17 @@ const read = (remembered: string, maxBytes?: number): ReadResult | null => {
 const resolve = (remembered: string): string | null => {
   const path = currentPath(remembered);
   return path && __native.fileSize(path) >= 0 ? path : null;
+};
+
+/**
+ * Deletes every file this saved (leaving an account: the next one never opens the last one's).
+ * Called after `retireDeviceFiles`: saves still downloading are stopped, and any that finish anyway
+ * write nothing.
+ */
+export const forgetMediaOutputs = (): void => {
+  for (const saving of inFlight.values()) saving.controller.abort();
+  inFlight.clear();
+  for (const name of __native.listFiles?.(folder()) ?? []) __native.removeFile(`${folder()}/${name}`);
 };
 
 export const phoneMediaOutputs = { saveOutput, read, resolve };

@@ -10,6 +10,7 @@ import { AssistantMarkdown } from "../AssistantMarkdown";
 
 export const AssistantReplyBody = memo(function AssistantReplyBody({
   text,
+  conversationId,
   messageKey,
   colors,
   fill,
@@ -17,6 +18,8 @@ export const AssistantReplyBody = memo(function AssistantReplyBody({
   onStellaFileLink,
 }: {
   text: string;
+  /** With messageKey, names the reply's inline views' runs and their synced storage. */
+  conversationId: string | null;
   /** Names the reply's inline views' runs: the same reply keeps the same runs while it streams and after. */
   messageKey: string;
   colors: Colors;
@@ -38,7 +41,7 @@ export const AssistantReplyBody = memo(function AssistantReplyBody({
           return <AssistantMarkdown key={`md:${part}`} text={segment.text} colors={colors} fill onStellaFileLink={onStellaFileLink} />;
         }
         if (!segment.closed) return live ? <InlineViewPending key={`view:${segment.index}`} colors={colors} /> : null;
-        return <InlineViewBody key={`view:${segment.index}`} filePath={inlineViewPath(messageKey, segment.index, segment.title)} title={segment.title} source={segment.source} live={live} />;
+        return <InlineViewBody key={`view:${segment.index}`} filePath={inlineViewPath(conversationId, messageKey, segment.index, segment.title)} title={segment.title} source={segment.source} live={live} />;
       })}
     </View>
   );

@@ -10,6 +10,7 @@ import { compileView } from "../src/compile";
 import { iconProblems } from "../src/icons";
 import { awaitViewStatus, liveViewHost, requestViewShot, viewKey } from "../src/files";
 import { viewTypeProblems } from "../src/typecheck";
+import { htmlViewProblems, isHtmlViewSource } from "../src/html-view";
 
 const files = process.argv.slice(2).map((f) => resolve(f));
 if (files.length === 0) {
@@ -22,6 +23,13 @@ const sources = new Map<string, string>();
 for (const file of files) {
   const source = readFileSync(file, "utf8");
   sources.set(file, source);
+  if (isHtmlViewSource(source)) {
+    for (const problem of htmlViewProblems(source)) {
+      console.log(`${file}:1:1 ${problem}`);
+      problems += 1;
+    }
+    continue;
+  }
   const compiled = compileView(source, file);
   if (!compiled.ok) {
     console.log(`${file}:${compiled.error.line ?? 1}:${compiled.error.column ?? 1} ${compiled.error.message}`);

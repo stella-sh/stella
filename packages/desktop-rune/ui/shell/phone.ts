@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 
 /** Whether this UI runs as the phone app (packages/mobile-rune sets `stella.phone` before the UI loads). */
@@ -51,7 +51,24 @@ const subscribeViewerCovers = (listener: () => void) => {
     off();
   };
 };
-const readViewerCovers = () => viewerCovers && fileViewer.getSnapshot().fileId !== null;
+// The photo lightbox covers the screen the same way once it has faded in and holds still (black,
+// edge to edge, over a chat's photo or a View's image): what is under it isn't drawn either until a
+// pull shows it. Held by each lightbox up, so one closing over another leaves it covered.
+let lightboxCovers = 0;
+export function holdPhoneLightboxCovers(): () => void {
+  lightboxCovers += 1;
+  for (const listener of viewerCoversListeners) listener();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    lightboxCovers -= 1;
+    for (const listener of viewerCoversListeners) listener();
+  };
+}
+const readLightboxCovers = () => lightboxCovers > 0;
+export const usePhoneLightboxCovers = (): boolean => useSyncExternalStore(subscribeViewerCovers, readLightboxCovers, readLightboxCovers);
+const readViewerCovers = () => (viewerCovers && fileViewer.getSnapshot().fileId !== null) || lightboxCovers > 0;
 export const usePhoneViewerCovers = (): boolean => useSyncExternalStore(subscribeViewerCovers, readViewerCovers, readViewerCovers);
 
 // The phone's status bar and home-indicator safe insets, published by PhoneChrome for shared UI
@@ -100,10 +117,56 @@ export type ViewerInsets = {
   safeTop: number;
   /** Bottom clearance to the top of the resting 3-piece viewer row (for images/videos framed above chrome). */
   mediaBottom: number;
+  /**
+   * Where the keyboard starts to push the viewer's bottom chrome up (the tab bar's base, which the
+   * chrome's `keyboard={{ lift }}` uses): content with a field of its own keeps `bottom` clear of
+   * the chrome as it rides the keyboard with `phoneViewerKeyboardPad`.
+   */
+  keyboardBase: number;
 };
-const ZERO_VIEWER_INSETS: ViewerInsets = { top: 0, bottom: 0, safeTop: 0, mediaBottom: 0 };
+const ZERO_VIEWER_INSETS: ViewerInsets = { top: 0, bottom: 0, safeTop: 0, mediaBottom: 0, keyboardBase: 0 };
 export const ViewerInsetsContext = createContext<ViewerInsets>(ZERO_VIEWER_INSETS);
 export const useViewerInsets = () => useContext(ViewerInsetsContext);
+
+/**
+ * The engine `keyboard` prop for a viewer page whose own text field has the keyboard: its bottom
+ * padding stays `insets.bottom` with the keyboard down and grows with it, frame by frame, by as
+ * much as the viewer's bottom chrome is lifted, so the page's scroll ends just above that chrome.
+ */
+export const phoneViewerKeyboardPad = (insets: ViewerInsets) => ({ pad: [insets.keyboardBase, insets.bottom - insets.keyboardBase] as [number, number] });
+
+// The text field the phone's keyboard is for (its element `id`, undefined for one without) and
+// whether the keyboard is up for it (Android's Back hides it with the field still focused), set by
+// the phone (packages/mobile-rune ui/phone/keyboard-reveal.ts); null when no field is focused.
+let focusedField: { id: string | undefined; keyboard: boolean } | null = null;
+const fieldListeners = new Set<() => void>();
+export function setPhoneFocusedField(next: { id: string | undefined; keyboard: boolean } | null) {
+  if (focusedField === next || (focusedField && next && focusedField.id === next.id && focusedField.keyboard === next.keyboard)) return;
+  focusedField = next;
+  for (const listener of fieldListeners) listener();
+}
+const subscribeFocusedField = (listener: () => void) => {
+  fieldListeners.add(listener);
+  return () => {
+    fieldListeners.delete(listener);
+  };
+};
+const readFocusedField = () => focusedField;
+/** The focused text field on the phone and whether the keyboard is up for it, or null. */
+export const usePhoneFocusedField = () => useSyncExternalStore(subscribeFocusedField, readFocusedField, readFocusedField);
+/** Where the phone's focused field is for the screen whose field ids are `scope` or start `scope.`. */
+export type PhoneFieldIn = "none" | "other" | "here" | "typing";
+const fieldIn = (scope: string): PhoneFieldIn => {
+  const f = focusedField;
+  if (!f) return "none";
+  if (f.id !== scope && f.id?.startsWith(`${scope}.`) !== true) return "other";
+  return f.keyboard ? "typing" : "here";
+};
+/** usePhoneFocusedField for one screen: re-renders only when the answer for `scope` changes. */
+export function usePhoneFieldIn(scope: string): PhoneFieldIn {
+  const read = useCallback(() => fieldIn(scope), [scope]);
+  return useSyncExternalStore(subscribeFocusedField, read, read);
+}
 
 // The phone's Files tab keeps Drive pictures it has shown in its caches: a picture's file there, by Drive path,
 // lets the file viewer's strip show it without downloading it again.
@@ -114,14 +177,39 @@ export const setPhoneDrivePictures = (find: (drivePath: string) => string | null
 export const phoneDrivePicture = (drivePath: string): string | null => cachedDrivePicture?.(drivePath) ?? null;
 
 // The phone's Files tab also makes a video's poster and a PDF's first page (packages/mobile-rune
-// ui/phone/pages/files/thumbnails.ts), kept in the same caches: the strip asks it for those.
-type PhoneDriveThumbnails = (kind: "image" | "video" | "pdf", drivePath: string) => Promise<string | null>;
+// ui/phone/pages/files/thumbnails.ts), kept in the same caches: the strip asks it for those. `peer`:
+// the file is in a paired computer's own Drive (that computer's chat, and the version it names), read
+// only from that computer and kept apart from the account Drive's file at the same path.
+export type PhonePeerDriveFile = { owner: string; version: string };
+type PhoneDriveThumbnails = (kind: "image" | "video" | "pdf", drivePath: string, peer?: PhonePeerDriveFile | null) => Promise<string | null>;
 let driveThumbnails: PhoneDriveThumbnails | null = null;
 export const setPhoneDriveThumbnails = (make: PhoneDriveThumbnails) => {
   driveThumbnails = make;
 };
-export const phoneDriveThumbnail = (kind: "image" | "video" | "pdf", drivePath: string): Promise<string | null> | null => driveThumbnails?.(kind, drivePath) ?? null;
+export const phoneDriveThumbnail = (kind: "image" | "video" | "pdf", drivePath: string, peer?: PhonePeerDriveFile | null): Promise<string | null> | null =>
+  driveThumbnails?.(kind, drivePath, peer) ?? null;
 
+// The phone viewer's pictures on disk (packages/mobile-rune ui/phone/viewer-pictures.ts): a Drive
+// picture by whose Drive it is, its path and version, drawn from a file in the app's caches so a
+// page swiped back to, a file opened again or one opened after a relaunch shows at once.
+export type PhonePictureRef = { drivePath: string; owner: string | null; version: string | null };
+export type PhoneViewerPictures = {
+  /** Whether pictures can be kept now (an account is signed in). */
+  enabled(): boolean;
+  /** The picture's file when the phone already has this version of it. */
+  peek(ref: PhonePictureRef): string | null;
+  /** A copy of the file the phone keeps from elsewhere (another version, a chat card's, the Files tab's tile), to draw until it's here. */
+  placeholder(ref: PhonePictureRef): string | null;
+  /** The copy a Files tile or chat card drew (any version): the engine has it decoded already, small, so it draws at once while the viewer's own decodes. */
+  drawnCopy(ref: PhonePictureRef): string | null;
+  /** Reads it (`read`, once for any number of asks) into a file and answers with that file; null when it isn't a picture to keep. */
+  fetch(ref: PhonePictureRef, read: () => Promise<{ bytes: Uint8Array; truncated?: boolean }>): Promise<string | null>;
+};
+let viewerPictures: PhoneViewerPictures | null = null;
+export const setPhoneViewerPictures = (pictures: PhoneViewerPictures) => {
+  viewerPictures = pictures;
+};
+export const phoneViewerPictures = (): PhoneViewerPictures | null => viewerPictures;
 // Saving a file the viewer shows: the phone hands it to the system (packages/mobile-rune
 // ui/phone/save-file.ts), iOS's share sheet (Save to Files, Save Image, AirDrop) and Android's
 // Create Document screen, whether it is on the phone, in the Drive or in a paired computer's Drive.
@@ -178,8 +266,39 @@ const subscribeChatScroll = (listener: () => void) => {
   };
 };
 const readChatScroll = () => chatScrollId;
+// How far the chat's scroll box runs up under the status bar (PhoneChatColumn's lift): that strip
+// is the status bar's, behind its fade, so a field scrolled into view must clear it.
+let chatTopLift = 0;
+export const notePhoneChatTopLift = (lift: number) => {
+  chatTopLift = lift;
+};
+/** How much of a scroll box's top is hidden under the status bar: the chat's lift, else nothing. */
+export const phoneScrollHiddenTop = (id: string) => (id === chatScrollId ? chatTopLift : 0);
 /** The id of the phone chat's scroll box, once the chat has mounted. */
 export const usePhoneChatScrollId = () => useSyncExternalStore(subscribeChatScroll, readChatScroll, readChatScroll);
+
+/**
+ * How tall the chat's composer stack (the cards above the composer and the composer itself) may
+ * grow, in points: from the keyboard's top edge (the bottom bar's while it's down) up to just under
+ * the top bar and a docked mini player, so a tall card never runs up over them. Null until the
+ * phone's chrome has measured it (PhoneChrome).
+ */
+let composerRoom: number | null = null;
+const composerRoomListeners = new Set<() => void>();
+export const setPhoneComposerRoom = (next: number | null) => {
+  const rounded = next === null ? null : Math.max(0, Math.round(next));
+  if (rounded === composerRoom) return;
+  composerRoom = rounded;
+  for (const listener of composerRoomListeners) listener();
+};
+const subscribeComposerRoom = (listener: () => void) => {
+  composerRoomListeners.add(listener);
+  return () => {
+    composerRoomListeners.delete(listener);
+  };
+};
+const readComposerRoom = () => composerRoom;
+export const usePhoneComposerRoom = () => useSyncExternalStore(subscribeComposerRoom, readComposerRoom, readComposerRoom);
 
 /** The id of the column above the phone composer's pill (the reply peek and cards). */
 export const PHONE_COMPOSER_ABOVE_ID = "phone-composer-above";

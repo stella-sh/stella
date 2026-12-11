@@ -1,12 +1,10 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmFromMarkdown } from "mdast-util-gfm";
-import { gfm } from "micromark-extension-gfm";
+import { parseMarkdown } from "./parse-markdown";
 
 /** packages/mobile's `selectableMarkdownText` (lib/selectable-message-text.ts) over remark's tree. */
 
 type Node = { type: string; value?: string; alt?: string; children?: Node[]; ordered?: boolean; start?: number | null; checked?: boolean | null };
 
-const parse = (markdown: string) => fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+const parse = parseMarkdown;
 
 const BLOCK_TYPES = new Set(["paragraph", "heading", "code", "blockquote", "list", "table", "thematicBreak", "math", "html"]);
 

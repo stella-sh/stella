@@ -3,11 +3,12 @@
 // (web/share/entry.ts) and this draws it, full page, in Stella's look, light or dark as the
 // visitor's system is. Its storage stays in the visitor's browser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ViewSnapshot } from "@stella/views/session";
+import type { ViewDispatchOptions, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Button, IconButton, Icons, StellaMark } from "../kit";
 import { font, fontSize, look, mix, ThemeScope, useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
+import { HtmlViewFrame } from "./HtmlViewFrame";
 
 const FOOTER = look(fontSize.xs, 400);
 const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
@@ -77,7 +78,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     if (snapshot?.problem || snapshot?.status === "failed") dismissBoot();
   }, [snapshot?.problem, snapshot?.status]);
   // Drawn once: a tree, or a first render that drew nothing (`return null` is a finished render too).
-  const drawn = !!snapshot?.tree || snapshot?.firstRenderMs != null;
+  const drawn = !!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null;
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();
@@ -86,7 +87,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     performance.mark("stella-view-first-render");
   }, [drawn]);
 
-  const dispatch = useCallback((handler: number, value?: unknown) => views?.dispatch(filePath, handler, value), [views, filePath]);
+  const dispatch = useCallback((handler: number, value?: unknown, opts?: ViewDispatchOptions) => views?.dispatch(filePath, handler, value, opts), [views, filePath]);
   const onSize = useCallback((w: number, h: number) => views?.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const subscribeCanvas = useCallback(
     (canvasId: number, listener: (commands: unknown) => boolean) => views?.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined),
@@ -104,7 +105,9 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
       <col grow={1} minH={0} w="full" maxW={960} {...keys}>
         <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
-          {snapshot?.tree ? <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} /> : null}
+          {snapshot?.html && !snapshot.tree ? (
+            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={snapshot as ViewSnapshot & { html: string }} theme={theme} title={title || undefined} />
+          ) : snapshot?.tree ? <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} /> : null}
         </col>
         {problem ? (
           <row role="alert" shrink={false} mx={20} px={12} py={8} gap={8} align="start" radius={10} fill={mix(tk.c.destructive, 8, tk.c.background)} border={mix(tk.c.destructive, 30, tk.c.background)}>

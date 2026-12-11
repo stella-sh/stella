@@ -3,6 +3,7 @@ import { uiState } from "@/platform/ui-state";
 import type { ChatContext } from "@/shared/types/desktop";
 import type { MessageMetadata } from "@/features/chat/lib/event-transforms";
 import { pendingPrompts } from "./conversation-outbox";
+import { browserAttachmentUploads } from "./browser-chat-attachments";
 import { cloudConversationCacheClient } from "./cloud-conversation-cache-client";
 import { forgetNotificationHistory } from "@/features/notifications/notification-store";
 
@@ -216,6 +217,8 @@ export const wipeAccountsFromThisComputer = async (
   keep: string | null,
 ): Promise<void> => {
   removeScopedKeys(keep);
+  // Their unsent picks too, with the copies a phone staged for them.
+  browserAttachmentUploads.retainAccount(keep);
   forgetNotificationHistory(keep);
   if (!keep || lastAccountScope() !== keep) uiState.removeItem(LAST_ACCOUNT_SCOPE_KEY);
   if (keep) rememberAccountScope(keep);

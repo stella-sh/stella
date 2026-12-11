@@ -25,6 +25,7 @@ import type { PagePreviewShape } from "@stella/contracts/page-preview";
 import { backendClient } from "@/platform/backend/backend-client";
 import { phoneRequest } from "../ui/native/app";
 import { EVIDENCE_PEAK_COUNT, EVIDENCE_TILE_HEIGHT, EVIDENCE_TILE_WIDTH } from "@stella/contracts/chat-evidence";
+import { deviceFilesCurrent, deviceFilesGeneration, deviceFilesToken } from "@/features/workspace-display/device-files-generation";
 
 const IMAGE_MAX_BYTES = 16 * 1024 * 1024;
 /** packages/mobile's chat-evidence-previews: a recording up to this size gets its waveform. */
@@ -44,6 +45,11 @@ type Kept = Omit<EvidenceCard, "thumbnail"> & { file?: string };
 let kept: Map<string, Kept> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const inFlight = new Map<string, Promise<EvidenceCard | null>>();
+/**
+ * Cards being made: the stop for their downloads, and the files each may write (or have the phone
+ * write). Stopped when the account's files go (forgetChatEvidence); what they named is kept by the sweep.
+ */
+const downloads = new Map<AbortController, Set<string>>();
 
 const keptCards = (): Map<string, Kept> => {
   if (kept) return kept;
@@ -93,13 +99,14 @@ const digestOf = (key: string) => {
   return hex;
 };
 
-const fileName = (key: string, extension: string) => `${folder()}/${digestOf(key)}.${extension}`;
+const namedFile = (key: string, extension: string) => `${folder()}/${digestOf(key)}.${extension}`;
 
-const download = async (url: string, out: string, maxBytes: number): Promise<boolean> => {
-  const response = await fetch(url);
+const download = async (url: string, out: string, maxBytes: number, signal: AbortSignal, started: number): Promise<boolean> => {
+  const response = await fetch(url, { signal });
   if (!response.ok) return false;
   const bytes = new Uint8Array(await response.arrayBuffer());
-  return bytes.byteLength > 0 && bytes.byteLength <= maxBytes && __native.writeFile(out, bytes);
+  // Never once the account the card was asked for has gone.
+  return bytes.byteLength > 0 && bytes.byteLength <= maxBytes && deviceFilesCurrent(started) && __native.writeFile(out, bytes);
 };
 
 /**
@@ -112,6 +119,7 @@ const readFromComputer = async (
   version: string,
   out: string,
   maxBytes: number,
+  started: number,
   preview?: PagePreviewShape,
 ): Promise<boolean> => {
   const read = remoteConversations()?.readDrive;
@@ -123,7 +131,7 @@ const readFromComputer = async (
     if (size > maxBytes) throw new Error("That file is too large for a card.");
     parts.push(bytes);
   }, { version, ...(preview ? { preview } : {}) });
-  if (size === 0) return false;
+  if (size === 0 || !deviceFilesCurrent(started)) return false;
   const all = new Uint8Array(size);
   let at = 0;
   for (const part of parts) {
@@ -138,12 +146,18 @@ const extensionOf = (path: string) => {
   return dot > path.lastIndexOf("/") ? path.slice(dot + 1).toLowerCase() : "img";
 };
 
-const build = async (key: string, file: DriveEvidenceSource): Promise<EvidenceCard | null> => {
+const build = async (key: string, file: DriveEvidenceSource, signal: AbortSignal, started: number, outs: Set<string>): Promise<EvidenceCard | null> => {
+  // Named by the account generation too, so a stale card's clean-up never removes a newer card's picture.
+  const fileName = (cardKey: string, extension: string) => {
+    const out = namedFile(`${cardKey}\u0000${started}`, extension);
+    outs.add(out);
+    return out;
+  };
   const kind = evidenceSourceKind(file.drivePath, false);
   const owner = file.owner ?? null;
   // The file's bytes, from its own Drive only: a paired computer's over the link, the account's from its signed link.
   const fetchFile = (out: string, maxBytes: number) =>
-    owner ? readFromComputer(owner, file.drivePath, file.version, out, maxBytes) : download(file.url, out, maxBytes);
+    owner ? readFromComputer(owner, file.drivePath, file.version, out, maxBytes, started) : download(file.url, out, maxBytes, signal, started);
   const base = {
     id: `drive:${digestOf(key)}`,
     title: humanTitleFor(file.drivePath, kind),
@@ -164,8 +178,8 @@ const build = async (key: string, file: DriveEvidenceSource): Promise<EvidenceCa
     if (!preview.version || preview.version !== file.version || preview.path !== file.drivePath) return null;
     const out = fileName(key, "jpg");
     const fetched = owner
-      ? await readFromComputer(owner, preview.path, preview.version, out, IMAGE_MAX_BYTES, "card")
-      : await download(preview.url, out, IMAGE_MAX_BYTES);
+      ? await readFromComputer(owner, preview.path, preview.version, out, IMAGE_MAX_BYTES, started, "card")
+      : await download(preview.url, out, IMAGE_MAX_BYTES, signal, started);
     if (!fetched) return null;
     return { ...base, kind: "page", thumbnail: out, subtitle: formatByteSize(file.sizeBytes) };
   }
@@ -188,6 +202,8 @@ const build = async (key: string, file: DriveEvidenceSource): Promise<EvidenceCa
     const poster = await phoneRequest<{ path: string; durationMs: number }>("media.videoPoster", {
       url: file.url,
       out: fileName(key, "jpg"),
+      // The phone writes the poster only while that account's files are current (DeviceFilesGate).
+      token: deviceFilesToken(started),
       width: EVIDENCE_TILE_WIDTH.video,
       height: EVIDENCE_TILE_HEIGHT,
     });
@@ -214,7 +230,9 @@ const limited = async <T>(work: () => Promise<T>): Promise<T> => {
   }
 };
 
-const cardFor = (file: DriveEvidenceSource): Promise<EvidenceCard | null> => {
+/** `started`: the generation the card was asked for under (its chat's lookup began then). */
+const cardFor = (file: DriveEvidenceSource, started: number): Promise<EvidenceCard | null> => {
+  if (!deviceFilesCurrent(started)) return Promise.resolve(null);
   // Only a file whose Drive and version are named gets a card, and a paired computer's only as that computer's.
   if (!file.scope || !file.version) return Promise.resolve(null);
   if (file.owner !== undefined && file.scope !== `computer:${file.owner}`) return Promise.resolve(null);
@@ -224,21 +242,78 @@ const cardFor = (file: DriveEvidenceSource): Promise<EvidenceCard | null> => {
   if (card) return Promise.resolve(card);
   const pending = inFlight.get(key);
   if (pending) return pending;
-  const work = limited(() => build(key, file))
+  // A card that finishes after its account has gone (a sign-out, another account signing in) is
+  // neither kept nor shown, and what it wrote is removed: device-files-generation.
+  const controller = new AbortController();
+  const outs = new Set<string>();
+  downloads.set(controller, outs);
+  const work: Promise<EvidenceCard | null> = limited(() => (deviceFilesCurrent(started) ? build(key, file, controller.signal, started, outs) : Promise.resolve(null)))
     .catch(() => null)
     .then((made) => {
+      if (!deviceFilesCurrent(started)) {
+        for (const out of outs) __native.removeFile(out);
+        return null;
+      }
       if (made) keep(key, made);
       return made;
     })
-    .finally(() => inFlight.delete(key));
+    .finally(() => {
+      downloads.delete(controller);
+      if (inFlight.get(key) === work) inFlight.delete(key);
+    });
   inFlight.set(key, work);
   return work;
 };
 
+/**
+ * Leaving an account or server (ui/servers/account-files.ts, after `retireDeviceFiles`): the cards'
+ * pictures of its Drive go from the phone, and cards still being made keep nothing.
+ */
+export const forgetChatEvidence = (): void => {
+  for (const controller of downloads.keys()) controller.abort();
+  downloads.clear();
+  inFlight.clear();
+  keptCards().clear();
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  for (const name of __native.listFiles?.(folder()) ?? []) __native.removeFile(`${folder()}/${name}`);
+};
+
+/**
+ * Once the phone's native writers have retired the old account's token (account-files.ts): any
+ * poster one of them committed for it before then, which no kept card or card of today names, goes.
+ */
+export const sweepChatEvidence = (): void => {
+  const keep = new Set<string>(["index.json"]);
+  for (const card of keptCards().values()) if (card.file) keep.add(card.file);
+  for (const outs of downloads.values()) for (const out of outs) keep.add(out.slice(out.lastIndexOf("/") + 1));
+  for (const name of __native.listFiles?.(folder()) ?? []) if (!keep.has(name) && !name.startsWith(".")) __native.removeFile(`${folder()}/${name}`);
+};
+
+/**
+ * The picture a chat card keeps for a Drive picture (the file itself): of `version`, or with none
+ * the newest kept, from the account's Drive or (`owner`) that paired computer's. The phone viewer
+ * draws it while (or instead of) fetching the file again (ui/phone/viewer-pictures.ts).
+ */
+export const keptChatPicture = (drivePath: string, version: string | null, owner: string | null): string | null => {
+  let found: string | null = null;
+  for (const [key, card] of keptCards()) {
+    if (card.kind !== "image" || !card.file) continue;
+    const [scope, path, kept] = key.split("\u0000");
+    if (path !== drivePath || (version !== null && kept !== version)) continue;
+    if (owner ? scope !== `computer:${owner}` : scope?.startsWith("computer:")) continue;
+    const file = `${folder()}/${card.file}`;
+    if (__native.fileSize(file) > 0) found = file;
+    if (version !== null && found) return found;
+  }
+  return found;
+};
 export const phoneChatEvidence = {
-  async driveCards(files: DriveEvidenceSource[]): Promise<EvidenceCard[]> {
+  /** `generation`: when the chat's lookup of these files began; cards asked for an account that has since gone are none. */
+  async driveCards(files: DriveEvidenceSource[], options?: { generation?: number }): Promise<EvidenceCard[]> {
+    const started = options?.generation ?? deviceFilesGeneration();
     const unique = files.filter((file, index) => files.findIndex((other) => other.drivePath === file.drivePath) === index);
-    const cards = await Promise.all(unique.map(cardFor));
+    const cards = await Promise.all(unique.map((file) => cardFor(file, started)));
     return cards.filter((card): card is EvidenceCard => card !== null);
   },
 };

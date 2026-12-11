@@ -117,6 +117,18 @@ export const driveFileLink = async (path: string, owner?: DriveOwner): Promise<D
   return await value;
 };
 
+/**
+ * Where a player opens a Drive file: its link, or, where a paired computer's links are answered only
+ * by this device's own fetch (the phone), a copy on this device of that version.
+ */
+const playableCopy = (owner: DriveOwner) => (owner ? remoteConversations()?.driveFileCopy : undefined);
+
+export const driveMediaUrl = async (path: string, owner?: DriveOwner): Promise<string> => {
+  const link = await driveFileLink(path, owner);
+  const copy = playableCopy(owner);
+  return owner && copy ? await copy(owner, link) : link.url;
+};
+
 const download = async (url: string, maxBytes: number): Promise<DriveRead> => {
   const response = await fetchWithInactivity(
     fetch,
@@ -217,7 +229,8 @@ const usePeerDriveGeneration = (owner: DriveOwner): number => {
   return generation;
 };
 
-export function CloudFileSource({ path, owner, children }: { path: string; owner?: DriveOwner; children: ReactNode }) {
+/** `fallback`: drawn while the file's version is still being asked for (its children need it to read the file). */
+export function CloudFileSource({ path, owner, children, fallback }: { path: string; owner?: DriveOwner; children: ReactNode; fallback?: ReactNode }) {
   const id = useId();
   const peerGeneration = usePeerDriveGeneration(owner);
   const revision = useDriveFileRevision(owner ? null : path);
@@ -253,17 +266,20 @@ export function CloudFileSource({ path, owner, children }: { path: string; owner
   const source = useMemo(() => tag === null ? null : ({
     key: owner ? `drive:${owner}:${path}:${tag}` : `drive:${path}:${tag}`,
     drivePath: path,
+    ...(tag.startsWith("mount:") || tag === "missing" ? {} : { driveVersion: tag }),
     ...(owner ? { driveOwner: owner } : {}),
     async mediaUrl() {
-      return (await driveFileLink(path, owner)).url;
+      return await driveMediaUrl(path, owner);
     },
     peekMediaUrl() {
+      // A copy is made only when asked for.
+      if (playableCopy(owner)) return null;
       return peekDriveFileLink(path, owner)?.url ?? null;
     },
     async read(filePath: string, maxBytes = 32 * 1024 * 1024) {
       return await readDriveFile(drivePathFor(path, filePath), maxBytes, owner);
     },
   }), [owner, path, tag]);
-  if (!source) return null;
+  if (!source) return fallback ?? null;
   return <DisplayFileSourceContext.Provider value={source}>{children}</DisplayFileSourceContext.Provider>;
 }

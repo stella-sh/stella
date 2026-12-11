@@ -8,7 +8,7 @@ import { useBubblePop } from "../../../../desktop-rune/ui/chat/bubble-pop";
 import { InlineWorkingIndicator } from "../../../../desktop-rune/ui/chat/InlineWorkingIndicator";
 import { rune } from "../../../../desktop-rune/ui/chat/engine";
 import { StellaCharacter } from "../../../../desktop-rune/ui/kit/StellaCharacter";
-import { font, useTokens, radius } from "../../../../desktop-rune/ui/theme";
+import { alpha, font, useTokens, radius } from "../../../../desktop-rune/ui/theme";
 import { GlassSheen } from "../../../../desktop-rune/ui/shell/glass";
 import type { Layout, Loop, ScrollPos } from "../../../../desktop-rune/host/rune-jsx/props";
 import { useComputerMode } from "../../computer/computer-mode";
@@ -216,6 +216,7 @@ export function OnboardingScreen() {
             </row>
           </row>
 
+          <col w="full" grow={1} minH={0}>
           <col id={SCROLL_ID} w="full" grow={1} minH={0} scrollY onScroll={viewport.setScroll} onSize={(size) => viewport.setHeight(size.h)}>
             <col w="full" gap={14} px={12} pt={8} pb={(cardField ? 0 : composerH) + 24} onLayout={viewport.setContent} onSize={onContentSize}>
               <col w="full" onLayout={(r) => onEntryLayout(HERO_ID, r)}>
@@ -240,6 +241,8 @@ export function OnboardingScreen() {
               </col>
             </col>
           </col>
+          <TopFade />
+          </col>
 
           {cardField ? null : (
             <col absolute={{ left: 0, right: 0, bottom: 0 }} px={12} pt={8} pb={8} onSize={(size) => setComposerH(size.h)}>
@@ -250,6 +253,16 @@ export function OnboardingScreen() {
       </CardFieldFocus.Provider>
     </ViewportContext.Provider>
   );
+}
+
+/** How far what scrolls up fades out under the progress row (the hero's own top padding is past it, so nothing at rest is faded). */
+const TOP_FADE = 18;
+
+/** The page's colour easing out over the scroll's top edge, as the chat's top taper does, so a bubble or card scrolled up fades away instead of being cut off under the progress row. */
+function TopFade() {
+  const bg = useTokens().c.background;
+  const at = (f: number): [number, string] => [f, alpha(bg, 1 - f * f * (3 - 2 * f))];
+  return <box absolute={{ left: 0, top: 0, right: 0 }} h={TOP_FADE} inert gradient={{ angle: 180, stops: [at(0), at(1 / 3), at(2 / 3), at(1)] }} />;
 }
 
 const CARD_ENTER: Loop = {

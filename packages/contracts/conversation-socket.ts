@@ -118,7 +118,27 @@ const RESUME_CATCH_UP_MS = 1_000;
 /** The longest a (re)connect's replay counts as catch-up when it never reaches `ready`'s head. */
 const READY_CATCH_UP_MS = 3_000;
 const PROBE_TIMEOUT_MS = 5_000;
+/**
+ * Back after this long away (the app hidden), an open socket isn't trusted: a phone's OS suspends a
+ * hidden app and tears its connections down, often without a close the app hears in time. A ping
+ * must answer within RESUME_PROBE_TIMEOUT_MS or a new connection resumes from the last record held;
+ * a socket that survived answers in one round trip and keeps what it already has on the way.
+ */
+const RESUME_PROBE_AWAY_MS = 3_000;
+const RESUME_PROBE_TIMEOUT_MS = 1_500;
+/** The resume probe waits three of the connection's measured round trips, never less than this. */
+const RESUME_PROBE_MIN_MS = 600;
+/** A socket credential minted ahead (a ticket lives 30 s) is used only this soon after. */
+const CREDENTIAL_AHEAD_MAX_AGE_MS = 20_000;
 const OPEN_TIMEOUT_MS = 20_000;
+/**
+ * The most gap pages asked for at once. The server answers a page with at most
+ * BACKFILL_BATCH_RECORDS records, so a hole of a thousand records asked one page at a time took five
+ * round trips before anything newer could show; asked together, the pages come back in one. Three, so
+ * that when the first page comes back short (the server also caps a page's bytes) the records of the
+ * others, buffered past the hole with the opening's newest window, stay within MAX_BUFFERED_AHEAD.
+ */
+const MAX_PIPELINED_GAP_PAGES = 3;
 const KEEPALIVE_INTERVAL_MS = SOCKET_STALE_MS / 3;
 
 const performanceNow = (): number =>
@@ -210,8 +230,28 @@ export class ConversationSocket {
   private windowStartSeq = 0;
   private floorSeq = 0;
   private openingResetHandled = false;
+  /** The opening's window starts past the records held, which this connection fills in rather than dropping them. */
+  private openingBridged = false;
   private readonly ahead = new Map<number, JournalRecord>();
-  private gapPending = false;
+  /** Gap and resume pages on their way (request ids); several go out at once. */
+  private readonly gapRequests = new Set<string>();
+  /** The last record held when the gap pages now on their way were asked for. */
+  private gapBatchFromSeq = -1;
+  /**
+   * Back from a long time away, a second connection opens beside the one held while a ping asks
+   * whether that one survived (a phone's OS often tears a hidden app's connections down without a
+   * close it hears). Whichever shows life first wins: a held socket that answers keeps its place and
+   * this one is closed; otherwise this one takes over as soon as its first frame comes, instead of
+   * starting only once the ping has gone unanswered.
+   */
+  private standby: {
+    socket: ConversationChannel | null;
+    probedAt: number;
+    startedAt: number;
+    /** The held socket went silent past the probe or closed: this one is the reconnect. */
+    heldDead: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null = null;
   private noProgressBackfills = 0;
   private requestCounter = 0;
   private readonly olderRequests = new Map<
@@ -276,6 +316,7 @@ export class ConversationSocket {
   stop(): void {
     this.settleCatchUp();
     this.stopped = true;
+    this.dropStandby();
     this.clearTimers();
     this.interruptedOlder = [];
     const socket = this.socket;
@@ -302,6 +343,7 @@ export class ConversationSocket {
     }
     if (
       this.connecting ||
+      this.standby ||
       (this.socket &&
         (this.socket.readyState === CHANNEL_OPEN ||
           this.socket.readyState === CHANNEL_CONNECTING))
@@ -355,7 +397,40 @@ export class ConversationSocket {
     return this.send({ type: "cancel", turnId });
   }
 
-  wake(): void {
+  /** The connection's round trip as last measured (a third of its opening, then a ping's pong). */
+  private roundTripMs: number | null = null;
+  private roundTripFromMs = 0;
+
+  /** Minted while a resume probe waits, so a dead socket's new connection skips that round trip. */
+  private credentialAhead: { atMs: number; credential: Promise<string | null> } | null = null;
+
+  private mintCredentialAhead(): void {
+    if (this.options.channel) return;
+    const conversationId = this.options.conversationId;
+    const socketUrl = new URL(
+      `/conversations/${encodeURIComponent(conversationId)}/socket`,
+      this.options.socketBaseUrl?.() || this.options.baseUrl,
+    ).toString();
+    const credential = (async () => {
+      try {
+        const token = await this.options.getToken({});
+        if (!token || !isSubprotocolSafe(token)) return null;
+        return await socketCredentialProtocol({ socketUrl, token, purpose: "conversation", resource: conversationId });
+      } catch {
+        return null;
+      }
+    })();
+    this.credentialAhead = { atMs: steadyNow(), credential };
+  }
+
+  private probeTimeoutMs(): number {
+    return this.roundTripMs === null
+      ? RESUME_PROBE_TIMEOUT_MS
+      : Math.min(RESUME_PROBE_TIMEOUT_MS, Math.max(RESUME_PROBE_MIN_MS, this.roundTripMs * 3));
+  }
+
+  /** `awayMs`: how long the app was hidden before this wake (0 when it wasn't). */
+  wake(options: { awayMs?: number } = {}): void {
     if (this.stopped) return;
     this.catchUpUntilMs = steadyNow() + RESUME_CATCH_UP_MS;
     const socket = this.socket;
@@ -366,19 +441,157 @@ export class ConversationSocket {
       void this.connect();
       return;
     }
-    if (steadyNow() - this.lastFrameAtMs < SOCKET_STALE_MS) return;
+    const probing = (options.awayMs ?? 0) >= RESUME_PROBE_AWAY_MS;
+    if (!probing && steadyNow() - this.lastFrameAtMs < SOCKET_STALE_MS) return;
     try {
       socket.send("ping");
+      this.roundTripFromMs = steadyNow();
     } catch {
       this.forceReconnect();
       return;
     }
     if (this.probeTimer) clearTimeout(this.probeTimer);
     const probedAt = this.lastFrameAtMs;
+    if (probing) {
+      this.mintCredentialAhead();
+      this.openStandby(probedAt);
+    }
     this.probeTimer = setTimeout(() => {
       this.probeTimer = null;
-      if (this.lastFrameAtMs === probedAt) this.forceReconnect();
-    }, PROBE_TIMEOUT_MS);
+      if (this.lastFrameAtMs !== probedAt) return;
+      // Silent: the held socket is gone. A standby already on its way is the reconnect.
+      if (this.standby) this.heldSocketDead();
+      else this.forceReconnect();
+    }, probing ? this.probeTimeoutMs() : PROBE_TIMEOUT_MS);
+  }
+
+  /** The conversation's socket address, resuming after the last record held. */
+  private socketUrl(): URL {
+    const url = new URL(
+      `/conversations/${encodeURIComponent(this.options.conversationId)}/socket`,
+      this.options.socketBaseUrl?.() || this.options.baseUrl,
+    );
+    if (url.protocol === "http:") url.protocol = "ws:";
+    else if (url.protocol === "https:") url.protocol = "wss:";
+    url.searchParams.set("protocol", String(PROTOCOL_VERSION));
+    if (this.lastSeq >= 0) url.searchParams.set("since", String(this.lastSeq));
+    if (this.epoch !== null) url.searchParams.set("epoch", String(this.epoch));
+    return url;
+  }
+
+  /** Opens the standby connection (see `standby`) with the credential minted for this wake. */
+  private openStandby(probedAt: number): void {
+    if (this.options.channel || this.standby || this.stopped) return;
+    const standby: NonNullable<ConversationSocket["standby"]> = {
+      socket: null,
+      probedAt,
+      startedAt: steadyNow(),
+      heldDead: false,
+      timer: null,
+    };
+    this.standby = standby;
+    const ahead = this.credentialAhead;
+    this.credentialAhead = null;
+    void (async () => {
+      const credential = ahead ? await ahead.credential : null;
+      if (this.standby !== standby) return;
+      if (!credential || this.stopped) {
+        this.standbyFailed(standby);
+        return;
+      }
+      // The held socket answered while the credential was minted: no second connection.
+      if (!standby.heldDead && this.lastFrameAtMs !== probedAt) {
+        this.dropStandby();
+        return;
+      }
+      let socket: ConversationChannel;
+      try {
+        socket = new WebSocket(this.socketUrl().toString(), ["stella.v1", credential]) as unknown as ConversationChannel;
+      } catch {
+        this.standbyFailed(standby);
+        return;
+      }
+      standby.socket = socket;
+      socket.onopen = null;
+      socket.onerror = () => {};
+      socket.onclose = () => {
+        if (this.standby === standby) this.standbyFailed(standby);
+      };
+      socket.onmessage = (event) => {
+        if (this.standby !== standby) return;
+        this.promoteStandby(standby, event);
+      };
+      standby.timer = setTimeout(() => {
+        standby.timer = null;
+        if (this.standby === standby) this.standbyFailed(standby);
+      }, OPEN_TIMEOUT_MS);
+    })();
+  }
+
+  /** The standby connection closes unused (the held socket lives, or the stream starts over). */
+  private dropStandby(): void {
+    const standby = this.standby;
+    if (!standby) return;
+    this.standby = null;
+    if (standby.timer) clearTimeout(standby.timer);
+    const socket = standby.socket;
+    if (!socket) return;
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+    try {
+      socket.close(1000, "not needed");
+    } catch {}
+  }
+
+  /** The standby couldn't connect: with the held socket gone too, the usual reconnect takes over. */
+  private standbyFailed(standby: NonNullable<ConversationSocket["standby"]>): void {
+    const heldDead = standby.heldDead;
+    this.dropStandby();
+    if (heldDead && !this.stopped && !this.socket && !this.connecting) this.scheduleReconnect();
+  }
+
+  /** The held socket is gone (silent past the probe) while a standby is on its way. */
+  private heldSocketDead(): void {
+    const standby = this.standby;
+    if (!standby) return;
+    standby.heldDead = true;
+    this.closeHeldSocket();
+    this.setStatus("connecting", { retryable: true });
+  }
+
+  /** The standby's first frame came before the held socket showed life: it becomes the connection. */
+  private promoteStandby(standby: NonNullable<ConversationSocket["standby"]>, first: { data: unknown }): void {
+    if (!standby.heldDead && this.lastFrameAtMs !== standby.probedAt) {
+      this.dropStandby();
+      return;
+    }
+    const socket = standby.socket;
+    this.standby = null;
+    if (standby.timer) clearTimeout(standby.timer);
+    if (!socket) return;
+    if (!standby.heldDead) this.closeHeldSocket();
+    this.attach(socket, standby.startedAt);
+    this.opened(socket, standby.startedAt);
+    socket.onmessage?.(first as MessageEvent);
+  }
+
+  /** Closes the socket held (dead, or replaced by the standby); what it buffered or was asked goes as at any close. */
+  private closeHeldSocket(): void {
+    this.settleCatchUp();
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      try {
+        socket.close(1000, "resync");
+      } catch {}
+    }
+    this.connectionEnded();
   }
 
   private nextRequestId(prefix: string): string {
@@ -450,6 +663,7 @@ export class ConversationSocket {
       if (steadyNow() - this.lastFrameAtMs < KEEPALIVE_INTERVAL_MS) return;
       try {
         socket.send("ping");
+        this.roundTripFromMs = steadyNow();
       } catch {}
     }, KEEPALIVE_INTERVAL_MS);
   }
@@ -459,7 +673,8 @@ export class ConversationSocket {
   }
 
   private async connect(): Promise<void> {
-    if (this.stopped || this.connecting) return;
+    // A standby on its way is the reconnect (and falls back to this one if it fails).
+    if (this.stopped || this.connecting || this.standby) return;
     this.connecting = true;
     this.setStatus("connecting", { retryable: true });
     const channel = this.options.channel;
@@ -481,49 +696,51 @@ export class ConversationSocket {
       return;
     }
     const tokenStartedAt = performanceNow();
-    let token: string | null = null;
-    try {
-      const forceRefresh = this.attempt > 0;
-      token = await withDeadline(
-        { label: "Refreshing your Stella sign-in", timeoutMs: REQUEST_BUDGET_MS.lookup },
-        async () => await this.options.getToken({ forceRefresh }),
-      );
-    } catch {
-      token = null;
-    }
+    const url = this.socketUrl();
+
+    // A credential minted while a resume probe waited (never after a failed attempt, which refreshes).
+    const ahead = this.credentialAhead;
+    this.credentialAhead = null;
+    let credential: string | null =
+      ahead && this.attempt === 0 && steadyNow() - ahead.atMs < CREDENTIAL_AHEAD_MAX_AGE_MS
+        ? await ahead.credential
+        : null;
     if (this.stopped) {
       this.connecting = false;
       return;
     }
-    if (!token || !isSubprotocolSafe(token)) {
-      this.connecting = false;
-      this.scheduleReconnect("Waiting for your session…");
-      return;
-    }
-    const socketBaseUrl =
-      this.options.socketBaseUrl?.() || this.options.baseUrl;
-    const url = new URL(
-      `/conversations/${encodeURIComponent(this.options.conversationId)}/socket`,
-      socketBaseUrl,
-    );
-    if (url.protocol === "http:") url.protocol = "ws:";
-    else if (url.protocol === "https:") url.protocol = "wss:";
-    url.searchParams.set("protocol", String(PROTOCOL_VERSION));
-    if (this.lastSeq >= 0) url.searchParams.set("since", String(this.lastSeq));
-    if (this.epoch !== null) url.searchParams.set("epoch", String(this.epoch));
-
-    let credential: string;
-    try {
-      credential = await socketCredentialProtocol({
-        socketUrl: url.toString(),
-        token,
-        purpose: "conversation",
-        resource: this.options.conversationId,
-      });
-    } catch {
-      this.connecting = false;
-      if (!this.stopped) this.scheduleReconnect();
-      return;
+    if (!credential) {
+      let token: string | null = null;
+      try {
+        const forceRefresh = this.attempt > 0;
+        token = await withDeadline(
+          { label: "Refreshing your Stella sign-in", timeoutMs: REQUEST_BUDGET_MS.lookup },
+          async () => await this.options.getToken({ forceRefresh }),
+        );
+      } catch {
+        token = null;
+      }
+      if (this.stopped) {
+        this.connecting = false;
+        return;
+      }
+      if (!token || !isSubprotocolSafe(token)) {
+        this.connecting = false;
+        this.scheduleReconnect("Waiting for your session…");
+        return;
+      }
+      try {
+        credential = await socketCredentialProtocol({
+          socketUrl: url.toString(),
+          token,
+          purpose: "conversation",
+          resource: this.options.conversationId,
+        });
+      } catch {
+        this.connecting = false;
+        if (!this.stopped) this.scheduleReconnect();
+        return;
+      }
     }
     if (this.stopped) {
       this.connecting = false;
@@ -543,7 +760,7 @@ export class ConversationSocket {
     this.attach(socket);
   }
 
-  private attach(socket: ConversationChannel): void {
+  private attach(socket: ConversationChannel, attachedAtMs = steadyNow()): void {
     this.openingResetHandled = false;
     this.socket = socket;
     this.options.onReadiness?.("socket-created");
@@ -561,17 +778,18 @@ export class ConversationSocket {
       this.handleClose(1006);
     }, OPEN_TIMEOUT_MS);
 
-    socket.onopen = () => {
-      if (this.socket !== socket) return;
-      this.lastFrameAtMs = steadyNow();
-      this.options.onReadiness?.("socket-open");
-      this.startKeepalive();
-    };
+    socket.onopen = () => this.opened(socket, attachedAtMs);
     socket.onmessage = (event) => {
       if (this.socket !== socket) return;
       this.lastFrameAtMs = steadyNow();
+      // The held socket lives: a standby opened beside it isn't needed.
+      if (this.standby && !this.standby.heldDead) this.dropStandby();
       if (typeof event.data !== "string") return;
-      if (event.data === "pong") return;
+      if (event.data === "pong") {
+        if (this.roundTripFromMs) this.roundTripMs = this.lastFrameAtMs - this.roundTripFromMs;
+        this.roundTripFromMs = 0;
+        return;
+      }
       const frame = decodeServerFrame(event.data);
       if (frame) this.handleFrame(frame);
     };
@@ -583,6 +801,15 @@ export class ConversationSocket {
       this.socket = null;
       this.handleClose(event.code);
     };
+  }
+
+  private opened(socket: ConversationChannel, attachedAtMs: number): void {
+    if (this.socket !== socket) return;
+    this.lastFrameAtMs = steadyNow();
+    // Opening took about three round trips (TCP, TLS, the upgrade): a first estimate until a ping's pong measures one.
+    this.roundTripMs = Math.max(0, this.lastFrameAtMs - attachedAtMs) / 3;
+    this.options.onReadiness?.("socket-open");
+    this.startKeepalive();
   }
 
   private send(frame: object): boolean {
@@ -597,6 +824,7 @@ export class ConversationSocket {
   }
 
   private forceReconnect(): void {
+    this.dropStandby();
     this.settleCatchUp();
     const socket = this.socket;
     this.socket = null;
@@ -619,7 +847,7 @@ export class ConversationSocket {
    */
   private connectionEnded(): void {
     this.clearTimers();
-    this.gapPending = false;
+    this.gapRequests.clear();
     this.noProgressBackfills = 0;
     this.ahead.clear();
     this.interruptedOlder.push(...this.olderRequests.values());
@@ -635,6 +863,7 @@ export class ConversationSocket {
     this.liveSinceMs = 0;
 
     if (TERMINAL_CLOSE_CODES.has(code)) {
+      this.dropStandby();
       this.stopped = true;
       this.setStatus("blocked", {
         message: closeMessage(code),
@@ -644,6 +873,7 @@ export class ConversationSocket {
     }
     if (code === CLOSE_UNAUTHENTICATED) {
       if (this.authRetryUsed) {
+        this.dropStandby();
         this.stopped = true;
         this.setStatus("blocked", {
           message: "Stella could not verify your session. Sign in again.",
@@ -653,6 +883,12 @@ export class ConversationSocket {
       }
       this.authRetryUsed = true;
       this.attempt = Math.max(this.attempt, 1);
+    }
+    // Closed while a standby is on its way: that one is the reconnect.
+    if (this.standby) {
+      this.standby.heldDead = true;
+      this.setStatus("connecting", { retryable: true });
+      return;
     }
     this.scheduleReconnect(code === 1000 ? undefined : closeMessage(code));
   }
@@ -678,7 +914,9 @@ export class ConversationSocket {
 
   private handleFrame(frame: ServerFrame): void {
     const openingResetHandled = this.openingResetHandled;
+    const openingBridged = this.openingBridged;
     this.openingResetHandled = false;
+    this.openingBridged = false;
     switch (frame.type) {
       case "ready":
         this.handleReady(frame);
@@ -702,8 +940,12 @@ export class ConversationSocket {
         return;
       case "reset":
         // The opening reset immediately follows ready. If ready already invalidated
-        // the cursor, clearing again discards the newly adopted journal metadata.
-        if (!openingResetHandled) this.resetStream(frame.reason);
+        // the cursor, clearing again discards the newly adopted journal metadata. A window reset
+        // ready chose to bridge (the hole before the server's window is being filled in) keeps
+        // the records held.
+        if (!openingResetHandled && !(openingBridged && frame.reason === "window")) {
+          this.resetStream(frame.reason);
+        }
         return;
       case "tool":
       case "agents":
@@ -735,6 +977,7 @@ export class ConversationSocket {
     this.authRetryUsed = false;
     this.reauthInFlight = false;
     this.headSeq = ready.headSeq;
+    const heldWindowStartSeq = this.windowStartSeq;
     this.windowStartSeq = ready.windowStartSeq;
     this.floorSeq = ready.floorSeq;
     this.budget.configure(ready.backfillPerMin);
@@ -747,16 +990,33 @@ export class ConversationSocket {
 
     const epochChanged = this.epoch !== null && this.epoch !== ready.epoch;
     const rewound = this.lastSeq > ready.headSeq;
-    const unbridgeable =
+    const beyondWindow =
       this.lastSeq >= 0 && ready.windowStartSeq > this.lastSeq + 1;
+    // Back after long enough that more happened than a resume replays (a phone asleep overnight
+    // while background turns kept writing), the server opens on its newest window and says the
+    // records held no longer join it. They are still this conversation's history (same epoch,
+    // above the floor), so the hole between them and that window is filled in with backfill pages
+    // instead: dropping them blanked the chat and left only the newest records, often nothing but
+    // background turns with no visible message. Only past what one resume may hold is the held
+    // window dropped for the server's.
+    const bridgeable =
+      beyondWindow &&
+      !epochChanged &&
+      !rewound &&
+      this.lastSeq + 1 >= ready.floorSeq &&
+      ready.headSeq - this.lastSeq <= MAX_RESUME_RECORDS;
     this.epoch = ready.epoch;
-    if (epochChanged || rewound || unbridgeable) {
+    if (epochChanged || rewound || (beyondWindow && !bridgeable)) {
       this.resetStream(epochChanged || rewound ? "epoch" : "window");
       this.openingResetHandled = true;
+    } else if (bridgeable) {
+      this.openingBridged = true;
+      this.windowStartSeq = heldWindowStartSeq;
     }
 
     if (
       this.lastSeq >= 0 &&
+      !bridgeable &&
       ready.headSeq - this.lastSeq > MAX_CATCHUP_RESUME_RECORDS
     ) {
       this.resetStream("window");
@@ -815,7 +1075,7 @@ export class ConversationSocket {
     this.resumeTimer = setTimeout(() => {
       this.resumeTimer = null;
       if (this.lastSeq >= this.headSeq) return;
-      if (this.gapPending) return;
+      if (this.gapRequests.size > 0) return;
       const fromSeq =
         this.lastSeq >= 0
           ? this.lastSeq + 1
@@ -823,17 +1083,7 @@ export class ConversationSocket {
       const toSeq = Math.min(this.headSeq, fromSeq + MAX_RESUME_RECORDS - 1);
       if (toSeq < fromSeq) return;
       // Out of budget: asked again once it refills, rather than never.
-      if (!this.budget.take(0)) {
-        this.armResumeGrace();
-        return;
-      }
-      this.gapPending = true;
-      this.send({
-        type: "backfill",
-        requestId: this.nextRequestId("g"),
-        fromSeq,
-        toSeq,
-      });
+      if (!this.sendGapPages(fromSeq, toSeq)) this.armResumeGrace();
     }, RESUME_GRACE_MS);
   }
 
@@ -841,7 +1091,7 @@ export class ConversationSocket {
     this.dropCatchUp();
     this.lastSeq = -1;
     this.ahead.clear();
-    this.gapPending = false;
+    this.gapRequests.clear();
     this.noProgressBackfills = 0;
     this.olderRequests.clear();
     this.interruptedOlder = [];
@@ -902,11 +1152,13 @@ export class ConversationSocket {
       });
       return;
     }
-    this.gapPending = false;
-    const before = this.lastSeq;
+    this.gapRequests.delete(frame.requestId);
     const applied: JournalRecord[] = [];
     for (const record of frame.records) this.collect(record, applied);
     this.flush(applied, true);
+    // The rest of the pages asked with this one are on their way; the stream is checked once they're in.
+    if (this.gapRequests.size > 0) return;
+    const before = this.gapBatchFromSeq;
     const throughSeq = this.ahead.size
       ? Math.min(frame.toSeq, Math.min(...this.ahead.keys()) - 1)
       : frame.toSeq;
@@ -926,7 +1178,7 @@ export class ConversationSocket {
         return;
       }
     }
-    if (!this.gapPending && !this.requestGap(throughSeq)) {
+    if (this.gapRequests.size === 0 && !this.requestGap(throughSeq)) {
       this.failGapRecovery();
     }
   }
@@ -940,7 +1192,7 @@ export class ConversationSocket {
    * each leave the rest unasked for until another record or reconnect.
    */
   private continueToHead(): void {
-    if (this.gapPending) return;
+    if (this.gapRequests.size > 0) return;
     if (this.ahead.size) {
       if (!this.requestEarliestGap()) this.armResumeGrace();
       return;
@@ -1079,22 +1331,35 @@ export class ConversationSocket {
   }
 
   private requestGap(throughSeq: number): boolean {
-    if (this.gapPending) return true;
+    if (this.gapRequests.size > 0) return true;
     const fromSeq = this.lastSeq + 1;
     const toSeq = Math.min(throughSeq, fromSeq + MAX_RESUME_RECORDS - 1);
     if (toSeq < fromSeq) return true;
-    if (!this.budget.take(0)) return false;
-    if (
-      !this.send({
-        type: "backfill",
-        requestId: this.nextRequestId("g"),
-        fromSeq,
-        toSeq,
-      })
+    return this.sendGapPages(fromSeq, toSeq);
+  }
+
+  /**
+   * Asks for `fromSeq`–`toSeq` as up to MAX_PIPELINED_GAP_PAGES pages at once (the server answers
+   * each with at most BACKFILL_BATCH_RECORDS); false when not even the first could be asked for.
+   * The first page may spend the budget's last token, as a lone page always could; the others leave
+   * the reserve that reading older history keeps.
+   */
+  private sendGapPages(fromSeq: number, toSeq: number): boolean {
+    const before = this.lastSeq;
+    let sent = 0;
+    for (
+      let from = fromSeq;
+      from <= toSeq && sent < MAX_PIPELINED_GAP_PAGES;
+      from += BACKFILL_BATCH_RECORDS
     ) {
-      return false;
+      if (!this.budget.take(sent === 0 ? 0 : 4)) break;
+      const requestId = this.nextRequestId("g");
+      const last = sent === MAX_PIPELINED_GAP_PAGES - 1 ? toSeq : Math.min(toSeq, from + BACKFILL_BATCH_RECORDS - 1);
+      if (!this.send({ type: "backfill", requestId, fromSeq: from, toSeq: last })) break;
+      this.gapRequests.add(requestId);
+      sent += 1;
     }
-    this.gapPending = true;
-    return true;
+    if (sent > 0) this.gapBatchFromSeq = before;
+    return sent > 0;
   }
 }

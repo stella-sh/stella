@@ -134,6 +134,15 @@ export const addCanvasHtmlItem = (
   return snapshot;
 };
 
+/** Forgets every page this device lists (a phone's sign-out: the next account never sees the last one's). */
+export const forgetCanvasHtmlItems = (): void => {
+  items.length = 0;
+  itemsByPath.clear();
+  removedPaths.clear();
+  persistRemovedPaths();
+  emit();
+};
+
 export const removeCanvasHtmlItem = (
   filePath: string,
 ): ReadonlyArray<CanvasHtmlItem> => {

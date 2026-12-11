@@ -13,6 +13,7 @@ import { useShellConversationSource } from "@/global/auth/hooks/use-shell-conver
 import { cloudConversationBelongsToOwnerSubject, resolveCloudConversationForShell, resolveCloudConversationRoute } from "@/features/cloud/cloud-conversation-selection";
 import { readActiveCloudConversationIdCache, writeActiveCloudConversationIdCache } from "@/features/cloud/cloud-conversation-cache";
 import { readOwnerGeneration } from "@/features/cloud/paused-account";
+import { cloudConversationCacheClient } from "@/features/cloud/cloud-conversation-cache-client";
 import { retireCloudConversationClientAuthority } from "@/features/cloud/conversation-store";
 import { provideRemoteConversations } from "@stella/contracts/remote-conversations";
 import { cloudAttachmentsStore } from "@/features/cloud/cloud-composer-store";
@@ -236,10 +237,14 @@ export function RootLayout() {
     authBootstrapStatus === "ready" &&
     cloudSession.sessionGate.hasSession &&
     (!isCloudConversationReady || awaitingCloudSelection);
+  // Wherever chats are cached on the device (a computer's store, the phone's own), the chat that was
+  // open stays open while the live owner's list of chats loads, rather than the shell dropping it for
+  // an empty timeline and a spinner until that list arrives (the phone builds as a web build, so
+  // `nativeBridges` alone left it out).
   const canResumeSavedConversation =
     !isPrivate &&
     (cloudSession.isCloudConversationPaused ||
-      (platformCapabilities.nativeBridges &&
+      ((platformCapabilities.nativeBridges || cloudConversationCacheClient.available()) &&
         isCloudConversationReady &&
         awaitingCloudSelection &&
         cloudSession.ownerGeneration === readOwnerGeneration(accountScope)));

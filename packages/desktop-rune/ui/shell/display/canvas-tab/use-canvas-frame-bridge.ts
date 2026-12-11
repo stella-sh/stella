@@ -3,14 +3,23 @@ import { cleanCanvasActionFields, isCanvasBridgeAction, type CanvasAction, type 
 import { resolveCanvasLink, type CanvasDocumentLocation, type CanvasLink } from "@stella/contracts/canvas-links";
 import { sendCanvasActionToChat, type CanvasActionOutcome, type CanvasIdentity } from "@/shell/display/canvas-tab/use-canvas-actions";
 import { openCanvasLink } from "@/shell/display/canvas-tab/open-canvas-link";
+import { onPhone } from "@/shell/phone";
 import { useViewerWindow } from "@/shell/workspace-stage/viewer-item-context";
 import type { CanvasFrameHost } from "./CanvasFrame";
 
 const OPENS_IN_STELLA: ReadonlySet<CanvasLink["kind"]> = new Set(["web", "drive", "device", "app"]);
 
-const activationLapsed = (viewerWindow: Window): boolean => {
+/**
+ * Whether a message the page posted lacks the user's own gesture, so it may not act for them.
+ * The phone's web view says per message (`activated`: a tap or key in the page in the last few
+ * seconds); in a browser the page is an iframe, whose activation is its host window's too. On the
+ * phone a message without one is refused: its JS window has no `userActivation` to fall back on.
+ */
+const activationLapsed = (viewerWindow: Window, activated: boolean | undefined): boolean => {
+  if (activated !== undefined) return !activated;
   const activation = (viewerWindow.navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
-  return activation ? !activation.isActive : false;
+  if (activation) return !activation.isActive;
+  return onPhone();
 };
 
 /** desktop-ui's `useCanvasActions` over the frame's port: declared actions go to chat, the outcome back to the page. */
@@ -28,11 +37,11 @@ export function useCanvasActions(args: {
   const post = useCallback((message: unknown) => portRef.current?.post(message), []);
 
   const handle = useCallback(
-    async (message: unknown) => {
+    async (message: unknown, activated: boolean | undefined) => {
       if (!isCanvasBridgeAction(message)) return;
       const { actions, identity, onAction, viewerWindow } = latest.current;
       const declared = actions?.find((action) => action.id === message.id);
-      if (!declared || activationLapsed(viewerWindow)) {
+      if (!declared || activationLapsed(viewerWindow, activated)) {
         if (!declared) console.warn(`Stella canvas: "${message.id}" is not one of this canvas's declared actions.`);
         post({ type: "state", id: message.id, state: "refused" });
         return;
@@ -53,7 +62,7 @@ export function useCanvasActions(args: {
   const onFrameLoad = useCallback(
     (host: CanvasFrameHost) => {
       portRef.current?.close();
-      portRef.current = host.openPort((data) => void handle(data));
+      portRef.current = host.openPort((data, activated) => void handle(data, activated));
       if (latest.current.data !== undefined) post({ type: "data", data: latest.current.data });
     },
     [handle, post],
@@ -75,20 +84,26 @@ export function useCanvasActions(args: {
 }
 
 /** desktop-ui's `useCanvasLinks`: a link the user clicks in the canvas opens in Stella, or scrolls within it. */
-export function useCanvasLinks(location: CanvasDocumentLocation | null): (data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost) => void {
+export function useCanvasLinks(
+  location: CanvasDocumentLocation | null,
+  /** A page in a paired computer's own Drive: its links open that computer's files. */
+  owner: string | null = null,
+): (data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost, activated: boolean | undefined) => void {
   const viewerWindow = useViewerWindow();
   const locationRef = useRef(location);
   locationRef.current = location;
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
   return useCallback(
-    (data, host) => {
+    (data, host, activated) => {
       const href = data.type === "stella:canvas-link" && typeof data.href === "string" ? data.href : data.type === "stella:canvas-open-external" && typeof data.url === "string" ? data.url : null;
-      if (href === null || activationLapsed(viewerWindow)) return;
+      if (href === null || activationLapsed(viewerWindow, activated)) return;
       const link = resolveCanvasLink(href, locationRef.current);
       if (link.kind === "fragment") {
         host.post({ type: "stella:canvas-scroll", fragment: link.fragment });
         return;
       }
-      openCanvasLink(link);
+      openCanvasLink(link, ownerRef.current);
       if (viewerWindow !== window && OPENS_IN_STELLA.has(link.kind)) window.desktop?.window?.show?.();
     },
     [viewerWindow],

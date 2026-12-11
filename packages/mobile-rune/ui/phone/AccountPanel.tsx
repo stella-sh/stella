@@ -22,6 +22,7 @@ import { SavedLoginsPage } from "./account/SavedLoginsPage";
 import { ServerPage, useServerName } from "./account/ServerPage";
 import { savedValuesNeedsAnswer, useSavedValuesTrust } from "../saved-values/trust";
 import { leaveAccount } from "../servers/switch";
+import { forgetAccountFiles } from "../servers/account-files";
 import { diagnosticsSharing } from "../../js/diagnostics";
 import { SubscriptionPage, SubscriptionSummaryCard } from "./account/SubscriptionPage";
 import { phoneAlert, phoneSheet } from "./ask";
@@ -203,6 +204,9 @@ function AccountRoot({
     try {
       await leaveAccount();
       await secureSignOut("current_device");
+      // Once more now the session is gone: anything the account's work made between leaving and
+      // signing out (a thumbnail, a media job's file) goes too.
+      forgetAccountFiles();
       accountHintChanged();
     } catch (e) {
       void phoneAlert(t("mobile.settings.signOutLabel"), errorText(e), t("common.gotIt"));
@@ -250,6 +254,7 @@ function AccountRoot({
     // left is this phone's own copy: saved-logins keys, the push token and cached chats.
     await leaveAccount().catch(() => undefined);
     clearCachedToken();
+    forgetAccountFiles();
     accountHintChanged();
     setDeleting(false);
     void phoneAlert(

@@ -3,6 +3,7 @@ import { confirmedDriveEntry, type ConversationFileEntry } from "@/features/work
 import { resolveDrivePathKind } from "./drive-folder";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { showToast } from "@/ui/toast";
+import { deviceFilesCurrent, deviceFilesGeneration } from "@/features/workspace-display/device-files-generation";
 
 export type ConversationFileOpenKind =
   | "local"
@@ -37,12 +38,16 @@ export const openConversationFile = async (
     });
     return false;
   }
+  // Taken before the lookup: a link of an account that has left this device while it was looked up
+  // (a phone's sign-out or account switch) opens nothing and goes into no one's Files.
+  const generation = deviceFilesGeneration();
   try {
     // A link that may name a file or a folder opens as whichever the Drive has at that path.
     const file = entry.cloudDriveFile!;
     const opened = file.kind === "link"
       ? confirmedDriveEntry(entry, await resolveDrivePathKind(file.path, entry.payload.cloudDriveOwner).catch(() => "missing" as const))
       : entry;
+    if (!deviceFilesCurrent(generation)) return false;
     openDisplayPayloadTab({ ...opened.payload, cloudDrivePath: file.path });
     onOpened?.();
     return true;

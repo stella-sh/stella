@@ -16,12 +16,16 @@ import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useT } from "@/shared/i18n";
 import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-stage/viewer-item-context";
-import { Button, EmptyState, Icon, Icons, useImageZoom, withStroke, ZOOM_GLIDE, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
+import { Button, EmptyState, Icon, Icons, PICTURE_MOTION, useImageZoom, withStroke, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens } from "../../../theme";
 import { onPhone, useViewerInsets } from "../../phone";
 import { AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
 import { useViewerPager } from "../../workspace-stage/viewer-pager";
 import { useDriveStripThumbnail, useStripThumbnail } from "../../workspace-stage/strip-thumbnails";
+import { mediaDock, type DockClip } from "./media-dock";
+import { usePhonePicture, useSwapUnderlay, type PhonePicture } from "./phone-picture";
+
+const NO_PATHS: string[] = [];
 
 const filenameOf = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? filePath;
 
@@ -152,15 +156,19 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   const tk = useTokens();
   const insets = useViewerInsets();
   const phoneViewer = onPhone();
-  const { files, error, missing, missingMessages } = useDisplayFileBlobs(filePaths, "Media preview requires the Electron host runtime.");
+  const path = filePaths[0] ?? "";
+  // A Drive picture on the phone draws from its file on the phone; its bytes never come into JS.
+  const picture = usePhonePicture(path);
+  const { files, error, missing, missingMessages } = useDisplayFileBlobs(picture ? NO_PATHS : filePaths, "Media preview requires the Electron host runtime.");
   // The viewer shows one image per item; a set's images are separate items it steps through.
   const active = files[0];
-  const path = filePaths[0] ?? "";
   const stageTop = phoneViewer ? insets.safeTop + 6 : 0;
   const stageBottom = phoneViewer ? insets.mediaBottom : 0;
   return (
     <col grow={1} minH={0} w="full" align="center" pt={stageTop} pb={stageBottom} layout={phoneViewer ? 0.24 : undefined}>
-      {active ? (
+      {picture ? (
+        <PhoneImageFrame url={picture.src ?? ""} mimeType="" path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} picture={picture} />
+      ) : active ? (
         phoneViewer ? (
           <PhoneImageFrame url={active.url} mimeType={active.mimeType} path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} />
         ) : (
@@ -219,6 +227,9 @@ const noteArrived = (url: string) => {
   if (arrivedImages.size > MAX_ARRIVED) arrivedImages.delete(arrivedImages.values().next().value!);
 };
 const arrivalOf = (url: string): Arrival => ({ url, attempt: 0, state: arrivedImages.has(url) ? "here" : "arriving" });
+/** A file-drawn picture's state: drawn as soon as there is a file to draw (the picture, or a copy of it while it comes). */
+const pictureArrival = (picture: PhonePicture): Arrival => ({ url: picture.src ?? "", attempt: 0, state: picture.src ? "here" : picture.state === "here" ? "arriving" : picture.state });
+const FILL = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 
 /** The desktop's picture (master): click to zoom around the point, click again to fit, drag to pan. */
 function DesktopImageFrame({ url, path, label, onSwipe }: { url: string; path: string; label: string; onSwipe: (direction: "next" | "previous") => void }) {
@@ -265,12 +276,14 @@ function DesktopImageFrame({ url, path, label, onSwipe }: { url: string; path: s
 }
 
 /** The phone's picture: pinch and double-tap zoom (kit `useImageZoom`), edge to edge. */
-function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string; mimeType: string; path: string; label: string; onSwipe: (direction: "next" | "previous") => void }) {
+function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url: string; mimeType: string; path: string; label: string; onSwipe: (direction: "next" | "previous") => void; picture?: PhonePicture | null }) {
   const t = useT();
   const zoom = useImageZoom(path);
   const pager = useViewerPager();
   const [arrival, setArrival] = useState<Arrival>(() => arrivalOf(url));
-  const shown: Arrival = arrival.url === url ? arrival : arrivalOf(url);
+  const shown: Arrival = picture ? pictureArrival(picture) : arrival.url === url ? arrival : arrivalOf(url);
+  // A picture drawn from a file: what it replaced a moment ago stays under it until it has decoded.
+  const under = useSwapUnderlay(picture ? picture.src : null, picture && picture.drawn !== picture.src ? picture.drawn : null);
   const onBytes = useCallback(
     (e: { w: number; h: number }) =>
       setArrival((was) => {
@@ -284,7 +297,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
   );
   const onFailed = useCallback(() => setArrival((was) => ({ url, attempt: was.url === url ? was.attempt : 0, state: "failed" })), [url]);
   const retry = useCallback(() => setArrival((was) => ({ url, attempt: (was.url === url ? was.attempt : 0) + 1, state: "arriving" })), [url]);
-  const zoomed = zoom.view.scale > 1;
+  const zoomed = zoom.zoomed;
   const handleDoublePress = useCallback((at: { x: number; y: number }) => zoom.toggle(at), [zoom]);
   // The picture is decoded at the frame's size (in 128 pt steps), and at the deepest zoom's once zoomed,
   // rather than at its full resolution.
@@ -325,7 +338,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
     >
       {/* Brings the bytes over without drawing them, and keeps holding them while the picture
           shows, so the picture always mounts with its bytes already in. */}
-      {shown.state === "arriving" || shown.state === "here" ? (
+      {!picture && (shown.state === "arriving" || shown.state === "here") ? (
         <image key={`${url}#${shown.attempt}`} src={url} w={0} h={0} onLoad={onBytes} onError={onFailed} />
       ) : null}
       {shown.state === "arriving" ? (
@@ -335,42 +348,72 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
           motif="unavailable"
           title={t("shell.display.media.imageUnavailable")}
           body={t("shell.display.preview.failedBody")}
-          action={{ label: t("common.tryAgain"), onClick: retry }}
+          action={{ label: t("common.tryAgain"), onClick: picture ? picture.retry : retry }}
         />
       ) : shown.state === "unreadable" ? (
         // The bytes arrived but aren't a picture the engine can read; fetching them again won't help.
         <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} />
       ) : (
-      <image
-        key={url}
-        src={url}
-        fit="contain"
-        maxRasterPt={frameBucket * (zoomed ? ZOOM_MAX : 1)}
-        w="full"
-        h="full"
-        maxW="full"
-        maxH="full"
-        selfAlign="center"
-        radius={0}
-        onSize={zoom.onImage}
-        scale={zoom.view.scale}
-        x={zoom.view.x}
-        y={zoom.view.y}
-        motion={ZOOM_GLIDE}
-        instant={zoom.live}
-      />
+      // The zoom rides this box, set on the engine for each move (`useImageZoom`); the picture's own
+      // scale is the zoom it is decoded for, which changes only once a zoom has come to rest.
+      <box ref={zoom.wrap} w="full" h="full" center>
+        {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
+        <image
+          // A file-drawn picture keeps its node as its file changes (a copy, then the picture).
+          key={picture ? path : url}
+          ref={zoom.pic}
+          src={shown.url}
+          fit="contain"
+          maxRasterPt={frameBucket * (zoomed ? ZOOM_MAX : 1)}
+          w="full"
+          h="full"
+          maxW="full"
+          maxH="full"
+          selfAlign="center"
+          radius={0}
+          onSize={zoom.onImage}
+          motion={PICTURE_MOTION}
+        />
+      </box>
       )}
     </box>
   );
 }
 
 
-/** A video or audio whose surface is hidden stops playing, as the viewer pauses its media when it isn't shown. */
-function usePauseWhenHidden(id: string) {
+/**
+ * A video or audio whose surface is hidden stops playing, as the viewer pauses its media when it isn't shown.
+ * On the phone, one still playing as the viewer closes docks into the mini player instead and plays on
+ * (media-dock.ts); paging to another file still pauses it.
+ */
+function usePauseWhenHidden(id: string, kind: DockClip["kind"], filePath: string) {
   const active = useRetainedSurfaceActive();
+  const fileId = useContext(ViewerItemContext);
+  const source = useContext(DisplayFileSourceContext);
+  const clip = useMemo<DockClip | null>(
+    () => (onPhone() && fileId ? { id, kind, fileId, filePath, title: clipTitleOf(filePath), source: null } : null),
+    [id, kind, fileId, filePath],
+  );
+  if (clip) clip.source = source;
+  useEffect(() => (clip ? mediaDock.register(clip) : undefined), [clip]);
   useEffect(() => {
+    if (clip) {
+      if (active) mediaDock.shown(clip);
+      else mediaDock.hidden(clip);
+      return;
+    }
     if (!active) void stella.engine.media.pause(id).catch(() => {});
-  }, [active, id]);
+  }, [active, clip, id]);
+}
+
+/**
+ * The `<audio>`/`<video>` element's id. On the phone it is the viewer item's (which names whose
+ * file it is: a Drive's and a paired computer's `/clip.mp4` are two clips that can both be warm),
+ * so the mini player, the media host and Picture in Picture each reach the right one.
+ */
+function useMediaElementId(kind: DockClip["kind"], filePath: string): string {
+  const fileId = useContext(ViewerItemContext);
+  return onPhone() && fileId ? `media-${kind}-${fileId}` : `media-${kind}-${filePath}`;
 }
 
 /** Why the engine couldn't play `url`, kept until the clip changes. */
@@ -381,7 +424,7 @@ function usePlaybackFailure(url: string | null) {
 }
 
 /**
- * The engine's answer when this device's build has no video player (Rune's Android engine so far).
+ * The engine's answer when this device's build has no video player (Android and iOS both have one; kept for a build that doesn't).
  * Once a clip gets it, every video in this run is known to end there: the viewer shows it at once
  * and a video paging in previews as that, not as a poster and play button that turn into it.
  */
@@ -399,8 +442,8 @@ function VideoView({ filePath }: { filePath: string }) {
     onPlayError(message);
   }, [onPlayError]);
   const failure = noVideoPlayer ?? loadFailure ?? playFailure;
-  const id = `media-video-${filePath}`;
-  usePauseWhenHidden(id);
+  const id = useMediaElementId("video", filePath);
+  usePauseWhenHidden(id, "video", filePath);
   const remote = url && !url.startsWith("stella-media:") ? url : null;
   // A Drive video (opened through CloudFileSource) is saved from the Drive; a computer's is copied.
   const source = useContext(DisplayFileSourceContext);
@@ -430,14 +473,15 @@ function VideoView({ filePath }: { filePath: string }) {
           // On the phone the poster holds the frame until the clip loads: a video paged in or opened
           // never shows as an empty stage under its play button.
           underlay={phoneViewer ? <VideoPoster filePath={filePath} /> : undefined}
+          nowPlaying={{ title: clipTitleOf(filePath) }}
         />
       )}
     </col>
   );
 }
 
-/** What the system's media controls show for a clip: its name as the person gave it (a chat upload's stored name drops its hash prefix), without the extension. */
-const audioTitleOf = (filePath: string): string => {
+/** What the system's media controls (and the phone's mini player) show for a clip: its name as the person gave it (a chat upload's stored name drops its hash prefix), without the extension. */
+const clipTitleOf = (filePath: string): string => {
   const name = chatAttachmentDisplayName(filePath.replace(/\\/gu, "/"));
   return name.replace(/\.[^.]+$/u, "") || name;
 };
@@ -447,15 +491,15 @@ function AudioView({ filePath }: { filePath: string }) {
   const { url, failure: loadFailure } = useMediaStream(filePath, "audio file");
   const [playFailure, onError] = usePlaybackFailure(url);
   const failure = loadFailure ?? playFailure;
-  const id = `media-audio-${filePath}`;
-  usePauseWhenHidden(id);
+  const id = useMediaElementId("audio", filePath);
+  usePauseWhenHidden(id, "audio", filePath);
   const remote = url && !url.startsWith("stella-media:") ? url : null;
   return (
     <col w="full" py={4} px={2}>
       {failure ? (
         <EmptyState motif="unavailable" size="compact" title={t("shell.display.media.audioUnavailable")} body={failure} />
       ) : url ? (
-        <AudioPlayer key={url} id={id} src={remote ?? filePath} onError={onError} nowPlaying={{ title: audioTitleOf(filePath) }} />
+        <AudioPlayer key={url} id={id} src={remote ?? filePath} onError={onError} nowPlaying={{ title: clipTitleOf(filePath) }} />
       ) : null}
     </col>
   );
@@ -512,9 +556,11 @@ function TextView({ text }: { text: string }) {
  */
 function ImagePagePreview({ filePath }: { filePath: string }) {
   const insets = useViewerInsets();
-  const { files } = useDisplayFileBlobs([filePath], "Media preview requires the Electron host runtime.");
+  const picture = usePhonePicture(filePath);
+  const { files } = useDisplayFileBlobs(picture ? NO_PATHS : [filePath], "Media preview requires the Electron host runtime.");
   const active = files[0];
   const url = active?.url ?? null;
+  const under = useSwapUnderlay(picture ? picture.src : null);
   const [loaded, setLoaded] = useState<string | null>(() => (url && arrivedImages.has(url) ? url : null));
   const [frameBucket, setFrameBucket] = useState(INITIAL_RASTER_PT);
   const here = url !== null && (loaded === url || arrivedImages.has(url));
@@ -530,7 +576,16 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
           if (s.w > 0 && s.h > 0) setFrameBucket(Math.ceil(Math.max(s.w, s.h) / RASTER_BUCKET_PT) * RASTER_BUCKET_PT);
         }}
       >
-        {url ? (
+        {picture ? (
+          picture.src ? (
+            <>
+              {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
+              <image src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
+            </>
+          ) : picture.state === "arriving" ? (
+            <ImageArriving />
+          ) : null
+        ) : url ? (
           <image
             key={url}
             src={url}
@@ -550,10 +605,12 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
 }
 
 /** A video's poster frame (the Files tab's and filmstrip's thumbnail), fitted as the player fits the clip. */
-function VideoPoster({ filePath }: { filePath: string }) {
-  const drivePath = useContext(DisplayFileSourceContext)?.drivePath ?? null;
+export function VideoPoster({ filePath }: { filePath: string }) {
+  const source = useContext(DisplayFileSourceContext);
+  const drivePath = source?.drivePath ?? null;
   const local = useStripThumbnail("video", filePath, !drivePath);
-  const drive = useDriveStripThumbnail("video", drivePath ?? "", Boolean(drivePath));
+  // A paired computer's video: its poster only from that computer, never the account's file at that path.
+  const drive = useDriveStripThumbnail("video", drivePath ?? "", Boolean(drivePath), source?.driveOwner ?? null);
   const poster = drivePath ? drive : local;
   return poster ? <image src={poster} fit="contain" w="full" h="full" /> : null;
 }
@@ -633,11 +690,22 @@ function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: 
 
 const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null) => {
   const imagePath = item.asset.kind === "image" ? (item.asset.filePaths[0] ?? null) : null;
-  const { files } = useDisplayFileBlobs(imagePath ? [imagePath] : []);
+  // A picture the phone draws from its file is read for Copy only when copied.
+  const source = useContext(DisplayFileSourceContext);
+  const picture = usePhonePicture(imagePath ?? "", false);
+  const { files } = useDisplayFileBlobs(imagePath && !picture ? [imagePath] : NO_PATHS);
   const blob = files[0]?.blob ?? null;
   const text = item.asset.kind === "text" ? item.asset.text : null;
   useRegisterViewerActions({
-    ...(imagePath && blob
+    ...(imagePath && picture && source
+      ? {
+          copyLabel: "Copy image",
+          copy: async () => {
+            const read = await source.read(imagePath);
+            await copyImageBlob(new Blob([read.bytes as Uint8Array<ArrayBuffer>], { type: read.mimeType || "image/jpeg" }));
+          },
+        }
+      : imagePath && blob
       ? { copyLabel: "Copy image", copy: () => copyImageBlob(blob) }
       : text !== null
         ? {

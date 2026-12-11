@@ -20,6 +20,7 @@ import { listenForServerPairingLinks } from "../ui/servers/ConnectServer";
 import { listenForWidgetLinks } from "../ui/phone/home-widget";
 import { installJsPerf } from "./jsperf";
 import { installTrace } from "./trace";
+import { installNetLedger } from "./net-ledger";
 import { installReplay } from "./replay";
 import { phoneConversationCache } from "./conversation-cache";
 import { watchSignInAfterUpdate } from "./migration";
@@ -42,6 +43,7 @@ try {
   const lag = installLagReport();
   diagnostics = installDiagnostics();
   if (env.env.STELLA_JSPERF === "1") installJsPerf();
+  if (env.env.STELLA_NET_LEDGER === "1") installNetLedger();
   if (env.env.STELLA_TRACE === "1") installTrace();
   if (env.env.STELLA_REPLAY === "1") installReplay();
   // The chat's cache of the last session (what Electron's SQLite store is on a computer), so a

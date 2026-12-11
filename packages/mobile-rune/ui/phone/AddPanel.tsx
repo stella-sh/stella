@@ -6,7 +6,7 @@ import { alpha, useTokens } from "../../../desktop-rune/ui/theme";
 import { GlassSheen } from "../../../desktop-rune/ui/shell/glass";
 import { Panel } from "../../../desktop-rune/ui/shell/topbar/chrome";
 import { attachPathsToContext } from "../../../desktop-rune/ui/chat/attach-paths";
-import { PHONE_HIT_PAD } from "../../../desktop-rune/ui/chat/ComposerPrimitives";
+import { PHONE_BUTTON, PHONE_HIT_PAD } from "../../../desktop-rune/ui/chat/ComposerPrimitives";
 import { currentBrowserAttachmentOwner } from "@/features/cloud/browser-chat-attachments";
 import { rune } from "../../../desktop-rune/ui/chat/engine";
 import { glyph } from "./icons";
@@ -18,7 +18,8 @@ import { phoneGlass, rt, useRn } from "./kit";
 // AddContextSheet's (Camera, Photos, Files). A pick or a tap outside closes the panel back into the
 // button.
 
-const BUTTON = 32;
+/** The composer's other controls' size (mic, send, the dictation bar's). */
+const BUTTON = PHONE_BUTTON;
 const PANEL_W = 264;
 const RADIUS = 30;
 const ROW_H = 60;
@@ -68,11 +69,11 @@ export const PhoneAddMenu = memo(function PhoneAddMenu({
 
   return (
     <>
-      {/* Pressed anywhere over 44 pt (PHONE_HIT_PAD past the drawn circle), which the panel still anchors to. */}
+      {/* Pressed anywhere over 46 pt (PHONE_HIT_PAD past the drawn circle), which the panel still anchors to. */}
       <box role="button" label={title} focusable shrink={false} pad={PHONE_HIT_PAD} mx={-PHONE_HIT_PAD} my={-PHONE_HIT_PAD} pressScale={0.92} onPress={() => setOpen((o) => !o)}>
         <box id={id} w={BUTTON} h={BUTTON} radius={BUTTON / 2} center fx={m.fx} fill={m.fill} border={m.border}>
           <GlassSheen radius={BUTTON / 2} />
-          <Icon icon={glyph("plus")} size={17} color={c.text} />
+          <Icon icon={glyph("plus")} size={20} color={c.text} />
         </box>
       </box>
       <Panel id="phone-add-panel" anchor={id} open={open} onClose={() => setOpen(false)} side="top" align="start" gap={-BUTTON} w={PANEL_W} radius={RADIUS} label={t("chat.attachments.sheetTitle")}>

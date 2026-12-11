@@ -22,6 +22,9 @@ import { ViewLocationLayer } from "./phone/view-location/ViewLocationLayer";
 import { CarPlayBridge } from "./carplay/CarPlayBridge";
 import { usePhoneOnboardingShown } from "./phone/onboarding/state";
 import { usePhoneFocusOpen } from "./phone/ConversationFocus";
+import { installKeyboardReveal } from "./phone/keyboard-reveal";
+
+installKeyboardReveal();
 
 
 /**

@@ -50,24 +50,12 @@ export type CloudBrowserLiveViewCapability = Readonly<{
   expiresAt: number;
 }>;
 
-export type CloudBrowserSessionTransferCapability = Readonly<{
-  schemaVersion: 1;
-  algorithm: "x25519-hkdf-sha256-aes-256-gcm-v1";
-  capabilityId: string;
-  interactionId: string;
-  revision: number;
-  publicKey: string;
-  expiresAt: number;
-}>;
+import type {
+  CloudBrowserEncryptedSessionTransfer,
+  CloudBrowserSessionTransferCapability,
+} from "@stella/contracts/cloud-browser";
 
-export type CloudBrowserEncryptedSessionTransfer = Readonly<{
-  schemaVersion: 1;
-  algorithm: "x25519-hkdf-sha256-aes-256-gcm-v1";
-  capabilityId: string;
-  clientPublicKey: string;
-  iv: string;
-  ciphertext: string;
-}>;
+export type { CloudBrowserEncryptedSessionTransfer, CloudBrowserSessionTransferCapability };
 
 const EMPTY_INTERACTIONS: readonly CloudBrowserInteractionSummary[] = [];
 const decisionRequestIds = new Map<string, string>();

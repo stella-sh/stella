@@ -19,6 +19,12 @@
       "removeView": "Remove from Apps",
       "viewOpenFailed": "Couldn't open this view.",
       "viewRemoveFailed": "Couldn't remove this view.",
+      "helperNeedsComputer": "Needs {computer}. Turn it on to use this App.",
+      "helperNeedsItsComputer": "Needs the computer that made this App. Turn it on to use it.",
+      "helperElsewhere": "This App's helper runs on the computer that made it. Update Stella there to use this App on your other devices.",
+      "helperUnreachable": "Couldn't reach the computer that runs this App. Try again.",
+      "helperTimedOut": "The computer that runs this App didn't answer in time.",
+      "helperTooBig": "This App can send at most {mb} MB to its computer at once.",
       "tabApps": "Apps",
       "addToApps": "Add to Apps",
       "hideView": "Hide",
@@ -1253,6 +1259,7 @@
         "loadFailed": "Couldn't load your files.",
         "moreActionsLabel": "More actions for {name}",
         "recentlyDeleted": "Recently deleted",
+        "related": "Related",
         "restore": "Restore",
         "restoreFailed": "Couldn't restore",
         "restoreItemLabel": "Restore {name}",
@@ -1944,6 +1951,16 @@
       "title": "Not sent before the update",
       "toComputer": "To {name}",
       "toYourComputer": "To your computer"
+    },
+    "share": {
+      "discard": "Discard",
+      "failedOne": "Couldn't add the shared file",
+      "failedSome": "Couldn't add {count} of {total} shared files",
+      "fullMany": "Too many attachments to add {count} shared files",
+      "fullOne": "Too many attachments to add the shared file",
+      "noSpace": "Not enough space for what you shared",
+      "retry": "Retry",
+      "unreadable": "Couldn't open what you shared"
     },
     "reportResponse": {
       "action": "Report response",
@@ -3296,15 +3313,16 @@
         "signOutTitle": "Sign out of Stella?"
       },
       "feedback": {
+        "anonymous": "Send anonymously",
         "contactLabel": "Your email (optional)",
         "contactPlaceholder": "you@example.com",
         "description": "Goes to the Stella team with your account email, so we can reply.",
+        "descriptionAnonymous": "Goes to the Stella team anonymously, so we can't reply.",
         "descriptionSignedOut": "Goes to the Stella team. Add your email if you'd like a reply.",
         "fieldLabel": "Feedback",
         "placeholder": "Tell us what's working, what isn't, or what you'd love to see…",
         "send": "Send",
         "sending": "Sending…",
-        "sentWith": "Sent with: {details}",
         "title": "Send feedback",
         "toasts": {
           "failedTitle": "Couldn't send feedback",
@@ -3429,7 +3447,8 @@
     },
     "errors": {
       "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "decline": "Couldn’t decline that. Try again.",
+      "dismiss": "Dismiss"
     },
     "eyebrow": {
       "secureInput": "Stella needs a value from you"

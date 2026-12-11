@@ -2,7 +2,7 @@ import { useDrawerBack, useDrawerSubpage } from "./nav";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useT } from "@/shared/i18n";
-import type { PhoneInsets } from "./insets";
+import { keyboardInset, type PhoneInsets } from "./insets";
 import { BRAND_TOP, DrawerTitle, GUTTER, Hairline, PanelPageHeader, Rise, SectionLabel, tapLight } from "./kit";
 import { accountsEngine, BrainSection, EngineAccountRow, ThinkingRow } from "./chat-settings/BrainSection";
 import { EngineAccountSection } from "./chat-settings/EngineAccounts";
@@ -135,7 +135,8 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
   const slide = home && forward ? undefined : { opacity: 0, x: forward ? 25 : -25, dur: 0.24, bounce: 0 };
 
   return (
-    <col w={width} grow={1} minH={0}>
+    // The page's scroll ends above the keyboard (its own padding scrolls with it), so a field can be scrolled into view over it.
+    <col w={width} grow={1} minH={0} keyboard={keyboardInset(0, insets.keyboard > 0)}>
       <col
         key={key}
         id={`phone-chat-settings-${key}`}
@@ -144,7 +145,6 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
         px={GUTTER}
         pt={insets.top + BRAND_TOP}
         pb={insets.bottom + 24}
-        keyboard={{ pad: [insets.bottom, 24] }}
         enter={slide}
         exit={{ opacity: 0, dur: 0.12 }}
       >

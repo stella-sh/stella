@@ -21,6 +21,7 @@ import {
 import { createComputerLink, createPeerStore, type ComputerLink, type LocalFileReader, type PeerStore } from "@stella/contracts/p2p-device";
 import { provideRemoteConversations, type RemoteConversations } from "@stella/contracts/remote-conversations";
 import { onEngineEvent, request } from "../../desktop-rune/host/bridge";
+import { createLinkDrive, LINK_DRIVE_SCHEME } from "./link-drive";
 
 const env = __native.env;
 
@@ -186,7 +187,7 @@ const localCopy = (link: ComputerLink, conversationId: string, path: string): Pr
 
 let store: PeerStore | null = null;
 let chats: ComputerLink | null = null;
-let conversations: (P2pConversations & Pick<RemoteConversations, "subscribe" | "drive" | "readDrive">) | null = null;
+let conversations: (P2pConversations & Pick<RemoteConversations, "subscribe" | "drive" | "readDrive" | "driveFileCopy">) | null = null;
 /** Watchers of the paired computers, kept before the link starts and moved onto its store. */
 const watchers = new Set<() => void>();
 
@@ -324,7 +325,16 @@ const pairedOnDisk = (): boolean => {
 function live() {
   if (store && chats) return { store, chats };
   store = createPeerStore(transport);
-  chats = createComputerLink(transport, store, { remembered, readFile });
+  // A computer's Drive URLs name its own loopback: the phone gets URLs of its own for them, which
+  // its fetch answers over the link (and players get a copy of the file).
+  const drives = createLinkDrive((computerId, path, offset, length, preview, version) =>
+    link.readDrive(computerId, path, offset, length, preview, version),
+  );
+  (globalThis as { __fetchScheme?: (scheme: string, answer: (request: Request) => Promise<Response>) => void }).__fetchScheme?.(
+    LINK_DRIVE_SCHEME,
+    drives.fetch,
+  );
+  chats = createComputerLink(transport, store, { remembered, readFile, driveUrl: drives.url, drivePreviewUrl: drives.previewUrl });
   const s = store;
   const link = chats;
   // Every `local_p2p-…` chat on the phone is a computer's (the phone keeps none of its own), so
@@ -362,6 +372,10 @@ function live() {
         if (chunk.done) return;
         if (bytes.length === 0) throw new Error("The download from that computer stalled.");
       }
+    },
+    driveFileCopy: async (conversationId, file) => {
+      if (!link.ownerFor(conversationId)) throw new Error("That computer isn't paired with this phone anymore.");
+      return await drives.copy(file);
     },
     // Until the paired computers have loaded, the chat's computer hasn't been reached either.
     away: (conversationId) => link.resolve(conversationId) === null || link.away(conversationId),

@@ -1,5 +1,5 @@
 export { Button, IconButton, Pill, type ButtonProps, type ButtonSize, type ButtonVariant, type IconButtonProps, type PillProps } from "./Button";
-export { useImageZoom, ZOOM_GLIDE, ZOOM_MAX, type ZoomView } from "./image-zoom";
+export { PICTURE_MOTION, useImageZoom, ZOOM_GLIDE, ZOOM_MAX, type ZoomView } from "./image-zoom";
 export { PhonePhotoViewer, PhotoGallery, type PhonePhoto } from "./PhonePhotoViewer";
 export { Dialog, DialogBody, DialogCloseButton, DialogDescription, DialogHeader, DialogTitle, ImageLightbox, Scrim, type DialogProps, type DialogSize } from "./Dialog";
 export { DropdownMenu, MenuCheckboxItem, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, Popover, Select, menuSurface, useMenuClose, type MenuTrigger, type SelectOption } from "./Menu";

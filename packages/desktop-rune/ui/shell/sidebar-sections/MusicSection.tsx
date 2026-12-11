@@ -15,6 +15,8 @@ import { derive, mixOklch, useTokens } from "../../theme";
 
 const TNUM = "'tnum' 1";
 const FIELD_H = 200;
+/** The phone's field is shorter, so the steering field sits whole above the tab bar on a phone's first screen instead of cut through by it. */
+const PHONE_FIELD_H = 140;
 const POLL_MS = 250;
 /** Below this width the library leaves the side and sits under the player. */
 const SIDEBAR_MIN_W = 700;
@@ -156,7 +158,7 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
   const stationOn = state.genre !== null && state.station === state.genre && state.problem === null;
 
   const player = (
-    <col w="full" maxW={680} selfAlign="center" px={28} pt={16} pb={40} gap={24}>
+    <col w="full" maxW={680} selfAlign="center" px={28} pt={16} pb={40} gap={onOpenLibrary ? 20 : 24}>
       <col w="full" gap={18}>
         <MusicField
           envelope={current ? current.envelope ?? null : undefined}
@@ -165,7 +167,7 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
           playing={state.playing}
           color={look.field}
           ground={look.ground}
-          height={FIELD_H}
+          height={onOpenLibrary ? PHONE_FIELD_H : FIELD_H}
         />
         <row w="full" align="start" gap={16}>
           <NowPlaying song={current} genre={state.genre} making={state.next?.state === "making"} waiting={state.advanceWhenReady} problem={state.problem} />

@@ -44,7 +44,8 @@ export type PressCurve = { dur?: number; bounce?: number; ease?: [number, number
 export type ScrollPos = { x: number; y: number; maxX: number; maxY: number; viewport: [number, number]; byHand?: boolean };
 /** `onBackdrop`: perceptual (sRGB) luminance behind a glass element and its standard deviation, 0..1. */
 export type Backdrop = { lum: number; contrast: number };
-export type Drag = { phase: "start" | "move" | "end"; dx: number; dy: number; x: number; y: number };
+/** `cancelled` on an `end`: the gesture was lost (the app left the screen, the platform cancelled it), not let go. */
+export type Drag = { phase: "start" | "move" | "end"; dx: number; dy: number; x: number; y: number; cancelled?: boolean };
 export type EdgeDrag = Drag & { edge: "left" | "right"; cancelled: boolean };
 /** A two-finger pinch (or a trackpad pinch, or Ctrl + wheel when `wheel`): scale by `1 + delta` about `x`, `y`, the fingers' midpoint in the element's own points. */
 export type Magnify = { phase: "start" | "move" | "end"; delta: number; x: number; y: number; wheel: boolean };
@@ -218,6 +219,12 @@ export type BoxProps = {
   stage?: { x?: [number, number][]; y?: [number, number][]; scale?: [number, number][]; opacity?: [number, number][]; rotate?: [number, number][]; radius?: [number, number][]; /** `backdropBlur`'s sigma (points). */ blur?: [number, number][]; /** Scales the fill's alpha. */ tint?: [number, number][]; signed?: boolean; hideAbove?: number };
   /** `"open"` with `edgeDrag`, `"close"` with `onDrag`: the finger drives the phone's drawer stage in the engine instead of the handler, which hears nothing. */
   stageDrag?: "open" | "close";
+  /**
+   * With `onDrag`, on the phone: the engine never gives this element a drag itself; it hears the
+   * drags the scroll views inside it don't use (sideways where they can't scroll that way, down
+   * while they're at their top). The file viewer's pager. No effect on desktops.
+   */
+  scrollHandoff?: boolean;
   enter?: Presence; exit?: Presence;
   loop?: Loop;
   /** Changes inside land at once (search results). */
@@ -440,7 +447,7 @@ export type MarkdownProps = BoxProps & {
   onImage?: (e: { src: string; alt: string }) => void;
 };
 
-export type MediaProps = BoxProps & { src: string; fit?: "cover" | "contain"; autoplay?: boolean; muted?: boolean; loopMedia?: boolean; /** 0–1, default 1. */ volume?: number; /** `"none"`: fetched with no Referer, for media a site hotlinks (web; the desktop engine never sends one). */ referrer?: "none"; /** `<audio>`: what the system's media controls (lock screen, Control Center, notification) show for it; see ui/shell/media-session.ts. Desktop ignores it. */ nowPlaying?: { title: string; artist?: string; album?: string; artwork?: string } };
+export type MediaProps = BoxProps & { src: string; fit?: "cover" | "contain"; autoplay?: boolean; muted?: boolean; loopMedia?: boolean; /** 0–1, default 1. */ volume?: number; /** `"none"`: fetched with no Referer, for media a site hotlinks (web; the desktop engine never sends one). */ referrer?: "none"; /** `<audio>` (and a phone `<video>` the app's player plays): what the system's media controls (lock screen, Control Center, notification) show for it; see ui/shell/media-session.ts. Desktop ignores it. */ nowPlaying?: { title: string; artist?: string; album?: string; artwork?: string } };
 
 export type LinkPaint = { color?: string; bg?: string; underline?: string; ring?: [string, number] };
 export type LinkStyle = { prefix: string; color?: string; weight?: number; bg?: string; pad?: number; underline?: string; ring?: [string, number]; hover?: LinkPaint; help?: string };
@@ -456,7 +463,15 @@ export type ListProps = BoxProps & {
   onVisibleRows?: (r: { first: number; last: number; end: number }) => void;
 };
 
-export type WebviewMessage = { data: unknown; targetOrigin: string };
+export type WebviewMessage = {
+  data: unknown;
+  targetOrigin: string;
+  /**
+   * Whether the user's own tap or key in the page made it (within a few seconds, as a browser's
+   * transient activation), where the platform's web view can tell: the phone's. Absent elsewhere.
+   */
+  activated?: boolean;
+};
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body: string | null };
 
 export type WebviewProps = BoxProps & {

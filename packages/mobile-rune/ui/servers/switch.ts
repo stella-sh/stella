@@ -19,6 +19,7 @@ import { HOSTED_SERVER_ID, launchServer, removeSelfHostedServer, setActiveServer
 import { tearDownPush } from "../native/push";
 import { forgetDiagnosticsOwner } from "../../js/diagnostics";
 import { forgetConversationCache } from "../../js/conversation-cache";
+import { forgetAccountFiles } from "./account-files";
 import { SAVED_VALUES_ITEMS, phoneName } from "../saved-values/device";
 import { withdrawSavedValuesDevice } from "../saved-values/saved-values";
 
@@ -43,6 +44,7 @@ const fetchWithin = async (url: string, init: RequestInit, timeoutMs: number): P
 const leaveActiveServer = async (): Promise<void> => {
   await within(tearDownPush().catch(() => undefined), PUSH_TEARDOWN_BUDGET_MS);
   forgetConversationCache();
+  forgetAccountFiles();
 };
 
 /**

@@ -402,9 +402,14 @@ function CanvasHeroFrameDocument({ item, reloadSeq = 0, location, frame, error, 
   const tk = useTokens();
   const identity = useMemo(() => canvasIdentity(item), [item]);
   const { onFrameLoad } = useCanvasActions({ actions, identity });
-  const onLink = useCanvasLinks(location);
+  // A paired computer's page: its links open that computer's files, never this account Drive's at the same path.
+  const owner = useContext(DisplayFileSourceContext)?.driveOwner ?? item.driveOwner ?? null;
+  const onLink = useCanvasLinks(location, owner);
   const [navigationReset, setNavigationReset] = useState(0);
-  const onMessage = useCallback((data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost) => onLink(data, host), [onLink]);
+  const onMessage = useCallback(
+    (data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost, activated: boolean | undefined) => onLink(data, host, activated),
+    [onLink],
+  );
   if (error) {
     return (
       <col grow={1} center pad={24} title={item.filePath}>

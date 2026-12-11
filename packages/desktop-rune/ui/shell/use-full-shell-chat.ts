@@ -805,6 +805,7 @@ export function useFullShellChat({
     ? undefined
     : cloudChat.conversation.releaseReadBack;
   const boundHistory = isPrivateChat ? undefined : cloudChat.boundHistory;
+  const holdHistory = isPrivateChat ? undefined : cloudChat.holdHistory;
   const loadNewerMessages = isPrivateChat
     ? localMessageFeed.loadNewer
     : NO_NEWER_CLOUD_MESSAGES;
@@ -899,6 +900,7 @@ export function useFullShellChat({
     isLoadingNewer: isLoadingNewerMessages,
     onLoadNewer: loadNewerMessages,
     onLoadLatest: loadLatestMessages,
+    onHoldHistory: holdHistory,
     paginationKey: activeConversationId,
   });
   const isOpeningScroll =

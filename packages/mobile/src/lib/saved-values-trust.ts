@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import * as Crypto from "expo-crypto";
-import type { SavedValuesState } from "@stella/contracts/backend/saved-values";
+import { SAVED_VALUES_HYBRID_CAPABILITY, type SavedValuesState } from "@stella/contracts/backend/saved-values";
 import type { SavedValuesListedDevice } from "@stella/contracts/saved-values";
 import {
   SAVED_VALUES_QUIET_MS,
@@ -27,7 +27,9 @@ import {
   loadDeviceKeys,
   loadTrust,
   saveTrust,
+  noteHybridBackend,
   selfMember,
+  signingFor,
   type SavedValuesDeviceKeys,
   type SavedValuesStopped,
   type SavedValuesTrust,
@@ -236,6 +238,7 @@ export const noteSavedValuesState = (
     resetSavedValuesTrust();
     ownerId = owner;
   }
+  noteHybridBackend(next.hybrid === SAVED_VALUES_HYBRID_CAPABILITY);
   return acceptState(next);
 };
 
@@ -265,7 +268,7 @@ const step = async (): Promise<void> => {
   trust ??= await loadTrust(owner);
   if (mine !== session) return;
 
-  let checked = check(state.roster, trust.pin);
+  const checked = check(state.roster, trust.pin);
   const behind =
     !checked.ok &&
     (checked.reason === "rollback" ||
@@ -278,10 +281,14 @@ const step = async (): Promise<void> => {
       return;
     }
   }
-  if (!checked.ok && checked.reason === "reset" && state.roster.length > 0) {
-    await updateTrust({ pin: null, listed: false });
+  if (!checked.ok && checked.reason === "reset") {
+    roster = null;
     myAnswers.clear();
-    checked = check(state.roster, null);
+    myJoin = null;
+    if (trust.listed || trust.stopped !== "removed") await updateTrust({ listed: false, stopped: "removed" });
+    if (mine !== session) return;
+    setView({ standing: "waiting", code: null, answeredBy: null, confirmed: false, stopped: "removed", names: [] });
+    return;
   }
   if (mine !== session || !state) return;
   if (!checked.ok) {
@@ -327,7 +334,7 @@ const startList = async (
 ): Promise<void> => {
   const entry = foundRoster({
     self: selfMember(keys),
-    key: keys.signing,
+    key: signingFor(keys),
     at: serverNow(),
   });
   const hash = rosterEntryHash(entry);
@@ -549,7 +556,7 @@ export const allowSavedValuesJoin = async (joinId: string): Promise<void> => {
           roster: list,
           device,
           by: keys.deviceId,
-          key: keys.signing,
+          key: signingFor(keys),
           at: serverNow(),
         }),
   );
@@ -580,7 +587,7 @@ export const removeFromSavedValues = (target: string): Promise<void> =>
           roster: list,
           target,
           by: keys.deviceId,
-          key: keys.signing,
+          key: signingFor(keys),
           at: serverNow(),
         })
       : null,
@@ -717,7 +724,8 @@ export const confirmSavedValuesCode = (): Promise<void> => {
 };
 
 export const askSavedValuesAgain = async (): Promise<void> => {
-  await updateTrust({ stopped: null });
+  const fits = !trust?.pin || !state || check(state.roster, trust.pin).ok;
+  await updateTrust({ stopped: null, ...(fits ? {} : { pin: null, listed: false }) });
   nextJoinAt = 0;
   myJoin = null;
   await settle();

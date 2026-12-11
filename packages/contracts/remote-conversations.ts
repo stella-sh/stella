@@ -7,6 +7,7 @@ import { isRemoteConversationId, type P2pTurnCanceled, type P2pTurnStop } from "
 import type { ConversationChannelOpener } from "./conversation-channel.js";
 import type { CloudTurnContext } from "./turn-plane/turn-start.js";
 import type { PagePreviewShape } from "./page-preview.js";
+import type { DriveFileUrl } from "./backend/drive.js";
 
 /** The account and generation a remote chat's client state is kept under: no account, one per device. */
 export const REMOTE_ACCOUNT_SCOPE = "p2p";
@@ -68,6 +69,12 @@ export type RemoteConversations = {
     write: (bytes: Uint8Array) => void,
     pin?: { version: string; preview?: PagePreviewShape },
   ): Promise<void>;
+  /**
+   * A copy on this device of the other computer's Drive file `file` (as its `drive.fileUrl` named
+   * it here), at exactly that version, for players that open a file rather than fetch its URL.
+   * Absent where a player can open the URL itself.
+   */
+  driveFileCopy?(conversationId: string, file: DriveFileUrl): Promise<string>;
 };
 
 let provided: RemoteConversations | null = null;

@@ -14,6 +14,7 @@ import {
   type OutputMedia,
 } from "./media-output"
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload"
+import { deviceFilesCurrent, deviceFilesGeneration } from "@/features/workspace-display/device-files-generation"
 import { notify } from "@/features/notifications/notification-store"
 import { imageGenerationFailureKey } from "./media-error-copy"
 import { useT } from "@/shared/i18n"
@@ -114,7 +115,11 @@ export const useMediaMaterializer = ({
           const extracted = extractOutput(job.output)
           if (extracted.kind === "unknown") return
 
+          const generation = deviceFilesGeneration()
           const saved = await saveOutputToStella(extracted, job.jobId)
+          // Saved for an account that has since gone (a phone's sign-out or account switch): none of
+          // it goes into the next account's Files or tabs.
+          if (!deviceFilesCurrent(generation)) return
           const asset = toMediaAsset(saved)
           if (!asset) return
 

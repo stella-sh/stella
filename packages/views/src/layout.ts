@@ -60,3 +60,71 @@ export function centreViewContent(tree: ViewChild | null): ViewChild | null {
   centred.set(tree, out);
   return out;
 }
+
+// Small, fixed-size controls (a couple of buttons, one figure) that have nothing to stretch.
+const COMPACT_LEAVES = new Set(["Text", "Icon", "Button", "Checkbox", "Switch", "Segmented", "Select", "DatePicker", "Pressable"]);
+const COMPACT_LAYOUT = new Set(["Column", "Row", "Stack"]);
+const SPREADS = new Set(["between", "around", "evenly", "space-between", "space-around", "space-evenly"]);
+const COMPACT_MAX_NODES = 12;
+const COMPACT_MAX_TEXT = 80;
+
+function isCompact(tree: ViewNode): boolean {
+  let nodes = 0;
+  let text = 0;
+  const walk = (child: ViewChild): boolean => {
+    if (typeof child === "string") {
+      text += child.trim().length;
+      return text <= COMPACT_MAX_TEXT;
+    }
+    if (!isNode(child)) return true;
+    if (++nodes > COMPACT_MAX_NODES) return false;
+    if (!COMPACT_LEAVES.has(child.t) && !COMPACT_LAYOUT.has(child.t)) return false;
+    const p = child.p ?? {};
+    if (viewGrow(p.grow) !== undefined || p.width === "full" || p.width === "100%" || (typeof p.justify === "string" && SPREADS.has(p.justify))) return false;
+    if (typeof p.label === "string") text += p.label.length;
+    return (child.c ?? []).every(walk);
+  };
+  return walk(tree) && text <= COMPACT_MAX_TEXT;
+}
+
+/** A tree of a few fixed-size controls or one figure, with nothing to stretch. */
+export const isCompactView = (tree: ViewChild | null): boolean => isNode(tree) && isCompact(tree);
+
+const fitted = new WeakMap<ViewNode, ViewChild>();
+
+// Its own width limits go (it is narrower than they are anyway), and its columns centre what they hold.
+const balance = (node: ViewNode): ViewNode => {
+  const { width: _w, maxWidth: _m, minWidth: _n, ...p } = node.p ?? {};
+  if (node.t === "Column" && p.align === undefined) p.align = "center";
+  return { ...node, p, ...(node.c ? { c: node.c.map((child) => (isNode(child) ? balance(child) : child)) } : {}) };
+};
+
+// The reply bubble bounds the view, so a width limit on its outer column (written for a page) goes and the content fills the bubble.
+const unbound = (node: ViewNode, depth: number): ViewNode | null => {
+  if (!LAYOUT_TYPES.has(node.t)) return null;
+  if (limitsWidth(node)) {
+    const { width: _w, maxWidth: _m, ...p } = node.p ?? {};
+    return { ...node, p };
+  }
+  if (depth >= MAX_DEPTH || !isWrapper(node)) return null;
+  const children = node.c ?? [];
+  const at = children.findIndex(isNode);
+  const inner = at >= 0 ? unbound(children[at] as ViewNode, depth + 1) : null;
+  if (!inner) return null;
+  const c = children.slice();
+  c[at] = inner;
+  return { ...node, c };
+};
+
+/**
+ * A view drawn in a reply fills the bubble's width; a small one that can't sensibly stretch (a couple of buttons, one
+ * figure) sits centred in it rather than at its left edge.
+ */
+export function fitReplyView(tree: ViewChild | null): ViewChild | null {
+  if (!isNode(tree)) return tree;
+  const cached = fitted.get(tree);
+  if (cached) return cached;
+  const out: ViewChild = isCompact(tree) ? { t: "Column", p: { align: "center" }, c: [balance(tree)] } : (unbound(tree, 0) ?? tree);
+  fitted.set(tree, out);
+  return out;
+}

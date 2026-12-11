@@ -117,7 +117,7 @@ declare module "@stella/view" {
     /** Monospaced digits and letters. */
     mono?: boolean;
   };
-  /** Text. Nest `<Text>` inside `<Text>` for bold, coloured or linked runs (`href`). */
+  /** Text. Nest `<Text>` inside `<Text>` for bold, coloured or linked runs (`href`: an https:// page, or a Drive file as `stella://drive/<path>`, opened in Stella's file preview). */
   export const Text: HostComponent<{ key?: Key; children?: Child; href?: string } & TextStyle & Pick<BoxProps, "grow" | "width" | "maxWidth" | "hidden">>;
   /** Markdown: headings, lists, tables, code, links. */
   export const Markdown: HostComponent<{ key?: Key; children: string; selectable?: boolean }>;

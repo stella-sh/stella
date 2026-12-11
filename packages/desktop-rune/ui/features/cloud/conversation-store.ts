@@ -90,6 +90,8 @@ class ConversationStore {
   private catchUpTimer: ReturnType<typeof setTimeout> | null = null;
   private authorityRetired = false;
   private paused = false;
+  /** While paused: a cached window may still catch up over the socket (nothing is sent meanwhile). */
+  private readAhead = false;
   private cacheHydrationStarted = false;
   private cacheHydrated = false;
   private cacheContainsUnverifiedRecords = false;
@@ -273,10 +275,16 @@ class ConversationStore {
     }
   }
 
-  setPaused(paused: boolean): void {
-    if (this.paused === paused) return;
+  /**
+   * `readAhead`: paused only for sending (the owner or the chat's selection not yet confirmed live,
+   * with a live session), a chat cached on this device opens its socket at once and catches up from
+   * its cached tail, in parallel with those checks instead of after them.
+   */
+  setPaused(paused: boolean, readAhead = false): void {
+    if (this.paused === paused && this.readAhead === readAhead) return;
     this.paused = paused;
-    if (paused) {
+    this.readAhead = readAhead;
+    if (paused && !readAhead) {
       this.socket?.stop();
       this.socket = null;
       return;
@@ -310,8 +318,9 @@ class ConversationStore {
     return this.socket?.cancelTurn(turnId) ?? false;
   }
 
-  wake(): void {
-    this.socket?.wake();
+  /** `awayMs`: how long the app was hidden before coming back (0 for a network change). */
+  wake(awayMs = 0): void {
+    this.socket?.wake({ awayMs });
   }
 
   /** Asks for the page before the oldest record held; false when none was asked for (nothing older, or the backfill budget is spent). */
@@ -454,7 +463,7 @@ class ConversationStore {
   private ensureSocket(): void {
     if (
       this.authorityRetired ||
-      this.paused ||
+      (this.paused && !(this.readAhead && this.holdsCachedWindow())) ||
       this.socket ||
       this.subscribers <= 0 ||
       (!this.baseUrl && !this.remote) ||
@@ -524,6 +533,11 @@ class ConversationStore {
         this.state.recordsSource === "none" ? "none" : "cached-stale",
     });
     this.releaseReadBack();
+  }
+
+  /** A window read from this device's cache for this authority, not yet checked against the server. */
+  private holdsCachedWindow(): boolean {
+    return this.state.recordsSource === "cached-stale" && this.state.epoch !== null && this.state.records.length > 0;
   }
 
   private emit(): void {
@@ -644,8 +658,24 @@ class ConversationStore {
       case "reset":
         this.liveAsOfSeq = -1;
         this.dropOlderPartial();
-        this.purgeCache();
         this.endCatchUp();
+        if (event.reason === "window" && this.state.epoch !== null && this.state.records.length > 0) {
+          // Same history, only no longer joined to the server's window: what is on screen stays
+          // until that window lands and replaces it in one commit (records that don't join the
+          // ones held start over, `appendJournalRecords`), and the device keeps its copy until
+          // then. Clearing here showed an empty chat in between, and for good when the window
+          // that came had no visible message.
+          this.patch({
+            catchingUp: false,
+            recordsSource: "cached-stale",
+            live: null,
+            hasOlder: true,
+            loadingOlder: false,
+            olderNotice: null,
+          });
+          return;
+        }
+        this.purgeCache();
         this.patch({
           catchingUp: false,
           records: EMPTY_RECORDS,

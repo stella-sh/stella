@@ -4,12 +4,16 @@
 // (an agent's edit) swaps in place: the old run hands over its hook state and the new one starts
 // from it, so the view keeps what the user did.
 import { compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { hostZone } from "./zone";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
+import { isHtmlViewSource } from "./html-view";
 import { GESTURE_MS, INLINE_VIEW_METHODS, VIEW_GESTURE_RULES, containCanvasCommands, containTree, gestureRefusal, inlineViewRefusal } from "./call-policy";
+import { inlineViewModule } from "./shorthand";
 import {
   VIEW_LIMITS,
   VIEW_PROTOCOL,
+  VIEW_CALL_METHODS,
   type ViewCallMethod,
   type ViewChild,
   type ViewNode,
@@ -145,6 +149,11 @@ export type ViewSnapshot = {
   swapMs: number | null;
   /** The content hash (`viewSourceHash`) of the source that drew `tree`; absent from hosts older than it. */
   sourceHash?: string;
+  /** An HTML view: the document, drawn by the platform's HTML renderer instead of a tree. Its calls come through `call`. */
+  html?: string;
+  /** An HTML view's saved values and data, for its page (a TSX view gets these in its VM). */
+  storage?: Record<string, unknown>;
+  data?: unknown;
 };
 
 /** Each compiled view's source hash, taken once per compile rather than per frame. */
@@ -159,6 +168,9 @@ const sourceHashOf = (view: CompiledView): string => {
  * A host's hold on a view for one surface: calling it lets go; `setShown` says whether that
  * surface is on screen (it starts shown), so a view no surface shows stops drawing frames.
  */
+/** How an event reaches the program: `gesture: false` for one that is never the user's gesture (typing). */
+export type ViewDispatchOptions = { gesture?: boolean };
+
 export type ViewRelease = (() => void) & { setShown?: (shown: boolean) => void };
 /** Direct canvas frame listener; returns true when handled without a React tree update. */
 export type ViewCanvasListener = (commands: unknown) => boolean;
@@ -373,6 +385,9 @@ export type ViewSessionOptions = {
 };
 
 const LOG_LIMIT = 200;
+/** How long a started run may stay silent (no screen, no error, no exit) before the view says it stopped; a first screen takes milliseconds. */
+const SILENT_RUN_MS = 8_000;
+const SILENT_RUN_MESSAGE = "This view stopped before it showed anything.";
 
 export class ViewSession {
   readonly id: string;
@@ -423,6 +438,7 @@ export class ViewSession {
   /** Recent gesture-gated calls by method, for their rate limits. */
   private gestureCalls = new Map<ViewCallMethod, number[]>();
   private gestures: { tree: ViewChild | null; ids: Set<number> } | null = null;
+  private htmlMode = false;
   readonly logs: ViewLog[] = [];
 
   constructor(options: ViewSessionOptions) {
@@ -437,7 +453,8 @@ export class ViewSession {
           if (value === undefined || value === null) delete this.storageCache[key];
           else this.storageCache[key] = value;
         }
-        if (this.run) this.run.deliver([{ t: "storage", key, value }]);
+        if (this.htmlMode) this.publishHtmlState();
+        else if (this.run) this.run.deliver([{ t: "storage", key, value }]);
         else this.storageWhileStarting.set(key, value);
       }) ?? null;
     this.unsubscribeStorageProblems =
@@ -534,9 +551,17 @@ export class ViewSession {
       return;
     }
     this.loadStartedAt = this.options.now();
+    if (!this.options.inline && isHtmlViewSource(source)) {
+      await this.loadHtml(source, fileName);
+      return;
+    }
+    if (this.htmlMode) {
+      this.htmlMode = false;
+      this.snapshot = { ...this.snapshot, html: undefined, storage: undefined, data: undefined };
+    }
     this.source = source;
     this.fileName = fileName;
-    const compiled = compileView(source, fileName);
+    const compiled = compileView(this.options.inline ? inlineViewModule(source) : source, fileName);
     if (!compiled.ok) {
       const { line, column } = compiled.error;
       this.publish({
@@ -550,6 +575,90 @@ export class ViewSession {
     this.view = compiled.view;
     this.freshIfStateBreaks = Boolean(options.freshIfStateBreaks && restore);
     await this.start(compiled.view, restore ?? undefined);
+  }
+
+  /** An HTML view has no VM: the session keeps its source, values and data for the page and answers its calls. */
+  private async loadHtml(source: string, fileName: string) {
+    if (this.htmlMode && source === this.source && fileName === this.fileName) {
+      if (this.snapshot.problem?.phase === "file") this.publish({ problem: null });
+      return;
+    }
+    this.source = source;
+    this.fileName = fileName;
+    this.view = null;
+    this.runToken++;
+    const previous = this.run;
+    this.run = null;
+    previous?.stop();
+    this.cancelCanvasSettle();
+    this.refMap.clear();
+    this.canvasNodes.clear();
+    this.latestCanvas.clear();
+    if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
+    if (this.disposed || this.source !== source) return;
+    for (const [key, value] of this.storageWhileStarting) {
+      if (value === undefined || value === null) delete this.storageCache[key];
+      else this.storageCache[key] = value;
+    }
+    this.storageWhileStarting.clear();
+    const first = !this.htmlMode && this.snapshot.firstRenderMs === null;
+    this.htmlMode = true;
+    let elapsed = this.options.now() - this.loadStartedAt;
+    // The status file settles on a changed time: two loads in the same millisecond still read as a new render.
+    if (elapsed === (first ? this.snapshot.firstRenderMs : this.snapshot.swapMs)) elapsed += 0.001;
+    this.publish({
+      status: "running",
+      tree: null,
+      html: source,
+      storage: { ...this.storageCache },
+      data: this.data,
+      rev: this.snapshot.rev + 1,
+      problem: null,
+      keys: [],
+      sourceHash: viewSourceHash(source),
+      ...(first ? { firstRenderMs: elapsed } : { swapMs: elapsed }),
+    });
+  }
+
+  private publishHtmlState() {
+    if (!this.htmlMode) return;
+    this.publish({ storage: { ...(this.storageCache ?? {}) }, data: this.data, rev: this.snapshot.rev + 1 });
+  }
+
+  /** A call from an HTML view's page (`window.stella`): the same rules and capabilities a TSX view's calls have. */
+  async call(method: ViewCallMethod, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> {
+    if (!this.htmlMode) throw new Error("only an HTML view's page calls the session directly");
+    if (!(VIEW_CALL_METHODS as readonly string[]).includes(method)) throw new Error(`${String(method)} isn't a view call`);
+    const list = Array.isArray(args) ? args : [];
+    if (method === "storage.set" || method === "storage.remove" || method === "storage.clear") {
+      const storage = this.options.storage;
+      if (method === "storage.set") {
+        const key = String(list[0]);
+        if (this.storageCache) this.storageCache[key] = list[1];
+        await storage.set(key, list[1]);
+      } else if (method === "storage.remove") {
+        if (this.storageCache) delete this.storageCache[String(list[0])];
+        await storage.remove(String(list[0]));
+      } else {
+        this.storageCache = {};
+        await storage.clear();
+      }
+      this.publishHtmlState();
+      return undefined;
+    }
+    const capability = this.options.capabilities[method];
+    if (!capability) throw new Error(`${method} isn't available here`);
+    this.takeGesture(method);
+    return await capability(list, { viewId: this.id, title: this.options.title, progress: (v) => progress?.(v) });
+  }
+
+  /** The person pressed something in an HTML view's page (a real press the renderer saw, never the page's word). */
+  press() {
+    if (this.htmlMode) this.grantGesture();
+  }
+
+  get isHtml(): boolean {
+    return this.htmlMode;
   }
 
   private async saveState(): Promise<ViewHookState | null> {
@@ -582,6 +691,7 @@ export class ViewSession {
     this.latestCanvasRev = 0;
     this.cancelCanvasSettle();
     if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
+    const zone = hostZone();
     const input: ViewInput = {
       protocol: VIEW_PROTOCOL,
       viewport: this.viewport,
@@ -590,8 +700,17 @@ export class ViewSession {
       data: this.data,
       ...(restore ? { restore } : {}),
       ...(this.options.features?.length ? { features: this.options.features } : {}),
+      ...(zone ? { zone } : {}),
     };
     let firstTree = true;
+    // A run that is up but never says anything (no screen, no error, no exit) died where nothing could
+    // report it: say so after a while, with Try again, rather than leave the view blank for good.
+    let heard = false;
+    const silent = setTimeout(() => {
+      if (heard || token !== this.runToken || this.disposed || this.snapshot.problem) return;
+      this.log("error", "run: the view stopped before it showed anything");
+      this.publish({ status: this.snapshot.tree ? this.snapshot.status : "failed", problem: { phase: "run", message: SILENT_RUN_MESSAGE } });
+    }, SILENT_RUN_MS);
     try {
       const run = await this.options.vm.start(
         view.program,
@@ -599,12 +718,18 @@ export class ViewSession {
         {
           posts: (posts) => {
             if (token !== this.runToken) return;
+            if (!heard) {
+              heard = true;
+              clearTimeout(silent);
+            }
             for (const post of posts) {
               this.onPost(post, view, firstTree);
               if (post.t === "render") firstTree = false;
             }
           },
           exit: (exit) => {
+            heard = true;
+            clearTimeout(silent);
             if (token !== this.runToken) return;
             this.run = null;
             if (exit.kind === "failed" && firstTree && this.retryFresh()) return;
@@ -634,6 +759,7 @@ export class ViewSession {
       // Likewise its data: live data that came while it was starting had no run to reach.
       if (this.data !== input.data) run.deliver([{ t: "data", data: this.data }]);
     } catch (caught) {
+      clearTimeout(silent);
       if (token !== this.runToken) return;
       const message = caught instanceof Error ? caught.message : String(caught);
       this.publish({ status: this.snapshot.tree ? this.snapshot.status : "failed", problem: problemOf("compile", message, undefined, view) });
@@ -848,9 +974,13 @@ export class ViewSession {
     this.publish({ status: this.snapshot.tree ? this.snapshot.status : "failed", problem: { phase, message } });
   }
 
-  /** A handler id from the tree fired (a press, a change). */
-  dispatch(handler: number, value?: unknown) {
-    if (this.isGesture(handler)) this.grantGesture();
+  /**
+   * A handler id from the tree fired (a press, a change). `gesture: false` says the event is never
+   * the user's gesture (typing in a field), so the tree isn't searched for it: a keystroke costs no
+   * walk of the whole tree.
+   */
+  dispatch(handler: number, value?: unknown, opts?: ViewDispatchOptions) {
+    if (opts?.gesture !== false && this.isGesture(handler)) this.grantGesture();
     this.deliver(value === undefined ? { t: "event", h: handler } : { t: "event", h: handler, v: value });
   }
 
@@ -875,11 +1005,16 @@ export class ViewSession {
 
   setData(data: unknown) {
     this.data = data;
-    this.deliver({ t: "data", data });
+    if (this.htmlMode) this.publishHtmlState();
+    else this.deliver({ t: "data", data });
   }
 
   /** Starts the current source again from scratch (after a crash, or "Restart"). */
   async restart(): Promise<void> {
+    if (this.htmlMode) {
+      this.publish({ rev: this.snapshot.rev + 1, problem: null, status: "running" });
+      return;
+    }
     if (!this.view) return;
     this.freshIfStateBreaks = false;
     this.loadStartedAt = this.options.now();

@@ -1099,14 +1099,15 @@
     },
     "sidebar": {
       "feedback": {
+        "anonymous": "Anoniem versturen",
         "contactLabel": "Je e-mailadres (optioneel)",
         "description": "Gaat naar het Stella-team, samen met het e-mailadres van je account, zodat we kunnen antwoorden.",
+        "descriptionAnonymous": "Gaat anoniem naar het Stella-team, dus we kunnen niet antwoorden.",
         "descriptionSignedOut": "Gaat naar het Stella-team. Voeg je e-mailadres toe als je een antwoord wilt.",
         "fieldLabel": "Feedback",
         "placeholder": "Vertel ons wat werkt, wat niet, of wat je graag zou zien…",
         "send": "Versturen",
         "sending": "Versturen…",
-        "sentWith": "Wordt meegestuurd: {details}",
         "title": "Feedback sturen",
         "toasts": {
           "failedTitle": "Kon feedback niet versturen",

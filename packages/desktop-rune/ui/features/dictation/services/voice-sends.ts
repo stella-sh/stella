@@ -29,6 +29,22 @@ import { spokenLayoutText, type SpokenEstimate } from "@stella/contracts/dictati
  * - `unsent`: its send failed once the message showed, with a newer draft in the composer (or in
  *   another chat): it stays in its place as not sent, with Retry, rather than being lost.
  */
+/**
+ * The bubble is laid out a little larger than the message is expected to be, so a miss shrinks it
+ * into the text rather than growing it (growing looks worse). The words still to come count this
+ * much more, and every estimate gets a few characters more for what the final transcript adds.
+ */
+const LAYOUT_OVERESTIMATE = { guessed: 1.2, extraChars: 8 };
+
+const overestimated = (spoken: SpokenEstimate): SpokenEstimate => {
+  if (spoken.chars <= 0) return spoken;
+  const guessed = Math.max(0, spoken.chars - spoken.heard.length);
+  return {
+    ...spoken,
+    chars: spoken.heard.length + Math.round(guessed * LAYOUT_OVERESTIMATE.guessed) + LAYOUT_OVERESTIMATE.extraChars,
+  };
+};
+
 export type VoiceSendStatus = "transcribing" | "failed" | "ready" | "sending" | "leaving" | "unsent";
 
 export type VoiceSendDraft = {
@@ -136,7 +152,7 @@ export const voiceSends = {
         entry: runtimeEntries.length > 0 ? Math.max(...runtimeEntries.map((item) => item.id)) : undefined,
       });
     }
-    const shape = joinTranscriptOntoBase(draft.text, spoken ? spokenLayoutText(spoken) : "");
+    const shape = joinTranscriptOntoBase(draft.text, spoken ? spokenLayoutText(overestimated(spoken)) : "");
     const sentContext = prepareSentContext(draft.chatContext);
     const shown = preview({ text: draft.text, selectedText: draft.selectedText, chatContext: sentContext });
     entries.set(id, {

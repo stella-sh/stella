@@ -1,6 +1,6 @@
 import { useT } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
-import { useTokens, radius } from "../../../../desktop-rune/ui/theme";
+import { useTokens, radius, readablePlaceholder } from "../../../../desktop-rune/ui/theme";
 import { GlassSheen } from "../../../../desktop-rune/ui/shell/glass";
 import { disabledPrimary, phoneGlass, rt } from "../kit";
 import { onboardingGlyph } from "./glyphs";
@@ -32,7 +32,7 @@ export function OnboardingComposer({ disabled, text, onText, onSend }: { disable
         py={13}
         value={text}
         placeholder={t("mobile.onboarding.composerPlaceholder")}
-        placeholderColor={tokens.c.textWeaker}
+        placeholderColor={readablePlaceholder(tokens)}
         readOnly={disabled}
         {...FIELD}
         color={tokens.c.textStrong}

@@ -6,7 +6,8 @@
 // kept in IndexedDB (storage.ts), and the capabilities are the browser's (capabilities.ts). Data
 // is the newer of the version's own and the account's live data (`@stella/views/live-data`), which
 // a `view({ slug, data })` from anywhere replaces without a new version.
-import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewSnapshot } from "@stella/views/session";
+import type { ViewCallMethod } from "@stella/views/protocol";
+import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewDispatchOptions, type ViewRelease, type ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
@@ -14,12 +15,13 @@ import { isViewPath, viewFileName, viewIdentityFromPath, viewKey, viewTitle } fr
 import * as capabilityModule from "./capabilities";
 import { browserCapabilities, type RelayFetch } from "./capabilities";
 import type { ViewDriveClient } from "@stella/views/picked-files";
+import { withRemoteHelpers, type RemoteHelpers } from "@stella/views/remote-helper";
 import { MovableViewStorage, ViewStorageSync, backendViewStorageRemote, syncedViewId, viewSlugFromPath, type ViewStorageBackend, type ViewStorageRemote } from "@stella/views/storage-sync";
 import { browserStorage, browserSyncedDisk, legacyBrowserStorage } from "./storage";
 import { ViewHistory, previewStorage, restoreCardArgs, restoredVersion, viewPreviewKey, type ViewPublishBackend, type ViewVersion } from "@stella/views/history";
 import { createWasmVm, preloadViews } from "./wasm-vm";
 import { ViewLiveDataSync, newestViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
-import { isInlineViewPath } from "@stella/contracts/inline-views";
+import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 
 const KEEP_ALIVE_MS = 60_000;
 /** How long an open view waits for its source to arrive with the conversation before it says so. */
@@ -87,7 +89,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     entry.liveOff?.();
     entry.liveOff = null;
     entry.live = null;
-    if (!entry.viewId || entry.preview !== undefined) return;
+    if (!entry.viewId || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return;
     entry.live = liveData.current(entry.viewId);
     entry.liveOff = liveData.watch(entry.viewId, (live) => {
       entry.live = live;
@@ -95,13 +97,21 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     });
   };
   if (typeof window !== "undefined") window.addEventListener("online", () => sync.retryNow());
+  // Views' changes wait for typing or a drag to pause before they're saved and sent: going out of
+  // sight (the phone's app to the background, a tab hidden) saves and sends them at once.
+  if (typeof document !== "undefined")
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") void sync.flush();
+    });
+  if (typeof window !== "undefined") window.addEventListener("blur", () => void sync.flush());
   const remotes = new WeakMap<ViewStorageBackend, ViewStorageRemote>();
   const remoteFor = (client: ViewStorageBackend): ViewStorageRemote => {
     let remote = remotes.get(client);
     if (!remote) remotes.set(client, (remote = backendViewStorageRemote(client)));
     return remote;
   };
-  const syncedStorage = (filePath: string, viewId: string) => sync.storage(viewId, () => legacyBrowserStorage(viewKey(filePath)));
+  const storageKey = (filePath: string) => viewKey(inlineViewLegacyPath(filePath) ?? filePath);
+  const syncedStorage = (filePath: string, viewId: string) => sync.storage(viewId, () => legacyBrowserStorage(storageKey(filePath)));
   const bind = (entry: Entry, viewId: string) => {
     if (entry.viewId === viewId) return;
     entry.viewId = viewId;
@@ -118,7 +128,16 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     },
     { ...(options.relayFetch ? { relayFetch: options.relayFetch } : {}), ...(options.drive ? { drive: options.drive } : {}) },
   );
-  const caps = options.capabilities ? options.capabilities(browserCaps) : browserCaps;
+  let remoteHelpers: RemoteHelpers | null = null;
+  // A desktop App's helper runs on one of the person's computers: its calls go there.
+  const caps = withRemoteHelpers(options.capabilities ? options.capabilities(browserCaps) : browserCaps, {
+    appOf: (viewId) => {
+      const entry = [...entries.values()].find((e) => e.session.id === viewId);
+      if (!entry || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return null;
+      return { filePath: entry.filePath, conversationId: history.conversationOf(entry.filePath) };
+    },
+    remote: () => remoteHelpers,
+  });
   const now = () => performance.now();
   const requestFrame =
     options.requestFrame ??
@@ -165,9 +184,9 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     }
     const view = known.get(filePath);
     const named = viewIdentityFromPath(filePath);
-    const viewId = identities.get(filePath) ?? (named ? syncedViewId(named.conversationId, named.slug) : null);
-    const storage = new MovableViewStorage(viewId ? syncedStorage(filePath, viewId) : browserStorage(viewKey(filePath)));
-    const live = viewId ? liveData.current(viewId) : null;
+    const viewId = identities.get(filePath) ?? (named ? syncedViewId(named.conversationId, named.slug) : inlineViewStorageId(filePath));
+    const storage = new MovableViewStorage(viewId ? syncedStorage(filePath, viewId) : browserStorage(storageKey(filePath)));
+    const live = viewId && !isInlineViewPath(filePath) ? liveData.current(viewId) : null;
     const startData = viewData(view, live);
     const session = new ViewSession({
       id: viewKey(filePath),
@@ -321,8 +340,14 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       return entry ? entry.session.subscribeCanvas(canvasId, listener) : () => undefined;
     },
     snapshot: (filePath: string): ViewSnapshot | null => entries.get(filePath)?.session.current ?? null,
-    dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => e.session.dispatch(handler, value)),
+    dispatch: (filePath: string, handler: number, value?: unknown, opts?: ViewDispatchOptions) => withEntry(filePath, (e) => e.session.dispatch(handler, value, opts)),
     key: (filePath: string, chord: string) => withEntry(filePath, (e) => e.session.key(chord)),
+    call: async (filePath: string, method: string, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> => {
+      const entry = entries.get(filePath);
+      if (!entry) throw new Error("This view isn't open.");
+      return await entry.session.call(method as ViewCallMethod, args, progress);
+    },
+    press: (filePath: string) => withEntry(filePath, (e) => e.session.press()),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
     theme: (filePath: string, theme: ViewTheme) => withEntry(filePath, (e) => e.session.setTheme(asWeb(theme))),
     restart: (filePath: string) => withEntry(filePath, (e) => void e.session.restart()),
@@ -336,6 +361,9 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
         e.source = null;
         apply(e);
       }),
+    connectRemoteHelpers(next: RemoteHelpers | null) {
+      remoteHelpers = next;
+    },
     /**
      * The signed-in account (`account:<userId>`) and its backend, which views' storage syncs
      * and restores publish through; a null client while signed out. Each account keeps its own

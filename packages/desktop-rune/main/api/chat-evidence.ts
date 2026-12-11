@@ -109,7 +109,9 @@ export const createChatEvidenceApi = (options: {
         if (requested.length === 0) return { cards: [], overflowCount: 0 };
         return await service.buildCardSet(requested);
       },
-      driveCards: async (files: DriveEvidenceSource[]): Promise<EvidenceCard[]> => {
+      // `_options.generation`: when the renderer's lookup began, for hosts that drop cards asked for an
+      // account that has since left the device (the phone's); a computer keeps its cards per account already.
+      driveCards: async (files: DriveEvidenceSource[], _options?: { generation?: number }): Promise<EvidenceCard[]> => {
         const origin = await localOwnerOrigin(options.getStellaDataDir());
         const sources = driveSourcesFrom(files, origin);
         return sources.length === 0 ? [] : await service.buildDriveCards(sources);

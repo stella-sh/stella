@@ -129,6 +129,23 @@ export const useMaterializedMediaPayloadSnapshot = (): ReadonlyMap<
     () => EMPTY_MATERIALIZED_PAYLOAD_SNAPSHOT,
   );
 
+/**
+ * Forgets every finished media job this device saved and showed, persisted state included (a phone's
+ * sign-out or account switch, ui/servers/account-files.ts): no prompt, text or file path of the
+ * account stays behind, and its cards, back on the same account, fetch their job again rather than
+ * point at a file that has been deleted.
+ */
+export const forgetMaterializedMedia = (): void => {
+  materializedJobs.clear();
+  failedNotifiedJobs.clear();
+  materializedPayloadsByJobId.clear();
+  materializedPayloadSnapshot = new Map();
+  persistMaterializedJobs();
+  persistFailedNotifiedJobs();
+  persistPayloadsToStorage(materializedPayloadsByJobId);
+  for (const listener of materializedPayloadListeners) listener();
+};
+
 export const markMediaJobMaterialized = (jobId: string): void => {
   if (materializedJobs.has(jobId)) return;
   materializedJobs.add(jobId);

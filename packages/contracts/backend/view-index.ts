@@ -16,6 +16,7 @@ export const VIEW_INDEX_LIMITS = {
   maxFilePathChars: 1024,
   /** The list shows the newest this many. */
   maxListed: 500,
+  maxHelperApps: 500,
 } as const;
 
 /**
@@ -59,6 +60,8 @@ export type IndexedView = {
   updatedAt: number;
   /** The chat it lives in, when the account still has it. */
   conversationTitle: string | null;
+  /** The computer (its device id) that runs this App's helper; other devices reach the helper through it. Absent from servers before it. */
+  helperDeviceId?: string | null;
 };
 
 /** One view with the source and data its newest version runs. */
@@ -113,6 +116,12 @@ export type ViewIndexSetDataResult = {
   dataAt: number;
 };
 
+/** A computer's whole list of the Apps whose helpers it runs: the ones named become its, and any it had before that aren't named stop being its. */
+export type ViewIndexClaimHelpersArgs = {
+  deviceId: string;
+  ids: string[];
+};
+
 export type ViewIndexCalls = {
   /** A version the orchestrator's `view` tool wrote on a computer. */
   "viewIndex.record": { args: ViewIndexRecordArgs; result: { recorded: boolean; version: number } };
@@ -122,6 +131,7 @@ export type ViewIndexCalls = {
   "viewIndex.setKind": { args: { id: string; kind: ViewKind }; result: { kind: ViewKind } };
   /** Replaces a view's live data, keeping its code (ViewLiveData). */
   "viewIndex.setData": { args: ViewIndexSetDataArgs; result: ViewIndexSetDataResult };
+  "viewIndex.claimHelpers": { args: ViewIndexClaimHelpersArgs; result: { changed: string[] } };
 };
 
 export type ViewIndexViews = {

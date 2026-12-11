@@ -402,15 +402,17 @@ export function tableLayout(columns: TableColumnSpec[], rows: Record<string, unk
     compact[c] = nonBlank > 0 && allNumeric;
   }
   const anyShare = columns.some((column) => typeof column.width === "string" && column.width.endsWith("fr"));
-  // The first text column sized by its values takes the spare width; with none, the first column sized by its values.
   const text = columns.findIndex((column, c) => column.width === undefined && !compact[c]);
-  const flexible = anyShare ? -1 : text >= 0 ? text : columns.findIndex((column) => column.width === undefined);
+  // The first text column takes the spare room; a table of only figures spreads it across its columns instead of opening a gap before the first.
+  const flexible = anyShare ? -1 : text;
+  const spread = !anyShare && text < 0;
+  const grows = (column: TableColumnSpec, c: number) => (c === flexible || (spread && column.width === undefined) ? 1 : 0);
   return columns.map((column, c): TableColumnLayout => {
     const isCompact = compact[c]!;
     if (typeof column.width === "string" && column.width.endsWith("fr")) return { w: SHARE_MIN, min: SHARE_MIN, grow: Number.parseFloat(column.width) || 1, compact: isCompact };
     const given = typeof column.width === "number" && column.width > 0 ? column.width : undefined;
     // A text column with an explicit numeric width keeps `given` for both `w` and `min`.
-    if (given !== undefined && !isCompact) return { w: given, min: given, grow: c === flexible ? 1 : 0, compact: false };
+    if (given !== undefined && !isCompact) return { w: given, min: given, grow: grows(column, c), compact: false };
     const head = estimateTextWidth(column.title, sizes.head) + (column.sortable ? 18 : 0);
     let widest = head;
     let piece = head;
@@ -429,7 +431,7 @@ export function tableLayout(columns: TableColumnSpec[], rows: Record<string, unk
     // A text column narrows to its longest word (88–200 points, so four columns fit a phone); a short value to
     // where it still sets on two lines.
     const min = Math.min(w, isCompact ? Math.max(48, Math.ceil(piece) + pad) : Math.max(88, Math.min(200, Math.ceil(piece) + pad)));
-    return { w, min, grow: c === flexible ? 1 : 0, compact: isCompact };
+    return { w, min, grow: grows(column, c), compact: isCompact };
   });
 }
 

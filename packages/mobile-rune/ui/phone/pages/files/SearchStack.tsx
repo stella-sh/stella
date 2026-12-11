@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useT } from "@/shared/i18n";
 import { Icon } from "../../../../../desktop-rune/ui/kit";
-import { alpha, useTokens, type Tokens } from "../../../../../desktop-rune/ui/theme";
+import { alpha, readablePlaceholder, useTokens, type Tokens } from "../../../../../desktop-rune/ui/theme";
 import type { Glass } from "../../../../../desktop-rune/host/rune-jsx/props";
 import type { Material } from "../../../../../desktop-rune/ui/kit/legible-glass";
 import { chromeGlass } from "../../../../../desktop-rune/ui/shell/glass";
@@ -125,7 +125,7 @@ export function SearchStack({
           <Icon icon={glyph("search")} size={16} color={c.textMuted} />
           {/* The phone's fields are native views laid over the page; one on a tab in the background would show through, so it is there only while Files is. */}
           {active ? (
-            <input id="phone-files-search-input" grow={1} minW={0} h={SEARCH_HEIGHT} value={query} placeholder={tr("mobile.activityHub.files.searchPlaceholder")} placeholderColor={alpha(c.textMuted, 0.8)} label={tr("mobile.activityHub.files.searchPlaceholder")} {...SEARCH_LOOK} color={c.text} caretColor={c.accent} onInput={onQuery} onFocus={(on) => setFocused(on)} />
+            <input id="phone-files-search-input" grow={1} minW={0} h={SEARCH_HEIGHT} value={query} placeholder={tr("mobile.activityHub.files.searchPlaceholder")} placeholderColor={readablePlaceholder(t)} label={tr("mobile.activityHub.files.searchPlaceholder")} {...SEARCH_LOOK} color={c.text} caretColor={c.accent} onInput={onQuery} onFocus={(on) => setFocused(on)} />
           ) : (
             <text grow={1} minW={0} {...SEARCH_LOOK} color={query ? c.text : alpha(c.textMuted, 0.8)} maxLines={1}>
               {query || tr("mobile.activityHub.files.searchPlaceholder")}

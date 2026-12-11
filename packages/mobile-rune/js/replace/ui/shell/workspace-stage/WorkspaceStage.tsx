@@ -9,6 +9,7 @@ import type { DisplayTab } from "@/features/workspace-display/types";
 import { useGeometryTracking } from "../../../../../../desktop-rune/ui/shell/workspace-stage/viewer-geometry";
 import { addContextMenu } from "../../../../../../desktop-rune/ui/platform/context-menu/context-menu";
 import { PhoneFullscreenViewer, type PhoneViewerPlacedBody } from "../../../../../../desktop-rune/ui/shell/workspace-stage/PhoneFullscreenViewer";
+import { useMediaDock } from "../../../../../../desktop-rune/ui/shell/display/media-tab/media-dock";
 
 // Phone stand-in for `desktop-rune/ui/shell/workspace-stage/WorkspaceStage.tsx`.
 // The phone renders its own tabs in `PhoneChrome` and opens files/Views exclusively in
@@ -94,7 +95,11 @@ export const WorkspaceStage = memo(
   forwardRef<WorkspaceStageHandle, { children?: ReactNode }>(function WorkspaceStage(_props, ref) {
     const { fileId } = useFileViewer();
     const { tabs } = useDisplayTabList();
-    const kept = useKeptIds(fileId, tabs);
+    const warm = useKeptIds(fileId, tabs);
+    // A sound or video playing on in the mini player plays in its (hidden) body: it stays mounted
+    // whatever else opens meanwhile, until it's stopped or opened again.
+    const dockedId = useMediaDock().clip?.fileId ?? null;
+    const kept = dockedId && dockedId !== fileId && !warm.includes(dockedId) && tabs.some((tab) => tab.id === dockedId) ? [...warm, dockedId] : warm;
     const itemOf = (id: string) => tabs.find((tab) => tab.id === id) ?? null;
     const item = fileId ? itemOf(fileId) : null;
 

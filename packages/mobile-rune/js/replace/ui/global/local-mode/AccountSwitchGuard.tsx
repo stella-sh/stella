@@ -5,6 +5,7 @@ import { useT } from "@/shared/i18n";
 import { showToast } from "@/ui/toast";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { accountHintChanged } from "@/global/auth/hooks/use-account-hint";
+import { forgetAccountFiles } from "../../../../../ui/servers/account-files";
 import { isAccountScope, lastAccountScope, rememberAccountScope, wipeAccountsFromThisComputer } from "@/features/cloud/paused-account";
 
 export function AccountSwitchGuard() {
@@ -17,6 +18,9 @@ export function AccountSwitchGuard() {
       rememberAccountScope(accountScope);
       return;
     }
+    // The Files tab's phone-side lists (pictures, pages, artifacts, outputs, thumbnails) are the
+    // previous account's too, whoever signed in after it.
+    forgetAccountFiles();
     void wipeAccountsFromThisComputer(accountScope)
       .then(() => {
         accountHintChanged();

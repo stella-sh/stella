@@ -78,9 +78,16 @@ export const syncedViewId = (conversationId: string, slug: string): string | nul
 export const viewSlugFromPath = (filePath: string): string =>
   (filePath.split(/[\\/]/u).pop() ?? filePath).replace(/\.view\.(tsx|ts|jsx|js)$/iu, "");
 
-const SAVE_DELAY_MS = 120;
-/** Shortest gap between two writes to the server: a slider drag sends its latest value, not every step. */
+/** A view's storage reaches the disk once its changes pause this long (typing saves its last text, not every key)… */
+const SAVE_DELAY_MS = 250;
+/** …or at least this often while they don't. */
+const SAVE_MAX_WAIT_MS = 1_000;
+/** Shortest gap between two writes to the server. */
 const SEND_GAP_MS = 40;
+/** Changes go to the server once they pause this long (a slider drag or typing sends its latest value, not every step)… */
+const SEND_QUIET_MS = 250;
+/** …or at least this often while they don't. */
+const SEND_MAX_WAIT_MS = 1_000;
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
 
@@ -190,6 +197,12 @@ export class SyncedViewStorage implements ViewStorage {
   private retryMs = RETRY_MIN_MS;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the changes waiting for the disk began, and when the last of them came (`save`). */
+  private saveSince = 0;
+  private saveLast = 0;
+  /** When the changes waiting for the server began (0: none since the last write), and the last of them. */
+  private sendSince = 0;
+  private sendLast = 0;
   /** When the newest change was made here, for measuring how long it takes to reach the server. */
   private onSynced: ((seq: number) => void) | null = null;
   /** A refused write left values here the server doesn't have: the next snapshot puts them back. */
@@ -406,12 +419,22 @@ export class SyncedViewStorage implements ViewStorage {
   private changedHere() {
     this.save();
     this.watch();
+    const now = Date.now();
+    if (this.sendSince === 0) this.sendSince = now;
+    this.sendLast = now;
+    // A change waiting to go waits again for the quiet (up to SEND_MAX_WAIT_MS since the first).
+    if (this.sendTimer) {
+      clearTimeout(this.sendTimer);
+      this.sendTimer = null;
+    }
     this.kick();
   }
 
-  private kick() {
+  private kick(now = false) {
     if (!this.loaded || !this.remote || this.sending || this.sendTimer || this.retryTimer || this.synced) return;
-    const wait = Math.max(0, this.lastSentAt + SEND_GAP_MS - Date.now());
+    const at = Date.now();
+    const quiet = now || this.sendSince === 0 ? 0 : Math.min(this.sendLast + SEND_QUIET_MS, this.sendSince + SEND_MAX_WAIT_MS);
+    const wait = Math.max(0, this.lastSentAt + SEND_GAP_MS - at, quiet - at);
     this.sendTimer = setTimeout(() => {
       this.sendTimer = null;
       void this.send();
@@ -435,6 +458,7 @@ export class SyncedViewStorage implements ViewStorage {
     };
     this.sending = true;
     this.lastSentAt = Date.now();
+    this.sendSince = 0;
     try {
       const { seq } = await remote.write(args);
       this.confirm(sent, sentClear, sentSeed, seq);
@@ -502,41 +526,43 @@ export class SyncedViewStorage implements ViewStorage {
     }
   }
 
+  /** Saves to disk once changes pause SAVE_DELAY_MS, and at least every SAVE_MAX_WAIT_MS while they don't. */
   private save() {
-    if (this.saveTimer) return;
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
-      const record: ViewStorageRecord = {
-        v: 1,
-        values: this.values,
-        pending: Object.fromEntries(this.pending),
-        ...(this.clearing ? { clear: true } : {}),
-        ...(this.seed ? { seed: this.seed } : {}),
-        seq: this.seq,
-      };
-      void this.disk.write(this.viewId, record, this.account).catch((error: unknown) => this.log("couldn't save a view's storage", error));
-    }, SAVE_DELAY_MS);
+    const now = Date.now();
+    if (!this.saveTimer) this.saveSince = now;
+    else clearTimeout(this.saveTimer);
+    this.saveLast = now;
+    const due = Math.min(this.saveLast + SAVE_DELAY_MS, this.saveSince + SAVE_MAX_WAIT_MS);
+    this.saveTimer = setTimeout(() => void this.flushToDisk(), Math.max(0, due - now));
   }
 
-  /** Writes what's waiting to be saved now (the app is closing). */
+  private record(): ViewStorageRecord {
+    return {
+      v: 1,
+      values: this.values,
+      pending: Object.fromEntries(this.pending),
+      ...(this.clearing ? { clear: true } : {}),
+      ...(this.seed ? { seed: this.seed } : {}),
+      seq: this.seq,
+    };
+  }
+
+  /** Writes what's waiting to be saved now (the app is closing, or going out of sight). */
   flushToDisk(): Promise<void> {
     if (!this.saveTimer) return Promise.resolve();
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    return this.disk
-      .write(
-        this.viewId,
-        {
-          v: 1,
-          values: this.values,
-          pending: Object.fromEntries(this.pending),
-          ...(this.clearing ? { clear: true } : {}),
-          ...(this.seed ? { seed: this.seed } : {}),
-          seq: this.seq,
-        },
-        this.account,
-      )
-      .catch((error: unknown) => this.log("couldn't save a view's storage", error));
+    return this.disk.write(this.viewId, this.record(), this.account).catch((error: unknown) => this.log("couldn't save a view's storage", error));
+  }
+
+  /** Saves and sends what's waiting now, without waiting for the changes to pause (the app or the view is going out of sight). */
+  flush(): Promise<void> {
+    if (this.sendTimer && !this.sending && !this.retryTimer) {
+      clearTimeout(this.sendTimer);
+      this.sendTimer = null;
+      this.kick(true);
+    }
+    return this.flushToDisk();
   }
 }
 
@@ -606,6 +632,11 @@ export class ViewStorageSync {
 
   flushToDisk(): Promise<void> {
     return Promise.all([...this.stores.values()].map((store) => store.flushToDisk())).then(() => undefined);
+  }
+
+  /** Saves and sends every view's waiting changes now (the app is going out of sight). */
+  flush(): Promise<void> {
+    return Promise.all([...this.stores.values()].map((store) => store.flush())).then(() => undefined);
   }
 }
 

@@ -32,6 +32,9 @@ const F = {
   policy: rt(14, 400, 0, 21),
 } as const;
 
+/** The light scrim: 0.1 over the status bar (about the top 7 % of a phone), easing to 0.32 below it. */
+const LIGHT_SCRIM = { angle: 180, stops: [[0, "rgba(0,0,0,0.1)"], [0.07, "rgba(0,0,0,0.1)"], [0.15, "rgba(0,0,0,0.32)"], [1, "rgba(0,0,0,0.32)"]] as [number, string][] };
+
 export function AiConsentLayer() {
   const asking = useAiConsentAsking();
   return asking ? (
@@ -55,7 +58,8 @@ function AiConsentSheet() {
 
   return (
     <>
-      <box fixed absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} raise={RAISE} fill={c.dark ? "rgba(0,0,0,0.55)" : "rgba(0,0,0,0.32)"} inert enter={{ opacity: 0, dur: 0.28, bounce: 0 }} />
+      {/* Light: the scrim stays light behind the status bar, so iOS keeps its time and icons dark there (over the full .32 they turned white on grey, 2.2:1). */}
+      <box fixed absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} raise={RAISE} inert enter={{ opacity: 0, dur: 0.28, bounce: 0 }} {...(c.dark ? { fill: "rgba(0,0,0,0.55)" } : { gradient: LIGHT_SCRIM })} />
       <col
         id="phone-ai-consent"
         role="dialog"

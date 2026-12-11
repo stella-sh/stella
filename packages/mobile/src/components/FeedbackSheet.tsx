@@ -21,6 +21,7 @@ import { authClient } from "../lib/auth-client";
 import { getBackendClient } from "../lib/backend";
 import { userFacingError } from "../lib/user-facing-error";
 import { PrimaryButton } from "./PrimaryButton";
+import { GlassToggle } from "./glass";
 import { type Colors } from "../theme/colors";
 import { fonts } from "../theme/fonts";
 import { useColors } from "../theme/theme-context";
@@ -63,22 +64,23 @@ export function FeedbackSheet({
   const [text, setText] = useState("");
   const [contact, setContact] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "editing" });
+  const [anonymous, setAnonymous] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     setText("");
     setContact("");
+    setAnonymous(false);
     setStatus({ kind: "editing" });
   }, [visible]);
 
   const version = appVersion();
-  const sentWith = [
-    accountEmail ?? (contact.trim() || null),
-    version ? `Stella ${version}` : null,
-    appPlatform(),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const sendAnonymously = Boolean(accountEmail) && anonymous;
+  // Both lines share one box, sized by the longer, so the switch swaps the words without moving the sheet.
+  const namedLine = t("shell.sidebar.feedback.description");
+  const anonymousLine = t("shell.sidebar.feedback.descriptionAnonymous");
+  const [tallLine, shortLine] = namedLine.length >= anonymousLine.length ? [namedLine, anonymousLine] : [anonymousLine, namedLine];
+  const describedLine = sendAnonymously ? anonymousLine : namedLine;
 
   const sending = status.kind === "sending";
   const trimmed = text.trim();
@@ -93,6 +95,7 @@ export function FeedbackSheet({
         platform: appPlatform(),
         ...(version ? { appVersion: version } : {}),
         ...(trimmedContact ? { contact: trimmedContact } : {}),
+        ...(sendAnonymously ? { anonymous: true } : {}),
       });
       setStatus({ kind: "sent" });
     } catch (error) {
@@ -139,11 +142,28 @@ export function FeedbackSheet({
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
             >
-              <Text style={styles.description}>
-                {accountEmail
-                  ? t("shell.sidebar.feedback.description")
-                  : t("shell.sidebar.feedback.descriptionSignedOut")}
-              </Text>
+              {accountEmail ? (
+                <View>
+                  <Text
+                    style={[styles.description, describedLine !== tallLine && styles.hiddenLine]}
+                    accessibilityElementsHidden={describedLine !== tallLine}
+                    importantForAccessibility={describedLine !== tallLine ? "no-hide-descendants" : "auto"}
+                  >
+                    {tallLine}
+                  </Text>
+                  <Text
+                    style={[styles.description, styles.overlayLine, describedLine === tallLine && styles.hiddenLine]}
+                    accessibilityElementsHidden={describedLine === tallLine}
+                    importantForAccessibility={describedLine === tallLine ? "no-hide-descendants" : "auto"}
+                  >
+                    {shortLine}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.description}>
+                  {t("shell.sidebar.feedback.descriptionSignedOut")}
+                </Text>
+              )}
               <TextInput
                 testID="feedback-input"
                 accessibilityLabel={t("shell.sidebar.feedback.fieldLabel")}
@@ -161,7 +181,17 @@ export function FeedbackSheet({
               <Text style={styles.count}>
                 {text.length.toLocaleString()} / {FEEDBACK_MAX_CHARS.toLocaleString()}
               </Text>
-              {accountEmail ? null : (
+              {accountEmail ? (
+                <View style={styles.anonymousRow}>
+                  <Text style={styles.anonymousLabel}>{t("shell.sidebar.feedback.anonymous")}</Text>
+                  <GlassToggle
+                    value={anonymous}
+                    onValueChange={setAnonymous}
+                    disabled={sending}
+                    accessibilityLabel={t("shell.sidebar.feedback.anonymous")}
+                  />
+                </View>
+              ) : (
                 <TextInput
                   testID="feedback-contact"
                   accessibilityLabel={t("shell.sidebar.feedback.contactLabel")}
@@ -177,9 +207,6 @@ export function FeedbackSheet({
                   style={styles.contact}
                 />
               )}
-              <Text style={styles.sentWith} testID="feedback-sent-with">
-                {t("shell.sidebar.feedback.sentWith", { details: sentWith })}
-              </Text>
               {status.kind === "failed" ? (
                 <Text style={styles.error} accessibilityLiveRegion="polite">
                   {t("shell.sidebar.feedback.toasts.failedTitle")}: {status.message}
@@ -264,11 +291,18 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 14,
       paddingVertical: 12,
     },
-    sentWith: {
-      color: colors.textMuted,
+    hiddenLine: { opacity: 0 },
+    overlayLine: { left: 0, position: "absolute", right: 0, top: 0 },
+    anonymousRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      minHeight: 44,
+    },
+    anonymousLabel: {
+      color: colors.text,
       fontFamily: fonts.sans.regular,
-      fontSize: 12,
-      lineHeight: 17,
+      fontSize: 15,
     },
     count: {
       alignSelf: "flex-end",

@@ -12,16 +12,19 @@ import type {
   SavedValuesRosterPin,
 } from "../saved-values-trust.js";
 
+export const SAVED_VALUES_HYBRID_CAPABILITY = 1 as const;
+
 export type SavedValuesState = {
   devices: SavedValueDevice[];
   records: SavedValueHead[];
   roster: SavedValuesRosterEntry[];
   joins: SavedValuesJoin[];
+  hybrid?: typeof SAVED_VALUES_HYBRID_CAPABILITY;
 };
 
 export type SavedValueCalls = {
   "savedValues.putDevice": {
-    args: { deviceId: string; kind: SavedValueDeviceKind; publicKey: string; name?: string };
+    args: { deviceId: string; kind: SavedValueDeviceKind; publicKey: string; hybridPublicKey?: string; name?: string };
     result: SavedValueDevice;
   };
   "savedValues.removeDevice": {
@@ -39,6 +42,7 @@ export type SavedValueCalls = {
       updatedBy: string;
       deleted?: true;
       deleteSig?: string;
+      deleteHsig?: string;
       sealed?: Record<string, SavedValueSeal>;
     };
     result: { accepted: boolean; head: SavedValueHead };

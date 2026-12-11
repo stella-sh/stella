@@ -352,6 +352,12 @@ export type CloudChatBridge = {
   cancelCurrentStream: () => void;
   /** Lets go of the oldest history held past `bound` where nothing the chat shows would change. */
   boundHistory: (bound: HistoryBound) => void;
+  /**
+   * The chat's list needed all the history held now to fill its screen (a phone's list reads back
+   * when too short to scroll far): a later `boundHistory` keeps at least this much, so it never
+   * lets go of what the list must read back again at once.
+   */
+  holdHistory: () => void;
   extraTail: ReactNode;
 };
 
@@ -668,10 +674,25 @@ export function useCloudChatBridge({
   }, [enabled]);
 
   const boundRetryAt = useRef(0);
+  const historyFloor = useRef<{ conversationId: string; epoch: number | null; held: number } | null>(null);
+  const holdHistory = useCallback(() => {
+    const { state } = latestConversation.current;
+    if (!state.conversationId) return;
+    const floor = historyFloor.current;
+    const same = floor?.conversationId === state.conversationId && floor.epoch === state.epoch;
+    historyFloor.current = {
+      conversationId: state.conversationId,
+      epoch: state.epoch,
+      held: Math.max(same ? floor.held : 0, state.records.length),
+    };
+  }, []);
   const boundHistory = useCallback(
-    (bound: HistoryBound) => {
+    (asked: HistoryBound) => {
       const { state, releaseBefore } = latestConversation.current;
+      const floor = historyFloor.current;
       const held = state.records.length;
+      const needed = floor?.conversationId === state.conversationId && floor.epoch === state.epoch ? floor.held : 0;
+      const bound = needed > asked.keep ? { ...asked, keep: needed, above: Math.max(asked.above, needed) } : asked;
       if (!state.conversationId || held <= bound.above || held < boundRetryAt.current) return;
       const release = boundedHistoryRelease(
         state.records,
@@ -780,6 +801,7 @@ export function useCloudChatBridge({
     sendMessage,
     cancelCurrentStream,
     boundHistory,
+    holdHistory,
     extraTail,
   };
 }

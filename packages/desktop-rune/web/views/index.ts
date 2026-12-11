@@ -1,7 +1,7 @@
 // `stella.views` on the web, installed at start (web/entry.ts) so the UI draws views here as it does
 // on the desktop. The host itself (the session, the TSX compiler, the WebAssembly) loads on first
 // use: when a conversation carries a view, or a surface opens one.
-import type { ViewCanvasListener, ViewRelease, ViewSnapshot } from "@stella/views/session";
+import type { ViewCanvasListener, ViewDispatchOptions, ViewRelease, ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_TOOL, type ViewToolEvent } from "@stella/views/conversation";
 import { isViewPath } from "@stella/views/paths";
@@ -9,6 +9,7 @@ import type { ViewVersion } from "@stella/views/history";
 import type { WebViewsBackend, WebViewsHost } from "./views-host";
 import type { RelayFetch } from "./capabilities";
 import type { ViewDriveClient } from "@stella/views/picked-files";
+import type { RemoteHelpers } from "@stella/views/remote-helper";
 
 type Message = { toolEvents?: readonly ViewToolEvent[] };
 
@@ -23,6 +24,7 @@ const load = (): Promise<WebViewsHost> => {
       (m) => {
         host = m.createWebViewsHost({ relayFetch, drive: () => (backend && account ? drive : null) });
         if (account !== undefined) host.connectBackend(backend, account);
+        host.connectRemoteHelpers(remoteHelpers);
         return host;
       },
       (error: unknown) => {
@@ -62,6 +64,7 @@ const drive = {
 
 /** Not told yet: undefined. */
 let account: string | null | undefined;
+let remoteHelpers: RemoteHelpers | null = null;
 
 /** Calls `fn` with the host once it has loaded; the release stops it (or what it returned). */
 const whenLoaded = (fn: (h: WebViewsHost) => () => void): (() => void) => {
@@ -112,7 +115,7 @@ export const webViews = {
   isViewPath,
   subscribe: (filePath: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void): ViewRelease => holdWhenLoaded((h) => h.subscribe(filePath, theme, listener)),
   snapshot: (filePath: string): ViewSnapshot | null => host?.snapshot(filePath) ?? null,
-  dispatch: (filePath: string, handler: number, value?: unknown) => host?.dispatch(filePath, handler, value),
+  dispatch: (filePath: string, handler: number, value?: unknown, opts?: ViewDispatchOptions) => host?.dispatch(filePath, handler, value, opts),
   key: (filePath: string, chord: string) => host?.key(filePath, chord),
   viewport: (filePath: string, width: number, height: number) => host?.viewport(filePath, width, height),
   theme: (filePath: string, theme: ViewTheme) => host?.theme(filePath, theme),
@@ -152,6 +155,10 @@ export const webViews = {
     backend = client;
     account = signedIn ?? null;
     host?.connectBackend(client, account);
+  },
+  connectRemoteHelpers(next: RemoteHelpers | null) {
+    remoteHelpers = next;
+    host?.connectRemoteHelpers(next);
   },
   /** The views a conversation carries (its messages' `view` tool results): the newest of each runs. */
   offerMessages(messages: readonly Message[], conversationId?: string | null) {

@@ -1,11 +1,11 @@
 /// <reference path="../../js/natives.d.ts" />
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconData } from "../../../desktop-rune/ui/kit";
-import { alpha, derive, font, fontSize, look, mix, radius, useTokens, type TextLook, type Tokens } from "../../../desktop-rune/ui/theme";
+import { alpha, derive, font, fontSize, look, mix, radius, readableFill, readablePlaceholder, useTokens, type TextLook, type Tokens } from "../../../desktop-rune/ui/theme";
 import { chromeGlass, GlassSheen } from "../../../desktop-rune/ui/shell/glass";
 import { glyph } from "./icons";
 import { phoneMenu, usePhoneMenuSource } from "./ask";
-import type { PhoneInsets } from "./insets";
+import { keyboardInset, type PhoneInsets } from "./insets";
 
 // The phone's one kit: its colours (the theme's tokens under packages/mobile's names), its text
 // styles, and every shared part its drawers, pages, sheets and onboarding are built from. Buttons
@@ -218,7 +218,12 @@ function buttonColors(t: Tokens, variant: ButtonVariant, disabled = false) {
     const d = disabledPrimary(t);
     return { fill: d.fill, press: undefined, text: d.text };
   }
-  if (variant === "primary") return { fill: c.accent, press: mix(c.accent, 86, t.dark ? "#ffffff" : "#000000"), text: c.accentForeground };
+  if (variant === "primary") {
+    // The theme's accent, deepened just enough that its label reads (4.5:1): the default blue
+    // #0a84ff takes white at only 3.6:1.
+    const fill = derive(t, "rn-primary-fill", (t) => readableFill(rnColors(t).accent, rnColors(t).accentForeground));
+    return { fill, press: mix(fill, 86, t.dark ? "#ffffff" : "#000000"), text: c.accentForeground };
+  }
   if (variant === "apple") return appleColors(t.dark);
   if (variant === "secondary") return { fill: c.pill, press: alpha(c.text, t.dark ? 0.18 : 0.12), text: c.text };
   return { fill: undefined, press: c.pill, text: c.text };
@@ -444,8 +449,9 @@ export function Segmented<T extends string>({
             center
             onPress={disabled || on ? undefined : () => onChange(o.value)}
           >
-            {on ? <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.full} fill={l.thumb} shadows={l.shadows} matched={`${id}-thumb`} matchedInPlace motion={{ dur: 0.3, bounce: 0.14 }} inert /> : null}
-            <text {...s.text} color={on ? l.selected : l.text} opacity={disabled ? DISABLED : 1} maxLines={1}>
+            {on ? <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.full} fill={l.thumb} shadows={disabled ? undefined : l.shadows} matched={`${id}-thumb`} matchedInPlace motion={{ dur: 0.3, bounce: 0.14 }} inert /> : null}
+            {/* Disabled: the words in the weaker grey at full strength (not dimmed again on top), so the setting still reads. */}
+            <text {...s.text} color={disabled ? l.text : on ? l.selected : l.text} maxLines={1}>
               {o.label}
             </text>
           </box>
@@ -639,7 +645,7 @@ export function Field({
         h="full"
         value={value}
         placeholder={placeholder}
-        placeholderColor={t.c.textWeaker}
+        placeholderColor={readablePlaceholder(t)}
         label={label ?? placeholder}
         secure={secure}
         spellcheck={false}
@@ -680,7 +686,8 @@ export function LineField({
   onSubmit?: () => void;
   trailing?: ReactNode;
 }) {
-  const c = useRn();
+  const t = useTokens();
+  const c = rnColors(t);
   return (
     <row w="full" minH={50} align="center" gap={10} border={c.borderStrong} borderSides={[0, 0, 1, 0]}>
       <input
@@ -690,7 +697,7 @@ export function LineField({
         py={12}
         value={value}
         placeholder={placeholder}
-        placeholderColor={c.textWeaker}
+        placeholderColor={readablePlaceholder(t)}
         label={label ?? placeholder}
         secure={secure}
         spellcheck={false}
@@ -709,23 +716,29 @@ export function LineField({
 
 /** A drawer page's scrolling column under the status bar, in from the gutters (SettingsScroll inDrawer). */
 export function DrawerPage({ id, insets, enter, hidden, children }: { id: string; insets: PhoneInsets; enter?: "left" | "right"; hidden?: boolean; children: ReactNode }) {
+  const bg = useTokens().c.background;
+  // What scrolls under the home indicator fades into the drawer's colour over HOME_FADE points
+  // above it, instead of a row (a half-shown button) cut off at the screen's edge.
+  const fade = insets.bottom + HOME_FADE;
   return (
     <col
-      id={id}
       hidden={hidden}
       absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
-      scrollY
-      pt={insets.top + BRAND_TOP}
-      px={GUTTER}
-      pb={32 + insets.bottom}
-      keyboard={{ pad: [insets.bottom, 24] }}
       enter={enter ? { opacity: 0, x: enter === "right" ? 25 : -25, dur: 0.24, bounce: 0 } : undefined}
       exit={{ opacity: 0, dur: 0.12, bounce: 0 }}
+      // The scroll ends above the keyboard (not its padding: that scrolls), so a field can be scrolled into view over it.
+      keyboard={keyboardInset(0, insets.keyboard > 0)}
     >
-      {children}
+      <col id={id} w="full" grow={1} minH={0} scrollY pt={insets.top + BRAND_TOP} px={GUTTER} pb={32 + insets.bottom}>
+        {children}
+      </col>
+      {insets.bottom > 0 ? <box absolute={{ left: 0, right: 0, bottom: 0 }} h={fade} inert gradient={{ angle: 180, stops: [[0, alpha(bg, 0)], [HOME_FADE / fade, bg], [1, bg]] }} /> : null}
     </col>
   );
 }
+
+/** The fade above the home indicator at a drawer page's foot. */
+const HOME_FADE = 12;
 
 /**
  * packages/mobile's sidebar Rise: each block fades in and slides 14 + 7·i pt from the side as the

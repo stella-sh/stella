@@ -28,11 +28,13 @@ type StartupFallbackMode = "none" | "slow" | "offline";
 const isPlannedTimeoutMessage = (message: string | undefined): boolean =>
   typeof message === "string" && /did not answer within|stopped responding for|timed out|timeout|aborted/i.test(message);
 
-/** desktop-rune's ShellChrome: the theme's gradient behind `full-body`. */
+/** desktop-rune's ShellChrome: the theme's gradient behind `full-body`. Past onboarding it doesn't
+ * clip: the chat list runs up out of it, past the status bar's foot to the screen's top edge, under
+ * its fade (PhoneChatColumn's lift), and a clip here would cut it flat at the safe top. */
 function ShellChrome({ onboarding, children }: { onboarding: boolean; children: ReactNode }) {
   const { gradientMode, gradientColor } = useTheme();
   return (
-    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} label={onboarding ? "Onboarding" : undefined}>
+    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={onboarding ? 0 : undefined} label={onboarding ? "Onboarding" : undefined}>
       <ThemeBackdrop mode={gradientMode} colorMode={gradientColor} />
       <row id="full-body" w="full" grow={1} minH={0}>
         {children}

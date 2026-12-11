@@ -2,14 +2,16 @@
 // kit, so views look like the rest of Stella and follow its theme. Handlers in the tree are ids;
 // every event goes back to the view's program through `dispatch`. The same file renders on the
 // web through the DOM host.
-import { Component, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
+import { Component, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
+import type { ViewDispatchOptions } from "@stella/views/session";
+import type { HostElement } from "../../host/reconciler";
 import { VIEW_CENTRE_PROP, centreViewContent, viewGrow } from "@stella/views/layout";
-import { viewHrefUrl } from "@stella/views/links";
+import { markdownWithoutDriveLinks, viewHrefTarget } from "@stella/views/links";
 import { isContainedSource, markdownContained } from "@stella/views/call-policy";
 import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, ImageLightbox, Markdown, Select, Switch, Tabs, TextField, type IconData } from "../kit";
 import { parseColor } from "@stella/theme";
-import { font, fontSize, hex, layer, look, mix, radius as radii, useTokens, type TextLook, type Tokens } from "../theme";
+import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, useTokens, type TextLook, type Tokens } from "../theme";
 import type { Cursor } from "../rune";
 import { ViewCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
@@ -24,7 +26,9 @@ import { imageSize, noteImageSize, type ImageSize } from "./view-image-sizes";
 import { AudioPlayer, VideoPlayer } from "../shell/display/media-tab/MediaControls";
 import { useEngineWindowId } from "../host/engine-window";
 
-type Dispatch = (handler: number, value?: unknown) => void;
+type Dispatch = (handler: number, value?: unknown, opts?: ViewDispatchOptions) => void;
+/** Typing is never the user's gesture: its events skip the program's gesture lookup. */
+const TYPED: ViewDispatchOptions = { gesture: false };
 /**
  * How a surface draws the view, on top of what the views session already removed:
  * - `sealed`: an inline view (a ```view block in a reply). It loads nothing from outside the tree:
@@ -33,8 +37,10 @@ type Dispatch = (handler: number, value?: unknown) => void;
  *   or the window: no Modal, no autofocus, no autoplay, no zoom.
  */
 export type ViewRenderMode = { sealed?: boolean; still?: boolean };
-type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean };
-const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false });
+/** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
+export type OpenViewDrive = (drivePath: string) => void;
+type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
+const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false, openLink: () => {}, driveLinks: false });
 /** The source a sealed surface may load: data: URIs only (`""` for anything else). */
 const sealedSrc = (sealed: boolean, src: string): string => (!sealed || isContainedSource(src) ? src : "");
 /** Whether this surface is the one that moves the view's List windows (view-front.ts); its own context, so a change re-renders only Lists. */
@@ -173,11 +179,12 @@ function textVariantsFor(body: ViewBodyText): TextVariants {
   return { ...scaledAll, body: { ...TEXT_VARIANTS.body, size: body.size, weight: body.weight, lineHeight: body.lineHeight, tracking: body.tracking, ...(body.features ? { features: body.features } : {}) } };
 }
 
-const TextScale = createContext<{ variants: TextVariants; color?: string }>({ variants: TEXT_VARIANTS });
+const PAGE_TEXT: { variants: TextVariants; color?: string } = { variants: TEXT_VARIANTS };
+const TextScale = createContext<{ variants: TextVariants; color?: string }>(PAGE_TEXT);
 
 type Run = { t: string; w?: number; c?: string; m?: boolean; i?: boolean; u?: string; st?: boolean; s?: number; href?: string };
 
-function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Omit<Run, "t">, out: Run[]) {
+function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Omit<Run, "t">, out: Run[], driveLinks: boolean) {
   for (const child of children ?? []) {
     if (typeof child === "string") {
       out.push({ t: child, ...inherited });
@@ -193,17 +200,19 @@ function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Om
     if (p.italic) run.i = true;
     if (p.strike) run.st = true;
     if (typeof p.size === "number") run.s = p.size;
-    if (typeof p.href === "string" && viewHrefUrl(p.href)) {
-      run.href = p.href;
+    const target = typeof p.href === "string" ? viewHrefTarget(p.href) : null;
+    if (target && (target.kind === "web" || driveLinks)) {
+      run.href = p.href as string;
       run.u = run.c ?? paint("accent");
       run.c = run.c ?? paint("accent");
     } else if (p.underline) run.u = run.c ?? paint("text");
-    textRuns(child.c, paint, run, out);
+    textRuns(child.c, paint, run, out, driveLinks);
   }
 }
 
 function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens }) {
   const { variants, color: bodyColor } = useContext(TextScale);
+  const { openLink, driveLinks } = useContext(RenderCtx);
   const p = node.p ?? {};
   const variant = variants[(p.variant as keyof typeof TEXT_VARIANTS) ?? "body"] ?? variants.body;
   const color = paint(p.color) ?? (p.variant === "caption" ? t.c.textWeak : (bodyColor ?? t.c.foreground));
@@ -232,16 +241,27 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   };
   if (nested || typeof p.href === "string") {
     const runs: Run[] = [];
-    textRuns([node], paint, {}, runs);
-    return <text {...style} spans={runs} onLink={openViewLink} />;
+    textRuns([node], paint, {}, runs, driveLinks);
+    // The engine names a pressed run `l<n>` (the n-th run with an href); the web host gives the href itself.
+    const onLink = (link: string) => {
+      const href = /^l\d+$/u.test(link) ? runs.filter((run) => run.href)[Number(link.slice(1))]?.href : link;
+      if (href) openLink(href);
+    };
+    return <text {...style} spans={runs} onLink={onLink} />;
   }
   return <text {...style}>{singleString ? (c[0] as string) : c ? c.join("") : ""}</text>;
 }
 
-/** A web link in a view: the engine opens it where there is one, a page alone (a shared view) in a new tab. */
-function openViewLink(href: string): void {
-  const url = viewHrefUrl(href);
-  if (!url) return;
+// A pressed link: web pages open where the engine opens them (a page alone, a shared view, in a new tab);
+// Drive files only where the surface gave an opener.
+function openViewLink(href: string, openDrive: OpenViewDrive | undefined): void {
+  const target = viewHrefTarget(href);
+  if (!target) return;
+  if (target.kind === "drive") {
+    openDrive?.(target.path);
+    return;
+  }
+  const url = target.url;
   const engine = (globalThis as { stella?: { engine?: { shell: { openExternal(u: string): Promise<void> } } } }).stella?.engine;
   if (engine) {
     void engine.shell.openExternal(url.toString());
@@ -340,7 +360,7 @@ function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: strin
 export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: ViewChild; path: string }) {
   const t = useTokens();
   const paint = paintFor(t);
-  const { dispatch, scope, subscribeCanvas, sealed, still } = useContext(RenderCtx);
+  const { dispatch, scope, subscribeCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
   const { variants, color: bodyColor } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
@@ -417,8 +437,9 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Text":
       return <ViewText node={node} paint={paint} t={t} />;
     case "Markdown": {
-      const text = (node.c ?? []).filter((c) => typeof c === "string").join("");
-      return <Markdown id={id} text={sealed ? markdownContained(text) : text} onLink={openViewLink} />;
+      const raw = (node.c ?? []).filter((c) => typeof c === "string").join("");
+      const text = driveLinks ? raw : markdownWithoutDriveLinks(raw);
+      return <Markdown id={id} text={sealed ? markdownContained(text) : text} onLink={openLink} />;
     }
     case "Image":
       return <ViewImage id={id} p={p} t={t} />;
@@ -453,7 +474,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       );
     }
     case "TextField": {
-      const change = fire("onChange");
+      const change = h.onChange !== undefined ? (value: unknown) => dispatch(h.onChange!, value, TYPED) : undefined;
       const submit = fire("onSubmit");
       return (
         <col {...(viewGrow(p.grow) ? boxProps({ width: p.width, grow: p.grow }, t, paint) : fillMain(p.width, inRow))}>
@@ -484,6 +505,8 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       if (still) return null;
       const close = fire("onClose");
       return (
+        <OffSurface>
+        <TextScale.Provider value={PAGE_TEXT}>
         <Dialog id={id} open={Boolean(p.open)} onOpenChange={(open) => (!open ? close?.() : undefined)} size={p.size === "lg" ? "lg" : p.size === "xl" ? "xl" : "md"} fit label={typeof p.title === "string" ? p.title : "Dialog"}>
           <DialogHeader>
             <DialogTitle>{typeof p.title === "string" ? p.title : ""}</DialogTitle>
@@ -495,6 +518,8 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
             </col>
           </DialogBody>
         </Dialog>
+        </TextScale.Provider>
+        </OffSurface>
       );
     }
     case "Table":
@@ -615,7 +640,11 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
           ))}
         </box>
       ) : null}
-      {zoomable && open ? <ImageLightbox id={`${id}-zoom`} open={open} onOpenChange={setOpen} src={src} referrer="none" {...(typeof p.alt === "string" ? { alt: p.alt } : {})} /> : null}
+      {zoomable && open ? (
+        <OffSurface>
+          <ImageLightbox id={`${id}-zoom`} open={open} onOpenChange={setOpen} src={src} referrer="none" {...(typeof p.alt === "string" ? { alt: p.alt } : {})} />
+        </OffSurface>
+      ) : null}
     </>
   );
 }
@@ -758,11 +787,39 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
   const max = typeof p.max === "number" ? p.max : 1;
   const step = typeof p.step === "number" && p.step > 0 ? p.step : (max - min) / 100;
   const value = Math.max(min, Math.min(max, typeof p.value === "number" ? p.value : min));
-  const [width, setWidth] = useState(0);
-  const [startValue, setStartValue] = useState(value);
-  const frac = max > min ? (value - min) / (max - min) : 0;
   const snap = (v: number) => Math.max(min, Math.min(max, Math.round((v - min) / step) * step + min));
   const disabled = Boolean(p.disabled);
+  // The track's fill and the thumb are moved straight on the engine (`HostElement.set`), as
+  // image-zoom.ts moves a picture: a drag draws at the display's rate with no React render per move,
+  // and the program hears each new value as before.
+  const width = useRef(0);
+  const fill = useRef<HostElement | null>(null);
+  const thumb = useRef<HostElement | null>(null);
+  const drag = useRef<{ start: number; last: number } | null>(null);
+  const drawn = useRef(value);
+  const latest = useRef(value);
+  latest.current = value;
+  const resync = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frac = (v: number) => (max > min ? (v - min) / (max - min) : 0);
+  const paint = (v: number) => {
+    drawn.current = v;
+    const f = frac(v);
+    fill.current?.set({ w: `${Math.round(f * 1000) / 10}%` });
+    thumb.current?.set({ absolute: { left: Math.max(0, f * width.current - 8), top: 2 } });
+  };
+  const paintRef = useRef(paint);
+  paintRef.current = paint;
+  // The program's value draws whenever no finger holds the thumb (a drag draws its own).
+  useLayoutEffect(() => {
+    if (!drag.current) paintRef.current(value);
+  }, [value, min, max]);
+  useEffect(
+    () => () => {
+      if (resync.current) clearTimeout(resync.current);
+    },
+    [],
+  );
+  const f0 = frac(drawn.current);
   return (
     <col {...fillMain(p.width, inRow)} gap={6}>
       {typeof p.label === "string" ? (
@@ -780,31 +837,57 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
         focusable={!disabled}
         keys={["ArrowLeft", "ArrowRight"]}
         onKey={(e: { key: string }) => onChange?.(snap(value + (e.key === "ArrowRight" ? step : -step)))}
-        onSize={(r: { w: number }) => setWidth(r.w)}
+        onSize={(r: { w: number }) => {
+          width.current = r.w;
+          paintRef.current(drawn.current);
+        }}
         {...(disabled
           ? { opacity: 0.5 }
           : {
               cursor: "pointer",
-              onDrag: (d: { phase: string; dx: number; x: number }) => {
-                if (width <= 0) return;
+              onDrag: (d: { phase: string; dx: number; x: number; cancelled?: boolean }) => {
+                const w = width.current;
+                if (w <= 0) return;
+                if (resync.current) clearTimeout(resync.current);
+                resync.current = null;
                 if (d.phase === "start") {
-                  const at = snap(min + (d.x / width) * (max - min));
-                  setStartValue(at);
+                  const at = snap(min + (d.x / w) * (max - min));
+                  drag.current = { start: at, last: at };
+                  paint(at);
                   onChange?.(at);
                   return;
                 }
-                onChange?.(snap(startValue + (d.dx / width) * (max - min)));
+                const cur = drag.current;
+                if (!cur) return;
+                const v = snap(cur.start + (d.dx / w) * (max - min));
+                if (v !== cur.last) {
+                  cur.last = v;
+                  paint(v);
+                  onChange?.(v);
+                }
+                if (d.phase === "end") {
+                  drag.current = null;
+                  // The program's answer to the last value draws when it comes; one it never
+                  // takes (a value it holds back) draws what the program has once it's had time.
+                  resync.current = setTimeout(() => {
+                    resync.current = null;
+                    if (!drag.current && drawn.current !== latest.current) paintRef.current(latest.current);
+                  }, SLIDER_RESYNC_MS);
+                }
               },
             })}
       >
         <box w="full" h={4} radius={2} fill={mix(t.c.foreground, 12, "transparent")}>
-          <box w={`${Math.round(frac * 1000) / 10}%`} h={4} radius={2} fill={t.c.primary} />
+          <box ref={fill} w={`${Math.round(f0 * 1000) / 10}%`} h={4} radius={2} fill={t.c.primary} />
         </box>
-        <box absolute={{ left: Math.max(0, frac * width - 8), top: 2 }} w={16} h={16} radius={8} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
+        <box ref={thumb} absolute={{ left: Math.max(0, f0 * width.current - 8), top: 2 }} w={16} h={16} radius={8} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
       </box>
     </col>
   );
 }
+
+/** After a drag, how long the program has to answer its last value before the slider draws what the program holds. */
+const SLIDER_RESYNC_MS = 400;
 
 function ViewSelect({ id, p, onChange }: { id: string; p: Record<string, unknown>; onChange?: (v: unknown) => void }) {
   const [open, setOpen] = useState(false);
@@ -1155,13 +1238,14 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
 /** The whole view: the tree, scrolled when taller than its room, with the dispatch context. */
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode, scrollFade = true }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead, avoiding per-element offscreen fade isolation). */ scrollFade?: boolean; mode?: ViewRenderMode }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode, scrollFade = true, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead, avoiding per-element offscreen fade isolation). */ scrollFade?: boolean; mode?: ViewRenderMode; openDrive?: OpenViewDrive }) {
   useEffect(loadIconCatalog, []);
   // The catalog arriving re-renders every node through the context, past their memo.
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
   const sealed = Boolean(mode?.sealed);
   const still = Boolean(mode?.still);
-  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still }), [dispatch, scope, icons, subscribeCanvas, sealed, still]);
+  const openLink = useCallback((href: string) => openViewLink(href, openDrive), [openDrive]);
+  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, openDrive]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
   // In the panel the view fills its room; elsewhere (a chat card) it is as tall as its content
   // up to maxHeight, then scrolls.

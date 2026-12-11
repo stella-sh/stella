@@ -157,12 +157,15 @@ const LAYERED_ABS = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 const RETAINED_INSTANT = { dur: 0 } as const;
 const RETAINED_PHONE = { motion: RETAINED_INSTANT, enter: "none", exit: "none" } as const;
 
-/** desktop-ui's `RetainedSurface`: stays mounted while hidden (not drawn, not hit, not announced), so returning to it is instant. `layered` stacks it over its siblings instead of beside them. */
-export function RetainedSurface({ id, active, children, grow, layered, instant }: { id?: string; active: boolean; children: ReactNode; grow?: number; layered?: boolean; instant?: boolean }) {
+/**
+ * desktop-ui's `RetainedSurface`: stays mounted while hidden (not drawn, not hit, not announced), so returning to it is instant. `layered` stacks it over its siblings instead of beside them.
+ * `drawn`: drawn though not active (the phone viewer's page beside the current one, sliding in or out); what's inside still counts as hidden (media pauses).
+ */
+export function RetainedSurface({ id, active, children, grow, layered, instant, drawn }: { id?: string; active: boolean; children: ReactNode; grow?: number; layered?: boolean; instant?: boolean; drawn?: boolean }) {
   const shown = useRetainedSurfaceActive() && active;
   const phone = onPhone();
   return (
-    <col id={id} hidden={!active} instant={instant} {...(phone ? RETAINED_PHONE : { enter: instant ? "none" : undefined })} grow={grow} w="full" minH={0} absolute={layered ? LAYERED_ABS : undefined}>
+    <col id={id} hidden={!active && !drawn} instant={instant} {...(phone ? RETAINED_PHONE : { enter: instant ? "none" : undefined })} grow={grow} w="full" minH={0} absolute={layered ? LAYERED_ABS : undefined}>
       <RetainedActive.Provider value={shown}>{children}</RetainedActive.Provider>
     </col>
   );

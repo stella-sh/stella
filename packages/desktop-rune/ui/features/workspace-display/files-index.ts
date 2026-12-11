@@ -97,6 +97,16 @@ const publishArtifactEntries = (): void => {
   emit();
 };
 
+/** Forgets every artifact this device lists (a phone's account change: the next account never sees the last one's files). */
+export const forgetArtifactFileEntries = (): void => {
+  artifactEntries.length = 0;
+  artifactEntriesById.clear();
+  removedIds.clear();
+  persistArtifactEntries();
+  persistRemovedIds();
+  publishArtifactEntries();
+};
+
 export const setFileEntries = (
   source: FileEntrySource,
   entries: ReadonlyArray<FileEntry>,

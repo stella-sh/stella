@@ -10,9 +10,12 @@ import { routeViewOwners } from "@stella/views/owner-route";
 import { setViewDriveClient } from "./view-drive";
 import { STELLA_VIEW_TRANSCRIBE_EVENT, type StellaViewTranscribeDetail } from "@/shared/lib/stella-view-transcribe";
 import { viewTranscript } from "./view-transcribe";
+import { createRemoteHelpers } from "./remote-helper";
 
 /** The scope this computer's own store keeps views' values under while no one is signed in. */
 const LOCAL_OWNER_SCOPE = "local-owner";
+
+const remoteHelpers = createRemoteHelpers();
 
 // A view in a paired computer's chat keeps its data and saved values on that computer.
 const viewsBackend = routeViewOwners(backendClient, (conversationId) => globalThis.stella.host?.p2p?.conversations.owner(conversationId) ?? null);
@@ -25,6 +28,8 @@ export function ViewsAccountBridge() {
     const owned = hasSession || local;
     globalThis.stella.views?.connectBackend?.(owned ? viewsBackend : null, hasSession ? cacheScope : local ? LOCAL_OWNER_SCOPE : null);
     setViewDriveClient(owned ? backendClient : null);
+    // Apps whose helpers run on another computer (the account's, or one paired over the direct link) reach them there.
+    globalThis.stella.views?.connectRemoteHelpers?.(remoteHelpers);
   }, [hasSession, isLoading, cacheScope, local]);
   // A view's `stella.transcribe` on this computer: the views host hands its audio here, to the composer's dictation routes.
   useEffect(() => {

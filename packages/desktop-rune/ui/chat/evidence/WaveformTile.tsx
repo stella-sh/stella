@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { driveLinkPath } from "@stella/contracts/cloud-world-paths";
-import { driveFileLink, type DriveOwner } from "@/features/cloud/CloudFileSource";
+import { driveMediaUrl, type DriveOwner } from "@/features/cloud/CloudFileSource";
 import { useLocalMediaFailure } from "@/shared/hooks/use-local-media-failure";
 import { Icon, Icons } from "../../kit";
 import { radius, useTokens } from "../../theme";
@@ -57,9 +57,9 @@ export const WaveformTile = memo(function WaveformTile({
   useEffect(() => {
     if (!armed || !drivePath) return;
     let live = true;
-    void driveFileLink(drivePath, driveOwner).then(
-      (link) => {
-        if (live) setPlayable({ filePath, url: link.url });
+    void driveMediaUrl(drivePath, driveOwner).then(
+      (url) => {
+        if (live) setPlayable({ filePath, url });
       },
       () => {
         if (!live) return;

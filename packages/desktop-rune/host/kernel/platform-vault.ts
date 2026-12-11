@@ -1197,6 +1197,7 @@ export class ViewsHostVault {
   private current: any = null;
   private scope: HostGenerationScope | null = null;
   private lastBackend: { client: any; account?: string | null } | null = null;
+  private lastRemoteHelpers: any = null;
   private readonly subs = new Set<SubEntry>();
   private readonly viewSubs = new Set<ViewSubRecord>();
   readonly facade: any;
@@ -1258,7 +1259,7 @@ export class ViewsHostVault {
       subscribeCanvas: (filePath: string, canvasId: number, listener: any) =>
         call((v) => v.subscribeCanvas(filePath, canvasId, listener), () => undefined),
       snapshot: (filePath: string) => call((v) => v.snapshot(filePath), null),
-      dispatch: (filePath: string, handler: number, value?: unknown) => call((v) => v.dispatch(filePath, handler, value), undefined),
+      dispatch: (filePath: string, handler: number, value?: unknown, opts?: { gesture?: boolean }) => call((v) => v.dispatch(filePath, handler, value, opts), undefined),
       key: (filePath: string, chord: string) => call((v) => v.key(filePath, chord), undefined),
       viewport: (filePath: string, width: number, height: number) => call((v) => v.viewport(filePath, width, height), undefined),
       theme: (filePath: string, theme: any) => call((v) => v.theme(filePath, theme), undefined),
@@ -1280,6 +1281,15 @@ export class ViewsHostVault {
         return persistSub((v) => v.onShot(listener));
       },
       finishShot: (id: string, drawn: any) => call((v) => v.finishShot(id, drawn), Promise.resolve()),
+      helperFetch: (params: Record<string, unknown>) =>
+        self.current ? call((v) => v.helperFetch(params)) : Promise.reject(new Error("Stella on this computer is still starting. Try again in a moment.")),
+      connectRemoteHelpers(remote: any) {
+        self.lastRemoteHelpers = remote;
+        call((v) => v.connectRemoteHelpers(remote), undefined);
+      },
+      call: (filePath: string, method: string, args: unknown[], progress?: (value: unknown) => void) =>
+        self.current ? call((v) => v.call(filePath, method, args, progress)) : Promise.reject(new Error("Stella on this computer is still starting. Try again in a moment.")),
+      press: (filePath: string) => call((v) => v.press(filePath), undefined),
     };
   }
 
@@ -1304,6 +1314,9 @@ export class ViewsHostVault {
     runInHostScope(scope, () => {
       if (this.lastBackend) {
         try { next.connectBackend(this.lastBackend.client, this.lastBackend.account); } catch {}
+      }
+      if (this.lastRemoteHelpers) {
+        try { next.connectRemoteHelpers(this.lastRemoteHelpers); } catch {}
       }
       for (const entry of this.subs) {
         try {
