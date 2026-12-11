@@ -475,6 +475,7 @@ struct Paths {
     wstring appBundleJournal() const { return installRoot() + L"\\app-bundle-placing.json"; }
     wstring runtimes() const { return root + L"\\runtimes"; }
     wstring logs() const { return root + L"\\logs"; }
+    wstring runDir() const { return root + L"\\run"; }
     wstring launcherLog() const { return logs() + L"\\launcher.log"; }
     wstring electronLog() const { return logs() + L"\\electron.log"; }
     wstring installLog() const { return logs() + L"\\install.log"; }
@@ -1965,7 +1966,7 @@ static Env baseEnvironment() {
          {L"STELLA_LAUNCHER_KEY_FILE", L"STELLA_LAUNCHER_ROOT", L"ELECTRON_RUN_AS_NODE", L"STELLA_V2_DEV_DATA_DIR",
           L"STELLA_APP_DIR", L"STELLA_RUNTIME_STATE_DIR", L"STELLA_DEV_RESTART_REQUEST_FILE",
           L"STELLA_DEV_USER_QUIT_REQUEST_FILE", L"STELLA_ELECTRON_DEV_RUNNER_PID", L"STELLA_ELECTRON_READY_FILE",
-          L"NODE_OPTIONS", L"STELLA_LAUNCHER_PIPE", L"STELLA_LAUNCHER_ENGINE", L"STELLA_LAUNCHER_ENGINE_BIN",
+          L"NODE_OPTIONS", L"STELLA_LAUNCHER_PIPE", L"STELLA_LAUNCHER_STATUS_FILE", L"STELLA_LAUNCHER_ENGINE", L"STELLA_LAUNCHER_ENGINE_BIN",
           L"STELLA_RUNE_ROOT", L"STELLA_RUNE_BUN", L"STELLA_RUNE_SERVICES"})
         env.erase(key);
     if (!(P.isolated && usesTestKey))
@@ -6530,6 +6531,10 @@ public:
         static std::atomic<int> counter{0};
         pipeName_ = wformat(L"\\\\.\\pipe\\stella-launcher-%lu-%llu-%d", GetCurrentProcessId(),
                            (unsigned long long)GetTickCount64(), counter++);
+        mkdirs(P.runDir());
+        pruneStatusFiles();
+        statusFile_ = P.runDir() + L"\\start-" + pipeName_.substr(pipeName_.find(L"stella-launcher-") + 16) + L".json";
+        DeleteFileW(statusFile_.c_str());
 
         SECURITY_ATTRIBUTES psa = {sizeof(psa), nullptr, FALSE};
         PSECURITY_DESCRIPTOR sd = nullptr;
@@ -6556,6 +6561,11 @@ public:
         ZeroMemory(&pi, sizeof(pi));
         engine_ = isEngine(exe);
         Env env = electronEnvironment(pipeName_);
+        env[L"STELLA_LAUNCHER_STATUS_FILE"] = statusFile_;
+        if (P.isolated && trim(utf8(envVar(L"STELLA_LAUNCHER_TEST_LOST_PIPE"))) == "1") {
+            LOG("supervisor: test: handing Stella a pipe name nobody serves");
+            env[L"STELLA_LAUNCHER_PIPE"] = pipeName_ + L"-lost";
+        }
         if (engine_) {
             env[L"STELLA_LAUNCHER_ENGINE"] = L"rune";
             env[L"STELLA_RUNE_SERVICES"] = L"1";
@@ -6615,6 +6625,7 @@ public:
         CloseHandle(channelDone_);
         CloseHandle(stopEvent_);
         CloseHandle(process_);
+        DeleteFileW(statusFile_.c_str());
     }
 
     void send(const string &json) {
@@ -6654,15 +6665,57 @@ public:
     void forceKill() { TerminateProcess(process_, 1); }
     DWORD pid() const { return pid_; }
 
+    // What Stella's host last wrote to its status file (main/launcher-client.ts): its furthest startup phase and
+    // the state of its end of the pipe. Empty phase when it wrote nothing.
+    void readStatus(string &phase, string &channel) const {
+        string data;
+        if (!readFile(statusFile_, data)) return;
+        mj_value *status = mj_parse(data.data(), data.size());
+        const char *p = mj_get_string(status, "phase"), *ch = mj_get_string(status, "channel");
+        if (p) phase = p;
+        if (ch) channel = ch;
+        mj_free(status);
+    }
+
+    string channelSummary() {
+        std::lock_guard<std::mutex> lock(writeLock_);
+        string out = format("%s, %d connection(s) accepted, %d refused", connected_ ? "connected" : "not connected", accepted_,
+                            refused_);
+        if (!lastRefused_.empty()) out += "; last refused " + lastRefused_;
+        return out;
+    }
+
+    void dropChannel() {
+        std::lock_guard<std::mutex> lock(writeLock_);
+        if (connected_) DisconnectNamedPipe(pipe_);
+    }
+
 private:
-    wstring pipeName_;
+    wstring pipeName_, statusFile_;
     HANDLE pipe_ = INVALID_HANDLE_VALUE, process_ = nullptr, writeEvent_ = nullptr, stopEvent_ = nullptr,
            channelDone_ = nullptr;
     DWORD pid_ = 0;
     bool engine_ = false;
     std::mutex writeLock_, exitLock_;
     bool connected_ = false, exited_ = false;
+    int accepted_ = 0, refused_ = 0;
+    string lastRefused_;
     vector<std::thread> threads_;
+
+    static void pruneStatusFiles() {
+        WIN32_FIND_DATAW found;
+        HANDLE find = FindFirstFileW((P.runDir() + L"\\start-*").c_str(), &found);
+        if (find == INVALID_HANDLE_VALUE) return;
+        FILETIME now;
+        GetSystemTimeAsFileTime(&now);
+        ULONGLONG nowAt = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime;
+        do {
+            ULONGLONG at = ((ULONGLONG)found.ftLastWriteTime.dwHighDateTime << 32) | found.ftLastWriteTime.dwLowDateTime;
+            if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && nowAt > at && nowAt - at > 864000000000ULL)
+                DeleteFileW((P.runDir() + L"\\" + found.cFileName).c_str());
+        } while (FindNextFileW(find, &found));
+        FindClose(find);
+    }
 
     static wstring wformat(const wchar_t *fmt, ...) {
         wchar_t buf[512];
@@ -6674,9 +6727,9 @@ private:
         return buf;
     }
 
-    bool waitIo(OVERLAPPED *ov, DWORD *n) {
-        HANDLE handles[2] = {ov->hEvent, stopEvent_};
-        DWORD w = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+    bool waitIo(OVERLAPPED *ov, DWORD *n, bool orExit = false) {
+        HANDLE handles[3] = {ov->hEvent, stopEvent_, process_};
+        DWORD w = WaitForMultipleObjects(orExit ? 3 : 2, handles, FALSE, INFINITE);
         if (w != WAIT_OBJECT_0) {
             CancelIoEx(pipe_, ov);
             GetOverlappedResult(pipe_, ov, n, TRUE);
@@ -6692,61 +6745,77 @@ private:
         ov.hEvent = event;
         DWORD n = 0;
         // A refused client is let go and the pipe waits for the next one, so a stranger that got in first
-        // can't keep Stella's own host out.
-        for (int refused = 0;; refused++) {
-            ZeroMemory(&ov, sizeof(ov));
-            ResetEvent(event);
-            ov.hEvent = event;
-            bool connected = ConnectNamedPipe(pipe_, &ov) != 0;
-            if (!connected) {
-                DWORD error = GetLastError();
-                if (error == ERROR_PIPE_CONNECTED) connected = true;
-                else if (error == ERROR_IO_PENDING) connected = waitIo(&ov, &n);
-            }
-            if (!connected) {
-                CloseHandle(event);
-                return;
-            }
-            ULONG client = 0;
-            string chain;
-            bool known = GetNamedPipeClientProcessId(pipe_, &client) && client;
-            if (known && (client == pid_ || (engine_ && engineHost(client, process_, pid_, &chain)))) break;
-            if (known)
-                LOG("channel: refused a client %s didn't start (pid %lu%s)", engine_ ? "stella-engine" : "Electron", client,
-                    chain.c_str());
-            else
-                LOG("channel: refused a client whose process can't be told (error %lu)", GetLastError());
-            DisconnectNamedPipe(pipe_);
-            if (refused >= 16 || WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) {
-                CloseHandle(event);
-                return;
-            }
-        }
-        {
-            std::lock_guard<std::mutex> lock(writeLock_);
-            connected_ = true;
-        }
-        string pending;
-        char buf[8192];
+        // can't keep Stella's own host out. When Stella's host lets go while Stella still runs, the pipe waits
+        // for it to connect again (launcher-client.ts reconnects).
         for (;;) {
-            ZeroMemory(&ov, sizeof(ov));
-            ResetEvent(event);
-            ov.hEvent = event;
-            BOOL ok = ReadFile(pipe_, buf, sizeof(buf), &n, &ov);
-            if (!ok) {
-                if (GetLastError() != ERROR_IO_PENDING || !waitIo(&ov, &n)) break;
+            ULONG client = 0;
+            for (;;) {
+                ZeroMemory(&ov, sizeof(ov));
+                ResetEvent(event);
+                ov.hEvent = event;
+                bool connected = ConnectNamedPipe(pipe_, &ov) != 0;
+                if (!connected) {
+                    DWORD error = GetLastError();
+                    if (error == ERROR_PIPE_CONNECTED) connected = true;
+                    else if (error == ERROR_IO_PENDING) connected = waitIo(&ov, &n, true);
+                }
+                if (!connected) {
+                    CloseHandle(event);
+                    return;
+                }
+                client = 0;
+                string chain;
+                bool known = GetNamedPipeClientProcessId(pipe_, &client) && client;
+                if (known && (client == pid_ || (engine_ && engineHost(client, process_, pid_, &chain)))) break;
+                string refusal = known ? format("pid %lu%s", client, chain.c_str()) : format("unknown (error %lu)", GetLastError());
+                if (known)
+                    LOG("channel: refused a client %s didn't start (%s)", engine_ ? "stella-engine" : "Electron", refusal.c_str());
+                else
+                    LOG("channel: refused a client whose process can't be told (%s)", refusal.c_str());
+                DisconnectNamedPipe(pipe_);
+                int refused;
+                {
+                    std::lock_guard<std::mutex> lock(writeLock_);
+                    refused = ++refused_;
+                    lastRefused_ = refusal;
+                }
+                if (refused > 16 || WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) {
+                    CloseHandle(event);
+                    return;
+                }
             }
-            if (n == 0) break;
-            pending.append(buf, n);
-            size_t nl;
-            while ((nl = pending.find('\n')) != string::npos) {
-                events.post({Event::Message, pending.substr(0, nl)});
-                pending.erase(0, nl + 1);
+            int accepted;
+            {
+                std::lock_guard<std::mutex> lock(writeLock_);
+                connected_ = true;
+                accepted = ++accepted_;
             }
-        }
-        {
-            std::lock_guard<std::mutex> lock(writeLock_);
-            connected_ = false;
+            if (accepted > 1) LOG("channel: Stella's host connected again (pid %lu, connection %d)", client, accepted);
+            string pending;
+            char buf[8192];
+            for (;;) {
+                ZeroMemory(&ov, sizeof(ov));
+                ResetEvent(event);
+                ov.hEvent = event;
+                BOOL ok = ReadFile(pipe_, buf, sizeof(buf), &n, &ov);
+                if (!ok) {
+                    if (GetLastError() != ERROR_IO_PENDING || !waitIo(&ov, &n)) break;
+                }
+                if (n == 0) break;
+                pending.append(buf, n);
+                size_t nl;
+                while ((nl = pending.find('\n')) != string::npos) {
+                    events.post({Event::Message, pending.substr(0, nl)});
+                    pending.erase(0, nl + 1);
+                }
+            }
+            {
+                std::lock_guard<std::mutex> lock(writeLock_);
+                connected_ = false;
+            }
+            DisconnectNamedPipe(pipe_);
+            if (WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0 || WaitForSingleObject(process_, 0) == WAIT_OBJECT_0) break;
+            LOG("channel: Stella's host let go of the pipe while it still runs; waiting for it to connect again");
         }
         CloseHandle(event);
     }
@@ -6924,7 +6993,41 @@ static Outcome superviseRun(const wstring &electron) {
     bool shutdownRequested = false;
     bool expectedExit = false;
     bool profileInUse = false;
+    bool waitedLonger = false;
     DWORD announcedCode = 0;
+    const string dropChannelOn = P.isolated ? trim(utf8(envVar(L"STELLA_LAUNCHER_TEST_DROP_CHANNEL"))) : string();
+    bool channelDropped = false;
+    auto takeReady = [&]() {
+        ready = true;
+        readyAt = GetTickCount64();
+        gSetupStartup.ready = 1;
+        LOG("supervisor: ready");
+        gUi->hideHold(true);
+        trialConfirm();
+        if (openUrlWaiting()) process->events.post({Event::Timer, "focus"});
+        if (setupActive(0)) {
+            setupEnd(0, "done", string());
+            setupCountsFlushLater();
+        }
+        setupStartReady(startVersion);
+        if (gBundleStage) {
+            std::lock_guard<std::recursive_mutex> lock(gStateLock);
+            if (!S.bundleCommit.empty() && S.bundleReadyAt.empty()) {
+                S.bundleReadyAt = isoNow();
+                S.save();
+            }
+        }
+        if (gBundleStage) hydrateStart();
+        process->events.after(O.stableSeconds, "stable");
+        gUi->running();
+        if (O.selfTest) process->events.after(O.hold, "self-test-quit");
+    };
+    auto dropChannelForTest = [&](const char *on) {
+        if (channelDropped || dropChannelOn != on) return;
+        channelDropped = true;
+        LOG("supervisor: test: dropping the pipe on %s", on);
+        process->dropChannel();
+    };
     for (;;) {
         Event event = process->events.next();
         if (event.kind == Event::Message) {
@@ -6933,39 +7036,22 @@ static Outcome superviseRun(const wstring &electron) {
             if (!message) {
                 LOG("channel: ignored malformed line %s", event.text.substr(0, 200).c_str());
             } else if (op && !strcmp(op, "startup")) {
+                const char *phase = mj_get_string(message, "phase");
                 if (!ready && !pending && !announced) {
                     const char *was = gSetupStartup.phase;
-                    setup_startup_progress(&gSetupStartup, mj_get_string(message, "phase"));
+                    setup_startup_progress(&gSetupStartup, phase);
                     if (gSetupStartup.phase != was) setupStageTouch(SetupStart);
                 }
+                if (phase && !strcmp(phase, "host-connected")) dropChannelForTest("host-connected");
             } else if (op && !strcmp(op, "ready")) {
                 if (pending || announced) {
                     if (!ready) LOG("supervisor: %s reported ready after this run was ended; ignored", child);
                 } else if (!ready) {
-                    ready = true;
-                    readyAt = GetTickCount64();
-                    gSetupStartup.ready = 1;
-                    LOG("supervisor: ready");
-                    gUi->hideHold(true);
-                    trialConfirm();
-                    if (openUrlWaiting()) process->events.post({Event::Timer, "focus"});
-                    if (setupActive(0)) {
-                        setupEnd(0, "done", string());
-                        setupCountsFlushLater();
-                    }
-                    setupStartReady(startVersion);
-                    if (gBundleStage) {
-                        std::lock_guard<std::recursive_mutex> lock(gStateLock);
-                        if (!S.bundleCommit.empty() && S.bundleReadyAt.empty()) {
-                            S.bundleReadyAt = isoNow();
-                            S.save();
-                        }
-                    }
-                    if (gBundleStage) hydrateStart();
-                    process->events.after(O.stableSeconds, "stable");
-                    gUi->running();
-                    if (O.selfTest) process->events.after(O.hold, "self-test-quit");
+                    takeReady();
+                } else {
+                    LOG("supervisor: %s reported ready again on a new connection", child);
                 }
+                dropChannelForTest("ready");
             } else if (op && !strcmp(op, "hold")) {
                 UpdateHold hold;
                 if (ready && !pending && !announced && !shutdownRequested && UpdateHold::read(message, hold))
@@ -7024,11 +7110,27 @@ static Outcome superviseRun(const wstring &electron) {
                 setupStageTouch(SetupStart);
                 process->events.after(SETUP_START_TOUCH_SECONDS, "start-touch");
             } else if (name == "ready-timeout" && !ready && !pending && !announced) {
-                LOG("supervisor: no ready within %ds", (int)O.readyTimeout);
-                gSetupStartup.termination = "timeout";
-                pending = true;
-                pendingReason = format("Stella didn't finish starting within %d seconds.", (int)O.readyTimeout);
-                process->terminate();
+                string phase, channel;
+                process->readStatus(phase, channel);
+                LOG("supervisor: no ready within %ds; pipe: %s; status file: %s (channel %s)", (int)O.readyTimeout * (waitedLonger ? 2 : 1),
+                    process->channelSummary().c_str(), phase.empty() ? "none" : phase.c_str(), channel.empty() ? "none" : channel.c_str());
+                if (phase == "ready" || phase == "window-painted") {
+                    LOG("supervisor: Stella started but nothing arrived on its pipe (%s); taking its status file", channel.c_str());
+                    setup_startup_progress(&gSetupStartup, "host-connected");
+                    setup_startup_progress(&gSetupStartup, "window-painted");
+                    takeReady();
+                } else if (phase == "host-connected" && !waitedLonger) {
+                    LOG("supervisor: Stella's host is up but not ready yet (channel %s); giving it another %ds", channel.c_str(),
+                        (int)O.readyTimeout);
+                    waitedLonger = true;
+                    setup_startup_progress(&gSetupStartup, "host-connected");
+                    process->events.after(O.readyTimeout, "ready-timeout");
+                } else {
+                    gSetupStartup.termination = "timeout";
+                    pending = true;
+                    pendingReason = format("Stella didn't finish starting within %d seconds.", (int)O.readyTimeout * (waitedLonger ? 2 : 1));
+                    process->terminate();
+                }
             } else if (name == "stable" && !pending && !spawnedHead.empty()) {
                 try {
                     gGit->run({"update-ref", kKnownGoodRef, spawnedHead}, P.app());
@@ -8924,6 +9026,7 @@ static int run() {
     } crashes;
     string lastReason;
     vector<string> lastOutput;
+    bool restartedAfterTimeout = false;
     for (;;) {
         bool failed = false, triedPullForward = false, profileInUse = false, retryDownload = false, retryBundle = false;
         string reason;
@@ -8987,6 +9090,7 @@ static int run() {
                 trialGiveUp(!outcome.reason.empty() ? outcome.reason
                             : outcome.kind == OutcomeKind::Crashed ? "Stella crashed" : "Stella quit");
             string ranEngine = isEngine(electron) ? gEngineVersion : string();
+            if (gSetupStartup.ready) restartedAfterTimeout = false;
             switch (outcome.kind) {
             case OutcomeKind::Quit:
                 if (!outcome.reason.empty()) {
@@ -9044,6 +9148,12 @@ static int run() {
                 output = outcome.output;
                 break;
             case OutcomeKind::Failed:
+                if (!restartedAfterTimeout && gSetupStartup.termination && !strcmp(gSetupStartup.termination, "timeout")) {
+                    LOG("launcher: %s Starting the same version once more before going back", outcome.reason.c_str());
+                    restartedAfterTimeout = true;
+                    checkUpdate = false;
+                    continue;
+                }
                 if (recoverStartFailure(ranEngine)) {
                     LOG("launcher: %s", outcome.reason.c_str());
                     continue;

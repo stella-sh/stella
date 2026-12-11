@@ -1,10 +1,11 @@
 import { app, type BrowserWindow } from "../host/platform/index.ts";
-import { launcherVault } from "../host/kernel/platform-vault.ts";
+import { launcherVault, type LauncherStartupPhase } from "../host/kernel/platform-vault.ts";
 import { runAsKernel } from "../host/kernel/host-scope.ts";
+import { nativeClearTimeout, nativeSetTimeout } from "../host/kernel/native-timers.ts";
 import { openFdSocket } from "../host/platform/fd-socket.ts";
 import type { RestoreOutcome } from "./services/auth-service.js";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
-import { fstatSync, writeFileSync } from "node:fs";
+import { fstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import net from "node:net";
@@ -18,6 +19,9 @@ const HYBRID_NOTES_REF = "stella-signed-hybrid";
 const HYBRID_TREE_LABEL = "stella-launcher-tree";
 const SIGN_TIMEOUT_MS = 30_000;
 const PAINTED_READY_GRACE_MS = 10_000;
+const RECONNECT_FIRST_MS = 250;
+const RECONNECT_MAX_MS = 5_000;
+const STARTUP_PHASES: LauncherStartupPhase[] = ["host-connected", "window-painted", "ready"];
 
 type PendingSign = {
   resolve: () => void;
@@ -33,6 +37,7 @@ let nextSignId = 1;
 const pendingSigns = new Map<number, PendingSign>();
 
 const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || null;
+const statusFile = (): string | null => process.env.STELLA_LAUNCHER_STATUS_FILE?.trim() || null;
 
 const detectLauncher = (): boolean => {
   if (process.env.STELLA_LAUNCHER !== "1") return false;
@@ -57,6 +62,43 @@ const send = (message: Record<string, unknown>): boolean => {
 
 const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
   if (process.env.STELLA_LAUNCHER_STARTUP_INFO === "1") send({ op: "startup", phase });
+};
+
+/** The launcher reads this when no ready came over the pipe in time, so a Stella that started is never ended for a silent pipe. */
+const writeStatus = () => {
+  const file = statusFile();
+  if (!file || !launcherVault.phase) return;
+  const temp = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temp, JSON.stringify({ pid: process.pid, phase: launcherVault.phase, channel: launcherVault.channelState, at: new Date().toISOString() }));
+    renameSync(temp, file);
+  } catch {}
+};
+
+const rank = (phase: LauncherStartupPhase | null) => (phase ? STARTUP_PHASES.indexOf(phase) : -1);
+
+const notePhase = (phase: LauncherStartupPhase) => {
+  if (launcherVault.phase === null) {
+    try {
+      const saved = JSON.parse(readFileSync(statusFile() ?? "", "utf8")) as { pid?: number; phase?: LauncherStartupPhase };
+      if (saved.pid === process.pid && rank(saved.phase ?? null) >= 0) launcherVault.phase = saved.phase!;
+    } catch {}
+  }
+  if (rank(phase) <= rank(launcherVault.phase)) return;
+  launcherVault.phase = phase;
+  writeStatus();
+};
+
+const noteChannel = (state: string) => {
+  if (launcherVault.channelState === state) return;
+  launcherVault.channelState = state;
+  writeStatus();
+};
+
+const replayStartup = () => {
+  reportStartupPhase("host-connected");
+  if (rank(launcherVault.phase) >= rank("window-painted")) reportStartupPhase("window-painted");
+  if (launcherVault.readySent) send({ op: "ready" });
 };
 
 const handleMessage = (message: Record<string, unknown>) => {
@@ -106,47 +148,93 @@ export const detachLauncherGeneration = () => {
   rejectAllPending("Host generation swapped.");
 };
 
+const reconnectWanted = () =>
+  Boolean(launcherPipe()) && isLauncherPresent() && !launcherVault.exiting && !launcherVault.relaunching;
+
+const scheduleReconnect = () => {
+  if (launcherVault.reconnectTimer || !reconnectWanted()) return;
+  const attempt = ++launcherVault.reconnectAttempt;
+  const delay = Math.min(RECONNECT_FIRST_MS * 2 ** Math.min(attempt - 1, 10), RECONNECT_MAX_MS);
+  launcherVault.reconnectTimer = runAsKernel(() =>
+    nativeSetTimeout(() => {
+      launcherVault.reconnectTimer = null;
+      if (!launcherVault.channel && reconnectWanted()) openChannel();
+    }, delay),
+  );
+  launcherVault.reconnectTimer.unref?.();
+};
+
+const channelLost = (socket: net.Socket | ReturnType<typeof openFdSocket>) => {
+  if (launcherVault.channel !== socket) return;
+  launcherVault.channel = null;
+  launcherVault.buffered = "";
+  if (!socket.destroyed) socket.destroy();
+  launcherVault.dispatchMessage({ op: "__channel-closed" });
+  scheduleReconnect();
+};
+
+const openChannel = () => {
+  if (launcherVault.reconnectTimer) nativeClearTimeout(launcherVault.reconnectTimer);
+  launcherVault.reconnectTimer = null;
+  runAsKernel(() => {
+    const kept = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
+    const pipe = launcherPipe();
+    const socket = kept ?? (pipe ? net.connect(pipe) : openFdSocket(3));
+    if (!kept) (socket as net.Socket & { keep?: (name: string) => boolean }).keep?.(LAUNCHER_CHANNEL);
+    launcherVault.channel = socket;
+    launcherVault.buffered = "";
+    socket.setEncoding("utf8");
+    const connected = () => {
+      if (launcherVault.channel !== socket) return;
+      const attempt = launcherVault.reconnectAttempt;
+      if (launcherVault.channelConnects++ > 0 || attempt > 0) {
+        console.warn(`[launcher] channel connected again after ${attempt} attempt(s)`);
+        getMainLogger()?.process("launcher.channel-reconnected", { attempt, connects: launcherVault.channelConnects, phase: launcherVault.phase });
+      }
+      launcherVault.reconnectAttempt = 0;
+      noteChannel("connected");
+      replayStartup();
+    };
+    socket.on("data", (chunk: string) => {
+      launcherVault.buffered += chunk;
+      let newline = launcherVault.buffered.indexOf("\n");
+      while (newline >= 0) {
+        const line = launcherVault.buffered.slice(0, newline).trim();
+        launcherVault.buffered = launcherVault.buffered.slice(newline + 1);
+        newline = launcherVault.buffered.indexOf("\n");
+        if (!line) continue;
+        try {
+          launcherVault.dispatchMessage(JSON.parse(line) as Record<string, unknown>);
+        } catch {
+          console.warn("[launcher] ignored a malformed message");
+        }
+      }
+    });
+    socket.on("error", (error: NodeJS.ErrnoException) => {
+      const attempt = launcherVault.reconnectAttempt;
+      if (attempt <= 5 || attempt % 60 === 0) {
+        console.warn(`[launcher] channel error: ${error.message}`);
+        getMainLogger()?.process("launcher.channel-error", { code: error.code ?? null, message: error.message, attempt });
+      }
+      noteChannel(error.code ? `${error.code}: ${error.message}` : error.message);
+      channelLost(socket);
+    });
+    socket.on("close", () => {
+      if (launcherVault.channel === socket) noteChannel("closed");
+      channelLost(socket);
+    });
+    socket.unref();
+    if (pipe && !kept) socket.once("connect", connected);
+    else connected();
+  });
+};
+
 export const connectLauncher = (options: { appDir?: string } = {}) => {
   if (options.appDir) launcherVault.appDir = options.appDir;
   if (!isLauncherPresent()) return;
   launcherVault.setHandler(handleMessage);
-  if (!launcherVault.channel) {
-    runAsKernel(() => {
-      const kept = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
-      const socket =
-        kept ??
-        (launcherPipe()
-          ? net.connect(launcherPipe()!)
-          : openFdSocket(3));
-      if (!kept) (socket as net.Socket & { keep?: (name: string) => boolean }).keep?.(LAUNCHER_CHANNEL);
-      launcherVault.channel = socket;
-      socket.setEncoding("utf8");
-      socket.on("data", (chunk: string) => {
-        launcherVault.buffered += chunk;
-        let newline = launcherVault.buffered.indexOf("\n");
-        while (newline >= 0) {
-          const line = launcherVault.buffered.slice(0, newline).trim();
-          launcherVault.buffered = launcherVault.buffered.slice(newline + 1);
-          newline = launcherVault.buffered.indexOf("\n");
-          if (!line) continue;
-          try {
-            launcherVault.dispatchMessage(JSON.parse(line) as Record<string, unknown>);
-          } catch {
-            console.warn("[launcher] ignored a malformed message");
-          }
-        }
-      });
-      socket.on("error", (error) => {
-        console.warn(`[launcher] channel error: ${error.message}`);
-      });
-      socket.on("close", () => {
-        launcherVault.channel = null;
-        launcherVault.dispatchMessage({ op: "__channel-closed" });
-      });
-      socket.unref();
-      reportStartupPhase("host-connected");
-    });
-  }
+  notePhase("host-connected");
+  if (!launcherVault.channel) openChannel();
 
   if (!launcherVault.windowReadyHookInstalled) {
     launcherVault.windowReadyHookInstalled = true;
@@ -171,6 +259,7 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
           if (launcherVault.readySent || window.isDestroyed()) return;
           launcherVault.readySent = true;
           launcherVault.paintedAwaitingPresentation.clear();
+          notePhase("ready");
           const written = send({ op: "ready" });
           getMainLogger()?.process("startup.launcher-ready", {
             written,
@@ -184,6 +273,7 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
         const onPresented = () => ready("presented");
         window.once("ready-to-show", () => {
           if (launcherVault.readySent) return;
+          notePhase("window-painted");
           reportStartupPhase("window-painted");
           getMainLogger()?.process("startup.launcher-window-painted", {
             visible: window.isVisible(),
@@ -235,6 +325,7 @@ export const reportFailed = (reason: string) => {
 };
 
 const sendNow = (message: Record<string, unknown>): Promise<void> => {
+  if (message.op === "exiting") launcherVault.exiting = true;
   connectLauncher();
   const socket = launcherVault.channel;
   if (!socket || socket.destroyed) return Promise.resolve();
@@ -392,6 +483,7 @@ export const restartApp = () => {
 export const isRelaunching = () => launcherVault.relaunching;
 
 export const launcherExitCode = () => {
+  launcherVault.exiting = true;
   const code = launcherVault.relaunchRequested && isLauncherPresent() ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
   send({ op: "exiting", code });
   return code;
