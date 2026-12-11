@@ -5,7 +5,7 @@ import { countPausedActivityRows } from "@/features/chat/lib/event-transforms";
 import { useUiState } from "@/context/ui-state";
 import { pickWorkingIndicatorToolPose } from "@/features/chat/working-indicator-state";
 import { useT, useTPlural } from "@/shared/i18n";
-import { StellaCharacter } from "../../../desktop-rune/ui/kit/StellaCharacter";
+import { PHONE_MARK_LAYER_OPACITY, StellaCharacter } from "../../../desktop-rune/ui/kit/StellaCharacter";
 import { useTokens } from "../../../desktop-rune/ui/theme";
 import { APP_TEXT, TextScope } from "../../../desktop-rune/ui/kit/compat";
 import { ActivityOverview } from "../../../desktop-rune/ui/shell/sidebar-sections/HomeSection";
@@ -133,7 +133,7 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
         onPress={() => setOpen((o) => !o)}
       >
         <GlassSheen radius={HEIGHT / 2} />
-        <box key={`pop-${pop}`} w={MARK} h={MARK} center shrink={false} enter={pop > 0 ? { scale: 1.18, dur: 0.38, bounce: 0.35 } : undefined}>
+        <box key={`pop-${pop}`} opacity={PHONE_MARK_LAYER_OPACITY} w={MARK} h={MARK} center shrink={false} enter={pop > 0 ? { scale: 1.18, dur: 0.38, bounce: 0.35 } : undefined}>
           <StellaCharacter size={MARK} state={markState} eyeColor={tk.c.background} paused={paused || open || closing} />
         </box>
         {showLabel ? (
