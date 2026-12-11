@@ -38,7 +38,7 @@ export const AssistantReplyBody = memo(function AssistantReplyBody({
           return <AssistantMarkdown key={`md:${part}`} text={segment.text} colors={colors} fill onStellaFileLink={onStellaFileLink} />;
         }
         if (!segment.closed) return live ? <InlineViewHold key={`view:${segment.index}`} /> : null;
-        return <InlineViewBody key={`view:${segment.index}`} filePath={inlineViewPath(messageKey, segment.index, segment.title)} title={segment.title} source={segment.source} live={live} />;
+        return <InlineViewBody key={`view:${segment.index}`} filePath={inlineViewPath(null, messageKey, segment.index, segment.title)} title={segment.title} source={segment.source} live={live} />;
       })}
     </View>
   );
