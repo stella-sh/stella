@@ -33,6 +33,7 @@
 }
 
 .orbit {
+  --period: 20s;
   flex: none;
   position: relative;
   width: min(85svh, 84vw, 1000px);
@@ -46,7 +47,7 @@
 
 .rings,
 .satellites,
-.satellites > div {
+.arm {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -57,14 +58,72 @@
   filter: drop-shadow(0 2px 6px #3c8cfa54);
 }
 
-.satellites > div {
+/* Project a circle onto the existing 304 × 172 ellipse. Perspective adds
+   depth without a separate scale track. Each layer owns its transform,
+   so a passing highlight always stays behind its mark. */
+.satellites {
+  /* Radius, tilt and camera distance for ±17% depth in this viewBox. */
+  --incline: 54.96deg;
+  --radius: 37.447cqw;
+  --camera: rotate(var(--tilt)) perspective(180.35cqw) translateY(-3.655cqw) rotateX(var(--incline));
+}
+
+.arm {
+  --delay: calc(-1 * var(--phase) * var(--period));
   display: grid;
   place-items: center;
-  will-change: transform;
+}
+
+.planet,
+.wake {
+  animation: lap var(--period) linear var(--delay) infinite;
+}
+
+/* Match velocity at the four joins; carry momentum into the turns and
+   linger in the foreground. Counter-rotate the mark to face the viewer. */
+@keyframes lap {
+  0% {
+    transform: var(--camera) rotate(0turn) var(--offset) rotate(0turn) var(--face);
+    animation-timing-function: cubic-bezier(0.449, 0.383, 0.582, 0.521);
+  }
+  22.2% {
+    transform: var(--camera) rotate(0.25turn) var(--offset) rotate(calc(0.25 * var(--counter))) var(--face);
+    animation-timing-function: cubic-bezier(0.436, 0.624, 0.587, 0.766);
+  }
+  50% {
+    transform: var(--camera) rotate(0.5turn) var(--offset) rotate(calc(0.5 * var(--counter))) var(--face);
+    animation-timing-function: cubic-bezier(0.413, 0.234, 0.564, 0.376);
+  }
+  77.8% {
+    transform: var(--camera) rotate(0.75turn) var(--offset) rotate(calc(0.75 * var(--counter))) var(--face);
+    animation-timing-function: cubic-bezier(0.418, 0.479, 0.551, 0.617);
+  }
+  100% {
+    transform: var(--camera) rotate(1turn) var(--offset) rotate(var(--counter)) var(--face);
+  }
+}
+
+.wake {
+  --offset: translateY(0);
+  --counter: 0turn;
+  --face: rotateX(0turn);
+  position: absolute;
+  width: 30cqw;
+  height: 18cqw;
+  right: 50%;
+  top: calc(50% - var(--radius) - 3cqw);
+  transform-origin: right calc(var(--radius) + 3cqw);
+}
+
+.wake path:first-of-type {
+  filter: blur(8px);
 }
 
 .planet {
-  width: 12.4%;
+  --offset: translateY(calc(-1 * var(--radius)));
+  --counter: -1turn;
+  --face: rotateX(calc(-1 * var(--incline))) rotate(calc(-1 * var(--tilt))) scale(0.666667);
+  width: 18.6%;
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -73,16 +132,33 @@
     radial-gradient(80% 53% at 40% 10%, white, #fff0), radial-gradient(65% 56% at 55% 108%, #b8dcffb0, #fff0),
     radial-gradient(50% 54% at 100% 72%, #eed7fb88, #fff0), #fdfdff;
   box-shadow:
-    inset 0 0 0 0.18cqw #fff,
-    inset 0.3cqw 0.2cqw 1cqw #fff,
-    inset 0 -0.6cqw 1cqw #4472b323,
-    0 0.1cqw 0.4cqw #1c559726,
-    0 1cqw 2.6cqw -0.37cqw #3250a938;
+    inset 0 0 0 0.27cqw #fff,
+    inset 0.45cqw 0.3cqw 1.5cqw #fff,
+    inset 0 -0.9cqw 1.5cqw #4472b323,
+    0 0.15cqw 0.6cqw #1c559726,
+    0 1.5cqw 3.9cqw -0.555cqw #3250a938;
+}
+
+/* A rim catches the light on the way in; the mark stays upright. */
+.planet::before {
+  content: "";
+  position: absolute;
+  inset: 1.5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 42% 14% at 50% 103%, #d2eaff, transparent);
+  box-shadow: inset 0 1.35cqw 1.95cqw -1.125cqw #ffc9efbb, inset 0 -0.75cqw 2.25cqw #98caff99;
+  animation: light var(--period) ease-in-out var(--delay) infinite;
+}
+
+@keyframes light {
+  0%, 100% { transform: rotate(-135deg); opacity: 0.88; }
+  50% { transform: rotate(42deg); opacity: 0.24; }
 }
 
 .planet img {
   width: 57%;
   height: auto;
+  position: relative;
 }
 
 .star {
@@ -92,52 +168,69 @@
   top: 50%;
   left: 50%;
   translate: -50% -50%;
+  animation:
+    float calc(var(--period) / 3) cubic-bezier(0.37, 0, 0.63, 1) infinite,
+    rock calc(var(--period) / 3) cubic-bezier(0.37, 0, 0.63, 1) -1.9s infinite;
+}
+
+/* The face, silhouette and marks rotate through fractional pixels. Paint
+   them at higher density before the compositor applies the final scale. */
+.star::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
   background: url(/landing/stella-orbit.webp) center / contain no-repeat;
-  filter: drop-shadow(0 2cqw 2.5cqw #2458b044);
-  animation: drift 6s ease-in-out infinite;
+  filter: drop-shadow(0 4cqw 5cqw #2458b044);
+  transform: scale(0.5);
 }
 
 .face {
   position: absolute;
   inset: 39.8% 31.4% 42%;
+  transition: translate 240ms cubic-bezier(0.18, 0.83, 0.3, 1);
+  animation: glance calc(var(--period) / 3) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.eyes {
+  position: absolute;
+  inset: -50%;
   display: flex;
   justify-content: space-between;
-  transition: translate 240ms cubic-bezier(0.18, 0.83, 0.3, 1);
+  transform: scale(0.5);
+  animation: blink var(--period) ease-in-out infinite;
 }
 
-.face > span {
+.eyes > span {
   width: 36.5%;
-  background: white;
-  border-radius: 32% / 24%;
-  animation: blink 5.4s ease infinite;
+  border-radius: 35% / 26%;
+  background: #fff;
   box-shadow:
-    0 0.5cqw 0.7cqw #203bab3d,
-    inset 0 -0.3cqw 0.55cqw #9cd4ff51;
+    0 1cqw 1.4cqw #203bab3d,
+    inset 0 -0.6cqw 1.1cqw #9cd4ff51;
 }
 
-@keyframes drift {
-  0%,
-  100% {
-    transform: rotate(-7deg) translateY(1.5%);
-  }
-  50% {
-    transform: rotate(5deg) translateY(-2.5%);
-  }
+/* A slight lift and glance as each mark passes in front of Stella. */
+@keyframes glance {
+  0%, 100% { transform: translate(-2.5%, 7%); }
+  14% { transform: translate(-4.5%, 5%); }
+  33%, 54% { transform: translate(0, 0); }
+  68% { transform: translate(4.5%, 5%); }
+  80% { transform: translate(2.5%, 7%); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(-3.1%); }
+  50% { transform: translateY(2.1%); }
+}
+
+@keyframes rock {
+  0%, 100% { rotate: 4.5deg; }
+  50% { rotate: -5deg; }
 }
 
 @keyframes blink {
-  0%,
-  42%,
-  46%,
-  93%,
-  97%,
-  100% {
-    transform: scaleY(1);
-  }
-  44%,
-  95% {
-    transform: scaleY(0.09);
-  }
+  0%, 11%, 12.15%, 30%, 31.15%, 55%, 56.15%, 69%, 70.15%, 91%, 92.15%, 100% { transform: scale(0.5); }
+  11.4%, 30.4%, 55.4%, 69.4%, 91.4% { transform: scale(0.5, 0.045); }
 }
 
 .copy {
@@ -225,7 +318,8 @@
   font-size: 14px;
 }
 
-.orbit[data-paused] * {
+.orbit[data-paused] *,
+.orbit[data-paused] .planet::before {
   animation-play-state: paused;
 }
 
@@ -234,11 +328,13 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 0 0.6cqw #fff);
 }
 
-.lights path {
-  animation: twinkle 4s ease-in-out infinite;
+.lights svg {
+  position: absolute;
+  translate: -50% -50%;
+  filter: drop-shadow(0 0 0.6cqw #fff);
+  animation: twinkle calc(var(--period) / 5) ease-in-out infinite;
 }
 
 @keyframes twinkle {
@@ -344,9 +440,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lights path,
+  .planet,
+  .wake,
+  .planet::before {
+    animation-play-state: paused;
+  }
+  .lights svg,
+  .eyes,
   .face,
-  .face > span,
   .star,
   .name svg {
     animation: none;

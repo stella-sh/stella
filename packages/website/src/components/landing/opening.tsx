@@ -1,25 +1,36 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 import { DownloadButton, FreeNote, HeroAlso } from "@/components/download-button";
 import { useMessages } from "@/i18n/client";
 import { rich } from "@/i18n/format";
 import o from "./opening.module.css";
 
 const TILT = -9;
-const TURN = 2 * Math.PI;
-const START = -0.057;
-const LOGOS = ["claude-mark", "chatgpt", "gemini-color"];
+const MODELS = [
+  { logo: "claude-mark", light: "#ffad72" },
+  { logo: "chatgpt", light: "#62fff2" },
+  { logo: "gemini-color", light: "#e2a2ff" },
+];
 
-function position(phase: number, index: number) {
-  const angle = (phase + index / 3) * TURN;
-  const tilt = (TILT * Math.PI) / 180;
-  const depth = Math.sin(angle);
-  const x = 304 * Math.cos(angle);
-  const y = 172 * depth;
-  const u = x * Math.cos(tilt) - y * Math.sin(tilt);
-  const v = x * Math.sin(tilt) + y * Math.cos(tilt);
-  return `translate(${Math.round(u * 125) / 1000}%, ${Math.round((v * 10000) / 46) / 1000}%) scale(${Math.round(10000 + depth * 1200) / 10000})`;
+// A thin, tapered reflection in the same plane as the orbit. It lengthens
+// naturally as each mark comes forward and foreshortens around the bends.
+function Wake({ logo, light }: (typeof MODELS)[number]) {
+  const id = `wake-${logo}`;
+  return (
+    <svg className={o.wake} viewBox="-240 -324 240 144" fill="none">
+      <defs>
+        <linearGradient id={id} x1="0" x2="1" y1="0" y2="0">
+          <stop stopColor={light} stopOpacity="0" />
+          <stop offset=".7" stopColor={light} />
+          <stop offset="1" stopColor="white" />
+        </linearGradient>
+      </defs>
+      <path d="M-222 -202A300 300 0 0 1 0 -300" stroke={`url(#${id})`} opacity=".9" strokeWidth="21" />
+      <path d="M-222 -202A300 300 0 0 1 0 -300" stroke={`url(#${id})`} strokeWidth="8" />
+      <path d="M-190 -232Q-110 -299 0 -304V-296Q-100 -297 -190 -232Z" fill="white" />
+    </svg>
+  );
 }
 
 const GLINTS = [
@@ -42,34 +53,34 @@ const GLINTS = [
 
 function Starlight() {
   return (
-    <svg className={o.lights} viewBox="0 0 800 460" fill="white">
+    <div className={o.lights}>
       {GLINTS.map(([x, y, size], i) => (
-        <g key={x} transform={`translate(${x} ${y}) scale(${size / 32})`}>
-          <path
-            d="M0 -19C2 -4 3 -2 14 0C3 2 2 4 0 19C-2 4 -3 2 -14 0C-3 -2 -2 -4 0 -19Z"
-            style={{ animationDelay: `${-(i * 137) / 100}s` }}
-          />
-        </g>
+        <svg
+          key={x}
+          viewBox="-16 -19 32 38"
+          fill="white"
+          style={{
+            left: `${x / 8}%`,
+            top: `${(y / 460) * 100}%`,
+            width: `${size / 8}%`,
+            animationDelay: `${-(i * 137) / 100}s`,
+          }}
+        >
+          <path d="M0 -19C2 -4 3 -2 14 0C3 2 2 4 0 19C-2 4 -3 2 -14 0C-3 -2 -2 -4 0 -19Z" />
+        </svg>
       ))}
-    </svg>
+    </div>
   );
 }
 
 function Orbit() {
   const orbit = useRef<HTMLDivElement>(null);
-  const satellites = useRef<HTMLDivElement>(null);
   const face = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = orbit.current;
-    const holder = satellites.current;
     const eyes = face.current;
-    if (!el || !holder || !eyes) return;
+    if (!el || !eyes) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const frames = 120;
-    const animations = Array.from(holder.children, (item, i) => {
-      const poses = Array.from({ length: frames + 1 }, (_, k) => ({ transform: position(START + k / frames, i) }));
-      return item.animate(poses, { duration: 20000, iterations: Infinity });
-    });
     let timer = 0;
     const move = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
@@ -85,14 +96,13 @@ function Orbit() {
     const sync = () => {
       const playing = visible && !reduce.matches && !document.hidden;
       el.toggleAttribute("data-paused", !playing);
-      for (const anim of animations) {
-        if (playing) anim.play();
-        else anim.pause();
-      }
       if (playing) window.addEventListener("pointermove", move, { passive: true });
-      else window.removeEventListener("pointermove", move);
+      else {
+        window.removeEventListener("pointermove", move);
+        clearTimeout(timer);
+        eyes.style.removeProperty("translate");
+      }
     };
-    sync();
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? false;
       sync();
@@ -102,7 +112,6 @@ function Orbit() {
     document.addEventListener("visibilitychange", sync);
     return () => {
       observer.disconnect();
-      for (const anim of animations) anim.cancel();
       clearTimeout(timer);
       window.removeEventListener("pointermove", move);
       reduce.removeEventListener("change", sync);
@@ -110,7 +119,7 @@ function Orbit() {
     };
   }, []);
   return (
-    <div className={o.orbit} aria-hidden="true" ref={orbit}>
+    <div className={o.orbit} style={{ "--tilt": `${TILT}deg` } as CSSProperties} aria-hidden="true" ref={orbit}>
       <svg className={o.rings} viewBox="0 0 800 460" fill="none">
         <defs>
           <linearGradient id="trail" x1="0" y1="0" x2="1" y2="1">
@@ -131,16 +140,19 @@ function Orbit() {
       <Starlight />
       <div className={o.star}>
         <div className={o.face} ref={face}>
-          <span />
-          <span />
+          <div className={o.eyes}>
+            <span />
+            <span />
+          </div>
         </div>
       </div>
-      <div className={o.satellites} ref={satellites}>
-        {LOGOS.map((logo, index) => (
-          <div key={logo} style={{ transform: position(START, index) }}>
+      <div className={o.satellites}>
+        {MODELS.map((model, i) => (
+          <div className={o.arm} style={{ "--phase": 0.2 + i / MODELS.length } as CSSProperties} key={model.logo}>
+            <Wake {...model} />
             <span className={o.planet}>
               {/* eslint-disable-next-line @next/next/no-img-element -- the marks are vector assets */}
-              <img src={`/landing/logos/${logo}.svg`} width="60" height="60" alt="" />
+              <img src={`/landing/logos/${model.logo}.svg`} width="60" height="60" alt="" />
             </span>
           </div>
         ))}
