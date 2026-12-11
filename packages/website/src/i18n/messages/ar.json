@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella،",
-        "مساعدتك",
-        "الشخصية."
-      ],
-      "sub": "أفضل طريقة لاستخدام خطة ChatGPT أو Claude أو Gemini لديك. على أي جهاز.",
+      "title": "أفضل طريقة لاستخدام <b>الذكاء الاصطناعي.</b>",
+      "sub": "Claude وChatGPT وGemini، كلها في Stella.",
       "seePricing": "اطّلع على الأسعار"
     },
     "showcase": {

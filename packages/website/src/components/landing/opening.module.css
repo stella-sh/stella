@@ -1,341 +1,455 @@
 .hero {
-  --h: max(100svh, 680px);
-  --hero-top: clamp(92px, 14.5svh, 170px);
-  --title: clamp(44px, min(10.8vw, 15.4svh), 200px);
-  --cta-gap: clamp(30px, 5svh, 56px);
-  --cta-h: 64px;
-  --stage-gap: clamp(36px, 3.4vw, 64px);
-  --stage-top: calc(var(--hero-top) + clamp(56px, 8svh, 96px));
-  /* The app's column: what the title leaves (its longest line, "assistant.", is just under 4.95
-     title-heights wide), no taller than the hero has room for. */
-  --stage-w: min(
-    760px,
-    calc(100vw - 2 * var(--l-margin) - 4.95 * var(--title) - var(--stage-gap)),
-    calc((var(--h) - var(--stage-top) - 56px) * var(--stage-aspect))
-  );
-  /* Width over height of the tallest logical window the stage can pick at this width (see .window). */
-  --stage-aspect: 1.11;
   position: relative;
-  height: var(--h);
-  overflow-x: clip;
+  isolation: isolate;
+  min-height: 100svh;
+  padding: clamp(78px, 9svh, 130px) var(--l-margin) clamp(42px, 7.5svh, 96px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  color: #0b1425;
 }
 
-@property --aurora-solid {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 50%;
-}
-
-@property --aurora-clear {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 97%;
-}
-
-.aurora {
-  --aurora-solid: 50%;
-  --aurora-clear: 97%;
+.sky {
   position: absolute;
   inset: 0;
+  z-index: -1;
   pointer-events: none;
-  animation: fadeIn 1600ms ease both;
-  -webkit-mask-image: linear-gradient(to bottom, #000 var(--aurora-solid), transparent var(--aurora-clear));
-  mask-image: linear-gradient(to bottom, #000 var(--aurora-solid), transparent var(--aurora-clear));
-  transition:
-    --aurora-solid 900ms cubic-bezier(0.4, 0, 0.2, 1),
-    --aurora-clear 900ms cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+  mask-image: linear-gradient(#0000, #000a 22%, #000 72%);
 }
 
-:global([data-scene="dark"]) .aurora {
-  --aurora-solid: 55%;
-  --aurora-clear: 100%;
+.sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 55% 38% at 50% 74%, #ffffffa8 25%, transparent);
 }
 
-.auroraCanvas {
-  display: block;
+.sky img {
   width: 100%;
   height: 100%;
-  background:
-    radial-gradient(60% 55% at 50% 105%, rgba(112, 60, 255, 0.55), transparent 70%),
-    radial-gradient(40% 40% at 30% 100%, rgba(0, 220, 255, 0.5), transparent 70%),
-    radial-gradient(40% 40% at 72% 100%, rgba(255, 74, 192, 0.45), transparent 70%);
 }
 
-.auroraCanvas[data-webgl="on"] {
-  background: none;
-}
-
-/*
- * The app itself (components/hero-app) in the right column, with the mascot perched on its top-left
- * corner, clear of the bell capsule and of the app's own centred Stella button.
- */
-.stage {
-  position: absolute;
-  z-index: 1;
-  inset-inline-end: var(--l-margin);
-  top: var(--stage-top);
-  width: var(--stage-w);
+.orbit {
+  --period: 20s;
+  flex: none;
+  position: relative;
+  width: min(85svh, 84vw, 1000px);
+  margin-bottom: 1.6svh;
+  aspect-ratio: 800 / 460;
+  direction: ltr;
   container-type: inline-size;
-  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 320ms both;
-}
-
-/*
- * Logical window sizes, picked so the app's own text lands near its real 15px, each tall enough that the
- * whole two-exchange chat sits below the glass top bar: under glass chrome the app has no top scroll fade
- * (ChatTimeline drops scrollFade when underGlass), so nothing may scroll up under the capsules.
- */
-.window {
-  --hero-app-w: 720;
-  --hero-app-h: 576;
-}
-
-@container (max-width: 599px) {
-  .window {
-    --hero-app-w: 600;
-    --hero-app-h: 540;
-  }
-}
-
-@container (max-width: 499px) {
-  .window {
-    --hero-app-w: 480;
-    --hero-app-h: 560;
-  }
-}
-
-@container (max-width: 419px) {
-  .window {
-    --hero-app-w: 400;
-    --hero-app-h: 580;
-  }
-}
-
-.mascot {
-  --mascot: min(19cqw, 150px);
-  position: absolute;
-  z-index: 3;
-  width: var(--mascot);
-  aspect-ratio: 1;
-  left: calc(var(--mascot) * -0.35);
-  top: calc(var(--mascot) * -0.92);
+  user-select: none;
   pointer-events: none;
 }
 
-:global(html[dir="rtl"]) .mascot {
-  left: auto;
-  right: calc(var(--mascot) * -0.35);
-}
-
-.mascotIn {
-  width: 100%;
-  height: 100%;
-  animation: mascotIn 1500ms cubic-bezier(0.2, 1, 0.3, 1) 200ms both;
-}
-
-.mascotMove {
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 82%;
-  will-change: transform;
-}
-
-.mascotMark {
-  display: block;
+.rings,
+.satellites,
+.arm {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.mascotMark > svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
+.rings {
+  filter: drop-shadow(0 2px 6px #3c8cfa54);
+}
+
+/* Project a circle onto the existing 304 × 172 ellipse. Perspective adds
+   depth without a separate scale track. Each layer owns its transform,
+   so a passing highlight always stays behind its mark. */
+.satellites {
+  /* Radius, tilt and camera distance for ±17% depth in this viewBox. */
+  --incline: 54.96deg;
+  --radius: 37.447cqw;
+  --camera: rotate(var(--tilt)) perspective(180.35cqw) translateY(-3.655cqw) rotateX(var(--incline));
+}
+
+.arm {
+  --delay: calc(-1 * var(--phase) * var(--period));
+  display: grid;
+  place-items: center;
+}
+
+.planet,
+.wake {
+  animation: lap var(--period) linear var(--delay) infinite;
+}
+
+/* Match velocity at the four joins; carry momentum into the turns and
+   linger in the foreground. Counter-rotate the mark to face the viewer. */
+@keyframes lap {
+  0% {
+    transform: var(--camera) rotate(0turn) var(--offset) rotate(0turn) var(--face);
+    animation-timing-function: cubic-bezier(0.449, 0.383, 0.582, 0.521);
+  }
+  22.2% {
+    transform: var(--camera) rotate(0.25turn) var(--offset) rotate(calc(0.25 * var(--counter))) var(--face);
+    animation-timing-function: cubic-bezier(0.436, 0.624, 0.587, 0.766);
+  }
+  50% {
+    transform: var(--camera) rotate(0.5turn) var(--offset) rotate(calc(0.5 * var(--counter))) var(--face);
+    animation-timing-function: cubic-bezier(0.413, 0.234, 0.564, 0.376);
+  }
+  77.8% {
+    transform: var(--camera) rotate(0.75turn) var(--offset) rotate(calc(0.75 * var(--counter))) var(--face);
+    animation-timing-function: cubic-bezier(0.418, 0.479, 0.551, 0.617);
+  }
+  100% {
+    transform: var(--camera) rotate(1turn) var(--offset) rotate(var(--counter)) var(--face);
+  }
+}
+
+.wake {
+  --offset: translateY(0);
+  --counter: 0turn;
+  --face: rotateX(0turn);
+  position: absolute;
+  width: 30cqw;
+  height: 18cqw;
+  right: 50%;
+  top: calc(50% - var(--radius) - 3cqw);
+  transform-origin: right calc(var(--radius) + 3cqw);
+}
+
+.wake path:first-of-type {
+  filter: blur(8px);
+}
+
+.planet {
+  --offset: translateY(calc(-1 * var(--radius)));
+  --counter: -1turn;
+  --face: rotateX(calc(-1 * var(--incline))) rotate(calc(-1 * var(--tilt))) scale(0.666667);
+  width: 18.6%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(80% 53% at 40% 10%, white, #fff0), radial-gradient(65% 56% at 55% 108%, #b8dcffb0, #fff0),
+    radial-gradient(50% 54% at 100% 72%, #eed7fb88, #fff0), #fdfdff;
+  box-shadow:
+    inset 0 0 0 0.27cqw #fff,
+    inset 0.45cqw 0.3cqw 1.5cqw #fff,
+    inset 0 -0.9cqw 1.5cqw #4472b323,
+    0 0.15cqw 0.6cqw #1c559726,
+    0 1.5cqw 3.9cqw -0.555cqw #3250a938;
+}
+
+/* A rim catches the light on the way in; the mark stays upright. */
+.planet::before {
+  content: "";
+  position: absolute;
+  inset: 1.5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 42% 14% at 50% 103%, #d2eaff, transparent);
+  box-shadow: inset 0 1.35cqw 1.95cqw -1.125cqw #ffc9efbb, inset 0 -0.75cqw 2.25cqw #98caff99;
+  animation: light var(--period) ease-in-out var(--delay) infinite;
+}
+
+@keyframes light {
+  0%, 100% { transform: rotate(-135deg); opacity: 0.88; }
+  50% { transform: rotate(42deg); opacity: 0.24; }
+}
+
+.planet img {
+  width: 57%;
+  height: auto;
+  position: relative;
+}
+
+.star {
+  position: absolute;
+  width: 29.5%;
+  aspect-ratio: 1;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  animation:
+    float calc(var(--period) / 3) cubic-bezier(0.37, 0, 0.63, 1) infinite,
+    rock calc(var(--period) / 3) cubic-bezier(0.37, 0, 0.63, 1) -1.9s infinite;
+}
+
+/* The face, silhouette and marks rotate through fractional pixels. Paint
+   them at higher density before the compositor applies the final scale. */
+.star::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  background: url(/landing/stella-orbit.webp) center / contain no-repeat;
+  filter: drop-shadow(0 4cqw 5cqw #2458b044);
+  transform: scale(0.5);
+}
+
+.face {
+  position: absolute;
+  inset: 39.8% 31.4% 42%;
+  transition: translate 240ms cubic-bezier(0.18, 0.83, 0.3, 1);
+  animation: glance calc(var(--period) / 3) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.eyes {
+  position: absolute;
+  inset: -50%;
+  display: flex;
+  justify-content: space-between;
+  transform: scale(0.5);
+  animation: blink var(--period) ease-in-out infinite;
+}
+
+.eyes > span {
+  width: 36.5%;
+  border-radius: 35% / 26%;
+  background: #fff;
+  box-shadow:
+    0 1cqw 1.4cqw #203bab3d,
+    inset 0 -0.6cqw 1.1cqw #9cd4ff51;
+}
+
+/* A slight lift and glance as each mark passes in front of Stella. */
+@keyframes glance {
+  0%, 100% { transform: translate(-2.5%, 7%); }
+  14% { transform: translate(-4.5%, 5%); }
+  33%, 54% { transform: translate(0, 0); }
+  68% { transform: translate(4.5%, 5%); }
+  80% { transform: translate(2.5%, 7%); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(-3.1%); }
+  50% { transform: translateY(2.1%); }
+}
+
+@keyframes rock {
+  0%, 100% { rotate: 4.5deg; }
+  50% { rotate: -5deg; }
+}
+
+@keyframes blink {
+  0%, 11%, 12.15%, 30%, 31.15%, 55%, 56.15%, 69%, 70.15%, 91%, 92.15%, 100% { transform: scale(0.5); }
+  11.4%, 30.4%, 55.4%, 69.4%, 91.4% { transform: scale(0.5, 0.045); }
 }
 
 .copy {
-  position: absolute;
-  left: var(--l-margin);
-  right: var(--l-margin);
-  top: var(--hero-top);
-  z-index: 1;
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  text-align: center;
 }
 
-.title {
+.hero .title {
   margin: 0;
-  font-family: var(--l-sans);
-  font-size: calc(var(--title) * var(--title-fit, 1));
-  font-weight: 820;
-  line-height: 0.84;
-  letter-spacing: -0.062em;
-  color: #0a0a0d;
-  transition: color 900ms cubic-bezier(0.4, 0, 0.2, 1);
+  font-size: clamp(56px, min(6.8vw, 10.5svh), 135px);
+  font-weight: 740;
+  line-height: 1;
+  letter-spacing: -0.041em;
+  word-spacing: 0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
-/* CJK glyphs run wider than the Latin the hero size was tuned for. */
-@media (max-width: 700px) {
-  :global(html:is([lang="ja"], [lang="ko"], [lang="zh-Hans"], [lang="zh-Hant"])) .title {
-    font-size: calc(var(--title) * 0.8 * var(--title-fit, 1));
+.name {
+  position: relative;
+  display: inline-block;
+}
+
+.name svg {
+  position: absolute;
+  top: 94%;
+  left: 0;
+  width: 100%;
+  height: 0.13em;
+  fill: #2777ec;
+  animation: stroke 680ms cubic-bezier(0.3, 0, 0.1, 1) 170ms backwards;
+}
+
+@keyframes stroke {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
   }
 }
 
-:global([data-scene="dark"]) .title {
-  color: #ffffff;
-}
-
-.titleLine {
-  display: block;
-  animation: titleRise 1100ms cubic-bezier(0.2, 1, 0.3, 1) both;
-}
-
-.titleLine + .titleLine {
-  font-stretch: 125%;
-  letter-spacing: -0.07em;
-  animation-delay: 110ms;
-}
-
-.titleLine + .titleLine + .titleLine {
-  animation-delay: 220ms;
-}
-
-.sub {
-  max-width: 48ch;
+.hero .sub {
+  margin: clamp(21px, 3svh, 38px) auto 0;
+  max-width: 52ch;
+  font-size: clamp(19px, 1.78vw, 26px);
+  font-weight: 510;
+  line-height: 1.28;
+  letter-spacing: -0.026em;
+  color: #354259;
   text-wrap: balance;
-  margin: clamp(16px, 2.6svh, 30px) 0 0;
-  font-size: clamp(18px, 1.75vw, 28px);
-  font-weight: 520;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: rgba(10, 10, 13, 0.72);
-  transition: color 900ms cubic-bezier(0.4, 0, 0.2, 1);
-  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 180ms both;
-}
-
-:global([data-scene="dark"]) .sub {
-  color: rgba(255, 255, 255, 0.78);
 }
 
 .cta {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 14px 22px;
-  min-height: var(--cta-h);
-  margin-top: var(--cta-gap);
-  /* Beside the app the row keeps to the left column: a long note wraps under the buttons instead of running under the window. */
-  max-width: calc(100vw - 2 * var(--l-margin) - var(--stage-w) - var(--stage-gap));
-  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 260ms both;
+  gap: 14px;
+  margin-top: clamp(18px, 2.9svh, 34px);
+  flex-wrap: wrap;
 }
 
-.cta :global(.free-note) {
-  color: rgba(10, 10, 13, 0.55);
-  transition: color 900ms ease;
+.hero .cta :global(.button--download) {
+  color: white;
+  background: #11213b;
+  box-shadow:
+    0 1px 1px #ffffff25 inset,
+    0 3px 8px #12356025,
+    0 7px 14px -4px #1235602e;
 }
 
-:global([data-scene="dark"]) .cta :global(.free-note) {
-  color: rgba(255, 255, 255, 0.6);
+.hero .cta :global(.button--download):hover {
+  background: #1c3458;
+  box-shadow:
+    0 2px 6px #12356026,
+    0 11px 20px -4px #12356035;
 }
 
-@keyframes titleRise {
-  from {
-    opacity: 0.02;
-    transform: translateY(40px);
+.hero .free {
+  display: block;
+  margin: 14px auto 0;
+  color: #49596e;
+  font-size: 14px;
+}
+
+.orbit[data-paused] *,
+.orbit[data-paused] .planet::before {
+  animation-play-state: paused;
+}
+
+.lights {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lights svg {
+  position: absolute;
+  translate: -50% -50%;
+  filter: drop-shadow(0 0 0.6cqw #fff);
+  animation: twinkle calc(var(--period) / 5) ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: scale(0.47);
+  }
+  47% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  58% {
+    opacity: 0.9;
+    transform: scale(0.83);
   }
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(40px);
-  }
+:global(html:not([lang="en"])) .title {
+  font-size: clamp(42px, min(5.1vw, 8.6svh), 126px);
+  line-height: 1.06;
 }
 
-@keyframes mascotIn {
-  from {
-    opacity: 0;
-    transform: translateY(50px) scale(0.86) rotate(-6deg);
-  }
+:global(html:is([lang="ar"], [lang="hi"], [lang="th"])) .title {
+  letter-spacing: normal;
+  line-height: 1.24;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
+:global(html:not([lang="en"])) .orbit {
+  width: min(78svh, 84vw, 950px);
 }
 
-@media (max-width: 1279px) {
+@media (max-height: 800px) and (min-width: 701px) {
   .hero {
-    --stage-aspect: 0.69;
+    padding-block: 68px 39px;
   }
-}
-
-/* Tablets and phones: the copy and Download first, the app under them across the column. */
-@media (max-width: 1099px) {
-  .hero {
-    --h: auto;
-    display: flex;
-    flex-direction: column;
-    padding-bottom: clamp(40px, 7vw, 72px);
+  .hero .cta :global(.button) {
+    padding-block: 15px;
   }
-
-  .copy {
-    position: relative;
-    inset: auto;
-    margin: var(--hero-top) var(--l-margin) 0;
+  .hero .sub {
+    margin-top: 18px;
   }
-
   .cta {
-    max-width: none;
-  }
-
-  .stage {
-    position: relative;
-    inset: auto;
-    align-self: center;
-    width: min(720px, calc(100% - 2 * var(--l-margin)));
-    margin-top: calc(min(0.19 * min(720px, 100vw - 2 * var(--l-margin)), 150px) * 0.92 + clamp(28px, 5vw, 48px));
+    margin-top: 20px;
   }
 }
 
 @media (max-width: 700px) {
+  .orbit {
+    width: min(105vw, 69svh);
+    margin-bottom: 3svh;
+  }
   .hero {
-    --title: 14.6vw;
-    --hero-top: 92px;
-    --h: auto;
-    --cta-gap: clamp(22px, 3.4svh, 34px);
-    display: flex;
-    flex-direction: column;
-    padding-bottom: 36px;
+    padding-block: 82px 116px;
   }
-
-  .copy {
-    position: relative;
-    inset: auto;
-    order: 0;
-    margin: var(--hero-top) var(--l-margin) 0;
+  .hero .title {
+    font-size: min(14vw, 78px);
   }
-
-  .sub {
-    margin-top: 18px;
-    font-size: 18px;
+  :global(html:not([lang="en"])) .title {
+    font-size: min(10.3vw, 60px);
   }
-
-  .copy {
-    z-index: 2;
+  :global(html:not([lang="en"])) .orbit {
+    width: min(103vw, 61svh);
   }
-
+  .sky::after {
+    background: radial-gradient(ellipse 77% 30% at 50% 69%, #ffffffe0 4%, #ffffff4d 67%, transparent);
+  }
+  .hero .cta :global(.button--quiet) {
+    background: #ffffffcf;
+  }
+  .hero .cta :global(.download-pair) {
+    align-items: stretch;
+  }
+  .hero .sub {
+    font-size: clamp(17px, 4.55vw, 21px);
+    max-width: 37ch;
+    margin-top: 22px;
+  }
+  .hero .free {
+    font-size: 13px;
+    max-width: 37ch;
+    margin-top: 12px;
+  }
+  .hero .cta :global(.button) {
+    font-size: clamp(13px, 3.85vw, 17px);
+    gap: 7px;
+    padding: 15px 6px;
+  }
   .cta {
-    flex-wrap: wrap;
-    row-gap: 14px;
-    align-content: flex-start;
+    margin-top: 21px;
+  }
+  .hero .cta :global(.download-menu__options) {
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    text-align: start;
+  }
+  :global(html[dir="rtl"]) .hero .cta :global(.download-menu__options) {
+    translate: 50% 0;
+  }
+  .sky {
+    mask-image: linear-gradient(#0000, #000b 19%, #000 65%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora,
-  .titleLine,
-  .sub,
-  .cta,
-  .stage,
-  .mascotIn {
+  .planet,
+  .wake,
+  .planet::before {
+    animation-play-state: paused;
+  }
+  .lights svg,
+  .eyes,
+  .face,
+  .star,
+  .name svg {
     animation: none;
   }
 }

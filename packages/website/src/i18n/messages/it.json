@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, la tua",
-        "assistente",
-        "personale."
-      ],
-      "sub": "Il modo migliore per usare il tuo abbonamento ChatGPT, Claude o Gemini. Su qualsiasi dispositivo.",
+      "title": "Il modo migliore per usare l’<b>IA.</b>",
+      "sub": "Claude, ChatGPT e Gemini, tutti in Stella.",
       "seePricing": "Vedi i prezzi"
     },
     "showcase": {

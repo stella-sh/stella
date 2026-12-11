@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, je",
-        "persoonlijke",
-        "assistent."
-      ],
-      "sub": "De beste manier om je ChatGPT-, Claude- of Gemini-abonnement te gebruiken. Op elk apparaat.",
+      "title": "Zo gebruik je <b>AI</b> op z’n best.",
+      "sub": "Claude, ChatGPT en Gemini, samen in Stella.",
       "seePricing": "Bekijk prijzen"
     },
     "showcase": {

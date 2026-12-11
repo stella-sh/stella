@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella，",
-        "你的个人",
-        "助手。"
-      ],
-      "sub": "用好你的 ChatGPT、Claude 或 Gemini 套餐的最佳方式。任何设备都能用。",
+      "title": "用 <b>AI</b> 的最佳方式。",
+      "sub": "Claude、ChatGPT 和 Gemini，尽在 Stella。",
       "seePricing": "查看价格"
     },
     "showcase": {

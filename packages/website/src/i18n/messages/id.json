@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, asisten",
-        "pribadi",
-        "Anda."
-      ],
-      "sub": "Cara terbaik memakai paket ChatGPT, Claude, atau Gemini Anda. Di perangkat apa pun.",
+      "title": "Cara terbaik menggunakan <b>AI.</b>",
+      "sub": "Claude, ChatGPT, dan Gemini, semua di Stella.",
       "seePricing": "Lihat harga"
     },
     "showcase": {

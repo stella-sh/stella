@@ -7,8 +7,8 @@ import { ANSWER_PAGES, FAQ } from "@/lib/answers";
  */
 export const landing = {
   opening: {
-    titleLines: ["Stella, your", "personal", "assistant."],
-    sub: "The best way to use your ChatGPT, Claude or Gemini plan. On any device.",
+    title: "The best way to use <b>AI.</b>",
+    sub: "Claude, ChatGPT and Gemini, all in Stella.",
     seePricing: "See pricing",
   },
   showcase: {

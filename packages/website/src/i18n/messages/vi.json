@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, trợ lý",
-        "cá nhân",
-        "của bạn."
-      ],
-      "sub": "Cách tốt nhất để dùng gói ChatGPT, Claude hoặc Gemini của bạn. Trên mọi thiết bị.",
+      "title": "Cách tốt nhất để dùng <b>AI.</b>",
+      "sub": "Claude, ChatGPT và Gemini, tất cả đều có trong Stella.",
       "seePricing": "Xem bảng giá"
     },
     "showcase": {

@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, a",
-        "személyes",
-        "asszisztensed."
-      ],
-      "sub": "A legjobb módja, hogy kihasználd a ChatGPT, Claude vagy Gemini előfizetésedet. Bármilyen eszközön.",
+      "title": "Az <b>AI</b> használatának legjobb módja.",
+      "sub": "Claude, ChatGPT és Gemini egy helyen, a Stellában.",
       "seePricing": "Árak"
     },
     "showcase": {
