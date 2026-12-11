@@ -1426,6 +1426,8 @@ final class Launcher {
                 env["MIMALLOC_PURGE_DELAY"] = "0"
                 env["STELLA_RUNE_ROOT"] = paths.app.appendingPathComponent("packages/desktop-rune").path
                 if let bin = runtimes?.bunBin ?? bun?.bin { env["STELLA_RUNE_BUN"] = bin.path }
+                ElectronProcess.ownPrograms(roots: [paths.root, paths.app.deletingLastPathComponent()],
+                                            executables: [engine.bin] + [runtimes?.bunBin ?? bun?.bin].compactMap { $0 })
                 process = try ElectronProcess(
                     executable: engine.bin, args: [], cwd: paths.app, env: env, logFile: paths.electronLog, isEngine: true,
                     liveness: liveness)

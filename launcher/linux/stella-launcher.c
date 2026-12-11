@@ -5508,8 +5508,49 @@ static void sessions_adopt(void) {
     unsetenv("STELLA_LAUNCHER_EARLIER_SESSIONS");
 }
 
+/* Whether pid runs one of Stella's own executables: one from its install (runtimes/, app/, bin/, servers/: the engine,
+ * Bun, the runtime, CLIs Stella ships), or the engine or Bun this launcher was handed (--engine-bin, a local Bun). Only
+ * those are Stella's to end: anything else in an engine's session (an app Stella opened for the person, which an older
+ * engine started there, or a program a person's agent started) is theirs and is left running. */
+static int path_within(const char *path, const char *dir) {
+    size_t n = dir ? strlen(dir) : 0;
+    return n > 1 && !strncmp(path, dir, n) && path[n] == '/';
+}
+
+static int same_exe(const char *exe, const char *path) {
+    size_t n = path ? strlen(path) : 0;
+    /* A binary replaced or deleted while it runs reads "<path> (deleted)". */
+    return n && !strncmp(exe, path, n) && (!exe[n] || !strcmp(exe + n, " (deleted)"));
+}
+
+static int stella_own_exe(pid_t pid) {
+    static char *roots[2], *exes[2];
+    static int known;
+    char link[64], exe[PATH_MAX], resolved[PATH_MAX];
+    ssize_t n;
+    int i;
+    if (!known) {
+        known = 1;
+        roots[0] = xstrdup(realpath(P.root, resolved) ? resolved : P.root);
+        if (P.install_root && strcmp(P.install_root, P.root))
+            roots[1] = xstrdup(realpath(P.install_root, resolved) ? resolved : P.install_root);
+    }
+    /* The engine and Bun can be chosen again by a later start (an update), so they are read each time. */
+    for (i = 0; i < 2; i++) {
+        const char *bin = i ? g_bun_bin : g_engine_bin;
+        free(exes[i]);
+        exes[i] = bin ? xstrdup(realpath(bin, resolved) ? resolved : bin) : NULL;
+    }
+    snprintf(link, sizeof(link), "/proc/%d/exe", (int)pid);
+    n = readlink(link, exe, sizeof(exe) - 1);
+    if (n <= 0) return 0;
+    exe[n] = 0;
+    for (i = 0; i < 2; i++)
+        if (path_within(exe, roots[i]) || same_exe(exe, exes[i])) return 1;
+    return 0;
+}
 /* What is left of those sessions, signalled with sig (0: only counted): git members only when git is set, the others
- * only when others is set. Returns how many non-git members there are and, in *git_left, how many git members. A
+ * only when others is set; only git and Stella's own programs (stella_own_exe) count, the rest is never touched. Returns how many non-git members there are and, in *git_left, how many git members. A
  * session whose leader runs (a live engine) is skipped, as is one whose leader's pid a later process took. */
 static int session_signal(int sig, int git, int others, int *git_left) {
     DIR *proc;
@@ -5535,9 +5576,14 @@ static int session_signal(int sig, int git, int others, int *git_left) {
         for (i = 0; i < g_session_count && ours < 0; i++)
             if (!g_session_live[i] && sid == g_sessions[i].sid && pid != sid && start >= g_sessions[i].start) ours = i;
         if (ours < 0) continue;
-        g_session_members[ours]++;
         proc_comm(pid, comm, sizeof(comm));
         is_git = is_git_comm(comm);
+        if (!is_git && !stella_own_exe(pid)) {
+            if (sig) LOG("supervisor: pid %d (%s) in stella-engine's session isn't one of Stella's own programs; leaving it",
+                         (int)pid, comm);
+            continue;
+        }
+        g_session_members[ours]++;
         if (is_git && git_left) (*git_left)++;
         if (!is_git) left++;
         if (sig && (is_git ? git : others)) {
@@ -5556,8 +5602,9 @@ static int session_signal(int sig, int git, int others, int *git_left) {
  * start left) would keep Stella's single-instance lock from the next start: it is asked to end and, 3 s later,
  * killed, except git, which is only asked to end and waited for up to 5 s more. When Stella quit by itself, only git
  * it left (a fetch its quit didn't stop) is asked to end and waited for, so it can't race the next start's git;
- * anything else is left (a runtime the next start reuses). Processes Stella detached (an app it opened for the
- * person) are in sessions of their own and never touched. */
+ * anything else is left (a runtime the next start reuses). Only git and Stella's own programs are ever signalled: an app
+ * Stella opened for the person (in a session of its own since Rune opens links and files detached, and in the engine's
+ * session with an older engine) and what a person's agent started are left running either way. */
 static void session_end_left(int ending) {
     double until;
     int others, git, i, kept = 0;

@@ -6926,16 +6926,63 @@ private:
         return !_wcsnicmp(image.c_str() + (slash == wstring::npos ? 0 : slash + 1), L"git", 3);
     }
 
+    // Whether image is one of Stella's executables: one from its install (runtimes\, app\, bin\, servers\: the engine,
+    // Bun, the runtime, CLIs Stella ships), or the engine or Bun this launcher was handed.
+    static bool stellaImage(const wstring &image) {
+        auto within = [&](const wstring &dir) {
+            return !dir.empty() && image.size() > dir.size() && !_wcsnicmp(image.c_str(), dir.c_str(), dir.size()) &&
+                   (image[dir.size()] == L'\\' || image[dir.size()] == L'/');
+        };
+        return !image.empty() && (within(P.root) || within(P.installRoot()) || !_wcsicmp(image.c_str(), gEngineBin.c_str()) ||
+                                  !_wcsicmp(image.c_str(), gBunBin.c_str()));
+    }
+
+    // Whether a process in Stella's job is Stella's own: it runs one of Stella's executables, and so does each process
+    // above it up to the engine (or up to one that is gone). Everything else in the job is left running: an app Stella
+    // opened for the person that didn't leave the job, what a person's agent started, even Stella's own Bun (on the
+    // agent's PATH) running a dev server under a shell.
+    bool stellaOwn(DWORD pid, HANDLE h, const std::map<DWORD, DWORD> &parents) {
+        wstring image = processImage(h);
+        ULONGLONG at = processStartTime(h);
+        for (int depth = 0; depth < 32; depth++) {
+            if (!stellaImage(image)) return false;
+            auto parent = parents.find(pid);
+            if (parent == parents.end() || parent->second == pid_) return true;
+            HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent->second);
+            if (!p) return true;
+            ULONGLONG parentAt = processStartTime(p);
+            wstring parentImage = processImage(p);
+            CloseHandle(p);
+            // A later process took the id of a parent that is gone.
+            if (!parentAt || !at || parentAt > at) return true;
+            pid = parent->second;
+            image = parentImage;
+            at = parentAt;
+        }
+        return true;
+    }
+
     // After the engine ends. When this launcher ended Stella (a start that never got ready, a quit or teardown that
-    // never finished), what its job still runs 3 s later (a hung host, a runtime-aot worker) would keep Stella's
-    // single-instance lock from the next start, so it is ended, except git, which is left to finish. When Stella
-    // ended by itself (quit, relaunch, crash), nothing it left is ended. Either way the job then stops ending its
-    // processes when it is closed, so what is let go (git, an app Stella opened that didn't break away) lives on.
+    // never finished), what of Stella's own its job still runs 3 s later (a hung host, a runtime-aot worker) would keep
+    // Stella's single-instance lock from the next start, so it is ended, except git, which is left to finish; the
+    // rest of the job (stellaOwn) is never ended. When Stella ended by itself (quit, relaunch, crash), nothing it left
+    // is ended. Either way the job then stops ending its processes when it is closed, so what is let go (git, an app
+    // Stella opened that didn't break away) lives on.
     void endJob() {
         if (ended_) {
             ULONGLONG until = GetTickCount64() + 3000;
             while (jobActive() > 0 && GetTickCount64() < until) Sleep(100);
-            int git = 0;
+            std::map<DWORD, DWORD> parents;
+            HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if (snapshot != INVALID_HANDLE_VALUE) {
+                PROCESSENTRY32W entry;
+                ZeroMemory(&entry, sizeof(entry));
+                entry.dwSize = sizeof(entry);
+                for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+                    parents[entry.th32ProcessID] = entry.th32ParentProcessID;
+                CloseHandle(snapshot);
+            }
+            int git = 0, left = 0;
             for (DWORD pid : jobPids()) {
                 HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
                 if (!h) continue;
@@ -6943,6 +6990,10 @@ private:
                 if (WaitForSingleObject(h, 0) != WAIT_TIMEOUT) {
                 } else if (isGitImage(image)) {
                     git++;
+                } else if (!stellaOwn(pid, h, parents)) {
+                    left++;
+                    LOG("supervisor: pid %lu (%s) in Stella's job isn't one of Stella's own programs; leaving it", pid,
+                        utf8(image).c_str());
                 } else {
                     LOG("supervisor: pid %lu (%s) Stella left running in its job outlived the engine; ending it", pid,
                         utf8(image).c_str());
@@ -6952,10 +7003,10 @@ private:
                 CloseHandle(h);
             }
             if (git) LOG("supervisor: leaving %d git process(es) Stella left running in its job to finish", git);
+            if (left) LOG("supervisor: left %d process(es) that aren't Stella's own running", left);
         }
         armStellaJobs(false);
-    }
-    // Stella's host under the engine (the shapes engineHost accepts) doesn't end with the engine. One Stella ends is
+    }    // Stella's host under the engine (the shapes engineHost accepts) doesn't end with the engine. One Stella ends is
     // held here and ended after the engine, so it can't keep the single-instance lock from the next start.
     void holdHosts() {
         if (!engine_) return;
