@@ -979,6 +979,11 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   useEffect(() => {
     if (shown && atEndRef.current) markRead();
   }, [latestSeq, shown, markRead]);
+  // A window away from the live end (a jump, or a gap the live window jumped over) is read from where it shows: the end
+  // counts as reached again only when the person scrolls there, not because the view was at the end before.
+  useEffect(() => {
+    if (detached) atEndRef.current = false;
+  }, [detached]);
 
   // social.focus is what keeps a Team channel delivering live messages here, so it runs while the conversation is open,
   // whether or not the window has focus; only read marking waits for the person to actually be looking.
