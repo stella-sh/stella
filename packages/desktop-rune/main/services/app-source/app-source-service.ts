@@ -185,6 +185,13 @@ type AppSourceServiceOptions = {
   swapHostMain?: (req: SwapHostMainRequest) => Promise<HostSwapOutcome>;
   userQuietFor?: () => Promise<number | null>;
   systemIdle?: { read(): Promise<{ ms: number; source: string } | null>; dispose(): void };
+  /** The user is in a full-screen app, game or presentation, or in a call / screen share (the OS's own signals): an automatic restart waits it out. */
+  userOccupied?: {
+    read(): Promise<{ occupied: false } | { occupied: true; why: "fullscreen" | "presentation" | "game" | "call" | "screen-share"; detail: string }>;
+    dispose(): void;
+  };
+  /** Why a restart now couldn't bring Stella's window back exactly where it is (another desktop, full screen, Linux), or null. */
+  restartWouldMoveWindow?: () => Promise<string | null>;
   isUserAway?: () => boolean;
   stellaFocused?: () => boolean;
   recordingOpen?: () => boolean;
@@ -987,6 +994,7 @@ export class AppSourceService {
     this.auto.stop();
     this.preparer.dispose();
     this.options.systemIdle?.dispose();
+    this.options.userOccupied?.dispose();
     app.removeListener("browser-window-focus", this.onFocus);
     this.stopGitWatch?.();
     this.stopGitWatch = null;
@@ -5635,18 +5643,34 @@ export class AppSourceService {
     };
   }
 
+  /**
+   * An automatic restart never comes forward over what the user is doing: it waits while they are in a full-screen app,
+   * game or presentation, or in a call or screen share, and while a restart couldn't bring Stella's window back exactly as
+   * it is. The Update button still restarts at once.
+   */
+  private async restartHeld(): Promise<{ moment: null; waitingOn: string; detail: string } | null> {
+    const occupied = await this.options.userOccupied?.read().catch(() => null);
+    if (occupied?.occupied) {
+      return { moment: null, waitingOn: occupied.why === "call" || occupied.why === "screen-share" ? "call" : "full-screen", detail: occupied.detail };
+    }
+    const moved = await this.options.restartWouldMoveWindow?.().catch(() => null);
+    return moved ? { moment: null, waitingOn: "window", detail: moved } : null;
+  }
+
   private async judgeMoment(restart: boolean): Promise<MomentJudgement> {
     const activity = await this.activeHostActivityReason();
     if (activity) return { moment: null, waitingOn: "activity", detail: activity };
     if (await this.replyArriving(restart)) {
       return { moment: null, waitingOn: "reply", detail: "A reply is arriving." };
     }
-    if (!this.stellaInFront()) return { moment: this.options.isUserAway?.() ? "away" : "unfocused" };
+    if (!this.stellaInFront()) {
+      const held = restart ? await this.restartHeld() : null;
+      return held ?? { moment: this.options.isUserAway?.() ? "away" : "unfocused" };
+    }
     if (restart) {
       const alone = await this.leftAlone();
-      return alone.alone
-        ? { moment: "idle", detail: alone.detail }
-        : { moment: null, waitingOn: "in-use", detail: alone.detail };
+      if (!alone.alone) return { moment: null, waitingOn: "in-use", detail: alone.detail };
+      return (await this.restartHeld()) ?? { moment: "idle", detail: alone.detail };
     }
     if (this.busy) return { moment: null, waitingOn: "busy", detail: "Another update action is running." };
     const quiet = (await this.options.userQuietFor?.().catch(() => 0)) ?? Infinity;

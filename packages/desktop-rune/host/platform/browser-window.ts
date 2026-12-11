@@ -509,6 +509,18 @@ export class BrowserWindow extends BaseWindow {
   isMinimized() { return this.state.minimized; }
   isMaximized() { return this.state.maximized; }
   isFullScreen() { return this.state.fullscreen; }
+  /** Where the window sits among other apps' windows (see WindowStacking); null when the engine can't say or doesn't answer within `timeoutMs`. */
+  async getStacking(timeoutMs = 500): Promise<{ above: string | null; onActiveDesktop: boolean | null; fullscreen: boolean | null } | null> {
+    const e = engine();
+    if (!e || this.destroyed) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+    try {
+      return await Promise.race([e.window.stacking(this.engineId).catch(() => null), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   getTitle() { return this.state.title; }
   getBounds(): Rectangle { return { ...this.state.bounds }; }
   getContentBounds(): Rectangle { return { ...this.state.bounds }; }

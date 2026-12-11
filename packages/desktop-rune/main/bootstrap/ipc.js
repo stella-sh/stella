@@ -15,6 +15,7 @@ import { createNativeIntegrationApi } from "../api/native-integration.js";
 import { app, BrowserWindow, powerMonitor, shell } from "../../host/platform/index.ts";
 import { hostDialogs, hostSwapHooks, viewsHostVault } from "../../host/kernel/platform-vault.ts";
 import { createSystemIdle } from "../../host/platform/system-idle.ts";
+import { createUserOccupied } from "../../host/platform/user-occupied.ts";
 import { mediaPage, voicePage } from "../../host/media/media-page.ts";
 import { toggleRealtimeVoice, } from "../services/realtime-voice-control.js";
 import { WakewordService } from "../services/wakeword-service.js";
@@ -493,6 +494,43 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     setLauncherTurnProbe(async () => (await state.stellaHostRunner?.replying?.()) === true);
     if (!state.appSourceService) {
         const stellaWindowFocused = () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && window.isFocused());
+        // A restart comes back exactly as Stella's window is now (or as a restart before it asked, while that one hasn't
+        // shown its window yet): a window behind another app's returns right under that app's window, never on top of it.
+        const relaunchKeepingWindow = async () => {
+            const full = state.windowManager?.getFullWindow() ?? null;
+            const focused = stellaWindowFocused();
+            const carried = (!state.windowPresented && state.relaunchWindow) || state.windowManager?.pendingIntent(full) || null;
+            const behind = !carried && !focused && full && !full.isDestroyed() && full.isVisible();
+            const stacking = behind ? await full.getStacking(400).catch(() => null) : null;
+            const shown = noteRelaunchWindow(app.getPath("userData"), full, focused, { carried, above: stacking?.above ?? null });
+            getMainLogger()?.process("app-source.relaunch-window", { shown, ...(carried ? { carried } : {}), ...(stacking?.above ? { above: true } : {}) });
+            relaunchApp({ quiet: shown === "focused" ? null : shown });
+        };
+        // What keeps an automatic restart from coming back exactly as Stella's window is now; null when nothing does.
+        const restartWouldMoveWindow = async () => {
+            const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed() && (window.isVisible() || window.isMinimized()));
+            if (windows.length === 0)
+                return null;
+            // Wayland has no way to map a window without the compositor focusing and placing it (and X11 leaves it to the
+            // window manager), so on Linux an open Stella window waits for the Update button, or for being closed.
+            if (process.platform === "linux")
+                return "A Stella window is open, and on Linux a restarted window can't be kept from taking the focus, so this waits for Update or for Stella's window to close.";
+            const full = state.windowManager?.getFullWindow() ?? null;
+            if (!full || full.isDestroyed() || !(full.isVisible() || full.isMinimized()))
+                return null;
+            if (full.isFullScreen())
+                return "Stella's window is in full screen; a restart would take over the screen to bring it back there.";
+            const stacking = await full.getStacking().catch(() => null);
+            if (stacking?.fullscreen)
+                return "Stella's window is in full screen; a restart would take over the screen to bring it back there.";
+            if (stacking?.onActiveDesktop === false)
+                return "Stella's window is on another desktop; a restart would bring it back on this one.";
+            return null;
+        };
+        const userOccupied = createUserOccupied((event, data) => getMainLogger()?.process(event, data), {
+            // Stella's own microphone or camera use (voice, dictation, a meeting it records, Show Stella) isn't someone else's call.
+            ownMediaOpen: () => Boolean(services.uiStateService.state.isVoiceRtcActive || mediaPage.isBusy || voicePage.isBusy || isDictationActive() || state.meetingsService?.isRecording() || state.showStella?.isActive()),
+        });
         const updateTransition = state.updateTransition ?? new UpdateTransition({
             getWindow: () => state.windowManager?.getFullWindow() ?? null,
             relaunchHold: state.pendingUpdateHold,
@@ -534,6 +572,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 return (await state.rendererSource?.quietFor()) ?? null;
             },
             systemIdle,
+            userOccupied,
+            restartWouldMoveWindow,
             recordingOpen: () => Boolean(state.showStella?.isActive()),
             voiceActive: () => Boolean(services.uiStateService.state.isVoiceRtcActive || mediaPage.isBusy || voicePage.isBusy),
             dictationActive: () => isDictationActive(),
@@ -548,13 +588,14 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 return !window || window.isDestroyed() || !window.isVisible() || window.isMinimized();
             },
             coverRenderer: () => updateTransition.cover(),
-            beforeRelaunch: () => updateTransition.holdForRelaunch(),
+            // The Mac launcher puts its hold in front of every app (orderFrontRegardless), so a background restart there
+            // goes without one; the Windows launcher slips a background hold in at the window's own place.
+            beforeRelaunch: () => (process.platform === "darwin" && !stellaWindowFocused() ? Promise.resolve(null) : updateTransition.holdForRelaunch()),
             launcherPreparesOnRelaunch: isLauncherPresent(),
             reportPrepared,
             relaunch: (options) => {
                 state.keepRuntimeAcrossRelaunch = options?.keepRuntime === true;
-                noteRelaunchWindow(app.getPath("userData"), state.windowManager?.getFullWindow() ?? null, stellaWindowFocused());
-                relaunchApp();
+                void relaunchKeepingWindow();
             },
             updateScratchDir: path.join(app.getPath("userData"), "update-merge"),
             dispatchAgentBrief: async (brief) => {

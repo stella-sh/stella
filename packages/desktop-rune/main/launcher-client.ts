@@ -518,8 +518,10 @@ export const assertHeadSigned = async (cwd: string): Promise<void> => {
   if (!valid) throw unsigned;
 };
 
-export const relaunchApp = () => {
+/** `quiet`: the restart is unattended and its window comes back that way, never in front (see noteRelaunchWindow). */
+export const relaunchApp = (options: { quiet?: string | null } = {}) => {
   launcherVault.relaunching = true;
+  launcherVault.relaunchQuiet = options.quiet ?? null;
   if (isLauncherPresent()) {
     launcherVault.relaunchRequested = true;
     app.quit();
@@ -548,6 +550,6 @@ export const isRelaunching = () => launcherVault.relaunching;
 export const launcherExitCode = () => {
   launcherVault.exiting = true;
   const code = launcherVault.relaunchRequested && isLauncherPresent() ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
-  send({ op: "exiting", code });
+  send({ op: "exiting", code, ...(code !== 0 && launcherVault.relaunchQuiet ? { quiet: launcherVault.relaunchQuiet } : {}) });
   return code;
 };

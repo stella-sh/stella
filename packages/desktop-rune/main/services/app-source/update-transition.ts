@@ -35,9 +35,30 @@ export const launcherInstance = (): string | null => {
   return pipe ? `pipe-${pipe[1]}` : null;
 };
 
-export const noteRelaunchWindow = (holdDir: string, win: BrowserWindow | null, focused: boolean) => {
-  const shown: RelaunchWindow =
-    !win || win.isDestroyed()
+/**
+ * The launcher's run folder: the same in every version (unlike <desktop-rune>/.cache, which a release slot keeps to itself),
+ * so the next engine finds the record whichever app folder it starts from.
+ */
+const launcherQuietRecord = () => {
+  const root = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
+  return root ? path.join(root, "run", "update-relaunch-quiet.json") : null;
+};
+
+/**
+ * Records how Stella's window should come back from a restart: as it is now, or, when it hasn't been put on screen yet (a
+ * restart right after a quiet one, e.g. a take-back at launch), as the restart before it asked (`carried`). `above` is the
+ * window of another app right above Stella's (see WindowStacking), so a window that was behind returns under that same window.
+ * Returns what it recorded; anything but "focused" is a quiet restart the launcher and engine keep in the background.
+ */
+export const noteRelaunchWindow = (
+  holdDir: string,
+  win: BrowserWindow | null,
+  focused: boolean,
+  options: { carried?: RelaunchWindow | null; above?: string | null } = {},
+): RelaunchWindow => {
+  const shown: RelaunchWindow = options.carried
+    ? options.carried
+    : !win || win.isDestroyed()
       ? "hidden"
       : win.isMinimized()
         ? "minimized"
@@ -46,21 +67,30 @@ export const noteRelaunchWindow = (holdDir: string, win: BrowserWindow | null, f
           : focused
             ? "focused"
             : "behind";
-  const record = JSON.stringify({ shown, since: Date.now(), launcher: launcherInstance() });
+  const record = JSON.stringify({
+    shown,
+    since: Date.now(),
+    launcher: launcherInstance(),
+    ...(shown === "behind" && options.above ? { above: options.above } : {}),
+  });
   try {
     mkdirSync(holdDir, { recursive: true });
     writeFileSync(path.join(holdDir, RELAUNCH_WINDOW_RECORD), record);
   } catch {
-    return;
+    return shown;
   }
-  try {
-    if (shown === "focused") {
-      rmSync(QUIET_RELAUNCH_RECORD, { force: true });
-    } else {
-      mkdirSync(path.dirname(QUIET_RELAUNCH_RECORD), { recursive: true });
-      writeFileSync(QUIET_RELAUNCH_RECORD, record);
-    }
-  } catch {}
+  for (const file of [QUIET_RELAUNCH_RECORD, launcherQuietRecord()]) {
+    if (!file) continue;
+    try {
+      if (shown === "focused") {
+        rmSync(file, { force: true });
+      } else {
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, record);
+      }
+    } catch {}
+  }
+  return shown;
 };
 
 export const takeRelaunchWindow = (holdDir: string): RelaunchIntent => {
