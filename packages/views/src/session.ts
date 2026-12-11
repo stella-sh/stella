@@ -656,6 +656,8 @@ export class ViewSession {
             this.run = null;
             if (exit.kind === "failed" && firstTree && this.retryFresh()) return;
             if (exit.kind === "failed") this.publish({ status: "failed", problem: problemOf("run", exit.message ?? "The view stopped", undefined, view) });
+            // A run that ends before its first tree would leave the view loading forever, with nothing drawn and nothing said.
+            else if (firstTree) this.publish({ status: "failed", problem: { phase: "run", message: "The view ended before it drew anything" } });
             else if (exit.kind === "finished") this.publish({ status: "stopped" });
           },
           warning: (message) => this.log("warn", message),
@@ -989,7 +991,11 @@ export class ViewSession {
       this.publish({ rev: this.snapshot.rev + 1, problem: null, status: "running" });
       return;
     }
-    if (!this.view) return;
+    if (!this.view) {
+      // It never compiled or never got its source: loading it again is the retry.
+      if (this.source) await this.load(this.source, this.fileName);
+      return;
+    }
     this.freshIfStateBreaks = false;
     this.loadStartedAt = this.options.now();
     await this.start(this.view);

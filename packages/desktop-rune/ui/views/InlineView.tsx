@@ -1,10 +1,10 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { fitReplyView, isCompactView } from "@stella/views/layout";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
 import { assistantBubbleSurface, fontSize, look, SurfaceScope, useTokens } from "../theme";
-import { useChatRowVisible } from "../chat/row-visibility";
+import { ChatRowLastContext, useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
@@ -18,6 +18,8 @@ const INLINE_MAX_H = 480;
 const UNCAPPED_H = 100_000;
 const PENDING_H = 96;
 const STALLED_MS = 15_000;
+/** How long a started block may go without drawing before it says so (with Try again) instead of holding blank space. */
+const UNDRAWN_MS = 10_000;
 const NOTE = look(fontSize.sm, 400, { lh: 1.45 });
 const SEALED = { sealed: true } as const;
 
@@ -56,11 +58,14 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   const bodyText = useMemo<ViewBodyText>(() => ({ ...surface.text, features: BUBBLE_FEATURES, color: bubbleText }), [surface.text, bubbleText]);
 
   const inViewport = useChatRowVisible();
-  const shown = useRetainedSurfaceActive() && !useSurfaceCovered() && inViewport;
-  const [activated, setActivated] = useState(() => shown || views.snapshot(filePath) !== null);
+  const surfaceShown = useRetainedSurfaceActive() && !useSurfaceCovered();
+  const shown = surfaceShown && inViewport;
+  // The newest reply starts at once: it is where the person is looking, and its row counts as on screen only after the list reports it.
+  const newest = useContext(ChatRowLastContext) && surfaceShown;
+  const [activated, setActivated] = useState(() => shown || newest || views.snapshot(filePath) !== null);
   useEffect(() => {
-    if (shown && !activated) setActivated(true);
-  }, [shown, activated]);
+    if ((shown || newest) && !activated) setActivated(true);
+  }, [shown, newest, activated]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const hold = useRef<ViewRelease | null>(null);
@@ -107,6 +112,19 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     [views, filePath],
   );
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);
+  const waiting = activated && !snapshot?.tree && !snapshot?.problem;
+  const [undrawn, setUndrawn] = useState(false);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    setUndrawn(false);
+    if (!waiting) return;
+    const timer = setTimeout(() => setUndrawn(true), UNDRAWN_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, filePath, tries]);
+  const retry = useCallback(() => {
+    setTries((n) => n + 1);
+    restart();
+  }, [restart]);
   const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const scope = useMemo(() => `inline-view-${filePath.replace(/[^\w-]/gu, "_").slice(-48)}`, [filePath]);
   const onDrawn = useCallback((r: { h: number }) => rememberHeight(filePath, r.h), [filePath]);
@@ -126,6 +144,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   if (!tree) {
     // A block that never drew is left out of the reply, never shown broken; its error goes back to Stella (the reply guard or the row's report), who sends it fixed.
     if (problem) return null;
+    if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} />;
     return <InlineViewHold h={rememberedHeight(filePath) ?? PENDING_H} />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
